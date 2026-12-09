@@ -8,6 +8,7 @@
  * the look check (`look.ts`) reads too; and for ADR 0106's laws 1
  * and 6, where a kind of Pane's code reaches past the handles it is given,
  * the kinds a file declares, and where code asks where its Pane is.
+ * A file's code, without its comments, is read once a run.
  * For tests alone: it reads the disk.
  */
 /// <reference types="node" />
@@ -95,6 +96,27 @@ export function drawingFiles(
     .filter((file) => !file.startsWith(join(client, "ui/src/testing")))
 }
 
+/** Each file's code that `code` has read, by its path. */
+const read = new Map<string, string>()
+
+/**
+ * The code of `file` without its comments, as TypeScript reads it by the
+ * file's kind, its strings whole: what a check counts in, so a comment's
+ * words are never counted. Each file is parsed once a run, however many
+ * checks read it.
+ */
+export function code(file: string): string {
+  let text = read.get(file)
+  if (text === undefined) {
+    const source = readFileSync(file, "utf8")
+    text = ts
+      .createPrinter({ removeComments: true })
+      .printFile(ts.createSourceFile(file, source, ts.ScriptTarget.Latest))
+    read.set(file, text)
+  }
+  return text
+}
+
 /** What `list` holds more often than `than` does: once for each time
  * more. A list of cases that only falls is held by two of these: nothing
  * found beyond the list, and nothing listed beyond what is found. */
@@ -109,10 +131,10 @@ export function beyond(list: string[], than: string[]): string[] {
 
 /** Every module a file names: `from "…"`, `import "…"`, `import("…")`.
  * A name is on one line, so words in a string, such as `key="forked-from"`,
- * are not taken for one. */
+ * are not taken for one, nor a string that is the word, as `"from" | "git"`. */
 export function imports(source: string): string[] {
   const found = source.matchAll(
-    /(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"'\n]+)["']/g
+    /(?:(?<!["'])\bfrom\s*|(?<!["'])\bimport\s*\(?\s*)["']([^"'\n]+)["']/g
   )
   return [...found].map((match) => match[1])
 }

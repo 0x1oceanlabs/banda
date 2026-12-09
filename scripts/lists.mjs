@@ -114,6 +114,8 @@ function lists(rev) {
       "*.rs",
       "*.ts",
       "*.tsx",
+      "*.js",
+      "*.mjs",
       "*.txt"
     )
   } catch (error) {

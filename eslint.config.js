@@ -8,6 +8,29 @@ import { defineConfig, globalIgnores } from "eslint/config"
 /** The client's core (ADR 0089, decision 1). */
 const CORE = "client/core/src/**/*.{ts,tsx}"
 
+/** The contract's client, which every client takes, the window's main
+ * process too, where no page is. */
+const CONTRACT = "sdk/contract/src/**/*.{ts,tsx}"
+
+/** What only a browser's page has, as globals. */
+const DOM_GLOBALS = [
+  "window",
+  "document",
+  "localStorage",
+  "sessionStorage",
+  "navigator",
+  "location",
+]
+
+/** The contract's files that still read the page's globals, by name: a
+ * list that only falls. */
+// list: contract-dom
+const CONTRACT_DOM = [
+  // The page's origin, signed into the door's answer (ADR 0124): none,
+  // the empty line, where no page is.
+  "sdk/contract/src/door.ts",
+]
+
 /** What the core never imports (ADR 0089, decision 11): no DOM renderer,
  * no Electron or Node, no kit, no page, no desktop, no App or platform
  * part. It takes the contract, and React only in its bindings. Each block
@@ -75,15 +98,7 @@ export default defineConfig([
     rules: {
       "no-restricted-globals": [
         "error",
-        ...[
-          "window",
-          "document",
-          "localStorage",
-          "sessionStorage",
-          "navigator",
-          "location",
-          "process",
-        ].map((name) => ({
+        ...[...DOM_GLOBALS, "process"].map((name) => ({
           name,
           message:
             "The core has no device: the Window's device port has it (ADR 0089).",
@@ -114,6 +129,30 @@ export default defineConfig([
           ],
         },
       ],
+    },
+  },
+  {
+    // The contract's client needs no DOM: it reads none of the page's
+    // globals, on `globalThis` either, and imports no DOM renderer. A
+    // WebSocket every client has.
+    files: [CONTRACT],
+    ignores: [
+      "sdk/contract/src/generated/**",
+      "sdk/contract/src/**/*.test.{ts,tsx}",
+      ...CONTRACT_DOM,
+    ],
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        {
+          globals: DOM_GLOBALS.map((name) => ({
+            name,
+            message: "The contract's client runs where no page is: no DOM.",
+          })),
+          checkGlobalObject: true,
+        },
+      ],
+      "no-restricted-imports": ["error", { patterns: [NO_DOM] }],
     },
   },
   {

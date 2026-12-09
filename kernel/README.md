@@ -648,8 +648,10 @@ command (with its ID)
 
 - **Architecture tests.** The kernel names no module, no module reads
   another's tables, and a Pane imports only the API, `@banda/ui`, React and
-  its icons, and the core only as `@banda/core/react`; the terminal's Pane
-  also Ghostty. Beside the kernel's test (`kernel/tests/architecture.rs`),
+  its icons, and the core only as `@banda/core/react`; what one imports
+  beyond, as the terminal's Ghostty, a list that only falls holds, in one
+  walk over every Pane (`client/ui/src/testing/panes.test.ts`). Beside
+  the kernel's test (`kernel/tests/architecture.rs`),
   a list that only falls holds where the platform's Rust still names an App,
   by file and count; no App's names another, as what one hears of another
   its `app.toml` declares; and a second list, in `engine/src/apps.rs`,
