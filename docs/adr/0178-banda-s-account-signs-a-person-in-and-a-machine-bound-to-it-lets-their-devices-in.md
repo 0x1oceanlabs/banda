@@ -9,7 +9,7 @@ _It serves [what we build](../what-we-build.md), principle 6 (whatever
 Banda Cloud does, a team can run itself), and makes ADR 0081's decisions
 3, 7 and 9 exact for the account, with the spike of Better Auth
 ([research](../research/2026-12-09-better-auth-as-banda-s-account.md),
-#2688) and Roma's answers of 2026-12-09 (#2569, its last two comments).
+#2688) and Roma's answers of 2026-12-09 (#2569, its last three comments).
 It is built after the milestone "a machine is reached with no tailnet",
 and after ADR 0177, which it does not change._
 
@@ -36,7 +36,9 @@ default where a behaviour could go two ways.
      sign-in now (Roma, 2026-12-09).
    - It is an OAuth 2.1 and OIDC issuer (`@better-auth/oauth-provider`
      with the `jwt` plugin): access tokens are JWTs (`at+jwt`) signed with
-     Ed25519, for one resource, a Banda machine, and short-lived.
+     Ed25519, for one resource, `banda:machine`, the same for every
+     machine (decision 4 says why that is enough). A token lives 10
+     minutes, and pairing takes no refresh token: a token pairs once.
    - **Every token is bound to the device's key by DPoP** (RFC 9449): the
      token carries the thumbprint of the device key, the key the device
      already signs with at the door (ADR 0124). A token taken from a
@@ -65,7 +67,10 @@ default where a behaviour could go two ways.
      account or organisation it is bound to, by their IDs at the issuer.
    - **What it tells the directory** (`api`), signed by its host key: its
      host key and its relay's URL, for that account or organisation.
-     Nothing else: no name of a Project, no member, no device.
+     Nothing else: no name of a Project, no member, no device. It talks
+     to `api` only at Bind, at Unbind and when its relay's URL changes:
+     no standing connection and no heartbeat, so the directory knows a
+     list, never which machine is on; a device learns that by dialling.
    - **How it is undone:** Unbind, in the same place, by the same right.
      The machine forgets the issuer at once, takes no token from then on,
      and asks the directory to drop its entry. Devices already paired
@@ -76,18 +81,41 @@ default where a behaviour could go two ways.
 4. **A token pairs a device once; it never opens a session.** A device
    signed in to the account comes to the door of a machine the
    directory lists for it, by the relay or any route, and offers its
-   token with a DPoP proof by its device key. The machine checks the
-   token by the issuer's JWKS, which it caches: signature, issuer,
-   audience, expiry, and the proof against the thumbprint. It lets the
-   device in only if the token's account is one it has as a member: its
-   Person's own account on a Person's machine; on a team's machine, a
-   member who joined by an invitation. Membership of the organisation
-   alone lets no one in. Then the device's key is paired, as by an
-   invitation (ADR 0152), and from then on only that key opens a session
-   at the door; the token is not kept.
+   token in its `hello`. Each of a Person's devices comes by its own
+   token; none is let in for another.
+   - **The proof is the door's own handshake.** The `hello` is already
+     signed by the device key over the door's fresh nonce and this
+     machine's host key (ADR 0124), so it names the machine it is made
+     for and cannot be replayed. No second, HTTP-shaped DPoP proof is
+     made at the door, so there is no `htu` to name for a machine
+     dialled by its key; DPoP is used where it is HTTP, at `auth`'s token
+     endpoint, to bind the token.
+   - **What the door checks**, in order, before it pairs: the token's
+     signature by the bound issuer's JWKS (cached, fetched again for an
+     unknown `kid`); `iss` is the bound issuer; `aud` holds
+     `banda:machine`; `typ` is `at+jwt`; `exp` not passed and `iat` not in
+     the future, with a minute's leeway; `cnf.jkt` equals the RFC 7638
+     thumbprint of the device key that signed the `hello`; the `hello`'s
+     signature itself; and `sub` (or the organisation's member it names)
+     is an account the machine has as a member: its Person's own account
+     on a Person's machine; on a team's machine, a member who joined by
+     an invitation. Membership of the organisation alone lets no one in.
+   - **Why one audience is enough.** A token is worth something only with
+     its device key. A machine that saw a token cannot use it at another:
+     it cannot sign a `hello` by that key, and a `hello` it saw names its
+     own nonce and host key. Were it shown elsewhere anyway, it would
+     pair only that key, which the machine does not hold. A resource per
+     machine would add nothing and is untried.
+   - Then the device's key is paired, as by an invitation (ADR 0152), and
+     from then on only that key opens a session at the door; the token is
+     not kept.
    - **At once, by default.** A machine has a setting to ask a device
      already in to confirm a new one first (Roma, 2026-12-09); a team's
-     machine may turn it on.
+     machine may turn it on. Who confirms: a device of the same member
+     that is already in, since a Person vouches for their own devices; if
+     they have none left, an admin, a member who holds the machine's own
+     right (the seventh right of the `server` track's members ADR,
+     #2567).
 
 5. **Roles live on the machine.** The token says who a Person is, never
    what they may do. An invitation through the account carries the role
@@ -141,24 +169,5 @@ the machine has. DPoP guards a stolen token, not a broken or dishonest
 ## Not tried
 
 The spike did not try passkeys, real e-mail, refresh rotation, or the
-engine's check in Rust (it checked by `jose` in Node). It did not try a
-resource per machine either (questions below).
-
-## Questions for Roma
-
-1. **A token's audience.** Pick: one resource per machine
-   (`banda:machine:<host key>`), so a token for one machine pairs at no
-   other; untried, as Better Auth lists its resources in its config.
-   Other: one resource for every machine, each machine checking only
-   that the account is its member.
-2. **When the machine talks to `api`.** Pick: only at Bind, Unbind and
-   when its relay's URL changes; no standing connection. Other: a
-   heartbeat, so the directory shows which machines are online (that is
-   what a device learns at the door anyway).
-3. **A token's life.** Pick: 10 minutes, no refresh token for pairing,
-   as it pairs once; the device keeps its session in `auth` to list its
-   machines. Other: Better Auth's hour.
-4. **A Person's devices on a team's machine.** Pick: every device of a
-   member's account is let in by its token, each asking the setting of
-   decision 4. Other: only the device that took the invitation, others
-   by an invitation each.
+engine's check in Rust (it checked by `jose` in Node), or a token carried
+in a door's `hello`.
