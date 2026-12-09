@@ -123,6 +123,12 @@ impl Paired {
         self.carry_quiet(was.read(), log);
     }
 
+    /// Whether the Person's Quiet holds at `now`, so nothing calls them
+    /// (ADR 0181): its `until` read by this machine's clock.
+    pub fn quiet_holds(&self, now: i64) -> bool {
+        (self.0.quiet.told.borrow().quiet).is_some_and(|quiet| quiet.holds(now))
+    }
+
     /// Carries the Person's Quiet, as `from` and this machine have it,
     /// into `to`, a log this machine joins or begins anew, where `to` has
     /// none as late and room for it (ADR 0181).
@@ -199,6 +205,7 @@ mod tests {
         arc.say_quiet(None, None).unwrap();
         assert_eq!(arc.entries().len(), had + 1, "said once");
         assert!(quiet.quiet.unwrap().holds(i64::MAX) && !quiet.here_only);
+        assert!(arc.quiet_holds(now_ms()));
 
         // The Mac learns it as the two meet, and turns it off: the last holds
         // on arc too.

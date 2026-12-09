@@ -8,11 +8,14 @@
 //! over a connection of its own to its own engine. A Thread calls as it
 //! begins to ask, fails, or is done: one that called so before the
 //! machine started, or before the Person looked away, is told of no more.
+//! While the Person's Quiet holds (ADR 0181), it pushes nothing, and a
+//! call made in it is not told as Quiet ends.
 
 use crate::places::Places;
 use crate::status::{Reader, ReaderGone, Status};
 use banda_agents::counts::{Calls, CountedThread, Stands};
 use banda_agents::model::ThreadId;
+use banda_kernel::now_ms;
 use banda_network::{Paired, Pushed};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -67,7 +70,8 @@ impl Reader for Teller {
             .flat_map(|known| began(known, &agents.threads))
             .filter_map(|thread| pushed(thread, machine))
             .collect();
-        if began.is_empty() || self.paired.looking() {
+        let (looking, quiet) = (self.paired.looking(), self.paired.quiet_holds(now_ms()));
+        if began.is_empty() || !pushes(looking, quiet) {
             return Ok(());
         }
         for device in self.paired.pushed() {
@@ -82,6 +86,13 @@ impl Reader for Teller {
         }
         Ok(())
     }
+}
+
+/// Whether a call is pushed: not while the Person looks at Banda on some
+/// device, whose window tells them, nor in their Quiet, where nothing
+/// does (ADR 0181).
+fn pushes(looking: bool, quiet: bool) -> bool {
+    !looking && !quiet
 }
 
 /// The `threads` that stand elsewhere than `known` had them.
@@ -191,6 +202,14 @@ mod tests {
 
         assert!(pushed(&thread(WORKING, None), None).is_none());
         assert!(pushed(&thread(Stands::turn(Calls::Woke), None), None).is_none());
+    }
+
+    #[test]
+    fn a_call_is_pushed_only_while_the_person_looks_nowhere_and_is_not_in_quiet() {
+        assert!(pushes(false, false));
+        assert!(!pushes(true, false), "a window tells them");
+        assert!(!pushes(false, true), "Quiet holds it");
+        assert!(!pushes(true, true));
     }
 
     #[test]
