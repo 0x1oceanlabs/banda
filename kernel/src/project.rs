@@ -3,6 +3,7 @@
 //! the engine's data, in `projects/<id>/`: `project.json`, which names the
 //! folder, the SQLite, the lock, and the modules' files.
 
+use crate::access::Members;
 use crate::cursors::{Cursor, Listener};
 use crate::environment::Environment;
 use crate::events::{self, Event, EventFilter};
@@ -243,7 +244,7 @@ pub struct Tally {
 pub(crate) struct Shared {
     /// Who may do what here (ADR 0179): the machine's, one for every
     /// Project.
-    pub members: Arc<crate::access::Members>,
+    pub members: Arc<Members>,
     pub passes: Arc<Passes>,
     pub window: Arc<Window>,
     /// Where its programs run (ADR 0084).
@@ -304,7 +305,7 @@ pub struct Project {
     manifest: std::sync::Mutex<Manifest>,
     /// Where its data went once it was removed: deleted as it closes.
     removed: std::sync::Mutex<Option<PathBuf>>,
-    members: Arc<crate::access::Members>,
+    members: Arc<Members>,
     store: Store,
     /// The modules that run here: [`Project::modules`].
     modules: std::sync::RwLock<Arc<[Arc<dyn Module>]>>,
@@ -491,7 +492,7 @@ impl Project {
     }
 
     /// Who may do what in it: the machine's members.
-    pub(crate) fn members(&self) -> &crate::access::Members {
+    pub(crate) fn members(&self) -> &Members {
         &self.members
     }
 
@@ -1251,7 +1252,7 @@ impl ModuleProject {
         arrive(projects, reached, coming)
     }
 
-    /// The other open Projects of this machine that this one's Person has,
+    /// The other open Projects of this machine, every one its members',
     /// by ID and name, where [`ModuleProject::deliver`] and
     /// [`ModuleProject::read_in`] reach (ADR 0166, decision 4); one in No
     /// Project by an empty name. None for a module of the machine.
@@ -1259,10 +1260,10 @@ impl ModuleProject {
         let Some(projects) = self.machine_projects() else {
             return Vec::new();
         };
-        let (here, owner) = (self.id(), self.owner());
+        let here = self.id();
         let projects = projects.read().await;
         let open = projects.values().filter_map(|entry| match entry {
-            Entry::Open(project) if project.id != here && project.owner() == owner => {
+            Entry::Open(project) if project.id != here => {
                 Some((project.id, project.manifest.lock().unwrap().name.clone()))
             }
             _ => None,

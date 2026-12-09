@@ -2,7 +2,7 @@
 //! them. It routes each call (`router.rs`), opens the scopes and their
 //! stores (`scopes.rs`), and serves its own `projects.*` (`projects.rs`).
 
-use crate::access::Caller;
+use crate::access::{Caller, Members};
 use crate::apps::App;
 use crate::environment::Environment;
 use crate::methods::Tool;
@@ -29,7 +29,7 @@ pub struct Kernel {
     pub(crate) own: Vec<PathBuf>,
     /// Who may do what on this machine (ADR 0179): the one way the
     /// kernel asks.
-    pub(crate) members: Arc<crate::access::Members>,
+    pub(crate) members: Arc<Members>,
     /// This boot of the engine. Outbox rows the engine claimed under another
     /// boot were cut short by a restart; workers' leases run on its clock.
     pub(crate) boot: Boot,

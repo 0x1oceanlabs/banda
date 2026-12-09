@@ -53,7 +53,7 @@ pub(crate) struct Standing {
 /// nothing. Agents may read and write the Project's work, and manage it as
 /// the Person does where the Person trusts their Project (ADR 0162); they
 /// never decide for a Person, nor say what is trusted.
-fn decide(participant: &Participant, right: Right, standing: &Standing) -> Result<(), Refusal> {
+fn decide(participant: &Participant, right: Right, standing: Standing) -> Result<(), Refusal> {
     match (participant, right) {
         (Participant::Person(_), _) => match standing.role {
             Some(Role::Admin) => Ok(()),
@@ -111,7 +111,7 @@ impl Members {
             Participant::Person(person) if *person == self.owner => Some(Role::Admin),
             _ => None,
         };
-        decide(participant, right, &Standing { role, trusted })
+        decide(participant, right, Standing { role, trusted })
     }
 }
 
@@ -280,6 +280,7 @@ mod tests {
     #[test]
     fn the_owner_may_do_everything() {
         let owner = PersonId::new();
+        let members = Members::of(owner);
         for right in [
             Right::Read,
             Right::Write,
@@ -290,15 +291,15 @@ mod tests {
         ] {
             for trusted in [true, false] {
                 let person = Participant::Person(owner);
-                assert_eq!(Members::of(owner).allows(&person, right, trusted), Ok(()));
+                assert_eq!(members.allows(&person, right, trusted), Ok(()));
             }
         }
     }
 
     #[test]
     fn another_person_may_do_nothing_yet() {
-        let owner = PersonId::new();
-        let refusal = Members::of(owner)
+        let members = Members::of(PersonId::new());
+        let refusal = members
             .allows(&Participant::Person(PersonId::new()), Right::Read, true)
             .unwrap_err();
         assert_eq!(refusal.code, Code::Forbidden);
@@ -311,16 +312,11 @@ mod tests {
     #[test]
     fn an_agent_manages_only_where_its_person_trusts_its_project_and_never_decides() {
         let owner = PersonId::new();
+        let members = Members::of(owner);
         let agent = Participant::Agent(AgentId::new());
         for trusted in [true, false] {
-            assert_eq!(
-                Members::of(owner).allows(&agent, Right::Read, trusted),
-                Ok(())
-            );
-            assert_eq!(
-                Members::of(owner).allows(&agent, Right::Write, trusted),
-                Ok(())
-            );
+            assert_eq!(members.allows(&agent, Right::Read, trusted), Ok(()));
+            assert_eq!(members.allows(&agent, Right::Write, trusted), Ok(()));
             for right in [Right::Decide, Right::Run, Right::Trust] {
                 let refusal = Members::of(owner)
                     .allows(&agent, right, trusted)
@@ -328,10 +324,7 @@ mod tests {
                 assert_eq!(refusal.code, Code::Forbidden);
             }
         }
-        assert_eq!(
-            Members::of(owner).allows(&agent, Right::Manage, true),
-            Ok(())
-        );
+        assert_eq!(members.allows(&agent, Right::Manage, true), Ok(()));
         let refusal = Members::of(owner)
             .allows(&agent, Right::Manage, false)
             .unwrap_err();
