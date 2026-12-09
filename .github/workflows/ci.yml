@@ -212,7 +212,23 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           echo "BANDA_CHROMIUM=$(ci/chromium.sh ~/.cache/banda-chromium)" >> "$GITHUB_ENV"
-      - run: scripts/check.sh ${{ matrix.parts }}
+      # The quarantine's flaky tests fail by design: when the report names
+      # only theirs, the job says how many in a warning and stays green, so
+      # a red mark on a PR always means something broke. Anything else, a
+      # build or a setup, still fails it (it gates no merge either way).
+      - env:
+          PARTS: ${{ matrix.parts }}
+        run: |
+          status=0
+          scripts/check.sh $PARTS || status=$?
+          if ((status)) && [[ $PARTS == quarantine ]]; then
+            failed=$(cat "$BANDA_REPORT"/*.tsv 2>/dev/null | awk -F'\t' '$2 == "failed"' | sort -u | wc -l)
+            if ((failed)); then
+              echo "::warning::$failed quarantined tests failed, as their issues say they may; ci's summary names them."
+              exit 0
+            fi
+          fi
+          exit "$status"
       - name: The window's traces
         if: failure() && matrix.parts != 'rust ts'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

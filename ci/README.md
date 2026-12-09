@@ -190,8 +190,11 @@ job again: that hides what must be fixed (#2563).
 - **The quarantine.** `ci/quarantine.txt` lists the flaky tests, each with
   its issue labelled `flaky`. Every part of `scripts/check.sh` leaves them
   out; `scripts/check.sh quarantine` runs them alone, and so does the
-  `check (quarantine)` job on every PR and push, which gates no merge:
-  its red reaches no `ci`. The list only falls: `what changed` refuses a
+  `check (quarantine)` job on every PR and push, which gates no merge.
+  When only quarantined tests failed, the job stays green and says how
+  many in a warning, `ci`'s summary naming them; it is red only when
+  something else broke, a build or a setup, and that reaches no `ci`
+  either. The list only falls: `what changed` refuses a
   PR that lengthens it, as it does any list marked `list: <name>`
   ([`scripts/lists.mjs`](../scripts/lists.mjs)), but by a commit's
   trailer `List-Raise: quarantine, <Roma's word>`. A fix takes its test
