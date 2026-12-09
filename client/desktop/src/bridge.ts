@@ -125,13 +125,16 @@ export const BRIDGE = bridge({
   /** This device's signature of the page's `ask` at a door; fails for
    * anything else. */
   hostAsk: invoke<[message: string], string>(),
-  /** Adds the machine at `door`, which let this device in as `device`
-   * and proved `hostKey`, to `hosts.toml` with a `door` and no `ssh`, and
-   * reaches it there. The entry written; fails for a machine another
-   * host is. */
+  /** Keeps `door`, which host `name`, joined through its relay, says it
+   * is served at on the tailnet, so its go tries it before the relay. */
   hostLearn: invoke<[name: string, door: string], void>(),
+  /** Adds the machine at `door`, by the `name` it said, which let this
+   * device in as `device` and proved `hostKey`: this device is handed it
+   * on its own machine's engine, and reaches it there; at a relay's
+   * address, by a row in `hosts.toml`. Its entry; fails for a machine
+   * another host is. */
   hostJoin: invoke<
-    [machine: { door: string; hostKey: string; device: string; name?: string }],
+    [machine: { name: string; door: string; hostKey: string; device: string }],
     HostEntry
   >(),
   /** This machine's look, as the desktop hears it from its engine. */

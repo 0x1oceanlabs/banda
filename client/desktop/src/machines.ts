@@ -6,10 +6,18 @@
  * into its table.
  */
 import { Effect, Schema } from "effect"
-import { type Answers, none, Refused, tellPage, text } from "@banda/desktop-kit"
+import {
+  type Answers,
+  Engine,
+  none,
+  Refused,
+  tellPage,
+  text,
+} from "@banda/desktop-kit"
 import { BRIDGE } from "./bridge"
 import { OwnEngine } from "./engine"
 import { signedHello } from "./forward"
+import { ownHands } from "./handed"
 import { Hosts } from "./hosts"
 import { terminalArgs } from "./routes"
 
@@ -99,7 +107,14 @@ export function machinesAnswers(latency: number) {
       Schema.Tuple([Schema.String, Schema.String]),
       ([name, door]) => Hosts.use((hosts) => hosts.learn(name, door)),
     ],
-    hostRemove: [text, ([name]) => Hosts.use((hosts) => hosts.remove(name))],
+    // One its own machine's engine hands is let go of there too.
+    hostRemove: [
+      text,
+      ([name]) =>
+        Effect.flatMap(ownHands, ({ unhand }) =>
+          Hosts.use((hosts) => hosts.remove(name, unhand))
+        ),
+    ],
     hostTest: [
       Schema.Tuple([Schema.String, Schema.NullOr(Schema.String)]),
       // An empty `banda` is none, as Add's.
@@ -156,13 +171,28 @@ export function machinesAnswers(latency: number) {
     hostJoin: [
       Schema.Tuple([
         Schema.Struct({
+          name: Schema.String,
           door: Schema.String,
           hostKey: Schema.String,
           device: Schema.String,
-          name: Schema.optional(Schema.String),
         }),
       ]),
-      ([machine]) => Hosts.use((hosts) => hosts.join(machine)),
+      // Handed this device on its own machine, it is reached as any
+      // machine handed (handed.ts).
+      ([machine]) =>
+        Effect.flatMap(ownHands, ({ hand }) =>
+          Hosts.use((hosts) =>
+            hosts.join(
+              machine,
+              hand({
+                name: machine.name,
+                host_key: machine.hostKey,
+                door: machine.door,
+                device: machine.device,
+              })
+            )
+          )
+        ),
     ],
-  } satisfies Answers<Machines, OwnEngine | Hosts>
+  } satisfies Answers<Machines, OwnEngine | Hosts | Engine>
 }

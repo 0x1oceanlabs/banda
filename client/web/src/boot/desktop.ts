@@ -196,10 +196,10 @@ export const device = {
     /** Adds the machine at `door`, which let this device in, and reaches
      * it there. */
     join: (machine: {
+      name: string
       door: string
       hostKey: string
       device: string
-      name?: string
     }): Promise<HostEntry> => desktop()?.hostJoin(machine) ?? elsewhere(),
     /** Takes the machines this device's own machine says it was handed,
      * in a browser: it keeps them for its next start, and one with a door
