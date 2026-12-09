@@ -117,7 +117,9 @@ PR.
     one for every Project, for the Chromium the engine fetched
     (`chromium.rs`), in the Project's own profile, `browser/profile`
     under the Project's data. Its ids count from 100001, so none is a
-    window's. The engine keeps which tabs are the machine's and each
+    window's, and on across the engine's runs (`browser-tabs` in the
+    machine's data), so a Pane that kept an old tab's id never
+    meets a new tab by it. The engine keeps which tabs are the machine's and each
     one's Project (`machine.rs`): a tab stays where it opened, a call
     on it asks the driver, and another Project's Agent hears of a tab
     there is not. `browser_tabs` lists the tabs the Person lent in the

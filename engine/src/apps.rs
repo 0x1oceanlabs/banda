@@ -232,6 +232,7 @@ mod build {
         let browser = Browser::new()
             .chromium(banda_browser::chromium::Chromium::of(&host.places.data))
             .driven_by(host.node.cloned(), folders)
+            .counts_in(host.places.data.join("browser-tabs"))
             .config_in(host.places.config.clone())
             .written_by(std::sync::Arc::new(write))
             .named(host.machine.named());

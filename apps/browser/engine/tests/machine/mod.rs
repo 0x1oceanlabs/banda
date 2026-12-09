@@ -44,6 +44,13 @@ impl Machine {
 
     async fn on(node: Node) -> Machine {
         let root = tempfile::tempdir().unwrap();
+        let counted = root.path().join("tabs-given");
+        Self::counting(root, node, counted).await
+    }
+
+    /// One whose count of the tabs' ids is kept in `counted`: another
+    /// machine's, as the same machine's engine started again.
+    async fn counting(root: tempfile::TempDir, node: Node, counted: PathBuf) -> Machine {
         let driver = root.path().join("driver");
         std::fs::create_dir_all(&driver).unwrap();
         std::fs::write(
@@ -54,6 +61,7 @@ impl Machine {
         let browser = Browser::new()
             .chromium(Chromium::at(CHROMIUM.into()))
             .driven_by(Some(node), vec![root.path().join("none"), driver])
+            .counts_in(counted)
             .config_in(root.path().join("config"));
         Self::with(root, browser).await
     }
@@ -211,6 +219,26 @@ async fn with_no_window_a_tab_opens_on_the_machine_and_its_calls_ask_the_driver(
         .filter(|line| line["started"].is_array())
         .count();
     assert_eq!(starts, 1);
+}
+
+#[tokio::test]
+async fn an_engine_started_again_gives_no_tab_id_it_gave_before() {
+    let before = Machine::new().await;
+    assert_eq!(before.open("https://example.com").await, 100001);
+    assert_eq!(before.open("https://example.com").await, 100002);
+    // The engine starts again: its tabs went with its driver, and the
+    // count of their ids stayed.
+    let counted = before.root.path().join("tabs-given");
+    let again = tempfile::tempdir().unwrap();
+    let after = Machine::counting(again, node(), counted).await;
+    assert_eq!(after.open("https://example.com").await, 100003);
+    refused(
+        after
+            .call("browser.snapshot", json!({ "tab": 100001 }))
+            .await,
+        Code::NotFound,
+        NO_TAB,
+    );
 }
 
 #[tokio::test]

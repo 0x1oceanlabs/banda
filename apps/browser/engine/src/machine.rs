@@ -24,7 +24,7 @@ use crate::settings::{self, BrowserSettings, SiteRule};
 use crate::setup::Setups;
 use crate::watching::{self, Driving, Seen, Watch};
 use crate::{LISTING, READING, SeenTab, TabPlace, following, site};
-use banda_kernel::host::Node;
+use banda_kernel::host::{Node, write_private};
 use banda_kernel::{AgentId, Call, Participant, ProjectId, Refusal, Stream};
 use banda_look::OneFile as _;
 use serde::Deserialize;
@@ -114,8 +114,10 @@ struct State {
     driver: Option<Arc<Driver>>,
     /// Each machine's tab. They go with their driver.
     tabs: HashMap<u32, Kept>,
-    /// How far the ids went since the engine started, from `FIRST_TAB`:
-    /// the next driver counts on from there, so no id is given twice.
+    /// How far the ids went, from `FIRST_TAB`: the next driver counts on
+    /// from there, so no id is given twice. Kept in `Tabs::counted` too,
+    /// so an engine that starts again counts on as well (#2066): a Pane
+    /// that kept an old tab's id never meets a new tab by it.
     given: u32,
 }
 
@@ -132,6 +134,9 @@ pub(crate) struct Tabs {
     /// Agent's call that came to one, a wait that began or ended, the
     /// driver starting or ending, and what the driver says changed.
     listed: watch::Sender<u64>,
+    /// The file that keeps how far the ids went, across the engine's
+    /// runs: none in a test that keeps nothing.
+    counted: Option<PathBuf>,
 }
 
 /// Who waits in a tab, as its watchers hear it.
@@ -212,12 +217,22 @@ impl Tabs {
             if state.driver.is_none() {
                 return;
             }
+            let was = state.given;
             for tab in tabs {
                 state.tabs.entry(tab).or_insert_with(|| {
                     new = true;
                     Kept::of(project)
                 });
                 state.given = state.given.max(tab.saturating_sub(FIRST_TAB) + 1);
+            }
+            // Written under the lock, so a count never goes back.
+            if state.given > was
+                && let Some(counted) = &self.counted
+                && let Err(error) = write_private(counted, state.given.to_string().as_bytes())
+            {
+                // Not written, an id is given again only after a restart,
+                // as before the count was kept: the tab opens all the same.
+                tracing::warn!("could not keep the count of the machine's tabs: {error}");
             }
         }
         if new {
@@ -591,7 +606,7 @@ impl Machine {
             return Err(self.asks.ask_setup(call, thread, &setups).await?);
         }
         let chromium = chromium.ready()?;
-        let first = FIRST_TAB + self.state().given;
+        let first = FIRST_TAB.saturating_add(self.tabs.state().given);
         let changed = self.tabs.listed.clone();
         let driver = Driver::start(node, &program, &chromium, first, changed).map_err(|error| {
             Refusal::app_unavailable(format!(
@@ -602,6 +617,35 @@ impl Machine {
         self.state().driver = Some(driver.clone());
         self.tabs.relisted();
         Ok(driver)
+    }
+
+    /// Keeps the count of the tabs' ids in `counted`, while it is built,
+    /// and counts on from what it says. A count there that cannot be read
+    /// is left as it is, and none is kept this run: one written over with
+    /// a smaller one would give its ids again.
+    pub(crate) fn count_in(&mut self, counted: PathBuf) {
+        let tabs = Arc::get_mut(&mut self.tabs).expect("the browser is built before it is shared");
+        let before = match std::fs::read_to_string(&counted) {
+            Ok(said) => said
+                .trim()
+                .parse::<u32>()
+                .map_err(|error| error.to_string()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(0),
+            Err(error) => Err(error.to_string()),
+        };
+        match before {
+            Ok(given) => {
+                tabs.state
+                    .get_mut()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .given = given;
+                tabs.counted = Some(counted);
+            }
+            Err(error) => tracing::warn!(
+                "the count of the machine's tabs in {} is not read: {error}",
+                counted.display()
+            ),
+        }
     }
 
     /// Where the tab `tab` is for `call`. A machine's tab of another
