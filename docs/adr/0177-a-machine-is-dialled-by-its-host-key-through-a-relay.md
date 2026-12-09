@@ -83,14 +83,13 @@ SSO and limits wait.
    - No lookup service: a client gets the relay's URL from the
      invitation or the directory, never from DNS, so nothing of n0's is in
      the path.
-   - **Waits for Roma's word: a team's relay with no account.** Pick: a
+   - **A team's own relay works with no account** (Roma, 2026-12-09). A
      team may run the relay of `infra/relay/` itself and use it with no
      account, as its own infrastructure beside SSH and a tailnet: its URL
      in `relay`, set by an admin, its own list of keys, and invitation
-     links that carry it. Other: self-hosting comes only whole, `auth`,
-     relay and `api` together, and `relay` takes only the relay of the
-     issuer the machine is bound to. This paragraph is the one place this
-     ADR changes either way.
+     links that carry it. _Not chosen:_ self-hosting only whole, `auth`,
+     relay and `api` together, with `relay` taking only the relay of the
+     issuer the machine is bound to.
 
 4. **Who dials.**
    - **The desktop's main** asks its own engine for a loopback port that
@@ -121,7 +120,7 @@ SSO and limits wait.
    - **Through Banda's relay, the Person invited makes an account** (an
      e-mail and a code) before the relay lets their device in (decision
      6). A link with no account stays for a tailnet's door and SSH, and
-     for a team's own relay if Roma's word in decision 3 allows it.
+     for a team's own relay (decision 3).
    - An invitation is one thing with two carriers: this link, which an
      admin hands over, and the Banda account, which brings it by e-mail.
      What it carries is the same in both: the machine's host key, its
