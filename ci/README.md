@@ -192,8 +192,10 @@ job again: that hides what must be fixed (#2563).
   out; `scripts/check.sh quarantine` runs them alone, and so does the
   `check (quarantine)` job on every PR and push, which gates no merge:
   its red reaches no `ci`. The list only falls: `what changed` refuses a
-  PR that lengthens it. A fix takes its test off the list and closes its
-  issue.
+  PR that lengthens it, as it does any list marked `list: <name>`
+  ([`scripts/lists.mjs`](../scripts/lists.mjs)), but by a commit's
+  trailer `List-Raise: quarantine, <Roma's word>`. A fix takes its test
+  off the list and closes its issue.
 - **Rust's tests** run with `--no-fail-fast`, and those that failed by
   name run once more. One that passes then is a flake: the run says so in
   a warning, `A flaky test`, and stays green. A crash, a doctest or a test
@@ -222,6 +224,9 @@ what GitHub leaves undone (#2563):
 - A run that failed to start in the last three hours starts again, once.
 - While `main` is red, one open issue, "main is red", names the tests
   that failed there; it closes once `main` is green.
+- On Mondays, the lists raised on `main` in the week before, by their
+  commits' `List-Raise:` trailers, go to Roma in one issue labelled
+  `waits-roma`.
 
 `ci/watch.sh --dry-run` says what it would do, and does nothing.
 

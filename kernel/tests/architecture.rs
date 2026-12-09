@@ -250,6 +250,7 @@ const NOT_AN_APP: [(&str, &str); 5] = [
 ];
 
 /// Where the platform's Rust still names an App, and how often.
+// list: kernel-platform-app-names
 const PLATFORM_NAMES: &[(&str, usize)] = &[
     // Two widgets of the Bar by their ids.
     ("platform/look/engine/src/settings.rs", 2),

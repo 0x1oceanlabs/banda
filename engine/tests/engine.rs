@@ -1418,9 +1418,11 @@ fn an_agent_reaches_banda_through_banda_mcp() {
         .collect();
     let whole: usize = sizes.iter().map(|(_, size)| size).sum();
     assert!(
+        // list: engine-tools-whole-bytes
         whole <= 32_700,
         "the tools' definitions are {whole} bytes, over their budget"
     );
+    // list: engine-tool-bytes
     let long: Vec<_> = sizes.iter().filter(|(_, size)| *size > 3_100).collect();
     assert!(long.is_empty(), "over a tool's budget: {long:?}");
     // A tool's hints come from its method's line (ADR 0173, decision 2):

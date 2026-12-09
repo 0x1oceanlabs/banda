@@ -197,6 +197,7 @@ test("a file that no longer reaches a module leaves the list", () => {
  * workspace numbers lost their call dot. None joins the list, and an
  * import that goes leaves it.
  */
+// list: web-tiling-still
 const TILING_STILL: Record<string, string[]> = {
   "web/src/tiling/PaneFrame.tsx": ["../window/attach", "../titles/Title"],
   "web/src/tiling/store.ts": ["../sidebar"],
@@ -236,6 +237,7 @@ test("nothing in the Tiling draws a Thread's Mark", () => {
  * the owner's Mark into it). Of the mark, the Tiling takes only types but
  * for the Deck's two. None joins the list, and one that goes leaves it.
  */
+// list: web-tiling-banda-mark
 const TILING_BANDA_MARK = [
   "web/src/tiling/Tabs.tsx: BandaMark",
   "web/src/tiling/Tabs.tsx: MARK_WORDS",
@@ -285,6 +287,7 @@ test("the Tiling takes no more of Banda's mark than the list holds", () => {
  * is its part of the Slot. None joins the list, and one that goes leaves
  * it.
  */
+// list: web-tiling-marks
 const TILING_MARKS: string[] = []
 
 test("the Tiling reads an Item's Mark no more than the list holds", () => {
@@ -358,6 +361,7 @@ test("the Tiling names nothing the Apps list", () => {
  * list, as `item@1` names its owner. None joins it, and one that goes
  * leaves it.
  */
+// list: web-agent-readers
 const AGENT_READERS = [
   "web/src/calls/fold.ts",
   "web/src/calls/sight.ts",
@@ -420,6 +424,7 @@ test("the calls part reads no layout, and of the Tiling only its model", () => {
  * the bridge through. None joins the list.
  */
 const DEVICE = "client/web/src/boot/desktop.ts"
+// list: web-bridge-readers
 const DESKTOP_READS: Record<string, number> = {
   "client/ui/src/desktop.ts": 1,
 }
@@ -498,6 +503,7 @@ test("only the Window gives run to what it draws", () => {
  * `../sidebar`, by every form of import, a mock's among them. The list
  * holds who still reaches past the door; it is empty, and stays so.
  */
+// list: web-past-the-door
 const PAST_THE_DOOR: string[] = []
 
 test("outside the sidebar, its code is taken only through its door", () => {
@@ -539,6 +545,7 @@ test("outside the sidebar, its code is taken only through its door", () => {
  * picker runs as its App's action by its id. Each list only falls, and no prop, whatever its type, is a
  * Project's or a Thread's verb.
  */
+// list: web-sidebar-code
 const SIDEBAR_CODE: Record<string, Record<string, string[]>> = {
   "web/src/sidebar/list/Edge.tsx": {
     Edge: ["onWidth", "onHide", "onHiding"],
@@ -638,6 +645,7 @@ test("the sidebar list pins no Project and writes no agents.toml or tiling.toml"
  * until who is told moves to the host (E9). A file that asks is listed
  * here; one that stops leaves the list, and none joins it.
  */
+// list: web-asking-sight
 const ASKING_SIGHT = ["platform/notifications/pane/src/teller.ts"]
 
 test("only the files listed ask the Window where the Person looks", () => {
@@ -705,6 +713,7 @@ test("one place answers a pick, and only the action reaches it", () => {
  * Project as it is removed (`Module.goesWith`). None joins the list, and
  * one that goes leaves it. Not what only tests use.
  */
+// list: web-app-strings
 const APP_STRINGS = ["web/src/window/actions.ts: files.stat"]
 
 /** The words the Apps declare: `agents`, `thread`, `browser`, `files`… */
@@ -745,6 +754,7 @@ test("a verb the page asks for is one of Banda's, which no App's word starts (AD
  * lowers it; the room lets PRs in flight that each cut a few lines leave
  * it alone.
  */
+// list: web-window-lines
 const WINDOW_LINES = 379
 const SLACK = 20
 
@@ -765,6 +775,7 @@ test("the Window's root keeps under its ceiling, and the ceiling follows it down
  * into a part, not the frame. It only falls, as the Window's does: a PR
  * that cuts the file more than `SLACK` lines below it lowers it.
  */
+// list: sidebar-lines
 const SIDEBAR_LINES = 161
 
 test("the sidebar's frame keeps under its ceiling, and the ceiling follows it down", () => {
@@ -927,6 +938,7 @@ test("each file on the list names an unstable mark its module holds, and each ma
  * each by its file and what it animates, once for each place it does, and
  * the list only falls.
  */
+// list: web-layout-motion
 const LAYOUT_MOTION = [
   "apps/agents/pane/src/thread/Minimap.tsx: transition-all",
   "apps/files/pane/src/acts.tsx: transition-[width]",
@@ -970,6 +982,7 @@ const CLOCK = "client/ui/src/lib/frames.ts"
  * keeps the clock from stopping, so none is added; a place that joins the
  * clock comes off, and the list only falls.
  */
+// list: web-own-frames
 const OWN_FRAMES: Record<string, number> = {
   "apps/agents/pane/src/thread/Find.tsx": 1,
   "apps/agents/pane/src/thread/Quote.tsx": 1,
@@ -1052,6 +1065,7 @@ test("only the Tiling configures a Tile, as the list holds", () => {
  * leaves the list, which only falls. The terminal and the browser's page
  * read their Tiles' (ADR 0088, decision 5).
  */
+// list: web-sizing
 const SIZING: Record<string, number> = {
   // T3's own, for a host that says no size: Banda's terminal hears its
   // Tile's, so it makes none.
@@ -1282,6 +1296,7 @@ test("the sidebar list, the counts and Alt+U go by one order", () => {
  * that arrangement's Group; and `useTiling.ts`'s, each change's command
  * ID. None joins the list, and the counts only fall.
  */
+// list: web-making-ids
 const MAKING_IDS: Record<string, number> = {
   "web/src/tiling/model.ts": 5,
   "web/src/tiling/store.ts": 1,
@@ -1388,6 +1403,7 @@ test("@banda/ui holds no global of a Thread's details card", () => {
  * App's own parts ask theirs. None joins the list, and one that goes
  * leaves it.
  */
+// list: web-app-methods
 const APP_METHODS = [
   // The read a window's file act checks its file with, on the machine of
   // the file's Project, in place of this device's disk (ADR 0106, step 3a);
@@ -1412,6 +1428,7 @@ test("the Window asks an App's engine part by name no more than the list holds",
  * the platform's are not another App's. None joins the list, and one
  * that goes leaves it.
  */
+// list: web-app-runs
 const APP_RUNS = [
   "apps/agents/pane/src/thread/Thread.tsx: browser.open",
   "apps/agents/pane/src/thread/run-line.ts: terminal.run",
@@ -1453,6 +1470,7 @@ test("an App runs another App's action by its id no more than the list holds", (
  * field by the Window's actions once the store is the Window's again. None
  * joins the list, and one that goes leaves it.
  */
+// list: web-naming-store
 const NAMING_STORE = ["apps/agents/pane/src/list/items.ts"]
 
 test("an App reaches the title field's store no more than the list holds", () => {
@@ -1470,6 +1488,7 @@ test("an App reaches the title field's store no more than the list holds", () =>
  * (`ItemAction.does`), by file, once for each place: a stand-in for the
  * intents of B8 (#862). None joins the list, and one that goes leaves it.
  */
+// list: web-by-does
 const BY_DOES = [
   "web/src/menu/menu.ts: action.does",
   "web/src/sidebar/list/LaterPicker.tsx: itemActionOf",
@@ -1504,6 +1523,7 @@ test("the Window finds an item action by what it does no more than the list hold
  * Person's marks on their way to a host (ADR 0096). The core keeps none
  * (ADR 0089). None joins the list, and one that goes leaves it.
  */
+// list: web-module-stores
 const MODULE_STORES = [
   "apps/agents/pane/src/list/sent.ts: sent",
   "client/web/src/sidebar/list/LaterPicker.tsx: picking",
@@ -1645,6 +1665,7 @@ test("a Pane's header gives what fills it the Pane alone", () => {
  * it are listed: it lets any App read every Item, so only what fills a
  * Pane's header with its own does, and the list only falls.
  */
+// list: web-item-readers
 const ITEM_READERS = ["apps/agents/pane/src/list/header.tsx"]
 
 /** What `file` takes, by name, or `*` for all of it, of each module
@@ -2310,6 +2331,7 @@ test("the desktop imports nothing of the page", () => {
  * takes it (WS10 part 12): what else needs of the desktop is a part of
  * the port, `Device`.
  */
+// list: web-bridge-types
 const BRIDGE_TYPES = ["web/src/boot/desktop.ts"]
 
 test("the page takes the bridge's table only as a type, in the files listed", () => {
@@ -2403,6 +2425,7 @@ test("no path the core or the bridge left stands, nor a file that only re-export
  * modules that take it from the kit until L3 splits it (ADR 0089,
  * decision 1). The list only falls.
  */
+// list: web-ui-from-core
 const UI_FROM_CORE = [
   "client/ui/src/lib/projects.ts: openProjects",
   "client/ui/src/lib/projects.ts: shownProjects",
@@ -2460,6 +2483,7 @@ test("the kit names the core again only as listed", () => {
  * Thread's own lines of its Later, read off its own events. None joins
  * the list, and one that goes leaves it.
  */
+// list: web-later-readers
 const LATER_READERS = [
   "apps/agents/pane/src/lines/ended.tsx",
   "apps/agents/pane/src/thread/Later.tsx",
@@ -2507,6 +2531,7 @@ test("where a Thread stands is read from status.ts, and no more files read a Lat
  * a global another file set, it does not see. The same-path test and the
  * kit catch what runs.
  */
+// list: web-reaching
 const REACHING: Record<string, { places: number; until: string }> = {}
 
 /**
@@ -2715,6 +2740,7 @@ test("a file is stamped with its Project or its device only in the places listed
  * and a notification's as the Window marks which machine lists what calls
  * (`Listed.host`), with the directory (1a″).
  */
+// list: web-asking-where
 const ASKING_WHERE: Record<string, number> = {
   "apps/agents/pane/src/ThreadPane.tsx": 1,
   "apps/agents/pane/src/thread/Thread.tsx": 10,

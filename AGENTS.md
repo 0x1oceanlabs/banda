@@ -107,6 +107,10 @@ says which test holds which border.
 - A case a check must allow goes in its list, with its reason. The lists
   only fall: never raise a count or add a line to make a test pass. Take
   the other road (the registry, a fact, an intent, the kit), or ask Roma.
+  A list is marked `list: <name>`, and `what changed` refuses its rise
+  ([`scripts/lists.mjs`](scripts/lists.mjs)) but by a commit's trailer
+  `List-Raise: <name>, <Roma's word>`: where Roma gave it, never your own
+  reason. Roma reads each week's.
 - A new border comes with its check, in the same PR.
 - A rule you find held only in words, here or in an ADR, becomes a check
   or an issue.

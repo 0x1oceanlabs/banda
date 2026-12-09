@@ -217,7 +217,7 @@ banda/
 ## Checks that hold the shape
 
 A border is real when a check holds it. Each list of what a check still
-allows only falls.
+allows only falls, and `scripts/lists.mjs` holds each marked one.
 
 | What is held | The test | Its detail |
 | --- | --- | --- |

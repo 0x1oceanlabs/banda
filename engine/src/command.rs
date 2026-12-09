@@ -423,6 +423,7 @@ mod tests {
     /// what starts, stops and reaches the engine, and what moves a Task,
     /// are written so; a method an Agent or a Person asks for is a tool.
     /// The counts only fall.
+    // list: cli-methods-by-hand
     const BY_HAND: &[(&str, usize)] = &[
         ("account.rs", 21),
         ("act.rs", 1),

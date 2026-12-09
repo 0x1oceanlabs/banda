@@ -79,6 +79,7 @@ function projectReads(source: string, file: string): string[] {
  * file more than `SLACK` lines below it lowers it; what main gains goes
  * into a part, not the root.
  */
+// list: desktop-main-lines
 const MAIN_LINES = 374
 const SLACK = 20
 
@@ -101,6 +102,7 @@ test("main's root keeps under its ceiling, and the ceiling follows it down", () 
  * decision 9). None is left: the engines' and the machines' are
  * `machines.ts`'s, the last to go.
  */
+// list: desktop-main-answers
 const MAIN_ANSWERS: string[] = []
 
 /** The parts `source` answers itself in its `serve(…)`: those written
@@ -222,6 +224,7 @@ const EDGE = "client/desktop/src/main.ts"
 
 /** Where else main runs an effect, and how often. A list that only
  * falls: a place that runs one less lowers its count. */
+// list: desktop-runs-beside-the-edge
 const RUNS_BESIDE_THE_EDGE: Record<string, number> = {
   // The bridge's table: each of the page's calls runs on the runtime
   // main.ts hands it.

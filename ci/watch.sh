@@ -11,6 +11,9 @@
 # - A run that failed to start in the last three hours starts again, once.
 # - A red `main` has one open issue, "main is red", that names the tests
 #   from the run's summary (ci/README.md); it closes when main is green.
+# - On Mondays, the lists raised on main in the week before, each by its
+#   commit's `List-Raise:` trailer (scripts/lists.mjs), in one issue for
+#   Roma, labelled `waits-roma`; none in a week, no issue.
 #
 #   ci/watch.sh            with GH_TOKEN and GH_REPO, as the workflow runs it
 #   ci/watch.sh --dry-run  says what it would do, and does nothing
@@ -68,6 +71,28 @@ since=$(date -u -d '-3 hours' +%Y-%m-%dT%H:%M:%SZ)
 gh run list --status startup_failure --created ">=$since" --limit 50 \
   --json databaseId,attempt --jq '.[] | select(.attempt == 1) | .databaseId' |
   while read -r run; do act gh run rerun "$run" || echo "watch: run $run cannot start again" >&2; done
+
+# The lists raised last week, once, on Monday; a failure here leaves the
+# rest of the watch to run.
+lists_raised() {
+  local to title from raised
+  to=$(date -u +%Y-%m-%d)
+  title="Lists raised in the week to $to"
+  from=$(date -u -d "$to -7 days" +%Y-%m-%dT00:00:00Z)
+  raised=$(gh api --paginate "repos/{owner}/{repo}/commits?sha=main&since=$from&until=${to}T00:00:00Z" \
+    --jq '.[] | .sha[0:9] as $sha | .commit.message | split("\n")[] | select(startswith("List-Raise:")) | "- \($sha) \(.)"')
+  [[ -n $raised ]] || return 0
+  [[ -z $(gh issue list --state all --search "\"$title\" in:title" --json title \
+    --jq "[.[] | select(.title == \"$title\")] | first | .title // empty") ]] || return 0
+  act gh issue create --title "$title" --label waits-roma --label track:ground --body "The lists that only fall rose on \`main\` in the week to $to, each by its commit's trailer, which names Roma's word (scripts/lists.mjs):
+
+$raised
+
+Close this issue once read. It is written by \`ci/watch.sh\`."
+}
+if [[ $(date -u +%u) == 1 ]]; then
+  lists_raised || echo "watch: the lists raised last week are not told" >&2
+fi
 
 # A red main: one open issue that says which tests.
 title="main is red"

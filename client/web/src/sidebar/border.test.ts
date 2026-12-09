@@ -50,6 +50,7 @@ const taken = (of: (file: string) => string[]): Record<string, string[]> =>
  * the sidebar, and takes another road first, as an action by its id, a
  * source (`sources.ts`), or `@banda/ui`.
  */
+// list: sidebar-out
 const OUT: Record<string, string[]> = {
   "bar/Counts.tsx": ["look"],
   "bar/SmallList.tsx": [
@@ -118,6 +119,7 @@ const PLATFORM = new Set(["look", "machines", "settings", "sidebar"])
 
 /** The Apps' types the sidebar still reads, by file: a Task's card draws
  * what its Agent does and its pull request by them. It only falls. */
+// list: sidebar-apps
 const APPS: Record<string, string[]> = {
   "cards/model.ts": ["agents", "pulls"],
 }

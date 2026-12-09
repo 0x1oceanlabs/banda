@@ -5,6 +5,7 @@
 # `window <issue> <spec file> <its title, or how it begins>`; its issue is
 # labelled flaky. The list only falls: `what changed` refuses a PR that
 # lengthens it. A test fixed leaves it in the PR that closes its issue.
+# list: quarantine lines
 window 2639 remote-move.spec.ts a Thread moves to arc's Project with its folder's work
 window 2640 keys.spec.ts each tiling key is drawn, and what is drawn is the engine's
 window 2641 sidebar-machines.spec.ts with arc away, its cards stay where they are

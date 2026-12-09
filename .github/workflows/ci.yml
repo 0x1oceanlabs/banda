@@ -43,6 +43,10 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    # pull-requests, for the PR's commits and their List-Raise trailers.
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       code: ${{ steps.diff.outputs.code }}
       rust: ${{ steps.diff.outputs.rust }}
@@ -79,18 +83,31 @@ jobs:
             done
             exit 1
           fi
-      # ci/quarantine.txt only falls: a flaky test is fixed, not added.
-      - name: The quarantine grows not
+      # The lists a test keeps only fall (AGENTS.md, "Borders are held by
+      # checks"): one rises only by a commit's `List-Raise:` trailer, which
+      # names Roma's word. The run's summary shows each trailer of the PR.
+      - id: node
         if: github.event_name == 'pull_request'
+        run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        if: github.event_name == 'pull_request'
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - name: The lists only fall
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
-          tests() { grep -cv -e '^#' -e '^[[:space:]]*$' || true; }
-          git cat-file -e HEAD^1:ci/quarantine.txt 2>/dev/null || exit 0
-          before=$(git show HEAD^1:ci/quarantine.txt 2>/dev/null | tests)
-          after=$(tests < ci/quarantine.txt)
-          if ((after > before)); then
-            echo "::error file=ci/quarantine.txt::The quarantine had $before tests and would have $after: it only falls. Fix the flaky test, or ask Roma."
-            exit 1
+          LIST_RAISE=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/commits" -q '.[].commit.message' |
+            sed -n 's/^List-Raise:[[:space:]]*//p')
+          export LIST_RAISE
+          if [[ -n $LIST_RAISE ]]; then
+            { echo "### Lists this PR raises"; sed 's/^/- List-Raise: /' <<<"$LIST_RAISE"; } >> "$GITHUB_STEP_SUMMARY"
           fi
+          node scripts/lists.mjs --base HEAD^1
 
   check:
     # GitHub adds the parts, "check (rust ts)"; a skipped job is just "check".
