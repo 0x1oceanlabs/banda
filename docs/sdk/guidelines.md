@@ -96,13 +96,13 @@ What Apps give never talk to each other.
   registry refusing an undeclared listen.
 - **borders.4 Import no other App, and none of its contract types.** A
   Pane imports only the contract, the kit, React and lucide
-  (`apps/git/pane/src/architecture.test.ts:11-19`, which still lets Git
-  import Threads' contract at `:12`), and the client core only as
+  (`client/ui/src/testing/panes.test.ts`, which still lets Git import
+  Threads' contract), and the client core only as
   `@banda/core/react`, where its hooks and contexts are (`useHere`,
   `useRun`, `useMachines`). Name another App's things by Address.
-  *Check:* today (one copy of the test per App, and "an App or a platform
+  *Check:* today (one test walks every Pane, and "an App or a platform
   part takes the core only from @banda/core/react" in
-  `client/web/src/architecture.test.ts`); planned (one shared test).
+  `client/web/src/architecture.test.ts`).
 - **borders.5 The kernel, the platform, the Window and the Tiling name no
   App.** No App id in their strings, no Thread-shaped type such as
   `Listed` (`client/ui/src/pane.ts:232`). *Check:* today for the kernel

@@ -99,6 +99,9 @@
  * - No App code asks where its Pane is (ADR 0106, law 6): what reads a
  *   Pane's host, and each check of what it read, is counted by file, and
  *   the counts only fall.
+ * - A Harness is named only in its registry, `platform/harnesses` (the
+ *   deep refactor plan's §7, row 5): what else in TypeScript names one by
+ *   its ID is counted by file, and the counts only fall.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join, relative, sep } from "node:path"
@@ -106,6 +109,7 @@ import {
   appStrings,
   appWords,
   beyond,
+  code,
   componentProps,
   desktopReads,
   drawingFiles,
@@ -2766,4 +2770,81 @@ test("App code asks where its Pane is no more than the list holds", () => {
 
 test("a file that asks less where its Pane is lowers its count", () => {
   expect(askingWhere).toEqual(ASKING_WHERE)
+})
+
+/** Each Harness's ID, as its row in the registry says it: the `id: "…",`
+ * lines of `kinds.rs`, outside its tests, as the kernel's test reads
+ * them. Finding none fails, so a row renamed cannot leave the check
+ * checking nothing. */
+const harnessIds = (() => {
+  const rows = readFileSync(
+    join(root, "platform/harnesses/engine/src/kinds.rs"),
+    "utf8"
+  ).split("#[cfg(test)]")[0]!
+  const ids = [...rows.matchAll(/^\s*id: "([^"]+)",$/gm)].map(([, id]) => id!)
+  expect(ids.length, "kinds.rs has no row's `id`").toBeGreaterThan(0)
+  return ids
+})()
+
+/** How often `text` names one of `ids` as a string of its own: `"<id>"`,
+ * `'<id>'` or `` `<id>` ``. */
+function namesAHarness(text: string, ids: readonly string[]): number {
+  const named = new RegExp(`(["'\`])(?:${ids.join("|")})\\1`, "g")
+  return [...text.matchAll(named)].length
+}
+
+/**
+ * Where TypeScript outside the Harnesses' registry names a Harness by its
+ * ID, by file and how often (the deep refactor plan's §7, row 5): the
+ * rest asks the registry, so a Harness added is a row and not a hunt. Its
+ * tests and the generated contract are not read. A list that only falls.
+ */
+// list: ts-harness-names
+const TS_HARNESS_NAMES: [string, number][] = [
+  // Which Harness's keys the account's page says, and how.
+  ["apps/agents/pane/src/settings/AccountKeys.tsx", 1],
+  // The Harnesses whose accounts a key can sign in to.
+  ["apps/agents/pane/src/settings/AccountPage.tsx", 2],
+  // How each Harness's account is set up: its sign-in and its key.
+  ["apps/agents/pane/src/settings/AccountSetup.tsx", 2],
+  // The Harnesses an account added can take a key for.
+  ["apps/agents/pane/src/settings/AgentsSettings.tsx", 2],
+  // Each Harness's own emblems, and the one it falls back to.
+  ["client/ui/src/components/emblem.tsx", 4],
+  // The program a machine's sign-in runs in its terminal.
+  ["client/web/src/settings/MachinesSettings.tsx", 2],
+]
+
+test("TypeScript names a Harness only in its registry, but the listed", () => {
+  const registry = join(root, "platform/harnesses")
+  const places = [
+    ...["client", "sdk"].flatMap((top) =>
+      readdirSync(join(root, top)).map((one) => join(root, top, one, "src"))
+    ),
+    ...[...folders.values()]
+      .filter((folder) => folder !== registry)
+      .flatMap((folder) =>
+        readdirSync(folder).map((one) => join(folder, one, "src"))
+      ),
+  ].filter((folder) => existsSync(folder))
+  const generated = join(root, "sdk/contract/src/generated")
+  const naming = places
+    .flatMap((folder) => sources(folder, { tests: false }))
+    .filter((file) => !file.startsWith(generated))
+    .flatMap((file): [string, number][] => {
+      const count = namesAHarness(code(file), harnessIds)
+      return count > 0 ? [[relative(root, file), count]] : []
+    })
+    .sort(([a], [b]) => a.localeCompare(b))
+  expect(naming).toEqual(TS_HARNESS_NAMES)
+})
+
+test("the count sees a Harness named as a string of its own", () => {
+  const ids = ["ant", "bee"]
+  expect(
+    namesAHarness(`if (id === "ant" || id === 'bee' || id === \`ant\`) {}`, ids)
+  ).toBe(3)
+  expect(
+    namesAHarness(`const a = "ant-2", b = "beetle", c = "a ant"`, ids)
+  ).toBe(0)
 })

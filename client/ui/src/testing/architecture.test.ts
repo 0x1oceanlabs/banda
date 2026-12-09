@@ -5,6 +5,7 @@ import ts from "typescript"
 import { expect, test } from "vitest"
 import {
   MANIFEST_NAMES,
+  code,
   componentProps,
   desktopReads,
   drawingFiles,
@@ -26,6 +27,25 @@ test("the check sees every kind of import", () => {
       `import a from "x"\nimport "y"\nconst z = import("z")\nexport { b } from 'w'`
     )
   ).toEqual(["x", "y", "z", "w"])
+  expect(imports(`type From = Pick<App, "from" | "git">`)).toEqual([])
+})
+
+test("a file's code is read without its comments, its strings whole", () => {
+  const folder = mkdtempSync(join(tmpdir(), "banda-code-"))
+  try {
+    const file = join(folder, "said.tsx")
+    writeFileSync(
+      file,
+      `// "ant"\n/** "bee" */\nconst a = "// ant" /* "bee" */\nconst b = <i>{"bee"}</i>\n`
+    )
+    const text = code(file)
+    expect(text).not.toMatch(/"ant"|\/\*/)
+    expect(text).toContain(`"// ant"`)
+    expect(text).toContain(`"bee"`)
+    expect(code(file)).toBe(text)
+  } finally {
+    rmSync(folder, { recursive: true })
+  }
 })
 
 test("the check sees each way code reads the desktop's bridge, and not what only names it", () => {
