@@ -37,8 +37,11 @@ relay started again.
    (`[access] allowlist`, as Banda's lists by hand until its account
    lets in what it knows, ADR 0177 decision 6), everyone
    (`access = "everyone"`), or whom a service of the team's says
-   (`[access.http]`). A machine's key is its host key, which
-   `banda status` says in base64url; the list takes it in hex.
+   (`[access.http]`). A machine that answers is listed by its host
+   key, which `banda status` says; a device that dials, by its device
+   key, which `banda devices list` says on a machine it paired with
+   (ADR 0177, decision 4). Both are base64url there; the list takes
+   them in hex.
 4. `docker compose up -d` in the folder. The first start asks Let's
    Encrypt for the certificate, which takes a few seconds.
 5. `curl https://<name>/healthz` answers `{"status":"ok",…}`.
