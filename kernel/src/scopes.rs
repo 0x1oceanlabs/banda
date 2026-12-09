@@ -172,6 +172,7 @@ impl KernelBuilder {
         tokio::spawn(passes::renewing(Arc::downgrade(&passes)));
         let window = Arc::<Window>::default();
         let projects = Projects::default();
+        let members = Arc::new(crate::access::Members::of(self.owner));
         let machine = if of_machine.is_empty() {
             None
         } else {
@@ -192,6 +193,7 @@ impl KernelBuilder {
             let (modules, data) = (of_machine.into(), folder.clone());
             let engine = Shared {
                 owner: self.owner,
+                members: members.clone(),
                 passes: passes.clone(),
                 window: window.clone(),
                 environment: self.environment.clone(),
@@ -213,6 +215,7 @@ impl KernelBuilder {
             projects_data,
             own,
             owner: self.owner,
+            members,
             boot,
             runs: watch::Sender::new(Arc::new(Runs::of(
                 self.modules.clone(),
@@ -416,6 +419,7 @@ impl Kernel {
     ) -> Result<Arc<Project>, Error> {
         let engine = Shared {
             owner: self.owner,
+            members: self.members.clone(),
             passes: self.passes.clone(),
             window: self.window.clone(),
             environment: self.environment.clone(),

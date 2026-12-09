@@ -273,3 +273,55 @@ fn the_count_sees_each_way_code_names_an_app_and_no_comment_nor_test() {
         0
     );
 }
+
+/// Where Rust outside `kernel/src/access.rs` asks who the machine's owner
+/// is, by file and how often (ADR 0179, decision 20): who may do what is
+/// asked of the members there, and a Person is compared with the owner
+/// nowhere else. A list that only falls.
+const OWNER_ASKED: &[(&str, usize)] = &[
+    // One owner's Projects reach each other (P3-9).
+    ("kernel/src/project.rs", 2),
+    // The machine mints its owner as it first starts (P3-9).
+    ("engine/src/serve.rs", 1),
+    // Banda's own work, signed as the owner, until it is a principal of
+    // its own (P3-3).
+    ("apps/agents/engine/src/effects.rs", 1),
+    ("apps/agents/engine/src/lib.rs", 1),
+    ("apps/pulls/engine/src/reader.rs", 1),
+    ("platform/harnesses/engine/src/limits.rs", 1),
+    ("platform/harnesses/engine/src/accounts/mod.rs", 1),
+    ("platform/harnesses/engine/src/usage/store.rs", 2),
+    ("platform/problems/engine/src/lib.rs", 1),
+];
+
+#[test]
+fn no_person_is_compared_with_the_owner_but_in_access() {
+    let mut files = Vec::new();
+    for folder in ["kernel/src", "engine/src", "apps", "platform"] {
+        sources(&repository().join(folder), &mut files);
+    }
+    let mut found = BTreeMap::new();
+    for file in files {
+        let name = named(&file);
+        if name.contains("/tests/") || name == "kernel/src/access.rs" {
+            continue;
+        }
+        let code = std::fs::read_to_string(&file).unwrap();
+        let count: usize = code
+            .lines()
+            .take_while(|line| !(line.contains("#[cfg(") && line.contains("test")))
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .map(|line| line.matches(".owner()").count())
+            .sum();
+        if count > 0 {
+            found.insert(name, count);
+        }
+    }
+    let list: BTreeMap<String, usize> = (OWNER_ASKED.iter())
+        .map(|(file, count)| ((*file).to_owned(), *count))
+        .collect();
+    assert_eq!(
+        found, list,
+        "who asks for the owner, and what the list holds: ask the members (`access::Members`) instead"
+    );
+}
