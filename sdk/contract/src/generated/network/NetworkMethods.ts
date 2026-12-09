@@ -27,6 +27,7 @@ import type { Remove } from "./Remove";
 import type { RemoveMachine } from "./RemoveMachine";
 import type { Serving } from "./Serving";
 import type { Shown } from "./Shown";
+import type { Unhand } from "./Unhand";
 
 export type NetworkMethods = { 
 /**
@@ -161,6 +162,13 @@ invite: CommandMethod<Nothing, Invitation>,
  * this machine serves may connect there.
  */
 hand: CommandMethod<Hand, PairedDevice>, 
+/**
+ * Lets a device go of a machine it was handed (`network.hand`),
+ * by its host key: it reaches it no more, unless that machine is
+ * of this machine's network. One it was not handed is let go
+ * already.
+ */
+unhand: CommandMethod<Unhand, PairedDevice>, 
 /**
  * The other machines the device that asks reaches, then again as
  * they change: those of this machine's network whose door is

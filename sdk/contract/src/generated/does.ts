@@ -283,6 +283,8 @@ export const DOES = {
   "devices.invite": "act",
   "network.hand": "act",
   "devices.hand": "act",
+  "network.unhand": "act",
+  "devices.unhand": "act",
   "network.machines": "read",
   "devices.machines": "read",
   "network.members": "read",
