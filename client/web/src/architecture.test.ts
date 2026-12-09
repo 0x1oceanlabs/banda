@@ -796,6 +796,82 @@ test("the sidebar's frame keeps under its ceiling, and the ceiling follows it do
 })
 
 /**
+ * No file grows past its size (the deep refactor plan's §7, check 9):
+ * each source file over `LONG` lines, but tests and what is generated,
+ * has a ceiling, today's lines rounded up to the next 50. A file over its
+ * ceiling fails, and so does one more than `LONG_SLACK` lines under it,
+ * whose ceiling falls to it; a file not listed fails once it passes
+ * `LONG`. What a long file gains goes into a module of its own.
+ */
+const LONG = 1000
+const LONG_SLACK = 50
+// list: ts-long-files
+const LONG_FILES: [string, number][] = [
+  ["apps/agents/pane/src/thread/CrewPane.tsx", 1400],
+  ["apps/browser/pane/src/BrowserPane.tsx", 2150],
+  ["apps/files/pane/src/TreePane.tsx", 1700],
+  ["apps/terminal/pane/src/TerminalPane.tsx", 1250],
+  ["client/core/src/hosts.ts", 1450],
+  ["client/desktop/src/hosts.ts", 1450],
+  ["client/desktop/src/routes.ts", 1900],
+  ["client/ghostty/src/t3/core.ts", 1600],
+  ["client/ghostty/src/t3/surface.ts", 2500],
+  ["client/ui/src/components/banda-mark.tsx", 2100],
+  ["client/ui/src/testing/architecture.ts", 1500],
+  ["client/web/src/menu/BandaMenu.tsx", 1350],
+  ["client/web/src/settings/MachinesSettings.tsx", 1950],
+  ["client/web/src/tiling/model.ts", 1300],
+  ["client/web/src/tiling/Overview.tsx", 1050],
+  ["sdk/contract/src/engine.ts", 1600],
+]
+
+/** The step of the deep refactor plan that cuts a listed file, where it
+ * names one: a failure says it. */
+const LONG_CUT_BY: Record<string, string> = {
+  "apps/browser/pane/src/BrowserPane.tsx": "P5-10",
+  "client/desktop/src/hosts.ts": "P1-5",
+  "client/web/src/settings/MachinesSettings.tsx": "P1-5",
+  "client/web/src/tiling/model.ts": "P5-9",
+}
+
+test("no file grows past its size, and a ceiling follows its file down", () => {
+  const skipped = /[/\\](generated|e2e|trials|tests)[/\\]/
+  const files = [
+    ...["client", "sdk"].flatMap((top) =>
+      readdirSync(join(root, top)).map((one) => join(root, top, one, "src"))
+    ),
+    ...[...folders.values()].map((folder) => join(folder, "pane/src")),
+  ]
+    .filter((folder) => existsSync(folder))
+    .flatMap((folder) => sources(folder, { tests: false }))
+    .filter((file) => !skipped.test(relative(root, file)))
+  const ceilings = new Map(LONG_FILES)
+  const wrong = files.flatMap((file) => {
+    const name = relative(root, file).split(sep).join("/")
+    const lines = readFileSync(file, "utf8").split("\n").length - 1
+    const ceiling = ceilings.get(name)
+    ceilings.delete(name)
+    const step = LONG_CUT_BY[name]
+    const road = `move a part out into a module of its own${step ? ` (${step} of the deep refactor plan)` : ""}, or lower the ceiling if it shrank`
+    if (ceiling === undefined)
+      return lines > LONG
+        ? [`${name} has ${lines} lines, over ${LONG}: ${road}`]
+        : []
+    if (lines > ceiling)
+      return [
+        `${name} has ${lines} lines, over its ceiling ${ceiling}: ${road}`,
+      ]
+    if (ceiling - lines > LONG_SLACK)
+      return [
+        `${name} has ${lines} lines, ${ceiling - lines} under its ceiling ${ceiling}: lower it`,
+      ]
+    return []
+  })
+  expect(wrong).toEqual([])
+  expect([...ceilings.keys()], "listed but not found: take it out").toEqual([])
+})
+
+/**
  * The parts the Window draws on every move, which a move leaves alone (ADR
  * 0088, decision 7): each Tile and the Pane in it, each Strip, the
  * Watches, the Banda menu, the drawer and the bar's widgets, the
@@ -2847,4 +2923,90 @@ test("the count sees a Harness named as a string of its own", () => {
   expect(
     namesAHarness(`const a = "ant-2", b = "beetle", c = "a ant"`, ids)
   ).toBe(0)
+})
+
+/**
+ * Where `source`, the code of `file`, folds a fact into a view itself: each
+ * `apply` of an object a live Source is made of (`@banda/ui/hooks/use-live`;
+ * beside its `read` or `filter`, or over a spread of one) that does more
+ * than read the view again, `() => READ_AGAIN`: an arrow that folds, and a
+ * function named for one.
+ */
+function factFolds(source: string, file: string): number {
+  let found = 0
+  const visit = (node: ts.Node): void => {
+    if (ts.isObjectLiteralExpression(node)) {
+      const named = (part: ts.ObjectLiteralElementLike) =>
+        part.name && ts.isIdentifier(part.name) ? part.name.text : undefined
+      const names = node.properties.map(named)
+      const aSource =
+        names.includes("read") ||
+        names.includes("filter") ||
+        node.properties.some(ts.isSpreadAssignment)
+      for (const part of node.properties)
+        if (
+          aSource &&
+          named(part) === "apply" &&
+          !(
+            ts.isPropertyAssignment(part) &&
+            ts.isArrowFunction(part.initializer) &&
+            ts.isIdentifier(part.initializer.body) &&
+            part.initializer.body.text === "READ_AGAIN"
+          )
+        )
+          found += 1
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest))
+  return found
+}
+
+/**
+ * The files where the page folds a fact into a view itself, each with its
+ * parity test, which holds the fold to the engine's, or the issue that
+ * asks for one (the deep refactor plan's §7, check 8). A fold is the
+ * engine's to make: a new one reads the view again, and a file leaves the
+ * list when its fold does.
+ */
+// list: web-fact-folds
+const FACT_FOLDS: [string, string][] = [
+  ["apps/agents/pane/src/list/list.ts", "none yet: #2759"],
+  ["apps/agents/pane/src/thread/live-lane.ts", "none yet: #2758"],
+  ["apps/agents/pane/src/thread/live-thread.ts", "none yet: #2757"],
+  ["apps/agents/pane/src/thread/writers.ts", "none yet: #2756"],
+  ["client/web/src/problems/live.ts", "none yet: #2755"],
+  ["client/web/src/tiling/arrange.ts", "client/web/src/tiling/parity.test.ts"],
+]
+
+test("the page folds a fact only in the listed files, each with a parity test or its issue", () => {
+  const folding = pageCode
+    .flatMap((folder) => sources(folder, { tests: false }))
+    .filter((file) =>
+      imports(code(file)).some((name) => name.endsWith("/hooks/use-live"))
+    )
+    .filter((file) => factFolds(code(file), file) > 0)
+    .map((file) => relative(root, file).split(sep).join("/"))
+    .sort()
+  expect(folding).toEqual(FACT_FOLDS.map(([file]) => file))
+  for (const [file, parity] of FACT_FOLDS)
+    expect(
+      /^none yet: #\d+$/.test(parity) || existsSync(join(root, parity)),
+      `${file}: ${parity} is no parity test`
+    ).toBe(true)
+})
+
+test("the fold lint finds an apply that folds, named or written, and none that reads again", () => {
+  const count = (source: string) => factFolds(source, "x.ts")
+  expect(
+    count(`const a = { read, filter, apply: (s, e) => ({ ...s, e }) }`)
+  ).toBe(1)
+  expect(count(`const a = { read, filter, apply: follow }`)).toBe(1)
+  expect(
+    count(`const a = { ...threadsSource(e, p), apply: applyThreads }`)
+  ).toBe(1)
+  expect(count(`const a = { read, filter, apply: () => READ_AGAIN }`)).toBe(0)
+  expect(count(`const a = { apply: "build" }; plugin.apply(this, args)`)).toBe(
+    0
+  )
 })

@@ -1595,4 +1595,187 @@ mod tests {
             );
         }
     }
+
+    /// No file grows past its size (the deep refactor plan's §7, check 9):
+    /// each crate's source file over `LONG` lines, its tests cut, has a
+    /// ceiling, today's lines rounded up to the next 50. A file over its
+    /// ceiling fails, and so does one more than `LONG_SLACK` lines under
+    /// it, whose ceiling falls to it; a file not listed fails once it
+    /// passes `LONG`. What a long file gains goes into a module of its own.
+    const LONG: usize = 1000;
+    const LONG_SLACK: usize = 50;
+    // list: rust-long-files
+    const LONG_FILES: &[(&str, usize)] = &[
+        ("apps/agents/engine/src/elsewhere.rs", 1250),
+        ("apps/agents/engine/src/lib.rs", 3300),
+        ("apps/agents/engine/src/model.rs", 2550),
+        ("apps/agents/engine/src/store.rs", 4050),
+        ("apps/agents/engine/src/to_machine.rs", 1150),
+        ("apps/agents/engine/src/transcript.rs", 1100),
+        ("apps/browser/engine/src/lib.rs", 1150),
+        ("apps/files/engine/src/lib.rs", 1200),
+        ("engine/src/main.rs", 1550),
+        ("kernel/src/project.rs", 1900),
+        ("kernel/src/projects.rs", 1450),
+        ("kernel/src/store.rs", 1200),
+        ("platform/apps/engine/src/folder.rs", 1150),
+        ("platform/apps/engine/src/tree.rs", 1200),
+        ("platform/fence/src/linux/launch.rs", 1050),
+        ("platform/harnesses/engine/src/accounts/mod.rs", 1250),
+        ("platform/harnesses/engine/src/list.rs", 1300),
+        ("platform/look/engine/src/keys.rs", 1100),
+        ("platform/look/engine/src/lib.rs", 1450),
+        ("platform/network/engine/src/lib.rs", 2800),
+        ("platform/tiling/src/model.rs", 1450),
+        ("platform/updates/engine/src/lib.rs", 1500),
+        ("platform/workspaces/engine/src/lib.rs", 1950),
+        ("tools/fake-agent/src/main.rs", 2300),
+        ("tools/fake-agent/src/subagents.rs", 1050),
+    ];
+
+    /// The step of the deep refactor plan that cuts a listed file, where it
+    /// names one: a failure says it.
+    const LONG_CUT_BY: &[(&str, &str)] = &[
+        ("apps/agents/engine/src/lib.rs", "P5-3"),
+        ("apps/agents/engine/src/store.rs", "P5-2"),
+    ];
+
+    /// How many braces `line` opens and closes, but those in a string, a
+    /// character or a comment: `"{"` and `'}'` are none.
+    fn braces(line: &str) -> (usize, usize) {
+        let (mut opens, mut closes) = (0, 0);
+        let mut chars = line.chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '"' => {
+                    while let Some(c) = chars.next() {
+                        match c {
+                            '\\' => _ = chars.next(),
+                            '"' => break,
+                            _ => {}
+                        }
+                    }
+                }
+                // A character, `'{'` or `'\n'`; a lifetime, `'a`, is left.
+                '\'' => {
+                    let mut ahead = chars.clone();
+                    let quoted = match ahead.next() {
+                        Some('\\') => ahead.any(|c| c == '\''),
+                        Some(_) => ahead.next() == Some('\''),
+                        None => false,
+                    };
+                    if quoted {
+                        chars = ahead;
+                    }
+                }
+                '/' if chars.peek() == Some(&'/') => break,
+                '{' => opens += 1,
+                '}' => closes += 1,
+                _ => {}
+            }
+        }
+        (opens, closes)
+    }
+
+    /// How many lines `code` has without its tests: each item under
+    /// `#[cfg(test)]` or `#[cfg(all(test, …))]`, a test module or what only
+    /// a test has, is cut to its end.
+    fn lines_without_tests(code: &str) -> usize {
+        let mut kept = 0;
+        let mut lines = code.lines();
+        while let Some(line) = lines.next() {
+            let attribute = line.trim_start();
+            if !(attribute.starts_with("#[cfg(test)]") || attribute.starts_with("#[cfg(all(test,"))
+            {
+                kept += 1;
+                continue;
+            }
+            // The item runs to the brace that closes its first, or to its
+            // `;` or `,` when it opens none.
+            let (mut depth, mut opened) = (0isize, false);
+            for line in std::iter::once(line).chain(lines.by_ref()) {
+                let (opens, closes) = braces(line);
+                depth += opens as isize - closes as isize;
+                opened |= opens > 0;
+                let end = line.trim_end();
+                if (opened && depth <= 0) || (!opened && (end.ends_with(';') || end.ends_with(',')))
+                {
+                    break;
+                }
+            }
+        }
+        kept
+    }
+
+    /// Every `.rs` file under `folder`, but those of a `tests` or
+    /// `generated` folder.
+    fn rust_sources(folder: &Path, found: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(folder) else {
+            return;
+        };
+        for entry in entries {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                if !(path.ends_with("tests") || path.ends_with("generated")) {
+                    rust_sources(&path, found);
+                }
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                found.push(path);
+            }
+        }
+    }
+
+    #[test]
+    fn no_file_grows_past_its_size_and_a_ceiling_follows_its_file_down() {
+        let workspace = cargo("Cargo.toml");
+        let mut files = Vec::new();
+        for member in workspace["workspace"]["members"].as_array().unwrap() {
+            rust_sources(
+                &repository().join(member.as_str().unwrap()).join("src"),
+                &mut files,
+            );
+        }
+        let mut ceilings: BTreeMap<&str, usize> = LONG_FILES.iter().copied().collect();
+        let mut wrong = Vec::new();
+        for file in files {
+            let name = file
+                .strip_prefix(repository())
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            let lines = lines_without_tests(&read(&name));
+            let ceiling = ceilings.remove(name.as_str());
+            let step = LONG_CUT_BY.iter().find(|(each, _)| *each == name);
+            let road = format!(
+                "move a part out into a module of its own{}, or lower the ceiling if it shrank",
+                step.map(|(_, step)| format!(" ({step} of the deep refactor plan)"))
+                    .unwrap_or_default()
+            );
+            match ceiling {
+                None if lines > LONG => {
+                    wrong.push(format!("{name} has {lines} lines without its tests, over {LONG}: {road}"))
+                }
+                Some(ceiling) if lines > ceiling => wrong.push(format!(
+                    "{name} has {lines} lines without its tests, over its ceiling {ceiling}: {road}"
+                )),
+                Some(ceiling) if ceiling - lines > LONG_SLACK => wrong.push(format!(
+                    "{name} has {lines} lines without its tests, {} under its ceiling {ceiling}: lower it",
+                    ceiling - lines
+                )),
+                _ => {}
+            }
+        }
+        assert_eq!(wrong, Vec::<String>::new());
+        assert_eq!(
+            ceilings.keys().collect::<Vec<_>>(),
+            Vec::<&&str>::new(),
+            "listed but not found: take it out"
+        );
+    }
+
+    #[test]
+    fn a_files_tests_are_cut_to_their_end_and_what_follows_is_kept() {
+        let code = "fn a() {}\n#[cfg(test)]\nmod tests {\n    fn t() { let s = \"}\"; }\n}\nfn b() {}\n#[cfg(test)]\nmod more;\nfn c() {}\n";
+        assert_eq!(lines_without_tests(code), 3);
+    }
 }
