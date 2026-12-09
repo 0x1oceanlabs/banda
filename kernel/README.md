@@ -657,8 +657,8 @@ command (with its ID)
   its `app.toml` declares; and a second list, in `engine/src/apps.rs`,
   holds the App crates another crate still depends on (ADR 0062). The count reads names as written; a word
   that only looks like an App's, as the program `git`, is listed apart with
-  its reason. No code of the engine makes a process but
-  `banda-environments`, and the places named in its test, each with how many
+  its reason. No code of the engine starts a process but
+  `banda-environments`, and the files named in its test, each with how many starts
   and why, that ask the host about itself or keep Banda's books and run
   nothing of a Project's (ADR 0084, decision 4); no code uses ACP's agent
   that starts its own. Each place that makes a `Program` is named there too,

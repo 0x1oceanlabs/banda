@@ -1,10 +1,12 @@
 //! Every program Banda runs for a Project starts in its environment (ADR
-//! 0084, decision 4): no code of the engine but this crate makes a
+//! 0084, decision 4): no code of the engine but this crate starts a
 //! process. What keeps Banda's books, or asks the host about itself, runs
-//! on the host and executes nothing of a Project's; each such place is
-//! named here, with how many processes it makes and why. A new one is
-//! either that, and named here, or it goes through the Project's
-//! environment.
+//! on the host and executes nothing of a Project's; each file that starts
+//! one is named here, with how many places start one and why, in a list
+//! that only falls. The places counted are the starts, not the commands'
+//! constructors: a command one function makes starts in every file that
+//! runs it. A new one is either that, and named here, or it goes through
+//! the Project's environment.
 //!
 //! And every program says whose it is where it is made (ADR 0083, decision
 //! 1): a Harness's and its CLI's are ones to start behind the fence, the
@@ -13,173 +15,146 @@
 
 use std::path::{Path, PathBuf};
 
-/// What makes a process, as Rust's source says it: std's, tokio's,
-/// `pty-process`'s and `async-process`'s commands, ACP's agent that
-/// starts its own, and the kernel's commands for a program on the host,
-/// `host::command`, `host::command_on` and `host::own`.
-const MAKES: [&str; 5] = [
-    "Command::new(",
-    "Command::from(",
+/// What starts a process, as Rust's source says it: a command's own
+/// starts, std's, tokio's and `async-process`'s (`spawn`, `output`,
+/// `status`, and `exec` on Unix, each called with nothing, or `exec` by
+/// its trait's path), the kernel's `Started::spawn`, which starts the
+/// command it is given, and ACP's agent that starts its own. Counted where
+/// a program starts, not where its command is made: a command one place
+/// makes, as git's bookkeeping (`banda_git_cli::bookkeeping`), starts in
+/// each file that runs it.
+const STARTS: [&str; 7] = [
+    ".spawn()",
+    ".output()",
+    ".status()",
+    ".exec()",
+    "CommandExt::exec(",
+    "Started::spawn(",
     "AcpAgent",
-    "host::command",
-    "host::own(",
 ];
 
-/// Where the engine makes a process on the host for no Project's
-/// program: the file, how many places in it make one, and why.
-const ON_THE_HOST: [(&str, usize, &str); 24] = [
-    (
-        "engine/src/moving.rs",
-        1,
-        "runs the engine's new copy in the engine's own place, with exec, once it stopped to move \
-         onto it (ADR 0119, decision 3)",
-    ),
-    (
-        "platform/updates/engine/src/take.rs",
-        1,
-        "runs a new copy of the engine it took, by its own path, with --version, to check it says \
-         the version its feed named before it goes into place (ADR 0119, decision 5)",
-    ),
-    (
-        "platform/updates/engine/src/lib.rs",
-        1,
-        "runs banda-update, the updater's own program beside the engine's, to look and take for \
-         the engine (ADR 0131, decision 2)",
-    ),
-    (
-        "platform/updates/engine/src/daemon.rs",
-        3,
-        "starts banda-update as its own systemd unit or launchd job beside the engine's, resets \
-         the engine's unit that gave up, and starts the engine's copy before again where the new one did not start (ADR 0131, \
-         decision 2)",
-    ),
-    (
-        "platform/network/engine/src/served.rs",
-        1,
-        "asks the host's tailscale where it serves this machine's door, which only this machine \
-         knows, for a window to hand that address to a device it lets in (ADR 0124, decision 4)",
-    ),
-    (
-        "platform/screen/engine/src/take.rs",
-        1,
-        "runs the host's grim to take the picture of this machine's screen, which is no Project's, \
-         for an Agent that asked to see it (ADR 0155, decision 4; Roma, 2026-12-04)",
-    ),
-    (
-        "kernel/src/host.rs",
-        1,
-        "the command each place named here starts a program it finds on the host's PATH with \
-         (ADR 0090, decision 3)",
-    ),
-    (
-        "engine/src/service.rs",
-        3,
-        "starts and stops the engine itself as the session's systemd user unit, and asks the \
-         login shell its PATH for it, as a client does before any engine runs and as macOS's \
-         launchd job does as it starts (ADR 0086, decision 1)",
-    ),
-    (
-        "engine/src/service/launchd.rs",
-        2,
-        "loads, asks after and stops the engine itself as macOS's launchd job with the system's \
-         launchctl, and starts the job again in its own place with the login shell's PATH (ADR \
-         0086, decision 1)",
-    ),
-    (
-        "platform/harnesses/engine/src/accounts/secrets.rs",
-        1,
-        "reads a gateway's key the Person kept as a reference through their password manager, \
-         1Password's `op` or `pass`, as the Harness asks for it (ADR 0078, decision 1)",
-    ),
-    (
-        "engine/src/service/app.rs",
-        1,
-        "opens Banda's own app, hidden, with the system's open, when the engine's launchd job \
-         has none (ADR 0086, decision 4)",
-    ),
-    (
-        "apps/browser/engine/src/chromium.rs",
-        2,
-        "runs sudo on the Person's terminal for `banda browser setup`, and pkexec for the \
-         setup the Person starts in the window, which asks in the system's own dialog, to write \
-         the AppArmor profile Chromium's sandbox needs: no Project's program, and never under \
-         an Agent's pass (ADR 0132, decision 2)",
-    ),
-    (
-        "apps/browser/engine/src/driver.rs",
-        1,
-        "starts the browser's driver, which Banda carries, on the engine's Node, for the \
-         machine's tabs of every Project: Banda's own program, which holds each Project's \
-         profile, its sign-ins, where no Agent's program reaches them (ADR 0132, decisions 3 \
-         and 4)",
-    ),
-    (
-        "engine/src/there.rs",
-        2,
-        "runs the Person's own ssh for their CLI, to pair it on another of their machines and \
-         to carry that machine's door, for the CLI and for the engine that brings a Task there \
-         as a guest: no Project's program, and never under an Agent's pass (ADR 0124, \
-         decision 6; ADR 0125, decision 5)",
-    ),
-    (
-        "platform/git-cli/src/lib.rs",
-        1,
-        "Banda's own git bookkeeping, which runs no program a repository names (ADR 0083, \
-         decision 5), behind the fence where it holds; an act the Person asks for is a Program \
-         for the Project's environment",
-    ),
-    (
-        "kernel/src/gh.rs",
-        1,
-        "reads the Person's GitHub token with their `gh` on macOS and Windows, where Banda has no \
-         fence yet; on Linux the engine reads it where gh keeps it, and runs no `gh` (ADR 0083)",
-    ),
-    (
-        "apps/pulls/engine/src/github.rs",
-        1,
-        "reads pull requests from GitHub with the Person's `gh`, whose sign-in stays on the host, \
-         where the fence does not hold; where it holds, it asks GitHub's API itself (ADR 0084, \
-         decision 8; ADR 0083)",
-    ),
-    (
-        "apps/terminal/engine/src/servers.rs",
-        1,
-        "lists the host's processes and what listens, on macOS, with `ps` and `lsof`, to find \
-         the servers started in Banda (ADR 0044)",
-    ),
-    (
-        "platform/harnesses/engine/src/carried.rs",
-        1,
-        "asks a Node on the host its version, for the adapters Banda carries, which run on the \
-         host (ADR 0084, decision 5); where the fence holds, only a Node only root changes is \
-         asked, and the adapters run behind the fence (ADR 0083)",
-    ),
-    (
-        "platform/harnesses/engine/src/limits/claude.rs",
-        1,
-        "reads Claude Code's sign-in from the macOS Keychain, for an account's limits (ADR 0043)",
-    ),
-    (
-        "platform/machines/engine/src/found.rs",
-        1,
-        "asks the host what it is, once as the engine starts, for the machine's own name and \
-         icon: `systemd-detect-virt` on Linux, `scutil`, `pmset` and `sysctl` on macOS",
-    ),
-    (
-        "platform/problems/engine/src/issue.rs",
-        1,
-        "files a Problem in Banda's own repository with the Person's `gh`",
-    ),
-    (
-        "platform/theme/src/fonts.rs",
-        1,
-        "asks fontconfig which font a family is",
-    ),
-    (
-        "platform/theme/src/wallpaper.rs",
-        1,
-        "asks the desktop which wallpaper it shows",
-    ),
+/// What else has a `status()`, which starts nothing: an HTTP answer's, and
+/// a process's that the host lists, by the names the engine gives them.
+const STATUS_OF: [&str; 4] = ["response", "answer", "sent", "process"];
+
+/// Where the engine starts a process on the host for no Project's
+/// program: the file and how many places in it start one, each with why
+/// above it.
+// list: environments-program-starts
+const ON_THE_HOST: [(&str, usize); 30] = [
+    // Runs the engine's new copy in the engine's own place, with exec, once
+    // it stopped to move onto it (ADR 0119, decision 3).
+    ("engine/src/moving.rs", 1),
+    // Runs a new copy of the engine it took, by its own path, with
+    // --version, to check it says the version its feed named before it goes
+    // into place (ADR 0119, decision 5).
+    ("platform/updates/engine/src/take.rs", 1),
+    // Runs banda-update, the updater's own program beside the engine's, to
+    // look and take for the engine (ADR 0131, decision 2).
+    ("platform/updates/engine/src/lib.rs", 1),
+    // Starts banda-update as its own systemd unit or launchd job beside the
+    // engine's, with systemctl, systemd-run or launchctl, resets the
+    // engine's unit that gave up, and stops and starts the engine's copy
+    // before again where the new one did not start (ADR 0131, decision 2).
+    ("platform/updates/engine/src/daemon.rs", 7),
+    // Asks the host's tailscale where it serves this machine's door, which
+    // only this machine knows, for a window to hand that address to a device
+    // it lets in (ADR 0124, decision 4).
+    ("platform/network/engine/src/served.rs", 1),
+    // Runs the host's grim to take the picture of this machine's screen,
+    // which is no Project's, for an Agent that asked to see it (ADR 0155,
+    // decision 4; Roma, 2026-12-04).
+    ("platform/screen/engine/src/take.rs", 1),
+    // The one start under the kernel's `Started::spawn`, on Unix, which
+    // every environment's program and Banda's bookkeeping git go through: a
+    // process group of its own (ADR 0090, decision 3).
+    ("kernel/src/started/unix.rs", 1),
+    // The one start under the kernel's `Started::spawn`, on Windows: a Job
+    // Object of its own (ADR 0090, decision 3).
+    ("kernel/src/started/windows.rs", 1),
+    // Starts and stops the engine itself as the session's systemd user unit,
+    // and asks the login shell its PATH for it, as a client does before any
+    // engine runs and as macOS's launchd job does as it starts (ADR 0086,
+    // decision 1).
+    ("engine/src/service.rs", 3),
+    // Loads, asks after and stops the engine itself as macOS's launchd job
+    // with the system's launchctl, and starts the job again in its own place
+    // with the login shell's PATH (ADR 0086, decision 1).
+    ("engine/src/service/launchd.rs", 2),
+    // Reads a gateway's key the Person kept as a reference through their
+    // password manager, 1Password's `op` or `pass`, as the Harness asks for
+    // it (ADR 0078, decision 1).
+    ("platform/harnesses/engine/src/accounts/secrets.rs", 1),
+    // Opens Banda's own app, hidden, with the system's open, when the
+    // engine's launchd job has none (ADR 0086, decision 4).
+    ("engine/src/service/app.rs", 1),
+    // Runs sudo on the Person's terminal for `banda browser setup`, and
+    // pkexec for the setup the Person starts in the window, which asks in
+    // the system's own dialog, to write the AppArmor profile Chromium's
+    // sandbox needs: no Project's program, and never under an Agent's pass
+    // (ADR 0132, decision 2).
+    ("apps/browser/engine/src/chromium.rs", 2),
+    // Starts the browser's driver, which Banda carries, on the engine's
+    // Node, for the machine's tabs of every Project: Banda's own program,
+    // which holds each Project's profile, its sign-ins, where no Agent's
+    // program reaches them (ADR 0132, decisions 3 and 4).
+    ("apps/browser/engine/src/driver.rs", 1),
+    // Runs the Person's own ssh for their CLI, to pair it on another of
+    // their machines and to carry that machine's door, for the CLI and for
+    // the engine that brings a Task there as a guest: no Project's program,
+    // and never under an Agent's pass (ADR 0124, decision 6; ADR 0125,
+    // decision 5).
+    ("engine/src/there.rs", 2),
+    // Banda's own git bookkeeping, which runs no program a repository names
+    // (ADR 0083, decision 5), behind the fence where it holds: asks git
+    // whether it takes GIT_NO_LAZY_FETCH and reads the repository's config
+    // before any bookkeeping git starts. An act the Person asks for is a
+    // Program for the Project's environment.
+    ("platform/git-cli/src/lib.rs", 2),
+    // Starts the git module's bookkeeping git (`banda_git_cli`), on pipes,
+    // for every git it runs as Banda's own (ADR 0083, decision 5).
+    ("apps/git/engine/src/run.rs", 1),
+    // Runs bookkeeping git (`banda_git_cli`) for what Files shows of a
+    // file: its last commit (ADR 0083, decision 5).
+    ("apps/files/engine/src/info.rs", 1),
+    // Runs bookkeeping git (`banda_git_cli`) to ask which files a
+    // repository ignores, for a folder's list (ADR 0083, decision 5).
+    ("apps/files/engine/src/list.rs", 1),
+    // Runs bookkeeping git (`banda_git_cli`) to read a repository's
+    // remotes, for its pull requests (ADR 0083, decision 5).
+    ("apps/pulls/engine/src/lib.rs", 1),
+    // Runs bookkeeping git (`banda_git_cli`) to fetch an App from its
+    // repository into a folder of its own (ADR 0083, decision 5).
+    ("platform/apps/engine/src/fetched.rs", 1),
+    // Reads the Person's GitHub token with their `gh` on macOS and Windows,
+    // where Banda has no fence yet; on Linux the engine reads it where gh
+    // keeps it, and runs no `gh` (ADR 0083).
+    ("kernel/src/gh.rs", 1),
+    // Reads pull requests from GitHub with the Person's `gh`, whose sign-in
+    // stays on the host, where the fence does not hold; where it holds, it
+    // asks GitHub's API itself (ADR 0084, decision 8; ADR 0083).
+    ("apps/pulls/engine/src/github.rs", 1),
+    // Lists the host's processes and what listens, on macOS, with `ps` and
+    // `lsof`, to find the servers started in Banda (ADR 0044).
+    ("apps/terminal/engine/src/servers.rs", 1),
+    // Asks a Node on the host its version, for the adapters Banda carries,
+    // which run on the host (ADR 0084, decision 5); where the fence holds,
+    // only a Node only root changes is asked, and the adapters run behind
+    // the fence (ADR 0083).
+    ("platform/harnesses/engine/src/carried.rs", 1),
+    // Reads Claude Code's sign-in from the macOS Keychain, for an account's
+    // limits (ADR 0043).
+    ("platform/harnesses/engine/src/limits/claude.rs", 1),
+    // Asks the host what it is, once as the engine starts, for the
+    // machine's own name and icon: `systemd-detect-virt` on Linux,
+    // `scutil`, `pmset` and `sysctl` on macOS.
+    ("platform/machines/engine/src/found.rs", 1),
+    // Files a Problem in Banda's own repository with the Person's `gh`.
+    ("platform/problems/engine/src/issue.rs", 1),
+    // Asks fontconfig which font a family is.
+    ("platform/theme/src/fonts.rs", 1),
+    // Asks the desktop which wallpaper it shows.
+    ("platform/theme/src/wallpaper.rs", 1),
 ];
 
 /// This crate, the one place a Project's program starts.
@@ -349,16 +324,25 @@ fn whole(code: &str, at: usize) -> bool {
     !before.is_some_and(|c| c.is_alphanumeric() || c == '_')
 }
 
-/// Each place `code` makes a process: one of [`MAKES`].
-fn makings(code: &str) -> Vec<&'static str> {
+/// Each place `code` starts a process: one of [`STARTS`]. A method's call
+/// follows whatever it is called on; a path or a type is a name of its own.
+fn starts(code: &str) -> Vec<&'static str> {
     let mut found = Vec::new();
-    for making in MAKES {
-        let places = code
-            .match_indices(making)
-            .filter(|(at, _)| whole(code, *at));
-        found.extend(places.map(|_| making));
+    for start in STARTS {
+        let places = (code.match_indices(start)).filter(|(at, _)| {
+            let called = start.starts_with('.');
+            (called || whole(code, *at)) && !(start == ".status()" && status_of(code, *at))
+        });
+        found.extend(places.map(|_| start));
     }
     found
+}
+
+/// Whether the `.status()` at `at` in `code` reads one of [`STATUS_OF`].
+fn status_of(code: &str, at: usize) -> bool {
+    STATUS_OF
+        .iter()
+        .any(|name| (code[..at].strip_suffix(name)).is_some_and(|before| whole(code, before.len())))
 }
 
 /// Whether `code` imports a command under another name, which this check
@@ -428,32 +412,34 @@ fn only_an_environment_starts_a_projects_program() {
             "{file} imports a command under another name: name it as it is, so this check sees \
              where a process is made"
         );
-        let made = makings(&code);
+        let started = starts(&code);
         let named = ON_THE_HOST
             .iter()
-            .find(|(on_the_host, ..)| on_the_host == file);
-        let allowed = named.map_or(0, |(_, places, _)| *places);
+            .find(|(on_the_host, _)| on_the_host == file);
+        let allowed = named.map_or(0, |(_, places)| *places);
         assert!(
-            made.len() <= allowed,
-            "{file} makes a process ({made:?}) in {} places, {allowed} named: a program for a \
-             Project starts through its environment (ModuleProject::environment, ADR 0084); one \
-             on the host for Banda's own books is named in ON_THE_HOST, with why",
-            made.len()
+            started.len() <= allowed,
+            "{file} starts a process ({started:?}) in {} places, {allowed} named: a program for \
+             a Project starts through its environment (ModuleProject::environment, ADR 0084); \
+             one on the host for Banda's own books is named in ON_THE_HOST, with why, and that \
+             list only falls",
+            started.len()
         );
     }
 }
 
-/// A place named that no longer makes as many is named anew.
+/// A place named that no longer starts as many is named anew, so the list
+/// falls with it.
 #[test]
-fn each_place_on_the_host_still_makes_what_it_names() {
+fn each_place_on_the_host_still_starts_what_it_names() {
     let root = repository();
-    for (file, places, why) in ON_THE_HOST {
+    for (file, places) in ON_THE_HOST {
         let code = std::fs::read_to_string(root.join(file))
             .unwrap_or_else(|_| panic!("{file} is gone: take it from ON_THE_HOST"));
-        let made = makings(&running(&code)).len();
+        let started = starts(&running(&code)).len();
         assert_eq!(
-            made, places,
-            "{file} makes a process in {made} places now, not {places} ({why}): say so in \
+            started, places,
+            "{file} starts a process in {started} places now, not {places}: say so in \
              ON_THE_HOST, or take it from there"
         );
     }
@@ -524,25 +510,36 @@ fn each_place_that_makes_a_program_still_makes_what_it_names() {
 
 #[test]
 fn the_check_reads_rust_as_it_is_written() {
-    let made = makings("let c = tokio::process::Command::new(\"git\");");
-    assert_eq!(made, ["Command::new("]);
-    assert!(makings("AvailableCommand::new(\"review\")").is_empty());
-    assert_eq!(makings("let agent = AcpAgent::new(config);"), ["AcpAgent"]);
-    assert_eq!(
-        makings("Command::new(\"ps\");\nCommand::new(\"sh\");").len(),
-        2
-    );
+    assert!(starts("let c = tokio::process::Command::new(\"git\");").is_empty());
+    let made = "let git = bookkeeping(dir, args).await?;\nlet out = git.output().await?;";
+    assert_eq!(starts(made), [".output()"], "a start, not a constructor");
+    let chained = "Command::new(\"ps\")\n.arg(\"-A\")\n.spawn()?;";
+    assert_eq!(starts(chained), [".spawn()"]);
+    assert_eq!(starts("run.status().await"), [".status()"]);
+    assert_eq!(starts("command.exec()"), [".exec()"]);
+    let in_place = "std::os::unix::process::CommandExt::exec(&mut command)";
+    assert_eq!(starts(in_place), ["CommandExt::exec("]);
+    assert_eq!(starts("Started::spawn(git)?"), ["Started::spawn("]);
+    assert!(starts("NotStarted::spawn(git)").is_empty());
+    assert_eq!(starts("let agent = AcpAgent::new(config);"), ["AcpAgent"]);
+    assert_eq!(starts("a.output().await;\nb.output().await;").len(), 2);
+    assert!(starts("tokio::spawn(async {});\nscope.spawn(|| a());").is_empty());
+    assert!(starts("environment.spawn(&program, Input::Null)").is_empty());
+    assert!(starts("if !response.status().is_success() {").is_empty());
+    assert!(starts("let status = answer.status().as_u16();").is_empty());
+    assert!(starts("let status = sent.status();").is_empty());
+    assert_eq!(starts("let s = unsent.status();"), [".status()"]);
 
-    let said = "/// Not `Command::new(` but its doc.\nfn a() {}\n";
-    assert!(makings(&running(said)).is_empty());
-    let tested = "fn a() {}\n#[cfg(test)]\nmod tests {\n    fn t() { Command::new(\"x\"); }\n}\n";
-    assert!(makings(&running(tested)).is_empty());
-    let after = format!("{tested}fn b() {{ Command::new(\"y\"); }}\n");
-    assert_eq!(makings(&running(&after)).len(), 1, "what follows counts");
-    let declared = "#[cfg(test)]\nmod helpers;\nfn b() { Command::new(\"y\"); }\n";
-    assert_eq!(makings(&running(declared)).len(), 1);
-    let gated = "#[cfg(test)]\nfn helper() {}\nfn b() { Command::new(\"y\"); }\n";
-    assert_eq!(makings(&running(gated)).len(), 1);
+    let said = "/// Not `git.output()` but its doc.\nfn a() {}\n";
+    assert!(starts(&running(said)).is_empty());
+    let tested = "fn a() {}\n#[cfg(test)]\nmod tests {\n    fn t() { x.spawn(); }\n}\n";
+    assert!(starts(&running(tested)).is_empty());
+    let after = format!("{tested}fn b() {{ y.spawn(); }}\n");
+    assert_eq!(starts(&running(&after)).len(), 1, "what follows counts");
+    let declared = "#[cfg(test)]\nmod helpers;\nfn b() { y.spawn(); }\n";
+    assert_eq!(starts(&running(declared)).len(), 1);
+    let gated = "#[cfg(test)]\nfn helper() {}\nfn b() { y.spawn(); }\n";
+    assert_eq!(starts(&running(gated)).len(), 1);
 
     assert!(renames_a_command("use tokio::process::Command as Cmd;"));
     assert!(renames_a_command(
