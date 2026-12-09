@@ -98,6 +98,14 @@ or goes to its door already, and it takes down only what it served, as
 `served-door.json` in the state says. `network.serving` streams how it
 stands: wanted, asking, where, or why not (`engine/src/served.rs`).
 
+Where `relay` in machine.toml names one, the module keeps this machine
+dialled by its host key there (ADR 0177): an iroh endpoint whose secret
+is the host key, at that relay and on no lookup service, speaking
+`banda/door/1`. Each stream a device opens on it goes to the door as one
+more pipe, through the kernel's port (`devices::pipes`), so the door does
+not know it came this way (`engine/src/relayed.rs`). This crate is the
+one that names iroh, which `kernel/tests/architecture.rs` holds.
+
 A machine says where its door is served in the network's log, an entry
 `doors` it signs (ADR 0164, decision 8): asked of Tailscale as the
 serving settles, written only where the log says otherwise, and said

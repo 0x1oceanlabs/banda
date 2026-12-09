@@ -81,7 +81,8 @@ use ring::signature::{ED25519, UnparsedPublicKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
-use tokio::sync::{oneshot, watch};
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::sync::{mpsc, oneshot, watch};
 use ts_rs::TS;
 
 /// The protocols this engine speaks at its door. A client says the range
@@ -151,6 +152,41 @@ pub trait Devices: Send + Sync + 'static {
     /// The asking kept under `code` waits no more at the door: its device
     /// went, or its time ran out. Said after its answer is let go of.
     fn left(&self, _code: &str) {}
+}
+
+/// A pipe to the door that is not its loopback port (ADR 0177, decision
+/// 2): a byte stream both ways, which the door takes as one connection.
+/// It names no transport: an adapter that yields pipes is the engine's.
+pub trait Pipe: AsyncRead + AsyncWrite + Send + Unpin + 'static {}
+
+impl<T: AsyncRead + AsyncWrite + Send + Unpin + 'static> Pipe for T {}
+
+/// Where the other pipes to the door come in (ADR 0177, decision 2): the
+/// door is served on them as on its loopback port. A pipe the door takes
+/// is not loopback, as one of the tailnet is not.
+pub struct Pipes(mpsc::Receiver<Box<dyn Pipe>>);
+
+/// A way to hand the door pipes, and the listener the door is served on.
+/// Once every sender is gone, the listener waits for none.
+pub fn pipes() -> (mpsc::Sender<Box<dyn Pipe>>, Pipes) {
+    let (to, from) = mpsc::channel(16);
+    (to, Pipes(from))
+}
+
+impl axum::serve::Listener for Pipes {
+    type Io = Box<dyn Pipe>;
+    type Addr = ();
+
+    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
+        match self.0.recv().await {
+            Some(pipe) => (pipe, ()),
+            None => std::future::pending().await,
+        }
+    }
+
+    fn local_addr(&self) -> std::io::Result<Self::Addr> {
+        Ok(())
+    }
 }
 
 /// A device this machine has not paired, as it asks to be (ADR 0124,

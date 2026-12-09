@@ -19,6 +19,8 @@ sysinfo.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 ts-rs.workspace = true
+# A relay's address is checked as a web address (ADR 0177, decision 3).
+url.workspace = true
 
 # A battery is asked of Windows through its WinRT API, which needs no
 # unsafe code.

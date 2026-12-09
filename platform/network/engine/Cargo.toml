@@ -11,6 +11,8 @@ publish.workspace = true
 async-trait.workspace = true
 banda-kernel = { path = "../../../kernel" }
 base64.workspace = true
+# The door by the host key, through a relay (ADR 0177, decision 2).
+iroh.workspace = true
 reqwest.workspace = true
 ring.workspace = true
 schemars.workspace = true
@@ -21,6 +23,7 @@ tracing.workspace = true
 ts-rs.workspace = true
 
 [dev-dependencies]
+axum.workspace = true
 tempfile.workspace = true
 
 [lints]

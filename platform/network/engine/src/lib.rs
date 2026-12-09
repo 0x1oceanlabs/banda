@@ -45,6 +45,7 @@ mod log;
 pub mod meeting;
 mod nearby;
 mod push;
+mod relayed;
 mod served;
 
 pub use log::{Entry, SaidLogin};
@@ -306,6 +307,11 @@ struct Kept {
     /// The same as the Person's windows hear them.
     asking: watch::Sender<Vec<Ask>>,
     host: Ed25519KeyPair,
+    /// The host key's private seed, which the endpoint dialled by it is
+    /// made of (ADR 0177, decision 1): it never leaves this crate. None
+    /// for a key ring reads in a layout other than its own, which is kept
+    /// as it is: the machine is then not dialled by its key.
+    seed: Option<[u8; 32]>,
     /// The loopback port the door listens on, once the engine opened it.
     door: OnceLock<u16>,
     /// Who a device's session acts as: this machine's owner, whom its
@@ -368,7 +374,7 @@ impl Paired {
     /// here, one begins, as `owner` is, with the devices `devices.json`
     /// kept.
     pub fn open(state: &Path, owner: PersonId) -> std::io::Result<Paired> {
-        let host = host_key(&state.join(HOST_KEY))?;
+        let (host, seed) = host_key(&state.join(HOST_KEY))?;
         let host_key = URL_SAFE_NO_PAD.encode(host.public_key());
         let log = match log::Log::open(state, &host_key)? {
             Some(log) => {
@@ -397,6 +403,7 @@ impl Paired {
             invitations: Mutex::new(Vec::new()),
             asking: watch::channel(Vec::new()).0,
             host,
+            seed,
             door: OnceLock::new(),
             owner,
             nowhere: ProjectId::new(),
@@ -433,6 +440,27 @@ impl Paired {
         let serving = told.subscribe();
         tokio::spawn(served::keep(door, file, wanted, https, told));
         tokio::spawn(self.clone().say_where(door, serving));
+    }
+
+    /// Keeps this machine dialled by its host key at the relay `relay`
+    /// names, and hands the door each stream a device opens there
+    /// (ADR 0177, decisions 1 to 3): an endpoint is bound while `relay`
+    /// names one, closed as it names none, and bound again as it changes.
+    /// Says where the endpoint listens on this machine's own addresses,
+    /// none while there is no endpoint.
+    pub fn answer_at_key(
+        &self,
+        relay: watch::Receiver<Option<String>>,
+        pipes: tokio::sync::mpsc::Sender<Box<dyn devices::Pipe>>,
+    ) -> watch::Receiver<Vec<std::net::SocketAddr>> {
+        let (bound, listens) = watch::channel(Vec::new());
+        match self.0.seed {
+            Some(seed) => drop(tokio::spawn(relayed::keep(seed, relay, pipes, bound))),
+            None => tracing::warn!(
+                "the host key is in a layout whose seed Banda does not read: the door is not served by it"
+            ),
+        }
+        listens
     }
 
     /// Keeps the network's log saying where this machine's door, on
@@ -1538,12 +1566,17 @@ fn internal(error: impl std::fmt::Display) -> Refusal {
     Refusal::internal()
 }
 
-/// The host key in `file`, made there on first use. One that does not
-/// read is put aside and made again, so the engine starts all the same:
-/// the machine is then another to its devices, which pair again.
-fn host_key(file: &Path) -> std::io::Result<Ed25519KeyPair> {
+/// The host key in `file`, made there on first use, with its private
+/// seed where its layout is ring's own. One that does not read is put
+/// aside and made again, so the engine starts all the same: the machine is
+/// then another to its devices, which pair again. One that reads with no
+/// seed found is kept: only the door by the key goes without it.
+fn host_key(file: &Path) -> std::io::Result<(Ed25519KeyPair, Option<[u8; 32]>)> {
     let other = |error: &dyn std::fmt::Display| std::io::Error::other(error.to_string());
-    let read = |bytes: &[u8]| Ed25519KeyPair::from_pkcs8(bytes).map_err(|error| other(&error));
+    let read = |bytes: &[u8]| {
+        let key = Ed25519KeyPair::from_pkcs8(bytes).map_err(|error| other(&error))?;
+        Ok((key, seed_of(bytes)))
+    };
     match std::fs::read(file) {
         Ok(bytes) => match read(&bytes) {
             Ok(key) => return Ok(key),
@@ -1559,6 +1592,20 @@ fn host_key(file: &Path) -> std::io::Result<Ed25519KeyPair> {
         Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).map_err(|error| other(&error))?;
     banda_kernel::host::write_private(file, made.as_ref())?;
     read(made.as_ref())
+}
+
+/// The private seed of `pkcs8`, an Ed25519 key as ring writes it: PKCS#8
+/// v2, 83 bytes, the seed after a prefix of 16 and the public key after
+/// it. None for another layout ring reads too, as an older ring's.
+fn seed_of(pkcs8: &[u8]) -> Option<[u8; 32]> {
+    const PREFIX: [u8; 16] = [
+        0x30, 0x51, 0x02, 0x01, 0x01, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04,
+        0x20,
+    ];
+    if pkcs8.len() != 83 || pkcs8[..16] != PREFIX || pkcs8[48..51] != [0x81, 0x21, 0x00] {
+        return None;
+    }
+    pkcs8[16..48].try_into().ok()
 }
 
 impl Devices for Paired {
@@ -3400,7 +3447,7 @@ mod tests {
         // Its own key is no other machine's.
         assert!(paired.device(own).is_none());
 
-        let other = host_key(&dir.path().join("other")).unwrap();
+        let (other, _) = host_key(&dir.path().join("other")).unwrap();
         let key = URL_SAFE_NO_PAD.encode(other.public_key());
         let id = DeviceId::of_machine(&key);
         assert_ne!(id, own);
