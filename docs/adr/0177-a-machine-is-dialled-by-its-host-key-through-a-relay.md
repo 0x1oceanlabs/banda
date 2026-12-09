@@ -153,8 +153,7 @@ SSO and limits wait.
    - Until the account is built, Banda's relay lets in a list of keys
      kept by hand, for our own machines.
    - A team's relay is the stock `iroh-relay` image with its own list of
-     keys or hook (decision 3's open paragraph says when it may be used
-     with no account).
+     keys or hook, and works with no account (decision 3).
 
 7. **Many machines on one computer need no front on this route.** Each
    engine has its own host key and endpoint on a port the system picks,
