@@ -86,12 +86,11 @@ default where a behaviour could go two ways.
      tailnet, the local network. Removed from the directory on the
      account's side, the machine is only no longer listed; it still trusts
      the issuer until unbound on the machine.
-   - **Waits for Roma's word** (ADR 0177, decision 3's open paragraph):
-     pick, a team's own relay, set in `relay` by an admin, works with no
-     account and stays on through Unbind, as it is the team's, not Banda
-     Cloud's. Other: a machine uses only the relay of the issuer it is
-     bound to, and Unbind leaves every relay. This paragraph is the one
-     place this ADR changes either way.
+   - **A team's own relay is not Banda Cloud's** (Roma, 2026-12-09; ADR
+     0177, decision 3): set in `relay` by an admin, it works with no
+     account and stays on through Unbind, as it is the team's. _Not
+     chosen:_ a machine uses only the relay of the issuer it is bound to,
+     and Unbind leaves every relay.
 
 4. **A token pairs a device once; it never opens a session.** A device
    signed in to the account comes to the door of a machine the
