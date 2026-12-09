@@ -15,9 +15,9 @@ export type MachinesMethods = {
  */
 get: CallMethod<Nothing, Naming>, 
 /**
- * What works on this machine that Quit ends, beside its Agents:
- * the terminals where a command runs in front of the shell (ADR
- * 0175, decision 9). A shell that waits at its prompt is not
- * counted.
+ * What works on this machine, which Quit ends: its Agents whose
+ * Turns run, and the terminals where a command runs in front of
+ * the shell (ADR 0086, decision 3; ADR 0175, decision 9). A shell
+ * that waits at its prompt is not counted.
  */
 at_work: CallMethod<Nothing, AtWork>, };

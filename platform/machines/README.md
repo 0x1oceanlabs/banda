@@ -12,9 +12,10 @@ only while a window hears it (ADR 0097). Its machine.toml also says
 whether Banda serves the door on the tailnet, `serve-door`, which the
 network part does (ADR 0152, decision 4), and the relay it is reached
 through by its host key, `relay`, none by default (ADR 0177, decision 3).
-And `machines.at_work` says what Quit ends on this machine beside its
-Agents: its terminals where a command runs in front of the shell, as the
-terminal App tells the kernel (ADR 0175, decision 9).
+And `machines.at_work` says what Quit ends on this machine: how many of
+its Agents' Turns run, as the kernel counts them for a restart too, and
+its terminals where a command runs in front of the shell, as the terminal
+App tells the kernel (ADR 0175, decision 9).
 
 An Agent's pass reads all of this, as its Person does, and changes none of
 it (#843): the welcome and both streams say it to a pass, `machines.get`

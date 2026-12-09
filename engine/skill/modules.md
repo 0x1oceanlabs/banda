@@ -279,7 +279,7 @@ What this machine is called and drawn by, the same in every window that shows it
 
 Its settings: `machine.toml`.
 
-Its methods, `banda call machines.<method>`: `get`.
+Its methods, `banda call machines.<method>`: `get`, `at_work`.
 
 ## Network (`network`)
 

@@ -8,6 +8,7 @@
  */
 import type { Engine } from "./engine"
 import { QUIT_WORDS } from "./generated/QUIT"
+import type { AtWork } from "./generated/machines/AtWork"
 
 /** The question: its title, the line under it, and its two buttons. */
 export type QuitAsks = {
@@ -19,13 +20,9 @@ export type QuitAsks = {
   readonly cancel: string
 }
 
-/** What works on this machine that Quit stops: its Agents at work, and
- * its terminals where a command runs (`machines.at_work`). */
-export type AtWorkHere = { readonly agents: number; readonly terminals: number }
-
 /** What Quit asks while `at` works on this machine, a Mac (`mac`) or
  * another computer; none while nothing works. */
-export function quitAsks(at: AtWorkHere, mac: boolean): QuitAsks | null {
+export function quitAsks(at: AtWork, mac: boolean): QuitAsks | null {
   const counted = (
     [
       [at.agents, QUIT_WORDS.agents],

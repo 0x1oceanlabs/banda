@@ -68,7 +68,11 @@ async fn open_with(root: &Path, owner: PersonId, meter: Meter) -> Arc<Kernel> {
         .machine(root.join("state/machine"))
         .named(machine.named())
         .power(move || meter.stream())
-        .module(Machines::new(machine, banda_kernel::Hands::new().now()))
+        .module(Machines::new(
+            machine,
+            banda_kernel::Working::new().count(),
+            banda_kernel::Hands::new().now(),
+        ))
         .module(SettingsModule::new(
             // The settings with this part's file alone, as it hands it.
             Settings::over(&[Part {

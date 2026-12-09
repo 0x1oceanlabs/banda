@@ -428,7 +428,7 @@ mod tests {
         ("account.rs", 21),
         ("act.rs", 1),
         ("app.rs", 4),
-        ("control.rs", 2),
+        ("control.rs", 1),
         ("devices.rs", 6),
         ("export.rs", 1),
         ("files.rs", 3),
