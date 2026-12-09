@@ -3070,6 +3070,16 @@ it.live(
         })
         expect(near.door).toBeUndefined()
         expect(sshRan(fake)).toBe(false)
+        // Its tailnet silent, the go goes back to its relay, dialled anew,
+        // and the machine is away at no time (#2774).
+        const seen = yield* watched
+        const before = dials
+        tailnet.close()
+        yield* reaches(
+          (host) => host.state === "live" && host.route === "relay"
+        )
+        expect(dials).toBe(before + 1)
+        expect(seen.map((host) => host.state)).not.toContain("away")
       }).pipe(
         Effect.scoped,
         Effect.provide(hostsOn(fake, {}, "", undefined, KEY, proved, dial))

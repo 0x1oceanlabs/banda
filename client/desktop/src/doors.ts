@@ -121,7 +121,11 @@ export const atDoor = (
     // The relay refuses this device: no asking again changes that soon.
     if ("refused" in found.road)
       return { state: "refused", why: found.road.refused } satisfies Ended
-    return yield* held(host, set, run, at, found.kept, found.road)
+    return yield* held(host, set, run, at, {
+      ...found,
+      road: found.road,
+      relay,
+    })
   })
 
 type Road = { url: string; route: "tailnet" | "relay" }
@@ -172,22 +176,22 @@ export const roadAgain = (
       // ssh in while it was asked goes on.
       if (found === undefined || (yield* Deferred.isDone(sshIn))) continue
       if (!("refused" in found.road))
-        return { kept: found.kept, road: found.road }
+        return { kept: found.kept, road: found.road, relay }
       refused(found.road.refused)
       relay = false
     }
   })
 
-/** Live at `host`'s door by the road `found`, until it stops answering;
+/** Live at `host`'s door by the road found, until it stops answering;
  * through its relay, it moves to its door on the tailnet once that
- * answers. */
+ * answers, and, with `relay`, back to its relay once the tailnet is
+ * silent (#2774). */
 export const held = (
   host: Listed,
   set: (link: Link, address?: EngineAt) => Effect.Effect<void>,
   run: Run,
   at: KeptDoor,
-  kept: Door,
-  road: Road
+  { kept, road, relay }: { kept: Door; road: Road; relay: boolean }
 ) =>
   Effect.gen(function* () {
     const { hostKey, device, build, version } = kept
@@ -212,6 +216,14 @@ export const held = (
         route === "relay" ? answersAgain(at, hostKey, run) : Effect.never
       const end = yield* Effect.raceFirst(ended, back)
       if (typeof end !== "string") {
+        const again =
+          route === "tailnet" && relay && host.relay !== undefined
+            ? yield* throughRelay(host, host.relay, hostKey, set, run)
+            : undefined
+        if (again !== undefined && !("refused" in again)) {
+          ;({ url, route } = again)
+          continue
+        }
         yield* set(linkOf(end))
         return { ...end, live: true } satisfies Ended
       }

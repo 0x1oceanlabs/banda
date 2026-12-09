@@ -179,7 +179,9 @@ relay lets this device reach but that is not there shows as away after
 fifteen seconds. Live through its relay, its door on the tailnet, where this
 device keeps one, is asked every few seconds, and the window moves
 there as soon as it answers: main's go, and the page's connection to
-that engine (`Engine.anew`). A go that reaches the relay dials it anew:
+that engine (`Engine.anew`). Live on the tailnet, a door that goes
+silent moves the window back to its relay, dialled anew, where it has
+one, with no time away. A go that reaches the relay dials it anew:
 a connection that stopped carrying without closing is not waited out.
 While ssh is not in yet, its door on the tailnet and its relay are asked
 again every few seconds, and the first road that answers is taken: an

@@ -895,14 +895,7 @@ const once = (
       )
       return "ended" in won
         ? won.ended
-        : yield* held(
-            host,
-            set,
-            run,
-            keptAt(host, run),
-            won.found.kept,
-            won.found.road
-          )
+        : yield* held(host, set, run, keptAt(host, run), won.found)
     }
     /** When a sign-in link showed, which gives the Person longer. */
     let signin: number | undefined
