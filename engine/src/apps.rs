@@ -1393,6 +1393,11 @@ mod tests {
             ),
             (
                 Windows,
+                "the window's main dials another of the Person's machines by its host key, through its own engine, with this device's key",
+                &["network.dial"],
+            ),
+            (
+                Windows,
                 "the window asks which sign-ins end soon, to tell the Person once",
                 &["harnesses.word_ahead"],
             ),

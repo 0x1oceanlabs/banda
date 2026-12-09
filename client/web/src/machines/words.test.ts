@@ -23,10 +23,16 @@ test("a machine's state, in Settings' words", () => {
   expect(stateWords(live("0.1.0-dev.421"))).toBe("live · same build")
   expect(stateWords(live("0.1.0-dev.418", "def"))).toBe("live · other build")
   // Only the slower road is named on the row.
-  const by = (route: "tailnet" | "ssh") =>
+  const by = (route: "tailnet" | "relay" | "ssh") =>
     ({ ...live("0.1.0-dev.421"), route }) as HostState
   expect(stateWords(by("tailnet"))).toBe("live · same build")
   expect(stateWords(by("ssh"))).toBe("live · same build · via ssh")
+  expect(stateWords(by("relay"))).toBe("live · same build · via relay")
+  expect(routeWords(by("relay"), "arc", 61)).toEqual({
+    road: "relay · 61 ms",
+    about:
+      "Through its relay, by its host key: arc's door on the tailnet does not answer.",
+  })
   expect(routeWords(by("tailnet"), "arc", 18.4)).toEqual({
     road: "tailnet · 18 ms",
     about: "At arc's door on the tailnet.",

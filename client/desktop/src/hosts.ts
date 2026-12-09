@@ -49,6 +49,7 @@ import {
 } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import type { Machine } from "@banda/contract/network"
+import { OwnEngine } from "./engine"
 import { Program, versionOf } from "./program"
 import {
   cleaned,
@@ -121,8 +122,8 @@ function hostsIn(table: Record<string, unknown>): {
       reachedBy(entry as { ssh?: string; door?: string }, hosts)
     if (why) refused.push(`host ${at + 1}: ${why}; it is left out`)
     else {
-      const { name, ssh, door, banda } = entry as Record<string, string>
-      hosts.push({ name: name!, ssh, door, banda })
+      const { name, ssh, door, banda, relay } = entry as Record<string, string>
+      hosts.push({ name: name!, ssh, door, banda, relay })
     }
   })
   return { hosts, refused }
@@ -135,14 +136,20 @@ function refusalOf(
 ): string | undefined {
   if (typeof entry !== "object" || entry === null || Array.isArray(entry))
     return "it is not a table"
-  const { name, ssh, banda, door } = entry as Record<string, unknown>
+  const { name, ssh, banda, door, relay } = entry as Record<string, unknown>
   if (typeof name !== "string" || !NAME.test(name))
     return "`name` is not lowercase letters, digits and -"
   if (KEPT.has(name)) return `\`name\` ${JSON.stringify(name)} is Banda's own`
   if (taken.some((one) => one.name === name))
     return `\`name\` ${JSON.stringify(name)} is taken by an earlier host`
+  if (relay !== undefined && (typeof relay !== "string" || !RELAY.test(relay)))
+    return "`relay` is not an http or https address with no path"
   return addressRefusal(ssh, banda, door)
 }
+
+/** A relay's address, as `hosts.toml` names it: http or https, a host
+ * and a port, no path. */
+const RELAY = /^https?:\/\/[\w.-]+(:\d{1,5})?\/?$/
 
 /** Why `ssh`, `banda` and `door` are no good; none when they are. A host
  * has an `ssh` or a `door`, or both. */
@@ -192,6 +199,7 @@ export function diffOf(before: readonly Listed[], after: readonly Listed[]) {
           (old.ssh !== one.ssh ||
             old.door !== one.door ||
             old.banda !== one.banda ||
+            old.relay !== one.relay ||
             old.handed?.hostKey !== one.handed?.hostKey ||
             old.handed?.device !== one.handed?.device)
         )
@@ -491,6 +499,7 @@ export function setOf(
     ...(ssh === undefined ? {} : { ssh }),
     ...(was.door === undefined ? {} : { door: was.door }),
     ...(banda === undefined || banda === "" ? {} : { banda }),
+    ...(was.relay === undefined ? {} : { relay: was.relay }),
   }
   // Only an address moved to another machine is checked, so a machine the
   // file has twice from before stays editable. One joined at its door
@@ -749,6 +758,8 @@ export class Hosts extends Context.Service<
       Effect.gen(function* () {
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
         const program = yield* Program
+        // This machine's engine, which dials by host key for this device.
+        const engine = yield* OwnEngine
         const scope = yield* Effect.scope
         const all = yield* SubscriptionRef.make<readonly Kept[]>([])
         const own = yield* Effect.cached(
@@ -785,6 +796,7 @@ export class Hosts extends Context.Service<
           reached: Effect.map(SubscriptionRef.get(all), (list) =>
             list.map(whereOf)
           ),
+          dial: engine.dial,
           // Not waited for: the go that proved it goes on meanwhile.
           claimed: (hostKey) =>
             Effect.suspend(() =>

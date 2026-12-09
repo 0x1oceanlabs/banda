@@ -1310,3 +1310,30 @@ async fn a_machine_answers_the_logins_its_networks_other_machines_hold_and_it_la
         assert!(!log.contains(secret), "{secret} in {log}");
     }
 }
+
+/// Main dials another machine by its host key through its own engine
+/// (ADR 0177, decision 4): a program on the machine is answered a port of
+/// its loopback, the same each time; a device at the door is refused, and
+/// what it sent is in no refusal.
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_program_on_the_machine_dials_another_by_its_host_key() {
+    let engine = Engine::start();
+    let seed = URL_SAFE_NO_PAD.encode([5u8; 32]);
+    let dial = json!({
+        "host_key": public(&key()),
+        "relay": "https://relay.example",
+        "seed": seed,
+    });
+    let call = || engine.banda(&["call", "network.dial", "--params", &dial.to_string()]);
+    let port = call()["ok"]["port"].as_u64().expect("a port");
+    assert_eq!(call()["ok"]["port"].as_u64(), Some(port), "the same port");
+
+    let key = key();
+    let paired = engine.banda(&["devices", "add", "--self", "--key", &public(&key)]);
+    let (mut socket, welcome) = come_in(engine.door(), &paired["ok"]["id"], &key).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    let asked = json!({ "type": "call", "id": 1, "method": "network.dial", "params": dial });
+    let refused = called(&mut socket, asked).await;
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    assert!(!refused.to_string().contains(&seed), "{refused}");
+}

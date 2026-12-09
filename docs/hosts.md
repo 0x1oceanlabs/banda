@@ -150,6 +150,27 @@ name = "harbor"
 door = "https://harbor.tail1234.ts.net"
 ```
 
+A machine paired with already, by ssh or at its door, may be reached
+through a relay by its host key, where its door on the tailnet does
+not answer (ADR 0177, decision 4): its entry has `relay`, the relay's
+`http` or `https` address with no path. Settings does not write it yet.
+
+```toml
+[[hosts]]
+name = "arc"
+ssh = "arc"
+relay = "https://relay.banda.so"
+```
+
+Banda tries it where it tries the door on the tailnet, and after it:
+for a machine with ssh, on each go after the first of a run, which is by
+ssh and says its build anew; for one joined at its door, on each. This
+machine's engine dials the host key the machine proved there, by this
+device's key, which main hands it in memory, and carries a port of the
+loopback to that door (`network.dial`); the row says `via relay`. A
+relay that refuses this device, and a machine that is not there, both
+show as away after fifteen seconds: Banda cannot tell them apart yet.
+
 In Add a machine, an address that starts with `https://` is a door:
 Banda reads the one line that door says of itself, its machine's name
 and host key, and this window asks there to be let in. It shows a code,

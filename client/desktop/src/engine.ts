@@ -130,6 +130,15 @@ export class OwnEngine extends Context.Service<
     /** This device's signature of the page's `hello` to this engine's
      * door; anything else is refused. */
     readonly sign: (message: string) => Effect.Effect<string, Unexpected>
+    /** The port of this machine's loopback that this engine carries to
+     * the door of the machine of `hostKey`, dialled through `relay` by
+     * this device's key (`network.dial`; ADR 0177, decision 4); none, said
+     * in the log, where it has no key or the engine would not. The key's
+     * seed goes to this engine alone, and from here alone. */
+    readonly dial: (
+      hostKey: string,
+      relay: string
+    ) => Effect.Effect<number | undefined>
   }
 >()("banda/OwnEngine") {}
 
@@ -321,6 +330,25 @@ export const engineLayer = (
                   message:
                     "This device signs only its hello to this machine's door.",
                 })
+              ),
+        dial: (hostKey: string, relay: string) =>
+          key === undefined
+            ? Effect.succeed(undefined)
+            : Effect.tryPromise({
+                try: () =>
+                  clientNow().call("network.dial", {
+                    host_key: hostKey,
+                    relay,
+                    seed: key.seed,
+                  }),
+                catch: (error) => error,
+              }).pipe(
+                Effect.map(({ port }) => port),
+                Effect.catch((error) =>
+                  Console.error(
+                    `banda: this machine's engine did not dial by host key: ${error instanceof Error ? error.message : String(error)}`
+                  ).pipe(Effect.as(undefined))
+                )
               ),
       }
       return Context.make(Engine, {

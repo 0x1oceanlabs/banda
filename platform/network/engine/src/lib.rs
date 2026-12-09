@@ -41,6 +41,7 @@
 //! (`network.push_to`, [`push`]), and this machine pushes there
 //! ([`Paired::push`]).
 
+mod dialled;
 mod log;
 pub mod meeting;
 mod nearby;
@@ -48,6 +49,7 @@ mod push;
 mod relayed;
 mod served;
 
+pub use dialled::Seed;
 pub use log::{Entry, SaidLogin};
 pub use nearby::{Near, door_line};
 pub use push::{Pushed, Subscription};
@@ -1620,12 +1622,11 @@ impl Devices for Paired {
     }
 
     fn device(&self, id: DeviceId) -> Option<Device> {
-        let key = |key: &str| URL_SAFE_NO_PAD.decode(key).ok()?.try_into().ok();
         // A machine of the network, come to share its log (ADR 0164,
         // decision 6): a guest in no Project, for a moment.
         if let Some(host_key) = self.meets(id) {
             return Some(Device {
-                key: key(&host_key)?,
+                key: key_bytes(&host_key)?,
                 person: self.0.owner,
                 origin: None,
                 removed: false,
@@ -1640,7 +1641,7 @@ impl Devices for Paired {
         // no session, until the next change lets go of it.
         if let Some(guest) = (self.0.guests.lock().unwrap().iter()).find(|one| one.id == id) {
             return Some(Device {
-                key: key(&guest.key)?,
+                key: key_bytes(&guest.key)?,
                 person: self.0.owner,
                 origin: None,
                 removed: false,
@@ -1654,7 +1655,7 @@ impl Devices for Paired {
         let known = self.0.known.lock().unwrap();
         let one = known.iter().find(|one| one.id == id)?;
         Some(Device {
-            key: key(&one.key)?,
+            key: key_bytes(&one.key)?,
             person: self.0.owner,
             origin: one.origin.clone(),
             removed: one.removed_at.is_some(),
@@ -1837,7 +1838,12 @@ fn machine_named<'a>(name: &'a str, host_key: &str) -> Result<&'a str, Refusal> 
 
 /// Whether `text` is an Ed25519 public key, as base64url says one.
 fn is_key(text: &str) -> bool {
-    matches!(URL_SAFE_NO_PAD.decode(text), Ok(key) if key.len() == 32)
+    key_bytes(text).is_some()
+}
+
+/// A key's 32 bytes, as base64url says them; none for anything else.
+fn key_bytes(text: &str) -> Option<[u8; 32]> {
+    URL_SAFE_NO_PAD.decode(text).ok()?.try_into().ok()
 }
 
 /// The network module.
@@ -1846,11 +1852,17 @@ pub struct NetworkModule {
     /// The tailnet's HTTPS port this Banda's doors are served on, its
     /// channel's (`served_port`), where it looks for those near.
     https: u16,
+    /// The machines this one's window dials by their host keys.
+    dialler: std::sync::Arc<dialled::Dialler>,
 }
 
 impl NetworkModule {
     pub fn new(paired: Paired, https: u16) -> Self {
-        Self { paired, https }
+        Self {
+            paired,
+            https,
+            dialler: std::sync::Arc::default(),
+        }
     }
 }
 
@@ -1899,6 +1911,19 @@ banda_kernel::methods! {
         /// writes: said over and over, it keeps no receipt of each log
         /// it answered, and said twice it changes nothing more.
         call meet(Entries) -> Vec<Entry>, Manage, guest;
+        /// Dials another machine by its host key, through a relay (ADR
+        /// 0177, decision 4), for this machine's window, which speaks no
+        /// iroh: answers a port of this machine's loopback that carries
+        /// each connection made there to that machine's door, the same
+        /// port for the rest of this engine's run. It dials by the device
+        /// key whose seed it is handed, never this machine's host key:
+        /// main hands it with each dial, and the engine holds it in
+        /// memory alone, never written or logged. Only a program on the
+        /// machine dials, as main's own client does: a device is refused,
+        /// and an Agent's pass is, by the machine's wall. A `call`, so no
+        /// receipt keeps what it was handed. Goes with the network's
+        /// methods to `Administer` in S2 (ADR 0179).
+        call dial(Dial) -> Dialled, Manage;
         /// Removes a machine from the network, by its host key: it signs
         /// for it no more, what it wrote apart counts for nothing, and
         /// its key is admitted no more. Called on another machine of the
@@ -2299,6 +2324,31 @@ fn reaching(asks: Option<DeviceId>, named: Option<DeviceId>) -> Result<Option<De
     }
 }
 
+/// A machine to dial by its host key (`network.dial`).
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Dial {
+    /// The machine's host key, public: Ed25519, as base64url.
+    host_key: String,
+    /// The relay it is reached through, as its `hosts.toml` entry names
+    /// it: `https://relay.banda.so`.
+    relay: String,
+    /// The seed of the device key this window dials by: Ed25519's 32
+    /// bytes, as base64url. Held in memory alone, for this run.
+    #[schemars(with = "String")]
+    #[ts(type = "string")]
+    seed: Seed,
+}
+
+/// Where a machine dialled is reached here.
+#[derive(Debug, Serialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Dialled {
+    /// The port of this machine's loopback that carries each connection
+    /// to its door.
+    port: u16,
+}
+
 #[derive(Debug, Deserialize, JsonSchema, TS)]
 #[ts(export, export_to = "network/")]
 pub struct Hand {
@@ -2383,6 +2433,21 @@ impl NetworkModule {
             ));
         }
         written(move || paired.take(entries)).await
+    }
+
+    async fn dial(&self, call: Call, dial: Dial) -> Result<Dialled, Refusal> {
+        if call.device().is_some() {
+            return Err(Refusal::forbidden(
+                "Only a program on this machine dials another, as its window's main does.",
+            ));
+        }
+        let Dial {
+            host_key,
+            relay,
+            seed,
+        } = dial;
+        let port = self.dialler.port(seed, &host_key, &relay).await?;
+        Ok(Dialled { port })
     }
 
     async fn remove_machine(

@@ -7,6 +7,8 @@ import type { Add } from "./Add";
 import type { Admit } from "./Admit";
 import type { Answer } from "./Answer";
 import type { Ask } from "./Ask";
+import type { Dial } from "./Dial";
+import type { Dialled } from "./Dialled";
 import type { Entries } from "./Entries";
 import type { Entry } from "./Entry";
 import type { Expect } from "./Expect";
@@ -86,6 +88,21 @@ take: CommandMethod<Entries, Array<Entry>>,
  * it answered, and said twice it changes nothing more.
  */
 meet: CallMethod<Entries, Array<Entry>>, 
+/**
+ * Dials another machine by its host key, through a relay (ADR
+ * 0177, decision 4), for this machine's window, which speaks no
+ * iroh: answers a port of this machine's loopback that carries
+ * each connection made there to that machine's door, the same
+ * port for the rest of this engine's run. It dials by the device
+ * key whose seed it is handed, never this machine's host key:
+ * main hands it with each dial, and the engine holds it in
+ * memory alone, never written or logged. Only a program on the
+ * machine dials, as main's own client does: a device is refused,
+ * and an Agent's pass is, by the machine's wall. A `call`, so no
+ * receipt keeps what it was handed. Goes with the network's
+ * methods to `Administer` in S2 (ADR 0179).
+ */
+dial: CallMethod<Dial, Dialled>, 
 /**
  * Removes a machine from the network, by its host key: it signs
  * for it no more, what it wrote apart counts for nothing, and

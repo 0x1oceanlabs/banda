@@ -108,7 +108,9 @@ SSO and limits wait.
    - Where the device's key lives does not change: main, the browser's
      IndexedDB, the phone's keystore. The dialler's iroh key is the
      device key, so a relay that lets in only a team's devices can know
-     them (decision 6).
+     them (decision 6). On a desktop, main keeps it; the engine of its
+     own machine holds it in memory only, while it dials for main,
+     handed with each `network.dial`, never written or logged.
 
 5. **An invitation carries the key and the relay.** ADR 0152's link is
    `https://<door>/#<host key>.<secret>`; for a machine reached through a

@@ -94,16 +94,7 @@ async fn bind(seed: &[u8; 32], url: &str) -> Option<Endpoint> {
             return None;
         }
     };
-    let bound = Endpoint::builder(presets::Minimal)
-        .secret_key(SecretKey::from_bytes(seed))
-        .alpns(vec![ALPN.to_vec()])
-        .relay_mode(RelayMode::Custom(RelayMap::from_iter([relay])))
-        // It asks no router to open a port: the machine opens none, and
-        // the relay and hole punching reach it (ADR 0177, decision 3).
-        .portmapper_config(PortmapperConfig::Disabled)
-        .bind()
-        .await;
-    match bound {
+    match endpoint(seed, relay, vec![ALPN.to_vec()]).await {
         Ok(endpoint) => {
             tracing::info!(relay = url, "the door is served by the host key");
             Some(endpoint)
@@ -113,6 +104,32 @@ async fn bind(seed: &[u8; 32], url: &str) -> Option<Endpoint> {
             None
         }
     }
+}
+
+/// An endpoint of the key `seed` at `relay` alone, on no lookup service,
+/// that answers `alpns`: the door's, or none for one that only dials.
+pub(crate) async fn endpoint(
+    seed: &[u8; 32],
+    relay: RelayUrl,
+    alpns: Vec<Vec<u8>>,
+) -> Result<Endpoint, iroh::endpoint::BindError> {
+    Endpoint::builder(presets::Minimal)
+        .secret_key(SecretKey::from_bytes(seed))
+        .alpns(alpns)
+        .relay_mode(RelayMode::Custom(RelayMap::from_iter([relay])))
+        // It asks no router to open a port: the machine opens none, and
+        // the relay and hole punching reach it (ADR 0177, decision 3).
+        .portmapper_config(PortmapperConfig::Disabled)
+        .bind()
+        .await
+}
+
+/// One stream, both ways, as one pipe.
+pub(crate) fn piped(
+    send: iroh::endpoint::SendStream,
+    recv: iroh::endpoint::RecvStream,
+) -> impl Pipe {
+    tokio::io::join(recv, send)
 }
 
 /// Takes each connection `endpoint` is dialled on, and hands each stream
@@ -139,11 +156,7 @@ async fn answer(endpoint: &Endpoint, pipes: &mpsc::Sender<Box<dyn Pipe>>) {
             let from = connection.remote_id().fmt_short().to_string();
             tracing::debug!(%from, "a connection by the host key");
             while let Ok((send, recv)) = connection.accept_bi().await {
-                if pipes
-                    .send(Box::new(tokio::io::join(recv, send)))
-                    .await
-                    .is_err()
-                {
+                if pipes.send(Box::new(piped(send, recv))).await.is_err() {
                     return;
                 }
             }

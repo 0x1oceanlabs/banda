@@ -30,7 +30,7 @@ export function stateWords(state: HostState): string {
       const known = state.build !== null || state.version !== null
       const build = otherBuild(state) ? "other build" : "same build"
       // The slower road is named; its door on the tailnet says nothing.
-      return `live${known ? ` · ${build}` : ""}${state.route === "ssh" ? " · via ssh" : ""}`
+      return `live${known ? ` · ${build}` : ""}${state.route === "ssh" || state.route === "relay" ? ` · via ${state.route}` : ""}`
     }
     case "away":
       return "away"
@@ -51,12 +51,20 @@ export function routeWords(
 ): { road: string; about: string } | undefined {
   if (state.state !== "live" || state.route === undefined) return undefined
   const time = took === undefined ? "" : ` · ${Math.round(took)} ms`
-  return state.route === "tailnet"
-    ? { road: `tailnet${time}`, about: `At ${name}'s door on the tailnet.` }
-    : {
-        road: `ssh${time}`,
-        about: `Through an ssh forward: ${name}'s door on the tailnet does not answer.`,
-      }
+  if (state.route === "tailnet")
+    return {
+      road: `tailnet${time}`,
+      about: `At ${name}'s door on the tailnet.`,
+    }
+  if (state.route === "relay")
+    return {
+      road: `relay${time}`,
+      about: `Through its relay, by its host key: ${name}'s door on the tailnet does not answer.`,
+    }
+  return {
+    road: `ssh${time}`,
+    about: `Through an ssh forward: ${name}'s door on the tailnet does not answer.`,
+  }
 }
 
 /** A banda's build, as an engine says it and its own. */

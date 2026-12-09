@@ -106,6 +106,17 @@ more pipe, through the kernel's port (`devices::pipes`), so the door does
 not know it came this way (`engine/src/relayed.rs`). This crate is the
 one that names iroh, which `kernel/tests/architecture.rs` holds.
 
+The other way, `network.dial` dials another machine by its host key for
+this machine's window, which speaks no iroh (ADR 0177, decision 4): it
+answers a port of the loopback, one for each machine for the engine's
+run, and carries each TCP connection made there as one stream to that
+machine's door (`engine/src/dialled.rs`). It dials by the device key
+main hands it the seed of, never the host key, from one endpoint for
+each device key and relay, made at the first connection. The seed is
+held in memory alone, and prints nothing of itself (`Seed`). Only a
+program on the machine dials: a device is refused, and an Agent's pass
+by the machine's wall; a `call`, so no receipt keeps a hash of it.
+
 A machine says where its door is served in the network's log, an entry
 `doors` it signs (ADR 0164, decision 8): asked of Tailscale as the
 serving settles, written only where the log says otherwise, and said

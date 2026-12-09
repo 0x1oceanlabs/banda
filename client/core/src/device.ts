@@ -65,9 +65,10 @@ export type HostState = {
       version: string | null
       own: { build: string | null; version: string | null }
       /** The pipe to its door now (ADR 0124, decision 4): the tailnet,
-       * where the machine serves its door there and it answers; else the
-       * ssh tunnel. None for a browser's machines. */
-      route?: "tailnet" | "ssh"
+       * where the machine serves its door there and it answers; else its
+       * relay, by its host key, where its entry names one (ADR 0177,
+       * decision 4); else the ssh tunnel. None for a browser's machines. */
+      route?: "tailnet" | "relay" | "ssh"
     }
   | { state: "away"; why: string }
   | { state: "stopped" }
@@ -83,6 +84,9 @@ export type HostEntry = {
   ssh?: string
   door?: string
   banda?: string
+  /** The relay it is reached through by its host key, where its door on
+   * the tailnet does not answer (ADR 0177, decision 4). */
+  relay?: string
 }
 
 /** What answers at a door's address, before this device asks there
