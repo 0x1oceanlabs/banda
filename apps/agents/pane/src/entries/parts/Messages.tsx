@@ -353,8 +353,9 @@ export type Writers = {
  * answers or tells, and that Thread's Harness and title, which opens it (ADR
  * 0019). One the Project's list lacks is a Task of another Project where
  * the message says so, `from`: named by its title and its Project as they
- * were, it opens there (ADR 0166). Any other is "another Task", and opens
- * nothing.
+ * were, it opens there (ADR 0166); one of another machine says that
+ * machine too, and opens nothing here. Any other is "another Task", and
+ * opens nothing.
  */
 export function Writer({
   thread,
@@ -412,7 +413,9 @@ export function Writer({
         </span>
       )}
       {elsewhere?.machine && (
-        <span className="shrink-0">on {elsewhere.machine}</span>
+        <span className="max-w-1/3 shrink-0 truncate">
+          on {elsewhere.machine}
+        </span>
       )}
     </Button>
   )

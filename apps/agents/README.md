@@ -721,7 +721,9 @@ PR.
   Project is in no list of this one, so the message itself says whose it
   is (`from`: its Project and Task, and their name and title as they
   were): the Pane says "Asked by … in <Project>" and opens it there, and
-  `read` gives an Agent the same.
+  `read` gives an Agent the same. One of another machine says that
+  machine too, as its asker or answerer named it (`from.machine`): "in
+  <Project> on <machine>", and it opens nothing here.
 - **To a Task of another Project** (ADR 0166, `elsewhere.rs`): `send`
   with `project` beside `task`, words only, into a Task there is. The
   engine carries it there at once (`ModuleProject::deliver` to

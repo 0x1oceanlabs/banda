@@ -819,7 +819,11 @@ pub async fn said(call: Call, said: Noticed) -> Result<(), Refusal> {
 /// Takes the answer a Task of another Project gives one of this Project's
 /// Tasks, which asked it, once. A Task that went to another Project of
 /// this machine meanwhile gets it there; one deleted, none.
-pub async fn answered(call: Call, answered: Answered) -> Result<(), Refusal> {
+pub async fn answered(call: Call, mut answered: Answered) -> Result<(), Refusal> {
+    // As `asked` takes the machine it was asked from.
+    let said = answered.answerer.machine.take();
+    answered.answerer.machine =
+        rules::message::machine_said(said).filter(|_| call.delivered_from_machine().is_some());
     // From an agents App alone, as `deliver` carries it, of this machine
     // or another: from the Project that answers, or on from one its Task
     // left.
@@ -926,9 +930,11 @@ pub fn answer(tx: &mut Tx<'_>, turn: &store::Turn, text: &str) -> Result<bool, E
     Ok(true)
 }
 
-/// Carries a queued answer to its Project. One that cannot arrive, as to
-/// a Project removed, is let go of; one that may yet, is tried again.
-pub async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
+/// Carries a queued answer to its Project, saying `named`, this
+/// machine's name, for a Project of another machine to show. One that
+/// cannot arrive, as to a Project removed, is let go of; one that may yet,
+/// is tried again.
+pub async fn carry(project: ModuleProject, effect: &Effect, named: Option<String>) -> Outcome {
     let Ok(Answer {
         id,
         agent,
@@ -953,7 +959,7 @@ pub async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
             title,
             chain: Vec::new(),
             answers: Some(turn),
-            machine: None,
+            machine: named,
         },
     };
     let Ok(params) = serde_json::to_value(&answered) else {
