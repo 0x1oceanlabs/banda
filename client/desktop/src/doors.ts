@@ -15,6 +15,9 @@ import type { Door, Listed, Run } from "./routes"
  * machine may be held to a host key. */
 export type KeptDoor = {
   readonly kept: () => Door | undefined
+  /** As `kept`, with the device this window is there now, where the
+   * machine's network moved it. */
+  readonly followed: Effect.Effect<Door | undefined>
   readonly proved: (hostKey: string) => Effect.Effect<boolean>
 }
 
@@ -141,7 +144,7 @@ const roadAt = (
   relay: boolean
 ): Effect.Effect<Found | undefined> =>
   Effect.gen(function* () {
-    const kept = at.kept()
+    const kept = yield* at.followed
     if (run.key === undefined || kept === undefined) return undefined
     const { hostKey } = kept
     if (!(yield* at.proved(hostKey))) return undefined

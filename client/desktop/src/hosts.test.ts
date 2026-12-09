@@ -1112,7 +1112,9 @@ function hostsOn(
   key: DeviceKey | null = KEY,
   proved?: string,
   /** What this machine's engine answers a dial by host key. */
-  dial: OwnEngine["Service"]["dial"] = () => Effect.succeed(undefined)
+  dial: OwnEngine["Service"]["dial"] = () => Effect.succeed(undefined),
+  /** The device this window is at a machine of its network. */
+  device: OwnEngine["Service"]["device"] = () => Effect.succeed(undefined)
 ) {
   const file = join(fake.dir, "hosts.toml")
   writeFileSync(file, toml)
@@ -1128,14 +1130,18 @@ function hostsOn(
         program: script(`echo "banda 0.1.0-dev.1 (build def456)"`),
       })
     ),
-    Layer.provide(ownEngine(dial)),
+    Layer.provide(ownEngine(dial, device)),
     Layer.provide(NodeServices.layer)
   )
 }
 
-/** This machine's engine, as the hosts use it: for a dial by host key. */
-const ownEngine = (dial: OwnEngine["Service"]["dial"]) =>
-  Layer.succeed(OwnEngine)({ dial } as unknown as OwnEngine["Service"])
+/** This machine's engine, as the hosts use it: for a dial by host key,
+ * and the device this window is at a machine of its network. */
+const ownEngine = (
+  dial: OwnEngine["Service"]["dial"],
+  device: OwnEngine["Service"]["device"] = () => Effect.succeed(undefined)
+) =>
+  Layer.succeed(OwnEngine)({ dial, device } as unknown as OwnEngine["Service"])
 
 /** Waits for the first host to be as `check` says, and gives it. */
 const reaches = (check: (host: HostState) => boolean) =>
@@ -3090,6 +3096,48 @@ it.live(
       }).pipe(
         Effect.scoped,
         Effect.provide(hostsOn(fake, {}, "", undefined, KEY, proved, dial))
+      )
+    }).pipe(Effect.scoped),
+  20_000
+)
+
+it.live(
+  "a machine joined through its relay that then joined this machine's network is reached as the device the network knows this window by, and keeps it (ADR 0164; #2804)",
+  () =>
+    Effect.gen(function* () {
+      const key = "m".repeat(43)
+      const door = yield* doorOf(key)
+      const { port } = door.address() as AddressInfo
+      const dial = () => Effect.succeed({ port })
+      // The network moved this window there to the id it has here.
+      const device = (hostKey: string) =>
+        Effect.succeed(hostKey === key ? "device-here" : undefined)
+      const fake = fakeSsh({})
+      const proved = join(fake.dir, "host-keys.json")
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        yield* hosts.join(
+          {
+            door: "https://relay.example",
+            hostKey: key,
+            device: "device-9",
+            name: "Arc",
+          },
+          Effect.die("a relay's is not handed")
+        )
+        yield* reaches((host) => host.state === "live")
+        expect(yield* hosts.address("arc")).toMatchObject({
+          door: { device: "device-here", hostKey: key },
+        })
+        const kept = JSON.parse(
+          readFileSync(join(fake.dir, "host-doors.json"), "utf8")
+        )
+        expect(kept.arc.device).toBe("device-here")
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          hostsOn(fake, {}, "", undefined, KEY, proved, dial, device)
+        )
       )
     }).pipe(Effect.scoped),
   20_000

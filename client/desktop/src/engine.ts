@@ -153,6 +153,11 @@ export class OwnEngine extends Context.Service<
       hostKey: string,
       relay: string
     ) => Effect.Effect<DialAnswer | undefined>
+    /** The device this window is at the machine of `hostKey`, where that
+     * machine is in this machine's network: the id this engine knows this
+     * window's key by, which a network's machines share (ADR 0164); none
+     * where it is in none with it, or this engine does not say. */
+    readonly device: (hostKey: string) => Effect.Effect<string | undefined>
   }
 >()("banda/OwnEngine") {}
 
@@ -404,6 +409,19 @@ export const engineLayer = (
                         `banda: this machine's engine did not dial by host key: ${error instanceof Error ? error.message : String(error)}`
                       ).pipe(Effect.as(undefined))
                 )
+              ),
+        device: (hostKey: string) =>
+          key === undefined
+            ? Effect.succeed(undefined)
+            : Effect.tryPromise(() =>
+                clientNow().call("network.list", {})
+              ).pipe(
+                Effect.map(({ devices, machines }) =>
+                  machines.some((one) => one.host_key === hostKey)
+                    ? devices.find((one) => one.key === key.public)?.id
+                    : undefined
+                ),
+                Effect.orElseSucceed(() => undefined)
               ),
       }
       return Context.make(Engine, {
