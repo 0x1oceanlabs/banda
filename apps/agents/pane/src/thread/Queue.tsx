@@ -120,15 +120,18 @@ function WaitingMessage({
   const body = waiting.item.body
   if (body.kind !== "message") return null
   const open = editing === waiting.item.id
+  // An Agent's waits on the left, where it shows once it is sent: the
+  // Person's alone are on the right.
+  const side = waiting.item.author.kind === "person" ? "end" : "start"
   return (
-    <Message align="end">
+    <Message align={side}>
       <MessageContent>
         {writer && (
           <Writer
             thread={writer}
             answers={body.answers}
             tells={body.tells}
-            align="end"
+            align={side}
             from={body.from}
             onOpen={onOpenThread}
           />
@@ -149,7 +152,7 @@ function WaitingMessage({
             // a colour given to it would take the place of.
             <Bubble
               variant="outline"
-              align="end"
+              align={side}
               className={cn("text-muted-foreground", THREAD_ZOOM)}
             >
               <BubbleContent className="border-dashed whitespace-pre-wrap">
@@ -161,7 +164,12 @@ function WaitingMessage({
         {!open && (
           // Quiet, as a sent message's own actions are: meta words, muted
           // until pointed at.
-          <div className="-mt-1.5 flex justify-end gap-3 text-meta text-muted-foreground">
+          <div
+            className={cn(
+              "-mt-1.5 flex gap-3 text-meta text-muted-foreground",
+              side === "end" && "justify-end"
+            )}
+          >
             <span>Queued</span>
             {steerable && (
               <Action
