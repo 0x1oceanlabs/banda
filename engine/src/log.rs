@@ -10,7 +10,7 @@ pub fn start(file: Option<PathBuf>, to_stderr: bool) {
     use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
     use tracing_subscriber::{EnvFilter, fmt};
-    let filter = EnvFilter::try_from_env("BANDA_LOG").unwrap_or_else(|_| "info".into());
+    let filter = EnvFilter::try_from_env("BANDA_LOG").unwrap_or_else(|_| DEFAULT.into());
     let kept = file.and_then(|path| match Rolling::open(path.clone()) {
         Ok(log) => Some(
             fmt::layer()
@@ -29,6 +29,12 @@ pub fn start(file: Option<PathBuf>, to_stderr: bool) {
         .with(kept)
         .init();
 }
+
+/// What the log says unless `BANDA_LOG` says otherwise: `info`, and
+/// iroh's own events of each connection and path by host key (opened,
+/// selected, abandoned, closed), a line each, so a link through a relay
+/// that drops says which road it lost.
+const DEFAULT: &str = "info,iroh::_events=debug";
 
 /// The most a log grows to before it starts again.
 const LOG_MOST: u64 = 4 << 20;
