@@ -35,7 +35,13 @@
  * shell's (login.ts), and with `env` over the window's environment: the
  * Node the app provides for the adapters it carries (ADR 0059).
  */
-import { type Address, type Code, Engine as Client } from "@banda/contract"
+import {
+  type Address,
+  type Code,
+  Engine as Client,
+  Refused as EngineRefused,
+} from "@banda/contract"
+import type { Dialled } from "@banda/contract/network"
 import { type EngineAt, STOPPED_HERE } from "@banda/core"
 import { Engine } from "@banda/desktop-kit"
 import {
@@ -132,15 +138,20 @@ export class OwnEngine extends Context.Service<
     readonly sign: (message: string) => Effect.Effect<string, Unexpected>
     /** The port of this machine's loopback that this engine carries to
      * the door of the machine of `hostKey`, dialled through `relay` by
-     * this device's key (`network.dial`; ADR 0177, decision 4); none, said
-     * in the log, where it has no key or the engine would not. The key's
-     * seed goes to this engine alone, and from here alone. */
+     * this device's key (`network.dial`; ADR 0177, decision 4); the
+     * relay's refusal of this device, in words for the Person; or none,
+     * said in the log, where it has no key or the engine would not. The
+     * key's seed goes to this engine alone, and from here alone. */
     readonly dial: (
       hostKey: string,
       relay: string
-    ) => Effect.Effect<number | undefined>
+    ) => Effect.Effect<DialAnswer | undefined>
   }
 >()("banda/OwnEngine") {}
+
+/** What a dial by host key answers: the engine's, with its port, or the
+ * relay's refusal of this device. */
+export type DialAnswer = Dialled | { refused: string }
 
 /** The engine's first line was not what `start --with-parent` prints. */
 class Unexpected extends Data.TaggedError("Unexpected")<{
@@ -334,7 +345,7 @@ export const engineLayer = (
         dial: (hostKey: string, relay: string) =>
           key === undefined
             ? Effect.succeed(undefined)
-            : Effect.tryPromise({
+            : Effect.tryPromise<DialAnswer, unknown>({
                 try: () =>
                   clientNow().call("network.dial", {
                     host_key: hostKey,
@@ -343,11 +354,13 @@ export const engineLayer = (
                   }),
                 catch: (error) => error,
               }).pipe(
-                Effect.map(({ port }) => port),
                 Effect.catch((error) =>
-                  Console.error(
-                    `banda: this machine's engine did not dial by host key: ${error instanceof Error ? error.message : String(error)}`
-                  ).pipe(Effect.as(undefined))
+                  error instanceof EngineRefused &&
+                  error.refusal.code === "forbidden"
+                    ? Effect.succeed({ refused: error.message })
+                    : Console.error(
+                        `banda: this machine's engine did not dial by host key: ${error instanceof Error ? error.message : String(error)}`
+                      ).pipe(Effect.as(undefined))
                 )
               ),
       }

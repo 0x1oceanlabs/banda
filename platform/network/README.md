@@ -112,7 +112,10 @@ answers a port of the loopback, one for each machine for the engine's
 run, and carries each TCP connection made there as one stream to that
 machine's door (`engine/src/dialled.rs`). It dials by the device key
 main hands it the seed of, never the host key, from one endpoint for
-each device key and relay, made at the first connection. The seed is
+each device key and relay, made at the first dial, whose relay's last
+word is kept: a dial waits up to five seconds for it, and is refused
+(`forbidden`, with the relay's own reason) where the relay refuses
+that key; once it said so, each dial after is refused at once. The seed is
 held in memory alone, and prints nothing of itself (`Seed`). Only a
 program on the machine dials: a device is refused, and an Agent's pass
 by the machine's wall; a `call`, so no receipt keeps a hash of it.

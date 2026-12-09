@@ -44,6 +44,8 @@ infer = "0.22"
 # A machine dialled by its host key, directly or through a relay (ADR 0177):
 # only the network module's engine crate takes it.
 iroh = "1.6"
+# A relay of a test's own, its access decided by the test (dev only).
+iroh-relay = "1.6"
 # A picture's EXIF, for Files' info (BSD-2-Clause).
 kamadak-exif = "0.6.2"
 # The machine's secrets: a gateway's key (ADR 0078, decision 1), in the

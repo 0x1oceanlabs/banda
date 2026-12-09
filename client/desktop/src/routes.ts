@@ -65,6 +65,7 @@ import {
   type HostState,
   type HostTest,
 } from "@banda/core"
+import type { DialAnswer } from "./engine"
 import { ORIGIN } from "./key"
 import {
   Clock,
@@ -715,7 +716,7 @@ export type Run = {
   readonly dial: (
     hostKey: string,
     relay: string
-  ) => Effect.Effect<number | undefined>
+  ) => Effect.Effect<DialAnswer | undefined>
 }
 
 /** Keeps `host` reached for good: a go, and after one that ended, another
@@ -855,14 +856,18 @@ const once = (
   /** Whether this go starts an engine that stopped there as asked: the
    * first go of a run does, and one the page asked for. */
   start = false
-) =>
-  Effect.gen(function* () {
+) => {
+  /** Why its relay refused this device this go: ssh goes on, and says it
+   * only if ssh does not reach the machine either. */
+  let relayRefused: string | undefined
+  return Effect.gen(function* () {
     const { times } = run
     if (quick) {
       // Its relay after the tailnet, before ssh, which the tailnet often
       // carries too.
       const ended = yield* atDoor(host, set, run)
-      if (ended) return ended
+      if (ended?.state === "refused") relayRefused = ended.why
+      else if (ended) return ended
     }
     /** When a sign-in link showed, which gives the Person longer. */
     let signin: number | undefined
@@ -1085,8 +1090,16 @@ const once = (
       Console.error(`banda: ${host.name}: ${error.message}`).pipe(
         Effect.as(away("ssh did not start"))
       )
+    ),
+    Effect.flatMap((ended) =>
+      relayRefused !== undefined && ended.state === "away" && !ended.live
+        ? Console.error(
+            `banda: ${host.name}: ssh did not reach it either${"why" in ended ? ` (${ended.why})` : ""}`
+          ).pipe(Effect.as<Ended>({ state: "refused", why: relayRefused }))
+        : Effect.succeed(ended)
     )
   )
+}
 
 /** Ends, as away for `why`, once what `answers` asks answered nothing
  * twice in a row, asked every `every` ms. */
@@ -1222,7 +1235,10 @@ const atDoor = (
     const { hostKey, device, build, version } = kept
     if (!(yield* provedBy(host, hostKey, run))) return undefined
     const tailnet = kept.door === undefined ? undefined : doorSocket(kept.door)
-    const road: { url: string; route: "tailnet" | "relay" } | undefined =
+    const road:
+      | { url: string; route: "tailnet" | "relay" }
+      | { refused: string }
+      | undefined =
       tailnet !== undefined &&
       (yield* doorAnswers(tailnet, hostKey, run.times.door))
         ? { url: tailnet, route: "tailnet" }
@@ -1230,6 +1246,9 @@ const atDoor = (
           ? yield* throughRelay(host, host.relay, hostKey, set, run)
           : undefined
     if (road === undefined) return undefined
+    // The relay refuses this device: no asking again changes that soon.
+    if ("refused" in road)
+      return { state: "refused", why: road.refused } satisfies Ended
     const { url, route } = road
     const where =
       route === "tailnet" ? "at its door on the tailnet" : "through its relay"
@@ -1257,9 +1276,9 @@ const throughRelay = (
 ) =>
   Effect.gen(function* () {
     yield* set({ state: "connecting" })
-    const port = yield* run.dial(hostKey, relay)
-    if (port === undefined) return undefined
-    const url = `ws://127.0.0.1:${port}/ws`
+    const dialled = yield* run.dial(hostKey, relay)
+    if (dialled === undefined || "refused" in dialled) return dialled
+    const url = `ws://127.0.0.1:${dialled.port}/ws`
     if (yield* doorAnswers(url, hostKey, RELAY_WAIT))
       return { url, route: "relay" as const }
     yield* Console.error(
