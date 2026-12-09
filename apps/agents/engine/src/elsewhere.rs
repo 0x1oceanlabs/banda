@@ -158,6 +158,7 @@ impl From<&Asker> for FromTask {
             thread: by.place.thread,
             project_name: by.project_name.clone(),
             title: by.title.clone(),
+            machine: by.machine.clone(),
         }
     }
 }
