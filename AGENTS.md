@@ -110,7 +110,9 @@ says which test holds which border.
   A list is marked `list: <name>`, and `what changed` refuses its rise
   ([`scripts/lists.mjs`](scripts/lists.mjs)) but by a commit's trailer
   `List-Raise: <name>, <Roma's word>`: where Roma gave it, never your own
-  reason. Roma reads each week's.
+  reason. A standing ADR Roma accepted that asks for the rise is his word:
+  `List-Raise: <name>, ADR <n>, accepted by Roma <date>`. Roma reads each
+  week's.
 - A new border comes with its check, in the same PR.
 - A rule you find held only in words, here or in an ADR, becomes a check
   or an issue.
