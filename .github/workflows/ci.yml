@@ -2,7 +2,8 @@
 # a public repository (ci/README.md): Ubuntu for `rust ts` and the window's
 # shards, Windows for its `windows` part, and Ubuntu again for the fence's
 # tests and the same-path test, which turn user namespaces on for
-# themselves, and Ubuntu for banda.so. One required status, `ci`, sums them
+# themselves, Ubuntu for the engine in a plain container, and Ubuntu for
+# banda.so. One required status, `ci`, sums them
 # up: a PR that changes only docs passes it without running them, and one
 # that changes only the site runs the site's part alone.
 #
@@ -62,7 +63,7 @@ jobs:
           if changes site/ vercel.json client/ui/src/styles/theme.css sdk/contract/src/generated/look/tokens.css docs/design/kit/mark.js \
             pnpm-lock.yaml pnpm-workspace.yaml .github/workflows/ci.yml scripts/check.sh; then site=true; else site=false; fi
           if changes '*.rs' '*Cargo.toml' Cargo.lock rust-toolchain.toml .cargo/ \
-            .github/workflows/ci.yml scripts/check.sh; then rust=true; else rust=false; fi
+            .github/workflows/ci.yml scripts/check.sh ci/server.sh; then rust=true; else rust=false; fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "site=$site" >> "$GITHUB_OUTPUT"
@@ -393,6 +394,36 @@ jobs:
           path: client/desktop/test-results/
           retention-days: 7
 
+  # The engine on a server (P2-1, #2568): `banda serve` in ci/Dockerfile's
+  # Ubuntu as it is, with no D-Bus, display, keyring, user manager or
+  # window, and a smoke by the protocol: a Project, a message to the fake
+  # agent followed to its turn's end, and a stop. Its summary lists what
+  # the engine warned of there (ci/README.md).
+  server:
+    name: server (the engine in a plain container)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      # As `check`: no check reads the debug info.
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      # `check`'s cache: main's `rust ts` saves it, a superset of these.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: linux
+          save-if: false
+          cache-on-failure: true
+      - run: cargo build --quiet -p banda -p banda-fake-agent
+      - run: ci/server.sh target/debug
+
   # banda.so (ADR 0128): its format, lints, types and build, with no Rust
   # and no Electron. A PR that changes only the site runs it alone.
   site:
@@ -431,7 +462,7 @@ jobs:
 
   ci:
     name: ci
-    needs: [changes, check, windows, fence, same-path, site]
+    needs: [changes, check, windows, fence, same-path, server, site]
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -476,10 +507,11 @@ jobs:
           done
       - name: Every part passed or had nothing to check
         run: |
-          echo "changes=${{ needs.changes.result }} check=${{ needs.check.result }} windows=${{ needs.windows.result }} fence=${{ needs.fence.result }} same-path=${{ needs.same-path.result }} site=${{ needs.site.result }}"
+          echo "changes=${{ needs.changes.result }} check=${{ needs.check.result }} windows=${{ needs.windows.result }} fence=${{ needs.fence.result }} same-path=${{ needs.same-path.result }} server=${{ needs.server.result }} site=${{ needs.site.result }}"
           [[ "${{ needs.changes.result }}" == success ]]
           [[ "${{ needs.check.result }}" == success || "${{ needs.check.result }}" == skipped ]]
           [[ "${{ needs.windows.result }}" == success || "${{ needs.windows.result }}" == skipped ]]
           [[ "${{ needs.fence.result }}" == success || "${{ needs.fence.result }}" == skipped ]]
           [[ "${{ needs.same-path.result }}" == success || "${{ needs.same-path.result }}" == skipped ]]
+          [[ "${{ needs.server.result }}" == success || "${{ needs.server.result }}" == skipped ]]
           [[ "${{ needs.site.result }}" == success || "${{ needs.site.result }}" == skipped ]]
