@@ -87,6 +87,23 @@ would skip fails the part. As `windows`, it runs when a PR changes Rust or
 what builds it, and on every push to main; `ci` waits for it. With no
 cache the job took about 2 minutes (2026-11-07).
 
+## The server test
+
+`ci`'s `server` part, `ci/server.sh target/debug`, starts `banda serve`
+in a plain container, `ci/Dockerfile`'s Ubuntu as it is: no D-Bus,
+display, keyring, systemd or window, no git and no Node, and a user with
+no login (P2-1, #2568). It drives it by the protocol as a script does:
+`projects.create`, `agents.send` to the fake agent, `follow` until the
+turn ends, the Task's reply, and `banda stop`. The job's summary lists
+what the engine logged there as warnings and errors, so what a server
+lacks is seen on every run; the parts of a server that come later
+(a profile of modules, the door from outside the container) prove
+themselves here. It runs when a PR changes Rust or what builds it, and
+on every push to main; `ci` waits for it. Where docker has no daemon it
+runs with podman; `BANDA_SERVER_IMAGE` names another image, for
+programs built against a newer glibc than that Ubuntu's, as
+`docker.io/library/archlinux` on an Arch machine.
+
 ## The same-path test
 
 `client/desktop/e2e/same-path.spec.ts` checks that what the window does
