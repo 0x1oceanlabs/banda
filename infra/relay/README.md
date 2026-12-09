@@ -20,6 +20,27 @@ relay started again.
 - Open: TCP 80 (Let's Encrypt), TCP 443 (the relay, over WebSocket),
   UDP 7842 (QUIC address discovery, where hole punching starts).
 
+## The server
+
+A relay that is broken into sees what the relay sees: which keys
+connect, from which addresses, when, and how many bytes; and it can
+refuse to carry them. It reads no traffic, which is end to end, and
+opens no machine's door, which asks for a device's key. Still, the VM
+is kept as a server facing the world is:
+
+- **Sign-in by key only:** `PasswordAuthentication no` and
+  `KbdInteractiveAuthentication no` in `/etc/ssh/sshd_config`, then
+  `systemctl reload ssh`.
+- **A firewall** that lets in TCP 22, 80 and 443 and UDP 7842, and
+  nothing else: `ufw allow 22/tcp`, `ufw allow 80/tcp`,
+  `ufw allow 443/tcp`, `ufw allow 7842/udp`, `ufw enable`. The relay
+  needs no other UDP port: 1.6 has no STUN.
+- **Security updates by themselves:** the `unattended-upgrades`
+  package, enabled (`dpkg-reconfigure -plow unattended-upgrades`).
+- **The container with little:** `compose.yaml` drops every capability
+  but binding ports below 1024, and gives it a file system it cannot
+  write but its certificates.
+
 ## Files
 
 | File | What it is |
@@ -29,7 +50,8 @@ relay started again.
 
 ## Running a team's own
 
-1. Make the VM, open the ports above, and point the name at it.
+1. Make the VM, keep it as [the server](#the-server) says, and point
+   the name at it.
 2. Copy this folder to it, and change `hostname` and `contact` in
    `config.toml` to the team's (Banda's are `relay.banda.so` and
    `hi@banda.so`, the address Let's Encrypt is given).
@@ -43,8 +65,11 @@ relay started again.
 6. Each machine's `relay` setting names it (ADR 0177, decision 3;
    not built yet).
 
-An update is a new pinned version in `compose.yaml`, then
-`docker compose up -d` again.
+An update is a new pinned version in `compose.yaml`, tag and digest,
+then `docker compose up -d` again. The digest is the image index's, for
+every platform at once: `docker buildx imagetools inspect
+docker.io/n0computer/iroh-relay:<tag>` prints it as `Digest:`.
+Read it the day the version is raised, and check the release notes.
 
 ## What was tried
 
@@ -55,4 +80,6 @@ online in 0.25 s; a client dialled it through the relay alone and read
 the real door's answer; the limit held one client to 89 Mbit/s; with an
 allow list, the listed machine went online and a key not listed was
 refused. Let's Encrypt, the ports below 1024 and another network were
-not tried: they need the VM.
+not tried: they need the VM. The same day the image by its digest,
+with every capability dropped but binding low ports and a read-only
+file system, answered `/healthz` on port 80 under Podman.

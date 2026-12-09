@@ -1,11 +1,20 @@
 # Banda's relay, and a team's: `docker compose up -d` in this folder
-# (README.md). The image is n0's, pinned by version.
+# (README.md). The image is n0's, pinned by version and by digest: a tag
+# can be moved by whoever publishes it, a digest cannot.
 services:
   relay:
-    image: docker.io/n0computer/iroh-relay:v1.6.0
+    image: docker.io/n0computer/iroh-relay:v1.6.0@sha256:2afcc01c0176e61667f31e9f7e9f4bee6b9255132001e5f267ec2d78e409b8a8
     command: ["--config-path", "/etc/iroh-relay/config.toml"]
     # Host networking: UDP 7842 must see the client's own address.
     network_mode: host
+    # The image has no user of its own, and Docker gives a user that is
+    # not root no capability to bind ports 80 and 443. So it runs as
+    # root with every capability taken but that one, on a file system it
+    # cannot write but the certificates' volume, and gains no more.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    read_only: true
+    security_opt: [no-new-privileges:true]
     restart: unless-stopped
     volumes:
       - ./config.toml:/etc/iroh-relay/config.toml:ro
