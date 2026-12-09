@@ -35,7 +35,7 @@ pub enum Right {
 /// owner is its one admin until the members' table comes (P3-10), with
 /// member and viewer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Role {
+pub(crate) enum Role {
     /// Every right, and the machine itself.
     Admin,
 }
@@ -44,9 +44,9 @@ pub enum Role {
 /// this machine, or none, and whether the Project is trusted, which lets
 /// its Agents manage it (ADR 0162).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Standing {
-    pub role: Option<Role>,
-    pub trusted: bool,
+pub(crate) struct Standing {
+    role: Option<Role>,
+    trusted: bool,
 }
 
 /// An admin may do everything; a Person with no role on this machine,
@@ -91,6 +91,12 @@ impl Members {
     /// A machine whose one member is its owner, an admin.
     pub fn of(owner: PersonId) -> Members {
         Members { owner }
+    }
+
+    /// The machine's owner: the one member there is, until the members'
+    /// table (P3-10). Who may do what is asked of [`Members::allows`].
+    pub fn owner(&self) -> PersonId {
+        self.owner
     }
 
     /// Whether `participant` may do what `right` names, in a Project that

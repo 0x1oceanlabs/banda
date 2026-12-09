@@ -275,16 +275,22 @@ fn the_count_sees_each_way_code_names_an_app_and_no_comment_nor_test() {
 }
 
 /// Where Rust outside `kernel/src/access.rs` asks who the machine's owner
-/// is, by file and how often (ADR 0179, decision 20): who may do what is
-/// asked of the members there, and a Person is compared with the owner
-/// nowhere else. A list that only falls.
+/// is, `owner()`, by file and how often (ADR 0179, decision 20): who may
+/// do what is asked of the members (`access::Members`), and a Person is
+/// compared with the owner nowhere else. A list that only falls. The
+/// owner a part was handed as it was built (the API's secret, the
+/// network's log, the engine's reach) is no call, and is P3-9's.
 const OWNER_ASKED: &[(&str, usize)] = &[
-    // One owner's Projects reach each other (P3-9).
-    ("kernel/src/project.rs", 2),
+    // The doors to the owner the members hold, for those below:
+    // `Kernel::owner`, `Project::owner` and `ModuleProject::owner`. And
+    // one owner's Projects reach each other (P3-9).
+    ("kernel/src/kernel.rs", 1),
+    ("kernel/src/project.rs", 4),
     // The machine mints its owner as it first starts (P3-9).
     ("engine/src/serve.rs", 1),
     // Banda's own work, signed as the owner, until it is a principal of
     // its own (P3-3).
+    ("kernel/src/projects.rs", 2),
     ("apps/agents/engine/src/effects.rs", 1),
     ("apps/agents/engine/src/lib.rs", 1),
     ("apps/pulls/engine/src/reader.rs", 1),
@@ -297,19 +303,19 @@ const OWNER_ASKED: &[(&str, usize)] = &[
 #[test]
 fn no_person_is_compared_with_the_owner_but_in_access() {
     let mut files = Vec::new();
-    for folder in ["kernel/src", "engine/src", "apps", "platform"] {
-        sources(&repository().join(folder), &mut files);
-    }
+    sources(&repository(), &mut files);
     let mut found = BTreeMap::new();
     for file in files {
         let name = named(&file);
-        if name.contains("/tests/") || name == "kernel/src/access.rs" {
+        // What cargo builds, and every test, are no border.
+        if name.starts_with("target/") || name.contains("/tests/") || name == "kernel/src/access.rs"
+        {
             continue;
         }
         let code = std::fs::read_to_string(&file).unwrap();
         let count: usize = code
             .lines()
-            .take_while(|line| !(line.contains("#[cfg(") && line.contains("test")))
+            .take_while(|line| line.trim() != "#[cfg(test)]")
             .filter(|line| !line.trim_start().starts_with("//"))
             .map(|line| line.matches(".owner()").count())
             .sum();

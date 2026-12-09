@@ -27,7 +27,6 @@ pub struct Kernel {
     pub(crate) projects_data: PathBuf,
     /// Banda's own folders, its data among them: none is a Project's.
     pub(crate) own: Vec<PathBuf>,
-    pub(crate) owner: PersonId,
     /// Who may do what on this machine (ADR 0179): the one way the
     /// kernel asks.
     pub(crate) members: Arc<crate::access::Members>,
@@ -250,7 +249,7 @@ where
 
 impl Kernel {
     pub fn owner(&self) -> PersonId {
-        self.owner
+        self.members.owner()
     }
 
     /// The names of the modules this engine runs: what a window may use.
