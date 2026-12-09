@@ -140,6 +140,15 @@ const INVITED_MOST: usize = 8;
 /// waits.
 const INVITED_FOR: i64 = ASKING_FOR;
 
+/// The longest pairing takes at the door: an asking waits for its answer,
+/// or an invitation lasts, whichever is longer.
+pub(crate) const PAIRING_TAKES: std::time::Duration =
+    std::time::Duration::from_millis(if ASKING_FOR > INVITED_FOR {
+        ASKING_FOR
+    } else {
+        INVITED_FOR
+    } as u64);
+
 /// What kind of client a device is, for the Person who reads the list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema, TS)]
 #[serde(rename_all = "snake_case")]
@@ -457,7 +466,16 @@ impl Paired {
     ) -> watch::Receiver<Vec<std::net::SocketAddr>> {
         let (bound, listens) = watch::channel(Vec::new());
         match self.0.seed {
-            Some(seed) => drop(tokio::spawn(relayed::keep(seed, relay, pipes, bound))),
+            Some(seed) => drop(tokio::spawn(relayed::keep(
+                seed,
+                relay,
+                relayed::Door {
+                    pipes,
+                    paired: self.clone(),
+                    bounds: relayed::Bounds::DOOR,
+                },
+                bound,
+            ))),
             None => tracing::warn!(
                 "the host key is in a layout whose seed Banda does not read: the door is not served by it"
             ),
@@ -589,6 +607,13 @@ impl Paired {
     pub fn here(&self, device: DeviceId) -> bool {
         let known = self.0.known.lock().unwrap();
         known.iter().any(|one| one.id == device && one.here)
+    }
+
+    /// Whether `key` is a device's this machine has paired now.
+    pub(crate) fn pairs(&self, key: &[u8; 32]) -> bool {
+        let key = URL_SAFE_NO_PAD.encode(key);
+        let known = self.0.known.lock().unwrap();
+        (known.iter()).any(|one| one.removed_at.is_none() && one.key == key)
     }
 
     /// The devices paired now, the oldest first.

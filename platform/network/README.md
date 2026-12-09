@@ -103,7 +103,17 @@ dialled by its host key there (ADR 0177): an iroh endpoint whose secret
 is the host key, at that relay and on no lookup service, speaking
 `banda/door/1`. Each stream a device opens on it goes to the door as one
 more pipe, through the kernel's port (`devices::pipes`), so the door does
-not know it came this way (`engine/src/relayed.rs`). This crate is the
+not know it came this way (`engine/src/relayed.rs`). Its relay's list does not bound
+who dials it, as a direct path reaches it too, so it holds a bounded
+number of connections, told apart by the key that dials (#2710): a
+device paired here comes from a pool of its own, 256 in all and 4 a
+key, so strangers who make keys at no cost do not lock it out; any other
+key from a pool of 16, one a key, for no longer than pairing takes
+(five minutes, and half a minute more), unless it pairs on it. Those in
+their handshake, whose key is not known yet, are held apart: 64 at
+once, 5 s each. A connection carries 128 streams at once and no others,
+one whose other side is gone ends after 30 s, and a device the machine
+removes loses its connections at once. This crate is the
 one that names iroh, which `kernel/tests/architecture.rs` holds.
 
 The other way, `network.dial` dials another machine by its host key for
