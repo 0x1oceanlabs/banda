@@ -14,8 +14,9 @@
 //! for each device key and relay, made at the first dial, with the last
 //! word its relay said of it: a dial is refused where the relay refuses
 //! that key. One QUIC connection is kept for each machine, made again
-//! once it ends, and anew at each dial: the window dials at each go, once
-//! the last one ended.
+//! once it ends, and anew at each dial, as the window dials at each go
+//! once the last one ended, and once a stream on it is not answered in
+//! time: a road that died is not waited out until QUIC's idle timeout.
 //!
 //! The seed is held in memory alone, for the engine's run: never written,
 //! never logged, and [`Seed`] prints nothing of itself.
@@ -65,6 +66,9 @@ pub(crate) struct Dialler {
     /// How long a dial waits for the relay's word: [`STATUS_WITHIN`]
     /// unless a test sets it.
     status_within: Option<Duration>,
+    /// How long a stream waits for the machine: [`ANSWERS_WITHIN`]
+    /// unless a test sets it.
+    answers_within: Option<Duration>,
     ports: Mutex<HashMap<Line, u16>>,
     endpoints: Mutex<HashMap<(PublicKey, RelayUrl), Kept>>,
     /// Each machine's connection, in a slot of its own: one being made
@@ -127,7 +131,8 @@ fn refused(relay: &RelayUrl, reason: &str) -> Refusal {
     })
 }
 
-/// Why a connection the window dials again is closed.
+/// Why a connection is closed for the next stream to dial anew: the
+/// window dialled again, or a stream on it was not answered.
 const AGAIN: iroh::endpoint::VarInt = iroh::endpoint::VarInt::from_u32(3);
 
 /// How long a dial waits for the relay to let this device in, or refuse
@@ -171,15 +176,8 @@ impl Dialler {
         // A dial is the window's next go at the machine, made once the
         // last one ended: the connection kept for it, which may carry
         // nothing more yet not have closed (a road that died, until QUIC's
-        // idle timeout), is closed, and the next stream dials anew. One
-        // being made is new already, and is left to be made.
-        let slot = self.connections.lock().await.get(&line).cloned();
-        if let Some(slot) = slot
-            && let Ok(mut kept) = slot.try_lock()
-            && let Some(old) = kept.take()
-        {
-            old.close(AGAIN, b"dialled again");
-        }
+        // idle timeout), is closed, and the next stream dials anew.
+        self.forget(&line, b"dialled again").await;
         let mut ports = self.ports.lock().await;
         if let Some(port) = ports.get(&line) {
             return Ok(*port);
@@ -200,7 +198,8 @@ impl Dialler {
         while let Ok((tcp, _)) = listener.accept().await {
             let (dialler, seed, line) = (self.clone(), seed.clone(), line.clone());
             tokio::spawn(async move {
-                let stream = tokio::time::timeout(ANSWERS_WITHIN, dialler.stream(&seed, &line));
+                let within = dialler.answers_within.unwrap_or(ANSWERS_WITHIN);
+                let stream = tokio::time::timeout(within, dialler.stream(&seed, &line));
                 match stream
                     .await
                     .unwrap_or_else(|_| Err("not in time".to_owned()))
@@ -211,7 +210,10 @@ impl Dialler {
                             tokio::io::copy_bidirectional(&mut tcp, &mut piped(send, recv)).await;
                     }
                     Err(error) => {
-                        tracing::info!(%error, machine = %line.1.fmt_short(), "a machine dialled by its host key did not answer")
+                        tracing::info!(%error, machine = %line.1.fmt_short(), "a machine dialled by its host key did not answer");
+                        // One that carried no stream may carry nothing more
+                        // yet not have closed: the next stream dials anew.
+                        dialler.forget(&line, b"did not answer").await;
                     }
                 }
             });
@@ -241,6 +243,19 @@ impl Dialler {
             .open_bi()
             .await
             .map_err(|error| error.to_string())
+    }
+
+    /// Closes the connection kept for `line`'s machine, for `why`, so the
+    /// next stream dials anew. One being made is new already, and is left
+    /// to be made.
+    async fn forget(&self, line: &Line, why: &[u8]) {
+        let slot = self.connections.lock().await.get(line).cloned();
+        if let Some(slot) = slot
+            && let Ok(mut kept) = slot.try_lock()
+            && let Some(old) = kept.take()
+        {
+            old.close(AGAIN, why);
+        }
     }
 
     /// The slot of `line`'s machine's connection.
@@ -352,6 +367,7 @@ mod tests {
         let dialler = Arc::new(Dialler {
             // The relay is out of reach: no word comes from it.
             status_within: Some(Duration::from_millis(10)),
+            answers_within: Some(Duration::from_secs(2)),
             ..Dialler::default()
         });
         *dialler.near.lock().unwrap() = (bound.into_iter())
@@ -412,6 +428,36 @@ mod tests {
         assert!(
             got.is_ok_and(|answer| answer.ends_with("the door")),
             "a new connection answers"
+        );
+        // A stream the machine does not take in time, here beyond the 16
+        // a stranger has open at once, closes the connection that did not
+        // carry it, and the next stream dials anew.
+        let mut held = Vec::new();
+        for _ in 0..16 {
+            let mut tcp = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+                .await
+                .unwrap();
+            tcp.write_all(b"GET / HTTP/1.1\r\nHost: door\r\n\r\n")
+                .await
+                .unwrap();
+            held.push(tcp);
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let kept = dialler.slot(&line).await.lock().await.clone();
+        let kept = kept.expect("a connection is kept for the machine");
+        let unanswered = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        assert!(
+            kept.close_reason().is_some(),
+            "the connection that did not answer is closed"
+        );
+        drop((held, unanswered));
+        let got = tokio::time::timeout(Duration::from_secs(10), get(port)).await;
+        assert!(
+            got.is_ok_and(|answer| answer.ends_with("the door")),
+            "a new connection answers after one that did not"
         );
     }
 
