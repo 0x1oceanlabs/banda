@@ -327,3 +327,39 @@ fn no_person_is_compared_with_the_owner_but_in_access() {
     let what = "who asks for the owner (ask `access::Members` instead)";
     falls(found, OWNER_ASKED, what);
 }
+
+/// Whether `value`, a part of a Cargo.toml, names an iroh crate: as a
+/// dependency's key, or as the `package` a dependency of another name
+/// takes, in whichever table of dependencies it is.
+fn names_iroh(value: &toml::Value) -> bool {
+    let iroh = |name: &str| name == "iroh" || name.starts_with("iroh-");
+    match value {
+        toml::Value::Table(table) => table.iter().any(|(key, value)| {
+            iroh(key) || (key == "package" && value.as_str().is_some_and(iroh)) || names_iroh(value)
+        }),
+        _ => false,
+    }
+}
+
+/// Only the network module's engine crate depends on iroh (ADR 0177,
+/// decision 2): it holds the host key, and the door's other pipes come
+/// from it through the kernel's port, which names no transport.
+#[test]
+fn only_the_network_module_names_iroh() {
+    let root: toml::Table = std::fs::read_to_string(repository().join("Cargo.toml"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let members = root["workspace"]["members"].as_array().unwrap();
+    assert!(!members.is_empty(), "the workspace lists its crates");
+    let naming: Vec<&str> = members
+        .iter()
+        .map(|member| member.as_str().unwrap())
+        .filter(|member| {
+            let manifest = repository().join(member).join("Cargo.toml");
+            let manifest: toml::Table = std::fs::read_to_string(manifest).unwrap().parse().unwrap();
+            names_iroh(&toml::Value::Table(manifest))
+        })
+        .collect();
+    assert_eq!(naming, ["platform/network/engine"]);
+}

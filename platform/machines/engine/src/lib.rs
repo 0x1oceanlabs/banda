@@ -64,6 +64,8 @@ struct Held {
     updates: watch::Sender<TakeUpdates>,
     /// Whether Banda serves its door on the tailnet, as the file says.
     serve_door: watch::Sender<bool>,
+    /// The relay it is reached through by its host key, as the file says.
+    relay: watch::Sender<Option<String>>,
     /// The file as last read, none while it is not there: what it holds,
     /// not its time, tells a change, as the look's files do, so a change
     /// of another file of the folder logs nothing again.
@@ -86,6 +88,7 @@ impl Machine {
             awake: watch::Sender::new(said.awake),
             updates: watch::Sender::new(said.updates),
             serve_door: watch::Sender::new(said.serve_door),
+            relay: watch::Sender::new(said.relay),
             read: Mutex::new(held),
         }))
     }
@@ -119,6 +122,12 @@ impl Machine {
     /// current (ADR 0152, decision 4).
     pub fn serves_door(&self) -> watch::Receiver<bool> {
         self.0.serve_door.subscribe()
+    }
+
+    /// The relay this machine is reached through by its host key, kept
+    /// current (ADR 0177, decision 3); none while the file names none.
+    pub fn relay(&self) -> watch::Receiver<Option<String>> {
+        self.0.relay.subscribe()
     }
 
     fn now(&self) -> Named {
@@ -159,6 +168,11 @@ impl Machine {
         self.0.serve_door.send_if_modified(|serve| {
             let changed = *serve != said.serve_door;
             *serve = said.serve_door;
+            changed
+        });
+        self.0.relay.send_if_modified(|relay| {
+            let changed = *relay != said.relay;
+            *relay = said.relay;
             changed
         });
     }

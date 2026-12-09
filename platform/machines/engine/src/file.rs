@@ -68,6 +68,13 @@ pub(crate) struct MachineFile {
     /// Needs Tailscale with HTTPS on in the tailnet; on Linux, you as its
     /// operator (sudo tailscale set --operator=$USER). Off by default.
     pub serve_door: Option<bool>,
+    /// The relay this machine is reached through by its host key, with no
+    /// tailnet and no open port, as a team's own
+    /// `https://relay.example.com`: Banda keeps one connection out to it,
+    /// and your devices dial the machine there. None by default. Until a
+    /// Banda account binds the machine, a relay is set here by hand. Empty,
+    /// the default, names none.
+    pub relay: Option<String>,
     /// Take Banda's updates: when-idle takes each new engine and restarts
     /// on it once no Agent works here, no terminal is open and no key
     /// reached one for ten minutes; ask takes it and waits for you to
@@ -103,6 +110,8 @@ pub(crate) struct Said {
     pub updates: TakeUpdates,
     /// Whether Banda serves its door on the tailnet.
     pub serve_door: bool,
+    /// The relay it is reached through by its host key; none by default.
+    pub relay: Option<String>,
 }
 
 impl OneFile for MachineFile {
@@ -121,6 +130,7 @@ impl OneFile for MachineFile {
             awake_while_working: Some(true),
             awake_plugged_in: Some(false),
             serve_door: Some(false),
+            relay: Some(String::new()),
             updates: Some(TakeUpdates::WhenIdle),
         }
     }
@@ -133,6 +143,7 @@ impl OneFile for MachineFile {
             awake_while_working: self.awake_while_working.or(under.awake_while_working),
             awake_plugged_in: self.awake_plugged_in.or(under.awake_plugged_in),
             serve_door: self.serve_door.or(under.serve_door),
+            relay: self.relay.or(under.relay),
             updates: self.updates.or(under.updates),
         }
     }
@@ -141,11 +152,16 @@ impl OneFile for MachineFile {
         self
     }
 
-    /// A name that cannot name a machine is named, and left out.
+    /// A name that cannot name a machine is named, and left out; so is a
+    /// relay that is no web address.
     fn check(&mut self, path: &Path, _: &str, problems: &mut Vec<Problem>) {
         if let Some(Err(why)) = self.name.as_deref().map(fits) {
             problems.push(Problem::of_key(path, "name", why));
             self.name = None;
+        }
+        if let Some(Err(why)) = self.relay.as_deref().map(relay_fits) {
+            problems.push(Problem::of_key(path, "relay", why));
+            self.relay = None;
         }
     }
 }
@@ -165,6 +181,18 @@ fn fits(name: &str) -> Result<(), String> {
         Err("name is one line, with no tab".to_owned())
     } else {
         Ok(())
+    }
+}
+
+/// Why `relay` cannot name a relay: it is an http or https address, or
+/// empty for none.
+fn relay_fits(relay: &str) -> Result<(), String> {
+    if relay.is_empty() {
+        return Ok(());
+    }
+    match url::Url::parse(relay) {
+        Ok(url) if ["http", "https"].contains(&url.scheme()) && url.host().is_some() => Ok(()),
+        _ => Err("relay is a web address, as https://relay.example.com".to_owned()),
     }
 }
 
@@ -197,6 +225,7 @@ pub(crate) fn said(path: &Path, held: Option<&[u8]>, found: &Named) -> Said {
         awake: awake(&file),
         updates: file.updates.unwrap_or_default(),
         serve_door: file.serve_door.unwrap_or(false),
+        relay: file.relay.filter(|relay| !relay.is_empty()),
     }
 }
 
@@ -363,6 +392,27 @@ mod tests {
         assert_eq!(problems.len(), 1, "{problems:?}");
         let (_, problems) = read_text("awake-plugged-in = true\nawake-while-working = false\n");
         assert!(problems.is_empty(), "{problems:?}");
+    }
+
+    #[test]
+    fn a_relay_is_a_web_address_and_none_by_default() {
+        let path = Path::new("/c/machine.toml");
+        let relay = |text: &str| said(path, Some(text.as_bytes()), &found()).relay;
+        assert_eq!(said(path, None, &found()).relay, None, "with no file");
+        assert_eq!(relay(&template()), None);
+        let ours = "relay = \"https://relay.example.com\"\n";
+        assert_eq!(relay(ours).as_deref(), Some("https://relay.example.com"));
+        let (_, problems) = read_text(ours);
+        assert!(problems.is_empty(), "{problems:?}");
+        for wrong in [
+            "relay = \"relay.example.com\"\n",
+            "relay = \"ftp://r.example\"\n",
+        ] {
+            assert_eq!(relay(wrong), None, "{wrong:?}");
+            let (_, problems) = read_text(wrong);
+            assert_eq!(problems.len(), 1, "{problems:?}");
+            assert_eq!(problems[0].key.as_deref(), Some("relay"));
+        }
     }
 
     #[test]

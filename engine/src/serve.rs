@@ -332,6 +332,10 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     let awake = banda_machines::awake::keep(working.count(), machine.awake());
     // Its door on the tailnet, served as machine.toml says (ADR 0152).
     paired.serve_door(machine.serves_door(), crate::places::served_port());
+    // And by its host key, at the relay machine.toml names (ADR 0177): each
+    // stream a device opens there is one more pipe to the door.
+    let (to_door, pipes) = devices::pipes();
+    paired.answer_at_key(machine.relay(), to_door);
     // Its battery and why it is awake, for other machines' windows: read
     // only while one hears `machine.power`.
     let power = banda_machines::power::Meter::new(awake.why());
@@ -487,18 +491,21 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
             keeps.abort();
         }
     };
-    // Both listeners close as it is asked to stop, and it goes on only
-    // once the door's is gone too: the next engine finds its port free.
+    // Each listener closes as it is asked to stop, and it goes on only
+    // once the door's are gone too: the next engine finds its port free.
     let stop = stop.shared();
-    let (served, at_door) = tokio::join!(
+    let (served, at_door, by_key) = tokio::join!(
         axum::serve(listener, router)
             .with_graceful_shutdown(stop.clone())
             .into_future(),
-        axum::serve(door, at_door)
+        axum::serve(door, at_door.clone())
+            .with_graceful_shutdown(stop.clone())
+            .into_future(),
+        axum::serve(pipes, at_door)
             .with_graceful_shutdown(stop)
             .into_future(),
     );
-    if let Err(error) = at_door {
+    if let Err(error) = at_door.and(by_key) {
         tracing::warn!(%error, "the door stopped serving");
     }
     if let Some(keeping) = keeping {

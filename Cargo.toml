@@ -41,6 +41,9 @@ icu_normalizer = { version = "2.4.0", default-features = false, features = ["com
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "tiff"] }
 ignore = "0.4.25"
 infer = "0.22"
+# A machine dialled by its host key, directly or through a relay (ADR 0177):
+# only the network module's engine crate takes it.
+iroh = "1.6"
 # A picture's EXIF, for Files' info (BSD-2-Clause).
 kamadak-exif = "0.6.2"
 # The machine's secrets: a gateway's key (ADR 0078, decision 1), in the

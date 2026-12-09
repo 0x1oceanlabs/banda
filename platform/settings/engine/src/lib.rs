@@ -534,6 +534,7 @@ mod classes {
                     "awake-while-working",
                     "awake-plugged-in",
                     "serve-door",
+                    "relay",
                     "updates",
                 ],
             )],

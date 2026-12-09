@@ -35,6 +35,11 @@
       "type": "boolean",
       "x-class": "machine"
     },
+    "relay": {
+      "description": "The relay this machine is reached through by its host key, with no\ntailnet and no open port, as a team's own\n`https://relay.example.com`: Banda keeps one connection out to it,\nand your devices dial the machine there. None by default. Until a\nBanda account binds the machine, a relay is set here by hand. Empty,\nthe default, names none.",
+      "type": "string",
+      "x-class": "machine"
+    },
     "updates": {
       "description": "Take Banda's updates: when-idle takes each new engine and restarts\non it once no Agent works here, no terminal is open and no key\nreached one for ten minutes; ask takes it and waits for you to\nrestart; off takes none. when-idle by default.",
       "$ref": "#/$defs/TakeUpdates",

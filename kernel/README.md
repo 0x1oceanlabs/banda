@@ -275,6 +275,10 @@ The kernel holds only what every module needs, and it names no module.
   ADR 0152, decision 3) says its proof in the `ask`, an HMAC under the
   invitation's secret over the door's nonce and its own key, and is
   paired with no one asked.
+  The door is served on each pipe the engine has, not only its loopback
+  port: `devices::pipes` is the port that yields the others, byte
+  streams that name no transport, as a stream of a device that dialled
+  the machine's host key (ADR 0177, decision 2).
   The contract's client speaks both ways in (`sdk/contract/src/engine.ts`,
   `door.ts`): its `Address` says the owner's secret, for the API, or a
   `DoorKey`, for the door: the device, the host key it paired with, and
@@ -657,6 +661,8 @@ command (with its ID)
   `access.rs`, where `Members` is the one caller of `decide` (ADR 0179,
   decision 20); `decide` is private there, so the compiler holds that it
   has no other.
+  Only the network module's engine crate depends on iroh, by any name
+  (ADR 0177, decision 2).
 - **The fence's tests** make real namespaces. Where the system refuses
   them, as devbox's CI containers do, each says why and skips;
   `scripts/check.sh` outside CI sets `BANDA_FENCE_TESTS=require`, so there
