@@ -13,7 +13,8 @@
 //! pushed out by a second endpoint of the same key. One endpoint is kept
 //! for each device key and relay, made at the first dial, with the last
 //! word its relay said of it: a dial is refused where the relay refuses
-//! that key. One QUIC connection is kept for each machine, made again
+//! that key, and made anew at the next, so a key its list took in since
+//! is let in at once. One QUIC connection is kept for each machine, made again
 //! once it ends, and anew at each dial, as the window dials at each go
 //! once the last one ended, and once a stream on it is not answered in
 //! time: a road that died is not waited out until QUIC's idle timeout.
@@ -87,8 +88,10 @@ type Word = Option<Result<(), String>>;
 /// A machine's connection, none before the first stream or once taken.
 type Slot = Arc<Mutex<Option<Connection>>>;
 
-/// An endpoint kept, and the last word its relay said of it.
-type Kept = (Endpoint, watch::Receiver<Word>);
+/// An endpoint kept, the last word its relay said of it, and the refusal
+/// its relay said of the one it was made anew for: it stands until this
+/// one's relay says a word.
+type Kept = (Endpoint, watch::Receiver<Word>, Option<String>);
 
 /// Follows what the relay says of `endpoint` into `word`, until it closes.
 async fn follow(endpoint: Endpoint, word: watch::Sender<Word>) {
@@ -107,15 +110,12 @@ async fn follow(endpoint: Endpoint, word: watch::Sender<Word>) {
     }
 }
 
-/// Why the relay refused the endpoint `word` follows, as the relay says
-/// it: at once where it said so last, or once it says so within `within`;
-/// none where it let it in, or says nothing by then.
-async fn denied(mut word: watch::Receiver<Word>, within: Duration) -> Option<String> {
+/// What the relay says of the endpoint `word` follows: at once where it
+/// said it already, or what it says within `within`; none if nothing by
+/// then.
+async fn said(mut word: watch::Receiver<Word>, within: Duration) -> Word {
     let _ = tokio::time::timeout(within, word.wait_for(Option::is_some)).await;
-    match &*word.borrow() {
-        Some(Err(reason)) => Some(reason.clone()),
-        _ => None,
-    }
+    word.borrow().clone()
 }
 
 /// The relay at `relay` refuses this device for `reason`, in words that
@@ -160,18 +160,24 @@ impl Dialler {
             .parse()
             .map_err(|_| Refusal::invalid("`relay` is not a relay's address."))?;
         let line = (SecretKey::from_bytes(&seed.0).public(), host, relay);
-        // Asked at each dial: a key the relay's list takes in later is let
-        // in, and one it refused after the last dial answered is told now.
-        let (_, word) = self.endpoint(&seed, &line).await.map_err(crate::internal)?;
+        // Asked at each dial: one it refused after the last dial answered
+        // is told now, and where it refused the key, it is asked again by
+        // an endpoint made anew, as a key its list took in since is let in.
+        let (_, word, before) =
+            (self.endpoint(&seed, &line, true).await).map_err(crate::internal)?;
         // A port it has answers at once, unless the relay refused since;
-        // a new one waits a moment for the relay's word.
-        let within = if self.ports.lock().await.contains_key(&line) {
+        // a new one, or a relay asked again, waits a moment for its word.
+        let within = if before.is_none() && self.ports.lock().await.contains_key(&line) {
             Duration::ZERO
         } else {
             self.status_within.unwrap_or(STATUS_WITHIN)
         };
-        if let Some(reason) = denied(word, within).await {
-            return Err(refused(&line.2, &reason));
+        // A relay asked again that says nothing in time refuses as before.
+        match (said(word, within).await, before) {
+            (Some(Err(reason)), _) | (None, Some(reason)) => {
+                return Err(refused(&line.2, &reason));
+            }
+            _ => {}
         }
         // A dial is the window's next go at the machine, made once the
         // last one ended: the connection kept for it, which may carry
@@ -265,28 +271,42 @@ impl Dialler {
     }
 
     /// The endpoint of `seed`'s key at `line`'s relay, made where there is
-    /// none or it closed, and the last word the relay said of it.
-    async fn endpoint(&self, seed: &Seed, line: &Line) -> Result<Kept, String> {
+    /// none or it closed, the last word the relay said of it, and the
+    /// refusal that still stands. A dial (`again`) makes anew one its
+    /// relay refused, closed first, as iroh's own tries again only after
+    /// a backoff: a key the relay's list took in since would be refused
+    /// still at the Person's next Connect.
+    async fn endpoint(&self, seed: &Seed, line: &Line, again: bool) -> Result<Kept, String> {
         let (device, _, relay) = line;
         let mut endpoints = self.endpoints.lock().await;
         let key = (*device, relay.clone());
-        if let Some(kept) = endpoints.get(&key).filter(|(one, _)| !one.is_closed()) {
-            return Ok(kept.clone());
+        let mut before = None;
+        if let Some((kept, word, was)) = endpoints.get(&key) {
+            let refused = matches!(&*word.borrow(), Some(Err(_)));
+            before = match word.borrow().clone() {
+                Some(Err(reason)) => Some(reason),
+                Some(Ok(())) => None,
+                None => was.clone(),
+            };
+            if !kept.is_closed() && !(again && refused) {
+                return Ok((kept.clone(), word.clone(), before));
+            }
+            kept.close().await;
         }
         let made = endpoint(&seed.0, relay.clone(), Vec::new())
             .await
             .map_err(|error| error.to_string())?;
         let (said, word) = watch::channel(None);
         tokio::spawn(follow(made.clone(), said));
-        endpoints.insert(key, (made.clone(), word.clone()));
-        Ok((made, word))
+        endpoints.insert(key, (made.clone(), word.clone(), before.clone()));
+        Ok((made, word, before))
     }
 
     /// A connection to `line`'s machine, from the endpoint of `seed`'s key
     /// at its relay.
     async fn connect(&self, seed: &Seed, line: &Line) -> Result<Connection, String> {
         let (_, host, relay) = line;
-        let (endpoint, _) = self.endpoint(seed, line).await?;
+        let (endpoint, _, _) = self.endpoint(seed, line, false).await?;
         let at = EndpointAddr::new(*host).with_relay_url(relay.clone());
         #[cfg(test)]
         let at = (self.near.lock().unwrap().iter()).fold(at, |at, near| at.with_ip_addr(*near));
@@ -522,7 +542,8 @@ mod tests {
     }
 
     /// A relay that refuses only after a dial answered its port: the next
-    /// dial is refused at once, without the wait.
+    /// dial is refused, and the one after it too, as the relay asked again
+    /// says nothing new in time.
     #[tokio::test]
     async fn a_refusal_after_the_wait_is_told_at_the_next_dial() {
         let late = Duration::from_millis(600);
@@ -539,7 +560,7 @@ mod tests {
             .await;
         assert!(first.is_ok(), "still trying: the port, {first:?}");
         // Dialled again as the window does, until the relay's refusal
-        // came: each dial after it is refused at once, with no wait.
+        // came: each dial after it is refused, the relay asked again.
         let mut refused = false;
         for _ in 0..40 {
             tokio::time::sleep(Duration::from_millis(250)).await;
@@ -553,15 +574,50 @@ mod tests {
             }
         }
         assert!(refused, "the relay's refusal came and was told");
-        let began = std::time::Instant::now();
         let next = dialler
             .port(Seed([5; 32]), &a_host_key(), url.as_str())
             .await;
         assert_eq!(next.unwrap_err().code, banda_kernel::Code::Forbidden);
-        assert!(
-            began.elapsed() < Duration::from_millis(50),
-            "{:?}",
-            began.elapsed()
-        );
+    }
+
+    /// A relay whose list refuses this device until it lets it in.
+    #[derive(Debug)]
+    struct Listed(Arc<std::sync::atomic::AtomicBool>);
+
+    impl iroh_relay::server::AccessControl for Listed {
+        async fn on_connect(
+            &self,
+            _: &iroh_relay::server::ClientRequest,
+        ) -> iroh_relay::server::Access {
+            if self.0.load(std::sync::atomic::Ordering::SeqCst) {
+                iroh_relay::server::Access::Allow
+            } else {
+                iroh_relay::server::Access::Deny {
+                    reason: Some("not authorized".to_owned()),
+                }
+            }
+        }
+    }
+
+    /// A key the relay's list takes in after a dial it refused is let in
+    /// at the next dial, the Person's next Connect, not after iroh's own
+    /// backoff.
+    #[tokio::test]
+    async fn a_key_the_relay_lists_after_a_refusal_is_let_in_at_the_next_dial() {
+        let listed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (_, url, _relay) =
+            iroh::test_utils::run_relay_server_with_access(false, Arc::new(Listed(listed.clone())))
+                .await
+                .unwrap();
+        let dialler = Arc::new(Dialler::default());
+        let first = dialler
+            .port(Seed([6; 32]), &a_host_key(), url.as_str())
+            .await;
+        assert_eq!(first.unwrap_err().code, banda_kernel::Code::Forbidden);
+        listed.store(true, std::sync::atomic::Ordering::SeqCst);
+        let next = dialler
+            .port(Seed([6; 32]), &a_host_key(), url.as_str())
+            .await;
+        assert!(next.is_ok(), "{next:?}");
     }
 }
