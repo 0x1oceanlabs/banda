@@ -9,7 +9,11 @@ _It serves [what we build](../what-we-build.md), principle 6 (whatever
 Banda Cloud does, a team can run itself), and makes ADR 0081's decisions
 3, 7 and 9 exact for the account, with the spike of Better Auth
 ([research](../research/2026-12-09-better-auth-as-banda-s-account.md),
-#2688) and Roma's answers of 2026-12-09 (#2569, its last three comments).
+#2688), Roma's answers of 2026-12-09 (#2569, its last three comments),
+and his line of the same day: without an account Banda uses only what is
+the Person's own (SSH, a tailnet, the local network); machines found and
+reached with no network set up come through the account and Banda Cloud,
+Banda's relay included.
 It is built after the milestone "a machine is reached with no tailnet",
 and after ADR 0177, which it does not change._
 
@@ -53,11 +57,14 @@ default where a behaviour could go two ways.
    The issuer's address is a setting of the machine, `auth` in
    `machine.toml`, `https://auth.banda.so` by default. Until the machine
    is bound (decision 3) it trusts no issuer: it takes no token, asks no
-   service of ours, and depends on none, as its relay is off until needed
-   (ADR 0177, decision 3). One issuer for a machine; several at once are
+   service of ours, and depends on none, as Banda's relay is on for it
+   only while it is bound (ADR 0177, decision 3). One issuer for a machine; several at once are
    not built until a team asks.
 
-3. **Binding a machine to an account.**
+3. **Binding a machine to an account turns on Banda Cloud for it, and
+   Unbind turns it off.** One gesture turns on the trust of the issuer,
+   the directory's entry and Banda's relay together (ADR 0177, decision
+   3), and Unbind turns the three off.
    - **The gesture:** Settings → this machine → Bind to an account. The
      window signs the Person in to the issuer on this device, and the
      machine makes the binding. On a Person's own machine, its Person
@@ -73,10 +80,18 @@ default where a behaviour could go two ways.
      list, never which machine is on; a device learns that by dialling.
    - **How it is undone:** Unbind, in the same place, by the same right.
      The machine forgets the issuer at once, takes no token from then on,
-     and asks the directory to drop its entry. Devices already paired
-     stay paired: they were let in by their own keys. Removed from the
-     directory on the account's side, the machine is only no longer
-     listed; it still trusts the issuer until unbound on the machine.
+     asks the directory to drop its entry, and leaves Banda's relay.
+     Devices already paired stay paired, as they were let in by their own
+     keys, and reach it from then on by what is the Person's own: SSH, a
+     tailnet, the local network. Removed from the directory on the
+     account's side, the machine is only no longer listed; it still trusts
+     the issuer until unbound on the machine.
+   - **Waits for Roma's word** (ADR 0177, decision 3's open paragraph):
+     pick, a team's own relay, set in `relay` by an admin, works with no
+     account and stays on through Unbind, as it is the team's, not Banda
+     Cloud's. Other: a machine uses only the relay of the issuer it is
+     bound to, and Unbind leaves every relay. This paragraph is the one
+     place this ADR changes either way.
 
 4. **A token pairs a device once; it never opens a session.** A device
    signed in to the account comes to the door of a machine the
@@ -108,7 +123,10 @@ default where a behaviour could go two ways.
      machine would add nothing and is untried.
    - Then the device's key is paired, as by an invitation (ADR 0152), and
      from then on only that key opens a session at the door; the token is
-     not kept.
+     not kept. The machine hands the device a ticket for Banda's relay,
+     signed by its host key and renewed in each session at its door, so a
+     paired device keeps reaching it through the relay while `auth` and
+     `api` are down (ADR 0177, decision 6).
    - **At once, by default.** A machine has a setting to ask a device
      already in to confirm a new one first (Roma, 2026-12-09); a team's
      machine may turn it on. Who confirms: a device of the same member
@@ -130,13 +148,17 @@ default where a behaviour could go two ways.
    `auth`). Taken through the account, the invitation also records the
    account on the machine's member, so the Person's other devices are
    let in by their tokens (decision 4).
+   - **Through Banda's relay, the Person invited makes an account** (an
+     e-mail and a code): the relay lets in only what the account knows.
+     A link taken with no account stays for a tailnet's door and SSH.
 
 7. **What each service sees and holds.**
 
    | | Keeps | Sees in passing | Never has |
    |---|---|---|---|
    | `auth` | A Person's e-mail, passkeys' public keys, sessions; organisations, who is in, invitations (the machine's host key, its relay, the role offered, the secret until taken); its own signing key | The device key's thumbprint in each token it signs; when a Person signs in | A key that opens an engine; a session at a door; anything a machine holds |
-   | `api` (the directory) | For each account or organisation, its machines' host keys and relays' URLs, signed by each machine | Which device asks for the list | Members' roles; content; any key but public ones |
+   | `api` (the directory) | For each account or organisation, its machines' host keys and relays' URLs, signed by each machine | Which device asks for the list; the relay fetching the list of bound machines | Members' roles; content; a device's key; any key but machines' public ones |
+   | Banda's relay | The host keys of bound machines, fetched from `api` and kept on its disk | Which keys connect and talk to which, when, and how many bytes; the tokens and tickets it checks as an endpoint connects | What they say; a key that opens a session; the members and roles of a machine |
 
 ## Beside ADR 0081's decision 3
 
