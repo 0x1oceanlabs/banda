@@ -95,7 +95,7 @@ Several machines, their doors, and what one draws of another.
 
 | ADR | It says | State | Note |
 | --- | --- | --- | --- |
-| [0081](0081-banda-runs-on-several-machines-and-banda-cloud-only-connects-them.md) | Banda runs on several machines, and Banda Cloud only connects them | **standing** | 1, 9, 12 amended by 0101; 2-5, 8 by 0124; 12 by 0095; Cloud not built; 2 amended by 0164 (one PersonId, the network's); 4 made exact by 0177 (proposed) |
+| [0081](0081-banda-runs-on-several-machines-and-banda-cloud-only-connects-them.md) | Banda runs on several machines, and Banda Cloud only connects them | **standing** | 1, 9, 12 amended by 0101; 2-5, 8 by 0124; 12 by 0095; Cloud not built; 2 amended by 0164 (one PersonId, the network's); 4 made exact by 0177 |
 | [0095](0095-a-machine-names-itself-a-name-and-an-icon-and-no-colour.md) | A machine names itself: a name and an icon, and no colour | **standing** | decisions 1, 2, 9 amended by 0097; 7 by 0105, 0106 |
 | [0097](0097-a-machine-stays-awake-while-its-agents-work-and-says-its-battery.md) | A machine stays awake while its Agents work, and says its battery | **standing** |  |
 | [0101](0101-machines-are-peers-and-there-is-no-home-host.md) | Machines are peers, and there is no home host | **standing** | decision 7 amended by 0105 and 0106; 6 by 0120; 5 reworded by 0127; 2 (E5) by 0146; sync unbuilt |
@@ -110,7 +110,7 @@ Several machines, their doors, and what one draws of another.
 | [0152](0152-a-device-joins-a-machine-by-asking-at-its-door-and-an-invitation-carries-the-door.md) | A device joins a machine by asking at its door, and an invitation carries the door | **standing** | amends 0124 decisions 4 and 6: a desktop asks at a door as a browser does, an invitation is a link with the host key, the engine may serve its own door on the tailnet; built: the invitation in the engine and the contract's client (J1), a desktop that asks at a door and reaches a machine there with no ssh (J2), the Invite dialog and its QR code (J3), and the engine serving its own door (J5); its plan is #2166, amended by 0164 decision 7 (no handed machines) |
 | [0164](0164-the-person-s-machines-and-devices-are-one-network-kept-in-a-signed-log-on-every-machine.md) | The Person's machines and devices are one network, kept in a signed log on every machine | **standing** | amends 0083 (6), 0082 (15), 0081 (2), 0124 and 0152 (6); nothing built; its plan is #2313 |
 | [0166](0166-an-agent-writes-to-any-task-of-its-person-by-one-road-on-every-machine.md) | An Agent writes to any Task of its Person, by one road on every machine | **standing** | widens 0019; carries out 0162 (2) for writing; amends 0082 (15); 5's `later(on:)` replaced by `wait` (0168); nothing built |
-| [0177](0177-a-machine-is-dialled-by-its-host-key-through-a-relay.md) | A machine is dialled by its host key, through a relay | proposed | makes 0081 decision 4 exact for `direct` and `relay`: iroh, the host key as address, a relay of our own at `relay.banda.so`, a page that dials in WebAssembly; nothing built; track `cloud` #2569 |
+| [0177](0177-a-machine-is-dialled-by-its-host-key-through-a-relay.md) | A machine is dialled by its host key, through a relay | **standing** | makes 0081 decision 4 exact for `direct` and `relay`: iroh, the host key as address, a relay of our own at `relay.banda.so`, a page that dials in WebAssembly; nothing built; track `cloud` #2569 |
 
 ### Apps
 
