@@ -1,11 +1,14 @@
 import { afterEach, expect, test, vi } from "vitest"
+import type { Quieted } from "@banda/contract/network"
 import {
   choicesAt,
   nineAfter,
   quietAt,
+  type QuietEngine,
   quietOf,
   Quieting,
   quietWords,
+  untilOf,
 } from "./quiet"
 
 afterEach(() => {
@@ -17,37 +20,49 @@ const MINUTE = 60_000
 const at = (hour: number, minute = 0, day = 11) =>
   new Date(2026, 10, day, hour, minute).getTime()
 
-/** A device's storage, and its root, as a window has them. */
-function device() {
-  const kept = new Map<string, string>()
+/** An engine that keeps the Person's Quiet, as `network.quiet` and
+ * `network.quieted` do, and a page's root. */
+function engine() {
   const said = new Set<string>()
-  const heard = new Set<(event: StorageEvent) => void>()
+  let kept: Quieted = { quiet: null, here_only: false }
+  const hearing = new Set<(piece: Quieted) => void>()
+  const asked: (number | null)[] = []
+  const tell = (now: Quieted) => {
+    kept = now
+    for (const hear of hearing) hear(now)
+  }
   return {
-    kept,
     said,
-    storage: () => ({
-      getItem: (key: string) => kept.get(key) ?? null,
-      setItem: (key: string, value: string) => void kept.set(key, value),
-      removeItem: (key: string) => void kept.delete(key),
-    }),
-    page: {
-      events: {
-        addEventListener: (_: string, hear: (event: StorageEvent) => void) =>
-          heard.add(hear),
-        removeEventListener: (_: string, hear: (event: StorageEvent) => void) =>
-          heard.delete(hear),
-      } as unknown as Window,
-      root: {
-        toggleAttribute: (name: string, on?: boolean) => {
-          if (on) said.add(name)
-          else said.delete(name)
-          return Boolean(on)
-        },
-      },
+    asked,
+    /** Another window, tab or machine set it. */
+    tell,
+    engine: {
+      stream: ((
+        _: unknown,
+        __: unknown,
+        ___: unknown,
+        hear: (piece: Quieted) => void
+      ) => {
+        hearing.add(hear)
+        hear(kept)
+        return () => hearing.delete(hear)
+      }) as unknown as QuietEngine["stream"],
+      command: ((_: unknown, { until }: { until: number | null }) => {
+        asked.push(until)
+        const now: Quieted = {
+          quiet: { until, at: Date.now() },
+          here_only: false,
+        }
+        tell(now)
+        return Promise.resolve(now)
+      }) as unknown as QuietEngine["command"],
     },
-    /** Another window on the device changed `key`. */
-    changed: (key: string | null) => {
-      for (const hear of heard) hear({ key } as StorageEvent)
+    root: {
+      toggleAttribute: (name: string, on?: boolean) => {
+        if (on) said.add(name)
+        else said.delete(name)
+        return Boolean(on)
+      },
     },
   }
 }
@@ -58,12 +73,18 @@ test("Quiet until a time is on before it, and off from it", () => {
   expect(quietAt("off", now)).toBe(false)
   expect(quietAt(now + 1, now)).toBe(true)
   expect(quietAt(now, now)).toBe(false)
-  // As the device keeps it: past its time, or broken, it is off.
-  expect(quietOf("on", now)).toBe("on")
-  expect(quietOf(String(now + MINUTE), now)).toBe(now + MINUTE)
-  expect(quietOf(String(now - MINUTE), now)).toBe("off")
+  // As the engine says it: past its time, or turned off, it is off.
+  expect(quietOf({ until: null, at: now }, now)).toBe("on")
+  expect(quietOf({ until: now + MINUTE, at: now }, now)).toBe(now + MINUTE)
+  expect(quietOf({ until: now - MINUTE, at: now - 2 * MINUTE }, now)).toBe(
+    "off"
+  )
+  expect(quietOf({ until: 0, at: now - MINUTE }, now)).toBe("off")
   expect(quietOf(null, now)).toBe("off")
-  expect(quietOf("soon", now)).toBe("off")
+  // And what the window asks the engine for each.
+  expect(untilOf("on")).toBe(null)
+  expect(untilOf("off")).toBe(0)
+  expect(untilOf(now + MINUTE)).toBe(now + MINUTE)
 })
 
 test("the bell offers 30 minutes, an hour, until 9:00 by the local clock, and until turned off", () => {
@@ -92,11 +113,11 @@ test("the bell offers 30 minutes, an hour, until 9:00 by the local clock, and un
   expect(quietWords(at(9, 0, 12), afternoon)).toMatch(/^Quiet until \w+ 9:00$/)
 })
 
-test("Quiet ends on its time: the page says it no more, and the device keeps it no more", () => {
+test("Quiet ends on its time: the page says it no more, and its end asks the engine nothing", () => {
   vi.useFakeTimers({ now: at(14) })
-  const { kept, said, storage, page } = device()
-  const quiet = new Quieting(storage)
-  const stop = quiet.follow(page)
+  const { said, asked, engine: on, root } = engine()
+  const quiet = new Quieting()
+  const stop = quiet.follow(root, on)
   expect(quiet.get()).toBe("off")
   const heard = vi.fn()
   quiet.subscribe(heard)
@@ -104,7 +125,7 @@ test("Quiet ends on its time: the page says it no more, and the device keeps it 
   quiet.turn(at(14, 30))
   expect(quiet.on()).toBe(true)
   expect(said.has("data-quiet")).toBe(true)
-  expect(kept.get("banda.quiet")).toBe(String(at(14, 30)))
+  expect(asked).toEqual([at(14, 30)])
   expect(heard).toHaveBeenCalledTimes(1)
 
   vi.advanceTimersByTime(30 * MINUTE - 1)
@@ -112,7 +133,7 @@ test("Quiet ends on its time: the page says it no more, and the device keeps it 
   vi.advanceTimersByTime(1)
   expect(quiet.get()).toBe("off")
   expect(said.has("data-quiet")).toBe(false)
-  expect(kept.has("banda.quiet")).toBe(false)
+  expect(asked).toHaveLength(1)
   expect(heard).toHaveBeenCalledTimes(2)
 
   // Until turned off, it lasts, and Turn off ends it.
@@ -121,15 +142,15 @@ test("Quiet ends on its time: the page says it no more, and the device keeps it 
   expect(quiet.get()).toBe("on")
   quiet.turn("off")
   expect(said.has("data-quiet")).toBe(false)
-  expect(kept.has("banda.quiet")).toBe(false)
+  expect(asked).toEqual([at(14, 30), null, 0])
   stop()
 })
 
 test("a machine asleep past Quiet's end turns it off within a minute of waking", () => {
   vi.useFakeTimers({ now: at(14) })
-  const { said, storage, page } = device()
-  const quiet = new Quieting(storage)
-  quiet.follow(page)
+  const { said, engine: on, root } = engine()
+  const quiet = new Quieting()
+  quiet.follow(root, on)
   quiet.turn(at(14, 30))
   // Two hours asleep, which no timer counts.
   vi.setSystemTime(at(16))
@@ -139,41 +160,20 @@ test("a machine asleep past Quiet's end turns it off within a minute of waking",
   expect(said.has("data-quiet")).toBe(false)
 })
 
-test("Quiet outlives a restart, until its time, and another window on the device hears it change", () => {
+test("the window says the Quiet another window, tab or machine set, and one held here alone", () => {
   vi.useFakeTimers({ now: at(14) })
-  const { kept, said, storage, page, changed } = device()
-  new Quieting(storage).turn(at(15))
-
-  // A restart: a new window reads what the device kept.
-  const again = new Quieting(storage)
-  again.follow(page)
-  expect(again.get()).toBe(at(15))
+  const { said, tell, engine: on, root } = engine()
+  tell({ quiet: { until: at(15), at: at(13) }, here_only: false })
+  const quiet = new Quieting()
+  quiet.follow(root, on)
+  expect(quiet.get()).toBe(at(15))
   expect(said.has("data-quiet")).toBe(true)
 
-  // Another window turns it off, then on until turned off.
-  kept.delete("banda.quiet")
-  changed("banda.quiet")
-  expect(again.get()).toBe("off")
-  kept.set("banda.quiet", "on")
-  changed(null)
-  expect(again.get()).toBe("on")
-  // What else it keeps does not matter.
-  changed("banda.sidebar.someday")
-  expect(again.get()).toBe("on")
-
-  // Past its time, a restart finds it off.
-  kept.set("banda.quiet", String(at(13)))
-  const later = new Quieting(storage)
-  later.follow(page)
-  expect(later.get()).toBe("off")
-})
-
-test("a device that keeps nothing keeps Quiet for the window's life", () => {
-  vi.useFakeTimers({ now: at(14) })
-  const quiet = new Quieting(() => {
-    throw new Error("no storage")
-  })
-  quiet.follow(device().page)
-  quiet.turn("on")
+  // Another machine turns it off, then on until turned off, here alone.
+  tell({ quiet: { until: 0, at: at(14) }, here_only: false })
+  expect(quiet.get()).toBe("off")
+  expect(said.has("data-quiet")).toBe(false)
+  tell({ quiet: { until: null, at: at(14) }, here_only: true })
   expect(quiet.get()).toBe("on")
+  expect(quiet.hereOnly.get()).toBe(true)
 })

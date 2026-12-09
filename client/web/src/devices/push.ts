@@ -127,8 +127,7 @@ const tell = (engines: readonly Engine[], subscription?: Subscription) =>
 const same = (stand: Stand) => stand
 
 /** How pushes stand on this device: the browser's, one for the page
- * whatever draws it, as its Quiet is (`calls/quiet.ts`). Read from the
- * browser as the first part asks. */
+ * whatever draws it. Read from the browser as the first part asks. */
 class Standing {
   readonly held = new Store<Stand>("none")
   #asked = false

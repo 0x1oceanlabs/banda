@@ -12,7 +12,13 @@ import { MENU_BUTTON, MENU_SEPARATOR } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import { BellIcon, BellOffIcon, SettingsIcon } from "lucide-react"
 import { useState } from "react"
-import { choicesAt, quiet, quietWords, useQuiet } from "../../calls/quiet"
+import {
+  choicesAt,
+  quiet,
+  quietWords,
+  useQuiet,
+  useQuietHereOnly,
+} from "../../calls/quiet"
 import { MachinesPopover } from "./MachinesPopover"
 import { useOpen } from "./open"
 import { ViewMenu } from "./ViewMenu"
@@ -56,6 +62,7 @@ const FADES = "transition-opacity duration-(--dur-fast) ease-(--ease)"
  */
 function QuietBell() {
   const on = useQuiet()
+  const hereOnly = useQuietHereOnly()
   const keyFor = useKeyLabel()
   // When the popover last opened: what its choices and words are of.
   const [now, setNow] = useState(Date.now)
@@ -94,6 +101,11 @@ function QuietBell() {
             No sounds, no notifications, marks do not call. The inbox still
             fills.
           </PopoverDescription>
+          {quieted && hereOnly && (
+            <PopoverDescription className="pt-1">
+              Quiet on this machine only: the network&apos;s log is full.
+            </PopoverDescription>
+          )}
         </div>
         <div role="separator" className={MENU_SEPARATOR} />
         {quieted ? (

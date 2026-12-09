@@ -99,6 +99,8 @@ light theme and the rhythm table).
    ones do not.
 7. **Quiet (ADR 0098, decision 21) stills every call**: shapes and colours
    stay, motion that calls stops.
+   _Amended 2026-12-10 by [ADR 0181](0181-quiet-is-the-person-s-on-every-machine-said-in-the-network-s-log.md):
+   the Quiet that stills them is the Person's, the same on every machine._
 8. **Every look has a still pose** for places that do not move: the
    tray, the dock, a notification's icon, `prefers-reduced-motion`.
 

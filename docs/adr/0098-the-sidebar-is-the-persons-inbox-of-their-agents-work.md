@@ -341,6 +341,10 @@ From the audit (`2-code.md`):
       no mark calls. The inbox still fills. While it is on, the foot's
       bell is crossed and so is a small bell on the bar's logo. It is
       Banda's own; following the desktop's Do Not Disturb stays as it is.
+
+      _Amended 2026-12-10 by [ADR 0181](0181-quiet-is-the-person-s-on-every-machine-said-in-the-network-s-log.md):
+      Quiet is the Person's on every machine of their network, kept in
+      its log by the engine, no longer in the device's storage._
     - **The key sheet** (`Alt+K`) and **the theme** move to the Banda
       menu, which the bar's logo opens too; the theme stays in Settings →
       Appearance.
