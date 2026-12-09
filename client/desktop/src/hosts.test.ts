@@ -48,7 +48,6 @@ import {
   installedIn,
   installFor,
   linesOf,
-  listenersIn,
   ownOf,
   pairCommand,
   probeCommand,
@@ -60,6 +59,7 @@ import {
   TIMES,
   type Times,
 } from "./routes"
+import { listenersIn } from "./listening"
 import type { DeviceKey } from "./key"
 import { Program } from "./program"
 import { script } from "./testing"
