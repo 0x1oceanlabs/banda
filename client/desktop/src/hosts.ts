@@ -809,6 +809,7 @@ export class Hosts extends Context.Service<
             list.map(whereOf)
           ),
           dial: engine.dial,
+          device: engine.device,
           // Not waited for: the go that proved it goes on meanwhile.
           claimed: (hostKey) =>
             Effect.suspend(() =>

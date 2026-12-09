@@ -128,6 +128,19 @@ export const doorKept = (host: Listed, run: Run): Door | undefined => {
 /** What this device keeps of `host`'s door, as the roads to it ask. */
 const keptAt = (host: Listed, run: Run): KeptDoor => ({
   kept: () => doorKept(host, run),
+  // In this machine's network, this window is there as it is here: the
+  // network moved it as one of them joined the other's (#2804).
+  followed: Effect.gen(function* () {
+    const kept = doorKept(host, run)
+    if (!kept || host.handed) return kept
+    const device = yield* run.device(kept.hostKey)
+    if (device === undefined || device === kept.device) return kept
+    const where = [whereOf(host), host.door, host.name].find(
+      (one) => one !== undefined && doorsKept(run)[one]
+    )
+    if (where) doorsKept(run, { [where]: { ...kept, device } })
+    return { ...kept, device }
+  }),
   proved: (hostKey) => provedBy(host, hostKey, run),
 })
 
@@ -715,6 +728,9 @@ export type Run = {
    * carries to the door of the machine of `hostKey`, dialled by this
    * device's key through `relay` (`network.dial`); none where it has no
    * engine to ask, or the engine would not. */
+  /** The device this window is at the machine of `hostKey`, where it is
+   * in this machine's network (`OwnEngine.device`). */
+  readonly device: (hostKey: string) => Effect.Effect<string | undefined>
   readonly dial: (
     hostKey: string,
     relay: string
