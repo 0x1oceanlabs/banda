@@ -14,7 +14,8 @@
 //! for each device key and relay, made at the first dial, with the last
 //! word its relay said of it: a dial is refused where the relay refuses
 //! that key. One QUIC connection is kept for each machine, made again
-//! once it ends.
+//! once it ends, and anew at each dial: the window dials at each go, once
+//! the last one ended.
 //!
 //! The seed is held in memory alone, for the engine's run: never written,
 //! never logged, and [`Seed`] prints nothing of itself.
