@@ -101,8 +101,8 @@ Roma's choices of 2026-12-09.
    On a machine bound to a Banda account (ADR 0178), a member's other
    devices come in by their tokens; with confirmation on, a device of the
    same member already in confirms a new one, and an admin only when the
-   member has none left (Roma, #2569). That and question C's pick are one
-   rule: a Person vouches for their own devices.
+   member has none left (Roma, #2569). That and decision 15 are one rule: a
+   Person vouches for their own devices.
 10. **An Agent never has more than its Person.** An Agent's rights are
     today's, and never more than its Person's role on the machine: an
     Agent of a viewer's Task has `Read`. ADR 0162's reach, "all the
@@ -117,126 +117,96 @@ Roma's choices of 2026-12-09.
     hardware, which holds several machines. The glossary takes them in
     the PR that builds decision 1.
 
-## For Roma to answer
+### What Roma chose, 2026-12-09
 
-Each with the pick and what else there is.
+The eight questions this ADR asked, each answered with its pick (#2567,
+the last comment). What was not chosen is said in a line.
 
-### A. The seventh right's name
+13. **The seventh right is `Administer`.** Only an admin administers the
+    machine: the right and the role say the same word.
+    _Not chosen:_ `Govern`, `Keep`, `Host` (which collides with ADR
+    0081's "a host").
+14. **These methods move from `Manage` to `Administer`,** by module, from
+    the methods tables on `main` (2026-12-09): 52 `Manage` methods there,
+    with the three the `apps` module declares for an App (`export`,
+    `purge`, `books`), against the 50 counted in #2567.
 
-The rights are verbs a method needs.
+    | Module | Moves to `Administer` | Stays `Manage` (a Project's) | Becomes `Read` (the asking device's own) |
+    |---|---|---|---|
+    | `projects` (kernel) | | `create`, `add`, `browse`, `foreign`, `update`, `locate`, `remove`, `find_sign`, `copy`, `uncopy` | |
+    | `agents` | | `set_inbound`, `archive`, `unarchive`, `delete` | |
+    | `harnesses` | `account`, `setup_start`, `setup_cancel`, `sign_in`, `sign_out`, `add_gateway`, `set_key`, `api_key` | | |
+    | `network` | `list`, `add`, `remove`, `log`, `admit`, `join`, `take`, `meet`, `remove_machine`, `asking`, `allow`, `refuse`, `serving`, `nearby`, `invite` (but decision 15), `hand`, `expect`, `leave` | | `machines`, `push_to`, `push_try`, `front`, `elsewhere` |
+    | `updates` | `restart`, `app`, `later`, `take` | | |
+    | `apps` | `export` (all an App holds), `folder.purge` | | |
+    | `screen` | `books` | | |
 
-| | Name | Reads as |
-|---|---|---|
-| **pick** | **`Administer`** | "only an admin administers the machine": the right and the role say the same word |
-| | `Govern` | short, but a word no one uses of a computer |
-| | `Keep` | soft; reads as storage |
-| | `Host` | the machine as host; collides with "a host" of ADR 0081 |
+    - `browse` and `foreign` read the machine's disk to add a Project; a
+      member has `Run`, which reads more, so they stay with `create` and
+      `add`.
+    - The five that become `Read` say only where the asking device is, or
+      where a push reaches it: a viewer's device needs them too, and the
+      handler acts on that device alone.
+    - **The machine's settings** (`machine.toml`, `harnesses.toml`,
+      `sharing.toml`; ADR 0101, decision 3), written today through
+      `keys.settings_set` under `Write`, need `Administer`: the settings
+      module asks it by the file, as the right is asked now by the
+      method. The Person's and the device's files stay `Write`.
 
-### B. Which of today's `Manage` methods move to it
-
-By module, from the methods tables on `main` (2026-12-09): 52 here,
-with the three the `apps` module declares for an App (`export`,
-`purge`, `books`), against the 50 counted in #2567.
-
-| Module | Moves to `Administer` | Stays `Manage` (a Project's) | Becomes `Read` (the asking device's own) |
-|---|---|---|---|
-| `projects` (kernel) | | `create`, `add`, `browse`, `foreign`, `update`, `locate`, `remove`, `find_sign`, `copy`, `uncopy` | |
-| `agents` | | `set_inbound`, `archive`, `unarchive`, `delete` | |
-| `harnesses` | `account`, `setup_start`, `setup_cancel`, `sign_in`, `sign_out`, `add_gateway`, `set_key`, `api_key` | | |
-| `network` | `list`, `add`, `remove`, `log`, `admit`, `join`, `take`, `meet`, `remove_machine`, `asking`, `allow`, `refuse`, `serving`, `nearby`, `invite` (see C), `hand`, `expect`, `leave` | | `machines`, `push_to`, `push_try`, `front`, `elsewhere` |
-| `updates` | `restart`, `app`, `later`, `take` | | |
-| `apps` | `export` (all an App holds), `folder.purge` | | |
-| `screen` | `books` | | |
-
-- `browse` and `foreign` read the machine's disk to add a Project; a
-  member has `Run`, which reads more, so they stay with the Project's
-  `create` and `add`.
-- The five that become `Read` say only where the asking device is, or
-  where a push reaches it: a viewer's device needs them too, and the
-  handler acts on that device alone.
-- **Found beside it:** the machine's settings, `machine.toml`,
-  `harnesses.toml`, `sharing.toml` (ADR 0101, decision 3), are written
-  through `keys.settings_set`, which names `Write`. **Pick:** a setting
-  whose file is the machine's needs `Administer`, asked by the settings
-  module by the file, as the right is asked now by the method; the
-  Person's and the device's files stay `Write`. _Alternative:_ leave
-  `settings_set` at `Write` until a team asks, and accept that a member
-  turns the relay off or renames the machine.
-
-### C. How a member adds a device of their own
-
-`network.invite` and `allow` are the machine's, yet a Person's second
-device is their own. ADR 0178 answers the same for a machine bound to a
-Banda account: a member's device already in confirms their new one, an
-admin only when they have none left. The pick below is that rule for a
-machine with no account: a Person vouches for their own devices.
-
-| | Way | |
-|---|---|---|
-| **pick** | **An invitation for oneself.** `network.invite` takes whom it is for: with none, the caller. Inviting oneself needs only `Read` on the machine, and the device it lets in names the caller's PersonId and takes their role; inviting another Person, or offering a role, is `Administer`. An invitation never offers more than its maker's role. `allow` of an asking stays `Administer`, as an asking names no Person | a member and a viewer add a phone with no admin, and no one rises by it |
-| | Only an admin adds a device | a member waits for an admin for each phone |
-| | A device comes in through the Person's own machine, which vouches for it | needs the team's machine to trust another network's log; later, with the Banda account |
-
-### D. What a viewer may open
-
-A Task's stream, a file's bytes, a diff are `Read`. A terminal's
-`watch` is `Run`.
-
-- **Pick:** a viewer opens what is `Read`, and no terminal: `watch`
-  stays `Run`, as a terminal's screen shows what is typed in it, secrets
-  too. The window shows a viewer no terminal Pane and no composer.
-- _Alternative:_ `watch` becomes `Read` and only typing (`write`, `open`)
-  stays `Run`, so a viewer watches a member's terminal.
-
-### E. Who answers a Question in a Task several members are in
-
-Roma: it is a setting, and its default asks the Person the turn works
-for.
-
-- **Pick:** the Question is asked of the Person the turn works for, who
-  is called; another member's `Decide` is refused with "the Person this
-  turn works for answers it". A Project's setting, `questions = "turn" |
-  "any"`, lets any member with `Decide` answer, the first answer winning;
-  it is built with P3-14, where a shared Task says who wrote.
-- _Alternative:_ the setting is the machine's, one for every Project.
-
-### F. Whose model access a member's turn uses
-
-Not known yet; both are to work.
-
-- **Pick:** a turn uses the machine's Harness account, key or gateway,
-  which the admin sets (`Administer`), by default. A member's own
-  sign-in on the team's machine is kept as theirs (P3-7: a sign-in is
-  asked for someone) and is used for their turns over the machine's,
-  once they choose it. The window says, as they sign in there, that
-  every member with `Run` can read it, as the first paragraph says.
-  Built after P3-7; until then, the machine's account only.
-- _Alternative:_ a member's own sign-in is never kept on the team's
-  machine, and their turns there always use the team's.
-
-### G. The migration of a machine with one owner
-
-- **Pick:** as an engine that knows members first starts on a store
-  without them, the kernel writes one member: the owner's PersonId,
-  role admin, invited by nobody. Every device names that Person
-  already, so nothing else changes. `project.json`'s `owner` stays as it
-  was written and is read as who made the Project; nothing is
-  rewritten, and an engine before this one reads the same files. A
-  machine that joined the Person's network keeps the PersonId it
-  minted, which the table of names of decision 8 maps to the network's.
-- _Alternative:_ the network's PersonId replaces the minted one in the
-  stores, once: fewer ids, but a rewrite this ADR's decision 8 refuses.
-
-### H. The check that holds the border
-
-- **Pick, two checks in the PR that builds decision 4:**
-  1. a test over every module's methods table: each method of the
-     machine's modules and methods (the list of B) names `Administer`,
-     and no method of a Project's module does;
-  2. an architecture test that no file outside `kernel/src/access.rs`
-     compares a Person with the owner: today's 18 calls of `owner()`
-     outside tests go in its list, which only falls, as P3-1 (one caller
-     of `decide`) and P3-8 (a Person's own marks) take them out.
+    _Not chosen:_ leaving `settings_set` at `Write` until a team asks, so
+    that a member could turn the relay off or rename the machine.
+15. **A member adds a device of their own by an invitation for
+    themselves.** `network.invite` takes whom it is for: with none, the
+    caller. Inviting oneself needs only `Read` on the machine, and the
+    device it lets in names the caller's PersonId and takes their role;
+    inviting another Person, or offering a role, is `Administer`. An
+    invitation never offers more than its maker's role. `allow` of an
+    asking stays `Administer`, as an asking names no Person. ADR 0178
+    says the same for a machine bound to a Banda account (decision 9):
+    one rule, a Person vouches for their own devices.
+    _Not chosen:_ only an admin adds a device; a device let in through
+    the Person's own machine, which vouches for it (it needs the team's
+    machine to trust another network's log).
+16. **A viewer opens what is `Read`, and no terminal.** A Task's stream,
+    a file's bytes and a diff are `Read`; a terminal's `watch` stays
+    `Run`, as its screen shows what is typed there, secrets too. The
+    window shows a viewer no terminal Pane and no composer.
+    _Not chosen:_ `watch` as `Read`, with only typing (`write`, `open`)
+    left `Run`.
+17. **A Question is asked of the Person the turn works for,** who is
+    called; another member's `Decide` is refused with "the Person this
+    turn works for answers it". A Project's setting, `questions = "turn"
+    | "any"`, lets any member with `Decide` answer, the first answer
+    winning; it is built with P3-14, where a shared Task says who wrote.
+    _Not chosen:_ one setting of the machine for every Project.
+18. **A turn uses the machine's model access by default:** its Harness
+    account, key or gateway, which an admin sets. A member's own sign-in
+    on the team's machine is kept as theirs (P3-7: a sign-in is asked
+    for someone) and is used for their turns over the machine's once
+    they choose it; the window says, as they sign in there, that every
+    member with `Run` can read it. Built after P3-7; until then, the
+    machine's account only.
+    _Not chosen:_ never keeping a member's own sign-in on the team's
+    machine.
+19. **A machine with one owner migrates to one member.** As an engine
+    that knows members first starts on a store without them, the kernel
+    writes one: the owner's PersonId, role admin, invited by nobody.
+    Every device names that Person already, so nothing else changes.
+    `project.json`'s `owner` stays as written and is read as who made the
+    Project; nothing is rewritten, and an engine before this one reads
+    the same files. A machine that joined the Person's network keeps the
+    PersonId it minted, which decision 8's table of names maps to the
+    network's.
+    _Not chosen:_ replacing the minted PersonId with the network's in the
+    stores, once: a rewrite decision 8 refuses.
+20. **Two checks hold the border,** in the PR that builds decision 4:
+    1. a test over every module's methods table: each method decision 14
+       moves names `Administer`, and no method of a Project's module
+       does;
+    2. an architecture test that no file outside `kernel/src/access.rs`
+       compares a Person with the owner: today's 18 calls of `owner()`
+       outside tests go in its list, which only falls, as P3-1 (one
+       caller of `decide`) and P3-8 (a Person's own marks) take them out.
 
 ## Not decided here
 
@@ -257,13 +227,13 @@ The plan's steps of phase 3, in this order, each a slice of #2567:
 1. P3-1: one caller of `decide`, with `Standing`; the owner is a role
    admin, so nothing changes for anyone.
 2. P3-10: the members, the seventh right and its check (decisions 1 to 4,
-   A, B, H), and the migration (G).
+   13, 14 and 20), and the migration (decision 19).
 3. P3-9: one PersonId and the table of names (decision 8).
 4. P3-11: an invitation names a Person and a role, and one for oneself
-   (decision 9, C); the team's first admin from its CLI (decision 6).
+   (decisions 9, 15); the team's first admin from its CLI (decision 6).
 5. P3-8 and P3-14: a Person's own marks, and a shared Task says who
-   (E).
-6. P3-7: a sign-in asked for someone (F).
+   (decision 17).
+6. P3-7: a sign-in asked for someone (decision 18).
 
 ## Consequences
 
