@@ -271,3 +271,30 @@ test("a QR code draws each dark module of the link's code once, inside a margin 
     )
   ).toBe(true)
 })
+
+test("an invitation through a relay says where to paste its link, as a browser opens nothing there yet (ADR 0177, decision 5)", async () => {
+  const link = `https://relay.banda.so/#${"h".repeat(43)}.${"s".repeat(43)}`
+  const invitation: Invitation = {
+    secret: "s".repeat(43),
+    host_key: "h".repeat(43),
+    id: "through-relay",
+    until: Date.now() + 5 * 60_000,
+    links: [link],
+    by: MAC.id,
+  }
+  const arc = machine([MAC], invitation)
+  await shown(
+    <InviteDialog
+      at={{ engine: arc.engine, name: "arc" }}
+      others={[]}
+      relay="https://relay.banda.so"
+      onClose={() => {}}
+    />
+  )
+  await act(async () => {})
+  const dialog = document.querySelector("[data-invite]")!
+  expect(dialog.textContent).toContain(link)
+  expect(dialog.textContent).toContain(
+    "Paste the link in Banda on the device: Settings → Machines → Add a machine."
+  )
+})

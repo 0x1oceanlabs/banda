@@ -2961,6 +2961,115 @@ it.live(
 )
 
 it.live(
+  "an invitation's link at a relay: this machine's engine dials the key it names there, the line at the port it answers is read, and a door of another key is refused and a relay's refusal is said with this device's key in hex (ADR 0177, decisions 5 and 6)",
+  () =>
+    Effect.gen(function* () {
+      const key = "r".repeat(43)
+      const other = "o".repeat(43)
+      const server = yield* lineOf(`Banda on arc · ${key}\n`)
+      const { port } = server.address() as AddressInfo
+      const dialled: string[] = []
+      const dial = (hostKey: string, relay: string) =>
+        Effect.sync(() => {
+          dialled.push(`${hostKey}@${relay}`)
+          return relay === "https://refuses.example"
+            ? { refused: "refuses.example refuses this device" }
+            : { port }
+        })
+      const fake = fakeSsh({})
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        expect(yield* hosts.door("https://relay.example", key)).toEqual({
+          name: "arc",
+          hostKey: key,
+          key: KEY.public,
+          device: hostname(),
+          at: `http://127.0.0.1:${port}`,
+        })
+        // The fragment, and its secret, go nowhere but the door.
+        expect(dialled).toEqual([`${key}@https://relay.example`])
+        const wrong = yield* Effect.flip(
+          hosts.door("https://relay.example", other)
+        )
+        expect(wrong.message).toContain(
+          "not the machine that made this invitation"
+        )
+        // Its words, and this device's key in the hex the relay's
+        // list takes: the same bytes as its base64url.
+        const refused = yield* hosts.door("https://refuses.example", key)
+        expect(refused).toEqual({
+          refused: "refuses.example refuses this device",
+          key: Buffer.from(KEY.public, "base64url").toString("hex"),
+        })
+        // With no invitation, an address that is no tailnet's is no door.
+        const bare = yield* Effect.flip(hosts.door("https://relay.example"))
+        expect(bare.message).toContain("under ts.net")
+        expect(sshRan(fake)).toBe(false)
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(hostsOn(fake, {}, "", undefined, KEY, undefined, dial))
+      )
+    }).pipe(Effect.scoped),
+  20_000
+)
+
+it.live(
+  "a machine joined through its relay is written with that relay alone, by its name, and reached there (ADR 0177, decision 5)",
+  () =>
+    Effect.gen(function* () {
+      const key = "k".repeat(43)
+      const door = yield* doorOf(key)
+      const { port } = door.address() as AddressInfo
+      const dial = () => Effect.succeed({ port })
+      const fake = fakeSsh({})
+      const proved = join(fake.dir, "host-keys.json")
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        const entry = yield* hosts.join({
+          door: "https://relay.example",
+          hostKey: key,
+          device: "device-9",
+          name: "Arc",
+        })
+        expect(entry).toEqual({ name: "arc", relay: "https://relay.example" })
+        const live = yield* reaches((host) => host.state === "live")
+        expect(live).toMatchObject({ name: "arc", route: "relay" })
+        // It learns its door on the tailnet there, kept in its pairing,
+        // and its next go goes by it first; hosts.toml stays as it was.
+        const tailnet = yield* doorOf(key)
+        const at = `http://127.0.0.1:${(tailnet.address() as AddressInfo).port}`
+        // A door that says another key, or none, is not kept: a go
+        // would wait on it for nothing.
+        const other = yield* doorOf("x".repeat(43))
+        const otherAt = `http://127.0.0.1:${(other.address() as AddressInfo).port}`
+        const wrong = yield* Effect.flip(hosts.learn("arc", otherAt))
+        expect(wrong.message).toBe(
+          `arc does not answer at ${otherAt} from this device.`
+        )
+        const kept = () =>
+          JSON.parse(readFileSync(join(fake.dir, "host-doors.json"), "utf8"))
+        expect(kept().arc.door).toBeUndefined()
+        yield* hosts.learn("arc", at)
+        expect(kept().arc.door).toBe(at)
+        yield* hosts.pair("arc")
+        const near = yield* reaches(
+          (host) => host.state === "live" && host.route === "tailnet"
+        )
+        expect(near).toMatchObject({
+          name: "arc",
+          relay: "https://relay.example",
+        })
+        expect(near.door).toBeUndefined()
+        expect(sshRan(fake)).toBe(false)
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(hostsOn(fake, {}, "", undefined, KEY, proved, dial))
+      )
+    }).pipe(Effect.scoped),
+  20_000
+)
+
+it.live(
   "a machine joined at its door is reached there with no ssh at all: live while its door answers, away once it does not, and asked again; what only ssh does says so; and a machine another host is is not joined twice (ADR 0152, decision 2)",
   () =>
     Effect.gen(function* () {

@@ -47,12 +47,15 @@ type Stands =
 export function InviteDialog({
   at,
   others,
+  relay,
   onClose,
 }: {
   /** The machine whose door the device comes in at. */
   at: Reached
   /** The other machines the window reaches. */
   others: readonly Reached[]
+  /** The relay the machine says its invitation goes through, if any. */
+  relay?: string
   /** Closed: `joined` says a device came in, for the list to read again. */
   onClose: (joined: boolean) => void
 }) {
@@ -134,6 +137,9 @@ export function InviteDialog({
   }, [engine, made])
 
   const link = made?.invitation.links[0]
+  // A link at a relay opens nothing in a browser yet (ADR 0177): Banda
+  // on the device takes it.
+  const relayed = relay !== undefined && link?.startsWith(`${relay}/`) === true
   return (
     <Dialog
       open
@@ -143,8 +149,9 @@ export function InviteDialog({
         <DialogHeader>
           <DialogTitle>Invite a device to {at.name}</DialogTitle>
           <DialogDescription>
-            Point the device's camera at the code, or open the link on it. It
-            lets one device in, with no one asked. It gets all you can do there.
+            {relayed
+              ? "Paste the link in Banda on the device: Settings → Machines → Add a machine. It reaches the machine from any network, and lets one device in, with no one asked. It gets all you can do there."
+              : "Point the device's camera at the code, or open the link on it. It lets one device in, with no one asked. It gets all you can do there."}
           </DialogDescription>
         </DialogHeader>
         {stands.state === "making" && <Spinner />}

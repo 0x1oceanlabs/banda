@@ -53,6 +53,9 @@ export type HostState = {
   door?: string
   /** The `banda` it runs there; none to find this build's own there. */
   banda?: string
+  /** The relay it is reached through by its host key, as `hosts.toml`
+   * says it (ADR 0177, decision 4). */
+  relay?: string
   /** The host key it proved to this device, or the one it was handed
    * by; none before it proved one. */
   hostKey?: string
@@ -97,7 +100,16 @@ export type DoorFound = {
   hostKey: string
   key: string
   device: string
+  /** Where the page asks, where it is not the address given: this
+   * machine's loopback, which its engine carries to a machine dialled
+   * through its relay (ADR 0177, decision 5). */
+  at?: string
 }
+
+/** What Add hears where a relay refuses this device the dial an
+ * invitation's link asks for: the relay's words, and this device's key
+ * in the hex its list takes (`infra/relay/config.toml`), to copy. */
+export type RelayRefused = { refused: string; key: string }
 
 /**
  * What Test, and Add's Connect, find at an address over ssh, starting
@@ -240,6 +252,10 @@ export interface Device extends Pick<PaneDevice, "has"> {
       name: string,
       change: { ssh?: string; banda?: string }
     ) => Promise<HostEntry>
+    /** Keeps `door`, which host `name`, joined through its relay, says
+     * it is served at on the tailnet, as the door its go tries first,
+     * where it answers from here (ADR 0177, decision 5). */
+    learn: (name: string, door: string) => Promise<void>
     remove: (name: string) => Promise<void>
     test: (ssh: string, banda: string | null) => Promise<HostTest>
     install: (
@@ -251,7 +267,7 @@ export interface Device extends Pick<PaneDevice, "has"> {
     suggestions: () => Promise<string[]>
     /** What answers at `door`, an `https` address, and what this device
      * asks there by. */
-    door: (door: string) => Promise<DoorFound>
+    door: (door: string, hostKey?: string) => Promise<DoorFound | RelayRefused>
     /** This device's signature of its `ask` at a door. */
     ask: (message: string) => Promise<string>
     /** Adds the machine at `door`, which let this device in as `device`
@@ -260,6 +276,7 @@ export interface Device extends Pick<PaneDevice, "has"> {
       door: string
       hostKey: string
       device: string
+      name?: string
     }) => Promise<HostEntry>
     /** Takes the machines this device's own machine says it was handed
      * (`network.machines`; ADR 0152, decision 6), as its hosts. A

@@ -106,7 +106,9 @@ export const doorKept = (host: Listed, run: Run): Door | undefined => {
   const kept = doorsKept(run)
   return (
     kept[whereOf(host)] ??
-    (host.door === undefined ? undefined : kept[host.door])
+    (host.door === undefined ? undefined : kept[host.door]) ??
+    // One joined through its relay is kept by its name.
+    (host.relay === undefined ? undefined : kept[host.name])
   )
 }
 
@@ -1171,7 +1173,7 @@ const servedAt = (host: Entry, run: Run) =>
  * WebSocket through the same pipe, whose first frame is a door's
  * challenge that says `hostKey`. Its signature is the page's to check,
  * as it holds the door to it; this only says the pipe carries the door. */
-const doorAnswers = (url: string, hostKey: string, within: number) =>
+export const doorAnswers = (url: string, hostKey: string, within: number) =>
   Effect.callback<boolean>((resume) => {
     let socket: WebSocket | undefined
     const say = (answers: boolean) => {
@@ -1210,7 +1212,7 @@ const notAnswered = (host: Listed) =>
 
 /** How long the first answer through a relay may take: the engine dials
  * the machine first. */
-const RELAY_WAIT = 15_000
+export const RELAY_WAIT = 15_000
 
 /**
  * A go at `host` at its door with no ssh (ADR 0124, decision 4): by the

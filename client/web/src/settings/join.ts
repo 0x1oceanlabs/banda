@@ -13,6 +13,18 @@ import { Told } from "./machines"
 /** The Person stopped the asking: nothing went wrong. */
 export class Stopped extends Error {}
 
+/** The relay of an invitation's link refuses this device, in its words:
+ * `key` is this device's, in the hex the relay's list takes. */
+export class KeyRefused extends Told {
+  readonly key: string
+  readonly relay: string
+  constructor(words: string, key: string, relay: string) {
+    super(words)
+    this.key = key
+    this.relay = relay
+  }
+}
+
 /** What the Person gave, as a door: its address, and the invitation its
  * link carries, where it is one. */
 export type Door = { door: string; invited?: Invited }
@@ -40,7 +52,13 @@ export function doorIn(text: string): Door | "cut" | undefined {
 /** How an asking at a door stands for Add: the machine's own name, as
  * its door says it, and the code its Person allows; none with an
  * invitation, which nobody allows. */
-export type Joining = { door: string; name: string; code?: string }
+export type Joining = {
+  door: string
+  name: string
+  code?: string
+  /** It is asked through its relay, not at its door. */
+  relayed?: boolean
+}
 
 /**
  * Asks at `door` for this device to be let in, and adds the machine once
@@ -57,15 +75,19 @@ export function join(
   let stop = () => {}
   let stopped = false
   const done = (async () => {
-    const found = await device.hosts.door(door)
+    // A link at a relay names the key its machine is dialled by.
+    const found = await device.hosts.door(door, invited?.hostKey)
+    if ("refused" in found)
+      throw new KeyRefused(found.refused, found.key, new URL(door).host)
     if (invited && invited.hostKey !== found.hostKey)
       throw new Told(
         `${found.name} is not the machine that made this invitation.`
       )
-    const at = doorSocket(door)
+    const at = doorSocket(found.at ?? door)
     if (at === undefined) throw new Told("That is no door's address.")
     const { name } = found
-    said({ door, name })
+    const relayed = found.at !== undefined
+    said({ door, name, relayed })
     const paired = await new Promise<{ device: string; hostKey: string }>(
       (let_in, refused) => {
         if (stopped) return refused(new Stopped())
@@ -86,7 +108,7 @@ export function join(
                   new Told(`${name}'s door proves another key than it says.`)
                 )
               }
-              if (!invited) said({ door, name, code: asking.code })
+              if (!invited) said({ door, name, code: asking.code, relayed })
             } else if (asking.state === "paired") let_in(asking)
             else if (asking.state === "refused")
               refused(new Told(`${name}: ${asking.refusal.message}`))
@@ -104,7 +126,7 @@ export function join(
       throw new Told(`${name}'s door proves another key than it says.`)
     // Stopped as the door answered: nothing is added behind the Person.
     if (stopped) throw new Stopped()
-    const entry = await device.hosts.join({ door, ...paired })
+    const entry = await device.hosts.join({ door, name, ...paired })
     return { entry, name }
   })()
   return {

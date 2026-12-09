@@ -25,6 +25,8 @@ import { basename, dirname, join } from "node:path"
 import { Refused, writeWholeIf } from "@banda/desktop-kit"
 import {
   type DoorFound,
+  type RelayRefused,
+  doorSocket,
   doorWords,
   type EngineAt,
   type HostEntry,
@@ -54,6 +56,7 @@ import { Program, versionOf } from "./program"
 import {
   cleaned,
   DEVICE,
+  doorAnswers,
   doorsKept,
   HOST_KEY,
   installThere,
@@ -71,6 +74,7 @@ import {
   type Times,
   TIMES,
   whereOf,
+  RELAY_WAIT,
 } from "./routes"
 
 /** A host's name: plain, and none of the names Banda keeps for its own. */
@@ -144,22 +148,28 @@ function refusalOf(
     return `\`name\` ${JSON.stringify(name)} is taken by an earlier host`
   if (relay !== undefined && (typeof relay !== "string" || !RELAY.test(relay)))
     return "`relay` is not an http or https address with no path"
-  return addressRefusal(ssh, banda, door)
+  return addressRefusal(ssh, banda, door, relay)
 }
 
 /** A relay's address, as `hosts.toml` names it: http or https, a host
  * and a port, no path. */
 const RELAY = /^https?:\/\/[\w.-]+(:\d{1,5})?\/?$/
 
+/** Whether `address` is a relay's and no door on the tailnet: where an
+ * invitation's link is at a relay (ADR 0177, decision 5). */
+const atRelay = (address: string) => !onTailnet(address) && RELAY.test(address)
+
 /** Why `ssh`, `banda` and `door` are no good; none when they are. A host
- * has an `ssh` or a `door`, or both. */
+ * has an `ssh` or a `door`, or both, or a `relay` alone, as one joined
+ * through its relay (ADR 0177, decision 5). */
 function addressRefusal(
   ssh: unknown,
   banda: unknown,
-  door?: unknown
+  door?: unknown,
+  relay?: unknown
 ): string | undefined {
   if (
-    (ssh !== undefined || door === undefined) &&
+    (ssh !== undefined || (door === undefined && relay === undefined)) &&
     (typeof ssh !== "string" || !DESTINATION.test(ssh))
   )
     return "`ssh` is not letters, digits and . _ @ : [ ] / -, not starting with -"
@@ -253,6 +263,7 @@ export function addedTo(
     ...(entry.ssh === undefined ? {} : { ssh: entry.ssh }),
     ...(entry.door === undefined ? {} : { door: entry.door }),
     ...(entry.banda === undefined ? {} : { banda: entry.banda }),
+    ...(entry.relay === undefined ? {} : { relay: entry.relay }),
   }
   const lines = [
     "[[hosts]]",
@@ -456,7 +467,13 @@ function reachedBy(
  * there already. */
 export function addOf(
   text: string,
-  machine: { name?: string; ssh?: string; door?: string; banda?: string }
+  machine: {
+    name?: string
+    ssh?: string
+    door?: string
+    banda?: string
+    relay?: string
+  }
 ): { text: string; value: Listed } | { why: string } {
   const taken = tablesIn(tableOf(text))
   const at =
@@ -466,6 +483,7 @@ export function addOf(
     ...(machine.ssh === undefined ? {} : { ssh: machine.ssh }),
     ...(machine.door === undefined ? {} : { door: machine.door }),
     ...(machine.banda ? { banda: machine.banda } : {}),
+    ...(machine.relay === undefined ? {} : { relay: machine.relay }),
   }
   const why = refusalOf(entry, taken) ?? reachedBy(entry, taken)
   if (why) return { why }
@@ -595,6 +613,7 @@ type Kept = {
   readonly ssh?: string
   readonly door?: string
   readonly banda?: string
+  readonly relay?: string
   readonly link: Link
   readonly address?: EngineAt
   readonly go: number
@@ -669,20 +688,27 @@ export class Hosts extends Context.Service<
     /** What answers at `door`, an address a door is served at, by the
      * line a door says of itself: the machine's own name, as it says it,
      * and its host key; and this device's key and name, to ask there by
-     * (ADR 0152, decision 1). It fails for an address Banda takes for no
-     * door, one nothing answers at, and what is not Banda's door. */
-    readonly door: (door: string) => Effect.Effect<DoorFound, Refused>
+     * (ADR 0152, decision 1); or, for an invitation's link at a relay
+     * that refuses this device, the relay's words and this device's key.
+     * It fails for an address Banda takes for no door, one nothing
+     * answers at, and what is not Banda's door. */
+    readonly door: (
+      door: string,
+      hostKey?: string
+    ) => Effect.Effect<DoorFound | RelayRefused, Refused>
     /** This device's signature of the page's `ask` at a door; none for
      * anything else. */
     readonly asked: (message: string) => Effect.Effect<string | undefined>
     /** Adds the machine at `door`, which let this device in as `device`
      * and proved `hostKey` to the page, as a `[[hosts]]` with a `door`
-     * and no `ssh`, and reaches it there at once. The entry written; it
+     * and no `ssh`, and reaches it there at once; at a relay's address,
+     * as one with that `relay` alone, by `name`. The entry written; it
      * fails for a door refused, and for a machine another host is. */
     readonly join: (machine: {
       door: string
       hostKey: string
       device: string
+      name?: string
     }) => Effect.Effect<HostEntry, Refused>
     /** Takes the machines this device's own machine says it was handed
      * (`network.machines`; ADR 0152, decision 6; handed.ts), as a browser
@@ -699,6 +725,12 @@ export class Hosts extends Context.Service<
       name: string,
       change: { ssh?: string; banda?: string }
     ) => Effect.Effect<HostEntry, Refused>
+    /** Keeps `door`, which host `name`, joined through its relay, says it
+     * is served at on the tailnet, in its pairing, as `servedAt` keeps an
+     * ssh host's: its go tries it before the relay. It fails for a host
+     * with no pairing and a door that is no tailnet's or does not answer
+     * from here with the key it was paired by. */
+    readonly learn: (name: string, door: string) => Effect.Effect<void, Refused>
     /** Takes host `name` out of `hosts.toml`, the rest as it was, and ends
      * its ssh. */
     readonly remove: (name: string) => Effect.Effect<void, Refused>
@@ -829,10 +861,12 @@ export class Hosts extends Context.Service<
           proved = provedKept(run)
         ) => {
           const holder = proved[hostKey]
+          const kept = doorsKept(run)
           return fileHosts.find(
             (one) =>
               one.door === door ||
-              (holder !== undefined && whereOf(one) === holder)
+              (holder !== undefined && whereOf(one) === holder) ||
+              (one.relay !== undefined && kept[one.name]?.hostKey === hostKey)
           )?.name
         }
         /** The hosts to reach: the file's, then each handed one that is
@@ -879,6 +913,7 @@ export class Hosts extends Context.Service<
                   ssh: one.ssh,
                   door: one.door,
                   banda: one.banda,
+                  relay: one.relay,
                   link,
                   go: one.go + 1,
                   next,
@@ -925,7 +960,7 @@ export class Hosts extends Context.Service<
             )
             for (const name of ended) reached.delete(name)
             yield* SubscriptionRef.update(all, (before) =>
-              hosts.map(({ name, ssh, door, banda }): Kept => {
+              hosts.map(({ name, ssh, door, banda, relay }): Kept => {
                 const was = before.find((one) => one.name === name)
                 return was && reached.has(name)
                   ? was
@@ -934,6 +969,7 @@ export class Hosts extends Context.Service<
                       ssh,
                       door,
                       banda,
+                      relay,
                       link: { state: "connecting" },
                       go: was?.go ?? 0,
                     }
@@ -1027,7 +1063,7 @@ export class Hosts extends Context.Service<
             Object.entries(provedKept(run)).map(([key, at]) => [at, key])
           )
           return list.map((kept) => {
-            const { name, ssh, door, banda, link } = kept
+            const { name, ssh, door, banda, relay, link } = kept
             const hostKey =
               reached.get(name)?.entry.handed?.hostKey ?? proved[whereOf(kept)]
             return {
@@ -1035,6 +1071,7 @@ export class Hosts extends Context.Service<
               ...(ssh !== undefined && { ssh }),
               ...(door !== undefined && { door }),
               ...(banda !== undefined && { banda }),
+              ...(relay !== undefined && { relay }),
               ...(hostKey !== undefined && { hostKey }),
               ...link,
             }
@@ -1120,18 +1157,41 @@ export class Hosts extends Context.Service<
             })
           ),
           add: (machine) => change((text) => addOf(text, machine)),
-          door: (door) =>
+          door: (door, invited) =>
             Effect.gen(function* () {
               const refuse = (message: string) => new Refused({ message })
               if (!key)
                 return yield* refuse(
                   "A window served for development pairs with no machine."
                 )
-              if (!onTailnet(door))
+              // An invitation's link at a relay: this machine's engine
+              // dials the key it names there (ADR 0177, decision 5).
+              const relayed =
+                atRelay(door) && invited !== undefined && HOST_KEY.test(invited)
+              if (!onTailnet(door) && !relayed)
                 return yield* refuse(
-                  "Banda reaches a door on your tailnet: an https address under ts.net, with no path."
+                  "Banda reaches a door on your tailnet, an https address under ts.net with no path, or a machine through its relay by the link of its invitation."
                 )
-              const said = yield* lineAt(door, times.answer)
+              let at = door
+              if (relayed) {
+                const dialled = yield* run.dial(invited, door)
+                if (dialled === undefined)
+                  return yield* refuse(
+                    `This machine's engine did not dial through ${door}.`
+                  )
+                // Its words, and this device's key as the relay's list
+                // takes it, which the Person sends to whoever keeps it.
+                if ("refused" in dialled)
+                  return {
+                    refused: dialled.refused,
+                    key: Buffer.from(key.public, "base64url").toString("hex"),
+                  }
+                at = `http://127.0.0.1:${dialled.port}`
+              }
+              const said = yield* lineAt(
+                at,
+                relayed ? RELAY_WAIT : times.answer
+              )
               const [, says, hostKey] =
                 /^Banda on (.{1,64}) · ([\w-]{43})\s*$/u.exec(said ?? "") ?? []
               if (said === undefined)
@@ -1142,6 +1202,11 @@ export class Hosts extends Context.Service<
                 return yield* refuse(
                   `What answers at ${door} is not the door of a Banda engine.`
                 )
+              // What iroh dialled is that key's alone; its door must say it.
+              if (relayed && hostKey !== invited)
+                return yield* refuse(
+                  `${name} is not the machine that made this invitation.`
+                )
               // Said before this device asks there: an asking allowed, or
               // an invitation used, for a machine that is added already
               // would be spent on nothing.
@@ -1150,16 +1215,23 @@ export class Hosts extends Context.Service<
                 return yield* refuse(
                   `That machine is added already: it is ${already} in hosts.toml.`
                 )
-              return { name, hostKey, key: key.public, device: hostname() }
+              return {
+                name,
+                hostKey,
+                key: key.public,
+                device: hostname(),
+                ...(relayed ? { at } : {}),
+              }
             }),
           asked: (message: string) =>
             Effect.sync(() =>
               key && askBy(message, key.public) ? key.sign(message) : undefined
             ),
-          join: ({ door, hostKey, device }) =>
+          join: ({ door, hostKey, device, name }) =>
             Effect.gen(function* () {
               const refuse = (message: string) => new Refused({ message })
-              if (!onTailnet(door) || !HOST_KEY.test(hostKey))
+              const relayed = atRelay(door)
+              if (!(onTailnet(door) || relayed) || !HOST_KEY.test(hostKey))
                 return yield* refuse("That is no door and host key of Banda's.")
               if (!DEVICE.test(device))
                 return yield* refuse("That is no device of a machine's.")
@@ -1168,6 +1240,17 @@ export class Hosts extends Context.Service<
                 return yield* refuse(
                   `That machine is added already: it is ${already} in hosts.toml.`
                 )
+              if (relayed) {
+                // Kept by its name, as it has no door: before the host
+                // is, so its first go finds it.
+                const named = nameFrom((name ?? "").toLowerCase(), fileHosts)
+                doorsKept(run, {
+                  [named]: { hostKey, device, build: null, version: null },
+                })
+                return yield* change((text) =>
+                  addOf(text, { name: named, relay: door })
+                )
+              }
               // Kept before the host is, so its first go finds it.
               doorsKept(run, {
                 [door]: { hostKey, device, build: null, version: null, door },
@@ -1213,6 +1296,24 @@ export class Hosts extends Context.Service<
             Effect.flatMap(onlyFiles(name), () =>
               change((text) => setOf(text, name, to))
             ),
+          learn: (name, door) =>
+            Effect.gen(function* () {
+              // Only a door that answers from here with the key this
+              // device was paired by, so a go never waits on one it
+              // cannot reach.
+              const kept = doorsKept(run)[name]
+              const socket = onTailnet(door) ? doorSocket(door) : undefined
+              const answers =
+                kept !== undefined &&
+                socket !== undefined &&
+                (yield* doorAnswers(socket, kept.hostKey, times.door))
+              if (!answers)
+                return yield* new Refused({
+                  message: `${name} does not answer at ${door} from this device.`,
+                })
+              if (kept.door !== door)
+                doorsKept(run, { [name]: { ...kept, door } })
+            }),
           remove: (name) =>
             Effect.flatMap(onlyFiles(name), () =>
               Effect.asVoid(

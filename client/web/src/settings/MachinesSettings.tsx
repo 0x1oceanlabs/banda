@@ -73,9 +73,17 @@ import {
 } from "@banda/core/react"
 import { BatteryIcon } from "@banda/ui/components/battery-icon"
 import { device } from "../boot"
-import { type Door, doorIn, join, type Joining, Stopped } from "./join"
+import {
+  type Door,
+  doorIn,
+  join,
+  type Joining,
+  KeyRefused,
+  Stopped,
+} from "./join"
 import { useTurnsOn } from "../calls/battery"
 import { useLookProblems, useLookSettings } from "../look"
+import { Copyable } from "./Fence"
 import { MachinePicker } from "./MachinePicker"
 import {
   addedWords,
@@ -772,8 +780,13 @@ function HostRow({
   const entry =
     wrote?.was === inState
       ? wrote.entry
-      : { ssh: state.ssh, door: state.door, banda: state.banda }
-  const { ssh, door, banda } = entry
+      : {
+          ssh: state.ssh,
+          door: state.door,
+          banda: state.banda,
+          relay: state.relay,
+        }
+  const { ssh, door, banda, relay } = entry
   const set = (change: { ssh?: string; banda?: string }) =>
     void ask(async () =>
       setWrote({ was: inState, entry: await device.hosts.set(key, change) })
@@ -859,7 +872,7 @@ function HostRow({
         />
         {ssh !== name && (
           <span className="min-w-0 truncate font-mono text-meta text-muted-foreground">
-            {ssh ?? (door === undefined ? "" : doorWords(door))}
+            {ssh ?? doorWords(door ?? relay ?? "")}
           </span>
         )}
         <span
@@ -1577,6 +1590,12 @@ function AddMachine({
       )
       const did = await bringIn({ engine: there, name: named }, others)
       setAdded({ name, ...done, brought: broughtWords(named, did) })
+      // One joined through its relay learns its door on the tailnet
+      // there, which this device then goes by first where it answers
+      // (ADR 0177, decision 5); written last, as it reaches the machine
+      // again.
+      if (entry.relay !== undefined && entry.door === undefined)
+        await learnDoor(there, entry.name)
     })()
   }
   // The machine Install set up and Add added, by its address: what its
@@ -1586,6 +1605,8 @@ function AddMachine({
   // A machine asked at its door (ADR 0152): who answered there, the code
   // its Person allows, and how to stop asking.
   const [joining, setJoining] = useState<Joining & { stop: () => void }>()
+  // The relay that refused this device, and its key to send for its list.
+  const [refusedBy, setRefusedBy] = useState<KeyRefused>()
   // An asking ends with the form that shows it: none goes on unseen.
   const asked = useRef<() => void>(undefined)
   useEffect(() => () => asked.current?.(), [])
@@ -1600,6 +1621,7 @@ function AddMachine({
         const { entry, name } = await asking.done
         followAdded(entry, name)
       } catch (error) {
+        if (error instanceof KeyRefused) setRefusedBy(error)
         if (!(error instanceof Stopped)) throw error
       } finally {
         asked.current = undefined
@@ -1612,6 +1634,7 @@ function AddMachine({
     if (!ssh || busy) return
     setAdded(undefined)
     setInstalled(undefined)
+    setRefusedBy(undefined)
     // A door's address, or an invitation's link: this device asks there.
     const at = doorIn(ssh)
     if (at === "cut")
@@ -1764,7 +1787,9 @@ function AddMachine({
           <div className="flex flex-wrap items-baseline gap-x-2">
             <span className="text-ui font-medium">{joining.name}</span>
             <span className="text-meta text-muted-foreground">
-              at its door, {doorWords(joining.door)}
+              {joining.relayed
+                ? `through ${doorWords(joining.door)}`
+                : `at its door, ${doorWords(joining.door)}`}
             </span>
           </div>
           {joining.code ? (
@@ -1866,6 +1891,38 @@ function AddMachine({
           {problem}
         </p>
       )}
+      {refusedBy && problem === refusedBy.message && (
+        <KeyToList refused={refusedBy} />
+      )}
+    </div>
+  )
+}
+
+/** Writes the door on the tailnet the machine `name`, joined through its
+ * relay, says it is served at (`network.list`), where it answers from
+ * here; else it stays reached through its relay alone. */
+async function learnDoor(there: Engine, name: string) {
+  try {
+    const { doors } = await there.call("network.list", {})
+    const door = doors?.[0]
+    if (door !== undefined) await device.hosts.learn(name, door)
+  } catch (error) {
+    console.warn(`${name} is reached through its relay alone:`, error)
+  }
+}
+
+/** This device's key, for the list of the relay that refused it (ADR
+ * 0177, decision 6): kept by hand, so a new invitation is asked for once
+ * the key is on it. */
+function KeyToList({ refused }: { refused: KeyRefused }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-meta text-muted-foreground">This device’s key</span>
+      <Copyable text={refused.key} label="Copy the key" />
+      <span className="text-meta text-muted-foreground">
+        Send it to whoever keeps {refused.relay}’s list, then ask for a new
+        invitation.
+      </span>
     </div>
   )
 }

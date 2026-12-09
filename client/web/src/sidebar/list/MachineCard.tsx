@@ -105,7 +105,7 @@ function Drawn({ shown }: { shown: Shown }) {
   rows.push([
     "Address",
     <span className="font-mono">
-      {state.ssh ?? (state.door && doorWords(state.door))}
+      {state.ssh ?? doorWords(state.door ?? state.relay ?? "")}
     </span>,
   ])
   return (

@@ -9,6 +9,7 @@ export {
   type Cap,
   type Device,
   type DoorFound,
+  type RelayRefused,
   type HostEntry,
   type HostState,
   type HostTest,
