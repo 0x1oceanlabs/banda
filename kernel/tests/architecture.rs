@@ -719,3 +719,337 @@ fn the_width_counts_a_blocks_own_members_and_no_comment_nor_test() {
     assert_eq!(methods(code, "impl Module {", true), 1);
     assert_eq!(fields(code, "pub struct Call {"), 2);
 }
+
+/// How often `code` writes to the file system: it writes, makes, removes,
+/// renames or copies a file or a folder, by std's `fs::` or tokio's, opens
+/// one to write (`File::create`, `OpenOptions`, `File::options`), or
+/// links one (`symlink`, but not `is_symlink`). Each needle is a call, so
+/// each place counts once.
+fn writes(code: &str) -> usize {
+    let needles = [
+        "fs::write(",
+        "fs::create_dir(",
+        "fs::create_dir_all(",
+        "fs::remove_file(",
+        "fs::remove_dir(",
+        "fs::remove_dir_all(",
+        "fs::rename(",
+        "fs::copy(",
+        "File::create(",
+        "File::create_new(",
+        "File::options(",
+        "OpenOptions::new(",
+        "DirBuilder::new(",
+        "symlink(",
+        "symlink_file(",
+        "symlink_dir(",
+    ];
+    let lines = without_tests(code);
+    holds(&lines, &needles) - holds(&lines, &["is_symlink("])
+}
+
+/// Where Rust outside a `tests/` writes files, by file and how often (the
+/// deep refactor plan's §7, row 1): a module writes only under the folder
+/// the kernel gave it, and these are where each writes today, with one
+/// reason for each folder. A list that only falls.
+// list: kernel-file-writes
+const FILE_WRITES: &[(&str, usize)] = &[
+    // The agents module: in its data and config, a Thread's images, offers,
+    // modes and titles, and a Task carried to another machine.
+    ("apps/agents/engine/src/chosen_modes.rs", 2),
+    ("apps/agents/engine/src/images.rs", 3),
+    ("apps/agents/engine/src/moving.rs", 1),
+    ("apps/agents/engine/src/offers.rs", 2),
+    ("apps/agents/engine/src/standing.rs", 1),
+    ("apps/agents/engine/src/titles.rs", 1),
+    ("apps/agents/engine/src/to_machine.rs", 22),
+    // The browser module: the Chromium it downloads and unpacks.
+    ("apps/browser/engine/src/chromium.rs", 10),
+    // The files module: the Person's own files, as they ask, what is
+    // carried from another machine, and its small pictures.
+    ("apps/files/engine/src/carried.rs", 5),
+    ("apps/files/engine/src/lib.rs", 1),
+    ("apps/files/engine/src/ops.rs", 10),
+    ("apps/files/engine/src/thumb.rs", 3),
+    // The git module: a Project's work tree, its Copies and its index, as
+    // git would.
+    ("apps/git/engine/src/copy.rs", 5),
+    ("apps/git/engine/src/folder.rs", 2),
+    ("apps/git/engine/src/index.rs", 2),
+    ("apps/git/engine/src/rewind.rs", 3),
+    ("apps/git/engine/src/stage.rs", 1),
+    // The terminal module: its shell integration's files.
+    ("apps/terminal/engine/src/shell.rs", 2),
+    // The engine: its state (the lock, its runs, its children, `banda`'s
+    // link), its service's unit, `banda export`'s and `banda app`'s
+    // folders, the fence's folders and the window's pipe.
+    ("engine/src/app.rs", 1),
+    ("engine/src/children.rs", 1),
+    ("engine/src/control.rs", 1),
+    ("engine/src/export.rs", 2),
+    ("engine/src/fence.rs", 1),
+    ("engine/src/places.rs", 3),
+    ("engine/src/run.rs", 1),
+    ("engine/src/serve.rs", 3),
+    ("engine/src/service/launchd.rs", 7),
+    ("engine/src/service/unit_file.rs", 4),
+    ("engine/src/window/windows.rs", 1),
+    // The kernel: the folders it gives each Project and module, the
+    // passes, older engines' data moved once, and the host's writes the
+    // rest take.
+    ("kernel/src/host.rs", 8),
+    ("kernel/src/host/beneath.rs", 2),
+    ("kernel/src/old.rs", 9),
+    ("kernel/src/passes.rs", 3),
+    ("kernel/src/project.rs", 10),
+    ("kernel/src/projects.rs", 5),
+    ("kernel/src/scopes.rs", 4),
+    ("kernel/src/sign.rs", 1),
+    // The apps module: the Apps installed from a folder or a repository,
+    // and a new App's folder.
+    ("platform/apps/engine/src/folder.rs", 3),
+    ("platform/apps/engine/src/installed.rs", 9),
+    ("platform/apps/engine/src/new.rs", 2),
+    // The bytes module: the file a token serves, opened to read.
+    ("platform/bytes/engine/src/file.rs", 1),
+    // The environments: a Project's holes made before the fence, and the
+    // terminals' holder's socket.
+    ("platform/environments/src/fenced.rs", 1),
+    ("platform/environments/src/hold/server.rs", 2),
+    ("platform/environments/src/hold/start.rs", 1),
+    // The fence: the folders and files it mounts over.
+    ("platform/fence/src/linux/launch.rs", 4),
+    // git's own: a shadow repository and the files it is run with.
+    ("platform/git-cli/src/lib.rs", 9),
+    // The Harnesses: their accounts' homes, secrets and shadows, and a
+    // turn's recording.
+    ("platform/harnesses/engine/src/accounts/mod.rs", 1),
+    ("platform/harnesses/engine/src/accounts/profiles.rs", 8),
+    ("platform/harnesses/engine/src/accounts/secrets.rs", 6),
+    ("platform/harnesses/engine/src/record.rs", 2),
+    ("platform/harnesses/engine/src/shadow.rs", 14),
+    // The machines module: machine.toml.
+    ("platform/machines/engine/src/lib.rs", 1),
+    // The network module: its log's copy as a network is left, a push
+    // not read, and the file that says where its door is served.
+    ("platform/network/engine/src/lib.rs", 2),
+    ("platform/network/engine/src/push.rs", 1),
+    ("platform/network/engine/src/served.rs", 1),
+    // The problems module: the engine's last panics.
+    ("platform/problems/engine/src/panics.rs", 4),
+    // The screen module: a picture of the screen, kept.
+    ("platform/screen/engine/src/lib.rs", 3),
+    ("platform/screen/engine/src/portal.rs", 1),
+    // The settings: each part's settings file.
+    ("platform/settings/engine/src/accounts.rs", 3),
+    ("platform/settings/engine/src/lib.rs", 2),
+    ("platform/settings/engine/src/module.rs", 1),
+    ("platform/settings/engine/src/write.rs", 5),
+    // The sharing module: this machine's ID for what it sends.
+    ("platform/sharing/engine/src/lib.rs", 3),
+    // The Banda skill, written for an Agent to read.
+    ("platform/skill/build.rs", 2),
+    ("platform/skill/src/lib.rs", 3),
+    // The updates module: a release taken, and what `banda-update` keeps
+    // beside the engine's copies.
+    ("platform/updates/engine/src/guard.rs", 9),
+    ("platform/updates/engine/src/lib.rs", 6),
+    ("platform/updates/engine/src/take.rs", 10),
+    // The fake agent's files: a test's tool.
+    ("tools/fake-agent/src/crew.rs", 2),
+    ("tools/fake-agent/src/main.rs", 13),
+    ("tools/fake-agent/src/subagents.rs", 3),
+];
+
+#[test]
+fn only_the_listed_parts_write_files() {
+    let found = counted(&[repository()], |_, _, code| writes(code));
+    falls(found, FILE_WRITES, "what writes files");
+}
+
+#[test]
+fn the_count_sees_a_write_and_no_comment_nor_test() {
+    assert_eq!(writes("std::fs::write(&path, text)?;"), 1);
+    assert_eq!(writes("tokio::fs::rename(&a, &b).await?;"), 1);
+    assert_eq!(
+        writes("fs::create_dir_all(&dir)?; fs::create_dir(&dir)?;"),
+        2
+    );
+    assert_eq!(
+        writes("let f = OpenOptions::new().append(true).open(p)?;"),
+        1
+    );
+    assert_eq!(writes("std::os::unix::fs::symlink(&a, &b)?;"), 1);
+    assert_eq!(writes("if path.is_symlink() {}"), 0);
+    assert_eq!(writes("let text = std::fs::read_to_string(&path)?;"), 0);
+    let code = "// fs::write(p, t)\n#[cfg(test)]\nmod tests {\n    fn t() { fs::write(p, t); }\n}\nfs::remove_file(p);";
+    assert_eq!(writes(code), 1);
+}
+
+/// How many lines of `code` read the home or the user's folders: by the
+/// `dirs` crate, or by the variables `HOME` and `USERPROFILE`. A line is a
+/// place, so `dirs::home_dir()` counts once.
+fn reads_home(code: &str) -> usize {
+    let needles = [
+        "dirs::",
+        "home_dir",
+        "var(\"HOME\")",
+        "var_os(\"HOME\")",
+        "\"USERPROFILE\"",
+    ];
+    without_tests(code)
+        .into_iter()
+        .filter(|line| holds(&[line], &needles) > 0)
+        .count()
+}
+
+/// The places port, `engine/src/places.rs` and its `places/`: where the
+/// engine keeps things on this machine, found from the home and the
+/// user's folders. It reads them; the rest asks it.
+const PLACES_PORT: [&str; 2] = ["engine/src/places.rs", "engine/src/places/"];
+
+/// Where Rust outside a `tests/` and [`PLACES_PORT`] reads the home or the
+/// user's folders still, by file and how many lines (the deep refactor
+/// plan's §7, row 3), with one reason for each folder. A list that only
+/// falls.
+// list: kernel-home-readers
+const HOME_READERS: &[(&str, usize)] = &[
+    // The agents module: a skill in the home's folder, among a session's
+    // commands.
+    ("apps/agents/engine/src/acp/options.rs", 1),
+    // The browser module: the Person's Downloads, where a download goes.
+    ("apps/browser/engine/src/machine.rs", 2),
+    // The files module: the Person's home, Desktop and Downloads, where
+    // a search looks, and the cache its small pictures go to.
+    ("apps/files/engine/src/lib.rs", 1),
+    ("apps/files/engine/src/places.rs", 2),
+    ("apps/files/engine/src/thumb.rs", 1),
+    // The terminal module: the home a terminal starts in.
+    ("apps/terminal/engine/src/front.rs", 1),
+    // The engine: the fence's view of the home, `~` in a path it is given,
+    // and where launchd's and systemd's units go.
+    ("engine/src/fence.rs", 4),
+    ("engine/src/files.rs", 1),
+    ("engine/src/service/launchd.rs", 1),
+    ("engine/src/service/unit_file.rs", 1),
+    // The kernel: `~` in a new Project's path, and gh's config, which
+    // says whose a folder's code is.
+    ("kernel/src/foreign.rs", 1),
+    ("kernel/src/gh.rs", 1),
+    ("kernel/src/projects.rs", 1),
+    // The Harnesses: each one's home, CLI and journals in the Person's.
+    ("platform/harnesses/engine/src/accounts/omarchy.rs", 1),
+    ("platform/harnesses/engine/src/accounts/profiles.rs", 2),
+    ("platform/harnesses/engine/src/accounts/sign_ins.rs", 1),
+    ("platform/harnesses/engine/src/cli.rs", 2),
+    ("platform/harnesses/engine/src/limits/claude.rs", 1),
+    ("platform/harnesses/engine/src/shadow.rs", 1),
+    ("platform/harnesses/engine/src/usage.rs", 1),
+    // The theme: the system's own theme files, in the home's config.
+    ("platform/theme/src/theme.rs", 1),
+];
+
+#[test]
+fn only_the_places_port_reads_the_home_but_the_listed_parts() {
+    let found = counted(&[repository()], |name, _, code| {
+        match PLACES_PORT.iter().any(|port| name.starts_with(port)) {
+            true => 0,
+            false => reads_home(code),
+        }
+    });
+    falls(found, HOME_READERS, "what reads the home");
+}
+
+#[test]
+fn the_count_sees_the_home_read_and_no_comment_nor_test() {
+    assert_eq!(reads_home("let home = dirs::home_dir()?;"), 1);
+    assert_eq!(reads_home("let d = dirs::download_dir();"), 1);
+    assert_eq!(reads_home("let h = std::env::var_os(\"HOME\");"), 1);
+    assert_eq!(reads_home("let h = env::var(\"USERPROFILE\");"), 1);
+    assert_eq!(reads_home("let h = places.root.join(\"x\");"), 0);
+    let code = "// dirs::home_dir()\n#[cfg(test)]\nmod tests {\n    fn t() { dirs::home_dir(); }\n}\nlet h = dirs::home_dir();";
+    assert_eq!(reads_home(code), 1);
+}
+
+/// The Harnesses' registry, where each Harness Banda knows is a row.
+const HARNESS_ROWS: &str = "platform/harnesses/engine/src/kinds.rs";
+
+/// The IDs of the rows `code` holds: each `Row`'s field `id: "<id>",` on
+/// a line of its own, read as text, its tests cut.
+fn row_ids(code: &str) -> Vec<&str> {
+    without_tests(code)
+        .into_iter()
+        .filter_map(|line| line.trim().strip_prefix("id: \"")?.strip_suffix("\","))
+        .collect()
+}
+
+/// Each Harness's ID, read from its row in [`HARNESS_ROWS`]. Finding none
+/// fails, so a row renamed cannot leave the check checking nothing.
+fn harness_ids() -> Vec<String> {
+    let rows = std::fs::read_to_string(repository().join(HARNESS_ROWS)).unwrap();
+    let ids: Vec<String> = row_ids(&rows).into_iter().map(str::to_owned).collect();
+    assert!(!ids.is_empty(), "{HARNESS_ROWS} has no row's `id`");
+    ids
+}
+
+/// How often `code` names one of `ids` as a string of its own: `"<id>"`.
+fn names_a_harness(code: &str, ids: &[String]) -> usize {
+    let needles: Vec<String> = ids.iter().map(|id| format!("\"{id}\"")).collect();
+    let needles: Vec<&str> = needles.iter().map(String::as_str).collect();
+    holds(&without_tests(code), &needles)
+}
+
+/// Where a Harness may be named: the Harnesses' registry, the module
+/// `platform/harnesses` whose rows say what differs between them, and
+/// the adapter that speaks to each, `apps/agents/engine/src/acp.rs` and
+/// its `acp/`.
+const HARNESS_PLACES: [&str; 3] = [
+    "platform/harnesses/",
+    "apps/agents/engine/src/acp.rs",
+    "apps/agents/engine/src/acp/",
+];
+
+/// Where Rust outside a `tests/` and [`HARNESS_PLACES`] names a Harness
+/// by its ID, by file and how often (the deep refactor plan's §7, row 5):
+/// the rest asks the registry, so a Harness added is a row and not a hunt.
+/// A list that only falls.
+// list: kernel-harness-names
+const HARNESS_NAMES: &[(&str, usize)] = &[
+    // Codex keeps every MCP tool, known by the name its client says in
+    // `initialize`.
+    ("engine/src/mcp.rs", 1),
+    // The sample of what sharing sends: Threads counted by Harness.
+    ("platform/sharing/engine/src/events.rs", 2),
+    // The fake agent's words for a sub-agent: a test's tool.
+    ("tools/fake-agent/src/subagents.rs", 2),
+];
+
+#[test]
+fn a_harness_is_named_only_in_its_registry_and_adapter_but_the_listed_parts() {
+    let ids = harness_ids();
+    let found = counted(&[repository()], |name, _, code| {
+        match HARNESS_PLACES.iter().any(|place| name.starts_with(place)) {
+            true => 0,
+            false => names_a_harness(code, &ids),
+        }
+    });
+    falls(found, HARNESS_NAMES, "what names a Harness");
+}
+
+#[test]
+fn the_count_sees_a_harness_named_and_no_comment_nor_test() {
+    let ids = ["ant".to_owned(), "bee".to_owned()];
+    assert_eq!(
+        names_a_harness(r#"if id == "ant" || id == "bee" {}"#, &ids),
+        2
+    );
+    assert_eq!(
+        names_a_harness(r#"let a = "ant-2"; let b = "beetle";"#, &ids),
+        0
+    );
+    let code =
+        "// \"ant\"\n#[cfg(test)]\nmod tests {\n    fn t() { \"bee\"; }\n}\nlet a = \"ant\";";
+    assert_eq!(names_a_harness(code, &ids), 1);
+    let rows = "const A: Row = Row {\n    id: \"ant\",\n    home: \"ANT_HOME\",\n};";
+    assert_eq!(row_ids(rows), ["ant"]);
+}
