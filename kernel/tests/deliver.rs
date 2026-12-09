@@ -2,7 +2,7 @@
 //! (`ModuleProject::deliver`, ADR 0166, decision 6): it arrives once, only
 //! at a method that takes it, walled in the Project it reaches, by the
 //! rights its author has there. A call that reads there arrives so too,
-//! with no receipt (`ModuleProject::read_in`, decision 4).
+//! with no receipt (`ModuleProject::read_everywhere`, decision 4).
 
 use banda_kernel::{
     AgentId, Call, CommandId, Kernel, Kind, Module, Participant, PersonId, ProjectId,
@@ -16,7 +16,8 @@ use std::sync::{Arc, Mutex};
 /// command `id`; `take` keeps what arrives, with where it came from and
 /// the Project it is walled in; `keep` takes nothing from elsewhere.
 /// `count`, a call, says where it runs; `neighbours`, the other Projects;
-/// `gather` reads `at` in every Project of the other machines.
+/// `gather` reads `at` in every other Project, here and on the other
+/// machines.
 #[derive(Clone, Default)]
 struct Mail {
     taken: Arc<Mutex<Vec<Value>>>,
@@ -64,21 +65,22 @@ impl Module for Mail {
                     Some(person) => Participant::Person(decode(person.clone())?),
                     None => call.participant(),
                 };
-                // With no ID, it reads there.
+                // With no ID, it reads every other Project of this machine.
                 let params = json!({ "text": text });
                 match id {
                     Some(id) => call.project().deliver(to, id, &at, author, params).await,
-                    None => call.project().read_in(to, &at, author, params).await,
+                    None => {
+                        let read = call.project().read_everywhere(&at, author, params);
+                        Ok(json!(read.await.0))
+                    }
                 }
             }
             "count" => Ok(json!({ "here": call.project().id(), "from": call.delivered_from() })),
             "neighbours" => Ok(json!(call.project().neighbours().await)),
             "gather" => {
                 let at = params["at"].as_str().unwrap_or("count").to_owned();
-                let read = call
-                    .project()
-                    .read_on_machines(&at, call.participant(), Value::Null);
-                Ok(json!(read.await))
+                let read = (call.project()).read_everywhere(&at, call.participant(), Value::Null);
+                Ok(json!(read.await.1))
             }
             _ => {
                 let taken = json!({
@@ -240,12 +242,13 @@ async fn a_call_reads_in_another_project_of_its_person_with_no_receipt() {
     assert_eq!(neighbours.await, Ok(json!([[there.id, "there"]])));
     let to = |at: &str, id: Option<CommandId>| json!({ "to": there.id, "id": id, "at": at });
     let read = send(&kernel, agent, &here, to("count", None)).await;
-    assert_eq!(read, Ok(json!({ "here": there.id, "from": here.id })));
-    // `deliver` carries a command, and `read_in` a call: neither the other.
-    for (at, id) in [("count", Some(CommandId::new())), ("take", None)] {
-        let amiss = send(&kernel, agent, &here, to(at, id)).await.unwrap_err();
-        assert_eq!(amiss.code, banda_kernel::Code::Invalid, "{at}");
-    }
+    assert_eq!(read, Ok(json!([{ "here": there.id, "from": here.id }])));
+    // `deliver` carries a command, and `read_everywhere` a call: neither
+    // the other.
+    let amiss = send(&kernel, agent, &here, to("count", Some(CommandId::new()))).await;
+    assert_eq!(amiss.unwrap_err().code, banda_kernel::Code::Invalid);
+    let amiss = send(&kernel, agent, &here, to("take", None)).await;
+    assert_eq!(amiss, Ok(json!([])));
     assert!(mail.taken.lock().unwrap().is_empty());
 }
 

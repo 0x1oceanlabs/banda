@@ -372,12 +372,12 @@ impl Kernel {
 
     /// Answers `method`, a call the Project `carried.from` of `machine`
     /// makes of every open Project of this machine, as one of
-    /// this machine reads them (ADR 0166, decision 4; [`ModuleProject::read_on_machines`]):
+    /// this machine reads them (ADR 0166, decision 4; [`ModuleProject::read_everywhere`]):
     /// by the way of [`Kernel::carried`], under no receipt. One that
     /// refuses, moves now, or does not answer in time gives nothing. A name
     /// no module has is no method.
     ///
-    /// [`ModuleProject::read_on_machines`]: crate::ModuleProject::read_on_machines
+    /// [`ModuleProject::read_everywhere`]: crate::ModuleProject::read_everywhere
     async fn carried_read(
         &self,
         machine: DeviceId,

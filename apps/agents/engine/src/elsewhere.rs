@@ -39,7 +39,6 @@ use banda_kernel::{
     AgentId, Call, Code, CommandId, Effect, Error, Fence, ModuleProject, Outcome, Participant,
     ProjectId, Refusal, Tx, decode,
 };
-use futures::future::join_all;
 use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -49,9 +48,9 @@ use ts_rs::TS;
 /// The Tasks of every other Project that `call`'s Person has, of this
 /// machine and the others of their network, as cards, the latest first,
 /// those archived left out (ADR 0166, decision 4). Each Project makes its
-/// own (`agents.cards`), as `read_in` reaches them there, and
-/// `read_on_machines` on the other machines, all at once; one that moves
-/// or changes its Apps now, or whose machine is away, is left out. An Agent of a Project its Person has not trusted
+/// own (`agents.cards`), as `read_everywhere` reaches them there, all at
+/// once; one that moves or changes its Apps now, or whose machine is
+/// away, is left out. An Agent of a Project its Person has not trusted
 /// gets none, as it is told of no turn of theirs ([`watched`]): it writes
 /// to a Task whose ID its Person gave it.
 pub async fn cards(call: &Call) -> Vec<TaskCard> {
@@ -60,21 +59,13 @@ pub async fn cards(call: &Call) -> Vec<TaskCard> {
     if author.agent().is_some() && !here.trusted() {
         return Vec::new();
     }
-    let reads = here
-        .neighbours()
-        .await
-        .into_iter()
-        .map(|(project, _)| async move {
-            let read = here.read_in(project, "cards", author, Value::Null).await;
-            read.and_then(decode::<Vec<TaskCard>>)
-                .unwrap_or_else(|refusal| {
-                    tracing::info!(%project, %refusal, "a Project gave no cards");
-                    Vec::new()
-                })
-        });
-    let far = here.read_on_machines("cards", author, Value::Null);
-    let (near, far) = futures::join!(join_all(reads), far);
-    // Each says it is of another machine, whatever that one said.
+    let (near, far) = here.read_everywhere("cards", author, Value::Null).await;
+    let decoded = |read: Value| {
+        (decode::<Vec<TaskCard>>(read))
+            .inspect_err(|refusal| tracing::info!(%refusal, "a Project gave cards amiss"))
+            .ok()
+    };
+    // Each of another machine says so, whatever that one said.
     let named = |card: TaskCard| TaskCard {
         machine: Some(
             rules::message::machine_said(card.machine)
@@ -82,15 +73,9 @@ pub async fn cards(call: &Call) -> Vec<TaskCard> {
         ),
         ..card
     };
-    let far = (far.into_iter())
-        .filter_map(|read| {
-            (decode::<Vec<TaskCard>>(read))
-                .inspect_err(|refusal| tracing::info!(%refusal, "a machine gave cards amiss"))
-                .ok()
-        })
-        .flatten()
-        .map(named);
-    let mut cards: Vec<_> = near.into_iter().flatten().chain(far).collect();
+    let near = near.into_iter().filter_map(decoded).flatten();
+    let far = far.into_iter().filter_map(decoded).flatten().map(named);
+    let mut cards: Vec<_> = near.chain(far).collect();
     cards.sort_by_key(|card| std::cmp::Reverse(card.updated_at));
     cards.truncate(CARDS);
     cards
