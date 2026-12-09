@@ -13,7 +13,6 @@ rust 2642 the_cli_pairs_by_its_ssh_login_and_acts_on_another_machine_as_a_device
 window 2643 window.spec.ts No Project creates a folder only on the first message
 window 2644 motion.spec.ts how the Tiling moves, against motion-budget.json
 window 2645 speed.spec.ts the window starts fast, stays small and answers keys at once
-window 2536 browser-watch.spec.ts on a machine with no window its Agent checks a Visual and shows it
 window 2689 window.spec.ts back from another workspace, a Thread opens at the start of what came
 window 2690 sidebar-group.spec.ts a group's header is a stop of the pick
 window 1730 files-edit.spec.ts a file is edited in place
