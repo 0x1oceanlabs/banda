@@ -1766,3 +1766,79 @@ test("a window's own engine is away, in this machine's words, where the device s
   stopped.close()
   broken.close()
 })
+
+test("a window's own engine that ends its session as revoked has the desktop pair it anew, and connects again by the address asked then", async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal("WebSocket", Socket)
+  Socket.opened = []
+  // The device it was paired as: another once this machine joined a
+  // network (ADR 0164).
+  let device = "d1"
+  const address = vi.fn(async () => ({
+    url: `ws://127.0.0.1:1/${device}`,
+    secret: "s3cr3t",
+  }))
+  const pair = vi.fn(async () => {
+    device = "d2"
+  })
+  const engine = ownEngineOf(address, pair)
+  await vi.advanceTimersByTimeAsync(0)
+  Socket.opened[0]!.say(opened)
+  expect(engine.status.state).toBe("open")
+  const revoked = {
+    type: "goodbye",
+    reason: {
+      code: "revoked",
+      message: "This device was removed from this machine. Pair it again.",
+    },
+  }
+  Socket.opened[0]!.say(revoked)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(pair).toHaveBeenCalledTimes(1)
+  expect(Socket.opened.at(-1)!.url).toBe("ws://127.0.0.1:1/d2")
+  Socket.opened.at(-1)!.say(opened)
+  expect(engine.status.state).toBe("open")
+  // Revoked again: paired once more. Refused again before it opened,
+  // it stays refused in those words, and says so in the log: one asking,
+  // not a loop.
+  const said = vi.spyOn(console, "error").mockImplementation(() => {})
+  Socket.opened.at(-1)!.say(revoked)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(pair).toHaveBeenCalledTimes(2)
+  const sockets = Socket.opened.length
+  Socket.opened.at(-1)!.say(revoked)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(pair).toHaveBeenCalledTimes(2)
+  expect(Socket.opened).toHaveLength(sockets)
+  expect(engine.status).toMatchObject({
+    state: "refused",
+    refusal: { code: "revoked", message: revoked.reason.message },
+  })
+  expect(said).toHaveBeenCalledWith(
+    expect.stringContaining("refused this window again")
+  )
+  engine.close()
+})
+
+test("an engine at a machine's door, as a browser's own, stays refused once its session ends as revoked: only the window pairs itself anew", async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal("WebSocket", Socket)
+  Socket.opened = []
+  const engine = ownEngineOf(async () => ({
+    url: "ws://127.0.0.1:1/d1",
+    secret: "s3cr3t",
+  }))
+  await vi.advanceTimersByTimeAsync(0)
+  Socket.opened[0]!.say(opened)
+  Socket.opened[0]!.say({
+    type: "goodbye",
+    reason: { code: "revoked", message: "Removed." },
+  })
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(Socket.opened).toHaveLength(1)
+  expect(engine.status).toMatchObject({
+    state: "refused",
+    refusal: { code: "revoked", message: "Removed." },
+  })
+  engine.close()
+})

@@ -67,7 +67,14 @@ export function machinesAnswers(latency: number) {
           ? OwnEngine.use((engine) => engine.start)
           : Hosts.use((hosts) => hosts.start(name)),
     ],
-    hostPair: [text, ([name]) => Hosts.use((hosts) => hosts.pair(name))],
+    // No name is this machine's own engine, as after it joined a network.
+    hostPair: [
+      text,
+      ([name]) =>
+        name === ""
+          ? OwnEngine.use((engine) => engine.pair)
+          : Hosts.use((hosts) => hosts.pair(name)),
+    ],
     hostAdd: [
       Schema.Tuple([
         Schema.Struct({

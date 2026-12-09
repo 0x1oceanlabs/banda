@@ -116,9 +116,15 @@ export const STOPPED_HERE = "Banda is stopped on this machine"
  * connection does (`staleOnLoss`), and it is asked whether it still
  * answers as another machine's is, as one that hangs keeps its
  * connection open. While it does not answer, an act fails at once in
- * this machine's words.
+ * this machine's words. Its session ended as revoked, as after this
+ * machine joined a network, which knows this device by another id
+ * (ADR 0164), the desktop pairs it anew (`pair`) and it connects again,
+ * as another machine's does.
  */
-export const ownEngine = (address: () => Promise<Address>): Engine => {
+export const ownEngine = (
+  address: () => Promise<Address>,
+  pair?: () => Promise<void>
+): Engine => {
   // Stopped, as the device says in refusing its address, it is away until
   // the Person starts it (`KeptHosts.start`).
   const reached = () =>
@@ -136,6 +142,21 @@ export const ownEngine = (address: () => Promise<Address>): Engine => {
         as_of: engine.heard,
       }),
   })
+  // Asked once until it opens, so one removed for good is not asked for
+  // in a loop: refused again, it stays so, in the refusal's words.
+  let repairing = false
+  if (pair)
+    engine.watch((status) => {
+      if (status.state === "open") repairing = false
+      if (status.state !== "refused" || status.refusal.code !== "revoked")
+        return
+      if (repairing)
+        return console.error(
+          `banda: this machine's engine refused this window again once paired anew: ${status.refusal.message}`
+        )
+      repairing = true
+      void pair().then(() => engine.anew())
+    })
   return engine
 }
 
