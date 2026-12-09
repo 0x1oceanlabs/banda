@@ -355,6 +355,27 @@ pub fn hold_unit_of(places: &Places) -> String {
     format!("{FOLDER}-hold-v{version}{short}")
 }
 
+/// The service `banda-update` runs as beside the engine of `places` (ADR
+/// 0131, decision 2): the unit `<folder>-update`, or on macOS the launchd
+/// job `<bundle id>.update`, apart as the engine's is. Starting it stops
+/// the one of that name first, so a test's or a trial's engine of a
+/// Banda's own build never takes that Banda's own.
+pub fn update_service_of(places: &Places) -> String {
+    update_service_name(&places.state, crate::places::default_state().as_deref())
+}
+
+fn update_service_name(state: &Path, default: Option<&Path>) -> String {
+    let (name, between) = if cfg!(target_os = "macos") {
+        (format!("{}.update", crate::places::APP_ID), '.')
+    } else {
+        (format!("{FOLDER}-update"), '-')
+    };
+    match apart(state, default) {
+        None => name,
+        Some(short) => format!("{name}{between}{short}"),
+    }
+}
+
 /// For a state folder other than the `default`, as a test or a trial
 /// has, a short hash of it, which its engine's unit or job is named by.
 fn apart(state: &Path, default: Option<&Path>) -> Option<String> {
@@ -991,6 +1012,20 @@ mod tests {
         assert_eq!(named.len(), format!("{FOLDER}-engine-").len() + 8);
         assert_eq!(named, unit_name(state, None), "the same each time");
         assert_ne!(named, unit_name(Path::new("/tmp/other/state"), None));
+    }
+
+    #[test]
+    fn a_trial_s_updater_is_apart_from_its_banda_s_own_as_its_engine_is() {
+        let default = Path::new("/home/someone/.local/state/banda");
+        let own = update_service_name(default, Some(default));
+        let state = Path::new("/tmp/test/state");
+        let trial = update_service_name(state, Some(default));
+        // Starting a trial's stops the service of its name first: never
+        // the Person's own, which updates their Banda.
+        assert_ne!(trial, own);
+        assert!(trial.starts_with(&own), "{trial}");
+        let engine = unit_name(state, Some(default));
+        assert_eq!(trial.rsplit(['-', '.']).next(), engine.rsplit('-').next());
     }
 
     #[test]
