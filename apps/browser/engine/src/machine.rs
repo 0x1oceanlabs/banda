@@ -20,13 +20,11 @@ use crate::acting::{Acts, Handed};
 use crate::asks::{Asks, Write};
 use crate::chromium::Chromium;
 use crate::driver::{Driver, PROGRAM};
-use crate::settings::{self, BrowserSettings, SiteRule};
 use crate::setup::Setups;
 use crate::watching::{self, Driving, Seen, Watch};
-use crate::{LISTING, READING, SeenTab, TabPlace, following, site};
+use crate::{LISTING, MOVING, READING, SeenTab, TabPlace, following};
 use banda_kernel::host::{Node, write_private};
-use banda_kernel::{AgentId, Call, Participant, ProjectId, Refusal, Stream};
-use banda_look::OneFile as _;
+use banda_kernel::{AgentId, Call, ModuleProject, Participant, ProjectId, Refusal, Stream};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -36,6 +34,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 use tokio::sync::{mpsc, watch};
+
+mod gate;
 
 /// The id of the first machine's tab: far above any the window gives its
 /// own, which are its pages' and count up from 1, so no id names both.
@@ -283,7 +283,7 @@ impl Tabs {
                 // said it would change with each move.
                 seen.driving = tab.driver.map(|driver| Driving { at: None, ..driver });
                 (seen.asks, seen.question) =
-                    watching::asked_for(asks, seen.driving.as_ref(), &seen.url).unzip();
+                    watching::asked_for(asks, (seen.id, seen.driving.as_ref()), &seen.url).unzip();
                 Waits {
                     stopped: seen.stopped,
                     handed: seen.handed,
@@ -403,125 +403,13 @@ impl Machine {
         self.tabs.state()
     }
 
-    /// The machine's `browser.toml` as it is now, over Banda's defaults.
-    fn settings(&self) -> settings::Browser {
-        match &self.config {
-            Some(config) => banda_look::file::resolved_at::<BrowserSettings>(
-                &config.join(BrowserSettings::NAME),
-            ),
-            None => BrowserSettings::defaults().resolved(),
-        }
-    }
-
-    /// Refuses `by` the browser's tools where the Person turned them off
-    /// for Agents, and a picture where they did not turn pictures on, in
-    /// the window's words for both.
-    fn access(&self, by: Participant, picture: bool) -> Result<(), Refusal> {
-        let settings = self.settings();
-        if by.agent().is_some() && !settings.tools {
-            return Err(Refusal::forbidden(
-                "Banda's browser tools are disabled in Settings → Browser.",
-            ));
-        }
-        if picture && !settings.screenshots {
-            return Err(Refusal::forbidden(
-                "Page screenshots are disabled. The Person can enable agents.screenshots in \
-                 Settings → Browser.",
-            ));
-        }
-        Ok(())
-    }
-
-    /// Refuses a read or an action of `call`'s Agent in the machine's tab
-    /// `tab` on a site it may not use (ADR 0029, decision 7, B): one the
-    /// Person denied, or one they have not said of yet, which its Thread
-    /// then asks them (ADR 0132, decision 5). `browser.toml` says first,
-    /// then what they answered this Agent since the engine started. The
-    /// page is at `at`, or where the driver says the tab is now. Its own
-    /// computer's pages never ask, and the Person is never asked.
-    async fn gated(
-        &self,
-        driver: &Driver,
-        call: &Call,
-        tab: u32,
-        at: Option<&str>,
-    ) -> Result<(), Refusal> {
-        let Some(agent) = call.participant().agent() else {
-            return Ok(());
-        };
-        let url = match at {
-            Some(url) => url.to_owned(),
-            None => {
-                let at: Where = self
-                    .asked(driver, tab, "where", json!({ "tab": tab }), LISTING, false)
-                    .await?;
-                at.url
-            }
-        };
-        let Some(at) = site::at(&url) else {
-            return Ok(());
-        };
-        let site = &at.site;
-        let rule = site::rule(&self.settings().sites, &at);
-        match rule.or_else(|| self.asks.answered(agent, site)) {
-            Some(SiteRule::Allow) => Ok(()),
-            Some(SiteRule::Deny) => Err(Refusal::forbidden(format!(
-                "The Person lets no Agent use {site}. Do not use it: carry on without it, or \
-                 tell them why you need it."
-            ))),
-            None => {
-                // A pass that names no Thread has none to ask in.
-                let Some(thread) = call.thread() else {
-                    return Err(Refusal::forbidden(format!(
-                        "Tab {tab} is on {site}, which you may not use yet. Your Person allows \
-                         it in Settings → Browser, or with `banda settings set browser.toml \
-                         'agents.sites.\"{site}\"' allow`: tell them why you need it."
-                    )));
-                };
-                let named = self.named.as_ref();
-                (self.asks.ask(call, agent, thread, site, named)).await?;
-                Err(Refusal::forbidden(format!(
-                    "Tab {tab} is on {site}, which you may not use yet: Banda asked your \
-                     Person in your Task. End your turn, and their message says what they chose."
-                )))
-            }
-        }
-    }
-
-    /// Refuses a call of `call`'s Agent on the machine's tab `tab` where
-    /// the Person stopped it, and every Agent's while the tab is handed to
-    /// the Person, in the window's words (`drive.ts`, `waitRefused`).
-    fn waiting(&self, call: &Call, tab: u32) -> Result<(), Refusal> {
-        let Some(agent) = call.participant().agent() else {
-            return Ok(());
-        };
-        let state = self.state();
-        let Some(kept) = state.tabs.get(&tab) else {
-            return Ok(());
-        };
-        if kept.stopped == Some(agent) {
-            return Err(Refusal::forbidden(format!(
-                "The Person stopped you on tab {tab}. Do not use it until they let you drive \
-                 again: say where you stopped and end your turn, and they will tell you."
-            )));
-        }
-        match &kept.handed {
-            Some((by, why)) if *by == agent => Err(Refusal::forbidden(format!(
-                "You handed tab {tab} to the Person: \"{why}\". Do not use it until they hand \
-                 it back: end your turn, and their message says when."
-            ))),
-            Some(_) => Err(Refusal::forbidden(format!(
-                "Tab {tab} is the Person's now, for a step of theirs. Do not use it until they \
-                 hand it back."
-            ))),
-            None => Ok(()),
-        }
-    }
-
     /// Asks `driver` `method` of the machine's tab `tab`, and decodes its
-    /// answer. A tab the driver has not is no machine's tab any more.
+    /// answer. A tab the driver has not is no machine's tab any more, and
+    /// a question that waits on it in `project` is taken back.
+    #[expect(clippy::too_many_arguments)]
     async fn asked<T: DeserializeOwned>(
         &self,
+        project: Option<&ModuleProject>,
         driver: &Driver,
         tab: u32,
         method: &str,
@@ -531,9 +419,18 @@ impl Machine {
     ) -> Result<T, Refusal> {
         let answer = driver.ask(method, params, within, writes).await;
         if matches!(&answer, Err(refused) if refused.code == banda_kernel::Code::NotFound) {
-            self.tabs.forget(tab);
+            self.gone(project, tab).await;
         }
         decoded(answer?)
+    }
+
+    /// The machine's tab `tab` is gone: it is no machine's tab any more,
+    /// and a question that waits on it in `project` is taken back.
+    async fn gone(&self, project: Option<&ModuleProject>, tab: u32) {
+        self.tabs.forget(tab);
+        if let Some(project) = project {
+            self.asks.closed(project, tab).await;
+        }
     }
 
     /// Whether the machine's browser runs a page now, with nothing to
@@ -674,24 +571,37 @@ impl Machine {
     ) -> Result<T, Refusal> {
         let by = call.participant();
         self.access(by, false)?;
+        // An Agent's address on a site it may not use yet loads nothing
+        // until the Person allows it: the tab opens blank and waits.
+        let unsaid = match (by.agent(), &open.url) {
+            (Some(agent), Some(url)) => self.unsaid(agent, url)?.map(|site| (agent, site, url)),
+            _ => None,
+        };
         let driver = self.started(Some(call)).await?;
         let mut params = json!({
             "profile": profile_of(call).to_string_lossy(),
             "downloads": downloads_of(call).to_string_lossy(),
         });
         named(&mut params, by);
-        if let Some(url) = &open.url {
+        if let (Some(url), None) = (&open.url, &unsaid) {
             params["url"] = json!(url);
         }
         let answer = driver.ask("open", params, within, true).await?;
         self.keep_named(call, &answer);
-        if let (Some(agent), Ok(Named { tab: Some(tab), .. })) =
-            (by.agent(), Named::deserialize(&answer))
-        {
+        let opened = Named::deserialize(&answer).ok().and_then(|named| named.tab);
+        if let (Some(agent), Some(tab)) = (by.agent(), opened) {
             self.tabs.change(tab, false, |kept| {
                 kept.opened.get_or_insert(agent);
                 kept.called(agent);
             });
+        }
+        if let Some((agent, site, url)) = unsaid {
+            let tab = opened.ok_or_else(Refusal::internal)?;
+            let stays = "opened with nothing in it";
+            let asked = self.ask_ahead(call, (agent, &site), (tab, url), stays);
+            let mut answer = answer;
+            answer["asked"] = json!(asked.await?);
+            return decoded(answer);
         }
         decoded(answer)
     }
@@ -727,13 +637,38 @@ impl Machine {
         if work != Work::Moves {
             self.gated(driver, call, tab, None).await?;
         }
+        // An Agent's address on a site it may not use yet loads nothing
+        // until the Person allows it; back, forward and reload ask as a
+        // read does, once the page is there.
+        let to = params.get("to").and_then(Value::as_str);
+        if let (Work::Moves, Some(agent), Some(url)) = (work, by.agent(), to)
+            && !matches!(url, "back" | "forward" | "reload")
+            && let Some(site) = self.unsaid(agent, url)?
+        {
+            let stays = "stays where it is";
+            let asked = self.ask_ahead(call, (agent, &site), (tab, url), stays);
+            let shown = crate::Shown {
+                tab,
+                asked: Some(asked.await?),
+                ..crate::Shown::default()
+            };
+            return decoded(serde_json::to_value(shown).map_err(|_| Refusal::internal())?);
+        }
         let mut params = params;
         named(&mut params, by);
         let writes = matches!(work, Work::Acts | Work::Moves);
         if let Some(agent) = by.agent() {
             self.tabs.change(tab, false, |kept| kept.called(agent));
         }
-        let asked = self.asked(driver, tab, what, params, within, writes);
+        let asked = self.asked(
+            Some(call.project()),
+            driver,
+            tab,
+            what,
+            params,
+            within,
+            writes,
+        );
         tokio::pin!(asked);
         // A wait that begins while the call runs cuts it at once, as the
         // window cuts its own: a wait for a text or a slow load does not
@@ -745,6 +680,10 @@ impl Machine {
                 Ok(()) = waits.changed() => self.waiting(call, tab)?,
             }
         };
+        // A tab its caller moved has no load to wait on any more.
+        if work == Work::Moves {
+            self.asks.moved(tab);
+        }
         match by.agent() {
             // Whether the Person acted since its last snapshot: said
             // once, and a snapshot is new.
@@ -865,7 +804,15 @@ impl Machine {
         }
         let params = serde_json::to_value(acts).map_err(|_| Refusal::internal())?;
         let () = self
-            .asked(&driver, acts.tab, "input", params, LISTING, true)
+            .asked(
+                Some(call.project()),
+                &driver,
+                acts.tab,
+                "input",
+                params,
+                LISTING,
+                true,
+            )
             .await?;
         if acts.inputs.iter().any(crate::acting::Input::touches) {
             self.touched(acts.tab);
@@ -931,9 +878,17 @@ impl Machine {
         self.waiting(call, tab)?;
         let params = json!({ "tab": tab });
         let () = self
-            .asked(&driver, tab, "close", params, LISTING, true)
+            .asked(
+                Some(call.project()),
+                &driver,
+                tab,
+                "close",
+                params,
+                LISTING,
+                true,
+            )
             .await?;
-        self.tabs.forget(tab);
+        self.gone(Some(call.project()), tab).await;
         Ok(())
     }
 
@@ -960,11 +915,19 @@ impl Machine {
         for tab in tabs {
             let params = json!({ "tab": tab });
             match self
-                .asked::<()>(&driver, tab, "close", params, LISTING, true)
+                .asked::<()>(
+                    Some(call.project()),
+                    &driver,
+                    tab,
+                    "close",
+                    params,
+                    LISTING,
+                    true,
+                )
                 .await
             {
                 Ok(()) => {
-                    self.tabs.forget(tab);
+                    self.gone(Some(call.project()), tab).await;
                     closed += 1;
                 }
                 Err(refusal) => tracing::warn!(%refusal, tab, "a tab of a Task that left stays"),
@@ -1008,7 +971,7 @@ impl Machine {
         });
         let began = began.await.map_err(|_| Refusal::internal())?;
         if matches!(&began, Err(refused) if refused.code == banda_kernel::Code::NotFound) {
-            self.tabs.forget(tab);
+            self.gone(Some(call.project()), tab).await;
         }
         began.map(|()| stream)
     }

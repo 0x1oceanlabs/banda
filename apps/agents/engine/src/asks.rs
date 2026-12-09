@@ -14,6 +14,10 @@
 //!   author the Person who answered: `says` goes to the Agent as their
 //!   message, which starts its next turn. So what the App did is in place
 //!   before the Agent tries again.
+//! - `<app>.unasked` `{ thread, ask }`: what the App asked of is gone
+//!   before the Person answered, as a browser's tab that closed. Its
+//!   Question closes unanswered, as a Harness's it took back does
+//!   (`questions::withdrawn`), and the Task waits for the Person no more.
 //!
 //! The Question is asked in the turn that runs, or the latest: the Agent
 //! ends its turn to wait, and the Question stays open past it
@@ -51,6 +55,13 @@ struct Asked {
     choices: Vec<Choice>,
 }
 
+/// `<app>.unasked`, as its App says it.
+#[derive(Deserialize)]
+struct Unasked {
+    thread: ThreadId,
+    ask: ItemId,
+}
+
 /// `<app>.heard`, as its App says it.
 #[derive(Deserialize)]
 struct Heard {
@@ -80,6 +91,8 @@ pub async fn follow(mut heard: Listener) {
             tx.ack(&ack)?;
             let skipped = if event.kind == format!("{}.asked", event.module) {
                 ask(tx, &event)?
+            } else if event.kind == format!("{}.unasked", event.module) {
+                unask(tx, &event)?
             } else {
                 tell(tx, &event, &fence)?
             };
@@ -192,6 +205,30 @@ pub(crate) fn write(
     store::touch_thread(tx.sql(), thread, tx.now())?;
     emit(tx, author, thread, &fact)?;
     Ok(())
+}
+
+/// Closes the Question `event` takes back, unanswered; or says why not.
+/// Only an open Question of the App's own in that Task.
+fn unask(tx: &mut Tx<'_>, event: &Event) -> Result<Option<&'static str>, Error> {
+    let Ok(unasked) = serde_json::from_value::<Unasked>(event.payload.clone()) else {
+        return Ok(Some("it does not read"));
+    };
+    let open = match store::item(tx.sql(), unasked.ask)? {
+        Some((thread, item)) => {
+            thread == unasked.thread
+                && matches!(
+                    &item.body,
+                    Body::Question { app: Some(app), state: QuestionState::Open, .. }
+                        if *app == event.module
+                )
+        }
+        None => false,
+    };
+    if !open {
+        return Ok(Some("it names no open Question of its App's"));
+    }
+    crate::questions::withdrawn(tx, event.author, unasked.ask)?;
+    Ok(None)
 }
 
 /// Sends what `event` says to its Task's Agent, as the message of the

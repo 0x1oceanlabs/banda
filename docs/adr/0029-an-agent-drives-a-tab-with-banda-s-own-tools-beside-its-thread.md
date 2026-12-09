@@ -243,6 +243,18 @@ and stay Roma's to change.
    - **B. A site needs the Person's yes, in Banda's code.** A Thread's
      first read or action on a site it may not use yet waits for the
      Person (decision 6). `localhost` and `127.0.0.1` never ask.
+     - Amended on 2026-12-09, by Roma's word (#2764): in a machine's tab
+       (ADR 0132), an address the Agent names, by `browser_open` or
+       `browser_navigate`, on a site it may not use yet loads nothing
+       until the Person allows it: the tab waits blank, or where it was,
+       and goes there on Once or Always; on Deny it stays. No request
+       with the Project's sign-ins leaves before their yes.
+     - The border: what the Agent names asks before it loads; what a page
+       does by itself (a redirect, a link the Agent clicked, a page's
+       `window.open`) has loaded already, and asks at the first read or
+       action, as above. The Person's own moves in the tab ask nothing.
+       A tab the Person lent keeps the first rule alone until its rules
+       have one owner (#2573, B2).
    - **E. Some steps are the Person's.**
      - In code, in main: `browser_act` refuses to type or fill a password
        field, or a card's number, expiry or code, by their input type and

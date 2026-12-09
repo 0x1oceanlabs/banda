@@ -29,11 +29,11 @@ from = "browser"
 kinds = ["browser.lent"]
 
 # An App asks the Person in a Task, and says what the Task's Agent hears
-# once they answered (apps/agents/engine/src/asks.rs): the browser, of a
-# site in a machine's tab.
+# once they answered, or takes it back (apps/agents/engine/src/asks.rs):
+# the browser, of a site in a machine's tab.
 [needs.listens.app-asks]
 from = "browser"
-kinds = ["browser.asked", "browser.heard"]
+kinds = ["browser.asked", "browser.heard", "browser.unasked"]
 
 # What a Task waits on, its Agent is told, a notice that opens a turn
 # (ADR 0159): a pull request changed. On the same road, in order with

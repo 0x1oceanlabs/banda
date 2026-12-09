@@ -1,0 +1,221 @@
+//! What an Agent's call meets in a machine's tab before it does
+//! anything there: the switches of `browser.toml`, the Person's say on
+//! the site (ADR 0029, decision 7, B), asked in its Task, and the tab's
+//! waits for the Person (ADR 0132, decision 5).
+
+use super::{LISTING, MOVING, Machine, Where, named, no_tab};
+use crate::driver::Driver;
+use crate::settings::{self, BrowserSettings, SiteRule};
+use crate::site;
+use banda_kernel::{AgentId, Call, Participant, Refusal};
+use banda_look::OneFile as _;
+use serde_json::json;
+use std::sync::Arc;
+use uuid::Uuid;
+
+impl Machine {
+    /// The machine's `browser.toml` as it is now, over Banda's defaults.
+    pub(super) fn settings(&self) -> settings::Browser {
+        match &self.config {
+            Some(config) => banda_look::file::resolved_at::<BrowserSettings>(
+                &config.join(BrowserSettings::NAME),
+            ),
+            None => BrowserSettings::defaults().resolved(),
+        }
+    }
+
+    /// Refuses `by` the browser's tools where the Person turned them off
+    /// for Agents, and a picture where they did not turn pictures on, in
+    /// the window's words for both.
+    pub(super) fn access(&self, by: Participant, picture: bool) -> Result<(), Refusal> {
+        let settings = self.settings();
+        if by.agent().is_some() && !settings.tools {
+            return Err(Refusal::forbidden(
+                "Banda's browser tools are disabled in Settings → Browser.",
+            ));
+        }
+        if picture && !settings.screenshots {
+            return Err(Refusal::forbidden(
+                "Page screenshots are disabled. The Person can enable agents.screenshots in \
+                 Settings → Browser.",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Refuses a read or an action of `call`'s Agent in the machine's tab
+    /// `tab` on a site it may not use (ADR 0029, decision 7, B): one the
+    /// Person denied, or one they have not said of yet, which its Thread
+    /// then asks them (ADR 0132, decision 5). `browser.toml` says first,
+    /// then what they answered this Agent since the engine started. The
+    /// page is at `at`, or where the driver says the tab is now. Its own
+    /// computer's pages never ask, and the Person is never asked.
+    pub(super) async fn gated(
+        &self,
+        driver: &Driver,
+        call: &Call,
+        tab: u32,
+        at: Option<&str>,
+    ) -> Result<(), Refusal> {
+        let Some(agent) = call.participant().agent() else {
+            return Ok(());
+        };
+        let url = match at {
+            Some(url) => url.to_owned(),
+            None => {
+                let at: Where = self
+                    .asked(
+                        Some(call.project()),
+                        driver,
+                        tab,
+                        "where",
+                        json!({ "tab": tab }),
+                        LISTING,
+                        false,
+                    )
+                    .await?;
+                at.url
+            }
+        };
+        let Some(site) = self.unsaid(agent, &url)? else {
+            return Ok(());
+        };
+        let thread = asking_in(call, &site, || format!("Tab {tab}"))?;
+        let named = self.named.as_ref();
+        let asked = self
+            .asks
+            .ask(call, (agent, thread), (&site, tab, None), named);
+        asked.await?;
+        Err(Refusal::forbidden(format!(
+            "Tab {tab} is on {site}, which you may not use yet: Banda asked your Person in \
+             your Task. End your turn, and their message says what they chose."
+        )))
+    }
+
+    /// The site of `url` that `agent` may not use until the Person says
+    /// so, and none where it may: refused where they denied it.
+    /// `browser.toml` says first, then what they answered this Agent since
+    /// the engine started. This computer's own pages never ask.
+    pub(super) fn unsaid(&self, agent: AgentId, url: &str) -> Result<Option<String>, Refusal> {
+        let Some(at) = site::at(url) else {
+            return Ok(None);
+        };
+        let rule = site::rule(&self.settings().sites, &at);
+        match rule.or_else(|| self.asks.answered(agent, &at.site)) {
+            Some(SiteRule::Allow) => Ok(None),
+            Some(SiteRule::Deny) => Err(Refusal::forbidden(format!(
+                "The Person lets no Agent use {}. Do not use it: carry on without it, or tell \
+                 them why you need it.",
+                at.site
+            ))),
+            None => Ok(Some(at.site)),
+        }
+    }
+
+    /// Where an Agent's call of `call` goes to an address on `site`, which
+    /// it may not use yet, before anything loads there (ADR 0029, decision
+    /// 7, B, as amended on 2026-12-09): the tab `tab` asks the Person in
+    /// the call's Task, and loads `url` once they allow it. `stays` says
+    /// what the tab shows meanwhile. What it answers says so: the call
+    /// did not fail, and its Task waits for the Person by the Question.
+    pub(super) async fn ask_ahead(
+        &self,
+        call: &Call,
+        (agent, site): (AgentId, &str),
+        (tab, url): (u32, &str),
+        stays: &str,
+    ) -> Result<String, Refusal> {
+        let thread = asking_in(call, site, || format!("Tab {tab} {stays}: {url}"))?;
+        let named = self.named.as_ref();
+        let load = Some(url.to_owned());
+        let asked = self
+            .asks
+            .ask(call, (agent, thread), (site, tab, load), named);
+        asked.await?;
+        Ok(format!(
+            "Tab {tab} {stays}: {url} is on {site}, which you may not use yet, and nothing \
+             was loaded there. Banda asked your Person in your Task; the tab goes there once \
+             they allow it. End your turn, and their message says what they chose."
+        ))
+    }
+
+    /// Refuses a call of `call`'s Agent on the machine's tab `tab` where
+    /// the Person stopped it, and every Agent's while the tab is handed to
+    /// the Person, in the window's words (`drive.ts`, `waitRefused`).
+    pub(super) fn waiting(&self, call: &Call, tab: u32) -> Result<(), Refusal> {
+        match call.participant().agent() {
+            Some(agent) => self.waiting_for(agent, tab),
+            None => Ok(()),
+        }
+    }
+
+    /// [`Machine::waiting`], for `agent`.
+    pub(super) fn waiting_for(&self, agent: AgentId, tab: u32) -> Result<(), Refusal> {
+        let state = self.state();
+        let Some(kept) = state.tabs.get(&tab) else {
+            return Ok(());
+        };
+        if kept.stopped == Some(agent) {
+            return Err(Refusal::forbidden(format!(
+                "The Person stopped you on tab {tab}. Do not use it until they let you drive \
+                 again: say where you stopped and end your turn, and they will tell you."
+            )));
+        }
+        match &kept.handed {
+            Some((by, why)) if *by == agent => Err(Refusal::forbidden(format!(
+                "You handed tab {tab} to the Person: \"{why}\". Do not use it until they hand \
+                 it back: end your turn, and their message says when."
+            ))),
+            Some(_) => Err(Refusal::forbidden(format!(
+                "Tab {tab} is the Person's now, for a step of theirs. Do not use it until they \
+                 hand it back."
+            ))),
+            None => Ok(()),
+        }
+    }
+
+    /// What takes a machine's tab to the address that waited for the
+    /// Person's yes on its site, as its Agent's call would have: the tab
+    /// shows that Agent driving it. A tab gone meanwhile is said so.
+    pub(crate) fn go(self: &Arc<Self>) -> crate::asks::Go {
+        let machine = Arc::downgrade(self);
+        Arc::new(move |tab, url, agent| {
+            let machine = machine.clone();
+            Box::pin(async move {
+                let machine = machine.upgrade().ok_or_else(|| no_tab(tab))?;
+                let driver = {
+                    let state = machine.state();
+                    let driver = state
+                        .driver
+                        .clone()
+                        .filter(|_| state.tabs.contains_key(&tab));
+                    driver.ok_or_else(|| no_tab(tab))?
+                };
+                // As the Agent's own call: not where the Person turned
+                // the tools off, stopped it or has the tab.
+                machine.access(Participant::Agent(agent), false)?;
+                machine.waiting_for(agent, tab)?;
+                let mut params = json!({ "tab": tab, "to": url });
+                named(&mut params, Participant::Agent(agent));
+                machine.tabs.change(tab, false, |kept| kept.called(agent));
+                let at: Where =
+                    (machine.asked(None, &driver, tab, "navigate", params, MOVING, true)).await?;
+                Ok(format!("Tab {tab} is on {} now.", at.url))
+            })
+        })
+    }
+}
+
+/// The Thread whose Person `call`'s Agent asks of `site`: refused where
+/// its pass names none, with the setting that allows it; `what` says
+/// where the call was.
+fn asking_in(call: &Call, site: &str, what: impl FnOnce() -> String) -> Result<Uuid, Refusal> {
+    call.thread().ok_or_else(|| {
+        Refusal::forbidden(format!(
+            "{} is on {site}, which you may not use yet. Your Person allows it in Settings → \
+             Browser, or with `banda settings set browser.toml 'agents.sites.\"{site}\"' \
+             allow`: tell them why you need it.",
+            what()
+        ))
+    })
+}

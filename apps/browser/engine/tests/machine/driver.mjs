@@ -33,6 +33,13 @@ const shown = (id, more = {}) => ({
 
 const say = (line) => process.stdout.write(`${JSON.stringify(line)}\n`)
 
+/** Where a page at `url` ends: one with `?to=` sends its tab on to that
+ * address, as a site's redirect does. */
+const redirected = (url) => {
+  if (!URL.canParse(url)) return url
+  return new URL(url).searchParams.get("to") ?? url
+}
+
 /** Each watch that is open, by its id: the tab it watches. */
 const watches = new Map()
 /** Tells every watch of the tab `id` what happened there. */
@@ -65,7 +72,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   if (method === "open") {
     const tab = next++
     tabs.set(tab, {
-      url: params.url ?? "about:blank",
+      url: redirected(params.url) ?? "about:blank",
       profile: params.profile,
       driver: null,
     })
@@ -150,7 +157,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     case "navigate":
       // An address that never answers: nor does the driver.
       if (params.to.includes("hang")) return
-      tab.url = params.to
+      tab.url = redirected(params.to)
       drive(params.tab, params, "Going there")
       tell(params.tab, placed(params.tab))
       changed()

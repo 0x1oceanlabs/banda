@@ -22,14 +22,24 @@
 //! - `browser.heard`, once that is done, its author the Person who
 //!   answered: what the Agent is told, in the window's words
 //!   (`apps/browser/pane/src/threads.ts`, `SAID`). The rule is in place
-//!   before the Agent tries again. Of a setup, it comes once that ended.
+//!   before the Agent tries again. Of a setup, it comes once that ended;
+//!   of a site whose tabs wait to load an address the Agent named, once
+//!   the engine took them there (ADR 0029, decision 7, B, as amended on
+//!   2026-12-09), and it says where each is.
+//! - `browser.unasked`, about the Task, its author the Agent that asked:
+//!   every tab the Question was asked on closed, and the Tasks' App
+//!   closes it unanswered (#1949).
 
 use crate::acting::Question;
 use crate::settings::{SiteRule, site_key};
 use crate::setup::Setups;
-use banda_kernel::{AgentId, Call, EventFilter, Listener, ModuleProject, Named, Refusal};
+use banda_kernel::{
+    AgentId, Call, EventFilter, Listener, ModuleProject, Named, Participant, Refusal,
+};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::watch;
 use uuid::Uuid;
@@ -82,6 +92,23 @@ struct Asked {
     choices: [Choice; 3],
 }
 
+/// The fact `browser.unasked`, about a Thread: what `ask` asked of is
+/// gone, every tab it was asked on closed, and its Question closes.
+#[derive(Serialize)]
+struct Unasked {
+    thread: String,
+    ask: String,
+}
+
+/// Takes a machine's tab to an address once the Person allowed its site:
+/// the tab, the address and the Agent whose call waits for it; it answers
+/// the line that says where the tab is then.
+pub(crate) type Go = Arc<
+    dyn Fn(u32, String, AgentId) -> Pin<Box<dyn Future<Output = Result<String, Refusal>> + Send>>
+        + Send
+        + Sync,
+>;
+
 /// The fact `browser.heard`, about a Thread: the Person's answer to
 /// `ask` holds now, and `says` is what its Agent is told.
 #[derive(Serialize)]
@@ -110,12 +137,14 @@ struct AskedSetup {
 }
 
 /// A Question that waits: whose call asked it, in which Thread, and of
-/// which site; or the setup's, of a Thread.
+/// which site, with the tabs it was asked on and the address each waits
+/// to load; or the setup's, of a Thread.
 enum Open {
     Site {
         agent: AgentId,
         thread: String,
         site: String,
+        tabs: BTreeMap<u32, Option<String>>,
     },
     Setup {
         thread: Uuid,
@@ -177,10 +206,29 @@ impl Asks {
                 agent: by,
                 thread,
                 site: of,
+                ..
             } if by.to_string() == agent && of == site => Some(Question {
                 thread: thread.clone(),
                 ask: ask.clone(),
             }),
+            _ => None,
+        })
+    }
+
+    /// The site the machine's tab `tab` waits to load an address on, and
+    /// the Question that asks for it, if it does.
+    pub(crate) fn waiting_on(&self, tab: u32) -> Option<(String, Question)> {
+        let state = self.state();
+        state.open.iter().find_map(|(ask, open)| match open {
+            Open::Site {
+                thread, site, tabs, ..
+            } if tabs.get(&tab).is_some_and(Option::is_some) => Some((
+                site.clone(),
+                Question {
+                    thread: thread.clone(),
+                    ask: ask.clone(),
+                },
+            )),
             _ => None,
         })
     }
@@ -196,20 +244,43 @@ impl Asks {
 
     /// Asks the Person, in the Thread `thread` of `call`'s pass, whether
     /// its Agent `agent` may use `site`, on the machine `named` names:
-    /// once, while its Question waits.
+    /// once, while its Question waits, for every tab it is asked on. On
+    /// the tab `tab` the address `load` waits to load until they allow
+    /// it (ADR 0029, decision 7, B, as amended on 2026-12-09).
     pub(crate) async fn ask(
         &self,
         call: &Call,
-        agent: AgentId,
-        thread: Uuid,
-        site: &str,
+        (agent, thread): (AgentId, Uuid),
+        (site, tab, load): (&str, u32, Option<String>),
         named: Option<&watch::Receiver<Named>>,
     ) -> Result<(), Refusal> {
         let ask = Uuid::now_v7().to_string();
         {
             let mut state = self.state();
-            let asked = |open: &Open| matches!(open, Open::Site { agent: by, site: of, .. } if *by == agent && of == site);
-            if state.open.values().any(asked) {
+            if load.is_some() {
+                // One address waits on a tab: the last the Agent named.
+                unload(&mut state, tab);
+            }
+            let asked = state.open.values_mut().find_map(|open| match open {
+                Open::Site {
+                    agent: by,
+                    site: of,
+                    tabs,
+                    ..
+                } if *by == agent && of == site => Some(tabs),
+                _ => None,
+            });
+            if let Some(tabs) = asked {
+                // Its Pane hears only of a tab or an address new to it.
+                let new = !tabs.contains_key(&tab) || load.is_some();
+                let waits = tabs.entry(tab).or_default();
+                if load.is_some() {
+                    *waits = load;
+                }
+                drop(state);
+                if new {
+                    self.changed();
+                }
                 return Ok(());
             }
             let (thread, site) = (thread.to_string(), site.to_owned());
@@ -217,6 +288,7 @@ impl Asks {
                 agent,
                 thread,
                 site,
+                tabs: BTreeMap::from([(tab, load)]),
             };
             state.open.insert(ask.clone(), open);
         }
@@ -246,6 +318,57 @@ impl Asks {
             self.changed();
             Refusal::from(error)
         })
+    }
+
+    /// The machine's tab `tab` went somewhere: no address waits to load
+    /// there any more, and the Person's yes takes it nowhere.
+    pub(crate) fn moved(&self, tab: u32) {
+        if unload(&mut self.state(), tab) {
+            self.changed();
+        }
+    }
+
+    /// The machine's tab `tab` closed: a Question asked on it alone is
+    /// taken back, and closes in its Task unanswered, so the Task waits for
+    /// the Person no more (#1949). One asked on other tabs too waits on.
+    pub(crate) async fn closed(&self, project: &ModuleProject, tab: u32) {
+        let gone: Vec<(AgentId, Unasked)> = {
+            let mut state = self.state();
+            let mut gone = Vec::new();
+            state.open.retain(|ask, open| {
+                let Open::Site {
+                    agent,
+                    thread,
+                    tabs,
+                    ..
+                } = open
+                else {
+                    return true;
+                };
+                if tabs.remove(&tab).is_none() || !tabs.is_empty() {
+                    return true;
+                }
+                let (thread, ask) = (thread.clone(), ask.clone());
+                gone.push((*agent, Unasked { thread, ask }));
+                false
+            });
+            gone
+        };
+        if gone.is_empty() {
+            return;
+        }
+        self.changed();
+        let unasked = project.write(move |tx| {
+            // Its Agent's, who asked it.
+            for (agent, unasked) in &gone {
+                let by = Participant::Agent(*agent);
+                tx.emit("browser.unasked", 1, Some(&unasked.thread), by, unasked)?;
+            }
+            Ok(())
+        });
+        if let Err(error) = unasked.await {
+            tracing::warn!(%error, "a Question on a site of a tab that closed stays open");
+        }
     }
 
     /// Asks the Person, in the Thread `thread` of `call`'s pass, to set
@@ -328,6 +451,7 @@ impl Asks {
         mut heard: Listener,
         write: Option<Write>,
         setups: Option<Arc<Setups>>,
+        go: Go,
     ) {
         loop {
             let event = match heard.next().await {
@@ -361,34 +485,33 @@ impl Asks {
                         Some(Open::Setup { thread: asked }) if choice == "set_up" => {
                             self.state().setups.insert(asked, SetupAsk::SetsUp);
                             let (this, setups) = (self.clone(), setups.clone());
-                            let (project, by) = (project.downgrade(), event.author);
-                            let told = heard(String::new());
                             // It is said once the setup ended, which no
                             // other answer waits for.
-                            tokio::spawn(async move {
+                            let says = async move {
                                 let says = set_up(setups.as_ref()).await;
                                 this.state().setups.insert(asked, SetupAsk::Told);
-                                let Some(project) = project.upgrade() else {
-                                    return;
-                                };
-                                let told = Heard { says, ..told };
-                                let said = project.write(move |tx| {
-                                    tx.emit("browser.heard", 1, Some(&told.thread), by, &told)?;
-                                    Ok(())
-                                });
-                                if let Err(error) = said.await {
-                                    tracing::warn!(%error, "how the browser's setup ended was not said");
-                                }
-                            });
+                                says
+                            };
+                            said_later(&project, event.author, heard(String::new()), says);
                             None
                         }
                         Some(Open::Setup { thread: asked }) => (choice == "not_now").then(|| {
                             self.state().setups.insert(asked, SetupAsk::Told);
                             heard("Not now: carry on without Banda's browser.".to_owned())
                         }),
-                        Some(Open::Site { agent, site, .. }) => {
-                            (self.take(agent, site, choice, write.as_ref())).map(heard)
-                        }
+                        Some(Open::Site {
+                            agent, site, tabs, ..
+                        }) => match self.take(agent, site, choice, write.as_ref()) {
+                            Some((says, SiteRule::Allow)) if tabs.values().any(Option::is_some) => {
+                                // The tabs load first, which no other
+                                // answer waits for; then it is said.
+                                let says = loaded(says, tabs, agent, go.clone());
+                                said_later(&project, event.author, heard(String::new()), says);
+                                None
+                            }
+                            Some((says, _)) => Some(heard(says)),
+                            None => None,
+                        },
                         None => None,
                     }
                 }
@@ -420,15 +543,15 @@ impl Asks {
     }
 
     /// Keeps the Person's `choice` of `site`, which `agent`'s call asked
-    /// of, and says what its Agent is told; nothing for a choice it did
-    /// not offer.
+    /// of, and says what its Agent is told and the rule it holds to; nothing
+    /// for a choice it did not offer.
     fn take(
         &self,
         agent: AgentId,
         site: String,
         choice: &str,
         write: Option<&Write>,
-    ) -> Option<String> {
+    ) -> Option<(String, SiteRule)> {
         let (rule, word, said) = match choice {
             "once" => (SiteRule::Allow, "allow", "allowed once. Carry on."),
             "always" => (SiteRule::Allow, "allow", "always allowed. Carry on."),
@@ -448,8 +571,75 @@ impl Asks {
         }
         let says = format!("{site}: {said}");
         self.state().answers.insert((agent, site), rule);
-        Some(says)
+        Some((says, rule))
     }
+}
+
+/// Lets go of the address that waits to load on `tab`, in every
+/// Question; whether one did.
+fn unload(state: &mut State, tab: u32) -> bool {
+    let mut any = false;
+    for open in state.open.values_mut() {
+        if let Open::Site { tabs, .. } = open
+            && let Some(load) = tabs.get_mut(&tab)
+        {
+            any |= load.take().is_some();
+        }
+    }
+    any
+}
+
+/// Says `told` to its Agent in `project` once `says` is known, which no
+/// other answer waits for.
+fn said_later(
+    project: &ModuleProject,
+    by: Participant,
+    told: Heard,
+    says: impl Future<Output = String> + Send + 'static,
+) {
+    let project = project.downgrade();
+    tokio::spawn(async move {
+        let says = says.await;
+        let Some(project) = project.upgrade() else {
+            return;
+        };
+        let told = Heard { says, ..told };
+        let said = project.write(move |tx| {
+            tx.emit("browser.heard", 1, Some(&told.thread), by, &told)?;
+            Ok(())
+        });
+        if let Err(error) = said.await {
+            tracing::warn!(%error, "an answer of the Person's was not said to its Agent");
+        }
+    });
+}
+
+/// What the Agent is told once the Person allowed a site: `says`, and
+/// where each of `tabs` that waited to load an address went, which `go`
+/// takes there first.
+async fn loaded(
+    says: String,
+    tabs: BTreeMap<u32, Option<String>>,
+    agent: AgentId,
+    go: Go,
+) -> String {
+    let mut says = says;
+    for (tab, url) in tabs {
+        let Some(url) = url else {
+            continue;
+        };
+        match go(tab, url, agent).await {
+            Ok(line) => {
+                says.push(' ');
+                says.push_str(&line);
+            }
+            Err(refused) => {
+                let why = refused.message.trim_end_matches('.');
+                says.push_str(&format!(" Tab {tab} did not load it: {why}."));
+            }
+        }
+    }
+    says
 }
 
 /// Runs the setup with `setups`, or waits for the one that runs, and says
@@ -509,6 +699,7 @@ async fn asked_before(
                 agent: event.author.agent()?,
                 thread: thread.to_owned(),
                 site: event.payload["site"].as_str()?.to_owned(),
+                tabs: BTreeMap::new(),
             });
         }
         before = event.seq;
