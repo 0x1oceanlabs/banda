@@ -18,6 +18,7 @@ import type {
   ActAsk,
   EngineAt,
   DoorFound,
+  RelayRefused,
   HostEntry,
   HostState,
   HostTest,
@@ -117,7 +118,10 @@ export const BRIDGE = bridge({
    * and host key, as its door's line says them, and this device's key
    * and name, to ask there by (ADR 0152, decision 1). Fails with why
    * not. */
-  hostDoor: invoke<[door: string], DoorFound>(),
+  hostDoor: invoke<
+    [door: string, hostKey: string | null],
+    DoorFound | RelayRefused
+  >(),
   /** This device's signature of the page's `ask` at a door; fails for
    * anything else. */
   hostAsk: invoke<[message: string], string>(),
@@ -125,8 +129,9 @@ export const BRIDGE = bridge({
    * and proved `hostKey`, to `hosts.toml` with a `door` and no `ssh`, and
    * reaches it there. The entry written; fails for a machine another
    * host is. */
+  hostLearn: invoke<[name: string, door: string], void>(),
   hostJoin: invoke<
-    [machine: { door: string; hostKey: string; device: string }],
+    [machine: { door: string; hostKey: string; device: string; name?: string }],
     HostEntry
   >(),
   /** This machine's look, as the desktop hears it from its engine. */

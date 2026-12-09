@@ -191,6 +191,26 @@ it, and its row says so: Test connection, Start and Stop Banda, Install
 and its ports on this device. Its Address row takes an ssh address,
 which adds them. Its build shows once its own engine has said it.
 
+An invitation of a machine whose `machine.toml` names a `relay` has a
+link at that relay before those at its doors on the tailnet,
+`https://relay.banda.so/#<host key>.<secret>` (ADR 0177, decision 5):
+the Invite dialog shows it alone, with its QR, and says to paste it in
+Add a machine, as a browser opens nothing there yet. Pasted there, this
+machine's engine dials the key the link names at that relay
+(`network.dial`), Banda reads the door's line through the port it
+answers, and this window asks there as at any door: the relay carries
+the asking, and its secret, inside the connection to that key, and
+reads none of it. A door that says another key than the link's is
+refused, and so is a link the relay refuses this device for, in the
+relay's words, with this device's key in the hex the relay's list
+takes, to copy: once it is on the list, a new invitation is asked for.
+The machine is then written with that `relay` alone, by the name its
+door says, and reached through it. Once it is in, Banda asks it for
+its door on the tailnet (`network.list`) and, where that door answers
+from this device with the key it paired by, keeps it in the pairing
+(`host-doors.json`), as it keeps an ssh host's: each go tries it before
+the relay, and `hosts.toml` stays as it was.
+
 With no `banda`, Banda looks there for this app's own, in this order,
 written here as Banda Dev's (Banda's are `banda` and `Banda.app`):
 `banda-dev` on the PATH ssh gives, which seldom has `~/.local/bin`; the

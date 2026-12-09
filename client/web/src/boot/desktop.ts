@@ -20,6 +20,7 @@ import {
   type EngineAt,
   follow,
   type DoorFound,
+  type RelayRefused,
   type HostEntry,
   type HostState,
   type HostTest,
@@ -143,6 +144,8 @@ export const device = {
       name: string,
       change: { ssh?: string; banda?: string }
     ): Promise<HostEntry> => desktop()?.hostSet(name, change) ?? elsewhere(),
+    learn: (name: string, door: string): Promise<void> =>
+      desktop()?.hostLearn(name, door) ?? elsewhere(),
     /** Takes host `name` out of `hosts.toml`; its Projects stay there. */
     remove: (name: string): Promise<void> =>
       desktop()?.hostRemove(name) ?? elsewhere(),
@@ -181,8 +184,8 @@ export const device = {
       desktop()?.sshSuggestions() ?? Promise.resolve([]),
     /** What answers at `door`, and what this device asks there by (ADR
      * 0152, decision 1). */
-    door: (door: string): Promise<DoorFound> =>
-      desktop()?.hostDoor(door) ?? elsewhere(),
+    door: (door: string, hostKey?: string): Promise<DoorFound | RelayRefused> =>
+      desktop()?.hostDoor(door, hostKey ?? null) ?? elsewhere(),
     /** This device's signature of its `ask` at a door. */
     ask: (message: string): Promise<string> =>
       desktop()?.hostAsk(message) ?? elsewhere(),
@@ -192,6 +195,7 @@ export const device = {
       door: string
       hostKey: string
       device: string
+      name?: string
     }): Promise<HostEntry> => desktop()?.hostJoin(machine) ?? elsewhere(),
     /** Takes the machines this device's own machine says it was handed,
      * in a browser: it keeps them for its next start, and one with a door

@@ -35,6 +35,7 @@ type Machines = Pick<
   | "hostDoor"
   | "hostAsk"
   | "hostJoin"
+  | "hostLearn"
 >
 
 /**
@@ -87,6 +88,10 @@ export function machinesAnswers(latency: number) {
       ]),
       ([name, change]) => Hosts.use((hosts) => hosts.set(name, change)),
     ],
+    hostLearn: [
+      Schema.Tuple([Schema.String, Schema.String]),
+      ([name, door]) => Hosts.use((hosts) => hosts.learn(name, door)),
+    ],
     hostRemove: [text, ([name]) => Hosts.use((hosts) => hosts.remove(name))],
     hostTest: [
       Schema.Tuple([Schema.String, Schema.NullOr(Schema.String)]),
@@ -121,7 +126,11 @@ export function machinesAnswers(latency: number) {
       ([name, force]) => Hosts.use((hosts) => hosts.stop(name, force)),
     ],
     sshSuggestions: [none, () => Hosts.use((hosts) => hosts.suggestions)],
-    hostDoor: [text, ([door]) => Hosts.use((hosts) => hosts.door(door))],
+    hostDoor: [
+      Schema.Tuple([Schema.String, Schema.NullOr(Schema.String)]),
+      ([door, hostKey]) =>
+        Hosts.use((hosts) => hosts.door(door, hostKey ?? undefined)),
+    ],
     hostAsk: [
       text,
       ([message]) =>
@@ -143,6 +152,7 @@ export function machinesAnswers(latency: number) {
           door: Schema.String,
           hostKey: Schema.String,
           device: Schema.String,
+          name: Schema.optional(Schema.String),
         }),
       ]),
       ([machine]) => Hosts.use((hosts) => hosts.join(machine)),

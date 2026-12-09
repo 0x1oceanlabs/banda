@@ -1,5 +1,18 @@
-import { expect, test } from "vitest"
-import { doorIn } from "./join"
+import { expect, test, vi } from "vitest"
+import { doorIn, join, KeyRefused } from "./join"
+
+// A relay that refuses this device, as main says it.
+vi.mock("../boot", () => ({
+  device: {
+    hosts: {
+      door: () =>
+        Promise.resolve({
+          refused: "relay.banda.so refuses this device",
+          key: "ab".repeat(32),
+        }),
+    },
+  },
+}))
 
 const KEY = "h".repeat(43)
 const SECRET = "s".repeat(43)
@@ -29,4 +42,24 @@ test("what the Person gave is a door only as an address with no path, and its li
   // Cut short on its way, it is no door to ask at with a code instead.
   for (const hash of [`${KEY}.${SECRET.slice(0, 20)}`, KEY, "go/thread"])
     expect(doorIn(`https://arc.tail1234.ts.net/#${hash}`)).toBe("cut")
+})
+
+test("a relay that refuses this device ends the asking in its words, with this device's key to send for its list (ADR 0177, decision 6)", async () => {
+  const said: unknown[] = []
+  const { done } = join(
+    {
+      door: "https://relay.banda.so",
+      invited: { hostKey: KEY, secret: SECRET },
+    },
+    (joining) => said.push(joining)
+  )
+  const refused = await done.catch((error: unknown) => error)
+  expect(refused).toBeInstanceOf(KeyRefused)
+  expect(refused).toMatchObject({
+    message: "relay.banda.so refuses this device",
+    key: "ab".repeat(32),
+    relay: "relay.banda.so",
+  })
+  // Nothing was asked anywhere.
+  expect(said).toEqual([])
 })

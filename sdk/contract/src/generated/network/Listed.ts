@@ -34,6 +34,11 @@ invited?: Array<Used>,
  */
 doors: Array<string>, 
 /**
+ * The relay machine.toml names, which an invitation goes through
+ * (ADR 0177, decision 5): none where it names none.
+ */
+relay?: string, 
+/**
  * The devices that take pushes from this machine.
  */
 pushed: Array<DeviceId>, };

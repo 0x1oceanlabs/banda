@@ -78,6 +78,7 @@ const hostsLayer = (states: SubscriptionRef.SubscriptionRef<HostState[]>) =>
     pair: () => Effect.die("unused"),
     add: () => Effect.die("unused"),
     set: () => Effect.die("unused"),
+    learn: () => Effect.die("unused"),
     remove: () => Effect.die("unused"),
     test: () => Effect.die("unused"),
     stop: () => Effect.die("unused"),

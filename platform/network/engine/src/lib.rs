@@ -325,6 +325,9 @@ struct Kept {
     seed: Option<[u8; 32]>,
     /// The loopback port the door listens on, once the engine opened it.
     door: OnceLock<u16>,
+    /// The relay machine.toml names, as `answer_at_key` follows it: an
+    /// invitation carries it (ADR 0177, decision 5).
+    relay: OnceLock<watch::Receiver<Option<String>>>,
     /// Who a device's session acts as: this machine's owner, whom its
     /// Projects name. The network names its Person by its first machine's.
     owner: PersonId,
@@ -416,6 +419,7 @@ impl Paired {
             host,
             seed,
             door: OnceLock::new(),
+            relay: OnceLock::new(),
             owner,
             nowhere: ProjectId::new(),
             state: state.to_owned(),
@@ -466,16 +470,20 @@ impl Paired {
     ) -> watch::Receiver<Vec<std::net::SocketAddr>> {
         let (bound, listens) = watch::channel(Vec::new());
         match self.0.seed {
-            Some(seed) => drop(tokio::spawn(relayed::keep(
-                seed,
-                relay,
-                relayed::Door {
-                    pipes,
-                    paired: self.clone(),
-                    bounds: relayed::Bounds::DOOR,
-                },
-                bound,
-            ))),
+            Some(seed) => {
+                // Said only where the door is served there.
+                let _ = self.0.relay.set(relay.clone());
+                drop(tokio::spawn(relayed::keep(
+                    seed,
+                    relay,
+                    relayed::Door {
+                        pipes,
+                        paired: self.clone(),
+                        bounds: relayed::Bounds::DOOR,
+                    },
+                    bound,
+                )))
+            }
             None => tracing::warn!(
                 "the host key is in a layout whose seed Banda does not read: the door is not served by it"
             ),
@@ -614,6 +622,14 @@ impl Paired {
         let key = URL_SAFE_NO_PAD.encode(key);
         let known = self.0.known.lock().unwrap();
         (known.iter()).any(|one| one.removed_at.is_none() && one.key == key)
+    }
+
+    /// The relay machine.toml names now, as its origin: an invitation
+    /// is a link at it, with no path.
+    pub(crate) fn relay(&self) -> Option<String> {
+        let relay = self.0.relay.get()?.borrow().clone()?;
+        let url: iroh::RelayUrl = relay.parse().ok()?;
+        url.has_host().then(|| url.origin().ascii_serialization())
     }
 
     /// The devices paired now, the oldest first.
@@ -2065,8 +2081,11 @@ pub struct Invitation {
     /// When its time is out, in ms since the epoch.
     #[ts(type = "number")]
     pub until: i64,
-    /// The invitation as a link, one for each place this machine's door
-    /// is served beyond loopback: `https://<door>/#<host key>.<secret>`.
+    /// The invitation as a link: first, where machine.toml names a relay,
+    /// one through it, `https://<relay>/#<host key>.<secret>` (ADR 0177,
+    /// decision 5), which reaches this machine from any network; then one
+    /// for each place its door is served beyond loopback,
+    /// `https://<door>/#<host key>.<secret>`.
     pub links: Vec<String>,
     /// The device whose session made it, as the device it lets in names
     /// it (`added_by`); none for this machine's console.
@@ -2141,6 +2160,11 @@ pub struct Listed {
     /// `https://arc.example.ts.net`: none where nothing serves it.
     #[serde(default)]
     pub doors: Vec<String>,
+    /// The relay machine.toml names, which an invitation goes through
+    /// (ADR 0177, decision 5): none where it names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub relay: Option<String>,
     /// The devices that take pushes from this machine.
     #[serde(default)]
     pub pushed: Vec<DeviceId>,
@@ -2399,6 +2423,7 @@ impl NetworkModule {
             guests: self.paired.expected(),
             invited: self.paired.used(),
             doors: self.doors().await,
+            relay: self.paired.relay(),
             pushed: self.paired.pushed(),
         })
     }
@@ -2528,11 +2553,19 @@ impl NetworkModule {
     }
 
     async fn invite(&self, call: Call, _: Nothing) -> Result<Invitation, Refusal> {
-        let doors = self.doors().await;
+        // Its relay first, which reaches it from any network; then its
+        // doors on the tailnet.
+        let doors: Vec<String> = self
+            .paired
+            .relay()
+            .into_iter()
+            .chain(self.doors().await)
+            .collect();
         if doors.is_empty() {
             return Err(Refusal::conflict(
                 "Nothing serves this machine's door beyond the machine itself, so no other \
-                 device could use an invitation. Serve its door on your tailnet first.",
+                 device could use an invitation. Serve its door on your tailnet, or name a \
+                 relay in machine.toml.",
             ));
         }
         let by = call.device();

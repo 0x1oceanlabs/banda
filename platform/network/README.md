@@ -87,6 +87,8 @@ A device this machine has not paired asks at its door, and the Person
 allows it by its code; or they make an invitation first
 (`network.invite`, ADR 0152), a secret for one device and five minutes,
 and the device that proves it holds it is paired with no one asked.
+Where machine.toml names a relay, the invitation's first link is at
+that relay (ADR 0177, decision 5), and `network.list` says the relay.
 `network.list` says which device each invitation let in (`invited`, by
 the invitation's `id`), while the machine still keeps it: the window
 that made one reads there who came by it, never guessing by who made it.

@@ -68,11 +68,12 @@ export function DevicesSettings({ engine }: SectionProps) {
   if (listed.state === "loading") return <Spinner />
   if (listed.state === "refused")
     return <p className="text-ui text-destructive">{listed.refusal.message}</p>
-  const { devices, pushed, guests, doors } = listed.value
+  const { devices, pushed, guests, doors, relay } = listed.value
   // A device reaches the machine only where its door is served beyond it
-  // (ADR 0152, decision 3): an invitation of one served nowhere is none.
-  // An engine from before its doors says none.
-  const invites = (doors?.length ?? 0) > 0
+  // (ADR 0152, decision 3), or through its relay (ADR 0177, decision 5):
+  // an invitation of one served nowhere is none. An engine from before
+  // its doors says none.
+  const invites = (doors?.length ?? 0) > 0 || relay !== undefined
   return (
     <div className="flex flex-col gap-3">
       <Pushes at={at} all={[at, ...others]} />
@@ -167,6 +168,7 @@ export function DevicesSettings({ engine }: SectionProps) {
         <InviteDialog
           at={at}
           others={others}
+          relay={relay}
           onClose={() => {
             setInviting(false)
             // A device may have come in as it closed: read the list again.

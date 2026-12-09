@@ -283,7 +283,7 @@ function Details({ words }: { words: string }) {
 
 /** Text to take as it is, with its copy button: a command to run, or
  * what the engine found. */
-function Copyable({ text, label }: { text: string; label: string }) {
+export function Copyable({ text, label }: { text: string; label: string }) {
   return (
     <div className="flex items-start gap-1.5">
       <code className="min-w-0 flex-1 rounded-control bg-muted px-2 py-1 font-mono text-meta break-all whitespace-pre-wrap select-text">

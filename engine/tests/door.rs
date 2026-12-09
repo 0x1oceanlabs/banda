@@ -1337,3 +1337,30 @@ async fn only_a_program_on_the_machine_dials_another_by_its_host_key() {
     assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
     assert!(!refused.to_string().contains(&seed), "{refused}");
 }
+
+/// A machine that names a relay invites through it first, from any
+/// network (ADR 0177, decision 5), with no door served on a tailnet.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_invitation_of_a_machine_with_a_relay_goes_through_it() {
+    let dir = signed_in_as(&[]);
+    let config = dir.path().join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(
+        config.join("machine.toml"),
+        "relay = \"http://127.0.0.1:9\"\n",
+    )
+    .unwrap();
+    let engine = Engine::start_in(dir);
+    let made = engine.banda(&["call", "network.invite"]);
+    let host_key = made["ok"]["host_key"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{made}"));
+    let secret = made["ok"]["secret"].as_str().unwrap();
+    assert_eq!(
+        made["ok"]["links"],
+        json!([format!("http://127.0.0.1:9/#{host_key}.{secret}")]),
+        "{made}"
+    );
+    let listed = engine.banda(&["call", "network.list"]);
+    assert_eq!(listed["ok"]["relay"], "http://127.0.0.1:9", "{listed}");
+}

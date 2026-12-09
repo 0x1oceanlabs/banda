@@ -25,8 +25,11 @@ id?: string,
  */
 until: number, 
 /**
- * The invitation as a link, one for each place this machine's door
- * is served beyond loopback: `https://<door>/#<host key>.<secret>`.
+ * The invitation as a link: first, where machine.toml names a relay,
+ * one through it, `https://<relay>/#<host key>.<secret>` (ADR 0177,
+ * decision 5), which reaches this machine from any network; then one
+ * for each place its door is served beyond loopback,
+ * `https://<door>/#<host key>.<secret>`.
  */
 links: Array<string>, 
 /**
