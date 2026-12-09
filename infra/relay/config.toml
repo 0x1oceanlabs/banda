@@ -35,7 +35,7 @@ cert_mode = "LetsEncrypt"
 cert_dir = "/var/lib/iroh-relay/certs"
 prod_tls = true
 # Let's Encrypt asks for one; a team gives its own.
-contact = "relay@banda.so"
+contact = "hi@banda.so"
 
 # How much one client may send, so one cannot take the relay's line.
 # Most traffic leaves the relay once a direct path is found; a browser's
