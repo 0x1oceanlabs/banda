@@ -297,7 +297,12 @@ same PR.
   engine's test holds and which only falls (ADR 0173, decision 5). A
   method that acts and is no tool says why in one list, which a test of
   `src/apps.rs` holds: the Person's alone, the window's own, or called
-  with `banda call` (ADR 0173, decision 7). A call by
+  with `banda call` (ADR 0173, decision 7). Who may call each method is
+  one row of `src/rights.tsv`, for a reviewer to read in a diff: its
+  right, whether it acts, its kind, its tool, and whether a pass and a
+  guest reach it. A test of `src/apps.rs` writes it from every
+  `methods!` line and fails once when it changed: commit what it wrote.
+  A call by
   a name a tool had (`was`) runs that tool, unless another has the name
   now (ADR 0138, decision 5). It adds `skill`,
   which it answers itself from the Banda skill. Its

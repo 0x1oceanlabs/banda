@@ -1100,6 +1100,43 @@ mod tests {
         );
     }
 
+    /// `rights.tsv` says who may call each method, a row a method by its
+    /// name, for a reviewer to read in a diff: its right, whether it acts
+    /// or reads, its kind, its tool's name, and whether a pass and a guest
+    /// reach it. Written here from every `methods!` line, and failed once
+    /// when it changed.
+    #[test]
+    fn rights_tsv_says_each_methods_right() {
+        let word = |value: serde_json::Value| value.as_str().unwrap().to_owned();
+        let yes = |mark: bool| if mark { "yes" } else { "-" };
+        let mut rows: Vec<String> = every_method()
+            .into_iter()
+            .map(|(name, method)| {
+                let columns = [
+                    name,
+                    word(serde_json::json!(method.right)),
+                    word(serde_json::json!(method.does)),
+                    word(serde_json::json!(method.kind)),
+                    method.tool.unwrap_or("-").to_owned(),
+                    yes(method.pass).to_owned(),
+                    yes(method.guest).to_owned(),
+                ];
+                columns.join("\t")
+            })
+            .collect();
+        rows.sort();
+        let text = format!(
+            "# Written by `cargo test -p banda apps::tests` from every method's line: do not edit.\n\
+             method\tright\tdoes\tkind\ttool\tpass\tguest\n{}\n",
+            rows.join("\n")
+        );
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/rights.tsv");
+        if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+            std::fs::write(&path, &text).unwrap();
+            panic!("{} was stale: written; commit it", path.display());
+        }
+    }
+
     /// A method reads or acts by its kind and its right, and the mark
     /// `read` alone turns that (ADR 0106, law 4): a command acts, a call or
     /// a stream whose right is `Read` reads, and one with another right
