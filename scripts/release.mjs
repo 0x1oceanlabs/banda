@@ -123,6 +123,22 @@ const prs = await prsSince().catch((error) => {
   return []
 })
 
+// GitHub may refuse the workflow's token a release of a commit that
+// changes a workflow: on its draft (v0.2473.0, #2697) or as it is
+// published. That Dev is skipped with a warning, and the next push to main
+// is the next; any other refusal fails the run.
+const changesWorkflow = () =>
+  git("diff-tree", "--no-commit-id", "--name-only", "-r", commit)
+    .split("\n")
+    .some((file) => file.startsWith(".github/workflows/"))
+function skipped(error) {
+  if (![403, 404].includes(error.status) || !changesWorkflow()) throw error
+  console.log(
+    `::warning::${tag} is skipped: its commit changes a workflow, which the workflow's token may not tag. The next push to main makes the next Dev.`
+  )
+  process.exit(0)
+}
+
 // A draft first, so nobody (electron-updater, step 5) sees a release
 // without its files; it is published once they are up.
 const release = await github("POST", `/repos/${repo}/releases`, {
@@ -136,7 +152,7 @@ const release = await github("POST", `/repos/${repo}/releases`, {
   body: notesOf(version, commit, date, subject, prs),
   prerelease: true,
   make_latest: "false",
-})
+}).catch(skipped)
 // A file that fails to go up takes the draft with it: a draft left behind
 // only waits for a run again of the same number, which may never come.
 try {
@@ -165,27 +181,12 @@ try {
   )
   console.log(published.html_url)
 } catch (error) {
-  // A fallback that has not been needed: the workflow's token has tagged
-  // Devs whose commit changes a workflow (v0.1.0-dev.390, v0.1.0-dev.400),
-  // as such a commit is on main already. Should GitHub refuse one, that Dev
-  // is skipped, and the next push to main is the next.
-  const workflows = git(
-    "diff-tree",
-    "--no-commit-id",
-    "--name-only",
-    "-r",
-    commit
-  )
-    .split("\n")
-    .some((file) => file.startsWith(".github/workflows/"))
-  if (!workflows || ![403, 404].includes(error.status)) {
-    throw error
+  // The token has tagged most such commits (v0.1.0-dev.390, .400),
+  // and refused some.
+  if ([403, 404].includes(error.status) && changesWorkflow()) {
+    await github("DELETE", `/repos/${repo}/releases/${release.id}`)
   }
-  await github("DELETE", `/repos/${repo}/releases/${release.id}`)
-  console.log(
-    `::warning::${tag} is skipped: its commit changes a workflow, which the workflow's token may not tag.`
-  )
-  process.exit(0)
+  skipped(error)
 }
 
 // A Dev numbered by a run (v0.1.0-dev.N) or by main's count (v0.N.0).
