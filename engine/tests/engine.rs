@@ -2242,6 +2242,22 @@ fn a_project_the_person_does_not_trust_loads_only_their_own_settings() {
     let untrust = json!({ "project": work, "trusted": false }).to_string();
     let untrust = ["call", "projects.trust", "--params", &untrust];
     assert_eq!(refusal(&places.as_agent(session, &untrust)), "forbidden");
+    // Its Person is the machine's admin: its Agent changes the machine's
+    // own files, and its accounts, where they trust its Project (ADR 0179;
+    // Roma, 2026-12-09), and finds the tools that do among its own.
+    let tools = places.as_agent(session, &["call", "projects.tools"]);
+    let tools: Value = serde_json::from_slice(&tools.stdout).unwrap();
+    let names: Vec<&str> = (tools["ok"].as_array().unwrap().iter())
+        .map(|tool| text(&tool["name"]))
+        .collect();
+    for name in ["settings_set", "connect_account", "remove_account"] {
+        assert!(names.contains(&name), "{name} in {names:?}");
+    }
+    let usage = json!({ "file": "harnesses.toml", "key": "usage.read", "value": "false" });
+    let usage = usage.to_string();
+    let usage = ["call", "keys.settings_set", "--params", &usage];
+    let set = places.as_agent(session, &usage);
+    assert!(set.status.success(), "{set:?}");
 
     // The Person takes it back: the Thread's next turn runs in a process,
     // and a session, that read only the Person's own settings.
@@ -2261,6 +2277,13 @@ fn a_project_the_person_does_not_trust_loads_only_their_own_settings() {
         wait_for(Duration::from_secs(30), || read(&places.shells)).expect("a session opened again");
     assert_eq!(shells["untrusted"], json!("1"));
     assert_eq!(shells["sources"], json!(["user"]));
+    // Where they do not, it is refused, and told what is missing.
+    let answer = places.as_agent(&shells["session"], &usage);
+    assert_eq!(refusal(&answer), "forbidden");
+    assert_eq!(
+        text(&refused(&answer)["error"]["message"]),
+        "Only an admin of this machine changes this in a Project its Person trusts."
+    );
 
     // A folder added with no word of its trust is trusted unless it looks
     // like another's code; the Person's word wins.

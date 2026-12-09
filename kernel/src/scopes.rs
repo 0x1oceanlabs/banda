@@ -234,6 +234,11 @@ impl KernelBuilder {
         if let Some(registry) = &self.registry {
             registry.bind(&kernel);
         }
+        // Who the members are, before any call is answered: after the
+        // registry is bound, so the machine's modules start as before.
+        if let Some(machine) = &kernel.machine {
+            kernel.members.read_from(machine).await?;
+        }
         let mut found: Vec<PathBuf> = std::fs::read_dir(&kernel.projects_data)?
             .filter_map(|entry| entry.ok().map(|e| e.path()))
             .collect();

@@ -121,7 +121,7 @@ banda_kernel::methods! {
         /// keeps it when its Person says so: what it kept is said in the
         /// answer, and another sign-in changes it.
         // ADR 0158, decision 1.
-        command keep_login(OneHarness) -> AccountSignIn, Write, tool "account_keep_login", seldom;
+        command keep_login(OneHarness) -> AccountSignIn, Administer, tool "account_keep_login", seldom;
         /// The Accounts whose sign-in ends within five days, or within a
         /// day, that the Person was not yet told of; kept as told, so the
         /// next asking gives each once (ADR 0158, decision 3). The window
@@ -134,7 +134,7 @@ banda_kernel::methods! {
         /// Connects a profile or creates an empty Account folder, without
         /// changing what the registered Harness runs.
         // ADR 0104.
-        command connect_account(ConnectAccount) -> HarnessView, Write, tool "connect_account", seldom;
+        command connect_account(ConnectAccount) -> HarnessView, Administer, tool "connect_account", seldom;
         /// Changes an entry's name, emblem, or whether it is offered; what
         /// it runs stays the Person's (ADR 0108, decision 1). Any Agent's
         /// pass answers here, as `banda account` is theirs too (ADR 0104,
@@ -157,7 +157,7 @@ banda_kernel::methods! {
         call account_status(OneHarness) -> AccountStatus, Read, tool "account_status", seldom;
         /// Starts the Harness's own sign-in. The Person completes its
         /// browser or terminal step; poll login_status for its output.
-        call login_account(LoginAccount) -> LoginStatus, Write, tool "login_account", seldom;
+        call login_account(LoginAccount) -> LoginStatus, Administer, tool "login_account", seldom;
         /// Reads a sign-in's bounded terminal output and whether it ended.
         call login_status(LoginId) -> LoginStatus, Read, tool "login_status", seldom;
         /// A sign-in's status as it changes, ending once it is done: the
@@ -166,18 +166,18 @@ banda_kernel::methods! {
         /// `banda account login` is theirs too.
         stream login_watch(LoginId) -> LoginStatus, Read, pass;
         /// Sends input to the running sign-in terminal, not to a shell.
-        call login_input(LoginInput) -> (), Write, tool "login_input", seldom;
+        call login_input(LoginInput) -> (), Administer, tool "login_input", seldom;
         /// Stops a running sign-in; the engine reads the Account again as
         /// it ends.
-        call login_cancel(LoginId) -> (), Write, tool "login_cancel", seldom;
+        call login_cancel(LoginId) -> (), Administer, tool "login_cancel", seldom;
         /// Removes an Account from choices and moves its Tasks to the
         /// default after their current Turn. Keeps profiles and history;
         /// refuses removing the default.
-        command remove_account(RemoveAccount) -> String, Write, tool "remove_account", seldom;
+        command remove_account(RemoveAccount) -> String, Administer, tool "remove_account", seldom;
         /// Lets go of an ended sign-in's report before it expires: the
         /// engine read the Account again as it ended. Ask account_status
         /// to confirm the Harness's report.
-        command login_finish(LoginId) -> (), Write, tool "login_finish", seldom;
+        command login_finish(LoginId) -> (), Administer, tool "login_finish", seldom;
         /// How a Harness is set up, and where that stands (ADR 0140): its
         /// steps in order, Git, install, then sign in, each done, waiting,
         /// running, asking for the Person or failed. None for a Harness

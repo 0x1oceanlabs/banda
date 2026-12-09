@@ -1075,6 +1075,26 @@ mod tests {
             .map(|(name, _)| *name)
             .collect();
         assert_eq!(guests, ["network.meet", "network.leave"]);
+        // The Harnesses' accounts, from `Write`, by Roma's word of
+        // 2026-12-09: an admin's, and their Agent's where they trust its
+        // Project. Each stays a tool, so its Agent lists it wherever it
+        // works, and is refused at the call where its Project is not
+        // trusted (`access.rs`).
+        let accounts = [
+            "harnesses.keep_login",
+            "harnesses.connect_account",
+            "harnesses.login_account",
+            "harnesses.login_input",
+            "harnesses.login_cancel",
+            "harnesses.remove_account",
+            "harnesses.login_finish",
+        ];
+        for name in accounts {
+            assert_eq!(methods[name].right, Administer, "{name}");
+            assert!(methods[name].tool.is_some(), "{name} is an Agent's tool");
+        }
+        // The machine's members are the kernel's own (`members.rs`).
+        let members = ["members.remove", "members.role"];
         // And no other method needs `Administer`.
         let administered: Vec<&String> = (methods.iter())
             .filter(|(_, method)| method.right == Administer)
@@ -1083,6 +1103,8 @@ mod tests {
         let listed: Vec<&str> = (moved.iter())
             .filter(|(_, now)| *now == Administer)
             .map(|(name, _)| *name)
+            .chain(accounts)
+            .chain(members)
             .collect();
         let mut listed = listed;
         listed.sort();
@@ -1306,6 +1328,11 @@ mod tests {
                     "projects.uncopy",
                     "agents.set_inbound",
                 ],
+            ),
+            (
+                Persons,
+                "only a Person changes who is a member of the machine (ADR 0179, decision 21)",
+                &["members.role", "members.remove"],
             ),
             (
                 Windows,

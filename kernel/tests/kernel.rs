@@ -2880,14 +2880,22 @@ async fn a_module_of_the_machine_names_no_project_and_keeps_its_own_log() {
             .all(|project| project.id != machine)
     );
 
-    // Its log is followed as a Project's is: the kernel's own fact of the
-    // Project made is in it, and the module's.
+    // Its log is followed as a Project's is: the kernel's own facts, of
+    // its first member (ADR 0179) and of the Project made, are in it, and
+    // the module's.
     let log = kernel.follow(person, machine).await.unwrap();
     let events = log.events_after(0, Default::default(), 100).await.unwrap();
     let kinds: Vec<_> = (events.iter())
         .map(|e| (e.module.as_str(), e.kind.as_str()))
         .collect();
-    assert_eq!(kinds, [("projects", "changed"), ("desk", "opened")]);
+    assert_eq!(
+        kinds,
+        [
+            ("members", "changed"),
+            ("projects", "changed"),
+            ("desk", "opened")
+        ]
+    );
 
     // An Agent's pass is for its Project: the machine is past its wall,
     // but for what its module says passes reach.
@@ -5407,4 +5415,145 @@ async fn a_project_keeps_words_for_its_agents() {
         .unwrap();
     let refused = say(scratch.id, words.into()).await.unwrap_err();
     assert_eq!(refused.code, Code::Invalid, "{refused:?}");
+}
+
+/// ADR 0179, decisions 1, 3 and 19: the members are the kernel's facts in
+/// this machine's log, the log of its scope and of no network; a machine
+/// whose log says none has its owner as its one admin, said once; and the
+/// last admin stays one.
+#[tokio::test]
+async fn the_members_are_facts_of_this_machines_log_and_keep_an_admin() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let person = Participant::Person(owner);
+    let (data, machine) = (root.path().join(".data"), root.path().join(".machine"));
+    let open = || {
+        Kernel::builder(root.path(), &data, owner)
+            .module(Desk)
+            .machine(&machine)
+            .open()
+    };
+    let members = async |kernel: &Kernel, by: Participant, method: &str, params: Value| {
+        let method = format!("members.{method}");
+        let command = Some(CommandId::new());
+        kernel.call(by, &method, None, command, params).await
+    };
+    let said = async |kernel: &Kernel, by: Participant| -> Vec<(Value, Participant)> {
+        let log = kernel.follow(by, kernel.machine().unwrap()).await;
+        let filter = EventFilter {
+            module: Some("members".into()),
+            ..Default::default()
+        };
+        let events = log.unwrap().events_after(0, filter, 100).await.unwrap();
+        (events.into_iter())
+            .map(|event| {
+                assert_eq!((event.kind.as_str(), event.version), ("changed", 1));
+                (event.payload, event.author)
+            })
+            .collect()
+    };
+
+    // The owner is the one member, an admin, said once in the machine's
+    // log: as it first opened, and not again.
+    let kernel = open().await.unwrap();
+    let list = members(&kernel, person, "list", Value::Null).await.unwrap();
+    assert_eq!(list, json!([{ "person": owner, "role": "admin" }]));
+    let first = (json!({ "person": owner, "role": "admin" }), person);
+    assert_eq!(said(&kernel, person).await, std::slice::from_ref(&first));
+    let_go(kernel, &data, &[&machine]).await;
+    let kernel = open().await.unwrap();
+    assert_eq!(said(&kernel, person).await, std::slice::from_ref(&first));
+
+    // The last admin stays one, and a Person is no member by a role.
+    for (method, params) in [
+        ("role", json!({ "person": owner, "role": "member" })),
+        ("remove", json!({ "person": owner })),
+    ] {
+        let refused = members(&kernel, person, method, params).await.unwrap_err();
+        assert_eq!(refused.code, Code::Conflict, "{method}");
+        assert_eq!(
+            refused.message,
+            "This machine needs an admin: make another member one first."
+        );
+    }
+    let stranger = PersonId::new();
+    let params = json!({ "person": stranger, "role": "viewer" });
+    let refused = members(&kernel, person, "role", params).await.unwrap_err();
+    assert_eq!(refused.code, Code::NotFound);
+    // An Agent reads them; a Person who is none, nothing.
+    let agent = Participant::Agent(AgentId::new());
+    members(&kernel, agent, "list", Value::Null).await.unwrap();
+    let params = json!({ "person": owner, "role": "admin" });
+    let refused = members(&kernel, agent, "role", params).await.unwrap_err();
+    assert_eq!(
+        refused.message,
+        "Only a Person changes who is a member of this machine."
+    );
+    let refused = (members(&kernel, Participant::Person(stranger), "list", Value::Null))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        refused.message,
+        "Only a member of this machine may do this."
+    );
+    let_go(kernel, &data, &[&machine]).await;
+
+    // A second member, as an invitation will write them (S3): written by
+    // hand in the machine's log, read as the kernel opens.
+    let sql = rusqlite::Connection::open(machine.join("project.sqlite3")).unwrap();
+    sql.execute(
+        "INSERT INTO kernel_events (id, module, kind, version, subject, author_kind, author_id, at, payload)
+         VALUES (?1, 'members', 'changed', 1, ?2, 'person', ?3, ?4, ?5)",
+        rusqlite::params![
+            Uuid::now_v7().to_string(),
+            stranger.to_string(),
+            owner.to_string(),
+            now_ms(),
+            json!({ "person": stranger, "role": "viewer" }).to_string()
+        ],
+    )
+    .unwrap();
+    drop(sql);
+    let kernel = open().await.unwrap();
+    let viewer = Participant::Person(stranger);
+    members(&kernel, viewer, "list", Value::Null).await.unwrap();
+    let open_a_pane = (kernel.call(viewer, "desk.open", None, Some(CommandId::new()), json!({})))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        open_a_pane.message,
+        "A viewer of this machine reads, and changes nothing."
+    );
+    let params = json!({ "person": owner, "role": "viewer" });
+    let refused = members(&kernel, viewer, "role", params).await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden);
+
+    // An admin changes them: said in the log, by them, and so read again.
+    let params = json!({ "person": stranger, "role": "admin" });
+    members(&kernel, person, "role", params).await.unwrap();
+    members(&kernel, person, "remove", json!({ "person": owner }))
+        .await
+        .unwrap();
+    let list = members(&kernel, viewer, "list", Value::Null).await.unwrap();
+    assert_eq!(list, json!([{ "person": stranger, "role": "admin" }]));
+    let refused = members(&kernel, person, "list", Value::Null)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden);
+    let_go(kernel, &data, &[&machine]).await;
+    let kernel = open().await.unwrap();
+    let list = members(&kernel, viewer, "list", Value::Null).await.unwrap();
+    assert_eq!(list, json!([{ "person": stranger, "role": "admin" }]));
+    let changes: Vec<Value> = said(&kernel, viewer)
+        .await
+        .into_iter()
+        .map(|(said, _)| said)
+        .collect();
+    assert_eq!(
+        changes[2..],
+        [
+            json!({ "person": stranger, "role": "admin" }),
+            json!({ "person": owner, "role": null }),
+        ]
+    );
 }

@@ -69,6 +69,19 @@ pub struct RenameSetting {
     pub to: String,
 }
 
+/// The files of the machine itself, which only an admin changes, and
+/// their Agent where they trust its Project (ADR 0179; Roma, 2026-12-09).
+const THE_MACHINES: [&str; 3] = ["machine.toml", "harnesses.toml", "sharing.toml"];
+
+/// Whether the caller of `call` may change the file `name`: the
+/// machine's own files ask `Administer`.
+async fn may_change_file(call: &Call, name: &str) -> Result<(), Refusal> {
+    match THE_MACHINES.contains(&name) {
+        true => call.allowed(Right::Administer).await,
+        false => Ok(()),
+    }
+}
+
 /// Whether `by` may change `key` of the file `name` as `why` says, which
 /// says why only the Person may (ADR 0083): the Person changes any key.
 fn may_change(by: Participant, name: &str, key: &str, why: Option<&str>) -> Result<(), Refusal> {
@@ -150,6 +163,7 @@ impl SettingsModule {
     async fn set(&self, call: Call, set: SetSetting) -> Result<String, Refusal> {
         let SetSetting { file, key, value } = set;
         let why = self.settings.only_the_person(&file, &key, Some(&value));
+        may_change_file(&call, &file).await?;
         may_change(call.participant(), &file, &key, why)?;
         self.settings
             .set(&self.config, &file, &key, &value)
@@ -162,6 +176,7 @@ impl SettingsModule {
     async fn reset(&self, call: Call, reset: ResetSetting) -> Result<String, Refusal> {
         let ResetSetting { file, key } = reset;
         let why = self.settings.only_the_person(&file, &key, None);
+        may_change_file(&call, &file).await?;
         may_change(call.participant(), &file, &key, why)?;
         self.settings
             .reset(&self.config, &file, &key)
@@ -174,6 +189,7 @@ impl SettingsModule {
     async fn rename(&self, call: Call, rename: RenameSetting) -> Result<String, Refusal> {
         let RenameSetting { file, key, to } = rename;
         let why = self.settings.only_the_person_renames(&file, &key, &to);
+        may_change_file(&call, &file).await?;
         may_change(call.participant(), &file, &key, why)?;
         self.settings
             .rename(&self.config, &file, &key, &to)

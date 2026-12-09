@@ -5,6 +5,8 @@
 //! kernel asks here before it runs any of them.
 
 use crate::{AgentId, DeviceId, Participant, PersonId, ProjectId, Refusal};
+use std::collections::BTreeMap;
+use std::sync::RwLock;
 use uuid::Uuid;
 
 /// What a method needs.
@@ -30,19 +32,34 @@ pub enum Right {
     /// the Person's gesture alone (ADR 0162, decision 3).
     Trust,
     /// Administer the machine itself: who is let in and as what, its
-    /// devices and invitations, its Harnesses' accounts and keys, its
-    /// updates (ADR 0179, decisions 4 and 14). An admin's alone, and never
-    /// an Agent's.
+    /// devices and invitations, its Harnesses' accounts and keys, its own
+    /// files, its updates (ADR 0179, decisions 4 and 14). An admin's
+    /// alone, and their Agents' where they trust its Project (Roma,
+    /// 2026-12-09).
     Administer,
 }
 
-/// A Person's role on this machine (ADR 0179, decision 3). The machine's
-/// owner is its one admin until the members' table comes (P3-10), with
-/// member and viewer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Role {
+/// A Person's role on this machine (ADR 0179, decision 3).
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    ts_rs::TS,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum Role {
     /// Every right, and the machine itself.
     Admin,
+    /// Every right of a Project's: its work, and the Project itself.
+    Member,
+    /// Reads, and changes nothing.
+    Viewer,
 }
 
 /// Where a caller stands, all [`decide`] reads: the role of a Person on
@@ -54,73 +71,137 @@ pub(crate) struct Standing {
     trusted: bool,
 }
 
-/// An admin may do everything; a Person with no role on this machine,
-/// nothing. Agents may read and write the Project's work, and manage it as
-/// the Person does where the Person trusts their Project (ADR 0162); they
-/// never decide for a Person, nor say what is trusted, nor administer the
-/// machine.
+/// An admin may do everything, a member all but administer the machine,
+/// a viewer only read; a Person with no role on this machine, nothing. An
+/// Agent never has more than its Person (ADR 0179, decision 10): it reads
+/// and writes the Project's work, manages it where its Person trusts the
+/// Project (ADR 0162), and administers the machine there if its Person is
+/// an admin (Roma, 2026-12-09); it never decides for a Person, nor says
+/// what is trusted, nor runs programs as them.
 fn decide(participant: &Participant, right: Right, standing: Standing) -> Result<(), Refusal> {
-    match (participant, right) {
-        (Participant::Person(_), _) => match standing.role {
-            Some(Role::Admin) => Ok(()),
-            None => Err(Refusal::forbidden(
-                "Only the owner of this computer's Projects may do this.",
-            )),
-        },
-        (Participant::Agent(_), Right::Read | Right::Write) => Ok(()),
-        (Participant::Agent(_), Right::Manage) if standing.trusted => Ok(()),
-        (Participant::Agent(_), Right::Manage) => Err(Refusal::forbidden(
+    let Some(role) = standing.role else {
+        return Err(Refusal::forbidden(
+            "Only a member of this machine may do this.",
+        ));
+    };
+    let agent = matches!(participant, Participant::Agent(_));
+    match (role, right) {
+        (Role::Viewer, Right::Read) => Ok(()),
+        (Role::Viewer, _) => Err(Refusal::forbidden(
+            "A viewer of this machine reads, and changes nothing.",
+        )),
+        (Role::Member, Right::Administer) => Err(only_an_admin()),
+        (Role::Admin, Right::Administer) if agent && !standing.trusted => {
+            Err(Refusal::forbidden(format!(
+                "{} in a Project its Person trusts.",
+                ONLY_AN_ADMIN.trim_end_matches('.')
+            )))
+        }
+        (_, _) if !agent => Ok(()),
+        (_, Right::Read | Right::Write | Right::Administer) => Ok(()),
+        (_, Right::Manage) if standing.trusted => Ok(()),
+        (_, Right::Manage) => Err(Refusal::forbidden(
             "An Agent changes its Project only where its Person trusts it.",
         )),
-        (Participant::Agent(_), Right::Trust) => Err(Refusal::forbidden(
+        (_, Right::Trust) => Err(Refusal::forbidden(
             "Only a Person says whether a Project is trusted.",
         )),
-        (Participant::Agent(_), Right::Decide) => Err(Refusal::forbidden(
+        (_, Right::Decide) => Err(Refusal::forbidden(
             "Only a Person decides what an Agent asked.",
         )),
-        (Participant::Agent(_), Right::Run) => Err(Refusal::forbidden(
+        (_, Right::Run) => Err(Refusal::forbidden(
             "An Agent runs programs through its Harness, not as the Person.",
-        )),
-        (Participant::Agent(_), Right::Administer) => Err(Refusal::forbidden(
-            "An Agent does not administer the machine: its Person does.",
         )),
     }
 }
 
+/// What a member, and an Agent of theirs, is told of the machine's own.
+const ONLY_AN_ADMIN: &str = "Only an admin of this machine changes this.";
+
+fn only_an_admin() -> Refusal {
+    Refusal::forbidden(ONLY_AN_ADMIN)
+}
+
 /// The Persons of this machine and their roles (ADR 0179, decision 1),
 /// and the kernel's one way to ask whether someone may do something: it
-/// finds where the caller stands and asks [`decide`]. Today the machine's
-/// owner is its one member, an admin.
+/// finds where the caller stands and asks [`decide`]. The kernel keeps
+/// them as its facts in the machine's log (`members.rs`); until it has
+/// read them, as on a kernel with no log of the machine's, the owner is
+/// the one member, an admin.
 #[derive(Debug)]
 pub struct Members {
     owner: PersonId,
+    roles: RwLock<BTreeMap<PersonId, Role>>,
+    /// Held while the members change, one change at a time.
+    pub(crate) changing: tokio::sync::Mutex<()>,
 }
 
 impl Members {
     /// A machine whose one member is its owner, an admin.
     pub fn of(owner: PersonId) -> Members {
-        Members { owner }
+        let roles = RwLock::new(BTreeMap::from([(owner, Role::Admin)]));
+        Members {
+            owner,
+            roles,
+            changing: Default::default(),
+        }
     }
 
-    /// The machine's owner: the one member there is, until the members'
-    /// table (P3-10). Who may do what is asked of [`Members::allows`].
+    /// The Person whose engine this is, who made its Projects (ADR 0179,
+    /// decision 19). Who may do what is asked of [`Members::allows`].
     pub fn owner(&self) -> PersonId {
         self.owner
     }
 
     /// Whether `participant` may do what `right` names, in a Project that
-    /// is `trusted` or not.
+    /// is `trusted` or not. An Agent stands as the Person its pass is
+    /// for: while the owner is the one member, every Task is theirs, and
+    /// the Person a pass names comes with P3-9 (S3).
     pub fn allows(
         &self,
         participant: &Participant,
         right: Right,
         trusted: bool,
     ) -> Result<(), Refusal> {
-        let role = match participant {
-            Participant::Person(person) if *person == self.owner => Some(Role::Admin),
-            _ => None,
+        let person = match participant {
+            Participant::Person(person) => *person,
+            Participant::Agent(_) => self.owner,
         };
+        let role = self.role_of(person);
         decide(participant, right, Standing { role, trusted })
+    }
+
+    /// The member a machine whose log says none has: its owner, an admin
+    /// (ADR 0179, decision 19).
+    pub(crate) fn first(&self) -> (PersonId, Role) {
+        (self.owner, Role::Admin)
+    }
+
+    /// The role of `person` on this machine, or none.
+    fn role_of(&self, person: PersonId) -> Option<Role> {
+        self.read().get(&person).copied()
+    }
+
+    /// Every member, with their role.
+    pub(crate) fn every(&self) -> Vec<(PersonId, Role)> {
+        self.read()
+            .iter()
+            .map(|(person, role)| (*person, *role))
+            .collect()
+    }
+
+    /// Takes the members as the machine's log says them, whole.
+    pub(crate) fn read_as(&self, roles: BTreeMap<PersonId, Role>) {
+        *self
+            .roles
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = roles;
+    }
+
+    fn read(&self) -> std::sync::RwLockReadGuard<'_, BTreeMap<PersonId, Role>> {
+        self.roles
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
@@ -307,7 +388,7 @@ mod tests {
     }
 
     #[test]
-    fn another_person_may_do_nothing_yet() {
+    fn a_person_with_no_role_may_do_nothing() {
         let members = Members::of(PersonId::new());
         let refusal = members
             .allows(&Participant::Person(PersonId::new()), Right::Read, true)
@@ -315,30 +396,65 @@ mod tests {
         assert_eq!(refusal.code, Code::Forbidden);
         assert_eq!(
             refusal.message,
-            "Only the owner of this computer's Projects may do this."
+            "Only a member of this machine may do this."
         );
     }
 
+    /// Who stands where, each right, trusted or not: `None` allowed, or
+    /// the refusal's words (ADR 0179, decisions 3 and 10; Roma, 2026-12-09).
     #[test]
-    fn an_agent_manages_only_where_its_person_trusts_its_project_and_never_decides() {
-        let owner = PersonId::new();
-        let members = Members::of(owner);
+    fn a_role_says_what_a_person_and_their_agent_may_do() {
+        use Right::*;
+        let every = [Read, Write, Manage, Decide, Run, Trust, Administer];
+        let admin_only = "Only an admin of this machine changes this.";
+        let trust_it = "Only an admin of this machine changes this in a Project its Person trusts.";
+        let viewer = "A viewer of this machine reads, and changes nothing.";
+        let person = Participant::Person(PersonId::new());
         let agent = Participant::Agent(AgentId::new());
         for trusted in [true, false] {
-            assert_eq!(members.allows(&agent, Right::Read, trusted), Ok(()));
-            assert_eq!(members.allows(&agent, Right::Write, trusted), Ok(()));
-            for right in [Right::Decide, Right::Run, Right::Trust, Right::Administer] {
-                let refusal = Members::of(owner)
-                    .allows(&agent, right, trusted)
-                    .unwrap_err();
-                assert_eq!(refusal.code, Code::Forbidden);
+            for right in every {
+                let is = |participant: &Participant, role| {
+                    decide(
+                        participant,
+                        right,
+                        Standing {
+                            role: Some(role),
+                            trusted,
+                        },
+                    )
+                    .map_err(|refusal| refusal.message)
+                };
+                // A Person: an admin all, a member all but the machine, a
+                // viewer reads.
+                assert_eq!(is(&person, Role::Admin), Ok(()));
+                match right {
+                    Administer => assert_eq!(is(&person, Role::Member), Err(admin_only.into())),
+                    _ => assert_eq!(is(&person, Role::Member), Ok(())),
+                }
+                match right {
+                    Read => assert_eq!(is(&person, Role::Viewer), Ok(())),
+                    _ => assert_eq!(is(&person, Role::Viewer), Err(viewer.into())),
+                }
+                // An Agent: never more than its Person.
+                let agents = |role| is(&agent, role).is_ok();
+                let today = matches!(right, Read | Write) || (right == Manage && trusted);
+                assert_eq!(agents(Role::Member), today, "{right:?} {trusted}");
+                match (right, trusted) {
+                    (Administer, true) => assert_eq!(is(&agent, Role::Admin), Ok(())),
+                    // Was allowed through the tools that change the
+                    // machine's files and accounts; refused since Roma's
+                    // word of 2026-12-09.
+                    (Administer, false) => {
+                        assert_eq!(is(&agent, Role::Admin), Err(trust_it.into()))
+                    }
+                    _ => assert_eq!(agents(Role::Admin), today, "{right:?} {trusted}"),
+                }
+                if right == Administer {
+                    assert_eq!(is(&agent, Role::Member), Err(admin_only.into()));
+                }
+                assert_eq!(agents(Role::Viewer), right == Read);
             }
         }
-        assert_eq!(members.allows(&agent, Right::Manage, true), Ok(()));
-        let refusal = Members::of(owner)
-            .allows(&agent, Right::Manage, false)
-            .unwrap_err();
-        assert_eq!(refusal.code, Code::Forbidden);
     }
 
     #[test]

@@ -2,5 +2,6 @@
 
 /** The prefixes of the methods that act in no Project's folder and
  * so take no Copy (ADR 0145, decision 7): the kernel's own,
- * `spaces.*` by their name before ADR 0069, and the window's. */
-export const NO_COPY = ["projects.","spaces.","window."] as const
+ * `spaces.*` by their name before ADR 0069, the window's and the
+ * machine's members. */
+export const NO_COPY = ["projects.","spaces.","window.","members."] as const

@@ -217,6 +217,22 @@ one only when the Person asks (ADR 0095). In code, the Welcome's
 _Avoid_: host, in the window's words; mark or emblem, for its name and
 icon.
 
+**Member**:
+A Person a machine lets in, with a role: an admin, who administers the
+machine itself (who is let in, its devices, accounts, files and updates);
+a member, who does all the work of its Projects; or a viewer, who reads.
+A Person's own machine has one member, them, an admin. An Agent stands
+as its Person does, and never above them (ADR 0179).
+_Avoid_: user, owner (the Person whose engine it is, who made its
+Projects, is no role).
+
+**Banda account**:
+What one signs in to Banda Cloud with (ADR 0179, decision 12).
+
+**Computer**:
+The hardware, which may hold several machines, each its own
+`banda serve` (ADR 0179, decision 12).
+
 **Client**:
 What shows the hosts' work and asks for changes: the desktop app, a
 browser tab, a phone, the CLI. One client works with several hosts, and

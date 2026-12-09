@@ -67,6 +67,7 @@ pub mod https;
 mod ids;
 mod kernel;
 mod listens;
+mod members;
 pub mod methods;
 mod module;
 mod named;
@@ -381,7 +382,8 @@ mod tests {
             "NO_COPY",
             "The prefixes of the methods that act in no Project's folder and\n \
              * so take no Copy (ADR 0145, decision 7): the kernel's own,\n \
-             * `spaces.*` by their name before ADR 0069, and the window's.",
+             * `spaces.*` by their name before ADR 0069, the window's and the\n \
+             * machine's members.",
             format!("{prefixes} as const"),
         );
     }

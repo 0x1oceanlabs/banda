@@ -438,6 +438,23 @@ impl Call {
         self.wall
     }
 
+    /// Whether its caller may also do what `right` names, as the kernel
+    /// decides it: for a method that needs more for some of what it is
+    /// given, as `settings.set` does to change the machine's own files
+    /// (ADR 0179). An Agent's Project counts as trusted, as its Person
+    /// trusts it, for `Administer` alone: a Project's `Manage` is asked by
+    /// the right its method names.
+    pub async fn allowed(&self, right: Right) -> Result<(), Refusal> {
+        let trusts = match (self.wall, &self.projects) {
+            (Some(wall), Some(projects)) if right == Right::Administer => {
+                (crate::kernel::open_in(projects, wall.project).await)
+                    .is_ok_and(|project| project.trusted())
+            }
+            _ => false,
+        };
+        (self.project.project.members()).allows(&self.participant, right, trusts)
+    }
+
     /// The device whose key opened its caller's session, at the door (ADR
     /// 0124): where the Person sat as they did this. None for a program on
     /// this machine, as the CLI and an Agent.

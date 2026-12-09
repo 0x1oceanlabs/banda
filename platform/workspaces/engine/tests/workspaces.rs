@@ -407,8 +407,9 @@ async fn the_arrangement_is_kept_said_in_events_and_survives_a_restart() {
     let kinds: Vec<&str> = events.iter().map(|(kind, _)| kind.as_str()).collect();
     assert_eq!(kinds, ["opened", "updated", "sized"]);
     // A change is answered where its event stands, so a window draws it
-    // first: the last of its command's, after the Pane's standing (P1-8).
-    assert_eq!(at, Some(2));
+    // first: the last of its command's, after the Pane's standing (P1-8)
+    // and the kernel's own fact of the machine's first member (ADR 0179).
+    assert_eq!(at, Some(3));
     assert_eq!(events[0].1["workspaces"], arranged["workspaces"]);
     assert_eq!(events[1].1, args);
     let now = machine.list().await;
