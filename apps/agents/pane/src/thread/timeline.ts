@@ -20,6 +20,7 @@ import {
   outcome,
   said,
   sawScreen,
+  sends,
   type Said as Words,
 } from "../entries/parts/calls"
 import { isWorkKind, staysKind } from "../entries/kinds"
@@ -82,7 +83,7 @@ export type Line =
 export function timeline(state: ThreadState, short: string): Line[] {
   const turn = running(state)
   const lines = cameBack(
-    changed(fold(group(rows(state)), state.turns), state),
+    changed(fold(group(sentApart(rows(state))), state.turns), state),
     state,
     short
   )
@@ -109,6 +110,26 @@ export function laneTimeline(state: ThreadState): Line[] {
   )
   const turn = running(state)
   return turn ? callsLast(lines, turn.state) : lines
+}
+
+/** `input` without the calls that sent another Task a message, done, as
+ * many in each turn as its entries show what was sent (ADR 0166, decision
+ * 11): those say it. One that failed stays, as no entry shows it; and so
+ * do those of a turn Banda showed none of, as one before it did. */
+function sentApart(input: Row[]): Row[] {
+  const shown = new Map<string | undefined, number>()
+  for (const row of input)
+    if (row.kind === "item" && row.item.body.kind === "sent")
+      shown.set(row.item.turn, (shown.get(row.item.turn) ?? 0) + 1)
+  if (shown.size === 0) return input
+  return input.filter((row) => {
+    if (row.kind !== "item" || row.item.body.kind !== "tool") return true
+    if (row.item.body.status !== "done" || !sends(row.item.body)) return true
+    const left = shown.get(row.item.turn) ?? 0
+    if (left === 0) return true
+    shown.set(row.item.turn, left - 1)
+    return false
+  })
 }
 
 /** Whether `item` is a call that still runs, or waits for its Person, in

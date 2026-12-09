@@ -74,6 +74,13 @@ function own(tool: Tool): string | undefined {
   return /^mcp(?:__|\.)banda(?:__|\.)(\w+)$/.exec(tool.title.trim())?.[1]
 }
 
+/** Whether `tool` asked or told another Task (`send`, `tell`): its
+ * Thread shows what it sent apart (ADR 0166, decision 11). */
+export const sends = (tool: Tool): boolean => {
+  const name = own(tool)
+  return name === "send" || name === "tell"
+}
+
 /** Whether `tool` is a look at the screen of its machine (`screen_shot`,
  * ADR 0155). */
 export const looks = (tool: Tool): boolean => own(tool) === "screen_shot"

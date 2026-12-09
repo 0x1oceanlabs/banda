@@ -184,6 +184,8 @@ fn line(item: &Item) -> Option<Line> {
         Body::Subagent { .. }
         | Body::Messaged { .. }
         | Body::Crew { .. }
+        // The call that sent it goes, as any call does.
+        | Body::Sent { .. }
         | Body::Question { sub: Some(_), .. }
         | Body::Question { crew: Some(_), .. }
         // An App's Question is not the Agent's: the Person's message

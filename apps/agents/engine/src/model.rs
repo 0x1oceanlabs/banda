@@ -1,6 +1,7 @@
 //! The agents module's published language: its IDs, the facts it publishes
 //! and the views a window reads. TypeScript types come from here.
 
+pub use crate::sent::{SentBody, SentState, SentTo};
 use crate::standing::Stands;
 use banda_kernel::ProjectId;
 use banda_kernel::{AgentId, Participant};
@@ -899,6 +900,12 @@ pub enum Body {
     /// record is the Thread's `crews`.
     Crew {
         crew: CrewId,
+    },
+    /// What this Thread's Agent asked or told another Task, and how it
+    /// stands, which Banda keeps (ADR 0166, decision 11).
+    Sent {
+        #[serde(flatten)]
+        sent: SentBody,
     },
 }
 
@@ -2402,6 +2409,15 @@ pub enum Fact {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         sub: Option<SubagentId>,
+    },
+    /// The Agent asked or told another Task, shown by `item` in its turn;
+    /// again for that `item`, as it stands now (ADR 0166, decision 11).
+    #[serde(rename = "message.sent")]
+    MessageSent {
+        item: ItemId,
+        turn: TurnId,
+        #[serde(flatten)]
+        sent: SentBody,
     },
     /// A Crew started, and `item` is where it shows, in its turn (ADR
     /// 0103, decision 18).

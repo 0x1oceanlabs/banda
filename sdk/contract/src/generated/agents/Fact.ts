@@ -22,6 +22,8 @@ import type { Now } from "./Now";
 import type { Offer } from "./Offer";
 import type { Phase } from "./Phase";
 import type { PlanStep } from "./PlanStep";
+import type { SentState } from "./SentState";
+import type { SentTo } from "./SentTo";
 import type { SessionTold } from "./SessionTold";
 import type { Settings } from "./Settings";
 import type { Stands } from "./Stands";
@@ -158,7 +160,15 @@ can_stop?: boolean, why?: string, prompt?: string, report?: string, crew?: CrewI
 /**
  * When it ended, in milliseconds since the epoch.
  */
-ended: number, } } | { "kind": "subagent.messaged", "payload": { item: ItemId, turn: TurnId, subagent: SubagentId, text?: string, sub?: SubagentId, } } | { "kind": "crew.started", "payload": { item: ItemId, crew: Crew, } } | { "kind": "crew.progressed", "payload": { crew: CrewId, phases?: Array<Phase>, agents?: Array<CrewAgent>, log?: string, tokens?: number, went_on?: TurnId, } } | { "kind": "crew.ended", "payload": { crew: CrewId, turn: TurnId, state: CrewState, why?: string, result?: string, 
+ended: number, } } | { "kind": "subagent.messaged", "payload": { item: ItemId, turn: TurnId, subagent: SubagentId, text?: string, sub?: SubagentId, } } | { "kind": "message.sent", "payload": { item: ItemId, turn: TurnId, to: SentTo, text: string, 
+/**
+ * It tells, and waits for no reply.
+ */
+tells?: boolean, state: SentState, 
+/**
+ * Why it came to nothing, in Banda's words, where it did.
+ */
+why?: string, } } | { "kind": "crew.started", "payload": { item: ItemId, crew: Crew, } } | { "kind": "crew.progressed", "payload": { crew: CrewId, phases?: Array<Phase>, agents?: Array<CrewAgent>, log?: string, tokens?: number, went_on?: TurnId, } } | { "kind": "crew.ended", "payload": { crew: CrewId, turn: TurnId, state: CrewState, why?: string, result?: string, 
 /**
  * The last line its script logged, when its end says one no
  * frame said while it worked.

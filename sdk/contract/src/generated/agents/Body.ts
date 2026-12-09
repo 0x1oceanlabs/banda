@@ -12,6 +12,8 @@ import type { Moved } from "./Moved";
 import type { Output } from "./Output";
 import type { PlanStep } from "./PlanStep";
 import type { QuestionState } from "./QuestionState";
+import type { SentState } from "./SentState";
+import type { SentTo } from "./SentTo";
 import type { SubagentId } from "./SubagentId";
 import type { ToolContent } from "./ToolContent";
 import type { ToolKind } from "./ToolKind";
@@ -110,4 +112,12 @@ comment_on?: number, state: IssueState,
 /**
  * Where it went, once it did.
  */
-url?: string, } | { "kind": "subagent", subagent: SubagentId, } | { "kind": "messaged", subagent: SubagentId, text?: string, } | { "kind": "crew", crew: CrewId, };
+url?: string, } | { "kind": "subagent", subagent: SubagentId, } | { "kind": "messaged", subagent: SubagentId, text?: string, } | { "kind": "crew", crew: CrewId, } | { "kind": "sent", to: SentTo, text: string, 
+/**
+ * It tells, and waits for no reply.
+ */
+tells?: boolean, state: SentState, 
+/**
+ * Why it came to nothing, in Banda's words, where it did.
+ */
+why?: string, };

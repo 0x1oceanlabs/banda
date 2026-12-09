@@ -41,6 +41,10 @@ export const ENTRY_KINDS: Record<Body["kind"], Rules> = {
   // A Crew's row, where it started: it works on after its turn, as a
   // sub-agent may (ADR 0103, step 4).
   crew: { stays: true },
+  // What the Agent asked or told another Task: in place of its call, it
+  // stays out of the fold, as the Person reads the exchange from it (ADR
+  // 0166, decision 11).
+  sent: { stays: true },
 }
 
 export const isWorkKind = (kind: Body["kind"]): boolean =>

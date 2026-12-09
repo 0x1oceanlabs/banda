@@ -3,7 +3,7 @@
 
 use banda_agents::model::{
     Body, Choice, Crew, CrewState, CrewView, Exit, Failure, Item, ItemId, Mode, Now, Offer,
-    OptionValue, QuestionState, Settings, StepState, Subagent, SubagentId, SubagentState,
+    OptionValue, QuestionState, SentTo, Settings, StepState, Subagent, SubagentId, SubagentState,
     SubagentView, ThreadList, ThreadView, ToolContent, ToolKind, ToolStatus, TurnId, TurnState,
     Wake,
 };
@@ -497,6 +497,12 @@ fn entries(items: &[Item]) -> Vec<String> {
                 text: None,
             } => format!("messaged {subagent}"),
             Body::Crew { crew } => format!("crew: {crew}"),
+            Body::Sent { sent } => {
+                format!(
+                    "sent to {}: {} ({:?})",
+                    sent.to.title, sent.text, sent.state
+                )
+            }
         })
         .collect()
 }
@@ -7887,6 +7893,146 @@ async fn a_message_to_a_machine_away_waits_and_goes_as_it_answers() {
     let said = texts(&on_mac.thread(&b).await);
     let asked = said.iter().filter(|said| *said == "message: count");
     assert_eq!(asked.count(), 1, "{said:?}");
+}
+
+impl World {
+    /// A Task whose Agent is at work, its turn waiting: what it sends
+    /// shows there.
+    async fn at_work(&self) -> (Value, Participant) {
+        let thread = self.send(None, "wait").await["task"].clone();
+        let waits = |view: &ThreadView| texts(view).contains(&"message: Waiting.".to_owned());
+        let view = self.until(&thread, waits).await;
+        // Named so, as the Agents it writes to read who writes, which a
+        // fake one would read as its word to wait.
+        self.rename(&thread, Some("notes")).await.unwrap();
+        (thread, agent_of(&view))
+    }
+}
+
+/// What a Task shows of what its Agent sent, each a line.
+fn sent(view: &ThreadView) -> Vec<String> {
+    let lines = texts(view).into_iter();
+    lines.filter(|said| said.starts_with("sent to ")).collect()
+}
+
+/// Where the Task `view` shows what its Agent sent, the last one went.
+fn sent_to(view: &ThreadView) -> SentTo {
+    let to = view.items.iter().rev().find_map(|item| match &item.body {
+        Body::Sent { sent } => Some(sent.to.clone()),
+        _ => None,
+    });
+    to.expect("the Task shows what was sent")
+}
+
+/// What an Agent asks or tells another Task shows in its own Task, and
+/// Banda moves it on as it goes: its window hears each step (ADR 0166,
+/// decision 11).
+#[tokio::test]
+async fn what_an_agent_sends_shows_in_its_task_as_it_goes() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (b, _) = world.finish(None, "hi there").await;
+    let (a, agent) = world.at_work().await;
+    world.write(agent, Some(&b), "count").await.unwrap();
+    let tell = json!({ "task": b, "text": "it is Monday" });
+    world.call(agent, "agents.tell", tell).await.unwrap();
+
+    let answered = |view: &ThreadView| {
+        sent(view)
+            .first()
+            .is_some_and(|s| s.ends_with("(Answered)"))
+    };
+    let view = world.until(&a, answered).await;
+    let told = "sent to hi there: it is Monday (Delivered)";
+    assert_eq!(sent(&view), ["sent to hi there: count (Answered)", told]);
+    // Of this Project, it names none.
+    assert_eq!(
+        (sent_to(&view).project, sent_to(&view).project_name),
+        (None, None)
+    );
+    let facts = world.events_of(&a, "message.sent").await;
+    let states: Vec<_> = facts.iter().map(|fact| fact["state"].clone()).collect();
+    assert_eq!(states, ["delivered", "delivered", "answered"]);
+    assert_eq!(facts[1]["tells"], json!(true));
+    // Its Person's own message shows none, nor what a Task answers.
+    let view = world.thread(&b).await;
+    assert!(sent(&view).is_empty(), "{:?}", texts(&view));
+}
+
+/// To another Project, it names that Task as its Project does, and goes
+/// from held to refused, or to let in and answered.
+#[tokio::test]
+async fn what_an_agent_sends_another_project_shows_held_then_refused_or_answered() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let (a, agent_a) = work.at_work().await;
+    let trust = json!({ "project": work.project, "trusted": false });
+    let untrusts = work.call_in(None, work.person(), "projects.trust", trust);
+    untrusts.await.unwrap();
+    let open = |view: &ThreadView| {
+        let asks = |item: &&Item| matches!(&item.body, Body::Question { state, .. } if *state == QuestionState::Open);
+        view.items.iter().rev().find(asks).map(|item| item.id)
+    };
+    let answer = |item: ItemId, choice: &'static str| {
+        let answer = json!({ "item": item, "choice": choice });
+        home.call(home.person(), "agents.answer", answer)
+    };
+    let ask = json!({ "thread": b, "project": home.project, "text": "count" });
+
+    work.call(agent_a, "agents.send", ask.clone())
+        .await
+        .unwrap();
+    let view = work.thread(&a).await;
+    // Held, it names the Task's Project, not its title: a Project its
+    // Person did not trust learns that once they let it in.
+    assert_eq!(sent(&view), ["sent to : count (Held)"]);
+    let to = sent_to(&view);
+    assert_eq!(
+        (to.project, to.project_name.as_deref()),
+        (Some(home.project), Some("Home"))
+    );
+    let question = home.until(&b, |view| open(view).is_some()).await;
+    answer(open(&question).unwrap(), "refuse").await.unwrap();
+    let refused = |view: &ThreadView| sent(view) == ["sent to : count (Refused)"];
+    let view = work.until(&a, refused).await;
+    let why = view.items.iter().find_map(|item| match &item.body {
+        Body::Sent { sent } => sent.why.clone(),
+        _ => None,
+    });
+    assert_eq!(why.as_deref(), Some("refused by its Person"));
+
+    work.call(agent_a, "agents.send", ask).await.unwrap();
+    let question = home.until(&b, |view| open(view).is_some()).await;
+    answer(open(&question).unwrap(), "in").await.unwrap();
+    let answered = |view: &ThreadView| sent(view).get(1).is_some_and(|s| s.ends_with("(Answered)"));
+    let view = work.until(&a, answered).await;
+    // Let in, it is named.
+    assert_eq!(sent(&view)[1], "sent to hi there: count (Answered)");
+}
+
+/// To a machine away, it waits, unnamed, and is named as it arrives.
+#[tokio::test]
+async fn what_an_agent_sends_a_machine_away_waits_and_is_named_as_it_arrives() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, (away, _)) = two_machines(arc.path(), mac.path()).await;
+    let (b, _) = on_mac.finish(None, "hi there").await;
+    let (a, agent_a) = on_arc.at_work().await;
+
+    away.store(true, SeqCst);
+    let ask = json!({ "thread": b, "project": on_mac.project, "text": "count" });
+    on_arc.call(agent_a, "agents.send", ask).await.unwrap();
+    let view = on_arc.thread(&a).await;
+    assert_eq!(sent(&view), ["sent to : count (Waits)"]);
+    away.store(false, SeqCst);
+    let arrived = |view: &ThreadView| sent(view).first().is_some_and(|s| !s.ends_with("(Waits)"));
+    let view = on_arc.until(&a, arrived).await;
+    let to = sent_to(&view);
+    assert_eq!(to.title, "hi there");
+    assert_eq!(to.machine.as_deref(), Some("m1pro"));
+    let answered = |view: &ThreadView| sent(view) == ["sent to hi there: count (Answered)"];
+    on_arc.until(&a, answered).await;
 }
 
 /// Between machines, a message from a Project not trusted is held as on

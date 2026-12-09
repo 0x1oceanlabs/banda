@@ -1692,7 +1692,7 @@ mod tests {
     const LONG_SLACK: usize = 50;
     // list: rust-long-files
     const LONG_FILES: &[(&str, usize)] = &[
-        ("apps/agents/engine/src/elsewhere.rs", 1250),
+        ("apps/agents/engine/src/elsewhere.rs", 1170),
         ("apps/agents/engine/src/lib.rs", 3300),
         ("apps/agents/engine/src/model.rs", 2550),
         ("apps/agents/engine/src/store.rs", 4050),

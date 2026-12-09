@@ -336,6 +336,60 @@ test("an Issue the Agent drafted stays out of its turn's fold, for its Person to
   ])
 })
 
+test("what the Agent sent another Task stays out of its fold, in place of the calls that sent it; one that failed stays (ADR 0166, decision 11)", () => {
+  const call = (item: string, title: string, status = "done") =>
+    event("tool.started", {
+      item,
+      turn: "u",
+      title,
+      tool: "other",
+      status,
+      content: [],
+    })
+  const sent = (state: string) =>
+    event("message.sent", {
+      item: "e",
+      turn: "u",
+      to: { thread: "b", title: "Landing page copy" },
+      text: "Which version?",
+      state,
+    })
+  const state = play(
+    asked(),
+    event("turn.started", { turn: "u" }),
+    tool("a"),
+    call("s", "mcp__banda__send"),
+    sent("held"),
+    call("t", "mcp__banda__tell", "failed"),
+    reply("r"),
+    event("turn.ended", { turn: "u", state: "done" })
+  )
+  expect(shape(timeline(state, "Claude"))).toEqual([
+    "m",
+    { fold: ["a", "t"] },
+    "e",
+    "r",
+  ])
+  // Given again, the same entry says how it stands now.
+  const answered = apply(state, sent("answered"))
+  const entry = answered.items.find((item) => item.id === "e")
+  expect(entry?.body).toMatchObject({ kind: "sent", state: "answered" })
+  // A turn Banda showed nothing of keeps its calls, as before.
+  const before = play(
+    asked(),
+    event("turn.started", { turn: "u" }),
+    tool("a"),
+    call("s", "mcp__banda__send"),
+    reply("r"),
+    event("turn.ended", { turn: "u", state: "done" })
+  )
+  expect(shape(timeline(before, "Claude"))).toEqual([
+    "m",
+    { fold: ["a", "s"] },
+    "r",
+  ])
+})
+
 test("the reply a turn in plan mode ended with is its plan", () => {
   const planning = { ...EMPTY, settings: { ...EMPTY.settings, plan: true } }
   const state = [

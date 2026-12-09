@@ -503,9 +503,11 @@ function project(state: ThreadState, event: Event): ThreadState {
     case "question.closed":
     case "plan.changed":
       return { ...next, ...changeNamed(state, fact) }
-    // What the Agent wrote to a sub-agent after its brief: given again, it
-    // changes the one it started (ADR 0103, decision 25).
+    // What the Agent wrote to a sub-agent after its brief (ADR 0103,
+    // decision 25), or sent another Task (ADR 0166, decision 11): given
+    // again, it changes the one it started.
     case "subagent.messaged":
+    case "message.sent":
       return state.items.some((i) => i.id === fact.payload.item)
         ? { ...next, ...changeNamed(state, fact) }
         : { ...next, items: started() }

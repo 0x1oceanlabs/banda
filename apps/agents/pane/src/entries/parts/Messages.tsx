@@ -361,6 +361,15 @@ export type Writers = {
   onOpenThread: (thread: ListedThread) => void
 }
 
+/** How `task`, a Task of another Project, opens: there, by `openFrom`;
+ * one of another machine opens on that machine, not here. */
+export function openElsewhere(
+  openFrom: (from: FromTask) => void,
+  task?: FromTask
+) {
+  return task && !task.machine ? () => openFrom(task) : undefined
+}
+
 /**
  * The other Thread whose Agent wrote a message, over it: whether it asks,
  * answers or tells, and that Thread's Harness and title, which opens it (ADR
@@ -399,11 +408,8 @@ export function Writer({
       ? elsewhere.title
       : "another Task"
     : thread.title
-  // A Task of another machine opens on that machine, not here.
   const opens = gone
-    ? elsewhere && !elsewhere.machine
-      ? () => acts.openFrom(elsewhere)
-      : undefined
+    ? openElsewhere(acts.openFrom, elsewhere)
     : () => onOpen(thread)
   return (
     <Button

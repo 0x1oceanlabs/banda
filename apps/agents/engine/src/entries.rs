@@ -11,7 +11,7 @@
 
 use crate::model::{
     Body, Crew, CrewId, CrewState, FromTask, IssueState, Item, ItemId, PlanStep, QuestionState,
-    Subagent, SubagentId, SubagentState, ThreadId, ThreadSummary, ToolContent, ToolKind,
+    SentBody, Subagent, SubagentId, SubagentState, ThreadId, ThreadSummary, ToolContent, ToolKind,
     ToolStatus, TurnId, TurnState, TurnView,
 };
 use crate::rules::title::one_line;
@@ -200,6 +200,12 @@ pub enum Said {
         #[ts(optional)]
         #[serde(skip_serializing_if = "Option::is_none")]
         text: Option<String>,
+    },
+    /// What this Task's Agent asked or told another Task, and how it
+    /// stands (ADR 0166, decision 11).
+    Sent {
+        #[serde(flatten)]
+        sent: SentBody,
     },
     /// Where a Crew started: its script's name, and how it stands.
     Crew {
@@ -417,6 +423,12 @@ fn said(body: &Body, kept: &Kept) -> Option<Said> {
             subagent: *subagent,
             text: text.as_deref().map(|text| middle_out(text, TEXT).0),
         },
+        Body::Sent { sent } => Said::Sent {
+            sent: SentBody {
+                text: middle_out(&sent.text, TEXT).0,
+                ..sent.clone()
+            },
+        },
         Body::Crew { crew } => {
             let record = kept.crews.iter().find(|one| one.id == *crew);
             Said::Crew {
@@ -451,6 +463,7 @@ fn size(said: &Said) -> usize {
             chars(title) + choices + of(answer) + of(plan) + of(note)
         }
         Said::Messaged { text, .. } => of(text),
+        Said::Sent { sent } => chars(&sent.to.title) + chars(&sent.text),
         Said::Moved { from, to } => chars(from) + chars(to),
     }
 }
@@ -497,6 +510,7 @@ fn shorten(body: &mut Body) {
         Body::Question { plan, .. } => plan.iter_mut().for_each(cut),
         Body::Issue { body, .. } => cut(body),
         Body::Messaged { text, .. } => text.iter_mut().for_each(cut),
+        Body::Sent { sent } => cut(&mut sent.text),
         Body::Moved { .. } | Body::Visual { .. } | Body::Subagent { .. } | Body::Crew { .. } => {}
     }
 }

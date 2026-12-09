@@ -112,6 +112,10 @@ export function startedBy(fact: Fact, event: Event): Item | undefined {
       const { item, turn, subagent, text } = fact.payload
       return at(item, messagedBody(subagent, text), turn)
     }
+    case "message.sent": {
+      const { item, turn, ...sent } = fact.payload
+      return at(item, { kind: "sent", ...sent }, turn)
+    }
     default:
       return undefined
   }
@@ -134,6 +138,7 @@ export function namedBy(fact: Fact): string | undefined {
     case "question.answered":
     case "question.closed":
     case "subagent.messaged":
+    case "message.sent":
       return fact.payload.item
     default:
       return undefined
@@ -198,6 +203,12 @@ function changedBody(body: Body, fact: Fact): Body {
         answer: choice ?? body.answer,
         values: values ?? body.values,
       }
+    }
+    // Given again, it says how it stands now, and whom it went to.
+    case "message.sent": {
+      if (body.kind !== "sent") return body
+      const { to, state, why } = fact.payload
+      return { ...body, to, state, ...(why !== undefined && { why }) }
     }
     // Given again, it holds all its words so far.
     case "subagent.messaged":

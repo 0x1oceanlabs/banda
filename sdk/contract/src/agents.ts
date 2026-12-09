@@ -28,6 +28,9 @@ export type { Cost } from "./generated/agents/Cost"
 export type { Defaults } from "./generated/agents/Defaults"
 export type { Exit } from "./generated/agents/Exit"
 export type { Fact } from "./generated/agents/Fact"
+export type { SentBody } from "./generated/agents/SentBody"
+export type { SentState } from "./generated/agents/SentState"
+export type { SentTo } from "./generated/agents/SentTo"
 export type { Failure } from "./generated/agents/Failure"
 export type { Field } from "./generated/agents/Field"
 export type { FieldValue } from "./generated/agents/FieldValue"
@@ -183,6 +186,7 @@ const KINDS: ReadonlySet<string> = new Set(
     "visual.shown": true,
     "issue.drafted": true,
     "issue.answered": true,
+    "message.sent": true,
     "wait.set": true,
     "wait.ended": true,
   } satisfies Record<Fact["kind"], true>)
@@ -204,6 +208,7 @@ export const BODY_KINDS: ReadonlySet<Body["kind"]> = new Set(
     subagent: true,
     messaged: true,
     crew: true,
+    sent: true,
   } satisfies Record<Body["kind"], true>) as Body["kind"][]
 )
 
