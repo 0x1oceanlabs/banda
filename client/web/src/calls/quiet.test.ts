@@ -175,7 +175,7 @@ test("the window says the Quiet another window, tab or machine set, and one held
   expect(said.has("data-quiet")).toBe(false)
   tell({ quiet: { until: null, at: at(14) }, here_only: true })
   expect(quiet.get()).toBe("on")
-  expect(quiet.hereOnly.get()).toBe(true)
+  expect(quiet.said.get().here_only).toBe(true)
 })
 
 test("a turn the engine refuses gives way to what the engine said last", async () => {

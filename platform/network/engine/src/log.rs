@@ -90,7 +90,8 @@ pub struct Quiet {
 }
 
 impl Quiet {
-    /// Whether it holds at `now`.
+    /// Whether it holds at `now`; the window reads it so too
+    /// (`quietOf`, `client/web/src/calls/quiet.ts`).
     pub fn holds(&self, now: i64) -> bool {
         self.until
             .is_none_or(|until| until > now && until > self.at)

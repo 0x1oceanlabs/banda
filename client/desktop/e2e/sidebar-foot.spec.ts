@@ -295,6 +295,8 @@ test("with Quiet on for 30 minutes, a finished Thread makes no sound, no toast a
     JSON.parse(banda("call", "network.quieted", "--count", "1")) as {
       quiet: { until: number | null } | null
     }
+  // The bell draws it ahead of the engine's answer: wait for the answer.
+  await expect.poll(() => typeof quieted().quiet?.until).toBe("number")
   const until = Number(quieted().quiet?.until)
   expect(until - picked).toBeGreaterThan(29 * 60_000)
   expect(until - picked).toBeLessThan(31 * 60_000)
@@ -351,7 +353,7 @@ test("with Quiet on for 30 minutes, a finished Thread makes no sound, no toast a
   await expect(toasts).toHaveCount(0)
   expect((await desktopOf(app)).shown).toEqual([])
   // Off is a time long past.
-  expect(quieted().quiet?.until).toBe(0)
+  await expect.poll(() => quieted().quiet?.until).toBe(0)
 
   // Alt+Q turns it on until turned off, and off.
   await page.keyboard.press("Alt+KeyQ")
