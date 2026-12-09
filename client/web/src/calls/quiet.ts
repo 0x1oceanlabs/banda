@@ -4,12 +4,16 @@
  * toast, no notice on the desktop, and no mark calls. The inbox still
  * fills. It is Banda's own, apart from the desktop's Do Not Disturb.
  *
- * It is this machine's: kept in the device's storage, so a restart keeps
- * it, and every window on the device hears it change. While it is on,
+ * It is the Person's, on every machine of their network (ADR 0181): the
+ * engine keeps it in the network's log (`network.quiet` sets it,
+ * `network.quieted` says it), so every window and tab hears it change,
+ * and a machine pushes nothing while it holds. While it is on,
  * `<html data-quiet>` says so, where the marks read it and hold their
  * calls (banda-mark.tsx). When it ends nothing is played back, and the
  * marks call again on their own next beat.
  */
+import type { Engine } from "@banda/contract"
+import type { Quieted, SaidQuiet } from "@banda/contract/network"
 import { type Readable, Store, useStore } from "@banda/core/react"
 import { HOUR, MINUTE, wakes } from "@banda/ui/lib/words"
 import { dayAt } from "./later-time"
@@ -52,90 +56,85 @@ export function quietWords(quiet: Quiet, now: number): string {
     : "Quiet"
 }
 
-/** Where the device keeps it: "on", or the time it ends. */
-const KEPT = "banda.quiet"
-
-/** What the device's `text` says, at `now`: one past its time is off. */
-export function quietOf(text: string | null, now: number): Quiet {
-  if (text === "on") return "on"
-  const until = Number(text)
-  return until > now ? until : "off"
+/** Quiet as the engine says it, at `now`: one past its end is off. */
+export function quietOf(said: SaidQuiet | null, now: number): Quiet {
+  if (!said) return "off"
+  if (said.until === null) return "on"
+  return said.until > now && said.until > said.at ? said.until : "off"
 }
 
-/** Where the device keeps Quiet, read as it is asked for. */
-export type QuietKept = () => Pick<
-  Storage,
-  "getItem" | "setItem" | "removeItem"
->
-
-/** The page that says Quiet: its root, and the window whose `storage`
- * events say another window on the device changed it. The calls part
- * reads no page itself: the page is handed in. */
-export type QuietPage = {
-  root: Pick<Element, "toggleAttribute">
-  events: Pick<Window, "addEventListener" | "removeEventListener">
+/** What `network.quiet` takes for `quiet`: none until turned off, and
+ * off as a time long past. */
+export function untilOf(quiet: Quiet): number | null {
+  return quiet === "on" ? null : quiet === "off" ? 0 : quiet
 }
 
-/** One Quiet, kept on the device in `kept`. */
+/** The engine Quiet is the Person's on, as the window reaches it. */
+export type QuietEngine = Pick<Engine, "stream" | "command">
+
+/** The page's root, where `data-quiet` says it. The calls part reads no
+ * page itself: the root is handed in. */
+export type QuietRoot = Pick<Element, "toggleAttribute">
+
+/** The Person's one Quiet, as the engine says it. */
 export class Quieting implements Readable<Quiet> {
   readonly #held = new Store<Quiet>("off")
-  readonly #kept: QuietKept
-  #page: QuietPage | undefined
+  readonly #hereOnly = new Store<boolean>(false)
+  #engine: QuietEngine | undefined
+  #root: QuietRoot | undefined
   #timer: ReturnType<typeof setTimeout> | undefined
-
-  constructor(kept: QuietKept) {
-    this.#kept = kept
-  }
 
   readonly get = this.#held.get
   readonly subscribe = this.#held.subscribe
 
+  /** Whether it holds on this machine alone, as the network's log had no
+   * room for it (ADR 0181, decision 6). */
+  readonly hereOnly: Readable<boolean> = this.#hereOnly
+
   /** Whether it is on now. */
   readonly on = (): boolean => quietAt(this.get(), Date.now())
 
-  /** Turns it on until a time, or until turned off, or off. */
+  /** Turns it on until a time, or until turned off, or off: held at once,
+   * and said to the engine, whose answer every window hears. */
   readonly turn = (quiet: Quiet): void => {
-    try {
-      const kept = this.#kept()
-      if (quiet === "off") kept.removeItem(KEPT)
-      else kept.setItem(KEPT, String(quiet))
-    } catch {
-      // A device that keeps nothing keeps it for this window's life.
-    }
     this.#take(quiet)
+    this.#engine
+      ?.command("network.quiet", { until: untilOf(quiet) })
+      .then((said) => this.#said(said))
+      .catch((error: unknown) => console.warn("Quiet was not set", error))
   }
 
-  /** Takes what the device keeps, and what another window changes there,
-   * and says it on `page`, until the returned stop. */
-  follow(page: QuietPage): () => void {
-    this.#page = page
-    const heard = ({ key }: StorageEvent) => {
-      if (key === KEPT || key === null) this.#read()
-    }
-    page.events.addEventListener("storage", heard)
-    this.#read()
+  /** Follows the Person's Quiet on `engine`, and says it on `root`, until
+   * the returned stop. */
+  follow(root: QuietRoot, engine: QuietEngine): () => void {
+    this.#root = root
+    this.#engine = engine
+    const stop = engine.stream(
+      undefined,
+      "network.quieted",
+      {},
+      (said) => this.#said(said),
+      () => {}
+    )
     return () => {
-      page.events.removeEventListener("storage", heard)
+      stop()
       clearTimeout(this.#timer)
-      this.#page = undefined
+      this.#root = undefined
+      this.#engine = undefined
     }
   }
 
-  #read() {
-    let text: string | null = null
-    try {
-      text = this.#kept().getItem(KEPT)
-    } catch {
-      // As off.
-    }
-    this.#take(quietOf(text, Date.now()))
+  #said(said: Quieted) {
+    this.#hereOnly.set(said.here_only)
+    this.#take(quietOf(said.quiet, Date.now()))
   }
 
   /**
    * Holds `quiet`, says it on the page's root, and ends it on time. While
    * it lasts it looks again each minute: a timer counts no time the
    * machine sleeps, so one asleep past its end turns Quiet off within a
-   * minute of waking.
+   * minute of waking. It ends by its time on every machine alike, so its
+   * end writes nothing.
    */
   #take(quiet: Quiet) {
     clearTimeout(this.#timer)
@@ -143,21 +142,26 @@ export class Quieting implements Readable<Quiet> {
     const now = Date.now()
     const on = quietAt(quiet, now)
     this.#held.set(on ? quiet : "off")
-    this.#page?.root.toggleAttribute("data-quiet", on)
+    this.#root?.toggleAttribute("data-quiet", on)
     if (!on || typeof quiet !== "number") return
     this.#timer = setTimeout(
-      () => (Date.now() < quiet ? this.#take(quiet) : this.turn("off")),
+      () => this.#take(Date.now() < quiet ? quiet : "off"),
       Math.min(quiet - now, MINUTE)
     )
   }
 }
 
-/** This window's Quiet, as the device keeps it. */
-export const quiet = new Quieting(() => localStorage)
+/** The window's Quiet, the Person's. */
+export const quiet = new Quieting()
 
-const same = (value: Quiet) => value
+const same = <T>(value: T) => value
 
 /** This window's Quiet, drawn again as it changes. */
 export function useQuiet(): Quiet {
   return useStore(quiet, same)
+}
+
+/** Whether the Person's Quiet holds on this machine alone. */
+export function useQuietHereOnly(): boolean {
+  return useStore(quiet.hereOnly, same)
 }

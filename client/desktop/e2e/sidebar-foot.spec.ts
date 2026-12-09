@@ -243,7 +243,7 @@ test("the foot keeps the gear and the view; the bar's logo shows and hides the s
 test("with Quiet on for 30 minutes, a finished Thread makes no sound, no toast and no notice, and still lands in Your turn; both bells are crossed", async () => {
   window = await startWindow({ look: `mode = "dark"\n${STILL}` })
   await wide(window)
-  const { app, page } = window
+  const { app, page, banda } = window
   const html = page.locator("html")
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   const logo = page
@@ -290,9 +290,12 @@ test("with Quiet on for 30 minutes, a finished Thread makes no sound, no toast a
   await expect(html).toHaveAttribute("data-quiet", "")
   await expect(logo).toHaveAccessibleName(/^Banda: (.+, )?Quiet on$/)
   await expect(logo.locator("svg[data-quiet]")).toBeVisible()
-  const until = Number(
-    await page.evaluate(() => localStorage.getItem("banda.quiet"))
-  )
+  // The engine keeps it, the Person's on every machine (ADR 0181).
+  const quieted = () =>
+    JSON.parse(banda("call", "network.quieted", "--count", "1")) as {
+      quiet: { until: number | null } | null
+    }
+  const until = Number(quieted().quiet?.until)
   expect(until - picked).toBeGreaterThan(29 * 60_000)
   expect(until - picked).toBeLessThan(31 * 60_000)
 
@@ -347,9 +350,8 @@ test("with Quiet on for 30 minutes, a finished Thread makes no sound, no toast a
   expect(await notes()).toBe(0)
   await expect(toasts).toHaveCount(0)
   expect((await desktopOf(app)).shown).toEqual([])
-  expect(
-    await page.evaluate(() => localStorage.getItem("banda.quiet"))
-  ).toBeNull()
+  // Off is a time long past.
+  expect(quieted().quiet?.until).toBe(0)
 
   // Alt+Q turns it on until turned off, and off.
   await page.keyboard.press("Alt+KeyQ")

@@ -1240,6 +1240,46 @@ async fn a_login_renamed_on_one_machine_is_called_so_on_the_others() {
     both("Second", json!("team"));
 }
 
+/// Quiet is the Person's on every machine (ADR 0181): set on one, it
+/// holds on the other once they meet, and the last said holds on both.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_person_s_quiet_set_on_one_machine_holds_on_the_other() {
+    let (arc, mac) = (Engine::start(), Engine::start());
+    let call = |engine: &Engine, method: &str, params: Value| {
+        engine.banda(&["call", method, "--params", &params.to_string()])
+    };
+    let admit = json!({ "host_key": mac.host_key(), "name": "m1pro" });
+    let log = call(&arc, "network.admit", admit);
+    let joined = call(&mac, "network.join", json!({ "entries": log["ok"] }));
+    let taken = json!({ "entries": joined["ok"]["entries"] });
+    call(&arc, "network.take", taken);
+    let carry = || {
+        for (from, to) in [(&arc, &mac), (&mac, &arc)] {
+            let log = from.banda(&["call", "network.log"]);
+            call(to, "network.take", json!({ "entries": log["ok"] }));
+        }
+    };
+    let quieted = |engine: &Engine| {
+        let said = engine.banda(&["call", "network.quieted", "--count", "1"]);
+        said.get("ok").cloned().unwrap_or(said)
+    };
+    let until = |engine: &Engine| quieted(engine)["quiet"]["until"].clone();
+
+    // On until turned off, set on the Mac: arc holds it as they meet.
+    let set = call(&mac, "network.quiet", json!({ "until": null }));
+    assert_eq!(set["ok"]["here_only"], false, "{set}");
+    carry();
+    let quiet = quieted(&arc);
+    assert!(
+        quiet["quiet"].is_object() && quiet["quiet"]["until"].is_null(),
+        "{quiet}"
+    );
+    // Turned off on arc: off on the Mac too.
+    carry();
+    assert_eq!(until(&mac), json!(0));
+    assert_eq!(until(&arc), json!(0));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_machine_answers_the_logins_its_networks_other_machines_hold_and_it_lacks() {
     let arc = Engine::start_in(signed_in_as(&["work"]));

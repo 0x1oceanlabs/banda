@@ -30,9 +30,6 @@ followFrame(device.frame)
 // What loops forever steps 12 times a second, rather than keep the window
 // drawing on every refresh of the screen (ADR 0117).
 stepLoops(document)
-// Quiet, as this machine keeps it, in every window on it (ADR 0098,
-// decision 21).
-quiet.follow({ root: document.documentElement, events: window })
 // This machine's engine is one of the machines' (ADR 0124): while it
 // does not answer, its Panes say so, and nothing waits silently.
 // A browser's is the door that served it the page, once that machine has
@@ -60,6 +57,9 @@ const root = createRoot(document.getElementById("root")!, {
 function open(engine: Engine) {
   reached = engine
   watchProblems(engine)
+  // The Person's Quiet, as the engine keeps it for every machine of
+  // theirs (ADR 0181), in every window and tab.
+  quiet.follow(document.documentElement, engine)
   // Its files' bytes come through the device, which relays them to it.
   relayBytesFrom(engine)
   // A Pane in a window of its own draws alone (ADR 0025, decision 9).

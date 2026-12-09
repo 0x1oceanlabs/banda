@@ -79,6 +79,14 @@ a short ADR. He chose it over each machine keeping its own Quiet.
    6). PR 2 of #2745 says how long that window is, in a number, from a
    trial on two machines.
 
+   _Said 2026-12-10, from the code (`platform/network/engine/src/meeting.rs`),
+   not yet from a trial on two machines: a machine in reach learns a
+   change some 2 s after it is made, when the machine that made it
+   meets the others. A machine that was away learns it as its engine
+   starts, or at most 10 minutes after it is back in reach, when every
+   machine is met again whether or not anything changed: one with no
+   door served too, as it goes to the others' doors itself._
+
 ## Consequences
 
 - The Person sets Quiet once, from any window, tab or CLI, and every
