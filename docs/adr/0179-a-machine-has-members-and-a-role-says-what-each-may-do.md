@@ -98,6 +98,11 @@ Roma's choices of 2026-12-09.
    Banda account, by e-mail. Both carry the machine's host key, its
    relay, the secret, and the role it offers. The role is recorded and
    changed on the machine, never read from the account or the carrier.
+   On a machine bound to a Banda account (ADR 0178), a member's other
+   devices come in by their tokens; with confirmation on, a device of the
+   same member already in confirms a new one, and an admin only when the
+   member has none left (Roma, #2569). That and question C's pick are one
+   rule: a Person vouches for their own devices.
 10. **An Agent never has more than its Person.** An Agent's rights are
     today's, and never more than its Person's role on the machine: an
     Agent of a viewer's Task has `Read`. ADR 0162's reach, "all the
@@ -161,7 +166,10 @@ with the three the `apps` module declares for an App (`export`,
 ### C. How a member adds a device of their own
 
 `network.invite` and `allow` are the machine's, yet a Person's second
-device is their own.
+device is their own. ADR 0178 answers the same for a machine bound to a
+Banda account: a member's device already in confirms their new one, an
+admin only when they have none left. The pick below is that rule for a
+machine with no account: a Person vouches for their own devices.
 
 | | Way | |
 |---|---|---|
