@@ -56,13 +56,11 @@ import { Program, versionOf } from "./program"
 import {
   cleaned,
   DEVICE,
-  doorAnswers,
   doorsKept,
   HOST_KEY,
   installThere,
   keep,
   lineAt,
-  type Link,
   type Listed,
   onTailnet,
   ownOf,
@@ -74,8 +72,8 @@ import {
   type Times,
   TIMES,
   whereOf,
-  RELAY_WAIT,
 } from "./routes"
+import { doorAnswers, type Link, RELAY_WAIT } from "./doors"
 
 /** A host's name: plain, and none of the names Banda keeps for its own. */
 const NAME = /^[a-z0-9-]+$/

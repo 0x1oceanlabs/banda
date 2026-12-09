@@ -59,10 +59,8 @@ import { type MachineIcon, type Named, PROTOCOL } from "@banda/contract"
 import { Refused, writeWhole } from "@banda/desktop-kit"
 import {
   doorParts,
-  doorSocket,
   type EngineAt,
   type HostEntry,
-  type HostState,
   type HostTest,
 } from "@banda/core"
 import type { DialAnswer } from "./engine"
@@ -79,6 +77,19 @@ import {
   Stream,
 } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
+import {
+  atDoor,
+  away,
+  doorAnswers,
+  type Ended,
+  held,
+  type KeptDoor,
+  type Link,
+  linkOf,
+  notAnswered,
+  roadAgain,
+  silent,
+} from "./doors"
 import { channel, CHANNELS } from "./channel"
 import { command } from "./child"
 import { SAID } from "./program"
@@ -113,6 +124,12 @@ export const doorKept = (host: Listed, run: Run): Door | undefined => {
     (host.relay === undefined ? undefined : kept[host.name])
   )
 }
+
+/** What this device keeps of `host`'s door, as the roads to it ask. */
+const keptAt = (host: Listed, run: Run): KeptDoor => ({
+  kept: () => doorKept(host, run),
+  proved: (hostKey) => provedBy(host, hostKey, run),
+})
 
 /** Whether a door is served where the page reaches one: a door's
  * address under `ts.net`, as the page's policy lets it reach a door
@@ -662,25 +679,6 @@ const PORT_TRIES = 3
 /** How many lines from ssh the log takes from a host in a minute. */
 const LINES_A_MINUTE = 20
 
-/** A host's state without its entry, as the page sees it. */
-type Without<T> = T extends unknown ? Omit<T, "name" | "ssh" | "banda"> : never
-export type Link = Without<HostState>
-
-/** How one go at a host ended, and whether it was live meanwhile. */
-export type Ended = (
-  | { state: "away"; why: string }
-  | { state: "stopped" }
-  | { state: "refused"; why: string }
-) & { live?: boolean }
-
-export const away = (why: string): Ended => ({ state: "away", why })
-
-/** How the page sees a go's end. */
-export const linkOf = (ended: Ended): Link =>
-  ended.state === "stopped"
-    ? { state: "stopped" }
-    : { state: ended.state, why: ended.why }
-
 /** How a go tells the host's state: `set` it, or `begin` a go, which
  * `next` ends the wait before, as `link` (connecting, or stopped for the
  * wait before the first go). */
@@ -764,7 +762,7 @@ const keepAtDoor = (host: Listed, { set, begin }: Tell, run: Run) =>
               )
             : !(yield* provedBy(host, kept.hostKey, run))
               ? refused("it says the host key that another machine proved")
-              : yield* Effect.scoped(atDoor(host, set, run))
+              : yield* Effect.scoped(atDoor(host, set, run, keptAt(host, run)))
       const end = ended ?? away(notAnswered(host))
       if (!ended?.live) yield* set(linkOf(end))
       if (ended?.live || end.state === "refused") wait = times.first
@@ -876,7 +874,7 @@ const once = (
     if (quick) {
       // Its relay after the tailnet, before ssh, which the tailnet often
       // carries too.
-      const ended = yield* atDoor(host, set, run)
+      const ended = yield* atDoor(host, set, run, keptAt(host, run))
       if (ended?.state === "refused") relayRefused = ended.why
       else if (ended) return ended
       // Then ssh, while its door and relay are asked again: a road that is
@@ -889,6 +887,7 @@ const once = (
         roadAgain(
           host,
           run,
+          keptAt(host, run),
           inBy,
           relayRefused === undefined,
           (why) => (relayRefused = why)
@@ -896,7 +895,14 @@ const once = (
       )
       return "ended" in won
         ? won.ended
-        : yield* held(host, set, run, won.found.kept, won.found.road)
+        : yield* held(
+            host,
+            set,
+            run,
+            keptAt(host, run),
+            won.found.kept,
+            won.found.road
+          )
     }
     /** When a sign-in link showed, which gives the Person longer. */
     let signin: number | undefined
@@ -1032,7 +1038,7 @@ const once = (
     // Where its door is served is asked beside the go, for the next.
     yield* Effect.forkScoped(servedAt(host, run))
     // ssh is in: the tailnet, or its forward, not the relay.
-    const tailnet = yield* atDoor(host, set, run, false)
+    const tailnet = yield* atDoor(host, set, run, keptAt(host, run), false)
     if (tailnet) return tailnet
 
     for (let tries = 1; ; tries++) {
@@ -1131,17 +1137,6 @@ const once = (
   )
 }
 
-/** Ends, as away for `why`, once what `answers` asks answered nothing
- * twice in a row, asked every `every` ms. */
-const silent = (answers: Effect.Effect<boolean>, every: number, why: string) =>
-  Effect.gen(function* () {
-    for (let missed = 0; missed < 2;) {
-      yield* Effect.sleep(every)
-      missed = (yield* answers) ? 0 : missed + 1
-    }
-    return away(why)
-  })
-
 /** What this device keeps of a machine it paired at, by its address, to
  * reach its door on the tailnet: the host key it proved, the device this
  * one is there, its build as its last go over ssh said it, and where its
@@ -1196,204 +1191,6 @@ const servedAt = (host: Entry, run: Run) =>
     }),
     Effect.ignore
   )
-
-/** Whether the door at `url` answers now as the page will ask it: a
- * WebSocket through the same pipe, whose first frame is a door's
- * challenge that says `hostKey`. Its signature is the page's to check,
- * as it holds the door to it; this only says the pipe carries the door. */
-export const doorAnswers = (url: string, hostKey: string, within: number) =>
-  Effect.callback<boolean>((resume) => {
-    let socket: WebSocket | undefined
-    const say = (answers: boolean) => {
-      clearTimeout(late)
-      socket?.close()
-      resume(Effect.succeed(answers))
-    }
-    const late = setTimeout(() => say(false), within)
-    try {
-      socket = new WebSocket(url)
-      socket.onerror = socket.onclose = () => say(false)
-      socket.onmessage = ({ data }) => {
-        try {
-          const frame = JSON.parse(String(data)) as Record<string, unknown>
-          say(frame.type === "challenge" && frame.host_key === hostKey)
-        } catch {
-          say(false)
-        }
-      }
-    } catch {
-      say(false)
-    }
-    return Effect.sync(() => say(false))
-  })
-
-/** Why the relay carried nothing: said where it is logged, and on the
- * row of a machine reached at its door alone. */
-const RELAY_SILENT =
-  "the relay may refuse this device, or the machine is not there"
-
-/** Why a machine reached at its door alone is away. */
-const notAnswered = (host: Listed) =>
-  host.relay === undefined
-    ? "its door on the tailnet does not answer"
-    : `its door does not answer, on the tailnet or through its relay: ${RELAY_SILENT}`
-
-/** How long the first answer through a relay may take: the engine dials
- * the machine first. */
-export const RELAY_WAIT = 15_000
-
-/**
- * A go at `host` at its door with no ssh (ADR 0124, decision 4): by the
- * road that answers first of its door on the tailnet and, with `relay`,
- * the relay its entry names, which this machine's engine dials by host
- * key with this device's key, carrying a port of this loopback to the
- * door (`run.dial`; ADR 0177, decision 4). Live while that door answers,
- * with the page given its address, the device this one is and the host
- * key to hold it to. None where this device keeps no pairing there,
- * another machine holds its key, or no road answers now: ssh goes on. It
- * starts nothing there, and says the build the last go over ssh said.
- */
-const atDoor = (
-  host: Listed,
-  set: (link: Link, address?: EngineAt) => Effect.Effect<void>,
-  run: Run,
-  relay = true
-): Effect.Effect<Ended | undefined> =>
-  Effect.gen(function* () {
-    const found = yield* roadAt(host, set, run, relay)
-    if (found === undefined) return undefined
-    // The relay refuses this device: no asking again changes that soon.
-    if ("refused" in found.road)
-      return { state: "refused", why: found.road.refused } satisfies Ended
-    return yield* held(host, set, run, found.kept, found.road)
-  })
-
-type Road = { url: string; route: "tailnet" | "relay" }
-type Found = { kept: Door; road: Road | { refused: string } }
-
-/** A road to `host`'s door that answers now, with what this device keeps
- * of it there: its door on the tailnet, else, with `relay`, its relay. */
-const roadAt = (
-  host: Listed,
-  set: (link: Link, address?: EngineAt) => Effect.Effect<void>,
-  run: Run,
-  relay: boolean
-): Effect.Effect<Found | undefined> =>
-  Effect.gen(function* () {
-    const kept = doorKept(host, run)
-    if (run.key === undefined || kept === undefined) return undefined
-    const { hostKey } = kept
-    if (!(yield* provedBy(host, hostKey, run))) return undefined
-    const tailnet = kept.door === undefined ? undefined : doorSocket(kept.door)
-    const road: Found["road"] | undefined =
-      tailnet !== undefined &&
-      (yield* doorAnswers(tailnet, hostKey, run.times.door))
-        ? { url: tailnet, route: "tailnet" }
-        : relay && host.relay !== undefined
-          ? yield* throughRelay(host, host.relay, hostKey, set, run)
-          : undefined
-    return road === undefined ? undefined : { kept, road }
-  })
-
-/** A road to `host`'s door that answers, asked every `times.door` ms
- * until ssh is in (`sshIn`): after that, none. A relay that refuses this
- * device is asked no more, and its words go to `refused`. */
-const roadAgain = (
-  host: Listed,
-  run: Run,
-  sshIn: Deferred.Deferred<void>,
-  relay: boolean,
-  refused: (why: string) => void
-) =>
-  Effect.gen(function* () {
-    while (true) {
-      yield* Effect.sleep(run.times.door)
-      if (yield* Deferred.isDone(sshIn)) return yield* Effect.never
-      // Said by nothing: ssh says how its go goes, as a sign-in link.
-      const found = yield* roadAt(host, () => Effect.void, run, relay)
-      // ssh in while it was asked goes on.
-      if (found === undefined || (yield* Deferred.isDone(sshIn))) continue
-      if (!("refused" in found.road))
-        return { kept: found.kept, road: found.road }
-      refused(found.road.refused)
-      relay = false
-    }
-  })
-
-/** Live at `host`'s door by the road `found`, until it stops answering;
- * through its relay, it moves to its door on the tailnet once that
- * answers. */
-const held = (
-  host: Listed,
-  set: (link: Link, address?: EngineAt) => Effect.Effect<void>,
-  run: Run,
-  kept: Door,
-  road: Road
-) =>
-  Effect.gen(function* () {
-    const { hostKey, device, build, version } = kept
-    let { url, route } = road
-    while (true) {
-      const where =
-        route === "tailnet" ? "at its door on the tailnet" : "through its relay"
-      yield* set(
-        { state: "live", build, version, own: yield* run.own, route },
-        { url, door: { device, hostKey } }
-      )
-      yield* Console.info(`banda: ${host.name} is live, ${where}`)
-      const ended = silent(
-        doorAnswers(url, hostKey, run.times.door),
-        run.times.door,
-        `${host.name}'s door stopped answering ${where}`
-      )
-      // Through its relay, its door on the tailnet is asked too, as kept
-      // now (one learned since counts), and the page moves there as soon
-      // as it answers.
-      const back =
-        route === "relay" ? answersAgain(host, hostKey, run) : Effect.never
-      const end = yield* Effect.raceFirst(ended, back)
-      if (typeof end !== "string") {
-        yield* set(linkOf(end))
-        return { ...end, live: true } satisfies Ended
-      }
-      url = end
-      route = "tailnet"
-    }
-  })
-
-/** The door on the tailnet `host` keeps, once it answers with
- * `hostKey`: asked every `times.door` ms. */
-const answersAgain = (host: Listed, hostKey: string, run: Run) =>
-  Effect.gen(function* () {
-    const every = run.times.door
-    while (true) {
-      yield* Effect.sleep(every)
-      const door = doorKept(host, run)?.door
-      const socket = door === undefined ? undefined : doorSocket(door)
-      if (socket && (yield* doorAnswers(socket, hostKey, every))) return socket
-    }
-  })
-
-/** The door of `host` through `relay`, once it answers there. */
-const throughRelay = (
-  host: Listed,
-  relay: string,
-  hostKey: string,
-  set: (link: Link, address?: EngineAt) => Effect.Effect<void>,
-  run: Run
-) =>
-  Effect.gen(function* () {
-    yield* set({ state: "connecting" })
-    const dialled = yield* run.dial(hostKey, relay)
-    if (dialled === undefined || "refused" in dialled) return dialled
-    const url = `ws://127.0.0.1:${dialled.port}/ws`
-    if (yield* doorAnswers(url, hostKey, RELAY_WAIT))
-      return { url, route: "relay" as const }
-    yield* Console.error(
-      `banda: ${host.name} did not answer through its relay: ${RELAY_SILENT}`
-    )
-    return undefined
-  })
 
 /** A host key, as an engine says it: an Ed25519 key in base64url. */
 export const HOST_KEY = /^[\w-]{43}$/
