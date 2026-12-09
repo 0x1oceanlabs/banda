@@ -5,6 +5,8 @@ import type { FromTask } from "./FromTask";
 import type { IssueState } from "./IssueState";
 import type { PlanStep } from "./PlanStep";
 import type { QuestionState } from "./QuestionState";
+import type { SentState } from "./SentState";
+import type { SentTo } from "./SentTo";
 import type { SubagentId } from "./SubagentId";
 import type { SubagentState } from "./SubagentState";
 import type { ToolKind } from "./ToolKind";
@@ -61,4 +63,12 @@ note?: string,
 /**
  * It has a form, which `entry` reads with what was filled in.
  */
-form?: boolean, } | { "kind": "notice", text: string, } | { "kind": "moved", from: string, to: string, } | { "kind": "visual", title: string, } | { "kind": "issue", title: string, state: IssueState, url?: string, } | { "kind": "subagent", subagent: SubagentId, title: string, role?: string, state?: SubagentState, } | { "kind": "messaged", subagent: SubagentId, text?: string, } | { "kind": "crew", crew: CrewId, title: string, state?: CrewState, };
+form?: boolean, } | { "kind": "notice", text: string, } | { "kind": "moved", from: string, to: string, } | { "kind": "visual", title: string, } | { "kind": "issue", title: string, state: IssueState, url?: string, } | { "kind": "subagent", subagent: SubagentId, title: string, role?: string, state?: SubagentState, } | { "kind": "messaged", subagent: SubagentId, text?: string, } | { "kind": "sent", to: SentTo, text: string, 
+/**
+ * It tells, and waits for no reply.
+ */
+tells?: boolean, state: SentState, 
+/**
+ * Why it came to nothing, in Banda's words, where it did.
+ */
+why?: string, } | { "kind": "crew", crew: CrewId, title: string, state?: CrewState, };

@@ -10,7 +10,7 @@
 
 use crate::model::{FromTask, Opener, ThreadId, TurnState};
 use crate::rules::to_thread;
-use crate::{Message, Sent, Target, Waiting, elsewhere, send, store, waits};
+use crate::{Message, Sent, Target, Waiting, elsewhere, send, sent, store, waits};
 use banda_kernel::{AgentId, Call, Error, Fence, Participant, ProjectId, Refusal, Tx};
 
 /// How another Task's Agent writes a message: as what, from which Task,
@@ -150,6 +150,7 @@ pub fn answer_back(
     if elsewhere::answer(tx, turn, &text)? || store::thread(tx.sql(), asking)?.is_none() {
         return Ok(());
     }
+    sent::answered_here(tx, turn)?;
     let message = Message {
         text,
         images: Vec::new(),

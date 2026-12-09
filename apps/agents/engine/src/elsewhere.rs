@@ -32,6 +32,7 @@ use crate::model::{
 };
 use crate::rules;
 use crate::rules::title::{one_line, start};
+use crate::sent::{self, Arrived};
 use crate::store;
 use crate::talk::By;
 use crate::{Message, Sent, Target, Waiting, waits};
@@ -149,6 +150,10 @@ pub struct Asker {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub machine: Option<String>,
+    /// The asking Task's entry of the message (ADR 0166, decision 11).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sent: Option<ItemId>,
 }
 
 impl From<&Asker> for FromTask {
@@ -168,14 +173,14 @@ impl From<&Asker> for FromTask {
 #[derive(Clone, Deserialize, Serialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct Asked {
-    thread: ThreadId,
-    text: String,
-    asker: Asker,
+    pub(crate) thread: ThreadId,
+    pub(crate) text: String,
+    pub(crate) asker: Asker,
     trusted: bool,
     /// It tells, and waits for no reply.
     #[serde(default)]
     #[ts(optional, as = "Option<bool>")]
-    tells: bool,
+    pub(crate) tells: bool,
 }
 
 /// What `answered` takes: the answer for `thread`, from `answerer`.
@@ -198,6 +203,8 @@ struct Answer {
     thread: ThreadId,
     title: String,
     text: String,
+    #[serde(default)]
+    sent: Option<ItemId>,
 }
 
 /// The Agent of the call's Task asks `thread` of `project`, another
@@ -218,7 +225,7 @@ pub async fn write_to(
         ));
     }
     let here = call.project();
-    let id = here.id();
+    let (id, entry) = (here.id(), ItemId::new());
     let (from, title, chain) = here
         .read(move |sql| {
             let from = rules::to_thread::own_thread(store::thread_of(sql, agent)?)?;
@@ -244,6 +251,7 @@ pub async fn write_to(
             chain,
             answers: None,
             machine: named,
+            sent: Some(entry),
         },
         trusted: here.trusted(),
         tells: opener == Opener::Tell,
@@ -251,7 +259,7 @@ pub async fn write_to(
     let params = serde_json::to_value(&asked).map_err(|_| Refusal::internal())?;
     let id = call.command_id()?;
     let sent = here.deliver(project, id, "asked", call.participant(), params);
-    match sent.await {
+    match sent::going(here, (from, agent), (project, &asked), sent).await {
         Ok(sent) => serde_json::from_value(sent).map_err(|_| Refusal::internal()),
         // Its machine does not answer now: the message waits here, and
         // goes as it does, or Banda tells the Agent it did not (ADR
@@ -296,7 +304,7 @@ pub const WAITS_FOR: std::time::Duration = std::time::Duration::from_secs(MINUTE
 
 /// What goes to another Project's Task, carried from this one's outbox:
 /// replayed after a restart, and tried for [`WAITS_FOR`].
-pub const CARRIED: [&str; 4] = [ANSWER, ENDED, SAID, ASK];
+pub const CARRIED: [&str; 4] = [ANSWER, ENDED, sent::SAID, ASK];
 
 /// The effect that carries an Agent's message to a Task whose machine did
 /// not answer as it was sent.
@@ -328,11 +336,12 @@ pub async fn carry_ask(project: ModuleProject, effect: &Effect) -> Outcome {
         return Outcome::Fail("a message for another machine's Task that reads amiss".into());
     };
     asked.trusted = project.trusted();
-    let (thread, from) = (asked.thread, asked.asker.place.thread);
+    let (thread, from, entry) = (asked.thread, asked.asker.place.thread, asked.asker.sent);
     let Ok(params) = serde_json::to_value(&asked) else {
         return Outcome::Fail("a message that cannot be written".into());
     };
     let carried = deliver_once_more(&project, to, (id, Some(id)), "asked", agent, params).await;
+    let went = sent::went(&carried);
     let says = match carried {
         Ok(sent) => {
             let waits = match serde_json::from_value::<Sent>(sent) {
@@ -358,7 +367,13 @@ pub async fn carry_ask(project: ModuleProject, effect: &Effect) -> Outcome {
         ),
         Err(refused) => return Outcome::Retry(refused.message),
     };
-    match project.write(move |tx| waits::tell(tx, from, &says)).await {
+    let told = move |tx: &mut Tx<'_>| {
+        if let (Some(entry), Some(went)) = (entry, went) {
+            sent::stands(tx, entry, thread, went)?;
+        }
+        waits::tell(tx, from, &says)
+    };
+    match project.write(told).await {
         Ok(()) => Outcome::Done,
         Err(error) => Outcome::Retry(error.to_string()),
     }
@@ -370,6 +385,7 @@ pub fn settle_ask(tx: &mut Tx<'_>, effect: &Effect) -> Result<(), Error> {
     let Ok(Ask { asked, .. }) = serde_json::from_value::<Ask>(effect.payload.clone()) else {
         return Ok(());
     };
+    sent::unanswered(tx, &asked, MINUTES)?;
     let says = format!(
         "Your message to the Task {} was not delivered: its machine did not answer within \
          {MINUTES} minutes.",
@@ -468,8 +484,9 @@ pub async fn inbound(call: &Call) -> Result<Inbounds, Refusal> {
     })
 }
 
-/// Takes what another Project's Agent asks a Task of this one.
-pub async fn asked(call: Call, mut asked: Asked) -> Result<Sent, Refusal> {
+/// Takes what another Project's Agent asks a Task of this one, `on` this
+/// machine, by its name.
+pub async fn asked(call: Call, mut asked: Asked, on: Option<String>) -> Result<Arrived, Refusal> {
     // The machine it wrote from is said only of another machine, and
     // cleaned as a window cleans a machine's name.
     let said = asked.asker.machine.take();
@@ -478,8 +495,10 @@ pub async fn asked(call: Call, mut asked: Asked) -> Result<Sent, Refusal> {
     let sender = asked.asker.place.project;
     let author = from_elsewhere(&call, Some(sender))?;
     let here = call.project().clone();
-    call.command(
-        move |tx| match says(tx.sql(), Some(sender), asked.trusted)? {
+    let on = on.filter(|_| call.delivered_from_machine().is_some());
+    call.command(move |tx| {
+        let thread = asked.thread;
+        let sent = match says(tx.sql(), Some(sender), asked.trusted)? {
             Inbound::Accept => let_in(tx, author, asked),
             Inbound::Hold => hold(tx, author, asked),
             Inbound::Refuse => Err(Refusal::forbidden(format!(
@@ -487,8 +506,9 @@ pub async fn asked(call: Call, mut asked: Asked) -> Result<Sent, Refusal> {
                 here.name()
             ))
             .into()),
-        },
-    )
+        };
+        sent::arrived(tx, sent?, thread, (&here, on))
+    })
     .await
 }
 
@@ -531,7 +551,7 @@ const REFUSE: &str = "refuse";
 /// says, and of its message in its quiet line, in characters: its title,
 /// with the name of the machine it came from, and that line fit what an
 /// App's Question may be (`asks.rs`).
-const FROM: usize = 58;
+pub(crate) const FROM: usize = 58;
 const TEXT: usize = 299;
 
 /// How much of the sender's Project's name the "always" answer says, so
@@ -657,7 +677,7 @@ pub fn decided(tx: &mut Tx<'_>, item: ItemId, choice: &str) -> Result<(), Error>
             let from = Some(asked.asker.place.project);
             store::set_inbound(tx.sql(), from, Some(Inbound::Accept))?;
         }
-        _ => return refused(tx, thread, &asked.asker, "was refused by its Person"),
+        _ => return sent::refused(tx, thread, &asked.asker, "was refused by its Person"),
     }
     take_in(
         tx,
@@ -680,10 +700,10 @@ fn take_in(
 ) -> Result<(), Error> {
     let sender = asked.asker.clone();
     match let_in(tx, author, asked) {
-        Ok(_) => Ok(()),
+        Ok(_) => sent::let_in(tx, thread, &sender),
         Err(Error::Refused(why)) => {
             let how = format!("{how}: {}", why.message);
-            refused(tx, thread, &sender, how.trim_end_matches('.'))
+            sent::refused(tx, thread, &sender, how.trim_end_matches('.'))
         }
         Err(error) => Err(error),
     }
@@ -713,7 +733,7 @@ pub fn let_go(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
         return take_in(tx, author, thread, asked, "was not taken");
     }
     let how = "was not let in: its Person did not answer within a day";
-    refused(tx, thread, &asked.asker, how)
+    sent::refused(tx, thread, &asked.asker, how)
 }
 
 /// The messages held for `thread` are refused: all of them, as it leaves
@@ -721,97 +741,12 @@ pub fn let_go(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
 /// went with the entries its Person took back.
 pub fn left(tx: &mut Tx<'_>, thread: ThreadId, gone: bool) -> Result<(), Error> {
     for Held { asked, .. } in store::take_held_of(tx.sql(), thread, gone)? {
-        refused(
+        sent::refused(
             tx,
             thread,
             &asked.asker,
             "was not let in: its Task went on without it",
         )?;
-    }
-    Ok(())
-}
-
-/// The effect that carries Banda's word to a Task of another Project.
-pub const SAID: &str = "said-elsewhere";
-
-/// What `said` takes: Banda's word `says`, for `thread`'s Agent.
-#[derive(Deserialize, Serialize, TS, JsonSchema)]
-#[ts(export_to = "agents/")]
-pub struct Noticed {
-    thread: ThreadId,
-    says: String,
-}
-
-/// The [`SAID`] effect: `said`, for a Task of the Project `to`, by
-/// `agent`, under `id`.
-#[derive(Deserialize, Serialize)]
-struct Say {
-    id: CommandId,
-    agent: AgentId,
-    to: ProjectId,
-    said: Noticed,
-}
-
-/// Queues for `sender` that its message to `thread` came to nothing, as
-/// `how` says.
-fn refused(tx: &mut Tx<'_>, thread: ThreadId, sender: &Asker, how: &str) -> Result<(), Error> {
-    let Some((title, agent)) = store::title_and_agent(tx.sql(), thread)? else {
-        return Ok(());
-    };
-    let title = start(&one_line(&title), FROM);
-    let say = Say {
-        id: CommandId::new(),
-        agent,
-        to: sender.place.project,
-        said: Noticed {
-            thread: sender.place.thread,
-            says: format!(
-                "Your message to Task \"{title}\" {how}. Nothing more comes of it, and no \
-                 watch is set."
-            ),
-        },
-    };
-    tx.enqueue(SAID, &format!("said:{}", sender.place.thread), &say)
-}
-
-/// Carries Banda's queued word to its Project.
-pub async fn carry_said(project: ModuleProject, effect: &Effect) -> Outcome {
-    let Ok(Say {
-        id,
-        agent,
-        to,
-        said,
-    }) = serde_json::from_value(effect.payload.clone())
-    else {
-        return Outcome::Fail("Banda's word for another Project's Task that reads amiss".into());
-    };
-    let Ok(params) = serde_json::to_value(&said) else {
-        return Outcome::Fail("Banda's word that cannot be written".into());
-    };
-    arrive(&project, to, id, "said", agent, params, false).await
-}
-
-/// Takes Banda's word of another Project's Task for one of this
-/// Project's, and tells its Agent. A Task that went to another Project
-/// of this machine meanwhile hears it there, as an answer does.
-pub async fn said(call: Call, said: Noticed) -> Result<(), Refusal> {
-    let author = from_elsewhere(&call, None)?;
-    let (thread, says) = (said.thread, said.says.clone());
-    let went = call
-        .command(move |tx| {
-            if store::thread(tx.sql(), thread)?.is_none() {
-                return store::went_to(tx.sql(), thread);
-            }
-            waits::tell(tx, thread, &says)?;
-            Ok(None)
-        })
-        .await?;
-    if let Some(to) = went {
-        let params = serde_json::to_value(&said).map_err(|_| Refusal::internal())?;
-        let on = call
-            .project()
-            .deliver(to, CommandId::new(), "said", author, params);
-        on.await?;
     }
     Ok(())
 }
@@ -844,6 +779,7 @@ pub async fn answered(call: Call, mut answered: Answered) -> Result<(), Refusal>
             {
                 return Ok(None);
             }
+            sent::answered(tx, &answerer)?;
             write(tx, author, thread, text, (Opener::Answered, answerer))?;
             Ok(None)
         })
@@ -897,7 +833,7 @@ fn write(
 
 /// The Agent that writes, carried by `deliver` from another Project:
 /// from `from`, when it names one.
-fn from_elsewhere(call: &Call, from: Option<ProjectId>) -> Result<Participant, Refusal> {
+pub(crate) fn from_elsewhere(call: &Call, from: Option<ProjectId>) -> Result<Participant, Refusal> {
     let author = call.participant();
     let carried = call.delivered_from();
     if author.agent().is_none() || carried.is_none() || from.is_some_and(|f| carried != Some(f)) {
@@ -925,6 +861,7 @@ pub fn answer(tx: &mut Tx<'_>, turn: &store::Turn, text: &str) -> Result<bool, E
         thread: turn.thread,
         title,
         text: text.to_owned(),
+        sent: asker.sent,
     };
     tx.enqueue(ANSWER, &asker.place.thread.to_string(), &answer)?;
     Ok(true)
@@ -943,6 +880,7 @@ pub async fn carry(project: ModuleProject, effect: &Effect, named: Option<String
         thread,
         title,
         text,
+        sent,
     }) = serde_json::from_value(effect.payload.clone())
     else {
         return Outcome::Fail("an answer of another Project's Task that reads amiss".into());
@@ -960,6 +898,7 @@ pub async fn carry(project: ModuleProject, effect: &Effect, named: Option<String
             chain: Vec::new(),
             answers: Some(turn),
             machine: named,
+            sent,
         },
     };
     let Ok(params) = serde_json::to_value(&answered) else {
@@ -971,7 +910,7 @@ pub async fn carry(project: ModuleProject, effect: &Effect, named: Option<String
 /// Carries `params` to `method` of `to` as `agent`'s, under `id`. What
 /// cannot arrive, as in a Project removed, is let go of; what may yet, is
 /// tried again.
-async fn arrive(
+pub(crate) async fn arrive(
     project: &ModuleProject,
     to: ProjectId,
     id: CommandId,

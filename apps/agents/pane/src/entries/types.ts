@@ -51,6 +51,9 @@ export type EntryFacts = {
   /** The Crew an anchor names, as its card shows it (ADR 0103, decision
    * 18); none for any other entry. */
   crew?: Crew
+  /** The Task of this Project a message the Agent sent went to, or
+   * `"gone"` (ADR 0166, decision 11); none for any other entry. */
+  goesTo?: ListedThread | "gone"
 }
 
 /** A sub-agent where it started (ADR 0103, decision 15): the same object

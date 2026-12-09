@@ -481,6 +481,13 @@ CREATE TABLE agents_told (
 CREATE INDEX agents_items_questions ON agents_items (thread)
     WHERE json_extract(body, '$.kind') = 'question';
 "#,
+    r#"
+-- The asking Task's entry of what asked a turn (ADR 0166, decision 11).
+CREATE TABLE agents_sent (
+    turn TEXT PRIMARY KEY,
+    item TEXT NOT NULL
+);
+"#,
 ];
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -2174,6 +2181,10 @@ pub fn rewind(sql: &Connection, thread: ThreadId, turn: TurnId, now: i64) -> Res
         params![thread, turn],
     )?;
     sql.execute(
+        &format!("DELETE FROM agents_sent WHERE turn IN ({LATER})"),
+        params![thread, turn],
+    )?;
+    sql.execute(
         &format!("DELETE FROM agents_turns WHERE id IN ({LATER})"),
         params![thread, turn],
     )?;
@@ -2204,6 +2215,7 @@ pub fn delete_thread(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
         "DELETE FROM agents_subagents WHERE thread = ?1",
         "DELETE FROM agents_crews WHERE thread = ?1",
         "DELETE FROM agents_askers WHERE turn IN (SELECT id FROM agents_turns WHERE thread = ?1)",
+        "DELETE FROM agents_sent WHERE turn IN (SELECT id FROM agents_turns WHERE thread = ?1)",
         "DELETE FROM agents_turns WHERE thread = ?1",
         "DELETE FROM agents_threads WHERE id = ?1",
     ] {
@@ -5790,7 +5802,10 @@ mod tests {
         // trusted: the Project's own word, of no Task.
         // And what its session read as it opened (ADR 0165): where it
         // goes, its session opens anew and keeps what it reads there.
-        const APART: [&str; 9] = [
+        // And what showed what asked a turn of it: the asking Task's
+        // entry stays in this Project, as it stood (ADR 0166, decision 11).
+        const APART: [&str; 10] = [
+            "agents_sent",
             "agents_told",
             "agents_inbound",
             "agents_images",

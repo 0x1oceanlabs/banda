@@ -76,6 +76,8 @@ function wordsOf({ body }: Item): string {
       return ""
     case "messaged":
       return body.text ?? ""
+    case "sent":
+      return `${body.to.title}\n${body.text}`
   }
 }
 

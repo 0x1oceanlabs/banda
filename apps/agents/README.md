@@ -726,6 +726,25 @@ PR.
   `read` gives an Agent the same. One of another machine says that
   machine too, as its asker or answerer named it (`from.machine`): "in
   <Project> on <machine>", and it opens nothing here.
+- **What was sent, in the sender's Task** (ADR 0166, decision 11,
+  `sent.rs`): an Agent's `send` or `tell` to another Task puts Banda's
+  entry (`Body::Sent`) in its own turn: to whom (`SentTo`: the Task's
+  title, and its Project and machine as that Project names them), what,
+  and how it stands (`SentState`). Banda moves it on in place, never
+  back, by the fact `message.sent` given again: waits for the machine,
+  held, delivered, then answered, refused or not delivered, with why
+  in Banda's words (`why`). The entry is written before the message
+  goes, so an answer however soon finds it. Its ID goes
+  with the message: for a Task of this Project the asked turn keeps it
+  (`agents_sent`); to another Project it travels in `Asker.sent`, so
+  the answer (`Answered.answerer.sent`), Banda's word of a refusal or a
+  let-in (`Noticed.stands`) and the outbox's delivery name it, and the
+  Project that takes it says the Task's name in `Sent.to`: its title
+  only once it is let in, so a Project not trusted learns no more than
+  the ID its Agent was given. One sent
+  while no turn ran shows nowhere. The Thread Pane draws it as a card
+  where the call was, and leaves out the `send` and `tell` calls of its
+  turn that went well; Banda's words to the Agent stay.
 - **To a Task of another Project** (ADR 0166, `elsewhere.rs`): `send`
   with `project` beside `task`, words only, into a Task there is. The
   engine carries it there at once (`ModuleProject::deliver` to

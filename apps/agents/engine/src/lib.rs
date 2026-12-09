@@ -61,6 +61,7 @@ mod retirements;
 mod rules;
 mod search;
 pub mod sending;
+mod sent;
 mod skills;
 mod standing;
 mod store;
@@ -669,7 +670,7 @@ banda_kernel::methods! {
         /// What another Project's Agent asks a Task of this Project,
         /// carried here by its engine (ADR 0166): it arrives from no one
         /// else.
-        command asked(elsewhere::Asked) -> Sent, Write;
+        command asked(elsewhere::Asked) -> sent::Arrived, Write;
         /// The answer a Task of another Project gives one of this
         /// Project's Tasks, which asked it, carried here as `asked` is.
         command answered(elsewhere::Answered) -> (), Write;
@@ -683,7 +684,7 @@ banda_kernel::methods! {
         /// Banda's word of another Project's Task for one of this
         /// Project's, as that its message was refused, carried here as
         /// `asked` is.
-        command said(elsewhere::Noticed) -> (), Write;
+        command said(sent::Noticed) -> (), Write;
         /// A waiting message's new text.
         command edit(Edit) -> (), Write;
         /// Takes a waiting message back.
@@ -1866,8 +1867,8 @@ impl Agents {
         Ok(uses.await?)
     }
 
-    async fn asked(&self, call: Call, asked: elsewhere::Asked) -> Result<Sent, Refusal> {
-        elsewhere::asked(call, asked).await
+    async fn asked(&self, call: Call, asked: elsewhere::Asked) -> Result<sent::Arrived, Refusal> {
+        elsewhere::asked(call, asked, self.machine_named()).await
     }
 
     async fn answered(&self, call: Call, answered: elsewhere::Answered) -> Result<(), Refusal> {
@@ -2185,8 +2186,8 @@ impl Agents {
         elsewhere::watched(call, watched).await
     }
 
-    async fn said(&self, call: Call, said: elsewhere::Noticed) -> Result<(), Refusal> {
-        elsewhere::said(call, said).await
+    async fn said(&self, call: Call, said: sent::Noticed) -> Result<(), Refusal> {
+        sent::said(call, said).await
     }
 
     async fn ended(&self, call: Call, ended: elsewhere::Ended) -> Result<(), Refusal> {
@@ -2577,7 +2578,7 @@ impl Module for Agents {
             moving::MOVE => moving::run(&self.moves, &self.carries, project, &effect).await,
             elsewhere::ANSWER => elsewhere::carry(project, &effect, self.machine_named()).await,
             elsewhere::ENDED => elsewhere::carry_end(project, &effect).await,
-            elsewhere::SAID => elsewhere::carry_said(project, &effect).await,
+            sent::SAID => sent::carry_said(project, &effect).await,
             elsewhere::ASK => elsewhere::carry_ask(project, &effect).await,
             other => Outcome::Fail(format!("agents runs no effect of kind {other}")),
         }
@@ -3031,6 +3032,7 @@ fn send(
         from_thread,
         stopping: false,
     };
+    sent::here(tx, author, &turn, (&text, &from))?;
     let posted = Fact::MessagePosted {
         item: item.id,
         turn: turn.id,

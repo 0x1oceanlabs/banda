@@ -16,6 +16,7 @@ import {
   isReply,
   type Listing,
   running,
+  threadOf,
   type ThreadState,
   writerOf,
   writing,
@@ -69,6 +70,10 @@ export function factsOf(
       item.body.kind === "subagent" ? rows.get(item.body.subagent) : undefined,
     ...about(item),
     crew: item.body.kind === "crew" ? crews.get(item.body.crew) : undefined,
+    goesTo:
+      item.body.kind === "sent" && item.body.to.project === undefined
+        ? threadOf(writers, item.body.to.thread)
+        : undefined,
   })
 }
 

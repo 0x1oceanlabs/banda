@@ -14,6 +14,7 @@ import { MovedEntry } from "./moved"
 import { NoticeEntry } from "./notice"
 import { PlanEntry } from "./plan"
 import { QuestionEntry } from "./question"
+import { SentEntry } from "./sent"
 import { SubagentEntry } from "./subagent"
 import { ThoughtEntry } from "./thought"
 import type { EntryProps, EntryView } from "./types"
@@ -32,6 +33,7 @@ const VIEWS: { [K in Body["kind"]]: EntryView<K> } = {
   subagent: SubagentEntry,
   messaged: MessagedEntry,
   crew: CrewEntry,
+  sent: SentEntry,
 }
 
 /** One entry, drawn by its kind; drawn again only when it or what its

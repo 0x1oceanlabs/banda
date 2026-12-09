@@ -332,7 +332,7 @@ pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
 /// opens for it. While a told turn still waits, or once Banda opened
 /// [`IN_A_ROW`], the line is only posted, for the Agent's next prompt.
 /// Nothing in a Task that is not there. Banda's word of another
-/// Project's Task goes so too (`elsewhere::said`).
+/// Project's Task goes so too (`sent::said`).
 pub(crate) fn tell(tx: &mut Tx<'_>, thread: ThreadId, says: &str) -> Result<(), Error> {
     let says = &short(says);
     let Some((_, agent)) = store::title_and_agent(tx.sql(), thread)? else {

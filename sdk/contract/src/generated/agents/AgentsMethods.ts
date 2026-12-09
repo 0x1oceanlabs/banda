@@ -7,6 +7,7 @@ import type { AccountUse } from "./AccountUse";
 import type { Answer } from "./Answer";
 import type { AnswerIssue } from "./AnswerIssue";
 import type { Answered } from "./Answered";
+import type { Arrived } from "./Arrived";
 import type { Asked } from "./Asked";
 import type { Attach } from "./Attach";
 import type { ChangesAsk } from "./ChangesAsk";
@@ -232,7 +233,7 @@ tell: CommandMethod<Tell, Sent>,
  * carried here by its engine (ADR 0166): it arrives from no one
  * else.
  */
-asked: CommandMethod<Asked, Sent>, 
+asked: CommandMethod<Asked, Arrived>, 
 /**
  * The answer a Task of another Project gives one of this
  * Project's Tasks, which asked it, carried here as `asked` is.
