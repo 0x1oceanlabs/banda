@@ -60,7 +60,8 @@ _decided_.
    opened in a Task that waited already, or wrote into while it ran, is
    their own exchange: it calls as Done, and once they have seen it the
    Task stands Waits on again. Until decision 6 is built, the last of
-   ADR 0159's ten turns in a row that Banda opened calls as Done too, so
+   ADR 0159's ten turns in a row that Banda opened (a hundred since
+   2026-12-09: ADR 0166, decision 7) calls as Done too, so
    a chain that does not end still reaches the Person (_added as step 2
    was built_: the engine says it of a turn, as `latest.into_wait` on the
    list entry and on the turn's end).
@@ -109,8 +110,9 @@ _decided_.
    pull request merged or closed or a Task deleted, ends after its last
    news is told.
 
-   ADR 0159's ten turns in a row that Banda opened end no wait: the
-   tenth calls its Person as Done (decision 1), the news after it is only
+   ADR 0159's ten turns in a row that Banda opened (a hundred since
+   2026-12-09) end no wait: the
+   last calls its Person as Done (decision 1), the news after it is only
    shown, and once they write in the Task Banda tells its Agent again.
 
 7. **The Agent reports the chain once.** While it still waits, the Agent

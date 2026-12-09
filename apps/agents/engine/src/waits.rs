@@ -39,9 +39,9 @@
 //!
 //! Banda bounds what it starts itself (decision 8): news that comes while
 //! a turn it opened still waits joins it, as a quiet line its prompt
-//! takes along; and after [`IN_A_ROW`] turns Banda opened with no word of
-//! the Person's between, the news is only shown, and the Task is the
-//! Person's again.
+//! takes along; and after [`IN_A_ROW`] turns in a row that Banda opened,
+//! with no other turn between, the news is only shown, and the Task is
+//! the Person's again.
 
 use crate::model::{Body, Fact, Item, ItemId, Opener, ThreadId, TurnId, TurnState};
 use crate::notices::post;

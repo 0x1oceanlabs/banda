@@ -149,7 +149,9 @@ Evidence: [the research](../research/2026-12-06-a-task-that-wakes-on-an-event.md
    - At its deadline a Later comes back to the Person, not the Agent:
      "#595: no checks for 24 h".
    - At most 10 turns in a row for comments alone (ADR 0076), and 10
-     turns on one Later; then it comes back to the Person.
+     turns on one Later; then it comes back to the Person. _Amended
+     2026-12-09 (Roma's call; ADR 0166, decision 7):_ a hundred, as a
+     fuse far above what a Task's work comes to.
    - The Person's own comments, and a merge or close the Agent made, do
      not wake.
    - Who put the Task off is seen: "Put off by its Agent until #595's

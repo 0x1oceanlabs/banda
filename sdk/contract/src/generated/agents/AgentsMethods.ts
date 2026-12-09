@@ -223,8 +223,8 @@ send: CommandMethod<Send, Sent>,
  * comes back, and your Task waits for nothing. Its Agent reads
  * that it is from your Task's Agent, not its Person, in a turn
  * of its own, behind the one that runs. To get an answer, `send`.
- * Not your own Task; and a Task that took ten turns in a row with
- * no word of its Person takes no more until they write in it.
+ * Not your own Task; and a Task told a hundred times in a row
+ * with nothing else between takes no more tells: that is a loop.
  */
 tell: CommandMethod<Tell, Sent>, 
 /**

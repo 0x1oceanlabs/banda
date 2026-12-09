@@ -109,7 +109,15 @@ Evidence: [the research](../research/2026-12-06-agents-talk-to-agents.md).
    after the trial on real Harnesses):_ the ten in a row bound what is
    told, a `tell` and Banda's news. An ask is not counted: a Task that
    works for another takes as many as its work needs, and the circle
-   rule holds it.
+   rule holds it. _Amended 2026-12-09 (Roma's call, after a day of one
+   Task leading others):_ the bound is a fuse, not a limit on work. It
+   is a hundred, not ten, and each kind counts its own: a tell is
+   refused after a hundred turns in a row that tells opened, and Banda's
+   news after a hundred it opened itself. Any other turn between starts
+   the count anew, so a Task that hears from its pull requests and from
+   the Task that leads it is never closed by its own work. What it
+   stops is a run of tells alone, two Tasks that tell each other with no
+   end; tells with asks between are as unbounded as asks are.
 
 8. **An Agent outside Banda writes with a named pass** (_decided_). The
    Person gives one: `banda pass new "codex in tmux"`. A message with it

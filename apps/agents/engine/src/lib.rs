@@ -663,8 +663,8 @@ banda_kernel::methods! {
         /// comes back, and your Task waits for nothing. Its Agent reads
         /// that it is from your Task's Agent, not its Person, in a turn
         /// of its own, behind the one that runs. To get an answer, `send`.
-        /// Not your own Task; and a Task that took ten turns in a row with
-        /// no word of its Person takes no more until they write in it.
+        /// Not your own Task; and a Task told a hundred times in a row
+        /// with nothing else between takes no more tells: that is a loop.
         command tell(Tell) -> Sent, Write, tool "tell";
         /// What another Project's Agent asks a Task of this Project,
         /// carried here by its engine (ADR 0166): it arrives from no one
