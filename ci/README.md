@@ -1,8 +1,8 @@
 # CI
 
 `.github/workflows/ci.yml` runs `scripts/check.sh`'s parts side by side
-(`rust ts` in one job, as `ts` reads the checkpoints `rust` writes, and
-`window` in nine shards: six for most of its specs, three for those
+(`rust` and `ts` apart, `ts` writing itself the checkpoints and the
+engine it reads of the Rust, and `window` in nine shards: six for most of its specs, three for those
 that start arc, a second engine, whose tests are slow) on GitHub's own `ubuntu-24.04` runners, free for
 a public repository. Each shard takes its tests by their times, which
 `ci/window-times.tsv` keeps: Playwright's own shards count tests, and one
@@ -23,7 +23,7 @@ Electron. It runs when a PR changes the site or what it is built of
 
 Each job is a VM of its own, 4 CPUs and 16 GB, which GitHub throws away
 after it. What a run builds on is only the caches main's runs save
-(below): main's `rust ts` saves the dependencies every Linux part reads,
+(below): main's `rust` saves the dependencies every Linux part reads,
 and each part keeps pnpm's store and Electron's download by the
 lockfile. The Ubuntu packages a part needs, `ci/apt.sh` installs: only
 those the runner's image lacks (the window's libraries it has), and,
@@ -242,7 +242,7 @@ what GitHub leaves undone (#2563):
 GitHub keeps 10 GB of Actions caches for the repository, and past that
 deletes those used least lately, main's too. The tests'
 `Swatinem/rust-cache` entries (`macos-test`, `windows-test`,
-`windows-check`, and `linux`, which `check`'s `rust ts` saves and every
+`windows-check`, and `linux`, which `check`'s `rust` saves and every
 Linux part reads) are saved only from main (`save-if`), and a PR's run
 reads main's. `release-linux` is the release build's, saved only by a
 Dev's own pack, which a PR's pack reads. pnpm's store and Electron's download are one entry per

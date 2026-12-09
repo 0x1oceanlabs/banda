@@ -143,10 +143,8 @@ rust() {
   step "Rust: tests"
   local before; before=$(types)
   # The agents module's tests write checkpoints that the Pane's projection
-  # must reproduce (ADR 0014, decision 3); the ts part's tests read them, so
-  # it runs after this one, in the same checkout.
-  export BANDA_CHECKPOINTS="$PWD/target/checkpoints"
-  rm -rf "$BANDA_CHECKPOINTS" && mkdir -p "$BANDA_CHECKPOINTS"
+  # must reproduce (ADR 0014, decision 3); the ts part's tests read them.
+  checkpoints
   # The engine's tests build the adapters Banda carries from npm's
   # packages, and start them on the host's Node (ADR 0059).
   packages
@@ -178,9 +176,28 @@ rust() {
   fi
 }
 
+# Where the agents module's tests write their checkpoints, made empty.
+checkpoints() {
+  export BANDA_CHECKPOINTS="$PWD/target/checkpoints"
+  rm -rf "$BANDA_CHECKPOINTS" && mkdir -p "$BANDA_CHECKPOINTS"
+}
+
 ts() {
-  step "TypeScript: format, lints, types, tests"
   packages
+  # What the TypeScript tests read of the Rust: the checkpoints, and
+  # target/debug/banda with its list of sources (sdk/contract/test/built.ts).
+  # rust wrote them if it ran before; alone, as CI runs it beside rust, ts
+  # writes them itself: the one test target and a build, not every test.
+  if [[ -z ${BANDA_CHECKPOINTS:-} ]]; then
+    step "The checkpoints and the engine the TypeScript tests read"
+    checkpoints
+    local skip=() test
+    while read -r test; do skip+=(--skip "$test"); done < <(quarantined rust)
+    cargo test -p banda-agents --test agents --quiet -- "${skip[@]}"
+    cargo build --workspace --quiet
+  fi
+
+  step "TypeScript: format, lints, types, tests"
   pnpm exec prettier --check . --log-level warn
   # A Mac's files ignore case, so an import of ./Toasts finds toasts.ts
   # there: no two modules in a folder may differ by case alone.
