@@ -951,33 +951,34 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
     .getByRole("complementary", { name: "Sidebar" })
     .getByRole("option", { name: /hello/ })
   /** The Person lends a tab on the site `name`, which needs no yes, and
-   * the Agent reads it, which does: the tab asks the Person, and the
-   * Thread's row with it. */
+   * the Agent reads it, which does: its Task asks the Person, of their
+   * own tab (#2573, B2), and the Task's row with it. */
   const asking = async (name: string) => {
     const tab = await lentTab(window, `${on(name)}/`)
     const refused = await agentCalls(window, "browser_snapshot", { tab })
     expect(refused.isError).toBe(true)
     expect(refused.content[0]!.text).toContain(
-      `Tab ${tab} is on ${name}.localhost, which you may not use yet`
+      `Tab ${tab} is on ${name}.localhost, which you may not use yet: Banda asked your Person in your Task.`
     )
-    const pill = page.getByRole("status", {
-      name: `hello asks to use ${name}.localhost`,
+    const question = thread.getByRole("group", {
+      name: `Let this Task use ${name}.localhost in your tab?`,
     })
-    await expect(pill).toBeVisible()
-    await expect(row).toContainText(`Asks to use ${name}.localhost`)
-    return { tab, pill }
+    await expect(question).toBeVisible()
+    await expect(question).toContainText("Your tab is signed in as you.")
+    await expect(row).toContainText(`Let this Task use ${name}.localhost`)
+    return { tab, question }
   }
 
   // Once lets this Thread, and says so in it as the Person's message.
   const first = await asking("once")
   await page.screenshot({ path: "test-results/browser-site.png" })
-  await first.pill.getByRole("button", { name: "Once" }).click()
-  await expect(first.pill).toHaveCount(0)
+  await first.question.getByRole("button", { name: "Once" }).click()
+  await expect(first.question).toHaveCount(0)
   // Its echo has the message as a paragraph of its own.
   await expect(
     thread.locator("p", { hasText: "once.localhost: allowed once. Carry on." })
   ).toBeVisible()
-  await expect(row).not.toContainText("Asks to use")
+  await expect(row).not.toContainText("Let this Task use")
   expect(
     await agentSays(window, "browser_snapshot", { tab: first.tab })
   ).toContain("Title: Sign in")
@@ -985,7 +986,7 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
   // Always and Deny are for every Agent, in browser.toml.
   const file = join(dir, "config/browser.toml")
   const second = await asking("always")
-  await second.pill.getByRole("button", { name: "Always" }).click()
+  await second.question.getByRole("button", { name: "Always" }).click()
   await expect(
     thread.locator("p", {
       hasText: "always.localhost: always allowed. Carry on.",
@@ -995,7 +996,7 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
     .poll(() => textOf(file))
     .toMatch(/^"always.localhost" = "allow"$/m)
   const third = await asking("deny")
-  await third.pill.getByRole("button", { name: "Deny" }).click()
+  await third.question.getByRole("button", { name: "Deny" }).click()
   await expect(
     thread.locator("p", {
       hasText: "deny.localhost: denied. Carry on without it.",
@@ -1009,7 +1010,7 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
   expect(denied.content[0]!.text).toContain(
     "The Person lets no Agent use deny.localhost."
   )
-  await expect(third.pill).toHaveCount(0)
+  await expect(third.question).toHaveCount(0)
 
   // Settings shows them; a line changes, or ↶ takes it out.
   await page.keyboard.press("Alt+Comma")
