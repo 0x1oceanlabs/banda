@@ -1,7 +1,13 @@
 import type { Member } from "@banda/contract"
 import type { PairedDevice } from "@banda/contract/network"
 import { expect, test } from "vitest"
-import { removeWords, shownMembers, trustWords, yourRole } from "./roles"
+import {
+  removeWords,
+  shownMembers,
+  trustWords,
+  unnamedOwner,
+  yourRole,
+} from "./roles"
 
 const DEC_3 = Date.UTC(2026, 11, 3, 12)
 
@@ -86,6 +92,12 @@ test("the owner who named themselves is read by that name (ADR 0179, decision 23
 test("whose role the caller has is the engine's mark", () => {
   expect(yourRole([OWNER, { ...MAX, you: true }])).toBe("member")
   expect(yourRole([OWNER, MAX])).toBeUndefined()
+})
+
+test("the owner's own window asks their name while they have none, and no other's (ADR 0179, decision 23)", () => {
+  expect(unnamedOwner([{ ...OWNER, you: true }, ANN])).toBe(true)
+  expect(unnamedOwner([{ ...OWNER, you: true, name: "Roma" }])).toBe(false)
+  expect(unnamedOwner([OWNER, { ...ANN, you: true }])).toBe(false)
 })
 
 test("Remove asks once, with what the member loses", () => {

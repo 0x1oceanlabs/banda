@@ -298,15 +298,10 @@ impl Members {
 
     async fn name(&self, ask: Asked<'_>, NameSelf { name }: NameSelf) -> Result<Member, Refusal> {
         let name = member_name(&name)?;
-        let _one = self.changing.lock().await;
-        // As it stands now, under the lock, as `change` reads it.
-        self.allows(&ask.own.participant, crate::Right::Administer, false)?;
+        let (_one, roles) = self.opened(&ask).await?;
         let person = self.own(&ask.own.participant)?;
-        let roles: BTreeMap<_, _> = self.every().into_iter().collect();
-        let role = roles
-            .get(&person)
-            .copied()
-            .ok_or_else(|| Refusal::forbidden("Only a member of this machine may do this."))?;
+        // `opened` held the caller an admin.
+        let role = Role::Admin;
         let changed = MemberChanged {
             person,
             role: Some(role),
@@ -333,6 +328,18 @@ impl Members {
         }
     }
 
+    /// The members to change, one change at a time, each by its role, once
+    /// the caller is an admin as it stands now, under the lock: a change
+    /// meanwhile may have made them no admin.
+    async fn opened(
+        &self,
+        ask: &Asked<'_>,
+    ) -> Result<(tokio::sync::MutexGuard<'_, ()>, BTreeMap<PersonId, Role>), Refusal> {
+        let one = self.changing.lock().await;
+        self.allows(&ask.own.participant, crate::Right::Administer, false)?;
+        Ok((one, self.every().into_iter().collect()))
+    }
+
     /// Gives `person`, by any name of theirs, the role `to`, or takes them
     /// out with none: said in the machine's log, then taken here. One
     /// change at a time, as each reads the members the last left.
@@ -342,12 +349,8 @@ impl Members {
         person: PersonId,
         to: Option<Role>,
     ) -> Result<(), Refusal> {
-        let _one = self.changing.lock().await;
-        // As it stands now, under the lock: a change meanwhile may have
-        // made its caller no admin.
-        self.allows(&ask.own.participant, crate::Right::Administer, false)?;
+        let (_one, mut roles) = self.opened(&ask).await?;
         let person = self.named(person);
-        let mut roles: BTreeMap<_, _> = self.every().into_iter().collect();
         let Some(was) = roles.get(&person).copied() else {
             return Err(Refusal::not_found(format!(
                 "{person} is no member of this machine: a Person comes in by an invitation."

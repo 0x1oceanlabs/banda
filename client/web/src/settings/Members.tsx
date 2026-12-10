@@ -38,6 +38,7 @@ import {
   ROLES,
   type ShownMember,
   shownMembers,
+  unnamedOwner,
   yourRole,
 } from "./roles"
 
@@ -164,9 +165,7 @@ export function Members({
           others={[]}
           relay={listed?.relay}
           member
-          nameYourself={read.members.some(
-            (one) => one.you && one.owner && one.name === undefined
-          )}
+          nameYourself={unnamedOwner(read.members)}
           onClose={() => {
             setInviting(false)
             again()
