@@ -73,7 +73,12 @@ impl Role {
             trusted: false,
         };
         let person = Participant::Person(PersonId::new());
+        // A right added is added here too, as this match says.
+        let every = |right| match right {
+            Read | Write | Manage | Decide | Run | Trust | Administer => right,
+        };
         [Read, Write, Manage, Decide, Run, Trust, Administer]
+            .map(every)
             .into_iter()
             .filter(|right| decide(&person, *right, standing).is_ok())
             .collect()

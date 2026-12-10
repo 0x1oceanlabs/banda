@@ -110,7 +110,8 @@ no device used with `network.uninvite`, and only an admin one with a
 role. The network's log is the owner's own network: a
 device of another member, and the one a new member comes in on, are
 kept apart in `members-devices.json` in the state, with the member each
-acts as (`person` in `network.list`), and removed as any device is.
+acts as (`person` in `network.list`, which names the owner on the
+owner's devices too, #2869), and removed as any device is.
 `network.list` (Settings), removing one and asking again by its key see
 them; nothing else of the owner's network does: `network.shown`, the
 pushes and where the Person looks are the owner's devices alone. Only

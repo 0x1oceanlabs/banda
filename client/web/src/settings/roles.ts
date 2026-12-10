@@ -93,7 +93,11 @@ export function shownMembers(
   return members.map((member) => {
     const called = calledOf(member, machine)
     const theirs = devices?.filter(
-      (one) => one.removed_at === undefined && one.person === member.person
+      (one) =>
+        one.removed_at === undefined &&
+        (one.person === member.person ||
+          // An engine from before #2869 names no Person on the owner's.
+          (member.owner && one.person === undefined))
     ).length
     const by = members.find((one) => one.person === member.invited_by)
     const day = member.since !== undefined && monthDay(member.since)
@@ -120,9 +124,16 @@ export const yourRole = (members: readonly Member[]): Role | undefined =>
   members.find((one) => one.you)?.role
 
 /** Whether the caller may do `right` on this machine, as the engine says
- * on their row (#2869). */
+ * on their row (#2869). An engine from before says none: there an admin
+ * may administer it, as the page then knew. */
 export const youMay = (members: readonly Member[], right: Right): boolean =>
-  members.some((one) => one.you && one.may?.includes(right))
+  members.some((one) =>
+    !one.you
+      ? false
+      : one.may
+        ? one.may.includes(right)
+        : right === "administer" && one.role === "admin"
+  )
 
 /** Whether the caller is the owner with no name here yet, whom the
  * first invitation of a member asks theirs (ADR 0179, decision 23). */

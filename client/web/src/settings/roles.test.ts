@@ -96,12 +96,21 @@ test("whose role the caller has is the engine's mark", () => {
   expect(yourRole([OWNER, MAX])).toBeUndefined()
 })
 
+test("an engine from before #2869 counts the owner's devices as those it names no Person for", () => {
+  const shown = shownMembers([OWNER, MAX], "team", [
+    device("arc"),
+    device("arcm", MAX.person),
+  ])
+  expect(shown.map(({ devices }) => devices)).toEqual([1, 1])
+})
+
 test("what the caller may do is the engine's word on their row (#2869)", () => {
   const may: Pick<Member, "you" | "may"> = { you: true, may: ["read", "write"] }
   expect(youMay([OWNER, { ...MAX, ...may }], "write")).toBe(true)
   expect(youMay([OWNER, { ...MAX, ...may }], "administer")).toBe(false)
-  // An admin's role on a row that says nothing offers nothing.
-  expect(youMay([{ ...OWNER, you: true }], "administer")).toBe(false)
+  // An engine from before #2869 says no `may`: an admin administers.
+  expect(youMay([{ ...OWNER, you: true }], "administer")).toBe(true)
+  expect(youMay([OWNER, { ...MAX, you: true }], "administer")).toBe(false)
 })
 
 test("the owner's own window asks their name while they have none, and no other's (ADR 0179, decision 23)", () => {
