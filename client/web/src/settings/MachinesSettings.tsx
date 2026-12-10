@@ -86,6 +86,7 @@ import { useLookProblems, useLookSettings } from "../look"
 import { Copyable } from "./Fence"
 import { MachinePicker } from "./MachinePicker"
 import { Members, useMembers, youAreWords } from "./Members"
+import { NetworkLine } from "./NetworkLine"
 import {
   addedWords,
   broughtWords,
@@ -1081,6 +1082,12 @@ function HostRow({
                 </span>
               </RowFrame>
             )}
+            <NetworkLine
+              home={home}
+              hostKey={state.hostKey}
+              name={name}
+              dataKey={`${key}.network`}
+            />
             {build && (
               <RowFrame dataKey={`${key}.build`} title="Build">
                 <span className="text-meta text-muted-foreground tabular-nums">
