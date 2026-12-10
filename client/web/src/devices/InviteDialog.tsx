@@ -13,7 +13,7 @@
  * and their name; then an invitation with them, which brings a Person new
  * to `at`, on `at` alone. Either is dropped by "Cancel the invitation".
  */
-import { useEffect, useRef, useState } from "react"
+import { type KeyboardEvent, useEffect, useRef, useState } from "react"
 import { MEMBER_NAME_MOST, type Role } from "@banda/contract"
 import type { Invitation, PairedDevice } from "@banda/contract/network"
 import { Button } from "@banda/ui/components/button"
@@ -94,6 +94,8 @@ export function InviteDialog({
   const [yours, setYours] = useState("")
   // The owner's name the next link waits for, until the machine holds it.
   const naming = useRef<string>(undefined)
+  // Why the machine did not take the owner's name: it is asked again.
+  const [unnamed, setUnnamed] = useState<string>()
   const [offer, setOffer] = useState<Offer>()
   // Why "Cancel the invitation" did not drop it: it stays, to try again.
   const [uncancelled, setUncancelled] = useState<string>()
@@ -120,11 +122,24 @@ export function InviteDialog({
     let on = true
     void (async () => {
       try {
-        // The owner's own name first, once: a link is made after it holds.
+        // The owner's own name first, once: a link is made after it holds,
+        // and one refused is given again.
         const own = naming.current
+        naming.current = undefined
         if (own !== undefined) {
-          await engine.command("members.name", { name: own })
-          naming.current = undefined
+          const refused = await engine
+            .command("members.name", { name: own })
+            .then(
+              () => undefined,
+              (error: unknown) => problem(error)
+            )
+          if (!on) return
+          if (refused !== undefined) {
+            setUnnamed(refused)
+            setOffer(undefined)
+            setStands({ state: "choosing" })
+            return
+          }
         }
         const invitation = await engine.command("network.invite", offer ?? {})
         if (invitation.id !== undefined) ids.current.add(invitation.id)
@@ -208,9 +223,13 @@ export function InviteDialog({
   const ready = called !== "" && (!nameYourself || yourName !== "")
   const make = () => {
     if (nameYourself) naming.current = yourName
+    setUnnamed(undefined)
     setOffer({ role, name: called })
     setStands({ state: "making" })
     setNth((n) => n + 1)
+  }
+  const enter = (event: KeyboardEvent) => {
+    if (event.key === "Enter" && ready) make()
   }
   // Drops the invitation no device used: what does not drop stays, with
   // why, to cancel again.
@@ -282,10 +301,16 @@ export function InviteDialog({
                   value={yours}
                   maxLength={MEMBER_NAME_MOST}
                   onChange={(event) => setYours(event.target.value)}
+                  onKeyDown={enter}
                 />
                 <span className="text-meta text-muted-foreground">
                   How members see you on {at.name}. Asked once.
                 </span>
+                {unnamed && (
+                  <span role="alert" className="text-meta text-destructive">
+                    {unnamed}
+                  </span>
+                )}
               </label>
             )}
             <label className="flex flex-col gap-1.5">
@@ -296,9 +321,7 @@ export function InviteDialog({
                 value={person}
                 maxLength={MEMBER_NAME_MOST}
                 onChange={(event) => setPerson(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && ready) make()
-                }}
+                onKeyDown={enter}
               />
             </label>
           </div>

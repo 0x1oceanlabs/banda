@@ -32,15 +32,32 @@ crate::methods! {
         /// more. The Person who set the machine up stays.
         command remove(RemoveMember) -> (), Administer;
         /// Names the caller here, as the others see them (ADR 0179,
-        /// decision 23): the owner names themselves once, in their first
-        /// invitation of a member (#2771). An admin's, and a Person's
-        /// alone, as the other changes of members.
+        /// decision 23), again too: the window asks the owner once, in
+        /// their first invitation of a member (#2771). An admin's, and a
+        /// Person's alone, as the other changes of members.
         command name(NameSelf) -> Member, Administer;
     }
 }
 
 /// The most characters a member's name has, as an invitation gives it.
 pub const MEMBER_NAME_MOST: usize = 40;
+
+/// A member's name as it is kept: `name` without the blanks around it,
+/// refused when nothing is left or it is longer than
+/// [`MEMBER_NAME_MOST`] characters. The one rule of a name, whoever
+/// gives it: an invitation or its Person.
+pub fn member_name(name: &str) -> Result<&str, Refusal> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(Refusal::invalid("Give a name, as the others will see it."));
+    }
+    if name.chars().count() > MEMBER_NAME_MOST {
+        return Err(Refusal::invalid(format!(
+            "A name has at most {MEMBER_NAME_MOST} characters."
+        )));
+    }
+    Ok(name)
+}
 
 /// What the kernel writes its facts of the members as, in this machine's
 /// log: the prefix of its own methods, which no module takes.
@@ -280,13 +297,10 @@ impl Members {
     }
 
     async fn name(&self, ask: Asked<'_>, NameSelf { name }: NameSelf) -> Result<Member, Refusal> {
-        let name = name.trim();
-        if name.is_empty() || name.chars().count() > MEMBER_NAME_MOST {
-            return Err(Refusal::invalid(format!(
-                "A name is 1 to {MEMBER_NAME_MOST} characters."
-            )));
-        }
+        let name = member_name(&name)?;
         let _one = self.changing.lock().await;
+        // As it stands now, under the lock, as `change` reads it.
+        self.allows(&ask.own.participant, crate::Right::Administer, false)?;
         let person = self.own(&ask.own.participant)?;
         let roles: BTreeMap<_, _> = self.every().into_iter().collect();
         let role = roles

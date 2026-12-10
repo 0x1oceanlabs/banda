@@ -6,7 +6,6 @@
 //! owner's proof ([`Owner`]) writes the network's log.
 
 use super::*;
-use banda_kernel::MEMBER_NAME_MOST;
 
 /// What an invitation a device holds says: who made it, by which
 /// device's session, and the role it offers, with the name of the Person
@@ -64,7 +63,7 @@ pub struct Inviting {
     #[ts(optional)]
     role: Option<Role>,
     /// Their name, as the others will see it: needed with a role, and
-    /// at most [`MEMBER_NAME_MOST`] characters.
+    /// at most [`banda_kernel::MEMBER_NAME_MOST`] characters.
     #[ts(optional)]
     name: Option<String>,
 }
@@ -614,10 +613,7 @@ fn member_name(role: Option<Role>, name: Option<String>) -> Result<Option<String
         (Some(_), None) => Err(Refusal::invalid(
             "Give the Person's name, as the others will see it.",
         )),
-        (Some(_), Some(name)) if name.chars().count() > MEMBER_NAME_MOST => Err(Refusal::invalid(
-            format!("A name has at most {MEMBER_NAME_MOST} characters."),
-        )),
-        (Some(_), Some(name)) => Ok(Some(name)),
+        (Some(_), Some(name)) => Ok(Some(banda_kernel::member_name(&name)?.to_owned())),
     }
 }
 
@@ -630,6 +626,7 @@ pub(super) fn read_apart(file: &Path) -> std::io::Result<Vec<PairedDevice>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use banda_kernel::MEMBER_NAME_MOST;
 
     #[test]
     fn an_invitation_with_a_role_names_its_person_trimmed_and_short() {

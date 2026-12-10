@@ -28,8 +28,8 @@ role: CommandMethod<SetRole, Member>,
 remove: CommandMethod<RemoveMember, null>, 
 /**
  * Names the caller here, as the others see them (ADR 0179,
- * decision 23): the owner names themselves once, in their first
- * invitation of a member (#2771). An admin's, and a Person's
- * alone, as the other changes of members.
+ * decision 23), again too: the window asks the owner once, in
+ * their first invitation of a member (#2771). An admin's, and a
+ * Person's alone, as the other changes of members.
  */
 name: CommandMethod<NameSelf, Member>, };

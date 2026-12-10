@@ -9,6 +9,6 @@ import type { Role } from "../Role";
 export type Inviting = { role?: Role, 
 /**
  * Their name, as the others will see it: needed with a role, and
- * at most [`MEMBER_NAME_MOST`] characters.
+ * at most [`banda_kernel::MEMBER_NAME_MOST`] characters.
  */
 name?: string, };
