@@ -6,10 +6,11 @@
  * every file stays this device's, as the look reads it here. Whose copy a
  * key is, its schema says (`x-class`).
  */
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import type { Engine } from "@banda/contract"
 import type { Problem } from "@banda/contract/look"
 import { classOf, type Setting, SCHEMAS } from "@banda/contract/settings"
+import { useRead } from "@banda/ui/hooks/use-read"
 import { problem } from "@banda/ui/lib/words"
 import type { SettingsWriter } from "@banda/ui/settings"
 import { device } from "../boot"
@@ -116,4 +117,23 @@ export function useMachineSettings(
     }
   }, [engine, wanted])
   return read && read.engine === engine ? read.settings : NOTHING
+}
+
+/**
+ * Why the caller may not change `file` on `engine`'s machine, in the
+ * words its engine refuses a change with, read while `on`: none where
+ * they may, or until it is read (ADR 0179). A row shows these words
+ * where it would offer the change, and offers none.
+ */
+export function useRefused(
+  engine: Engine,
+  file: string,
+  on: boolean
+): string | undefined {
+  const read = useMemo(
+    () => (on ? () => engine.call("keys.settings_read", { file }) : null),
+    [engine, file, on]
+  )
+  const said = useRead(read)
+  return said.state === "ready" ? said.value.refused : undefined
 }

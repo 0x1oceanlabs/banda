@@ -51,6 +51,12 @@ pub struct SettingsRead {
     /// for a file the look only checks, its text. A change of another
     /// key alone leaves it, unless the change moves the machine's lines.
     pub rev: String,
+    /// Why the caller may not change this file, in the words a change of
+    /// it is refused with: none where they may (ADR 0179). A window shows
+    /// it where it would offer a change, and offers none.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
 }
 
 /// A settings file whose machine's part reads otherwise now.
@@ -90,6 +96,7 @@ fn read_of(config: &Path, file: &SettingsFile) -> SettingsRead {
         keyed: part.keyed,
         problems: part.problems,
         rev: format!("{digest:x}")[..16].to_owned(),
+        refused: None,
     }
 }
 

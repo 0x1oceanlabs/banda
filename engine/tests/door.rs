@@ -1498,6 +1498,17 @@ async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_th
     let offered = json!({ "role": "viewer" });
     let refused = commanded(&mut session, "network.invite", None, offered).await;
     assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");
+    // The machine's own settings she reads, told she may not change them,
+    // in the words a change of them is refused with; the owner is told
+    // nothing.
+    let file = json!({ "file": "machine.toml" });
+    let read = commanded(&mut session, "settings.read", None, file.clone()).await;
+    assert_eq!(read["ok"]["refused"], ONLY_AN_ADMIN, "{read}");
+    let set = json!({ "file": "machine.toml", "key": "name", "value": "\"hers\"" });
+    let refused = commanded(&mut session, "settings.set", None, set).await;
+    assert_eq!(refused["error"]["message"], read["ok"]["refused"], "{refused}");
+    let owners = engine.banda(&["call", "settings.read", "--params", &file.to_string()]);
+    assert!(owners["ok"]["refused"].is_null(), "{owners}");
 
     // An invitation is its maker's to drop, and one with a role an
     // admin's: not hers, the owner's; hers, she drops.
