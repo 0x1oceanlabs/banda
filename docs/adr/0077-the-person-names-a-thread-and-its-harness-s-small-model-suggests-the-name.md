@@ -55,6 +55,12 @@ stay his to change.
    A title that changes by itself would leave the Person unsure which
    Thread is which.
 
+   _Amended 2026-12-10 (#2929), by ADR 0162, decision 6: an Agent of a
+   trusted Project renames a Task as its Person does, when asked or as
+   its work needs, recorded as its change. Nothing renames one by
+   itself still: no rule of the engine's changes a title as the work
+   moves on._
+
 3. **Suggest a title, in one press** (_decided_).
    - **Where**: "Suggest a title" in the Thread menu, and `Shift+F2` on
      the focused Thread (the action `thread.suggest-title`). Both rename

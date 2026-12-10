@@ -70,6 +70,33 @@ its Person to a menu. Roma said yes to the road (#2771):
    network's log for the owner, this machine and the team's machines
    their own engine carries it to for a member (ADR 0181, decision 5).
 
+### Roma's word on names and moves, 2026-12-10
+
+An Agent asked to mark the Tasks it leads with a sign in their titles
+was refused ("Only a Person renames a Task", ADR 0077, decision 2): it
+wrote a script, and Roma pressed Run on it, the detour this ADR was
+written against (#2929). Asked which of the things only a Person does
+an Agent of a trusted Project may do too, Roma answered, verbatim:
+«Имя и перенос» ("The name and the move").
+
+6. **An Agent of a trusted Project renames a Task.** It names any Task
+   of its Person as they do, recorded as its change (decision 4); the
+   window shows the name as it always does, with no prompt. Not
+   trusted, it renames none.
+7. **An Agent of a trusted Project moves a Task.** It moves one to
+   another Project, on this machine or another, cancels such a move, and
+   copies a file from another machine, as the Person does. Moving a
+   Task to another account stays the Person's: the Agent asks them for
+   it (`ask_switch`, #2866).
+8. **The method's right says it, and nothing else does.** Each of these
+   methods needs `Manage`, so the kernel's one rule (`access::decide`)
+   lets an Agent of a trusted Project call it and refuses one of a
+   Project not trusted, in its one sentence. No handler asks whether
+   its caller is an Agent. The rest of what only a Person does stays
+   so: what they saw of a Task, how freely an Agent acts, trust,
+   membership and answering a Question. Someday, and a Later that goes
+   on by itself, are not decided here: they are a turn by time (#2748).
+
 ## Not decided here
 
 - **Proposals** (ADR 0083, decision 3): what an Agent writes into the

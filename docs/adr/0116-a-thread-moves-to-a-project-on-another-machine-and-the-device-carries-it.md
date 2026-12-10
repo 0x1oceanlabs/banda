@@ -112,6 +112,10 @@ goes on."
    - The artefact is the Person's: only a Person packs, carries, unpacks
      and leaves. No Agent calls any of the five, with a pass or without,
      and only the Person binds a key to the act (ADR 0083, decision 3).
+     _Amended 2026-12-10 (#2929), by ADR 0162, decision 7: an Agent of a
+     trusted Project moves a Task as its Person does, and cancels the
+     move; the engines carry it (ADR 0125). A move to another account
+     stays the Person's._
    - An artefact not left or unpacked within a day is swept.
    - Within one machine `agents.move_thread` stays as it is.
 
