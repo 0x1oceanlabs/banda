@@ -25,6 +25,7 @@ import { afterEach, beforeEach, vi } from "vitest"
 import { Refused } from "@banda/desktop-kit"
 import { nameFrom } from "./joined"
 import { channel, CHANNELS } from "./channel"
+import { doorHosts } from "./doors"
 import { OwnEngine } from "./engine"
 import {
   addedTo,
@@ -33,7 +34,6 @@ import {
   Hosts,
   hostsOf,
   onBack,
-  doorHosts,
   removedFrom,
   rewrite,
   setIn,
