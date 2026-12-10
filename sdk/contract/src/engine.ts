@@ -628,14 +628,14 @@ export class Engine {
       sent?: () => void
     }
   ): Promise<Result> {
-    const lacking = await this.#needs.of(method, params)
-    if (lacking) throw new Refused(lacking)
     const command = options.command !== undefined
     const once = options.once ?? false
     const act = !command && acts(method)
     await this.#ready(
       command ? (once ? "now" : "act") : act || once ? "act" : "read"
     )
+    const lacking = await this.#needs.of(method, params)
+    if (lacking) throw new Refused(lacking)
     const id = this.#nextId++
     const answer = new Promise<Result>((resolve, reject) =>
       this.#pending.set(id, {
@@ -1290,7 +1290,7 @@ export class Engine {
       case "welcome":
         this.#wait = FIRST_WAIT
         this.#welcomed = this.#secret
-        this.#needs.welcomed(door && frame)
+        this.#needs.welcomed(door ? frame : undefined)
         this.#set({
           state: "open",
           engine: frame.engine,

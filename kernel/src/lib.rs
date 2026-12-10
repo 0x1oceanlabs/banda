@@ -388,6 +388,17 @@ mod tests {
         );
     }
 
+    /// Writes how an engine begins its refusal of a method it has not,
+    /// so the window knows it as the CLI does (ADR 0183, decision 4).
+    #[test]
+    fn export_the_words_of_no_method() {
+        export(
+            "NONE",
+            "How an engine's refusal of a method it has not begins.",
+            format!("{:?}", super::methods::NONE),
+        );
+    }
+
     #[test]
     fn export_the_methods_that_take_no_copy() {
         let prefixes = serde_json::to_string(&super::NO_COPY).unwrap();

@@ -136,7 +136,7 @@ pub fn is_none(refusal: &Refusal) -> bool {
     refusal.code == crate::Code::Invalid && refusal.message.starts_with(NONE)
 }
 
-const NONE: &str = "There is no method \"";
+pub(crate) const NONE: &str = "There is no method \"";
 
 /// Parameters a caller sends only to an engine that has another method:
 /// an engine from before that method drops them unread at its door, where
@@ -176,7 +176,8 @@ pub fn needs<'a>(
 /// The refusal of a call that `needs` a method the engine of `machine`,
 /// at `version`, does not have.
 pub fn wanting(needs: &Needs, machine: &str, version: &str) -> Refusal {
-    let words = (needs.words)
+    let words = needs
+        .words
         .replace("{machine}", machine)
         .replace("{version}", version);
     Refusal::invalid(words)

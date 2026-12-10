@@ -97,8 +97,9 @@ pub struct Client {
     /// Its Banda's version, as its welcome said; none from an engine that
     /// says none.
     version: Option<String>,
-    /// It was reached at a door, where an engine from before ADR 0183
-    /// reads no call strictly.
+    /// It asked a door strictly, for what a hand wrote, where an engine
+    /// from before ADR 0183 reads no call so: a call `NEEDS` names asks
+    /// first whether it has what it needs.
     door: bool,
 }
 
@@ -199,13 +200,17 @@ impl Client {
     /// before and after this device says who it is. `origin` is the page's
     /// the device was paired from, which its hello says, as a door holds a
     /// device to it: the empty line for a program's. `nowhere` says that
-    /// no door answers there.
+    /// no door answers there. `strict` asks the door to refuse a parameter
+    /// a method does not take, for what a hand wrote (ADR 0183, decision
+    /// 9); an engine's own calls to another are not, so an older engine
+    /// drops a field it has not yet, as before.
     pub(crate) async fn at_door(
         pipe: Box<dyn Pipe>,
         kept: &crate::there::Kept,
         sign: &(dyn Fn(&[u8]) -> Vec<u8> + Sync),
         origin: &str,
         nowhere: &str,
+        strict: bool,
     ) -> Result<Client, Failure> {
         use banda_kernel::devices::{
             DeviceFrame, DoorFrame, Protocols, challenge_message, hello_message, welcome_message,
@@ -284,14 +289,13 @@ impl Client {
             device: kept.device,
             nonce: nonce.clone(),
             sig: URL_SAFE_NO_PAD.encode(sign(said.as_bytes())),
-            // A hand wrote what this sends (ADR 0171, decision 4).
-            strict: true,
+            strict,
         };
         client.write(&hello).await?;
         match client.welcomed().await? {
             Some(proved) if proved.host_key == kept.host_key => {
                 proves(welcome_message(&nonce, proved.device), &proved.sig)?;
-                client.door = true;
+                client.door = strict;
                 Ok(client)
             }
             _ => Err(another()),
@@ -431,11 +435,13 @@ impl Client {
     }
 
     /// Whether the engine has `method`, a read that takes nothing: only
-    /// an engine without it refuses that `invalid`.
+    /// an engine without it says it has none (ADR 0183, decision 4).
     async fn has(&mut self, method: &str) -> Result<bool, Failure> {
-        let id = (self.asked(method, None, CommandId::new(), Value::Null)).await?;
+        let id = self
+            .asked(method, None, CommandId::new(), Value::Null)
+            .await?;
         match self.answered(id).await {
-            Err(Failure::Refused(refusal)) if refusal.code == Code::Invalid => Ok(false),
+            Err(Failure::Refused(refusal)) if banda_kernel::methods::is_none(&refusal) => Ok(false),
             Err(Failure::Refused(_)) | Ok(_) => Ok(true),
             Err(failure) => Err(failure),
         }
