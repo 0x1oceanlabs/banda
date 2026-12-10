@@ -4,7 +4,7 @@ import { Toaster } from "@banda/ui/components/sonner"
 import { useInFront } from "@banda/ui/hooks/use-in-front"
 import { useMachine } from "@banda/ui/hooks/use-status"
 import { openProjects } from "@banda/ui/lib/projects"
-import { HostsContext, useEngineOf, useStore } from "@banda/core/react"
+import { HostsContext, useStore } from "@banda/core/react"
 import { Bar } from "../bar/Bar"
 import { useArrangeBar, useWidgets } from "../bar/layout/Widgets"
 import { Watches } from "../calls/Watches"
@@ -14,7 +14,7 @@ import { drew } from "../safe/starts"
 import { useProblemNews } from "../problems/news"
 import { BandaMenu } from "../menu/BandaMenu"
 import { useLookDrawer, useLookNotify, useLookSound } from "../look"
-import { letGoWhenBack, showsOf } from "../registry"
+import { showsOf } from "../registry"
 import { RemovingProject } from "../settings/RemoveProject"
 import { QuitDialog } from "./Quit"
 import { useWokeNote } from "../calls/woke"
@@ -122,10 +122,8 @@ export function Shell({
 
   // A Pane that leaves every workspace lets its module let go, as a
   // terminal stops its program; one moved, or drawn still, has not left.
-  const engineOf = useEngineOf()
   const kept = useContext(HostsContext)
-  useLetsGo(standing, engineOf, kept)
-  useEffect(() => letGoWhenBack(kept), [kept])
+  useLetsGo(standing, kept)
 
   // What the Apps list and what calls the Person (`stores`), for the Marks,
   // the rings and Alt+U, kept outside React: a list that changes draws

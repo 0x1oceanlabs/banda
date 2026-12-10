@@ -869,7 +869,7 @@ test("what is kept that is no message, as one broken or of another build, is let
   main.close()
 })
 
-test("a message waits while this machine's engine restarts, and a Pane closed meanwhile too: both go once it is back, the close first", async () => {
+test("a message waits while this machine's engine restarts, and goes once it is back", async () => {
   vi.useFakeTimers({ now: at1432 })
   vi.stubGlobal("WebSocket", Socket)
   Socket.opened = []
@@ -911,27 +911,12 @@ test("a message waits while this machine's engine restarts, and a Pane closed me
   expect(hosts.waiting.get()).toMatchObject([
     { host: HERE, text: "once you are back" },
   ])
-  const terminal = { kind: "terminal.terminal", args: { terminal: "t1" } }
-  hosts.left.add({
-    host: HERE,
-    boot: hosts.bootOf(HERE),
-    project: PROJECT,
-    pane: terminal,
-  })
-  const order: string[] = []
-  hosts.onLeft((one, engine) => {
-    expect(engine).toBe(here)
-    order.push(`closed ${String(one.pane.args.terminal)}`)
-  })
-
   // It tries again by itself, and is back under the same boot.
   await vi.advanceTimersByTimeAsync(5_000)
   const socket = Socket.opened.at(-1)!
   expect(callsOn(socket)).toEqual([])
   socket.say(opened)
   await vi.advanceTimersByTimeAsync(0)
-  order.push(...callsOn(socket).map((call) => `sent ${call.command}`))
-  expect(order).toEqual(["closed t1", `sent ${command}`])
-  expect(hosts.left.get()).toEqual([])
+  expect(callsOn(socket).map((call) => call.command)).toEqual([command])
   expect(hosts.shown(HERE)).toMatchObject({ state: { state: "live" } })
 })

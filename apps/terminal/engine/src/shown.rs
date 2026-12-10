@@ -45,9 +45,12 @@ pub(crate) const STOPPING: &str = "CREATE TABLE terminal_stopping (
 )";
 
 /// What the workspaces say of a Pane: whose arrangement, which Pane, and
-/// what it shows.
+/// what it shows. `machine` is another machine's, whose arrangement it
+/// is, as its key proved it (ADR 0182).
 #[derive(Deserialize)]
 struct Stood {
+    #[serde(default)]
+    machine: Option<DeviceId>,
     device: Option<DeviceId>,
     pane: String,
     project: ProjectId,
@@ -58,10 +61,14 @@ struct Stood {
 
 impl Stood {
     /// The row's key: `here` for this machine's own window, as the
-    /// workspaces keep it.
+    /// workspaces keep it; another machine's devices under that machine,
+    /// so a machine lets go only of its own holders (ADR 0182, decision 4).
     fn device(&self) -> String {
-        self.device
-            .map_or_else(|| "here".to_owned(), |device| device.to_string())
+        let device = (self.device).map_or_else(|| "here".to_owned(), |device| device.to_string());
+        match self.machine {
+            Some(machine) => format!("{machine}/{device}"),
+            None => device,
+        }
     }
 
     /// The terminal its args name.

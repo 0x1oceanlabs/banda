@@ -1231,7 +1231,8 @@ impl ModuleProject {
 
     /// The road to the Person's other machines, once the engine gave it.
     fn road(&self) -> Option<Arc<dyn crate::peers::Machines>> {
-        self.project.machine.as_ref()?.peers.as_ref()?.road()
+        let machine = self.project.machine.as_deref().unwrap_or(&self.project);
+        machine.peers.as_ref()?.road()
     }
 
     /// Reads with `method`, a call of this module named without its
@@ -1320,10 +1321,9 @@ impl ModuleProject {
         arrive(projects, reached, coming)
     }
 
-    /// The other open Projects of this machine, every one its members',
-    /// by ID and name, where [`ModuleProject::deliver`] and
-    /// [`ModuleProject::read_everywhere`] reach (ADR 0166, decision 4); one in No
-    /// Project by an empty name. None for a module of the machine.
+    /// The other open Projects of this machine, every one its members', by ID and name, where
+    /// [`ModuleProject::deliver`] and [`ModuleProject::read_everywhere`] reach (ADR 0166,
+    /// decision 4), from a module of the machine too; one in No Project by an empty name.
     pub async fn neighbours(&self) -> Vec<(ProjectId, String)> {
         let Some(projects) = self.machine_projects() else {
             return Vec::new();
@@ -1331,9 +1331,9 @@ impl ModuleProject {
         open_projects(&projects, Some(self.id())).await
     }
 
-    /// This machine's Projects, for a module of a Project.
+    /// This machine's Projects.
     fn machine_projects(&self) -> Option<crate::kernel::Projects> {
-        let machine = self.project.machine.as_ref()?;
+        let machine = self.project.machine.as_deref().unwrap_or(&self.project);
         machine.projects.as_ref()?.upgrade()
     }
 

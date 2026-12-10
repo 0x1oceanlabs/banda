@@ -1668,7 +1668,6 @@ test("this machine has an entry as each host has: away while its own engine answ
   expect(hosts.shown(HERE)).toMatchObject({ state: { state: "live" } })
   expect(hosts.shown(HERE)).not.toHaveProperty("away")
   expect(hosts.sessionOf(mine)).toBe(own.engine)
-  expect(hosts.bootOf(HERE)).toBe("b2")
 
   // Once it said goodbye, in its words.
   const refusal = { code: "conflict", message: "Banda is stopping" } as const

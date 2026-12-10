@@ -169,19 +169,11 @@ export const terminalPane = definePane<TerminalArgs>({
   // The shell runs on its Project's machine and this device only draws
   // it (ADR 0106, decision 4).
   elsewhere: true,
-  // Its shell stops with it: on this device's machine its engine stops
-  // it as the workspaces say no Pane shows it (P1-8); on another, the
-  // Window asks, and one its machine did not hear, as it was away, stops
-  // there once it is back (ADR 0106, decision 4), until P1-8b (#2751).
-  closed: ({ engine, project, args, here }) => {
-    if (args.terminal == null) return undefined
-    forgetRuns(args.terminal)
-    if (here) return undefined
-    return (args.copy === undefined ? engine : engine.in(args.copy)).call(
-      "terminal.close",
-      { terminal: args.terminal },
-      { project }
-    )
+  // Its shell stops with it, by its machine's engine as the workspaces
+  // say no Pane shows it, carried there from another machine's (P1-8,
+  // ADR 0182); this device forgets what it ran.
+  closed: ({ args }) => {
+    if (args.terminal != null) forgetRuns(args.terminal)
   },
   // Beside a Task that moved: a shell that waits for what is typed is
   // put again as a fresh one, in the folder there or the Task's Copy of

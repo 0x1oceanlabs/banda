@@ -322,6 +322,7 @@ workspaces.place_asked	write	act	command	-	-	-
 workspaces.regroup	write	act	command	-	-	-
 workspaces.set_aside	write	act	command	-	-	-
 workspaces.size	write	act	command	-	-	-
+workspaces.stood	write	act	command	-	-	-
 workspaces.take	write	act	command	-	-	-
 workspaces.tidy	write	act	command	-	-	-
 workspaces.unarrange	write	act	command	-	-	-

@@ -131,7 +131,17 @@ impl Machine {
 
     /// Places a Pane of `terminal` in the arrangement of `device`.
     async fn show(&self, device: Option<DeviceId>, terminal: TerminalId) -> Value {
-        let pane = json!({ "project": self.project, "kind": "terminal.terminal",
+        self.show_of(device, self.project, terminal).await
+    }
+
+    /// Places a Pane of `terminal`, of `project`, maybe another machine's.
+    async fn show_of(
+        &self,
+        device: Option<DeviceId>,
+        project: ProjectId,
+        terminal: TerminalId,
+    ) -> Value {
+        let pane = json!({ "project": project, "kind": "terminal.terminal",
             "args": { "terminal": terminal } });
         self.call(device, "workspaces.open", None, pane).await["pane"].clone()
     }
@@ -260,4 +270,86 @@ async fn a_task_deleted_closes_its_thread_s_pane_and_a_terminal_its_group_shows_
         .call(None, "workspaces.close", None, json!({ "pane": shell }))
         .await;
     machine.stops(terminal).await;
+}
+
+/// The road from one machine to another's door, as a machine of the
+/// network comes in by its key (`as_device`): `away` while it does not
+/// answer.
+struct Road {
+    to: Arc<Kernel>,
+    owner: PersonId,
+    as_device: DeviceId,
+    away: Arc<std::sync::atomic::AtomicBool>,
+}
+
+#[async_trait::async_trait]
+impl banda_kernel::Machines for Road {
+    async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, Refusal> {
+        if self.away.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(banda_kernel::machine_away());
+        }
+        let caller = Caller {
+            network: true,
+            carried: Some(bring.carried),
+            ..Caller::from(Participant::Person(self.owner))
+                .on(self.as_device)
+                .as_guest(ProjectId::new())
+        };
+        let answer = self.to.answer_in(
+            caller,
+            &bring.method,
+            Some(bring.to),
+            None,
+            Some(bring.command),
+            None,
+            bring.params,
+        );
+        answer.await.map(|answer| answer.value)
+    }
+
+    async fn gather(&self, _: banda_kernel::Gather) -> Vec<Value> {
+        Vec::new()
+    }
+}
+
+/// A Pane of arc's shell on the Mac holds it on arc as arc's own does:
+/// the Mac says where it stands, in its own name (ADR 0182), and arc
+/// keeps it by the Mac's key. A close while arc is away waits, and lets
+/// go once arc is back (#2447, P1-8b).
+#[tokio::test]
+async fn a_pane_of_another_machine_holds_its_shell_there_and_its_close_waits_while_it_is_away() {
+    let (arc, mac) = (Machine::new().await, Machine::new().await);
+    let away = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    mac.kernel.reaches(Arc::new(Road {
+        to: arc.kernel.clone(),
+        owner: arc.owner,
+        as_device: DeviceId::new(),
+        away: away.clone(),
+    }));
+    let terminal = arc.terminal().await;
+    let on_arc = arc.show(None, terminal).await;
+    let on_mac = mac.show_of(None, arc.project, terminal).await;
+    // The Mac's word goes from its outbox, a moment after.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+
+    // Closed on arc, the Mac's Pane still holds it.
+    let close = |pane: &Value| json!({ "pane": pane });
+    arc.call(None, "workspaces.close", None, close(&on_arc))
+        .await;
+    arc.still_runs(terminal).await;
+
+    // Closed on the Mac while arc is away: it waits, and once arc is
+    // back, the shell stops.
+    away.store(true, std::sync::atomic::Ordering::SeqCst);
+    mac.call(None, "workspaces.close", None, close(&on_mac))
+        .await;
+    arc.still_runs(terminal).await;
+    away.store(false, std::sync::atomic::Ordering::SeqCst);
+    for _ in 0..600 {
+        if !arc.runs(terminal).await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("the terminal still runs once arc is back");
 }

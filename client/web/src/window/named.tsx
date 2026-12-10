@@ -24,7 +24,6 @@ import {
   useMachineOf,
   useNamedOf,
   useThisNamed,
-  useLeftFor,
   useWaitingFor,
 } from "@banda/core/react"
 import { useUpdateThere } from "../bar/update/heard"
@@ -63,7 +62,7 @@ export function MachinePill({
   onStart: () => void
 }) {
   const long = useAwayFor(shown)
-  const waiting = useWaitingFor(shown.name).length + useLeftFor(shown.name)
+  const waiting = useWaitingFor(shown.name).length
   const words = reachWords(shown.name, shown, seenNamed)
   if (!words) return null
   const stopped = shown.state.state === "stopped"

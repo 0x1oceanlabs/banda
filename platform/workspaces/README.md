@@ -21,6 +21,14 @@ last as it goes from it: closed, its arrangement reset, its device
 removed. A move keeps the Pane, and says neither. The terminal hears
 them, and the browser's tabs may.
 
+A Pane of another machine's Project is that machine's to hear too (ADR
+0182): each word is carried there in the outbox (`stood.carry`, in
+order per Pane, kept 7 days while that machine is away) as `stood`, the
+one method a machine says by its own key, marked `FromMachines` and
+refused to any other caller. There it is said again in that machine's
+own log, its `device` named under the sending machine, so a shell drawn
+on two machines stops once neither draws it.
+
 What a Pane is called is its own, beside its kind and args (ADR 0143,
 decision 5): a window tells the engine what its Pane says it shows now
 (`name_pane`: a title and a quieter detail, as a terminal's program and

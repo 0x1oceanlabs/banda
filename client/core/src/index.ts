@@ -70,7 +70,6 @@ export {
   Unreachable,
 } from "./hosts"
 export { KeptHere } from "./kept-here"
-export { LEFT_FOR, Left, type Leaving } from "./left"
 export {
   forwardWords,
   type Link,

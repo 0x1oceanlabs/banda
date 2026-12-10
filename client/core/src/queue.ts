@@ -295,6 +295,11 @@ export type Sender = Pick<Engine, "commandAt" | "status">
  * window where none took it yet. */
 const MESSAGE = "message."
 const WINDOW = "window."
+
+/** Where an earlier Banda kept a Pane closed while its machine was away:
+ * the engine carries them now (ADR 0182). A grace: it goes once every
+ * device ran a Banda that tidies them. */
+const WAS_LEFT = "left."
 const TOLD = "told."
 
 /** Whom what came back is kept for where none took it yet: the main
@@ -830,6 +835,8 @@ export class Waiting implements Readable<readonly Wait[]> {
       } else if (key.startsWith(WINDOW)) {
         const doing = doingOf(text)
         if (!doing || now - doing.at > longest()) this.#storage.write(key, null)
+      } else if (key.startsWith(WAS_LEFT)) {
+        this.#storage.write(key, null)
       }
     }
   }

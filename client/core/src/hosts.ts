@@ -40,7 +40,6 @@ import { type DirectoryMemory, inWindow, type Placed } from "./directory"
 import { HERE, paneHost, type PaneState, withHost } from "./pane"
 import { clock, tickingClock } from "./time"
 import { openProjects, shownProjects } from "./projects"
-import { Left, type Leaving } from "./left"
 import { inMemory, Waiting, type WaitingStorage } from "./queue"
 import { type Readable, sameData, sameEach, Store } from "./store"
 
@@ -418,13 +417,6 @@ export class KeptHosts implements Readable<readonly Shown[]> {
    * once the Window reaches that host again, as it is live and its engine
    * open and answering. */
   readonly waiting: Waiting
-  /** The Panes closed while their machine was away, which their Apps let
-   * go of there once it is back (ADR 0106, decision 4). */
-  readonly left: Left
-  /** The boot each host's engine said last, by its key. */
-  readonly #boots = new Map<string, string>()
-  /** Who lets go of a Pane closed while away, once its machine is back. */
-  readonly #letters = new Set<(one: Leaving, engine: Engine) => void>()
 
   /** Which machine has each Project, as this device found it last. */
   readonly #directory: DirectoryMemory
@@ -485,7 +477,6 @@ export class KeptHosts implements Readable<readonly Shown[]> {
       drains,
     })
     this.waiting.subscribe(() => this.#sendWaiting())
-    this.left = new Left(waiting, { drains })
     this.#hereNamed.subscribe(() => this.#judgeHere())
     this.#judgeHere()
   }
@@ -528,29 +519,6 @@ export class KeptHosts implements Readable<readonly Shown[]> {
     if (!sameData(shown, was)) this.#hereShown.set(shown)
   }
 
-  /** Machine `key`'s `engine` is open, under `boot`: what waits for it
-   * goes, the Panes closed meanwhile first, before anything new. */
-  #back(key: string, engine: Engine, boot: string): void {
-    this.#boots.set(key, boot)
-    for (const one of this.left.take(key, boot))
-      for (const letGo of this.#letters) letGo(one, engine)
-    this.#sendWaiting()
-  }
-
-  /** The boot host `host`'s engine said last, none if it said none yet:
-   * what a Pane closed while it is away ran under. */
-  bootOf(host: string): string | undefined {
-    return this.#boots.get(host)
-  }
-
-  /** Hears each Pane closed while away whose machine is back, with that
-   * machine's engine, for its App to let go of it there; returns how to
-   * stop. */
-  onLeft(letGo: (one: Leaving, engine: Engine) => void): () => void {
-    this.#letters.add(letGo)
-    return () => this.#letters.delete(letGo)
-  }
-
   readonly get = (): readonly Shown[] => this.#shown.get()
   readonly subscribe = (listener: () => void) => this.#shown.subscribe(listener)
 
@@ -576,7 +544,6 @@ export class KeptHosts implements Readable<readonly Shown[]> {
    * stop. */
   follow(): () => void {
     const waiting = this.waiting.start()
-    const left = this.left.follow()
     const hosts = this.#device.follow((hosts) => this.take(hosts))
     const engine = this.#here
     const named =
@@ -588,13 +555,12 @@ export class KeptHosts implements Readable<readonly Shown[]> {
     // it answers nothing or again; open, what waits for it goes.
     const status = engine?.watch((status) => {
       this.#judgeHere()
-      if (status.state === "open") this.#back(HERE, engine, status.boot)
+      if (status.state === "open") this.#sendWaiting()
     })
     const stale = engine?.watchStale(() => this.#judgeHere())
     return () => {
       hosts?.()
       waiting()
-      left()
       named?.()
       status?.()
       stale?.()
@@ -823,7 +789,7 @@ export class KeptHosts implements Readable<readonly Shown[]> {
             this.take(this.#told)
         }
         if (status.machine) this.#scope(name, status.machine)
-        this.#back(name, made, status.boot)
+        this.#sendWaiting()
       })
       this.#hearPowers()
     }

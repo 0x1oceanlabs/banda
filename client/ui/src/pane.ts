@@ -312,22 +312,14 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
    */
   identity?: (args: A) => JsonValue
   /**
-   * What its module lets go of once the Pane leaves every workspace: it
-   * closed, or its place shows another Pane or the same with other args. A
-   * program in a terminal stops then. A Pane drawn again, as when it moves
-   * to another column or workspace, has not left. What it answers, its
-   * act, the Window watches: one its machine could not hear, as it was
-   * away, waits for that machine and goes once it is back (ADR 0106,
-   * decision 4). `here` says its Project is on this device's own machine,
-   * whose engine hears the Pane leave by itself: a terminal stops there
-   * with no word from the Window (P1-8).
+   * What its module lets go of on this device once the Pane leaves every
+   * workspace: it closed, or its place shows another Pane or the same with
+   * other args. A Pane drawn again, as when it moves to another column or
+   * workspace, has not left. What its Project's machine keeps, as a
+   * terminal's shell, that machine's engine lets go of by itself as the
+   * workspaces say the Pane left (P1-8, ADR 0182).
    */
-  closed?: (left: {
-    engine: Engine
-    project: ProjectId
-    args: A
-    here: boolean
-  }) => Promise<unknown> | void
+  closed?: (left: { project: ProjectId; args: A }) => void
   /**
    * What it shows once the Task it stands beside, in its Group, moved to
    * another Project (ADR 0150, decision 8): its args there, whose `copy`

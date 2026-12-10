@@ -168,15 +168,12 @@ the same PR.
     what the workspaces say (`pane.shown`, `pane.left`; `shown.rs`) and
     stops the one the last leaves, with no window (P1-8). A terminal no
     Pane ever showed, as one the CLI opened, it leaves alone. A Pane of
-    another machine's Project the window still closes there
-    (`PaneKind.closed`), until P1-8b (#2751); closed while that
-    machine is away, it says "Closes on arc once it is back": the close
-    waits on this device (`client/core/src/left.ts`), beside the messages
-    that wait, counted in the pill's "· N waiting", across a restart of
-    the window, for 7 days. Once arc's engine is open again under the boot
-    the shell ran under, the main window lets go of it there before
-    anything new goes; under another boot it is dropped, as the shell
-    ended with it.
+    another machine's Project is heard the same: the engine of the
+    machine whose window shows it carries each word there (`stood`, ADR
+    0182), and keeps it while that machine is away, for 7 days. Closed
+    then, the window says "Closes on arc once it is back"; once arc is
+    back, its shell stops, a shell kept by its holder across a restart
+    of arc's engine too (ADR 0175).
   - Another Pane that started a program opens it on that terminal, as a
     sign-in does: `{kind: "terminal.terminal", args: {terminal, title,
     shell: false, done}}`. `done` is a list of commands the Pane sends
