@@ -151,8 +151,9 @@ impl Devices for Paired {
 }
 
 /// `seen.device` answers the device its caller's session came by, and
-/// `seen.govern`, which needs `Administer`, too: a guest reaches it and
-/// `seen.leave`.
+/// `seen.govern`, which needs `Administer`, too, as `seen.raise` does,
+/// which needs `Read` and asks `Administer` as it runs: a guest reaches
+/// them and `seen.leave`.
 struct Seen;
 
 #[async_trait::async_trait]
@@ -171,21 +172,24 @@ impl Module for Seen {
 
     fn right(&self, method: &str) -> Option<Right> {
         match method {
-            "device" | "leave" => Some(Right::Read),
+            "device" | "leave" | "raise" => Some(Right::Read),
             "govern" => Some(Right::Administer),
             _ => None,
         }
     }
 
     fn kind(&self, method: &str) -> Option<Kind> {
-        matches!(method, "device" | "leave" | "govern").then_some(Kind::Call)
+        matches!(method, "device" | "leave" | "govern" | "raise").then_some(Kind::Call)
     }
 
     fn guests_reach(&self, method: &str) -> bool {
-        matches!(method, "leave" | "govern")
+        matches!(method, "leave" | "govern" | "raise")
     }
 
-    async fn call(&self, call: Call, _method: &str, _params: Value) -> Result<Value, Refusal> {
+    async fn call(&self, call: Call, method: &str, _params: Value) -> Result<Value, Refusal> {
+        if method == "raise" {
+            call.allowed(Right::Administer).await?;
+        }
         Ok(json!({ "device": call.device(), "participant": call.participant() }))
     }
 
@@ -1176,6 +1180,11 @@ async fn a_machine_expected_for_a_move_stands_as_a_member_at_most_and_one_of_the
     assert_eq!(govern["error"]["code"], "forbidden", "{govern}");
     let words = govern["error"]["message"].as_str().unwrap();
     assert!(words.contains("a member at most"), "{words}");
+    // Nor by a method that asks for more as it runs.
+    let raise = asked(&mut socket, 3, call("seen.raise")).await;
+    assert_eq!(raise["error"]["code"], "forbidden", "{raise}");
+    let words = raise["error"]["message"].as_str().unwrap();
+    assert!(words.contains("a member at most"), "{words}");
 
     // A machine of the network, come to share the log, is the owner's.
     let devbox = key();
@@ -1185,4 +1194,6 @@ async fn a_machine_expected_for_a_move_stands_as_a_member_at_most_and_one_of_the
     assert_eq!(next(&mut socket).await["type"], "welcome");
     let govern = asked(&mut socket, 1, call("seen.govern")).await;
     assert_eq!(govern["ok"]["device"], json!(machine), "{govern}");
+    let raise = asked(&mut socket, 2, call("seen.raise")).await;
+    assert_eq!(raise["ok"]["device"], json!(machine), "{raise}");
 }

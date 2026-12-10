@@ -118,6 +118,20 @@ fn decide(participant: &Participant, right: Right, standing: Standing) -> Result
 /// What a member, and an Agent of theirs, is told of the machine's own.
 const ONLY_AN_ADMIN: &str = "Only an admin of this machine changes this.";
 
+/// A caller that stands as a member at most, as a machine expected for
+/// one move does (ADR 0125, decision 4), is refused what needs
+/// `Administer`, at the method's right and at [`Call::allowed`] alike.
+///
+/// [`Call::allowed`]: crate::Call::allowed
+pub(crate) fn at_most_member(capped: bool, right: Right, method: &str) -> Result<(), Refusal> {
+    match capped && right == Right::Administer {
+        true => Err(Refusal::forbidden(format!(
+            "A machine that brings a Task stands as a member at most: {method} is an admin's."
+        ))),
+        false => Ok(()),
+    }
+}
+
 fn only_an_admin() -> Refusal {
     Refusal::forbidden(ONLY_AN_ADMIN)
 }
