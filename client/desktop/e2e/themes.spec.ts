@@ -75,6 +75,14 @@ test("each built-in theme draws as it did, light and dark, solid and over glass"
   )
   await composer.press("Enter")
   await expect(thread.locator("[data-quotable] table")).toBeVisible()
+  // Its Done stays in the Pane until a click there sees it (ADR 0096,
+  // decision 3): the shots are of a Thread seen.
+  await thread.locator("[data-quotable] table").click()
+  await expect(
+    page
+      .getByRole("button", { name: /^Banda(:|$)/ })
+      .locator('[data-slot="banda-mark"]')
+  ).not.toHaveAttribute("data-look", "done")
   await page.evaluate(() => (document.activeElement as HTMLElement)?.blur())
   await page.mouse.move(640, 799)
   await page.evaluate(() => document.fonts.ready)
