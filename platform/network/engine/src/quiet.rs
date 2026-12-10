@@ -601,6 +601,15 @@ mod tests {
             })
         );
 
+        // The same carry again, as by a second road where that machine is
+        // in the Person's own network too: nothing changes, and nothing is
+        // said anew.
+        let mut heard = team.their_quieted(ann);
+        heard.mark_unchanged();
+        let twice = team.say_their_quiet(ann, None, Some(1_000)).unwrap();
+        assert_eq!(twice.quiet, carried.quiet);
+        assert!(!heard.has_changed().unwrap(), "said once");
+
         // Turned off at the door, now: an older carry, sent again as the
         // connection came back, does not turn it on.
         let off = team.say_their_quiet(ann, Some(0), None).unwrap().quiet;
@@ -628,6 +637,11 @@ mod tests {
             .say_quiet(crate::invited::Owner::machine(), None, Some(0), Some(1))
             .unwrap();
         assert_eq!(older.quiet, owners.quiet);
+        let at = owners.quiet.map(|quiet| quiet.at);
+        let twice = team
+            .say_quiet(crate::invited::Owner::machine(), None, None, at)
+            .unwrap();
+        assert_eq!(twice.quiet, owners.quiet, "the same, twice, is one");
     }
 
     /// #2867: where the engine carried the Person's Quiet is said beside
