@@ -35,14 +35,25 @@ const reachOf = (request: WindowRequest) =>
 const within = (reach: readonly { id: number }[], tab: number) =>
   reach.some((page) => page.id === tab)
 
+/** The param `key` a request names, if its params are an object. */
+const paramOf = (request: WindowRequest, key: string): unknown => {
+  const { params } = request
+  return typeof params === "object" && params !== null && !Array.isArray(params)
+    ? params[key]
+    : undefined
+}
+
 /** The tab a request names, if it names one. */
 const tabOf = (request: WindowRequest): number | undefined => {
-  const { params } = request
-  const tab =
-    typeof params === "object" && params !== null && !Array.isArray(params)
-      ? params.tab
-      : undefined
+  const tab = paramOf(request, "tab")
   return typeof tab === "number" ? tab : undefined
+}
+
+/** The host where the engine asked of the tab's site already, if it did
+ * (#2573, B2): the call is done only while the tab is still there. */
+const checkedOf = (request: WindowRequest): string | undefined => {
+  const checked = paramOf(request, "checked")
+  return typeof checked === "string" ? checked : undefined
 }
 
 const handlers: Asked<Tabs | Cdp | Drive> = {
@@ -55,15 +66,29 @@ const handlers: Asked<Tabs | Cdp | Drive> = {
       const reach = yield* reachOf(request)
       return reach.map((page) => seenTab(page, cdp, !!tabs.lentTo(page)))
     }),
+  /** Where a tab is, for the engine to ask of its site before an
+   * Agent's read or action there. */
+  where: (request) =>
+    Drive.use((drive) =>
+      drive.where((request.params as OneTab).tab, byOf(request))
+    ),
   /** A tab's tree, for `browser_snapshot`; the engine checked its
    * params. */
   snapshot: (request) =>
     Drive.use((drive) =>
-      drive.snapshot((request.params as OneTab).tab, byOf(request))
+      drive.snapshot(
+        (request.params as OneTab).tab,
+        byOf(request),
+        checkedOf(request)
+      )
     ),
   screenshot: (request) =>
     Drive.use((drive) =>
-      drive.screenshot((request.params as OneTab).tab, byOf(request))
+      drive.screenshot(
+        (request.params as OneTab).tab,
+        byOf(request),
+        checkedOf(request)
+      )
     ),
   /** A tab to an address, back, forward or again, for
    * `browser_navigate`; the engine checked the address. */
@@ -76,7 +101,11 @@ const handlers: Asked<Tabs | Cdp | Drive> = {
   act: (request) =>
     Effect.gen(function* () {
       const drive = yield* Drive
-      const shown = yield* drive.act(request.params as Act, byOf(request))
+      const shown = yield* drive.act(
+        request.params as Act,
+        byOf(request),
+        checkedOf(request)
+      )
       const reach = yield* reachOf(request)
       return {
         ...shown,
@@ -86,7 +115,11 @@ const handlers: Asked<Tabs | Cdp | Drive> = {
   /** A wait, for `browser_wait_for`; the engine held it to a minute. */
   wait_for: (request) =>
     Drive.use((drive) =>
-      drive.waitFor(request.params as WaitFor, byOf(request))
+      drive.waitFor(
+        request.params as WaitFor,
+        byOf(request),
+        checkedOf(request)
+      )
     ),
   /** A tab handed to the Person, for `browser_handoff`. */
   handoff: (request) =>

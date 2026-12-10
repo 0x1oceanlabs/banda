@@ -277,7 +277,7 @@ async fn with_a_window_an_agent_s_tab_opens_on_the_machine_and_each_tab_is_asked
         .await;
     assert!(said.starts_with("Page: http://localhost/\n"));
     let reading = ask(kernel, project, "browser.snapshot", json!({ "tab": 9 }));
-    let asked = hear.recv().await.unwrap();
+    let asked = super::heard(&mut hear, kernel, machine.owner).await;
     assert_eq!(asked["method"], "browser.snapshot");
     let read = super::read("Example", "- main".into(), Vec::new());
     answer(kernel, machine.owner, &asked, json!(read)).await;

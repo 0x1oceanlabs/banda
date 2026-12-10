@@ -93,6 +93,17 @@ PR.
     call whose tab left its reach meanwhile answers as for a tab there is
     not. On a lent tab an Agent goes, reads and acts only at an http or
     https address, and never at a site the Person denied every Agent.
+    Before an Agent reads or acts there, the engine asks main `where`
+    the tab is, refused where the Agent waits for the Person on it, and
+    checks its site as in a machine's tab (below; #2573, B2): one with
+    no rule asks in the Agent's Task, of the Person's own tab, signed in
+    as them, apart from the machine's tabs, and a lend that ends takes
+    that Question back. The engine names main the host it checked
+    (`checked`), and main begins the call only while the tab is still
+    there, or answers `conflict`: the Agent hears so, the engine checks
+    the site where the tab went, and nothing is sent twice. A window
+    from before answers no `where`, and checks the site itself, as
+    `Drive` still does for a call with no `checked`.
     Each lend and each end goes to the engine as `browser.lent`, whose
     fact the agents module posts in the Thread as a notice its Agent
     reads before its next message, the page's title quoted
@@ -126,7 +137,8 @@ PR.
     window, and the machine's. For a machine's tab the engine checks what main checks
     for its own, in the same words (`machine/gate.rs`): the two
     switches of `browser.toml`, and the Person's say on the page's site
-    (`site.rs`, which finds a site as main does). A site with no rule
+    (`site.rs`, which finds a site as main does: both run the cases of
+    `apps/browser/cases/sites.json`). A site with no rule
     asks the Person in the Agent's Task (`asks.rs`; ADR 0132, decision
     5): a read or an action is refused at once, the fact `browser.asked` docks an ordinary Question on the
     Task's composer, Once, Always or Deny, and the engine part hears

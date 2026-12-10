@@ -60,33 +60,37 @@ type Hands = Drive["Service"]
 /** Hands that do what they are asked, and note it; `refused` refuses
  * every call as tools switched off do. */
 const hands = (refused = false) => {
-  const some: Pick<Hands, "access" | "snapshot" | "act" | "waitFor"> = {
-    access: () =>
-      refused
-        ? Effect.fail(new Refused({ code: "forbidden", message: "Off." }))
-        : Effect.void,
-    snapshot: (tab) =>
-      Effect.sync(() => {
-        done.push(`snapshot ${tab}`)
-        return { url: "", title: "", tree: "", errors: [], dialog: null }
-      }),
-    act: (act) =>
-      Effect.sync(() => {
-        done.push(`act ${act.tab}`)
-        // It opened a tab that is lent too, and one that is not.
-        return shown(act.tab, [3, mine.id])
-      }),
-    // The Person takes the tab back while the wait runs: it ends there,
-    // or it does not.
-    waitFor: (wait) =>
-      Effect.suspend(() => {
-        done.push(`wait ${wait.tab}`)
-        lending = false
-        return wait.text === "Gone"
-          ? Effect.fail(new Refused({ message: "The page closed." }))
-          : Effect.succeed(shown(wait.tab))
-      }),
-  }
+  const some: Pick<Hands, "access" | "where" | "snapshot" | "act" | "waitFor"> =
+    {
+      access: () =>
+        refused
+          ? Effect.fail(new Refused({ code: "forbidden", message: "Off." }))
+          : Effect.void,
+      where: (tab) => Effect.succeed({ url: `https://example.com/${tab}` }),
+      snapshot: (tab, _, checked) =>
+        Effect.sync(() => {
+          done.push(
+            checked ? `snapshot ${tab} at ${checked}` : `snapshot ${tab}`
+          )
+          return { url: "", title: "", tree: "", errors: [], dialog: null }
+        }),
+      act: (act, _, checked) =>
+        Effect.sync(() => {
+          done.push(checked ? `act ${act.tab} at ${checked}` : `act ${act.tab}`)
+          // It opened a tab that is lent too, and one that is not.
+          return shown(act.tab, [3, mine.id])
+        }),
+      // The Person takes the tab back while the wait runs: it ends there,
+      // or it does not.
+      waitFor: (wait) =>
+        Effect.suspend(() => {
+          done.push(`wait ${wait.tab}`)
+          lending = false
+          return wait.text === "Gone"
+            ? Effect.fail(new Refused({ message: "The page closed." }))
+            : Effect.succeed(shown(wait.tab))
+        }),
+    }
   // Any other call is one the test did not expect to reach the hands.
   const other = () => Effect.sync(() => void done.push("other"))
   return Layer.succeed(Drive)(
@@ -215,5 +219,28 @@ it.effect(
         })
       }
       expect(done).toEqual([`wait ${lent.id}`, `wait ${lent.id}`])
+    }).pipe(Effect.provide(layer()))
+)
+
+it.effect(
+  "a tab says where it is, and the host the engine checked goes to the hands",
+  () =>
+    Effect.gen(function* () {
+      done.length = 0
+      lending = true
+      const where = yield* asked("where", { tab: ours.id })
+      expect(where._tag === "Success" && where.success).toEqual({
+        url: "https://example.com/1",
+      })
+      // Only in its reach, as every other.
+      const theirs = yield* asked("where", { tab: mine.id })
+      expect(theirs._tag === "Failure" && theirs.failure.code).toBe("not_found")
+      const checked = "example.com"
+      yield* asked("snapshot", { tab: ours.id, checked })
+      yield* asked("act", { tab: ours.id, action: "click", checked })
+      expect(done).toEqual([
+        "snapshot 1 at example.com",
+        "act 1 at example.com",
+      ])
     }).pipe(Effect.provide(layer()))
 )

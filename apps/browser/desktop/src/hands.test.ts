@@ -1,41 +1,27 @@
+import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
 import { onWeb, pressOf, ruleAt, siteAt } from "./hands"
 
-test("a site is its page's domain, and this computer's own pages none", () => {
-  const site = (url: string) => siteAt(url)?.site
-  expect(siteAt("https://gist.github.com/x")).toEqual({
-    host: "gist.github.com",
-    site: "github.com",
-  })
-  expect(site("https://a.b.co.uk")).toBe("b.co.uk")
-  expect(site("https://roma.github.io/")).toBe("roma.github.io")
-  expect(site("http://192.168.1.2:8080/")).toBe("192.168.1.2")
-  expect(site("http://[fe80::1]/")).toBe("[fe80::1]")
-  expect(site("http://site.localhost:5173/")).toBe("site.localhost")
-  for (const own of [
-    "http://localhost:5173/",
-    "http://127.0.0.1/",
-    "http://[::1]:3000/",
-    "about:blank",
-    "file:///home/roma/notes.html",
-    "not an address",
-  ])
-    expect(siteAt(own)).toBeNull()
+/** The cases the engine's `site.rs` runs too. */
+const cases = JSON.parse(
+  readFileSync(new URL("../../cases/sites.json", import.meta.url), "utf8")
+) as {
+  sites: { url: string; host: string | null; site: string | null }[]
+  rules: {
+    set: Record<string, string>
+    cases: { url: string; rule: string | null }[]
+  }
+}
+
+test("a site is its page's domain as the engine takes it, and this computer's own pages none", () => {
+  for (const { url, host, site } of cases.sites)
+    expect(siteAt(url), url).toEqual(host === null ? null : { host, site })
 })
 
 test("a rule is the host's, or the nearest domain's above it up to the site", () => {
-  const rules = { "github.com": "allow", "gist.github.com": "deny" }
-  const at = (url: string) => ruleAt(rules, siteAt(url)!)
-  expect(at("https://gist.github.com/")).toBe("deny")
-  expect(at("https://a.gist.github.com/")).toBe("deny")
-  expect(at("https://api.github.com/")).toBe("allow")
-  expect(at("https://github.com/")).toBe("allow")
-  expect(at("https://gitlab.com/")).toBeUndefined()
-  // Above the site is another site's.
-  expect(
-    ruleAt({ "co.uk": "allow" }, siteAt("https://b.co.uk/")!)
-  ).toBeUndefined()
-  expect(at("http://[fe80::1]/")).toBeUndefined()
+  const { set, cases: rules } = cases.rules
+  for (const { url, rule } of rules)
+    expect(ruleAt(set, siteAt(url)!) ?? null, url).toBe(rule)
 })
 
 test("a page on the web is at an http or https address, or blank", () => {
