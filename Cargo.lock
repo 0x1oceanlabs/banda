@@ -929,6 +929,7 @@ dependencies = [
  "axum",
  "banda-kernel",
  "base64 0.23.1",
+ "futures",
  "iroh",
  "iroh-relay",
  "reqwest 0.12.28",

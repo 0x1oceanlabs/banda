@@ -117,7 +117,7 @@ async fn tls(name: &str, port: u16) -> std::io::Result<Box<dyn Pipe>> {
 /// the device `kept` names.
 async fn hello(paired: &Paired, pipe: Box<dyn Pipe>, kept: &Kept) -> Result<Client, Failure> {
     let sign = |said: &[u8]| paired.sign(said).to_vec();
-    Client::at_door(pipe, kept, &sign, "No door answers there.").await
+    Client::at_door(pipe, kept, &sign, "", "No door answers there.").await
 }
 
 /// A session at the first of `doors`, on the tailnet, that lets this

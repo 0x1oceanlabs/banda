@@ -64,6 +64,7 @@ import {
   type HostTest,
 } from "@banda/core"
 import type { DialAnswer } from "./engine"
+import type { DialledTeam } from "@banda/contract/network"
 import { ORIGIN } from "./key"
 import {
   Clock,
@@ -727,7 +728,8 @@ export type Run = {
   readonly device: (hostKey: string) => Effect.Effect<string | undefined>
   readonly dial: (
     hostKey: string,
-    relay: string
+    relay: string,
+    team?: DialledTeam
   ) => Effect.Effect<DialAnswer | undefined>
 }
 

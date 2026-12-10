@@ -423,6 +423,10 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         named: machine.named(),
     }));
 
+    // The Person's Quiet goes to the machines of a team where they are
+    // a member, as the window dialled them (#2867).
+    banda_network::carry::keep(paired.clone(), std::sync::Arc::new(crate::team::TeamDoors));
+
     // And the network's log goes between its machines themselves (ADR
     // 0164, decision 6).
     banda_network::meeting::keep(

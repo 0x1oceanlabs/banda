@@ -147,7 +147,7 @@ const roadAt = (
   Effect.gen(function* () {
     const kept = yield* at.followed
     if (run.key === undefined || kept === undefined) return undefined
-    const { hostKey } = kept
+    const { hostKey, device } = kept
     if (!(yield* at.proved(hostKey))) return undefined
     const tailnet = kept.door === undefined ? undefined : doorSocket(kept.door)
     const road: Found["road"] | undefined =
@@ -155,7 +155,7 @@ const roadAt = (
       (yield* doorAnswers(tailnet, hostKey, run.times.door))
         ? { url: tailnet, route: "tailnet" }
         : relay && host.relay !== undefined
-          ? yield* throughRelay(host, host.relay, hostKey, set, run)
+          ? yield* throughRelay(host, host.relay, hostKey, device, set, run)
           : undefined
     return road === undefined ? undefined : { kept, road }
   })
@@ -222,7 +222,7 @@ export const held = (
       if (typeof end !== "string") {
         const again =
           route === "tailnet" && relay && host.relay !== undefined
-            ? yield* throughRelay(host, host.relay, hostKey, set, run)
+            ? yield* throughRelay(host, host.relay, hostKey, device, set, run)
             : undefined
         if (again !== undefined && !("refused" in again)) {
           ;({ url, route } = again)
@@ -249,17 +249,20 @@ const answersAgain = (at: KeptDoor, hostKey: string, run: Run) =>
     }
   })
 
-/** The door of `host` through `relay`, once it answers there. */
+/** The door of `host` through `relay`, once it answers there: dialled as
+ * the team's machine where this window is `device`, so this machine's
+ * engine carries the Person's Quiet there (#2867). */
 const throughRelay = (
   host: Listed,
   relay: string,
   hostKey: string,
+  device: string,
   set: (link: Link, address?: EngineAt) => Effect.Effect<void>,
   run: Run
 ) =>
   Effect.gen(function* () {
     yield* set({ state: "connecting" })
-    const dialled = yield* run.dial(hostKey, relay)
+    const dialled = yield* run.dial(hostKey, relay, { device, name: host.name })
     if (dialled === undefined || "refused" in dialled) return dialled
     const url = `ws://127.0.0.1:${dialled.port}/ws`
     if (yield* doorAnswers(url, hostKey, RELAY_WAIT))

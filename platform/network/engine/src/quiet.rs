@@ -21,6 +21,10 @@ pub use crate::log::Quiet;
 /// had no room for, so it holds across a restart.
 const HERE: &str = "quiet-here.json";
 
+/// How far past this machine's clock a carried Quiet's `at` may be: a
+/// day, as another machine's clock may run ahead.
+const SKEW: i64 = 24 * 60 * 60 * 1000;
+
 /// The file, in the engine's state, of the Quiet each member other than
 /// the owner set on this machine.
 const THEIRS: &str = "members-quiet.json";
@@ -39,6 +43,10 @@ pub(crate) struct Held {
     /// Held across a change, its write and what it says.
     theirs: std::sync::Mutex<BTreeMap<PersonId, watch::Sender<Quieted>>>,
     theirs_file: PathBuf,
+    /// Where this machine's engine carried the Person's Quiet of the `at`
+    /// it names, and how it stands there (#2867): said only beside that
+    /// Quiet, never beside a later one it has not carried yet.
+    carried: std::sync::Mutex<(i64, Vec<Carried>)>,
 }
 
 impl Held {
@@ -67,13 +75,19 @@ impl Held {
             told,
             theirs: std::sync::Mutex::new(theirs),
             theirs_file,
+            carried: std::sync::Mutex::default(),
         }
     }
 
     /// Says the Person's Quiet anew where `read` changed it.
     pub(crate) fn tell(&self, read: &log::Read) {
         let here = *self.here.lock().unwrap();
-        crate::tell_changed(&self.told, quieted_of(read, self.owner, here));
+        let mut quieted = quieted_of(read, self.owner, here);
+        let carried = self.carried.lock().unwrap();
+        if quieted.quiet.is_some_and(|quiet| quiet.at == carried.0) {
+            quieted.carried = carried.1.clone();
+        }
+        crate::tell_changed(&self.told, quieted);
     }
 
     /// Holds `here` on this machine alone, kept for the next start.
@@ -118,6 +132,13 @@ impl Held {
 pub struct Quieting {
     #[ts(type = "number | null")]
     pub until: Option<i64>,
+    /// When it was set, in ms since the epoch, where a member's own
+    /// engine carries a Quiet set on their machine (#2867): it holds here
+    /// only if it is newer than the one held, so one set here since, at
+    /// this door from a phone, stays. None for one set now.
+    #[serde(default)]
+    #[ts(optional, type = "number")]
+    pub at: Option<i64>,
 }
 
 /// The Person's Quiet as this machine has it (ADR 0181): none before
@@ -128,6 +149,39 @@ pub struct Quieting {
 pub struct Quieted {
     pub quiet: Option<Quiet>,
     pub here_only: bool,
+    /// Where this machine's engine carried it, to machines of a team where
+    /// the Person is a member (#2867), and how it stands at each: none
+    /// where it holds on this machine alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<Carried>>")]
+    pub carried: Vec<Carried>,
+}
+
+/// A machine of a team where the Person is a member, that their own
+/// engine carried their Quiet to (#2867), and how it stands there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Carried {
+    /// The machine's name, as this machine's window calls it.
+    pub machine: String,
+    pub carry: Carry,
+}
+
+/// How a Quiet carried to a machine stands there (#2867).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "stands", rename_all = "snake_case")]
+#[ts(export, export_to = "network/")]
+pub enum Carry {
+    /// It took it.
+    Holds,
+    /// It could not be reached: carried once more as it is again.
+    Missed,
+    /// A Quiet set there since holds over it: at its door, from a phone.
+    /// Not carried again.
+    Later,
+    /// It refused it, in its words: an older Banda there, or the Person
+    /// is no member of it now. Not carried again.
+    Refused { words: String },
 }
 
 /// Whose Quiet a call sets or reads: the owner's, by their proof, which
@@ -167,11 +221,17 @@ impl Paired {
         &self,
         whose: Whose,
         by: Option<DeviceId>,
-        until: Option<i64>,
+        Quieting { until, at }: Quieting,
     ) -> Result<Quieted, Refusal> {
+        // One from past tomorrow would hold over every Quiet after it.
+        if at.is_some_and(|at| !(0..=now_ms() + SKEW).contains(&at)) {
+            return Err(Refusal::invalid(
+                "`at` is not a time this machine takes: one past tomorrow, or before 1970.",
+            ));
+        }
         match whose {
-            Whose::Owner(owner) => self.say_quiet(owner, by, until),
-            Whose::Member(person) => self.say_their_quiet(person, until),
+            Whose::Owner(owner) => self.say_quiet(owner, by, until, at),
+            Whose::Member(person) => self.say_their_quiet(person, until, at),
         }
     }
 
@@ -180,12 +240,14 @@ impl Paired {
     /// 0181). Said in the network's log only where it changes what the log
     /// says, and while the log is under half full; else it holds here
     /// alone. Its `at` is past the one it follows, so it holds over it
-    /// whatever this machine's clock says.
+    /// whatever this machine's clock says; one carried with its own `at`
+    /// holds only if newer ([`following`]).
     pub(crate) fn say_quiet(
         &self,
         owner: crate::invited::Owner,
         by: Option<DeviceId>,
         until: Option<i64>,
+        at: Option<i64>,
     ) -> Result<Quieted, Refusal> {
         let _changing = self.0.changing.lock().unwrap();
         let here = *self.0.quiet.here.lock().unwrap();
@@ -195,7 +257,9 @@ impl Paired {
             let held = quieted_of(log.read(), self.0.owner, here).quiet;
             (person, log.has_room(), said, held)
         };
-        let quiet = following(held, until);
+        let Some(quiet) = following(held, until, at) else {
+            return Ok(self.0.quiet.told.borrow().clone());
+        };
         if room {
             if here.is_some() {
                 self.0.quiet.keep(None)?;
@@ -214,15 +278,22 @@ impl Paired {
     /// Sets the Quiet of `person`, a member of this machine other than its
     /// owner, until `until`, or until it is turned off with none (ADR
     /// 0181, decision 5): kept here alone, it silences them and no one
-    /// else. Its `at` is past the one it follows.
-    fn say_their_quiet(&self, person: PersonId, until: Option<i64>) -> Result<Quieted, Refusal> {
+    /// else. Its `at` is past the one it follows; one their own engine
+    /// carries with its `at` holds only if newer ([`following`]).
+    fn say_their_quiet(
+        &self,
+        person: PersonId,
+        until: Option<i64>,
+        at: Option<i64>,
+    ) -> Result<Quieted, Refusal> {
         let held = &self.0.quiet;
         let mut theirs = held.theirs.lock().unwrap();
         let told = (theirs.entry(person)).or_insert_with(|| watch::channel(member_s(None)).0);
         let was = told.borrow().quiet;
-        let quiet = following(was, until);
         // Said once it is kept, so it holds across a restart.
-        if !same(was, quiet) {
+        if let Some(quiet) = following(was, until, at)
+            && !same(was, quiet)
+        {
             held.keep_theirs(&theirs, Some((person, quiet)))?;
             theirs[&person].send_replace(member_s(Some(quiet)));
         }
@@ -244,6 +315,14 @@ impl Paired {
     /// [`Quiet::holds`] at the moment it needs to know.
     pub fn quieted(&self) -> watch::Receiver<Quieted> {
         self.0.quiet.told.subscribe()
+    }
+
+    /// Says where this machine's engine carried the Person's Quiet of
+    /// `at`, and how it stands at each machine (#2867). Said only while
+    /// that is the Quiet this machine holds.
+    pub fn carried(&self, at: i64, carried: Vec<Carried>) {
+        *self.0.quiet.carried.lock().unwrap() = (at, carried);
+        self.0.quiet.tell(self.0.log.lock().unwrap().read());
     }
 
     /// Begins `log` anew, as a machine the network removed does, with the
@@ -281,19 +360,29 @@ impl Paired {
 }
 
 /// A Quiet until `until` that follows `was`: its `at` is past `was`'s, so
-/// it holds over it whatever this machine's clock says.
-fn following(was: Option<Quiet>, until: Option<i64>) -> Quiet {
-    Quiet {
-        until,
-        at: now_ms().max(was.map_or(0, |was| was.at + 1)),
+/// it holds over it whatever this machine's clock says. One carried from
+/// another machine keeps the `at` it was set at there, and follows `was`
+/// only if it is newer: none where it is not, as `was` stays (#2867).
+fn following(was: Option<Quiet>, until: Option<i64>, at: Option<i64>) -> Option<Quiet> {
+    let after = was.map_or(0, |was| was.at.saturating_add(1));
+    match at {
+        None => Some(Quiet {
+            until,
+            at: now_ms().max(after),
+        }),
+        Some(at) => (at >= after).then_some(Quiet { until, at }),
     }
 }
 
 /// Whether `quiet` says what `said` does: off where none holds, or the
 /// same end, so nothing new is to be said.
 fn same(said: Option<Quiet>, quiet: Quiet) -> bool {
-    let end = |one: Quiet| one.holds(quiet.at).then_some(one.until);
-    said.and_then(end) == end(quiet)
+    ends(said, quiet.at) == ends(Some(quiet), quiet.at)
+}
+
+/// When `quiet` ends, as it stands at `at`: none where none holds then.
+pub(crate) fn ends(quiet: Option<Quiet>, at: i64) -> Option<Option<i64>> {
+    quiet.filter(|one| one.holds(at)).map(|one| one.until)
 }
 
 /// A member's Quiet as it is said: held on this machine alone by its
@@ -302,6 +391,7 @@ fn member_s(quiet: Option<Quiet>) -> Quieted {
     Quieted {
         quiet,
         here_only: false,
+        carried: Vec::new(),
     }
 }
 
@@ -319,10 +409,12 @@ fn quieted_of(read: &log::Read, owner: PersonId, here: Option<Quiet>) -> Quieted
         Some(here) if said.is_none_or(|said| here.at > said.at) => Quieted {
             quiet: Some(here),
             here_only: true,
+            carried: Vec::new(),
         },
         _ => Quieted {
             quiet: said,
             here_only: false,
+            carried: Vec::new(),
         },
     }
 }
@@ -353,16 +445,16 @@ mod tests {
             .unwrap();
         // Off where none holds is what the log says already.
         let had = arc.entries().len();
-        arc.say_quiet(crate::invited::Owner::machine(), None, Some(0))
+        arc.say_quiet(crate::invited::Owner::machine(), None, Some(0), None)
             .unwrap();
         assert_eq!(arc.entries().len(), had);
         assert_eq!(arc.quieted().borrow().quiet, None);
 
         // Until it is turned off, said once.
         let quiet = arc
-            .say_quiet(crate::invited::Owner::machine(), None, None)
+            .say_quiet(crate::invited::Owner::machine(), None, None, None)
             .unwrap();
-        arc.say_quiet(crate::invited::Owner::machine(), None, None)
+        arc.say_quiet(crate::invited::Owner::machine(), None, None, None)
             .unwrap();
         assert_eq!(arc.entries().len(), had + 1, "said once");
         assert!(quiet.quiet.unwrap().holds(i64::MAX) && !quiet.here_only);
@@ -374,7 +466,7 @@ mod tests {
             .unwrap();
         assert_eq!(mac.quieted().borrow().quiet, quiet.quiet);
         std::thread::sleep(std::time::Duration::from_millis(2));
-        mac.say_quiet(crate::invited::Owner::machine(), None, Some(0))
+        mac.say_quiet(crate::invited::Owner::machine(), None, Some(0), None)
             .unwrap();
         arc.take(crate::invited::Owner::machine(), mac.entries())
             .unwrap();
@@ -388,7 +480,7 @@ mod tests {
         let arc = Paired::open(at_arc.path(), PersonId::new()).unwrap();
         let mac = Paired::open(at_mac.path(), PersonId::new()).unwrap();
         let quiet = mac
-            .say_quiet(crate::invited::Owner::machine(), None, None)
+            .say_quiet(crate::invited::Owner::machine(), None, None, None)
             .unwrap()
             .quiet;
         let admit = Admit {
@@ -427,7 +519,7 @@ mod tests {
         // With room, the next is said in the log, and it holds here alone
         // no more: off, where the log says none, is said as none.
         let off = arc
-            .say_quiet(crate::invited::Owner::machine(), None, Some(0))
+            .say_quiet(crate::invited::Owner::machine(), None, Some(0), None)
             .unwrap();
         assert_eq!((off.quiet, off.here_only), (None, false));
         let kept: Option<Quiet> = crate::read_or_none(&state.path().join(HERE));
@@ -444,7 +536,7 @@ mod tests {
         let had = arc.entries().len();
 
         // Ann's Quiet is said to her, and to no one else.
-        let set = arc.say_their_quiet(ann, None).unwrap();
+        let set = arc.say_their_quiet(ann, None, None).unwrap();
         assert!(set.quiet.is_some_and(|quiet| quiet.holds(i64::MAX)) && !set.here_only);
         assert_eq!(anns.borrow().quiet, set.quiet);
         assert_eq!(bobs.borrow().quiet, None);
@@ -458,7 +550,7 @@ mod tests {
 
         // The owner's Quiet does not reach hers.
         let owners = arc
-            .say_quiet(crate::invited::Owner::machine(), None, Some(i64::MAX))
+            .say_quiet(crate::invited::Owner::machine(), None, Some(i64::MAX), None)
             .unwrap();
         assert!(arc.quiet_holds(now_ms()));
         assert_eq!(anns.borrow().quiet, set.quiet);
@@ -471,13 +563,13 @@ mod tests {
         assert_eq!(arc.quieted().borrow().quiet, owners.quiet);
 
         // Turned off, it is off for her alone.
-        let off = arc.say_their_quiet(ann, Some(0)).unwrap();
+        let off = arc.say_their_quiet(ann, Some(0), None).unwrap();
         assert!(off.quiet.is_some_and(|quiet| !quiet.holds(now_ms())));
         assert!(arc.quiet_holds(now_ms()));
 
         // Taken out, her Quiet goes, here and on disk, and what she
         // reads of it ends.
-        arc.say_their_quiet(ann, None).unwrap();
+        arc.say_their_quiet(ann, None, None).unwrap();
         let hers = arc.their_quieted(ann);
         banda_kernel::devices::Devices::members(&arc, &BTreeSet::from([owner]));
         assert!(hers.has_changed().is_err());
@@ -486,6 +578,93 @@ mod tests {
         drop(arc);
         let arc = Paired::open(state.path(), owner).unwrap();
         assert_eq!(arc.their_quieted(ann).borrow().quiet, None);
+    }
+
+    /// #2867: a member's Quiet their own engine carries keeps the `at` it
+    /// was set at, and holds only if newer: one they set at this door
+    /// since, from a phone, stays.
+    #[test]
+    fn a_carried_quiet_holds_only_if_newer_than_the_one_here() {
+        let state = tempfile::tempdir().unwrap();
+        let (owner, ann) = (PersonId::new(), PersonId::new());
+        let team = Paired::open(state.path(), owner).unwrap();
+        let carried = team.say_their_quiet(ann, None, Some(1_000)).unwrap();
+        assert_eq!(
+            carried.quiet,
+            Some(Quiet {
+                until: None,
+                at: 1_000
+            })
+        );
+
+        // Turned off at the door, now: an older carry, sent again as the
+        // connection came back, does not turn it on.
+        let off = team.say_their_quiet(ann, Some(0), None).unwrap().quiet;
+        let again = team.say_their_quiet(ann, None, Some(1_000)).unwrap();
+        assert_eq!(again.quiet, off, "the door's own stays");
+
+        // One set later on their machine holds.
+        let later = off.unwrap().at + 1;
+        let newer = team
+            .say_their_quiet(ann, Some(i64::MAX), Some(later))
+            .unwrap();
+        assert_eq!(
+            newer.quiet,
+            Some(Quiet {
+                until: Some(i64::MAX),
+                at: later
+            })
+        );
+
+        // The owner's Quiet, carried, follows the same rule.
+        let owners = team
+            .say_quiet(crate::invited::Owner::machine(), None, None, None)
+            .unwrap();
+        let older = team
+            .say_quiet(crate::invited::Owner::machine(), None, Some(0), Some(1))
+            .unwrap();
+        assert_eq!(older.quiet, owners.quiet);
+    }
+
+    /// #2867: where the engine carried the Person's Quiet is said beside
+    /// that Quiet alone; a later one says nothing of it until carried.
+    #[test]
+    fn where_a_quiet_was_carried_is_said_beside_that_quiet_alone() {
+        let state = tempfile::tempdir().unwrap();
+        let arc = Paired::open(state.path(), PersonId::new()).unwrap();
+        let owner = crate::invited::Owner::machine();
+        let quiet = arc.say_quiet(owner, None, None, None).unwrap().quiet;
+        let team = |carry| Carried {
+            machine: "team".to_owned(),
+            carry,
+        };
+        arc.carried(quiet.unwrap().at, vec![team(Carry::Missed)]);
+        assert_eq!(arc.quieted().borrow().carried, vec![team(Carry::Missed)]);
+        // One carried for a Quiet that is not this one's is not said.
+        arc.carried(1, vec![team(Carry::Holds)]);
+        assert_eq!(arc.quieted().borrow().carried, vec![]);
+        arc.carried(quiet.unwrap().at, vec![team(Carry::Holds)]);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        let off = arc
+            .say_quiet(crate::invited::Owner::machine(), None, Some(0), None)
+            .unwrap();
+        assert_eq!(off.carried, vec![], "the next Quiet is not carried yet");
+    }
+
+    /// A carried `at` past tomorrow would hold over every Quiet after it:
+    /// refused, as one before 1970 is.
+    #[test]
+    fn a_carried_quiet_from_past_tomorrow_is_refused() {
+        let state = tempfile::tempdir().unwrap();
+        let team = Paired::open(state.path(), PersonId::new()).unwrap();
+        for at in [i64::MAX, now_ms() + 2 * SKEW, -1] {
+            let set = Quieting {
+                until: None,
+                at: Some(at),
+            };
+            let refused = team.say_quiet_of(Whose::Member(PersonId::new()), None, set);
+            assert_eq!(refused.unwrap_err().code, banda_kernel::Code::Invalid);
+        }
     }
 
     /// A members' Quiet file that cannot be read leaves the module open.

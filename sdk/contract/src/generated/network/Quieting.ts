@@ -5,4 +5,11 @@
  * when, in ms since the epoch; none until it is turned off; one at or
  * before now turns it off.
  */
-export type Quieting = { until: number | null, };
+export type Quieting = { until: number | null, 
+/**
+ * When it was set, in ms since the epoch, where a member's own
+ * engine carries a Quiet set on their machine (#2867): it holds here
+ * only if it is newer than the one held, so one set here since, at
+ * this door from a phone, stays. None for one set now.
+ */
+at?: number, };

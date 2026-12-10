@@ -316,7 +316,7 @@ mod tests {
         // Removed, and Quiet, on arc: one round of arc's, and the Mac has both.
         arc.remove(crate::invited::Owner::machine(), phone, None)
             .unwrap();
-        arc.say_quiet(crate::invited::Owner::machine(), None, None)
+        arc.say_quiet(crate::invited::Owner::machine(), None, None, None)
             .unwrap();
         let before = *doors.asked.lock().unwrap();
         round(&arc, &doors, &mut at_arc, false).await;
