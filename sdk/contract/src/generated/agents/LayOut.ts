@@ -5,4 +5,8 @@ import type { Appearance } from "./Appearance";
  * What the machine's browser is asked to lay out (ADR 0037, decision 3):
  * in one appearance, or with none in both.
  */
-export type LayOut = { html: string, width: number, appearance: Appearance | null, };
+export type LayOut = { 
+/**
+ * The page, dressed as its frame shows it.
+ */
+html: string, width: number, appearance: Appearance | null, };

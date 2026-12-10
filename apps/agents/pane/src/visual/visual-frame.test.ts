@@ -6,8 +6,6 @@ import {
   LOOK_KEY,
   lookedAt,
   lookMessage,
-  visualAddress,
-  visualAddressOn,
   visualLook,
   visualLookOf,
 } from "./visual-frame"
@@ -44,14 +42,10 @@ test("a Visual wears T3 Code's names in the look's colours", () => {
   expect(visualLook(read, false).theme).toBe("light")
 })
 
-test("another machine's Visual is addressed by that machine and its engine's token", () => {
-  expect(visualAddressOn("arc", "t0k3n")).toBe("app://visuals/of/arc/t0k3n")
-})
-
 test("the page's address carries its first look", () => {
   const look = visualLook(read, true)
-  const address = lookedAt(visualAddress("s1", "v1"), look)
-  expect(address.startsWith(`app://visuals/s1/v1#${LOOK_KEY}=`)).toBe(true)
+  const address = lookedAt("app://preview/t0k3n", look)
+  expect(address.startsWith(`app://preview/t0k3n#${LOOK_KEY}=`)).toBe(true)
   const fragment = decodeURIComponent(address.split("=").slice(1).join("="))
   expect(JSON.parse(fragment)).toEqual({
     theme: "dark",

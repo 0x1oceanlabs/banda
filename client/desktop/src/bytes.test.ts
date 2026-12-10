@@ -138,8 +138,8 @@ it.effect(
   "a module's host asks the sandbox host for a page of its own, as its frame's request was asked, from the machine the URL names",
   () =>
     Effect.gen(function* () {
-      // A Visual's frame asks `app://visuals/…`; its page is arc's `/p/`.
-      const frame = new Request("app://visuals/of/arc/p1", {
+      // A module's frame asks `app://module/…`; its page is arc's `/p/`.
+      const frame = new Request("app://module/arc/p1", {
         headers: { "sec-fetch-dest": "iframe" },
       })
       let said: string | undefined

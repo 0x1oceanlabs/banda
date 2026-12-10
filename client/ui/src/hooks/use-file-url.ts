@@ -10,8 +10,9 @@ import { useEffect, useMemo, useState } from "react"
 import type { Engine, Params, ProjectId } from "@banda/contract"
 
 /** How a URL is asked for: the engine gives a token for a path, or
- * refuses it. */
-export type Mint = (path: string) => Promise<string | null>
+ * refuses it. A Mint may answer more than a URL, as a Visual's says when
+ * its engine is older than the dress. */
+export type Mint<T = string> = (path: string) => Promise<T | null>
 
 /** What a token is for: any file's bytes, a picture's, a video's or a
  * sound's alone, or a page for a frame (`bytes.issue`). */
@@ -54,6 +55,14 @@ export function bytesUrl(
   return `app://${host}/${machine === null ? "" : `${machine}/`}${token}`
 }
 
+/** The URL of the page `engine`, a Pane's session, gave the token `token`
+ * for, as a frame loads it, as a Visual's (`agents.visual_link`); none
+ * for a session the desktop does not relay (`relayBytesFrom`). */
+export function pageUrl(engine: Engine, token: string): string | null {
+  const machine = relayed.get(engine)
+  return machine === undefined ? null : bytesUrl(token, "page", machine)
+}
+
 /**
  * How a Pane on `engine`, its session, asks for a URL of a file in
  * Project `project`, for `use`: the path relative to the Project's folder
@@ -88,6 +97,17 @@ export function onRestart(engine: Engine, heard: () => void): () => void {
   })
 }
 
+/** How many times `engine` restarted since this mounted: what is made
+ * by its tokens is made again as it changes. */
+export function useRestarts(engine: Engine): number {
+  const [restarts, setRestarts] = useState(0)
+  useEffect(
+    () => onRestart(engine, () => setRestarts((was) => was + 1)),
+    [engine]
+  )
+  return restarts
+}
+
 /** `fileMint`'s, made again as `engine` restarts, so what asked with it
  * asks again. */
 export function useFileMint(
@@ -95,11 +115,7 @@ export function useFileMint(
   project: ProjectId,
   use: Use = "file"
 ): Mint | null {
-  const [restarts, setRestarts] = useState(0)
-  useEffect(
-    () => onRestart(engine, () => setRestarts((was) => was + 1)),
-    [engine]
-  )
+  const restarts = useRestarts(engine)
   return useMemo(
     () => fileMint(engine, project, use),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- made again on purpose
@@ -114,15 +130,15 @@ export function useFileMint(
  * Undefined while it is first asked for; null when it is refused, and
  * with no `mint` or no `path`.
  */
-export function useMinted(
-  mint: Mint | null,
+export function useMinted<T = string>(
+  mint: Mint<T> | null,
   path: string | null,
   version?: number
-): string | null | undefined {
+): T | null | undefined {
   const [given, setGiven] = useState<{
-    mint: Mint
+    mint: Mint<T>
     path: string
-    url: string | null
+    url: T | null
   }>()
   useEffect(() => {
     if (!mint || path === null) return

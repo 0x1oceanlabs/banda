@@ -232,30 +232,13 @@ const BRIDGE = `(() => {
   })
 })()`
 
-const PUT = `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style id="banda-base">${BASE}</style><script>${BRIDGE}</script>`
-
-/** Where the page's head opens, or else its root, or else its doctype. */
-const HEAD = /<head(?=[\s>])/i
-const ROOT = /<html(?=[\s>])/i
-const DOCTYPE = /^\s*<!doctype/i
-
-/** Where the tag `opening` starts in `html` ends, if it is there and
- * closes. Read in one pass, however long the page and whatever it
- * repeats: the page is an Agent's. */
-function after(html: string, opening: RegExp): number {
-  const found = opening.exec(html)
-  if (!found) return -1
-  return html.indexOf(">", found.index + found[0].length) + 1 || -1
-}
-
-/** The Agent's page with Banda's sheet and script first in it. */
-export function dressed(html: string): string {
-  for (const opening of [HEAD, ROOT, DOCTYPE]) {
-    const at = after(html, opening)
-    if (at > 0) return `${html.slice(0, at)}${PUT}${html.slice(at)}`
-  }
-  return `${PUT}${html}`
-}
+/**
+ * What Banda puts first in a Visual's page: its sheet and the script that
+ * speaks the frame's words. Written here once; the engine dresses each
+ * page in it as it serves it and lays it out (`visual_page::dressed`),
+ * from the copy `visual-dress.test.ts` keeps in `visual-dress.json`.
+ */
+export const DRESS = `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style id="banda-base">${BASE}</style><script>${BRIDGE}</script>`
 
 /** The longest side of a picture: what a model reads of one at most, so
  * nothing larger is sent only to be shrunk. */

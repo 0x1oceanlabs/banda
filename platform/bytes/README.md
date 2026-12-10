@@ -57,3 +57,8 @@ its response sandboxes the page whatever the frame says: `sandbox
 allow-scripts`, never `allow-same-origin`, with `default-src 'none'`,
 pictures inline or from the byte host, inline styles and scripts. The
 page's `frame-src` names it beside the modules' hosts.
+
+A module's own page may be given with a dress (`Bytes::page` and
+`Dress`), as agents gives a Visual's: it is read whole at each serve,
+with no range, the dress put in, and served under the module's policy in
+place of the page's own, so a page kept long ago wears today's dress.

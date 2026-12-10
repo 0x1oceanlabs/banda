@@ -2,10 +2,16 @@
 
 /**
  * What `agents.visual_link` answers: a token for the Visual's page, for
- * `/p/<token>`.
+ * `/p/<token>`, which serves it dressed for its frame.
  */
 export type VisualLink = { token: string, 
 /**
  * When it stops serving the page, in ms since the epoch.
  */
-until: number, };
+until: number, 
+/**
+ * The page comes dressed for its frame, as asked. An engine older
+ * than the dress says nothing of it, and serves the page as the Agent
+ * wrote it.
+ */
+dressed: boolean, };

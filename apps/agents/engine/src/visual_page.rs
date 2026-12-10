@@ -279,6 +279,58 @@ pub fn with_put(html: &str, put: &[(Range<usize>, &str)]) -> String {
     out
 }
 
+/// What Banda puts first in a Visual's page, its sheet and the script that
+/// speaks the frame's words, and the policy a dressed page is served
+/// under, as its frame is sandboxed: written once, in
+/// `@banda/contract/visual`, whose test keeps this copy.
+#[derive(serde::Deserialize)]
+struct Dressing {
+    dress: String,
+    policy: String,
+}
+
+static DRESSING: std::sync::LazyLock<Dressing> = std::sync::LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../../sdk/contract/visual-dress.json"))
+        .expect("the contract's dress reads")
+});
+
+/// What a dressed page is served under: its scripts and forms, in a
+/// sandbox with no origin of its own; web addresses load as they are.
+pub fn dressed_policy() -> &'static str {
+    &DRESSING.policy
+}
+
+/// The Agent's page with Banda's dress first in it: after its head opens,
+/// or else its root, or else its doctype, or else first. Read in one pass
+/// each, however long the page: it is an Agent's.
+pub fn dressed(html: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    let after = |opening: &str| {
+        let mut from = 0;
+        while let Some(found) = lower[from..].find(opening) {
+            let at = from + found + opening.len();
+            // `<head` alone, not `<header`.
+            if lower[at..].starts_with(|c: char| c == '>' || c.is_ascii_whitespace()) {
+                return lower[at..].find('>').map(|end| at + end + 1);
+            }
+            from = at;
+        }
+        None
+    };
+    let doctype = || {
+        let start = lower.len() - lower.trim_start().len();
+        lower[start..]
+            .starts_with("<!doctype")
+            .then(|| lower[start..].find('>').map(|end| start + end + 1))
+            .flatten()
+    };
+    let at = after("<head")
+        .or_else(|| after("<html"))
+        .or_else(doctype)
+        .unwrap_or(0);
+    with_put(html, &[(at..at, &DRESSING.dress)])
+}
+
 /// The kind of image a file is by its first bytes, `head`: PNG, JPEG,
 /// GIF, WebP or SVG.
 pub fn image_kind(head: &[u8]) -> Option<&'static str> {
@@ -294,6 +346,51 @@ pub fn image_kind(head: &[u8]) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What `dressed` put in, and what is around it.
+    fn split(html: &str) -> (String, String) {
+        let dress = DRESSING.dress.as_str();
+        let dressed = dressed(html);
+        let at = dressed.find(dress).expect("the dress is in");
+        (
+            dressed[..at].to_owned(),
+            dressed[at + dress.len()..].to_owned(),
+        )
+    }
+
+    #[test]
+    fn the_dress_goes_first_in_the_pages_head() {
+        let page = r#"<!doctype html><html lang="en"><head class="x"><style>p{}</style></head><body><p>Hi</p></body></html>"#;
+        let (before, after) = split(page);
+        assert_eq!(before, r#"<!doctype html><html lang="en"><head class="x">"#);
+        assert_eq!(
+            after,
+            "<style>p{}</style></head><body><p>Hi</p></body></html>"
+        );
+    }
+
+    #[test]
+    fn a_page_with_no_head_takes_it_after_its_root_its_doctype_or_first() {
+        assert_eq!(split("<html><body>Hi</body></html>").0, "<html>");
+        assert_eq!(split("<HTML\n><body>Hi</body></HTML>").0, "<HTML\n>");
+        assert_eq!(split("<!DOCTYPE html>\n<p>Hi</p>").0, "<!DOCTYPE html>");
+        assert_eq!(split("  <!doctype html><p>Hi</p>").0, "  <!doctype html>");
+        assert_eq!(split("<p>Hi</p>").0, "");
+        // A <header> is not the head, nor a doctype the page only speaks of.
+        assert_eq!(split("<header>Top</header>").0, "");
+        assert_eq!(split("<p>Hi</p><!doctype html>").0, "");
+        // An opening that never closes is not one.
+        assert_eq!(split("<head").0, "");
+    }
+
+    #[test]
+    fn the_dress_is_the_contracts_sheet_and_script_under_its_sandbox() {
+        let dress = &DRESSING.dress;
+        assert!(dress.starts_with(r#"<meta charset="utf-8">"#));
+        assert!(dress.contains(r#"<style id="banda-base">"#));
+        assert!(dress.ends_with("</script>"));
+        assert_eq!(dressed_policy(), "sandbox allow-scripts allow-forms");
+    }
 
     #[test]
     fn a_page_sized_by_its_frame_is_found_in_its_styles() {

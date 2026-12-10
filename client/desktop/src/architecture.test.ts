@@ -166,7 +166,6 @@ test("main's code is found: the window's, the kit's and the Apps' parts in main"
     "client/desktop/src/os-window/menus.ts",
     "client/desktop/src/device/files.ts",
     "client/desktop-kit/src/files.ts",
-    "apps/agents/desktop/src/index.ts",
     "apps/browser/desktop/src/index.ts",
   ])
     expect(found, file).toContain(file)

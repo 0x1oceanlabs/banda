@@ -5,12 +5,12 @@
  * heights, or its height, its picture and what its console said. Each
  * page has a context of its own that keeps nothing, with no permissions, no downloads, no new
  * pages and no way to leave the page; the page is served there as the
- * Thread's frame gets it, dressed and sandboxed by its response.
+ * Thread's frame gets it: dressed, as the engine sends it, and sandboxed
+ * by its response.
  */
 import type { Appearance, Fit, Previewed } from "@banda/contract/agents"
 import type { Look } from "@banda/contract/look"
 import {
-  dressed,
   fitted,
   Logs,
   lookedAt,
@@ -99,7 +99,7 @@ async function inPage<T>(
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "no-store",
           },
-          body: dressed(html),
+          body: html,
         })
       // No content: the page stays as it is, where a navigation refused
       // would show Chromium's page for the error.

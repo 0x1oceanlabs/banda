@@ -4,7 +4,7 @@
 //! These are the tests of the window's byte host and sandbox host
 //! (`client/desktop-kit/src/files.test.ts`, `preview.test.ts`), over HTTP.
 
-use banda_bytes::{Bytes, HOUR, Issued, PAGE_CSP};
+use banda_bytes::{Bytes, Dress, HOUR, Issued, PAGE_CSP};
 use banda_kernel::api::{self, OwnerSecret};
 use banda_kernel::{AgentId, Caller, Code, CommandId, Kernel, Participant, PersonId, ProjectId};
 use reqwest::StatusCode;
@@ -652,7 +652,7 @@ async fn a_modules_own_page_is_given_a_token_and_served_as_a_page_alone() {
     let kept = world.outside().join("visual.html");
     std::fs::write(&kept, "<p>shown</p>").unwrap();
     let before = banda_kernel::now_ms();
-    let issued = world.bytes.page(kept.clone()).await.unwrap();
+    let issued = world.bytes.page(kept.clone(), None).await.unwrap();
     assert_eq!(issued.token.len(), 64);
     assert!(issued.until >= before + HOUR, "an hour");
     let page = world.page(&issued.token).await;
@@ -674,11 +674,36 @@ async fn a_modules_own_page_is_given_a_token_and_served_as_a_page_alone() {
 
     // No page: a file that is none, and one not there.
     let secret = world.outside().join("secret.png");
-    let refused = world.bytes.page(secret).await.unwrap_err();
+    let refused = world.bytes.page(secret, None).await.unwrap_err();
     assert_eq!(refused.code, Code::NotFound);
     let gone = world.outside().join("gone.html");
-    let refused = world.bytes.page(gone).await.unwrap_err();
+    let refused = world.bytes.page(gone, None).await.unwrap_err();
     assert_eq!(refused.code, Code::NotFound);
+}
+
+#[tokio::test]
+async fn a_modules_page_given_a_dress_is_served_in_it_under_its_policy() {
+    let world = World::new().await;
+    let kept = world.outside().join("visual.html");
+    std::fs::write(&kept, "<p>shown</p>").unwrap();
+    let dress = Dress {
+        put: |page| format!("<i>dress</i>{page}"),
+        policy: "sandbox allow-scripts",
+    };
+    let issued = world.bytes.page(kept.clone(), Some(dress)).await.unwrap();
+    let page = world.page(&issued.token).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert_eq!(page.body, "<i>dress</i><p>shown</p>");
+    assert_eq!(
+        page.header(header::CONTENT_SECURITY_POLICY),
+        Some("sandbox allow-scripts")
+    );
+    // Changed on disk in place, it is served as it is now, dressed again.
+    std::fs::write(&kept, "<p>later</p>").unwrap();
+    assert_eq!(
+        world.page(&issued.token).await.body,
+        "<i>dress</i><p>later</p>"
+    );
 }
 
 #[tokio::test]

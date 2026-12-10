@@ -530,18 +530,18 @@ PR.
   command reaches; a diff past it says so instead.
 - **A Visual is a page the Agent shows** (ADR 0037): `show_visual` keeps
   its HTML in the Project's data, `projects/<id>/visuals/`, and the Agent's
-  turn that runs gets an item, `visual.shown`, which no fold hides. The
-  window serves it at `app://visuals/<project>/<visual>`, an origin of its
-  own, sandboxed by its response and its frame (`apps/agents/desktop`),
-  and the frame passes it the look's colours as T3 Code's variables.
-  Another machine's Visual is drawn the same (ADR 0106, step 4d): as its
-  frame comes near showing, the Pane's session asks that machine's engine
-  for a token for the page (`agents.visual_link`, an hour's, given to no
-  Agent), and the frame loads `app://visuals/of/<machine>/<token>`, which
-  main relays to that engine's `/p/<token>` as it does the sandbox host's
-  pages, then dresses and sandboxes as this machine's. What a page is
-  dressed in, the look it wears and the words it says are the
-  contract's (`sdk/contract/src/visual.ts`).
+  turn that runs gets an item, `visual.shown`, which no fold hides. Its
+  engine serves it whole (P1-3, #2855): as the frame comes near showing,
+  the Pane's session asks the engine of the machine that keeps it for a
+  token for the page (`agents.visual_link`, an hour's, given to no Agent),
+  and `/p/<token>` answers the page dressed in Banda's sheet and the
+  script that speaks the frame's words, under `sandbox allow-scripts
+  allow-forms`. The frame loads the device's address for it, on the
+  desktop `app://preview/[<machine>/]<token>`, which main relays to that
+  engine; the frame passes it the look's colours as T3 Code's variables.
+  The dress is written once, in `sdk/contract/src/visual.ts`, whose test
+  keeps the copy the engine includes (`sdk/contract/visual-dress.html`);
+  the engine dresses a page as it lays it out too.
 - **A Visual's page is laid out before it shows** (ADR 0037, decision 3;
   ADR 0132, decision 7): `preview_visual` answers its height, its
   console and a picture in each scheme, dark and light unless one is

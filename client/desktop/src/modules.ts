@@ -8,11 +8,10 @@
  * its own here: what it asks, an action to run, the window's own road to
  * its page answers (acts.ts).
  */
-import { agentsDesktop } from "@banda/agents-desktop"
 import { browserDesktop } from "@banda/browser-desktop"
 import { notificationsDesktop } from "@banda/notifications-desktop"
 import { followEngine, updates } from "@banda/updates-desktop"
-import type { Asked, DesktopModule } from "@banda/desktop-kit"
+import type { Asked, DesktopModule, Served } from "@banda/desktop-kit"
 import { Layer } from "effect"
 import { Acts, actsAsked } from "./acts"
 
@@ -26,20 +25,16 @@ type Uses<M> =
 const asked: Readonly<
   Record<
     string,
-    Asked<
-      | Uses<
-          | typeof browserDesktop
-          | typeof agentsDesktop
-          | typeof notificationsDesktop
-        >
-      | Acts
-    >
+    Asked<Uses<typeof browserDesktop | typeof notificationsDesktop> | Acts>
   >
 > = {
   browser: browserDesktop.asked,
-  agents: agentsDesktop.asked,
   keys: actsAsked,
 }
+
+/** By the host of `app://` each serves: none now, as a Visual's page
+ * comes from its engine by the sandbox host. */
+const served: Served<never> = {}
 
 export const modules = {
   layer: Layer.mergeAll(
@@ -53,8 +48,7 @@ export const modules = {
     notifications: notificationsDesktop.answers,
   },
   asked,
-  /** By the host of `app://` each serves. */
-  served: agentsDesktop.served,
+  served,
   opened: browserDesktop.opened,
 }
 

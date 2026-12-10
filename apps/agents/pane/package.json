@@ -6,8 +6,7 @@
   "type": "module",
   "description": "The agents module's Panes: the Agents of a Project, and one Thread with an Agent.",
   "exports": {
-    ".": "./src/index.ts",
-    "./visual": "./src/visual/visual-frame.ts"
+    ".": "./src/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

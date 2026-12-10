@@ -32,6 +32,7 @@ import type { Keeps } from "./Keeps";
 import type { Kept } from "./Kept";
 import type { LaterAsk } from "./LaterAsk";
 import type { Leave } from "./Leave";
+import type { LinkVisual } from "./LinkVisual";
 import type { Listing } from "./Listing";
 import type { MoveThread } from "./MoveThread";
 import type { MoveTo } from "./MoveTo";
@@ -414,7 +415,7 @@ visual: CallMethod<OneVisual, VisualPage>,
  * window on another machine shows it (ADR 0106, decision 6). An
  * Agent is given none.
  */
-visual_link: CallMethod<OneVisual, VisualLink>, 
+visual_link: CallMethod<LinkVisual, VisualLink>, 
 /**
  * Puts off your own Task: it leaves your Person's list for
  * `after` (`30m`, `2h`, `1d`, a year at most), or until `until`,

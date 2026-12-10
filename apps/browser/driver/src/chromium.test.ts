@@ -15,6 +15,7 @@ import { createInterface } from "node:readline"
 import { PassThrough } from "node:stream"
 import { setTimeout as sleep } from "node:timers/promises"
 import type { Input, ReadTab, Screenshot, Shown } from "@banda/contract/browser"
+import { DRESS } from "@banda/contract/visual"
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest"
 import { browsers, type Calls, type Options } from "./browsers"
 import type { Watching } from "./watch"
@@ -1318,8 +1319,8 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     fresh()
     const calls = driver()
     // As wide as its place to 600, and half as tall.
-    const box =
-      '<!doctype html><div style="width:600px;max-width:100%;aspect-ratio:2;background:#f00"></div>'
+    // Dressed, as the engine sends it.
+    const box = `<!doctype html>${DRESS}<div style="width:600px;max-width:100%;aspect-ratio:2;background:#f00"></div>`
     // Banda's sheet pads the page 8px each side.
     expect(
       await calls.call("heights", { html: box, widths: [416, 720] })
