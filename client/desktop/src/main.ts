@@ -210,10 +210,9 @@ const runtime = ManagedRuntime.make(
     (services) => askedLayer(thisApp()).pipe(Layer.provideMerge(services)),
     // Its menus outside the page, and `banda menu`'s door (os-window/menus.ts).
     (services) => menusLayer(thisMenus()).pipe(Layer.provideMerge(services)),
-    // Over them all, what answers `app://`: the page, and the hosts beside
-    // it, the modules' too (os-window/page.ts).
-    (services) =>
-      pageLayer(pageFolder, modules.served).pipe(Layer.provideMerge(services)),
+    // Over them all, what answers `app://`: the page, the byte host and
+    // the sandbox host (os-window/page.ts).
+    (services) => pageLayer(pageFolder).pipe(Layer.provideMerge(services)),
     // A packed Banda that cannot run a copy of its own says why.
     Layer.provide(
       Program.layer(where, (why) =>

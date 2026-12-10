@@ -63,7 +63,7 @@ import { join, sep } from "node:path"
 import { pathToFileURL } from "node:url"
 import { expect, it } from "@effect/vitest"
 import type { Look as LookValue } from "@banda/contract/look"
-import { Engine, Look, type Served } from "@banda/desktop-kit"
+import { Engine, Look } from "@banda/desktop-kit"
 import { Effect, Fiber, Layer, Stream } from "effect"
 import { Hosts } from "../hosts"
 import {
@@ -111,7 +111,7 @@ it("only Banda's own page is the page, and a packed app loads no other", () => {
   expect(fromPage("app://banda")).toBe(true)
   expect(fromPage("app://banda/index.html#pane/p1")).toBe(true)
   expect(fromPage("app://banda.evil/index.html")).toBe(false)
-  expect(fromPage("app://module/x")).toBe(false)
+  expect(fromPage("app://preview/x")).toBe(false)
   expect(fromPage("https://example.com/")).toBe(false)
 })
 
@@ -129,8 +129,8 @@ it("the page reaches the doors this device joined, each by its host and port, an
 })
 
 it("the page's policy frames the hosts it is given and no other", () => {
-  const policy = cspOf(["app://module", "app://preview"])
-  expect(policy).toContain("frame-src app://module app://preview;")
+  const policy = cspOf(["app://preview"])
+  expect(policy).toContain("frame-src app://preview;")
   expect(policy).toContain("default-src 'self'")
   expect(policy).toContain("frame-ancestors 'none'")
 })
@@ -159,12 +159,6 @@ const services = (wallpaper: string | null) =>
     } as unknown as Hosts["Service"])
   )
 
-/** A module's host, which says what it was asked. */
-const modules: Served<never> = {
-  module: (request) =>
-    Effect.succeed(new Response(`a module page: ${request.url}`)),
-}
-
 const ask = (url: string) => {
   const handler = electron.handlers.get("app")
   if (!handler) throw new Error("nothing answers app://")
@@ -175,7 +169,7 @@ it.live(
   "app:// is answered once the app is ready, and until main's runtime is disposed",
   () =>
     Effect.gen(function* () {
-      const layer = pageLayer(FOLDER, modules).pipe(
+      const layer = pageLayer(FOLDER).pipe(
         Layer.provide(services("/pictures/day.jpg"))
       )
       const built = yield* Effect.forkChild(
@@ -187,7 +181,7 @@ it.live(
           )
           expect(page.headers.get("X-Content-Type-Options")).toBe("nosniff")
           expect(page.headers.get("Content-Security-Policy")).toContain(
-            "frame-src app://module app://preview;"
+            "frame-src app://preview;"
           )
           // Nothing outside its folder.
           const outside = yield* ask("app://banda/..%2F..%2Fetc/passwd")
@@ -201,11 +195,6 @@ it.live(
           )
           expect(picture.headers.get("X-Content-Type-Options")).toBe("nosniff")
           expect(picture.headers.get("Content-Security-Policy")).toBeNull()
-          // A module's host answers for itself.
-          const shown = yield* ask("app://module/v1/index.html")
-          expect(yield* Effect.promise(() => shown.text())).toBe(
-            "a module page: app://module/v1/index.html"
-          )
           // The page may write to the clipboard, and nothing else.
           const granted = (permission: string) => {
             let said: boolean | undefined
@@ -219,7 +208,7 @@ it.live(
           expect(granted("notifications")).toBe(false)
           expect(granted("media")).toBe(false)
           // The page's sockets reach the doors joined and no other; a
-          // module's frame answers to its own policy.
+          // sandboxed page's frame answers to its own policy.
           const cancelled = (url: string, frame: string | null) =>
             Effect.promise(
               () =>
@@ -248,7 +237,7 @@ it.live(
           )
           doorsFail = false
           expect(
-            yield* cancelled("wss://example.com/ws", "app://module/v1/")
+            yield* cancelled("wss://example.com/ws", "app://preview/t0k3n")
           ).toBeUndefined()
         }).pipe(Effect.provide(layer))
       )
@@ -273,9 +262,5 @@ it.live("before the first look there is no wallpaper", () =>
   Effect.gen(function* () {
     const picture = yield* ask("app://banda/desk/wallpaper")
     expect(picture.status).toBe(404)
-  }).pipe(
-    Effect.provide(
-      pageLayer(FOLDER, modules).pipe(Layer.provide(services(null)))
-    )
-  )
+  }).pipe(Effect.provide(pageLayer(FOLDER).pipe(Layer.provide(services(null)))))
 )
