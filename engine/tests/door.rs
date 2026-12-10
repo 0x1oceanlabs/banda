@@ -1506,7 +1506,10 @@ async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_th
     assert_eq!(read["ok"]["refused"], ONLY_AN_ADMIN, "{read}");
     let set = json!({ "file": "machine.toml", "key": "name", "value": "\"hers\"" });
     let refused = commanded(&mut session, "settings.set", None, set).await;
-    assert_eq!(refused["error"]["message"], read["ok"]["refused"], "{refused}");
+    assert_eq!(
+        refused["error"]["message"], read["ok"]["refused"],
+        "{refused}"
+    );
     let owners = engine.banda(&["call", "settings.read", "--params", &file.to_string()]);
     assert!(owners["ok"]["refused"].is_null(), "{owners}");
 

@@ -212,7 +212,10 @@ impl SettingsModule {
 
     async fn read(&self, call: Call, ask: ReadSetting) -> Result<SettingsRead, Refusal> {
         let mut read = read::read(self.settings, &self.config, &ask.file)?;
-        read.refused = may_change_file(&call, &ask.file).await.err().map(|no| no.message);
+        read.refused = may_change_file(&call, &ask.file)
+            .await
+            .err()
+            .map(|no| no.message);
         Ok(read)
     }
 
