@@ -4710,12 +4710,14 @@ async fn a_message_waits_while_the_agent_asks_in_a_turn_of_its_own() {
         .unwrap();
     let view = world.ended(&next).await;
     assert_eq!(state(&view, &own), Some(TurnState::Done));
-    let said = texts(&view);
-    assert!(
-        said.contains(&"message: The check passed.".to_owned()),
-        "{said:?}"
-    );
     assert_eq!(last_reply(&view), "message: You said: and this");
+    // The answer lets the message take the Agent's own turn over at once:
+    // what it does with the answer comes as it comes, in a turn of its
+    // own once that one ended (#2881).
+    let passed = "message: The check passed.".to_owned();
+    world
+        .until(&sent["task"], |v| texts(v).contains(&passed))
+        .await;
 }
 
 #[tokio::test]
