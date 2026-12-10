@@ -344,6 +344,21 @@ pub struct Method {
     pub about: String,
 }
 
+/// `methods` as their table marks them, once each line's marks agree: a
+/// line marked `here`, which only a program on this machine calls, is no
+/// tool and no pass or guest reaches it.
+pub fn marked(methods: Vec<Method>) -> Vec<Method> {
+    for method in &methods {
+        let reached = method.pass || method.guest || method.tool.is_some();
+        assert!(
+            !(method.here && reached),
+            "{} is marked `here`: only a program on this machine calls it, so no tool, `pass` or `guest` reaches it.",
+            method.name
+        );
+    }
+    methods
+}
+
 /// A type with a `methods!` table, which implements this for it: the
 /// list of Apps reads each engine part's lines through it, by the type its
 /// builder makes (ADR 0062, decision 11).
@@ -572,7 +587,7 @@ macro_rules! methods {
             const DIR: &'static str = $dir;
 
             fn method_list() -> Vec<$crate::methods::Method> {
-                vec![$(
+                $crate::methods::marked(vec![$(
                     $crate::methods::Method {
                         name: $crate::methods::bare(stringify!($name)),
                         kind: $crate::methods!(@kind $kind),
@@ -585,7 +600,7 @@ macro_rules! methods {
                         here: $crate::methods!(@here $($mark $($tool)?)*),
                         about: $crate::methods::words(&[$($doc),*]),
                     },
-                )*]
+                )*])
             }
 
             fn tool_list(module: &str) -> Vec<$crate::methods::Tool> {

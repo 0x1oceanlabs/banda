@@ -1151,6 +1151,7 @@ mod tests {
                     method.tool.unwrap_or("-").to_owned(),
                     yes(method.pass).to_owned(),
                     yes(method.guest).to_owned(),
+                    yes(method.here).to_owned(),
                 ];
                 columns.join("\t")
             })
@@ -1158,7 +1159,7 @@ mod tests {
         rows.sort();
         let text = format!(
             "# Written by `cargo test -p banda apps::tests` from every method's line: do not edit.\n\
-             method\tright\tdoes\tkind\ttool\tpass\tguest\n{}\n",
+             method\tright\tdoes\tkind\ttool\tpass\tguest\there\n{}\n",
             rows.join("\n")
         );
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/rights.tsv");
