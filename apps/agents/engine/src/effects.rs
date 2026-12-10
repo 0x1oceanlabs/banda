@@ -141,6 +141,9 @@ pub async fn start(
     let Ok(start) = serde_json::from_value::<TurnEffect>(effect.payload.clone()) else {
         return Outcome::Fail("The turn could not be read.".to_owned());
     };
+    // While the engine drains before a restart, the turn waits in its
+    // Task's queue, and the Task's next turns behind it.
+    live.undrained().await;
     // Memory holds the turn from now, a stop that comes while it starts
     // too, and lets go of it however this ends.
     let run = live.open(start.turn);

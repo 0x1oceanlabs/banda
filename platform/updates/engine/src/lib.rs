@@ -33,11 +33,11 @@ pub mod restart;
 pub mod take;
 
 use banda_kernel::{
-    Call, InHand, Kind, Module, ModuleProject, Nothing, Refusal, Right, Scope, Stream,
+    Call, InHand, Kind, Module, ModuleProject, Nothing, Refusal, Right, Scope, Stream, Working,
 };
 use banda_machines::TakeUpdates;
 use feed::{Feed, Notes, Release, Which};
-use restart::{Facts, Next, Refused, Restart, Waits};
+use restart::{Drained, Facts, Next, Refused, Restart, Waits};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -325,8 +325,9 @@ struct Found {
 /// What the restart reads, and how it asks for one.
 struct Restarting {
     restart: Restart,
-    /// The Turns that run on this machine.
-    turns: watch::Receiver<usize>,
+    /// The Turns that run on this machine, and the drains that hold new
+    /// ones.
+    working: Working,
     /// The terminals open, and the Person's last key.
     hands: watch::Receiver<InHand>,
 }
@@ -410,7 +411,7 @@ impl Updates {
     pub fn restarts(
         self,
         restart: Restart,
-        turns: watch::Receiver<usize>,
+        working: Working,
         hands: watch::Receiver<InHand>,
     ) -> Updates {
         let held = Arc::into_inner(self.0).expect("set before it is shared");
@@ -419,7 +420,7 @@ impl Updates {
         Updates(Arc::new(Held {
             restarting: Some(Restarting {
                 restart,
-                turns,
+                working,
                 hands,
             }),
             ..held
@@ -1256,7 +1257,7 @@ impl Updates {
             ready: self.0.state.borrow().ready.is_some(),
             take: *self.0.take.borrow(),
             moves: restarting.restart.moves(),
-            turns: *restarting.turns.borrow(),
+            turns: *restarting.working.count().borrow(),
             in_hand: *restarting.hands.borrow(),
             now: banda_kernel::now_ms(),
         }
@@ -1290,6 +1291,8 @@ impl Updates {
             });
         }
         tracing::info!(%from, %to, "the engine moves onto the copy ready");
+        // No Turn starts from here to the stop, though none ran.
+        std::mem::forget(restarting.working.drain());
         let said = serde_json::json!({
             "to": to,
             "from": from,
@@ -1315,19 +1318,33 @@ impl Updates {
             return;
         };
         let mut state = self.watch();
-        let mut turns = restarting.turns.clone();
+        let mut turns = restarting.working.count();
         let mut hands = restarting.hands.clone();
         let mut take = self.0.take.clone();
+        let mut draining = restart::Draining::default();
+        let mut holds: Option<banda_kernel::Drains> = None;
         loop {
             state.borrow_and_update();
             turns.borrow_and_update();
             hands.borrow_and_update();
             take.borrow_and_update();
-            // The Update that waited for the Agents: none works now. One
-            // that starts meanwhile holds it again; with nothing left to
-            // update it is over, unless the app takes a newer version now.
-            if self.0.state.borrow().held && *restarting.turns.borrow() == 0 {
-                match self.update(false, true) {
+            let held = self.0.state.borrow().held;
+            let next = restart::next(&self.facts(restarting));
+            let drained = draining.step(held, &next, banda_kernel::now_ms());
+            // The app's restart asked stops an engine that stops with it:
+            // nothing starts until it comes.
+            let app_stops = self.0.state.borrow().wants_app.is_some()
+                && !matches!(restarting.restart.moves(), restart::Moves::Itself);
+            let cut = drained == Drained::Cut;
+            let drains = matches!(drained, Drained::Open(_)) || cut || app_stops;
+            if drains != holds.is_some() {
+                holds = drains.then(|| restarting.working.drain());
+            }
+            // The Update that waited for the Agents: none works now, or
+            // its drain is over and cuts them. With nothing left to update
+            // it is over, unless the app takes a newer version now.
+            if held && (cut || *restarting.working.count().borrow() == 0) {
+                match self.update(cut, true) {
                     // The engine moves: nothing is left to decide.
                     Ok((_, does)) if does.engine => return,
                     Ok(_) => {}
@@ -1341,13 +1358,18 @@ impl Updates {
                     }
                 }
             }
-            let waits = match restart::next(&self.facts(restarting)) {
+            let waits = match next {
                 Next::Move if self.move_now(restarting, true).is_some() => return,
                 Next::Move | Next::Nothing => None,
                 Next::Wait(waits) => Some(waits),
             };
-            let quiet = (waits.as_ref())
-                .and_then(|waits| waits.typed_until)
+            let waits = draining.says(waits, *restarting.working.count().borrow());
+            // It looks again as a key stops holding it, or the drain
+            // would change.
+            let quiet = [waits.as_ref().and_then(|w| w.typed_until), draining.looks()]
+                .into_iter()
+                .flatten()
+                .min()
                 .map(|until| until - banda_kernel::now_ms());
             self.0.state.send_if_modified(|state| {
                 let changed = state.waits != waits;
@@ -1483,11 +1505,28 @@ mod tests {
     struct Machine {
         updates: Updates,
         restart: Restart,
-        turns: watch::Sender<usize>,
+        turns: Turns,
         hands: watch::Sender<InHand>,
         take: watch::Sender<TakeUpdates>,
         engine: PathBuf,
         _folder: tempfile::TempDir,
+    }
+
+    /// The Turns that run, each one held as the agents module holds it.
+    struct Turns(Working, std::sync::Mutex<Vec<banda_kernel::AtWork>>);
+
+    impl Turns {
+        fn send_replace(&self, count: usize) {
+            let mut held = self.1.lock().unwrap();
+            held.truncate(count);
+            while held.len() < count {
+                held.push(self.0.hold());
+            }
+        }
+
+        fn draining(&self) -> bool {
+            self.0.draining()
+        }
     }
 
     fn machine(moves: Moves) -> Machine {
@@ -1507,10 +1546,11 @@ mod tests {
             engine: engine.clone(),
         };
         let (take, taken) = watch::channel(TakeUpdates::WhenIdle);
-        let (turns, counted) = watch::channel(0);
+        let working = Working::new();
         let (hands, held) = watch::channel(InHand::default());
         let restart = Restart::new(moves);
-        let updates = Updates::new(banda, taken).restarts(restart.clone(), counted, held);
+        let updates = Updates::new(banda, taken).restarts(restart.clone(), working.clone(), held);
+        let turns = Turns(working, std::sync::Mutex::default());
         Machine {
             updates,
             restart,
@@ -1520,6 +1560,16 @@ mod tests {
             engine,
             _folder: folder,
         }
+    }
+
+    /// Once `holds` does, within five seconds.
+    async fn until(holds: impl Fn() -> bool) {
+        let looked = tokio::time::timeout(Duration::from_secs(5), async {
+            while !holds() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        });
+        looked.await.expect("it held");
     }
 
     /// The next `waits` the state says, past those `until` refuses.
@@ -1827,7 +1877,9 @@ mod tests {
         machine.updates.update_now(false, true).unwrap();
         state_until(&machine, |state| state.held).await;
 
+        until(|| machine.turns.draining()).await;
         assert!(!machine.updates.later_now().held);
+        until(|| !machine.turns.draining()).await;
         machine.turns.send_replace(0);
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert_eq!(machine.updates.watch().borrow().wants_app, None);
@@ -1844,6 +1896,18 @@ mod tests {
         let state = machine.updates.watch().borrow().clone();
         assert!(state.held);
         assert!(state.wants_app.is_some(), "the app's restart stops nobody");
+        // No new Turn starts meanwhile, and the Person reads until when.
+        until(|| machine.turns.draining()).await;
+        let mut watch = machine.updates.watch();
+        let waits = waits_until(&mut watch, |w| {
+            w.as_ref().is_some_and(|w| w.drains_until.is_some())
+        });
+        let until_ms = waits.await.unwrap().drains_until.unwrap();
+        let now = banda_kernel::now_ms();
+        assert!(
+            until_ms > now && until_ms <= now + restart::DRAIN_MS,
+            "{until_ms}"
+        );
 
         machine.turns.send_replace(0);
         let program = tokio::time::timeout(Duration::from_secs(5), machine.restart.asked());

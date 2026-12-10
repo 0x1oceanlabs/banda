@@ -477,9 +477,10 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
 
     let asked = run.clone();
     let secret_kept = (places.clone(), running.secret.clone());
+    let draining = working.clone();
     let stop = async move {
         tokio::select! {
-            () = stopped(with_parent, term) => {}
+            () = stopped(with_parent, term) => drained(&draining).await,
             program = restart.asked() => {
                 tracing::info!("the engine stops to move onto its new copy");
                 let (places, secret) = secret_kept;
@@ -666,6 +667,28 @@ async fn terminated(term: &mut Term) {
 #[cfg(not(unix))]
 async fn terminated(_: &mut Term) {
     std::future::pending().await
+}
+
+/// How long a stop lets the Turns that run end before it cuts them: the
+/// session's service and launchd's job kill the engine 15 s after TERM
+/// (ADR 0086, decision 6), and what comes after, the terminals handed to
+/// their holders above all, needs the rest.
+const STOP_DRAINS: std::time::Duration = std::time::Duration::from_secs(8);
+
+/// Once no Turn runs, or [`STOP_DRAINS`] is over: no new one starts
+/// meanwhile, nor after, as the engine stops.
+async fn drained(working: &Working) {
+    std::mem::forget(working.drain());
+    let mut count = working.count();
+    if tokio::time::timeout(STOP_DRAINS, count.wait_for(|count| *count == 0))
+        .await
+        .is_err()
+    {
+        tracing::info!(
+            turns = *count.borrow(),
+            "the engine stops with Turns that run: they are cut"
+        );
+    }
 }
 
 async fn stopped(with_parent: bool, mut term: Term) {

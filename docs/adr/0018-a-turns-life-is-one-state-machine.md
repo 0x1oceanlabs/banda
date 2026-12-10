@@ -120,6 +120,17 @@ Agents start, steer and stop turns too ("давай по порядку c d e").
    that waits does not start on a Harness that just died without the
    Person seeing it.
 
+   _Amended 2026-12-10 (#2886), as Roma chose it that day ("yes, once"):_
+   a turn a restart cut, whoever started it, does not hold the queue:
+   Banda goes on with it by itself, by a turn of its own (`by_notice`)
+   in the same session, and the Task says in a line that the restart cut
+   it and Banda went on. Once: a turn cut so twice in a row, with no
+   other event between, is shown cut, with Retry, and holds the queue,
+   so a Harness that dies as it starts does not go round for ever. What
+   waited in the queue goes once the engine is back, by itself, and so
+   does a turn that was starting but had not begun, as one that waited
+   for the engine's drain: no Harness ran it (built first).
+
 5. **The window does not change.** The facts, their payloads and
    `TurnView` stay as they are, apart from the change in decision 4. The
    checkpoints (ADR 0014, decision 3) must all still match, which shows

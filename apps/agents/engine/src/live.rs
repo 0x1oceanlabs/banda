@@ -601,6 +601,12 @@ impl Live {
         }
     }
 
+    /// Once the engine does not drain before a restart: while it does,
+    /// no turn starts, and those that run end (ADR 0086, decision 6).
+    pub async fn undrained(&self) {
+        self.working.undrained().await;
+    }
+
     /// A turn the engine runs, from now until the returned run is let go:
     /// what memory holds of it goes then, and it no longer counts as at
     /// work.
@@ -945,6 +951,24 @@ mod tests {
         assert_eq!(*count.borrow(), 1, "it waits on its Person, at work");
         drop(run);
         assert_eq!(*count.borrow(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_turn_waits_to_start_while_the_engine_drains() {
+        let working = Working::new();
+        let live = live_counted(working.clone());
+        let drains = working.drain();
+        let waits = tokio::time::timeout(Duration::from_millis(50), live.undrained());
+        assert!(waits.await.is_err(), "it waits while the engine drains");
+        let starts = tokio::spawn({
+            let live = live.clone();
+            async move { live.undrained().await }
+        });
+        drop(drains);
+        tokio::time::timeout(Duration::from_secs(5), starts)
+            .await
+            .expect("it starts once the drain is over")
+            .unwrap();
     }
 
     /// A sub-agent of `thread` in `project` at work on a process whose

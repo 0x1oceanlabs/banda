@@ -273,14 +273,13 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
             Ok(Step::ended(ending).holding(died))
         }
         // After a restart the queue waits for a Person, behind what was
-        // sent to the Agent; a turn that never began waits in it.
-        Event::CutShort => {
-            let step = match state {
-                Queued => Step::to(Queued),
-                _ => Step::ended(Ending::cut_short()),
-            };
-            Ok(step.holding(!turn.by_notice))
-        }
+        // sent to the Agent. A turn that never began, as one that waited
+        // for the engine's drain, starts again by itself: no Harness ran
+        // it (ADR 0018, decision 4, amended).
+        Event::CutShort => match state {
+            Queued => Ok(Step::to(Queued).then(Then::Start)),
+            _ => Ok(Step::ended(Ending::cut_short()).holding(!turn.by_notice)),
+        },
     }
 }
 
@@ -367,7 +366,7 @@ mod tests {
         #[rustfmt::skip]
         let table = [
             //            Queue           Open       Start      Stop                 Change    Withdraw     Steer      Retry          Fork           Rewind         End     CutShort
-            (Queued,      ["Queued Start", "Running", "Running", "Stopped",           "Queued", "Withdrawn", "-",       "-",           "-",           "-",           "Done", "Queued H"]),
+            (Queued,      ["Queued Start", "Running", "Running", "Stopped",           "Queued", "Withdrawn", "-",       "-",           "-",           "-",           "Done", "Queued Start"]),
             (Running,     ["-",            "-",       "-",       "Running H AskStop", "-",      "-",         "Running", "-",           "-",           "-",           "Done", "Interrupted H"]),
             (Done,        ["-",            "-",       "-",       "-",                 "-",      "-",         "-",       "-",           "Done",        "Done",        "-",    "-"]),
             (Stopped,     ["-",            "-",       "-",       "-",                 "-",      "-",         "-",       "-",           "Stopped",     "Stopped",     "-",    "-"]),
@@ -515,7 +514,7 @@ mod tests {
             ("its Harness stopped",                     of(Running),  harness_stopped(), true),
             ("its Harness stopped, the Agent's own",    own(Running), harness_stopped(), true),
             ("a restart, a Person's turn ran",          of(Running),  Event::CutShort,   true),
-            ("a restart, a Person's turn was starting", of(Queued),   Event::CutShort,   true),
+            ("a restart, a Person's turn was starting", of(Queued),   Event::CutShort,   false),
             ("a restart, the Agent's own ran",          own(Running), Event::CutShort,   false),
             ("Banda stopped it for a message",          of(Running),  Event::GiveWay,    false),
             ("its Harness stopped it, as asked",        asked,        cancelled(),       false),

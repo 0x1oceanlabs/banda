@@ -170,7 +170,10 @@ PR.
   time, in order (`turn.start`, keyed by the Thread). Threads run side by
   side. A stop (`turn.stop`) and an answer
   (`question.reply`) have keys of their own, so neither waits behind the
-  turn it is for.
+  turn it is for. While the engine drains before a restart (the kernel's
+  `Working`, ADR 0086, decision 6), a turn waits to start, and its
+  Thread's next ones behind it; cut short by the restart before it
+  began, it starts again by itself.
 - **An Agent signs what it publishes.** A session is told, with where
   its Task is, to end the description of a pull request or issue it
   opens with `Made in [Banda](https://banda.so)`, after any line its
@@ -200,7 +203,7 @@ PR.
 - **The queue shows after the Thread.** A waiting message can be changed
   (`agents.edit`), taken back (`agents.withdraw`) or sent now into the
   running turn (`agents.steer`). It reads where its turn starts. A Person's
-  stop, a restart while a turn sent to the Agent ran or started, and a
+  stop, a restart while a turn sent to the Agent ran, and a
   Harness that stopped, whoever opened its turn, hold the queue
   (`thread.held`) until the Person continues (`agents.resume`), sends
   another message or tries the failed turn again, which goes first. A

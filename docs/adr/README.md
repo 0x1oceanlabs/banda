@@ -67,7 +67,7 @@ The engine, its store, the contract, and where data lives.
 | [0026](0026-a-space-is-added-from-any-folder-as-a-project-is-in-t3-code.md) | A Space is added from any folder, as a project is in T3 Code | **standing** | Space renamed Project by 0069; lists follow kernel facts by 0127; Git URL (7) not built |
 | [0046](0046-a-thread-starts-in-no-space-and-may-become-one.md) | A Thread starts in No Space, and may become a Space | **standing** | decision 2's grouping replaced by 0053; named No Project since 0069 |
 | [0069](0069-a-space-is-called-a-project-and-the-person-archives-a-thread.md) | A Space is called a Project, and the Person archives a Thread | **standing** | decision 5 changed by 0096; Archive is a tab, not a shelf, by 0098 |
-| [0086](0086-the-engine-is-the-machine-s-and-outlives-the-window.md) | The engine is the machine's, and outlives the window | **standing** | decision 1 amended by 0097; 3, 4 by 0136; 6 built in 0119; Windows login start not built; 3, 6: terminals outlive a restart in a holder, 0175 |
+| [0086](0086-the-engine-is-the-machine-s-and-outlives-the-window.md) | The engine is the machine's, and outlives the window | **standing** | decision 1 amended by 0097; 3, 4 by 0136; 6 built in 0119; Windows login start not built; 3, 6: terminals outlive a restart in a holder, 0175; 6 amended 2026-12-10 (#2886): one drain door before every restart, built in the engine, its card in the bar not yet |
 
 ### Borders
 
@@ -139,7 +139,7 @@ Threads, turns, Harnesses, accounts, and what an Agent may do.
 | [0004](0004-signing-in-to-a-harness-in-the-ways-it-offers.md) | Signing in to a Harness in the ways it offers | **standing** | decision 5 changed by 0043; key accounts added by 0078; decision 2 was temporary |
 | [0006](0006-a-thread-is-a-session-with-no-agent-to-manage.md) | A Thread is a session, with no Agent to manage | **standing** | decision 1 replaced by 0078; changed by 0102 (2), 0083 (3) |
 | [0012](0012-the-banda-skill-is-a-module-that-grows-by-topics.md) | The Banda skill is a module that grows by topics | **standing** | MCP hand-over of the core changed by 0037 decision 7 |
-| [0018](0018-a-turns-life-is-one-state-machine.md) | A turn's life is one state machine | done | built as rules::next and one writer in the agents engine |
+| [0018](0018-a-turns-life-is-one-state-machine.md) | A turn's life is one state machine | done | built as rules::next and one writer in the agents engine; decision 4 amended 2026-12-10 (#2886): a turn a restart cut goes on once, not built yet |
 | [0170](0170-a-person-always-reaches-the-agent-and-the-engine-says-what-a-message-does.md) | A Person always reaches the Agent, and the engine says what a message does | **standing** | amends 0014 (3), adds to 0003 (8); plan #2376, step 1 is #2377 |
 | [0019](0019-an-agent-works-with-threads-as-a-person-does.md) | An Agent works with Threads as a Person does | **standing** | changed by 0037 (3), 0083 (2), 0032, 0109 (5); 0062 gateway for 1 not built; 1, 3 added to by 0173 |
 | [0173](0173-banda-mcp-is-the-methods-table-s-third-face-and-lists-an-agent-s-hot-verbs.md) | `banda mcp` is the methods table's third face, and lists an Agent's hot verbs | **standing** | builds on 0171; adds to 0019 (1, 3), 0165 (4); one more key of 0083's only the Person changes; plan #2418; decisions 2 to 8 built, 4 by a line's `seldom`; 2's `idempotentHint` struck by Roma on 2026-12-07, as a receipt is by request and MCP's hint is by arguments; the rest not |
