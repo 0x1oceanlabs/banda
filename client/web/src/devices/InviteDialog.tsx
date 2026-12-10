@@ -92,8 +92,6 @@ export function InviteDialog({
   const [role, setRole] = useState<Role>("member")
   const [person, setPerson] = useState("")
   const [yours, setYours] = useState("")
-  // The owner's name the next link waits for, until the machine holds it.
-  const naming = useRef<string>(undefined)
   // Why the machine did not take the owner's name: it is asked again.
   const [unnamed, setUnnamed] = useState<string>()
   const [offer, setOffer] = useState<Offer>()
@@ -122,25 +120,6 @@ export function InviteDialog({
     let on = true
     void (async () => {
       try {
-        // The owner's own name first, once: a link is made after it holds,
-        // and one refused is given again.
-        const own = naming.current
-        naming.current = undefined
-        if (own !== undefined) {
-          const refused = await engine
-            .command("members.name", { name: own })
-            .then(
-              () => undefined,
-              (error: unknown) => problem(error)
-            )
-          if (!on) return
-          if (refused !== undefined) {
-            setUnnamed(refused)
-            setOffer(undefined)
-            setStands({ state: "choosing" })
-            return
-          }
-        }
         const invitation = await engine.command("network.invite", offer ?? {})
         if (invitation.id !== undefined) ids.current.add(invitation.id)
         if (on) setStands({ state: "made", invitation, at: Date.now() })
@@ -221,15 +200,27 @@ export function InviteDialog({
   const called = person.trim()
   const yourName = yours.trim()
   const ready = called !== "" && (!nameYourself || yourName !== "")
-  const make = () => {
-    if (nameYourself) naming.current = yourName
+  // The owner's own name first: a link is made once it holds, and one
+  // refused is asked again.
+  const make = async () => {
     setUnnamed(undefined)
+    if (nameYourself) {
+      setStands({ state: "making" })
+      const refused = await engine
+        .command("members.name", { name: yourName })
+        .then(() => undefined, problem)
+      if (refused !== undefined) {
+        setUnnamed(refused)
+        setStands({ state: "choosing" })
+        return
+      }
+    }
     setOffer({ role, name: called })
     setStands({ state: "making" })
     setNth((n) => n + 1)
   }
   const enter = (event: KeyboardEvent) => {
-    if (event.key === "Enter" && ready) make()
+    if (event.key === "Enter" && ready) void make()
   }
   // Drops the invitation no device used: what does not drop stays, with
   // why, to cancel again.
@@ -401,7 +392,7 @@ export function InviteDialog({
             </span>
           )}
           {stands.state === "choosing" && (
-            <Button disabled={!ready} onClick={make}>
+            <Button disabled={!ready} onClick={() => void make()}>
               Make a link
             </Button>
           )}

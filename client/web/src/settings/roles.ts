@@ -120,6 +120,11 @@ export function shownMembers(
 export const yourRole = (members: readonly Member[]): Role | undefined =>
   members.find((one) => one.you)?.role
 
+/** Whether the caller is the owner with no name here yet, whom the
+ * first invitation of a member asks theirs (ADR 0179, decision 23). */
+export const unnamedOwner = (members: readonly Member[]): boolean =>
+  members.some((one) => one.you && one.owner && one.name === undefined)
+
 /** What Remove asks once of `member` on the machine `name`. */
 export function removeWords(member: ShownMember, name: string): string {
   const n = member.devices
