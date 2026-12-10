@@ -81,17 +81,14 @@ pub struct Uninviting {
 /// before it took a role.
 impl<'de> Deserialize<'de> for Inviting {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
+        #[derive(Default, Deserialize)]
         struct Said {
             #[serde(default)]
             role: Option<Role>,
             #[serde(default)]
             name: Option<String>,
         }
-        let said = Option::<Said>::deserialize(deserializer)?.unwrap_or(Said {
-            role: None,
-            name: None,
-        });
+        let said = Option::<Said>::deserialize(deserializer)?.unwrap_or_default();
         Ok(Self {
             role: said.role,
             name: said.name,
@@ -111,9 +108,7 @@ impl Paired {
         name: Option<String>,
     ) -> Result<(String, String, i64), Refusal> {
         // A Person new to this machine is named for the others.
-        if role.is_some() && name.as_deref().is_none_or(|name| name.trim().is_empty()) {
-            return Err(no_name());
-        }
+        let name = member_name(role, name)?;
         let (mut secret, mut id) = ([0u8; 32], [0u8; 9]);
         let random = SystemRandom::new();
         random.fill(&mut secret).map_err(internal)?;
@@ -555,7 +550,6 @@ impl NetworkModule {
         if role.is_some() {
             call.allowed(Right::Administer).await?;
         }
-        let name = member_name(role, name)?;
         let person = person(&call)?;
         // Its relay first, which reaches it from any network; then its
         // doors on the tailnet.
@@ -611,24 +605,20 @@ impl NetworkModule {
 /// The name an invitation with `role` gives the Person it brings, as it
 /// was asked: trimmed, and needed with a role, which alone takes one.
 fn member_name(role: Option<Role>, name: Option<String>) -> Result<Option<String>, Refusal> {
-    let name = name.map(|name| name.trim().to_owned());
+    let name = (name.map(|name| name.trim().to_owned())).filter(|name| !name.is_empty());
     match (role, name) {
         (None, None) => Ok(None),
         (None, Some(_)) => Err(Refusal::invalid(
             "A name is for a Person new to this machine: give the role they come in as too.",
         )),
-        (Some(_), None) => Err(no_name()),
-        (Some(_), Some(name)) if name.is_empty() => Err(no_name()),
+        (Some(_), None) => Err(Refusal::invalid(
+            "Give the Person's name, as the others will see it.",
+        )),
         (Some(_), Some(name)) if name.chars().count() > MEMBER_NAME_MOST => Err(Refusal::invalid(
             format!("A name has at most {MEMBER_NAME_MOST} characters."),
         )),
         (Some(_), Some(name)) => Ok(Some(name)),
     }
-}
-
-/// Why an invitation with a role is refused that names nobody.
-fn no_name() -> Refusal {
-    Refusal::invalid("Give the Person's name, as the others will see it.")
 }
 
 /// The members' devices `file` keeps; none where there is no file, or

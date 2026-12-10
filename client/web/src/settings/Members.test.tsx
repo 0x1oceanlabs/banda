@@ -91,7 +91,7 @@ const you = (member: Member): Member => ({ ...member, you: true })
 test("an admin sees each member's role to change and Remove, but on the owner's row, and Invite", async () => {
   const root = await shown(machine([you(OWNER), ANN], true))
   expect(root.textContent).toContain("Members")
-  expect(root.textContent).toContain("1 device · invited by You, 3 Dec")
+  expect(root.textContent).toContain("1 device · invited by You, Dec 3")
   expect(button(root, "Ann's role")).toBeDefined()
   expect(button(root, "More for Ann")).toBeDefined()
   // The owner's row: their role, and nothing to change it with.

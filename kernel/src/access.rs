@@ -329,13 +329,6 @@ impl Members {
             .collect()
     }
 
-    /// What the members' facts say of each beside their role.
-    pub(crate) fn about(&self) -> BTreeMap<PersonId, crate::members::About> {
-        (self.about.read())
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
-    }
-
     /// What the facts say of the member `person` beside their role.
     pub(crate) fn about_of(&self, person: PersonId) -> Option<crate::members::About> {
         (self.about.read())
@@ -344,9 +337,13 @@ impl Members {
             .cloned()
     }
 
-    /// Takes what the members' facts say of each, whole.
-    pub(crate) fn read_about(&self, about: BTreeMap<PersonId, crate::members::About>) {
-        *(self.about.write()).unwrap_or_else(|poisoned| poisoned.into_inner()) = about;
+    /// Changes what the facts say of the members beside their roles, in
+    /// place.
+    pub(crate) fn change_about(
+        &self,
+        change: impl FnOnce(&mut BTreeMap<PersonId, crate::members::About>),
+    ) {
+        change(&mut (self.about.write()).unwrap_or_else(|poisoned| poisoned.into_inner()));
     }
 
     /// Takes the members as the machine's log says them, whole.

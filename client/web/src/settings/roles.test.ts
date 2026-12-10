@@ -47,8 +47,8 @@ test("each member is shown by their name, theirs marked, with their devices and 
   const shown = shownMembers([OWNER, ANN, { ...MAX, you: true }, OLD], devices)
   expect(shown.map(({ title, about }) => [title, about])).toEqual([
     ["Owner", "2 devices"],
-    ["Ann", "no device here · invited by Owner, 3 Dec"],
-    ["Max (you)", "1 device · invited by Ann, 3 Dec"],
+    ["Ann", "no device here · invited by Owner, Dec 3"],
+    ["Max (you)", "1 device · invited by Ann, Dec 3"],
     // A member from before names were said.
     ["Person 01d0-old", "no device here"],
   ])
@@ -58,7 +58,7 @@ test("the owner reads themselves as You; with no devices read, no count is said"
   const shown = shownMembers([{ ...OWNER, you: true }, ANN])
   expect(shown.map(({ title, about }) => [title, about])).toEqual([
     ["You", undefined],
-    ["Ann", "invited by You, 3 Dec"],
+    ["Ann", "invited by You, Dec 3"],
   ])
 })
 

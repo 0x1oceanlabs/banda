@@ -11,6 +11,7 @@
  */
 import type { Member, Role } from "@banda/contract"
 import type { PairedDevice } from "@banda/contract/network"
+import { monthDay } from "@banda/ui/lib/words"
 
 /** The roles, as a picker offers them (decision 3). */
 export const ROLES: readonly Role[] = ["admin", "member", "viewer"]
@@ -57,7 +58,6 @@ export type ShownMember = Member & {
 }
 
 /** A day as a row says it: "3 Dec". */
-const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" })
 
 /** How many `n` devices are, in words. */
 const devicesWords = (n: number) =>
@@ -94,7 +94,7 @@ export function shownMembers(
         (member.owner ? one.person === undefined : one.person === member.person)
     ).length
     const by = members.find((one) => one.person === member.invited_by)
-    const day = member.since !== undefined && DAY.format(member.since)
+    const day = member.since !== undefined && monthDay(member.since)
     const invited =
       member.invited_by !== undefined &&
       day &&
