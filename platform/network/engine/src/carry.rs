@@ -75,10 +75,7 @@ async fn follow(paired: Paired, doors: Arc<dyn TeamDoors>) {
     let (mut at, mut words) = (None, Words::new());
     loop {
         let quiet = quieted.borrow_and_update().quiet;
-        let now: Vec<TeamDoor> = (teams.borrow_and_update().iter())
-            .filter(|door| !paired.is_other(&door.host_key))
-            .cloned()
-            .collect();
+        let now = theirs(&paired, &teams.borrow_and_update());
         if let Some(quiet) = quiet {
             if at != Some(quiet.at) {
                 at = Some(quiet.at);
@@ -121,6 +118,16 @@ async fn carry_due(
         words.insert(door.host_key.clone(), (carry, seen));
     }
     !due.is_empty()
+}
+
+/// The team machines to carry to: those of this machine's own network
+/// too are not, as its log carries the Quiet there, so a machine both is
+/// reached by one road alone (#2867). One record each, by host key.
+fn theirs(paired: &Paired, teams: &[TeamDoor]) -> Vec<TeamDoor> {
+    (teams.iter())
+        .filter(|door| !paired.is_other(&door.host_key))
+        .cloned()
+        .collect()
 }
 
 /// Whether `door` is to be carried to: it has no word on the Quiet yet,
@@ -305,5 +312,20 @@ mod tests {
         let quiet = Quiet { until: None, at: 7 };
         assert_eq!(to(&paired, &roads, &team, quiet).await, Carry::Holds);
         assert_eq!(*roads.0.lock().unwrap(), [door]);
+
+        // Once it is a machine of this one's own network too, its log
+        // carries the Quiet there, and the carry does not: one road.
+        let teams = paired.0.dialler.team_doors().borrow().clone();
+        assert_eq!(theirs(&paired, &teams), std::slice::from_ref(&team));
+        paired.0.members.send_modify(|members| {
+            members.push(crate::Member {
+                host_key: host_key.clone(),
+                name: None,
+                here: false,
+                added_at: 1,
+                doors: Vec::new(),
+            })
+        });
+        assert_eq!(theirs(&paired, &teams), []);
     }
 }
