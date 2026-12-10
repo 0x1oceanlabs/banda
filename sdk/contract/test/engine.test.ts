@@ -115,6 +115,20 @@ async function address(): Promise<Address> {
   }
 }
 
+/** Whether `engine` is stale as its state turns `lost`, read there and not
+ * after the awaits that follow: on a busy machine those outlast the moment
+ * a lost connection has, and the engine is stale by then (#2798). */
+function staleAsLost(engine: Engine): Promise<boolean> {
+  return new Promise((done) => {
+    const stop = engine.watch((status) => {
+      if (status.state === "lost") {
+        queueMicrotask(() => stop())
+        done(engine.stale)
+      }
+    })
+  })
+}
+
 function until(engine: Engine, state: Status["state"]): Promise<void> {
   return new Promise((done) => {
     const stop = engine.watch((status) => {
@@ -1858,11 +1872,11 @@ test("an engine no one else says is away is stale as its connection ends: an act
   await expect
     .poll(() => sentWith(went).length + sentWith(nameless).length)
     .toBe(2)
+  const asLost = staleAsLost(client)
   await stop()
-  await until(client, "lost")
-  Holding.let()
   // Not at once: it has a moment to be back.
-  expect(client.stale).toBe(false)
+  expect(await asLost).toBe(false)
+  Holding.let()
   await expect.poll(() => client!.stale).toBe(true)
   expect(said).toEqual([true])
   expect(await settled).toMatchObject([
@@ -1955,8 +1969,7 @@ test("an engine no one starts, never heard, is lost as any: stale after its mome
       started ? address() : { url: "ws://127.0.0.1:1/ws", secret: "" },
     { unreachable: restarting, staleOnLoss: "unheard", ping: lostFor(200) }
   )
-  await until(client, "lost")
-  expect(client.stale).toBe(false)
+  expect(await staleAsLost(client)).toBe(false)
   await expect.poll(() => client!.stale).toBe(true)
   await expect(
     client.command("projects.create", { name: "Nowhere" })
