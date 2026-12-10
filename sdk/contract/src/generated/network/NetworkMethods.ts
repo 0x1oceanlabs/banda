@@ -30,6 +30,7 @@ import type { Remove } from "./Remove";
 import type { RemoveMachine } from "./RemoveMachine";
 import type { Serving } from "./Serving";
 import type { Shown } from "./Shown";
+import type { TeamAt } from "./TeamAt";
 import type { Unhand } from "./Unhand";
 import type { Uninviting } from "./Uninviting";
 import type { Unmet } from "./Unmet";
@@ -110,6 +111,16 @@ meet: CallMethod<Entries, Array<Entry>>,
  * engine carries the Person's Quiet there (#2867).
  */
 dial: CallMethod<Dial, Dialled>, 
+/**
+ * Says a team's machine the window reached at its door on the
+ * tailnet, where it is that device (#2867, path B): this engine
+ * comes to that door too, as that device by the seed main hands,
+ * to carry the Person's Quiet there, before its relay. Main says
+ * it at each go live there; the seed is held in memory alone, as
+ * a dial's. Only a program on the machine says it (`here`), and
+ * a `call`, so no receipt keeps what it was handed.
+ */
+team_door: CallMethod<TeamAt, null>, 
 /**
  * Removes a machine from the network, by its host key: it signs
  * for it no more, what it wrote apart counts for nothing, and

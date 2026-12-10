@@ -731,6 +731,13 @@ export type Run = {
     relay: string,
     team?: DialledTeam
   ) => Effect.Effect<DialAnswer | undefined>
+  /** Says this machine's engine the window is live at a team machine's
+   * door on the tailnet (`OwnEngine.teamDoor`). */
+  readonly teamDoor: (
+    hostKey: string,
+    door: string,
+    team: DialledTeam
+  ) => Effect.Effect<void>
 }
 
 /** Keeps `host` reached for good: a go, and after one that ended, another

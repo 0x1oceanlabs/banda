@@ -62,7 +62,7 @@ mod quiet;
 mod relayed;
 mod served;
 
-pub use dialled::{Dial, Dialled, DialledTeam, Seed, Signer, TeamDoor};
+pub use dialled::{Dial, Dialled, DialledTeam, Seed, Signer, TeamAt, TeamDoor};
 use files::{keep_json, read_or_none, read_or_set_aside, set_aside};
 use invited::{Invited, Owner, live, person};
 pub use invited::{Inviting, Uninviting};
@@ -1932,6 +1932,14 @@ banda_kernel::methods! {
         /// machine is a team's where the window is that device: this
         /// engine carries the Person's Quiet there (#2867).
         call dial(Dial) -> Dialled, Administer, here;
+        /// Says a team's machine the window reached at its door on the
+        /// tailnet, where it is that device (#2867, path B): this engine
+        /// comes to that door too, as that device by the seed main hands,
+        /// to carry the Person's Quiet there, before its relay. Main says
+        /// it at each go live there; the seed is held in memory alone, as
+        /// a dial's. Only a program on the machine says it (`here`), and
+        /// a `call`, so no receipt keeps what it was handed.
+        call team_door(TeamAt) -> (), Administer, here;
         /// Removes a machine from the network, by its host key: it signs
         /// for it no more, what it wrote apart counts for nothing, and
         /// its key is admitted no more. Called on another machine of the
@@ -2484,6 +2492,10 @@ impl NetworkModule {
         let dialler = &self.paired.0.dialler;
         let port = dialler.port(seed, &host_key, &relay, team).await?;
         Ok(Dialled { port })
+    }
+
+    async fn team_door(&self, _: Call, at: TeamAt) -> Result<(), Refusal> {
+        self.paired.0.dialler.team_at(at)
     }
 
     async fn remove_machine(

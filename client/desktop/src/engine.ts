@@ -156,6 +156,17 @@ export class OwnEngine extends Context.Service<
       relay: string,
       team?: DialledTeam
     ) => Effect.Effect<DialAnswer | undefined>
+    /** Says this engine the window is live at the door on the tailnet
+     * `door` of the machine of `hostKey`, where it is `team`'s device
+     * (`network.team_door`; #2867, path B): this engine carries the
+     * Person's Quiet there too, by this device's key, whose seed goes to
+     * this engine alone, as a dial's. Not said where it has no key; what
+     * goes wrong is said in the log. */
+    readonly teamDoor: (
+      hostKey: string,
+      door: string,
+      team: DialledTeam
+    ) => Effect.Effect<void>
     /** The device this window is at the machine of `hostKey`, where that
      * machine is in this machine's network: the id this engine knows this
      * window's key by, which a network's machines share (ADR 0164); none
@@ -412,6 +423,26 @@ export const engineLayer = (
                     : Console.error(
                         `banda: this machine's engine did not dial by host key: ${error instanceof Error ? error.message : String(error)}`
                       ).pipe(Effect.as(undefined))
+                )
+              ),
+        teamDoor: (hostKey: string, door: string, team: DialledTeam) =>
+          key === undefined
+            ? Effect.void
+            : Effect.tryPromise({
+                try: () =>
+                  clientNow().call("network.team_door", {
+                    host_key: hostKey,
+                    door,
+                    seed: key.seed,
+                    team,
+                  }),
+                catch: (error) => error,
+              }).pipe(
+                Effect.asVoid,
+                Effect.catch((error) =>
+                  Console.error(
+                    `banda: this machine's engine did not take a team's door: ${error instanceof Error ? error.message : String(error)}`
+                  )
                 )
               ),
         device: (hostKey: string) =>

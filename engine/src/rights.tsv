@@ -227,6 +227,7 @@ network.remove_machine	administer	act	command	-	-	-	-
 network.serving	administer	read	stream	-	-	-	-
 network.shown	read	read	call	network	-	-	-
 network.take	administer	act	command	-	-	-	-
+network.team_door	administer	act	call	-	-	-	yes
 network.unhand	administer	act	command	-	-	-	-
 network.uninvite	read	act	command	-	-	-	-
 network.unmet	read	read	stream	-	-	-	-
