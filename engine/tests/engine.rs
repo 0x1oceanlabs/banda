@@ -2937,6 +2937,88 @@ fn the_engines_carry_a_task_at_work_to_another_machine_when_its_turn_ends() {
         (listed["guests"] == json!([])).then_some(())
     });
     assert!(left.is_some(), "the guest left");
+
+    // Its Agent there stands as devbox's own Person, who took it in, and
+    // administers as they do (ADR 0179, decision 21; S3a).
+    administers(&devbox);
+}
+
+/// The last session `places`' fake Harness opened passes a method that
+/// needs `Administer`, as its Agent's shell runs `banda`: its Person is
+/// the machine's admin, in a Project they trust.
+#[cfg(unix)]
+fn administers(places: &Places) {
+    let read = || {
+        let bytes = std::fs::read(&places.shells).ok()?;
+        serde_json::from_slice::<Value>(&bytes).ok()
+    };
+    let shells = common::wait_for(Duration::from_secs(30), read).expect("a session opened");
+    let usage = json!({ "file": "harnesses.toml", "key": "usage.read", "value": "false" });
+    let usage = usage.to_string();
+    let usage = ["call", "keys.settings_set", "--params", &usage];
+    let set = places.as_agent(&shells["session"], &usage);
+    assert!(set.status.success(), "{set:?}");
+}
+
+/// A Task a device paired at the machine's door started: the device acts
+/// as the machine's own Person, and so does the Task's Agent (ADR 0179,
+/// decision 21; S3a).
+#[cfg(unix)]
+#[test]
+fn a_task_a_paired_device_started_stands_as_the_machines_admin() {
+    use std::os::unix::fs::PermissionsExt;
+    let (devbox, here) = (Places::new(), Places::new());
+    let (engine, _stdin, _) = devbox.serve();
+    let _ends = Ends(engine);
+    let work = devbox.ok("projects.create", None, json!({ "name": "Work" }));
+    let work = text(&work["id"]).to_owned();
+
+    // Here's ssh reaches devbox: a forward to its door, or a command run as
+    // devbox's own login.
+    let at = |path: &Path| path.display().to_string();
+    let script = format!(
+        "#!/bin/bash\nfor arg; do last=$arg; done\nwhile [ $# -gt 0 ]; do\n  \
+         if [ \"$1\" = -W ]; then\n    exec 3<>\"/dev/tcp/127.0.0.1/${{2#127.0.0.1:}}\" || exit 255\n    \
+         cat <&3 &\n    cat >&3\n    kill $! 2>/dev/null\n    exit 0\n  fi\n  shift\ndone\n\
+         export BANDA_CONFIG='{}' BANDA_ROOT='{}' BANDA_DATA='{}' BANDA_STATE='{}' BANDA_CACHE='{}'\n\
+         exec sh -c \"$last\"\n",
+        at(&devbox.config),
+        at(&devbox.root),
+        at(&devbox._dir.path().join("data")),
+        at(&devbox.state),
+        at(&devbox._dir.path().join("cache")),
+    );
+    let bin = here._dir.path().join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(bin.join("ssh"), script).unwrap();
+    std::fs::set_permissions(bin.join("ssh"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let hosts = format!(
+        "[[hosts]]\nname = \"devbox\"\nssh = \"roma@devbox\"\nbanda = \"{}\"\n",
+        env!("CARGO_BIN_EXE_banda")
+    );
+    std::fs::write(here.config.join("hosts.toml"), hosts).unwrap();
+    let mine = |args: &[&str]| here.banda(args).env("PATH", &path).output().unwrap();
+
+    let paired = mine(&["pair", "devbox"]);
+    assert!(paired.status.success(), "{paired:?}");
+    let hello = json!({ "harness": "fake", "text": "hello" }).to_string();
+    let send = [
+        "--host",
+        "devbox",
+        "call",
+        "agents.send",
+        &hello,
+        "--project",
+        &work,
+    ];
+    let sent = mine(&send);
+    assert!(sent.status.success(), "{sent:?}");
+    administers(&devbox);
 }
 
 #[cfg(unix)]
