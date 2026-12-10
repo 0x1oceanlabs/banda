@@ -35,9 +35,9 @@ owner?: boolean,
  */
 you?: boolean, 
 /**
- * What the caller's Person may do on this machine, by their role
+ * What the caller may do on this machine, by their role
  * ([`Role::rights`]): the window offers what is here and no more
- * (#2869). Said on the caller's row alone; an Agent of theirs may
- * less (ADR 0162).
+ * (#2869). Said on the caller's row alone, and to a Person alone: an
+ * Agent's rights hang on its Project's trust too (ADR 0162).
  */
 may?: Array<Right>, };

@@ -1648,6 +1648,14 @@ async fn a_task_a_members_device_started_is_theirs_and_its_agent_administers_not
     let owners = engine.banda(&["call", "network.quieted", "--count", "1"]);
     let owners = owners.get("ok").cloned().unwrap_or(owners);
     assert_eq!(owners, json!({ "quiet": null, "here_only": false }));
+    // Ann's row is its own, with no word of what it may do: that hangs
+    // on its Project's trust too (#2869).
+    let listed = as_agent(&["call", "members.list"]);
+    let listed: Value = serde_json::from_slice(&listed.stdout).unwrap();
+    let listed = listed.get("ok").unwrap_or(&listed);
+    let own = (listed.as_array().unwrap().iter()).find(|one| one["you"] == true);
+    let own = own.unwrap_or_else(|| panic!("{listed}"));
+    assert!(own.get("may").is_none(), "{listed}");
 }
 
 #[cfg(unix)]
