@@ -40,11 +40,18 @@ export function tokenOf() {
   }
 }
 
-/** GitHub's REST API with `token`: `github(method, path, body, base)`
- * answers the JSON, sends `body` as JSON, or as a file when it is a
- * Buffer, and throws with the answer's `status` when it is not ok. */
-export function githubWith(token) {
-  return async function github(method, path, body, base = API) {
+/** GitHub's REST API with `token`: `github(method, path, body, base,
+ * found)` answers the JSON, sends `body` as JSON, or as a file when it is
+ * a Buffer, and throws with the answer's `status` when it is not ok.
+ *
+ * A 5xx or a network error (fetch's TypeError) is tried once more, `pause`
+ * ms later: GitHub's own fail now and then, and a Dev waited for the next
+ * push (#2915). A POST or a PUT writes what GitHub may have written though
+ * it answered 5xx: it goes again only with `found`, which is asked first,
+ * and what it finds is the answer. A DELETE that went the first time is a
+ * 404 the second, or a 422 for a tag: that is done. */
+export function githubWith(token, pause = 10_000) {
+  async function once(method, path, body, base) {
     const response = await fetch(`${base}${path}`, {
       method,
       headers: {
@@ -68,6 +75,26 @@ export function githubWith(token) {
       )
     }
     return response.status === 204 ? undefined : response.json()
+  }
+  return async function github(method, path, body, base = API, found) {
+    try {
+      return await once(method, path, body, base)
+    } catch (error) {
+      const writes = method === "POST" || method === "PUT"
+      const failed = error.status >= 500 || error instanceof TypeError
+      if (!failed || (writes && !found)) throw error
+      console.log(`::warning::${error.message}; once more in ${pause} ms`)
+      await new Promise((done) => setTimeout(done, pause))
+      const made = writes && (await found())
+      if (made) return made
+      return once(method, path, body, base).catch((again) => {
+        // A tag that went answers 422, not 404.
+        const gone =
+          again.status === 404 ||
+          (again.status === 422 && path.includes("/git/refs/"))
+        if (method !== "DELETE" || !gone) throw again
+      })
+    }
   }
 }
 

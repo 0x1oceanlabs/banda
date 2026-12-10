@@ -52,18 +52,30 @@ const github = githubWith(token)
 
 const tag = `v${version}`
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim()
-const releases = await github("GET", `/repos/${repo}/releases?per_page=100`)
+const listed = () => github("GET", `/repos/${repo}/releases?per_page=100`)
+const releases = await listed()
 
 async function upload(release, file) {
   const name = basename(file)
   console.log(
     `${tag}: ${name}, ${(statSync(file).size / 2 ** 20).toFixed(0)} MB`
   )
+  const assets = `/repos/${repo}/releases/${release.id}/assets`
+  // Up already, if GitHub kept it though it answered 5xx; a half one goes.
+  const found = async () => {
+    const same = (await github("GET", `${assets}?per_page=100`)).find(
+      (a) => a.name === name
+    )
+    if (same?.state === "uploaded") return same
+    if (same)
+      await github("DELETE", `/repos/${repo}/releases/assets/${same.id}`)
+  }
   await github(
     "POST",
-    `/repos/${repo}/releases/${release.id}/assets?name=${encodeURIComponent(name)}`,
+    `${assets}?name=${encodeURIComponent(name)}`,
     readFileSync(file),
-    "https://uploads.github.com"
+    "https://uploads.github.com",
+    found
   )
 }
 
@@ -141,18 +153,25 @@ function skipped(error) {
 
 // A draft first, so nobody (electron-updater, step 5) sees a release
 // without its files; it is published once they are up.
-const release = await github("POST", `/repos/${repo}/releases`, {
-  tag_name: tag,
-  draft: true,
-  target_commitish: commit,
-  // As a Person reads which Banda it is (ADR 0141, decision 1): `Banda
-  // Dev 1763 · 1 Dec`. The tag and the notes say the version whole, and
-  // the notes what Banda reads of it (`feed::Notes::read`).
-  name: saidOf("Banda Dev", version, date),
-  body: notesOf(version, commit, date, subject, prs),
-  prerelease: true,
-  make_latest: "false",
-}).catch(skipped)
+const release = await github(
+  "POST",
+  `/repos/${repo}/releases`,
+  {
+    tag_name: tag,
+    draft: true,
+    target_commitish: commit,
+    // As a Person reads which Banda it is (ADR 0141, decision 1): `Banda
+    // Dev 1763 · 1 Dec`. The tag and the notes say the version whole, and
+    // the notes what Banda reads of it (`feed::Notes::read`).
+    name: saidOf("Banda Dev", version, date),
+    body: notesOf(version, commit, date, subject, prs),
+    prerelease: true,
+    make_latest: "false",
+  },
+  undefined,
+  // Made already, if GitHub made it though it answered 5xx.
+  async () => (await listed()).find((r) => r.tag_name === tag && r.draft)
+).catch(skipped)
 // A file that fails to go up takes the draft with it: a draft left behind
 // only waits for a run again of the same number, which may never come.
 try {
@@ -163,7 +182,7 @@ try {
 }
 // The line, read again just before it is crossed (ADR 0092, decision 10):
 // nothing goes out at or below a release that is out.
-const out = (await github("GET", `/repos/${repo}/releases?per_page=100`))
+const out = (await listed())
   .filter((r) => !r.draft && r.tag_name.startsWith("v"))
   .map((r) => r.tag_name.slice(1))
 const over = inTheWay(version, out)
