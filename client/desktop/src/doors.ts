@@ -132,7 +132,11 @@ export const atDoor = (
     })
   })
 
-type Road = { url: string; route: "tailnet" | "relay" }
+/** A road that answered: at a door on the tailnet, with that door as
+ * kept, or through the relay. */
+type Road =
+  | { url: string; route: "tailnet"; door: string }
+  | { url: string; route: "relay" }
 type Found = { kept: Door; road: Road | { refused: string } }
 
 /** A road to `host`'s door that answers now, with what this device keeps
@@ -152,8 +156,9 @@ const roadAt = (
     const tailnet = kept.door === undefined ? undefined : doorSocket(kept.door)
     const road: Found["road"] | undefined =
       tailnet !== undefined &&
+      kept.door !== undefined &&
       (yield* doorAnswers(tailnet, hostKey, run.times.door))
-        ? { url: tailnet, route: "tailnet" }
+        ? { url: tailnet, route: "tailnet", door: kept.door }
         : relay && host.relay !== undefined
           ? yield* throughRelay(host, host.relay, hostKey, device, set, run)
           : undefined
@@ -200,14 +205,14 @@ export const held = (
   Effect.gen(function* () {
     const { hostKey, device, build, version } = kept
     let { url, route } = road
+    let door = road.route === "tailnet" ? road.door : undefined
     while (true) {
       const where =
         route === "tailnet" ? "at its door on the tailnet" : "through its relay"
-      // Live at its door on the tailnet, as kept now: this machine's
-      // engine carries the Person's Quiet there too, as through its relay
+      // Live at its door on the tailnet: this machine's engine carries the
+      // Person's Quiet to the door that answered, as through its relay
       // (#2867, path B). Not waited for.
-      const door = at.kept()?.door ?? kept.door
-      if (route === "tailnet" && door !== undefined)
+      if (door !== undefined)
         yield* run.teamDoor(hostKey, door, { device, name: host.name })
       yield* set(
         { state: "live", build, version, own: yield* run.own, route },
@@ -225,19 +230,20 @@ export const held = (
       const back =
         route === "relay" ? answersAgain(at, hostKey, run) : Effect.never
       const end = yield* Effect.raceFirst(ended, back)
-      if (typeof end !== "string") {
+      if (!("url" in end)) {
         const again =
           route === "tailnet" && relay && host.relay !== undefined
             ? yield* throughRelay(host, host.relay, hostKey, device, set, run)
             : undefined
         if (again !== undefined && !("refused" in again)) {
           ;({ url, route } = again)
+          door = undefined
           continue
         }
         yield* set(linkOf(end))
         return { ...end, live: true } satisfies Ended
       }
-      url = end
+      ;({ url, door } = end)
       route = "tailnet"
     }
   })
@@ -251,7 +257,8 @@ const answersAgain = (at: KeptDoor, hostKey: string, run: Run) =>
       yield* Effect.sleep(every)
       const door = at.kept()?.door
       const socket = door === undefined ? undefined : doorSocket(door)
-      if (socket && (yield* doorAnswers(socket, hostKey, every))) return socket
+      if (door && socket && (yield* doorAnswers(socket, hostKey, every)))
+        return { url: socket, door }
     }
   })
 
