@@ -6,7 +6,7 @@
 //! [`Members`]; a machine whose log says none has its owner as its one
 //! member, an admin, and says so as it first starts (decision 19).
 
-use crate::access::{Members, Role};
+use crate::access::{Members, Right, Role};
 use crate::devices::NewMember;
 use crate::methods::{Asks, Nothing, Reads};
 use crate::project::{ModuleProject, Project};
@@ -121,6 +121,13 @@ pub struct Member {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub you: bool,
+    /// What the caller's Person may do on this machine, by their role
+    /// ([`Role::rights`]): the window offers what is here and no more
+    /// (#2869). Said on the caller's row alone; an Agent of theirs may
+    /// less (ADR 0162).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<Right>>")]
+    pub may: Vec<Right>,
 }
 
 /// What a member's first fact says of them, and the name the last that
@@ -325,6 +332,10 @@ impl Members {
             since: about.since,
             owner: self.is_owner(person),
             you: you == Some(person),
+            may: match you == Some(person) {
+                true => role.rights(),
+                false => Vec::new(),
+            },
         }
     }
 

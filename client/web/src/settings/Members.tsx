@@ -39,6 +39,7 @@ import {
   type ShownMember,
   shownMembers,
   unnamedOwner,
+  youMay,
   yourRole,
 } from "./roles"
 
@@ -64,10 +65,9 @@ export function useMembers(engine: Engine, on = true) {
     void (async () => {
       const members = await engine.call("members.list", {})
       // An admin's alone to read: asked only of an admin.
-      const listed =
-        yourRole(members) === "admin"
-          ? await engine.call("network.list", {}).catch(() => undefined)
-          : undefined
+      const listed = youMay(members, "administer")
+        ? await engine.call("network.list", {}).catch(() => undefined)
+        : undefined
       if (live) setRead({ engine, members, ...(listed && { listed }) })
     })().catch(() => {})
     return () => {
@@ -107,7 +107,7 @@ export function Members({
   const [removing, setRemoving] = useState<string>()
   const { busy, problem, act } = useAct()
   if (!read) return null
-  const admin = yourRole(read.members) === "admin"
+  const admin = youMay(read.members, "administer")
   const { listed } = read
   const shown = shownMembers(read.members, name, listed?.devices)
   const change = (person: string, run: () => Promise<unknown>) => {

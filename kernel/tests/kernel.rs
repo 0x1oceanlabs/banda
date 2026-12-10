@@ -5492,7 +5492,10 @@ async fn the_members_are_facts_of_this_machines_log_and_keep_an_admin() {
     let since = list[0]["since"].as_i64().expect("since when");
     assert_eq!(
         list,
-        json!([{ "person": owner, "role": "admin", "owner": true, "you": true, "since": since }])
+        json!([{
+            "person": owner, "role": "admin", "owner": true, "you": true, "since": since,
+            "may": ["read", "write", "manage", "decide", "run", "trust", "administer"],
+        }])
     );
     let first = (json!({ "person": owner, "role": "admin" }), person);
     assert_eq!(said(&kernel, person).await, std::slice::from_ref(&first));

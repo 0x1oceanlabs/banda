@@ -334,10 +334,13 @@ async fn a_window_pairs_itself_and_comes_in_at_the_door_until_it_is_removed() {
     );
     let call = json!({ "type": "call", "id": 1, "method": "network.list" });
     say(&mut socket, call).await;
-    assert_eq!(
-        next(&mut socket).await["ok"]["devices"][0]["id"],
-        device["id"]
-    );
+    let mine = next(&mut socket).await["ok"]["devices"][0].clone();
+    assert_eq!(mine["id"], device["id"]);
+    // Named by its Person, the owner, as each member's device is, so the
+    // page counts each one's by who it is (#2869).
+    let members = engine.banda(&["call", "members.list"])["ok"].clone();
+    assert_eq!(mine["person"], members[0]["person"], "{members}");
+    assert_eq!(members[0]["owner"], true, "{members}");
 
     // Another key gets nothing by its ID.
     let (_, refused) = come_in(engine.door(), &device["id"], &self::key()).await;

@@ -86,7 +86,12 @@ const button = (root: ParentNode, name: string) =>
     (one) => one.textContent === name || one.getAttribute("aria-label") === name
   )
 
-const you = (member: Member): Member => ({ ...member, you: true })
+/** `member` as the caller, with what the engine says they may do. */
+const you = (member: Member): Member => ({
+  ...member,
+  you: true,
+  may: member.role === "admin" ? ["read", "administer"] : ["read"],
+})
 
 test("an admin sees each member's role to change and Remove, but on the owner's row, and Invite", async () => {
   const root = await shown(machine([you(OWNER), ANN], true))

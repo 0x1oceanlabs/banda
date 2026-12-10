@@ -5,11 +5,12 @@
  * invitation with one. Pure, so plain tests cover it.
  *
  * The engine says each member's name, who brought them and since when,
- * and marks the owner and the caller's own entry: the page compares no
- * id with the owner's or the caller's, and decides no role. How many
- * devices each has `network.list` says, which only an admin reads.
+ * and marks the owner and the caller's own entry, with what the caller
+ * may do: the page compares no id with the owner's or the caller's, and
+ * decides no role's rights (#2869). How many devices each has
+ * `network.list` says, each by its Person, which only an admin reads.
  */
-import type { Member, Role } from "@banda/contract"
+import type { Member, Right, Role } from "@banda/contract"
 import type { PairedDevice } from "@banda/contract/network"
 import { monthDay } from "@banda/ui/lib/words"
 
@@ -80,8 +81,8 @@ const calledOf = (member: Member, machine: string): string =>
 /**
  * Each member of `members` as their row shows them, in the engine's
  * order: by their name, "(you)" on the caller's own, how many devices
- * `network.list` says are theirs (`devices`, an admin's alone; the
- * owner's those it names no Person for), and who brought them and when,
+ * `network.list` says are theirs (`devices`, an admin's alone, each by
+ * its Person), and who brought them and when,
  * by the name that member has here. `machine` is the machine's name.
  */
 export function shownMembers(
@@ -92,9 +93,7 @@ export function shownMembers(
   return members.map((member) => {
     const called = calledOf(member, machine)
     const theirs = devices?.filter(
-      (one) =>
-        one.removed_at === undefined &&
-        (member.owner ? one.person === undefined : one.person === member.person)
+      (one) => one.removed_at === undefined && one.person === member.person
     ).length
     const by = members.find((one) => one.person === member.invited_by)
     const day = member.since !== undefined && monthDay(member.since)
@@ -119,6 +118,11 @@ export function shownMembers(
  * entry. */
 export const yourRole = (members: readonly Member[]): Role | undefined =>
   members.find((one) => one.you)?.role
+
+/** Whether the caller may do `right` on this machine, as the engine says
+ * on their row (#2869). */
+export const youMay = (members: readonly Member[], right: Right): boolean =>
+  members.some((one) => one.you && one.may?.includes(right))
 
 /** Whether the caller is the owner with no name here yet, whom the
  * first invitation of a member asks theirs (ADR 0179, decision 23). */

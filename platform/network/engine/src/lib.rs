@@ -247,7 +247,8 @@ pub struct PairedDevice {
     pub machines: Vec<Machine>,
     /// The member it is a device of, and acts as, where that is not this
     /// machine's owner (ADR 0179, decision 15): it is kept apart from the
-    /// network's log. None for a device of the owner's.
+    /// network's log. None for a device of the owner's as kept;
+    /// `network.list` names the owner there too (#2869).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub person: Option<PersonId>,
@@ -2397,11 +2398,14 @@ impl NetworkModule {
     async fn list(&self, _: Call, _: Nothing) -> Result<Listed, Refusal> {
         Ok(Listed {
             host_key: self.paired.host_key_text(),
-            devices: {
-                let mut devices = self.paired.listed();
-                devices.extend(self.paired.listed_apart());
-                devices
-            },
+            // Each named by its Person, the owner's too (#2869).
+            devices: (self.paired.listed().into_iter())
+                .map(|device| PairedDevice {
+                    person: device.person.or(Some(self.paired.0.owner)),
+                    ..device
+                })
+                .chain(self.paired.listed_apart())
+                .collect(),
             machines: self.paired.machines(),
             guests: self.paired.expected(),
             invited: self.paired.used(),
