@@ -103,8 +103,8 @@ meet: CallMethod<Entries, Array<Entry>>,
  * key whose seed it is handed, never this machine's host key:
  * main hands it with each dial, and the engine holds it in
  * memory alone, never written or logged. Only a program on the
- * machine dials, as main's own client does: a device is refused,
- * and an Agent's pass is, by the machine's wall. A `call`, so no
+ * machine dials, as main's own client does (`here`): the kernel
+ * refuses a device at the door, a pass and an Agent. A `call`, so no
  * receipt keeps what it was handed. An admin's, with the
  * network's methods (ADR 0179, decision 14). With `team`, the
  * machine is a team's where the window is that device: this

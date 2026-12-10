@@ -1926,13 +1926,13 @@ banda_kernel::methods! {
         /// key whose seed it is handed, never this machine's host key:
         /// main hands it with each dial, and the engine holds it in
         /// memory alone, never written or logged. Only a program on the
-        /// machine dials, as main's own client does: a device is refused,
-        /// and an Agent's pass is, by the machine's wall. A `call`, so no
+        /// machine dials, as main's own client does (`here`): the kernel
+        /// refuses a device at the door, a pass and an Agent. A `call`, so no
         /// receipt keeps what it was handed. An admin's, with the
         /// network's methods (ADR 0179, decision 14). With `team`, the
         /// machine is a team's where the window is that device: this
         /// engine carries the Person's Quiet there (#2867).
-        call dial(Dial) -> Dialled, Administer;
+        call dial(Dial) -> Dialled, Administer, here;
         /// Removes a machine from the network, by its host key: it signs
         /// for it no more, what it wrote apart counts for nothing, and
         /// its key is admitted no more. Called on another machine of the
@@ -2475,12 +2475,7 @@ impl NetworkModule {
         written(move || paired.take(Owner::machine(), entries)).await
     }
 
-    async fn dial(&self, call: Call, dial: Dial) -> Result<Dialled, Refusal> {
-        if call.device().is_some() {
-            return Err(Refusal::forbidden(
-                "Only a program on this machine dials another, as its window's main does.",
-            ));
-        }
+    async fn dial(&self, _: Call, dial: Dial) -> Result<Dialled, Refusal> {
         let Dial {
             host_key,
             relay,

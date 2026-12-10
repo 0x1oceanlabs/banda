@@ -197,6 +197,11 @@ The kernel holds only what every module needs, and it names no module.
   (`access::within`), for the API and for callers in the engine alike. A
   call that names no Project runs in the pass's; any other Project is
   refused. `projects.list` shows it only its own.
+- **What only main calls.** A `methods!` line marked `here` is called
+  only by a program on this machine, as the window's main hands the seed
+  of its device key (`network.dial`): its dispatch asks
+  `Call::from_here`, which refuses a device at the door, as the page, a
+  pass and an Agent, whatever the line's right.
 - **A command carried to another Project** (ADR 0166, decision 6). A
   module's own code carries one of its commands to the same module in
   another Project of this machine (`ModuleProject::deliver`), for the

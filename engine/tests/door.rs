@@ -1379,6 +1379,11 @@ async fn only_a_program_on_the_machine_dials_another_by_its_host_key() {
     let asked = json!({ "type": "call", "id": 1, "method": "network.dial", "params": dial });
     let refused = called(&mut socket, asked).await;
     assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    // The kernel's word, as the line is marked `here`.
+    assert_eq!(
+        refused["error"]["message"],
+        "Only a program on this machine calls network.dial, as its window's main does."
+    );
     assert!(!refused.to_string().contains(&seed), "{refused}");
 }
 

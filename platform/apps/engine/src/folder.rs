@@ -587,6 +587,7 @@ impl Folder {
             seldom: false,
             pass: false,
             guest: false,
+            here: false,
             about: screen::about(self),
         });
         self.methods
@@ -600,6 +601,7 @@ impl Folder {
                 seldom: false,
                 pass: false,
                 guest: false,
+                here: false,
                 about: method.about.clone(),
             })
             .chain(screen)
