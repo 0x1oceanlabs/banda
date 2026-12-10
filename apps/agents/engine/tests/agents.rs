@@ -6704,7 +6704,11 @@ async fn codex_asks_before_it_runs_a_command_and_shows_what_its_commands_print()
     assert_eq!(said.first(), Some(&format!("message: {EDIT}")));
     let asked = said
         .iter()
-        .position(|t| t == "question: Run command (Answered)");
+        // Codex titles it "Run command"; the command it would run comes
+        // with it, in code marks, for the Person to read first (#1384).
+        .position(|t| {
+            t == r#"question: Run command `/usr/bin/bash -lc "printf 'pears\\n' >> notes.txt"` (Answered)"#
+        });
     let ran = said
         .iter()
         .position(|t| t == "tool: printf 'pears\\n' >> notes.txt (Done)");

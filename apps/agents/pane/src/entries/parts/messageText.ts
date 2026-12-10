@@ -8,6 +8,11 @@ const CHARACTERS = 600
 /** A picture in an Agent's words, as `![the bar, dark](/shots/bar.png)`. */
 export const PICTURE = /!\[[^\]]*\]\([^)]*\)/
 
+/** Code in words: a run of backticks, what it fences, and the same run. A
+ * command with backticks in it is fenced by a longer run, as markdown's
+ * code is: "Run command `` echo `date` ``". */
+export const CODE = /(?<!`)(`+)(?!`)([\s\S]+?)(?<!`)\1(?!`)/
+
 /** Whether `text` is long enough to show clamped. */
 export function clamped(text: string): boolean {
   if (text.length > CHARACTERS) return true
@@ -26,8 +31,12 @@ export function firstLine(text: string | undefined): string | undefined {
     .find(Boolean)
   const plain = line
     ?.replace(/^(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)+/, "")
-    // Bold, emphasis and code marks, but an underscore inside a name.
-    .replace(/\*\*|__|`|(?<!\w)[*_]|[*_](?!\w)/g, "")
+    // Bold, emphasis and code marks, but an underscore inside a name; code
+    // keeps every character it fences: `rm *.txt` is no emphasis.
+    .replace(
+      new RegExp(`${CODE.source}|\\*\\*|__|\`|(?<!\\w)[*_]|[*_](?!\\w)`, "g"),
+      (_, fence?: string, code?: string) => (fence ? code!.trim() : "")
+    )
     .trim()
   return plain || undefined
 }
