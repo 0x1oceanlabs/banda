@@ -40,7 +40,14 @@ impl banda_network::carry::TeamDoors for TeamDoors {
         };
         // The window's device was paired from its page, which the door
         // holds it to: its hello says the app's origin, as the page's does.
-        let at = Client::at_door(pipe, &kept, &*sign, APP_ORIGIN, "No door answers there.");
+        let at = Client::at_door(
+            pipe,
+            &kept,
+            &*sign,
+            APP_ORIGIN,
+            "No door answers there.",
+            true,
+        );
         let mut client = at.await.map_err(refused)?;
         let asked = client.ask(method, None, CommandId::new(), params);
         asked.await.map_err(refused)

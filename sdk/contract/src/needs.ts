@@ -8,19 +8,16 @@
  * Banda to update when it has not. `banda --host` reads the same table.
  */
 import { NEEDS } from "./generated/network/NEEDS"
+import { NONE } from "./generated/NONE"
+import type { EngineFrame } from "./generated/EngineFrame"
 import type { Refusal } from "./generated/Refusal"
 
 /** What the engine said of itself in its welcome. */
-interface Said {
-  named?: { name: string } | null
-  version?: string | null
-}
+type Said = Pick<Extract<EngineFrame, { type: "welcome" }>, "named" | "version">
 
 export class Needs {
-  /** At a door, what its engine said and whether it has each method
-   * asked; none elsewhere. */
-  #door: { said: Said; has: Map<string, Promise<boolean>> } | undefined
-
+  /** At a door, what its engine said in its welcome; none elsewhere. */
+  #door: Said | undefined
   readonly #ask: (method: string) => Promise<unknown>
 
   /** `ask` asks the engine a method that takes nothing. */
@@ -29,36 +26,38 @@ export class Needs {
   }
 
   /** A new session: at a door, with what its engine `said`. */
-  welcomed(said: Said | undefined | false): void {
-    this.#door = said ? { said, has: new Map() } : undefined
+  welcomed(said: Said | undefined): void {
+    this.#door = said
   }
 
   /** The refusal a call of `method` with `params` gets before it goes;
-   * none when it may go. */
+   * none when it may go. Asked once the session is open, as its welcome
+   * says where it is. */
   async of(method: string, params: unknown): Promise<Refusal | undefined> {
-    const door = this.#door
-    if (!door || typeof params !== "object" || params === null) return
+    const said = this.#door
+    if (!said || typeof params !== "object" || params === null) return
     const given = params as Record<string, unknown>
     const row = NEEDS.find(
       (one) =>
         one.method === method && one.params.some((name) => given[name] != null)
     )
     if (!row) return
-    let has = door.has.get(row.needs)
-    if (!has) {
-      // Only an engine without the method refuses it `invalid`.
-      has = this.#ask(row.needs).then(
-        () => true,
-        (error: { refusal?: Refusal }) => error.refusal?.code !== "invalid"
-      )
-      door.has.set(row.needs, has)
+    try {
+      await this.#ask(row.needs)
+      return
+    } catch (error) {
+      // Only an engine without the method says it has none (ADR 0183,
+      // decision 4); a call that never got its answer fails as it is.
+      const refusal = (error as { refusal?: Refusal }).refusal
+      if (!refusal) throw error
+      if (refusal.code !== "invalid" || !refusal.message.startsWith(NONE))
+        return
     }
-    if (await has) return
     return {
       code: "invalid",
       message: row.words
-        .replaceAll("{machine}", door.said.named?.name ?? "that machine")
-        .replaceAll("{version}", door.said.version ?? "older"),
+        .replaceAll("{machine}", said.named?.name ?? "that machine")
+        .replaceAll("{version}", said.version ?? "older"),
     }
   }
 }
