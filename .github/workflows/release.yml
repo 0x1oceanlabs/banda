@@ -260,6 +260,15 @@ jobs:
         with:
           shared-key: mac
           save-if: ${{ matrix.app == 'dev' }}
+      # Electron's and electron-builder's downloads, by the lockfile: a 5xx
+      # from GitHub's releases failed a pack that fetched them (#2915).
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: electron-macos-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: electron-macos-
       # Signed ad hoc in a PR too, which electron-builder otherwise leaves
       # unsigned: Apple silicon runs nothing unsigned.
       - name: pack
@@ -331,6 +340,15 @@ jobs:
         with:
           shared-key: windows-release
           save-if: ${{ needs.which.outputs.publish == 'true' && matrix.app == 'dev' }}
+      # Electron's and electron-builder's downloads, by the lockfile: a 502
+      # from GitHub's releases failed a pack that fetched them (#2915).
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: electron-windows-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: electron-windows-
       - name: pack
         env:
           BANDA_VERSION: ${{ needs.which.outputs.version }}
