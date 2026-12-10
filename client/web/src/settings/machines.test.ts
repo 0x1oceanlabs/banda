@@ -577,7 +577,11 @@ test("Add a machine offers the machines near that it reaches not, by host key or
 test("the Network line says what the machine lacks since when, then the engine's why (#2831)", () => {
   const since = new Date(2026, 11, 10, 10, 41).getTime()
   const why = "arcm does not answer by its key at relay.banda.so."
-  expect(unmetWords("arcm", { host_key: "k", since, why })).toBe(
+  const unmet = { host_key: "k", since, why }
+  expect(unmetWords("arcm", unmet, since + 60_000)).toBe(
     `arcm has not had this machine's changes since 10:41: Quiet, devices, machines. ${why}`
   )
+  // Not met since another day: the line says which.
+  const later = new Date(2026, 11, 20, 9, 0).getTime()
+  expect(unmetWords("arcm", unmet, later)).toMatch(/since Dec 10, 10:41:/)
 })

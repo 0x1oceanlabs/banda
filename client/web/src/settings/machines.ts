@@ -12,7 +12,13 @@ import type { Awake, MachineIcon, Named, Power } from "@banda/contract/machines"
 import { type Row, rowsOf, type Setting } from "@banda/contract/settings"
 import { cleanNamed } from "@banda/ui/hooks/use-status"
 import { problem } from "@banda/ui/lib/words"
-import { awakeWords, buildName, doorWords, type HostTest } from "@banda/core"
+import {
+  awakeWords,
+  buildName,
+  clock,
+  doorWords,
+  type HostTest,
+} from "@banda/core"
 import type { Near, Serving, Unmet } from "@banda/contract/network"
 import { ELSEWHERE } from "../boot"
 import { type Brought, named } from "../devices/asking"
@@ -412,19 +418,20 @@ export const shownOn = (
     ? wrote.on
     : said
 
-/** What "Reach this machine from your other devices" says of the machine
- * `name`, by how its door stands as its engine says (`serving`; none
- * before it said), and whether it is `live`. */
 /** What the "Network" line says of `name`, not met by this machine
  * since `unmet.since` (#2831): what it lacks, then the engine's why. */
-export function unmetWords(name: string, unmet: Unmet): string {
-  const since = new Date(unmet.since).toLocaleTimeString("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-  })
+export function unmetWords(
+  name: string,
+  unmet: Unmet,
+  now = Date.now()
+): string {
+  const since = clock(unmet.since, now, { hours: 24 })
   return `${name} has not had this machine's changes since ${since}: Quiet, devices, machines. ${unmet.why}`
 }
 
+/** What "Reach this machine from your other devices" says of the machine
+ * `name`, by how its door stands as its engine says (`serving`; none
+ * before it said), and whether it is `live`. */
 export function servedWords(
   name: string,
   live: boolean,
