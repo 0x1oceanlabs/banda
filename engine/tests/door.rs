@@ -1416,13 +1416,7 @@ async fn an_invitation_of_a_machine_with_a_relay_goes_through_it() {
 fn start_with_an_agent() -> Engine {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("config");
-    std::fs::create_dir_all(&config).unwrap();
-    let list = format!(
-        "[[harness]]\nid = \"fake\"\nname = \"Fake\"\ncommand = {:?}\nenv = {{ FAKE_AGENT_SHELLS = {:?} }}\n",
-        common::fake_agent().display().to_string(),
-        dir.path().join("shells.json").display().to_string(),
-    );
-    std::fs::write(config.join("harnesses.toml"), list).unwrap();
+    common::fake_harness(&config, &dir.path().join("shells.json"), None);
     let path = fake_tailscale(&dir);
     Engine::start_on(dir, Some(path))
 }

@@ -108,9 +108,11 @@ a new member the module makes their ID, as no device proves one it
 names, and the kernel takes them in as a member before the device hears
 it is paired (`engine/src/invited.rs`); one the kernel does not take in,
 as their inviter is no admin by then, leaves no record, and the
-invitation waits again. A Person taken out of the members, as the door
-tells the module (`Devices::out`), loses their devices here and the
-invitations they made. A file of the members' devices that does not read
+invitation waits again. The door tells the module who the members are
+as it starts and as they change (`Devices::members`): a Person who is
+none loses their devices here and the invitations they made, unless the
+kernel is taking them in now; a restart catches up by itself. Only the
+owner's proof (`Owner`) writes the network's log. A file of the members' devices that does not read
 is put aside as `members-devices.unread`, and said in the log. A machine expected for a move
 stands as the Person who expected it (`person` in its record).
 `network.list` says which device each invitation let in (`invited`, by

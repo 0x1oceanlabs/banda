@@ -592,7 +592,7 @@ mod tests {
                     origin: None,
                     here: false,
                 };
-                paired.add(add, None).unwrap().id
+                paired.add_as(add, None, paired.0.owner).unwrap().id
             }
             false => banda_kernel::DeviceId::new(),
         };
@@ -716,7 +716,7 @@ mod tests {
             origin: None,
             here: false,
         };
-        paired.add(add, None).unwrap();
+        paired.add_as(add, None, paired.0.owner).unwrap();
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert!(
             connection.close_reason().is_none(),
@@ -755,7 +755,9 @@ mod tests {
         let (mac, id) = device(1, &paired, true).await;
         let connection = mac.connect(at, ALPN).await.unwrap();
         assert!(asks(&connection).await.ends_with("the door"));
-        paired.remove(id, None, true).unwrap();
+        paired
+            .remove(crate::invited::Owner::machine(), id, None)
+            .unwrap();
         assert_eq!(closed_with(&connection).await, GONE);
     }
 

@@ -82,7 +82,12 @@ impl Paired {
     /// says, and while the log is under half full; else it holds here
     /// alone. Its `at` is past the one it follows, so it holds over it
     /// whatever this machine's clock says.
-    pub fn say_quiet(&self, by: Option<DeviceId>, until: Option<i64>) -> Result<Quieted, Refusal> {
+    pub(crate) fn say_quiet(
+        &self,
+        owner: crate::invited::Owner,
+        by: Option<DeviceId>,
+        until: Option<i64>,
+    ) -> Result<Quieted, Refusal> {
         let _changing = self.0.changing.lock().unwrap();
         let here = *self.0.quiet.here.lock().unwrap();
         let (person, room, said, held) = {
@@ -98,7 +103,7 @@ impl Paired {
                 self.0.quiet.keep(None)?;
             }
             if !same(said, quiet) {
-                self.record(by, log::Does::Quiet { person, quiet })?;
+                self.record(owner, by, log::Does::Quiet { person, quiet })?;
             }
         } else if !same(held, quiet) {
             tracing::warn!("the network's log is half full: the Person's Quiet holds here alone");
@@ -192,28 +197,43 @@ mod tests {
             host_key: mac.host_key_text(),
             name: "m1pro".to_owned(),
         };
-        let joining = mac.join(arc.admit(admit, None).unwrap(), None).unwrap();
-        arc.take(joining.entries).unwrap();
+        let joining = mac
+            .join(
+                crate::invited::Owner::machine(),
+                arc.admit(crate::invited::Owner::machine(), admit, None)
+                    .unwrap(),
+                None,
+            )
+            .unwrap();
+        arc.take(crate::invited::Owner::machine(), joining.entries)
+            .unwrap();
         // Off where none holds is what the log says already.
         let had = arc.entries().len();
-        arc.say_quiet(None, Some(0)).unwrap();
+        arc.say_quiet(crate::invited::Owner::machine(), None, Some(0))
+            .unwrap();
         assert_eq!(arc.entries().len(), had);
         assert_eq!(arc.quieted().borrow().quiet, None);
 
         // Until it is turned off, said once.
-        let quiet = arc.say_quiet(None, None).unwrap();
-        arc.say_quiet(None, None).unwrap();
+        let quiet = arc
+            .say_quiet(crate::invited::Owner::machine(), None, None)
+            .unwrap();
+        arc.say_quiet(crate::invited::Owner::machine(), None, None)
+            .unwrap();
         assert_eq!(arc.entries().len(), had + 1, "said once");
         assert!(quiet.quiet.unwrap().holds(i64::MAX) && !quiet.here_only);
         assert!(arc.quiet_holds(now_ms()));
 
         // The Mac learns it as the two meet, and turns it off: the last holds
         // on arc too.
-        mac.take(arc.entries()).unwrap();
+        mac.take(crate::invited::Owner::machine(), arc.entries())
+            .unwrap();
         assert_eq!(mac.quieted().borrow().quiet, quiet.quiet);
         std::thread::sleep(std::time::Duration::from_millis(2));
-        mac.say_quiet(None, Some(0)).unwrap();
-        arc.take(mac.entries()).unwrap();
+        mac.say_quiet(crate::invited::Owner::machine(), None, Some(0))
+            .unwrap();
+        arc.take(crate::invited::Owner::machine(), mac.entries())
+            .unwrap();
         let off = arc.quieted().borrow().quiet.unwrap();
         assert!(!off.holds(now_ms()), "{off:?}");
     }
@@ -223,13 +243,24 @@ mod tests {
         let (at_arc, at_mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let arc = Paired::open(at_arc.path(), PersonId::new()).unwrap();
         let mac = Paired::open(at_mac.path(), PersonId::new()).unwrap();
-        let quiet = mac.say_quiet(None, None).unwrap().quiet;
+        let quiet = mac
+            .say_quiet(crate::invited::Owner::machine(), None, None)
+            .unwrap()
+            .quiet;
         let admit = Admit {
             host_key: mac.host_key_text(),
             name: "m1pro".to_owned(),
         };
-        let joining = mac.join(arc.admit(admit, None).unwrap(), None).unwrap();
-        arc.take(joining.entries).unwrap();
+        let joining = mac
+            .join(
+                crate::invited::Owner::machine(),
+                arc.admit(crate::invited::Owner::machine(), admit, None)
+                    .unwrap(),
+                None,
+            )
+            .unwrap();
+        arc.take(crate::invited::Owner::machine(), joining.entries)
+            .unwrap();
         assert_eq!(arc.quieted().borrow().quiet, quiet);
         assert_eq!(mac.quieted().borrow().quiet, quiet);
     }
@@ -251,7 +282,9 @@ mod tests {
         assert_eq!((held.quiet, held.here_only), (Some(here), true));
         // With room, the next is said in the log, and it holds here alone
         // no more: off, where the log says none, is said as none.
-        let off = arc.say_quiet(None, Some(0)).unwrap();
+        let off = arc
+            .say_quiet(crate::invited::Owner::machine(), None, Some(0))
+            .unwrap();
         assert_eq!((off.quiet, off.here_only), (None, false));
         let kept: Option<Quiet> = crate::read_or_none(&state.path().join(HERE));
         assert_eq!(kept, None);

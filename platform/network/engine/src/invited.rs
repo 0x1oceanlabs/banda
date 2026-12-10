@@ -2,7 +2,8 @@
 //! devices of members other than this machine's owner, which an
 //! invitation lets in: they are kept apart from the network's log, which
 //! is the owner's own network, in `members-devices.json`, and each acts as
-//! its member.
+//! its member. A device is looked up here over both stores, and only the
+//! owner's proof ([`Owner`]) writes the network's log.
 
 use super::*;
 
@@ -10,17 +11,6 @@ use super::*;
 /// device's session, and the role it offers.
 #[derive(Clone, Copy)]
 pub(super) struct Holds {
-    by: Option<DeviceId>,
-    person: PersonId,
-    role: Option<Role>,
-}
-
-/// An invitation as it waits to be used.
-pub(super) struct Invited {
-    /// What the machine and the window tell it by: no secret.
-    pub(super) id: String,
-    pub(super) secret: [u8; 32],
-    pub(super) until: i64,
     /// The device whose session made it; none for the console.
     pub(super) by: Option<DeviceId>,
     /// The Person who made it: the device it lets in is theirs, where it
@@ -29,6 +19,16 @@ pub(super) struct Invited {
     /// The role it offers a Person new to this machine; none for a device
     /// of its maker's.
     pub(super) role: Option<Role>,
+}
+
+/// An invitation as it waits to be used.
+pub(super) struct Invited {
+    /// What the machine and the window tell it by: no secret.
+    pub(super) id: String,
+    pub(super) secret: [u8; 32],
+    pub(super) until: i64,
+    /// What it says: who made it, and what it offers.
+    pub(super) holds: Holds,
     /// The key of the device it let in, which alone it lets in again
     /// until its time is out, as where the door's word was lost on the
     /// way; none while no device used it.
@@ -105,9 +105,7 @@ impl Paired {
             id: id.clone(),
             secret,
             until,
-            by,
-            person,
-            role,
+            holds: Holds { by, person, role },
             used_by: None,
             device: None,
         });
@@ -146,12 +144,7 @@ impl Paired {
             return Err(refused());
         }
         one.used_by = Some(key.to_owned());
-        let holds = Holds {
-            by: one.by,
-            person: one.person,
-            role: one.role,
-        };
-        Ok((holds, first))
+        Ok((one.holds, first))
     }
 
     /// The invitations of this machine that let a device in, each while
@@ -171,10 +164,8 @@ impl Paired {
     /// `device`.
     pub(super) fn came(&self, key: &str, device: DeviceId) {
         let mut invitations = self.0.invitations.lock().unwrap();
-        for one in invitations.iter_mut() {
-            if one.used_by.as_deref() == Some(key) {
-                one.device = Some(device);
-            }
+        for one in (invitations.iter_mut()).filter(|one| one.used_by.as_deref() == Some(key)) {
+            one.device = Some(device);
         }
     }
 
@@ -198,21 +189,46 @@ impl Paired {
     /// was the first to use waits for a device again.
     pub(super) fn uninvited(&self, key: &str) {
         let mut invitations = self.0.invitations.lock().unwrap();
-        for one in invitations.iter_mut() {
-            if one.used_by.as_deref() == Some(key) {
-                one.used_by = None;
-                one.device = None;
-            }
+        for one in (invitations.iter_mut()).filter(|one| one.used_by.as_deref() == Some(key)) {
+            one.used_by = None;
+            one.device = None;
         }
+    }
+
+    /// Whether `key` is a device's this machine has paired now.
+    pub(crate) fn pairs(&self, key: &[u8; 32]) -> bool {
+        let key = URL_SAFE_NO_PAD.encode(key);
+        self.paired_as(&key, None).is_some()
+    }
+
+    /// The device paired now by `key`, the network's or a member's, from
+    /// `origin` where it names one.
+    pub(super) fn paired_as(&self, key: &str, origin: Option<&Option<String>>) -> Option<DeviceId> {
+        let it = |one: &PairedDevice| {
+            one.removed_at.is_none()
+                && one.key == key
+                && origin.is_none_or(|origin| one.origin == *origin)
+        };
+        self.find(it).map(|one| one.id)
+    }
+
+    /// The first device `it` picks, the network's or else a member's:
+    /// each store is read under its own lock in turn, and only the one
+    /// found is copied.
+    pub(super) fn find(&self, it: impl Fn(&PairedDevice) -> bool) -> Option<PairedDevice> {
+        let known = (self.0.known.lock().unwrap().iter())
+            .find(|one| it(one))
+            .cloned();
+        known.or_else(|| {
+            let apart = self.0.members_devices.lock().unwrap();
+            apart.iter().find(|one| it(one)).cloned()
+        })
     }
 
     /// The members' devices paired now, the oldest first: `network.list`
     /// says them beside the network's.
     pub(super) fn listed_apart(&self) -> Vec<PairedDevice> {
-        let apart = self.0.members_devices.lock().unwrap();
-        (apart.iter().filter(|one| one.removed_at.is_none()))
-            .cloned()
-            .collect()
+        live(&self.0.members_devices.lock().unwrap())
     }
 
     /// Whether `device` is a member's device, not the owner's.
@@ -222,30 +238,36 @@ impl Paired {
     }
 
     /// Pairs the device `add` describes, by `by`'s session, as `person`
-    /// pairs it: in the network's log for the owner, apart for any other
-    /// admin, as theirs.
+    /// pairs it ([`Paired::pair_for`]).
     pub(super) fn add_as(
         &self,
         add: Add,
         by: Option<DeviceId>,
         person: PersonId,
     ) -> Result<PairedDevice, Refusal> {
-        match person == self.0.owner {
-            true => self.add(add, by),
-            false => self.pair_apart(add, by, person, false),
-        }
+        self.pair_for(add, by, person, false)
     }
 
-    /// Whether `key` is a member's device's, paired now.
-    pub(super) fn apart(&self, key: &str) -> bool {
-        let apart = self.0.members_devices.lock().unwrap();
-        (apart.iter()).any(|one| one.removed_at.is_none() && one.key == key)
+    /// Pairs the device `add` describes as `person`'s, `invited` where an
+    /// invitation `by` made let it in: in the network's log for the
+    /// owner, apart for any other member, as theirs.
+    fn pair_for(
+        &self,
+        add: Add,
+        by: Option<DeviceId>,
+        person: PersonId,
+        invited: bool,
+    ) -> Result<PairedDevice, Refusal> {
+        match self.owner_of(person) {
+            Some(owner) => self.pair(owner, add, by, invited),
+            None => self.pair_apart(add, by, person, invited),
+        }
     }
 
     /// Pairs the device `add` describes as `person`'s, a member other
     /// than the owner, as an invitation `by` made let it in: kept apart
     /// from the network's log, which is the owner's own network.
-    pub(super) fn pair_apart(
+    fn pair_apart(
         &self,
         add: Add,
         by: Option<DeviceId>,
@@ -282,24 +304,41 @@ impl Paired {
 
     /// Writes the members' devices' file, whole, and only then has the
     /// door read them so.
-    pub(super) fn keep_apart(&self, apart: Vec<PairedDevice>) -> Result<(), Refusal> {
+    fn keep_apart(&self, apart: Vec<PairedDevice>) -> Result<(), Refusal> {
         keep_json(&self.0.members_devices_file, &apart).map_err(internal)?;
         *self.0.members_devices.lock().unwrap() = apart;
         self.0.kept.send_modify(|kept| *kept += 1);
         Ok(())
     }
 
+    /// Changes the members' devices by `change`, and keeps them so, where
+    /// one of them is as `needs` says: what `change` answers; none where
+    /// none is, and nothing is written.
+    fn change_apart<T>(
+        &self,
+        needs: impl Fn(&PairedDevice) -> bool,
+        change: impl FnOnce(&mut Vec<PairedDevice>) -> T,
+    ) -> Result<Option<T>, Refusal> {
+        let _changing = self.0.changing.lock().unwrap();
+        let mut apart = {
+            let apart = self.0.members_devices.lock().unwrap();
+            if !apart.iter().any(needs) {
+                return Ok(None);
+            }
+            apart.clone()
+        };
+        let changed = change(&mut apart);
+        self.keep_apart(apart)?;
+        Ok(Some(changed))
+    }
+
     /// Pairs the device `add` describes as the invitation it holds says:
-    /// a new member's, theirs and the role it offers; else its maker's,
-    /// in the network's log where that is the owner.
+    /// a new member's, theirs and the role it offers; else its maker's
+    /// ([`Paired::pair_for`]).
     pub(super) fn pair_invited(&self, add: Add, holds: Holds) -> Result<Came, Refusal> {
         let Holds { by, person, role } = holds;
         let Some(role) = role else {
-            let device = match person == self.0.owner {
-                true => self.pair(add, by, true)?,
-                false => self.pair_apart(add, by, person, true)?,
-            };
-            return Ok(device.id.into());
+            return Ok(self.pair_for(add, by, person, true)?.id.into());
         };
         let member = NewMember {
             person: PersonId::new(),
@@ -307,6 +346,7 @@ impl Paired {
             by: person,
         };
         let device = self.pair_apart(add, by, member.person, true)?;
+        self.0.coming.lock().unwrap().push(device.id);
         Ok(Came {
             device: device.id,
             member: Some(member),
@@ -317,81 +357,117 @@ impl Paired {
     /// let in after all: its record goes, and the invitation it used waits
     /// for a device again, so its key may come in by another.
     pub(super) fn unpaired(&self, device: DeviceId) {
-        let _changing = self.0.changing.lock().unwrap();
-        let mut apart = self.0.members_devices.lock().unwrap().clone();
-        let Some(at) = apart.iter().position(|one| one.id == device) else {
-            return;
-        };
-        let key = apart.remove(at).key;
-        if let Err(refusal) = self.keep_apart(apart) {
-            tracing::warn!(?refusal, "a member's device not let in stays in its file");
-        }
-        self.uninvited(&key);
-    }
-
-    /// Lets go of what `person`, taken out of this machine's members, had
-    /// here: their devices are removed, each told so, and the invitations
-    /// they made let in no one.
-    pub(super) fn member_out(&self, person: PersonId) -> Result<(), Refusal> {
-        let _changing = self.0.changing.lock().unwrap();
-        let mut apart = self.0.members_devices.lock().unwrap().clone();
-        let now = now_ms();
-        let mut theirs = Vec::new();
-        for one in apart.iter_mut() {
-            if one.person == Some(person) && one.removed_at.is_none() {
-                one.removed_at = Some(now);
-                theirs.push(one.id);
+        self.0.coming.lock().unwrap().retain(|one| *one != device);
+        let it = |one: &PairedDevice| one.id == device;
+        let taken = self.change_apart(it, |apart| {
+            let at = apart.iter().position(it).expect("the device is there");
+            apart.remove(at).key
+        });
+        match taken {
+            Ok(Some(key)) => self.uninvited(&key),
+            Ok(None) => {}
+            Err(refusal) => {
+                tracing::warn!(?refusal, "a member's device not let in stays in its file");
             }
         }
-        (self.0.invitations.lock().unwrap()).retain(|one| one.person != person);
-        if theirs.is_empty() {
-            return Ok(());
+    }
+
+    /// Lets go of what any Person who is not one of `members` had here:
+    /// their devices are removed, each told so, and the invitations they
+    /// made let in no one. A device whose Person the door is taking in
+    /// now stays, and is coming no more once they are a member.
+    pub(super) fn members_now(&self, members: &BTreeSet<PersonId>) -> Result<(), Refusal> {
+        let member = |one: &PairedDevice| one.person.is_some_and(|one| members.contains(&one));
+        let coming = {
+            let mut coming = self.0.coming.lock().unwrap();
+            let apart = self.0.members_devices.lock().unwrap();
+            coming.retain(|id| !apart.iter().any(|one| one.id == *id && member(one)));
+            coming.clone()
+        };
+        (self.0.invitations.lock().unwrap()).retain(|one| members.contains(&one.holds.person));
+        let out = |one: &PairedDevice| {
+            one.removed_at.is_none() && !member(one) && !coming.contains(&one.id)
+        };
+        let now = now_ms();
+        let gone = self.change_apart(out, |apart| {
+            let theirs = apart.iter_mut().filter(|one| out(one));
+            (theirs.map(|one| {
+                one.removed_at = Some(now);
+                one.id
+            }))
+            .collect::<Vec<_>>()
+        })?;
+        for device in gone.iter().flatten() {
+            self.let_go(*device);
         }
-        self.keep_apart(apart)?;
-        for device in theirs {
-            let _ = self.0.pushes.keep(device, None);
+        if gone.is_some() {
+            self.0.removals.send_modify(|removed| *removed += 1);
         }
-        self.0.removals.send_modify(|removed| *removed += 1);
         Ok(())
     }
 
     /// Removes the member's device `device`, marked so it alone is told:
     /// whether it was one paired now.
     pub(super) fn remove_apart(&self, device: DeviceId) -> Result<bool, Refusal> {
-        let _changing = self.0.changing.lock().unwrap();
-        let mut apart = self.0.members_devices.lock().unwrap().clone();
-        let live = |one: &&mut PairedDevice| one.id == device && one.removed_at.is_none();
-        let Some(one) = apart.iter_mut().find(live) else {
+        let live = |one: &PairedDevice| one.id == device && one.removed_at.is_none();
+        let now = now_ms();
+        let marked = self.change_apart(live, |apart| {
+            for one in apart.iter_mut().filter(|one| live(one)) {
+                one.removed_at = Some(now);
+            }
+        })?;
+        if marked.is_none() {
             return Ok(false);
-        };
-        one.removed_at = Some(now_ms());
-        self.keep_apart(apart)?;
-        // As for a device of the network's log ([`Paired::settle`]).
-        (self.0.invitations.lock().unwrap())
-            .retain(|one| one.by != Some(device) && one.device != Some(device));
-        let _ = self.0.pushes.keep(device, None);
+        }
+        self.let_go(device);
         self.0.removals.send_modify(|removed| *removed += 1);
         Ok(true)
+    }
+
+    /// Lets go of what a device that went leaves here: what it invited
+    /// comes in no more, and neither does it, by the invitation it holds;
+    /// and it is pushed nothing more. A file that would not write keeps a
+    /// subscription `push` finds no device for.
+    pub(super) fn let_go(&self, device: DeviceId) {
+        (self.0.invitations.lock().unwrap())
+            .retain(|one| one.holds.by != Some(device) && one.device != Some(device));
+        let _ = self.0.pushes.keep(device, None);
+    }
+
+    /// The owner's proof where `person` is this machine's owner, whose own
+    /// network the log is.
+    fn owner_of(&self, person: PersonId) -> Option<Owner> {
+        (person == self.0.owner).then_some(Owner(()))
+    }
+}
+
+/// The devices of `all` paired now, in their order.
+pub(super) fn live(all: &[PairedDevice]) -> Vec<PairedDevice> {
+    (all.iter().filter(|one| one.removed_at.is_none()))
+        .cloned()
+        .collect()
+}
+
+/// The proof that a change of the network's log is its owner's: every
+/// method of [`Paired`] that writes the log takes one. A call gives it
+/// only as the owner's ([`NetworkModule::owners`]).
+#[derive(Clone, Copy)]
+pub(super) struct Owner(());
+
+impl Owner {
+    /// The machine's own doing, of no call: what it says of itself, and
+    /// the log another machine of its network shares with it.
+    pub(super) fn machine() -> Owner {
+        Owner(())
     }
 }
 
 /// Why an admin who is not this machine's owner is refused a change of
 /// the network's log: the owner's own machines and devices.
-pub(super) fn only_the_owner() -> Refusal {
+fn only_the_owner() -> Refusal {
     Refusal::forbidden(
         "Only this machine's owner changes their network: its machines, their devices and their Quiet.",
     )
-}
-
-impl NetworkModule {
-    /// Refused where the caller is not this machine's owner, whose own
-    /// network the log is ([`only_the_owner`]).
-    pub(super) fn owners(&self, call: &Call) -> Result<(), Refusal> {
-        match person(call)? == self.paired.0.owner {
-            true => Ok(()),
-            false => Err(only_the_owner()),
-        }
-    }
 }
 
 /// The Person who calls: an invitation, or a machine expected, is theirs.
@@ -407,6 +483,12 @@ pub(super) fn person(call: &Call) -> Result<PersonId, Refusal> {
 }
 
 impl NetworkModule {
+    /// The owner's proof, where the caller is this machine's owner, whose
+    /// own network the log is; refused to anyone else.
+    pub(super) fn owners(&self, call: &Call) -> Result<Owner, Refusal> {
+        (self.paired.owner_of(person(call)?)).ok_or_else(only_the_owner)
+    }
+
     pub(super) async fn invite(
         &self,
         call: Call,
@@ -449,21 +531,8 @@ impl NetworkModule {
     }
 }
 
-/// The listener that hears who is taken out of this machine's members.
-/// The members' devices `file` keeps; none where there is no file. One
-/// that does not read is put aside, as `.unread`, and said in the log, so
-/// no write that follows takes its place unseen.
+/// The members' devices `file` keeps; none where there is no file, or
+/// where it does not read, which is put aside ([`read_or_set_aside`]).
 pub(super) fn read_apart(file: &Path) -> std::io::Result<Vec<PairedDevice>> {
-    match std::fs::read(file) {
-        Ok(bytes) => match serde_json::from_slice(&bytes) {
-            Ok(devices) => Ok(devices),
-            Err(error) => {
-                tracing::warn!(%error, "the members' devices file does not read: it is put aside");
-                set_aside(file, "unread")?;
-                Ok(Vec::new())
-            }
-        },
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(error) => Err(error),
-    }
+    Ok(read_or_set_aside(file, "the members' devices file")?.unwrap_or_default())
 }

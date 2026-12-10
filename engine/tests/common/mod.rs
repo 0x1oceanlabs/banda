@@ -62,6 +62,22 @@ pub fn fake_agent() -> PathBuf {
     profile.join("banda-fake-agent")
 }
 
+/// Lists the fake agent as the one Harness in `config`: it writes what
+/// the shell of the last session it opened is handed in `shells`, and,
+/// where `mcp` names a file, the MCP servers it was given there.
+pub fn fake_harness(config: &Path, shells: &Path, mcp: Option<&Path>) {
+    let mut env = format!("FAKE_AGENT_SHELLS = {:?}", shells.display().to_string());
+    if let Some(mcp) = mcp {
+        env = format!("FAKE_AGENT_MCP = {:?}, {env}", mcp.display().to_string());
+    }
+    let list = format!(
+        "[[harness]]\nid = \"fake\"\nname = \"Fake\"\ncommand = {:?}\nenv = {{ {env} }}\n",
+        fake_agent().display().to_string(),
+    );
+    std::fs::create_dir_all(config).unwrap();
+    std::fs::write(config.join("harnesses.toml"), list).unwrap();
+}
+
 /// What `found` finds, asked every ten milliseconds until `within` passes.
 pub fn wait_for<T>(within: Duration, mut found: impl FnMut() -> Option<T>) -> Option<T> {
     let until = Instant::now() + within;

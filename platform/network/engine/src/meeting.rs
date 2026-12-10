@@ -104,7 +104,7 @@ async fn meet(paired: &Paired, doors: &dyn Doors, other: &Member) -> Result<usiz
     }
     let both = both.len();
     let paired = paired.clone();
-    written(move || paired.take(theirs)).await?;
+    written(move || paired.take(crate::invited::Owner::machine(), theirs)).await?;
     Ok(both)
 }
 
@@ -136,7 +136,9 @@ mod tests {
                 .find(|one| one.host_key_text() == other.host_key)
                 .expect("a machine of the network");
             let entries = serde_json::from_value(params["entries"].clone()).unwrap();
-            Ok(json!(there.take(entries)?))
+            Ok(json!(
+                there.take(crate::invited::Owner::machine(), entries)?
+            ))
         }
     }
 
@@ -170,8 +172,11 @@ mod tests {
             host_key: mac.host_key_text(),
             name: "m1pro".to_owned(),
         };
-        let log = arc.admit(admit, None).unwrap();
-        mac.join(log, None).unwrap();
+        let log = arc
+            .admit(crate::invited::Owner::machine(), admit, None)
+            .unwrap();
+        mac.join(crate::invited::Owner::machine(), log, None)
+            .unwrap();
         assert_ne!(arc.entries(), mac.entries());
         // The Mac, which reads arc's door in the log, comes to it, and
         // both have one log.

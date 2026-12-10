@@ -157,10 +157,10 @@ pub trait Devices: Send + Sync + 'static {
     /// after all: the member it brings was not taken in. What the port
     /// kept for it goes, and the invitation it used waits again.
     fn unpaired(&self, _device: DeviceId) {}
-    /// `person` was taken out of this machine's members: the devices the
-    /// port keeps as theirs are removed, and the invitations they made
-    /// let in no one.
-    fn out(&self, _person: PersonId) {}
+    /// This machine's members now, as the door starts and each time they
+    /// change: the devices the port keeps as anyone else's are removed,
+    /// and the invitations they made let in no one.
+    fn members(&self, _members: &std::collections::BTreeSet<PersonId>) {}
 }
 
 /// A pipe to the door that is not its loopback port (ADR 0177, decision
@@ -477,26 +477,26 @@ pub fn router(kernel: Arc<Kernel>, devices: impl Devices, engine: impl Into<Stri
         devices: Box::new(devices),
         engine: engine.into(),
     });
-    tokio::spawn(tell_who_is_out(Arc::downgrade(&door)));
+    tokio::spawn(tell_members(Arc::downgrade(&door)));
     Router::new()
         .route(api::PATH, get(upgrade))
         .with_state(door)
 }
 
-/// Tells the door's devices each Person taken out of the members, as the
-/// members change, while the door stands.
-async fn tell_who_is_out(door: std::sync::Weak<Door>) {
+/// Tells the door's devices who the members are, as the door starts and
+/// each time they change, while the door stands: a restart catches up by
+/// itself. The port's files are written off the async workers.
+async fn tell_members(door: std::sync::Weak<Door>) {
     let Some(mut changes) = door.upgrade().map(|door| door.kernel.members.changes()) else {
         return;
     };
-    let mut were: Vec<PersonId> = changes.borrow_and_update().keys().copied().collect();
-    while changes.changed().await.is_ok() {
+    loop {
+        let members = changes.borrow_and_update().keys().copied().collect();
         let Some(door) = door.upgrade() else { return };
-        let now: Vec<PersonId> = changes.borrow_and_update().keys().copied().collect();
-        for person in were.iter().filter(|one| !now.contains(one)) {
-            door.devices.out(*person);
+        let told = tokio::task::spawn_blocking(move || door.devices.members(&members));
+        if told.await.is_err() || changes.changed().await.is_err() {
+            return;
         }
-        were = now;
     }
 }
 
@@ -688,7 +688,7 @@ fn hidden(letter: char) -> bool {
 /// word as it comes, `paired` or `goodbye`; `goodbye` too as its time is
 /// out. A device that goes meanwhile is forgotten.
 async fn asked(
-    door: &Door,
+    door: &Arc<Door>,
     door_nonce: &str,
     origin: Option<String>,
     asks: DeviceFrame,
@@ -744,7 +744,9 @@ async fn asked(
         {
             Ok(()) => Ok(device),
             Err(refused) => {
-                door.devices.unpaired(device);
+                // Its files are written off the async workers.
+                let door = door.clone();
+                let _ = tokio::task::spawn_blocking(move || door.devices.unpaired(device)).await;
                 Err(Some(refused))
             }
         },

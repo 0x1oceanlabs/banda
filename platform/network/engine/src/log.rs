@@ -371,24 +371,16 @@ impl Log {
     /// join again.
     pub fn open(state: &Path, host_key: &str) -> std::io::Result<Option<Log>> {
         let file = state.join(FILE);
-        let bytes = match std::fs::read(&file) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error),
+        let read = crate::read_or_set_aside::<Vec<Entry>>(&file, "the network's log")?;
+        let Some(entries) = read else {
+            return Ok(None);
         };
-        match serde_json::from_slice(&bytes) {
-            Ok::<Vec<Entry>, _>(entries) => {
-                let all = entries.len();
-                let log = Log::of(file.clone(), entries, all);
-                if log.read.signs(host_key) {
-                    return Ok(Some(log));
-                }
-                tracing::warn!("this machine signs none of its network's log: it is put aside");
-            }
-            Err(error) => {
-                tracing::warn!(%error, "the network's log does not read: it is put aside")
-            }
+        let all = entries.len();
+        let log = Log::of(file.clone(), entries, all);
+        if log.read.signs(host_key) {
+            return Ok(Some(log));
         }
+        tracing::warn!("this machine signs none of its network's log: it is put aside");
         crate::set_aside(&file, "unread")?;
         Ok(None)
     }
