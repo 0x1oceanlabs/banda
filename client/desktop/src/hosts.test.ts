@@ -20,7 +20,7 @@ import { delimiter, dirname, join } from "node:path"
 import { NodeServices } from "@effect/platform-node"
 import { expect, it } from "@effect/vitest"
 import { doorParts, type HostState } from "@banda/core"
-import { Effect, Fiber, Layer, Option, Stream } from "effect"
+import { Deferred, Effect, Fiber, Layer, Option, Stream } from "effect"
 import { afterEach, beforeEach, vi } from "vitest"
 import { Refused } from "@banda/desktop-kit"
 import { nameFrom } from "./joined"
@@ -3091,9 +3091,9 @@ it.live(
       const relay = yield* relayOf
       let dials = 0
       const dial = () => Effect.sync(() => (dials++, { port }))
-      const told: Array<[string, string, unknown]> = []
+      const told = yield* Deferred.make<[string, string, unknown]>()
       const teamDoor: OwnEngine["Service"]["teamDoor"] = (hostKey, at, team) =>
-        Effect.sync(() => void told.push([hostKey, at, team]))
+        Deferred.succeed(told, [hostKey, at, team])
       const fake = fakeSsh({})
       const proved = join(fake.dir, "host-keys.json")
       yield* Effect.gen(function* () {
@@ -3148,7 +3148,11 @@ it.live(
         // This machine's engine is told of that door, as the team's
         // device this window is there, and carries the Quiet by it too;
         // through its relay alone it was told of none (#2867, path B).
-        expect(told).toEqual([[key, at, { device: "device-9", name: "arc" }]])
+        expect(yield* Deferred.await(told)).toEqual([
+          key,
+          at,
+          { device: "device-9", name: "arc" },
+        ])
         // Its tailnet silent, the go goes back to its relay, dialled anew,
         // and the machine is away at no time (#2774).
         const seen = yield* watched

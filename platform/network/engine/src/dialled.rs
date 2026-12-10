@@ -366,9 +366,10 @@ impl Dialler {
     }
 
     /// Keeps `host_key`'s machine as a [`TeamDoor`] where the window is
-    /// `team`'s device, and, `at` its door on the tailnet, reached once
-    /// more there. Dialled again as it was, as each go of the window's
-    /// is, it wakes no one.
+    /// `team`'s device, with the door on the tailnet main is live `at`
+    /// now: reached once more there, or none where main dialled its relay,
+    /// as it does once that door is silent. Dialled again as it was, as
+    /// each go of the window's is, it wakes no one.
     fn said(&self, host_key: &str, team: DialledTeam, at: Option<String>) {
         let DialledTeam { device, name } = team;
         let reached = u64::from(at.is_some());
@@ -376,10 +377,7 @@ impl Dialler {
             match doors.iter_mut().find(|door| door.host_key == host_key) {
                 Some(door) => {
                     let was = door.clone();
-                    (door.device, door.name) = (device, name);
-                    if at.is_some() {
-                        door.door = at;
-                    }
+                    (door.device, door.name, door.door) = (device, name, at);
                     door.reached += reached;
                     *door != was
                 }
@@ -795,6 +793,13 @@ mod tests {
         let door_reads =
             ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, public.as_bytes());
         assert!(door_reads.verify(b"hello", &sign(b"hello")).is_ok());
+        // Main dials its relay once that door is silent: the door is
+        // forgotten, so no carry waits on it, and the seed stays.
+        dialler.said(&host_key, at(door).team, None);
+        let said = dialler.team_doors().borrow().clone();
+        assert_eq!((said[0].door.as_deref(), said[0].reached), (None, 2));
+        assert!(dialler.team_signer(&host_key).is_some());
+        dialler.team_at(at(door)).unwrap();
 
         // What is no door, or no host key, is refused, and what it was
         // handed is in no word of it.
