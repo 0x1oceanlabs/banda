@@ -39,7 +39,7 @@ mod watching;
 pub use acting::{Acts, Button, Handed, Input, KeyDid, PointerDid, Question, TouchDid, TouchPoint};
 use banda_kernel::host::Node;
 use banda_kernel::{
-    Call, Code, Error, Kind, Module, ModuleProject, Nothing, Picture, Refusal, Right, Stream, Tool,
+    Call, Error, Kind, Module, ModuleProject, Nothing, Picture, Refusal, Right, Stream, Tool,
 };
 use machine::{Machine, Place, Work};
 use schemars::JsonSchema;
@@ -561,50 +561,17 @@ impl Browser {
         work: Work,
     ) -> Result<T, Refusal> {
         match self.machine.place(call, tab)? {
-            Place::Window => self.in_window(call, tab, what, params, within, work).await,
+            Place::Window => {
+                (self.machine)
+                    .in_window(call, tab, what, params, within, work)
+                    .await
+            }
             Place::Machine(driver) => {
                 let params = serde_json::to_value(params).map_err(|_| Refusal::internal())?;
                 (self.machine)
                     .in_tab(&driver, call, tab, what, params, within, work)
                     .await
             }
-        }
-    }
-
-    /// Asks the window `what` of its tab `tab`, for at most `within`. An
-    /// Agent's read or action there is gated as in a machine's tab (#2573,
-    /// B2): the window says where the tab is, refused where the Agent
-    /// waits for the Person there, the engine asks of its site in the
-    /// Agent's Task, and the window does the call only while the tab is
-    /// still at the host the engine checked. A tab that went elsewhere
-    /// meanwhile is refused, and checked again where it is, so that a site
-    /// it may not use asks then; the call is never sent twice. A window
-    /// from before answers no `where`, and gates the tab itself.
-    async fn in_window<T: DeserializeOwned>(
-        &self,
-        call: &Call,
-        tab: u32,
-        what: &str,
-        params: &impl Serialize,
-        within: Duration,
-        work: Work,
-    ) -> Result<T, Refusal> {
-        let Some(agent) = call.participant().agent().filter(|_| work != Work::Moves) else {
-            return call.ask_window(what, params, within).await;
-        };
-        let picture = work == Work::Pictures;
-        let gated = self.machine.window_gated(call, agent, tab, picture);
-        let Some(checked) = gated.await? else {
-            return call.ask_window(what, params, within).await;
-        };
-        let mut params = serde_json::to_value(params).map_err(|_| Refusal::internal())?;
-        params["checked"] = checked.into();
-        match call.ask_window(what, &params, within).await {
-            Err(moved) if moved.code == Code::Conflict => {
-                self.machine.window_gated(call, agent, tab, picture).await?;
-                Err(moved)
-            }
-            done => done,
         }
     }
 
