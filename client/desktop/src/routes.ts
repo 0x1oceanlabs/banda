@@ -144,18 +144,12 @@ const keptAt = (host: Listed, run: Run): KeptDoor => ({
   proved: (hostKey) => provedBy(host, hostKey, run),
 })
 
-/** Whether a door is served where the page reaches one: a door's
- * address under `ts.net`, as the page's policy lets it reach a door
- * (os-window/page.ts); or this machine's own loopback, as a test's. In
- * small letters, as a door is told from another by how it is written. */
-export const onTailnet = (door: string): boolean => {
-  const at = doorParts(door)
-  return (
-    at !== undefined &&
-    door === door.toLowerCase() &&
-    (at.local || at.name.endsWith(".ts.net"))
-  )
-}
+/** Whether `door` is written as a door's address, by the engine's rule
+ * (`doorParts`): https, a name and a port, no path; or this machine's
+ * own loopback, as a test's. In small letters, as a door is told from
+ * another by how it is written. */
+export const isDoor = (door: string): boolean =>
+  doorParts(door) !== undefined && door === door.toLowerCase()
 
 /** What every ssh is given: no terminal, no agent, no X11, no tunnel, no
  * command of the config's own, no connection shared with another ssh, no
@@ -1194,7 +1188,7 @@ const servedAt = (host: Entry, run: Run) =>
     Effect.flatMap(([said]) => Schema.decodeUnknownEffect(Listed)(said.trim())),
     Effect.map((listed) => {
       const kept = doorsKept(run)[host.ssh]
-      const door = listed.ok.doors.find(onTailnet)
+      const door = listed.ok.doors.find(isDoor)
       if (kept && kept.door !== door)
         doorsKept(run, { [host.ssh]: { ...kept, door } })
     }),
@@ -1258,12 +1252,13 @@ export const provedKept = (run: Run): Record<string, string> => {
 }
 
 /** The one line a door says of itself at `door`, to a program that asks
- * for no page (`door_says` in the engine); none where nothing answers
- * `within` ms, or it answers something else. Only its first bytes are
- * read (`LINE_MOST`): it is another machine's word. */
-export const lineAt = (door: string, within: number) =>
+ * for no page (`door_says` in the engine), or what answers at its `path`;
+ * none where nothing answers `within` ms, or it answers something else.
+ * Only its first bytes are read (`LINE_MOST`): it is another machine's
+ * word. */
+export const lineAt = (door: string, within: number, path = "/") =>
   Effect.tryPromise(async () => {
-    const answer = await fetch(`${door}/`, {
+    const answer = await fetch(new URL(path, door), {
       headers: { accept: "text/plain" },
       redirect: "error",
       signal: AbortSignal.timeout(within),

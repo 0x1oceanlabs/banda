@@ -141,8 +141,8 @@ not, as that Linux needs you as Tailscale's operator (`sudo tailscale
 set --operator=$USER`, once) or the tailnet has HTTPS off.
 
 A machine may be joined at its door instead, with no ssh at all (ADR
-0152): its entry has `door`, an `https` address under `ts.net` with no
-path, in place of `ssh`, or beside it.
+0152): its entry has `door`, an `https` address with no path, in place of
+`ssh`, or beside it.
 
 ```toml
 [[hosts]]

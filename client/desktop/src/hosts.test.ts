@@ -1376,6 +1376,13 @@ const doorOf = (hostKey: string) =>
       const server = createServer((socket) => {
         socket.once("data", (asked) => {
           const key = /sec-websocket-key: (\S+)/i.exec(String(asked))?.[1]
+          // Asked for no socket, it says its line, as a door does.
+          if (key === undefined) {
+            const line = `Banda on arc · ${hostKey}\n`
+            return socket.end(
+              `HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: ${Buffer.byteLength(line)}\r\nconnection: close\r\n\r\n${line}`
+            )
+          }
           const accept = createHash("sha1")
             .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
             .digest("base64")
@@ -2840,7 +2847,7 @@ it("the network back after it was gone is said once each time, and not while it 
 
 const HARBOR = "https://harbor.tail1234.ts.net"
 
-it("a host of hosts.toml may have a door in place of ssh, and one with neither, or a door that is no tailnet's, is refused (ADR 0152, decision 2)", () => {
+it("a host of hosts.toml may have a door in place of ssh, under any name, and one with neither, or a door with a path, is refused (ADR 0152, decision 2)", () => {
   const { hosts, refused } = hostsOf(`
 [[hosts]]
 name = "harbor"
@@ -2869,11 +2876,11 @@ name = "nothing"
   expect(hosts).toEqual([
     { name: "harbor", door: HARBOR },
     { name: "arc", ssh: "arc", door: "https://arc.tail1234.ts.net:8443" },
+    { name: "elsewhere", door: "https://banda.example.com" },
   ])
   expect(refused).toEqual([
     "host 3: harbor is in hosts.toml already; it is left out",
-    "host 4: `door` is not an https address under ts.net, with no path; it is left out",
-    "host 5: `door` is not an https address under ts.net, with no path; it is left out",
+    "host 5: `door` is not an https address with no path; it is left out",
     "host 6: `ssh` is not letters, digits and . _ @ : [ ] / -, not starting with -; it is left out",
   ])
 })
@@ -2933,6 +2940,28 @@ const lineOf = (line: string) =>
     (server) => Effect.sync(() => server.close())
   )
 
+/** An iroh relay on loopback, by its address: well at `/healthz`, as
+ * relay.banda.so says, and nothing else. */
+const relayOf = Effect.map(
+  Effect.acquireRelease(
+    Effect.callback<Server>((resume) => {
+      const server = createServer((socket) => {
+        socket.once("data", (asked) => {
+          const well = String(asked).startsWith("GET /healthz ")
+          const body = well ? `{"status":"ok"}` : ""
+          socket.end(
+            `HTTP/1.1 ${well ? "200 OK" : "404 Not Found"}\r\ncontent-type: application/json\r\ncontent-length: ${body.length}\r\nconnection: close\r\n\r\n${body}`
+          )
+        })
+        socket.on("error", () => {})
+      })
+      server.listen(0, "127.0.0.1", () => resume(Effect.succeed(server)))
+    }),
+    (server) => Effect.sync(() => server.close())
+  ),
+  (server) => `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+)
+
 /** The `ask` a window of this device signs at the door of `hostKey`. */
 const asks = (hostKey: string, key = KEY.public, kind = "desktop") =>
   ["banda-door/ask/1", "nonce", hostKey, "app://banda", key, kind, "Mac"].join(
@@ -2962,10 +2991,9 @@ it.live(
         for (const [door, why] of [
           [at(other), "is not the door of a Banda engine"],
           ["http://127.0.0.1:9", "Nothing answers at"],
-          ["https://banda.example.com", "under ts.net"],
-          ["https://Arc.tail1234.ts.net", "under ts.net"],
-          ["https://arc.tail1234.ts.net:0", "under ts.net"],
-          ["roma@arc", "under ts.net"],
+          ["https://Arc.tail1234.ts.net", "an https address with no path"],
+          ["https://arc.tail1234.ts.net:0", "an https address with no path"],
+          ["roma@arc", "an https address with no path"],
         ] as const)
           expect((yield* Effect.flip(hosts.door(door))).message).toContain(why)
         // The page may reach none of them: the one found is this
@@ -2995,18 +3023,20 @@ it.live(
       const other = "o".repeat(43)
       const server = yield* lineOf(`Banda on arc · ${key}\n`)
       const { port } = server.address() as AddressInfo
+      const relay = yield* relayOf
+      const refusing = yield* relayOf
       const dialled: string[] = []
       const dial = (hostKey: string, relay: string) =>
         Effect.sync(() => {
           dialled.push(`${hostKey}@${relay}`)
-          return relay === "https://refuses.example"
+          return relay === refusing
             ? { refused: "refuses.example refuses this device" }
             : { port }
         })
       const fake = fakeSsh({})
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
-        expect(yield* hosts.door("https://relay.example", key)).toEqual({
+        expect(yield* hosts.door(relay, key)).toEqual({
           name: "arc",
           hostKey: key,
           key: KEY.public,
@@ -3014,23 +3044,26 @@ it.live(
           at: `http://127.0.0.1:${port}`,
         })
         // The fragment, and its secret, go nowhere but the door.
-        expect(dialled).toEqual([`${key}@https://relay.example`])
-        const wrong = yield* Effect.flip(
-          hosts.door("https://relay.example", other)
-        )
+        expect(dialled).toEqual([`${key}@${relay}`])
+        const wrong = yield* Effect.flip(hosts.door(relay, other))
         expect(wrong.message).toContain(
           "not the machine that made this invitation"
         )
         // Its words, and this device's key in the hex the relay's
         // list takes: the same bytes as its base64url.
-        const refused = yield* hosts.door("https://refuses.example", key)
+        const refused = yield* hosts.door(refusing, key)
         expect(refused).toEqual({
           refused: "refuses.example refuses this device",
           key: Buffer.from(KEY.public, "base64url").toString("hex"),
         })
-        // With no invitation, an address that is no tailnet's is no door.
-        const bare = yield* Effect.flip(hosts.door("https://relay.example"))
-        expect(bare.message).toContain("under ts.net")
+        // With no invitation, a relay is no door; and an address where
+        // neither a door nor a relay answers, as a door asleep, is
+        // dialled as none.
+        const bare = yield* Effect.flip(hosts.door(relay))
+        expect(bare.message).toBe(`Nothing answers at ${relay}.`)
+        const asleep = yield* Effect.flip(hosts.door("http://127.0.0.1:9", key))
+        expect(asleep.message).toBe("Nothing answers at http://127.0.0.1:9.")
+        expect(dialled.length).toBe(3)
         expect(sshRan(fake)).toBe(false)
       }).pipe(
         Effect.scoped,
@@ -3047,30 +3080,31 @@ it.live(
       const key = "k".repeat(43)
       const door = yield* doorOf(key)
       const { port } = door.address() as AddressInfo
+      const relay = yield* relayOf
       let dials = 0
       const dial = () => Effect.sync(() => (dials++, { port }))
       const fake = fakeSsh({})
       const proved = join(fake.dir, "host-keys.json")
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
+        // Found a relay first, as the page asks.
+        yield* hosts.door(relay, key)
         const entry = yield* hosts.join(
           {
-            door: "https://relay.example",
+            door: relay,
             hostKey: key,
             device: "device-9",
             name: "Arc",
           },
           Effect.die("a relay's is not handed")
         )
-        expect(entry).toEqual({ name: "arc", relay: "https://relay.example" })
+        expect(entry).toEqual({ name: "arc", relay })
         const live = yield* reaches((host) => host.state === "live")
         expect(live).toMatchObject({ name: "arc", route: "relay" })
         // Its invitation again is refused before a dial, which would
         // start its connection anew under the page.
         const dialled = dials
-        const again = yield* Effect.flip(
-          hosts.door("https://relay.example", key)
-        )
+        const again = yield* Effect.flip(hosts.door(relay, key))
         expect(again.message).toContain("is added already")
         expect(dials).toBe(dialled)
         // It learns its door on the tailnet there, kept in its pairing,
@@ -3096,7 +3130,7 @@ it.live(
         )
         expect(near).toMatchObject({
           name: "arc",
-          relay: "https://relay.example",
+          relay,
         })
         expect(near.door).toBeUndefined()
         expect(sshRan(fake)).toBe(false)
@@ -3125,6 +3159,7 @@ it.live(
       const key = "m".repeat(43)
       const door = yield* doorOf(key)
       const { port } = door.address() as AddressInfo
+      const relay = yield* relayOf
       const dial = () => Effect.succeed({ port })
       // The network moved this window there to the id it has here.
       const device = (hostKey: string) =>
@@ -3133,9 +3168,11 @@ it.live(
       const proved = join(fake.dir, "host-keys.json")
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
+        // Found a relay first, as the page asks.
+        yield* hosts.door(relay, key)
         yield* hosts.join(
           {
-            door: "https://relay.example",
+            door: relay,
             hostKey: key,
             device: "device-9",
             name: "Arc",

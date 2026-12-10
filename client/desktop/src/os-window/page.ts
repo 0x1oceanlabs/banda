@@ -92,11 +92,22 @@ export const cspOf = (framed: readonly string[]) =>
     "frame-ancestors 'none'",
   ].join("; ")
 
+/** The address of `frame`, none for one gone. */
+const urlOf = (frame?: { readonly url: string } | null) => {
+  try {
+    return frame?.url
+  } catch {
+    return undefined
+  }
+}
+
 /** Whether the page may open a socket at `url`: at a door of `doors`,
  * each a host with its port where it has one (`Hosts.doors`), and no
  * other. */
-export const reaches = (url: string, doors: readonly string[]) =>
-  URL.canParse(url) && doors.includes(new URL(url).host)
+export const reaches = (url: string, doors: readonly string[]) => {
+  const host = URL.parse(url)?.host
+  return host !== undefined && doors.includes(host)
+}
 
 /** The file of the built page in `folder` that `address` asks for, its
  * index for the root; none for another host, or a path outside the
@@ -203,12 +214,7 @@ export const pageLayer = <R>(folder: string, modules: Served<R>) =>
             ({ url, frame }, answer) => {
               // A frame gone, or a socket of no frame, as a worker's, is
               // held to the page's list too.
-              let framed: string | undefined
-              try {
-                framed = frame?.url
-              } catch {
-                framed = undefined
-              }
+              const framed = urlOf(frame)
               if (framed !== undefined && !fromPage(framed)) return answer({})
               void run(doors).then(
                 (now) => answer({ cancel: !reaches(url, now) }),

@@ -15,7 +15,7 @@ import {
   doorsKept,
   HOST_KEY,
   type Listed,
-  onTailnet,
+  isDoor,
   provedKept,
   type Run,
   whereOf,
@@ -66,7 +66,7 @@ export function handedFrom(machines: readonly Machine[]): Listed[] {
   const now: Listed[] = []
   for (const { name, door, host_key, device } of machines) {
     if (
-      !onTailnet(door) ||
+      !isDoor(door) ||
       !HOST_KEY.test(host_key) ||
       !DEVICE.test(device) ||
       now.some((one) => one.handed?.hostKey === host_key)

@@ -63,7 +63,7 @@ import {
   keep,
   lineAt,
   type Listed,
-  onTailnet,
+  isDoor,
   ownOf,
   probe,
   provedKept,
@@ -161,9 +161,38 @@ function refusalOf(
  * and a port, no path. */
 const RELAY = /^https?:\/\/[\w.-]+(:\d{1,5})?\/?$/
 
-/** Whether `address` is a relay's and no door on the tailnet: where an
- * invitation's link is at a relay (ADR 0177, decision 5). */
-const atRelay = (address: string) => !onTailnet(address) && RELAY.test(address)
+/** A door's line: the name its machine says, and its host key. */
+const BANDA_LINE = /^Banda on (.{1,64}) · ([\w-]{43})\s*$/u
+
+/** What answers at `address` within `within` ms: a door, by the line it
+ * says; else, where `relay` asks it, an iroh relay, well at `/healthz`
+ * as relay.banda.so is (ADR 0177, decision 5), told by what answers and
+ * never by a door's not answering. Both are asked at once. */
+const answering = (address: string, relay: boolean, within: number) =>
+  Effect.map(
+    Effect.all(
+      [
+        isDoor(address) ? lineAt(address, within) : Effect.succeed(undefined),
+        relay && RELAY.test(address)
+          ? lineAt(address, within, "/healthz")
+          : Effect.succeed(undefined),
+      ],
+      { concurrency: "unbounded" }
+    ),
+    ([line, health]) => ({
+      line,
+      relayed: !BANDA_LINE.test(line ?? "") && isWell(health),
+    })
+  )
+
+/** Whether `health` is an iroh relay's word that it is well. */
+const isWell = (health: string | undefined) => {
+  try {
+    return (JSON.parse(health ?? "") as { status?: unknown }).status === "ok"
+  } catch {
+    return false
+  }
+}
 
 /** Why `ssh`, `banda` and `door` are no good; none when they are. A host
  * has an `ssh` or a `door`, or both, or a `relay` alone, as one joined
@@ -179,8 +208,8 @@ function addressRefusal(
     (typeof ssh !== "string" || !DESTINATION.test(ssh))
   )
     return "`ssh` is not letters, digits and . _ @ : [ ] / -, not starting with -"
-  if (door !== undefined && (typeof door !== "string" || !onTailnet(door)))
-    return "`door` is not an https address under ts.net, with no path"
+  if (door !== undefined && (typeof door !== "string" || !isDoor(door)))
+    return "`door` is not an https address with no path"
   if (banda !== undefined && (typeof banda !== "string" || !BANDA.test(banda)))
     return "`banda` is not a whole path or one from ~/, in letters, digits and . _ / ~ -"
   return undefined
@@ -720,8 +749,8 @@ export class Hosts extends Context.Service<
     /** Keeps `door`, which host `name`, joined through its relay, says it
      * is served at on the tailnet, in its pairing, as `servedAt` keeps an
      * ssh host's: its go tries it before the relay. It fails for a host
-     * with no pairing and a door that is no tailnet's or does not answer
-     * from here with the key it was paired by. */
+     * with no pairing and an address that is no door's or does not
+     * answer from here with the key it was paired by. */
     readonly learn: (name: string, door: string) => Effect.Effect<void, Refused>
     /** Takes host `name` out of `hosts.toml`, the rest as it was, and ends
      * its ssh. One this machine's engine hands this device is let go of
@@ -792,7 +821,9 @@ export class Hosts extends Context.Service<
         const all = yield* SubscriptionRef.make<readonly Kept[]>([])
         // The socket of the door `door` found last, which the page asks
         // at next.
-        let asking: string | undefined
+        // What `door` found last, as the page asks there and joins it:
+        // the page may reach a door's, and `join` knows which it was.
+        let found: { door: string; relayed: boolean } | undefined
         const own = yield* Effect.cached(
           program.path.pipe(
             Effect.flatMap(versionOf),
@@ -1110,7 +1141,10 @@ export class Hosts extends Context.Service<
           current: Effect.map(SubscriptionRef.get(all), seen),
           changes: SubscriptionRef.changes(all).pipe(Stream.map(seen)),
           doors: Effect.map(SubscriptionRef.get(all), (list) =>
-            doorHosts([...list.map((one) => one.address?.url), asking])
+            doorHosts([
+              ...list.map((one) => one.address?.url),
+              found?.relayed === false ? doorSocket(found.door) : undefined,
+            ])
           ),
           address: (name: string) =>
             Effect.flatMap(wake(name, ["refused"]), (kept) =>
@@ -1154,24 +1188,34 @@ export class Hosts extends Context.Service<
                 return yield* refuse(
                   "A window served for development pairs with no machine."
                 )
+              // The host key an invitation's link names, where it does.
+              const linked =
+                invited !== undefined && HOST_KEY.test(invited)
+                  ? invited
+                  : undefined
+              if (!isDoor(door) && !(linked && RELAY.test(door)))
+                return yield* refuse(
+                  "Banda reaches a machine at its door, an https address with no path, or through its relay by the link of its invitation."
+                )
               // An invitation's link at a relay: this machine's engine
               // dials the key it names there (ADR 0177, decision 5).
-              const relayed =
-                atRelay(door) && invited !== undefined && HOST_KEY.test(invited)
-              if (!onTailnet(door) && !relayed)
-                return yield* refuse(
-                  "Banda reaches a door on your tailnet, an https address under ts.net with no path, or a machine through its relay by the link of its invitation."
-                )
+              const answered = yield* answering(
+                door,
+                linked !== undefined,
+                times.answer
+              )
               let at = door
-              if (relayed) {
+              let said = answered.line
+              const { relayed } = answered
+              if (relayed && linked !== undefined) {
                 // Asked before the dial, which starts that machine's
                 // connection anew, as a go would.
-                const added = addedAs(fileHosts, door, invited, run)
+                const added = addedAs(fileHosts, door, linked, run)
                 if (added)
                   return yield* refuse(
                     `That machine is added already: it is ${added} in hosts.toml.`
                   )
-                const dialled = yield* run.dial(invited, door)
+                const dialled = yield* run.dial(linked, door)
                 if (dialled === undefined)
                   return yield* refuse(
                     `This machine's engine did not dial through ${door}.`
@@ -1184,13 +1228,9 @@ export class Hosts extends Context.Service<
                     key: Buffer.from(key.public, "base64url").toString("hex"),
                   }
                 at = `http://127.0.0.1:${dialled.port}`
+                said = yield* lineAt(at, RELAY_WAIT)
               }
-              const said = yield* lineAt(
-                at,
-                relayed ? RELAY_WAIT : times.answer
-              )
-              const [, says, hostKey] =
-                /^Banda on (.{1,64}) · ([\w-]{43})\s*$/u.exec(said ?? "") ?? []
+              const [, says, hostKey] = BANDA_LINE.exec(said ?? "") ?? []
               if (said === undefined)
                 return yield* refuse(`Nothing answers at ${door}.`)
               // Another machine's word, cleaned as a Welcome's name is.
@@ -1199,8 +1239,9 @@ export class Hosts extends Context.Service<
                 return yield* refuse(
                   `What answers at ${door} is not the door of a Banda engine.`
                 )
-              // What iroh dialled is that key's alone; its door must say it.
-              if (relayed && hostKey !== invited)
+              // What iroh dialled is that key's alone, and an invitation
+              // is its machine's: the door must say the key it names.
+              if (linked !== undefined && hostKey !== linked)
                 return yield* refuse(
                   `${name} is not the machine that made this invitation.`
                 )
@@ -1208,7 +1249,7 @@ export class Hosts extends Context.Service<
               // an invitation used, for a machine that is added already
               // would be spent on nothing.
               yield* notAdded(door, hostKey)
-              if (!relayed) asking = doorSocket(door)
+              found = { door, relayed }
               return {
                 name,
                 hostKey,
@@ -1224,8 +1265,14 @@ export class Hosts extends Context.Service<
           join: ({ door, hostKey, device, name }, handed) =>
             Effect.gen(function* () {
               const refuse = (message: string) => new Refused({ message })
-              const relayed = atRelay(door)
-              if (!(onTailnet(door) || relayed) || !HOST_KEY.test(hostKey))
+              // A relay as `door` found it, or as it answers now, as for a
+              // join this run of main did not find.
+              const relayed =
+                found?.door === door
+                  ? found.relayed
+                  : (yield* answering(door, true, times.answer)).relayed
+              found = undefined
+              if (!(isDoor(door) || relayed) || !HOST_KEY.test(hostKey))
                 return yield* refuse("That is no door and host key of Banda's.")
               if (!DEVICE.test(device))
                 return yield* refuse("That is no device of a machine's.")
@@ -1294,7 +1341,7 @@ export class Hosts extends Context.Service<
               // device was paired by, so a go never waits on one it
               // cannot reach.
               const kept = doorsKept(run)[name]
-              const socket = onTailnet(door) ? doorSocket(door) : undefined
+              const socket = isDoor(door) ? doorSocket(door) : undefined
               const answers =
                 kept !== undefined &&
                 socket !== undefined &&
