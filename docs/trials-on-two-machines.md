@@ -87,6 +87,11 @@ banda devices invite | jq -r '.ok.links[0]'
 # http://100.74.190.39:43340/#<host key>.<secret>
 ```
 
+That link brings a device of the machine's owner. One that brings a new
+Person as a member of the machine (ADR 0179, decision 15) is
+`banda call network.invite '{"role":"member"}'` (or `admin`, `viewer`),
+with the same answer.
+
 The link is at the relay, first, because `machine.toml` names one. It
 lets in one device, within five minutes. In the device's window:
 Settings → Machines → Add a machine, paste it, Connect. Over CDP (a
