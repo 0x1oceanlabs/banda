@@ -1,7 +1,7 @@
 import type { Member } from "@banda/contract"
 import type { PairedDevice } from "@banda/contract/network"
 import { expect, test } from "vitest"
-import { removeWords, shownMembers, trustWords, yourRole } from "./members"
+import { removeWords, shownMembers, trustWords, yourRole } from "./roles"
 
 const DEC_3 = Date.UTC(2026, 11, 3, 12)
 

@@ -39,7 +39,7 @@ import {
   type ShownMember,
   shownMembers,
   yourRole,
-} from "./members"
+} from "./roles"
 
 /** A machine's members as its engine said them, and how many devices
  * each has where it lets this device read its devices: an admin's. */

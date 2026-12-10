@@ -397,3 +397,29 @@ pub trait Starters: Send + Sync + 'static {
     /// for one it cannot say.
     async fn acts_for(&self, project: &ModuleProject, thread: Uuid) -> Option<PersonId>;
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A fact this engine writes, with a name, reads on an engine from
+    /// before names: its `MemberChanged` had a Person and a role alone, and
+    /// passes over the name, so the member keeps their role there (#2864).
+    #[test]
+    fn an_older_engine_reads_a_member_with_a_name() {
+        #[derive(Deserialize)]
+        struct Before {
+            person: PersonId,
+            role: Option<Role>,
+        }
+        let person = PersonId::new();
+        let now = MemberChanged {
+            person,
+            role: Some(Role::Member),
+            name: Some("Ann".into()),
+        };
+        let payload = serde_json::to_value(&now).unwrap();
+        let before: Before = serde_json::from_value(payload).unwrap();
+        assert_eq!((before.person, before.role), (person, Some(Role::Member)));
+    }
+}
