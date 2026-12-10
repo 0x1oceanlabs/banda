@@ -42,11 +42,31 @@ pub trait Doors: Send + Sync {
 /// all of it.
 type Met = HashMap<String, usize>;
 
+impl Paired {
+    /// The network's other machines this one reaches, as its log has them
+    /// now: those this one meets, and where what a Project of this one
+    /// delivers to a Project it does not have may go (ADR 0166, decision
+    /// 6). Those that say a door; and every one while this machine is
+    /// dialled by its key, as it dials them by theirs through its relay
+    /// ([`Paired::by_key`], #2828).
+    pub fn others(&self) -> Vec<Member> {
+        let by_key = self.0.endpoint.borrow().is_some();
+        let members = self.0.members.borrow();
+        (members.iter())
+            .filter(|one| !one.here && (by_key || !one.doors.is_empty()))
+            .cloned()
+            .collect()
+    }
+}
+
 /// Meets the other machines of `paired`'s network by `doors`, for as
 /// long as the engine runs.
 pub fn keep(paired: Paired, doors: Arc<dyn Doors>) {
     tokio::spawn(async move {
         let (mut members, mut changes) = (paired.members(), paired.changes());
+        // The endpoint by the host key, once bound, reaches the machines
+        // that say no door: all are met then.
+        let mut keyed = paired.keyed();
         let mut met = Met::new();
         // Its first tick is at once: what changed while this machine
         // was off. Changes that come one after another put it off no
@@ -56,6 +76,7 @@ pub fn keep(paired: Paired, doors: Arc<dyn Doors>) {
             let all = tokio::select! {
                 changed = members.changed() => changed.is_err(),
                 changed = changes.changed() => changed.is_err(),
+                changed = keyed.changed() => changed.is_err() || keyed.borrow().is_some(),
                 _ = every.tick() => true,
             };
             tokio::time::sleep(SETTLES).await;
@@ -113,6 +134,8 @@ mod tests {
     use super::*;
     use crate::Admit;
     use banda_kernel::PersonId;
+    use base64::Engine as _;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use std::sync::Mutex;
 
     /// Doors that lead to machines kept here, and count what was asked.
@@ -150,6 +173,115 @@ mod tests {
         paired.served_at(vec![door.to_owned()]);
         paired.say_doors().unwrap();
         paired
+    }
+
+    /// A machine that serves no door, as one with no tailnet, dialled
+    /// by its key: an endpoint of its own, which the fake doors do not use.
+    async fn doorless(dir: &tempfile::TempDir, name: &str) -> Paired {
+        let state = dir.path().join(name);
+        std::fs::create_dir(&state).unwrap();
+        let paired = Paired::open(&state, PersonId::new()).unwrap();
+        let endpoint = iroh::Endpoint::builder(iroh::endpoint::presets::Minimal)
+            .relay_mode(iroh::RelayMode::Disabled)
+            .bind()
+            .await
+            .unwrap();
+        paired.0.endpoint.send_replace(Some(endpoint));
+        paired
+    }
+
+    /// Two machines joined with no door on either, as through a relay
+    /// alone, still meet: a device removed and the Person's Quiet on one
+    /// are on the other after one round (#2828). The engine's road meets
+    /// such a machine by its key ([`Paired::by_key`]).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn machines_with_no_door_meet_and_share_a_removal_and_quiet_in_one_round() {
+        let dir = tempfile::tempdir().unwrap();
+        let (arc, mac) = (doorless(&dir, "arc").await, doorless(&dir, "mac").await);
+        let doors = Fake::default();
+        *doors.machines.lock().unwrap() = vec![arc.clone(), mac.clone()];
+        let admit = Admit {
+            host_key: mac.host_key_text(),
+            name: "m1pro".to_owned(),
+        };
+        let log = (arc.admit(crate::invited::Owner::machine(), admit, None)).unwrap();
+        mac.join(crate::invited::Owner::machine(), log, None)
+            .unwrap();
+        let mut met = Met::new();
+        round(&mac, &doors, &mut met, true).await;
+        assert_eq!(arc.entries(), mac.entries());
+        let doors_of = |paired: &Paired| -> Vec<Vec<String>> {
+            paired
+                .members()
+                .borrow()
+                .iter()
+                .map(|one| one.doors.clone())
+                .collect()
+        };
+        assert!(
+            doors_of(&arc)
+                .iter()
+                .chain(&doors_of(&mac))
+                .all(Vec::is_empty)
+        );
+
+        let phone = crate::Add {
+            key: URL_SAFE_NO_PAD.encode([7; 32]),
+            name: "phone".to_owned(),
+            kind: crate::DeviceKind::Phone,
+            origin: None,
+            here: false,
+        };
+        let phone = arc.add_as(phone, None, arc.0.owner).unwrap().id;
+        let mut at_arc = Met::new();
+        round(&arc, &doors, &mut at_arc, false).await;
+        assert_eq!(arc.entries(), mac.entries());
+        assert!(mac.listed().iter().any(|one| one.id == phone));
+
+        // Removed, and Quiet, on arc: one round of arc's, and the Mac has both.
+        arc.remove(crate::invited::Owner::machine(), phone, None)
+            .unwrap();
+        arc.say_quiet(crate::invited::Owner::machine(), None, None)
+            .unwrap();
+        let before = *doors.asked.lock().unwrap();
+        round(&arc, &doors, &mut at_arc, false).await;
+        assert_eq!(*doors.asked.lock().unwrap(), before + 1);
+        assert_eq!(arc.entries(), mac.entries());
+        assert!(mac.listed().iter().all(|one| one.id != phone));
+        assert!(mac.quiet_holds(0));
+    }
+
+    /// A machine whose endpoint by its key binds after it started, as
+    /// one whose Person sets the relay then, meets the machines with no
+    /// door at once: not at the next change, nor ten minutes on.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_machine_meets_those_with_no_door_as_its_endpoint_binds() {
+        let dir = tempfile::tempdir().unwrap();
+        let (arc, mac) = (doorless(&dir, "arc").await, doorless(&dir, "mac").await);
+        let admit = Admit {
+            host_key: mac.host_key_text(),
+            name: "m1pro".to_owned(),
+        };
+        let log = (arc.admit(crate::invited::Owner::machine(), admit, None)).unwrap();
+        mac.join(crate::invited::Owner::machine(), log, None)
+            .unwrap();
+        let endpoint = arc.0.endpoint.send_replace(None);
+        let doors = Arc::new(Fake::default());
+        *doors.machines.lock().unwrap() = vec![arc.clone(), mac.clone()];
+        keep(arc.clone(), doors.clone());
+        let asked = || *doors.asked.lock().unwrap();
+        tokio::time::sleep(SETTLES * 2).await;
+        assert_eq!(asked(), 0, "no road to a machine with no door");
+
+        arc.0.endpoint.send_replace(endpoint);
+        let met = async {
+            while asked() == 0 {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        };
+        tokio::time::timeout(SETTLES * 3, met)
+            .await
+            .expect("met at once");
     }
 
     #[tokio::test(flavor = "multi_thread")]

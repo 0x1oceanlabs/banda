@@ -10,17 +10,23 @@
 //! No lookup service: the endpoint publishes nowhere, and a device learns
 //! the relay from its invitation, never from n0's DNS.
 //!
+//! The same endpoint dials the network's other machines by their keys
+//! ([`Paired::by_key`]), as a second endpoint with the key would push it out of
+//! the relay: a machine with no door is met so (#2828).
+//!
 //! The relay's list does not bound who dials: a direct path reaches the
 //! endpoint as well. So the door holds a bounded number of connections,
-//! by whose key dials (#2710): a device this machine has paired, from a
-//! pool of its own, so strangers who make keys at no cost cannot lock it
+//! by whose key dials (#2710): a device this machine has paired, or
+//! another machine of the network while it is one, from a pool of its own, so strangers who make keys at no cost cannot lock it
 //! out; any other key, as one that comes to ask or with an invitation,
 //! from a small pool, one connection a key, for no longer than pairing
 //! takes, unless it pairs on it. Handshakes not finished are held apart,
 //! and a key the machine removes loses its connections at once.
 
-use crate::Paired;
+use crate::{Paired, key_bytes};
 use banda_kernel::devices::Pipe;
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use iroh::endpoint::{
     Connection, IdleTimeout, Incoming, PortmapperConfig, QuicTransportConfig, VarInt, presets,
 };
@@ -115,6 +121,7 @@ pub(crate) async fn keep(
                 .map(Endpoint::bound_sockets)
                 .unwrap_or_default(),
         );
+        door.paired.0.endpoint.send_replace(endpoint.clone());
         let go_on = match &endpoint {
             Some(endpoint) => {
                 wait = AGAIN;
@@ -139,6 +146,7 @@ pub(crate) async fn keep(
             },
         };
         if let Some(endpoint) = endpoint {
+            door.paired.0.endpoint.send_replace(None);
             endpoint.close().await;
             bound.send_replace(Vec::new());
             tracing::info!("the door by the host key is closed");
@@ -203,6 +211,92 @@ pub(crate) async fn endpoint(
     bound.bind().await
 }
 
+/// How long a dial of another machine of the network waits for it.
+const DIALS_WITHIN: Duration = Duration::from_secs(15);
+
+/// One pipe to the door of the machine of `host`, dialled from
+/// `endpoint` at `relay`: one stream on the connection `held` keeps to
+/// that machine, dialled anew once it ended, so a meeting and the calls
+/// of Tasks beside it hold one connection of the door's pool, not one
+/// each.
+async fn dial(
+    endpoint: &Endpoint,
+    relay: &str,
+    host: &[u8; 32],
+    held: &Mutex<HashMap<PublicKey, Connection>>,
+) -> Option<Box<dyn Pipe>> {
+    let key = PublicKey::from_bytes(host).ok()?;
+    let live = |one: &&Connection| one.close_reason().is_none();
+    let kept = held.lock().unwrap().get(&key).filter(live).cloned();
+    let dialled = async {
+        let connection = match kept {
+            Some(connection) => connection,
+            None => {
+                let at = iroh::EndpointAddr::new(key).with_relay_url(relay.parse().ok()?);
+                let dialled = endpoint.connect(at, ALPN).await.ok()?;
+                // Dialled beside another call: the one kept first stays.
+                let mut held = held.lock().unwrap();
+                match held.get(&key).filter(live) {
+                    Some(first) => {
+                        dialled.close(VarInt::from_u32(0), b"dialled twice");
+                        first.clone()
+                    }
+                    None => {
+                        held.insert(key, dialled.clone());
+                        dialled
+                    }
+                }
+            }
+        };
+        let (send, recv) = connection.open_bi().await.ok()?;
+        Some(piped(send, recv))
+    };
+    let dialled = tokio::time::timeout(DIALS_WITHIN, dialled)
+        .await
+        .ok()
+        .flatten();
+    if dialled.is_none() {
+        tracing::debug!(machine = %key.fmt_short(), "a machine of the network did not answer by its key");
+    }
+    Some(Box::new(dialled?))
+}
+
+/// Who the door by the key holds as a device's, and the dial to another
+/// machine by its key.
+impl Paired {
+    /// Whether the door takes the key `key` dials it by as a device's:
+    /// one paired, or another machine of the network, which comes by its
+    /// host key to share the log and carry what a Task asks there.
+    pub(crate) fn comes(&self, key: &[u8; 32]) -> bool {
+        self.pairs(key) || self.is_other(&URL_SAFE_NO_PAD.encode(key))
+    }
+
+    /// Whether `host_key` is another machine's of the network.
+    fn is_other(&self, host_key: &str) -> bool {
+        (self.0.members.borrow().iter()).any(|one| !one.here && one.host_key == host_key)
+    }
+
+    /// This machine's endpoint by its key, as it binds and closes.
+    pub(crate) fn keyed(&self) -> watch::Receiver<Option<Endpoint>> {
+        self.0.endpoint.subscribe()
+    }
+
+    /// One pipe to the door of the network's machine of `host_key`, by
+    /// this machine's own endpoint at the relay machine.toml names: the
+    /// road to a machine that says no door that answers (#2828). Both
+    /// are held at the same relay, as Banda offers one. None while this
+    /// machine has no endpoint, or where that machine does not answer in
+    /// time, and for a key that is no other machine of the network.
+    pub async fn by_key(&self, host_key: &str) -> Option<Box<dyn Pipe>> {
+        if !self.is_other(host_key) {
+            return None;
+        }
+        let endpoint = self.0.endpoint.borrow().clone()?;
+        let relay = self.0.relay.get()?.borrow().clone()?;
+        dial(&endpoint, &relay, &key_bytes(host_key)?, &self.0.dialled).await
+    }
+}
+
 /// One stream, both ways, as one pipe.
 pub(crate) fn piped(
     send: iroh::endpoint::SendStream,
@@ -232,7 +326,7 @@ async fn answer(endpoint: &Endpoint, door: &Door) {
                 return;
             };
             let key = connection.remote_id();
-            let device = paired.pairs(key.as_bytes());
+            let device = paired.comes(key.as_bytes());
             let Some(mut holding) = opening.of(key, device, &bounds) else {
                 tracing::info!(from = %key.fmt_short(), device, "a connection by the host key was closed: its pool is full");
                 connection.close(FULL, b"the door holds its most of these");
@@ -333,7 +427,7 @@ async fn streams(connection: &Connection, pipes: &mpsc::Sender<Box<dyn Pipe>>) {
 /// Ends once `key` is a device this machine has paired, where `device`
 /// is false, or is one no more, where it is true.
 async fn turns(paired: &Paired, changes: &mut watch::Receiver<u64>, key: PublicKey, device: bool) {
-    while paired.pairs(key.as_bytes()) == device {
+    while paired.comes(key.as_bytes()) == device {
         if changes.changed().await.is_err() {
             std::future::pending::<()>().await;
         }
@@ -521,6 +615,100 @@ mod tests {
         assert!(answered.starts_with("HTTP/1.1 200"), "{answered}");
         assert!(answered.ends_with("the door"), "{answered}");
         device.close().await;
+    }
+
+    /// A machine whose door, a page, is served by its key at `relay`.
+    async fn at_relay(dir: &tempfile::TempDir, name: &str, relay: &str) -> Paired {
+        let state = dir.path().join(name);
+        std::fs::create_dir(&state).unwrap();
+        let paired = Paired::open(&state, PersonId::new()).unwrap();
+        let (to_door, pipes) = devices::pipes();
+        let page =
+            axum::Router::new().route("/", axum::routing::get(move || async move { "the door" }));
+        tokio::spawn(async move { axum::serve(pipes, page).await });
+        let (keep_relay, relay) = watch::channel(Some(relay.to_owned()));
+        std::mem::forget(keep_relay);
+        let mut listens = paired.answer_at_key(relay, to_door);
+        let binds = listens.wait_for(|at| !at.is_empty());
+        tokio::time::timeout(Duration::from_secs(10), binds)
+            .await
+            .unwrap()
+            .unwrap();
+        paired
+    }
+
+    /// What the door at the end of `pipe` answers, if it does.
+    async fn answer(mut pipe: Box<dyn Pipe>) -> Option<String> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let asked = "GET / HTTP/1.1\r\nHost: door\r\nConnection: close\r\n\r\n";
+        pipe.write_all(asked.as_bytes()).await.ok()?;
+        let mut answer = String::new();
+        pipe.read_to_string(&mut answer).await.ok()?;
+        answer.ends_with("the door").then_some(answer)
+    }
+
+    /// A machine of the network reaches another's door by its key,
+    /// through the relay both are dialled at, with no door on the
+    /// tailnet (#2828), and comes as one of the network: not held as a
+    /// stranger is.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_machine_of_the_network_reaches_anothers_door_by_its_key_through_the_relay() {
+        let (_, url, _relay) = iroh::test_utils::run_relay_server().await.unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let arc = at_relay(&dir, "arc", url.as_str()).await;
+        let mac = at_relay(&dir, "mac", url.as_str()).await;
+        let admit = crate::Admit {
+            host_key: mac.host_key_text(),
+            name: "m1pro".to_owned(),
+        };
+        let log = (arc.admit(crate::invited::Owner::machine(), admit, None)).unwrap();
+        mac.join(crate::invited::Owner::machine(), log, None)
+            .unwrap();
+        assert!(arc.comes(&mac.host_key()) && mac.comes(&arc.host_key()));
+
+        let (wait, arc_key) = (Duration::from_secs(20), arc.host_key_text());
+        let pipe = tokio::time::timeout(wait, mac.by_key(&arc_key))
+            .await
+            .unwrap()
+            .expect("arc answers by its key");
+        assert!(answer(pipe).await.is_some(), "arc's door answers");
+        // Two at once, as a meeting beside a Task's call: two streams on
+        // the one connection kept to arc.
+        let (one, two) = tokio::join!(mac.by_key(&arc_key), mac.by_key(&arc_key));
+        let (one, two) = (one.expect("one"), two.expect("two"));
+        let (one, two) = tokio::join!(answer(one), answer(two));
+        assert!(one.is_some() && two.is_some(), "{one:?} {two:?}");
+
+        // Removed from the network, the Mac is a stranger again at once:
+        // the connection it held ends, and the door is not its any more.
+        // The door answers first, so it holds the connection as a
+        // device's before the removal.
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut held = mac.by_key(&arc_key).await.expect("held");
+        let keeps = "GET / HTTP/1.1\r\nHost: door\r\n\r\n";
+        held.write_all(keeps.as_bytes()).await.unwrap();
+        assert!(
+            held.read(&mut [0; 64]).await.unwrap() > 0,
+            "the door answers"
+        );
+        arc.remove_machine(crate::invited::Owner::machine(), &mac.host_key_text(), None)
+            .unwrap();
+        assert!(!arc.comes(&mac.host_key()));
+        let ended = tokio::time::timeout(wait, held.read_to_end(&mut Vec::new())).await;
+        assert!(ended.is_ok(), "the held connection ends");
+        // And the Mac, which still has arc as a member, dials anew.
+        let again = mac.by_key(&arc_key).await.expect("dialled anew");
+        assert!(
+            answer(again).await.is_some(),
+            "a stranger is let in to pair"
+        );
+
+        // A machine that is no member is not reached by a key no one dials.
+        let stranger = URL_SAFE_NO_PAD.encode([9; 32]);
+        let none = tokio::time::timeout(wait, mac.by_key(&stranger))
+            .await
+            .unwrap();
+        assert!(none.is_none());
     }
 
     /// Bounds small enough to fill in a test.

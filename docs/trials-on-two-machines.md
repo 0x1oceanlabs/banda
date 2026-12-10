@@ -72,6 +72,11 @@ banda settings set machine.toml relay http://100.74.190.39:43340
 banda settings set machine.toml serve-door false
 ```
 
+Set the same `relay` on the device's trial too: the machines meet each
+other by their host keys at their own relays, so both must be at one,
+and with `--list` both host keys are on the list. A machine the relay
+does not let in is not met, and nothing but `engine.log` says so (#2831).
+
 Its engine dials in at once: its `engine.log` says
 `home is now relay http://…`. With `serve-door` off it serves no door on
 the tailnet, so the device has no other road and the relay is the one
@@ -149,12 +154,12 @@ network too.
   `BANDA_TEST_RELAY=~/.local/state/banda-test-relay-<slug>
   BANDA_TEST_RELAY_ADDRESS=<tailnet ip>:<port> scripts/test-relay.sh start`,
   and stop it with the same two.
-- **The log does not travel after the join.** With `serve-door` off on
-  both, the two machines never meet (#2828): an entry made after the
-  join, as the Person's Quiet, stays where it was made. Serving the
-  machine's door (`serve-door true`) changes the host's `tailscale
-  serve`, which an Agent is not let do. Within the trials, carry the log
-  by hand: `banda call network.take` on the machine that lacks the entry.
+- **One relay for both.** With `serve-door` off on both, the two
+  machines meet by their host keys through the relay, each from its own:
+  set the same `relay` in both machine.toml, or the log made after the
+  join stays where it was made. A Banda older than #2828 does not meet
+  so at all: there, serve the machine's door before the join
+  (`serve-door true`, port 9443 for a trial).
 - **One machine joins the other's network.** Connect in a window makes
   the window's machine take the added one into its own network. For the
   other way round, carry the three steps by hand, as
