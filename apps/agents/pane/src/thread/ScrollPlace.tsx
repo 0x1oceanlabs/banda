@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useState } from "react"
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useMessageScroller } from "@banda/ui/components/message-scroller"
 import { cancelFrame, onDraw } from "@banda/ui/lib/frames"
 import { TileContext } from "@banda/ui/lib/tile"
@@ -25,6 +25,9 @@ const RETURNING = 1200
  * found: markdown, code and Mermaid take their room after the text. */
 const HOLD = 2000
 const MESSAGE = "[data-message-id]"
+/** What the scroller marks each message with, "true" on one it places
+ * near the top: one the Person sent. */
+const ANCHOR = "data-scroll-anchor"
 /** What the Thread's viewport hears when its Person asks to go to where
  * the unseen begins: the sidebar's Enter on its card, already open. */
 export const UNSEEN = "banda:unseen"
@@ -136,7 +139,12 @@ class Coming {
     this.scroll = scroll
   }
 
+  /** When the Thread last came back, in ms: what lands with it is placed
+   * by its start (ADR 0094, decision 3), not followed. */
+  backAt = -Infinity
+
   back(count: number) {
+    this.backAt = performance.now()
     this.holding?.abort()
     this.seen = { count, until: performance.now() + RETURNING }
     this.again()
@@ -149,6 +157,11 @@ class Coming {
     this.frame = onDraw(() => {
       this.frame = onDraw(() => this.look())
     })
+  }
+
+  /** Whether it looks for what came while the Thread was away. */
+  get looking() {
+    return this.seen !== null
   }
 
   stop() {
@@ -205,6 +218,27 @@ class Coming {
       { passive: true, signal: this.holding.signal }
     )
   }
+}
+
+/** Whether its Person watches the latest exchange in `view`: at its end,
+ * or with the last message they sent near the top, where the scroller
+ * placed it. */
+function watchingLatest(view: HTMLElement) {
+  const { scrollHeight, scrollTop, clientHeight } = view
+  if (scrollHeight - scrollTop - clientHeight <= AT_END) return true
+  const sent = view.querySelectorAll<HTMLElement>(`[${ANCHOR}="true"]`)
+  const last = sent[sent.length - 1]
+  if (!last) return false
+  const below =
+    last.getBoundingClientRect().top - view.getBoundingClientRect().top
+  return below >= 0 && below <= 2 * PEEK
+}
+
+/** Whether `item` fills `view`: it began on screen and runs past it. */
+function fills(view: HTMLElement, item: HTMLElement) {
+  const { top, bottom } = view.getBoundingClientRect()
+  const at = item.getBoundingClientRect()
+  return at.top >= top && at.top < bottom && at.bottom > bottom
 }
 
 /**
@@ -295,6 +329,52 @@ export function ScrollPlace({
   useLayoutEffect(() => {
     coming.again()
   }, [coming, last])
+
+  // Watching, it follows (ADR 0094, decision 1): a reply that lands
+  // whole leaves the scroller on the message sent, as it follows only a
+  // reply it sees grow. While the Person watches the latest exchange,
+  // the newest reply, once drawn, takes the Thread to its end if it began
+  // on screen and runs past it.
+  const follow = useRef({ thread, last, frame: 0 })
+  const now = useRef({ tile, scrollToEnd })
+  useLayoutEffect(() => {
+    now.current = { tile, scrollToEnd }
+  }, [tile, scrollToEnd])
+  useEffect(() => {
+    const was = follow.current
+    const came = was.thread === thread && was.last !== undefined
+    const changed = was.last !== last
+    Object.assign(was, { thread, last })
+    if (!changed) return
+    cancelFrame(was.frame)
+    const view = viewport.current
+    if (!came || !view) return
+    // Looked at as it is drawn, while it may still take its room, from
+    // the second frame on, as the scroller begins its own moves.
+    const started = performance.now()
+    const until = started + HOLD
+    let frames = 0
+    const look = () => {
+      if (coming.up || Math.abs(coming.backAt - started) < RETURNING) return
+      if (
+        ++frames > 2 &&
+        !coming.looking &&
+        now.current.tile.now().state === "shown" &&
+        !view.hasAttribute("data-autoscrolling")
+      ) {
+        // The newest reply, though a tool's row may have come after it.
+        const replies = view.querySelectorAll<HTMLElement>(
+          `[${ANCHOR}="false"]`
+        )
+        const reply = replies[replies.length - 1]
+        if (reply && watchingLatest(view) && fills(view, reply))
+          return now.current.scrollToEnd()
+      }
+      if (performance.now() < until) was.frame = onDraw(look)
+    }
+    was.frame = onDraw(look)
+  }, [thread, last, viewport, coming])
+  useEffect(() => () => cancelFrame(follow.current.frame), [])
 
   return null
 }
