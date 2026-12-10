@@ -449,10 +449,15 @@ test("an invitation for a member asks their role and name first, draws the tailn
   ).toEqual([["network.uninvite", { id: "invitation-2" }]])
 })
 
-test("the owner with no name yet names themselves in the first member's invitation, once, before its link is made (ADR 0179, decision 23)", async () => {
+test("the owner with no name yet names themselves in the first member's invitation, once, before its link is made, and one refused is asked again (ADR 0179, decision 23)", async () => {
   const asked: [string, object][] = []
+  let refuse = true
   const command = vi.fn(async (method: string, params: object) => {
     asked.push([method, params])
+    if (method === "members.name" && refuse) {
+      refuse = false
+      throw new Refused({ code: "invalid", message: "Not that name." })
+    }
     if (method === "network.invite")
       return {
         secret: "s".repeat(43),
@@ -499,10 +504,19 @@ test("the owner with no name yet names themselves in the first member's invitati
   expect(make().disabled).toBe(true)
   await type("Your name", " Roma ")
   expect(make().disabled).toBe(false)
+  // Refused: back to the names, with why, and no link made.
+  await act(async () => make().click())
+  await act(async () => {})
+  expect(dialog.getAttribute("data-invite")).toBe("choosing")
+  expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(
+    "Not that name."
+  )
   await act(async () => make().click())
   await act(async () => {})
   expect(asked).toEqual([
     ["members.name", { name: "Roma" }],
+    ["members.name", { name: "Roma" }],
     ["network.invite", { role: "member", name: "Lena" }],
   ])
+  expect(dialog.getAttribute("data-invite")).toBe("made")
 })
