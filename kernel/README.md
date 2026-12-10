@@ -200,7 +200,7 @@ The kernel holds only what every module needs, and it names no module.
 - **What only main calls.** A `methods!` line marked `here` is called
   only by a program on this machine, as the window's main hands the seed
   of its device key (`network.dial`): its dispatch asks
-  `Call::from_here`, which refuses a device at the door, a pass and an
+  `Call::asked_here`, which refuses a device at the door, a pass and an
   Agent, whatever the line's right; such a line is no tool, and no pass
   or guest reaches it. It does not hold against a page served with the
   owner's secret on the loopback, where the engine serves no door: that

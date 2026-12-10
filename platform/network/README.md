@@ -176,9 +176,8 @@ endpoint made anew, as iroh's own asks only after a backoff, so a key
 the relay's list took in since is let in at the next dial; a relay that
 says nothing in five seconds still refuses. The seed is
 held in memory alone, and prints nothing of itself (`Seed`). Only a
-program on the machine dials: its line is marked `here`, so the kernel
-refuses a device at the door, a pass and an Agent (`Call::from_here`;
-not a page served with the owner's secret where no door is served);
+program on the machine dials: its line is marked `here`
+(`Call::asked_here`);
 a `call`, so no receipt keeps a hash of it.
 
 A machine says where its door is served in the network's log, an entry
