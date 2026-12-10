@@ -1103,7 +1103,7 @@ mod tests {
             assert!(methods[name].tool.is_some(), "{name} is an Agent's tool");
         }
         // The machine's members are the kernel's own (`members.rs`).
-        let members = ["members.remove", "members.role"];
+        let members = ["members.name", "members.remove", "members.role"];
         // And no other method needs `Administer`.
         let administered: Vec<&String> = (methods.iter())
             .filter(|(_, method)| method.right == Administer)
@@ -1341,7 +1341,7 @@ mod tests {
             (
                 Persons,
                 "only a Person changes who is a member of the machine (ADR 0179, decision 21)",
-                &["members.role", "members.remove"],
+                &["members.role", "members.remove", "members.name"],
             ),
             (
                 Windows,

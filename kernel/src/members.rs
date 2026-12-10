@@ -31,6 +31,11 @@ crate::methods! {
         /// Takes a member out of this machine: their devices are let in no
         /// more. The Person who set the machine up stays.
         command remove(RemoveMember) -> (), Administer;
+        /// Names the caller here, as the others see them (ADR 0179,
+        /// decision 23): the owner names themselves once, in their first
+        /// invitation of a member (#2771). An admin's, and a Person's
+        /// alone, as the other changes of members.
+        command name(NameSelf) -> Member, Administer;
     }
 }
 
@@ -156,6 +161,12 @@ struct RemoveMember {
     person: PersonId,
 }
 
+#[derive(Deserialize, TS, schemars::JsonSchema)]
+struct NameSelf {
+    /// At most [`MEMBER_NAME_MOST`] characters, none blank.
+    name: String,
+}
+
 /// Who asks of `members.*`, and the machine's log its changes are said
 /// in: none on a kernel with no log of the machine's, which changes none.
 pub(crate) struct Asked<'a> {
@@ -266,6 +277,30 @@ impl Members {
 
     async fn remove(&self, ask: Asked<'_>, remove: RemoveMember) -> Result<(), Refusal> {
         self.change(ask, remove.person, None).await
+    }
+
+    async fn name(&self, ask: Asked<'_>, NameSelf { name }: NameSelf) -> Result<Member, Refusal> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > MEMBER_NAME_MOST {
+            return Err(Refusal::invalid(format!(
+                "A name is 1 to {MEMBER_NAME_MOST} characters."
+            )));
+        }
+        let _one = self.changing.lock().await;
+        let person = self.own(&ask.own.participant)?;
+        let roles: BTreeMap<_, _> = self.every().into_iter().collect();
+        let role = roles
+            .get(&person)
+            .copied()
+            .ok_or_else(|| Refusal::forbidden("Only a member of this machine may do this."))?;
+        let changed = MemberChanged {
+            person,
+            role: Some(role),
+            name: Some(name.to_owned()),
+        };
+        self.keep(ask.machine, ask.own.participant, changed, roles)
+            .await?;
+        Ok(self.member(person, role, Some(person)))
     }
 
     /// `person`, a member as `role`, as `you`, the caller, reads them: by

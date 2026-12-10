@@ -159,7 +159,8 @@ The kernel holds only what every module needs, and it names no module.
   fact says, the owner marked `owner`, and
   the caller's own entry `you`. It gives one another
   role and takes one out (`Administer`), but for the owner, who stays
-  its admin (ADR 0179, decision 22), and a
+  its admin (ADR 0179, decision 22); an admin names themselves
+  (`members.name`, decision 23), and a
   Person comes in by an admin's invitation with a role, as their device
   comes in at the door (`Members::admit`, the same write under the same
   lock). Each change is a fact

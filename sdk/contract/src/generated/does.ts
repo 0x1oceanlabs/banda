@@ -33,6 +33,7 @@ export const DOES = {
   "members.list": "read",
   "members.role": "act",
   "members.remove": "act",
+  "members.name": "act",
   "agents.tasks": "read",
   "agents.cards": "read",
   "agents.inbound": "read",

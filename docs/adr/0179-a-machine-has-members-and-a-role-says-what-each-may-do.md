@@ -243,6 +243,22 @@ What may be done to the Person who set the machine up was left open
     _Not chosen:_ letting another admin change or remove them, held only
     by the last-admin rule.
 
+### Roma's word on the owner's name, 2026-12-10
+
+A member read the Person who set the machine up as "Owner", which reads
+as a role, and that Person had no name to give (#2771). Roma chose
+option (c) of the mock:
+
+23. **The owner names themselves once.** The first invitation of a
+    member asks their own name too, while they have none here; it is
+    kept as any member's name, a fact `changed` as `members` with the
+    name (`members.name`: the caller names themselves, a Person's
+    alone, `Administer`). Until they do, the others read them as
+    "{machine}'s Person", never as a role; on their own window they
+    are "You", named or not. No button names them elsewhere.
+    _Not chosen:_ the machine's name alone (b) for good, and asking at
+    setup, before anyone needs the name.
+
 ## Not decided here
 
 - Where a member's own sign-ins live and how a turn picks one: P3-7.

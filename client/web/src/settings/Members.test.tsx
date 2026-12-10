@@ -103,17 +103,23 @@ test("an admin sees each member's role to change and Remove, but on the owner's 
 
 test("a member reads the list, theirs marked, with no control, no count and no Invite, whatever else they may read", async () => {
   const root = await shown(machine([OWNER, you(ANN)], true))
-  expect(root.textContent).toContain("Owner")
+  expect(root.textContent).toContain("team's Person")
   expect(root.textContent).toContain("Ann (you)")
   expect(root.querySelector("button")).toBeNull()
   const other = await shown(machine([OWNER, you(ANN)], false))
   expect(other.textContent).not.toContain("device")
 })
 
-test("the owner alone shows no list, only Invite", async () => {
+test("the owner alone shows no list, only Invite; with no name yet, its invitation asks theirs, and once named no more", async () => {
   const root = await shown(machine([you(OWNER)], true))
   expect(root.textContent).not.toContain("Members")
-  expect(button(root, "Invite…")).toBeDefined()
+  await act(async () => button(root, "Invite…")!.click())
+  expect(document.querySelector('input[aria-label="Your name"]')).not.toBeNull()
+  const named = await shown(machine([you({ ...OWNER, name: "Roma" })], true))
+  await act(async () => button(named, "Invite…")!.click())
+  expect(
+    document.querySelectorAll('input[aria-label="Your name"]')
+  ).toHaveLength(1)
 })
 
 test("Remove asks once in the row, and the engine's refusal is said there", async () => {
@@ -141,7 +147,7 @@ test("Remove asks once in the row, and the engine's refusal is said there", asyn
 })
 
 test("an invitation is made with the role picked and the name given, and Cancel drops it", async () => {
-  const engine = machine([you(OWNER)], true)
+  const engine = machine([you({ ...OWNER, name: "Roma" })], true)
   const root = await shown(engine)
   await act(async () => button(root, "Invite…")!.click())
   const viewer = [...document.querySelectorAll<HTMLElement>("[role=tab]")].find(

@@ -46,8 +46,8 @@ export function trustWords(role: Role, name: string): string | undefined {
 
 /** A member as their row shows them. */
 export type ShownMember = Member & {
-  /** What the others read them by: their name, else the owner as the
-   * owner. */
+  /** What the others read them by: their name, else the owner by the
+   * machine's name. */
   called: string
   /** The row's title: what they are called, and "(you)" on the caller's. */
   title: string
@@ -63,31 +63,34 @@ export type ShownMember = Member & {
 const devicesWords = (n: number) =>
   n === 0 ? "no device here" : n === 1 ? "1 device" : `${n} devices`
 
-/** What the others read `member` by: their name; the owner, who has
- * none, as the owner, or as "You" on their own window; another from
- * before names were said, by the end of their ID: a UUIDv7 starts
- * with its time, which many share. */
-const calledOf = (member: Member): string =>
-  member.name ??
-  (member.owner
-    ? member.you
-      ? "You"
-      : "Owner"
-    : `Person ${member.person.slice(-8)}`)
+/** What the others read `member` by on the machine `machine`: the
+ * owner as "You" on their own window, named or not; another by their
+ * name; the owner who has named no one as "{machine}'s Person" (ADR
+ * 0179, decision 23), never as a role; another from before names were
+ * said by the end of their ID: a UUIDv7 starts with its time, which
+ * many share. */
+const calledOf = (member: Member, machine: string): string =>
+  member.owner && member.you
+    ? "You"
+    : (member.name ??
+      (member.owner
+        ? `${machine}'s Person`
+        : `Person ${member.person.slice(-8)}`))
 
 /**
  * Each member of `members` as their row shows them, in the engine's
  * order: by their name, "(you)" on the caller's own, how many devices
  * `network.list` says are theirs (`devices`, an admin's alone; the
  * owner's those it names no Person for), and who brought them and when,
- * by the name that member has here.
+ * by the name that member has here. `machine` is the machine's name.
  */
 export function shownMembers(
   members: readonly Member[],
+  machine: string,
   devices?: readonly PairedDevice[]
 ): ShownMember[] {
   return members.map((member) => {
-    const called = calledOf(member)
+    const called = calledOf(member, machine)
     const theirs = devices?.filter(
       (one) =>
         one.removed_at === undefined &&
@@ -98,7 +101,7 @@ export function shownMembers(
     const invited =
       member.invited_by !== undefined &&
       day &&
-      (by ? `invited by ${calledOf(by)}, ${day}` : `invited ${day}`)
+      (by ? `invited by ${calledOf(by, machine)}, ${day}` : `invited ${day}`)
     const about = [theirs !== undefined && devicesWords(theirs), invited]
       .filter(Boolean)
       .join(" · ")
