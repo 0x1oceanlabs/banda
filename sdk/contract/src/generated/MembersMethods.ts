@@ -12,8 +12,9 @@ export type MembersMethods = {
  */
 list: CallMethod<Nothing, Array<Member>>, 
 /**
- * Gives a member another role. The last admin stays one: the
- * machine needs an admin. A Person comes in as a member by an
+ * Gives a member another role. The Person who set the machine up
+ * stays its admin (ADR 0179, decision 22): the machine has one
+ * always. A Person comes in as a member by an
  * invitation with a role (`network.invite`), not here. A
  * Person's alone: no Agent changes who is a member (ADR 0179,
  * decision 21).
@@ -21,6 +22,6 @@ list: CallMethod<Nothing, Array<Member>>,
 role: CommandMethod<SetRole, Member>, 
 /**
  * Takes a member out of this machine: their devices are let in no
- * more. The last admin stays.
+ * more. The Person who set the machine up stays.
  */
 remove: CommandMethod<RemoveMember, null>, };

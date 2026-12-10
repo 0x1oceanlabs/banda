@@ -227,6 +227,22 @@ that an Agent changed through its tools, under `Write`. Roma decided:
     Until the Person a pass is for is written in it (S3, P3-9), an
     Agent's Person is the machine's owner, its one member.
 
+### Roma's word on the owner's row, 2026-12-10
+
+What may be done to the Person who set the machine up was left open
+(#2771). Roma chose variant A of the mock:
+
+22. **The Person who set the machine up is always its admin.** No one
+    changes their role or takes them out: the engine refuses
+    `members.role` and `members.remove` for them, with "The Person who
+    set this machine up stays its admin: no one changes their role or
+    takes them out.", and their row in Settings shows no role list and
+    no Remove. The rule that the last admin stays one folds into this:
+    the machine always has this admin. An engine reads them as an admin
+    whatever an older engine's facts say.
+    _Not chosen:_ letting another admin change or remove them, held only
+    by the last-admin rule.
+
 ## Not decided here
 
 - Where a member's own sign-ins live and how a turn picks one: P3-7.

@@ -21,14 +21,15 @@ crate::methods! {
     Members(Asked<'_>) as "MembersMethods" in "./" {
         /// This machine's members, each with their role.
         call list(Nothing) -> Vec<Member>, Read;
-        /// Gives a member another role. The last admin stays one: the
-        /// machine needs an admin. A Person comes in as a member by an
+        /// Gives a member another role. The Person who set the machine up
+        /// stays its admin (ADR 0179, decision 22): the machine has one
+        /// always. A Person comes in as a member by an
         /// invitation with a role (`network.invite`), not here. A
         /// Person's alone: no Agent changes who is a member (ADR 0179,
         /// decision 21).
         command role(SetRole) -> Member, Administer;
         /// Takes a member out of this machine: their devices are let in no
-        /// more. The last admin stays.
+        /// more. The Person who set the machine up stays.
         command remove(RemoveMember) -> (), Administer;
     }
 }
@@ -87,8 +88,9 @@ pub struct Member {
     #[ts(optional, type = "number")]
     pub since: Option<i64>,
     /// They are the machine's owner, whose engine this is and who made
-    /// its Projects (ADR 0179, decision 19): a fact, which says nothing
-    /// of what may be done to them. Left out for every other member.
+    /// its Projects (ADR 0179, decision 19), and who stays its admin: no
+    /// one changes their role or takes them out (decision 22). Left out
+    /// for every other member.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub owner: bool,
@@ -203,6 +205,7 @@ impl Members {
         };
         let (mut roles, mut about, mut after, mut said) =
             (BTreeMap::new(), BTreeMap::new(), 0, false);
+        let mut owner_since = None;
         loop {
             let page = machine.events_after(after, filter.clone(), PAGE).await?;
             let Some(last) = page.last() else { break };
@@ -212,6 +215,9 @@ impl Members {
                 // is passed over, as an older engine passes over this.
                 if let Ok(changed) = serde_json::from_value::<MemberChanged>(event.payload) {
                     said = true;
+                    if self.is_owner(changed.person) {
+                        owner_since.get_or_insert(event.at);
+                    }
                     match changed.role {
                         Some(role) => drop(roles.insert(changed.person, role)),
                         None => drop(roles.remove(&changed.person)),
@@ -232,12 +238,14 @@ impl Members {
             say(machine, author, first).await?;
             roles.insert(person, role);
         }
-        // Facts it reads that leave no admin, as a later engine's might:
-        // the owner stays one, so the machine is never shut to them.
-        if !roles.values().any(|role| *role == Role::Admin) {
-            let (person, role) = self.first();
-            roles.insert(person, role);
-        }
+        // The owner is an admin whatever the facts say, as an engine
+        // before decision 22 may have written them less (ADR 0179): the
+        // machine is never shut to them, and always has an admin. Brought
+        // by no one, since their first fact.
+        let (owner, admin) = self.first();
+        roles.insert(owner, admin);
+        let kept = about.entry(owner).or_default();
+        (kept.by, kept.since) = (None, owner_since.or(kept.since));
         self.change_about(|kept| *kept = about);
         self.read_as(roles);
         Ok(())
@@ -276,9 +284,9 @@ impl Members {
         }
     }
 
-    /// Gives `person` the role `to`, or takes them out with none: said in
-    /// the machine's log, then taken here. One change at a time, so two
-    /// never leave the machine with no admin between them.
+    /// Gives `person`, by any name of theirs, the role `to`, or takes them
+    /// out with none: said in the machine's log, then taken here. One
+    /// change at a time, as each reads the members the last left.
     async fn change(
         &self,
         ask: Asked<'_>,
@@ -289,6 +297,7 @@ impl Members {
         // As it stands now, under the lock: a change meanwhile may have
         // made its caller no admin.
         self.allows(&ask.own.participant, crate::Right::Administer, false)?;
+        let person = self.named(person);
         let mut roles: BTreeMap<_, _> = self.every().into_iter().collect();
         let Some(was) = roles.get(&person).copied() else {
             return Err(Refusal::not_found(format!(
@@ -298,15 +307,17 @@ impl Members {
         if Some(was) == to {
             return Ok(());
         }
+        // So the machine always has an admin too (ADR 0179, decision 22).
+        if self.is_owner(person) {
+            return Err(Refusal::forbidden(
+                "The Person who set this machine up stays its admin: no one changes their role \
+                 or takes them out.",
+            ));
+        }
         match to {
             Some(role) => roles.insert(person, role),
             None => roles.remove(&person),
         };
-        if !roles.values().any(|role| *role == Role::Admin) {
-            return Err(Refusal::conflict(
-                "This machine needs an admin: make another member one first.",
-            ));
-        }
         let changed = MemberChanged {
             person,
             role: to,
@@ -329,7 +340,9 @@ impl Members {
         let by = Participant::Person(member.by);
         self.allows(&by, crate::Right::Administer, false)?;
         let mut roles: BTreeMap<_, _> = self.every().into_iter().collect();
-        if roles.contains_key(&member.person) {
+        // By any name of theirs: the owner is not let in again by their
+        // network's.
+        if roles.contains_key(&self.named(member.person)) {
             return Err(Refusal::conflict(format!(
                 "{} is a member of this machine already.",
                 member.person
