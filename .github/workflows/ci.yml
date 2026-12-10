@@ -403,6 +403,18 @@ jobs:
           # It would cache pnpm's store before pnpm is installed.
           package-manager-cache: false
       - run: npm install --global --silent "$(jq -r .packageManager package.json)"
+      - id: paths
+        run: echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      # `check`'s pnpm store and Electron's download, which main's runs
+      # save; it only reads them. Without it each run fetched Electron from
+      # GitHub, and a 503 there failed it (670e101).
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ${{ steps.paths.outputs.store }}
+            ~/.cache/electron
+          key: pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-
       - run: rustup toolchain install
       # `check`'s cache: main's `rust` saves it, a superset of these.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
