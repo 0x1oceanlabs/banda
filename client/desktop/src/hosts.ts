@@ -74,7 +74,15 @@ import {
   TIMES,
   whereOf,
 } from "./routes"
-import { doorAnswers, type Link, RELAY_WAIT } from "./doors"
+import {
+  answering,
+  BANDA_LINE,
+  doorAnswers,
+  doorHosts,
+  type Link,
+  RELAY,
+  RELAY_WAIT,
+} from "./doors"
 import {
   addedAs,
   handedFrom,
@@ -155,43 +163,6 @@ function refusalOf(
   if (relay !== undefined && (typeof relay !== "string" || !RELAY.test(relay)))
     return "`relay` is not an http or https address with no path"
   return addressRefusal(ssh, banda, door, relay)
-}
-
-/** A relay's address, as `hosts.toml` names it: http or https, a host
- * and a port, no path. */
-const RELAY = /^https?:\/\/[\w.-]+(:\d{1,5})?\/?$/
-
-/** A door's line: the name its machine says, and its host key. */
-const BANDA_LINE = /^Banda on (.{1,64}) · ([\w-]{43})\s*$/u
-
-/** What answers at `address` within `within` ms: a door, by the line it
- * says; else, where `relay` asks it, an iroh relay, well at `/healthz`
- * as relay.banda.so is (ADR 0177, decision 5), told by what answers and
- * never by a door's not answering. Both are asked at once. */
-const answering = (address: string, relay: boolean, within: number) =>
-  Effect.map(
-    Effect.all(
-      [
-        isDoor(address) ? lineAt(address, within) : Effect.succeed(undefined),
-        relay && RELAY.test(address)
-          ? lineAt(address, within, "/healthz")
-          : Effect.succeed(undefined),
-      ],
-      { concurrency: "unbounded" }
-    ),
-    ([line, health]) => ({
-      line,
-      relayed: !BANDA_LINE.test(line ?? "") && isWell(health),
-    })
-  )
-
-/** Whether `health` is an iroh relay's word that it is well. */
-const isWell = (health: string | undefined) => {
-  try {
-    return (JSON.parse(health ?? "") as { status?: unknown }).status === "ok"
-  } catch {
-    return false
-  }
 }
 
 /** Why `ssh`, `banda` and `door` are no good; none when they are. A host
@@ -637,16 +608,6 @@ export function onBack(online: () => boolean, back: () => void, every = 3000) {
   }, every)
   timer.unref()
   return () => clearInterval(timer)
-}
-
-/** The host of each of `sockets` at another machine's door, with its
- * port where it has one, once, sorted: an engine through this machine's
- * loopback is at none. */
-export function doorHosts(sockets: readonly (string | undefined)[]): string[] {
-  const hosts = sockets.flatMap((url) =>
-    url?.startsWith("wss://") && URL.canParse(url) ? [new URL(url).host] : []
-  )
-  return [...new Set(hosts)].sort()
 }
 
 /** Other machines' engines (the module's words). */

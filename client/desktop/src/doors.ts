@@ -5,11 +5,12 @@
  * them (`atDoor`), asks them again beside an ssh that is not in yet
  * (`roadAgain`), and holds the one that answers (`held`), moving between
  * them as they answer. What this device keeps of that door, and whether
- * its host key may be held to, are routes.ts's (`KeptDoor`).
+ * its host key may be held to, are routes.ts's (`KeptDoor`). Which of the
+ * two an address is, it tells by what answers there (`answering`).
  */
 import { doorSocket, type EngineAt, type HostState } from "@banda/core"
 import { Console, Deferred, Effect } from "effect"
-import type { Door, Listed, Run } from "./routes"
+import { type Door, isDoor, lineAt, type Listed, type Run } from "./routes"
 
 /** What this device keeps of a machine's door now, and whether that
  * machine may be held to a host key. */
@@ -268,3 +269,50 @@ const throughRelay = (
     )
     return undefined
   })
+
+/** A relay's address, as `hosts.toml` names it: http or https, a host
+ * and a port, no path. */
+export const RELAY = /^https?:\/\/[\w.-]+(:\d{1,5})?\/?$/
+
+/** A door's line: the name its machine says, and its host key. */
+export const BANDA_LINE = /^Banda on (.{1,64}) · ([\w-]{43})\s*$/u
+
+/** What answers at `address` within `within` ms: a door, by the line it
+ * says; else, where `relay` asks it, an iroh relay, well at `/healthz`
+ * as relay.banda.so is (ADR 0177, decision 5), told by what answers and
+ * never by a door's not answering. Both are asked at once. */
+export const answering = (address: string, relay: boolean, within: number) =>
+  Effect.map(
+    Effect.all(
+      [
+        isDoor(address) ? lineAt(address, within) : Effect.succeed(undefined),
+        relay && RELAY.test(address)
+          ? lineAt(address, within, "/healthz")
+          : Effect.succeed(undefined),
+      ],
+      { concurrency: "unbounded" }
+    ),
+    ([line, health]) => ({
+      line,
+      relayed: !BANDA_LINE.test(line ?? "") && isWell(health),
+    })
+  )
+
+/** Whether `health` is an iroh relay's word that it is well. */
+const isWell = (health: string | undefined) => {
+  try {
+    return (JSON.parse(health ?? "") as { status?: unknown }).status === "ok"
+  } catch {
+    return false
+  }
+}
+
+/** The host of each of `sockets` at another machine's door, with its
+ * port where it has one, once, sorted: an engine through this machine's
+ * loopback is at none. */
+export function doorHosts(sockets: readonly (string | undefined)[]): string[] {
+  const hosts = sockets.flatMap((url) =>
+    url?.startsWith("wss://") && URL.canParse(url) ? [new URL(url).host] : []
+  )
+  return [...new Set(hosts)].sort()
+}
