@@ -10,7 +10,7 @@ with no centre) and story 1 (one Banda on every machine): the Person's
 machines update at different times, and still work together. It is step
 P4-3 of [the refactoring plan](../research/2026-12-07-deep-refactor-plan.md),
 track `client` (#2571). It adds to ADR 0014 (the contract) and ADR 0124
-(the door)._
+(the door), and changes ADR 0171, decision 4 (who calls strictly)._
 
 Banda has one `PROTOCOL`, 1, unmoved since the first commit, and four
 places check it by three rules: the engine's own API wants it equal
@@ -43,7 +43,9 @@ Roma chose, on 2026-12-10: **a new Banda understands the previous Stable
 and no older**; **when the Person's own machine is the older one, Banda
 says so and offers Update, and does not update by itself**; **the
 contract of each Stable is kept as Stable is made, by the release
-itself**.
+itself**; and, asked whether an engine refuses a field it does not know
+that the window sends, as a role in an invitation, or drops it and runs
+the rest as now: **"Отказывать"** (refuse).
 
 ## Decision
 
@@ -104,19 +106,26 @@ itself**.
    of decision 4. Making a Stable (`scripts/promote.mjs`) refuses a Dev
    whose run is red or missing.
 
+9. **The window calls strictly too.** It says `strict` in its `hello`,
+   as `banda call` does: a parameter a method does not take is refused,
+   never dropped, and the window says it with decision 4's words. This
+   changes ADR 0171, decision 4, where the window alone did not. Tried:
+   a session that did not call strictly sent Stable 0.2554
+   `network.invite` with a role, and it made a plain invitation, which on
+   that version is one for a device of the caller's own, with every
+   right; called strictly, it was refused. Stable 0.2554 reads `strict`
+   already, so this holds against it from the window's next release, and
+   the first Stable that carries roles carries this.
+
 ## What it leaves
 
-- A field an older engine does not know, sent by a window, which does
-  not call strictly (ADR 0171, decision 4), is dropped and the call runs
-  without it. Tried: a window's `network.invite` with a role, to Stable
-  0.2554, made a plain invitation, which on that version is one for a
-  device of the caller's own. Whether such a field is refused instead
-  changes ADR 0171 and is Roma's choice, in its own issue.
 - Typed facts with a version (P4-4) and one `PersonId` (P3-9) are steps
   of their own.
 
 ## Built in
 
+0. Decision 9: the window's `strict`, and its words, before any Stable
+   carries roles (#2927).
 1. Decision 4 and 5: the `unknown` field, the newer side's words, and
    the carried word that holds.
 2. Decisions 1 to 3: the range, `hello`, and the refusal with Update.
