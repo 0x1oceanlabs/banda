@@ -138,6 +138,12 @@ pub(crate) fn copier() -> impl banda_kernel::Copier {
     banda_git::copy::Worktrees
 }
 
+/// What says who started a Task (ADR 0179, decision 21): the agents
+/// module's rows, which the kernel takes as its port and names no App for.
+pub(crate) fn starters() -> impl banda_kernel::Starters {
+    banda_agents::starters::Starters
+}
+
 /// How many steps each engine part's ledger of migrations has, for the
 /// parts that have one, as `banda --version` says them (ADR 0092,
 /// decision 6). A part's ledger is its own to write, and is read only

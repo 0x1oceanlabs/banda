@@ -359,6 +359,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         // 0083).
         .environment(environment)
         .copier(apps::copier())
+        .starters(apps::starters())
         .own(places.own())
         .passes(places.passes());
     // The tokens the bytes module gives, which the engine serves beside

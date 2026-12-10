@@ -132,6 +132,13 @@ fn only_an_admin() -> Refusal {
 pub struct Members {
     owner: PersonId,
     roles: RwLock<BTreeMap<PersonId, Role>>,
+    /// The Person each Agent acts for, as the module that started its Task
+    /// said it when its pass first came (ADR 0179, decision 21). Who
+    /// started a Task never changes, so this never goes stale: a Person
+    /// removed loses their role, and their Agents with it. It keeps one
+    /// entry for each Agent that said hello in this run of the engine, a
+    /// few bytes each, and forgets them as the engine restarts.
+    acting: RwLock<BTreeMap<AgentId, PersonId>>,
     /// Held while the members change, one change at a time.
     pub(crate) changing: tokio::sync::Mutex<()>,
 }
@@ -143,6 +150,7 @@ impl Members {
         Members {
             owner,
             roles,
+            acting: RwLock::default(),
             changing: Default::default(),
         }
     }
@@ -154,9 +162,9 @@ impl Members {
     }
 
     /// Whether `participant` may do what `right` names, in a Project that
-    /// is `trusted` or not. An Agent stands as the Person its pass is
-    /// for: while the owner is the one member, every Task is theirs, and
-    /// the Person a pass names comes with P3-9 (S3).
+    /// is `trusted` or not. An Agent stands as the Person who started its
+    /// Task ([`Members::acts_for`]); one whose Task names none, as a
+    /// Harness process's shells, as the owner (#2813).
     pub fn allows(
         &self,
         participant: &Participant,
@@ -165,10 +173,28 @@ impl Members {
     ) -> Result<(), Refusal> {
         let person = match participant {
             Participant::Person(person) => *person,
-            Participant::Agent(_) => self.owner,
+            Participant::Agent(agent) => (self.acting.read())
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .get(agent)
+                .copied()
+                .unwrap_or(self.owner),
         };
         let role = self.role_of(person);
         decide(participant, right, Standing { role, trusted })
+    }
+
+    /// Says that `agent` acts for `person`, who started its Task.
+    pub(crate) fn acts_for(&self, agent: AgentId, person: PersonId) {
+        (self.acting.write())
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(agent, person);
+    }
+
+    /// Whether the Person `agent` acts for is known.
+    pub(crate) fn knows(&self, agent: AgentId) -> bool {
+        (self.acting.read())
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .contains_key(&agent)
     }
 
     /// The member a machine whose log says none has: its owner, an admin

@@ -25,6 +25,7 @@ pub struct KernelBuilder {
     machine: Option<PathBuf>,
     environment: Arc<dyn Environment>,
     copier: Option<Arc<dyn crate::Copier>>,
+    starters: Option<Arc<dyn crate::Starters>>,
     passes: Option<PathBuf>,
     pass_term: std::time::Duration,
     named: Option<watch::Receiver<Named>>,
@@ -72,6 +73,13 @@ impl KernelBuilder {
     /// worktree. With none, no Project has a Copy.
     pub fn copier(mut self, copier: impl crate::Copier) -> Self {
         self.copier = Some(Arc::new(copier));
+        self
+    }
+
+    /// What says who started a Task (ADR 0179, decision 21): the module
+    /// that keeps Tasks. With none, every Agent stands as the owner.
+    pub fn starters(mut self, starters: impl crate::Starters) -> Self {
+        self.starters = Some(Arc::new(starters));
         self
     }
 
@@ -228,6 +236,7 @@ impl KernelBuilder {
             window,
             environment: self.environment,
             copier: self.copier,
+            starters: self.starters,
             named: self.named,
             power: self.power,
         });
@@ -341,6 +350,7 @@ impl Kernel {
             machine: None,
             environment: Arc::new(Nowhere),
             copier: None,
+            starters: None,
             passes: None,
             pass_term: passes::TERM,
             named: None,

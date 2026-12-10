@@ -611,6 +611,7 @@ async fn serve(api: Arc<Api>, socket: WebSocket) {
     let never = std::future::pending();
     match who {
         Ok(caller) => {
+            api.kernel.learn(&caller).await;
             session(
                 api.kernel.clone(),
                 &api.engine,

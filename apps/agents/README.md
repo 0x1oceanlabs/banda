@@ -24,6 +24,13 @@ PR.
   of a New Task, and its Pane opens. Nothing is sent: the Person reads and
   sends, as for pulls' "Fix with the Agent" (ADR 0154, decision 5).
 
+- **It says who started a Task** (ADR 0179, decision 21): `Starters`,
+  the kernel's port, which the engine wires as it wires git's `Copier`.
+  A Task's row keeps its author from its first step; one an Agent started
+  is the Person's of the Task whose Agent did, by `parent` or by that
+  Agent's own Task, up the chain (`starters.rs`). The kernel asks once
+  for each Agent, and its Agent stands as that Person.
+
 - **A Thread works in its Project's folder, or in a Copy of its own**
   (ADR 0145). `agents.send` with `copy: true` starts a new Task in a Copy
   the engine makes for it first (`ModuleProject::make_copy`), named by the

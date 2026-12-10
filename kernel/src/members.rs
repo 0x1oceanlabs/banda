@@ -8,12 +8,13 @@
 
 use crate::access::{Members, Role};
 use crate::methods::{Asks, Nothing, Reads};
-use crate::project::Project;
+use crate::project::{ModuleProject, Project};
 use crate::projects::Own;
 use crate::{CommandId, Error, EventFilter, Participant, PersonId, Refusal};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use ts_rs::TS;
+use uuid::Uuid;
 
 crate::methods! {
     Members(Asked<'_>) as "MembersMethods" in "./" {
@@ -231,4 +232,20 @@ async fn say(machine: &Project, author: Participant, changed: MemberChanged) -> 
             Ok(())
         })
         .await
+}
+
+/// Who started a Task (ADR 0179, decision 21): the port the kernel asks
+/// once for each Agent, as its pass first comes, and keeps the answer in
+/// [`Members`]. The module that keeps Tasks answers it from its own
+/// tables, which it alone writes; the kernel names no module, as it takes
+/// [`Copier`](crate::Copier).
+#[async_trait::async_trait]
+pub trait Starters: Send + Sync + 'static {
+    /// The module whose tables say it.
+    fn module(&self) -> &'static str;
+
+    /// The Person the Task `thread` acts for, as `project` keeps it: the
+    /// one who started it, or the Person of the Task whose Agent did. None
+    /// for one it cannot say.
+    async fn acts_for(&self, project: &ModuleProject, thread: Uuid) -> Option<PersonId>;
 }

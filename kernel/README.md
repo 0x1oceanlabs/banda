@@ -125,9 +125,15 @@ The kernel holds only what every module needs, and it names no module.
   every subscription passes through it, before any module code runs. A
   role says what a Person may do (ADR 0179, decision 3): an admin
   everything, a member all but administer the machine, a viewer read; a
-  Person with no role, nothing. An Agent stands as its Person, the
-  machine's owner until the Person a pass is for is written in it (S3),
-  and never above them: it reads and changes the work, changes the
+  Person with no role, nothing. An Agent stands as the Person who
+  started its Task, and never above them. The kernel asks the port
+  `Starters` once for each Agent, as its pass first says hello, and keeps
+  the answer in `Members`, so a call reads only memory, and a Person
+  removed takes their Agents' rights with them at once. The agents module
+  answers it from its own rows (`author`, then `parent`, up the chain;
+  ADR 0179, decision 21), and the engine wires it as it wires `Copier`.
+  A pass that names no Task, as a Harness process's shells', stands as
+  the owner (#2813). An Agent reads and changes the work, changes the
   Project itself (`Manage`) where its Person trusts the Project its pass
   keeps it in (ADR 0162): a Project's modules and `projects.*`, never the
   machine's or the window's. It never says what is trusted (`Trust`, nor
