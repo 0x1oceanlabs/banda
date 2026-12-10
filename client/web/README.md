@@ -261,6 +261,12 @@ PR.
     no quiet but its own, or leaves done, asking or failed to the Marks.
     The window holds Banda's defaults till the look comes
     (`calls/settings.ts`).
+  - Banda's Quiet is the Person's, the same on every machine of their
+    network (ADR 0098, decision 21; ADR 0181): `calls/quiet.ts` follows
+    `network.quieted` and sets `network.quiet`, and while it holds nothing
+    is told here and no machine pushes (`engine/src/tell.rs`). The
+    desktop's Do Not Disturb stays apart, the device's own: it hides what
+    this device shows, and the call still counts as told.
   - A Thread Pane marks its turn seen only with the focus in the window in
     front, so a Thread that finishes behind another window calls.
 - **Sounds** (ADR 0009). Of the news, the window plays the loudest, and

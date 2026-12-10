@@ -12,6 +12,14 @@ last toasts again.
 - **`app.toml`**, what no code says ([how a module declares
   itself](../../apps/README.md)).
 
+## Quiet
+
+The Person's Quiet holds every call, on every machine of their network
+(ADR 0181): the engine keeps it in the network's log, and the window
+reads it (`client/web/src/calls/quiet.ts`). The module tells nothing while
+it holds. The desktop's Do Not Disturb is the device's alone, apart from
+it: the module reads it as `[notify]` says (`pane/src/system.ts`).
+
 ## Its decisions
 
 [The index](../../docs/adr/README.md) says which of them still bind.
