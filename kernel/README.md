@@ -176,6 +176,12 @@ The kernel holds only what every module needs, and it names no module.
   port every name of a member (`Devices::members`). A member's own ID is
   always theirs, only the owner has a second name, and nothing on disk is
   rewritten (decision 19).
+  What is a Person's own, as their Quiet (ADR 0181, decision 5), a
+  module asks of `Call::own` (`Members::own`): whom the caller stands
+  as, as `allows` reads it: a Person by that name, an Agent as its
+  Person; an Agent whose Person is not known stands as the owner while
+  the owner is the one member, and is refused once there are more
+  (#2813).
 - **The Project wall** (ADR 0019, decision 2). A caller with an Agent's
   pass calls, subscribes and streams only in that pass's Project. The
   kernel checks it where it finds the Project, before the access decision

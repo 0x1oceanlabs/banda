@@ -184,15 +184,39 @@ impl Members {
         right: Right,
         trusted: bool,
     ) -> Result<(), Refusal> {
-        let role = match participant {
-            Participant::Person(person) => self.role_of(*person),
-            Participant::Agent(agent) => match self.acting_for(*agent) {
-                Some(person) => self.role_of(person),
-                None if self.read().len() > 1 => Some(Role::Member),
-                None => self.role_of(self.owner),
-            },
+        let role = match self.stands_as(participant) {
+            Some(person) => self.role_of(person),
+            None => Some(Role::Member),
         };
         decide(participant, right, Standing { role, trusted })
+    }
+
+    /// The Person whose own `participant` acts on, as a Person's Quiet
+    /// (ADR 0181, decision 5): whom they stand as ([`Members::stands_as`]).
+    /// Refused an Agent whose Person is not known once the machine has
+    /// more than one member (#2813).
+    pub fn own(&self, participant: &Participant) -> Result<PersonId, Refusal> {
+        self.stands_as(participant).ok_or_else(|| {
+            Refusal::forbidden(
+                "This Agent's Person is not known, and this machine has more than one member.",
+            )
+        })
+    }
+
+    /// Whom `participant` stands as: a Person by the name this machine
+    /// knows them by, an Agent as the Person who started its Task. One
+    /// whose Person is not known, as a Harness process's shells, whose
+    /// pass names no Task, stands as the owner while the owner is the
+    /// machine's one member, and as no one once it has more (#2813).
+    fn stands_as(&self, participant: &Participant) -> Option<PersonId> {
+        match participant {
+            Participant::Person(person) => Some(self.named(*person)),
+            Participant::Agent(agent) => match self.acting_for(*agent) {
+                Some(person) => Some(self.named(person)),
+                None if self.read().len() > 1 => None,
+                None => Some(self.owner),
+            },
+        }
     }
 
     /// The Person `agent` acts for, once known.
@@ -587,6 +611,29 @@ mod tests {
         members.also_named(None);
         assert!(may(Participant::Person(network), Right::Read).is_err());
         assert_eq!(may(Participant::Person(owner), Right::Administer), Ok(()));
+    }
+
+    /// A Person's own, as their Quiet, is theirs, and their Agent's where
+    /// they trust its Project (ADR 0162; ADR 0181, decision 5).
+    #[test]
+    fn an_agent_acts_on_the_own_of_the_person_it_stands_as() {
+        let (owner, ann, network) = (PersonId::new(), PersonId::new(), PersonId::new());
+        let members = Members::of(owner);
+        members.also_named(Some(network));
+        let (owners, anns, unknown) = (AgentId::new(), AgentId::new(), AgentId::new());
+        members.acts_for(owners, owner);
+        members.acts_for(anns, ann);
+        let own = |participant| members.own(&participant);
+        assert_eq!(own(Participant::Person(network)), Ok(owner));
+        // The owner alone: an Agent whose Person is not known acts for them.
+        assert_eq!(own(Participant::Agent(unknown)), Ok(owner));
+
+        members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, Role::Member)]));
+        assert_eq!(own(Participant::Person(ann)), Ok(ann));
+        assert_eq!(own(Participant::Agent(anns)), Ok(ann));
+        assert_eq!(own(Participant::Agent(owners)), Ok(owner));
+        let unknown = own(Participant::Agent(unknown)).unwrap_err();
+        assert_eq!(unknown.code, crate::Code::Forbidden);
     }
 
     #[test]

@@ -103,7 +103,7 @@ pushes and where the Person looks are the owner's devices alone. Only
 the owner writes the network's log: another admin's `network.add` and
 `allow` pair a device of their own, kept apart so, and the rest that
 writes it (`admit`, `join`, `take`, `remove_machine`, `hand`, `unhand`,
-`quiet`, removing one of the owner's devices) is refused them. For
+removing one of the owner's devices) is refused them. For
 a new member the module makes their ID, as no device proves one it
 names, and the kernel takes them in as a member before the device hears
 it is paired (`engine/src/invited.rs`); one the kernel does not take in,
@@ -186,7 +186,19 @@ set. Any machine says it, and the last by `at` holds on every machine.
 only where it changes what the log says, while the log is under half
 full; past that it holds on this machine alone, and `here_only` says so.
 `network.quieted` says it now and as it changes, for `notifications` to
-read: this module is the log's one writer.
+read: this module is the log's one writer. Both act on the caller's own
+Quiet, a right of their own (`Read`, ADR 0179 decision 14's third
+column): the owner's, by the ID this machine minted or the network's
+Person, goes through the log as above; any other member's, a viewer's
+too, is kept on this machine alone, in `members-quiet.json` (put aside
+as `members-quiet.unread` where it does not read), and silences them and
+no one else (ADR 0181, decision 5). Whose Quiet a call acts on, the
+kernel says (`Call::own`), so the network's Person is the owner wherever
+its table of names says so; an Agent's pass reaches neither, as the
+machine's wall holds (ADR 0162, step 1). A member taken out loses theirs
+as their devices go (`Devices::members`), and what they read of it ends.
+The engine's pushes and the desktop's calls stay the owner's: a member's
+devices are pushed nothing.
 
 `network.nearby` lists the other computers of the tailnet whose door, on
 that same port, answers with a Banda engine's line: each one's name, door

@@ -1796,6 +1796,19 @@ fn an_agents_banda_acts_under_its_pass() {
         assert!(!reported.contains("## The workspaces of"), "{whose}");
     }
 
+    // Its Person's Quiet is the machine's, past the wall: no pass sets
+    // it (ADR 0162, step 1).
+    for (whose, variables) in [("session", session), ("process", process)] {
+        let until = json!({ "until": null }).to_string();
+        let set = places.as_agent(variables, &["call", "network.quiet", "--params", &until]);
+        assert_eq!(refusal(&set), "forbidden", "{whose}");
+        let said = self::refused(&set);
+        assert_eq!(
+            said["error"]["message"], "An Agent's pass is for its Project, not this machine.",
+            "{whose}"
+        );
+    }
+
     // A pass the engine does not know is refused, in words that say so.
     let engine_url = text(&session["BANDA_ENGINE"]);
     let stranger = json!({ "BANDA_TOKEN": "0".repeat(64), "BANDA_ENGINE": engine_url });
