@@ -151,9 +151,24 @@ network too.
   and stop it with the same two.
 - **The log does not travel after the join.** With `serve-door` off on
   both, the two machines never meet (#2828): an entry made after the
-  join, as the Person's Quiet, stays where it was made. To try one, serve
-  the machine's door before the join (`serve-door true`, port 9443 for a
-  trial), and turn it off again after.
+  join, as the Person's Quiet, stays where it was made. Serving the
+  machine's door (`serve-door true`) changes the host's `tailscale
+  serve`, which an Agent is not let do. Within the trials, carry the log
+  by hand: `banda call network.take` on the machine that lacks the entry.
+- **One machine joins the other's network.** Connect in a window makes
+  the window's machine take the added one into its own network. For the
+  other way round, carry the three steps by hand, as
+  `client/desktop/e2e/hosts.spec.ts` does: `network.admit` on the
+  machine whose network it is, `network.join` on the one that joins,
+  then `network.take` on the first.
+- **As an Agent, by hand.** The trial's `banda` drops `BANDA_TOKEN` and
+  `BANDA_ENGINE`, so a call through it is the console's, the owner's,
+  whatever pass you give it. To call as an Agent, run the trial's
+  `bin/banda` with the trial's folders and the Agent's pass: the
+  Harness process's from `/proc/<pid>/environ`, or a Task's session
+  pass from `FAKE_AGENT_SHELLS`. That file holds only the last session
+  opened, and the title's run writes over it a second later: copy it as
+  the turn starts.
 - **Two trials on one machine** work the same way, with two worktrees;
   the relay may then listen on `127.0.0.1` (`BANDA_TEST_RELAY_ADDRESS`).
 - **A browser tab on the machine** needs Banda's browser set up there.
