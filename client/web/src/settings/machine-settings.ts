@@ -121,19 +121,27 @@ export function useMachineSettings(
 
 /**
  * Why the caller may not change `file` on `engine`'s machine, in the
- * words its engine refuses a change with, read while `on`: none where
- * they may, or until it is read (ADR 0179). A row shows these words
- * where it would offer the change, and offers none.
+ * words its engine refuses a change with, read while `on`, and again as
+ * `members` is read anew, as a role may have changed: none where they
+ * may, or until it is read (ADR 0179). A row says these words after its
+ * own (`withRefused`) and offers no change.
  */
 export function useRefused(
   engine: Engine,
   file: string,
-  on: boolean
+  on: boolean,
+  members: unknown
 ): string | undefined {
   const read = useMemo(
     () => (on ? () => engine.call("keys.settings_read", { file }) : null),
-    [engine, file, on]
+    // A new read of the members reads it again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine, file, on, members]
   )
   const said = useRead(read)
   return said.state === "ready" ? said.value.refused : undefined
 }
+
+/** A row's own words, and why the Person may not change it after them. */
+export const withRefused = (about: string | undefined, refused?: string) =>
+  [about, refused].filter(Boolean).join(" ")
