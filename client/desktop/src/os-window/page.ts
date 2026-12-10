@@ -27,7 +27,7 @@ import {
 import { Effect, FiberSet, Layer } from "effect"
 import { app, net, protocol, session } from "electron"
 import { relayed, relayedAs } from "../bytes"
-import type { Hosts } from "../hosts"
+import { Hosts } from "../hosts"
 
 /** The page's origin; the engine lets it in (kernel/src/api.rs, APP_ORIGIN). */
 const ORIGIN = "app://banda"
@@ -75,12 +75,14 @@ export const cspOf = (framed: readonly string[]) =>
     "img-src 'self' data: crx: app://files",
     "media-src 'self' app://files",
     "font-src 'self' data:",
-    // The engine, and another machine's at its door on the tailnet (ADR
-    // 0124, decision 4), whose names Tailscale gives under ts.net, on any
-    // port: Banda Dev's door is 8443 where Stable's has 443; the page's
-    // own files, as Ghostty fetches its WebAssembly; and the byte host's
-    // ranges, as a PDF is read (ADR 0073, decision 5).
-    "connect-src 'self' ws://127.0.0.1:* wss://*.ts.net:* app://files",
+    // The engine, and another machine's through this machine's loopback,
+    // as its relay is dialled (ADR 0177); another machine's door (ADR
+    // 0124, decision 4), which main lets the page reach only where this
+    // device joined or is joining (`reaches`), as a policy is fixed when
+    // the page loads; the page's own files, as Ghostty fetches its
+    // WebAssembly; and the byte host's ranges, as a PDF is read (ADR
+    // 0073, decision 5).
+    "connect-src 'self' ws://127.0.0.1:* wss: app://files",
     // The modules' pages a Pane shows in a frame, each on an origin of its
     // own, as a Thread's Visuals (ADR 0037), and a file's page, sandboxed.
     `frame-src ${framed.join(" ")}`,
@@ -89,6 +91,12 @@ export const cspOf = (framed: readonly string[]) =>
     "form-action 'none'",
     "frame-ancestors 'none'",
   ].join("; ")
+
+/** Whether the page may open a socket at `url`: at a door of `doors`,
+ * each a host with its port where it has one (`Hosts.doors`), and no
+ * other. */
+export const reaches = (url: string, doors: readonly string[]) =>
+  URL.canParse(url) && doors.includes(new URL(url).host)
 
 /** The file of the built page in `folder` that `address` asks for, its
  * index for the root; none for another host, or a path outside the
@@ -158,6 +166,7 @@ export const pageLayer = <R>(folder: string, modules: Served<R>) =>
       const csp = cspOf(
         [...Object.keys(modules), "preview"].map((host) => `app://${host}`)
       )
+      const doors = (yield* Hosts).doors
       const answer = (request: Request) => {
         const host = hosts.get(new URL(request.url).host)
         if (host)
@@ -187,11 +196,32 @@ export const pageLayer = <R>(folder: string, modules: Served<R>) =>
             (_contents, permission, answer) =>
               answer(permission === "clipboard-sanitized-write")
           )
+          // The page's sockets at another machine's door; a module's
+          // frame answers to its own policy.
+          session.defaultSession.webRequest.onBeforeRequest(
+            { urls: ["wss://*/*"] },
+            ({ url, frame }, answer) => {
+              // A frame gone, or a socket of no frame, as a worker's, is
+              // held to the page's list too.
+              let framed: string | undefined
+              try {
+                framed = frame?.url
+              } catch {
+                framed = undefined
+              }
+              if (framed !== undefined && !fromPage(framed)) return answer({})
+              void run(doors).then(
+                (now) => answer({ cancel: !reaches(url, now) }),
+                () => answer({ cancel: true })
+              )
+            }
+          )
         }),
         () =>
           Effect.sync(() => {
             protocol.unhandle("app")
             session.defaultSession.setPermissionRequestHandler(null)
+            session.defaultSession.webRequest.onBeforeRequest(null)
           })
       )
     })

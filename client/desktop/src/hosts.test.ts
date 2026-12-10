@@ -33,6 +33,7 @@ import {
   Hosts,
   hostsOf,
   onBack,
+  doorHosts,
   removedFrom,
   rewrite,
   setIn,
@@ -178,6 +179,19 @@ it("a door's address is read as the engine reads one, by the list both are held 
   for (const [door, name, port] of listed.doors)
     expect(doorParts(door), door).toMatchObject({ name, port, local: false })
   for (const no of listed.not) expect(doorParts(no), no).toBeUndefined()
+})
+
+it("the doors the page may reach are each door's host once, with its port, and no engine through this machine's loopback", () => {
+  expect(
+    doorHosts([
+      "wss://arc.example.ts.net/ws",
+      "wss://devbox.example.com:8443/ws",
+      "wss://Arc.example.ts.net:443/ws",
+      "ws://127.0.0.1:7777/ws",
+      "https://other.example/ws",
+      undefined,
+    ])
+  ).toEqual(["arc.example.ts.net", "devbox.example.com:8443"])
 })
 
 it("a terminal's ssh is Banda's own, but with a terminal and free to ask", () => {
@@ -2954,6 +2968,9 @@ it.live(
           ["roma@arc", "under ts.net"],
         ] as const)
           expect((yield* Effect.flip(hosts.door(door))).message).toContain(why)
+        // The page may reach none of them: the one found is this
+        // machine's loopback, and the rest were refused.
+        expect(yield* hosts.doors).toEqual([])
         // Its own ask, as a desktop, from Banda's origin; nothing else.
         expect(yield* hosts.asked(asks(key))).toBe(`signed:${asks(key)}`)
         for (const message of [

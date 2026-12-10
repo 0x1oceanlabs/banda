@@ -610,6 +610,16 @@ export function onBack(online: () => boolean, back: () => void, every = 3000) {
   return () => clearInterval(timer)
 }
 
+/** The host of each of `sockets` at another machine's door, with its
+ * port where it has one, once, sorted: an engine through this machine's
+ * loopback is at none. */
+export function doorHosts(sockets: readonly (string | undefined)[]): string[] {
+  const hosts = sockets.flatMap((url) =>
+    url?.startsWith("wss://") && URL.canParse(url) ? [new URL(url).host] : []
+  )
+  return [...new Set(hosts)].sort()
+}
+
 /** Other machines' engines (the module's words). */
 export class Hosts extends Context.Service<
   Hosts,
@@ -618,6 +628,12 @@ export class Hosts extends Context.Service<
     readonly current: Effect.Effect<HostState[]>
     /** The hosts, now and each time one changes. */
     readonly changes: Stream.Stream<HostState[]>
+    /** Where the page may connect besides this machine
+     * (os-window/page.ts), each a door's host with its port where it has
+     * one: the doors the hosts are reached at now, and the last one `door`
+     * found, which the page asks at next. A machine reached through its
+     * relay is at this machine's loopback, and names none. */
+    readonly doors: Effect.Effect<readonly string[]>
     /** Where host `name`'s engine listens, through the forward: it waits
      * while the host connects, and while its engine is stopped there, and
      * tries a refused one again at once; it fails for one refused, or not
@@ -774,6 +790,9 @@ export class Hosts extends Context.Service<
         const engine = yield* OwnEngine
         const scope = yield* Effect.scope
         const all = yield* SubscriptionRef.make<readonly Kept[]>([])
+        // The socket of the door `door` found last, which the page asks
+        // at next.
+        let asking: string | undefined
         const own = yield* Effect.cached(
           program.path.pipe(
             Effect.flatMap(versionOf),
@@ -1090,6 +1109,9 @@ export class Hosts extends Context.Service<
         return {
           current: Effect.map(SubscriptionRef.get(all), seen),
           changes: SubscriptionRef.changes(all).pipe(Stream.map(seen)),
+          doors: Effect.map(SubscriptionRef.get(all), (list) =>
+            doorHosts([...list.map((one) => one.address?.url), asking])
+          ),
           address: (name: string) =>
             Effect.flatMap(wake(name, ["refused"]), (kept) =>
               // A refusal from the go that was asked past does not count.
@@ -1186,6 +1208,7 @@ export class Hosts extends Context.Service<
               // an invitation used, for a machine that is added already
               // would be spent on nothing.
               yield* notAdded(door, hostKey)
+              if (!relayed) asking = doorSocket(door)
               return {
                 name,
                 hostKey,
