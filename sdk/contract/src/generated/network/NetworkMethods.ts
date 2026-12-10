@@ -106,7 +106,9 @@ meet: CallMethod<Entries, Array<Entry>>,
  * machine dials, as main's own client does: a device is refused,
  * and an Agent's pass is, by the machine's wall. A `call`, so no
  * receipt keeps what it was handed. An admin's, with the
- * network's methods (ADR 0179, decision 14).
+ * network's methods (ADR 0179, decision 14). With `team`, the
+ * machine is a team's where the window is that device: this
+ * engine carries the Person's Quiet there (#2867).
  */
 dial: CallMethod<Dial, Dialled>, 
 /**
@@ -211,7 +213,9 @@ unmet: StreamMethod<Nothing, Array<Unmet>>,
  * until turned off with none, or off with a past one. The owner's
  * is said on all their machines, in the network's log; another
  * member's, a viewer's too, is kept on this machine alone, and
- * silences them and no one else (decision 5).
+ * silences them and no one else (decision 5). With `at`, as a
+ * member's own engine carries their Quiet here (#2867), it holds
+ * only if newer than the one held.
  */
 quiet: CommandMethod<Quieting, Quieted>, 
 /**

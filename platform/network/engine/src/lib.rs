@@ -50,6 +50,7 @@
 //! (`network.push_to`, [`push`]), and this machine pushes there
 //! ([`Paired::push`]).
 
+pub mod carry;
 mod dialled;
 mod files;
 mod invited;
@@ -61,14 +62,14 @@ mod quiet;
 mod relayed;
 mod served;
 
-pub use dialled::Seed;
+pub use dialled::{Dial, Dialled, DialledTeam, Seed, Signer, TeamDoor};
 use files::{keep_json, read_or_none, read_or_set_aside, set_aside};
 use invited::{Invited, Owner, live, person};
 pub use invited::{Inviting, Uninviting};
 pub use log::{Entry, SaidLogin};
 pub use nearby::{Near, door_line};
 pub use push::{Pushed, Subscription};
-pub use quiet::{Quiet, Quieted, Quieting};
+pub use quiet::{Carried, Carry, Quiet, Quieted, Quieting};
 pub use served::Serving;
 
 use banda_kernel::access::Role;
@@ -339,6 +340,9 @@ struct Kept {
     endpoint: watch::Sender<Option<iroh::Endpoint>>,
     /// The connection it keeps to each of them, which their pipes share.
     dialled: Mutex<HashMap<iroh::PublicKey, iroh::endpoint::Connection>>,
+    /// The machines this one's window dials by their host keys, by its
+    /// device's key.
+    dialler: Arc<dialled::Dialler>,
     /// The others not met at their last try, and why (#2831).
     unmet: watch::Sender<Vec<meeting::Unmet>>,
     /// Who a session of a device of the network's log acts as: this
@@ -448,6 +452,7 @@ impl Paired {
             relay: OnceLock::new(),
             endpoint: watch::channel(None).0,
             dialled: Mutex::default(),
+            dialler: Arc::default(),
             unmet: watch::channel(Vec::new()).0,
             owner,
             nowhere: ProjectId::new(),
@@ -1860,17 +1865,11 @@ pub struct NetworkModule {
     /// The tailnet's HTTPS port this Banda's doors are served on, its
     /// channel's (`served_port`), where it looks for those near.
     https: u16,
-    /// The machines this one's window dials by their host keys.
-    dialler: std::sync::Arc<dialled::Dialler>,
 }
 
 impl NetworkModule {
     pub fn new(paired: Paired, https: u16) -> Self {
-        Self {
-            paired,
-            https,
-            dialler: std::sync::Arc::default(),
-        }
+        Self { paired, https }
     }
 }
 
@@ -1930,7 +1929,9 @@ banda_kernel::methods! {
         /// machine dials, as main's own client does: a device is refused,
         /// and an Agent's pass is, by the machine's wall. A `call`, so no
         /// receipt keeps what it was handed. An admin's, with the
-        /// network's methods (ADR 0179, decision 14).
+        /// network's methods (ADR 0179, decision 14). With `team`, the
+        /// machine is a team's where the window is that device: this
+        /// engine carries the Person's Quiet there (#2867).
         call dial(Dial) -> Dialled, Administer;
         /// Removes a machine from the network, by its host key: it signs
         /// for it no more, what it wrote apart counts for nothing, and
@@ -2007,7 +2008,9 @@ banda_kernel::methods! {
         /// until turned off with none, or off with a past one. The owner's
         /// is said on all their machines, in the network's log; another
         /// member's, a viewer's too, is kept on this machine alone, and
-        /// silences them and no one else (decision 5).
+        /// silences them and no one else (decision 5). With `at`, as a
+        /// member's own engine carries their Quiet here (#2867), it holds
+        /// only if newer than the one held.
         command quiet(Quieting) -> Quieted, Read;
         /// The caller's own Quiet here, now and as it changes (ADR 0181).
         stream quieted(Nothing) -> Quieted, Read;
@@ -2365,31 +2368,6 @@ fn reaching(asks: Option<DeviceId>, named: Option<DeviceId>) -> Result<Option<De
     }
 }
 
-/// A machine to dial by its host key (`network.dial`).
-#[derive(Debug, Deserialize, JsonSchema, TS)]
-#[ts(export, export_to = "network/")]
-pub struct Dial {
-    /// The machine's host key, public: Ed25519, as base64url.
-    host_key: String,
-    /// The relay it is reached through, as its `hosts.toml` entry names
-    /// it: `https://relay.banda.so`.
-    relay: String,
-    /// The seed of the device key this window dials by: Ed25519's 32
-    /// bytes, as base64url. Held in memory alone, for this run.
-    #[schemars(with = "String")]
-    #[ts(type = "string")]
-    seed: Seed,
-}
-
-/// Where a machine dialled is reached here.
-#[derive(Debug, Serialize, JsonSchema, TS)]
-#[ts(export, export_to = "network/")]
-pub struct Dialled {
-    /// The port of this machine's loopback that carries each connection
-    /// to its door.
-    port: u16,
-}
-
 #[derive(Debug, Deserialize, JsonSchema, TS)]
 #[ts(export, export_to = "network/")]
 pub struct Hand {
@@ -2506,8 +2484,10 @@ impl NetworkModule {
             host_key,
             relay,
             seed,
+            team,
         } = dial;
-        let port = self.dialler.port(seed, &host_key, &relay).await?;
+        let dialler = &self.paired.0.dialler;
+        let port = dialler.port(seed, &host_key, &relay, team).await?;
         Ok(Dialled { port })
     }
 
@@ -2608,10 +2588,10 @@ impl NetworkModule {
         Ok(watching(self.paired.0.members.subscribe()))
     }
 
-    async fn quiet(&self, call: Call, Quieting { until }: Quieting) -> Result<Quieted, Refusal> {
+    async fn quiet(&self, call: Call, quieting: Quieting) -> Result<Quieted, Refusal> {
         let whose = self.whose_quiet(&call)?;
         let (paired, by) = (self.paired.clone(), call.device());
-        written(move || paired.say_quiet_of(whose, by, until)).await
+        written(move || paired.say_quiet_of(whose, by, quieting)).await
     }
 
     async fn quieted(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {

@@ -214,6 +214,38 @@ as their devices go (`Devices::members`), and what they read of it ends.
 The engine's pushes and the desktop's calls stay the owner's: a member's
 devices are pushed nothing.
 
+One bell sets Quiet on the team machines too (#2867). Main dials a
+team's machine through its relay as the device it is there, and says so
+with `network.dial`'s `team` (the device and the machine's name); such a
+machine is a `TeamDoor` (`Paired::team_doors`). This module
+(`engine/src/carry.rs`) follows the Person's Quiet and sets it at each
+team door as that device, by the key whose seed main handed; the engine
+says the door's hello (`engine/src/team.rs` of the `banda` crate,
+`Client::at_door` with the app's origin, as the device was paired from
+the window's page). It carries the `at` the Quiet was set at:
+`network.quiet` takes an optional `at`, up to a day past the machine's
+clock, and a Quiet carried so holds only if it is newer than the one
+held there. Machines of this machine's own network are not carried to:
+its log carries it there. `Quieted.carried` says, beside the Quiet
+carried, how it stands at each: `holds`; `later`, where a Quiet set
+there since holds; `missed`, asked again once each time a connection to
+it is made again; or `refused` with its words (a Banda there from
+before S3d, or the Person is no member there now; not asked again for
+that Quiet, as a refusal that may pass later is `missed`).
+
+What it does not hold:
+
+- a team machine the window has not reached through its relay since the
+  engine started gets nothing until it does: its tailnet door and an ssh
+  forward are not dialled by the engine, and the seed is never written;
+- nothing is read back: a Quiet turned off at the team machine's door,
+  from a phone, is not learned by the Person's own engine, whose bell
+  still says it until it ends; a carry sent again after it loses to its
+  newer `at`;
+- an engine there from between S3d and #2867 takes a carried Quiet as
+  set now, as it knows no `at`: there a carry sent again can turn on a
+  Quiet turned off at its door since.
+
 `network.nearby` lists the other computers of the tailnet whose door, on
 that same port, answers with a Banda engine's line: each one's name, door
 and host key, a suggestion and never a trust (ADR 0152, decision 5;

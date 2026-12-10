@@ -188,12 +188,15 @@ impl Client {
     /// decision 3): a device's own, or this machine's host key where it
     /// comes as a guest (ADR 0125). The door
     /// must prove the host key kept, in its challenge and in its welcome,
-    /// before and after this device says who it is. `nowhere` says that
+    /// before and after this device says who it is. `origin` is the page's
+    /// the device was paired from, which its hello says, as a door holds a
+    /// device to it: the empty line for a program's. `nowhere` says that
     /// no door answers there.
     pub(crate) async fn at_door(
         pipe: Box<dyn Pipe>,
         kept: &crate::there::Kept,
         sign: &(dyn Fn(&[u8]) -> Vec<u8> + Sync),
+        origin: &str,
         nowhere: &str,
     ) -> Result<Client, Failure> {
         use banda_kernel::devices::{
@@ -218,8 +221,16 @@ impl Client {
                 .verify(message.as_bytes(), &sig)
                 .map_err(|_| another())
         };
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest;
         // The door answers no one's name: any Host serves.
-        let (socket, _) = tokio_tungstenite::client_async("ws://door/ws", pipe)
+        let mut request = "ws://door/ws"
+            .into_client_request()
+            .map_err(Failure::broken)?;
+        if !origin.is_empty() {
+            let origin = origin.parse().map_err(Failure::broken)?;
+            request.headers_mut().insert("origin", origin);
+        }
+        let (socket, _) = tokio_tungstenite::client_async(request, pipe)
             .await
             .map_err(|_| Failure::Away(nowhere.to_owned()))?;
         let mut client = Client::over(socket);
@@ -256,8 +267,7 @@ impl Client {
             .fill(&mut mine)
             .map_err(Failure::broken)?;
         let nonce = URL_SAFE_NO_PAD.encode(mine);
-        // A program has no page, and so no origin: the empty line.
-        let said = hello_message(&door_nonce, &host_key, "", &nonce);
+        let said = hello_message(&door_nonce, &host_key, origin, &nonce);
         let hello = DeviceFrame::Hello {
             protocol: Protocols {
                 min: PROTOCOL,

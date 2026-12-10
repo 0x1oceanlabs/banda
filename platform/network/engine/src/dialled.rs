@@ -21,13 +21,22 @@
 //!
 //! The seed is held in memory alone, for the engine's run: never written,
 //! never logged, and [`Seed`] prints nothing of itself.
+//!
+//! A machine dialled with the device this window is there, a machine of a
+//! team where the Person is a member, is a [`TeamDoor`]: this engine
+//! comes to its door as that device, by the seed's key, to carry the
+//! Person's Quiet there (#2867). Only those dialled in this run are.
 
 use crate::key_bytes;
 use crate::relayed::{ALPN, endpoint, piped};
-use banda_kernel::Refusal;
+use banda_kernel::devices::Pipe;
+use banda_kernel::{DeviceId, Refusal};
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use iroh::endpoint::Connection;
 use iroh::{Endpoint, EndpointAddr, PublicKey, RelayUrl, SecretKey, Watcher};
-use serde::{Deserialize, Deserializer};
+use schemars::JsonSchema;
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
 use std::fmt;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -35,6 +44,47 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::{Mutex, watch};
+use ts_rs::TS;
+
+/// A machine to dial by its host key (`network.dial`).
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Dial {
+    /// The machine's host key, public: Ed25519, as base64url.
+    pub(crate) host_key: String,
+    /// The relay it is reached through, as its `hosts.toml` entry names
+    /// it: `https://relay.banda.so`.
+    pub(crate) relay: String,
+    /// The seed of the device key this window dials by: Ed25519's 32
+    /// bytes, as base64url. Held in memory alone, for this run.
+    #[schemars(with = "String")]
+    #[ts(type = "string")]
+    pub(crate) seed: Seed,
+    /// The device this window is at that machine, where it is a machine
+    /// of a team the Person is a member of, and the name the window calls
+    /// it by: this engine comes to its door as that device, to carry the
+    /// Person's Quiet there (#2867). None where it is not, or not known yet.
+    #[serde(default)]
+    #[ts(optional)]
+    pub(crate) team: Option<DialledTeam>,
+}
+
+/// A machine dialled as a machine of a team (`Dial::team`).
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct DialledTeam {
+    pub(crate) device: DeviceId,
+    pub(crate) name: String,
+}
+
+/// Where a machine dialled is reached here.
+#[derive(Debug, Serialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Dialled {
+    /// The port of this machine's loopback that carries each connection
+    /// to its door.
+    pub(crate) port: u16,
+}
 
 /// The seed of a device's key, Ed25519's 32 bytes, as main hands it with
 /// a dial: base64url on the wire, and nothing of it in any print.
@@ -75,10 +125,34 @@ pub(crate) struct Dialler {
     /// Each machine's connection, in a slot of its own: one being made
     /// holds its machine's slot alone.
     connections: Mutex<HashMap<Line, Slot>>,
+    /// The machines dialled with the device this window is there, by
+    /// their host keys: the line and seed a stream to their door takes.
+    teams: std::sync::Mutex<HashMap<PublicKey, (Line, Seed)>>,
+    /// The same, as this engine's carrier of the Quiet reads them.
+    team_doors: watch::Sender<Vec<TeamDoor>>,
     /// A test's: the addresses the machine is found at besides its relay.
     #[cfg(test)]
     near: std::sync::Mutex<Vec<SocketAddr>>,
 }
+
+/// A machine dialled with the device this window is there: a machine of a
+/// team where the Person is a member (#2867), which this engine comes to
+/// as that device.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TeamDoor {
+    /// Its host key, base64url, as its door proves it.
+    pub host_key: String,
+    /// The device this window is there.
+    pub device: DeviceId,
+    /// Its name, as this machine's window calls it.
+    pub name: String,
+    /// How many connections to it were made in this run: one more each
+    /// time it is reached again.
+    pub reached: u64,
+}
+
+/// What signs as the device a [`TeamDoor`] names, by its key.
+pub type Signer = Box<dyn Fn(&[u8]) -> Vec<u8> + Send + Sync>;
 
 /// The last word a relay said of an endpoint: none yet, let in, or
 /// refused with its reason. Kept, as iroh's own status forgets a refusal
@@ -152,6 +226,7 @@ impl Dialler {
         seed: Seed,
         host_key: &str,
         relay: &str,
+        team: Option<DialledTeam>,
     ) -> Result<u16, Refusal> {
         let host = key_bytes(host_key)
             .and_then(|bytes| PublicKey::from_bytes(&bytes).ok())
@@ -160,6 +235,9 @@ impl Dialler {
             .parse()
             .map_err(|_| Refusal::invalid("`relay` is not a relay's address."))?;
         let line = (SecretKey::from_bytes(&seed.0).public(), host, relay);
+        if let Some(team) = team {
+            self.team(&line, &seed, host_key, team);
+        }
         // Asked at each dial: one it refused after the last dial answered
         // is told now, and where it refused the key, it is asked again by
         // an endpoint made anew, as a key its list took in since is let in.
@@ -224,6 +302,53 @@ impl Dialler {
                 }
             });
         }
+    }
+
+    /// Keeps `line`'s machine as a [`TeamDoor`], dialled with `seed` as
+    /// `device`, by `name`.
+    fn team(&self, line: &Line, seed: &Seed, host_key: &str, team: DialledTeam) {
+        let DialledTeam { device, name } = team;
+        (self.teams.lock().unwrap()).insert(line.1, (line.clone(), seed.clone()));
+        // Dialled again as it was, as each go of the window's is, it
+        // wakes no one.
+        self.team_doors.send_if_modified(|doors| {
+            match doors.iter_mut().find(|door| door.host_key == host_key) {
+                Some(door) if (door.device, &door.name) == (device, &name) => false,
+                Some(door) => {
+                    (door.device, door.name) = (device, name);
+                    true
+                }
+                None => {
+                    doors.push(TeamDoor {
+                        host_key: host_key.to_owned(),
+                        device,
+                        name,
+                        reached: 0,
+                    });
+                    true
+                }
+            }
+        });
+    }
+
+    /// The machines dialled with the device this window is there, now and
+    /// as they change.
+    pub(crate) fn team_doors(&self) -> watch::Receiver<Vec<TeamDoor>> {
+        self.team_doors.subscribe()
+    }
+
+    /// One pipe to the door of the [`TeamDoor`] of `host_key`, on the
+    /// connection kept for it, and what signs as its device. None for a
+    /// machine not dialled so, or that does not answer in time.
+    pub(crate) async fn to_team(&self, host_key: &str) -> Option<(Box<dyn Pipe>, Signer)> {
+        let host = PublicKey::from_bytes(&key_bytes(host_key)?).ok()?;
+        let (line, seed) = self.teams.lock().unwrap().get(&host).cloned()?;
+        let within = self.answers_within.unwrap_or(ANSWERS_WITHIN);
+        let stream = tokio::time::timeout(within, self.stream(&seed, &line));
+        let (send, recv) = stream.await.ok()?.ok()?;
+        let key = SecretKey::from_bytes(&seed.0);
+        let sign: Signer = Box::new(move |said| key.sign(said).to_bytes().to_vec());
+        Some((Box::new(piped(send, recv)), sign))
     }
 
     /// A new stream to `line`'s machine, on its connection, made where
@@ -316,6 +441,14 @@ impl Dialler {
             .map_err(|error| error.to_string())?;
         let machine = host.fmt_short();
         tracing::info!(%machine, "a connection to a machine by its host key is open");
+        if self.teams.lock().unwrap().contains_key(host) {
+            let key = URL_SAFE_NO_PAD.encode(host.as_bytes());
+            self.team_doors.send_modify(|doors| {
+                for door in doors.iter_mut().filter(|door| door.host_key == key) {
+                    door.reached += 1;
+                }
+            });
+        }
         // Said as it ends, with why and how long it lived: the next
         // stream dials again.
         let (ending, since) = (connection.clone(), std::time::Instant::now());
@@ -333,8 +466,6 @@ mod tests {
     use crate::Paired;
     use banda_kernel::PersonId;
     use banda_kernel::devices::{self, Devices};
-    use base64::Engine as _;
-    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
     use tokio::sync::watch;
@@ -398,8 +529,14 @@ mod tests {
             })
             .collect();
         let host_key = URL_SAFE_NO_PAD.encode(paired.host_key());
-        let port = dialler.port(Seed([9; 32]), &host_key, relay).await.unwrap();
-        let again = dialler.port(Seed([9; 32]), &host_key, relay).await.unwrap();
+        let port = dialler
+            .port(Seed([9; 32]), &host_key, relay, None)
+            .await
+            .unwrap();
+        let again = dialler
+            .port(Seed([9; 32]), &host_key, relay, None)
+            .await
+            .unwrap();
         assert_eq!(port, again, "one port for a machine, for the run");
         // On one machine iroh finds the door's own addresses: no relay.
         let answered = tokio::time::timeout(Duration::from_secs(20), get(port))
@@ -437,7 +574,10 @@ mod tests {
         let kept = dialler.slot(&line).await.lock().await.clone();
         let kept = kept.expect("a connection is kept for the machine");
         assert_eq!(
-            dialler.port(Seed([9; 32]), &host_key, relay).await.unwrap(),
+            dialler
+                .port(Seed([9; 32]), &host_key, relay, None)
+                .await
+                .unwrap(),
             port
         );
         assert!(
@@ -481,18 +621,88 @@ mod tests {
         );
     }
 
+    /// #2867: a machine dialled as a team's is a team door, which this
+    /// engine reaches on the connection kept for it, signing as the
+    /// window's device; each connection made to it again is counted.
+    #[tokio::test]
+    async fn a_team_s_machine_dialled_is_reached_as_the_window_s_device() {
+        let dir = tempfile::tempdir().unwrap();
+        let paired = Paired::open(dir.path(), PersonId::new()).unwrap();
+        let (to_door, pipes) = devices::pipes();
+        let door = axum::Router::new().route("/", axum::routing::get(|| async { "the door" }));
+        tokio::spawn(async move { axum::serve(pipes, door).await });
+        let relay = "http://127.0.0.1:9";
+        let (_relay, follows) = watch::channel(Some(relay.to_owned()));
+        let mut listens = paired.answer_at_key(follows, to_door);
+        let wait = Duration::from_secs(10);
+        let bound = tokio::time::timeout(wait, listens.wait_for(|at| !at.is_empty()))
+            .await
+            .expect("the door binds")
+            .unwrap()
+            .clone();
+        let dialler = Arc::new(Dialler {
+            status_within: Some(Duration::from_millis(10)),
+            answers_within: Some(Duration::from_secs(5)),
+            ..Dialler::default()
+        });
+        *dialler.near.lock().unwrap() = (bound.into_iter())
+            .filter(SocketAddr::is_ipv4)
+            .map(|at| match at.ip().is_unspecified() {
+                true => SocketAddr::new(Ipv4Addr::LOCALHOST.into(), at.port()),
+                false => at,
+            })
+            .collect();
+        let host_key = URL_SAFE_NO_PAD.encode(paired.host_key());
+        assert!(
+            dialler.to_team(&host_key).await.is_none(),
+            "not dialled yet"
+        );
+        let device = banda_kernel::DeviceId::new();
+        let team = Some(DialledTeam {
+            device,
+            name: "team".to_owned(),
+        });
+        dialler
+            .port(Seed([8; 32]), &host_key, relay, team)
+            .await
+            .unwrap();
+        let doors = dialler.team_doors();
+        let said = doors.borrow().clone();
+        assert_eq!(said.len(), 1);
+        assert_eq!((said[0].device, said[0].name.as_str()), (device, "team"));
+        assert_eq!(said[0].reached, 0);
+
+        let (mut pipe, sign) = dialler.to_team(&host_key).await.expect("its door answers");
+        pipe.write_all(b"GET / HTTP/1.1\r\nHost: door\r\nConnection: close\r\n\r\n")
+            .await
+            .unwrap();
+        let mut answer = String::new();
+        pipe.read_to_string(&mut answer).await.unwrap();
+        assert!(answer.ends_with("the door"), "{answer}");
+        assert_eq!(
+            doors.borrow()[0].reached,
+            1,
+            "the connection made is counted"
+        );
+        // It signs as the device whose seed the window handed.
+        let public = SecretKey::from_bytes(&[8; 32]).public();
+        let door_reads =
+            ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, public.as_bytes());
+        assert!(door_reads.verify(b"hello", &sign(b"hello")).is_ok());
+    }
+
     #[tokio::test]
     async fn a_dial_says_what_is_wrong_and_echoes_nothing() {
         let dialler = Arc::new(Dialler::default());
         let bad = dialler
-            .port(Seed([1; 32]), "nope", "https://relay.example")
+            .port(Seed([1; 32]), "nope", "https://relay.example", None)
             .await
             .unwrap_err();
         assert!(!format!("{bad:?}").contains("nope"));
         let key = URL_SAFE_NO_PAD.encode(SecretKey::from_bytes(&[2; 32]).public().as_bytes());
         assert!(
             dialler
-                .port(Seed([1; 32]), &key, "not a url")
+                .port(Seed([1; 32]), &key, "not a url", None)
                 .await
                 .is_err()
         );
@@ -531,7 +741,7 @@ mod tests {
         .unwrap();
         let dialler = Arc::new(Dialler::default());
         let refused = dialler
-            .port(Seed([4; 32]), &a_host_key(), url.as_str())
+            .port(Seed([4; 32]), &a_host_key(), url.as_str(), None)
             .await
             .unwrap_err();
         assert_eq!(refused.code, banda_kernel::Code::Forbidden, "{refused:?}");
@@ -556,7 +766,7 @@ mod tests {
             ..Dialler::default()
         });
         let first = dialler
-            .port(Seed([5; 32]), &a_host_key(), url.as_str())
+            .port(Seed([5; 32]), &a_host_key(), url.as_str(), None)
             .await;
         assert!(first.is_ok(), "still trying: the port, {first:?}");
         // Dialled again as the window does, until the relay's refusal
@@ -565,7 +775,7 @@ mod tests {
         for _ in 0..40 {
             tokio::time::sleep(Duration::from_millis(250)).await;
             let again = dialler
-                .port(Seed([5; 32]), &a_host_key(), url.as_str())
+                .port(Seed([5; 32]), &a_host_key(), url.as_str(), None)
                 .await;
             if let Err(refusal) = again {
                 assert_eq!(refusal.code, banda_kernel::Code::Forbidden);
@@ -575,7 +785,7 @@ mod tests {
         }
         assert!(refused, "the relay's refusal came and was told");
         let next = dialler
-            .port(Seed([5; 32]), &a_host_key(), url.as_str())
+            .port(Seed([5; 32]), &a_host_key(), url.as_str(), None)
             .await;
         assert_eq!(next.unwrap_err().code, banda_kernel::Code::Forbidden);
     }
@@ -611,12 +821,12 @@ mod tests {
                 .unwrap();
         let dialler = Arc::new(Dialler::default());
         let first = dialler
-            .port(Seed([6; 32]), &a_host_key(), url.as_str())
+            .port(Seed([6; 32]), &a_host_key(), url.as_str(), None)
             .await;
         assert_eq!(first.unwrap_err().code, banda_kernel::Code::Forbidden);
         listed.store(true, std::sync::atomic::Ordering::SeqCst);
         let next = dialler
-            .port(Seed([6; 32]), &a_host_key(), url.as_str())
+            .port(Seed([6; 32]), &a_host_key(), url.as_str(), None)
             .await;
         assert!(next.is_ok(), "{next:?}");
     }

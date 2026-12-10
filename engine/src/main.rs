@@ -101,6 +101,7 @@ mod said;
 mod serve;
 mod service;
 mod status;
+mod team;
 mod tell;
 mod there;
 mod window;

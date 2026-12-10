@@ -335,7 +335,8 @@ pub async fn connect(places: &Places, name: &str) -> Result<Client, Failure> {
     );
     let key = key(places)?;
     let sign = |said: &[u8]| key.sign(said).as_ref().to_vec();
-    Client::at_door(pipe, &kept, &sign, &nowhere).await
+    // A program has no page, and so no origin: the empty line.
+    Client::at_door(pipe, &kept, &sign, "", &nowhere).await
 }
 
 /// The door on loopback `port` of the machine `entry` names, its bytes on

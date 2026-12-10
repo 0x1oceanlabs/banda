@@ -41,7 +41,7 @@ import {
   Engine as Client,
   Refused as EngineRefused,
 } from "@banda/contract"
-import type { Dialled } from "@banda/contract/network"
+import type { Dialled, DialledTeam } from "@banda/contract/network"
 import { type EngineAt, STOPPED_HERE } from "@banda/core"
 import { Engine } from "@banda/desktop-kit"
 import {
@@ -148,10 +148,13 @@ export class OwnEngine extends Context.Service<
      * this device's key (`network.dial`; ADR 0177, decision 4); the
      * relay's refusal of this device, in words for the Person; or none,
      * said in the log, where it has no key or the engine would not. The
-     * key's seed goes to this engine alone, and from here alone. */
+     * key's seed goes to this engine alone, and from here alone. With
+     * `team`, the device this window is at a team's machine and its name:
+     * this engine carries the Person's Quiet there (#2867). */
     readonly dial: (
       hostKey: string,
-      relay: string
+      relay: string,
+      team?: DialledTeam
     ) => Effect.Effect<DialAnswer | undefined>
     /** The device this window is at the machine of `hostKey`, where that
      * machine is in this machine's network: the id this engine knows this
@@ -389,7 +392,7 @@ export const engineLayer = (
                     "This device signs only its hello to this machine's door.",
                 })
               ),
-        dial: (hostKey: string, relay: string) =>
+        dial: (hostKey: string, relay: string, team?: DialledTeam) =>
           key === undefined
             ? Effect.succeed(undefined)
             : Effect.tryPromise<DialAnswer, unknown>({
@@ -398,6 +401,7 @@ export const engineLayer = (
                     host_key: hostKey,
                     relay,
                     seed: key.seed,
+                    team,
                   }),
                 catch: (error) => error,
               }).pipe(

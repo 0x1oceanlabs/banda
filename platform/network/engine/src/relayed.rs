@@ -307,7 +307,7 @@ impl Paired {
     }
 
     /// Whether `host_key` is another machine's of the network.
-    fn is_other(&self, host_key: &str) -> bool {
+    pub(crate) fn is_other(&self, host_key: &str) -> bool {
         (self.0.members.borrow().iter()).any(|one| !one.here && one.host_key == host_key)
     }
 
