@@ -93,6 +93,18 @@ struct Claim {
     id: Identity,
     until: i64,
     used: Use,
+    /// What a module's page is served dressed in, as a Visual's is.
+    dress: Option<Dress>,
+}
+
+/// What a module puts in its page as it is served, and the policy it is
+/// served under in place of a page's own (`PAGE_CSP`): as agents dresses
+/// a Visual's page for its frame, at each serve, so a page kept long ago
+/// wears today's dress.
+#[derive(Clone, Copy)]
+pub struct Dress {
+    pub put: fn(&str) -> String,
+    pub policy: &'static str,
 }
 
 /// The tokens given out, each with its file.
@@ -192,9 +204,9 @@ impl Bytes {
     /// A token for the page a module keeps at `path` and shows a window,
     /// as agents keeps a Visual's (ADR 0106, decision 6): served at
     /// `/p/<token>` as `bytes.issue`'s pages are, that file as it is now,
-    /// for an hour. The module answers for who asks it: no Agent is given
-    /// one.
-    pub async fn page(&self, path: PathBuf) -> Result<Issued, Refusal> {
+    /// for an hour, in `dress` if it gives one. The module answers for who
+    /// asks it: no Agent is given one.
+    pub async fn page(&self, path: PathBuf, dress: Option<Dress>) -> Result<Issued, Refusal> {
         let now = (self.clock)();
         let claim = tokio::task::spawn_blocking(move || {
             let gone = || Refusal::not_found("That page is not there.");
@@ -208,6 +220,7 @@ impl Bytes {
                 id: pinned.id,
                 until: now + HOUR,
                 used: Use::Page,
+                dress,
             })
         })
         .await
@@ -259,6 +272,7 @@ fn claim_of(folder: &Path, ask: &Issue, now: i64) -> Result<Claim, Refusal> {
         id: pinned.id,
         until: now + HOUR,
         used,
+        dress: None,
     })
 }
 
@@ -342,6 +356,7 @@ mod tests {
             id: (1, 2),
             until,
             used,
+            dress: None,
         }
     }
 

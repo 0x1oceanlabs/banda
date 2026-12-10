@@ -62,14 +62,15 @@ export type Named = {
  * What `url` names: `app://files/<token>` and `app://preview/<token>` a
  * token of this machine's engine, and `app://files/<machine>/<token>` and
  * `app://preview/<machine>/<token>` one of that machine's. None for a URL
- * of another host, or with no token, more parts, a query or a fragment.
+ * of another host, or with no token, more parts or a query. A fragment
+ * stays on the device, as a page's first look does (`lookedAt`).
  */
 export function namedBy(url: string): Named | null {
   if (!URL.canParse(url)) return null
   const asked = new URL(url)
   const route = Object.hasOwn(ROUTES, asked.host) ? ROUTES[asked.host] : null
   const [, machine = null, token] = NAMED.exec(asked.pathname) ?? []
-  if (!route || !token || asked.search || asked.hash) return null
+  if (!route || !token || asked.search) return null
   return { machine, route, token }
 }
 

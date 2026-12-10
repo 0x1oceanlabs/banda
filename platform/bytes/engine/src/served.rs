@@ -9,7 +9,7 @@ use crate::file::pin;
 use crate::kinds::into_frame;
 use crate::range::byte_range;
 use axum::body::{Body, Bytes as Piece};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use banda_kernel::api::Served;
 use std::fs::File;
@@ -49,6 +49,20 @@ impl Bytes {
         };
         let size = pinned.size;
         let mut headers = claim.used.headers(kind);
+        if let Some(dress) = claim.dress {
+            // Whole, as a frame loads a page: no range of it.
+            let mut file = pinned.file;
+            let read = tokio::task::spawn_blocking(move || {
+                let mut page = String::new();
+                file.read_to_string(&mut page).map(|_| (dress.put)(&page))
+            });
+            let Ok(Ok(page)) = read.await else {
+                return missing();
+            };
+            let policy = HeaderValue::from_static(dress.policy);
+            headers.insert(header::CONTENT_SECURITY_POLICY, policy);
+            return (StatusCode::OK, headers, page).into_response();
+        }
         let bounds = match asked.headers.get(header::RANGE) {
             None => None,
             Some(range) => match range

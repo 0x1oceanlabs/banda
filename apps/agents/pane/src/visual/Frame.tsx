@@ -5,14 +5,21 @@
  * MCP Apps words say (ADR 0037, decisions 4 and 5). A Visual's entry, its
  * preview and its Pane draw it; an MCP App's `ui://` page will too.
  *
- * A Visual another machine keeps is drawn the same (ADR 0106, decision
- * 6): its engine gives a token for the page, asked for through the Pane's
- * session as the frame comes near, and the address names it.
+ * The engine of the machine that keeps it serves its page, dressed for
+ * the frame (ADR 0106, decision 6): it gives a token for the page, asked
+ * for through the Pane's session as the frame comes near, and the
+ * device's address for the page names it.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { ChartLineIcon } from "lucide-react"
 import type { Engine, ProjectId } from "@banda/contract"
 import type { Fit, VisualId } from "@banda/contract/agents"
+import {
+  type Mint,
+  pageUrl,
+  useMinted,
+  useRestarts,
+} from "@banda/ui/hooks/use-file-url"
 import { saidByAPage } from "@banda/ui/lib/keys"
 import { onThemeChange } from "@banda/ui/lib/look"
 import {
@@ -21,8 +28,6 @@ import {
   lookedAt,
   lookMessage,
   SANDBOX,
-  visualAddress,
-  visualAddressOn,
   type VisualLook,
   visualLook,
 } from "./visual-frame"
@@ -56,57 +61,60 @@ export type VisualPlace = {
 const NEAR = "800px"
 
 /**
- * Where the frame under `near` loads the page from, with its first look.
- * This machine's is known at once. Another machine's is asked for once
- * the frame comes near showing, since its token lasts an hour and a long
- * Thread's far Visuals may load later than that: undefined till then and
- * while its engine answers, which waits while that machine is away, as a
- * read may; null when it gives none, as an engine older than the method.
+ * Where the frame under `near` loads the page from, with its first look,
+ * dressed by its engine. It is asked for once the frame comes near
+ * showing, since its token lasts an hour and a long Thread's far Visuals
+ * may load later than that, and again before that hour ends and as its
+ * engine restarts (`useMinted`). Undefined till then and while its engine
+ * answers, which waits while that machine is away, as a read may; null
+ * when it gives none, as an engine older than the method, and where this
+ * device makes no address; false where that engine is older than the
+ * dress.
  */
 function useAddress(
-  { engine, project, host }: VisualPlace,
+  { engine, project }: VisualPlace,
   visual: VisualId,
   near: React.RefObject<HTMLElement | null>
-): string | null | undefined {
-  // The first look goes with the address; once the page is loaded, each
-  // new one is posted, so it repaints without loading again.
-  const [address, setAddress] = useState<string | null | undefined>(() =>
-    host === undefined
-      ? lookedAt(visualAddress(project, visual), lookNow())
-      : undefined
+): string | null | false | undefined {
+  // With nothing to watch it come near, as in tests, it is near at once.
+  const [isNear, setNear] = useState(
+    () => typeof IntersectionObserver === "undefined"
   )
   useEffect(() => {
     const own = near.current
-    if (host === undefined || !own) return
-    let current = true
-    const ask = () =>
-      engine.call("agents.visual_link", { visual }, { project }).then(
-        ({ token }) =>
-          current &&
-          setAddress(lookedAt(visualAddressOn(host, token), lookNow())),
-        () => current && setAddress(null)
-      )
-    if (typeof IntersectionObserver === "undefined") {
-      void ask()
-      return () => {
-        current = false
-      }
-    }
+    if (!own || isNear) return
     const watch = new IntersectionObserver(
       (seen) => {
         if (!seen.some((one) => one.isIntersecting)) return
         watch.disconnect()
-        void ask()
+        setNear(true)
       },
       { rootMargin: NEAR }
     )
     watch.observe(own)
-    return () => {
-      current = false
-      watch.disconnect()
-    }
-  }, [engine, project, host, visual, near])
-  return address
+    return () => watch.disconnect()
+  }, [near, isNear])
+  const restarts = useRestarts(engine)
+  // The first look goes with the address; once the page is loaded, each
+  // new one is posted, so it repaints without loading again.
+  const mint = useMemo<Mint<string | false>>(
+    () => (id) =>
+      engine
+        .call(
+          "agents.visual_link",
+          { visual: id as VisualId, dressed: true },
+          { project }
+        )
+        .then(({ token, dressed }) => {
+          if (dressed !== true) return false
+          const url = pageUrl(engine, token)
+          return url && lookedAt(url, lookNow())
+        }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- made again on purpose
+    [engine, project, restarts]
+  )
+  const address = useMinted(mint, isNear ? visual : null)
+  return isNear ? address : undefined
 }
 
 /** The look the window shows now. */
@@ -189,13 +197,15 @@ export function VisualFrame({
   }, [])
 
   const tall = fits ?? guess
-  // Its machine's engine gave no page for it.
-  if (address === null)
+  // Its machine's engine gave no page for it, or one older than the dress.
+  if (address === null || address === false)
     return (
       <p className="flex items-center gap-2 text-ui text-muted-foreground">
         <ChartLineIcon className="size-4 shrink-0" />
         <span className="min-w-0 truncate">
-          {place.host} gave no page for this Visual.
+          {address === false
+            ? `${place.host ?? "This machine"} runs an older Banda: update it to show this Visual.`
+            : `${place.host ?? "This machine"} gave no page for this Visual.`}
         </span>
       </p>
     )

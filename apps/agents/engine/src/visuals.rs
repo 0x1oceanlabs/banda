@@ -1,7 +1,8 @@
 //! The pages an Agent shows its Person in its Thread (ADR 0037): each one
 //! a file in the Project's data, `projects/<id>/visuals/<visual ID>.html`,
-//! named by its Thread item, `Body::Visual`. The window serves it at
-//! `app://visuals/<project>/<visual>`, in a frame kept apart from Banda.
+//! named by its Thread item, `Body::Visual`. The engine serves it dressed
+//! at `/p/<token>` (`agents.visual_link`), into a frame kept apart from
+//! Banda.
 //!
 //! The file is written before its item commits; a show the engine refuses
 //! after takes its file back. A fork's items name the same files. A file

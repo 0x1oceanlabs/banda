@@ -148,11 +148,10 @@ it.effect(
         "app://files/a/b/c",
         "app://files/A/b",
         "app://files/a?b=c",
-        "app://files/a#b",
         "app://files/a.b",
         "app://files/%2e%2e%2fws",
         "app://banda/a1",
-        "app://visuals/a1",
+        "app://module/a1",
       ])
         expect((yield* relayed(url)).status, url).toBe(404)
       for (const method of ["POST", "PUT", "DELETE", "OPTIONS"])
@@ -214,6 +213,8 @@ it("each host goes to its own route on the engine, over http", () => {
     "http://127.0.0.1:4321/p/ab"
   )
   expect(namedBy("app://banda/index.html")).toBeNull()
+  // A page's first look, in its fragment, stays on the device.
+  expect(namedBy("app://preview/ab#banda-look=x")?.token).toBe("ab")
   // Another machine's door on the tailnet, over HTTPS.
   expect(
     relayedTo(namedBy("app://files/arc/ab")!, "wss://arc.example.ts.net/ws")

@@ -111,7 +111,7 @@ it("only Banda's own page is the page, and a packed app loads no other", () => {
   expect(fromPage("app://banda")).toBe(true)
   expect(fromPage("app://banda/index.html#pane/p1")).toBe(true)
   expect(fromPage("app://banda.evil/index.html")).toBe(false)
-  expect(fromPage("app://visuals/x")).toBe(false)
+  expect(fromPage("app://module/x")).toBe(false)
   expect(fromPage("https://example.com/")).toBe(false)
 })
 
@@ -129,8 +129,8 @@ it("the page reaches the doors this device joined, each by its host and port, an
 })
 
 it("the page's policy frames the hosts it is given and no other", () => {
-  const policy = cspOf(["app://visuals", "app://preview"])
-  expect(policy).toContain("frame-src app://visuals app://preview;")
+  const policy = cspOf(["app://module", "app://preview"])
+  expect(policy).toContain("frame-src app://module app://preview;")
   expect(policy).toContain("default-src 'self'")
   expect(policy).toContain("frame-ancestors 'none'")
 })
@@ -161,8 +161,8 @@ const services = (wallpaper: string | null) =>
 
 /** A module's host, which says what it was asked. */
 const modules: Served<never> = {
-  visuals: (request) =>
-    Effect.succeed(new Response(`a visual: ${request.url}`)),
+  module: (request) =>
+    Effect.succeed(new Response(`a module page: ${request.url}`)),
 }
 
 const ask = (url: string) => {
@@ -187,7 +187,7 @@ it.live(
           )
           expect(page.headers.get("X-Content-Type-Options")).toBe("nosniff")
           expect(page.headers.get("Content-Security-Policy")).toContain(
-            "frame-src app://visuals app://preview;"
+            "frame-src app://module app://preview;"
           )
           // Nothing outside its folder.
           const outside = yield* ask("app://banda/..%2F..%2Fetc/passwd")
@@ -202,9 +202,9 @@ it.live(
           expect(picture.headers.get("X-Content-Type-Options")).toBe("nosniff")
           expect(picture.headers.get("Content-Security-Policy")).toBeNull()
           // A module's host answers for itself.
-          const visual = yield* ask("app://visuals/v1/index.html")
-          expect(yield* Effect.promise(() => visual.text())).toBe(
-            "a visual: app://visuals/v1/index.html"
+          const shown = yield* ask("app://module/v1/index.html")
+          expect(yield* Effect.promise(() => shown.text())).toBe(
+            "a module page: app://module/v1/index.html"
           )
           // The page may write to the clipboard, and nothing else.
           const granted = (permission: string) => {
@@ -248,7 +248,7 @@ it.live(
           )
           doorsFail = false
           expect(
-            yield* cancelled("wss://example.com/ws", "app://visuals/v1/")
+            yield* cancelled("wss://example.com/ws", "app://module/v1/")
           ).toBeUndefined()
         }).pipe(Effect.provide(layer))
       )

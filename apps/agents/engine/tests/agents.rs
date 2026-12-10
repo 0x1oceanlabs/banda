@@ -7263,6 +7263,18 @@ async fn an_agent_shows_its_person_a_visual_in_its_own_turn() {
         .unwrap();
     assert_eq!(link["token"].as_str().unwrap().len(), 64);
     assert!(link["until"].as_i64().unwrap() > banda_kernel::now_ms());
+    // As the Agent wrote it, for a window that dresses it itself; dressed
+    // where the window asks so.
+    assert_eq!(link["dressed"], false);
+    let dressed = world
+        .call(
+            world.person(),
+            "agents.visual_link",
+            json!({ "visual": visual, "dressed": true }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(dressed["dressed"], true);
     let own = world
         .call(agent, "agents.visual_link", json!({ "visual": visual }))
         .await

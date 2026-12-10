@@ -1,10 +1,9 @@
 /**
  * How a Visual's frame and its Thread talk (ADR 0037, decisions 4 and 5):
- * where the window serves its page, the look the page wears, and what the
- * page says back. The words are MCP Apps', as T3 Code's are, so the same
- * frame can host MCP Apps later. Main's part of the agents module serves
- * the page with the script that speaks them; the Thread's Pane speaks the
- * other side. Pure, so plain tests cover it.
+ * the look the page wears, and what the page says back. The words are MCP
+ * Apps', as T3 Code's are, so the same frame can host MCP Apps later. The
+ * engine serves the page dressed in the script that speaks them; the
+ * Thread's Pane speaks the other side. Pure, so plain tests cover it.
  */
 
 import type { Fit } from "@banda/contract/agents"
@@ -25,23 +24,6 @@ export {
   visualLook,
   visualLookOf,
 } from "@banda/contract/visual"
-
-/** The host of `app://` that serves Visuals: an origin apart from
- * Banda's page. */
-export const VISUALS = "visuals"
-
-export const visualAddress = (project: string, visual: string): string =>
-  `app://${VISUALS}/${project}/${visual}`
-
-/** What comes first in the address of a Visual another machine keeps. */
-export const ELSEWHERE = "of"
-
-/** Where the window serves a Visual of another machine's (ADR 0106,
- * decision 6): `machine` is this device's name for it in `hosts.toml`,
- * and `token` the one its engine gave for the page (`agents.visual_link`),
- * an hour's. Never kept: a frame asks for it as it loads. */
-export const visualAddressOn = (machine: string, token: string): string =>
-  `app://${VISUALS}/${ELSEWHERE}/${machine}/${token}`
 
 type PassedCode = (typeof PASSED)[number]
 

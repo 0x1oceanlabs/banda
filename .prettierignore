@@ -14,6 +14,9 @@ client/web/window.json
 # Written by the workspaces engine's tests, for the client's copy of the
 # arrangement (ADR 0088, decision 11).
 platform/workspaces/traces/
+# Written by the contract's visual-dress test, for the engine's copy of
+# a Visual's dress.
+sdk/contract/visual-dress.json
 client/desktop/test-results/
 *.md
 *.rs

@@ -3,4 +3,8 @@
 /**
  * What is laid out at several widths for a Visual's heights.
  */
-export type Fitting = { html: string, widths: Array<number>, };
+export type Fitting = { 
+/**
+ * The page, dressed as its frame shows it.
+ */
+html: string, widths: Array<number>, };

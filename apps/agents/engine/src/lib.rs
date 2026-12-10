@@ -801,7 +801,7 @@ banda_kernel::methods! {
         /// `/p/<token>` into a frame alone, until `until`, an hour: how a
         /// window on another machine shows it (ADR 0106, decision 6). An
         /// Agent is given none.
-        call visual_link(OneVisual) -> VisualLink, Read;
+        call visual_link(LinkVisual) -> VisualLink, Read;
         /// Puts off your own Task: it leaves your Person's list for
         /// `after` (`30m`, `2h`, `1d`, a year at most), or until `until`,
         /// in milliseconds since the epoch. Give one of them: with
@@ -1246,6 +1246,7 @@ pub enum Appearance {
 #[derive(Clone, Debug, Serialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct LayOut<'a> {
+    /// The page, dressed as its frame shows it.
     pub html: &'a str,
     pub width: u32,
     pub appearance: Option<Appearance>,
@@ -1285,6 +1286,7 @@ pub struct Previewed {
 #[derive(Serialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct Fitting<'a> {
+    /// The page, dressed as its frame shows it.
     pub html: &'a str,
     pub widths: &'a [u32],
 }
@@ -1300,6 +1302,18 @@ struct OneVisual {
     visual: VisualId,
 }
 
+/// What `agents.visual_link` asks: a Visual's page, dressed for its frame
+/// where the window asks so. A window that dresses the page itself, as
+/// one older than the engine's dress, asks for it as the Agent wrote it.
+#[derive(Deserialize, TS, JsonSchema)]
+#[ts(export_to = "agents/")]
+struct LinkVisual {
+    visual: VisualId,
+    #[serde(default)]
+    #[ts(optional)]
+    dressed: Option<bool>,
+}
+
 /// What `agents.visual` answers: a Visual's page.
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
@@ -1308,7 +1322,7 @@ pub struct VisualPage {
 }
 
 /// What `agents.visual_link` answers: a token for the Visual's page, for
-/// `/p/<token>`.
+/// `/p/<token>`, which serves it dressed for its frame.
 #[derive(Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct VisualLink {
@@ -1316,6 +1330,10 @@ pub struct VisualLink {
     /// When it stops serving the page, in ms since the epoch.
     #[ts(type = "number")]
     pub until: i64,
+    /// The page comes dressed for its frame, as asked. An engine older
+    /// than the dress says nothing of it, and serves the page as the Agent
+    /// wrote it.
+    pub dressed: bool,
 }
 
 /// Its token is the capability, so no log, panic or test says it.
@@ -1324,6 +1342,7 @@ impl std::fmt::Debug for VisualLink {
         (f.debug_struct("VisualLink"))
             .field("token", &"…")
             .field("until", &self.until)
+            .field("dressed", &self.dressed)
             .finish()
     }
 }
@@ -2442,8 +2461,9 @@ impl Agents {
         // few seconds, the frame takes the Agent's height, or with none
         // the lowest, and grows to fit the page as it loads: a hint holds
         // no show up for long, and sets nothing up.
+        let dressed = visual_page::dressed(&html);
         let fitting = Fitting {
-            html: &html,
+            html: &dressed,
             widths: &visuals::FIT_WIDTHS,
         };
         let heights: Vec<Fit> = (self.lays)
@@ -2478,8 +2498,9 @@ impl Agents {
         let width = width
             .unwrap_or(visuals::WIDTH)
             .clamp(visuals::NARROWEST, visuals::WIDEST);
+        let dressed = visual_page::dressed(&html);
         let asked = LayOut {
-            html: &html,
+            html: &dressed,
             width,
             appearance,
         };
@@ -2505,7 +2526,7 @@ impl Agents {
     async fn visual_link(
         &self,
         call: Call,
-        OneVisual { visual }: OneVisual,
+        LinkVisual { visual, dressed }: LinkVisual,
     ) -> Result<VisualLink, Refusal> {
         // A token is for a window to draw with, as `bytes.issue`'s: the
         // route that serves it is outside the fence.
@@ -2515,11 +2536,17 @@ impl Agents {
             ));
         }
         let path = Visuals::of(call.project().data()).path(visual);
-        let issued = (self.bytes.page(path).await)
+        let dressed = dressed == Some(true);
+        let dress = dressed.then(|| banda_bytes::Dress {
+            put: visual_page::dressed,
+            policy: visual_page::dressed_policy(),
+        });
+        let issued = (self.bytes.page(path, dress).await)
             .map_err(|_| Refusal::not_found("There is no such Visual."))?;
         Ok(VisualLink {
             token: issued.token,
             until: issued.until,
+            dressed,
         })
     }
 }
