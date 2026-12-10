@@ -45,9 +45,18 @@ use std::borrow::Cow;
 use ts_rs::TS;
 
 /// Who asks for a method, as far as the dispatch needs: the command ID a
-/// `command` runs under.
+/// `command` runs under, and whether it is a program on this machine.
 pub trait Asks {
     fn command_id(&self) -> Result<CommandId, Refusal>;
+
+    /// Refused unless who asks is a program on this machine, as the
+    /// window's main: what a line marked `here` asks first. A table whose
+    /// ask is not a module's [`Call`](crate::Call) takes no such line.
+    fn asked_here(&self) -> Result<(), Refusal> {
+        Err(Refusal::forbidden(
+            "Only a module's method is marked `here`.",
+        ))
+    }
 }
 
 /// How who asks has its parameters read.
@@ -344,21 +353,6 @@ pub struct Method {
     pub about: String,
 }
 
-/// `methods` as their table marks them, once each line's marks agree: a
-/// line marked `here`, which only a program on this machine calls, is no
-/// tool and no pass or guest reaches it.
-pub fn marked(methods: Vec<Method>) -> Vec<Method> {
-    for method in &methods {
-        let reached = method.pass || method.guest || method.tool.is_some();
-        assert!(
-            !(method.here && reached),
-            "{} is marked `here`: only a program on this machine calls it, so no tool, `pass` or `guest` reaches it.",
-            method.name
-        );
-    }
-    methods
-}
-
 /// A type with a `methods!` table, which implements this for it: the
 /// list of Apps reads each engine part's lines through it, by the type its
 /// builder makes (ADR 0062, decision 11).
@@ -476,7 +470,7 @@ pub fn answer(answer: impl serde::Serialize) -> Result<serde_json::Value, Refusa
 /// Task calls at the door (ADR 0125, decision 4); `here`, for a method
 /// only a program on this machine calls, as the window's main: its
 /// dispatch refuses a device at the door, a pass and an Agent
-/// ([`Call::from_here`](crate::Call::from_here)). A `read` on a command, or on a line whose right
+/// ([`Call::asked_here`](crate::Call::asked_here)). A `read` on a command, or on a line whose right
 /// is `Read`, does not compile: it would say nothing true.
 ///
 /// Each method needs a handler on the type, `async fn open(&self, ask:
@@ -535,7 +529,19 @@ macro_rules! methods {
                 params: serde_json::Value,
             ) -> Result<serde_json::Value, $crate::Refusal> {
                 $( if name == $crate::methods::bare(stringify!($name)) {
-                    $crate::methods!(@from_here ask $($mark $($tool)?)*);
+                    // A line marked `here` is no tool, and no pass or guest
+                    // reaches it: only a program on this machine calls it.
+                    const {
+                        let tool: Option<&str> = $crate::methods!(@tool_name $($mark $($tool)?)*);
+                        let reached = $crate::methods!(@pass $($mark $($tool)?)*)
+                            || $crate::methods!(@guest $($mark $($tool)?)*)
+                            || tool.is_some();
+                        assert!(
+                            !($crate::methods!(@here $($mark $($tool)?)*) && reached),
+                            concat!(stringify!($name), " is marked `here`: no tool, `pass` or `guest` reaches it."),
+                        );
+                    }
+                    $crate::methods!(@asked_here ask $($mark $($tool)?)*);
                     return $crate::methods!(@call $kind self ask params $name $params, $answer);
                 } )*
                 Err($crate::methods::none(name))
@@ -549,7 +555,7 @@ macro_rules! methods {
                 params: serde_json::Value,
             ) -> Result<$crate::Stream, $crate::Refusal> {
                 $( if name == $crate::methods::bare(stringify!($name)) {
-                    $crate::methods!(@from_here ask $($mark $($tool)?)*);
+                    $crate::methods!(@asked_here ask $($mark $($tool)?)*);
                     return $crate::methods!(@stream $kind self ask params $name $params);
                 } )*
                 Err($crate::Refusal::invalid(format!("There is no stream \"{name}\".")))
@@ -587,7 +593,7 @@ macro_rules! methods {
             const DIR: &'static str = $dir;
 
             fn method_list() -> Vec<$crate::methods::Method> {
-                $crate::methods::marked(vec![$(
+                vec![$(
                     $crate::methods::Method {
                         name: $crate::methods::bare(stringify!($name)),
                         kind: $crate::methods!(@kind $kind),
@@ -600,7 +606,7 @@ macro_rules! methods {
                         here: $crate::methods!(@here $($mark $($tool)?)*),
                         about: $crate::methods::words(&[$($doc),*]),
                     },
-                )*])
+                )*]
             }
 
             fn tool_list(module: &str) -> Vec<$crate::methods::Tool> {
@@ -667,11 +673,11 @@ macro_rules! methods {
     (@guest) => { false };
     (@guest guest $($marks:tt)*) => { true };
     (@guest $mark:tt $($marks:tt)*) => { $crate::methods!(@guest $($marks)*) };
-    // A line marked `here` asks its caller is a program on this machine
-    // ([`Call::from_here`](crate::Call::from_here)) before its handler.
-    (@from_here $ask:ident) => {};
-    (@from_here $ask:ident here $($marks:tt)*) => { $ask.from_here()?; };
-    (@from_here $ask:ident $mark:tt $($marks:tt)*) => { $crate::methods!(@from_here $ask $($marks)*) };
+    // A line marked `here` asks first whether its caller is a program on
+    // this machine ([`Asks::asked_here`]); no other line asks it.
+    (@asked_here $ask:ident) => {};
+    (@asked_here $ask:ident here $($marks:tt)*) => { $crate::methods::Asks::asked_here(&$ask)?; };
+    (@asked_here $ask:ident $mark:tt $($marks:tt)*) => { $crate::methods!(@asked_here $ask $($marks)*) };
     (@here) => { false };
     (@here here $($marks:tt)*) => { true };
     (@here $mark:tt $($marks:tt)*) => { $crate::methods!(@here $($marks)*) };

@@ -504,16 +504,17 @@ impl Call {
     /// handler runs, as `network.dial`, which main hands the seed of its
     /// device key. A page served with the owner's secret on the loopback,
     /// where no door is served, is not told from main.
-    pub fn from_here(&self) -> Result<(), Refusal> {
-        let program = self.device.is_none()
+    pub fn asked_here(&self) -> Result<(), Refusal> {
+        if self.device.is_none()
             && self.wall.is_none()
-            && matches!(self.participant, Participant::Person(_));
-        match program {
-            true => Ok(()),
-            false => Err(Refusal::forbidden(format!(
+            && matches!(self.participant, Participant::Person(_))
+        {
+            Ok(())
+        } else {
+            Err(Refusal::forbidden(format!(
                 "Only a program on this machine calls {}, as its window's main does.",
                 self.method
-            ))),
+            )))
         }
     }
 
@@ -635,6 +636,10 @@ impl Call {
 impl crate::methods::Asks for Call {
     fn command_id(&self) -> Result<CommandId, Refusal> {
         Call::command_id(self)
+    }
+
+    fn asked_here(&self) -> Result<(), Refusal> {
+        Call::asked_here(self)
     }
 }
 

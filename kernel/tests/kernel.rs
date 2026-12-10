@@ -417,7 +417,7 @@ impl Module for Desk {
         // hands the seed of its device key: a pass reaches it only to be
         // refused, as a `methods!` line marked `here` asks.
         if method == "seed" {
-            return call.from_here().map(|()| Value::Null);
+            return call.asked_here().map(|()| Value::Null);
         }
         if method == "open" {
             let kind = params["kind"].as_str().unwrap_or_default().to_owned();
