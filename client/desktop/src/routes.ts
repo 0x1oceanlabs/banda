@@ -56,6 +56,7 @@ import { readFileSync } from "node:fs"
 import { hostname } from "node:os"
 import { dirname, join } from "node:path"
 import { type MachineIcon, type Named, PROTOCOL } from "@banda/contract"
+import type { DialledTeam } from "@banda/contract/network"
 import { Refused, writeWhole } from "@banda/desktop-kit"
 import {
   doorParts,
@@ -64,7 +65,6 @@ import {
   type HostTest,
 } from "@banda/core"
 import type { DialAnswer } from "./engine"
-import type { DialledTeam } from "@banda/contract/network"
 import { ORIGIN } from "./key"
 import {
   Clock,
