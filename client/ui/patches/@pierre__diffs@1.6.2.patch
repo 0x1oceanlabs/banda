@@ -1,0 +1,28 @@
+diff --git a/dist/components/VirtualizedFile.js b/dist/components/VirtualizedFile.js
+index 95d4ca8fdf9e176e23d354094a11022eefdb2321..6ebdd67ecb4a733be365f7f2bbe2877169d1ea8c 100644
+--- a/dist/components/VirtualizedFile.js
++++ b/dist/components/VirtualizedFile.js
+@@ -389,7 +389,8 @@ var VirtualizedFile = class extends File {
+ 			this.cachedHeaderHTML = void 0;
+ 		}
+ 		const { pendingRenderFile, layoutFileChanged, renderedFileChanged, annotationsChanged } = (() => {
+-			if (this.pendingRender != null && this.pendingRender.workingFile === (this.getWorkingFile(file) ?? file)) return {
++			const workingFile = this.getWorkingFile(file) ?? file;
++			if (this.pendingRender != null && this.pendingRender.workingFile === workingFile && this.pendingRender.file === this.fileRenderer.getFileForNextRender(workingFile)) return {
+ 				pendingRenderFile: this.pendingRender.file,
+ 				layoutFileChanged: false,
+ 				renderedFileChanged: false,
+diff --git a/dist/components/VirtualizedFileDiff.js b/dist/components/VirtualizedFileDiff.js
+index eb34dd4a774cb06add3280fe6abd5f0dc292505e..df00211327d3dbfcfc3b2a3815ca68f6ea82ee2c 100644
+--- a/dist/components/VirtualizedFileDiff.js
++++ b/dist/components/VirtualizedFileDiff.js
+@@ -673,7 +673,8 @@ var VirtualizedFileDiff = class extends FileDiff {
+ 		}
+ 		if (targetChanged) this.updateInputDiff(nextFileDiff, lineAnnotations);
+ 		const { pendingRenderDiff, layoutDiffChanged, renderedDiffChanged, annotationsChanged } = (() => {
+-			if (this.pendingRender != null && this.pendingRender.workingDiff === (this.getWorkingDiff(nextFileDiff) ?? nextFileDiff)) return {
++			const workingDiff = this.getWorkingDiff(nextFileDiff) ?? nextFileDiff;
++			if (this.pendingRender != null && this.pendingRender.workingDiff === workingDiff && areDiffTargetsEqual(this.pendingRender.diff, this.hunksRenderer.getDiffForNextRender(workingDiff))) return {
+ 				pendingRenderDiff: this.pendingRender.diff,
+ 				layoutDiffChanged: false,
+ 				renderedDiffChanged: false,

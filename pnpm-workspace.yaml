@@ -58,8 +58,20 @@ ignoredOptionalDependencies:
 # @shadcn/react's message-scroller does the same. And it found the list's
 # end by reading every row's box at each change of the list: it reads the
 # last three, as a row reaches past the next by its margin at most (#2448).
+#
+# And to the code and diff views: virtualised in a CodeView, a file (or a
+# diff) took the layout it prepared for the one drawn before while the new
+# one's colours were in a worker, and drew again on that old layout once
+# they came, so it threw "rendered a different file than its prepared
+# layout" and drew no line (#2666). It prepares again when the file it
+# would draw is no longer the one its layout was for. Checked on 1.6.2;
+# 1.7.3 has the same code. An upgrade of @pierre/diffs fails the install
+# (ERR_PNPM_UNUSED_PATCH) until this is moved to it: the patch goes only
+# once @pierre/diffs does this itself (client/ui's code-file.test.ts says
+# whether it does).
 patchedDependencies:
   "@agentclientprotocol/codex-acp@2.5.0": platform/harnesses/adapters/patches/@agentclientprotocol__codex-acp@2.5.0.patch
+  "@pierre/diffs@1.6.2": client/ui/patches/@pierre__diffs@1.6.2.patch
   "@shadcn/react@0.3.1": client/ui/patches/@shadcn__react@0.3.1.patch
 
 # Versions set for what other packages ask for: each says why, and when it
