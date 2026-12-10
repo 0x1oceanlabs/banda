@@ -333,8 +333,9 @@ pub struct Project {
     /// The engine's run that opened it: it owns the effects the engine runs,
     /// and its clock times the workers' leases.
     boot: Boot,
-    /// Held while the Project is open, so one engine at a time writes it.
-    _lock: File,
+    /// Held while the Project is open, so one engine at a time writes it:
+    /// let go of once its store closed.
+    lock: Option<File>,
 }
 
 impl Project {
@@ -446,7 +447,7 @@ impl Project {
             peers,
             open: watch::Sender::new(()),
             boot: boot.clone(),
-            _lock: lock,
+            lock: Some(lock),
         });
         outbox::recover(&project).await?;
         // Each module picks up its work before any effect runs, so what it
@@ -916,6 +917,8 @@ impl Drop for Project {
     fn drop(&mut self) {
         // Wake the worker so it sees the Project is gone and ends.
         self.store.outbox_signal().notify_one();
+        self.store.close();
+        self.lock.take();
         if let Some(data) = self.removed.get_mut().unwrap().take() {
             let delete = move || {
                 if let Err(error) = crate::host::remove_all(&data) {

@@ -27,6 +27,9 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 use tokio::sync::{Notify, broadcast, oneshot, watch};
 
+mod off;
+pub(crate) use off::Off;
+
 /// The kernel's name in the event log, the receipts and the ledger.
 pub(crate) const KERNEL: &str = "kernel";
 
@@ -164,10 +167,14 @@ type Runs = Arc<Mutex<HashMap<CommandId, watch::Receiver<Ended>>>>;
 
 /// One open Project database.
 pub(crate) struct Store {
-    jobs: mpsc::Sender<Job>,
+    /// None once it closed.
+    jobs: Option<mpsc::Sender<Job>>,
+    /// The thread that owns the writer: [`Store::close`] waits for it.
+    writer: Option<std::thread::JoinHandle<()>>,
     /// Who runs SQL on the writer, which its thread owns.
     writer_authorizer: Arc<Authorizer>,
-    reader: Arc<Mutex<Reader>>,
+    /// None once it closed.
+    reader: Arc<Mutex<Option<Reader>>>,
     published: broadcast::Sender<Arc<Event>>,
     outbox: Arc<Notify>,
     running: Runs,
@@ -176,33 +183,9 @@ pub(crate) struct Store {
     off: std::sync::RwLock<Vec<Arc<Off>>>,
 }
 
-/// A module turned off in one store: its tables there did not come up to
-/// date, so nothing of it runs there, and the store's other modules go on
-/// (the architecture vision, D4). It stays off until the engine opens the
-/// store again with steps that pass: a step that failed left nothing, so
-/// it may be put right.
-#[derive(Debug)]
-pub(crate) struct Off {
-    /// The module, which its ledger is named after.
-    pub module: &'static str,
-    /// The step that failed, counted from 1; none when its ledger was not
-    /// read, or holds more steps than this engine knows.
-    pub step: Option<i64>,
-    pub why: Error,
-}
-
-impl Off {
-    /// Why it is off, in words for whoever calls it.
-    pub(crate) fn words(&self) -> String {
-        let why = match &self.why {
-            Error::Refused(refusal) => refusal.message.clone(),
-            Error::Database(error) => format!("{error}."),
-            other => format!("{other}."),
-        };
-        match self.step {
-            Some(step) => format!("Step {step} of its tables failed: {why}"),
-            None => why,
-        }
+impl Drop for Store {
+    fn drop(&mut self) {
+        self.close();
     }
 }
 
@@ -364,7 +347,7 @@ impl Store {
         let reader_authorizer = Authorizer::install(&mut reader, modules)?;
 
         let (jobs, inbox) = mpsc::channel::<Job>();
-        std::thread::Builder::new()
+        let writer = std::thread::Builder::new()
             .name(format!("banda-writer {}", path.display()))
             .spawn(move || {
                 while let Ok(job) = inbox.recv() {
@@ -373,12 +356,13 @@ impl Store {
             })?;
         let (published, _) = broadcast::channel(SUBSCRIBER_LAG);
         Ok(Store {
-            jobs,
+            jobs: Some(jobs),
+            writer: Some(writer),
             writer_authorizer,
-            reader: Arc::new(Mutex::new(Reader {
+            reader: Arc::new(Mutex::new(Some(Reader {
                 sql: reader,
                 authorizer: reader_authorizer,
-            })),
+            }))),
             published,
             outbox: Arc::new(Notify::new()),
             running: Runs::default(),
@@ -415,7 +399,9 @@ impl Store {
     /// [`Store::open`] runs them. Why it is turned off here, when they do
     /// not come up to date; one turned off before runs again when they do.
     pub(crate) async fn add(&self, tables: Tables) -> Result<Option<Arc<Off>>, Error> {
-        self.reader.lock().unwrap().authorizer.put(tables);
+        if let Some(reader) = &*self.reader.lock().unwrap() {
+            reader.authorizer.put(tables);
+        }
         let authorizer = self.writer_authorizer.clone();
         let stuck = self
             .on_writer(move |writer| {
@@ -629,10 +615,25 @@ impl Store {
             let reader = reader
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            job(&reader)
+            job(reader.as_ref().ok_or(Error::Closed)?)
         })
         .await
         .map_err(|_| Error::Closed)?
+    }
+
+    /// Closes both connections before it returns, so the database is let
+    /// go of whole, its log put back in it: the writer once the jobs sent
+    /// before have run, the reader once a read under way ends. What is
+    /// asked of it after is refused as closed.
+    pub(crate) fn close(&mut self) {
+        self.jobs = None;
+        // A job that drops the last of its Project runs on the writer.
+        if let Some(writer) = self.writer.take()
+            && writer.thread().id() != std::thread::current().id()
+        {
+            let _ = writer.join();
+        }
+        drop(self.reader.lock().unwrap_or_else(|p| p.into_inner()).take());
     }
 
     /// Committed events from now on, in commit order.
@@ -650,7 +651,7 @@ impl Store {
         job: impl FnOnce(&mut Connection) -> Result<T, Error> + Send + 'static,
     ) -> Result<T, Error> {
         let (reply, answer) = oneshot::channel();
-        self.jobs
+        (self.jobs.as_ref().ok_or(Error::Closed)?)
             .send(Box::new(move |sql| {
                 let _ = reply.send(job(sql));
             }))
@@ -1199,6 +1200,21 @@ mod tests {
             was: &[],
             migrations,
         }]
+    }
+
+    /// A store closes whole before `close` returns: the last connection
+    /// put its log back in the database, so the next engine, which on
+    /// Windows a connection still open would lock out, finds none.
+    #[tokio::test]
+    async fn a_store_closes_whole_before_close_returns() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = store(&dir);
+        let wal = dir.path().join("project.sqlite3-wal");
+        assert!(wal.exists());
+        store.close();
+        assert!(!wal.exists(), "a connection is still open");
+        let read = store.read(|_| Ok(())).await;
+        assert!(matches!(read, Err(Error::Closed)), "{read:?}");
     }
 
     fn store(dir: &tempfile::TempDir) -> Store {
