@@ -25,6 +25,14 @@ test("a right click in a Thread offers what is under it: a reply, a selection, a
   const reply = thread.locator("[data-quotable]")
   await expect(reply).toContainText("bold word")
   const menu = page.getByRole("menu", { name: "Task" })
+  // By keys, as a Person clears it: `fill("")` just after a quote lands
+  // races the editor's own selection and may clear only its last line
+  // (#2841).
+  const clear = async () => {
+    await composer.press("ControlOrMeta+a")
+    await composer.press("Backspace")
+    await expect(composer).toHaveText("")
+  }
 
   // A reply: its Markdown, its text, and the Fork its button has.
   await reply.getByText("bold word").click({ button: "right" })
@@ -60,18 +68,18 @@ test("a right click in a Thread offers what is under it: a reply, a selection, a
   await expect(composer).toBeFocused()
   // Quoted as Markdown too, so what was bold stays bold.
   await expect(composer.locator("blockquote strong")).toHaveText("bold")
-  await composer.fill("")
+  await clear()
   await reply.getByText("bold word").click({ button: "right" })
   await menu.getByRole("menuitem", { name: "Quote reply" }).click()
   await expect(composer.locator("blockquote strong")).toHaveText("bold")
-  await composer.fill("")
+  await clear()
   // And by the Quote button, over the same selection.
   await reply.getByText("bold word").click({ button: "right" })
   await menu.getByRole("menuitem", { name: "Select reply" }).click()
   await expect(menu).toBeHidden()
   await thread.getByRole("button", { name: "Quote", exact: true }).click()
   await expect(composer.locator("blockquote strong")).toHaveText("bold")
-  await composer.fill("")
+  await clear()
 
   // A link: where it goes, copied.
   await reply.getByRole("link", { name: /a page/ }).click({ button: "right" })
