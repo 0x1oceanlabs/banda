@@ -57,94 +57,54 @@ pub(crate) fn rule(rules: &BTreeMap<String, SiteRule>, at: &Site) -> Option<Site
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde::Deserialize;
 
-    fn site(url: &str) -> Option<(String, String)> {
-        at(url).map(|at| (at.host, at.site))
+    /// The cases the window's `hands.test.ts` runs too.
+    #[derive(Deserialize)]
+    struct Cases {
+        sites: Vec<SiteCase>,
+        rules: RuleCases,
     }
 
-    fn named(host: &str, site: &str) -> Option<(String, String)> {
-        Some((host.to_owned(), site.to_owned()))
+    #[derive(Deserialize)]
+    struct SiteCase {
+        url: String,
+        host: Option<String>,
+        site: Option<String>,
     }
 
-    /// The answers `siteAt` gives in the window, address by address.
-    #[test]
-    fn a_page_s_site_is_its_domain_as_a_browser_takes_it() {
-        assert_eq!(
-            site("https://gist.github.com/a?b#c"),
-            named("gist.github.com", "github.com")
-        );
-        assert_eq!(
-            site("HTTP://WWW.Example.CO.UK:8080/"),
-            named("www.example.co.uk", "example.co.uk")
-        );
-        // The list's private part counts: each of these is its own site.
-        assert_eq!(
-            site("https://banda.github.io/docs"),
-            named("banda.github.io", "banda.github.io")
-        );
-        // A name of no known ending, an address and a bare name.
-        assert_eq!(
-            site("http://wiki.corp.internal/"),
-            named("wiki.corp.internal", "corp.internal")
-        );
-        assert_eq!(
-            site("http://192.168.1.20:3000/"),
-            named("192.168.1.20", "192.168.1.20")
-        );
-        assert_eq!(site("http://[fe80::1]/"), named("[fe80::1]", "[fe80::1]"));
-        assert_eq!(site("http://devbox:3000/"), named("devbox", "devbox"));
-        assert_eq!(site("https://co.uk/"), named("co.uk", "co.uk"));
-        // The list's rules for every name under an ending, and but one.
-        assert_eq!(
-            site("https://a.b.c.kobe.jp/"),
-            named("a.b.c.kobe.jp", "b.c.kobe.jp")
-        );
-        assert_eq!(site("https://www.ck/"), named("www.ck", "www.ck"));
-        assert_eq!(
-            site("https://a.b.compute.amazonaws.com/"),
-            named("a.b.compute.amazonaws.com", "a.b.compute.amazonaws.com")
-        );
-        assert_eq!(
-            site("https://example.com./"),
-            named("example.com.", "example.com")
-        );
-        assert_eq!(
-            site("https://пример.рф/"),
-            named("xn--e1afmkfd.xn--p1ai", "xn--e1afmkfd.xn--p1ai")
-        );
+    #[derive(Deserialize)]
+    struct RuleCases {
+        set: BTreeMap<String, SiteRule>,
+        cases: Vec<RuleCase>,
+    }
+
+    #[derive(Deserialize)]
+    struct RuleCase {
+        url: String,
+        rule: Option<SiteRule>,
+    }
+
+    fn cases() -> Cases {
+        serde_json::from_str(include_str!("../../cases/sites.json")).expect("the cases read")
     }
 
     #[test]
-    fn this_computer_s_pages_and_pages_off_the_web_have_no_site() {
-        for url in [
-            "http://localhost:5173/",
-            "http://127.0.0.1/",
-            "http://[::1]:8080/",
-            "about:blank",
-            "file:///etc/passwd",
-            "chrome://settings",
-            "not an address",
-            "",
-        ] {
-            assert_eq!(at(url), None, "{url}");
+    fn a_page_s_site_is_its_domain_as_the_window_takes_it() {
+        for case in cases().sites {
+            let at = at(&case.url);
+            let host = at.as_ref().map(|at| at.host.clone());
+            assert_eq!(host, case.host, "{}", case.url);
+            assert_eq!(at.map(|at| at.site), case.site, "{}", case.url);
         }
     }
 
     #[test]
     fn a_rule_is_the_host_s_or_the_nearest_domain_s_up_to_the_site() {
-        let rules = BTreeMap::from([
-            ("github.com".to_owned(), SiteRule::Allow),
-            ("gist.github.com".to_owned(), SiteRule::Deny),
-            ("com".to_owned(), SiteRule::Deny),
-            ("io".to_owned(), SiteRule::Allow),
-        ]);
-        let of = |url: &str| rule(&rules, &at(url).unwrap());
-        assert_eq!(of("https://github.com/"), Some(SiteRule::Allow));
-        assert_eq!(of("https://api.github.com/"), Some(SiteRule::Allow));
-        assert_eq!(of("https://a.b.gist.github.com/"), Some(SiteRule::Deny));
-        // Never above the site: a rule for an ending covers nothing.
-        assert_eq!(of("https://example.com/"), None);
-        assert_eq!(of("https://banda.github.io/"), None);
-        assert_eq!(of("http://192.168.1.20/"), None);
+        let rules = cases().rules;
+        for case in rules.cases {
+            let at = at(&case.url).expect("a site");
+            assert_eq!(rule(&rules.set, &at), case.rule, "{}", case.url);
+        }
     }
 }

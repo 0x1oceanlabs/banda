@@ -7,7 +7,7 @@ use super::{LISTING, MOVING, Machine, Where, named, no_tab};
 use crate::driver::Driver;
 use crate::settings::{self, BrowserSettings, SiteRule};
 use crate::site;
-use banda_kernel::{AgentId, Call, Participant, Refusal};
+use banda_kernel::{AgentId, Call, Code, Participant, Refusal};
 use banda_look::OneFile as _;
 use serde_json::json;
 use std::sync::Arc;
@@ -77,14 +77,53 @@ impl Machine {
                 at.url
             }
         };
-        let Some(site) = self.unsaid(agent, &url)? else {
-            return Ok(());
+        self.gate_at(call, (agent, tab), &url, false)
+            .await
+            .map(drop)
+    }
+
+    /// Refuses `agent`'s read or action in the window's tab `tab`, the
+    /// Person's, as [`Machine::gated`] does in a machine's (#2573, B2):
+    /// the window says where it is, refused where the Agent waits for the
+    /// Person there. It answers the host it checked, which the window's
+    /// call names; none from a window from before, which answers no
+    /// `where` and gates the tab itself.
+    pub(crate) async fn window_gated(
+        &self,
+        call: &Call,
+        agent: AgentId,
+        tab: u32,
+        picture: bool,
+    ) -> Result<Option<String>, Refusal> {
+        let one = json!({ "tab": tab });
+        let at = match call.ask_window::<Where>("where", &one, LISTING).await {
+            Err(refused) if refused.code == Code::NotFound => return Ok(None),
+            at => at?,
+        };
+        // What the Person turned off is refused before any site is asked.
+        self.access(Participant::Agent(agent), picture)?;
+        let checked = self.gate_at(call, (agent, tab), &at.url, true);
+        checked.await.map(Some)
+    }
+
+    /// Refuses `agent`'s read or action in the tab `tab`, whose page is at
+    /// `url`, on a site it may not use, as [`Machine::gated`] does; and
+    /// answers the host it checked, empty for a page with no site. `yours`
+    /// is a tab of the Person's window they lent its Task (ADR 0083,
+    /// decision 4), which is signed in as them: its Question says so.
+    async fn gate_at(
+        &self,
+        call: &Call,
+        (agent, tab): (AgentId, u32),
+        url: &str,
+        yours: bool,
+    ) -> Result<String, Refusal> {
+        let Some(site) = self.unsaid(agent, url, yours)? else {
+            return Ok(site::at(url).map(|at| at.host).unwrap_or_default());
         };
         let thread = asking_in(call, &site, || format!("Tab {tab}"))?;
         let named = self.named.as_ref();
-        let asked = self
-            .asks
-            .ask(call, (agent, thread), (&site, tab, None), named);
+        let asked = (self.asks).ask(call, (agent, thread), (&site, tab, None), (named, yours));
         asked.await?;
         Err(Refusal::forbidden(format!(
             "Tab {tab} is on {site}, which you may not use yet: Banda asked your Person in \
@@ -95,13 +134,19 @@ impl Machine {
     /// The site of `url` that `agent` may not use until the Person says
     /// so, and none where it may: refused where they denied it.
     /// `browser.toml` says first, then what they answered this Agent since
-    /// the engine started. This computer's own pages never ask.
-    pub(super) fn unsaid(&self, agent: AgentId, url: &str) -> Result<Option<String>, Refusal> {
+    /// the engine started, in their own tabs where `yours`. This
+    /// computer's own pages never ask.
+    pub(super) fn unsaid(
+        &self,
+        agent: AgentId,
+        url: &str,
+        yours: bool,
+    ) -> Result<Option<String>, Refusal> {
         let Some(at) = site::at(url) else {
             return Ok(None);
         };
         let rule = site::rule(&self.settings().sites, &at);
-        match rule.or_else(|| self.asks.answered(agent, &at.site)) {
+        match rule.or_else(|| self.asks.answered(agent, &at.site, yours)) {
             Some(SiteRule::Allow) => Ok(None),
             Some(SiteRule::Deny) => Err(Refusal::forbidden(format!(
                 "The Person lets no Agent use {}. Do not use it: carry on without it, or tell \
@@ -130,7 +175,7 @@ impl Machine {
         let load = Some(url.to_owned());
         let asked = self
             .asks
-            .ask(call, (agent, thread), (site, tab, load), named);
+            .ask(call, (agent, thread), (site, tab, load), (named, false));
         asked.await?;
         Ok(format!(
             "Tab {tab} {stays}: {url} is on {site}, which you may not use yet, and nothing \

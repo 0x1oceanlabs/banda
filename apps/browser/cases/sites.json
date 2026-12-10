@@ -1,0 +1,87 @@
+{
+  "about": "The site of each address and the rule over it, as the engine (`apps/browser/engine/src/site.rs`) and the window (`apps/browser/desktop/src/hands.ts`) both take them: each runs these cases. The engine asks of the site of a Person's tab and the window acts there only while the tab is at the host the engine checked, so the two must say the same. `site` null is a page that never asks: this computer's own, or one not of the web.",
+  "sites": [
+    {
+      "url": "https://gist.github.com/a?b#c",
+      "host": "gist.github.com",
+      "site": "github.com"
+    },
+    {
+      "url": "HTTP://WWW.Example.CO.UK:8080/",
+      "host": "www.example.co.uk",
+      "site": "example.co.uk"
+    },
+    { "url": "https://a.b.co.uk", "host": "a.b.co.uk", "site": "b.co.uk" },
+    {
+      "url": "https://banda.github.io/docs",
+      "host": "banda.github.io",
+      "site": "banda.github.io"
+    },
+    {
+      "url": "http://wiki.corp.internal/",
+      "host": "wiki.corp.internal",
+      "site": "corp.internal"
+    },
+    {
+      "url": "http://192.168.1.20:3000/",
+      "host": "192.168.1.20",
+      "site": "192.168.1.20"
+    },
+    { "url": "http://[fe80::1]/", "host": "[fe80::1]", "site": "[fe80::1]" },
+    { "url": "http://devbox:3000/", "host": "devbox", "site": "devbox" },
+    {
+      "url": "http://site.localhost:5173/",
+      "host": "site.localhost",
+      "site": "site.localhost"
+    },
+    { "url": "https://co.uk/", "host": "co.uk", "site": "co.uk" },
+    {
+      "url": "https://a.b.c.kobe.jp/",
+      "host": "a.b.c.kobe.jp",
+      "site": "b.c.kobe.jp"
+    },
+    { "url": "https://www.ck/", "host": "www.ck", "site": "www.ck" },
+    {
+      "url": "https://a.b.compute.amazonaws.com/",
+      "host": "a.b.compute.amazonaws.com",
+      "site": "a.b.compute.amazonaws.com"
+    },
+    {
+      "url": "https://example.com./",
+      "host": "example.com.",
+      "site": "example.com"
+    },
+    {
+      "url": "https://пример.рф/",
+      "host": "xn--e1afmkfd.xn--p1ai",
+      "site": "xn--e1afmkfd.xn--p1ai"
+    },
+    { "url": "http://localhost:5173/", "host": null, "site": null },
+    { "url": "http://127.0.0.1/", "host": null, "site": null },
+    { "url": "http://[::1]:8080/", "host": null, "site": null },
+    { "url": "about:blank", "host": null, "site": null },
+    { "url": "file:///etc/passwd", "host": null, "site": null },
+    { "url": "chrome://settings", "host": null, "site": null },
+    { "url": "not an address", "host": null, "site": null },
+    { "url": "", "host": null, "site": null }
+  ],
+  "rules": {
+    "set": {
+      "github.com": "allow",
+      "gist.github.com": "deny",
+      "com": "deny",
+      "io": "allow"
+    },
+    "cases": [
+      { "url": "https://github.com/", "rule": "allow" },
+      { "url": "https://api.github.com/", "rule": "allow" },
+      { "url": "https://gist.github.com/", "rule": "deny" },
+      { "url": "https://a.b.gist.github.com/", "rule": "deny" },
+      { "url": "https://gitlab.com/", "rule": null },
+      { "url": "https://example.com/", "rule": null },
+      { "url": "https://banda.github.io/", "rule": null },
+      { "url": "http://192.168.1.20/", "rule": null },
+      { "url": "http://[fe80::1]/", "rule": null }
+    ]
+  }
+}

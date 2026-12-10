@@ -409,10 +409,10 @@ struct Listed {
     driver: Option<Driving>,
 }
 
-/// Where a tab is, as the driver says it.
+/// Where a tab is, as the driver or the window says it.
 #[derive(Deserialize)]
-struct Where {
-    url: String,
+pub(super) struct Where {
+    pub url: String,
 }
 
 impl Machine {
@@ -605,7 +605,9 @@ impl Machine {
         // An Agent's address on a site it may not use yet loads nothing
         // until the Person allows it: the tab opens blank and waits.
         let unsaid = match (by.agent(), &open.url) {
-            (Some(agent), Some(url)) => self.unsaid(agent, url)?.map(|site| (agent, site, url)),
+            (Some(agent), Some(url)) => self
+                .unsaid(agent, url, false)?
+                .map(|site| (agent, site, url)),
             _ => None,
         };
         let driver = self.started(Some(call)).await?;
@@ -679,7 +681,7 @@ impl Machine {
         let to = params.get("to").and_then(Value::as_str);
         if let (Work::Moves, Some(agent), Some(url)) = (work, by.agent(), to)
             && !matches!(url, "back" | "forward" | "reload")
-            && let Some(site) = self.unsaid(agent, url)?
+            && let Some(site) = self.unsaid(agent, url, false)?
         {
             let stays = "stays where it is";
             let asked = self.ask_ahead(call, (agent, &site), (tab, url), stays);

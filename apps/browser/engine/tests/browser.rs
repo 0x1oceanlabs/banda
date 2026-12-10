@@ -63,12 +63,36 @@ fn ask(
 
 /// The window answers `asked` with `ok`.
 async fn answer(kernel: &Kernel, owner: PersonId, asked: &Value, ok: Value) {
-    let answer = json!({ "request": asked["id"], "ok": ok });
+    reply(kernel, owner, asked, json!({ "ok": ok })).await;
+}
+
+/// The window refuses `asked`, with `code` and `message`.
+async fn refuse(kernel: &Kernel, owner: PersonId, asked: &Value, code: &str, message: &str) {
+    let error = json!({ "code": code, "message": message });
+    reply(kernel, owner, asked, json!({ "error": error })).await;
+}
+
+/// The window replies to `asked` with `said`, its answer or refusal.
+async fn reply(kernel: &Kernel, owner: PersonId, asked: &Value, mut said: Value) {
+    said["request"] = asked["id"].clone();
     let person = Participant::Person(owner);
     kernel
-        .call(person, "window.answer", None, None, answer)
+        .call(person, "window.answer", None, None, said)
         .await
         .unwrap();
+}
+
+/// What the window hears next past `browser.where`, which it answers as
+/// a window from before the engine asked it: one that gates its tabs
+/// itself.
+async fn heard(hear: &mut Stream, kernel: &Kernel, owner: PersonId) -> Value {
+    let asked = hear.recv().await.unwrap();
+    if asked["method"] != "browser.where" {
+        return asked;
+    }
+    let old = "Banda's window answers no \"browser.where\".";
+    refuse(kernel, owner, &asked, "not_found", old).await;
+    hear.recv().await.unwrap()
 }
 
 async fn window(kernel: &Kernel, owner: PersonId) -> Stream {
@@ -176,7 +200,7 @@ async fn told(method: &'static str, params: Value, answered: impl Serialize) -> 
     let (kernel, project) = open(root.path(), owner).await;
     let mut hear = window(&kernel, owner).await;
     let asking = ask(&kernel, project, method, params);
-    let asked = hear.recv().await.unwrap();
+    let asked = heard(&mut hear, &kernel, owner).await;
     assert_eq!(asked["method"], method);
     answer(&kernel, owner, &asked, json!(answered)).await;
     let said = asking.await.unwrap().unwrap();
@@ -424,7 +448,7 @@ async fn a_screenshot_keeps_its_image_for_the_mcp_image_content_path() {
     let (kernel, project) = open(root.path(), owner).await;
     let mut hear = window(&kernel, owner).await;
     let asking = ask(&kernel, project, "browser.screenshot", json!({ "tab": 7 }));
-    let asked = hear.recv().await.unwrap();
+    let asked = heard(&mut hear, &kernel, owner).await;
     assert_eq!(asked["method"], "browser.screenshot");
     assert_eq!(asked["params"], json!({ "tab": 7 }));
     let shot = json!({ "tab": 7, "url": "https://example.com/", "title": "Chart", "width": 640, "height": 480, "pictures": [{ "mime": "image/jpeg", "data": "/9j/" }] });
@@ -509,4 +533,149 @@ async fn the_window_says_a_lend_in_its_thread_and_no_agent_does() {
         .await
         .unwrap_err();
     assert_eq!(refused.code, Code::Forbidden);
+}
+
+/// An Agent's read in a tab the Person lent its Task is gated by the
+/// engine, as in a machine's tab (#2573, B2): the window says where the
+/// tab is, the engine asks of its site in the Task, and the window reads
+/// only while the tab is at the host the engine checked. A tab that went
+/// elsewhere meanwhile is refused and checked again where it is; nothing
+/// is sent the window twice.
+#[tokio::test]
+async fn a_person_s_tab_is_read_only_at_the_host_the_engine_checked() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let config = root.path().join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let sites = "[agents.sites]\n\"example.com\" = \"allow\"\n\"evil.com\" = \"deny\"\n";
+    std::fs::write(config.join("browser.toml"), sites).unwrap();
+    let browser = Browser::new().config_in(config);
+    let (kernel, project) = open_with(root.path(), owner, browser).await;
+    let mut hear = window(&kernel, owner).await;
+    let (agent, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+    let read = |kernel: &Arc<Kernel>| {
+        let (kernel, caller) = (
+            kernel.clone(),
+            Caller::agent(agent, project).in_thread(thread),
+        );
+        let one = json!({ "tab": 7 });
+        tokio::spawn(async move {
+            kernel
+                .call(caller, "browser.snapshot", None, None, one)
+                .await
+        })
+    };
+    let at = |url: &str| json!({ "url": url });
+
+    // On a site it may use, the read names the host checked.
+    let asking = read(&kernel);
+    let asked = hear.recv().await.unwrap();
+    assert_eq!(asked["method"], "browser.where");
+    assert_eq!(asked["params"], json!({ "tab": 7 }));
+    answer(&kernel, owner, &asked, at("https://docs.example.com/")).await;
+    let asked = hear.recv().await.unwrap();
+    assert_eq!(asked["method"], "browser.snapshot");
+    assert_eq!(
+        asked["params"],
+        json!({ "tab": 7, "checked": "docs.example.com" })
+    );
+    answer(&kernel, owner, &asked, json!(read_page("Docs"))).await;
+    let said = asking.await.unwrap().unwrap();
+    assert!(said.as_str().unwrap().contains("Title: Docs"));
+
+    // The tab went from the host checked before the read: the Agent hears
+    // so, and the engine checks where it went, which may use it too.
+    let went = "Tab 7 went to another address while Banda checked its site.";
+    let asking = read(&kernel);
+    let asked = hear.recv().await.unwrap();
+    answer(&kernel, owner, &asked, at("https://example.com/a")).await;
+    let asked = hear.recv().await.unwrap();
+    assert_eq!(
+        asked["params"],
+        json!({ "tab": 7, "checked": "example.com" })
+    );
+    refuse(&kernel, owner, &asked, "conflict", went).await;
+    let asked = hear.recv().await.unwrap();
+    assert_eq!(asked["method"], "browser.where");
+    answer(&kernel, owner, &asked, at("https://example.com/b")).await;
+    let refused = asking.await.unwrap().unwrap_err();
+    assert_eq!(
+        (refused.code, refused.message.as_str()),
+        (Code::Conflict, went)
+    );
+
+    // Where it went to a site the Person denied, the Agent hears that.
+    let asking = read(&kernel);
+    let asked = hear.recv().await.unwrap();
+    answer(&kernel, owner, &asked, at("https://example.com/")).await;
+    let asked = hear.recv().await.unwrap();
+    refuse(&kernel, owner, &asked, "conflict", went).await;
+    let asked = hear.recv().await.unwrap();
+    answer(&kernel, owner, &asked, at("https://www.evil.com/")).await;
+    let refused = asking.await.unwrap().unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden);
+    assert!(refused.message.contains("lets no Agent use evil.com"));
+
+    // A window that is slow to say where the tab is reads nothing.
+    let asking = read(&kernel);
+    let asked = hear.recv().await.unwrap();
+    refuse(&kernel, owner, &asked, "may_have_run", "Too slow.").await;
+    let refused = asking.await.unwrap().unwrap_err();
+    assert_eq!(refused.code, Code::MayHaveRun);
+
+    // On a site the Person has not said of, its Task asks them, of their
+    // tab, and nothing is read.
+    let asking = read(&kernel);
+    let asked = hear.recv().await.unwrap();
+    answer(&kernel, owner, &asked, at("https://gitlab.com/x")).await;
+    let refused = asking.await.unwrap().unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden);
+    assert!(
+        refused
+            .message
+            .contains("Banda asked your Person in your Task")
+    );
+    let person = Participant::Person(owner);
+    let log = kernel.follow(person, project).await.unwrap();
+    let events = log.events_after(0, Default::default(), 100).await.unwrap();
+    let asked = events.iter().find(|e| e.kind == "browser.asked").unwrap();
+    assert_eq!(asked.subject, Some(thread.to_string()));
+    assert_eq!(asked.payload["yours"], true);
+    assert_eq!(
+        asked.payload["title"],
+        "Let this Task use gitlab.com in your tab?"
+    );
+    assert!(
+        (asked.payload["note"].as_str().unwrap()).starts_with("Your tab is signed in as you. ")
+    );
+
+    // The Person takes their tab back: the Question goes with it.
+    let back = json!({ "thread": thread, "title": "GitLab", "lending": "back" });
+    let lent = kernel.call(
+        person,
+        "browser.lent",
+        Some(project),
+        Some(banda_kernel::CommandId::new()),
+        back,
+    );
+    lent.await.unwrap();
+    let events = log.events_after(0, Default::default(), 100).await.unwrap();
+    let unasked = events.iter().find(|e| e.kind == "browser.unasked").unwrap();
+    assert_eq!(unasked.payload["ask"], asked.payload["ask"]);
+
+    // A read of the Person's own is not gated.
+    let mine = kernel.clone();
+    let asking = tokio::spawn(async move {
+        let one = json!({ "tab": 7 });
+        (mine.call(person, "browser.snapshot", Some(project), None, one)).await
+    });
+    let asked = hear.recv().await.unwrap();
+    assert_eq!(asked["method"], "browser.snapshot");
+    assert_eq!(asked["params"], json!({ "tab": 7 }));
+    answer(&kernel, owner, &asked, json!(read_page("Mine"))).await;
+    asking.await.unwrap().unwrap();
+}
+
+fn read_page(title: &str) -> ReadTab {
+    read(title, String::new(), Vec::new())
 }

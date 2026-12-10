@@ -112,6 +112,14 @@ const denied = (site: string) =>
     message: `The Person lets no Agent use ${site}. Do not use it: carry on without it, or tell them why you need it.`,
   })
 
+/** What an Agent hears of a tab that left the host the engine checked
+ * its site at, before the call came: the engine checks it again. */
+const wentElsewhere = (tab: number) =>
+  new Refused({
+    code: "conflict",
+    message: `Tab ${tab} went to another address while Banda checked its site. Take a snapshot and try again.`,
+  })
+
 /** What an Agent hears of a tab the Person lent it while it shows no web
  * page. */
 const offWeb = (tab: number) =>
@@ -185,17 +193,38 @@ export class Drive extends Context.Service<
   Drive,
   {
     // Each is asked for by `by`, an Agent as a rule, whose Thread then
-    // drives the tab.
+    // drives the tab. One that reads or acts in the page names the host
+    // `checked` where the engine asked of its site already (#2573, B2):
+    // it is done only while the tab is still there.
     /** The tab's tree with its refs, address, title and new errors. */
-    snapshot(tab: number, by: Participant): Effect.Effect<ReadTab, Refused>
+    snapshot(
+      tab: number,
+      by: Participant,
+      checked?: string
+    ): Effect.Effect<ReadTab, Refused>
     access(by: Participant, screenshot?: boolean): Effect.Effect<void, Refused>
-    screenshot(tab: number, by: Participant): Effect.Effect<Screenshot, Refused>
+    /** Where the tab is, for the engine to ask of its site: refused
+     * where `by` waits for the Person there, as each call is. */
+    where(tab: number, by: Participant): Effect.Effect<{ url: string }, Refused>
+    screenshot(
+      tab: number,
+      by: Participant,
+      checked?: string
+    ): Effect.Effect<Screenshot, Refused>
     /** The tab, where `to` says, once it loaded. */
     navigate(to: Navigate, by: Participant): Effect.Effect<Shown, Refused>
     /** The tab, once `act` is done in it, and what it changed. */
-    act(act: Act, by: Participant): Effect.Effect<Shown, Refused>
+    act(
+      act: Act,
+      by: Participant,
+      checked?: string
+    ): Effect.Effect<Shown, Refused>
     /** The tab, once it shows what `wait` says. */
-    waitFor(wait: WaitFor, by: Participant): Effect.Effect<Shown, Refused>
+    waitFor(
+      wait: WaitFor,
+      by: Participant,
+      checked?: string
+    ): Effect.Effect<Shown, Refused>
     /** Stops the Thread that drives the tab: its hold on it ends. The
      * Thread waits until the Person lets it drive again (ADR 0029,
      * decision 6). */
@@ -344,11 +373,18 @@ export class Drive extends Context.Service<
        * not use (ADR 0029, decision 7, B): one the Person denied every
        * Agent; or one they have not let it use yet, which its Thread then
        * waits on the tab for them to answer. A tab the Person lent it is
-       * read and used only on the web (`lentGate`). */
-      const gated = (tab: number, by: Participant) =>
+       * read and used only on the web (`lentGate`). Where the engine
+       * asked of the site at the host `checked`, the tab is used only
+       * while it is still there. */
+      const gated = (tab: number, by: Participant, checked?: string) =>
         Effect.andThen(lentGate(tab, by), () => {
           const at = siteAt(contentsOf(tab)?.getURL() ?? "")
-          if (!at || by.kind !== "agent") return Effect.void
+          if (by.kind !== "agent") return Effect.void
+          if (checked !== undefined)
+            return (at?.host ?? "") === checked
+              ? Effect.void
+              : Effect.fail(wentElsewhere(tab))
+          if (!at) return Effect.void
           const { site } = at
           return Effect.flatMap(ruleOf(at), (set) => {
             const rule = set ?? answers.get(`${by.id} ${site}`)
@@ -467,19 +503,21 @@ export class Drive extends Context.Service<
        * Does `work` in the tab for `by`, connected to it. An Agent's
        * Thread drives the tab from then on, and its Pane shows the `step`
        * it takes. Work that reads or acts in the page, not only goes
-       * somewhere, needs the Person's yes to its site.
+       * somewhere, needs the Person's yes to its site, or the engine's
+       * check of it at the host `checked`.
        */
       const inTab = <A>(
         tab: number,
         by: Participant,
         step: string | ((tree: string) => string),
         work: (held: Held) => Promise<A>,
-        reads = true
+        reads = true,
+        checked?: string
       ) =>
         Effect.andThen(
           Effect.andThen(
             waiting(tab, by),
-            reads ? gated(tab, by) : Effect.void
+            reads ? gated(tab, by, checked) : Effect.void
           ),
           Effect.scoped(
             Effect.flatMap(heldOf(tab), (kept) =>
@@ -509,11 +547,18 @@ export class Drive extends Context.Service<
         )
       return {
         access,
-        screenshot: (tab, by) =>
+        where: (tab, by) =>
+          Effect.andThen(waiting(tab, by), () => {
+            const page = contentsOf(tab)
+            return page
+              ? Effect.succeed({ url: page.getURL() })
+              : Effect.fail(noTab(tab))
+          }),
+        screenshot: (tab, by, checked) =>
           Effect.gen(function* () {
             yield* access(by, true)
             yield* waiting(tab, by)
-            yield* gated(tab, by)
+            yield* gated(tab, by, checked)
             // Connecting Playwright can itself wait on a load-time dialog.
             if (dialogs.current(tab)) return yield* asRefused(dialogOpen())
             const shot = yield* inTab(
@@ -532,24 +577,26 @@ export class Drive extends Context.Service<
                   title: contentsOf(tab)?.getTitle() ?? "",
                   ...shot,
                 }
-              }
+              },
+              true,
+              checked
             )
             // Revocation or a handoff while capturing must return no image.
             yield* access(by, true)
             yield* waiting(tab, by)
-            yield* gated(tab, by)
+            yield* gated(tab, by, checked)
             yield* Effect.try({
               try: () => sameAddress(shot.url, contentsOf(tab)?.getURL()),
               catch: refused,
             })
             return shot
           }),
-        snapshot: (tab, by) =>
+        snapshot: (tab, by, checked) =>
           Effect.suspend((): Effect.Effect<ReadTab, Refused> => {
             const dialog = dialogs.current(tab)
             if (dialog)
               return Effect.andThen(
-                Effect.andThen(waiting(tab, by), gated(tab, by)),
+                Effect.andThen(waiting(tab, by), gated(tab, by, checked)),
                 Effect.sync(() => ({
                   url: contentsOf(tab)?.getURL() ?? "",
                   title: contentsOf(tab)?.getTitle() ?? "",
@@ -558,12 +605,19 @@ export class Drive extends Context.Service<
                   dialog,
                 }))
               )
-            return inTab(tab, by, READING, async (kept) => {
-              const page = await read(kept.page)
-              kept.touched.set(by.id, false)
-              kept.tree = page.tree
-              return { ...page, dialog: null }
-            })
+            return inTab(
+              tab,
+              by,
+              READING,
+              async (kept) => {
+                const page = await read(kept.page)
+                kept.touched.set(by.id, false)
+                kept.tree = page.tree
+                return { ...page, dialog: null }
+              },
+              true,
+              checked
+            )
           }),
         navigate: (to, by) =>
           // A lent tab goes, and lands, only where the Agent may use it.
@@ -584,7 +638,7 @@ export class Drive extends Context.Service<
             ),
             Effect.tap(() => lentGate(to.tab, by))
           ),
-        act: (what, by) =>
+        act: (what, by, checked) =>
           Effect.suspend(() => {
             if (
               what.action === "dialog_accept" ||
@@ -592,7 +646,7 @@ export class Drive extends Context.Service<
             ) {
               return Effect.gen(function* () {
                 yield* waiting(what.tab, by)
-                yield* gated(what.tab, by)
+                yield* gated(what.tab, by, checked)
                 yield* dialogs.answer(
                   what.tab,
                   what.dialog ?? "",
@@ -667,10 +721,12 @@ export class Drive extends Context.Service<
                   opened,
                   download,
                 })
-              }
+              },
+              true,
+              checked
             )
           }),
-        waitFor: (wait, by) =>
+        waitFor: (wait, by, checked) =>
           inTab(
             wait.tab,
             by,
@@ -680,7 +736,9 @@ export class Drive extends Context.Service<
               if (pending) throw waitsFor(pending)
               await waitFor(kept.page, wait)
               return shown(wait.tab, kept, by.id)
-            }
+            },
+            true,
+            checked
           ),
         release: (tab) =>
           Effect.suspend(() => {
