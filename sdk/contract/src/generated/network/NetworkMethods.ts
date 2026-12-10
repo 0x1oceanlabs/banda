@@ -192,12 +192,16 @@ machines: StreamMethod<Reaching, Array<Machine>>,
  */
 members: StreamMethod<Nothing, Array<Member>>, 
 /**
- * Sets the Person's Quiet on all their machines (ADR 0181): until
- * a time in ms, until turned off with none, or off with a past one.
+ * Sets the caller's own Quiet (ADR 0181): until a time in ms,
+ * until turned off with none, or off with a past one. The owner's
+ * is said on all their machines, in the network's log; another
+ * member's, a viewer's too, is kept on this machine alone, and
+ * silences them and no one else (decision 5). An Agent sets its
+ * Person's, where they trust its Project.
  */
 quiet: CommandMethod<Quieting, Quieted>, 
 /**
- * The Person's Quiet here, now and as it changes (ADR 0181).
+ * The caller's own Quiet here, now and as it changes (ADR 0181).
  */
 quieted: StreamMethod<Nothing, Quieted>, 
 /**

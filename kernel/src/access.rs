@@ -184,15 +184,54 @@ impl Members {
         right: Right,
         trusted: bool,
     ) -> Result<(), Refusal> {
-        let role = match participant {
-            Participant::Person(person) => self.role_of(*person),
-            Participant::Agent(agent) => match self.acting_for(*agent) {
-                Some(person) => self.role_of(person),
-                None if self.read().len() > 1 => Some(Role::Member),
-                None => self.role_of(self.owner),
-            },
+        let role = match self.stands_as(participant) {
+            Some(person) => self.role_of(person),
+            None => Some(Role::Member),
         };
         decide(participant, right, Standing { role, trusted })
+    }
+
+    /// The Person whose own `participant` acts on, as a Person's Quiet
+    /// (ADR 0181, decision 5), to do what `right` names: a Person, by the
+    /// name this machine knows them by; an Agent, the Person it stands
+    /// as, where an Agent may do it in a Project that is `trusted` or not
+    /// (to change it, `Manage`, where its Person trusts its Project; ADR
+    /// 0162). Refused an Agent whose Person is not known once the machine
+    /// has more than one member (#2813).
+    pub fn own(
+        &self,
+        participant: &Participant,
+        right: Right,
+        trusted: bool,
+    ) -> Result<PersonId, Refusal> {
+        if participant.agent().is_some() {
+            let standing = Standing {
+                role: Some(Role::Member),
+                trusted,
+            };
+            decide(participant, right, standing)?;
+        }
+        self.stands_as(participant).ok_or_else(|| {
+            Refusal::forbidden(
+                "This Agent's Person is not known, and this machine has more than one member.",
+            )
+        })
+    }
+
+    /// Whom `participant` stands as: a Person by the name this machine
+    /// knows them by, an Agent as the Person who started its Task. One
+    /// whose Person is not known, as a Harness process's shells, whose
+    /// pass names no Task, stands as the owner while the owner is the
+    /// machine's one member, and as no one once it has more (#2813).
+    fn stands_as(&self, participant: &Participant) -> Option<PersonId> {
+        match participant {
+            Participant::Person(person) => Some(self.named(*person)),
+            Participant::Agent(agent) => match self.acting_for(*agent) {
+                Some(person) => Some(self.named(person)),
+                None if self.read().len() > 1 => None,
+                None => Some(self.owner),
+            },
+        }
     }
 
     /// The Person `agent` acts for, once known.
@@ -587,6 +626,37 @@ mod tests {
         members.also_named(None);
         assert!(may(Participant::Person(network), Right::Read).is_err());
         assert_eq!(may(Participant::Person(owner), Right::Administer), Ok(()));
+    }
+
+    /// A Person's own, as their Quiet, is theirs, and their Agent's where
+    /// they trust its Project (ADR 0162; ADR 0181, decision 5).
+    #[test]
+    fn an_agent_acts_on_the_own_of_the_person_it_stands_as() {
+        let (owner, ann, network) = (PersonId::new(), PersonId::new(), PersonId::new());
+        let members = Members::of(owner);
+        members.also_named(Some(network));
+        let (owners, anns, unknown) = (AgentId::new(), AgentId::new(), AgentId::new());
+        members.acts_for(owners, owner);
+        members.acts_for(anns, ann);
+        let own = |participant, trusted| members.own(&participant, Right::Manage, trusted);
+        assert_eq!(own(Participant::Person(network), false), Ok(owner));
+        // The owner alone: an Agent whose Person is not known acts for them.
+        assert_eq!(own(Participant::Agent(unknown), true), Ok(owner));
+
+        members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, Role::Member)]));
+        assert_eq!(own(Participant::Person(ann), false), Ok(ann));
+        assert_eq!(own(Participant::Agent(anns), true), Ok(ann));
+        assert_eq!(own(Participant::Agent(owners), true), Ok(owner));
+        let unknown = own(Participant::Agent(unknown), true).unwrap_err();
+        assert_eq!(unknown.code, crate::Code::Forbidden);
+        let untrusted = own(Participant::Agent(anns), false).unwrap_err();
+        assert_eq!(
+            untrusted.message,
+            "An Agent changes its Project only where its Person trusts it."
+        );
+        // What it only reads of its own needs no trust.
+        let reads = members.own(&Participant::Agent(anns), Right::Read, false);
+        assert_eq!(reads, Ok(ann));
     }
 
     #[test]

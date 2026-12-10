@@ -1761,6 +1761,12 @@ impl Devices for Paired {
                 "the devices of those no more members were not let go of"
             );
         }
+        if let Err(refusal) = self.0.quiet.members_now(members) {
+            tracing::warn!(
+                ?refusal,
+                "the Quiet of those no more members was not let go of"
+            );
+        }
     }
 
     fn whose_network(&self) -> watch::Receiver<Option<PersonId>> {
@@ -1990,11 +1996,15 @@ banda_kernel::methods! {
         /// admitted by and where it says its door is served, the first
         /// first, and this machine marked `here`.
         stream members(Nothing) -> Vec<Member>, Read;
-        /// Sets the Person's Quiet on all their machines (ADR 0181): until
-        /// a time in ms, until turned off with none, or off with a past one.
-        command quiet(Quieting) -> Quieted, Administer;
-        /// The Person's Quiet here, now and as it changes (ADR 0181).
-        stream quieted(Nothing) -> Quieted, Read;
+        /// Sets the caller's own Quiet (ADR 0181): until a time in ms,
+        /// until turned off with none, or off with a past one. The owner's
+        /// is said on all their machines, in the network's log; another
+        /// member's, a viewer's too, is kept on this machine alone, and
+        /// silences them and no one else (decision 5). An Agent sets its
+        /// Person's, where they trust its Project.
+        command quiet(Quieting) -> Quieted, Read, pass;
+        /// The caller's own Quiet here, now and as it changes (ADR 0181).
+        stream quieted(Nothing) -> Quieted, Read, pass;
         /// The Person's network as this machine has it: its
         /// machines, each with the name it was admitted by and where its
         /// door is served, the first first and this machine marked
@@ -2589,12 +2599,13 @@ impl NetworkModule {
     }
 
     async fn quiet(&self, call: Call, Quieting { until }: Quieting) -> Result<Quieted, Refusal> {
-        let (owner, paired, by) = (self.owners(&call)?, self.paired.clone(), call.device());
-        written(move || paired.say_quiet(owner, by, until)).await
+        let whose = self.whose_quiet(&call, Right::Manage).await?;
+        let (paired, by) = (self.paired.clone(), call.device());
+        written(move || paired.say_quiet_of(whose, by, until)).await
     }
 
-    async fn quieted(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
-        Ok(watching(self.paired.quieted()))
+    async fn quieted(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
+        Ok(watching(self.quieted_for(&call).await?))
     }
 
     async fn hand(&self, call: Call, hand: Hand) -> Result<PairedDevice, Refusal> {
@@ -2705,6 +2716,10 @@ impl Module for NetworkModule {
 
     fn guests_reach(&self, method: &str) -> bool {
         Self::method_guests(method)
+    }
+
+    fn passes_reach(&self, method: &str) -> bool {
+        Self::method_passes(method)
     }
 
     async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {

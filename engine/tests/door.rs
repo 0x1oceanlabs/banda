@@ -1580,6 +1580,37 @@ async fn a_task_a_members_device_started_is_theirs_and_its_agent_administers_not
         ONLY_AN_ADMIN,
         "{set:?}"
     );
+
+    // It sets Ann's Quiet, as she does with the bell, and not the
+    // owner's (ADR 0181, decision 5; ADR 0162).
+    let quiet = json!({ "until": null }).to_string();
+    let mut agent = banda(&engine.dir, &["call", "network.quiet", "--params", &quiet]);
+    for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
+        agent.env(name, shells["session"][name].as_str().unwrap());
+    }
+    let set = agent.output().unwrap();
+    assert!(set.status.success(), "{set:?}");
+    let set: Value = serde_json::from_slice(&set.stdout).unwrap();
+    let hers = commanded(
+        &mut session,
+        "network.quiet",
+        None,
+        json!({ "until": null }),
+    )
+    .await;
+    assert_eq!(hers["ok"], set["ok"], "the same Quiet, said once");
+    // And reads hers.
+    let mut agent = banda(&engine.dir, &["call", "network.quieted", "--count", "1"]);
+    for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
+        agent.env(name, shells["session"][name].as_str().unwrap());
+    }
+    let read = agent.output().unwrap();
+    assert!(read.status.success(), "{read:?}");
+    let read: Value = serde_json::from_slice(&read.stdout).unwrap();
+    assert_eq!(read.get("ok").unwrap_or(&read), &set["ok"], "{read}");
+    let owners = engine.banda(&["call", "network.quieted", "--count", "1"]);
+    let owners = owners.get("ok").cloned().unwrap_or(owners);
+    assert_eq!(owners, json!({ "quiet": null, "here_only": false }));
 }
 
 #[cfg(unix)]
@@ -1610,11 +1641,18 @@ async fn another_admin_pairs_their_own_leaves_the_owners_network_be_and_a_person
     assert_eq!(devices.len(), 2, "{listed}");
 
     // The owner's network itself is not his to change.
-    let quiet = json!({ "until": null });
-    let refused = commanded(&mut session, "network.quiet", None, quiet).await;
-    let only_the_owner = "Only this machine's owner changes their network: its machines, \
-                          their devices and their Quiet.";
+    let machine = json!({ "host_key": public(&key()), "name": "Bob's" });
+    let refused = commanded(&mut session, "network.admit", None, machine).await;
+    let only_the_owner = "Only this machine's owner changes their network: its machines and \
+                          their devices.";
     assert_eq!(refused["error"]["message"], only_the_owner, "{refused}");
+    // His Quiet is his own, and silences nobody else (ADR 0181, decision 5).
+    let quiet = json!({ "until": null });
+    let his = commanded(&mut session, "network.quiet", None, quiet).await;
+    assert!(his["ok"]["quiet"]["at"].is_number(), "{his}");
+    let owners = engine.banda(&["call", "network.quieted", "--count", "1"]);
+    let owners = owners.get("ok").cloned().unwrap_or(owners);
+    assert_eq!(owners, json!({ "quiet": null, "here_only": false }));
 
     // He invites a Person, and is no admin by the time she comes: she is
     // not taken in, and the owner's own invitation lets her key in after.
