@@ -367,6 +367,9 @@ test("the Mark lives: its loops play as CSS, news plays on the clock and hands t
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(hello.getByText("You said: hello")).toBeVisible()
+  // Done in the Pane the Person has open stays until a click in it
+  // (ADR 0096, decision 3): the click sees it.
+  await hello.getByText("You said: hello").click()
   await expect(
     (await startAgent(page, "wait done")).getByText("Waiting.")
   ).toBeVisible()
@@ -639,6 +642,7 @@ test("the looks the window draws live, recorded beside the approved mock's (ADR 
     await composer.fill("hello")
     await composer.press("Enter")
     await expect(hello.getByText("You said: hello")).toBeVisible()
+    await hello.getByText("You said: hello").click()
     await expect(
       (await startAgent(page, "wait done")).getByText("Waiting.")
     ).toBeVisible()
