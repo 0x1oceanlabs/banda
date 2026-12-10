@@ -37,6 +37,10 @@ use tokio::sync::watch;
 /// How long one carry has, from the pipe to the team machine's answer.
 const WITHIN: Duration = Duration::from_secs(30);
 
+/// How long one carry has at a team machine's door on the tailnet, from
+/// the connection to its answer, before it goes through the relay.
+const TAILNET_WITHIN: Duration = Duration::from_secs(10);
+
 /// The road to a team machine's door, which the engine says hello on.
 #[async_trait]
 pub trait TeamDoors: Send + Sync {
@@ -136,19 +140,21 @@ fn due(words: &Words, door: &TeamDoor) -> bool {
 async fn to(paired: &Paired, doors: &dyn TeamDoors, door: &TeamDoor, quiet: Quiet) -> Carry {
     let dialler = &paired.0.dialler;
     let params = json!({ "until": quiet.until, "at": quiet.at });
-    let ask = |pipe, sign| doors.ask(door, pipe, sign, "network.quiet", params.clone());
+    let ask = async |pipe| {
+        let sign = dialler.team_signer(&door.host_key).ok_or(None)?;
+        (doors.ask(door, pipe, sign, "network.quiet", params.clone())).await
+    };
     let mut said = Err(None);
-    if let Some(at) = &door.door
-        && let Some(sign) = dialler.team_signer(&door.host_key)
-        && let Some(pipe) = doors.tailnet(at).await
-    {
-        said = ask(pipe, sign).await;
+    if let Some(at) = &door.door {
+        // Bounded, so a door that takes a connection and says nothing
+        // leaves the relay its time.
+        let there = async { ask(doors.tailnet(at).await.ok_or(None)?).await };
+        said = (tokio::time::timeout(TAILNET_WITHIN, there).await).unwrap_or(Err(None));
     }
     if said.is_err()
-        && let Some(sign) = dialler.team_signer(&door.host_key)
         && let Some(pipe) = dialler.to_team(&door.host_key).await
     {
-        said = ask(pipe, sign).await;
+        said = ask(pipe).await;
     }
     match said {
         Ok(said) => taken(quiet, said),
