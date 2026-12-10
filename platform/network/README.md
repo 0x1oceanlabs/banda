@@ -69,7 +69,11 @@ its own relay, as a second endpoint with the same key would push the
 first out: it reaches a machine dialled at the same relay, and one at
 another relay only by a direct path. The door holds a machine of the
 network in the pool of its devices only while it is one: removed, it is
-a stranger at once, and its connections end. `network.remove_machine`, on another machine of the
+a stranger at once, and its connections end. A machine not met at its last
+try is in `network.unmet`, with since when and why in words: the relay
+refuses this machine's key, or the other does not answer by its key there
+(asleep, or at another relay, as the log does not say another machine's
+relay), or this machine names no relay; it goes once they meet (#2831). `network.remove_machine`, on another machine of the
 network, removes a machine: it signs nothing its removal did not see,
 its key is admitted no more, and once it learns of it, it begins a
 network of its own. No machine removes itself, the last is not removed,

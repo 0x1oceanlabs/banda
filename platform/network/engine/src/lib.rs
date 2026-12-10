@@ -339,6 +339,8 @@ struct Kept {
     endpoint: watch::Sender<Option<iroh::Endpoint>>,
     /// The connection it keeps to each of them, which their pipes share.
     dialled: Mutex<HashMap<iroh::PublicKey, iroh::endpoint::Connection>>,
+    /// The others not met at their last try, and why (#2831).
+    unmet: watch::Sender<Vec<meeting::Unmet>>,
     /// Who a session of a device of the network's log acts as: this
     /// machine's owner, whom its Projects name. The network names its
     /// Person by its first machine's.
@@ -446,6 +448,7 @@ impl Paired {
             relay: OnceLock::new(),
             endpoint: watch::channel(None).0,
             dialled: Mutex::default(),
+            unmet: watch::channel(Vec::new()).0,
             owner,
             nowhere: ProjectId::new(),
             state: state.to_owned(),
@@ -1997,6 +2000,9 @@ banda_kernel::methods! {
         /// admitted by and where it says its door is served, the first
         /// first, and this machine marked `here`.
         stream members(Nothing) -> Vec<Member>, Read;
+        /// The other machines this one did not meet at its last try, and
+        /// why, in words; none once they meet (#2831).
+        stream unmet(Nothing) -> Vec<meeting::Unmet>, Read;
         /// Sets the caller's own Quiet (ADR 0181): until a time in ms,
         /// until turned off with none, or off with a past one. The owner's
         /// is said on all their machines, in the network's log; another
@@ -2592,6 +2598,10 @@ impl NetworkModule {
             })
             .collect();
         Ok(Shown { machines, devices })
+    }
+
+    async fn unmet(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
+        Ok(watching(self.paired.0.unmet.subscribe()))
     }
 
     async fn members(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {

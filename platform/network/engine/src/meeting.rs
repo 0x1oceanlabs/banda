@@ -12,13 +12,30 @@
 //!
 //! [`DeviceId::of_machine`]: banda_kernel::DeviceId::of_machine
 
-use crate::{Entry, Member, Paired, written};
+use crate::{Entry, Member, Paired, now_ms, written};
 use async_trait::async_trait;
-use banda_kernel::Refusal;
+use banda_kernel::{Code, Refusal};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
+use ts_rs::TS;
+
+/// Another machine of the network this one did not meet at its last try
+/// (#2831): since when, and why, in words a window shows as they are. It
+/// goes as they meet again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Unmet {
+    /// Its host key, as the network's log names it.
+    pub host_key: String,
+    /// The first try it was not met at, in ms since the epoch.
+    #[ts(type = "number")]
+    pub since: i64,
+    /// Why not, and what to do.
+    pub why: String,
+}
 
 /// How often every machine is met whether or not the log changed here:
 /// what one could not say, as it has no door for this machine or was
@@ -43,6 +60,20 @@ pub trait Doors: Send + Sync {
 type Met = HashMap<String, usize>;
 
 impl Paired {
+    /// Says `other` not met, for `why`.
+    fn not_met(&self, other: &Member, why: String) {
+        let mut unmet = self.0.unmet.borrow().clone();
+        not_met(&mut unmet, other, why);
+        crate::tell_changed(&self.0.unmet, unmet);
+    }
+
+    /// Says `other` met: no longer among those not met.
+    fn met(&self, other: &Member) {
+        let mut unmet = self.0.unmet.borrow().clone();
+        unmet.retain(|one| one.host_key != other.host_key);
+        crate::tell_changed(&self.0.unmet, unmet);
+    }
+
     /// The network's other machines this one reaches, as its log has them
     /// now: those this one meets, and where what a Project of this one
     /// delivers to a Project it does not have may go (ADR 0166, decision
@@ -50,12 +81,18 @@ impl Paired {
     /// dialled by its key, as it dials them by theirs through its relay
     /// ([`Paired::by_key`], #2828).
     pub fn others(&self) -> Vec<Member> {
+        self.roads().0
+    }
+
+    /// The network's other machines: those this one has a road to
+    /// ([`Paired::others`]), and those it has none to.
+    fn roads(&self) -> (Vec<Member>, Vec<Member>) {
         let by_key = self.0.endpoint.borrow().is_some();
         let members = self.0.members.borrow();
         (members.iter())
-            .filter(|one| !one.here && (by_key || !one.doors.is_empty()))
+            .filter(|one| !one.here)
             .cloned()
-            .collect()
+            .partition(|one| by_key || !one.doors.is_empty())
     }
 }
 
@@ -90,21 +127,59 @@ pub fn keep(paired: Paired, doors: Arc<dyn Doors>) {
 /// Meets each other machine that says a door and has not all of the log
 /// as it is here, or each of them where `all`.
 async fn round(paired: &Paired, doors: &dyn Doors, met: &mut Met, all: bool) {
-    let others = paired.others();
+    let (others, roadless) = paired.roads();
     met.retain(|key, _| others.iter().any(|one| &one.host_key == key));
+    // A machine no longer in the network is not said; one this machine
+    // has no road to is, as not met, with why.
+    let mut unmet = paired.0.unmet.borrow().clone();
+    let member = |key: &str| {
+        others
+            .iter()
+            .chain(&roadless)
+            .any(|one| one.host_key == key)
+    };
+    unmet.retain(|one| member(&one.host_key));
+    for other in &roadless {
+        not_met(&mut unmet, other, paired.unreached(other));
+    }
+    crate::tell_changed(&paired.0.unmet, unmet);
     let has = paired.entries().len();
     for other in others {
         if !all && met.get(&other.host_key) == Some(&has) {
             continue;
         }
-        let both = meet(paired, doors, &other).await.unwrap_or_else(|refusal| {
+        let both = match meet(paired, doors, &other).await {
+            Ok(both) => {
+                paired.met(&other);
+                both
+            }
             // A machine that sleeps, or a Banda from before machines
             // met: it is asked again as the log changes, or at the
             // round of all.
-            tracing::debug!(machine = %other.host_key, why = %refusal.message, "a machine of the network was not met");
-            has
-        });
+            Err(refusal) => {
+                tracing::debug!(machine = %other.host_key, why = %refusal.message, "a machine of the network was not met");
+                let why = match refusal.code {
+                    Code::AppUnavailable => paired.unreached(&other),
+                    _ => refusal.message,
+                };
+                paired.not_met(&other, why);
+                has
+            }
+        };
         met.insert(other.host_key, both);
+    }
+}
+
+/// Says in `unmet` that `other` was not met, for `why`: since its first
+/// try not met.
+fn not_met(unmet: &mut Vec<Unmet>, other: &Member, why: String) {
+    match unmet.iter_mut().find(|one| one.host_key == other.host_key) {
+        Some(one) => one.why = why,
+        None => unmet.push(Unmet {
+            host_key: other.host_key.clone(),
+            since: now_ms(),
+            why,
+        }),
     }
 }
 
@@ -282,6 +357,51 @@ mod tests {
         tokio::time::timeout(SETTLES * 3, met)
             .await
             .expect("met at once");
+    }
+
+    /// A machine not met is said, with since when and why in words, and
+    /// goes once they meet (#2831): one with no relay says it has none.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_machine_not_met_is_said_with_why_until_they_meet() {
+        let dir = tempfile::tempdir().unwrap();
+        let (arc, mac) = (doorless(&dir, "arc").await, doorless(&dir, "mac").await);
+        let admit = Admit {
+            host_key: mac.host_key_text(),
+            name: "m1pro".to_owned(),
+        };
+        let log = (arc.admit(crate::invited::Owner::machine(), admit, None)).unwrap();
+        mac.join(crate::invited::Owner::machine(), log, None)
+            .unwrap();
+        let doors = Fake::default();
+        *doors.machines.lock().unwrap() = vec![arc.clone(), mac.clone()];
+        let asked = || *doors.asked.lock().unwrap();
+        let mut met = Met::new();
+
+        // No relay, so no endpoint by its key: the Mac, with no door, is
+        // not tried, and is said not met, with why.
+        let endpoint = arc.0.endpoint.send_replace(None);
+        round(&arc, &doors, &mut met, true).await;
+        assert_eq!(asked(), 0);
+        let unmet = arc.0.unmet.borrow().clone();
+        assert_eq!(unmet.len(), 1, "{unmet:?}");
+        assert_eq!(unmet[0].host_key, mac.host_key_text());
+        let why = &unmet[0].why;
+        assert!(
+            why.starts_with("m1pro serves no door that answers, and this machine names no relay"),
+            "{why}"
+        );
+        let since = unmet[0].since;
+
+        // Tried by its key and asleep: still not met, since the first.
+        arc.0.endpoint.send_replace(endpoint);
+        *doors.away.lock().unwrap() = true;
+        round(&arc, &doors, &mut met, true).await;
+        assert_eq!(asked(), 1);
+        assert_eq!(arc.0.unmet.borrow()[0].since, since);
+
+        *doors.away.lock().unwrap() = false;
+        round(&arc, &doors, &mut met, true).await;
+        assert!(arc.0.unmet.borrow().is_empty());
     }
 
     #[tokio::test(flavor = "multi_thread")]
