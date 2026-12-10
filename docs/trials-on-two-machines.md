@@ -116,7 +116,7 @@ On devbox, run them through `ssh devbox 'cd <worktree> && …'`.
 ## 6. Stop it all
 
 ```sh
-scripts/try.sh --stop <slug>                               # each trial, with the BANDA_TRIALS it was started with
+scripts/try.sh --stop <slug>                               # each trial, with the BANDA_TRIALS it was started with; from a Copy, in its folder with no slug
 ssh devbox 'cd <worktree> && scripts/try.sh --stop <slug>'
 ssh devbox 'cd <worktree> && scripts/test-relay.sh stop'
 git worktree remove <worktree>                             # each, once its PR merged
@@ -138,6 +138,17 @@ network too.
   "Nothing answers" (#2811). Connect again.
 - **A spent invitation.** Each lets in one device within five minutes:
   ask for a new one at each try.
+- **A relay is there already.** Another session's test relay may hold
+  port 43340: `test-relay.sh start` then says its log names an address
+  in use. Start your own beside it, with a folder and port of your own:
+  `BANDA_TEST_RELAY=~/.local/state/banda-test-relay-<slug>
+  BANDA_TEST_RELAY_ADDRESS=<tailnet ip>:<port> scripts/test-relay.sh start`,
+  and stop it with the same two.
+- **The log does not travel after the join.** With `serve-door` off on
+  both, the two machines never meet (#2828): an entry made after the
+  join, as the Person's Quiet, stays where it was made. To try one, serve
+  the machine's door before the join (`serve-door true`, port 9443 for a
+  trial), and turn it off again after.
 - **Two trials on one machine** work the same way, with two worktrees;
   the relay may then listen on `127.0.0.1` (`BANDA_TEST_RELAY_ADDRESS`).
 - **A browser tab on the machine** needs Banda's browser set up there.
