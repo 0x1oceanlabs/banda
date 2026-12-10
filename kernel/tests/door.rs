@@ -200,7 +200,9 @@ impl Module for Seen {
 
 /// A Project's module with what a move needs, `carry.take`, which a guest
 /// reaches, and `carry.peek`, which it does not. Each answers the Project
-/// it ran in.
+/// it ran in. `carry.hand`, which a guest reaches too, delivers into the
+/// Project its `to` names: `carry.seize`, which needs `Administer`, or
+/// `carry.lift`, which needs `Read` and asks `Administer` as it runs.
 struct Carry;
 
 #[async_trait::async_trait]
@@ -219,29 +221,50 @@ impl Module for Carry {
 
     fn right(&self, method: &str) -> Option<Right> {
         match method {
-            "take" | "peek" => Some(Right::Run),
+            "take" | "peek" | "hand" => Some(Right::Run),
             "brought" | "kept" => Some(Right::Write),
+            "seize" => Some(Right::Administer),
+            "lift" => Some(Right::Read),
             _ => None,
         }
     }
 
     fn kind(&self, method: &str) -> Option<Kind> {
         match method {
-            "take" | "peek" => Some(Kind::Call),
-            "brought" | "kept" => Some(Kind::Command),
+            "take" | "peek" | "hand" | "lift" => Some(Kind::Call),
+            "brought" | "kept" | "seize" => Some(Kind::Command),
             _ => None,
         }
     }
 
     fn guests_reach(&self, method: &str) -> bool {
-        method == "take"
+        matches!(method, "take" | "hand")
     }
 
     fn arrives(&self, method: &str) -> bool {
-        method == "brought"
+        matches!(method, "brought" | "seize" | "lift")
     }
 
     async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
+        if method == "hand" {
+            let to = serde_json::from_value(params["to"].clone()).unwrap_or_default();
+            let at = params["at"].as_str().unwrap();
+            let author = call.participant();
+            let project = call.project();
+            return match at {
+                "seize" => {
+                    let id = banda_kernel::CommandId::new();
+                    project.deliver(to, id, at, author, json!({})).await
+                }
+                _ => {
+                    let read = project.read_everywhere(at, author, json!({})).await;
+                    Ok(json!({ "read": read.here.len() }))
+                }
+            };
+        }
+        if method == "lift" {
+            call.allowed(Right::Administer).await?;
+        }
         if method == "brought" {
             return Ok(json!({
                 "project": call.project().id(),
@@ -1185,6 +1208,19 @@ async fn a_machine_expected_for_a_move_stands_as_a_member_at_most_and_one_of_the
     assert_eq!(raise["error"]["code"], "forbidden", "{raise}");
     let words = raise["error"]["message"].as_str().unwrap();
     assert!(words.contains("a member at most"), "{words}");
+    // Nor in another Project a method it reaches delivers into.
+    let hand = |at: &str, to: ProjectId| {
+        let mut hand = call("carry.hand");
+        hand["project"] = json!(work);
+        hand["params"] = json!({ "to": to, "at": at });
+        hand
+    };
+    let seized = asked(&mut socket, 4, hand("seize", nowhere)).await;
+    assert_eq!(seized["error"]["code"], "forbidden", "{seized}");
+    let words = seized["error"]["message"].as_str().unwrap();
+    assert!(words.contains("a member at most"), "{words}");
+    let lifted = asked(&mut socket, 5, hand("lift", nowhere)).await;
+    assert_eq!(lifted["ok"]["read"], 0, "{lifted}");
 
     // A machine of the network, come to share the log, is the owner's.
     let devbox = key();
@@ -1196,4 +1232,14 @@ async fn a_machine_expected_for_a_move_stands_as_a_member_at_most_and_one_of_the
     assert_eq!(govern["ok"]["device"], json!(machine), "{govern}");
     let raise = asked(&mut socket, 2, call("seen.raise")).await;
     assert_eq!(raise["ok"]["device"], json!(machine), "{raise}");
+    let hand = |at: &str| {
+        let mut hand = call("carry.hand");
+        hand["project"] = json!(nowhere);
+        hand["params"] = json!({ "to": work, "at": at });
+        hand
+    };
+    let seized = asked(&mut socket, 3, hand("seize")).await;
+    assert!(seized["ok"].is_object(), "{seized}");
+    let lifted = asked(&mut socket, 4, hand("lift")).await;
+    assert_eq!(lifted["ok"]["read"], 1, "{lifted}");
 }

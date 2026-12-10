@@ -682,6 +682,7 @@ impl Project {
             module,
             taken: None,
             copy: None,
+            at_most_member: false,
         }
     }
 
@@ -981,6 +982,13 @@ pub struct ModuleProject {
     /// The Copy it is seen in (ADR 0145, decision 7), as the call that
     /// named one sees it: its folder is the Copy's then.
     copy: Option<Arc<crate::ProjectCopy>>,
+    /// The call it is seen by comes from a machine expected for one move,
+    /// which stands as a member at most (ADR 0125, decision 4): at
+    /// [`Call::allowed`](crate::Call::allowed), and in every Project of
+    /// this machine that call delivers into; it delivers to none of
+    /// another machine. Only the live call holds it: a
+    /// [`WeakModuleProject`], kept for later work, does not.
+    at_most_member: bool,
 }
 
 /// A [`ModuleProject`] held weakly ([`ModuleProject::downgrade`]): it
@@ -1000,6 +1008,7 @@ impl WeakModuleProject {
             module: self.module,
             taken: None,
             copy: self.copy.clone(),
+            at_most_member: false,
         })
     }
 }
@@ -1019,6 +1028,20 @@ impl ModuleProject {
             module: self.module,
             copy: self.copy.clone(),
         }
+    }
+
+    /// The Project as the call of a caller that stands as a member at
+    /// most sees it.
+    pub(crate) fn at_most_member(self, at_most_member: bool) -> Self {
+        Self {
+            at_most_member,
+            ..self
+        }
+    }
+
+    /// Whether the call it is seen by stands as a member at most.
+    pub(crate) fn capped(&self) -> bool {
+        self.at_most_member
     }
 
     /// The Project's work folder; seen in a Copy, the Copy's (ADR 0145,
@@ -1172,9 +1195,11 @@ impl ModuleProject {
         match (arrival, author, self.road()) {
             (Ok(arrival), ..) => arrival.run(method, params, Ok(())).await,
             // Not of this machine: an Agent's command goes by the road
-            // (what goes between machines is never a Person's word).
+            // (what goes between machines is never a Person's word), but
+            // not one of a call that stands as a member at most, which
+            // the road would not carry so.
             (Err(refused), Participant::Agent(author), Some(road))
-                if refused == crate::no_project() =>
+                if refused == crate::no_project() && !self.at_most_member =>
             {
                 let bring = crate::peers::Bring {
                     to,
@@ -1229,7 +1254,9 @@ impl ModuleProject {
             read_each(reads).await
         };
         let elsewhere = async {
-            let (Participant::Agent(author), Some(road)) = (author, self.road()) else {
+            let (Participant::Agent(author), Some(road), false) =
+                (author, self.road(), self.at_most_member)
+            else {
                 return Vec::new();
             };
             let gather = crate::peers::Gather {
@@ -1269,6 +1296,7 @@ impl ModuleProject {
         let coming = Coming {
             from,
             machine: None,
+            at_most_member: self.at_most_member,
             module: self.module,
             method,
             author,
@@ -1299,7 +1327,7 @@ impl ModuleProject {
     /// Project sees it ([`Call::other`](crate::Call::other)).
     /// Refused when the module is turned off there.
     pub(crate) fn beside(&self, other: Arc<Project>) -> Result<ModuleProject, Refusal> {
-        beside(other, self.module)
+        Ok(beside(other, self.module)?.at_most_member(self.at_most_member))
     }
 
     /// Where the Project's programs run (ADR 0084): a module starts each
@@ -1679,6 +1707,9 @@ impl ModuleProject {
 pub(crate) struct Coming<'a> {
     pub(crate) from: ProjectId,
     pub(crate) machine: Option<DeviceId>,
+    /// It comes from a call that stands as a member at most, and stands
+    /// so there too.
+    pub(crate) at_most_member: bool,
     pub(crate) module: &'a str,
     pub(crate) method: &'a str,
     pub(crate) author: Participant,
@@ -1695,6 +1726,7 @@ fn beside(other: Arc<Project>, module: &'static str) -> Result<ModuleProject, Re
         module,
         taken: None,
         copy: None,
+        at_most_member: false,
     })
 }
 
@@ -1756,6 +1788,7 @@ pub(crate) fn arrive(
     let Coming {
         from,
         machine,
+        at_most_member,
         module: named,
         method,
         author,
@@ -1783,8 +1816,9 @@ pub(crate) fn arrive(
             "{name} takes nothing from another Project."
         )));
     }
-    let scope = beside(there.clone(), module.name())?;
-    let allowed = there.members().allows(&author, right, false);
+    let scope = beside(there.clone(), module.name())?.at_most_member(at_most_member);
+    let allowed = crate::access::at_most_member(at_most_member, right, &name)
+        .and_then(|()| there.members().allows(&author, right, false));
     let wall = Wall {
         project: to,
         sees_others: there.sees_others(),
