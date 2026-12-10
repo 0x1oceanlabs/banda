@@ -90,9 +90,7 @@ const button = (root: ParentNode, name: string) =>
 const you = (member: Member): Member => ({
   ...member,
   you: true,
-  may: ["read", "write", "manage", "decide", "run", "trust"].concat(
-    member.role === "admin" ? ["administer"] : []
-  ) as Member["may"],
+  may: member.role === "admin" ? ["read", "administer"] : ["read"],
 })
 
 test("an admin sees each member's role to change and Remove, but on the owner's row, and Invite", async () => {

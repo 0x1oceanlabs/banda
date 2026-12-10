@@ -126,14 +126,12 @@ export const yourRole = (members: readonly Member[]): Role | undefined =>
 /** Whether the caller may do `right` on this machine, as the engine says
  * on their row (#2869). An engine from before says none: there an admin
  * may administer it, as the page then knew. */
-export const youMay = (members: readonly Member[], right: Right): boolean =>
-  members.some((one) =>
-    !one.you
-      ? false
-      : one.may
-        ? one.may.includes(right)
-        : right === "administer" && one.role === "admin"
-  )
+export const youMay = (members: readonly Member[], right: Right): boolean => {
+  const you = members.find((one) => one.you)
+  return you?.may
+    ? you.may.includes(right)
+    : right === "administer" && you?.role === "admin"
+}
 
 /** Whether the caller is the owner with no name here yet, whom the
  * first invitation of a member asks theirs (ADR 0179, decision 23). */

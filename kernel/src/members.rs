@@ -121,8 +121,7 @@ pub struct Member {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub you: bool,
-    /// What the caller may do on this machine, by their role
-    /// ([`Role::rights`]): the window offers what is here and no more
+    /// What the caller may do on this machine ([`Members::may`]): the window offers what is here and no more
     /// (#2869). Said on the caller's row alone, and to a Person alone: an
     /// Agent's rights hang on its Project's trust too (ADR 0162).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -289,14 +288,14 @@ impl Members {
     async fn list(&self, ask: Asked<'_>, _: Nothing) -> Result<Vec<Member>, Refusal> {
         let you = self.you(&ask.own.participant);
         Ok((self.every().into_iter())
-            .map(|(person, role)| self.member(person, role, you))
+            .map(|(person, role)| self.member(person, role, &you))
             .collect())
     }
 
     async fn role(&self, ask: Asked<'_>, set: SetRole) -> Result<Member, Refusal> {
         let you = self.you(&ask.own.participant);
         self.change(ask, set.person, Some(set.role)).await?;
-        Ok(self.member(set.person, set.role, you))
+        Ok(self.member(set.person, set.role, &you))
     }
 
     async fn remove(&self, ask: Asked<'_>, remove: RemoveMember) -> Result<(), Refusal> {
@@ -316,22 +315,21 @@ impl Members {
         };
         self.keep(ask.machine, ask.own.participant, changed, roles)
             .await?;
-        Ok(self.member(person, role, self.you(&ask.own.participant)))
+        Ok(self.member(person, role, &self.you(&ask.own.participant)))
     }
 
-    /// Who `caller` stands as here, and whether they are that Person, who
-    /// is said what they may do: an Agent's rights hang on its Project's
-    /// trust too (ADR 0162), which a member's row does not know.
-    fn you(&self, caller: &Participant) -> Option<(PersonId, bool)> {
-        let person = self.own(caller).ok()?;
-        Some((person, matches!(caller, Participant::Person(_))))
+    /// Who `caller` stands as here, and what they may do
+    /// ([`Members::may`]).
+    fn you(&self, caller: &Participant) -> Option<(PersonId, Vec<Right>)> {
+        Some((self.own(caller).ok()?, self.may(caller)))
     }
 
     /// `person`, a member as `role`, as `you`, the caller, reads them: by
     /// their name, who brought them and since when, their invitation's
     /// by the name the machine knows that Person by, and on the caller's
     /// own row what that Person may do here.
-    fn member(&self, person: PersonId, role: Role, you: Option<(PersonId, bool)>) -> Member {
+    fn member(&self, person: PersonId, role: Role, you: &Option<(PersonId, Vec<Right>)>) -> Member {
+        let yours = you.as_ref().filter(|(you, _)| *you == person);
         let about = self.about_of(person).unwrap_or_default();
         Member {
             person,
@@ -340,11 +338,8 @@ impl Members {
             invited_by: about.by.map(|by| self.named(by)),
             since: about.since,
             owner: self.is_owner(person),
-            you: you.is_some_and(|(you, _)| you == person),
-            may: match you {
-                Some((you, true)) if you == person => role.rights(),
-                _ => Vec::new(),
-            },
+            you: yours.is_some(),
+            may: yours.map(|(_, may)| may.clone()).unwrap_or_default(),
         }
     }
 
