@@ -153,6 +153,14 @@ pub trait Devices: Send + Sync + 'static {
     /// The asking kept under `code` waits no more at the door: its device
     /// went, or its time ran out. Said after its answer is let go of.
     fn left(&self, _code: &str) {}
+    /// The device `device` the port answered an asking with is not let in
+    /// after all: the member it brings was not taken in. What the port
+    /// kept for it goes, and the invitation it used waits again.
+    fn unpaired(&self, _device: DeviceId) {}
+    /// `person` was taken out of this machine's members: the devices the
+    /// port keeps as theirs are removed, and the invitations they made
+    /// let in no one.
+    fn out(&self, _person: PersonId) {}
 }
 
 /// A pipe to the door that is not its loopback port (ADR 0177, decision
@@ -469,9 +477,27 @@ pub fn router(kernel: Arc<Kernel>, devices: impl Devices, engine: impl Into<Stri
         devices: Box::new(devices),
         engine: engine.into(),
     });
+    tokio::spawn(tell_who_is_out(Arc::downgrade(&door)));
     Router::new()
         .route(api::PATH, get(upgrade))
         .with_state(door)
+}
+
+/// Tells the door's devices each Person taken out of the members, as the
+/// members change, while the door stands.
+async fn tell_who_is_out(door: std::sync::Weak<Door>) {
+    let Some(mut changes) = door.upgrade().map(|door| door.kernel.members.changes()) else {
+        return;
+    };
+    let mut were: Vec<PersonId> = changes.borrow_and_update().keys().copied().collect();
+    while changes.changed().await.is_ok() {
+        let Some(door) = door.upgrade() else { return };
+        let now: Vec<PersonId> = changes.borrow_and_update().keys().copied().collect();
+        for person in were.iter().filter(|one| !now.contains(one)) {
+            door.devices.out(*person);
+        }
+        were = now;
+    }
 }
 
 /// Any origin may come to the door: whose page it is counts once its
@@ -712,11 +738,16 @@ async fn asked(
         Ok(Came {
             device,
             member: Some(member),
-        }) => (door.kernel.members)
+        }) => match (door.kernel.members)
             .admit(door.kernel.machine.as_deref(), member)
             .await
-            .map(|()| device)
-            .map_err(Some),
+        {
+            Ok(()) => Ok(device),
+            Err(refused) => {
+                door.devices.unpaired(device);
+                Err(Some(refused))
+            }
+        },
         answered => answered.map(|came| came.device),
     };
     match answered {

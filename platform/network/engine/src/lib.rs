@@ -61,8 +61,8 @@ mod relayed;
 mod served;
 
 pub use dialled::Seed;
-use invited::Invited;
 pub use invited::Inviting;
+use invited::{Invited, person};
 pub use log::{Entry, SaidLogin};
 pub use nearby::{Near, door_line};
 pub use push::{Pushed, Subscription};
@@ -419,7 +419,7 @@ impl Paired {
         let guests_file = state.join(GUESTS);
         let guests = read_or_none(&guests_file);
         let members_devices_file = state.join(MEMBERS_DEVICES);
-        let members_devices = read_or_none(&members_devices_file);
+        let members_devices = invited::read_apart(&members_devices_file)?;
         Ok(Paired(Arc::new(Kept {
             waiting: Mutex::new(Vec::new()),
             invitations: Mutex::new(Vec::new()),
@@ -664,16 +664,13 @@ impl Paired {
         url.has_host().then(|| url.origin().ascii_serialization())
     }
 
-    /// The devices paired now, the network's and the members', the oldest
-    /// first.
+    /// The network's devices paired now, the oldest first: the owner's.
+    /// A member's device is none of them, and takes no push of theirs.
     fn listed(&self) -> Vec<PairedDevice> {
-        let known = self.0.known.lock().unwrap().clone();
-        let apart = self.0.members_devices.lock().unwrap().clone();
-        let mut listed: Vec<PairedDevice> = (known.into_iter().chain(apart))
-            .filter(|one| one.removed_at.is_none())
-            .collect();
-        listed.sort_by_key(|one| (one.added_at, one.id));
-        listed
+        let known = self.0.known.lock().unwrap();
+        (known.iter().filter(|one| one.removed_at.is_none()))
+            .cloned()
+            .collect()
     }
 
     /// Pairs the device `add` describes, by `by`'s session, none for the
@@ -955,9 +952,12 @@ impl Paired {
     /// Removes `device`, by `by`'s session, none for the console: its
     /// record stays, marked, and its sessions end.
     /// A guest is expected no more, and keeps no record.
-    fn remove(&self, device: DeviceId, by: Option<DeviceId>) -> Result<(), Refusal> {
+    fn remove(&self, device: DeviceId, by: Option<DeviceId>, owner: bool) -> Result<(), Refusal> {
         if self.unexpect(device)? || self.remove_apart(device)? {
             return Ok(());
+        }
+        if !owner {
+            return Err(invited::only_the_owner());
         }
         let _changing = self.0.changing.lock().unwrap();
         let live = |one: &&PairedDevice| one.id == device && one.removed_at.is_none();
@@ -1047,7 +1047,12 @@ impl Paired {
 
     /// Pairs the device that asks with `code`, by `by`'s session, and
     /// tells it at the door.
-    fn allow(&self, code: &str, by: Option<DeviceId>) -> Result<PairedDevice, Refusal> {
+    fn allow(
+        &self,
+        code: &str,
+        by: Option<DeviceId>,
+        person: PersonId,
+    ) -> Result<PairedDevice, Refusal> {
         let Waiting { ask, key, answer } = self.answered(code)?;
         let add = Add {
             key,
@@ -1056,7 +1061,7 @@ impl Paired {
             origin: ask.origin,
             here: false,
         };
-        let paired = self.add(add, by);
+        let paired = self.add_as(add, by, person);
         // Told either way: a device that was not paired asks again.
         let _ = answer.send(paired.clone().map(|device| device.id.into()));
         self.tidy();
@@ -1728,7 +1733,10 @@ impl Devices for Paired {
                     Err(_) if first => paired.uninvited(&key),
                     Err(_) => {}
                 }
-                let _ = answer.send(device);
+                // Its device went before it heard: a member's is taken back.
+                if let Err(Ok(came)) = answer.send(device) {
+                    paired.unpaired(came.device);
+                }
             });
             return Ok(Asked {
                 until,
@@ -1775,6 +1783,16 @@ impl Devices for Paired {
     fn left(&self, _code: &str) {
         // Its answer is let go of: it goes with the rest that went.
         self.tidy();
+    }
+
+    fn unpaired(&self, device: DeviceId) {
+        Paired::unpaired(self, device);
+    }
+
+    fn out(&self, person: PersonId) {
+        if let Err(refusal) = self.member_out(person) {
+            tracing::warn!(?refusal, "a member's devices were not let go of");
+        }
     }
 }
 
@@ -2413,7 +2431,7 @@ impl NetworkModule {
     async fn list(&self, _: Call, _: Nothing) -> Result<Listed, Refusal> {
         Ok(Listed {
             host_key: self.paired.host_key_text(),
-            devices: self.paired.listed(),
+            devices: [self.paired.listed(), self.paired.listed_apart()].concat(),
             machines: self.paired.machines(),
             guests: self.paired.expected(),
             invited: self.paired.used(),
@@ -2424,12 +2442,13 @@ impl NetworkModule {
     }
 
     async fn add(&self, call: Call, add: Add) -> Result<PairedDevice, Refusal> {
-        let (paired, by) = (self.paired.clone(), call.device());
-        written(move || paired.add(add, by)).await
+        let (paired, by, person) = (self.paired.clone(), call.device(), person(&call)?);
+        written(move || paired.add_as(add, by, person)).await
     }
 
     async fn remove(&self, call: Call, Remove { device }: Remove) -> Result<(), Refusal> {
         let (paired, by, gesture) = (self.paired.clone(), call.participant(), call.device());
+        let owner = self.owners(&call).is_ok();
         // Said in the change that removes it: a removal refused says
         // nothing.
         call.command(move |tx| {
@@ -2440,7 +2459,7 @@ impl NetworkModule {
                 by,
                 &Value::Null,
             )?;
-            Ok(paired.remove(device, gesture)?)
+            Ok(paired.remove(device, gesture, owner)?)
         })
         .await
     }
@@ -2450,11 +2469,13 @@ impl NetworkModule {
     }
 
     async fn admit(&self, call: Call, admit: Admit) -> Result<Vec<Entry>, Refusal> {
+        self.owners(&call)?;
         let (paired, by) = (self.paired.clone(), call.device());
         written(move || paired.admit(admit, by)).await
     }
 
     async fn join(&self, call: Call, Entries { entries }: Entries) -> Result<Joining, Refusal> {
+        self.owners(&call)?;
         let (paired, caller) = (self.paired.clone(), call.device());
         let joined = self.paired.clone();
         let joining = written(move || paired.join(entries, caller)).await?;
@@ -2465,7 +2486,8 @@ impl NetworkModule {
         Ok(joining)
     }
 
-    async fn take(&self, _: Call, Entries { entries }: Entries) -> Result<Vec<Entry>, Refusal> {
+    async fn take(&self, call: Call, Entries { entries }: Entries) -> Result<Vec<Entry>, Refusal> {
+        self.owners(&call)?;
         let paired = self.paired.clone();
         written(move || paired.take(entries)).await
     }
@@ -2500,6 +2522,7 @@ impl NetworkModule {
         call: Call,
         RemoveMachine { host_key }: RemoveMachine,
     ) -> Result<(), Refusal> {
+        self.owners(&call)?;
         let (paired, by) = (self.paired.clone(), call.device());
         written(move || paired.remove_machine(&host_key, by)).await
     }
@@ -2531,8 +2554,8 @@ impl NetworkModule {
     }
 
     async fn allow(&self, call: Call, Answer { code }: Answer) -> Result<PairedDevice, Refusal> {
-        let (paired, by) = (self.paired.clone(), call.device());
-        written(move || paired.allow(&code, by)).await
+        let (paired, by, person) = (self.paired.clone(), call.device(), person(&call)?);
+        written(move || paired.allow(&code, by, person)).await
     }
 
     async fn refuse(&self, _: Call, Answer { code }: Answer) -> Result<(), Refusal> {
@@ -2589,6 +2612,7 @@ impl NetworkModule {
     }
 
     async fn quiet(&self, call: Call, Quieting { until }: Quieting) -> Result<Quieted, Refusal> {
+        self.owners(&call)?;
         let (paired, by) = (self.paired.clone(), call.device());
         written(move || paired.say_quiet(by, until)).await
     }
@@ -2597,12 +2621,14 @@ impl NetworkModule {
         Ok(watching(self.paired.quieted()))
     }
 
-    async fn hand(&self, _: Call, hand: Hand) -> Result<PairedDevice, Refusal> {
+    async fn hand(&self, call: Call, hand: Hand) -> Result<PairedDevice, Refusal> {
+        self.owners(&call)?;
         let paired = self.paired.clone();
         written(move || paired.hand(hand.device, hand.machines)).await
     }
 
-    async fn unhand(&self, _: Call, unhand: Unhand) -> Result<PairedDevice, Refusal> {
+    async fn unhand(&self, call: Call, unhand: Unhand) -> Result<PairedDevice, Refusal> {
+        self.owners(&call)?;
         let paired = self.paired.clone();
         written(move || paired.unhand(unhand.device, &unhand.host_key)).await
     }
@@ -2623,12 +2649,19 @@ impl NetworkModule {
         let device = asks(&call)?;
         let (says, stream) = tokio::sync::mpsc::channel(1);
         let paired = self.paired.clone();
-        paired.looks(device, true);
+        // A member's window is not where the owner looks: it holds back
+        // none of their pushes.
+        let owners = !paired.is_apart(device);
+        if owners {
+            paired.looks(device, true);
+        }
         tokio::spawn(async move {
             let _ = says.send(Value::Bool(true)).await;
             // Its device stopped hearing it, or its session ended.
             says.closed().await;
-            paired.looks(device, false);
+            if owners {
+                paired.looks(device, false);
+            }
         });
         Ok(stream)
     }
@@ -2645,18 +2678,6 @@ impl NetworkModule {
             to: None,
         };
         self.paired.push(asks(&call)?, &pushed).await
-    }
-}
-
-/// The Person who calls: an invitation, or a machine expected, is theirs.
-/// An Agent reaches none of this module's methods: the machine's wall
-/// refuses its pass.
-fn person(call: &Call) -> Result<PersonId, Refusal> {
-    match call.participant() {
-        banda_kernel::Participant::Person(person) => Ok(person),
-        banda_kernel::Participant::Agent(_) => Err(Refusal::forbidden(
-            "Only a Person invites, or expects a machine.",
-        )),
     }
 }
 
@@ -2790,9 +2811,13 @@ mod tests {
         // Another code allows nothing; its own, as the Person types it,
         // pairs it from where it asked, and says who allowed it.
         let by = DeviceId::new();
-        let none = paired.allow("0000-0000", Some(by)).unwrap_err();
+        let none = paired
+            .allow("0000-0000", Some(by), paired.0.owner)
+            .unwrap_err();
         assert_eq!(none.code, banda_kernel::Code::NotFound);
-        let device = paired.allow(" 4f7k-92qd ", Some(by)).unwrap();
+        let device = paired
+            .allow(" 4f7k-92qd ", Some(by), paired.0.owner)
+            .unwrap();
         assert_eq!(answer.try_recv().unwrap(), Ok(device.id.into()));
         assert_eq!(device.name, "Safari");
         assert_eq!(device.origin.as_deref(), Some("https://arc.example"));
@@ -2800,7 +2825,7 @@ mod tests {
         assert_eq!(paired.device(device.id).unwrap().key, [1u8; 32]);
         assert!(heard.borrow().is_empty());
         // Allowed once: the code is no more.
-        assert!(paired.allow("4F7K-92QD", None).is_err());
+        assert!(paired.allow("4F7K-92QD", None, paired.0.owner).is_err());
 
         // Refused, it hears so, and is not paired.
         let Asked { mut answer, .. } = paired.ask(asking(2, "iPhone", "AAAA-BBBB")).unwrap();
@@ -2829,7 +2854,7 @@ mod tests {
         waiting.push(paired.ask(asking(0, "one", "AB12-AGA1")).unwrap());
         assert_eq!(heard.borrow().len(), ASKING_MOST);
         assert!(heard.borrow().iter().all(|one| one.code != "AB12-0000"));
-        assert!(paired.allow("AB12-0000", None).is_err());
+        assert!(paired.allow("AB12-0000", None, paired.0.owner).is_err());
         // One that left the door is forgotten as the door says so, and
         // makes room for another.
         drop(waiting.remove(1));
@@ -2923,11 +2948,11 @@ mod tests {
         // Removed, its record says so, and it is paired no more: its key
         // pairs again as another device.
         let removals = paired.removals();
-        paired.remove(phone.id, None).unwrap();
+        paired.remove(phone.id, None, true).unwrap();
         assert!(removals.has_changed().unwrap());
         assert!(paired.device(phone.id).unwrap().removed);
         assert!(paired.listed().is_empty());
-        let gone = paired.remove(phone.id, None).unwrap_err();
+        let gone = paired.remove(phone.id, None, true).unwrap_err();
         assert_eq!(gone.code, banda_kernel::Code::NotFound);
         let again = paired.add(add(&key, "iPhone"), None).unwrap();
         assert_ne!(again.id, phone.id);
@@ -3070,7 +3095,7 @@ mod tests {
         assert!(removals.has_changed().unwrap());
         assert!(paired.device(guest.id).is_none());
         assert!(!paired.unexpect(guest.id).unwrap());
-        paired.remove(elsewhere.id, None).unwrap();
+        paired.remove(elsewhere.id, None, true).unwrap();
         assert!(paired.expected().is_empty());
 
         // Only so many at once.
@@ -3233,7 +3258,7 @@ mod tests {
         // the Mac has the entry, and what it invited there comes in no
         // more.
         mac.invite(Some(tablet.id), PersonId::new(), None).unwrap();
-        arc.remove(tablet.id, None).unwrap();
+        arc.remove(tablet.id, None, true).unwrap();
         let theirs = mac.take(arc.entries()).unwrap();
         assert!(removals.has_changed().unwrap());
         assert!(mac.device(tablet.id).unwrap().removed);
@@ -3573,7 +3598,7 @@ mod tests {
         assert!(paired.unhand(DeviceId::new(), &first.host_key).is_err());
         assert!(paired.unhand(phone.id, "devbox").is_err(), "no host key");
         // A device removed hands nothing on, and is handed nothing.
-        paired.remove(phone.id, None).unwrap();
+        paired.remove(phone.id, None, true).unwrap();
         assert!(paired.reached(Some(phone.id)).is_empty());
         assert!(paired.other_doors().is_empty());
         assert!(paired.hand(phone.id, Vec::new()).is_err());
@@ -3703,7 +3728,26 @@ mod tests {
         assert_eq!(tablet.member, None);
         assert_eq!(paired.device(tablet.device).unwrap().person, owner);
         assert!(in_log(&paired, tablet.device));
-        assert_eq!(paired.listed().len(), 3);
+        // The network's devices are the owner's alone; Settings says hers
+        // beside them.
+        let ids = |devices: Vec<PairedDevice>| devices.iter().map(|one| one.id).collect::<Vec<_>>();
+        assert_eq!(ids(paired.listed()), [tablet.device]);
+        assert_eq!(ids(paired.listed_apart()), [phone.device, laptop.device]);
+        // Her phone takes none of the owner's pushes, and her window is
+        // not where the owner looks.
+        let push = |endpoint| Some(crate::push::tests::subscription(endpoint));
+        (paired
+            .0
+            .pushes
+            .keep(phone.device, push("https://push.example/ann")))
+        .unwrap();
+        (paired
+            .0
+            .pushes
+            .keep(tablet.device, push("https://push.example/roma")))
+        .unwrap();
+        assert_eq!(paired.pushed(), [tablet.device]);
+        assert!(paired.is_apart(phone.device) && !paired.is_apart(tablet.device));
         // A key a member's device has is paired as no other.
         let taken = paired.add(add(&URL_SAFE_NO_PAD.encode([1u8; 32]), "Not hers"), None);
         assert_eq!(taken.unwrap_err().code, banda_kernel::Code::Conflict);
@@ -3711,7 +3755,7 @@ mod tests {
         // Removed, her laptop is told so and its sessions end.
         let mut removals = paired.removals();
         removals.borrow_and_update();
-        paired.remove(laptop.device, None).unwrap();
+        paired.remove(laptop.device, None, true).unwrap();
         assert!(removals.has_changed().unwrap());
         assert!(paired.device(laptop.device).unwrap().removed);
         assert!(!paired.pairs(&[2u8; 32]));
@@ -3721,8 +3765,64 @@ mod tests {
         let reopened = Paired::open(state.path(), owner).unwrap();
         assert_eq!(reopened.device(phone.device).unwrap().person, ann.person);
         assert!(reopened.device(laptop.device).unwrap().removed);
-        let listed: Vec<_> = reopened.listed().iter().map(|one| one.id).collect();
-        assert_eq!(listed, [phone.device, tablet.device]);
-        assert_eq!(reopened.listed()[0].person, Some(ann.person));
+        assert_eq!(ids(reopened.listed()), [tablet.device]);
+        assert_eq!(ids(reopened.listed_apart()), [phone.device]);
+        assert_eq!(reopened.listed_apart()[0].person, Some(ann.person));
+
+        // Taken out of the members, she loses her phone here, and the
+        // invitation she made lets in no one.
+        let (_, secret, _) = (reopened.invite(Some(phone.device), ann.person, None)).unwrap();
+        reopened.member_out(ann.person).unwrap();
+        assert!(reopened.device(phone.device).unwrap().removed);
+        assert!(reopened.listed_apart().is_empty());
+        let asked = reopened.ask(holding(asking(5, "Ann's other", "AAAA-0005"), &secret));
+        assert_eq!(asked.err().unwrap().code, banda_kernel::Code::Forbidden);
+    }
+
+    #[tokio::test]
+    async fn another_admin_pairs_a_device_as_their_own_and_a_member_not_let_in_frees_the_invitation()
+     {
+        let state = tempfile::tempdir().unwrap();
+        let owner = PersonId::new();
+        let paired = Paired::open(state.path(), owner).unwrap();
+
+        // An admin who is not the owner pairs by key a device of theirs,
+        // apart from the owner's network.
+        let bob = PersonId::new();
+        let key = URL_SAFE_NO_PAD.encode([7u8; 32]);
+        let bobs = paired.add_as(add(&key, "Bob's phone"), None, bob).unwrap();
+        assert_eq!(bobs.person, Some(bob));
+        assert!(paired.listed().is_empty());
+        assert_eq!(paired.listed_apart().len(), 1);
+
+        // A member the door did not take in after all: their device's
+        // record goes, and the invitation waits for it again.
+        let (_, secret, _) = paired.invite(None, owner, Some(Role::Member)).unwrap();
+        let carol = asking(8, "Carol's phone", "AAAA-0008");
+        let came = paired.ask(holding(carol.clone(), &secret)).unwrap();
+        let came = came.answer.await.unwrap().unwrap();
+        paired.unpaired(came.device);
+        assert!(paired.device(came.device).is_none());
+        assert!(!paired.pairs(&[8u8; 32]));
+        let again = paired.ask(holding(carol, &secret)).unwrap();
+        assert!(again.answer.await.unwrap().unwrap().member.is_some());
+    }
+
+    #[test]
+    fn a_members_devices_file_that_does_not_read_is_put_aside_not_written_over() {
+        let state = tempfile::tempdir().unwrap();
+        let file = state.path().join("members-devices.json");
+        std::fs::write(&file, b"{ not json").unwrap();
+        let paired = Paired::open(state.path(), PersonId::new()).unwrap();
+        assert!(paired.listed_apart().is_empty());
+        assert!(!file.exists());
+        let aside = std::fs::read_dir(state.path()).unwrap().flatten();
+        let aside: Vec<_> = aside
+            .map(|one| one.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert!(
+            aside.contains(&"members-devices.unread".to_owned()),
+            "{aside:?}"
+        );
     }
 }

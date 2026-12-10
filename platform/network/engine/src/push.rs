@@ -326,7 +326,7 @@ fn sealed(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use ring::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
 
@@ -374,7 +374,7 @@ mod tests {
 
     /// A subscription under a push key made here, as a device makes
     /// one.
-    fn subscription(endpoint: &str) -> Subscription {
+    pub(crate) fn subscription(endpoint: &str) -> Subscription {
         let rng = SystemRandom::new();
         let made = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng).unwrap();
         // PKCS#8 of a P-256 key, as ring writes it: the private half at

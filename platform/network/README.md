@@ -96,10 +96,22 @@ which only an admin offers, brings a Person new to this machine (ADR
 0179, decision 15). The network's log is the owner's own network: a
 device of another member, and the one a new member comes in on, are
 kept apart in `members-devices.json` in the state, with the member each
-acts as (`person` in `network.list`), and removed as any device is. For
+acts as (`person` in `network.list`), and removed as any device is.
+`network.list` (Settings), removing one and asking again by its key see
+them; nothing else of the owner's network does: `network.shown`, the
+pushes and where the Person looks are the owner's devices alone. Only
+the owner writes the network's log: another admin's `network.add` and
+`allow` pair a device of their own, kept apart so, and the rest that
+writes it (`admit`, `join`, `take`, `remove_machine`, `hand`, `unhand`,
+`quiet`, removing one of the owner's devices) is refused them. For
 a new member the module makes their ID, as no device proves one it
 names, and the kernel takes them in as a member before the device hears
-it is paired (`engine/src/invited.rs`). A machine expected for a move
+it is paired (`engine/src/invited.rs`); one the kernel does not take in,
+as their inviter is no admin by then, leaves no record, and the
+invitation waits again. A Person taken out of the members, as the door
+tells the module (`Devices::out`), loses their devices here and the
+invitations they made. A file of the members' devices that does not read
+is put aside as `members-devices.unread`, and said in the log. A machine expected for a move
 stands as the Person who expected it (`person` in its record).
 `network.list` says which device each invitation let in (`invited`, by
 the invitation's `id`), while the machine still keeps it: the window
