@@ -2198,7 +2198,11 @@ test("back from another workspace, a Thread opens at the start of what came, and
   await page.keyboard.press("Alt+PageUp")
   const start = log.getByText("page 0 of 30", { exact: true })
   await expect(start).toBeInViewport()
-  await expect.poll(() => topIn(view, start)).toBeLessThan(120)
+  // Near the top, under what the Person sent: its end peeking, where the
+  // scroller had followed the reply while away; or whole, where the send
+  // left it, as nothing moved since (#2845).
+  await expect(log.getByText("pages 30", { exact: true })).toBeInViewport()
+  await expect.poll(() => topIn(view, start)).toBeLessThan(150)
   await expect(log.getByText("page 29 of 30")).not.toBeInViewport()
   await page.screenshot({ path: "test-results/18b-back-from-away.png" })
   // Its button to the end takes the Person on.
