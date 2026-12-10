@@ -12,7 +12,7 @@ use crate::passes::{Audience, Passes};
 use crate::project::{Manifest, Project};
 use crate::sign::{self, Kept, Sign};
 use crate::window::Window;
-use crate::{AgentId, Named, PersonId, ProjectId, Refusal};
+use crate::{AgentId, Named, Participant, PersonId, ProjectId, Refusal};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -52,6 +52,8 @@ pub struct Kernel {
     pub(crate) environment: Arc<dyn Environment>,
     /// What makes the Projects' Copies (ADR 0145).
     pub(crate) copier: Option<Arc<dyn crate::Copier>>,
+    /// What says who started a Task (ADR 0179, decision 21).
+    pub(crate) starters: Option<Arc<dyn crate::Starters>>,
     /// What this host is called and drawn by, as it is now; none when the
     /// engine names it nothing.
     pub(crate) named: Option<watch::Receiver<Named>>,
@@ -247,6 +249,10 @@ where
     T::deserialize(deserializer).map(Some)
 }
 
+/// How long a pass's hello waits to learn whom its Agent acts for: past
+/// it, the session goes on as if no Task named it.
+const LEARNS_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
+
 impl Kernel {
     pub fn owner(&self) -> PersonId {
         self.members.owner()
@@ -279,6 +285,32 @@ impl Kernel {
             copy: holder.copy,
             ..Caller::agent(holder.agent, holder.project)
         })
+    }
+
+    /// Learns the Person an Agent's session acts for, as its pass first
+    /// comes: the module that keeps its Task says who started it (ADR
+    /// 0179, decision 21), once in a run of the engine. A pass that names
+    /// no Task, as a Harness process's, is left as the owner's (#2813).
+    pub(crate) async fn learn(&self, caller: &Caller) {
+        let (Participant::Agent(agent), Some(project), Some(thread)) =
+            (caller.participant, caller.only, caller.thread)
+        else {
+            return;
+        };
+        let Some(starters) = &self.starters else {
+            return;
+        };
+        if self.members.knows(agent) {
+            return;
+        }
+        let Ok(project) = open_in(&self.projects, project).await else {
+            return;
+        };
+        let asked = project.module(starters.module());
+        let read = starters.acts_for(&asked, thread);
+        if let Ok(Some(person)) = tokio::time::timeout(LEARNS_WITHIN, read).await {
+            self.members.acts_for(agent, person);
+        }
     }
 
     /// The engine stops: the passes its sessions hold get a whole term, for

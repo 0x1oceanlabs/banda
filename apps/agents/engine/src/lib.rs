@@ -64,6 +64,7 @@ pub mod sending;
 mod sent;
 mod skills;
 mod standing;
+pub mod starters;
 mod store;
 mod switching;
 mod talk;

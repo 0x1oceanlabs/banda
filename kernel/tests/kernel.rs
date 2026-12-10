@@ -58,6 +58,8 @@ struct Notes {
     trusts: Arc<Mutex<Vec<(ProjectId, bool)>>>,
     /// The passes it gave, held as a session holds its own.
     passes: Arc<Mutex<Vec<Pass>>>,
+    /// Who started each Task, as the agents module keeps it.
+    started: Arc<Mutex<std::collections::HashMap<Uuid, PersonId>>>,
 }
 
 #[derive(Deserialize)]
@@ -91,6 +93,7 @@ impl Module for Notes {
             "add" | "stamp" | "linger" | "post" | "touch" | "type" | "give" => Some(Right::Write),
             "list" => Some(Right::Read),
             "purge" => Some(Right::Manage),
+            "admin" => Some(Right::Administer),
             "count" => Some(Right::Read),
             "pass" | "whose" => Some(Right::Read),
             "show" => Some(Right::Read),
@@ -101,7 +104,7 @@ impl Module for Notes {
     fn kind(&self, method: &str) -> Option<Kind> {
         match method {
             "add" | "purge" | "stamp" | "linger" | "post" | "give" => Some(Kind::Command),
-            "list" | "pass" | "whose" | "show" | "touch" | "type" => Some(Kind::Call),
+            "list" | "pass" | "whose" | "show" | "touch" | "type" | "admin" => Some(Kind::Call),
             "count" => Some(Kind::Stream),
             _ => None,
         }
@@ -201,6 +204,7 @@ impl Module for Notes {
                 Ok(Value::Null)
             }
             "whose" => Ok(json!({ "thread": call.thread() })),
+            "admin" => Ok(Value::Null),
             // The pass of the Agent `agent` in this Project, and in the
             // session of `thread` when it names one, as the agents module
             // asks for one when it opens a session.
@@ -5556,4 +5560,102 @@ async fn the_members_are_facts_of_this_machines_log_and_keep_an_admin() {
             json!({ "person": owner, "role": null }),
         ]
     );
+}
+
+#[tokio::test]
+async fn an_agent_stands_as_the_person_who_started_its_task_and_goes_with_them() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let person = Participant::Person(owner);
+    let (data, machine) = (root.path().join(".data"), root.path().join(".machine"));
+    let notes = Notes::default();
+    let open = || {
+        Kernel::builder(root.path(), &data, owner)
+            .module(notes.clone())
+            .module(Desk)
+            .starters(notes.clone())
+            .machine(&machine)
+            .open()
+    };
+    let kernel = open().await.unwrap();
+    let work = create(&kernel, owner, "Work").await;
+    let_go(kernel, &data, &[&machine]).await;
+    // A second member, as an invitation will write them (S3b).
+    let max = PersonId::new();
+    let sql = rusqlite::Connection::open(machine.join("project.sqlite3")).unwrap();
+    sql.execute(
+        "INSERT INTO kernel_events (id, module, kind, version, subject, author_kind, author_id, at, payload)
+         VALUES (?1, 'members', 'changed', 1, ?2, 'person', ?3, ?4, ?5)",
+        rusqlite::params![
+            Uuid::now_v7().to_string(),
+            max.to_string(),
+            owner.to_string(),
+            now_ms(),
+            json!({ "person": max, "role": "member" }).to_string()
+        ],
+    )
+    .unwrap();
+    drop(sql);
+    let kernel = open().await.unwrap();
+    let address = serve(&kernel, owner).await;
+    let (owners_task, maxs_task) = (Uuid::now_v7(), Uuid::now_v7());
+    (notes.started.lock().unwrap()).extend([(owners_task, owner), (maxs_task, max)]);
+    let session = async |thread: Option<Uuid>| {
+        let ask = json!({ "agent": AgentId::new(), "thread": thread });
+        let command = None;
+        let pass = (kernel.call(person, "notes.pass", Some(work.id), command, ask))
+            .await
+            .unwrap();
+        let hello = json!({ "type": "hello", "protocol": 1, "token": pass });
+        connect(address, hello).await.0
+    };
+    let ask = async |socket: &mut Socket, method: &str| -> Value {
+        let frame = json!({
+            "type": "call", "id": 1, "method": method, "project": work.id,
+            "command": CommandId::new(), "params": { "text": "x" }
+        });
+        socket.send(Message::text(frame.to_string())).await.unwrap();
+        next(socket).await
+    };
+
+    // The owner's Task administers, as its Person does in a Project they
+    // trust; so does a Harness process's shell, which names no Task.
+    for thread in [Some(owners_task), None] {
+        let mut socket = session(thread).await;
+        assert!(
+            ask(&mut socket, "notes.admin").await["error"].is_null(),
+            "{thread:?}"
+        );
+    }
+    // A member's Task works, and does not administer.
+    let mut maxs = session(Some(maxs_task)).await;
+    assert!(ask(&mut maxs, "notes.add").await["error"].is_null());
+    let refused = ask(&mut maxs, "notes.admin").await;
+    assert_eq!(
+        refused["error"]["message"],
+        "Only an admin of this machine changes this."
+    );
+    // Removed, the member's Agent has nothing at once: on its very next
+    // call, with the pass it holds.
+    let params = json!({ "person": max });
+    let command = Some(CommandId::new());
+    (kernel.call(person, "members.remove", None, command, params))
+        .await
+        .unwrap();
+    let refused = ask(&mut maxs, "notes.add").await;
+    assert_eq!(
+        refused["error"]["message"],
+        "Only a member of this machine may do this."
+    );
+}
+
+#[async_trait::async_trait]
+impl banda_kernel::Starters for Notes {
+    fn module(&self) -> &'static str {
+        "notes"
+    }
+
+    async fn acts_for(&self, _project: &ModuleProject, thread: Uuid) -> Option<PersonId> {
+        self.started.lock().unwrap().get(&thread).copied()
+    }
 }
