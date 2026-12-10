@@ -5457,11 +5457,21 @@ async fn the_members_are_facts_of_this_machines_log_and_keep_an_admin() {
             .collect()
     };
 
-    // The owner is the one member, an admin, said once in the machine's
-    // log: as it first opened, and not again.
+    let roles = |list: &Value| -> Vec<(Value, Value)> {
+        (list.as_array().unwrap().iter())
+            .map(|one| (one["person"].clone(), one["role"].clone()))
+            .collect()
+    };
+
+    // The owner is the one member, an admin, listed as the owner and said
+    // once in the machine's log: as it first opened, and not again.
     let kernel = open().await.unwrap();
     let list = members(&kernel, person, "list", Value::Null).await.unwrap();
-    assert_eq!(list, json!([{ "person": owner, "role": "admin" }]));
+    let since = list[0]["since"].as_i64().expect("since when");
+    assert_eq!(
+        list,
+        json!([{ "person": owner, "role": "admin", "owner": true, "you": true, "since": since }])
+    );
     let first = (json!({ "person": owner, "role": "admin" }), person);
     assert_eq!(said(&kernel, person).await, std::slice::from_ref(&first));
     let_go(kernel, &data, &[&machine]).await;
@@ -5539,7 +5549,12 @@ async fn the_members_are_facts_of_this_machines_log_and_keep_an_admin() {
         .await
         .unwrap();
     let list = members(&kernel, viewer, "list", Value::Null).await.unwrap();
-    assert_eq!(list, json!([{ "person": stranger, "role": "admin" }]));
+    assert_eq!(roles(&list), [(json!(stranger), json!("admin"))]);
+    // Who brought them, and since when, is their first fact's: the
+    // owner's, who wrote it, whom the table of names still names.
+    assert_eq!(list[0]["invited_by"], json!(owner), "{list}");
+    assert_eq!(list[0]["you"], true, "{list}");
+    assert!(list[0]["since"].is_i64(), "{list}");
     let refused = members(&kernel, person, "list", Value::Null)
         .await
         .unwrap_err();
@@ -5547,7 +5562,12 @@ async fn the_members_are_facts_of_this_machines_log_and_keep_an_admin() {
     let_go(kernel, &data, &[&machine]).await;
     let kernel = open().await.unwrap();
     let list = members(&kernel, viewer, "list", Value::Null).await.unwrap();
-    assert_eq!(list, json!([{ "person": stranger, "role": "admin" }]));
+    assert_eq!(roles(&list), [(json!(stranger), json!("admin"))]);
+    // Who brought them, and since when, is their first fact's: the
+    // owner's, who wrote it, whom the table of names still names.
+    assert_eq!(list[0]["invited_by"], json!(owner), "{list}");
+    assert_eq!(list[0]["you"], true, "{list}");
+    assert!(list[0]["since"].is_i64(), "{list}");
     let changes: Vec<Value> = said(&kernel, viewer)
         .await
         .into_iter()

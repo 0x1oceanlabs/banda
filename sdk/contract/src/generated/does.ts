@@ -284,6 +284,8 @@ export const DOES = {
   "devices.nearby": "read",
   "network.invite": "act",
   "devices.invite": "act",
+  "network.uninvite": "act",
+  "devices.uninvite": "act",
   "network.hand": "act",
   "devices.hand": "act",
   "network.unhand": "act",

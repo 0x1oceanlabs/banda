@@ -6,10 +6,12 @@
 //! owner's proof ([`Owner`]) writes the network's log.
 
 use super::*;
+use banda_kernel::MEMBER_NAME_MOST;
 
 /// What an invitation a device holds says: who made it, by which
-/// device's session, and the role it offers.
-#[derive(Clone, Copy)]
+/// device's session, and the role it offers, with the name of the Person
+/// it is for.
+#[derive(Clone)]
 pub(super) struct Holds {
     /// The device whose session made it; none for the console.
     pub(super) by: Option<DeviceId>,
@@ -19,6 +21,8 @@ pub(super) struct Holds {
     /// The role it offers a Person new to this machine; none for a device
     /// of its maker's.
     pub(super) role: Option<Role>,
+    /// The name the others see the Person it brings by, with a role.
+    pub(super) name: Option<String>,
 }
 
 /// An invitation as it waits to be used.
@@ -52,12 +56,25 @@ impl Invited {
 }
 
 /// What `network.invite` is asked: the role it offers a Person new to
-/// this machine, or none, for a device of the caller's own.
+/// this machine, with the name the others will see them by; or none, for
+/// a device of the caller's own.
 #[derive(Debug, Default, JsonSchema, TS)]
 #[ts(export, export_to = "network/")]
 pub struct Inviting {
     #[ts(optional)]
     role: Option<Role>,
+    /// Their name, as the others will see it: needed with a role, and
+    /// at most [`MEMBER_NAME_MOST`] characters.
+    #[ts(optional)]
+    name: Option<String>,
+}
+
+/// What `network.uninvite` is asked: the invitation to drop, by what
+/// `network.invite` answered it is told by.
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Uninviting {
+    id: String,
 }
 
 /// With no params at all it reads as with no role, as it took none
@@ -68,10 +85,16 @@ impl<'de> Deserialize<'de> for Inviting {
         struct Said {
             #[serde(default)]
             role: Option<Role>,
+            #[serde(default)]
+            name: Option<String>,
         }
-        let said = Option::<Said>::deserialize(deserializer)?;
+        let said = Option::<Said>::deserialize(deserializer)?.unwrap_or(Said {
+            role: None,
+            name: None,
+        });
         Ok(Self {
-            role: said.and_then(|said| said.role),
+            role: said.role,
+            name: said.name,
         })
     }
 }
@@ -85,7 +108,12 @@ impl Paired {
         by: Option<DeviceId>,
         person: PersonId,
         role: Option<Role>,
+        name: Option<String>,
     ) -> Result<(String, String, i64), Refusal> {
+        // A Person new to this machine is named for the others.
+        if role.is_some() && name.as_deref().is_none_or(|name| name.trim().is_empty()) {
+            return Err(no_name());
+        }
         let (mut secret, mut id) = ([0u8; 32], [0u8; 9]);
         let random = SystemRandom::new();
         random.fill(&mut secret).map_err(internal)?;
@@ -105,7 +133,12 @@ impl Paired {
             id: id.clone(),
             secret,
             until,
-            holds: Holds { by, person, role },
+            holds: Holds {
+                by,
+                person,
+                role,
+                name,
+            },
             used_by: None,
             device: None,
         });
@@ -144,7 +177,28 @@ impl Paired {
             return Err(refused());
         }
         one.used_by = Some(key.to_owned());
-        Ok((one.holds, first))
+        Ok((one.holds.clone(), first))
+    }
+
+    /// What the invitation told by `id` says, while the machine keeps it.
+    pub(super) fn holds(&self, id: &str) -> Option<Holds> {
+        let invitations = self.0.invitations.lock().unwrap();
+        (invitations.iter().find(|one| one.id == id)).map(|one| one.holds.clone())
+    }
+
+    /// Drops the invitation told by `id`, which no device used: it lets
+    /// none in. One that is gone already is dropped; one a device used is
+    /// refused, as that device is in.
+    pub(super) fn uninvite(&self, id: &str) -> Result<(), Refusal> {
+        let mut invitations = self.0.invitations.lock().unwrap();
+        if (invitations.iter()).any(|one| one.id == id && one.used_by.is_some()) {
+            return Err(Refusal::conflict(
+                "A device came in by this invitation already: remove it from the machine's \
+                 members or devices instead.",
+            ));
+        }
+        invitations.retain(|one| one.id != id);
+        Ok(())
     }
 
     /// The invitations of this machine that let a device in, each while
@@ -336,7 +390,12 @@ impl Paired {
     /// a new member's, theirs and the role it offers; else its maker's
     /// ([`Paired::pair_for`]).
     pub(super) fn pair_invited(&self, add: Add, holds: Holds) -> Result<Came, Refusal> {
-        let Holds { by, person, role } = holds;
+        let Holds {
+            by,
+            person,
+            role,
+            name,
+        } = holds;
         let Some(role) = role else {
             return Ok(self.pair_for(add, by, person, true)?.id.into());
         };
@@ -344,6 +403,7 @@ impl Paired {
             person: PersonId::new(),
             role,
             by: person,
+            name,
         };
         let device = self.pair_apart(add, by, member.person, true)?;
         self.0.coming.lock().unwrap().push(device.id);
@@ -488,13 +548,14 @@ impl NetworkModule {
     pub(super) async fn invite(
         &self,
         call: Call,
-        Inviting { role }: Inviting,
+        Inviting { role, name }: Inviting,
     ) -> Result<Invitation, Refusal> {
         // A Person new to this machine is an admin's to bring; a device of
         // one's own, any member's (ADR 0179, decision 15).
         if role.is_some() {
             call.allowed(Right::Administer).await?;
         }
+        let name = member_name(role, name)?;
         let person = person(&call)?;
         // Its relay first, which reaches it from any network; then its
         // doors on the tailnet.
@@ -512,7 +573,7 @@ impl NetworkModule {
             ));
         }
         let by = call.device();
-        let (id, secret, until) = self.paired.invite(by, person, role)?;
+        let (id, secret, until) = self.paired.invite(by, person, role, name)?;
         let host_key = self.paired.host_key_text();
         let link = |door: String| format!("{door}/#{host_key}.{secret}");
         let links = doors.into_iter().map(link).collect();
@@ -525,10 +586,76 @@ impl NetworkModule {
             by,
         })
     }
+
+    /// Drops an invitation: its maker's to drop, and one with a role, an
+    /// admin's, as it was an admin's to make (ADR 0179, decision 15).
+    pub(super) async fn uninvite(
+        &self,
+        call: Call,
+        Uninviting { id }: Uninviting,
+    ) -> Result<(), Refusal> {
+        let Some(holds) = self.paired.holds(&id) else {
+            return Ok(());
+        };
+        if holds.role.is_some() {
+            call.allowed(Right::Administer).await?;
+        } else if holds.person != person(&call)? {
+            return Err(Refusal::forbidden(
+                "Only who made this invitation drops it.",
+            ));
+        }
+        self.paired.uninvite(&id)
+    }
+}
+
+/// The name an invitation with `role` gives the Person it brings, as it
+/// was asked: trimmed, and needed with a role, which alone takes one.
+fn member_name(role: Option<Role>, name: Option<String>) -> Result<Option<String>, Refusal> {
+    let name = name.map(|name| name.trim().to_owned());
+    match (role, name) {
+        (None, None) => Ok(None),
+        (None, Some(_)) => Err(Refusal::invalid(
+            "A name is for a Person new to this machine: give the role they come in as too.",
+        )),
+        (Some(_), None) => Err(no_name()),
+        (Some(_), Some(name)) if name.is_empty() => Err(no_name()),
+        (Some(_), Some(name)) if name.chars().count() > MEMBER_NAME_MOST => Err(Refusal::invalid(
+            format!("A name has at most {MEMBER_NAME_MOST} characters."),
+        )),
+        (Some(_), Some(name)) => Ok(Some(name)),
+    }
+}
+
+/// Why an invitation with a role is refused that names nobody.
+fn no_name() -> Refusal {
+    Refusal::invalid("Give the Person's name, as the others will see it.")
 }
 
 /// The members' devices `file` keeps; none where there is no file, or
 /// where it does not read, which is put aside ([`read_or_set_aside`]).
 pub(super) fn read_apart(file: &Path) -> std::io::Result<Vec<PairedDevice>> {
     Ok(read_or_set_aside(file, "the members' devices file")?.unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_invitation_with_a_role_names_its_person_trimmed_and_short() {
+        let named = |role, name: Option<&str>| member_name(role, name.map(str::to_owned));
+        assert_eq!(named(None, None).unwrap(), None);
+        let lena = named(Some(Role::Member), Some("  Lena "));
+        assert_eq!(lena.unwrap().as_deref(), Some("Lena"));
+        for name in [None, Some("  ")] {
+            let refused = named(Some(Role::Viewer), name).unwrap_err();
+            assert_eq!(
+                refused.message,
+                "Give the Person's name, as the others will see it."
+            );
+        }
+        assert!(named(Some(Role::Admin), Some(&"x".repeat(MEMBER_NAME_MOST + 1))).is_err());
+        assert!(named(Some(Role::Admin), Some(&"é".repeat(MEMBER_NAME_MOST))).is_ok());
+        assert!(named(None, Some("Lena")).is_err());
+    }
 }

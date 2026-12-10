@@ -4,6 +4,8 @@ import type { Role } from "./Role";
 
 /**
  * What the fact `changed` says: a Person, and their role now, or none
- * once they are no member.
+ * once they are no member; and the name the others see them by, where
+ * the invitation that brought them gave one (ADR 0179, decision 1). A
+ * fact from before names none.
  */
-export type MemberChanged = { person: PersonId, role: Role | null, };
+export type MemberChanged = { person: PersonId, role: Role | null, name?: string, };

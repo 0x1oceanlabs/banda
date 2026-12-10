@@ -162,6 +162,9 @@ pub struct Members {
     /// under the ID this machine minted stays theirs and nothing is
     /// rewritten (decision 19).
     names: RwLock<BTreeMap<PersonId, PersonId>>,
+    /// What each member's facts say of them beside their role: their
+    /// name, who brought them and since when (`members.rs`).
+    about: RwLock<BTreeMap<PersonId, crate::members::About>>,
     /// Held while the members change, one change at a time.
     pub(crate) changing: tokio::sync::Mutex<()>,
 }
@@ -175,6 +178,7 @@ impl Members {
             roles,
             acting: RwLock::default(),
             names: RwLock::default(),
+            about: RwLock::default(),
             changing: Default::default(),
         }
     }
@@ -259,6 +263,12 @@ impl Members {
         (self.owner, Role::Admin)
     }
 
+    /// Whether `person`, by any name of theirs, is this machine's owner:
+    /// the one place a Person is compared with the owner.
+    pub(crate) fn is_owner(&self, person: PersonId) -> bool {
+        self.named(person) == self.owner
+    }
+
     /// Whether `person` is a member of this machine.
     pub(crate) fn has(&self, person: PersonId) -> bool {
         self.role_of(person).is_some()
@@ -317,6 +327,26 @@ impl Members {
             .iter()
             .map(|(person, role)| (*person, *role))
             .collect()
+    }
+
+    /// What the members' facts say of each beside their role.
+    pub(crate) fn about(&self) -> BTreeMap<PersonId, crate::members::About> {
+        (self.about.read())
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// What the facts say of the member `person` beside their role.
+    pub(crate) fn about_of(&self, person: PersonId) -> Option<crate::members::About> {
+        (self.about.read())
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(&person)
+            .cloned()
+    }
+
+    /// Takes what the members' facts say of each, whole.
+    pub(crate) fn read_about(&self, about: BTreeMap<PersonId, crate::members::About>) {
+        *(self.about.write()).unwrap_or_else(|poisoned| poisoned.into_inner()) = about;
     }
 
     /// Takes the members as the machine's log says them, whole.

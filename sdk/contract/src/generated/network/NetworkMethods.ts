@@ -31,6 +31,7 @@ import type { RemoveMachine } from "./RemoveMachine";
 import type { Serving } from "./Serving";
 import type { Shown } from "./Shown";
 import type { Unhand } from "./Unhand";
+import type { Uninviting } from "./Uninviting";
 
 export type NetworkMethods = { 
 /**
@@ -156,9 +157,17 @@ nearby: CallMethod<Nothing, Array<Near>>,
  * is for a device of whoever makes it, and whoever holds the link
  * joins as them: give it only to a device of yours. With a role,
  * which only an admin offers, it brings a Person new to this
- * machine, a member with that role (ADR 0179, decision 15).
+ * machine, a member with that role (ADR 0179, decision 15), whose
+ * name the others see them by is needed with it.
  */
 invite: CommandMethod<Inviting, Invitation>, 
+/**
+ * Drops an invitation no device used, by its `id`, so it lets
+ * none in: its maker's to drop, and one with a role an admin's.
+ * One gone already is dropped; one a device used is refused, as
+ * that device is in.
+ */
+uninvite: CommandMethod<Uninviting, null>, 
 /**
  * Hands a device other machines it was let in on: a machine
  * handed again is as handed now, those not handed now stay, and

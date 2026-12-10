@@ -33,6 +33,9 @@ crate::methods! {
     }
 }
 
+/// The most characters a member's name has, as an invitation gives it.
+pub const MEMBER_NAME_MOST: usize = 40;
+
 /// What the kernel writes its facts of the members as, in this machine's
 /// log: the prefix of its own methods, which no module takes.
 pub(crate) const MEMBERS: &str = "members";
@@ -49,20 +52,83 @@ const VERSION: u32 = 1;
 const PAGE: usize = 1000;
 
 /// What the fact `changed` says: a Person, and their role now, or none
-/// once they are no member.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+/// once they are no member; and the name the others see them by, where
+/// the invitation that brought them gave one (ADR 0179, decision 1). A
+/// fact from before names none.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct MemberChanged {
     pub person: PersonId,
     pub role: Option<Role>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub name: Option<String>,
 }
 
 /// A member of this machine.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Member {
     pub person: PersonId,
     pub role: Role,
+    /// The name the others see them by, as the invitation that brought
+    /// them gave it; none for the owner, and for a member from before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub name: Option<String>,
+    /// Who brought them, as the fact that first made them a member says
+    /// its author; none for the owner, who was invited by nobody.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub invited_by: Option<PersonId>,
+    /// Since when they are a member, in ms since the epoch, as that fact
+    /// says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub since: Option<i64>,
+    /// They are the machine's owner, whose engine this is and who made
+    /// its Projects (ADR 0179, decision 19): a fact, which says nothing
+    /// of what may be done to them. Left out for every other member.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub owner: bool,
+    /// It is the caller, as whom they stand here. Left out for every
+    /// other member.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub you: bool,
+}
+
+/// What a member's first fact says of them, and the name the last that
+/// named them gave: kept beside their role, read through as it is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct About {
+    pub(crate) name: Option<String>,
+    pub(crate) by: Option<PersonId>,
+    pub(crate) since: Option<i64>,
+}
+
+impl About {
+    /// What the fact by `author` at `at` that made `person` a member says
+    /// of them: who brought them, where it was another Person, and when.
+    fn first(person: PersonId, author: &Participant, at: i64, name: Option<String>) -> About {
+        let by = match author {
+            Participant::Person(by) if *by != person => Some(*by),
+            _ => None,
+        };
+        About {
+            name,
+            by,
+            since: Some(at),
+        }
+    }
+
+    /// Takes in what a later fact of a member says: a name it gives.
+    fn named(&mut self, name: Option<String>) {
+        if name.is_some() {
+            self.name = name;
+        }
+    }
 }
 
 #[derive(Deserialize, TS, schemars::JsonSchema)]
@@ -123,7 +189,8 @@ impl Members {
             subject: None,
             kinds: Some(vec![MEMBER_CHANGED.into()]),
         };
-        let (mut roles, mut after, mut said) = (BTreeMap::new(), 0, false);
+        let (mut roles, mut about, mut after, mut said) =
+            (BTreeMap::new(), BTreeMap::new(), 0, false);
         loop {
             let page = machine.events_after(after, filter.clone(), PAGE).await?;
             let Some(last) = page.last() else { break };
@@ -133,10 +200,20 @@ impl Members {
                 // is passed over, as an older engine passes over this.
                 if let Ok(changed) = serde_json::from_value::<MemberChanged>(event.payload) {
                     said = true;
+                    let person = changed.person;
                     match changed.role {
-                        Some(role) => roles.insert(changed.person, role),
-                        None => roles.remove(&changed.person),
-                    };
+                        Some(role) => {
+                            if roles.insert(person, role).is_none() {
+                                let first = About::first(person, &event.author, event.at, None);
+                                about.insert(person, first);
+                            }
+                            about.entry(person).or_default().named(changed.name);
+                        }
+                        None => {
+                            roles.remove(&person);
+                            about.remove(&person);
+                        }
+                    }
                 }
             }
         }
@@ -145,9 +222,12 @@ impl Members {
             let first = MemberChanged {
                 person,
                 role: Some(role),
+                name: None,
             };
-            say(machine, Participant::Person(person), first).await?;
+            let author = Participant::Person(person);
+            say(machine, author, first).await?;
             roles.insert(person, role);
+            about.insert(person, About::first(person, &author, crate::now_ms(), None));
         }
         // Facts it reads that leave no admin, as a later engine's might:
         // the owner stays one, so the machine is never shut to them.
@@ -155,31 +235,42 @@ impl Members {
             let (person, role) = self.first();
             roles.insert(person, role);
         }
+        self.read_about(about);
         self.read_as(roles);
         Ok(())
     }
 
-    async fn list(&self, _: Asked<'_>, _: Nothing) -> Result<Vec<Member>, Refusal> {
-        Ok(self.members())
+    async fn list(&self, ask: Asked<'_>, _: Nothing) -> Result<Vec<Member>, Refusal> {
+        let you = self.own(&ask.own.participant).ok();
+        Ok((self.every().into_iter())
+            .map(|(person, role)| self.member(person, role, you))
+            .collect())
     }
 
     async fn role(&self, ask: Asked<'_>, set: SetRole) -> Result<Member, Refusal> {
-        let member = Member {
-            person: set.person,
-            role: set.role,
-        };
+        let you = self.own(&ask.own.participant).ok();
         self.change(ask, set.person, Some(set.role)).await?;
-        Ok(member)
+        Ok(self.member(set.person, set.role, you))
     }
 
     async fn remove(&self, ask: Asked<'_>, remove: RemoveMember) -> Result<(), Refusal> {
         self.change(ask, remove.person, None).await
     }
 
-    fn members(&self) -> Vec<Member> {
-        (self.every().into_iter())
-            .map(|(person, role)| Member { person, role })
-            .collect()
+    /// `person`, a member as `role`, as `you`, the caller, reads them: by
+    /// their name, who brought them and since when, their invitation's
+    /// by the name the machine knows that Person by.
+    fn member(&self, person: PersonId, role: Role, you: Option<PersonId>) -> Member {
+        let about = self.about_of(person).unwrap_or_default();
+        Member {
+            person,
+            role,
+            name: about.name,
+            invited_by: about.by.map(|by| self.named(by)),
+            since: about.since,
+            owner: self.is_owner(person),
+            you: you == Some(person),
+        }
     }
 
     /// Gives `person` the role `to`, or takes them out with none: said in
@@ -213,7 +304,11 @@ impl Members {
                 "This machine needs an admin: make another member one first.",
             ));
         }
-        let changed = MemberChanged { person, role: to };
+        let changed = MemberChanged {
+            person,
+            role: to,
+            name: None,
+        };
         self.keep(ask.machine, ask.own.participant, changed, roles)
             .await
     }
@@ -241,6 +336,7 @@ impl Members {
         let changed = MemberChanged {
             person: member.person,
             role: Some(member.role),
+            name: member.name,
         };
         self.keep(machine, by, changed, roles).await
     }
@@ -259,7 +355,17 @@ impl Members {
                 "This engine keeps no log of the machine's: its members do not change.",
             )
         })?;
+        let person = changed.person;
+        let mut about = self.about();
+        match changed.role {
+            Some(_) => about
+                .entry(person)
+                .or_insert_with(|| About::first(person, &author, crate::now_ms(), None))
+                .named(changed.name.clone()),
+            None => drop(about.remove(&person)),
+        }
         say(machine, author, changed).await?;
+        self.read_about(about);
         self.read_as(roles);
         Ok(())
     }

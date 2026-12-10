@@ -1457,15 +1457,21 @@ async fn commanded(
 /// comes in by it. The member's ID, and the phone's session.
 #[cfg(unix)]
 async fn a_member_comes_in(engine: &Engine, phone: &Ed25519KeyPair) -> (Value, Value, Socket) {
-    let made = engine.banda(&["call", "network.invite", "--params", r#"{"role":"member"}"#]);
+    let made = engine.banda(&[
+        "call",
+        "network.invite",
+        "--params",
+        r#"{"role":"member","name":"Ann"}"#,
+    ]);
     let secret = made["ok"]["secret"].as_str().unwrap().to_owned();
     let device = invited_in(engine, &secret, phone, "Ann's phone").await;
     let members = engine.banda(&["call", "members.list"])["ok"].clone();
     let members = members.as_array().unwrap();
     assert_eq!(members.len(), 2, "{members:?}");
     let ann = (members.iter().find(|one| one["role"] == "member"))
-        .expect("a member, as the invitation offered")["person"]
-        .clone();
+        .expect("a member, as the invitation offered");
+    assert_eq!(ann["name"], "Ann", "the name the invitation gave");
+    let ann = ann["person"].clone();
     let (session, welcome) = come_in_from(engine.door(), &device, phone, Some(BROWSER)).await;
     assert_eq!(welcome["type"], "welcome", "{welcome}");
     (ann, device, session)
@@ -1485,12 +1491,33 @@ async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_th
     // She reads; the machine's own is an admin's, and so is bringing a
     // Person to it.
     let read = commanded(&mut session, "members.list", None, json!({})).await;
-    assert!(read["ok"].is_array(), "{read}");
+    let mine = (read["ok"].as_array().unwrap().iter()).find(|one| one["you"] == true);
+    assert_eq!(mine.expect("her own entry")["person"], ann, "{read}");
     let refused = commanded(&mut session, "network.list", None, json!({})).await;
     assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");
     let offered = json!({ "role": "viewer" });
     let refused = commanded(&mut session, "network.invite", None, offered).await;
     assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");
+
+    // An invitation is its maker's to drop, and one with a role an
+    // admin's: not hers, the owner's; hers, she drops.
+    let owners = engine.banda(&[
+        "call",
+        "network.invite",
+        "--params",
+        r#"{"role":"viewer","name":"Cy"}"#,
+    ]);
+    let id = json!({ "id": owners["ok"]["id"] });
+    let refused = commanded(&mut session, "network.uninvite", None, id.clone()).await;
+    assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");
+    let owners = engine.banda(&["call", "network.invite"]);
+    let id = json!({ "id": owners["ok"]["id"] });
+    let refused = commanded(&mut session, "network.uninvite", None, id).await;
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    let mine = commanded(&mut session, "network.invite", None, json!({})).await;
+    let id = json!({ "id": mine["ok"]["id"] });
+    let dropped = commanded(&mut session, "network.uninvite", None, id).await;
+    assert!(dropped["error"].is_null(), "{dropped}");
 
     // Her own invitation, with no role, lets in a device of hers, which
     // stands as her and brings nobody new.
@@ -1602,7 +1629,12 @@ async fn another_admin_pairs_their_own_leaves_the_owners_network_be_and_a_person
  {
     let engine = Engine::start_served();
     let before = engine.banda(&["call", "members.list"])["ok"].clone();
-    let made = engine.banda(&["call", "network.invite", "--params", r#"{"role":"admin"}"#]);
+    let made = engine.banda(&[
+        "call",
+        "network.invite",
+        "--params",
+        r#"{"role":"admin","name":"Bo"}"#,
+    ]);
     let secret = made["ok"]["secret"].as_str().unwrap().to_owned();
     let phone = key();
     let device = invited_in(&engine, &secret, &phone, "Bob's phone").await;
@@ -1643,7 +1675,7 @@ async fn another_admin_pairs_their_own_leaves_the_owners_network_be_and_a_person
         &mut session,
         "network.invite",
         None,
-        json!({ "role": "member" }),
+        json!({ "role": "member", "name": "Cy" }),
     )
     .await;
     let his = made["ok"]["secret"]
@@ -1660,7 +1692,12 @@ async fn another_admin_pairs_their_own_leaves_the_owners_network_be_and_a_person
     assert_eq!(goodbye["reason"]["code"], "forbidden", "{goodbye}");
     let members = engine.banda(&["call", "members.list"])["ok"].clone();
     assert_eq!(members.as_array().unwrap().len(), 2, "{members}");
-    let made = engine.banda(&["call", "network.invite", "--params", r#"{"role":"member"}"#]);
+    let made = engine.banda(&[
+        "call",
+        "network.invite",
+        "--params",
+        r#"{"role":"member","name":"Ann"}"#,
+    ]);
     let secret = made["ok"]["secret"].as_str().unwrap().to_owned();
     invited_in(&engine, &secret, &carol, "Carol's").await;
     let members = engine.banda(&["call", "members.list"])["ok"].clone();
