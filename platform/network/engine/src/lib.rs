@@ -65,7 +65,7 @@ mod served;
 pub use dialled::{Dial, Dialled, DialledTeam, Seed, Signer, TeamAt, TeamDoor};
 use files::{keep_json, read_or_none, read_or_set_aside, set_aside};
 use invited::{Invited, Owner, live, person};
-pub use invited::{Inviting, Uninviting};
+pub use invited::{Inviting, NEEDS, Uninviting};
 pub use log::{Entry, SaidLogin};
 pub use nearby::{Near, door_line};
 pub use push::{Pushed, Subscription};

@@ -306,6 +306,9 @@ export class AtDoor {
       device: this.#key.device,
       nonce: mine,
       sig: signature,
+      // A parameter a method does not take is refused, never dropped
+      // (ADR 0183, decision 9).
+      strict: true,
     }
     this.#said = { doorNonce: nonce, origin, hello }
     return { hello }

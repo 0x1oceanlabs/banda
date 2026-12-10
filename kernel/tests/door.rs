@@ -452,6 +452,32 @@ async fn a_paired_device_comes_in_by_its_key_and_the_host_proves_its_own() {
 }
 
 #[tokio::test]
+async fn a_device_that_says_strict_at_the_door_is_refused_a_parameter_a_method_does_not_take() {
+    // ADR 0183, decision 9: the window asks it, so an engine refuses what
+    // it does not know rather than drop it.
+    let world = world().await;
+    for strict in [false, true] {
+        let (mut socket, challenge) = knock(world.address, Some(WINDOW)).await;
+        let mut said = hello(world.device, &world.key, &challenge, WINDOW);
+        if strict {
+            said["strict"] = json!(true);
+        }
+        say(&mut socket, said).await;
+        assert_eq!(next(&mut socket).await["type"], "welcome");
+        let call =
+            json!({ "type": "call", "method": "projects.list", "params": { "role": "viewer" } });
+        let answer = asked(&mut socket, 1, call).await;
+        if strict {
+            assert_eq!(answer["error"]["code"], "invalid", "{answer}");
+            let words = answer["error"]["message"].as_str().unwrap();
+            assert!(words.contains("do not fit"), "{words}");
+        } else {
+            assert!(answer["ok"].is_array(), "{answer}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn the_door_takes_no_owner_s_secret_and_no_pass() {
     let world = world().await;
     // The API's `hello`: a token, as the owner's secret and a pass are.

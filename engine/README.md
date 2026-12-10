@@ -404,9 +404,10 @@ same PR.
   as a JSON object after its name, `banda call agents.task
   '{"task": "<id>"}'`, or by name, `--params '<params>'`; none is `{}`.
   A parameter the method does not take is refused by its name, for the
-  CLI and for an Agent's tools: their session asks the engine to read
-  strictly, with `strict` in its `hello`, and the window's does not (ADR
-  0171, decision 4). Not yet strict: `banda --host`, the window's own
+  CLI, an Agent's tools and the window: their session asks the engine to
+  read strictly, with `strict` in its `hello`, here and at the door (ADR
+  0171, decision 4; ADR 0183, decision 9). An engine from before ADR 0183
+  reads none at its door. Not yet strict: the window's own
   `window.*`, an App from a folder, whose schema decides, a field
   beside a flattened one (`workspaces.open`'s `place`), and a list
   given for an object inside the parameters, which serde reads as its

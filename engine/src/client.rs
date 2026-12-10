@@ -94,6 +94,12 @@ pub struct Client {
     /// which names none: what its calls of a Project's module name when
     /// they name no other (ADR 0145, decision 10).
     here: Option<String>,
+    /// Its Banda's version, as its welcome said; none from an engine that
+    /// says none.
+    version: Option<String>,
+    /// It was reached at a door, where an engine from before ADR 0183
+    /// reads no call strictly.
+    door: bool,
 }
 
 impl Client {
@@ -173,6 +179,8 @@ impl Client {
             apps: Vec::new(),
             copy: None,
             here: None,
+            version: None,
+            door: false,
         }
     }
 
@@ -276,11 +284,14 @@ impl Client {
             device: kept.device,
             nonce: nonce.clone(),
             sig: URL_SAFE_NO_PAD.encode(sign(said.as_bytes())),
+            // A hand wrote what this sends (ADR 0171, decision 4).
+            strict: true,
         };
         client.write(&hello).await?;
         match client.welcomed().await? {
             Some(proved) if proved.host_key == kept.host_key => {
                 proves(welcome_message(&nonce, proved.device), &proved.sig)?;
+                client.door = true;
                 Ok(client)
             }
             _ => Err(another()),
@@ -298,12 +309,14 @@ impl Client {
                 machine,
                 apps,
                 door,
+                version,
                 ..
             } => {
                 client.fence = fence;
                 client.named = named;
                 client.machine = machine;
                 client.apps = apps;
+                client.version = version;
                 Ok(door)
             }
             EngineFrame::Goodbye { reason, .. } => Err(Failure::Refused(reason)),
@@ -400,8 +413,32 @@ impl Client {
         command: CommandId,
         params: Value,
     ) -> Result<Value, Failure> {
+        if self.door
+            && let Some(needs) = banda_kernel::methods::needs(banda_network::NEEDS, method, &params)
+            && !self.has(needs.needs).await?
+        {
+            let machine = self
+                .named
+                .as_ref()
+                .map_or("that machine", |named| &named.name);
+            let version = self.version.as_deref().unwrap_or("older");
+            return Err(Failure::Refused(banda_kernel::methods::wanting(
+                needs, machine, version,
+            )));
+        }
         let id = self.asked(method, project, command, params).await?;
         self.answered(id).await
+    }
+
+    /// Whether the engine has `method`, a read that takes nothing: only
+    /// an engine without it refuses that `invalid`.
+    async fn has(&mut self, method: &str) -> Result<bool, Failure> {
+        let id = (self.asked(method, None, CommandId::new(), Value::Null)).await?;
+        match self.answered(id).await {
+            Err(Failure::Refused(refusal)) if refusal.code == Code::Invalid => Ok(false),
+            Err(Failure::Refused(_)) | Ok(_) => Ok(true),
+            Err(failure) => Err(failure),
+        }
     }
 
     /// The engine's answer to the frame `id`: a call's, or that it took a

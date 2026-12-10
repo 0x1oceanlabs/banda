@@ -15,6 +15,7 @@ import { PROTOCOL } from "./generated/PROTOCOL"
 import type { JsonValue } from "./generated/serde_json/JsonValue"
 import { AtDoor, type DoorKey } from "./door"
 import { newId } from "./ids"
+import { Needs } from "./needs"
 import type {
   Answer,
   CommandCall,
@@ -420,6 +421,7 @@ export class Engine {
    * started again under another, whose address the client asks again. */
   #secret: string | undefined
   #welcomed: string | undefined
+  readonly #needs = new Needs((method) => this.#ask(method, null, {}))
   #status: Status = { state: "connecting" }
   readonly #watchers = new Set<(status: Status) => void>()
   #nextId = 1
@@ -626,6 +628,8 @@ export class Engine {
       sent?: () => void
     }
   ): Promise<Result> {
+    const lacking = await this.#needs.of(method, params)
+    if (lacking) throw new Refused(lacking)
     const command = options.command !== undefined
     const once = options.once ?? false
     const act = !command && acts(method)
@@ -1179,7 +1183,12 @@ export class Engine {
       const { secret } = address
       this.#secret = secret
       socket.onopen = () => {
-        this.#send({ type: "hello", protocol: PROTOCOL, token: secret })
+        this.#send({
+          type: "hello",
+          protocol: PROTOCOL,
+          token: secret,
+          strict: true,
+        })
         this.#said()
       }
       socket.onmessage = (message) =>
@@ -1281,6 +1290,7 @@ export class Engine {
       case "welcome":
         this.#wait = FIRST_WAIT
         this.#welcomed = this.#secret
+        this.#needs.welcomed(door && frame)
         this.#set({
           state: "open",
           engine: frame.engine,

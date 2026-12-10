@@ -326,3 +326,49 @@ test("a device that cannot sign now is not refused: the connection is lost, and 
   expect(socket.closed).toBe(true)
   engine.close()
 })
+
+test("at a door, the window asks strictly, and a role goes to no engine without members: it says which Banda to update (ADR 0183, decision 9)", async () => {
+  const { engine, socket } = await knocking()
+  socket.onopen?.()
+  const door = doorOf(host)
+  socket.say(await door.challenge())
+  await vi.waitFor(() => expect(socket.sent).toHaveLength(1))
+  const hello = socket.sent[0]!
+  expect(hello).toMatchObject({ type: "hello", strict: true })
+  socket.say({
+    ...(await door.welcome(hello)),
+    named: { name: "arc", icon: "server" },
+    version: "0.2554.0",
+  })
+  await vi.waitFor(() => expect(engine.status.state).toBe("open"))
+
+  // An invitation with no role goes as it is.
+  // Closed before it is answered, it is lost.
+  engine.command("network.invite", {}).catch(() => undefined)
+  await vi.waitFor(() => expect(socket.sent).toHaveLength(2))
+  expect(socket.sent[1]).toMatchObject({ method: "network.invite" })
+
+  // With one, the engine is asked first whether it has members: one from
+  // before them refuses that `invalid`, and the invitation never goes.
+  const invited = engine.command("network.invite", {
+    role: "viewer",
+    name: "Ann",
+  })
+  await vi.waitFor(() => expect(socket.sent).toHaveLength(3))
+  const asked = socket.sent[2]!
+  expect(asked).toMatchObject({ method: "members.list" })
+  socket.say({
+    type: "result",
+    id: asked.id,
+    error: { code: "invalid", message: 'There is no method "members.list".' },
+  })
+  await expect(invited).rejects.toMatchObject({
+    refusal: {
+      code: "invalid",
+      message:
+        "Banda on arc is 0.2554.0, which cannot let another Person in: update Banda on arc.",
+    },
+  })
+  expect(socket.sent).toHaveLength(3)
+  engine.close()
+})
