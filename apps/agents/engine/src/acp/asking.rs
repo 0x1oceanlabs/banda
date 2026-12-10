@@ -162,9 +162,7 @@ fn preview(option: &acp::EnumOption) -> Option<String> {
     if !preview.contains('\n') || marked(preview) {
         return Some(preview.to_owned());
     }
-    // Longer than any run of its own marks, so none ends the fence.
-    let longest = preview.split(|c| c != '`').map(str::len).max().unwrap_or(0);
-    let fence = "`".repeat(longest.max(2) + 1);
+    let fence = fence(preview, 3);
     Some(format!("{fence}text\n{preview}\n{fence}"))
 }
 
@@ -267,9 +265,115 @@ pub(super) fn proposed(fields: &acp::ToolCallUpdateFields) -> Option<String> {
     (!plan.is_empty()).then(|| plan.to_owned())
 }
 
+/// What a permission asks about, in its words: the Harness's title, with
+/// the command it would run in code marks after it when it runs one and
+/// the title names none, as Codex titles every one "Run command" and says
+/// the command only in what it would call the tool with (#1384). The
+/// window shows a title's code apart, in mono (ADR 0058, decision 6). No
+/// title, none: the call's own title stands in (`transcript.rs`).
+pub(super) fn asked_title(fields: &acp::ToolCallUpdateFields) -> Option<String> {
+    let title = fields.title.clone()?;
+    let command = (fields.raw_input.as_ref())
+        .filter(|_| fields.kind == Some(acp::ToolKind::Execute))
+        .and_then(command);
+    Some(match command {
+        Some(command) if !title.contains('`') && title.trim() != command => {
+            format!("{title} {}", code(&command))
+        }
+        _ => title,
+    })
+}
+
+/// The command a call would run: a line, or its words, as some Harnesses
+/// give it to `exec`.
+fn command(input: &serde_json::Value) -> Option<String> {
+    let command = match input.get("command")? {
+        serde_json::Value::String(line) => line.trim().to_owned(),
+        serde_json::Value::Array(words) => (words.iter())
+            .map(serde_json::Value::as_str)
+            .collect::<Option<Vec<_>>>()?
+            .join(" "),
+        _ => return None,
+    };
+    (!command.is_empty()).then_some(command)
+}
+
+/// `text` in code marks, spaced from a backtick at either end, as
+/// markdown reads it.
+fn code(text: &str) -> String {
+    let fence = fence(text, 1);
+    let pad = if text.starts_with('`') || text.ends_with('`') {
+        " "
+    } else {
+        ""
+    };
+    format!("{fence}{pad}{text}{pad}{fence}")
+}
+
+/// A fence of backticks for `text`, at least `least` long: longer than any
+/// run of its own, so none ends it.
+fn fence(text: &str, least: usize) -> String {
+    let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    "`".repeat((longest + 1).max(least))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn codex_s_run_command_names_the_command_it_would_run() {
+        let asks = |kind, title: &str, input: serde_json::Value| {
+            asked_title(
+                &acp::ToolCallUpdateFields::new()
+                    .kind(kind)
+                    .title(title)
+                    .raw_input(input),
+            )
+        };
+        let run = |title: &str, input| asks(acp::ToolKind::Execute, title, input);
+        let command =
+            serde_json::json!({ "command": "/usr/bin/bash -lc \"printf 'pears' >> notes.txt\"" });
+        assert_eq!(
+            run("Run command", command).as_deref(),
+            Some("Run command `/usr/bin/bash -lc \"printf 'pears' >> notes.txt\"`")
+        );
+        // Its words, as some give them to `exec`.
+        let words = serde_json::json!({ "command": ["bash", "-lc", "rm -rf build"] });
+        assert_eq!(
+            run("Run command", words).as_deref(),
+            Some("Run command `bash -lc rm -rf build`")
+        );
+        // A word of the title is no command named: `man` is.
+        let man = serde_json::json!({ "command": "man" });
+        assert_eq!(
+            run("Run command", man).as_deref(),
+            Some("Run command `man`")
+        );
+        // A title that names it already, in code marks or whole, stays.
+        let test = serde_json::json!({ "command": "pnpm test" });
+        assert_eq!(
+            run("Run `pnpm test`", test.clone()).as_deref(),
+            Some("Run `pnpm test`")
+        );
+        assert_eq!(run("pnpm test", test.clone()).as_deref(), Some("pnpm test"));
+        // Backticks in the command take a longer fence.
+        let date = serde_json::json!({ "command": "echo `date`" });
+        assert_eq!(
+            run("Run command", date).as_deref(),
+            Some("Run command `` echo `date` ``")
+        );
+        // A tool that runs no command keeps its title, `command` or not.
+        assert_eq!(
+            asks(acp::ToolKind::Other, "mcp__term__send", test).as_deref(),
+            Some("mcp__term__send")
+        );
+        // No title: none, as the call's own stands in.
+        let untitled = acp::ToolCallUpdateFields::new()
+            .kind(acp::ToolKind::Execute)
+            .raw_input(serde_json::json!({ "command": "ls" }));
+        assert_eq!(asked_title(&untitled), None);
+    }
 
     #[test]
     fn claude_asking_to_leave_plan_mode_brings_its_plan() {

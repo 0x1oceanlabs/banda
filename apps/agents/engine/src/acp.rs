@@ -285,7 +285,7 @@ fn handlers(
                 let call = request.tool_call.tool_call_id.0.to_string();
                 let question = Said::Asks {
                     call: call.clone(),
-                    title: fields.title.clone(),
+                    title: asked_title(fields),
                     tool: fields.kind.map(tool_kind),
                     offered: request.options.iter().map(offered).collect(),
                     form: None,

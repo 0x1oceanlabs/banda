@@ -6,7 +6,9 @@ import {
   answersOf,
   choiceAt,
   foldedOf,
+  headline,
   keyAnswer,
+  named,
   plain,
   type Press,
   wordsOf,
@@ -56,6 +58,23 @@ const call = (
 test("a title loses markdown's code marks", () => {
   expect(plain("`pnpm test`")).toBe("pnpm test")
   expect(plain("Run ``a`b`` now")).toBe("Run ab now")
+})
+
+test("a command with backticks in it is named whole, inside its longer fence", () => {
+  expect(named("Run command `` echo `date` ``")).toBe("echo `date`")
+  expect(named("Run command `ls -la`")).toBe("ls -la")
+  expect(named("Run command")).toBe("Run command")
+})
+
+test("a title's line keeps its code whole: `rm *.txt` is no emphasis", () => {
+  expect(headline("Run command `rm *.txt`")).toBe("Run command rm *.txt")
+  expect(headline("Run command `python -m __main__`")).toBe(
+    "Run command python -m __main__"
+  )
+  expect(headline("Run command `` echo `date` ``")).toBe(
+    "Run command echo `date`"
+  )
+  expect(headline("**Which** branch?")).toBe("Which branch?")
 })
 
 test("a permission says in words what it allows, the command apart", () => {

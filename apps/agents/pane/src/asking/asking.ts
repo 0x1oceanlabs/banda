@@ -10,7 +10,7 @@ import type {
   OptionChoice,
   ToolKind,
 } from "@banda/contract/agents"
-import { firstLine, PICTURE } from "../entries/parts/messageText"
+import { CODE, firstLine, PICTURE } from "../entries/parts/messageText"
 import { type Said, summary } from "./form"
 import { type Asked, byApp, byOther, type QuestionBody } from "../thread/state"
 
@@ -22,9 +22,12 @@ export function plain(title: string): string {
 
 /** A title in one line, for a row or a line of the Thread: an Agent may
  * ask in more than one, with a picture under its words, and the first
- * with words says what it asks, without markdown's marks. */
+ * with words says what it asks, without markdown's marks. A command in it
+ * is one line too. */
 export function headline(title: string): string {
-  const words = title.replace(new RegExp(PICTURE, "g"), "")
+  const words = title
+    .replace(new RegExp(PICTURE, "g"), "")
+    .replace(new RegExp(CODE, "g"), (code) => code.replace(/\s+/g, " "))
   return firstLine(words) ?? plain(title)
 }
 
@@ -32,7 +35,7 @@ export function headline(title: string): string {
  * permission's title may say it in words around it, "Allow Claude Code to
  * run `pnpm test`?". */
 export function named(title: string): string {
-  return title.match(/`+([^`]+)`+/)?.[1]?.trim() || plain(title)
+  return title.match(CODE)?.[2]?.trim() || plain(title)
 }
 
 /** What a tool call does, as a permission asks for it. */
