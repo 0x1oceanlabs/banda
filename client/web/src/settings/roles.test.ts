@@ -6,6 +6,7 @@ import {
   shownMembers,
   trustWords,
   unnamedOwner,
+  youMay,
   yourRole,
 } from "./roles"
 
@@ -45,8 +46,9 @@ const device = (
 
 test("each member is shown by their name, theirs marked, with their devices and who brought them, by that member's name (ADR 0179)", () => {
   const devices = [
-    device("arc"),
-    device("Roma's iPhone"),
+    // Each by its Person, the owner's too, as `network.list` says them.
+    device("arc", OWNER.person),
+    device("Roma's iPhone", OWNER.person),
     device("arcm", MAX.person),
     device("old phone", MAX.person, true),
   ]
@@ -92,6 +94,14 @@ test("the owner who named themselves is read by that name (ADR 0179, decision 23
 test("whose role the caller has is the engine's mark", () => {
   expect(yourRole([OWNER, { ...MAX, you: true }])).toBe("member")
   expect(yourRole([OWNER, MAX])).toBeUndefined()
+})
+
+test("what the caller may do is the engine's word on their row (#2869)", () => {
+  const may: Pick<Member, "you" | "may"> = { you: true, may: ["read", "write"] }
+  expect(youMay([OWNER, { ...MAX, ...may }], "write")).toBe(true)
+  expect(youMay([OWNER, { ...MAX, ...may }], "administer")).toBe(false)
+  // An admin's role on a row that says nothing offers nothing.
+  expect(youMay([{ ...OWNER, you: true }], "administer")).toBe(false)
 })
 
 test("the owner's own window asks their name while they have none, and no other's (ADR 0179, decision 23)", () => {

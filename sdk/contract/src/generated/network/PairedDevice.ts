@@ -52,6 +52,7 @@ machines?: Array<Machine>,
 /**
  * The member it is a device of, and acts as, where that is not this
  * machine's owner (ADR 0179, decision 15): it is kept apart from the
- * network's log. None for a device of the owner's.
+ * network's log. None for a device of the owner's as kept;
+ * `network.list` names the owner there too (#2869).
  */
 person?: PersonId, };

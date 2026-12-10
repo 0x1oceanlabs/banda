@@ -62,6 +62,24 @@ pub enum Role {
     Viewer,
 }
 
+impl Role {
+    /// What a Person in this role may do on this machine, as [`decide`]
+    /// says it: what the window offers them (#2869). Their Agents may
+    /// less (ADR 0162).
+    pub fn rights(self) -> Vec<Right> {
+        use Right::*;
+        let standing = Standing {
+            role: Some(self),
+            trusted: false,
+        };
+        let person = Participant::Person(PersonId::new());
+        [Read, Write, Manage, Decide, Run, Trust, Administer]
+            .into_iter()
+            .filter(|right| decide(&person, *right, standing).is_ok())
+            .collect()
+    }
+}
+
 /// Where a caller stands, all [`decide`] reads: the role of a Person on
 /// this machine, or none, and whether the Project is trusted, which lets
 /// its Agents manage it (ADR 0162).

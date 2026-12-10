@@ -1214,6 +1214,18 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
     assert_eq!(owner["person"], json!(world.owner), "{listed}");
     assert_eq!(owner["you"], true, "{listed}");
     assert!(owner.get("invited_by").is_none() && owner.get("name").is_none());
+    // What the caller may do is said on their row alone (#2869).
+    let every = [
+        "read",
+        "write",
+        "manage",
+        "decide",
+        "run",
+        "trust",
+        "administer",
+    ];
+    assert_eq!(owner["may"], json!(every), "{listed}");
+    assert!(theirs.get("may").is_none(), "{listed}");
 
     // Her device comes in as Ann, and reads; the machine's own is an
     // admin's.
@@ -1228,6 +1240,15 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
     assert_eq!(
         govern["error"]["message"],
         "Only an admin of this machine changes this."
+    );
+    // Her row says what she may do here: all but administer the machine,
+    // which the window then does not offer her (#2869).
+    let hers = asked(&mut socket, 3, call("members.list")).await;
+    let hers = (hers["ok"].as_array().unwrap().iter()).find(|one| one["you"] == true);
+    assert_eq!(
+        hers.expect("her row")["may"],
+        json!(&every[..6]),
+        "{hers:?}"
     );
 
     // A member brings no member: the device her invitation would let in
@@ -1251,7 +1272,7 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
     let out = json!({ "person": ann });
     let removed = (world.kernel).call(owner, "members.remove", None, command, out);
     removed.await.unwrap();
-    let late = asked(&mut socket, 3, call("seen.device")).await;
+    let late = asked(&mut socket, 4, call("seen.device")).await;
     assert_eq!(late["error"]["code"], "forbidden", "{late}");
     let (mut again, challenge) = knock(world.address, Some(BROWSER)).await;
     say(&mut again, hello(device, &phone, &challenge, BROWSER)).await;
