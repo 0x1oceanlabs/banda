@@ -499,10 +499,11 @@ impl Call {
     }
 
     /// Refused unless its caller is a program on this machine, as the
-    /// window's main is: no device at the door, as the page, no pass and
-    /// no Agent. What a `methods!` line marked `here` asks before its
+    /// window's main is: no device at the door, as the page there, no pass
+    /// and no Agent. What a `methods!` line marked `here` asks before its
     /// handler runs, as `network.dial`, which main hands the seed of its
-    /// device key.
+    /// device key. A page served with the owner's secret on the loopback,
+    /// where no door is served, is not told from main.
     pub fn from_here(&self) -> Result<(), Refusal> {
         let program = self.device.is_none()
             && self.wall.is_none()

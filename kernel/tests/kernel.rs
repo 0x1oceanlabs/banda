@@ -403,8 +403,8 @@ impl Module for Desk {
         }
     }
 
-    /// `kinds`, as a Harness process asks for what is its own, and `wipe`,
-    /// which a pass reaches only to be refused.
+    /// `kinds`, as a Harness process asks for what is its own, and `wipe`
+    /// and `seed`, which a pass reaches only to be refused.
     fn passes_reach(&self, method: &str) -> bool {
         matches!(method, "kinds" | "wipe" | "seed")
     }
