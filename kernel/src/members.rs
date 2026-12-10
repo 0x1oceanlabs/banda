@@ -268,8 +268,8 @@ impl Members {
                 name: None,
             };
             let author = Participant::Person(person);
-            took(&mut about, &first, &author, crate::now_ms());
-            say(machine, author, first).await?;
+            let at = say(machine, author, first.clone()).await?;
+            took(&mut about, &first, &author, at);
             roles.insert(person, role);
         }
         // The owner is an admin whatever the facts say, as an engine
@@ -438,20 +438,23 @@ impl Members {
                 "This engine keeps no log of the machine's: its members do not change.",
             )
         })?;
-        say(machine, author, changed.clone()).await?;
-        self.change_about(|about| took(about, &changed, &author, crate::now_ms()));
+        let at = say(machine, author, changed.clone()).await?;
+        self.change_about(|about| took(about, &changed, &author, at));
         self.read_as(roles);
         Ok(())
     }
 }
 
 /// Says `changed` in `machine`'s log, by `author`.
-async fn say(machine: &Project, author: Participant, changed: MemberChanged) -> Result<(), Error> {
+/// Says `changed` in `machine`'s log, and answers the `at` the log gave
+/// it: what a member's `since` is read from, now and after a restart
+/// alike (#2904).
+async fn say(machine: &Project, author: Participant, changed: MemberChanged) -> Result<i64, Error> {
     let subject = changed.person.to_string();
     (machine.store())
         .write(MEMBERS, move |tx| {
-            tx.emit(MEMBER_CHANGED, VERSION, Some(&subject), author, &changed)?;
-            Ok(())
+            let said = tx.emit(MEMBER_CHANGED, VERSION, Some(&subject), author, &changed)?;
+            Ok(said.at)
         })
         .await
 }
