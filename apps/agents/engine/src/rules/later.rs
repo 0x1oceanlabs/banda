@@ -293,6 +293,7 @@ mod tests {
             crew: None,
             start: None,
             app: None,
+            moves_to: None,
             note: None,
         };
         assert_eq!(woken(&timed, &asked, agent, NOW), Some(Wake::Question));

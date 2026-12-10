@@ -28,7 +28,8 @@ pub const NEEDS: usize = 200;
 #[ts(export_to = "agents/")]
 pub struct PlanAsk {
     /// The whole Plan, in order, at most 12 steps: it replaces the one
-    /// kept. An empty list clears it. Leave it out to read the Plan kept.
+    /// kept. An empty list clears it. Leave it out to read the Plan kept,
+    /// as when you take a Task up again.
     #[ts(optional)]
     #[serde(default)]
     pub steps: Option<Vec<TaskStep>>,

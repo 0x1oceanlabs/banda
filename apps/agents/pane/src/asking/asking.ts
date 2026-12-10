@@ -12,6 +12,7 @@ import type {
 } from "@banda/contract/agents"
 import { CODE, firstLine, PICTURE } from "../entries/parts/messageText"
 import { type Said, summary } from "./form"
+import { rowsOf, tasksField } from "./switch-ask"
 import { type Asked, byApp, byOther, type QuestionBody } from "../thread/state"
 
 /** A title without markdown's code marks: a Harness writes a command as
@@ -130,6 +131,17 @@ export function foldedOf(question: QuestionBody): Folded {
   const title = headline(question.title)
   if (state !== "answered")
     return { kind: "closed", text: `No longer asked: ${title}` }
+  // A move says how many of its Tasks the Person ticked (#2866): the
+  // engine tells the Agent what moved.
+  if (question.moves_to !== undefined) {
+    const field = tasksField(form)
+    const ticked = field && values?.[field.id]
+    const moved = Array.isArray(ticked) ? ticked.length : 0
+    const of = rowsOf(field).length
+    return moved === 0
+      ? { kind: "declined", text: `No: ${title}` }
+      : { kind: "chose", text: `Yes, ${moved} of ${of} · ${title}` }
+  }
   if (form) {
     if (!values) return { kind: "skipped", text: `Skipped: ${title}` }
     const filledIn = summary(form, values)

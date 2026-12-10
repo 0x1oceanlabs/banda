@@ -15,8 +15,7 @@ export type Send = {
 thread?: ThreadId | null, 
 /**
  * The Project of that Task, when it is another of your Person's on
- * this machine: its Agent's last reply comes back as from yours.
- * Words only, into a Task there is.
+ * this machine. Words only, into a Task there is.
  */
 project?: ProjectId | null, 
 /**

@@ -25,7 +25,7 @@
 //! nothing. What this module hears of which App, its `app.toml` declares
 //! under [`HEARD`].
 
-use crate::model::{Body, Choice, Fact, Item, ItemId, QuestionState, ThreadId};
+use crate::model::{Body, Choice, Fact, Field, Item, ItemId, QuestionState, ThreadId};
 use crate::notes::one_line;
 use crate::{Message, Target, emit, send, store};
 use banda_kernel::{Error, Event, Fence, Listener, Tx};
@@ -146,31 +146,69 @@ fn ask(tx: &mut Tx<'_>, event: &Event) -> Result<Option<&'static str>, Error> {
     let Some(turn) = turn else {
         return Ok(Some("its Task has had no turn"));
     };
-    let (title, app) = (title.to_owned(), event.module.clone());
-    let asked = (title, note, asked.choices, None);
-    write(tx, event.author, thread, turn, ask, asked, app)?;
+    let asked = Ask {
+        title: title.to_owned(),
+        note,
+        choices: asked.choices,
+        ..Ask::default()
+    };
+    write(
+        tx,
+        event.author,
+        (thread, turn, ask),
+        asked,
+        event.module.clone(),
+    )?;
     Ok(None)
 }
 
+/// What a Question an App or the engine asks says: its title, its quiet
+/// line, its answers, a form, a held message's line (`Asking::held`), and
+/// the account it moves Tasks to (`switch_asks.rs`).
+#[derive(Default)]
+pub(crate) struct Ask {
+    pub title: String,
+    pub note: Option<String>,
+    pub choices: Vec<Choice>,
+    pub form: Option<Vec<Field>>,
+    pub held: Option<String>,
+    pub moves_to: Option<String>,
+}
+
+/// One answer of such a Question: `always` when it holds for next time.
+pub(crate) fn answer(id: &str, name: &str, allows: bool, always: bool) -> Choice {
+    Choice {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        allows,
+        always,
+    }
+}
+
 /// Writes the Question `app` asks in `thread`, as the entry `ask` of
-/// `turn`, and its fact: its title, its quiet line, its answers and, for
-/// a held message, the line its card says (`Asking::held`).
+/// `turn`, and its fact.
 pub(crate) fn write(
     tx: &mut Tx<'_>,
     author: banda_kernel::Participant,
-    thread: ThreadId,
-    turn: crate::model::TurnId,
-    ask: ItemId,
-    (title, note, choices, held): (String, Option<String>, Vec<Choice>, Option<String>),
+    (thread, turn, ask): (ThreadId, crate::model::TurnId, ItemId),
+    asked: Ask,
     app: String,
 ) -> Result<(), Error> {
+    let Ask {
+        title,
+        note,
+        choices,
+        form,
+        held,
+        moves_to,
+    } = asked;
     let app = Some(app);
     let fact = Fact::QuestionAsked {
         item: ask,
         turn,
         title: title.clone(),
         choices: choices.clone(),
-        form: None,
+        form: form.clone(),
         plan: None,
         sub: None,
         asker: None,
@@ -179,6 +217,7 @@ pub(crate) fn write(
         start: None,
         app: app.clone(),
         note: note.clone(),
+        moves_to: moves_to.clone(),
     };
     let item = Item {
         id: ask,
@@ -188,7 +227,7 @@ pub(crate) fn write(
         body: Body::Question {
             title,
             choices,
-            form: None,
+            form,
             plan: None,
             state: QuestionState::Open,
             answer: None,
@@ -199,6 +238,7 @@ pub(crate) fn write(
             app,
             note,
             held,
+            moves_to,
         },
     };
     store::insert_item(tx.sql(), thread, &item, None)?;

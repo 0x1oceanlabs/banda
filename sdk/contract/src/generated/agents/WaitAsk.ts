@@ -11,7 +11,6 @@ export type WaitAsk = {
  */
 thread: ThreadId, 
 /**
- * The Project of that Task, when it is another of your Person's on
- * this machine, as its card in `tasks` names it.
+ * The Project of that Task, as its card in `tasks` names it.
  */
 project?: ProjectId | null, };

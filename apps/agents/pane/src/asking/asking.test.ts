@@ -434,3 +434,41 @@ test("the Question to start a Crew waits and folds as the Crew, not Claude's too
     "Declined: Crew audit-routes"
   )
 })
+
+test("an answered move says how many of its Tasks the Person ticked (#2866)", () => {
+  const form = [
+    {
+      id: "tasks",
+      title: "Tasks",
+      required: true,
+      secret: false,
+      input: {
+        kind: "choices" as const,
+        choices: [
+          { value: "a", name: "A" },
+          { value: "b", name: "B" },
+        ],
+        default: ["a", "b"],
+      },
+    },
+  ]
+  const move = (answer: string, values?: QuestionBody["values"]) =>
+    foldedOf(
+      question({
+        title: "Move 2 Tasks from C1 to C2?",
+        state: "answered",
+        answer,
+        form,
+        values,
+        moves_to: "c2",
+      })
+    )
+  expect(move("move", { tasks: ["b"] })).toEqual({
+    kind: "chose",
+    text: "Yes, 1 of 2 · Move 2 Tasks from C1 to C2?",
+  })
+  expect(move("no")).toEqual({
+    kind: "declined",
+    text: "No: Move 2 Tasks from C1 to C2?",
+  })
+})

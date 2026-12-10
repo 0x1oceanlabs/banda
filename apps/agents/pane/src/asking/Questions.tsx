@@ -1,4 +1,5 @@
 import { Fragment, useImperativeHandle, useRef, useState } from "react"
+import type { Engine } from "@banda/contract"
 import type { Choice, ToolKind } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import { Satellite } from "@banda/ui/components/satellite"
@@ -31,6 +32,7 @@ import {
 } from "lucide-react"
 import { Docked } from "../entries/parts/Card"
 import { CrewStartBody } from "./CrewStart"
+import { SwitchAskBody } from "./SwitchAsk"
 import { startHead } from "../thread/crew"
 import { ProposedPlan } from "../entries/parts/ProposedPlan"
 import {
@@ -157,6 +159,7 @@ function FoldedLine({ folded }: { folded: Folded }) {
  * quiet line under what it asks: what each answer means.
  */
 export function QuestionDrawer({
+  engine,
   item,
   about,
   asker,
@@ -166,6 +169,8 @@ export function QuestionDrawer({
   onAnswer,
   keys,
 }: {
+  /** The engine of its Task's machine, which reads a move's limits. */
+  engine: Engine
   item: Asked
   /** The kind of tool call it asks about, if any. */
   about?: ToolKind
@@ -179,7 +184,7 @@ export function QuestionDrawer({
   onAnswer: Answer
   keys?: React.Ref<AnswerKeys>
 }) {
-  const { title, choices, form, start, note } = item.body
+  const { title, choices, form, start, note, moves_to } = item.body
   const [folded, setFolded] = useState(false)
   const { words, detail } = wordsOf(item.body, about, name)
   const answers = answersOf(choices)
@@ -194,11 +199,18 @@ export function QuestionDrawer({
     return true
   })
   const pick = (event: React.KeyboardEvent) => {
-    const choice = !form && !folded && choiceAt(choices, event.key)
-    if (!choice || typing(event.target) || modded(event)) return
+    if (typing(event.target) || modded(event) || folded) return
+    const choice = choiceAt(choices, event.key)
+    // A move's first answer takes what is ticked; a form's answers go
+    // with what it was filled with.
+    if (moves_to !== undefined && choice === choices[0]) {
+      if (!formEnter.current?.()) return
+    } else {
+      if (!choice || form) return
+      if (!answering) onAnswer(choice.id)
+    }
     event.preventDefault()
     event.stopPropagation()
-    if (!answering) onAnswer(choice.id)
   }
   return (
     <Docked
@@ -273,7 +285,17 @@ export function QuestionDrawer({
             </pre>
           )}
           <div className="mt-3">
-            {form ? (
+            {moves_to !== undefined ? (
+              <SwitchAskBody
+                engine={engine}
+                to={moves_to}
+                form={form}
+                choices={choices}
+                answering={answering}
+                onAnswer={onAnswer}
+                enter={formEnter}
+              />
+            ) : form ? (
               <QuestionForm
                 form={form}
                 choices={choices}

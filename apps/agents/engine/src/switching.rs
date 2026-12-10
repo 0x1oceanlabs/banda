@@ -34,8 +34,7 @@ impl Arriving {
         start: sending::Start,
         fence: Fence,
     ) -> Option<Self> {
-        let of = |id: &str| harnesses.find(id).map(|h| h.harness().to_owned());
-        (of(was) != of(to)).then_some(Self { start, fence })
+        (!same_harness(harnesses, was, to)).then_some(Self { start, fence })
     }
 
     /// What a new Thread on `harness` starts with: read before the Thread
@@ -63,6 +62,24 @@ impl Arriving {
             ..before
         };
         crate::configure(tx, author, thread, settings, &self.fence, None)
+    }
+}
+
+/// Whether entries `a` and `b` are accounts of one Harness, as this
+/// machine's list says.
+pub fn same_harness(harnesses: &Harnesses, a: &str, b: &str) -> bool {
+    let of = |id: &str| harnesses.find(id).map(|h| h.harness().to_owned());
+    of(a) == of(b)
+}
+
+/// `author`, when a Person: only one moves a Task to another account. An
+/// Agent asks them (`switch_asks.rs`).
+pub fn by_person(author: Participant) -> Result<Participant, Refusal> {
+    match author.agent() {
+        Some(_) => Err(Refusal::forbidden(
+            "Only a Person moves a Task to another account.",
+        )),
+        None => Ok(author),
     }
 }
 

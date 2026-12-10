@@ -7,6 +7,7 @@ import type { TaskStep } from "./TaskStep";
 export type PlanAsk = { 
 /**
  * The whole Plan, in order, at most 12 steps: it replaces the one
- * kept. An empty list clears it. Leave it out to read the Plan kept.
+ * kept. An empty list clears it. Leave it out to read the Plan kept,
+ * as when you take a Task up again.
  */
 steps?: Array<TaskStep>, };

@@ -5,6 +5,7 @@ agents.answer	decide	act	command	-	-	-	-
 agents.answer_issue	decide	act	command	-	-	-	-
 agents.answered	write	act	command	-	-	-	-
 agents.archive	manage	act	command	-	-	-	-
+agents.ask_switch	write	act	command	ask_switch	-	-	-
 agents.asked	write	act	command	-	-	-	-
 agents.attach	write	act	command	-	-	-	-
 agents.cancel_move	write	act	command	-	-	-	-
