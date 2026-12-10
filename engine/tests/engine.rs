@@ -1804,6 +1804,10 @@ fn an_agents_banda_acts_under_its_pass() {
         let until = json!({ "until": 4_000_000_000_000_i64 }).to_string();
         let set = places.as_agent(variables, &["call", "network.quiet", "--params", &until]);
         assert!(set.status.success(), "{whose}: {set:?}");
+        // Not as of a time of its own: that is a carrying engine's (#2867).
+        let at = json!({ "until": null, "at": 1 }).to_string();
+        let at = places.as_agent(variables, &["call", "network.quiet", "--params", &at]);
+        assert_eq!(refusal(&at), "invalid", "{whose}");
     }
     let mut quieted = places.banda(&["call", "network.quieted", "--count", "1"]);
     let quieted = quieted.output().unwrap();
@@ -2295,6 +2299,19 @@ fn a_project_the_person_does_not_trust_loads_only_their_own_settings() {
         text(&refused(&answer)["error"]["message"]),
         "Only an admin of this machine changes this in a Project its Person trusts."
     );
+    // So is its Person's Quiet: it reads it, and sets it no more (ADR
+    // 0162, decision 5).
+    let quiet = json!({ "until": null }).to_string();
+    let quiet = ["call", "network.quiet", "--params", &quiet];
+    let answer = places.as_agent(&shells["session"], &quiet);
+    assert_eq!(refusal(&answer), "forbidden");
+    assert_eq!(
+        text(&refused(&answer)["error"]["message"]),
+        "An Agent sets its Person's own, as their Quiet, only where they trust its Project."
+    );
+    let quieted = ["call", "network.quieted", "--count", "1"];
+    let read = places.as_agent(&shells["session"], &quieted);
+    assert!(read.status.success(), "{read:?}");
 
     // A folder added with no word of its trust is trusted unless it looks
     // like another's code; the Person's word wins.

@@ -253,12 +253,19 @@ impl Members {
         right: Right,
         trusted: bool,
     ) -> Result<PersonId, Refusal> {
-        if participant.agent().is_some() {
-            let standing = Standing {
-                role: Some(Role::Member),
-                trusted,
-            };
-            decide(participant, right, standing)?;
+        // An Agent, by its Person's role, as `allows` decides it.
+        if participant.agent().is_some()
+            && let Err(refusal) = self.allows(participant, right, trusted)
+        {
+            return Err(
+                match !trusted && self.allows(participant, right, true).is_ok() {
+                    true => Refusal::forbidden(
+                        "An Agent sets its Person's own, as their Quiet, only where they trust its \
+                     Project.",
+                    ),
+                    false => refusal,
+                },
+            );
         }
         self.own(participant)
     }
@@ -775,7 +782,7 @@ mod tests {
         let untrusted = own(Participant::Agent(anns), false).unwrap_err();
         assert_eq!(
             untrusted.message,
-            "An Agent changes its Project only where its Person trusts it."
+            "An Agent sets its Person's own, as their Quiet, only where they trust its Project."
         );
         // What it only reads of its own needs no trust.
         let reads = members.own_to(&Participant::Agent(anns), Right::Read, false);
