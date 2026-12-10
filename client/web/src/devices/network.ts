@@ -201,3 +201,23 @@ export async function unite(
     return { united, why: `${at}: ${problem(error)}` }
   }
 }
+
+/**
+ * Where `engine`'s machine says its door is served on the tailnet now:
+ * its own row of `network.shown`, which a member's device reads too
+ * (#2835); `network.list`'s, an admin's, from an engine from before
+ * `network.shown`. None where it serves its door nowhere.
+ */
+export async function doorHere(engine: Engine): Promise<string | undefined> {
+  try {
+    const { machines } = await engine.call("network.shown", {})
+    return machines.find((one) => one.here)?.doors[0]
+  } catch (error) {
+    const unknown =
+      error instanceof Refused &&
+      (error.refusal.code === "invalid" || error.refusal.code === "not_found")
+    if (!unknown) throw error
+    const { doors } = await engine.call("network.list", {})
+    return doors[0]
+  }
+}

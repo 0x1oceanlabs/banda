@@ -1,4 +1,4 @@
-import { type Engine, Refused } from "@banda/contract"
+import { type Code, type Engine, Refused } from "@banda/contract"
 import type { Ask, PairedDevice } from "@banda/contract/network"
 import { expect, test, vi } from "vitest"
 import { allow, askedWords, bringIn, hearAsking, named } from "./asking"
@@ -240,6 +240,7 @@ test("a machine joined lets in the Person's devices from the others, and its own
     brought: ["phone", "tablet", "arc-browser"],
     sent: ["harbor-window"],
     missed: [],
+    adminOnly: [],
     refused: [],
   })
   // harbor takes the phone, the tablet and arc's browser; arc and devbox
@@ -311,9 +312,76 @@ test("a machine that does not answer is named and lets nothing in, and one that 
     brought: ["tablet"],
     sent: [],
     missed: ["devbox"],
+    adminOnly: [],
     refused: ["harbor: This key is paired already, as iPhone."],
   })
   expect(away.engine.command).not.toHaveBeenCalled()
+})
+
+/** A machine whose engine refuses: each call answered with `refusal` on
+ * an open connection, or, `door`, the connection refused at its door. */
+const refusing = (
+  name: string,
+  refusal: { code: Code; message: string },
+  door = false
+) => ({
+  engine: {
+    status: door ? { state: "refused", refusal } : { state: "open" },
+    call: vi.fn(async () => {
+      throw new Refused(refusal)
+    }),
+    command: vi.fn(),
+  } as unknown as Engine,
+  name,
+})
+
+const ONLY_AN_ADMIN = {
+  code: "forbidden",
+  message: "Only an admin of this machine changes this.",
+} as const
+
+test("a machine that lets only an admin see its devices, as a member's device is told there, is named apart and lets nothing in, on it or from it (#2835)", async () => {
+  const arc = holding("arc", [paired("phone", "arc")], "https://arc.ts.net")
+  const arcm = refusing("arcm", ONLY_AN_ADMIN)
+  expect(await bringIn(arcm, [arc.at])).toEqual({
+    brought: [],
+    sent: [],
+    missed: [],
+    adminOnly: ["arcm"],
+    refused: [],
+  })
+  expect(arcm.engine.command).not.toHaveBeenCalled()
+  expect(arc.adds()).toEqual([])
+})
+
+test("a machine whose door refuses this device's connection did not answer, whatever its code (#2835)", async () => {
+  const arc = holding("arc", [], "https://arc.ts.net")
+  const arcm = refusing(
+    "arcm",
+    { code: "forbidden", message: "This device is not paired here." },
+    true
+  )
+  expect(await bringIn(arcm, [arc.at])).toMatchObject({
+    missed: ["arcm"],
+    adminOnly: [],
+    refused: [],
+  })
+})
+
+test("a call refused otherwise, or by this window's own machine, says the engine's words, never apart (#2835)", async () => {
+  const arcm = refusing("arcm", {
+    code: "internal",
+    message: "The list did not read.",
+  })
+  const home = refusing("arc", ONLY_AN_ADMIN)
+  expect(await bringIn(arcm, [home])).toMatchObject({
+    missed: [],
+    adminOnly: [],
+    refused: [
+      "arcm: The list did not read.",
+      "arc: Only an admin of this machine changes this.",
+    ],
+  })
 })
 
 test("an asking says its kind, when it asked and the page's address it asks from", () => {

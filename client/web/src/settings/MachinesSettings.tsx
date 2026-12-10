@@ -118,6 +118,7 @@ import {
   type Wrote,
 } from "./machines"
 import { bringIn } from "../devices/asking"
+import { doorHere } from "../devices/network"
 import { reachedNow } from "../devices/reached"
 import {
   buildWords,
@@ -1900,12 +1901,11 @@ function AddMachine({
 }
 
 /** Writes the door on the tailnet the machine `name`, joined through its
- * relay, says it is served at (`network.list`), where it answers from
- * here; else it stays reached through its relay alone. */
+ * relay, says it is served at (`doorHere`), where it answers from here;
+ * else it stays reached through its relay alone. */
 async function learnDoor(there: Engine, name: string) {
   try {
-    const { doors } = await there.call("network.list", {})
-    const door = doors?.[0]
+    const door = await doorHere(there)
     if (door !== undefined) await device.hosts.learn(name, door)
   } catch (error) {
     console.warn(`${name} is reached through its relay alone:`, error)

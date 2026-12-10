@@ -2,7 +2,7 @@ import { type Engine, Refused } from "@banda/contract"
 import type { Listed, PairedDevice } from "@banda/contract/network"
 import { expect, test, vi } from "vitest"
 import { bringIn } from "./asking"
-import { besides, expel, share, signsBeside, unite } from "./network"
+import { besides, doorHere, expel, share, signsBeside, unite } from "./network"
 import { remove } from "./paired"
 
 /** A network as its machines keep it: the entries, as words, the
@@ -272,6 +272,7 @@ test("a machine added joins this machine's network: the devices of each reach th
     brought: ["phone", "window"],
     sent: ["arc-window"],
     missed: [],
+    adminOnly: [],
     refused: [],
   })
   // One network of three, with the same devices; none was paired by key.
@@ -320,4 +321,35 @@ test("the machines a window reaches beside one are of its network or apart, as e
     inside: [],
     apart: [arc.at, mac.at],
   })
+})
+
+test("a machine's door is read from its own row of the network a member reads, and from its list on an engine from before that (#2835)", async () => {
+  const shown = {
+    machines: [
+      { name: "arc", here: false, doors: ["https://arc.ts.net"], added_at: 1 },
+      { name: "arcm", here: true, doors: ["https://arcm.ts.net"], added_at: 2 },
+    ],
+    devices: [],
+  }
+  const now = vi.fn(async () => shown)
+  expect(await doorHere({ call: now } as unknown as Engine)).toBe(
+    "https://arcm.ts.net"
+  )
+  expect(now).toHaveBeenCalledWith("network.shown", {})
+  const older = vi.fn(async (method: string) => {
+    if (method === "network.shown")
+      throw new Refused({ code: "not_found", message: "No such method." })
+    return { doors: ["https://old.ts.net"] }
+  })
+  expect(await doorHere({ call: older } as unknown as Engine)).toBe(
+    "https://old.ts.net"
+  )
+  expect(older).toHaveBeenLastCalledWith("network.list", {})
+  const refused = vi.fn(async () => {
+    throw new Refused({ code: "forbidden", message: "No." })
+  })
+  await expect(
+    doorHere({ call: refused } as unknown as Engine)
+  ).rejects.toBeInstanceOf(Refused)
+  expect(refused).toHaveBeenCalledTimes(1)
 })

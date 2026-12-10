@@ -156,10 +156,11 @@ export function addedWords(
 /** What a window says of what it did as the machine `name` it added
  * answered (`bringIn`, ADR 0152, decision 6): the devices it let in
  * there, that machine's window let in on the others, the machines that
- * did not answer and those that refused; none where it did nothing. */
+ * did not answer, those that answered but let only an admin there see
+ * their devices, and those that refused; none where it did nothing. */
 export function broughtWords(
   name: string,
-  { brought, sent, missed, refused }: Brought
+  { brought, sent, missed, adminOnly, refused }: Brought
 ): string | undefined {
   const all = [
     brought.length === 1 && `${brought[0]} reaches ${name} now.`,
@@ -169,6 +170,8 @@ export function broughtWords(
       `What was paired on ${name} reaches your other machines now: ${named(sent)}.`,
     missed.length > 0 &&
       `${named(missed)} did not answer: ${name} and your devices there are not let in on each other.`,
+    adminOnly.length > 0 &&
+      `${named(adminOnly)} ${adminOnly.length > 1 ? "answer" : "answers"}. Only an admin there lets your other devices in on ${adminOnly.length > 1 ? "them" : "it"}.`,
     ...refused.map((one) => `Refused on ${one}`),
   ].filter(Boolean)
   return all.length > 0 ? all.join(" ") : undefined
