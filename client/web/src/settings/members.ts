@@ -1,7 +1,8 @@
 /**
  * Settings → Machines' Members (ADR 0179, decisions 1, 3 and 15; variant
  * A of the mock, Roma 2026-12-09): each member as the window names them,
- * from what the engine says, and the words of the roles. Pure, so plain tests cover it.
+ * from what the engine says, and the words of the roles and of an
+ * invitation with one. Pure, so plain tests cover it.
  *
  * The engine says each member's name, who brought them and since when,
  * and marks the owner and the caller's own entry: the page compares no
@@ -19,6 +20,27 @@ export const ROLE_WORDS: Readonly<Record<Role, string>> = {
   admin: "Admin",
   member: "Member",
   viewer: "Viewer",
+}
+
+/** What a role gives on the machine `name`, as the invitation says under
+ * its picker (decisions 3, 4 and 16). */
+export function roleAbout(role: Role, name: string): string {
+  switch (role) {
+    case "admin":
+      return `An admin does all a member does, and administers ${name} itself: its members, devices, accounts and updates.`
+    case "member":
+      return `A member works in every Project of ${name}: writes to its Agents, answers their questions, runs terminals. A viewer only reads.`
+    case "viewer":
+      return `A viewer reads every Project of ${name}: its Tasks, files and diffs. No terminal, and nothing written.`
+  }
+}
+
+/** What an invitation that lets a Person run programs on the machine
+ * `name` warns of, as the mock draws it (ADR 0179, its first paragraph);
+ * none for a viewer's, which runs none. */
+export function trustWords(role: Role, name: string): string | undefined {
+  if (role === "viewer") return undefined
+  return `Members run programs as ${name}'s own user, so each of them can read all ${name} keeps: every Project's files and the keys and accounts set here. Invite only people you trust with it. What is yours alone keep on your own machine.`
 }
 
 /** A member as their row shows them. */

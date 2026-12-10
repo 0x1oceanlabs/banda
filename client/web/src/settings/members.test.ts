@@ -1,7 +1,7 @@
 import type { Member } from "@banda/contract"
 import type { PairedDevice } from "@banda/contract/network"
 import { expect, test } from "vitest"
-import { removeWords, shownMembers, yourRole } from "./members"
+import { removeWords, shownMembers, trustWords, yourRole } from "./members"
 
 const DEC_3 = Date.UTC(2026, 11, 3, 12)
 
@@ -76,4 +76,12 @@ test("Remove asks once, with what the member loses", () => {
     "Remove Max? Their device loses team at once."
   )
   expect(removeWords(ann!, "team")).toBe("Remove Ann? They lose team at once.")
+})
+
+test("an invitation warns of what its Person can read where they run programs, and a viewer's does not", () => {
+  expect(trustWords("member", "team")).toMatch(
+    /^Members run programs as team's own user/
+  )
+  expect(trustWords("admin", "team")).toBeDefined()
+  expect(trustWords("viewer", "team")).toBeUndefined()
 })

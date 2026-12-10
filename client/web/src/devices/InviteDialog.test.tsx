@@ -333,3 +333,118 @@ test("an invitation through a relay of a machine that serves a door on the tailn
   )
   expect(host.querySelector("svg path")!.getAttribute("d")).toBe(drawn)
 })
+
+test("an invitation for a member asks their role and name first, draws the tailnet's code beside a relay's link, watches every invitation it made, and keeps one it could not cancel (ADR 0179, decision 15)", async () => {
+  vi.useFakeTimers({
+    toFake: [
+      "setInterval",
+      "clearInterval",
+      "setTimeout",
+      "clearTimeout",
+      "Date",
+    ],
+  })
+  const relayLink = `https://relay.banda.so/#${"h".repeat(43)}.${"s".repeat(43)}`
+  const made = (n: number, until: number): Invitation => ({
+    secret: "s".repeat(43),
+    host_key: "h".repeat(43),
+    id: `invitation-${n}`,
+    until,
+    links: [relayLink, LINK],
+    by: MAC.id,
+  })
+  const invited: { invitation: string; device: PairedDevice["id"] }[] = []
+  const devices: PairedDevice[] = []
+  let n = 0
+  let refuse = true
+  const command = vi.fn(async (method: string, params: object) => {
+    if (method === "network.invite")
+      return made(++n, Date.now() + (n === 1 ? 1500 : 5 * 60_000))
+    if (method === "network.uninvite" && refuse) {
+      refuse = false
+      throw new Refused({ code: "internal", message: "Not dropped." })
+    }
+    return params && null
+  })
+  const call = vi.fn(async () => ({ devices, invited, doors: [] }))
+  const engine = { command, call } as unknown as Engine
+  const closed = vi.fn()
+  await shown(
+    <InviteDialog
+      at={{ engine, name: "team" }}
+      others={[]}
+      relay="https://relay.banda.so"
+      member
+      onClose={closed}
+    />
+  )
+  const dialog = document.querySelector("[data-invite]")!
+  const button = (name: string) =>
+    [...document.querySelectorAll("button")].find(
+      (one) => one.textContent === name
+    )!
+  // Nothing is made before a name: Member, and the warning, by default.
+  expect(dialog.getAttribute("data-invite")).toBe("choosing")
+  expect(dialog.textContent).toContain(
+    "Members run programs as team's own user"
+  )
+  expect(button("Make a link").disabled).toBe(true)
+  expect(command).not.toHaveBeenCalled()
+  const field = dialog.querySelector<HTMLInputElement>(
+    'input[aria-label="Their name"]'
+  )!
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )!.set!
+    set.call(field, " Lena ")
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await act(async () => button("Make a link").click())
+  await tick(0)
+  expect(command).toHaveBeenCalledWith("network.invite", {
+    role: "member",
+    name: "Lena",
+  })
+  expect(dialog.textContent).toContain("Invite Lena as member")
+  // The link is the relay's; the code, the tailnet's.
+  expect(dialog.textContent).toContain(relayLink)
+  const drawn = dialog.querySelector("svg path")!.getAttribute("d")
+  const host = document.createElement("div")
+  document.body.append(host)
+  await act(async () =>
+    createRoot(host).render(<QrCode text={LINK} label="code" />)
+  )
+  expect(host.querySelector("svg path")!.getAttribute("d")).toBe(drawn)
+
+  // Its time runs out, and a new one is made: one that came by the
+  // first still counts.
+  await tick(2000)
+  await act(async () => button("Make a new one").click())
+  await tick(0)
+  expect(dialog.textContent).toContain("Invite Lena as member")
+  // Cancelling fails: the invitation stays, with why, to cancel again.
+  await act(async () => button("Cancel the invitation").click())
+  await tick(0)
+  expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(
+    "Not dropped."
+  )
+  expect(dialog.getAttribute("data-invite")).toBe("made")
+  expect(closed).not.toHaveBeenCalled()
+  expect(button("Cancel the invitation")).toBeDefined()
+  devices.push({ ...PHONE, id: "lena" as PairedDevice["id"], person: "p-lena" })
+  invited.push({
+    invitation: "invitation-1",
+    device: "lena" as PairedDevice["id"],
+  })
+  await tick(2000)
+  expect(dialog.getAttribute("data-invite")).toBe("joined")
+  // The words of the invitation stay.
+  expect(dialog.textContent).toContain("Invite Lena as member")
+  expect(dialog.textContent).toContain("Lena joined team as member.")
+  expect(toasts).toEqual(["Lena joined team as member"])
+  expect(
+    command.mock.calls.filter(([method]) => method === "network.uninvite")
+  ).toEqual([["network.uninvite", { id: "invitation-2" }]])
+})

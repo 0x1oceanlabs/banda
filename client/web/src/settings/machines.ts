@@ -171,7 +171,7 @@ export function broughtWords(
     missed.length > 0 &&
       `${named(missed)} did not answer: ${name} and your devices there are not let in on each other.`,
     adminOnly.length > 0 &&
-      `${named(adminOnly)} ${adminOnly.length > 1 ? "answer" : "answers"}. Only an admin there lets your other devices in on ${adminOnly.length > 1 ? "them" : "it"}.`,
+      `${named(adminOnly)} ${adminOnly.length > 1 ? "answer" : "answers"}.`,
     ...refused.map((one) => `Refused on ${one}`),
   ].filter(Boolean)
   return all.length > 0 ? all.join(" ") : undefined

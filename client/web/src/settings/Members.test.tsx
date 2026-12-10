@@ -2,7 +2,8 @@
 /**
  * A machine's Members (ADR 0179; variant A): an admin, as the engine
  * marks the caller's own entry, changes roles and removes members but the
- * owner; another reads; the engine's refusal is said in the row.
+ * owner; another reads; the engine's refusal is said in the row; an
+ * invitation carries a role and a name, and is dropped by Cancel.
  */
 import { type Engine, type Member, Refused } from "@banda/contract"
 import type { PairedDevice } from "@banda/contract/network"
@@ -49,8 +50,16 @@ function machine(members: Member[], listed: boolean, refusal?: Refused) {
     }
     throw new Error(method)
   })
-  const command = vi.fn(async () => {
+  const command = vi.fn(async (method: string) => {
     if (refusal) throw refusal
+    if (method === "network.invite")
+      return {
+        secret: "s",
+        host_key: "h",
+        id: "inv-1",
+        until: Date.now() + 60_000,
+        links: ["https://relay.test/#h.s"],
+      }
     return null
   })
   return { call, command } as unknown as Engine & {
@@ -79,7 +88,7 @@ const button = (root: ParentNode, name: string) =>
 
 const you = (member: Member): Member => ({ ...member, you: true })
 
-test("an admin sees each member's role to change and Remove, but on the owner's row", async () => {
+test("an admin sees each member's role to change and Remove, but on the owner's row, and Invite", async () => {
   const root = await shown(machine([you(OWNER), ANN], true))
   expect(root.textContent).toContain("Members")
   expect(root.textContent).toContain("1 device · invited by You, 3 Dec")
@@ -89,9 +98,10 @@ test("an admin sees each member's role to change and Remove, but on the owner's 
   const owner = root.querySelector('[data-member="admin"]')!
   expect(owner.textContent).toMatch(/^YYou.*Admin$/)
   expect(owner.querySelector("button")).toBeNull()
+  expect(button(root, "Invite…")).toBeDefined()
 })
 
-test("a member reads the list, theirs marked, with no control, and no count, whatever else they may read", async () => {
+test("a member reads the list, theirs marked, with no control, no count and no Invite, whatever else they may read", async () => {
   const root = await shown(machine([OWNER, you(ANN)], true))
   expect(root.textContent).toContain("Owner")
   expect(root.textContent).toContain("Ann (you)")
@@ -100,9 +110,10 @@ test("a member reads the list, theirs marked, with no control, and no count, wha
   expect(other.textContent).not.toContain("device")
 })
 
-test("the owner alone shows no list", async () => {
+test("the owner alone shows no list, only Invite", async () => {
   const root = await shown(machine([you(OWNER)], true))
-  expect(root.textContent).toBe("")
+  expect(root.textContent).not.toContain("Members")
+  expect(button(root, "Invite…")).toBeDefined()
 })
 
 test("Remove asks once in the row, and the engine's refusal is said there", async () => {
@@ -126,4 +137,40 @@ test("Remove asks once in the row, and the engine's refusal is said there", asyn
     person: ANN.person,
   })
   expect(root.querySelector("[role=alert]")?.textContent).toBe(refusal.message)
+})
+
+test("an invitation is made with the role picked and the name given, and Cancel drops it", async () => {
+  const engine = machine([you(OWNER)], true)
+  const root = await shown(engine)
+  await act(async () => button(root, "Invite…")!.click())
+  const viewer = [...document.querySelectorAll<HTMLElement>("[role=tab]")].find(
+    (one) => one.textContent === "Viewer"
+  )!
+  await act(async () => viewer.click())
+  expect(document.body.textContent).not.toContain("Members run programs")
+  // No link without a name.
+  expect(button(document, "Make a link")!.disabled).toBe(true)
+  const field = document.querySelector<HTMLInputElement>(
+    'input[aria-label="Their name"]'
+  )!
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )!.set!
+    set.call(field, "  Lena ")
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await act(async () => button(document, "Make a link")!.click())
+  await act(async () => {})
+  expect(engine.command).toHaveBeenCalledWith("network.invite", {
+    role: "viewer",
+    name: "Lena",
+  })
+  expect(document.body.textContent).toContain("Invite Lena as viewer")
+  expect(document.body.textContent).toContain("https://relay.test/#h.s")
+  await act(async () => button(document, "Cancel the invitation")!.click())
+  expect(engine.command).toHaveBeenCalledWith("network.uninvite", {
+    id: "inv-1",
+  })
 })

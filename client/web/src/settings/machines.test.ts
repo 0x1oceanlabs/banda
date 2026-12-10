@@ -538,10 +538,10 @@ test("a machine that lets only an admin see its devices is said to answer, never
     refused: [],
   }
   expect(broughtWords("arcm", { ...none, adminOnly: ["arcm"] })).toBe(
-    "arcm answers. Only an admin there lets your other devices in on it."
+    "arcm answers."
   )
   expect(broughtWords("arcm", { ...none, adminOnly: ["arcm", "pi"] })).toBe(
-    "arcm and pi answer. Only an admin there lets your other devices in on them."
+    "arcm and pi answer."
   )
 })
 

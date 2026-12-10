@@ -1,7 +1,8 @@
 /**
- * A machine's Members in Settings → Machines (ADR 0179, decisions 1 and
- * 3; variant A of the mock, Roma 2026-12-09): its members, each with
- * their role, hidden while its one member is its owner. An admin changes a role and removes
+ * A machine's Members in Settings → Machines (ADR 0179, decisions 1, 3
+ * and 15; variant A of the mock, Roma 2026-12-09): its members, each with
+ * their role, hidden while its one member is its owner; and "Invite a
+ * member", an invitation with a role. An admin changes a role and removes
  * a member; another reads the list. The engine decides each: the page
  * shows its refusal in the row, as the last admin's.
  *
@@ -27,7 +28,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@banda/ui/components/select"
+import { RowFrame } from "@banda/ui/components/setting-row"
 import { EllipsisIcon } from "lucide-react"
+import { InviteDialog } from "../devices/InviteDialog"
 import { failedWords } from "./machines"
 import {
   removeWords,
@@ -99,6 +102,7 @@ export function Members({
   read: MembersRead | undefined
   again: () => void
 }) {
+  const [inviting, setInviting] = useState(false)
   // What the engine refused of the last change, and whose row it was.
   const [refused, setRefused] = useState<{ person: string; words: string }>()
   const [removing, setRemoving] = useState<string>()
@@ -154,6 +158,29 @@ export function Members({
             />
           ))}
         </div>
+      )}
+      {admin && (
+        <RowFrame
+          dataKey="members.invite"
+          title="Invite a member"
+          about="A link for one Person, with the role you give."
+        >
+          <Button size="sm" variant="outline" onClick={() => setInviting(true)}>
+            Invite…
+          </Button>
+        </RowFrame>
+      )}
+      {inviting && (
+        <InviteDialog
+          at={{ engine, name }}
+          others={[]}
+          relay={listed?.relay}
+          member
+          onClose={() => {
+            setInviting(false)
+            again()
+          }}
+        />
       )}
     </>
   )
