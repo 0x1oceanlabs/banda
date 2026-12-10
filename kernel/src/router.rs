@@ -133,6 +133,24 @@ fn guest_only(guest: bool, reached: bool, method: &str) -> Result<(), Refusal> {
     }
 }
 
+/// A machine expected for one move stands as the Person who expected it,
+/// and never above a member, whatever their role: what needs `right`
+/// `Administer` is refused it. A machine of the Person's network, come to
+/// share its log, stands as the machine's owner (ADR 0164, decision 6).
+fn guest_at_most_member(
+    guest: bool,
+    network: bool,
+    right: Right,
+    method: &str,
+) -> Result<(), Refusal> {
+    match guest && !network && right == Right::Administer {
+        true => Err(Refusal::forbidden(format!(
+            "A machine that brings a Task stands as a member at most: {method} is an admin's."
+        ))),
+        false => Ok(()),
+    }
+}
+
 /// Why a pass that names the Copy `own` names no other.
 fn held(own: &str) -> Refusal {
     Refusal::forbidden(format!(
@@ -574,6 +592,7 @@ impl Kernel {
         )?;
         // As the Project runs it now, which may be another module.
         guest_only(guest, module.guests_reach(rest), method)?;
+        guest_at_most_member(guest, network, right, method)?;
         let kind = module
             .kind(rest)
             .ok_or_else(|| crate::methods::none(method))?;

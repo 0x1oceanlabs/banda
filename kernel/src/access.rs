@@ -211,6 +211,11 @@ impl Members {
         (self.owner, Role::Admin)
     }
 
+    /// Whether `person` is a member of this machine.
+    pub(crate) fn has(&self, person: PersonId) -> bool {
+        self.role_of(person).is_some()
+    }
+
     /// The role of `person` on this machine, or none.
     fn role_of(&self, person: PersonId) -> Option<Role> {
         self.read().get(&person).copied()

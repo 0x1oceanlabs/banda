@@ -28,6 +28,15 @@
 //! this machine's door is served. A device that asks with a proof of it
 //! is paired with no one asked, and its record says so, `invited`.
 //!
+//! An invitation is for a device of whoever makes it, or, with a role,
+//! which only an admin offers, for a Person new to this machine (ADR 0179,
+//! decision 15). The network's log is the owner's own network: a device
+//! of another member, and the device a new member comes in on, are kept
+//! apart, in `members-devices.json`, and act as that member. The engine
+//! makes a new member's ID, as no device proves one it names, and the
+//! kernel takes them in as a member before the device hears it is paired
+//! ([`devices::Came`]).
+//!
 //! Another of the Person's machines that brings a Task here is a guest
 //! (ADR 0125, decision 4): `network.expect`, from a device that is the
 //! Person here, lets its host key in at the door for one move into one
@@ -42,6 +51,7 @@
 //! ([`Paired::push`]).
 
 mod dialled;
+mod invited;
 mod log;
 pub mod meeting;
 mod nearby;
@@ -51,14 +61,17 @@ mod relayed;
 mod served;
 
 pub use dialled::Seed;
+use invited::Invited;
+pub use invited::Inviting;
 pub use log::{Entry, SaidLogin};
 pub use nearby::{Near, door_line};
 pub use push::{Pushed, Subscription};
 pub use quiet::{Quiet, Quieted, Quieting};
 pub use served::Serving;
 
+use banda_kernel::access::Role;
 use banda_kernel::api::APP_ORIGIN;
-use banda_kernel::devices::{self, Asked, Asking, Device, Devices};
+use banda_kernel::devices::{self, Asked, Asking, Came, Device, Devices, NewMember};
 use banda_kernel::methods::Nothing;
 use banda_kernel::{
     Call, DeviceId, Kind, Module, PersonId, ProjectId, Refusal, Right, Scope, Stream, now_ms,
@@ -91,6 +104,10 @@ const HANDED: &str = "handed.json";
 
 /// The guests' file in the engine's state.
 const GUESTS: &str = "guests.json";
+
+/// The file of the devices of members other than the owner, in the
+/// engine's state: none of them is in the network's log.
+const MEMBERS_DEVICES: &str = "members-devices.json";
 
 /// What this Banda served on the tailnet, in the engine's state.
 const SERVED: &str = "served-door.json";
@@ -224,6 +241,12 @@ pub struct PairedDevice {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<Machine>>")]
     pub machines: Vec<Machine>,
+    /// The member it is a device of, and acts as, where that is not this
+    /// machine's owner (ADR 0179, decision 15): it is kept apart from the
+    /// network's log. None for a device of the owner's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub person: Option<PersonId>,
 }
 
 /// Another machine this one expects, to bring a Task (ADR 0125, decision
@@ -247,6 +270,11 @@ pub struct Guest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub expected_by: Option<DeviceId>,
+    /// The Person who expected it, whom it stands as, never above a
+    /// member; none for one expected before it was said, the owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub person: Option<PersonId>,
     /// When this machine expects it no more.
     #[ts(type = "number")]
     pub until: i64,
@@ -279,37 +307,7 @@ pub struct Ask {
 struct Waiting {
     ask: Ask,
     key: String,
-    answer: oneshot::Sender<Result<DeviceId, Refusal>>,
-}
-
-/// An invitation as it waits to be used.
-struct Invited {
-    /// What the machine and the window tell it by: no secret.
-    id: String,
-    secret: [u8; 32],
-    until: i64,
-    /// The device whose session made it; none for the console.
-    by: Option<DeviceId>,
-    /// The key of the device it let in, which alone it lets in again
-    /// until its time is out, as where the door's word was lost on the
-    /// way; none while no device used it.
-    used_by: Option<String>,
-    /// That device, once it is paired: `network.list` says it.
-    device: Option<DeviceId>,
-}
-
-impl Invited {
-    /// Whether the machine keeps it at `now`: until its time is out, and
-    /// one a device used as long again, for the window that made it to
-    /// read who came at its last moment.
-    fn kept(&self, now: i64) -> bool {
-        let read_for = if self.used_by.is_some() {
-            INVITED_FOR
-        } else {
-            0
-        };
-        self.until + read_for > now
-    }
+    answer: oneshot::Sender<Result<Came, Refusal>>,
 }
 
 struct Kept {
@@ -330,8 +328,9 @@ struct Kept {
     /// The relay machine.toml names, as `answer_at_key` follows it: an
     /// invitation carries it (ADR 0177, decision 5).
     relay: OnceLock<watch::Receiver<Option<String>>>,
-    /// Who a device's session acts as: this machine's owner, whom its
-    /// Projects name. The network names its Person by its first machine's.
+    /// Who a session of a device of the network's log acts as: this
+    /// machine's owner, whom its Projects name. The network names its
+    /// Person by its first machine's.
     owner: PersonId,
     /// A Project that is none, made anew at each start: where a machine
     /// of the network is a guest as it comes to share the log, so it
@@ -350,6 +349,10 @@ struct Kept {
     /// The machines this one expects, as their file has them.
     guests: Mutex<Vec<Guest>>,
     guests_file: PathBuf,
+    /// The devices of members other than the owner, as their file has
+    /// them, removed ones too.
+    members_devices: Mutex<Vec<PairedDevice>>,
+    members_devices_file: PathBuf,
     /// Held by one change at a time, across its write.
     changing: Mutex<()>,
     removals: watch::Sender<u64>,
@@ -415,6 +418,8 @@ impl Paired {
         // Guests that do not read are let go of: each is asked for again.
         let guests_file = state.join(GUESTS);
         let guests = read_or_none(&guests_file);
+        let members_devices_file = state.join(MEMBERS_DEVICES);
+        let members_devices = read_or_none(&members_devices_file);
         Ok(Paired(Arc::new(Kept {
             waiting: Mutex::new(Vec::new()),
             invitations: Mutex::new(Vec::new()),
@@ -432,6 +437,8 @@ impl Paired {
             known: Mutex::new(known),
             guests: Mutex::new(guests),
             guests_file,
+            members_devices: Mutex::new(members_devices),
+            members_devices_file,
             changing: Mutex::new(()),
             removals: watch::channel(0).0,
             kept: watch::channel(0).0,
@@ -624,8 +631,29 @@ impl Paired {
     /// Whether `key` is a device's this machine has paired now.
     pub(crate) fn pairs(&self, key: &[u8; 32]) -> bool {
         let key = URL_SAFE_NO_PAD.encode(key);
-        let known = self.0.known.lock().unwrap();
-        (known.iter()).any(|one| one.removed_at.is_none() && one.key == key)
+        self.paired_as(&key, None).is_some()
+    }
+
+    /// The device paired now by `key`, the network's or a member's, from
+    /// `origin` where it names one.
+    fn paired_as(&self, key: &str, origin: Option<&Option<String>>) -> Option<DeviceId> {
+        let it = |one: &&PairedDevice| {
+            one.removed_at.is_none()
+                && one.key == key
+                && origin.is_none_or(|origin| one.origin == *origin)
+        };
+        let known = self
+            .0
+            .known
+            .lock()
+            .unwrap()
+            .iter()
+            .find(it)
+            .map(|one| one.id);
+        known.or_else(|| {
+            let apart = self.0.members_devices.lock().unwrap();
+            apart.iter().find(it).map(|one| one.id)
+        })
     }
 
     /// The relay machine.toml names now, as its origin: an invitation
@@ -636,12 +664,16 @@ impl Paired {
         url.has_host().then(|| url.origin().ascii_serialization())
     }
 
-    /// The devices paired now, the oldest first.
+    /// The devices paired now, the network's and the members', the oldest
+    /// first.
     fn listed(&self) -> Vec<PairedDevice> {
-        let known = self.0.known.lock().unwrap();
-        (known.iter().filter(|one| one.removed_at.is_none()))
-            .cloned()
-            .collect()
+        let known = self.0.known.lock().unwrap().clone();
+        let apart = self.0.members_devices.lock().unwrap().clone();
+        let mut listed: Vec<PairedDevice> = (known.into_iter().chain(apart))
+            .filter(|one| one.removed_at.is_none())
+            .collect();
+        listed.sort_by_key(|one| (one.added_at, one.id));
+        listed
     }
 
     /// Pairs the device `add` describes, by `by`'s session, none for the
@@ -655,32 +687,12 @@ impl Paired {
     /// Pairs the device `add` describes ([`Paired::add`]), `invited` where
     /// an invitation `by` made let it in.
     fn pair(&self, add: Add, by: Option<DeviceId>, invited: bool) -> Result<PairedDevice, Refusal> {
-        let name = add.name.trim();
-        if name.is_empty() || name.chars().count() > NAME_MOST {
-            return Err(Refusal::invalid(format!(
-                "A device's name has 1 to {NAME_MOST} characters."
-            )));
-        }
-        if !is_key(&add.key) {
-            return Err(Refusal::invalid(
-                "A device's key is an Ed25519 public key: 32 bytes, as base64url.",
-            ));
-        }
-        // Banda's window pairs from its own origin, whoever says it.
-        let origin = match add.here {
-            true => Some(APP_ORIGIN.to_owned()),
-            false => add.origin,
-        };
-        if origin.as_ref().is_some_and(|one| one.len() > ORIGIN_MOST) {
-            return Err(Refusal::invalid(format!(
-                "A device's origin has {ORIGIN_MOST} bytes at most."
-            )));
-        }
+        let (name, origin) = fitting(&add)?;
         let _changing = self.0.changing.lock().unwrap();
-        // A removal names its member by the key alone.
-        if (self.0.log.lock().unwrap().read().machines.iter()).any(|one| one.key == add.key) {
+        self.no_machine(&add.key)?;
+        if self.apart(&add.key) {
             return Err(Refusal::conflict(
-                "This key is a machine's host key: a device has a key of its own.",
+                "This key is paired already, as a member's device. Remove that device first.",
             ));
         }
         let known = self.0.known.lock().unwrap().clone();
@@ -709,7 +721,7 @@ impl Paired {
         let device = log::Joined {
             id: DeviceId::new(),
             key: add.key,
-            name: name.to_owned(),
+            name,
             kind: add.kind,
             origin,
             window_of: add.here.then(|| self.host_key_text()),
@@ -719,6 +731,17 @@ impl Paired {
         self.record(by, log::Does::Add { device })?;
         let known = self.0.known.lock().unwrap();
         (known.iter().find(|one| one.id == id).cloned()).ok_or_else(Refusal::internal)
+    }
+
+    /// Refused where `key` is a machine's host key: a removal names its
+    /// member by the key alone.
+    fn no_machine(&self, key: &str) -> Result<(), Refusal> {
+        match (self.0.log.lock().unwrap().read().machines.iter()).any(|one| one.key == key) {
+            true => Err(Refusal::conflict(
+                "This key is a machine's host key: a device has a key of its own.",
+            )),
+            false => Ok(()),
+        }
     }
 
     /// Keeps other machines `device` was let in on, beside those it had
@@ -862,10 +885,16 @@ impl Paired {
     }
 
     /// Expects the machine `expect` describes, by `by`'s session, none
-    /// for the console: a guest at the door from now on, for one move.
+    /// for the console, of `person`, whom it stands as: a guest at the
+    /// door from now on, for one move.
     /// Expected already by that key for that Project, it is the same
     /// guest, with its time begun anew.
-    fn expect(&self, expect: Expect, by: Option<DeviceId>) -> Result<Guest, Refusal> {
+    fn expect(
+        &self,
+        expect: Expect,
+        by: Option<DeviceId>,
+        person: PersonId,
+    ) -> Result<Guest, Refusal> {
         let name = machine_named(&expect.name, &expect.key)?;
         if expect.key == self.host_key_text() {
             return Err(Refusal::invalid(
@@ -892,6 +921,7 @@ impl Paired {
             project: expect.project,
             expected_at: now,
             expected_by: by,
+            person: Some(person),
             until: now + GUEST_FOR,
         };
         guests.push(guest.clone());
@@ -926,7 +956,7 @@ impl Paired {
     /// record stays, marked, and its sessions end.
     /// A guest is expected no more, and keeps no record.
     fn remove(&self, device: DeviceId, by: Option<DeviceId>) -> Result<(), Refusal> {
-        if self.unexpect(device)? {
+        if self.unexpect(device)? || self.remove_apart(device)? {
             return Ok(());
         }
         let _changing = self.0.changing.lock().unwrap();
@@ -1028,7 +1058,7 @@ impl Paired {
         };
         let paired = self.add(add, by);
         // Told either way: a device that was not paired asks again.
-        let _ = answer.send(paired.clone().map(|device| device.id));
+        let _ = answer.send(paired.clone().map(|device| device.id.into()));
         self.tidy();
         paired
     }
@@ -1039,122 +1069,6 @@ impl Paired {
         let _ = self.answered(code)?.answer.send(Err(refused));
         self.tidy();
         Ok(())
-    }
-
-    /// Makes an invitation by `by`'s session, none for the console: what
-    /// it is told by, its secret, and when its time is out. It lets one
-    /// device in.
-    fn invite(&self, by: Option<DeviceId>) -> Result<(String, String, i64), Refusal> {
-        let (mut secret, mut id) = ([0u8; 32], [0u8; 9]);
-        let random = SystemRandom::new();
-        random.fill(&mut secret).map_err(internal)?;
-        random.fill(&mut id).map_err(internal)?;
-        let id = URL_SAFE_NO_PAD.encode(id);
-        let now = now_ms();
-        let until = now + INVITED_FOR;
-        let mut invitations = self.0.invitations.lock().unwrap();
-        invitations.retain(|one| one.kept(now));
-        if invitations.iter().filter(|one| one.until > now).count() >= INVITED_MOST {
-            return Err(Refusal::conflict(
-                "Too many invitations wait to be used on this machine. Use one, or try again \
-                 in a few minutes.",
-            ));
-        }
-        invitations.push(Invited {
-            id: id.clone(),
-            secret,
-            until,
-            by,
-            used_by: None,
-            device: None,
-        });
-        Ok((id, URL_SAFE_NO_PAD.encode(secret), until))
-    }
-
-    /// Holds for the device of `key` the invitation that `proof` proves
-    /// on the connection the door gave `nonce`: who made it, and whether
-    /// this device is the first to use it. Refused where it proves none
-    /// that waits, or one another device used.
-    fn invited(
-        &self,
-        proof: &str,
-        nonce: &str,
-        key: &str,
-    ) -> Result<(Option<DeviceId>, bool), Refusal> {
-        let refused = || {
-            Refusal::forbidden(
-                "This invitation was used already, or its time is out. Make a new one on \
-                 that machine.",
-            )
-        };
-        let proof = URL_SAFE_NO_PAD.decode(proof).map_err(|_| refused())?;
-        let message = devices::invited_message(nonce, key);
-        let proves = |one: &Invited| {
-            let secret = hmac::Key::new(hmac::HMAC_SHA256, &one.secret);
-            hmac::verify(&secret, message.as_bytes(), &proof).is_ok()
-        };
-        let now = now_ms();
-        let mut invitations = self.0.invitations.lock().unwrap();
-        invitations.retain(|one| one.kept(now));
-        let one = (invitations.iter_mut()).find(|one| one.until > now && proves(one));
-        let one = one.ok_or_else(refused)?;
-        let first = one.used_by.is_none();
-        if one.used_by.as_deref().is_some_and(|used| used != key) {
-            return Err(refused());
-        }
-        one.used_by = Some(key.to_owned());
-        Ok((one.by, first))
-    }
-
-    /// The invitations of this machine that let a device in, each while
-    /// the machine keeps it ([`Invited::kept`]).
-    fn used(&self) -> Vec<Used> {
-        let invitations = self.0.invitations.lock().unwrap();
-        let used = |one: &Invited| {
-            one.device.map(|device| Used {
-                invitation: one.id.clone(),
-                device,
-            })
-        };
-        invitations.iter().filter_map(used).collect()
-    }
-
-    /// The device of `key`, which holds the invitation it used, is
-    /// `device`.
-    fn came(&self, key: &str, device: DeviceId) {
-        let mut invitations = self.0.invitations.lock().unwrap();
-        for one in invitations.iter_mut() {
-            if one.used_by.as_deref() == Some(key) {
-                one.device = Some(device);
-            }
-        }
-    }
-
-    /// The device of `key` came in by its invitation as `device`: an
-    /// asking it left without one, as from another page, is answered so.
-    fn joined(&self, key: &str, device: DeviceId) {
-        self.came(key, device);
-        let left: Vec<Waiting> = {
-            let mut waiting = self.0.waiting.lock().unwrap();
-            let (left, stay) = waiting.drain(..).partition(|one| one.key == key);
-            *waiting = stay;
-            left
-        };
-        for one in left {
-            let _ = one.answer.send(Ok(device));
-        }
-        self.tidy();
-    }
-
-    /// The device of `key` was not paired after all: the invitation it
-    /// was the first to use waits for a device again.
-    fn uninvited(&self, key: &str) {
-        let mut invitations = self.0.invitations.lock().unwrap();
-        for one in invitations.iter_mut() {
-            if one.used_by.as_deref() == Some(key) {
-                one.used_by = None;
-            }
-        }
     }
 
     /// Writes an entry `does` in the network's log, by `by`'s gesture,
@@ -1497,6 +1411,33 @@ fn tell_changed<T: PartialEq>(sender: &watch::Sender<T>, now: T) {
     });
 }
 
+/// The name and the origin of the device `add` describes, as it is
+/// paired: or why it is none.
+fn fitting(add: &Add) -> Result<(String, Option<String>), Refusal> {
+    let name = add.name.trim();
+    if name.is_empty() || name.chars().count() > NAME_MOST {
+        return Err(Refusal::invalid(format!(
+            "A device's name has 1 to {NAME_MOST} characters."
+        )));
+    }
+    if !is_key(&add.key) {
+        return Err(Refusal::invalid(
+            "A device's key is an Ed25519 public key: 32 bytes, as base64url.",
+        ));
+    }
+    // Banda's window pairs from its own origin, whoever says it.
+    let origin = match add.here {
+        true => Some(APP_ORIGIN.to_owned()),
+        false => add.origin.clone(),
+    };
+    if origin.as_ref().is_some_and(|one| one.len() > ORIGIN_MOST) {
+        return Err(Refusal::invalid(format!(
+            "A device's origin has {ORIGIN_MOST} bytes at most."
+        )));
+    }
+    Ok((name.to_owned(), origin))
+}
+
 /// The name a door says its machine is, as `arc` of
 /// `https://arc.example.ts.net`.
 fn door_name(door: &str) -> Option<String> {
@@ -1538,6 +1479,7 @@ fn read_through(
                     None => handed,
                     Some(_) => Vec::new(),
                 },
+                person: None,
             }
         })
         .collect()
@@ -1711,7 +1653,7 @@ impl Devices for Paired {
         if let Some(guest) = (self.0.guests.lock().unwrap().iter()).find(|one| one.id == id) {
             return Some(Device {
                 key: key_bytes(&guest.key)?,
-                person: self.0.owner,
+                person: guest.person.unwrap_or(self.0.owner),
                 origin: None,
                 removed: false,
                 guest: Some(devices::Guest {
@@ -1721,11 +1663,13 @@ impl Devices for Paired {
                 }),
             });
         }
-        let known = self.0.known.lock().unwrap();
-        let one = known.iter().find(|one| one.id == id)?;
+        // The network's devices are the owner's; a member's acts as them.
+        let known = self.0.known.lock().unwrap().clone();
+        let apart = self.0.members_devices.lock().unwrap().clone();
+        let one = known.iter().chain(&apart).find(|one| one.id == id)?;
         Some(Device {
             key: key_bytes(&one.key)?,
-            person: self.0.owner,
+            person: one.person.unwrap_or(self.0.owner),
             origin: one.origin.clone(),
             removed: one.removed_at.is_some(),
             guest: None,
@@ -1746,14 +1690,7 @@ impl Devices for Paired {
         let (answer, heard) = oneshot::channel();
         // A device of the network is let in by the log (ADR 0164,
         // decision 7): it proved its key, and is told who it is here.
-        let member = {
-            let known = self.0.known.lock().unwrap();
-            let it = |one: &&PairedDevice| {
-                one.removed_at.is_none() && one.key == key && one.origin == asking.origin
-            };
-            known.iter().find(it).map(|one| one.id)
-        };
-        if let Some(device) = member {
+        if let Some(device) = self.paired_as(&key, Some(&asking.origin)) {
             // It needs no invitation, yet one it holds is used by it: the
             // window that made it hears who came, and no other device
             // comes in by it.
@@ -1762,16 +1699,18 @@ impl Devices for Paired {
             {
                 self.came(&key, device);
             }
-            let _ = answer.send(Ok(device));
+            let _ = answer.send(Ok(device.into()));
             return Ok(Asked {
                 until,
                 answer: heard,
             });
         }
         // The Person allowed it as they made the invitation: nobody is
-        // asked, and it waits only for its record to be written.
+        // asked, and it waits only for its record to be written. With a
+        // role it brings a Person new here, whose ID is made now; with
+        // none it is its maker's, the owner's in the network's log.
         if let Some(proof) = &asking.invited {
-            let (by, first) = self.invited(proof, &asking.nonce, &key)?;
+            let (holds, first) = self.invited(proof, &asking.nonce, &key)?;
             let add = Add {
                 key: key.clone(),
                 name: asking.name,
@@ -1781,9 +1720,9 @@ impl Devices for Paired {
             };
             let paired = self.clone();
             tokio::task::spawn_blocking(move || {
-                let device = paired.pair(add, by, true).map(|device| device.id);
+                let device = paired.pair_invited(add, holds);
                 match &device {
-                    Ok(device) => paired.joined(&key, *device),
+                    Ok(came) => paired.joined(&key, came.device),
                     // What it was the first to use is not used up by a
                     // record that was not kept.
                     Err(_) if first => paired.uninvited(&key),
@@ -2031,10 +1970,12 @@ banda_kernel::methods! {
         /// one device in at this machine's door with no one asked, for
         /// five minutes, and a link that carries it for each place the
         /// door is served. Refused where nothing serves the door beyond
-        /// this machine: no other device would reach it. Whoever holds
-        /// the link joins as the Person: give it only to a device of
-        /// theirs.
-        command invite(Nothing) -> Invitation, Administer;
+        /// this machine: no other device would reach it. With no role it
+        /// is for a device of whoever makes it, and whoever holds the link
+        /// joins as them: give it only to a device of yours. With a role,
+        /// which only an admin offers, it brings a Person new to this
+        /// machine, a member with that role (ADR 0179, decision 15).
+        command invite(Inviting) -> Invitation, Read;
         /// Hands a device other machines it was let in on: a machine
         /// handed again is as handed now, those not handed now stay, and
         /// past 16 the oldest go. It reads them in its own record
@@ -2079,8 +2020,9 @@ banda_kernel::methods! {
         /// host key, and where its door is reached.
         command expect(Expect) -> Expected, Administer;
         /// Said by a guest as its move ended, whichever way: this machine
-        /// expects it no more, and its session ends.
-        command leave(Nothing) -> (), Administer, guest;
+        /// expects it no more, and its session ends. Of the asking guest
+        /// alone, which stands as a member at most.
+        command leave(Nothing) -> (), Read, guest;
         /// Says where a push reaches the device that asks while it is
         /// not looking, as its browser's subscription has it; with none,
         /// this machine pushes to it no more.
@@ -2563,8 +2505,8 @@ impl NetworkModule {
     }
 
     async fn expect(&self, call: Call, expect: Expect) -> Result<Expected, Refusal> {
-        let (paired, by) = (self.paired.clone(), call.device());
-        let guest = written(move || paired.expect(expect, by)).await?;
+        let (paired, by, person) = (self.paired.clone(), call.device(), person(&call)?);
+        let guest = written(move || paired.expect(expect, by, person)).await?;
         Ok(Expected {
             guest,
             host_key: self.paired.host_key_text(),
@@ -2603,37 +2545,6 @@ impl NetworkModule {
 
     async fn nearby(&self, _: Call, _: Nothing) -> Result<Vec<Near>, Refusal> {
         Ok(nearby::nearby(self.https, &self.paired.host_key_text()).await)
-    }
-
-    async fn invite(&self, call: Call, _: Nothing) -> Result<Invitation, Refusal> {
-        // Its relay first, which reaches it from any network; then its
-        // doors on the tailnet.
-        let doors: Vec<String> = self
-            .paired
-            .relay()
-            .into_iter()
-            .chain(self.doors().await)
-            .collect();
-        if doors.is_empty() {
-            return Err(Refusal::conflict(
-                "Nothing serves this machine's door beyond the machine itself, so no other \
-                 device could use an invitation. Serve its door on your tailnet, or name a \
-                 relay in machine.toml.",
-            ));
-        }
-        let by = call.device();
-        let (id, secret, until) = self.paired.invite(by)?;
-        let host_key = self.paired.host_key_text();
-        let link = |door: String| format!("{door}/#{host_key}.{secret}");
-        let links = doors.into_iter().map(link).collect();
-        Ok(Invitation {
-            secret,
-            host_key,
-            id: Some(id),
-            until,
-            links,
-            by,
-        })
     }
 
     async fn machines(&self, call: Call, whose: Reaching) -> Result<Stream, Refusal> {
@@ -2734,6 +2645,18 @@ impl NetworkModule {
             to: None,
         };
         self.paired.push(asks(&call)?, &pushed).await
+    }
+}
+
+/// The Person who calls: an invitation, or a machine expected, is theirs.
+/// An Agent reaches none of this module's methods: the machine's wall
+/// refuses its pass.
+fn person(call: &Call) -> Result<PersonId, Refusal> {
+    match call.participant() {
+        banda_kernel::Participant::Person(person) => Ok(person),
+        banda_kernel::Participant::Agent(_) => Err(Refusal::forbidden(
+            "Only a Person invites, or expects a machine.",
+        )),
     }
 }
 
@@ -2870,7 +2793,7 @@ mod tests {
         let none = paired.allow("0000-0000", Some(by)).unwrap_err();
         assert_eq!(none.code, banda_kernel::Code::NotFound);
         let device = paired.allow(" 4f7k-92qd ", Some(by)).unwrap();
-        assert_eq!(answer.try_recv().unwrap(), Ok(device.id));
+        assert_eq!(answer.try_recv().unwrap(), Ok(device.id.into()));
         assert_eq!(device.name, "Safari");
         assert_eq!(device.origin.as_deref(), Some("https://arc.example"));
         assert_eq!(device.added_by, Some(by));
@@ -2933,20 +2856,20 @@ mod tests {
         let state = tempfile::tempdir().unwrap();
         let paired = Paired::open(state.path(), PersonId::new()).unwrap();
         let secrets: Vec<String> = (0..INVITED_MOST)
-            .map(|_| paired.invite(None).unwrap().1)
+            .map(|_| paired.invite(None, PersonId::new(), None).unwrap().1)
             .collect();
         // Each is its own.
         let mut once = secrets.clone();
         once.sort();
         once.dedup();
         assert_eq!(once.len(), INVITED_MOST);
-        let Err(full) = paired.invite(None) else {
+        let Err(full) = paired.invite(None, PersonId::new(), None) else {
             panic!("one more than the most is refused");
         };
         assert_eq!(full.code, banda_kernel::Code::Conflict);
         // A proof that proves none of them takes none out.
         assert!(paired.invited("bm90LWEtcHJvb2Y", "nonce", "key").is_err());
-        assert!(paired.invite(None).is_err());
+        assert!(paired.invite(None, PersonId::new(), None).is_err());
         // One nobody used goes as its time is out; one a device used is
         // kept as long again, for its window to read who came.
         let mut invitations = paired.0.invitations.lock().unwrap();
@@ -3098,22 +3021,24 @@ mod tests {
             // Its own key is no other machine's.
             (paired.host_key_text().as_str(), "this one"),
         ] {
-            let refused = paired.expect(expect(key, name, work), None).unwrap_err();
+            let refused = paired
+                .expect(expect(key, name, work), None, PersonId::new())
+                .unwrap_err();
             assert_eq!(refused.code, banda_kernel::Code::Invalid, "{key} {name}");
         }
-        let by = DeviceId::new();
+        let (by, ann) = (DeviceId::new(), PersonId::new());
         let guest = paired
-            .expect(expect(&arc, " arc ", work), Some(by))
+            .expect(expect(&arc, " arc ", work), Some(by), ann)
             .unwrap();
         assert_eq!((guest.name.as_str(), guest.project), ("arc", work));
         assert_eq!(guest.expected_by, Some(by));
         assert!(guest.until - guest.expected_at == GUEST_FOR);
-        // The door lets it in as a guest, in that Project, as the owner,
-        // from no page.
+        // The door lets it in as a guest, in that Project, as the Person
+        // who expected it, from no page.
         let known = paired.device(guest.id).unwrap();
         assert_eq!(
-            (known.key, known.origin, known.removed),
-            ([3u8; 32], None, false)
+            (known.key, known.origin, known.removed, known.person),
+            ([3u8; 32], None, false, ann)
         );
         let held = known.guest.unwrap();
         assert_eq!((held.project, held.until), (work, guest.until));
@@ -3123,9 +3048,13 @@ mod tests {
 
         // Expected again for that Project it is the same guest; for
         // another, another.
-        let again = paired.expect(expect(&arc, "arc", work), None).unwrap();
+        let again = paired
+            .expect(expect(&arc, "arc", work), None, PersonId::new())
+            .unwrap();
         assert_eq!(again.id, guest.id);
-        let elsewhere = paired.expect(expect(&arc, "arc", other), None).unwrap();
+        let elsewhere = paired
+            .expect(expect(&arc, "arc", other), None, PersonId::new())
+            .unwrap();
         assert_ne!(elsewhere.id, guest.id);
         assert_eq!(paired.expected().len(), 2);
 
@@ -3147,9 +3076,13 @@ mod tests {
         // Only so many at once.
         for at in 0..GUESTS_MOST as u8 {
             let key = URL_SAFE_NO_PAD.encode([100 + at; 32]);
-            paired.expect(expect(&key, "one", work), None).unwrap();
+            paired
+                .expect(expect(&key, "one", work), None, PersonId::new())
+                .unwrap();
         }
-        let full = paired.expect(expect(&arc, "arc", work), None).unwrap_err();
+        let full = paired
+            .expect(expect(&arc, "arc", work), None, PersonId::new())
+            .unwrap_err();
         assert_eq!(full.code, banda_kernel::Code::Conflict);
     }
 
@@ -3164,6 +3097,7 @@ mod tests {
             project: ProjectId::new(),
             expected_at: now_ms() - GUEST_FOR - 1000,
             expected_by: None,
+            person: None,
             until: now_ms() - 1000,
         };
         paired.keep_guests(vec![past.clone()]).unwrap();
@@ -3178,7 +3112,7 @@ mod tests {
             name: "devbox".to_owned(),
             project: past.project,
         };
-        paired.expect(expect, None).unwrap();
+        paired.expect(expect, None, PersonId::new()).unwrap();
         assert!(paired.device(past.id).is_none());
     }
 
@@ -3293,12 +3227,12 @@ mod tests {
 
         // A device of the network that asks is told who it is here.
         let asked = mac.ask(asking(2, "Phone", "AAAA-BBBB")).unwrap();
-        assert_eq!(asked.answer.await.unwrap().unwrap(), phone.id);
+        assert_eq!(asked.answer.await.unwrap().unwrap().device, phone.id);
 
         // Removed on arc, the tablet is let in at the Mac no more once
         // the Mac has the entry, and what it invited there comes in no
         // more.
-        mac.invite(Some(tablet.id)).unwrap();
+        mac.invite(Some(tablet.id), PersonId::new(), None).unwrap();
         arc.remove(tablet.id, None).unwrap();
         let theirs = mac.take(arc.entries()).unwrap();
         assert!(removals.has_changed().unwrap());
@@ -3349,6 +3283,7 @@ mod tests {
             invited: false,
             removed_at,
             machines: Vec::new(),
+            person: None,
         };
         let window = PairedDevice {
             here: true,
@@ -3712,5 +3647,82 @@ mod tests {
         ] {
             assert_eq!(door_at(other), None, "{other}");
         }
+    }
+
+    /// `asking`, with the proof that it holds the invitation of `secret`.
+    fn holding(asking: Asking, secret: &str) -> Asking {
+        let secret = URL_SAFE_NO_PAD.decode(secret).unwrap();
+        let secret = hmac::Key::new(hmac::HMAC_SHA256, &secret);
+        let key = URL_SAFE_NO_PAD.encode(asking.key);
+        let said = devices::invited_message(&asking.nonce, &key);
+        let proof = URL_SAFE_NO_PAD.encode(hmac::sign(&secret, said.as_bytes()));
+        Asking {
+            invited: Some(proof),
+            ..asking
+        }
+    }
+
+    #[tokio::test]
+    async fn a_members_devices_are_kept_apart_from_the_network_and_act_as_them_across_a_restart() {
+        let state = tempfile::tempdir().unwrap();
+        let owner = PersonId::new();
+        let paired = Paired::open(state.path(), owner).unwrap();
+        let came = |asking: Asking| {
+            let asked = paired.ask(asking).unwrap();
+            async move { asked.answer.await.unwrap().unwrap() }
+        };
+        let in_log = |paired: &Paired, device: DeviceId| {
+            let log = paired.0.log.lock().unwrap();
+            (log.read().devices.iter()).any(|one| one.device.id == device)
+        };
+
+        // The owner's invitation with a role brings a Person new here,
+        // whose ID the engine makes: the kernel takes them in.
+        let (_, secret, _) = paired.invite(None, owner, Some(Role::Member)).unwrap();
+        let phone = came(holding(asking(1, "Ann's phone", "AAAA-0001"), &secret)).await;
+        let ann = phone.member.expect("a new member");
+        assert_eq!((ann.role, ann.by), (Role::Member, owner));
+        assert_ne!(ann.person, owner);
+        assert_eq!(paired.device(phone.device).unwrap().person, ann.person);
+        // Her device is not in the network's log, the owner's own network.
+        assert!(!in_log(&paired, phone.device));
+
+        // Her own invitation, with no role, lets in a device of hers.
+        let (_, secret, _) = (paired.invite(Some(phone.device), ann.person, None)).unwrap();
+        let laptop = came(holding(asking(2, "Ann's laptop", "AAAA-0002"), &secret)).await;
+        assert_eq!(laptop.member, None);
+        assert_eq!(paired.device(laptop.device).unwrap().person, ann.person);
+        assert!(!in_log(&paired, laptop.device));
+        // Asked again with no invitation, it is told who it is here.
+        let again = came(asking(2, "Ann's laptop", "AAAA-0003")).await;
+        assert_eq!(again.device, laptop.device);
+
+        // The owner's own, with no role, is the network's, as before.
+        let (_, secret, _) = paired.invite(None, owner, None).unwrap();
+        let tablet = came(holding(asking(3, "Roma's tablet", "AAAA-0004"), &secret)).await;
+        assert_eq!(tablet.member, None);
+        assert_eq!(paired.device(tablet.device).unwrap().person, owner);
+        assert!(in_log(&paired, tablet.device));
+        assert_eq!(paired.listed().len(), 3);
+        // A key a member's device has is paired as no other.
+        let taken = paired.add(add(&URL_SAFE_NO_PAD.encode([1u8; 32]), "Not hers"), None);
+        assert_eq!(taken.unwrap_err().code, banda_kernel::Code::Conflict);
+
+        // Removed, her laptop is told so and its sessions end.
+        let mut removals = paired.removals();
+        removals.borrow_and_update();
+        paired.remove(laptop.device, None).unwrap();
+        assert!(removals.has_changed().unwrap());
+        assert!(paired.device(laptop.device).unwrap().removed);
+        assert!(!paired.pairs(&[2u8; 32]));
+
+        // Kept: an engine that starts again has them as they were.
+        drop(paired);
+        let reopened = Paired::open(state.path(), owner).unwrap();
+        assert_eq!(reopened.device(phone.device).unwrap().person, ann.person);
+        assert!(reopened.device(laptop.device).unwrap().removed);
+        let listed: Vec<_> = reopened.listed().iter().map(|one| one.id).collect();
+        assert_eq!(listed, [phone.device, tablet.device]);
+        assert_eq!(reopened.listed()[0].person, Some(ann.person));
     }
 }

@@ -154,7 +154,9 @@ The kernel holds only what every module needs, and it names no module.
 - **Members** (ADR 0179, decisions 1 and 19). The kernel's own
   `members.*` lists this machine's members (`Read`), gives one another
   role and takes one out (`Administer`); the last admin stays, and a
-  Person comes in by an invitation (S3). Each change is a fact
+  Person comes in by an admin's invitation with a role, as their device
+  comes in at the door (`Members::admit`, the same write under the same
+  lock). Each change is a fact
   `changed` as `members` in this machine's log, the log of its scope and
   not the Person's network log (ADR 0164), so the members are this
   machine's alone: its subject the Person's ID, its payload the Person and
@@ -191,7 +193,10 @@ The kernel holds only what every module needs, and it names no module.
   too (`Call::delivered_from_machine`), which the kernel says by the key
   that opened the session, not by what was sent. A paired device and a
   machine expected for a move bring none, and a machine of the network
-  reaches nothing else of a Project (`tests/door.rs`).
+  reaches nothing else of a Project (`tests/door.rs`). A machine
+  expected for a move stands as the Person who expected it, and never
+  above a member: the router refuses it what needs `Administer`; a
+  machine of the network stands as the owner.
 - **The road to another machine** (ADR 0166, decision 6). A Project
   this machine does not have is one of another machine of the Person's
   network: `ModuleProject::deliver` gives an Agent's command for it to
@@ -304,7 +309,13 @@ The kernel holds only what every module needs, and it names no module.
   One that holds an invitation the Person made there (`network.invite`,
   ADR 0152, decision 3) says its proof in the `ask`, an HMAC under the
   invitation's secret over the door's nonce and its own key, and is
-  paired with no one asked.
+  paired with no one asked. One an admin made with a role brings a
+  Person new to this machine (ADR 0179, decision 15): the engine makes
+  their ID and answers the door with them (`devices::Came`), and the door
+  takes them in as a member, by that admin, before it says `paired`
+  (`Members::admit`); a member it cannot take in lets in no device. A
+  device's session acts as the Person its record names, and a device
+  whose Person is no member is let in no more.
   The door is served on each pipe the engine has, not only its loopback
   port: `devices::pipes` is the port that yields the others, byte
   streams that name no transport, as a stream of a device that dialled

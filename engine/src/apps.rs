@@ -1016,7 +1016,9 @@ mod tests {
     /// the machine's wall refused an Agent before its right was asked, and
     /// `Administer` refuses it too. A guest machine of the network is the
     /// owner's, so an admin. Those that became `Read` say only where the
-    /// asking device is or where a push reaches it.
+    /// asking device is or where a push reaches it; or are its own, as a
+    /// guest's `leave`, and an invitation for a device of the caller's,
+    /// which asks `Administer` to offer a role (decision 15).
     #[test]
     fn the_machines_methods_moved_to_administer_refuse_nobody_who_could_call() {
         use Right::{Administer, Manage, Read};
@@ -1044,11 +1046,11 @@ mod tests {
             ("network.refuse", Administer),
             ("network.serving", Administer),
             ("network.nearby", Administer),
-            ("network.invite", Administer),
+            ("network.invite", Read),
             ("network.hand", Administer),
             ("network.unhand", Administer),
             ("network.expect", Administer),
-            ("network.leave", Administer),
+            ("network.leave", Read),
             ("network.dial", Administer),
             ("network.quiet", Administer),
             ("updates.restart", Administer),
@@ -1075,7 +1077,8 @@ mod tests {
             assert_eq!(method.tool, None, "{name} is no Agent's tool");
             assert!(!method.pass, "{name} is reached by no pass");
         }
-        // Only `meet` and `leave` a guest machine reaches: the owner's.
+        // Only `meet` and `leave` a guest machine reaches: `meet` the
+        // owner's, `leave` its own.
         let guests: Vec<&str> = (moved.iter())
             .filter(|(name, _)| methods[*name].guest)
             .map(|(name, _)| *name)
@@ -1787,7 +1790,7 @@ mod tests {
         ("platform/harnesses/engine/src/list.rs", 1300),
         ("platform/look/engine/src/keys.rs", 1100),
         ("platform/look/engine/src/lib.rs", 1450),
-        ("platform/network/engine/src/lib.rs", 2800),
+        ("platform/network/engine/src/lib.rs", 2750),
         ("platform/tiling/src/model.rs", 1450),
         ("platform/updates/engine/src/lib.rs", 1500),
         ("platform/workspaces/engine/src/lib.rs", 1950),

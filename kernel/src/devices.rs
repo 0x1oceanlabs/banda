@@ -65,7 +65,7 @@
 //! signed is text: a line that names the message, then its fields, each on
 //! a line of its own, as they are sent.
 
-use crate::access::Caller;
+use crate::access::{Caller, Role};
 use crate::api;
 use crate::{Code, DeviceId, Kernel, PROTOCOL, Participant, PersonId, ProjectId, Refusal, now_ms};
 use axum::Router;
@@ -220,7 +220,36 @@ pub struct Asked {
     /// Hears the answer: the device it is here now, or why it is none,
     /// as where the Person refused it. Let go of unanswered, the asking
     /// is forgotten.
-    pub answer: oneshot::Receiver<Result<DeviceId, Refusal>>,
+    pub answer: oneshot::Receiver<Result<Came, Refusal>>,
+}
+
+/// A device let in at the door: what it is here, and the member it
+/// brings, where an invitation with a role let it in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Came {
+    pub device: DeviceId,
+    pub member: Option<NewMember>,
+}
+
+impl From<DeviceId> for Came {
+    fn from(device: DeviceId) -> Came {
+        Came {
+            device,
+            member: None,
+        }
+    }
+}
+
+/// A Person an invitation with a role brought (ADR 0179, decision 15):
+/// the engine made their ID, as no device proves one it names. The kernel
+/// takes them in as a member, by the admin who invited them, before the
+/// device hears `paired`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NewMember {
+    pub person: PersonId,
+    pub role: Role,
+    /// The admin who made the invitation.
+    pub by: PersonId,
 }
 
 /// The letters of a code: digits and capitals, none that reads as
@@ -677,6 +706,19 @@ async fn asked(
         }
         () = gone => Err(None),
     };
+    // The member it brings is one before it hears it is paired: a member
+    // not kept lets no device in.
+    let answered = match answered {
+        Ok(Came {
+            device,
+            member: Some(member),
+        }) => (door.kernel.members)
+            .admit(door.kernel.machine.as_deref(), member)
+            .await
+            .map(|()| device)
+            .map_err(Some),
+        answered => answered.map(|came| came.device),
+    };
     match answered {
         Ok(device) => {
             let said = paired_message(door_nonce, &key, device);
@@ -752,6 +794,14 @@ fn admit(
         .map_err(|_| forbidden())?;
     if paired.removed {
         return Err(revoked());
+    }
+    // A device's Person is let in while they are a member (ADR 0179,
+    // decision 1); a guest stands as the Person who expected it, and is
+    // held at every call.
+    if paired.guest.is_none() && !door.kernel.members.has(paired.person) {
+        return Err(Refusal::forbidden(
+            "The Person of this device is no member of this machine.",
+        ));
     }
     if paired.guest.is_some_and(|guest| now_ms() >= guest.until) {
         return Err(unexpected());

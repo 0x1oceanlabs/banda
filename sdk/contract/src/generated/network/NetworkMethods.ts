@@ -15,6 +15,7 @@ import type { Expect } from "./Expect";
 import type { Expected } from "./Expected";
 import type { Hand } from "./Hand";
 import type { Invitation } from "./Invitation";
+import type { Inviting } from "./Inviting";
 import type { Joining } from "./Joining";
 import type { Listed } from "./Listed";
 import type { Machine } from "./Machine";
@@ -151,11 +152,13 @@ nearby: CallMethod<Nothing, Array<Near>>,
  * one device in at this machine's door with no one asked, for
  * five minutes, and a link that carries it for each place the
  * door is served. Refused where nothing serves the door beyond
- * this machine: no other device would reach it. Whoever holds
- * the link joins as the Person: give it only to a device of
- * theirs.
+ * this machine: no other device would reach it. With no role it
+ * is for a device of whoever makes it, and whoever holds the link
+ * joins as them: give it only to a device of yours. With a role,
+ * which only an admin offers, it brings a Person new to this
+ * machine, a member with that role (ADR 0179, decision 15).
  */
-invite: CommandMethod<Nothing, Invitation>, 
+invite: CommandMethod<Inviting, Invitation>, 
 /**
  * Hands a device other machines it was let in on: a machine
  * handed again is as handed now, those not handed now stay, and
@@ -217,7 +220,8 @@ shown: CallMethod<Nothing, Shown>,
 expect: CommandMethod<Expect, Expected>, 
 /**
  * Said by a guest as its move ended, whichever way: this machine
- * expects it no more, and its session ends.
+ * expects it no more, and its session ends. Of the asking guest
+ * alone, which stands as a member at most.
  */
 leave: CommandMethod<Nothing, null>, 
 /**

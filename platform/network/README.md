@@ -90,6 +90,17 @@ allows it by its code; or they make an invitation first
 and the device that proves it holds it is paired with no one asked.
 Where machine.toml names a relay, the invitation's first link is at
 that relay (ADR 0177, decision 5), and `network.list` says the relay.
+An invitation with no role is for a device of whoever makes it, which
+any member may (`Read`); one with a role, `admin`, `member` or `viewer`,
+which only an admin offers, brings a Person new to this machine (ADR
+0179, decision 15). The network's log is the owner's own network: a
+device of another member, and the one a new member comes in on, are
+kept apart in `members-devices.json` in the state, with the member each
+acts as (`person` in `network.list`), and removed as any device is. For
+a new member the module makes their ID, as no device proves one it
+names, and the kernel takes them in as a member before the device hears
+it is paired (`engine/src/invited.rs`). A machine expected for a move
+stands as the Person who expected it (`person` in its record).
 `network.list` says which device each invitation let in (`invited`, by
 the invitation's `id`), while the machine still keeps it: the window
 that made one reads there who came by it, never guessing by who made it.

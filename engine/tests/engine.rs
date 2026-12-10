@@ -6,25 +6,13 @@
 mod common;
 
 use banda_harnesses::carried::{ADAPTERS_VARIABLE, NODE_VARIABLE};
-use common::wait_for;
+use common::{fake_agent, wait_for};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Output, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
-
-/// Builds the fake agent, next to this test's own binary.
-fn fake_agent() -> PathBuf {
-    let status = Command::new(env!("CARGO"))
-        .args(["build", "-q", "-p", "banda-fake-agent"])
-        .status()
-        .expect("cargo runs");
-    assert!(status.success(), "the fake agent builds");
-    let deps = std::env::current_exe().unwrap();
-    let profile = deps.parent().and_then(Path::parent).unwrap();
-    profile.join("banda-fake-agent")
-}
 
 /// Temporary places for one engine, with the fake agent as its only
 /// Harness. The fake agent writes the MCP servers of its last new session

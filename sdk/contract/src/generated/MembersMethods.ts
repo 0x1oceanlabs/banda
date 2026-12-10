@@ -14,8 +14,9 @@ list: CallMethod<Nothing, Array<Member>>,
 /**
  * Gives a member another role. The last admin stays one: the
  * machine needs an admin. A Person comes in as a member by an
- * invitation, not here (S3). A Person's alone: no Agent changes
- * who is a member (ADR 0179, decision 21).
+ * invitation with a role (`network.invite`), not here. A
+ * Person's alone: no Agent changes who is a member (ADR 0179,
+ * decision 21).
  */
 role: CommandMethod<SetRole, Member>, 
 /**
