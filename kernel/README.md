@@ -132,8 +132,9 @@ The kernel holds only what every module needs, and it names no module.
   removed takes their Agents' rights with them at once. The agents module
   answers it from its own rows (`author`, then `parent`, up the chain;
   ADR 0179, decision 21), and the engine wires it as it wires `Copier`.
-  A pass that names no Task, as a Harness process's shells', stands as
-  the owner (#2813). An Agent reads and changes the work, changes the
+  An Agent whose Person is not known, as a Harness process's shells',
+  whose pass names no Task, stands as the owner while the owner is the
+  machine's one member, and as a member once it has more (#2813). An Agent reads and changes the work, changes the
   Project itself (`Manage`) where its Person trusts the Project its pass
   keeps it in (ADR 0162): a Project's modules and `projects.*`, never the
   machine's or the window's. It never says what is trusted (`Trust`, nor

@@ -5563,7 +5563,7 @@ async fn the_members_are_facts_of_this_machines_log_and_keep_an_admin() {
 }
 
 #[tokio::test]
-async fn an_agent_stands_as_the_person_who_started_its_task_and_goes_with_them() {
+async fn an_agent_stands_as_the_person_who_started_its_task_and_one_of_no_task_as_a_member() {
     let root = tempfile::tempdir().unwrap();
     let owner = PersonId::new();
     let person = Participant::Person(owner);
@@ -5619,14 +5619,18 @@ async fn an_agent_stands_as_the_person_who_started_its_task_and_goes_with_them()
     };
 
     // The owner's Task administers, as its Person does in a Project they
-    // trust; so does a Harness process's shell, which names no Task.
-    for thread in [Some(owners_task), None] {
-        let mut socket = session(thread).await;
-        assert!(
-            ask(&mut socket, "notes.admin").await["error"].is_null(),
-            "{thread:?}"
-        );
-    }
+    // trust.
+    let mut owners = session(Some(owners_task)).await;
+    assert!(ask(&mut owners, "notes.admin").await["error"].is_null());
+    // A Harness process's shell names no Task, so no one it acts for is
+    // known: with two members, it is no more than a member (#2813).
+    let mut shared = session(None).await;
+    assert!(ask(&mut shared, "notes.add").await["error"].is_null());
+    let refused = ask(&mut shared, "notes.admin").await;
+    assert_eq!(
+        refused["error"]["message"],
+        "Only an admin of this machine changes this."
+    );
     // A member's Task works, and does not administer.
     let mut maxs = session(Some(maxs_task)).await;
     assert!(ask(&mut maxs, "notes.add").await["error"].is_null());
@@ -5647,6 +5651,9 @@ async fn an_agent_stands_as_the_person_who_started_its_task_and_goes_with_them()
         refused["error"]["message"],
         "Only a member of this machine may do this."
     );
+    // The owner alone again: the shared shell stands as the owner, as on a
+    // machine of one Person.
+    assert!(ask(&mut shared, "notes.admin").await["error"].is_null());
 }
 
 #[async_trait::async_trait]

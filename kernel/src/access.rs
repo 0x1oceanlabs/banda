@@ -163,24 +163,34 @@ impl Members {
 
     /// Whether `participant` may do what `right` names, in a Project that
     /// is `trusted` or not. An Agent stands as the Person who started its
-    /// Task ([`Members::acts_for`]); one whose Task names none, as a
-    /// Harness process's shells, as the owner (#2813).
+    /// Task ([`Members::acts_for`]). One whose Person is not known, as a
+    /// Harness process's shells, whose pass names no Task, stands as the
+    /// owner while the owner is the machine's one member, and as a member
+    /// once it has more: never above the least a member of theirs could
+    /// be (#2813).
     pub fn allows(
         &self,
         participant: &Participant,
         right: Right,
         trusted: bool,
     ) -> Result<(), Refusal> {
-        let person = match participant {
-            Participant::Person(person) => *person,
-            Participant::Agent(agent) => (self.acting.read())
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .get(agent)
-                .copied()
-                .unwrap_or(self.owner),
+        let role = match participant {
+            Participant::Person(person) => self.role_of(*person),
+            Participant::Agent(agent) => match self.acting_for(*agent) {
+                Some(person) => self.role_of(person),
+                None if self.read().len() > 1 => Some(Role::Member),
+                None => self.role_of(self.owner),
+            },
         };
-        let role = self.role_of(person);
         decide(participant, right, Standing { role, trusted })
+    }
+
+    /// The Person `agent` acts for, once known.
+    fn acting_for(&self, agent: AgentId) -> Option<PersonId> {
+        (self.acting.read())
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(&agent)
+            .copied()
     }
 
     /// Says that `agent` acts for `person`, who started its Task.
@@ -192,9 +202,7 @@ impl Members {
 
     /// Whether the Person `agent` acts for is known.
     pub(crate) fn knows(&self, agent: AgentId) -> bool {
-        (self.acting.read())
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .contains_key(&agent)
+        self.acting_for(agent).is_some()
     }
 
     /// The member a machine whose log says none has: its owner, an admin
