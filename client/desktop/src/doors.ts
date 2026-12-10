@@ -153,12 +153,13 @@ const roadAt = (
     if (run.key === undefined || kept === undefined) return undefined
     const { hostKey, device } = kept
     if (!(yield* at.proved(hostKey))) return undefined
-    const tailnet = kept.door === undefined ? undefined : doorSocket(kept.door)
+    const { door } = kept
+    const tailnet = door === undefined ? undefined : doorSocket(door)
     const road: Found["road"] | undefined =
+      door !== undefined &&
       tailnet !== undefined &&
-      kept.door !== undefined &&
       (yield* doorAnswers(tailnet, hostKey, run.times.door))
-        ? { url: tailnet, route: "tailnet", door: kept.door }
+        ? { url: tailnet, route: "tailnet", door }
         : relay && host.relay !== undefined
           ? yield* throughRelay(host, host.relay, hostKey, device, set, run)
           : undefined
@@ -257,7 +258,11 @@ const answersAgain = (at: KeptDoor, hostKey: string, run: Run) =>
       yield* Effect.sleep(every)
       const door = at.kept()?.door
       const socket = door === undefined ? undefined : doorSocket(door)
-      if (door && socket && (yield* doorAnswers(socket, hostKey, every)))
+      if (
+        door !== undefined &&
+        socket !== undefined &&
+        (yield* doorAnswers(socket, hostKey, every))
+      )
         return { url: socket, door }
     }
   })
