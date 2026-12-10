@@ -163,7 +163,9 @@ fn thread_of(
             )
             .into()
         }),
-        (None, Participant::Person(_)) => Err(Refusal::invalid("Name the Task.").into()),
+        (None, Participant::Person(_) | Participant::Machine(_)) => {
+            Err(Refusal::invalid("Name the Task.").into())
+        }
     }
 }
 

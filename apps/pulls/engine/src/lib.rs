@@ -227,6 +227,12 @@ impl Pulls {
         let by = match author {
             Participant::Agent(_) => By::Agent,
             Participant::Person(_) => By::Person,
+            // No machine's word is marked to run here (ADR 0182).
+            Participant::Machine(_) => {
+                return Err(Refusal::forbidden(
+                    "Only a Person or an Agent links a pull request.",
+                ));
+            }
         };
         let (t, p) = (thread.clone(), pull.clone());
         call.command(move |tx| store::link(tx, author, &t, &p, by, None))

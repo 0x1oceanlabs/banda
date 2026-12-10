@@ -1176,6 +1176,9 @@ impl ModuleProject {
     /// - the call is walled in `to`, and says it came from here
     ///   ([`Call::delivered_from`](crate::Call::delivered_from)).
     ///
+    /// A word of this machine's own (`Participant::Machine`, ADR 0182)
+    /// goes only to another machine, which names it by its key there.
+    ///
     /// A Project this machine does not have is one of another machine of
     /// the Person's network: an Agent's command goes to it by the road
     /// the engine gave ([`Machines`](crate::Machines)), and arrives there
@@ -1191,14 +1194,20 @@ impl ModuleProject {
         author: Participant,
         params: Value,
     ) -> Result<Value, Refusal> {
-        let arrival = (self.arrival(to, method, author, &params, Some(command))).await;
+        let arrival = match (author, self.machine_projects()) {
+            (Participant::Machine(_), Some(here)) if here.read().await.contains_key(&to) => {
+                return Err(crate::access::only_to_another_machine());
+            }
+            (Participant::Machine(_), _) => Err(crate::no_project()),
+            _ => (self.arrival(to, method, author, &params, Some(command))).await,
+        };
         match (arrival, author, self.road()) {
             (Ok(arrival), ..) => arrival.run(method, params, Ok(())).await,
             // Not of this machine: an Agent's command goes by the road
             // (what goes between machines is never a Person's word), but
             // not one of a call that stands as a member at most, which
             // the road would not carry so.
-            (Err(refused), Participant::Agent(author), Some(road))
+            (Err(refused), Participant::Agent(_) | Participant::Machine(_), Some(road))
                 if refused == crate::no_project() && !self.at_most_member =>
             {
                 let bring = crate::peers::Bring {
@@ -1207,7 +1216,7 @@ impl ModuleProject {
                     command,
                     carried: crate::Carried {
                         from: self.id(),
-                        author,
+                        author: author.agent(),
                     },
                     params,
                 };
@@ -1239,7 +1248,9 @@ impl ModuleProject {
         params: Value,
     ) -> ReadEverywhere {
         let here = async {
-            let Some(projects) = self.machine_projects() else {
+            // A machine's own word reads nothing here (ADR 0182).
+            let not_a_machine = |_: &_| !matches!(author, Participant::Machine(_));
+            let Some(projects) = self.machine_projects().filter(not_a_machine) else {
                 return Vec::new();
             };
             let others = open_projects(&projects, Some(self.id())).await;
@@ -1263,7 +1274,7 @@ impl ModuleProject {
                 method: format!("{}.{method}", self.module),
                 carried: crate::Carried {
                     from: self.id(),
-                    author,
+                    author: Some(author),
                 },
                 params: params.clone(),
             };
@@ -1811,14 +1822,14 @@ pub(crate) fn arrive(
     if kind != wanted {
         return Err(Refusal::invalid(format!("There is no {what} \"{name}\".")));
     }
-    if !module.arrives(method) {
-        return Err(Refusal::forbidden(format!(
-            "{name} takes nothing from another Project."
-        )));
-    }
+    let machine_says = crate::access::arrives(module.arrives(method), &author, &name)?;
     let scope = beside(there.clone(), module.name())?.at_most_member(at_most_member);
-    let allowed = crate::access::at_most_member(at_most_member, right, &name)
-        .and_then(|()| there.members().allows(&author, right, false));
+    let allowed = if machine_says {
+        Ok(())
+    } else {
+        crate::access::at_most_member(at_most_member, right, &name)
+            .and_then(|()| there.members().allows(&author, right, false))
+    };
     let wall = Wall {
         project: to,
         sees_others: there.sees_others(),

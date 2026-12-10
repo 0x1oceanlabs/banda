@@ -364,12 +364,10 @@ fn not_carried() -> Refusal {
 /// Says in `params` who asks, as the driver hears it: by its id, and
 /// whether it is an Agent, whose steps a tab's watchers see.
 fn named(params: &mut Value, by: Participant) {
-    match by {
-        Participant::Person(id) => params["by"] = json!(id.to_string()),
-        Participant::Agent(id) => {
-            params["by"] = json!(id.to_string());
-            params["agent"] = json!(true);
-        }
+    params["by"] = json!(by.id());
+    // A machine is no Person: it is held as an Agent is (ADR 0182).
+    if !matches!(by, Participant::Person(_)) {
+        params["agent"] = json!(true);
     }
 }
 

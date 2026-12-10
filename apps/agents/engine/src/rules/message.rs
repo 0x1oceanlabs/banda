@@ -10,7 +10,7 @@ use std::collections::HashSet;
 pub fn may_choose(author: Participant) -> Result<(), Refusal> {
     match author {
         Participant::Person(_) => Ok(()),
-        Participant::Agent(_) => Err(Refusal::forbidden(
+        Participant::Agent(_) | Participant::Machine(_) => Err(Refusal::forbidden(
             "Only a Person chooses how freely an Agent acts.",
         )),
     }

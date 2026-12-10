@@ -11,7 +11,7 @@ use crate::projects::Own;
 use crate::scopes::outside_machine;
 use crate::store::Answer;
 use crate::window::Window;
-use crate::{CommandId, DeviceId, Participant, ProjectId, Refusal};
+use crate::{CommandId, DeviceId, ProjectId, Refusal};
 use serde_json::Value;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -339,13 +339,14 @@ impl Kernel {
 
     /// Runs `method`, a command the Project `carried.from` of `machine`,
     /// another machine of the Person's network, delivers to `to`, a
-    /// Project of this one, by its Agent (ADR 0166, decision 6). The way
-    /// is [`ModuleProject::deliver`]'s: only a method its module says
+    /// Project of this one, by its Agent (ADR 0166, decision 6) or in the
+    /// machine's own name (ADR 0182). The way is
+    /// [`ModuleProject::deliver`]'s: only a method its module says
     /// arrives so, under a receipt by `command`, so one sent again runs
-    /// once, by an Agent's rights with no trust, walled in `to`, and the
-    /// call says where it came from ([`Call::delivered_from`],
-    /// [`Call::delivered_from_machine`]). It is never the Person's word:
-    /// the machine's key opened the session, and its Agent wrote.
+    /// once, by an Agent's rights with no trust or as the machine, walled
+    /// in `to`, and the call says where it came from
+    /// ([`Call::delivered_from`], [`Call::delivered_from_machine`]). It
+    /// is never the Person's word: the machine's key opened the session.
     ///
     /// [`ModuleProject::deliver`]: crate::ModuleProject::deliver
     /// [`Call::delivered_from`]: crate::Call::delivered_from
@@ -433,7 +434,7 @@ impl Kernel {
             at_most_member: false,
             module: module.name(),
             method: rest,
-            author: Participant::Agent(carried.author),
+            author: carried.said_by(machine),
             params,
             command,
         };

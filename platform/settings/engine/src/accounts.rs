@@ -168,10 +168,7 @@ impl AccountStore for Store {
             )?;
         }
         let mut author = InlineTable::new();
-        let (kind, id_of_author) = match by {
-            banda_kernel::Participant::Person(id) => ("person", id.to_string()),
-            banda_kernel::Participant::Agent(id) => ("agent", id.to_string()),
-        };
+        let (kind, id_of_author) = (by.kind(), by.id());
         author.insert("kind", Value::from(kind));
         author.insert("id", Value::from(id_of_author));
         let mut retired = InlineTable::new();

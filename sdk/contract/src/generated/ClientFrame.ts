@@ -31,9 +31,11 @@ command?: CommandId,
 not_after?: number, 
 /**
  * The command is one a Project of the calling machine delivers
- * to `project`, by its Agent (ADR 0166, decision 6): only a
- * machine of the Person's network says so, and it runs as that
- * Agent's, in a method that takes what another Project brings.
+ * to `project`, by its Agent (ADR 0166, decision 6) or in the
+ * machine's own name (ADR 0182): only a machine of the Person's
+ * network says so, and it runs as that Agent's, in a method that
+ * takes what another Project brings, or as the machine, in one
+ * marked for a machine.
  */
 carried?: Carried, params: JsonValue, } | { "type": "subscribe", id: number, project: ProjectId, after: number, filter: EventFilter, } | { "type": "unsubscribe", id: number, subscription: number, } | { "type": "stream", id: number, 
 /**

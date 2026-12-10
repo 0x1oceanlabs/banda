@@ -115,6 +115,37 @@ fn decide(participant: &Participant, right: Right, standing: Standing) -> Result
     }
 }
 
+/// What a machine is told of anything its word may not run.
+fn only_marked_for_a_machine() -> Refusal {
+    Refusal::forbidden("A machine's word runs only a method marked as coming from a machine.")
+}
+
+/// What a machine's own word to a Project of its own machine is told.
+pub(crate) fn only_to_another_machine() -> Refusal {
+    Refusal::invalid("A machine's own word goes only to another machine.")
+}
+
+/// Whether `author`'s word, carried from elsewhere to `name`, which
+/// is `marked` so, is a machine's own: that runs only a method marked for
+/// it, and the mark is its whole right; an Agent's runs only what
+/// arrives from a Project, by its rights there (ADR 0182, decisions 2
+/// and 3).
+pub(crate) fn arrives(
+    marked: crate::Arrives,
+    author: &Participant,
+    name: &str,
+) -> Result<bool, Refusal> {
+    use crate::Arrives::{FromMachines, FromProjects};
+    match (marked, author) {
+        (FromMachines, Participant::Machine(_)) => Ok(true),
+        (_, Participant::Machine(_)) => Err(only_marked_for_a_machine()),
+        (FromProjects, _) => Ok(false),
+        _ => Err(Refusal::forbidden(format!(
+            "{name} takes nothing from another Project."
+        ))),
+    }
+}
+
 /// What a member, and an Agent of theirs, is told of the machine's own.
 const ONLY_AN_ADMIN: &str = "Only an admin of this machine changes this.";
 
@@ -202,9 +233,12 @@ impl Members {
         right: Right,
         trusted: bool,
     ) -> Result<(), Refusal> {
-        let role = match self.stands_as(participant) {
-            Some(person) => self.role_of(person),
-            None => Some(Role::Member),
+        // One whose Person is not known stands as a member at most: an
+        // Agent's (#2813), never a machine's, which has no role (ADR 0182).
+        let role = match (self.stands_as(participant), participant) {
+            (Some(person), _) => self.role_of(person),
+            (None, Participant::Agent(_)) => Some(Role::Member),
+            (None, _) => None,
         };
         decide(participant, right, Standing { role, trusted })
     }
@@ -214,6 +248,9 @@ impl Members {
     /// Refused an Agent whose Person is not known once the machine has
     /// more than one member (#2813).
     pub fn own(&self, participant: &Participant) -> Result<PersonId, Refusal> {
+        if let Participant::Machine(_) = participant {
+            return Err(only_marked_for_a_machine());
+        }
         self.stands_as(participant).ok_or_else(|| {
             Refusal::forbidden(
                 "This Agent's Person is not known, and this machine has more than one member.",
@@ -234,6 +271,7 @@ impl Members {
                 None if self.read().len() > 1 => None,
                 None => Some(self.owner),
             },
+            Participant::Machine(_) => None,
         }
     }
 
@@ -363,13 +401,27 @@ impl Members {
 
 /// What a call says when it is a command a Project of the calling machine
 /// delivers to a Project of this one (ADR 0166, decision 6): the Project
-/// it comes from and the Agent that wrote it. The machine is not said: it
-/// is the one whose key opened the session.
+/// it comes from and the Agent that wrote it, or none when the machine
+/// says it in its own name (ADR 0182, decision 1). The machine is not
+/// said: it is the one whose key opened the session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct Carried {
     pub from: ProjectId,
-    pub author: AgentId,
+    /// Left out of a machine's own word, so an engine that knows none
+    /// refuses it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub author: Option<AgentId>,
+}
+
+impl Carried {
+    /// Who says it here: its Agent, or `machine`, whose key opened the
+    /// session, in its own name.
+    pub(crate) fn said_by(&self, machine: DeviceId) -> Participant {
+        self.author
+            .map_or(Participant::Machine(machine), Participant::Agent)
+    }
 }
 
 /// Who calls: a Participant, the one Project a pass keeps them in, and the
@@ -523,19 +575,22 @@ mod tests {
     use super::*;
     use crate::Code;
 
+    /// Every right there is.
+    const RIGHTS: [Right; 7] = [
+        Right::Read,
+        Right::Write,
+        Right::Manage,
+        Right::Decide,
+        Right::Run,
+        Right::Trust,
+        Right::Administer,
+    ];
+
     #[test]
     fn the_owner_may_do_everything() {
         let owner = PersonId::new();
         let members = Members::of(owner);
-        for right in [
-            Right::Read,
-            Right::Write,
-            Right::Manage,
-            Right::Decide,
-            Right::Run,
-            Right::Trust,
-            Right::Administer,
-        ] {
+        for right in RIGHTS {
             for trusted in [true, false] {
                 let person = Participant::Person(owner);
                 assert_eq!(members.allows(&person, right, trusted), Ok(()));
@@ -610,6 +665,28 @@ mod tests {
                 }
                 assert_eq!(agents(Role::Viewer), right == Read);
             }
+        }
+    }
+
+    /// A machine's own word stands as no Person, with no role, in a
+    /// trusted Project too, on a machine of one member or more (ADR 0182,
+    /// decision 3): it is allowed no right, and whose it is, none.
+    #[test]
+    fn a_machine_s_word_has_no_right_and_is_no_person_s() {
+        let owner = PersonId::new();
+        let members = Members::of(owner);
+        let machine = Participant::Machine(DeviceId::new());
+        for many in [false, true] {
+            if many {
+                members.read_as(BTreeMap::from([
+                    (owner, Role::Admin),
+                    (PersonId::new(), Role::Member),
+                ]));
+            }
+            for right in RIGHTS {
+                assert!(members.allows(&machine, right, true).is_err(), "{right:?}");
+            }
+            assert!(members.own(&machine).is_err());
         }
     }
 

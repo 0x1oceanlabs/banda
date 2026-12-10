@@ -135,7 +135,7 @@
       ]
     },
     "Participant": {
-      "description": "Anyone who acts in a Project: a Person or an Agent.",
+      "description": "Anyone who acts in a Project: a Person, an Agent, or another machine\nof the Person's network saying a word of its own (ADR 0182), named by\nthe host key its door proved.",
       "oneOf": [
         {
           "type": "object",
@@ -160,6 +160,23 @@
             "kind": {
               "type": "string",
               "const": "agent"
+            },
+            "id": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "machine"
             },
             "id": {
               "type": "string",

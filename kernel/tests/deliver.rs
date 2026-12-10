@@ -35,7 +35,7 @@ impl Module for Mail {
 
     fn right(&self, method: &str) -> Option<Right> {
         match method {
-            "send" | "take" | "keep" => Some(Right::Write),
+            "send" | "take" | "keep" | "stood" => Some(Right::Write),
             "count" | "neighbours" | "gather" => Some(Right::Read),
             _ => None,
         }
@@ -43,14 +43,18 @@ impl Module for Mail {
 
     fn kind(&self, method: &str) -> Option<Kind> {
         match method {
-            "send" | "take" | "keep" => Some(Kind::Command),
+            "send" | "take" | "keep" | "stood" => Some(Kind::Command),
             "count" | "neighbours" | "gather" => Some(Kind::Call),
             _ => None,
         }
     }
 
-    fn arrives(&self, method: &str) -> bool {
-        matches!(method, "take" | "count")
+    fn arrives(&self, method: &str) -> banda_kernel::Arrives {
+        match method {
+            "take" | "count" => banda_kernel::Arrives::FromProjects,
+            "stood" => banda_kernel::Arrives::FromMachines,
+            _ => banda_kernel::Arrives::Not,
+        }
     }
 
     async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
@@ -61,9 +65,10 @@ impl Module for Mail {
                 let at = params["at"].as_str().unwrap_or("take").to_owned();
                 let text = params["text"].clone();
                 // Or as someone else, as a module may name the author.
-                let author = match params.get("as") {
-                    Some(person) => Participant::Person(decode(person.clone())?),
-                    None => call.participant(),
+                let author = match (params.get("as"), params.get("as_machine")) {
+                    (Some(person), _) => Participant::Person(decode(person.clone())?),
+                    (_, Some(machine)) => Participant::Machine(decode(machine.clone())?),
+                    _ => call.participant(),
                 };
                 // With no ID, it reads every other Project of this machine.
                 let params = json!({ "text": text });
@@ -357,6 +362,65 @@ async fn a_command_for_a_project_of_another_machine_goes_by_the_road_and_its_ans
     let person = json!({ "to": there.id, "id": CommandId::new(), "text": "x", "as": owner });
     let refused = send(&on_arc, agent, &here, person).await.unwrap_err();
     assert_eq!(refused.code, banda_kernel::Code::NotFound, "{refused:?}");
+}
+
+/// A machine's own word goes only to another machine, which names it by
+/// the key it came in with, not by what it says (ADR 0182).
+#[tokio::test]
+async fn a_machine_s_own_word_goes_only_to_another_machine_named_there_by_its_key() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (owner, agent) = (PersonId::new(), AgentId::new());
+    let (mail_arc, mail_mac) = (Mail::default(), Mail::default());
+    let on_arc = open(arc.path(), owner, &mail_arc).await;
+    let on_mac = open(mac.path(), owner, &mail_mac).await;
+    let (here, beside) = (
+        create(&on_arc, owner, "here").await,
+        create(&on_arc, owner, "beside").await,
+    );
+    let there = create(&on_mac, owner, "there").await;
+    let arc_device = banda_kernel::DeviceId::new();
+    on_arc.reaches(Arc::new(Road {
+        to: on_mac.clone(),
+        owner,
+        nowhere: ProjectId::new(),
+        as_device: arc_device,
+        brought: Default::default(),
+    }));
+    let said = |to: ProjectId, id: Option<CommandId>| json!({ "to": to, "id": id, "text": "left", "at": "stood", "as_machine": banda_kernel::DeviceId::new() });
+
+    // To a Project of its own machine it goes nowhere, and reads nothing.
+    let refused = send(
+        &on_arc,
+        agent,
+        &here,
+        said(beside.id, Some(CommandId::new())),
+    );
+    let refused = refused.await.unwrap_err();
+    assert_eq!(
+        refused.message,
+        "A machine's own word goes only to another machine."
+    );
+    let read = send(&on_arc, agent, &here, said(beside.id, None)).await;
+    assert_eq!(read, Ok(json!([])));
+    assert!(mail_arc.taken.lock().unwrap().is_empty());
+
+    // On the Mac it is arc's, by the key arc came in with.
+    let went = send(
+        &on_arc,
+        agent,
+        &here,
+        said(there.id, Some(CommandId::new())),
+    );
+    assert_eq!(went.await, Ok(json!(1)));
+    assert_eq!(
+        *mail_mac.taken.lock().unwrap(),
+        vec![json!({
+            "text": "left",
+            "from": here.id,
+            "here": there.id,
+            "author": Participant::Machine(arc_device),
+        })]
+    );
 }
 
 /// An Agent reads every Project of the Person's other machines: each

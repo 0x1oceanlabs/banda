@@ -10,7 +10,8 @@ use serde_json::Value;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-/// One command for a Project of another machine.
+/// One command for a Project of another machine, an Agent's or the
+/// machine's own (ADR 0182).
 pub struct Bring {
     /// The Project it is for.
     pub to: ProjectId,
