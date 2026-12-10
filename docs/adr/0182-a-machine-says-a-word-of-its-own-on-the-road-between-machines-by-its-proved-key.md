@@ -38,9 +38,10 @@ so a machine can let go only of what is its own.
    (ADR 0164, decision 6). A machine speaks for no other machine.
 
 2. **Only a method marked so.** A module marks the methods a machine's
-   word may run, as it marks those that arrive from another Project
-   (`Module::arrives`): `Module::from_machine`. The kernel refuses a
-   machine's word to any other method before its module hears it. The
+   word may run where it marks those that arrive from another Project:
+   `Module::arrives` says `Arrives::FromMachines` of it, and of no
+   method both. The kernel refuses a machine's word to any other
+   method before its module hears it, and an Agent's to one so marked. The
    first, and for now the only one, is `workspaces.stood`: it says
    `pane.shown` or `pane.left` there for the sending machine's Pane and
    does nothing else.
