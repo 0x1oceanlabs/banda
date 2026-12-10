@@ -6,7 +6,7 @@
 mod common;
 
 use banda_harnesses::carried::{ADAPTERS_VARIABLE, NODE_VARIABLE};
-use common::{fake_agent, wait_for};
+use common::{fake_harness, wait_for};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -35,15 +35,8 @@ impl Places {
             dir.path().join("state"),
             dir.path().join("config"),
         );
-        std::fs::create_dir_all(&config).unwrap();
         let (mcp, shells) = (dir.path().join("mcp.json"), dir.path().join("shells.json"));
-        let list = format!(
-            "[[harness]]\nid = \"fake\"\nname = \"Fake\"\ncommand = {:?}\nenv = {{ FAKE_AGENT_MCP = {:?}, FAKE_AGENT_SHELLS = {:?} }}\n",
-            fake_agent().display().to_string(),
-            mcp.display().to_string(),
-            shells.display().to_string(),
-        );
-        std::fs::write(config.join("harnesses.toml"), list).unwrap();
+        fake_harness(&config, &shells, Some(&mcp));
         Places {
             _dir: dir,
             root,
