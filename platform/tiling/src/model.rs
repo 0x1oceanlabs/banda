@@ -1226,7 +1226,7 @@ pub fn follow(
 
 /// Puts back `before`, the workspaces as they stood before the last
 /// Arrange by Project, while `list` stands as it left them, `after` (ADR
-/// 0102, decision 9). Each Pane keeps the args it has now.
+/// 0102, decision 9). Each Pane keeps the args and the name it has now.
 pub fn unarrange(
     list: &mut Arrangement,
     mut before: Arrangement,
@@ -1236,22 +1236,25 @@ pub fn unarrange(
         return Err(Refusal::conflict("Can't undo: the workspaces changed."));
     }
     for pane in panes_mut(&mut before) {
-        if let Some(args) = args_of(list, pane.id) {
-            pane.shows.args = args.clone();
+        if let Some(now) = panes(list).find(|now| now.id == pane.id) {
+            pane.shows.args = now.shows.args.clone();
+            pane.named = now.named.clone();
         }
     }
     *list = before;
     Ok(())
 }
 
-/// How `list` stands, each Pane's args left out, as they change while the
-/// Pane works, a terminal's folder, a browser's page; and the empty
-/// workspaces, which the window lets go as the Person leaves them.
+/// How `list` stands, each Pane's args and name left out, as they change
+/// while the Pane works, a terminal's folder and program, a browser's
+/// page, a Thread's title; and the empty workspaces, which the window lets
+/// go as the Person leaves them.
 fn standing(list: &Arrangement) -> Arrangement {
     let mut list = list.clone();
     list.retain(|workspace| !workspace.columns.is_empty());
     for pane in panes_mut(&mut list) {
         pane.shows.args = Value::Null;
+        pane.named = None;
     }
     list
 }

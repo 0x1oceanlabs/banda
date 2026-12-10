@@ -2044,13 +2044,13 @@ async fn free_of(machine: &Machine, work: ProjectId, home: ProjectId) -> (Value,
     )
 }
 
-/// `workspaces` with the args of the Pane `pane` as `args`.
-fn with_args(mut workspaces: Value, pane: &Value, args: &Value) -> Value {
+/// `workspaces` with the Pane `pane`'s `field` as `value`.
+fn with(mut workspaces: Value, pane: &Value, field: &str, value: &Value) -> Value {
     for workspace in workspaces.as_array_mut().unwrap() {
         for column in workspace["columns"].as_array_mut().unwrap() {
             for one in column["panes"].as_array_mut().unwrap() {
                 if one["id"] == *pane {
-                    one["args"] = args.clone();
+                    one[field] = value.clone();
                 }
             }
         }
@@ -2071,12 +2071,16 @@ async fn undo_puts_the_workspaces_back_as_they_stood_before_arrange_by_project()
         .unwrap();
     assert_ne!(machine.list().await["workspaces"], before);
 
-    // The browser went to another page since, and the window let go of
-    // the workspaces the Arrange emptied: that is no change of how they
-    // stand, and the browser's Pane keeps its page.
+    // The browser went to another page since, and says so in its name,
+    // and the window let go of the workspaces the Arrange emptied: that is
+    // no change of how they stand, and the browser's Pane keeps its page
+    // and its name.
     let page = json!({ "url": "b" });
     let update = json!({ "pane": browser, "args": page });
     machine.command("workspaces.update", update).await.unwrap();
+    let named = json!({ "title": "b", "detail": null });
+    let name = json!({ "pane": browser, "named": named });
+    machine.command("workspaces.name_pane", name).await.unwrap();
     let tidy = json!({ "projects": [work, home] });
     machine.command("workspaces.tidy", tidy).await.unwrap();
     machine
@@ -2084,7 +2088,8 @@ async fn undo_puts_the_workspaces_back_as_they_stood_before_arrange_by_project()
         .await
         .unwrap();
     let back = machine.list().await["workspaces"].clone();
-    assert_eq!(back, with_args(before, &browser, &page));
+    let before = with(before, &browser, "args", &page);
+    assert_eq!(back, with(before, &browser, "named", &named));
     let (kind, said) = machine.events().await.pop().unwrap();
     assert_eq!(kind, "unarranged");
     assert_eq!(said["workspaces"], back);
