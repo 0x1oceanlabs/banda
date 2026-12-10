@@ -156,15 +156,21 @@ test("a reply's note is a click away and back, in its own reply, and says its wo
   const citation = second.locator("sup a")
   const note = second.locator("section[data-footnotes] li")
   await expect(second.getByRole("heading", { name: "Notes" })).toBeVisible()
-  await citation.scrollIntoViewIfNeeded()
+  // Watched, the Thread follows the reply that landed whole to its end
+  // (ADR 0094, decision 1); the note's way back takes it up to the
+  // citation, and it stays there: the Thread stops following its end.
+  await expect(note).toBeInViewport()
+  await note.getByRole("link").click()
+  await expect(citation).toBeInViewport()
   await expect(note).not.toBeInViewport()
 
   await citation.hover()
   await expect(citation).toHaveAttribute("title", "The second reply's note.")
   await citation.click()
-  await expect(note).toBeInViewport()
+  // Lit once, from the click: read before the scroll there ends.
   expect(await lit(note)).toBe(true)
   expect(await lit(first.locator("section[data-footnotes] li"))).toBe(false)
+  await expect(note).toBeInViewport()
   await page.screenshot({ path: "test-results/thread-notes.png" })
 
   await note.getByRole("link").click()

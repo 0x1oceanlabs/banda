@@ -123,12 +123,16 @@ function MessageScrollerButton({
  * scroll of theirs does: it stops following its end, so what they open
  * there grows downward and nothing above it moves, until they are back at
  * the end. The scroller hears that only from a wheel, a touch or a key on
- * its viewport, so it is told by a wheel that moves nothing.
+ * its viewport, so it is told by a wheel that moves nothing. `up` says
+ * the move it tells of goes up, as a Thread's place hears a hand's
+ * (ADR 0094, decision 2).
  */
-function stopFollowing(from: Element) {
+function stopFollowing(from: Element, up = false) {
   from
     .closest("[data-slot=message-scroller-viewport]")
-    ?.dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
+    ?.dispatchEvent(
+      new WheelEvent("wheel", { bubbles: true, deltaY: up ? -1 : 0 })
+    )
 }
 
 export {
