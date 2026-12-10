@@ -69,6 +69,7 @@ const hostsLayer = (states: SubscriptionRef.SubscriptionRef<HostState[]>) =>
   Layer.succeed(Hosts)({
     current: SubscriptionRef.get(states),
     changes: SubscriptionRef.changes(states),
+    doors: Effect.succeed([]),
     address: () => Effect.die("unused"),
     addressNow: () => Effect.die("unused"),
     addressWhenBack: () => Effect.die("unused"),

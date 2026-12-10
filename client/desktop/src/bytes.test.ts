@@ -103,6 +103,7 @@ const hostsLayer = ({
     woke: Effect.die("unused"),
     current: Effect.die("unused"),
     changes: Stream.die("unused"),
+    doors: Effect.succeed([]),
     start: () => Effect.die("unused"),
     pair: () => Effect.die("unused"),
     add: () => Effect.die("unused"),

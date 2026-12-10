@@ -19,6 +19,12 @@ const electron = vi.hoisted(() => {
           answer: (granted: boolean) => void
         ) => void),
     fetched: [] as string[],
+    sockets: null as
+      | null
+      | ((
+          details: { url: string; frame: { url: string } | null },
+          answer: (said: { cancel?: boolean }) => void
+        ) => void),
   }
 })
 vi.mock("electron", () => ({
@@ -43,6 +49,13 @@ vi.mock("electron", () => ({
       setPermissionRequestHandler: (handler: typeof electron.permission) => {
         electron.permission = handler
       },
+      webRequest: {
+        onBeforeRequest: (
+          ...given: [unknown, typeof electron.sockets] | [null]
+        ) => {
+          electron.sockets = given[0] === null ? null : (given[1] ?? null)
+        },
+      },
     },
   },
 }))
@@ -53,7 +66,15 @@ import type { Look as LookValue } from "@banda/contract/look"
 import { Engine, Look, type Served } from "@banda/desktop-kit"
 import { Effect, Fiber, Layer, Stream } from "effect"
 import { Hosts } from "../hosts"
-import { cspOf, fileOf, fromPage, PAGE, pageLayer, pictureOf } from "./page"
+import {
+  cspOf,
+  fileOf,
+  fromPage,
+  PAGE,
+  pageLayer,
+  pictureOf,
+  reaches,
+} from "./page"
 
 const FOLDER = join(sep, "app", "web", "dist")
 const fileUrl = (path: string) => pathToFileURL(path).toString()
@@ -94,9 +115,17 @@ it("only Banda's own page is the page, and a packed app loads no other", () => {
   expect(fromPage("https://example.com/")).toBe(false)
 })
 
-it("the page's policy reaches a machine's door on the tailnet at any port", () => {
-  // Banda Dev's door is https://<machine>.ts.net:8443, beside Stable's 443.
-  expect(cspOf([])).toMatch(/connect-src [^;]*wss:\/\/\*\.ts\.net:\*[ ;]/)
+it("the page reaches the doors this device joined, each by its host and port, and no other", () => {
+  const doors = ["arc.example.ts.net", "devbox.example.com:8443"]
+  expect(reaches("wss://arc.example.ts.net/ws", doors)).toBe(true)
+  expect(reaches("wss://devbox.example.com:8443/ws", doors)).toBe(true)
+  expect(reaches("wss://Arc.example.ts.net:443/ws", doors)).toBe(true)
+  // Another port, another name, or one under a door's name, is no door.
+  expect(reaches("wss://devbox.example.com/ws", doors)).toBe(false)
+  expect(reaches("wss://example.com/ws", doors)).toBe(false)
+  expect(reaches("wss://x.arc.example.ts.net/ws", doors)).toBe(false)
+  expect(reaches("wss://arc.example.ts.net/ws", [])).toBe(false)
+  expect(reaches("not a url", doors)).toBe(false)
 })
 
 it("the page's policy frames the hosts it is given and no other", () => {
@@ -118,7 +147,9 @@ const services = (wallpaper: string | null) =>
       changes: Stream.empty,
     }),
     Layer.succeed(Engine)({} as Engine["Service"]),
-    Layer.succeed(Hosts)({} as Hosts["Service"])
+    Layer.succeed(Hosts)({
+      doors: Effect.succeed(["arc.example.ts.net"]),
+    } as unknown as Hosts["Service"])
   )
 
 /** A module's host, which says what it was asked. */
@@ -180,16 +211,40 @@ it.live(
           expect(granted("clipboard-read")).toBe(false)
           expect(granted("notifications")).toBe(false)
           expect(granted("media")).toBe(false)
+          // The page's sockets reach the doors joined and no other; a
+          // module's frame answers to its own policy.
+          const cancelled = (url: string, frame: string | null) =>
+            Effect.promise(
+              () =>
+                new Promise<boolean | undefined>((said) =>
+                  electron.sockets?.(
+                    { url, frame: frame === null ? null : { url: frame } },
+                    ({ cancel }) => said(cancel)
+                  )
+                )
+            )
+          const atPage = "app://banda/index.html"
+          expect(yield* cancelled("wss://arc.example.ts.net/ws", atPage)).toBe(
+            false
+          )
+          expect(yield* cancelled("wss://example.com/ws", atPage)).toBe(true)
+          // A socket of no frame, as a worker's, is the page's too.
+          expect(yield* cancelled("wss://example.com/ws", null)).toBe(true)
+          expect(
+            yield* cancelled("wss://example.com/ws", "app://visuals/v1/")
+          ).toBeUndefined()
         }).pipe(Effect.provide(layer))
       )
       // Electron takes a handler only once the app is ready.
       yield* Effect.sleep("20 millis")
       expect(electron.handlers.has("app")).toBe(false)
       expect(electron.permission).toBeNull()
+      expect(electron.sockets).toBeNull()
       electron.ready()
       yield* Fiber.join(built)
       expect(electron.handlers.has("app")).toBe(false)
       expect(electron.permission).toBeNull()
+      expect(electron.sockets).toBeNull()
       expect(electron.fetched).toEqual([
         fileUrl(join(FOLDER, "index.html")),
         fileUrl("/pictures/day.jpg"),
