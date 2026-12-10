@@ -819,11 +819,11 @@ export class Hosts extends Context.Service<
         const engine = yield* OwnEngine
         const scope = yield* Effect.scope
         const all = yield* SubscriptionRef.make<readonly Kept[]>([])
-        // The socket of the door `door` found last, which the page asks
-        // at next.
-        // What `door` found last, as the page asks there and joins it:
-        // the page may reach a door's, and `join` knows which it was.
-        let found: { door: string; relayed: boolean } | undefined
+        // The addresses `door` found in this run of main, and whether each
+        // is a relay's: the page may reach a door's as it asks there, and
+        // `join` takes only one found, as what it was. One is let go of
+        // as it is joined.
+        const found = new Map<string, boolean>()
         const own = yield* Effect.cached(
           program.path.pipe(
             Effect.flatMap(versionOf),
@@ -1143,7 +1143,9 @@ export class Hosts extends Context.Service<
           doors: Effect.map(SubscriptionRef.get(all), (list) =>
             doorHosts([
               ...list.map((one) => one.address?.url),
-              found?.relayed === false ? doorSocket(found.door) : undefined,
+              ...[...found]
+                .filter(([, relayed]) => !relayed)
+                .map(([door]) => doorSocket(door)),
             ])
           ),
           address: (name: string) =>
@@ -1249,7 +1251,7 @@ export class Hosts extends Context.Service<
               // an invitation used, for a machine that is added already
               // would be spent on nothing.
               yield* notAdded(door, hostKey)
-              found = { door, relayed }
+              found.set(door, relayed)
               return {
                 name,
                 hostKey,
@@ -1265,18 +1267,19 @@ export class Hosts extends Context.Service<
           join: ({ door, hostKey, device, name }, handed) =>
             Effect.gen(function* () {
               const refuse = (message: string) => new Refused({ message })
-              // A relay as `door` found it, or as it answers now, as for a
-              // join this run of main did not find.
-              const relayed =
-                found?.door === door
-                  ? found.relayed
-                  : (yield* answering(door, true, times.answer)).relayed
-              found = undefined
-              if (!(isDoor(door) || relayed) || !HOST_KEY.test(hostKey))
+              if (!HOST_KEY.test(hostKey))
                 return yield* refuse("That is no door and host key of Banda's.")
               if (!DEVICE.test(device))
                 return yield* refuse("That is no device of a machine's.")
               yield* notAdded(door, hostKey)
+              // A door or a relay as `door` found it: what answered there,
+              // never what a probe now fails to hear.
+              const relayed = found.get(door)
+              if (relayed === undefined)
+                return yield* refuse(
+                  `Banda joins a machine where it asked first: ask at ${door} again.`
+                )
+              found.delete(door)
               if (relayed) {
                 // Kept by its name, as it has no door: before the host
                 // is, so its first go finds it.

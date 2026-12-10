@@ -3217,6 +3217,13 @@ it.live(
         const handed = hosts.hand([
           { name: "harbor", host_key: key, door: at, device: "device-7" },
         ])
+        // Asked at first, as the page does; a join of a door not asked
+        // at is refused.
+        const unasked = yield* Effect.flip(
+          hosts.join({ ...machine, name: "harbor" }, handed)
+        )
+        expect(unasked.message).toContain("where it asked first")
+        yield* hosts.door(at)
         const entry = yield* hosts.join({ ...machine, name: "harbor" }, handed)
         expect(entry).toEqual({ name: "harbor", door: at })
         expect(readFileSync(file, "utf8")).toBe("")
@@ -3252,10 +3259,13 @@ it.live(
         )
         expect(twice.message).toContain("is added already: it is harbor")
         // Its engine kept it, but nothing answers: said so.
+        const far = yield* doorOf("q".repeat(43))
+        const farAt = `http://127.0.0.1:${(far.address() as AddressInfo).port}`
+        yield* hosts.door(farAt)
         const late = yield* Effect.flip(
           hosts.join(
             {
-              door: "http://127.0.0.1:9",
+              door: farAt,
               hostKey: "q".repeat(43),
               device: "d",
               name: "Far",
