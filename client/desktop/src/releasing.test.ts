@@ -18,7 +18,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { afterEach, expect, test } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
 
 const root = resolve(import.meta.dirname, "../../..")
 const text = (path: string) => readFileSync(resolve(root, path), "utf8")
@@ -265,4 +265,91 @@ test("a Dev is promoted only when it holds every file of Banda's", async () => {
   ).toEqual([
     `latest-linux.yml names banda-dev-${version}-x86_64.AppImage, which is not Banda's`,
   ])
+})
+
+test("a call GitHub answers 5xx or the network drops goes once more, and a release made though it answered 5xx is not made twice (#2915)", async () => {
+  const { githubWith } = (await import(
+    resolve(root, "scripts/releases.mjs")
+  )) as {
+    githubWith: (
+      token: string,
+      pause: number
+    ) => (
+      method: string,
+      path: string,
+      body?: unknown,
+      base?: string,
+      found?: () => Promise<unknown>
+    ) => Promise<unknown>
+  }
+  // GitHub, as it failed on 2026-12-10: a POST that makes the draft and
+  // answers 500, a GET the network drops, a DELETE it did and answers 502.
+  const releases: { id: number; tag_name: string; draft: boolean }[] = []
+  const fails = new Set(["POST", "GET", "DELETE"])
+  const calls: string[] = []
+  const answer = (status: number, body?: unknown) =>
+    new Response(body === undefined ? null : JSON.stringify(body), { status })
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const method = init.method!
+    calls.push(`${method} ${new URL(url).pathname}`)
+    const failing = fails.delete(method)
+    if (method === "GET") {
+      if (failing) throw new TypeError("fetch failed")
+      return answer(200, releases)
+    }
+    if (method === "POST") {
+      const body = JSON.parse(init.body as string) as { tag_name: string }
+      releases.push({
+        id: releases.length + 1,
+        tag_name: body.tag_name,
+        draft: true,
+      })
+      return failing
+        ? answer(500, { message: "Server Error" })
+        : answer(201, releases.at(-1))
+    }
+    if (method === "DELETE") {
+      const at = releases.findIndex((r) => url.endsWith(`/${r.id}`))
+      if (at < 0) return answer(404, { message: "Not Found" })
+      releases.splice(at, 1)
+      return failing ? answer(502) : answer(204)
+    }
+    return answer(404)
+  })
+  try {
+    const github = githubWith("token", 0)
+    const path = "/repos/o/r/releases"
+    const draft = (await github(
+      "POST",
+      path,
+      { tag_name: "v0.1.0", draft: true },
+      undefined,
+      async () =>
+        ((await github("GET", path)) as typeof releases).find(
+          (r) => r.tag_name === "v0.1.0" && r.draft
+        )
+    )) as { id: number }
+    expect(releases).toEqual([{ id: 1, tag_name: "v0.1.0", draft: true }])
+    expect(draft.id).toBe(1)
+    // The GET in `found` dropped once and went again; no second POST.
+    expect(calls).toEqual([
+      "POST /repos/o/r/releases",
+      "GET /repos/o/r/releases",
+      "GET /repos/o/r/releases",
+    ])
+    // A DELETE GitHub did though it answered 502 is a 404 the second time:
+    // done, not a failure.
+    await expect(github("DELETE", `${path}/1`)).resolves.toBeUndefined()
+    expect(releases).toEqual([])
+    // A POST with no `found`, or a 4xx, is not tried again.
+    fails.add("POST")
+    await expect(github("POST", path, { tag_name: "v0.2.0" })).rejects.toThrow(
+      /500/
+    )
+    calls.length = 0
+    await expect(github("DELETE", `${path}/9`)).rejects.toThrow(/404/)
+    expect(calls).toEqual(["DELETE /repos/o/r/releases/9"])
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
