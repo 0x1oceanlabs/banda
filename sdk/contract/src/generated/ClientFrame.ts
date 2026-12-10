@@ -9,7 +9,8 @@ export type ClientFrame = { "type": "hello", protocol: number, token: string,
 /**
  * Asks that this session's calls be read strictly: a parameter a
  * method does not take is refused (ADR 0171, decision 4). The
- * CLI and an Agent's tools say so; the window does not.
+ * CLI, an Agent's tools and the window say so (ADR 0183,
+ * decision 9).
  */
 strict?: boolean, } | { "type": "call", id: number, method: string, project?: ProjectId, 
 /**

@@ -62,8 +62,8 @@ pub trait Asks {
 /// How who asks has its parameters read.
 pub trait Reads {
     /// Whether the caller asked that a parameter the method does not take
-    /// be refused (ADR 0171, decision 4): the CLI and an Agent's tools do,
-    /// the window does not.
+    /// be refused (ADR 0171, decision 4): the CLI, an Agent's tools and
+    /// the window do (ADR 0183, decision 9).
     fn strict(&self) -> bool {
         false
     }
@@ -137,6 +137,50 @@ pub fn is_none(refusal: &Refusal) -> bool {
 }
 
 const NONE: &str = "There is no method \"";
+
+/// Parameters a caller sends only to an engine that has another method:
+/// an engine from before that method drops them unread at its door, where
+/// it reads no session strictly (ADR 0183, decision 9). The module whose
+/// method it is keeps its rows; a row goes once the previous Stable has
+/// the method.
+#[derive(Debug, serde::Serialize)]
+pub struct Needs {
+    /// The method called, by its whole name.
+    pub method: &'static str,
+    /// Its parameters that need `needs`.
+    pub params: &'static [&'static str],
+    /// The method the engine has once it reads them: a read that takes
+    /// nothing, so only an engine without it refuses it `invalid`.
+    pub needs: &'static str,
+    /// What the caller says when the engine has not `needs`, with
+    /// `{machine}` and `{version}` for the engine's.
+    pub words: &'static str,
+}
+
+/// The row of `table` a call of `method` with `params` falls under, if
+/// one does.
+pub fn needs<'a>(
+    table: &'a [Needs],
+    method: &str,
+    params: &serde_json::Value,
+) -> Option<&'a Needs> {
+    table.iter().find(|row| {
+        row.method == method
+            && row
+                .params
+                .iter()
+                .any(|name| params.get(name).is_some_and(|value| !value.is_null()))
+    })
+}
+
+/// The refusal of a call that `needs` a method the engine of `machine`,
+/// at `version`, does not have.
+pub fn wanting(needs: &Needs, machine: &str, version: &str) -> Refusal {
+    let words = (needs.words)
+        .replace("{machine}", machine)
+        .replace("{version}", version);
+    Refusal::invalid(words)
+}
 
 /// The refusal of a call of the stream `name`.
 pub fn stream(name: &'static str) -> Refusal {

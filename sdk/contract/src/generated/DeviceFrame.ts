@@ -43,4 +43,11 @@ nonce: string,
  * The device key's signature over the door's nonce, the host
  * key, the origin and `nonce` ([`hello_message`]).
  */
-sig: string, };
+sig: string, 
+/**
+ * Asks that this session's calls be read strictly: a parameter a
+ * method does not take is refused, never dropped (ADR 0183,
+ * decision 9). The window and the CLI say so. An engine from
+ * before it reads past it, and its door sessions never are.
+ */
+strict?: boolean, };

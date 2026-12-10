@@ -365,6 +365,13 @@ pub enum DeviceFrame {
         /// The device key's signature over the door's nonce, the host
         /// key, the origin and `nonce` ([`hello_message`]).
         sig: String,
+        /// Asks that this session's calls be read strictly: a parameter a
+        /// method does not take is refused, never dropped (ADR 0183,
+        /// decision 9). The window and the CLI say so. An engine from
+        /// before it reads past it, and its door sessions never are.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[ts(optional, as = "Option<bool>")]
+        strict: bool,
     },
 }
 
@@ -454,6 +461,7 @@ pub fn goodbye_message(
         device,
         nonce,
         sig,
+        ..
     } = hello
     else {
         return String::new();
@@ -837,6 +845,7 @@ fn admit(
         device,
         nonce,
         sig,
+        strict,
     } = hello
     else {
         return Err(forbidden());
@@ -880,7 +889,9 @@ fn admit(
             ),
         }),
     };
-    let caller = Caller::from(Participant::Person(paired.person)).on(device);
+    let caller = Caller::from(Participant::Person(paired.person))
+        .on(device)
+        .strictly(strict);
     let caller = match paired.guest {
         Some(guest) => Caller {
             network: guest.network,

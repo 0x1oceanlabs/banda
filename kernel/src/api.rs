@@ -63,8 +63,9 @@
 //!
 //! Unknown fields are ignored on both sides, so either side can be newer.
 //! A `hello` with `strict` asks otherwise of its own calls' parameters: one
-//! a method does not take is refused by its name, as the CLI and an
-//! Agent's tools ask (ADR 0171, decision 4). The window does not ask it.
+//! a method does not take is refused by its name, as the CLI, an Agent's
+//! tools (ADR 0171, decision 4) and the window ask (ADR 0183, decision 9),
+//! here and at the door.
 
 use crate::access::{Caller, Carried};
 use crate::cursors::Heard;
@@ -113,7 +114,8 @@ pub enum ClientFrame {
         token: String,
         /// Asks that this session's calls be read strictly: a parameter a
         /// method does not take is refused (ADR 0171, decision 4). The
-        /// CLI and an Agent's tools say so; the window does not.
+        /// CLI, an Agent's tools and the window say so (ADR 0183,
+        /// decision 9).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[ts(optional, as = "Option<bool>")]
         strict: bool,

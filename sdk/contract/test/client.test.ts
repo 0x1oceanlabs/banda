@@ -95,6 +95,7 @@ test("a command that broke off goes again with the same command ID", async () =>
     type: "hello",
     protocol: PROTOCOL,
     token: "s",
+    strict: true,
   })
 
   const answer = engine.command("agents.send", { text: "hi" }, "project")

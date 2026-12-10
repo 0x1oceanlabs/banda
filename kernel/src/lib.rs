@@ -108,7 +108,7 @@ pub use ids::{AgentId, CommandId, DeviceId, EventId, Participant, PersonId, Proj
 pub use kernel::{Kernel, ProjectSummary, machine_away, no_project, present};
 pub use listens::Listens;
 pub use members::{MEMBER_NAME_MOST, Starters, member_name};
-pub use methods::{Does, Kind, Method, Nothing, Picture, Tool};
+pub use methods::{Does, Kind, Method, Needs, Nothing, Picture, Tool};
 pub use module::Other;
 pub use module::{Arrives, Call, Module, Scope, Stream, Wall, watching, watching_as};
 pub use named::{MachineIcon, NAME_MOST, Named, clean_name, hidden};

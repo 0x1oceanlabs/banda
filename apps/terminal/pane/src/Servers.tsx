@@ -137,7 +137,11 @@ function Row({
   // as its machine is away, says so (ADR 0106, law 4).
   const stop = () =>
     void engine
-      .call("terminal.stop_server", server, { project })
+      .call(
+        "terminal.stop_server",
+        { port: server.port, process: server.process },
+        { project }
+      )
       .catch((error: unknown) => {
         if (error instanceof Refused) return
         toast.error(problem(error, `Stop ${address(server.port)}`))
