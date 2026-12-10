@@ -1392,15 +1392,8 @@ mod tests {
             ),
             (
                 Persons,
-                "the Person's own marks of a Task, what they saw and keep in their list, and its name",
-                &[
-                    "agents.see_woke",
-                    "agents.read",
-                    "agents.unread",
-                    "agents.archive",
-                    "agents.unarchive",
-                    "agents.rename",
-                ],
+                "the Person's own marks of a Task, what they saw of it",
+                &["agents.see_woke", "agents.read", "agents.unread"],
             ),
             (
                 Windows,
@@ -1409,7 +1402,7 @@ mod tests {
             ),
             (
                 Called,
-                "a Task's turns and where it runs are its Person's to steer from the window; an Agent that manages Tasks as they do calls it (ADR 0162)",
+                "a Task's turns, where it runs, its name and whether it is archived are its Person's to steer from the window; an Agent that manages Tasks as they do calls it (ADR 0162)",
                 &[
                     "agents.stop",
                     "agents.retry",
@@ -1420,6 +1413,9 @@ mod tests {
                     "agents.go_on",
                     "agents.move_task",
                     "agents.move_to",
+                    "agents.archive",
+                    "agents.unarchive",
+                    "agents.rename",
                 ],
             ),
             (

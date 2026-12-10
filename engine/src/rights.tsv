@@ -42,7 +42,7 @@ agents.packed	read	read	call	-	-	-	-
 agents.plan	write	act	command	plan	-	-	-
 agents.preview_visual	read	read	call	preview_visual	-	-	-
 agents.read	write	act	command	-	-	-	-
-agents.rename	write	act	command	-	-	-	-
+agents.rename	manage	act	command	-	-	-	-
 agents.resume	write	act	command	-	-	-	-
 agents.retry	write	act	command	-	-	-	-
 agents.rewind	write	act	command	-	-	-	-

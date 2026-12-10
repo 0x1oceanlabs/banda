@@ -420,7 +420,10 @@
           }
         },
         "additionalProperties": false
-      }
+      },
+      "runsAsPerson": [
+        "title"
+      ]
     },
     {
       "id": "task.suggest-title",

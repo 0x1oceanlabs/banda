@@ -105,8 +105,8 @@ stands?: Stands, id: ThreadId,
  */
 harness: string, 
 /**
- * The start of its first message, until its Person renames it (ADR
- * 0077).
+ * The start of its first message, until its Person, or an Agent of
+ * a Project they trust, renames it (ADR 0077, 0162).
  */
 title: string, updated_at: number, 
 /**
