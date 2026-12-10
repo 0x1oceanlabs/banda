@@ -62,26 +62,26 @@ pub enum Role {
     Viewer,
 }
 
-impl Role {
-    /// What a Person in this role may do on this machine, as [`decide`]
-    /// says it: what the window offers them (#2869). Their Agents may
-    /// less (ADR 0162).
-    pub fn rights(self) -> Vec<Right> {
+impl Right {
+    /// Every right, in the order a caller is told them (#2869). A right
+    /// added is added here too, as the match in [`Right::every`] says.
+    pub const EVERY: [Right; 7] = {
         use Right::*;
-        let standing = Standing {
-            role: Some(self),
-            trusted: false,
-        };
-        let person = Participant::Person(PersonId::new());
-        // A right added is added here too, as this match says.
-        let every = |right| match right {
-            Read | Write | Manage | Decide | Run | Trust | Administer => right,
-        };
         [Read, Write, Manage, Decide, Run, Trust, Administer]
-            .map(every)
-            .into_iter()
-            .filter(|right| decide(&person, *right, standing).is_ok())
-            .collect()
+    };
+
+    /// Holds [`Right::EVERY`] whole: a right it lacks fails to compile here.
+    #[allow(dead_code)]
+    const fn every(self) {
+        match self {
+            Right::Read
+            | Right::Write
+            | Right::Manage
+            | Right::Decide
+            | Right::Run
+            | Right::Trust
+            | Right::Administer => {}
+        }
     }
 }
 
@@ -250,6 +250,19 @@ impl Members {
     /// owner while the owner is the machine's one member, and as a member
     /// once it has more: never above the least a member of theirs could
     /// be (#2813).
+    /// What `participant`, a Person, may do on this machine, each right
+    /// as [`Members::allows`] decides it: what the window offers them and
+    /// no more (#2869). Nothing for an Agent, whose rights hang on its
+    /// Project's trust too (ADR 0162).
+    pub fn may(&self, participant: &Participant) -> Vec<Right> {
+        match participant {
+            Participant::Person(_) => (Right::EVERY.into_iter())
+                .filter(|right| self.allows(participant, *right, false).is_ok())
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
     pub fn allows(
         &self,
         participant: &Participant,
@@ -656,7 +669,7 @@ mod tests {
     #[test]
     fn a_role_says_what_a_person_and_their_agent_may_do() {
         use Right::*;
-        let every = [Read, Write, Manage, Decide, Run, Trust, Administer];
+        let every = Right::EVERY;
         let admin_only = "Only an admin of this machine changes this.";
         let trust_it = "Only an admin of this machine changes this in a Project its Person trusts.";
         let viewer = "A viewer of this machine reads, and changes nothing.";
