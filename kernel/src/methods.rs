@@ -335,6 +335,11 @@ pub struct Method {
     /// Whether a guest reaches it, a machine that brings a Task (ADR
     /// 0125): its line's `guest`.
     pub guest: bool,
+    /// Whether only a program on this machine calls it, as the window's
+    /// main: its line's `here`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub here: bool,
     /// What it does, from its `///`.
     pub about: String,
 }
@@ -453,7 +458,10 @@ pub fn answer(answer: impl serde::Serialize) -> Result<serde_json::Value, Refusa
 /// of `banda` alone, which `banda mcp` does not list; `pass`, for a machine's method a pass reaches
 /// though it is no tool, as a Harness process asks for what is its own
 /// (ADR 0078, decision 1); `guest`, for a method a machine that brings a
-/// Task calls at the door (ADR 0125, decision 4). A `read` on a command, or on a line whose right
+/// Task calls at the door (ADR 0125, decision 4); `here`, for a method
+/// only a program on this machine calls, as the window's main: its
+/// dispatch refuses a device at the door, a pass and an Agent
+/// ([`Call::from_here`](crate::Call::from_here)). A `read` on a command, or on a line whose right
 /// is `Read`, does not compile: it would say nothing true.
 ///
 /// Each method needs a handler on the type, `async fn open(&self, ask:
@@ -512,6 +520,7 @@ macro_rules! methods {
                 params: serde_json::Value,
             ) -> Result<serde_json::Value, $crate::Refusal> {
                 $( if name == $crate::methods::bare(stringify!($name)) {
+                    $crate::methods!(@from_here ask $($mark $($tool)?)*);
                     return $crate::methods!(@call $kind self ask params $name $params, $answer);
                 } )*
                 Err($crate::methods::none(name))
@@ -525,6 +534,7 @@ macro_rules! methods {
                 params: serde_json::Value,
             ) -> Result<$crate::Stream, $crate::Refusal> {
                 $( if name == $crate::methods::bare(stringify!($name)) {
+                    $crate::methods!(@from_here ask $($mark $($tool)?)*);
                     return $crate::methods!(@stream $kind self ask params $name $params);
                 } )*
                 Err($crate::Refusal::invalid(format!("There is no stream \"{name}\".")))
@@ -572,6 +582,7 @@ macro_rules! methods {
                         seldom: $crate::methods!(@seldom $($mark $($tool)?)*),
                         pass: $crate::methods!(@pass $($mark $($tool)?)*),
                         guest: $crate::methods!(@guest $($mark $($tool)?)*),
+                        here: $crate::methods!(@here $($mark $($tool)?)*),
                         about: $crate::methods::words(&[$($doc),*]),
                     },
                 )*]
@@ -603,12 +614,13 @@ macro_rules! methods {
     (@kind command) => { $crate::Kind::Command };
     (@kind stream) => { $crate::Kind::Stream };
     // A line's marks, after its right: `read`, `tool "<name>"`, each
-    // `was "<name>"` after it, `pass` and `guest`.
+    // `was "<name>"` after it, `pass`, `guest` and `here`.
     (@tool_name) => { None };
     (@tool_name tool $tool:literal $($marks:tt)*) => { Some($tool) };
     (@tool_name read $($marks:tt)*) => { $crate::methods!(@tool_name $($marks)*) };
     (@tool_name pass $($marks:tt)*) => { $crate::methods!(@tool_name $($marks)*) };
     (@tool_name guest $($marks:tt)*) => { $crate::methods!(@tool_name $($marks)*) };
+    (@tool_name here $($marks:tt)*) => { $crate::methods!(@tool_name $($marks)*) };
     (@tool_name was $($marks:tt)*) => {
         compile_error!("A line's `was \"<name>\"` follows its `tool \"<name>\"`: it is a name the tool had.")
     };
@@ -617,7 +629,7 @@ macro_rules! methods {
     };
     (@tool_name $mark:tt $($marks:tt)*) => {
         compile_error!(concat!(
-            "A method's marks are `read`, `tool \"<name>\"`, `was \"<name>\"` and `seldom` after it, `pass` and `guest`, not ",
+            "A method's marks are `read`, `tool \"<name>\"`, `was \"<name>\"` and `seldom` after it, `pass`, `guest` and `here`, not ",
             stringify!($mark),
             "."
         ))
@@ -640,6 +652,14 @@ macro_rules! methods {
     (@guest) => { false };
     (@guest guest $($marks:tt)*) => { true };
     (@guest $mark:tt $($marks:tt)*) => { $crate::methods!(@guest $($marks)*) };
+    // A line marked `here` asks its caller is a program on this machine
+    // ([`Call::from_here`](crate::Call::from_here)) before its handler.
+    (@from_here $ask:ident) => {};
+    (@from_here $ask:ident here $($marks:tt)*) => { $ask.from_here()?; };
+    (@from_here $ask:ident $mark:tt $($marks:tt)*) => { $crate::methods!(@from_here $ask $($marks)*) };
+    (@here) => { false };
+    (@here here $($marks:tt)*) => { true };
+    (@here $mark:tt $($marks:tt)*) => { $crate::methods!(@here $($marks)*) };
     (@tool $tools:ident $module:ident $kind:ident $does:ident $name:ident($p:ty) [$($doc:literal)*]) => {};
     (@tool $tools:ident $module:ident $kind:ident $does:ident $name:ident($p:ty) [$($doc:literal)*] tool $tool:literal $($marks:tt)*) => {
         $tools.push($crate::methods::Tool::new(

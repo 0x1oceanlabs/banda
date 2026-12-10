@@ -82,6 +82,7 @@ pub fn described(app: &Folder, listed: &[Listed]) -> Vec<Method> {
         seldom: false,
         pass: false,
         guest: false,
+        here: false,
         about: tool.description.clone(),
     });
     app.described().into_iter().chain(tools).collect()

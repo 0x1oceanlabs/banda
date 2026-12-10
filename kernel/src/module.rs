@@ -498,6 +498,24 @@ impl Call {
         self.device
     }
 
+    /// Refused unless its caller is a program on this machine, as the
+    /// window's main is: no device at the door, as the page, no pass and
+    /// no Agent. What a `methods!` line marked `here` asks before its
+    /// handler runs, as `network.dial`, which main hands the seed of its
+    /// device key.
+    pub fn from_here(&self) -> Result<(), Refusal> {
+        let program = self.device.is_none()
+            && self.wall.is_none()
+            && matches!(self.participant, Participant::Person(_));
+        match program {
+            true => Ok(()),
+            false => Err(Refusal::forbidden(format!(
+                "Only a program on this machine calls {}, as its window's main does.",
+                self.method
+            ))),
+        }
+    }
+
     /// The Thread whose session its caller's pass was made for; none for
     /// the owner and for a Harness process's shared pass (ADR 0083,
     /// decision 2). The module that asked for the pass named it, so the

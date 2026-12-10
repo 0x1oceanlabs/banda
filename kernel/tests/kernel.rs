@@ -3,10 +3,10 @@
 
 use banda_kernel::api::Identity;
 use banda_kernel::{
-    AgentId, App, Call, Caller, Code, CommandId, Effect, Error, Event, EventFilter, Kernel, Kind,
-    Lease, Listener, Module, ModuleProject, OnRestart, Outcome, PROJECT_CHANGED, Participant, Pass,
-    PersonId, ProjectChange, ProjectChanged, ProjectId, ProjectSummary, Refusal, Registry, Retry,
-    Right, Scope, Settled, SignKind, Stream, TurnedOff, Tx, decode, now_ms,
+    AgentId, App, Call, Caller, Code, CommandId, DeviceId, Effect, Error, Event, EventFilter,
+    Kernel, Kind, Lease, Listener, Module, ModuleProject, OnRestart, Outcome, PROJECT_CHANGED,
+    Participant, Pass, PersonId, ProjectChange, ProjectChanged, ProjectId, ProjectSummary, Refusal,
+    Registry, Retry, Right, Scope, Settled, SignKind, Stream, TurnedOff, Tx, decode, now_ms,
 };
 use futures::{SinkExt, StreamExt};
 use serde::Deserialize;
@@ -389,7 +389,7 @@ impl Module for Desk {
     fn right(&self, method: &str) -> Option<Right> {
         match method {
             "open" => Some(Right::Write),
-            "list" | "kinds" => Some(Right::Read),
+            "list" | "kinds" | "seed" => Some(Right::Read),
             "wipe" => Some(Right::Manage),
             _ => None,
         }
@@ -398,7 +398,7 @@ impl Module for Desk {
     fn kind(&self, method: &str) -> Option<Kind> {
         match method {
             "open" | "wipe" => Some(Kind::Command),
-            "list" | "kinds" => Some(Kind::Call),
+            "list" | "kinds" | "seed" => Some(Kind::Call),
             _ => None,
         }
     }
@@ -406,12 +406,18 @@ impl Module for Desk {
     /// `kinds`, as a Harness process asks for what is its own, and `wipe`,
     /// which a pass reaches only to be refused.
     fn passes_reach(&self, method: &str) -> bool {
-        matches!(method, "kinds" | "wipe")
+        matches!(method, "kinds" | "wipe" | "seed")
     }
 
     async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
         if method == "wipe" {
             return Ok(Value::Null);
+        }
+        // Only a program on this machine calls it, as the window's main
+        // hands the seed of its device key: a pass reaches it only to be
+        // refused, as a `methods!` line marked `here` asks.
+        if method == "seed" {
+            return call.from_here().map(|()| Value::Null);
         }
         if method == "open" {
             let kind = params["kind"].as_str().unwrap_or_default().to_owned();
@@ -2912,13 +2918,29 @@ async fn a_module_of_the_machine_names_no_project_and_keeps_its_own_log() {
     // (ADR 0162).
     assert!(work.trusted);
     let wipe = kernel.call(
-        agent,
+        agent.clone(),
         "desk.wipe",
         None,
         Some(CommandId::new()),
         Value::Null,
     );
     assert_eq!(wipe.await.unwrap_err().code, Code::Forbidden);
+
+    // What only a program on this machine calls, as the window's main: a
+    // device at the door, as the page, is refused it, and so is an Agent,
+    // though its module lets passes reach it.
+    let here = kernel.call(person, "desk.seed", None, None, Value::Null);
+    assert_eq!(here.await.unwrap(), Value::Null);
+    let page = Caller::from(person).on(DeviceId::new());
+    let page = kernel.call(page, "desk.seed", None, None, Value::Null);
+    let refused = page.await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden);
+    assert_eq!(
+        refused.message,
+        "Only a program on this machine calls desk.seed, as its window's main does."
+    );
+    let by_agent = kernel.call(agent, "desk.seed", None, None, Value::Null);
+    assert_eq!(by_agent.await.unwrap_err().message, refused.message);
 
     // After a restart, it is the same machine, with what it kept.
     drop(log);

@@ -24,6 +24,7 @@ fn runs() -> Vec<AppMethods> {
         seldom: false,
         pass: false,
         guest: false,
+        here: false,
         about: "Every note.".to_owned(),
     };
     let add = Method {
@@ -35,6 +36,7 @@ fn runs() -> Vec<AppMethods> {
         seldom: false,
         pass: false,
         guest: false,
+        here: false,
         about: "Adds a note.".to_owned(),
     };
     let app = |id: &str, version: &str, methods| AppMethods {

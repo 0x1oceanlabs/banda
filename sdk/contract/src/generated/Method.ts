@@ -40,6 +40,11 @@ pass: boolean,
  */
 guest: boolean, 
 /**
+ * Whether only a program on this machine calls it, as the window's
+ * main: its line's `here`.
+ */
+here?: boolean, 
+/**
  * What it does, from its `///`.
  */
 about: string, };
