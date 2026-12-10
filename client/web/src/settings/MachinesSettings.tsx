@@ -1347,10 +1347,10 @@ function ServeDoor({
   const ready = live && serving !== undefined
   const on = serving?.wanted ?? false
   const title = "Reach this machine from your other devices"
-  const about = withRefused(
-    (live && ended) || servedWords(name, live, serving),
-    refused
-  )
+  // A member is refused the stream too, in the same words: said once.
+  const about = refused
+    ? withRefused(serving && servedWords(name, live, serving), refused)
+    : (live && ended) || servedWords(name, live, serving)
   if (row)
     return (
       <RowFrame dataKey={dataKey} title={title} about={about}>
