@@ -20,7 +20,7 @@ import { afterEach, beforeEach, expect, it } from "@effect/vitest"
 import type { Address } from "@banda/contract"
 import { Engine, Refused } from "@banda/desktop-kit"
 import { Deferred, Effect, Fiber, Layer, Stream } from "effect"
-import { relayed, relayedAs, saveCopy } from "./bytes"
+import { relayed, saveCopy } from "./bytes"
 import { Hosts } from "./hosts"
 
 /** A fake engine: what it heard, and how it answers. */
@@ -135,11 +135,11 @@ const asked = (url: string, init?: RequestInit) =>
   )
 
 it.effect(
-  "a module's host asks the sandbox host for a page of its own, as its frame's request was asked, from the machine the URL names",
+  "a frame's page is asked of the machine its URL names, as the frame asked it",
   () =>
     Effect.gen(function* () {
-      // A module's frame asks `app://module/…`; its page is arc's `/p/`.
-      const frame = new Request("app://module/arc/p1", {
+      // A Visual's frame asks the sandbox host; its page is arc's `/p/`.
+      const frame = new Request("app://preview/arc/p1#banda-look=x", {
         headers: { "sec-fetch-dest": "iframe" },
       })
       let said: string | undefined
@@ -147,14 +147,16 @@ it.effect(
         said = response.req.headers["sec-fetch-dest"] as string
         whole("arc's page")(response)
       }
-      const answer = yield* relayedAs(frame, "app://preview/arc/p1")
+      const answer = yield* relayed(frame)
       expect(answer.status).toBe(200)
       expect(yield* Effect.promise(() => answer.text())).toBe("arc's page")
       expect(arc.heard).toEqual(["/p/p1"])
       expect(said).toBe("iframe")
       expect(here.heard).toEqual([])
-      // The request's own URL names nothing the two hosts serve.
-      expect((yield* relayed(frame)).status).toBe(404)
+      // A host of neither names nothing they serve.
+      expect((yield* relayed(new Request("app://banda/arc/p1"))).status).toBe(
+        404
+      )
     }).pipe(Effect.provide(main()))
 )
 

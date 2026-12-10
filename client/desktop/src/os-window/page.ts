@@ -7,9 +7,8 @@
  * Pane shows: a file's bytes and the pages among them that run scripts,
  * sandboxed (ADR 0073, decision 5), both relayed to the engine that gave
  * their tokens, this machine's or another's (bytes.ts; ADR 0106, decision
- * 6), and the modules' own, which may ask those two for a page of theirs
- * (`Relayed`), as a Visual another machine's engine keeps. The page is
- * granted one permission: to write to the clipboard.
+ * 6), as a Visual's page is. The page is granted one permission: to write
+ * to the clipboard.
  *
  * A part of the device's window (ADR 0089, decision 9): nothing asks it
  * anything, so it is a layer with no service, as the system's is
@@ -18,15 +17,10 @@
 import { join, resolve, sep } from "node:path"
 import { pathToFileURL } from "node:url"
 import { type Look as LookValue, WALLPAPER_URL } from "@banda/contract/look"
-import {
-  type Engine,
-  Look,
-  type Relayed,
-  type Served,
-} from "@banda/desktop-kit"
+import { type Engine, Look } from "@banda/desktop-kit"
 import { Effect, FiberSet, Layer } from "effect"
 import { app, net, protocol, session } from "electron"
-import { relayed, relayedAs } from "../bytes"
+import { relayed } from "../bytes"
 import { Hosts } from "../hosts"
 
 /** The page's origin; the engine lets it in (kernel/src/api.rs, APP_ORIGIN). */
@@ -83,8 +77,8 @@ export const cspOf = (framed: readonly string[]) =>
     // WebAssembly; and the byte host's ranges, as a PDF is read (ADR
     // 0073, decision 5).
     "connect-src 'self' ws://127.0.0.1:* wss: app://files",
-    // The modules' pages a Pane shows in a frame, each on an origin of its
-    // own, as a Thread's Visuals (ADR 0037), and a file's page, sandboxed.
+    // The sandbox host, whose pages a Pane shows in a frame: a Thread's
+    // Visuals (ADR 0037) and a file's page, sandboxed.
     `frame-src ${framed.join(" ")}`,
     "object-src 'none'",
     "base-uri 'none'",
@@ -101,7 +95,7 @@ const urlOf = (frame?: { readonly url: string } | null) => {
   }
 }
 
-/** Whether `url` is of a frame on one of `hosts`, a module's own. */
+/** Whether `url` is of a frame on one of `hosts`, as the sandbox host. */
 export const framedBy = (url: string | undefined, hosts: readonly string[]) => {
   const at = url === undefined ? undefined : URL.parse(url)
   return at?.protocol === "app:" && hosts.includes(at.host)
@@ -160,35 +154,26 @@ async function served(
 /**
  * Answers `app://` from the app's start to the end of the layer's scope:
  * the built page in `folder`, the look's wallpaper, the byte host and the
- * sandbox host, and the modules' hosts in `modules`. Electron takes a
+ * sandbox host. Electron takes a
  * handler only once the app is ready, so the layer waits for that; it is
  * built before main's first effect has run, so before the first window
  * loads its page (main.ts, `ready`).
  */
-export const pageLayer = <R>(folder: string, modules: Served<R>) =>
+export const pageLayer = (folder: string) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const look = yield* Look
-      const run = yield* FiberSet.makeRuntimePromise<R | Engine | Hosts>()
-      /** The byte host and the sandbox host, which ask main for no page. */
-      const own: (
-        request: Request,
-        asks: Relayed
-      ) => ReturnType<typeof relayed> = (request) => relayed(request)
-      const hosts = new Map(
-        Object.entries({ ...modules, files: own, preview: own })
-      )
-      // The hosts a frame shows: the modules' and the sandbox host. The
-      // byte host serves any file, so no frame shows one.
-      const framedHosts = [...Object.keys(modules), "preview"]
+      const run = yield* FiberSet.makeRuntimePromise<Engine | Hosts>()
+      // The byte host and the sandbox host, which ask main for no page.
+      const relaying = new Set(["files", "preview"])
+      // The host a frame shows: the sandbox host's. The byte host serves
+      // any file, so no frame shows one.
+      const framedHosts = ["preview"]
       const csp = cspOf(framedHosts.map((host) => `app://${host}`))
       const doors = (yield* Hosts).doors
       const answer = (request: Request) => {
-        const host = hosts.get(new URL(request.url).host)
-        if (host)
-          return host(request, (url) =>
-            Effect.promise(() => run(relayedAs(request, url)))
-          )
+        if (relaying.has(new URL(request.url).host))
+          return Effect.promise(() => run(relayed(request)))
         if (request.url.split("?")[0] === WALLPAPER_URL)
           return Effect.flatMap(look.current, (now) =>
             Effect.promise(() => served(pictureOf(now?.desk, request.url)))
@@ -212,8 +197,8 @@ export const pageLayer = <R>(folder: string, modules: Served<R>) =>
             (_contents, permission, answer) =>
               answer(permission === "clipboard-sanitized-write")
           )
-          // The page's sockets at another machine's door; a module's
-          // frame, on a host of its own, answers to its own policy. Every
+          // The page's sockets at another machine's door; a sandboxed
+          // page's frame, on the sandbox host, answers to its own policy. Every
           // other frame, as one the page makes at about:blank, one gone,
           // or a socket of no frame, as a worker's, is held to the list.
           session.defaultSession.webRequest.onBeforeRequest(

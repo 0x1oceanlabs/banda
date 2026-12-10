@@ -56,7 +56,7 @@ so a navigation is what asks to be upgraded and names no origin), and
 its response sandboxes the page whatever the frame says: `sandbox
 allow-scripts`, never `allow-same-origin`, with `default-src 'none'`,
 pictures inline or from the byte host, inline styles and scripts. The
-page's `frame-src` names it beside the modules' hosts.
+page's `frame-src` names it, the one host a frame shows.
 
 A module's own page may be given with a dress (`Bytes::page` and
 `Dress`), as agents gives a Visual's: it is read whole at each serve,

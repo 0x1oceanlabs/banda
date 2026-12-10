@@ -3,15 +3,14 @@
  * the one file in main that names a module, as `client/web/src/modules.ts`
  * is in the page. Main builds its runtime with their layer, answers the
  * bridge's channels with their answers and what their engine parts ask
- * with `asked` (road.ts), serves their hosts of `app://` with `served`,
- * and tells them when its window opens. The keys module has no part of
+ * with `asked` (road.ts), and tells them when its window opens. The keys module has no part of
  * its own here: what it asks, an action to run, the window's own road to
  * its page answers (acts.ts).
  */
 import { browserDesktop } from "@banda/browser-desktop"
 import { notificationsDesktop } from "@banda/notifications-desktop"
 import { followEngine, updates } from "@banda/updates-desktop"
-import type { Asked, DesktopModule, Served } from "@banda/desktop-kit"
+import type { Asked, DesktopModule } from "@banda/desktop-kit"
 import { Layer } from "effect"
 import { Acts, actsAsked } from "./acts"
 
@@ -32,10 +31,6 @@ const asked: Readonly<
   keys: actsAsked,
 }
 
-/** By the host of `app://` each serves: none now, as a Visual's page
- * comes from its engine by the sandbox host. */
-const served: Served<never> = {}
-
 export const modules = {
   layer: Layer.mergeAll(
     browserDesktop.layer,
@@ -48,7 +43,6 @@ export const modules = {
     notifications: notificationsDesktop.answers,
   },
   asked,
-  served,
   opened: browserDesktop.opened,
 }
 
