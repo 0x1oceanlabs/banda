@@ -85,6 +85,7 @@ import { useTurnsOn } from "../calls/battery"
 import { useLookProblems, useLookSettings } from "../look"
 import { Copyable } from "./Fence"
 import { MachinePicker } from "./MachinePicker"
+import { Members, useMembers, youAreWords } from "./Members"
 import {
   addedWords,
   broughtWords,
@@ -422,6 +423,7 @@ function ThisMachine({
   lit?: string
 }) {
   const status = useStatus(engine)
+  const members = useMembers(engine)
   const read = useCallback(() => engine.call("machines.get", {}), [engine])
   const naming = useRead(read)
   const { listed } = useProjects(engine)
@@ -539,6 +541,9 @@ function ThisMachine({
               </div>
             )}
           </div>
+        </div>
+        <div className="divide-y border-t empty:hidden [&>[data-key]]:px-(--card-spacing)">
+          <Members engine={engine} name={now.name} {...members} />
         </div>
         {AWAKE_ROWS.map(({ key, title, about }) => (
           <SwitchRow
@@ -774,6 +779,9 @@ function HostRow({
   const [tested, setTested] = useState<{ in: string; test: HostTest }>()
   const [removing, setRemoving] = useState(false)
   const live = state.state === "live"
+  // Who is a member there, and as what the Person is, while it is live.
+  const members = useMembers(kept.engine(key), live)
+  const youAre = live ? youAreWords(members.read) : undefined
   // Its entry as hosts.toml has it: as main last wrote it, until its
   // state says it (a machine connecting again keeps its last state).
   const inState = `${state.ssh ?? ""}\n${state.door ?? ""}\n${state.banda ?? ""}`
@@ -884,6 +892,7 @@ function HostRow({
           <span>
             {battery && `${battery.percent}% · `}
             {stateWords(state)}
+            {youAre && ` · ${youAre}`}
           </span>
         </span>
       </button>
@@ -955,6 +964,9 @@ function HostRow({
                 </Popover>
               </span>
             </RowFrame>
+            {live && (
+              <Members engine={kept.engine(key)} name={name} {...members} />
+            )}
             {awake && (
               <RowFrame
                 dataKey={`${key}.${awake.key}`}

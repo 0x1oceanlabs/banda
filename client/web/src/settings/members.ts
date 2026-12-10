@@ -1,0 +1,105 @@
+/**
+ * Settings → Machines' Members (ADR 0179, decisions 1, 3 and 15; variant
+ * A of the mock, Roma 2026-12-09): each member as the window names them,
+ * from what the engine says, and the words of the roles. Pure, so plain tests cover it.
+ *
+ * The engine says each member's name, who brought them and since when,
+ * and marks the owner and the caller's own entry: the page compares no
+ * id with the owner's or the caller's, and decides no role. How many
+ * devices each has `network.list` says, which only an admin reads.
+ */
+import type { Member, Role } from "@banda/contract"
+import type { PairedDevice } from "@banda/contract/network"
+
+/** The roles, as a picker offers them (decision 3). */
+export const ROLES: readonly Role[] = ["admin", "member", "viewer"]
+
+/** A role as a row says it. */
+export const ROLE_WORDS: Readonly<Record<Role, string>> = {
+  admin: "Admin",
+  member: "Member",
+  viewer: "Viewer",
+}
+
+/** A member as their row shows them. */
+export type ShownMember = Member & {
+  /** What the others read them by: their name, else the owner as the
+   * owner. */
+  called: string
+  /** The row's title: what they are called, and "(you)" on the caller's. */
+  title: string
+  /** The line under it: how many devices, who brought them and when. */
+  about?: string
+  /** How many devices they have here, where the machine said it. */
+  devices?: number
+}
+
+/** A day as a row says it: "3 Dec". */
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" })
+
+/** How many `n` devices are, in words. */
+const devicesWords = (n: number) =>
+  n === 0 ? "no device here" : n === 1 ? "1 device" : `${n} devices`
+
+/** What the others read `member` by: their name; the owner, who has
+ * none, as the owner, or as "You" on their own window; another from
+ * before names were said, by the end of their ID: a UUIDv7 starts
+ * with its time, which many share. */
+const calledOf = (member: Member): string =>
+  member.name ??
+  (member.owner
+    ? member.you
+      ? "You"
+      : "Owner"
+    : `Person ${member.person.slice(-8)}`)
+
+/**
+ * Each member of `members` as their row shows them, in the engine's
+ * order: by their name, "(you)" on the caller's own, how many devices
+ * `network.list` says are theirs (`devices`, an admin's alone; the
+ * owner's those it names no Person for), and who brought them and when,
+ * by the name that member has here.
+ */
+export function shownMembers(
+  members: readonly Member[],
+  devices?: readonly PairedDevice[]
+): ShownMember[] {
+  return members.map((member) => {
+    const called = calledOf(member)
+    const theirs = devices?.filter(
+      (one) =>
+        one.removed_at === undefined &&
+        (member.owner ? one.person === undefined : one.person === member.person)
+    ).length
+    const by = members.find((one) => one.person === member.invited_by)
+    const day = member.since !== undefined && DAY.format(member.since)
+    const invited =
+      member.invited_by !== undefined &&
+      day &&
+      (by ? `invited by ${calledOf(by)}, ${day}` : `invited ${day}`)
+    const about = [theirs !== undefined && devicesWords(theirs), invited]
+      .filter(Boolean)
+      .join(" · ")
+    return {
+      ...member,
+      called,
+      title: member.you && called !== "You" ? `${called} (you)` : called,
+      ...(about && { about }),
+      ...(theirs !== undefined && { devices: theirs }),
+    }
+  })
+}
+
+/** The caller's own role among `members`, where the engine marks their
+ * entry. */
+export const yourRole = (members: readonly Member[]): Role | undefined =>
+  members.find((one) => one.you)?.role
+
+/** What Remove asks once of `member` on the machine `name`. */
+export function removeWords(member: ShownMember, name: string): string {
+  const n = member.devices
+  if (n === undefined || n === 0)
+    return `Remove ${member.called}? They lose ${name} at once.`
+  const their = n === 1 ? "Their device loses" : `Their ${n} devices lose`
+  return `Remove ${member.called}? ${their} ${name} at once.`
+}
