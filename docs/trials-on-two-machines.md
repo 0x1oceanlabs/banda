@@ -48,7 +48,18 @@ ssh devbox 'cd ~/code/banda-worktrees/<slug> && scripts/test-relay.sh start'
 
 [`scripts/test-relay.sh`](../scripts/test-relay.sh) builds iroh-relay
 once, at the version `infra/relay` runs, and starts it over plain HTTP on
-that machine's tailnet address. It lets everyone in. To try the refusals
+that machine's tailnet address. Its folder and port are every
+session's on that machine, and another's relay may hold port 43340
+already: give yours a folder and a free port of its own, and the same
+two to `stop`:
+
+```sh
+ssh devbox 'cd ~/code/banda-worktrees/<slug> \
+  && BANDA_TEST_RELAY=~/.local/state/banda-test-relay-<slug> \
+     BANDA_TEST_RELAY_ADDRESS=100.74.190.39:<port> scripts/test-relay.sh start'
+```
+
+It lets everyone in. To try the refusals
 Roma sees, start it with `--list`: it then lets in only the keys put on
 its list (`allow KEY`), as relay.banda.so does.
 
@@ -78,12 +89,14 @@ banda devices invite | jq -r '.ok.links[0]'
 
 The link is at the relay, first, because `machine.toml` names one. It
 lets in one device, within five minutes. In the device's window:
-Settings → Machines → Add a machine, paste it, Connect. Over CDP:
+Settings → Machines → Add a machine, paste it, Connect. Over CDP (a
+trial that knows no other machine yet shows no machines pill in its
+bar, so the way is Settings):
 
 ```sh
 D="scripts/drive.mjs --trial <slug>"      # BANDA_TRIALS as the trial was started with
-$D click 'role=button[name^="Machines: "]'
-$D click 'role=button[name="Machines…"]'
+$D click 'role=button[name="Settings"]'
+$D click 'role=button[name="Machines"]'
 $D fill 'role=textbox[name="Address of the machine to add"]' "$LINK"
 $D click 'role=button[name="Connect"]'
 ```
@@ -127,6 +140,14 @@ network too.
   ask for a new one at each try.
 - **Two trials on one machine** work the same way, with two worktrees;
   the relay may then listen on `127.0.0.1` (`BANDA_TEST_RELAY_ADDRESS`).
+- **A browser tab on the machine** needs Banda's browser set up there.
+  On devbox the system keeps Chromium's sandbox from it, and the setup
+  asks for a password a trial has no screen to show: put the machine
+  whose tabs are tried on arc, and the window on devbox.
+- **An Agent's tool calls by hand.** The fake agent keeps the MCP
+  config its Task was given only where its Harness says where:
+  `env = { FAKE_AGENT_MCP = "<trial>/mcp.json" }` in the trial's
+  `config/harnesses.toml`, before the Task starts.
 - **devbox** runs the window only with `~/.cache/banda-dev-libs/env.sh`
   sourced, and `BANDA_FENCE_TESTS=skip`; never with the system's
   Chromium. Stop only your own trials and relay.
