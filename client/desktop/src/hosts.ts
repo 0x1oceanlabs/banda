@@ -820,7 +820,11 @@ export class Hosts extends Context.Service<
             list.map(whereOf)
           ),
           dial: engine.dial,
-          teamDoor: engine.teamDoor,
+          // Not waited for: the go is live there meanwhile.
+          teamDoor: (hostKey, door, team) =>
+            Effect.asVoid(
+              Effect.forkIn(engine.teamDoor(hostKey, door, team), scope)
+            ),
           device: engine.device,
           // Not waited for: the go that proved it goes on meanwhile.
           claimed: (hostKey) =>

@@ -131,23 +131,26 @@ fn due(words: &Words, door: &TeamDoor) -> bool {
 }
 
 /// Sets `quiet` at `door`'s machine, as the device the window is there:
-/// at its door on the tailnet where main said the window reached it
-/// there, else, or where that door takes no connection, through its relay.
+/// at its door on the tailnet where main is live there now, and through
+/// its relay where that door did not take it, or there is none.
 async fn to(paired: &Paired, doors: &dyn TeamDoors, door: &TeamDoor, quiet: Quiet) -> Carry {
     let dialler = &paired.0.dialler;
-    let at_tailnet = match &door.door {
-        Some(at) => doors.tailnet(at).await,
-        None => None,
-    };
-    let pipe = match at_tailnet {
-        Some(pipe) => Some(pipe),
-        None => dialler.to_team(&door.host_key).await,
-    };
-    let (Some(pipe), Some(sign)) = (pipe, dialler.team_signer(&door.host_key)) else {
-        return Carry::Missed;
-    };
     let params = json!({ "until": quiet.until, "at": quiet.at });
-    match doors.ask(door, pipe, sign, "network.quiet", params).await {
+    let ask = |pipe, sign| doors.ask(door, pipe, sign, "network.quiet", params.clone());
+    let mut said = Err(None);
+    if let Some(at) = &door.door
+        && let Some(sign) = dialler.team_signer(&door.host_key)
+        && let Some(pipe) = doors.tailnet(at).await
+    {
+        said = ask(pipe, sign).await;
+    }
+    if said.is_err()
+        && let Some(sign) = dialler.team_signer(&door.host_key)
+        && let Some(pipe) = dialler.to_team(&door.host_key).await
+    {
+        said = ask(pipe, sign).await;
+    }
+    match said {
         Ok(said) => taken(quiet, said),
         // What sending again changes nothing for: the door refused this
         // device, or the call.

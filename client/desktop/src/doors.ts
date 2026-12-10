@@ -205,7 +205,7 @@ export const held = (
         route === "tailnet" ? "at its door on the tailnet" : "through its relay"
       // Live at its door on the tailnet, as kept now: this machine's
       // engine carries the Person's Quiet there too, as through its relay
-      // (#2867, path B).
+      // (#2867, path B). Not waited for.
       const door = at.kept()?.door ?? kept.door
       if (route === "tailnet" && door !== undefined)
         yield* run.teamDoor(hostKey, door, { device, name: host.name })
