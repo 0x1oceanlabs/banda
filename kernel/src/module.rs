@@ -4,7 +4,7 @@ use crate::methods::{Kind, Tool, needs_command_id};
 use crate::outbox::{Effect, OnRestart, Outcome, Retry, Settled};
 use crate::project::ModuleProject;
 use crate::store::Receipt;
-use crate::{CommandId, DeviceId, Error, Participant, ProjectId, Refusal, Tx};
+use crate::{CommandId, DeviceId, Error, Participant, PersonId, ProjectId, Refusal, Tx};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -431,6 +431,16 @@ impl Call {
 
     pub fn participant(&self) -> Participant {
         self.participant
+    }
+
+    /// The Person who calls, as this machine names them (ADR 0179,
+    /// decision 8): another name of a member is read as that member.
+    /// None for an Agent.
+    pub fn person(&self) -> Option<PersonId> {
+        match self.participant {
+            Participant::Person(person) => Some(self.project.project.members().named(person)),
+            Participant::Agent(_) => None,
+        }
     }
 
     /// The wall its caller's pass keeps it behind; none for the owner.

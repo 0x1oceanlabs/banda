@@ -51,6 +51,7 @@
 //! ([`Paired::push`]).
 
 mod dialled;
+mod files;
 mod invited;
 mod log;
 pub mod meeting;
@@ -61,6 +62,7 @@ mod relayed;
 mod served;
 
 pub use dialled::Seed;
+use files::{keep_json, read_or_none, read_or_set_aside, set_aside};
 pub use invited::Inviting;
 use invited::{Invited, Owner, live, person};
 pub use log::{Entry, SaidLogin};
@@ -384,6 +386,10 @@ struct Kept {
     /// said anew only as they change.
     held: watch::Sender<Vec<MachineLogins>>,
     quiet: quiet::Held,
+    /// The network's Person, as its log's first entry says it: the
+    /// kernel's second name of this machine's owner (ADR 0179, decision
+    /// 8), said anew as a join changes it.
+    begun: watch::Sender<Option<PersonId>>,
 }
 
 /// This machine's host key and the devices it paired, as the engine holds
@@ -437,6 +443,7 @@ impl Paired {
             nowhere: ProjectId::new(),
             state: state.to_owned(),
             quiet: quiet::Held::new(log.read(), owner, state),
+            begun: watch::channel(log.read().begun).0,
             log: Mutex::new(log),
             handed_file,
             known: Mutex::new(known),
@@ -1101,6 +1108,7 @@ impl Paired {
         // (`network.machines`).
         let members = members_of(log.read(), &host_key);
         tell_changed(&self.0.members, members);
+        tell_changed(&self.0.begun, log.read().begun);
         self.tell_held(log, &host_key);
         self.0.kept.send_modify(|kept| *kept += 1);
         Ok(!lost.is_empty())
@@ -1538,49 +1546,6 @@ fn left(at: i64) -> String {
     format!("{at}.left")
 }
 
-/// Puts `file` aside, as its name with the extension `as_`, where it is.
-fn set_aside(file: &Path, as_: &str) -> std::io::Result<()> {
-    match banda_kernel::host::rename(file, &file.with_extension(as_)) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
-}
-
-/// Writes `value` to `file` as JSON, whole, for this machine's user alone.
-fn keep_json(file: &Path, value: &impl Serialize) -> std::io::Result<()> {
-    let bytes = serde_json::to_vec_pretty(value).map_err(std::io::Error::other)?;
-    banda_kernel::host::write_private(file, &bytes)
-}
-
-/// What `file` holds; none where it is missing, or where it does not
-/// read: then it is put aside, as `.unread`, and said in the log as
-/// `what`, so no write that follows takes its place unseen.
-fn read_or_set_aside<T: serde::de::DeserializeOwned>(
-    file: &Path,
-    what: &str,
-) -> std::io::Result<Option<T>> {
-    let bytes = match std::fs::read(file) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
-    };
-    match serde_json::from_slice(&bytes) {
-        Ok(read) => Ok(Some(read)),
-        Err(error) => {
-            tracing::warn!(%error, "{what} does not read: it is put aside");
-            set_aside(file, "unread")?;
-            Ok(None)
-        }
-    }
-}
-
-/// What `file` holds; none where it is missing or does not read.
-fn read_or_none<T: serde::de::DeserializeOwned + Default>(file: &Path) -> T {
-    (std::fs::read(file).ok())
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
-}
-
 fn internal(error: impl std::fmt::Display) -> Refusal {
     tracing::error!(%error, "the devices were not kept");
     Refusal::internal()
@@ -1796,6 +1761,10 @@ impl Devices for Paired {
                 "the devices of those no more members were not let go of"
             );
         }
+    }
+
+    fn whose_network(&self) -> watch::Receiver<Option<PersonId>> {
+        self.0.begun.subscribe()
     }
 }
 
@@ -3942,6 +3911,44 @@ mod tests {
         assert!(!paired.pairs(&[8u8; 32]));
         let again = paired.ask(holding(carol, &secret)).unwrap();
         assert!(again.answer.await.unwrap().unwrap().member.is_some());
+    }
+
+    /// ADR 0179, decisions 8 and 19: a machine that joins keeps the
+    /// PersonId it minted, and reads the network's Person from the log.
+    #[tokio::test]
+    async fn two_machines_of_one_network_read_one_person_and_a_members_device_is_not_it() {
+        let (at_arc, at_mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (on_arc, on_mac) = (PersonId::new(), PersonId::new());
+        let arc = Paired::open(at_arc.path(), on_arc).unwrap();
+        let mac = Paired::open(at_mac.path(), on_mac).unwrap();
+        let network = mac.whose_network();
+        assert_eq!(*network.borrow(), Some(on_mac));
+
+        let admit = Admit {
+            host_key: mac.host_key_text(),
+            name: "m1pro".to_owned(),
+        };
+        let admitted = arc.admit(Owner::machine(), admit, None).unwrap();
+        let joining = mac.join(Owner::machine(), admitted, None).unwrap();
+        arc.take(Owner::machine(), joining.entries).unwrap();
+        assert!(network.has_changed().unwrap());
+        assert_eq!(*arc.whose_network().borrow(), Some(on_arc));
+        assert_eq!(*network.borrow(), Some(on_arc));
+        assert_eq!(mac.0.owner, on_mac, "its own ID stays");
+        // A later meeting changes it not.
+        mac.take(Owner::machine(), arc.entries()).unwrap();
+        arc.take(Owner::machine(), mac.entries()).unwrap();
+        assert_eq!(*mac.whose_network().borrow(), Some(on_arc));
+
+        // A member's device acts as the member, never as the network's
+        // Person.
+        let (_, secret, _) = arc.invite(None, on_arc, Some(Role::Member)).unwrap();
+        let asked = arc.ask(holding(asking(8, "Ann's phone", "AAAA-0008"), &secret));
+        let came = asked.unwrap().answer.await.unwrap().unwrap();
+        let ann = came.member.unwrap().person;
+        assert_ne!(ann, on_arc);
+        assert_eq!(arc.device(came.device).unwrap().person, ann);
+        assert_eq!(*arc.whose_network().borrow(), Some(on_arc));
     }
 
     #[test]

@@ -161,6 +161,13 @@ pub trait Devices: Send + Sync + 'static {
     /// change: the devices the port keeps as anyone else's are removed,
     /// and the invitations they made let in no one.
     fn members(&self, _members: &std::collections::BTreeSet<PersonId>) {}
+    /// The Person of the network this machine is in, as the log it keeps
+    /// itself says it, now and as a join changes it (ADR 0179, decisions
+    /// 8 and 19): the kernel takes it as a second name of this machine's
+    /// owner. None for a machine that keeps no network.
+    fn whose_network(&self) -> watch::Receiver<Option<PersonId>> {
+        watch::channel(None).1
+    }
 }
 
 /// A pipe to the door that is not its loopback port (ADR 0177, decision
@@ -477,26 +484,46 @@ pub fn router(kernel: Arc<Kernel>, devices: impl Devices, engine: impl Into<Stri
         devices: Box::new(devices),
         engine: engine.into(),
     });
-    tokio::spawn(tell_members(Arc::downgrade(&door)));
+    // The owner's second name holds before anything is served; the task
+    // takes each change after.
+    let mut network = door.devices.whose_network();
+    door.kernel.members.also_named(*network.borrow_and_update());
+    let mut changes = door.kernel.members.changes();
+    changes.borrow_and_update();
+    let weak = Arc::downgrade(&door);
+    tokio::spawn(async move {
+        if let Some(door) = weak.upgrade() {
+            tell_members(door).await;
+        }
+        follow(weak, changes, tell_members).await;
+    });
+    tokio::spawn(follow(Arc::downgrade(&door), network, |door| async move {
+        let person = *door.devices.whose_network().borrow();
+        door.kernel.members.also_named(person);
+    }));
     Router::new()
         .route(api::PATH, get(upgrade))
         .with_state(door)
 }
 
-/// Tells the door's devices who the members are, as the door starts and
-/// each time they change, while the door stands: a restart catches up by
-/// itself. The port's files are written off the async workers.
-async fn tell_members(door: std::sync::Weak<Door>) {
-    let Some(mut changes) = door.upgrade().map(|door| door.kernel.members.changes()) else {
-        return;
-    };
-    loop {
-        let members = changes.borrow_and_update().keys().copied().collect();
+/// Tells the door's devices who the members are, by every name that
+/// names one. The port's files are written off the async workers.
+async fn tell_members(door: Arc<Door>) {
+    let members = door.kernel.members.every_name();
+    let _ = tokio::task::spawn_blocking(move || door.devices.members(&members)).await;
+}
+
+/// Does `each` after each change `watched` says, while the door stands: a
+/// restart catches up by itself.
+async fn follow<T, F: std::future::Future<Output = ()>>(
+    door: std::sync::Weak<Door>,
+    mut watched: watch::Receiver<T>,
+    each: impl Fn(Arc<Door>) -> F,
+) {
+    while watched.changed().await.is_ok() {
+        watched.borrow_and_update();
         let Some(door) = door.upgrade() else { return };
-        let told = tokio::task::spawn_blocking(move || door.devices.members(&members));
-        if told.await.is_err() || changes.changed().await.is_err() {
-            return;
-        }
+        each(door).await;
     }
 }
 
