@@ -27,7 +27,9 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 use tokio::sync::{Notify, broadcast, oneshot, watch};
 
+mod closed;
 mod off;
+use closed::Closed;
 pub(crate) use off::Off;
 
 /// The kernel's name in the event log, the receipts and the ledger.
@@ -175,6 +177,8 @@ pub(crate) struct Store {
     writer_authorizer: Arc<Authorizer>,
     /// None once it closed.
     reader: Arc<Mutex<Option<Reader>>>,
+    /// Held by each connection's owner: see [`Store::close`].
+    closed: Arc<Closed>,
     published: broadcast::Sender<Arc<Event>>,
     outbox: Arc<Notify>,
     running: Runs,
@@ -183,16 +187,12 @@ pub(crate) struct Store {
     off: std::sync::RwLock<Vec<Arc<Off>>>,
 }
 
-impl Drop for Store {
-    fn drop(&mut self) {
-        self.close();
-    }
-}
-
-/// The reader connection, and who runs SQL on it.
+/// The reader connection, and who runs SQL on it. Its connection closes
+/// before it lets go of [`Closed`].
 struct Reader {
     sql: Connection,
     authorizer: Arc<Authorizer>,
+    _closed: Arc<Closed>,
 }
 
 /// One change, inside one transaction. A module sees only its own scope: the
@@ -347,12 +347,15 @@ impl Store {
         let reader_authorizer = Authorizer::install(&mut reader, modules)?;
 
         let (jobs, inbox) = mpsc::channel::<Job>();
+        let closed = Arc::<Closed>::default();
+        let held = closed.clone();
         let writer = std::thread::Builder::new()
             .name(format!("banda-writer {}", path.display()))
             .spawn(move || {
                 while let Ok(job) = inbox.recv() {
                     run(job, &mut writer);
                 }
+                drop((writer, held));
             })?;
         let (published, _) = broadcast::channel(SUBSCRIBER_LAG);
         Ok(Store {
@@ -362,7 +365,9 @@ impl Store {
             reader: Arc::new(Mutex::new(Some(Reader {
                 sql: reader,
                 authorizer: reader_authorizer,
+                _closed: closed.clone(),
             }))),
+            closed,
             published,
             outbox: Arc::new(Notify::new()),
             running: Runs::default(),
@@ -619,21 +624,6 @@ impl Store {
         })
         .await
         .map_err(|_| Error::Closed)?
-    }
-
-    /// Closes both connections before it returns, so the database is let
-    /// go of whole, its log put back in it: the writer once the jobs sent
-    /// before have run, the reader once a read under way ends. What is
-    /// asked of it after is refused as closed.
-    pub(crate) fn close(&mut self) {
-        self.jobs = None;
-        // A job that drops the last of its Project runs on the writer.
-        if let Some(writer) = self.writer.take()
-            && writer.thread().id() != std::thread::current().id()
-        {
-            let _ = writer.join();
-        }
-        drop(self.reader.lock().unwrap_or_else(|p| p.into_inner()).take());
     }
 
     /// Committed events from now on, in commit order.
@@ -1202,19 +1192,80 @@ mod tests {
         }]
     }
 
-    /// A store closes whole before `close` returns: the last connection
-    /// put its log back in the database, so the next engine, which on
-    /// Windows a connection still open would lock out, finds none.
+    /// A store closes whole before `close` returns, and only then runs
+    /// what waits for it: the last connection put its log back in the
+    /// database, so the next engine, which on Windows a connection still
+    /// open would lock out, finds none. What is asked of it after is
+    /// refused.
     #[tokio::test]
     async fn a_store_closes_whole_before_close_returns() {
         let dir = tempfile::tempdir().unwrap();
         let mut store = store(&dir);
         let wal = dir.path().join("project.sqlite3-wal");
         assert!(wal.exists());
-        store.close();
-        assert!(!wal.exists(), "a connection is still open");
+        let after = Arc::new(Mutex::new(None));
+        store.close({
+            let (after, wal) = (after.clone(), wal.clone());
+            move || *after.lock().unwrap() = Some(wal.exists())
+        });
+        assert_eq!(
+            *after.lock().unwrap(),
+            Some(false),
+            "ran with a connection open"
+        );
         let read = store.read(|_| Ok(())).await;
         assert!(matches!(read, Err(Error::Closed)), "{read:?}");
+        let write = store.write(KERNEL, |_| Ok(())).await;
+        assert!(matches!(write, Err(Error::Closed)), "{write:?}");
+    }
+
+    /// A store dropped by a job of its own, on the writer or the reader,
+    /// as a Project's last holder may be, closes once that job ends: it
+    /// neither waits for itself nor runs what waits for it too soon.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_store_its_own_job_drops_closes_once_that_job_ends() {
+        for on_writer in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = Arc::new(std::sync::Mutex::new(Some(store(&dir))));
+            let wal = dir.path().join("project.sqlite3-wal");
+            let after = Arc::new(Mutex::new(None));
+            let closes = {
+                let (store, after, wal) = (store.clone(), after.clone(), wal.clone());
+                move || {
+                    let mut store = store.lock().unwrap().take().unwrap();
+                    store.close(move || *after.lock().unwrap() = Some(wal.exists()));
+                    drop(store);
+                }
+            };
+            // As `on_writer` and `on_reader` run a job: the reader's held
+            // while its job runs.
+            let (jobs, reader) = {
+                let open = store.lock().unwrap();
+                let open = open.as_ref().unwrap();
+                (open.jobs.clone().unwrap(), open.reader.clone())
+            };
+            if on_writer {
+                jobs.send(Box::new(move |_| closes())).unwrap();
+                drop((jobs, reader));
+            } else {
+                drop(jobs);
+                tokio::task::spawn_blocking(move || {
+                    let _reading = reader.lock().unwrap();
+                    closes();
+                });
+            }
+            for _ in 0..500 {
+                if after.lock().unwrap().is_some() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            assert_eq!(
+                *after.lock().unwrap(),
+                Some(false),
+                "on the writer: {on_writer}"
+            );
+        }
     }
 
     fn store(dir: &tempfile::TempDir) -> Store {

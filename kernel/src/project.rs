@@ -333,8 +333,7 @@ pub struct Project {
     /// The engine's run that opened it: it owns the effects the engine runs,
     /// and its clock times the workers' leases.
     boot: Boot,
-    /// Held while the Project is open, so one engine at a time writes it:
-    /// let go of once its store closed.
+    /// Held while the Project is open, so one engine at a time writes it.
     lock: Option<File>,
 }
 
@@ -917,9 +916,10 @@ impl Drop for Project {
     fn drop(&mut self) {
         // Wake the worker so it sees the Project is gone and ends.
         self.store.outbox_signal().notify_one();
-        self.store.close();
-        self.lock.take();
-        if let Some(data) = self.removed.get_mut().unwrap().take() {
+        let (lock, removed) = (self.lock.take(), self.removed.get_mut().unwrap().take());
+        self.store.close(move || {
+            drop(lock);
+            let Some(data) = removed else { return };
             let delete = move || {
                 if let Err(error) = crate::host::remove_all(&data) {
                     let data = data.display();
@@ -930,7 +930,7 @@ impl Drop for Project {
                 Ok(runtime) => drop(runtime.spawn_blocking(delete)),
                 Err(_) => delete(),
             }
-        }
+        });
     }
 }
 
