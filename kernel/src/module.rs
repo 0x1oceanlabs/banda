@@ -465,6 +465,12 @@ impl Call {
         (self.project.project.members()).allows(&self.participant, right, trusts)
     }
 
+    /// The Person whose own the call acts on, as a Person's Quiet
+    /// (`access::Members::own`).
+    pub fn own(&self) -> Result<PersonId, Refusal> {
+        (self.project.project.members()).own(&self.participant)
+    }
+
     /// The device whose key opened its caller's session, at the door (ADR
     /// 0124): where the Person sat as they did this. None for a program on
     /// this machine, as the CLI and an Agent.

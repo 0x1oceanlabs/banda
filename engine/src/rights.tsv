@@ -218,7 +218,7 @@ network.members	read	read	stream	-	-	-
 network.nearby	administer	read	call	-	-	-
 network.push_to	read	act	command	-	-	-
 network.push_try	read	act	command	-	-	-
-network.quiet	administer	act	command	-	-	-
+network.quiet	read	act	command	-	-	-
 network.quieted	read	read	stream	-	-	-
 network.refuse	administer	act	command	-	-	-
 network.remove	administer	act	command	-	-	-

@@ -436,7 +436,7 @@ impl Paired {
 
     /// The owner's proof where `person` is this machine's owner, whose own
     /// network the log is.
-    fn owner_of(&self, person: PersonId) -> Option<Owner> {
+    pub(super) fn owner_of(&self, person: PersonId) -> Option<Owner> {
         (person == self.0.owner).then_some(Owner(()))
     }
 }
@@ -466,7 +466,7 @@ impl Owner {
 /// the network's log: the owner's own machines and devices.
 fn only_the_owner() -> Refusal {
     Refusal::forbidden(
-        "Only this machine's owner changes their network: its machines, their devices and their Quiet.",
+        "Only this machine's owner changes their network: its machines and their devices.",
     )
 }
 

@@ -1052,7 +1052,7 @@ mod tests {
             ("network.expect", Administer),
             ("network.leave", Read),
             ("network.dial", Administer),
-            ("network.quiet", Administer),
+            ("network.quiet", Read),
             ("updates.restart", Administer),
             ("updates.app", Administer),
             ("updates.later", Administer),
