@@ -46,7 +46,10 @@ makes is told to what follows it, as the mode for a Harness's new Threads.
 `settings.get` says what a file says now, key by key and from where, as
 `banda settings get` does (ADR 0149). `settings.read` and `settings.changed`
 read a machine's own part of each file, and say as it changes, for a
-window of another device (`engine/src/read.rs`, ADR 0106). An Agent has
+window of another device (`engine/src/read.rs`, ADR 0106); `settings.read`
+says too why the caller may not change the file, in the words a change of
+it is refused with, so a window offers no change it would refuse (ADR
+0179). An Agent has
 them as `settings_set`, `settings_get` and the rest, seldom (ADR 0173).
 
 They were the keys module's, `keys.settings_set` for `settings.set`, and

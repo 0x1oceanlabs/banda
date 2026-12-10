@@ -24,6 +24,7 @@ import { useHeard } from "../bar/update/heard"
 import { rowOf, TAKES } from "../bar/update/machines"
 import { useUpdateThere } from "../bar/update/Update"
 import { RowFrame } from "@banda/ui/components/setting-row"
+import { withRefused } from "./machine-settings"
 
 /** The line of machine `host`'s updates, this machine's where none:
  * "1751 → 1763. Updates by itself once 2 Agents finish." */
@@ -85,7 +86,7 @@ export function UpdatesRow({
       dataKey={`${host ?? "this"}.updates`}
       lit={lit}
       title="Restart for updates"
-      about={[line, refused].filter(Boolean).join(" ") || undefined}
+      about={withRefused(line, refused) || undefined}
       wrong={problem ? [problem] : undefined}
     >
       <span className="flex items-center gap-1.5">

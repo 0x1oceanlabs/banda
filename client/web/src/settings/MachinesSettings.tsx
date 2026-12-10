@@ -47,7 +47,7 @@ import { Switch } from "@banda/ui/components/switch"
 import { useAccount } from "@banda/ui/hooks/use-harnesses"
 import { useProjects } from "@banda/ui/hooks/use-projects"
 import { useRead } from "@banda/ui/hooks/use-read"
-import { useRefused } from "./machine-settings"
+import { useRefused, withRefused } from "./machine-settings"
 import { cleanNamed, forgetNamed, useStatus } from "@banda/ui/hooks/use-status"
 import { shownProjects } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
@@ -432,7 +432,7 @@ function ThisMachine({
   const keyed = useLookSettings()[FILE]
   // Why the Person may not change machine.toml here, as a member at this
   // machine's door: its rows say so, and offer no change.
-  const refused = useRefused(engine, FILE, true)
+  const refused = useRefused(engine, FILE, true, members.read)
   // What the Person last set each switch to, over the look's line it was
   // set against: the look heard again says the file afresh.
   const [wrote, setWrote] = useState<Partial<Record<AwakeKey, Wrote>>>({})
@@ -481,8 +481,10 @@ function ThisMachine({
       <CardHeader>
         <CardTitle>This machine</CardTitle>
         <CardDescription>
-          {refused ??
-            `machine.toml on ${now.name}. Other windows show it by this name and icon.`}
+          {withRefused(
+            `machine.toml on ${now.name}. Other windows show it by this name and icon.`,
+            refused
+          )}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col border-t px-0 pt-3">
@@ -643,7 +645,7 @@ function SwitchRow({
       <div className="min-w-0 flex-1">
         <div className="text-ui font-medium">{title}</div>
         <div className="text-meta text-muted-foreground">
-          {refused ?? about}
+          {withRefused(about, refused)}
         </div>
       </div>
       {refused ? (
@@ -820,7 +822,7 @@ function HostRow({
   const youAre = live ? youAreWords(members.read) : undefined
   // Why the Person may not change its machine.toml there, as its engine
   // says it: each of its rows says so, and offers no change.
-  const refused = useRefused(kept.engine(key), FILE, live)
+  const refused = useRefused(kept.engine(key), FILE, live, members.read)
   // Its entry as hosts.toml has it: as main last wrote it, until its
   // state says it (a machine connecting again keeps its last state).
   const inState = `${state.ssh ?? ""}\n${state.door ?? ""}\n${state.banda ?? ""}`
@@ -964,12 +966,12 @@ function HostRow({
             <RowFrame
               dataKey={`${key}.named`}
               title="Name and icon"
-              about={
-                refused ??
-                (live
+              about={withRefused(
+                live
                   ? `Set on ${name}, in its machine.toml. Every window shows it the same.`
-                  : `${renameWords(name)}.`)
-              }
+                  : `${renameWords(name)}.`,
+                refused
+              )}
             >
               <span className="flex items-center gap-2">
                 <MachineMark named={named} form="full" />
@@ -1275,7 +1277,7 @@ function PluggedIn({
     <RowFrame
       dataKey={`${host}.awake-plugged-in`}
       title={title}
-      about={refused ?? there.about}
+      about={withRefused(there.about, refused)}
     >
       {refused ? (
         <Stands on={on} />
@@ -1345,7 +1347,10 @@ function ServeDoor({
   const ready = live && serving !== undefined
   const on = serving?.wanted ?? false
   const title = "Reach this machine from your other devices"
-  const about = refused ?? ((live && ended) || servedWords(name, live, serving))
+  const about = withRefused(
+    (live && ended) || servedWords(name, live, serving),
+    refused
+  )
   if (row)
     return (
       <RowFrame dataKey={dataKey} title={title} about={about}>
