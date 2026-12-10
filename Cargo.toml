@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["apps/agents/engine", "apps/browser/engine", "apps/files/engine", "apps/git/engine", "apps/pulls/engine", "apps/terminal/engine", "client/desktop/setup", "engine", "kernel", "kernel/base", "platform/apps/engine", "platform/bytes/engine", "platform/network/engine", "platform/environments", "platform/fence", "platform/git-cli", "platform/harnesses/engine", "platform/keys/engine", "platform/look/engine", "platform/machines/engine", "platform/problems/engine", "platform/screen/engine", "platform/settings/engine", "platform/sharing/engine", "platform/skill", "platform/theme", "platform/tiling", "platform/tiling/wasm", "platform/updates/engine", "platform/workspaces/engine", "tools/fake-agent"]
+members = ["apps/agents/engine", "apps/browser/engine", "apps/files/engine", "apps/git/engine", "apps/pulls/engine", "apps/terminal/engine", "client/desktop/setup", "engine", "kernel", "kernel/base", "platform/apps/engine", "platform/bytes/engine", "platform/environments", "platform/fence", "platform/git-cli", "platform/harnesses/engine", "platform/keys/engine", "platform/look/engine", "platform/machines/engine", "platform/network/engine", "platform/problems/engine", "platform/screen/engine", "platform/settings/engine", "platform/sharing/engine", "platform/skill", "platform/theme", "platform/tiling", "platform/tiling/wasm", "platform/updates/engine", "platform/workspaces/engine", "tools/fake-agent"]
 
 [workspace.package]
 version = "0.1.0"
