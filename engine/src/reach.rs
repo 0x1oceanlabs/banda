@@ -32,7 +32,7 @@ use tokio::sync::watch;
 use tokio_rustls::rustls;
 
 /// How long a door on the tailnet has to take a connection.
-const CONNECTING: Duration = Duration::from_secs(10);
+pub(crate) const CONNECTING: Duration = Duration::from_secs(10);
 
 /// How long a carry tries to reach the other machine before it says it
 /// cannot: a laptop that wakes, or a tailnet that comes back.
@@ -86,7 +86,7 @@ impl Guest {
 }
 
 /// A TLS connection to `name`, by the system's certificates.
-pub(crate) async fn tls(name: &str, port: u16) -> std::io::Result<Box<dyn Pipe>> {
+async fn tls(name: &str, port: u16) -> std::io::Result<Box<dyn Pipe>> {
     // Read once: the machines of a network meet over and over.
     static CONFIG: std::sync::OnceLock<Arc<rustls::ClientConfig>> = std::sync::OnceLock::new();
     let config = match CONFIG.get() {
@@ -120,6 +120,13 @@ async fn hello(paired: &Paired, pipe: Box<dyn Pipe>, kept: &Kept) -> Result<Clie
     Client::at_door(pipe, kept, &sign, "", "No door answers there.").await
 }
 
+/// A connection to `door`, a door on the tailnet, by TLS; none where it
+/// is no door's address or takes none.
+pub(crate) async fn tailnet(door: &str) -> Option<Box<dyn Pipe>> {
+    let (name, port) = door_at(door)?;
+    tls(name, port).await.ok()
+}
+
 /// A session at the first of `doors`, on the tailnet, that lets this
 /// machine in as the device `kept` names; where none answers, at its
 /// door by its host key, through this machine's relay (#2828). Else what
@@ -132,8 +139,8 @@ pub(crate) async fn at_doors(
     kept: &Kept,
 ) -> Result<Client, Option<Refusal>> {
     let mut refused = None;
-    for (name, port) in doors.iter().filter_map(|door| door_at(door)) {
-        let came = async { Some(hello(paired, tls(name, port).await.ok()?, kept).await) };
+    for door in doors {
+        let came = async { Some(hello(paired, tailnet(door).await?, kept).await) };
         match tokio::time::timeout(CONNECTING, came).await {
             Ok(Some(Ok(client))) => return Ok(client),
             Ok(Some(Err(Failure::Refused(refusal)))) => refused = Some(refusal),

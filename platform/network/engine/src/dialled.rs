@@ -233,6 +233,13 @@ fn refused(relay: &RelayUrl, reason: &str) -> Refusal {
     })
 }
 
+/// The machine `host_key` (base64url) names.
+fn host_of(host_key: &str) -> Result<PublicKey, Refusal> {
+    key_bytes(host_key)
+        .and_then(|bytes| PublicKey::from_bytes(&bytes).ok())
+        .ok_or_else(|| Refusal::invalid("`host_key` is not an Ed25519 key in base64url."))
+}
+
 /// Why a connection is closed for the next stream to dial anew: the
 /// window dialled again, or a stream on it was not answered.
 const AGAIN: iroh::endpoint::VarInt = iroh::endpoint::VarInt::from_u32(3);
@@ -256,9 +263,7 @@ impl Dialler {
         relay: &str,
         team: Option<DialledTeam>,
     ) -> Result<u16, Refusal> {
-        let host = key_bytes(host_key)
-            .and_then(|bytes| PublicKey::from_bytes(&bytes).ok())
-            .ok_or_else(|| Refusal::invalid("`host_key` is not an Ed25519 key in base64url."))?;
+        let host = host_of(host_key)?;
         let relay: RelayUrl = relay
             .parse()
             .map_err(|_| Refusal::invalid("`relay` is not a relay's address."))?;
@@ -350,17 +355,15 @@ impl Dialler {
             seed,
             team,
         } = at;
-        let host = (key_bytes(&host_key).and_then(|bytes| PublicKey::from_bytes(&bytes).ok()))
-            .ok_or_else(|| Refusal::invalid("`host_key` is no Ed25519 public key."))?;
+        let host = host_of(&host_key)?;
         if crate::door_at(&door).is_none() {
             return Err(Refusal::invalid(
                 "`door` is no door's address: https://<name>.<tailnet>.ts.net.",
             ));
         }
-        let mut teams = self.teams.lock().unwrap();
-        let line = teams.get(&host).and_then(|(_, line)| line.clone());
-        teams.insert(host, (seed, line));
-        drop(teams);
+        (self.teams.lock().unwrap().entry(host))
+            .and_modify(|(was, _)| *was = seed.clone())
+            .or_insert((seed, None));
         self.said(&host_key, team, Some(door));
         Ok(())
     }
@@ -404,7 +407,7 @@ impl Dialler {
     /// What signs as the device of the [`TeamDoor`] of `host_key`, by its
     /// key; none for a machine main said nothing of.
     pub(crate) fn team_signer(&self, host_key: &str) -> Option<Signer> {
-        let host = PublicKey::from_bytes(&key_bytes(host_key)?).ok()?;
+        let host = host_of(host_key).ok()?;
         let (seed, _) = self.teams.lock().unwrap().get(&host).cloned()?;
         let key = SecretKey::from_bytes(&seed.0);
         Some(Box::new(move |said| key.sign(said).to_bytes().to_vec()))
@@ -414,7 +417,7 @@ impl Dialler {
     /// relay, on the connection kept for it. None for a machine not
     /// dialled so, or that does not answer in time.
     pub(crate) async fn to_team(&self, host_key: &str) -> Option<Box<dyn Pipe>> {
-        let host = PublicKey::from_bytes(&key_bytes(host_key)?).ok()?;
+        let host = host_of(host_key).ok()?;
         let (seed, line) = self.teams.lock().unwrap().get(&host).cloned()?;
         let line = line?;
         let within = self.answers_within.unwrap_or(ANSWERS_WITHIN);

@@ -14,9 +14,6 @@ use banda_kernel::{CommandId, Refusal};
 use banda_network::{Signer, TeamDoor};
 use serde_json::Value;
 
-/// How long a door on the tailnet has to take a connection.
-const CONNECTING: std::time::Duration = std::time::Duration::from_secs(10);
-
 /// The doors of the team machines the window dialled.
 pub struct TeamDoors;
 
@@ -50,12 +47,8 @@ impl banda_network::carry::TeamDoors for TeamDoors {
     }
 
     async fn tailnet(&self, door: &str) -> Option<Box<dyn banda_kernel::devices::Pipe>> {
-        let (name, port) = banda_network::door_at(door)?;
-        let connecting = crate::reach::tls(name, port);
-        let pipe = tokio::time::timeout(CONNECTING, connecting)
-            .await
-            .ok()?
-            .ok()?;
-        Some(Box::new(pipe))
+        let connecting = crate::reach::tailnet(door);
+        let pipe = tokio::time::timeout(crate::reach::CONNECTING, connecting);
+        Some(Box::new(pipe.await.ok()??))
     }
 }
