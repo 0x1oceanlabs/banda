@@ -475,11 +475,9 @@ impl Call {
 
     /// The Person whose own the call acts on, as a Person's Quiet, to do
     /// what `right` names: its Person's, or its Agent's Person's, where an
-    /// Agent may do it there (`access::Members::own_to`). Only what changes
-    /// asks whether its Project is trusted.
+    /// Agent may do it there (`access::Members::own_to`).
     pub async fn own(&self, right: Right) -> Result<PersonId, Refusal> {
-        let agent = self.participant.agent().is_some();
-        let trusts = agent && right != Right::Read && self.trusts().await;
+        let trusts = self.participant.agent().is_some() && self.trusts().await;
         (self.project.project.members()).own_to(&self.participant, right, trusts)
     }
 

@@ -1607,14 +1607,15 @@ async fn a_task_a_members_device_started_is_theirs_and_its_agent_administers_not
     let shells = common::wait_for(Duration::from_secs(30), read).expect("a session opened");
     let usage = json!({ "file": "harnesses.toml", "key": "usage.read", "value": "false" });
     let usage = usage.to_string();
-    let mut agent = banda(
-        &engine.dir,
-        &["call", "keys.settings_set", "--params", &usage],
-    );
-    for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
-        agent.env(name, shells["session"][name].as_str().unwrap());
-    }
-    let set = agent.output().unwrap();
+    // What its `banda` answers, under its pass.
+    let as_agent = |args: &[&str]| {
+        let mut agent = banda(&engine.dir, args);
+        for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
+            agent.env(name, shells["session"][name].as_str().unwrap());
+        }
+        agent.output().unwrap()
+    };
+    let set = as_agent(&["call", "keys.settings_set", "--params", &usage]);
     assert!(!set.status.success(), "{set:?}");
     assert_eq!(
         refusal(&set.stderr)["error"]["message"],
@@ -1625,11 +1626,7 @@ async fn a_task_a_members_device_started_is_theirs_and_its_agent_administers_not
     // It sets Ann's Quiet, as she does with the bell, and not the
     // owner's (ADR 0181, decision 5; ADR 0162).
     let quiet = json!({ "until": null }).to_string();
-    let mut agent = banda(&engine.dir, &["call", "network.quiet", "--params", &quiet]);
-    for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
-        agent.env(name, shells["session"][name].as_str().unwrap());
-    }
-    let set = agent.output().unwrap();
+    let set = as_agent(&["call", "network.quiet", "--params", &quiet]);
     assert!(set.status.success(), "{set:?}");
     let set: Value = serde_json::from_slice(&set.stdout).unwrap();
     let hers = commanded(
@@ -1641,11 +1638,7 @@ async fn a_task_a_members_device_started_is_theirs_and_its_agent_administers_not
     .await;
     assert_eq!(hers["ok"], set["ok"], "the same Quiet, said once");
     // And reads hers.
-    let mut agent = banda(&engine.dir, &["call", "network.quieted", "--count", "1"]);
-    for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
-        agent.env(name, shells["session"][name].as_str().unwrap());
-    }
-    let read = agent.output().unwrap();
+    let read = as_agent(&["call", "network.quieted", "--count", "1"]);
     assert!(read.status.success(), "{read:?}");
     let read: Value = serde_json::from_slice(&read.stdout).unwrap();
     assert_eq!(read.get("ok").unwrap_or(&read), &set["ok"], "{read}");

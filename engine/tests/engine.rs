@@ -2307,7 +2307,7 @@ fn a_project_the_person_does_not_trust_loads_only_their_own_settings() {
     assert_eq!(refusal(&answer), "forbidden");
     assert_eq!(
         text(&refused(&answer)["error"]["message"]),
-        "An Agent sets its Person's own, as their Quiet, only where they trust its Project."
+        "An Agent changes this only where its Person trusts its Project."
     );
     let quieted = ["call", "network.quieted", "--count", "1"];
     let read = places.as_agent(&shells["session"], &quieted);
