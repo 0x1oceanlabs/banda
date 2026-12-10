@@ -3,7 +3,7 @@
 //! from there (ADR 0098, decision 14). Pure: the caller brings the
 //! Thread's times and state, all the engine's.
 
-use crate::model::Archived;
+use crate::model::{Archived, ListedThread};
 use banda_kernel::Refusal;
 
 /// Whether a Thread may be archived: not one at work, and not one that
@@ -47,6 +47,16 @@ fn idle(works: bool, asks: bool, (doing, act): (&str, &str)) -> Result<(), Refus
         )));
     }
     Ok(())
+}
+
+impl ListedThread {
+    /// Whether the Thread is archived now, by the rule a window applies to
+    /// the list it follows too: written beside the rule, as the model
+    /// calls none (P5-1).
+    pub fn is_archived(&self) -> bool {
+        let asks = !self.asking.is_empty();
+        holds(self.archived, self.thread.updated_at, self.works(), asks)
+    }
 }
 
 /// Whether a Thread is archived: its Person archived it, nothing happened

@@ -86,3 +86,262 @@ fn agents_talk_through_one_door() {
         }
     }
 }
+
+/// The code of a file before its tests, without its comments.
+fn shipped(code: &str) -> String {
+    let code = code
+        .split("#[cfg(test)]\nmod tests")
+        .next()
+        .unwrap_or_default();
+    (code.lines())
+        .map(|line| match line.find("//") {
+            // A comment's, not a string's as "https://": after a space or
+            // at the start.
+            Some(at) if at == 0 || line[..at].ends_with(char::is_whitespace) => &line[..at],
+            _ => line,
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The paths a file names in its crate, each as its segments after
+/// `crate::`: `crate::rules::later::asleep`, and each of a group's,
+/// nested ones too: `use crate::{waits, crews::{brief, asker}}` names
+/// `waits`, `crews::brief` and `crews::asker`.
+fn named(code: &str) -> Vec<Vec<String>> {
+    /// The paths of `text`, which starts after `before`'s `::`: one, or
+    /// a group's in braces. What it read ends at the returned length.
+    fn paths(text: &str, before: &[String], found: &mut Vec<Vec<String>>) -> usize {
+        let mut path = before.to_vec();
+        let mut at = 0;
+        loop {
+            at = text.len() - text[at..].trim_start().len();
+            if let Some(group) = text[at..].strip_prefix('{') {
+                at += 1;
+                let mut read = 0;
+                loop {
+                    read += paths(&group[read..], &path, found);
+                    let rest = group[read..].trim_start();
+                    read = group.len() - rest.len();
+                    match rest.chars().next() {
+                        Some(',') => read += 1,
+                        Some('}') => return at + read + 1,
+                        _ => return at + read,
+                    }
+                }
+            }
+            let word = text[at..]
+                .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .unwrap_or(text.len() - at);
+            if word > 0 {
+                path.push(text[at..at + word].to_owned());
+                at += word;
+            }
+            match text[at..].strip_prefix("::") {
+                Some(_) => at += 2,
+                None => {
+                    if path.len() > before.len() {
+                        found.push(path);
+                    }
+                    return at;
+                }
+            }
+        }
+    }
+    let mut found = Vec::new();
+    for (at, _) in code.match_indices("crate::") {
+        paths(&code[at + "crate::".len()..], &[], &mut found);
+    }
+    found
+}
+
+/// The store keeps rows and the model says what they are: neither calls a
+/// rule (P5-1, #2565). What the store reads is put together with the rules
+/// above it, in `listing.rs`; the store calls no function of another file
+/// but the search index it writes with its rows, and the model none. A
+/// type or a constant of a context they may name: its table is that
+/// context's, which the store's split by owners (P5-2) takes on.
+#[test]
+fn the_store_and_the_model_call_no_rule() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    for (file, may) in [
+        ("store.rs", &["model", "search"][..]),
+        ("model.rs", &[][..]),
+    ] {
+        let code = shipped(&std::fs::read_to_string(src.join(file)).unwrap());
+        for path in named(&code) {
+            // A module itself, or a function of one: a name in lower case
+            // after the first; a type or a constant is no call.
+            let calls = path.len() == 1
+                || (path.iter().skip(1))
+                    .any(|segment| segment.starts_with(|c: char| c.is_lowercase()));
+            let module = path[0].as_str();
+            assert!(
+                !calls || may.contains(&module),
+                "{file} reaches {}, a function or module of `{module}`: what it \
+                 puts together with a rule goes above it, as listing.rs does",
+                path.join("::")
+            );
+        }
+    }
+}
+
+/// The module's contexts, as the audit maps them (P5-1; the research
+/// "deep refactor plan", §4.3): each file of the engine's code in one. The
+/// core, a Task's turns, is the centre every context reaches and is left
+/// out of the edges below: a file that comes into it leaves the edges
+/// unseen, so its list only falls too.
+const CONTEXTS: &[(&str, &[&str])] = &[
+    (
+        "core",
+        // list: agents-core-files
+        &[
+            "lib",
+            "model",
+            "store",
+            "rules",
+            "rules/moves",
+            "rules/message",
+            "rules/prompt",
+            "rules/title",
+            "writer",
+            "effects",
+            "drive",
+            "between",
+            "live",
+            "transcript",
+            "sending",
+            "offers",
+            "chosen_modes",
+            "full_access",
+            "switching",
+            "retirements",
+            "handoff",
+            "aside",
+            "titles",
+            "notices",
+            "images",
+            "kept",
+            "entries",
+            "changes",
+            "deleting",
+            "old_agents",
+            "agent_pane",
+            "skills",
+            "queue",
+            "starters",
+            "listing",
+        ],
+    ),
+    ("acp", &["acp"]),
+    ("questions", &["questions", "asks"]),
+    ("lanes", &["lanes", "crews"]),
+    ("visuals", &["visuals", "visual_page", "laying"]),
+    (
+        "moving",
+        &["to_project", "to_machine", "moving", "rules/to_project"],
+    ),
+    ("between", &["elsewhere", "rules/to_thread", "sent", "talk"]),
+    ("plan", &["plans"]),
+    ("standing", &["standing", "counts"]),
+    ("waits", &["waits"]),
+    (
+        "later",
+        &[
+            "laters",
+            "rules/later",
+            "time_comes",
+            "marks",
+            "rules/archive",
+        ],
+    ),
+    ("live", &["doing", "touching"]),
+    ("search", &["search"]),
+    ("issues", &["issues", "notes"]),
+];
+
+/// The edges between the module's contexts, the core left out: which
+/// context names which in its code. Each is a coupling P5-2 and P5-3 are
+/// to cut or keep on purpose; a new one is a new coupling, which asks for
+/// Roma's word.
+// list: agents-context-edges
+const EDGES: &[(&str, &str)] = &[
+    ("acp", "live"),          // the adapter says where a call touches (touching::Place)
+    ("between", "plan"),      // a Task told elsewhere says how its Plan stands
+    ("between", "questions"), // a message held for a Person is a Question withdrawn or written
+    ("between", "standing"),  // what another Project reads of a Task is where it stands
+    ("between", "waits"),     // an ask waits on the Task it asked: one wait, the waits'
+    ("issues", "between"),    // a note goes to the Task's own Thread, as to_thread says
+    ("lanes", "acp"),         // sub-agents and Crews are read from what the Harness said
+    ("lanes", "live"),        // a sub-agent's calls touch places as the Agent's do
+    ("lanes", "questions"),   // a sub-agent's or a Crew's agent's Question is a Question
+    ("later", "between"),     // a Task that wakes lets go of, or times out, what it asked elsewhere
+    ("later", "waits"),       // a wait's time comes as a Later's does
+    ("live", "acp"),          // what a turn does now is read from what the Harness said
+    ("moving", "acp"),        // a move carries the Harness's evidence of its session
+    ("moving", "between"),    // a move waits for what another Project still owes the Task
+    ("moving", "search"),     // a moved Task is indexed where it lands
+    ("moving", "visuals"),    // a moved Task takes its Visuals
+    ("moving", "waits"),      // a moved Task's waits end with it
+    ("plan", "between"),      // a Plan's step is told to the Task's own Thread
+    ("plan", "issues"),       // a Plan's step is said in one line, as a note is
+    ("questions", "issues"),  // a Question's words are said in one line, as a note is
+    ("questions", "lanes"),   // a Crew's Question moves with its Crew
+    ("standing", "later"),    // a Task put off sleeps: Later outranks where it stands
+    ("standing", "live"),     // a Task at work stands by what it does now
+    ("standing", "plan"),     // a Plan's step that waits for its Person holds the Task theirs
+    ("waits", "between"),     // a wait on another Task is an ask's, answered over the road
+    ("waits", "later"),       // a wait ends as a Later does, by its time or its wake
+];
+
+/// The edges between contexts are the list above, each one there and none
+/// it does not have: a new one fails, and one gone must leave the list, so
+/// it only falls.
+#[test]
+fn the_contexts_reach_each_other_only_as_listed() {
+    let context = |module: &str| {
+        (CONTEXTS.iter())
+            .find(|(_, modules)| modules.contains(&module))
+            .map(|(context, _)| *context)
+    };
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut found = std::collections::BTreeSet::new();
+    for (path, code) in code() {
+        if path.extension().is_none_or(|extension| extension != "rs") {
+            continue;
+        }
+        let file = path.strip_prefix(&src).unwrap().with_extension("");
+        let file = file.to_string_lossy().replace('\\', "/");
+        let module = match file.split_once('/') {
+            Some(("rules", rest)) => format!("rules/{}", rest.split('/').next().unwrap()),
+            Some((top, _)) => top.to_owned(),
+            None => file.clone(),
+        };
+        let Some(from) = context(&module) else {
+            panic!("{file} is in no context of CONTEXTS: put it in one");
+        };
+        for named in named(&shipped(&code)) {
+            let to = match (named[0].as_str(), named.get(1)) {
+                ("rules", Some(next)) if context(&format!("rules/{next}")).is_some() => {
+                    format!("rules/{next}")
+                }
+                (top, _) => top.to_owned(),
+            };
+            let Some(to) = context(&to) else { continue };
+            if from != to && from != "core" && to != "core" {
+                found.insert((from, to));
+            }
+        }
+    }
+    let listed: std::collections::BTreeSet<_> = EDGES.iter().copied().collect();
+    let new: Vec<_> = found.difference(&listed).collect();
+    assert!(
+        new.is_empty(),
+        "contexts reach each other anew: {new:?}; take the road through the core, or ask Roma"
+    );
+    let gone: Vec<_> = listed.difference(&found).collect();
+    assert!(
+        gone.is_empty(),
+        "these edges are gone: take them out of EDGES, which only falls: {gone:?}"
+    );
+}

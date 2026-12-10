@@ -575,16 +575,11 @@ impl Transcript {
                 };
                 let tool = tool.unwrap_or(ToolKind::Other);
                 let (sub, crew) = (self.sub, self.crew);
-                let asker =
-                    self.project
-                        .read(move |sql| match (sub, crew) {
-                            (Some(sub), _) => store::lane_label(sql, sub),
-                            (None, Some(crew)) => Ok(store::crew_title(sql, crew)?
-                                .map(|title| crate::crews::asker(&title))),
-                            (None, None) => Ok(None),
-                        })
-                        .await
-                        .map_err(plain)?;
+                let asker = self
+                    .project
+                    .read(move |sql| crate::listing::asker(sql, sub, crew))
+                    .await
+                    .map_err(plain)?;
                 let whose = questions::Whose {
                     sub: self.sub,
                     asker,

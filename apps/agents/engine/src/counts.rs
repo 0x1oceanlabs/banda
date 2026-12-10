@@ -8,10 +8,10 @@
 //! cases its tests read.
 //! Pure: the caller brings the lists and the time.
 
-use crate::model::{ListedThread, ThreadId};
+pub use crate::model::{Calls, Stand, Stands};
+use crate::model::{ListedThread, ThreadId, UNTITLED};
 use crate::rules::later::asleep;
 use crate::rules::title::{one_line, start};
-pub use crate::standing::{Calls, Stand, Stands};
 use crate::standing::{stands, woke_at};
 use banda_kernel::ProjectId;
 use serde::{Deserialize, Serialize};
@@ -25,9 +25,6 @@ pub fn counted(thread: &ListedThread, now: i64, holds: bool) -> Option<Stands> {
     let stands = stands(thread, now, holds);
     matches!(stands.stand, Stand::Turn | Stand::Working | Stand::WaitsOn).then_some(stands)
 }
-
-/// What a Task with no title yet is called.
-pub const UNTITLED: &str = "New Task";
 
 /// `thread`'s title as the sidebar shows it: "New Task" while it has none.
 pub fn shown_title(thread: &ListedThread) -> &str {
@@ -578,7 +575,7 @@ mod tests {
         let runs = turn(thread("Runs", 100), TurnState::Running, 50);
         let runs = put_off(runs, later(2_000, None, None));
         let asleep = Stands {
-            does: Some(crate::standing::Does::Working),
+            does: Some(crate::model::Does::Working),
             ..Stands::at(Stand::Later)
         };
         assert_eq!(stands(&runs, 1_000, true), asleep);

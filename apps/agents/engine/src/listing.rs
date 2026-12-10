@@ -1,0 +1,133 @@
+//! What a list of Tasks reads of each (ADR 0103, decision 10; ADR 0098):
+//! the store's rows, with the rules that say what they show. Who asks a
+//! Question, what names a sub-agent, a Crew in brief, and whether the
+//! latest turn went into a wait are the rules' (`lanes`, `crews`, `waits`);
+//! the rows are the store's, which calls no rule (P5-1).
+
+use crate::doing::AtWork;
+use crate::model::{
+    Asking, CrewBrief, CrewId, LatestTurn, ListedThread, SubagentId, Subagents, ThreadId, TurnState,
+};
+use crate::store;
+use banda_kernel::Error;
+use rusqlite::Connection;
+
+/// The Project's Threads, the latest first, each with where its work
+/// stands and what it does now, from `doing`: memory's, not the store's,
+/// read before them. A Thread takes what its latest turn does while that
+/// runs, so one whose turn ended or was handed over meanwhile takes none.
+pub fn threads(sql: &Connection, doing: &AtWork) -> Result<Vec<ListedThread>, Error> {
+    listed(sql, doing, None, None)
+}
+
+/// The Project's Threads as [`threads`] lists them, or `only` that one;
+/// the latest `limit` of them, reading no more than those.
+pub fn listed(
+    sql: &Connection,
+    doing: &AtWork,
+    only: Option<ThreadId>,
+    limit: Option<u16>,
+) -> Result<Vec<ListedThread>, Error> {
+    store::thread_rows(sql, only, limit)?
+        .into_iter()
+        .map(|(thread, (agent, parent), (later, seen, archived))| {
+            let mut latest = store::last_begun(sql, thread.id)?;
+            if let Some(latest) = latest.as_mut() {
+                latest.into_wait = crate::waits::into_wait(sql, latest.turn)?;
+            }
+            let now = latest.as_ref().and_then(|latest| {
+                let (turn, now) = doing.get(&thread.id)?;
+                let runs = latest.turn == *turn && latest.state == TurnState::Running;
+                runs.then(|| now.clone())
+            });
+            Ok(ListedThread {
+                agent,
+                parent,
+                subagents: subagents(sql, thread.id, latest.as_ref())?,
+                crew: crew(sql, thread.id)?,
+                crew_ended: store::crew_went_on(sql, thread.id, latest.as_ref())?,
+                stands: None,
+                latest,
+                asking: asking(sql, thread.id)?,
+                message: store::latest_message(sql, thread.id)?,
+                waits: store::waits(sql, thread.id)?,
+                later,
+                seen,
+                archived,
+                now: now.unwrap_or_default(),
+                changed_lines: store::last_changed_lines(sql, thread.id)?,
+                thread,
+            })
+        })
+        .collect()
+}
+
+/// The Thread's Questions that still wait for an answer, the first asked
+/// first, each with who asks it: a sub-agent by its label, a Crew's agent
+/// by its Crew.
+pub fn asking(sql: &Connection, thread: ThreadId) -> Result<Vec<Asking>, Error> {
+    store::asking_rows(sql, thread)?
+        .into_iter()
+        .map(|(question, (sub, crew))| {
+            let asker = asker(sql, sub, crew)?;
+            Ok(Asking { asker, ..question })
+        })
+        .collect()
+}
+
+/// Who asks a Question, in words: sub-agent `sub` by its label, else the
+/// agent of Crew `crew` by its Crew; none for the Agent itself.
+pub fn asker(
+    sql: &Connection,
+    sub: Option<SubagentId>,
+    crew: Option<CrewId>,
+) -> Result<Option<String>, Error> {
+    match (sub, crew) {
+        (Some(sub), _) => lane_label(sql, sub),
+        (None, Some(crew)) => {
+            Ok(store::crew_title(sql, crew)?.map(|title| crate::crews::asker(&title)))
+        }
+        (None, None) => Ok(None),
+    }
+}
+
+/// What names sub-agent `sub` (ADR 0103, decision 17), among those started
+/// beside it, by the same parent in the same turn; none for a lane no
+/// longer kept.
+pub fn lane_label(sql: &Connection, sub: SubagentId) -> Result<Option<String>, Error> {
+    Ok(store::lane_beside(sql, sub)?.map(|(lane, siblings)| crate::lanes::label(&lane, &siblings)))
+}
+
+/// The Thread's direct sub-agents as its list says them (ADR 0103,
+/// decision 10): how many work, and how many failed since `latest` began,
+/// while the Thread works, its turn running or one of them working on
+/// after it ended, and one of them works or failed. None otherwise.
+fn subagents(
+    sql: &Connection,
+    thread: ThreadId,
+    latest: Option<&LatestTurn>,
+) -> Result<Option<Subagents>, Error> {
+    let Some(latest) = latest else {
+        return Ok(None);
+    };
+    let (working, failed, one) = store::subagents_at_work(sql, thread, latest.began)?;
+    let works = latest.state == TurnState::Running || working > 0;
+    if !works || working + failed == 0 {
+        return Ok(None);
+    }
+    let only = match one {
+        Some(one) if working == 1 => lane_label(sql, one)?,
+        _ => None,
+    };
+    Ok(Some(Subagents {
+        working,
+        failed,
+        only,
+    }))
+}
+
+/// The Thread's Crew at work as its list says it (ADR 0103, decision 10):
+/// the one that started last.
+fn crew(sql: &Connection, thread: ThreadId) -> Result<Option<CrewBrief>, Error> {
+    Ok(store::working_crew(sql, thread)?.map(|crew| crate::crews::brief(&crew)))
+}
