@@ -29,9 +29,9 @@ import {
   SelectValue,
 } from "@banda/ui/components/select"
 import { RowFrame } from "@banda/ui/components/setting-row"
+import { useAct } from "@banda/ui/hooks/use-act"
 import { EllipsisIcon } from "lucide-react"
 import { InviteDialog } from "../devices/InviteDialog"
-import { failedWords } from "./machines"
 import {
   removeWords,
   ROLE_WORDS,
@@ -60,17 +60,15 @@ export function useMembers(engine: Engine, on = true) {
   useEffect(() => {
     if (!on) return
     let live = true
-    void Promise.allSettled([
-      engine.call("members.list", {}),
-      engine.call("network.list", {}),
-    ]).then(([members, listed]) => {
-      if (!live || members.status !== "fulfilled") return
-      setRead({
-        engine,
-        members: members.value,
-        ...(listed.status === "fulfilled" && { listed: listed.value }),
-      })
-    })
+    void (async () => {
+      const members = await engine.call("members.list", {})
+      // An admin's alone to read: asked only of an admin.
+      const listed =
+        yourRole(members) === "admin"
+          ? await engine.call("network.list", {}).catch(() => undefined)
+          : undefined
+      if (live) setRead({ engine, members, ...(listed && { listed }) })
+    })().catch(() => {})
     return () => {
       live = false
     }
@@ -103,25 +101,17 @@ export function Members({
   again: () => void
 }) {
   const [inviting, setInviting] = useState(false)
-  // What the engine refused of the last change, and whose row it was.
-  const [refused, setRefused] = useState<{ person: string; words: string }>()
+  // Whose row the last change was, to show what the engine refused there.
+  const [refused, setRefused] = useState<string>()
   const [removing, setRemoving] = useState<string>()
-  const [busy, setBusy] = useState(false)
+  const { busy, problem, act } = useAct()
   if (!read) return null
   const admin = yourRole(read.members) === "admin"
   const { listed } = read
   const shown = shownMembers(read.members, listed?.devices)
-  const act = (person: string, run: () => Promise<unknown>) => {
-    setBusy(true)
-    setRefused(undefined)
-    void run()
-      .catch((error: unknown) =>
-        setRefused({ person, words: failedWords(error) })
-      )
-      .finally(() => {
-        setBusy(false)
-        again()
-      })
+  const change = (person: string, run: () => Promise<unknown>) => {
+    setRefused(person)
+    void act(run).then(again)
   }
   return (
     <>
@@ -136,12 +126,10 @@ export function Members({
               name={name}
               admin={admin}
               busy={busy}
-              refused={
-                refused?.person === member.person ? refused.words : undefined
-              }
+              refused={refused === member.person ? problem : undefined}
               removing={removing === member.person}
               onRole={(role) =>
-                act(member.person, () =>
+                change(member.person, () =>
                   engine.command("members.role", {
                     person: member.person,
                     role,
@@ -151,7 +139,7 @@ export function Members({
               onRemoving={(on) => setRemoving(on ? member.person : undefined)}
               onRemove={() => {
                 setRemoving(undefined)
-                act(member.person, () =>
+                change(member.person, () =>
                   engine.command("members.remove", { person: member.person })
                 )
               }}

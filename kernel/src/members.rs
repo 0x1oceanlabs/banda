@@ -111,23 +111,35 @@ pub(crate) struct About {
 impl About {
     /// What the fact by `author` at `at` that made `person` a member says
     /// of them: who brought them, where it was another Person, and when.
-    fn first(person: PersonId, author: &Participant, at: i64, name: Option<String>) -> About {
+    fn first(person: PersonId, author: &Participant, at: i64) -> About {
         let by = match author {
             Participant::Person(by) if *by != person => Some(*by),
             _ => None,
         };
         About {
-            name,
+            name: None,
             by,
             since: Some(at),
         }
     }
+}
 
-    /// Takes in what a later fact of a member says: a name it gives.
-    fn named(&mut self, name: Option<String>) {
-        if name.is_some() {
-            self.name = name;
-        }
+/// Takes in what the fact `changed`, by `author` at `at`, says of its
+/// member: what their first fact says, and the name the last gives.
+fn took(
+    about: &mut BTreeMap<PersonId, About>,
+    changed: &MemberChanged,
+    author: &Participant,
+    at: i64,
+) {
+    let person = changed.person;
+    if changed.role.is_none() {
+        about.remove(&person);
+        return;
+    }
+    let kept = (about.entry(person)).or_insert_with(|| About::first(person, author, at));
+    if changed.name.is_some() {
+        kept.name.clone_from(&changed.name);
     }
 }
 
@@ -200,20 +212,11 @@ impl Members {
                 // is passed over, as an older engine passes over this.
                 if let Ok(changed) = serde_json::from_value::<MemberChanged>(event.payload) {
                     said = true;
-                    let person = changed.person;
                     match changed.role {
-                        Some(role) => {
-                            if roles.insert(person, role).is_none() {
-                                let first = About::first(person, &event.author, event.at, None);
-                                about.insert(person, first);
-                            }
-                            about.entry(person).or_default().named(changed.name);
-                        }
-                        None => {
-                            roles.remove(&person);
-                            about.remove(&person);
-                        }
+                        Some(role) => drop(roles.insert(changed.person, role)),
+                        None => drop(roles.remove(&changed.person)),
                     }
+                    took(&mut about, &changed, &event.author, event.at);
                 }
             }
         }
@@ -225,9 +228,9 @@ impl Members {
                 name: None,
             };
             let author = Participant::Person(person);
+            took(&mut about, &first, &author, crate::now_ms());
             say(machine, author, first).await?;
             roles.insert(person, role);
-            about.insert(person, About::first(person, &author, crate::now_ms(), None));
         }
         // Facts it reads that leave no admin, as a later engine's might:
         // the owner stays one, so the machine is never shut to them.
@@ -235,7 +238,7 @@ impl Members {
             let (person, role) = self.first();
             roles.insert(person, role);
         }
-        self.read_about(about);
+        self.change_about(|kept| *kept = about);
         self.read_as(roles);
         Ok(())
     }
@@ -355,17 +358,8 @@ impl Members {
                 "This engine keeps no log of the machine's: its members do not change.",
             )
         })?;
-        let person = changed.person;
-        let mut about = self.about();
-        match changed.role {
-            Some(_) => about
-                .entry(person)
-                .or_insert_with(|| About::first(person, &author, crate::now_ms(), None))
-                .named(changed.name.clone()),
-            None => drop(about.remove(&person)),
-        }
-        say(machine, author, changed).await?;
-        self.read_about(about);
+        say(machine, author, changed.clone()).await?;
+        self.change_about(|about| took(about, &changed, &author, crate::now_ms()));
         self.read_as(roles);
         Ok(())
     }

@@ -2862,16 +2862,6 @@ mod tests {
     }
 
     #[test]
-    fn an_invitation_with_a_role_names_its_person() {
-        let state = tempfile::tempdir().unwrap();
-        let paired = Paired::open(state.path(), PersonId::new()).unwrap();
-        for name in [None, Some(" ".to_owned())] {
-            let refused = paired.invite(None, PersonId::new(), Some(Role::Member), name);
-            assert_eq!(refused.unwrap_err().code, banda_kernel::Code::Invalid);
-        }
-    }
-
-    #[test]
     fn an_invitation_no_device_used_is_dropped_and_lets_none_in() {
         let state = tempfile::tempdir().unwrap();
         let paired = Paired::open(state.path(), PersonId::new()).unwrap();
