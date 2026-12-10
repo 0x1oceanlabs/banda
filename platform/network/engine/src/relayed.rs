@@ -264,6 +264,41 @@ async fn dial(
 /// Who the door by the key holds as a device's, and the dial to another
 /// machine by its key.
 impl Paired {
+    /// Why `other` was not met where none of its doors answered, nor its
+    /// key at this machine's relay, in words that say what to do (#2831).
+    /// The network's log does not say another machine's relay, so a
+    /// different one is said as a guess beside sleep.
+    pub(crate) fn unreached(&self, other: &crate::Member) -> String {
+        let name = other.name.as_deref().unwrap_or("That machine");
+        let doors = match other.doors.is_empty() {
+            true => format!("{name} serves no door that answers"),
+            false => format!("{name}'s doors do not answer"),
+        };
+        let Some(relay) = self.0.relay.get().and_then(|relay| relay.borrow().clone()) else {
+            return format!(
+                "{doors}, and this machine names no relay to reach it by its key. Name the same relay in both machines' machine.toml."
+            );
+        };
+        let Some(endpoint) = self.0.endpoint.borrow().clone() else {
+            return format!(
+                "{doors}, and this machine is not at its relay {relay}: it is no relay's address, or the relay does not answer."
+            );
+        };
+        let at = (relay.parse::<RelayUrl>().ok())
+            .and_then(|url| url.host_str().map(str::to_owned))
+            .unwrap_or(relay);
+        let status = iroh::Watcher::get(&mut endpoint.home_relay_status());
+        if let Some(reason) = status.iter().find_map(|one| one.auth_denied_reason()) {
+            return format!(
+                "{doors}, and {at} does not let this machine's host key in ({reason}). Add it to the relay's list: {}",
+                endpoint.id()
+            );
+        }
+        format!(
+            "{doors}, nor does it answer by its key at {at}: it is asleep, or at another relay. Name the same relay in both machines' machine.toml."
+        )
+    }
+
     /// Whether the door takes the key `key` dials it by as a device's:
     /// one paired, or another machine of the network, which comes by its
     /// host key to share the log and carry what a Task asks there.
@@ -665,6 +700,12 @@ mod tests {
         mac.join(crate::invited::Owner::machine(), log, None)
             .unwrap();
         assert!(arc.comes(&mac.host_key()) && mac.comes(&arc.host_key()));
+        // Were the Mac not met, arc would say where it asked (#2831).
+        let why = arc.unreached(&arc.others()[0]);
+        assert!(
+            why.starts_with("m1pro serves no door that answers, nor does it answer by its key at "),
+            "{why}"
+        );
 
         let (wait, arc_key) = (Duration::from_secs(20), arc.host_key_text());
         let pipe = tokio::time::timeout(wait, mac.by_key(&arc_key))

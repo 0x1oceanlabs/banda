@@ -294,6 +294,8 @@ export const DOES = {
   "devices.machines": "read",
   "network.members": "read",
   "devices.members": "read",
+  "network.unmet": "read",
+  "devices.unmet": "read",
   "network.quiet": "act",
   "devices.quiet": "act",
   "network.quieted": "read",

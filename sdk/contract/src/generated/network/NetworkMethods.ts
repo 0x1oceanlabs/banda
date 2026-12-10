@@ -32,6 +32,7 @@ import type { Serving } from "./Serving";
 import type { Shown } from "./Shown";
 import type { Unhand } from "./Unhand";
 import type { Uninviting } from "./Uninviting";
+import type { Unmet } from "./Unmet";
 
 export type NetworkMethods = { 
 /**
@@ -200,6 +201,11 @@ machines: StreamMethod<Reaching, Array<Machine>>,
  * first, and this machine marked `here`.
  */
 members: StreamMethod<Nothing, Array<Member>>, 
+/**
+ * The other machines this one did not meet at its last try, and
+ * why, in words; none once they meet (#2831).
+ */
+unmet: StreamMethod<Nothing, Array<Unmet>>, 
 /**
  * Sets the caller's own Quiet (ADR 0181): until a time in ms,
  * until turned off with none, or off with a past one. The owner's
