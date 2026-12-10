@@ -167,6 +167,7 @@ fn the_store_and_the_model_call_no_rule() {
     for (file, may) in [
         ("store.rs", &["model", "search"][..]),
         ("model.rs", &[][..]),
+        ("model/list.rs", &[][..]),
     ] {
         let code = shipped(&std::fs::read_to_string(src.join(file)).unwrap());
         for path in named(&code) {
