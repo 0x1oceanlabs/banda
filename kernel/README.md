@@ -166,6 +166,16 @@ The kernel holds only what every module needs, and it names no module.
   it. The kernel reads them through as it opens the machine's scope; a
   log that says none has the owner as its one member, an admin, and says
   so first. An engine before this one passes over facts it does not know.
+  A machine that joined the Person's network keeps the PersonId it
+  minted, its owner, and `Members` keeps decision 8's table of names:
+  the network's Person, as the log this machine keeps itself says it
+  (`Devices::whose_network`, taken as the door starts and as a join
+  changes it), is a second name of the owner. `Members::named` is the
+  one place that says whom a name names, and `role_of` and a module's
+  `Call::person` read a Person through it; the door tells the devices'
+  port every name of a member (`Devices::members`). A member's own ID is
+  always theirs, only the owner has a second name, and nothing on disk is
+  rewritten (decision 19).
 - **The Project wall** (ADR 0019, decision 2). A caller with an Agent's
   pass calls, subscribes and streams only in that pass's Project. The
   kernel checks it where it finds the Project, before the access decision

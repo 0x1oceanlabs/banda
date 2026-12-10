@@ -112,7 +112,11 @@ invitation waits again. The door tells the module who the members are
 as it starts and as they change (`Devices::members`): a Person who is
 none loses their devices here and the invitations they made, unless the
 kernel is taking them in now; a restart catches up by itself. Only the
-owner's proof (`Owner`) writes the network's log. A file of the members' devices that does not read
+owner's proof (`Owner`) writes the network's log. The log's first entry
+names the network's Person (`begun`), the same on every machine of it;
+the module says it to the kernel (`Devices::whose_network`), as a
+second name of this machine's owner, who keeps the PersonId this machine
+minted (ADR 0179, decisions 8 and 19). A file of the members' devices that does not read
 is put aside as `members-devices.unread`, and said in the log. A machine expected for a move
 stands as the Person who expected it (`person` in its record).
 `network.list` says which device each invitation let in (`invited`, by

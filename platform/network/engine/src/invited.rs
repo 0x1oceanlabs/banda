@@ -470,16 +470,12 @@ fn only_the_owner() -> Refusal {
     )
 }
 
-/// The Person who calls: an invitation, or a machine expected, is theirs.
-/// An Agent reaches none of this module's methods: the machine's wall
-/// refuses its pass.
+/// The Person who calls, as the kernel names them (`Call::person`): an
+/// invitation, or a machine expected, is theirs. An Agent reaches none of
+/// this module's methods: the machine's wall refuses its pass.
 pub(super) fn person(call: &Call) -> Result<PersonId, Refusal> {
-    match call.participant() {
-        banda_kernel::Participant::Person(person) => Ok(person),
-        banda_kernel::Participant::Agent(_) => Err(Refusal::forbidden(
-            "Only a Person invites, or expects a machine.",
-        )),
-    }
+    (call.person())
+        .ok_or_else(|| Refusal::forbidden("Only a Person invites, or expects a machine."))
 }
 
 impl NetworkModule {
