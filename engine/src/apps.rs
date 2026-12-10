@@ -1675,54 +1675,80 @@ mod tests {
     /// say `guest` (ADR 0125, decision 4): these alone, each with why. A
     /// mark taken in error would let any machine the Person expects for
     /// one move do more here as the Person, so a new one is added here
-    /// with its reason.
+    /// with its reason, and with the kinds of effect it queues.
+    ///
+    /// A guest's call stands as a member at most, and that cap goes with
+    /// what it carries into another Project during the call, not with an
+    /// effect run after it (#2859). So no method a guest reaches queues an
+    /// effect that carries into another Project: those are the kinds named
+    /// `*-elsewhere`.
     #[test]
     fn only_these_methods_a_guest_reaches() {
-        let marked = [
+        let marked: [(&str, &str, &[&str]); 9] = [
             (
                 "agents.take_piece",
                 "it carries the packed Task's files here, a piece at a time",
+                &[],
             ),
             (
                 "agents.unpack_task",
                 "it has this machine unpack the Task it carried",
+                &[],
             ),
             (
                 "agents.give_back",
                 "it takes its copy back out when the Task stayed where it was",
+                &[],
             ),
             (
                 "agents.keeps",
                 "it asks how this machine keeps a Task, before it packs one for here",
+                &[],
             ),
             (
                 "agents.moved_on",
                 "it sends the Person's message to the Task it brought, and to no other",
+                &["turn.start", "turn.steer", "thread.title"],
             ),
             (
                 "git.folder_for",
                 "it asks whether this folder takes the folder's work, before it packs any",
+                &[],
             ),
             (
                 "git.unpack_folder",
                 "it puts the folder's work the Task goes on with here, before the Task",
+                &[],
             ),
             (
                 "network.meet",
                 "a machine of this network shares the network's log (ADR 0164, decision 6): \
                  the method refuses every guest that is no such machine",
+                &[],
             ),
             (
                 "network.leave",
                 "it says its move ended, so this machine expects it no more",
+                &[],
             ),
         ];
         let reached: Vec<String> = (every_method().into_iter())
             .filter(|(_, method)| method.guest)
             .map(|(name, _)| name)
             .collect();
-        let listed: Vec<&str> = marked.iter().map(|(name, _)| *name).collect();
+        let listed: Vec<&str> = marked.iter().map(|(name, ..)| *name).collect();
         assert_eq!(reached, listed, "the methods that say `guest`");
+        for (name, _, queues) in marked {
+            let elsewhere: Vec<&&str> = queues
+                .iter()
+                .filter(|kind| kind.ends_with("-elsewhere"))
+                .collect();
+            assert!(
+                elsewhere.is_empty(),
+                "{name} is a guest's and queues an effect that carries into another Project, \
+                 which would run without the guest's cap (#2859): {elsewhere:?}"
+            );
+        }
     }
 
     /// The workspace forbids `unsafe` (`[workspace.lints]`), and a crate
