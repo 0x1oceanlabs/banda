@@ -118,8 +118,9 @@ test("the owner alone shows no list, only Invite", async () => {
 
 test("Remove asks once in the row, and the engine's refusal is said there", async () => {
   const refusal = new Refused({
-    code: "conflict",
-    message: "This machine needs an admin: make another member one first.",
+    code: "not_found",
+    message:
+      "Ann is no member of this machine: a Person comes in by an invitation.",
   })
   const engine = machine([you(OWNER), ANN], true, refusal)
   const root = await shown(engine)

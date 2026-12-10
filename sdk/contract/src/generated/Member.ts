@@ -23,8 +23,9 @@ invited_by?: PersonId,
 since?: number, 
 /**
  * They are the machine's owner, whose engine this is and who made
- * its Projects (ADR 0179, decision 19): a fact, which says nothing
- * of what may be done to them. Left out for every other member.
+ * its Projects (ADR 0179, decision 19), and who stays its admin: no
+ * one changes their role or takes them out (decision 22). Left out
+ * for every other member.
  */
 owner?: boolean, 
 /**

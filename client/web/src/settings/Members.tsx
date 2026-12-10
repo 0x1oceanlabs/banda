@@ -4,12 +4,12 @@
  * their role, hidden while its one member is its owner; and "Invite a
  * member", an invitation with a role. An admin changes a role and removes
  * a member; another reads the list. The engine decides each: the page
- * shows its refusal in the row, as the last admin's.
+ * shows its refusal in the row.
  *
  * Who is an admin here the engine says: it marks the caller's own entry
  * (`you`). `network.list`, an admin's alone, says only how many devices
- * each has. The owner's row has no role control and no Remove until Roma
- * decides what may be done to the owner (#2771).
+ * each has. The owner's row has no role control and no Remove: the Person
+ * who set the machine up stays its admin (ADR 0179, decision 22).
  */
 import { useCallback, useEffect, useState } from "react"
 import type { Engine, Member, Role } from "@banda/contract"
@@ -197,7 +197,7 @@ function MemberRow({
   onRemoving: (on: boolean) => void
   onRemove: () => void
 }) {
-  // The owner's role is shown, and changed nowhere until Roma decides.
+  // The owner's role is shown, and changed nowhere (decision 22).
   const controls = admin && !member.owner
   return (
     <div

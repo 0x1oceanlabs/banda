@@ -5424,7 +5424,7 @@ async fn a_project_keeps_words_for_its_agents() {
 /// ADR 0179, decisions 1, 3 and 19: the members are the kernel's facts in
 /// this machine's log, the log of its scope and of no network; a machine
 /// whose log says none has its owner as its one admin, said once; and the
-/// last admin stays one.
+/// owner stays an admin (decision 22).
 #[tokio::test]
 async fn the_members_are_facts_of_this_machines_log_and_keep_an_admin() {
     let root = tempfile::tempdir().unwrap();
@@ -5478,16 +5478,18 @@ async fn the_members_are_facts_of_this_machines_log_and_keep_an_admin() {
     let kernel = open().await.unwrap();
     assert_eq!(said(&kernel, person).await, std::slice::from_ref(&first));
 
-    // The last admin stays one, and a Person is no member by a role.
+    // The Person who set the machine up stays its admin (decision 22),
+    // and a Person is no member by a role.
     for (method, params) in [
         ("role", json!({ "person": owner, "role": "member" })),
         ("remove", json!({ "person": owner })),
     ] {
         let refused = members(&kernel, person, method, params).await.unwrap_err();
-        assert_eq!(refused.code, Code::Conflict, "{method}");
+        assert_eq!(refused.code, Code::Forbidden, "{method}");
         assert_eq!(
             refused.message,
-            "This machine needs an admin: make another member one first."
+            "The Person who set this machine up stays its admin: no one changes their role or \
+             takes them out."
         );
     }
     let stranger = PersonId::new();
@@ -5545,34 +5547,56 @@ async fn the_members_are_facts_of_this_machines_log_and_keep_an_admin() {
     // An admin changes them: said in the log, by them, and so read again.
     let params = json!({ "person": stranger, "role": "admin" });
     members(&kernel, person, "role", params).await.unwrap();
-    members(&kernel, person, "remove", json!({ "person": owner }))
-        .await
-        .unwrap();
-    let list = members(&kernel, viewer, "list", Value::Null).await.unwrap();
-    assert_eq!(roles(&list), [(json!(stranger), json!("admin"))]);
+    // The owner stays an admin (decision 22): another admin neither makes
+    // them less nor takes them out.
+    let admin = viewer;
+    for (method, params) in [
+        ("role", json!({ "person": owner, "role": "member" })),
+        ("remove", json!({ "person": owner })),
+    ] {
+        let refused = members(&kernel, admin, method, params).await.unwrap_err();
+        assert_eq!(refused.code, Code::Forbidden, "{method}");
+    }
+    let list = members(&kernel, admin, "list", Value::Null).await.unwrap();
+    let both = [
+        (json!(owner), json!("admin")),
+        (json!(stranger), json!("admin")),
+    ];
+    assert_eq!(roles(&list), both);
     // Who brought them, and since when, is their first fact's: the
     // owner's, who wrote it, whom the table of names still names.
-    assert_eq!(list[0]["invited_by"], json!(owner), "{list}");
-    assert_eq!(list[0]["you"], true, "{list}");
-    assert!(list[0]["since"].is_i64(), "{list}");
-    let refused = members(&kernel, person, "list", Value::Null)
-        .await
-        .unwrap_err();
-    assert_eq!(refused.code, Code::Forbidden);
+    assert_eq!(list[1]["invited_by"], json!(owner), "{list}");
+    assert_eq!(list[1]["you"], true, "{list}");
+    assert!(list[1]["since"].is_i64(), "{list}");
     let_go(kernel, &data, &[&machine]).await;
+
+    // Facts an engine before decision 22 wrote that made the owner less:
+    // they are read as an admin all the same.
+    let sql = rusqlite::Connection::open(machine.join("project.sqlite3")).unwrap();
+    sql.execute(
+        "INSERT INTO kernel_events (id, module, kind, version, subject, author_kind, author_id, at, payload)
+         VALUES (?1, 'members', 'changed', 1, ?2, 'person', ?3, ?4, ?5)",
+        rusqlite::params![
+            Uuid::now_v7().to_string(),
+            owner.to_string(),
+            stranger.to_string(),
+            now_ms(),
+            json!({ "person": owner, "role": null }).to_string()
+        ],
+    )
+    .unwrap();
+    drop(sql);
     let kernel = open().await.unwrap();
-    let list = members(&kernel, viewer, "list", Value::Null).await.unwrap();
-    assert_eq!(roles(&list), [(json!(stranger), json!("admin"))]);
-    // Who brought them, and since when, is their first fact's: the
-    // owner's, who wrote it, whom the table of names still names.
-    assert_eq!(list[0]["invited_by"], json!(owner), "{list}");
-    assert_eq!(list[0]["you"], true, "{list}");
-    assert!(list[0]["since"].is_i64(), "{list}");
-    let changes: Vec<Value> = said(&kernel, viewer)
+    let list = members(&kernel, admin, "list", Value::Null).await.unwrap();
+    assert_eq!(roles(&list), both);
+    members(&kernel, person, "list", Value::Null).await.unwrap();
+    let changes: Vec<Value> = said(&kernel, admin)
         .await
         .into_iter()
         .map(|(said, _)| said)
         .collect();
+    // The engine wrote nothing of its own about the owner: the facts stay
+    // as they were.
     assert_eq!(
         changes[2..],
         [
@@ -5580,6 +5604,17 @@ async fn the_members_are_facts_of_this_machines_log_and_keep_an_admin() {
             json!({ "person": owner, "role": null }),
         ]
     );
+    // Brought by no one, since their first fact.
+    assert_eq!(list[0]["invited_by"], Value::Null, "{list}");
+    assert_eq!(list[0]["since"], json!(since), "{list}");
+
+    // Another member taken out loses the machine at once.
+    let removed = json!({ "person": stranger });
+    members(&kernel, person, "remove", removed).await.unwrap();
+    let refused = members(&kernel, admin, "list", Value::Null)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden);
 }
 
 #[tokio::test]
