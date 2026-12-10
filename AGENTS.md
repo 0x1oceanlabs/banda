@@ -254,6 +254,10 @@ opens there to be clicked through, and is driven the same way.
 `scripts/drive.mjs --help` has the rest: `--tab` for the browser's tabs,
 `drag`, `fill`, `wait`, `eval`, `size`.
 
+A slice that needs two machines is tried on two trials, on arc and
+devbox, joined through a test relay of your own:
+[`docs/trials-on-two-machines.md`](docs/trials-on-two-machines.md).
+
 A change to the window's speed says its numbers: `scripts/bench.mjs`
 writes long Tasks in the trial, sets their Agents to work and measures
 the page, before the change and after (#2448); `scripts/drive.mjs
