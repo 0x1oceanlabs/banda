@@ -261,7 +261,7 @@ test("a key while arc is away says it was not sent and goes nowhere; arc back, t
   expect(existsSync(arc!.disk(join(folder, "away.txt")))).toBe(false)
 })
 
-test("a terminal closed while arc is away says it closes there once arc is back, and the window asks arc nothing of it: this machine's engine carries the close (ADR 0182)", async () => {
+test("a terminal closed on arc, in no network of this machine's, says its shell runs on there and how to change that, and the window asks arc nothing of it (ADR 0182)", async () => {
   test.setTimeout(SHOTS ? 300_000 : 180_000)
   const { page, composer, folder } = await onArc()
   const screen = await terminalOn(page, composer)
@@ -285,7 +285,9 @@ test("a terminal closed while arc is away says it closes there once arc is back,
   await expect(
     page
       .getByRole("region", { name: "Notifications" })
-      .getByText("Closes on arc once it is back")
+      .getByText(
+        "Still running on arc: it is not in your network. Add it in Settings → Machines."
+      )
   ).toBeVisible()
   await shot(page, "close-while-away", { toasts: true })
   // Still away, the shell runs on there.
@@ -293,8 +295,8 @@ test("a terminal closed while arc is away says it closes there once arc is back,
 
   // Back, the window says nothing of it to arc, and no pill counts it:
   // the word goes engine to engine, which this arc, in no network of
-  // this machine's, never hears. The engine's road is held by
-  // engine/tests/panes.rs and the trial on two machines.
+  // this machine's, never hears, as the toast said. The engine's road is
+  // held by engine/tests/panes.rs and the trial on two machines.
   arc!.blackhole(false)
   await expect(page.locator("[data-machine-pill=arc]")).toHaveCount(0, {
     timeout: 60_000,

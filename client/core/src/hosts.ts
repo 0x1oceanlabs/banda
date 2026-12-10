@@ -540,6 +540,36 @@ export class KeptHosts implements Readable<readonly Shown[]> {
   /** Host `key`'s name and icon as this device last saw it (`Names`). */
   readonly seen = (key: string): Named => this.#names.seen(key)
 
+  /** Whether host `key` is a machine of this machine's network, by the
+   * host key it proved (ADR 0164), as `network.members` says them to any
+   * who may read this machine: only then does this machine's engine carry
+   * it a Pane's close (ADR 0182). None where this device knows no host
+   * key of it, or this machine's engine does not say. */
+  member(key: string): Promise<boolean | undefined> {
+    const hostKey = this.#told.find((one) => one.name === key)?.hostKey
+    const here = this.#here
+    if (hostKey === undefined || here === undefined)
+      return Promise.resolve(undefined)
+    return new Promise((said) => {
+      // The first list says it: heard, the stream stops, at once or as
+      // soon as it is asked.
+      let heard = false
+      const hearing: { stop?: () => void } = {}
+      hearing.stop = here.stream(
+        undefined,
+        "network.members",
+        {},
+        (members) => {
+          heard = true
+          said(members.some((one) => one.host_key === hostKey))
+          hearing.stop?.()
+        },
+        () => said(undefined)
+      )
+      if (heard) hearing.stop()
+    })
+  }
+
   /** Follows the desktop's hosts, and what waits for them; returns how to
    * stop. */
   follow(): () => void {
