@@ -508,7 +508,8 @@ import_marks: CommandMethod<ImportMarks, Imported>,
 /**
  * Renames a Thread: one line of up to 120 characters. Without a
  * title, or with a blank one, its first message's title comes
- * back. Only a Person renames a Thread (ADR 0077).
+ * back. An Agent renames one where its Person trusts its Project
+ * (ADR 0162, decision 6).
  */
 rename: CommandMethod<Rename, null>, 
 /**

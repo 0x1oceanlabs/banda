@@ -1,6 +1,7 @@
 //! A Thread's title is its Person's (ADR 0077). `agents.rename` names a
-//! Thread, and nothing else does: not the engine as the work moves on,
-//! and not its Agent. `agents.suggest_title` asks the Thread's Harness for
+//! Thread, called by its Person or, where they trust its Project, by its
+//! Agent (ADR 0162, decision 6), and nothing else names it: not the
+//! engine as the work moves on. `agents.suggest_title` asks the Thread's Harness for
 //! a name in a short run apart from the Thread ([`crate::aside`]), on its
 //! small model, in an empty folder of the engine's ([`folder`]), and
 //! renames nothing: the window does, with what comes back.
@@ -69,16 +70,12 @@ pub fn auto(
 
 /// Renames `thread` to `title`, or, with none or a blank one, to its
 /// first message's title again. A title it has already writes nothing.
-/// Only a Person renames a Thread.
 pub fn rename(
     tx: &mut Tx<'_>,
     author: Participant,
     thread: ThreadId,
     title: Option<String>,
 ) -> Result<(), Error> {
-    if author.agent().is_some() {
-        return Err(Refusal::forbidden("Only a Person renames a Task.").into());
-    }
     let named = title::named(title.as_deref())?;
     let (was, agent) = store::title_and_agent(tx.sql(), thread)?
         .ok_or_else(|| Refusal::not_found("There is no such Task."))?;

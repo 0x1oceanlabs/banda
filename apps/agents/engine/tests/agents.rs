@@ -9919,11 +9919,37 @@ async fn a_person_renames_a_thread_and_a_blank_title_brings_its_first_message_ba
     assert_eq!(refused.code, Code::Invalid);
     assert_eq!(world.listed(&thread).await.thread.title, longest);
 
-    // Only a Person renames a Thread: not its Agent.
+    // Its Agent renames it where its Person trusts its Project, recorded
+    // as its own (ADR 0162, decision 6); in one they do not, it does not.
+    let person = world.person();
     let agent = Participant::Agent(world.listed(&thread).await.agent);
-    let asked = json!({ "thread": thread, "title": "By the Agent" });
-    let refused = world.call(agent, "agents.rename", asked).await.unwrap_err();
-    assert_eq!(refused.code, Code::Forbidden);
+    let as_agent = |title: &str| {
+        let passed = Caller {
+            only: Some(world.project),
+            ..Caller::from(agent)
+        };
+        let params = json!({ "thread": thread, "title": title });
+        let command = Some(CommandId::new());
+        (world.kernel).call(
+            passed,
+            "agents.rename",
+            Some(world.project),
+            command,
+            params,
+        )
+    };
+    let trust = |trusted: bool| json!({ "project": world.project, "trusted": trusted });
+    let untrusted = world.call_in(None, person, "projects.trust", trust(false));
+    untrusted.await.unwrap();
+    let refused = as_agent("Not trusted").await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+    assert_eq!(world.listed(&thread).await.thread.title, longest);
+    let trusted = world.call_in(None, person, "projects.trust", trust(true));
+    trusted.await.unwrap();
+    as_agent("◆ By the Agent").await.unwrap();
+    assert_eq!(world.listed(&thread).await.thread.title, "◆ By the Agent");
+    let theirs = world.facts("thread.renamed").await;
+    assert_eq!(theirs.last().unwrap().author, agent);
     let nowhere = json!(banda_agents::model::ThreadId::new());
     let refused = world.rename(&nowhere, Some("Hi")).await.unwrap_err();
     assert_eq!(refused.code, Code::NotFound);

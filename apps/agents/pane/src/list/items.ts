@@ -181,6 +181,9 @@ const rename: ItemAction = {
   }),
   group: "name",
   does: "rename",
+  // A title given renames as the Person; an Agent of a Project they trust
+  // calls `agents.rename` itself (ADR 0162, decision 6).
+  runsAsPerson: ["title"],
   // Its field takes the focus.
   later: true,
   when: inSight,

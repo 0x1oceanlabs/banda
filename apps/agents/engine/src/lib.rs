@@ -875,8 +875,9 @@ banda_kernel::methods! {
         command import_marks(ImportMarks) -> Imported, Write;
         /// Renames a Thread: one line of up to 120 characters. Without a
         /// title, or with a blank one, its first message's title comes
-        /// back. Only a Person renames a Thread (ADR 0077).
-        command rename(Rename) -> (), Write;
+        /// back. An Agent renames one where its Person trusts its Project
+        /// (ADR 0162, decision 6).
+        command rename(Rename) -> (), Manage;
         /// A title for a Thread, from what it does now, which its Harness's
         /// small model writes in a short run no Thread shows, as `write`
         /// runs. It renames nothing: the window renames the Thread with it.

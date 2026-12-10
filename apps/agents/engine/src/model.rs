@@ -997,8 +997,8 @@ pub struct ThreadSummary {
     /// it starts, it stays (ADR 0006). Empty for a Thread from before
     /// Threads named theirs whose Agent's file is gone.
     pub harness: String,
-    /// The start of its first message, until its Person renames it (ADR
-    /// 0077).
+    /// The start of its first message, until its Person, or an Agent of
+    /// a Project they trust, renames it (ADR 0077, 0162).
     pub title: String,
     #[ts(type = "number")]
     pub updated_at: i64,
