@@ -7,6 +7,8 @@ use banda_agents::model::{
     SubagentView, ThreadList, ThreadView, ToolContent, ToolKind, ToolStatus, TurnId, TurnState,
     Wake,
 };
+#[cfg(unix)]
+use banda_agents::model::{Field, Input};
 use banda_agents::{Agents, Pipe, chosen_modes};
 #[cfg(unix)]
 use banda_environments::How;
@@ -6826,7 +6828,14 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
             .any(|tool| tool["method"] == "harnesses.limits")
     );
     machine.retain(|tool| !tool["method"].as_str().unwrap().starts_with("harnesses."));
-    // The last: the Task it waits for (ADR 0166, decision 5).
+    // The last: its Person asked to move Tasks to another account (#2866).
+    let ask = tools.as_array_mut().unwrap().pop().unwrap();
+    assert_eq!(
+        (&ask["name"], &ask["method"]),
+        (&json!("ask_switch"), &json!("agents.ask_switch"))
+    );
+    assert_eq!(ask["schema"]["required"], json!(["tasks", "harness"]));
+    // Before it: the Task it waits for (ADR 0166, decision 5).
     let wait = tools.as_array_mut().unwrap().pop().unwrap();
     assert_eq!(
         (&wait["name"], &wait["method"]),
@@ -10203,6 +10212,13 @@ fn two_claude_accounts(cli: &Path) -> Agents {
 /// share their sessions, and one of another Harness, `other`.
 #[cfg(unix)]
 fn claude_accounts(cli: &Path, accounts: &[&str]) -> Agents {
+    claude_accounts_of(cli, accounts, None)
+}
+
+/// The same, each account of the Harness `of` when it names one, as a
+/// second Claude Code account says `claude`.
+#[cfg(unix)]
+fn claude_accounts_of(cli: &Path, accounts: &[&str], of: Option<&str>) -> Agents {
     let entry = |id: &str, cli: Option<Cli>| Harness {
         id: id.into(),
         name: id.into(),
@@ -10214,8 +10230,8 @@ fn claude_accounts(cli: &Path, accounts: &[&str]) -> Agents {
         named_at: None,
         args: Vec::new(),
         env: Default::default(),
+        of: cli.as_ref().and(of).map(str::to_owned),
         cli,
-        of: None,
         kind: Default::default(),
         url: None,
         mark: None,
@@ -10280,6 +10296,132 @@ async fn a_thread_moves_to_another_account_and_keeps_its_session() {
     let by_agent = world.call(world.agent(), "agents.switch", params).await;
     assert!(by_agent.is_err(), "only a Person moves a Task");
     assert!(switch("gone").await.is_err(), "an entry the list has not");
+}
+
+/// An Agent asks its Person to move Tasks to another account (#2866):
+/// its own and those it started, each to another account of its Harness.
+/// One Question in its Task; the Person's yes moves those still ticked,
+/// as `switch` does, and the Agent is told as their message.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_agent_asks_to_move_tasks_and_its_persons_yes_moves_those_ticked() {
+    let (root, bin) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let cli = fake_cli(bin.path());
+    let accounts = claude_accounts_of(&cli, &["claude-a", "claude-b"], Some("claude"));
+    let world = World::new_on(root.path(), accounts, "claude-a").await;
+    let (lead, view) = world.finish(None, "lead the track").await;
+    let agent = agent_of(&view);
+    let child = world.write(agent, None, "look around").await.unwrap()["task"].clone();
+    let (theirs, _) = world.finish(None, "another of the Person's").await;
+    let ask = |who, tasks: Value, harness: &str| {
+        let params = json!({ "tasks": tasks, "harness": harness, "why": "claude-a is at 92%" });
+        world.call(who, "agents.ask_switch", params)
+    };
+
+    // Only an Agent asks, only for its own Task and those it started, and
+    // only to another account of the Harness they run on.
+    assert!(
+        ask(world.person(), json!([lead]), "claude-b")
+            .await
+            .is_err()
+    );
+    assert!(ask(agent, json!([theirs]), "claude-b").await.is_err());
+    assert!(ask(agent, json!([lead]), "other").await.is_err());
+    assert!(ask(agent, json!([lead]), "claude-a").await.is_err());
+    assert!(ask(agent, json!([]), "claude-b").await.is_err());
+    assert!(ask(agent, json!([lead, lead]), "claude-b").await.is_err());
+    assert!(ask(agent, json!([lead]), "gone").await.is_err());
+    let params = json!({ "thread": child, "harness": "claude-b" });
+    let moved = world.call(agent, "agents.switch", params).await;
+    assert!(moved.is_err(), "an Agent still moves none itself");
+
+    ask(agent, json!([lead, child]), "claude-b").await.unwrap();
+    let view = world.until(&lead, |v| move_asked(v).is_some()).await;
+    let (item, title, form, note) = move_asked(&view).unwrap();
+    assert_eq!(title, "Move 2 Tasks from claude-a to claude-b?");
+    assert_eq!(note.as_deref(), Some("claude-a is at 92%"));
+    let Input::Choices {
+        choices, default, ..
+    } = &form[0].input
+    else {
+        panic!("a row for each Task");
+    };
+    assert_eq!(choices.len(), 2);
+    assert_eq!(default.len(), 2, "each ticked");
+    assert_eq!(world.listed(&lead).await.asking.len(), 1, "its Task asks");
+    // Nothing moved yet, and its Agent does not answer it.
+    assert_eq!(world.thread(&child).await.thread.harness, "claude-a");
+    let answer = |choice: &str, tasks: Value| json!({ "item": item, "choice": choice, "values": { "tasks": tasks } });
+    let by_agent = world.call(agent, "agents.answer", answer("move", json!([child])));
+    assert!(by_agent.await.is_err(), "only a Person answers");
+
+    // The Person unticks their lead's own Task: only the child moves.
+    let yes = answer("move", json!([child]));
+    world
+        .call(world.person(), "agents.answer", yes)
+        .await
+        .unwrap();
+    assert_eq!(world.thread(&child).await.thread.harness, "claude-b");
+    assert_eq!(world.thread(&lead).await.thread.harness, "claude-a");
+    let told = |v: &ThreadView| {
+        texts(v).iter().any(|t| {
+            t.starts_with("message: Your Person moved to claude-b: \"look around\".")
+                && t.ends_with("They kept where they were: \"lead the track\".")
+        })
+    };
+    world.until(&lead, told).await;
+
+    // Asked again, and the Person says no: nothing moves, and the Agent
+    // is told so.
+    ask(agent, json!([lead]), "claude-b").await.unwrap();
+    let view = world
+        .until(&lead, |v| {
+            (v.items.iter()).any(|i| {
+                i.id != item
+                    && matches!(&i.body, Body::Question { moves_to: Some(_), state, .. }
+                        if *state == QuestionState::Open)
+            })
+        })
+        .await;
+    let again = (view.items.iter().rev())
+        .find(|i| {
+            matches!(
+                i.body,
+                Body::Question {
+                    moves_to: Some(_),
+                    ..
+                }
+            )
+        })
+        .unwrap()
+        .id;
+    let no = json!({ "item": again, "choice": "no" });
+    world
+        .call(world.person(), "agents.answer", no)
+        .await
+        .unwrap();
+    let said_no = |v: &ThreadView| {
+        let no = "message: Your Person said no: your Tasks stay where they are.";
+        texts(v).iter().any(|t| t == no)
+    };
+    world.until(&lead, said_no).await;
+    assert_eq!(world.thread(&lead).await.thread.harness, "claude-a");
+}
+
+/// The Question a Task asks that moves Tasks: its ID, title, form and
+/// quiet line.
+#[cfg(unix)]
+fn move_asked(view: &ThreadView) -> Option<(ItemId, String, Vec<Field>, Option<String>)> {
+    view.items.iter().find_map(|item| match &item.body {
+        Body::Question {
+            title,
+            form: Some(form),
+            note,
+            moves_to: Some(_),
+            ..
+        } => Some((item.id, title.clone(), form.clone(), note.clone())),
+        _ => None,
+    })
 }
 
 /// Asks `thread`'s Agent what it read, and the reply: the prompt as it

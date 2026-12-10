@@ -8,6 +8,7 @@ import type { Answer } from "./Answer";
 import type { AnswerIssue } from "./AnswerIssue";
 import type { Answered } from "./Answered";
 import type { Arrived } from "./Arrived";
+import type { AskSwitch } from "./AskSwitch";
 import type { Asked } from "./Asked";
 import type { Attach } from "./Attach";
 import type { ChangesAsk } from "./ChangesAsk";
@@ -336,7 +337,7 @@ keep: CommandMethod<Keep, Kept>,
  * A box that needs its own background gets 16px padding and
  * var(--radius) corners. Give charts fixed pixel heights and let
  * the content set the height: no vh units and no height:100% on
- * html or body, as the frame grows to fit the page. Use the
+ * html or body. Use the
  * window's colours as CSS variables on :root, not fixed colours:
  * --background, --foreground, --muted, --card, --popover,
  * --secondary, --border, --input, --ring, --primary, --accent,
@@ -356,8 +357,7 @@ show_visual: CommandMethod<ShowVisual, string>,
  * answers its pictures, its height and what its console said:
  * errors and warnings. Check every Visual with it before
  * show_visual, and fix what it shows. It shows your Person
- * nothing and keeps nothing. It lays the page out in dark and
- * in light unless asked for one; its appearances say the colours
+ * nothing and keeps nothing. Its appearances say the colours
  * of each picture, in order: a theme with one scheme has no
  * other to check. The page's rules are show_visual's.
  */
@@ -394,15 +394,11 @@ notify: CommandMethod<Notify, string>,
  * one turn or many turns, from the moment you know the steps;
  * not for a quick Task, and not in place of your own to-do list
  * of a turn: its steps are the few outcomes your Person follows,
- * not each command. Give the
- * whole Plan each time, three to seven steps as a rule, each one
- * short line in your Person's language that says an outcome.
- * Call it again as a step starts, is done or comes to wait, and
- * before you end a turn, so it is never stale. A step that
- * `waits` needs your Person: say in `needs` what they are to do.
- * It calls no one: still ask or tell them as you would. It stays
- * with the Task across turns and sessions; with no `steps` it
- * answers the Plan kept, as when you take a Task up again.
+ * not each command. Give the whole Plan each time, three to seven
+ * steps as a rule. Call it again as a step starts, is done or
+ * comes to wait, and before you end a turn, so it is never stale.
+ * It calls no one: still ask or tell your Person as you would. It
+ * stays with the Task across turns and sessions.
  */
 plan: CommandMethod<PlanAsk, Array<TaskStep>>, 
 /**
@@ -418,8 +414,7 @@ visual: CallMethod<OneVisual, VisualPage>,
 visual_link: CallMethod<LinkVisual, VisualLink>, 
 /**
  * Puts off your own Task: it leaves your Person's list for
- * `after` (`30m`, `2h`, `1d`, a year at most), or until `until`,
- * in milliseconds since the epoch. Give one of them: with
+ * `after` (a year at most), or until `until`. Give one of them: with
  * neither, it leaves the list only until this turn ends.
  * Anything that needs your Person wakes it early, and so does
  * their message. It does not wake you or start a turn. Use it
@@ -529,6 +524,12 @@ suggest_title: CommandMethod<OneThread, string>,
  * a Person moves a Thread.
  */
 switch: CommandMethod<Switch, null>, 
+/**
+ * Asks your Person to move your Task and those you started to
+ * another account of their Harness, as `limits` shows yours near
+ * its end. Their answer comes as a message.
+ */
+ask_switch: CommandMethod<AskSwitch, string>, 
 /**
  * Goes on with a turn a usage limit stopped on account `harness`,
  * as a limit's card does (ADR 0078, decision 6): its Thread wakes

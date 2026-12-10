@@ -27,9 +27,7 @@
 //! and is never its Person's word (ADR 0083).
 
 use crate::counts;
-use crate::model::{
-    Body, Choice, FromTask, ItemId, ListedThread, Opener, TaskCard, ThreadId, TurnId,
-};
+use crate::model::{Body, FromTask, ItemId, ListedThread, Opener, TaskCard, ThreadId, TurnId};
 use crate::rules;
 use crate::rules::title::{one_line, start};
 use crate::sent::{self, Arrived};
@@ -617,12 +615,7 @@ fn hold(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Result<Sent, Erro
         start(&one_line(&from.project_name), FROM),
     );
     let note = start(&one_line(&asked.text), TEXT);
-    let answer = |id: &str, name: &str, allows| Choice {
-        id: id.to_owned(),
-        name: name.to_owned(),
-        allows,
-        always: id == ALWAYS,
-    };
+    let answer = |id: &str, name: &str, allows| crate::asks::answer(id, name, allows, id == ALWAYS);
     let always = format!(
         "Let it in, and always from {}",
         start(&one_line(&from.project_name), ALWAYS_FROM)
@@ -633,13 +626,14 @@ fn hold(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Result<Sent, Erro
         answer(REFUSE, "Refuse", false),
     ];
     let item = ItemId::new();
-    let question = (
+    let question = crate::asks::Ask {
         title,
-        Some(note),
+        note: Some(note),
         choices,
-        Some(held_line(&from.title, &asked.text)),
-    );
-    crate::asks::write(tx, author, thread, turn, item, question, APP.to_owned())?;
+        held: Some(held_line(&from.title, &asked.text)),
+        ..Default::default()
+    };
+    crate::asks::write(tx, author, (thread, turn, item), question, APP.to_owned())?;
     store::keep_held(tx.sql(), item, thread, &Held { asked, author }, tx.now())?;
     Ok(Sent {
         thread,

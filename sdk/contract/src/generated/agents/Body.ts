@@ -95,7 +95,12 @@ note?: string,
 /**
  * A held message's line, as `Asking::held` says it.
  */
-held?: string, } | { "kind": "notice", text: string, } | { "kind": "moved", from: string, to: string, how: Moved, } | { "kind": "visual", visual: VisualId, title: string, height: number, 
+held?: string, 
+/**
+ * The account an Agent asks to move the Tasks its form ticks to
+ * (`switch_asks.rs`): the Person's yes moves each, as `switch` does.
+ */
+moves_to?: string, } | { "kind": "notice", text: string, } | { "kind": "moved", from: string, to: string, how: Moved, } | { "kind": "visual", visual: VisualId, title: string, height: number, 
 /**
  * How tall the page laid out at each of several widths, as the
  * window found when it showed; none without a window.

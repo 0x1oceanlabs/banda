@@ -116,6 +116,7 @@ pub fn ask(
         crew,
         start: start.clone(),
         app: None,
+        moves_to: None,
         note: None,
     };
     let body = Body::Question {
@@ -130,6 +131,7 @@ pub fn ask(
         crew,
         start: start.map(Box::new),
         app: None,
+        moves_to: None,
         note: None,
         held: None,
     };
@@ -166,6 +168,7 @@ pub(crate) fn refuse_once(choices: &[Choice]) -> Option<&str> {
 
 /// A Person's answer to Question `item`: the Thread keeps it, and the
 /// outbox hands it to the Harness, or the App that asked hears its fact.
+/// It answers the Question's Thread and body as answered.
 pub fn answer(
     tx: &mut Tx<'_>,
     live: &Live,
@@ -173,7 +176,7 @@ pub fn answer(
     item: ItemId,
     choice: String,
     values: Option<Values>,
-) -> Result<(), Error> {
+) -> Result<(ThreadId, Body), Error> {
     let (thread, mut found) = store::item(tx.sql(), item)?
         .ok_or_else(|| Refusal::not_found("There is no such Question."))?;
     let filled = fill(&mut found.body, &choice, values)?;
@@ -199,7 +202,7 @@ pub fn answer(
     };
     // No Harness waits for an App's: the App hears the fact, and acts.
     if matches!(&found.body, Body::Question { app: Some(_), .. }) {
-        return Ok(());
+        return Ok((thread, found.body));
     }
     let kept_secret = !secret.is_empty();
     if kept_secret {
@@ -212,7 +215,7 @@ pub fn answer(
         secret: kept_secret,
     };
     tx.enqueue(REPLY, &item.to_string(), &reply)?;
-    Ok(())
+    Ok((thread, found.body))
 }
 
 /// Hands a Person's answer to the Harness that waits for it.
@@ -697,6 +700,7 @@ mod tests {
             crew: None,
             start: None,
             app: None,
+            moves_to: None,
             note: None,
             held: None,
         }

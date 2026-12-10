@@ -14,8 +14,7 @@ thread?: ThreadId,
  */
 after?: string, 
 /**
- * Or when it comes back, in milliseconds since the epoch. With
- * neither, a Task at work sleeps until its turn ends.
+ * Or when it comes back, in milliseconds since the epoch.
  */
 until?: number, 
 /**

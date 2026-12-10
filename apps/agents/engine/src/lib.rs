@@ -67,6 +67,7 @@ mod skills;
 mod standing;
 pub mod starters;
 mod store;
+mod switch_asks;
 mod switching;
 mod talk;
 mod time_comes;
@@ -737,7 +738,7 @@ banda_kernel::methods! {
         /// A box that needs its own background gets 16px padding and
         /// var(--radius) corners. Give charts fixed pixel heights and let
         /// the content set the height: no vh units and no height:100% on
-        /// html or body, as the frame grows to fit the page. Use the
+        /// html or body. Use the
         /// window's colours as CSS variables on :root, not fixed colours:
         /// --background, --foreground, --muted, --card, --popover,
         /// --secondary, --border, --input, --ring, --primary, --accent,
@@ -755,8 +756,7 @@ banda_kernel::methods! {
         /// answers its pictures, its height and what its console said:
         /// errors and warnings. Check every Visual with it before
         /// show_visual, and fix what it shows. It shows your Person
-        /// nothing and keeps nothing. It lays the page out in dark and
-        /// in light unless asked for one; its appearances say the colours
+        /// nothing and keeps nothing. Its appearances say the colours
         /// of each picture, in order: a theme with one scheme has no
         /// other to check. The page's rules are show_visual's.
         call preview_visual(PreviewVisual) -> Previewed, Read, tool "preview_visual";
@@ -785,15 +785,11 @@ banda_kernel::methods! {
         /// one turn or many turns, from the moment you know the steps;
         /// not for a quick Task, and not in place of your own to-do list
         /// of a turn: its steps are the few outcomes your Person follows,
-        /// not each command. Give the
-        /// whole Plan each time, three to seven steps as a rule, each one
-        /// short line in your Person's language that says an outcome.
-        /// Call it again as a step starts, is done or comes to wait, and
-        /// before you end a turn, so it is never stale. A step that
-        /// `waits` needs your Person: say in `needs` what they are to do.
-        /// It calls no one: still ask or tell them as you would. It stays
-        /// with the Task across turns and sessions; with no `steps` it
-        /// answers the Plan kept, as when you take a Task up again.
+        /// not each command. Give the whole Plan each time, three to seven
+        /// steps as a rule. Call it again as a step starts, is done or
+        /// comes to wait, and before you end a turn, so it is never stale.
+        /// It calls no one: still ask or tell your Person as you would. It
+        /// stays with the Task across turns and sessions.
         command plan(PlanAsk) -> Vec<model::TaskStep>, Write, tool "plan";
         /// A Visual's page, as the window serves it.
         call visual(OneVisual) -> VisualPage, Read;
@@ -803,8 +799,7 @@ banda_kernel::methods! {
         /// Agent is given none.
         call visual_link(LinkVisual) -> VisualLink, Read;
         /// Puts off your own Task: it leaves your Person's list for
-        /// `after` (`30m`, `2h`, `1d`, a year at most), or until `until`,
-        /// in milliseconds since the epoch. Give one of them: with
+        /// `after` (a year at most), or until `until`. Give one of them: with
         /// neither, it leaves the list only until this turn ends.
         /// Anything that needs your Person wakes it early, and so does
         /// their message. It does not wake you or start a turn. Use it
@@ -891,6 +886,10 @@ banda_kernel::methods! {
         /// Harness, else with its history (ADR 0078, decisions 4 and 5). Only
         /// a Person moves a Thread.
         command switch(Switch) -> (), Write;
+        /// Asks your Person to move your Task and those you started to
+        /// another account of their Harness, as `limits` shows yours near
+        /// its end. Their answer comes as a message.
+        command ask_switch(switch_asks::AskSwitch) -> String, Write, tool "ask_switch";
         /// Goes on with a turn a usage limit stopped on account `harness`,
         /// as a limit's card does (ADR 0078, decision 6): its Thread wakes
         /// if it was put off, moves there, and the turn's message goes
@@ -1073,8 +1072,7 @@ struct WaitAsk {
     #[serde(rename = "task", alias = "thread")]
     #[ts(rename = "thread")]
     thread: ThreadId,
-    /// The Project of that Task, when it is another of your Person's on
-    /// this machine, as its card in `tasks` names it.
+    /// The Project of that Task, as its card in `tasks` names it.
     #[serde(default)]
     #[ts(optional = nullable)]
     project: Option<ProjectId>,
@@ -1096,8 +1094,7 @@ struct Tell {
     #[serde(rename = "task", alias = "thread")]
     #[ts(rename = "thread")]
     thread: ThreadId,
-    /// The Project of that Task, when it is another of your Person's on
-    /// this machine, as its card in `tasks` names it.
+    /// The Project of that Task, as its card in `tasks` names it.
     #[serde(default)]
     #[ts(optional = nullable)]
     project: Option<ProjectId>,
@@ -1114,8 +1111,7 @@ struct Send {
     #[ts(optional = nullable, rename = "thread")]
     thread: Option<ThreadId>,
     /// The Project of that Task, when it is another of your Person's on
-    /// this machine: its Agent's last reply comes back as from yours.
-    /// Words only, into a Task there is.
+    /// this machine. Words only, into a Task there is.
     #[serde(default)]
     #[ts(optional = nullable)]
     project: Option<ProjectId>,
@@ -2111,10 +2107,12 @@ impl Agents {
             values,
         } = params;
         let author = call.participant();
-        let live = self.live.clone();
+        let (live, harnesses) = (self.live.clone(), self.harnesses.clone());
+        let fence = call.project().environment().fence();
         call.command(move |tx| {
-            questions::answer(tx, &live, author, item, choice.clone(), values)?;
-            // A held message's Question is the engine's own (ADR 0166).
+            let answered = questions::answer(tx, &live, author, item, choice.clone(), values)?;
+            // The engine's own: a held message's (ADR 0166), a move's (#2866).
+            switch_asks::decided(tx, &harnesses, &fence, author, answered)?;
             elsewhere::decided(tx, item, &choice)
         })
         .await
@@ -2289,12 +2287,7 @@ impl Agents {
     }
 
     async fn switch(&self, call: Call, Switch { thread, harness }: Switch) -> Result<(), Refusal> {
-        let author = call.participant();
-        if author.agent().is_some() {
-            return Err(Refusal::forbidden(
-                "Only a Person moves a Task to another account.",
-            ));
-        }
+        let author = switching::by_person(call.participant())?;
 
         let was = (call.project())
             .read(move |sql| store::thread(sql, thread))
@@ -2312,17 +2305,20 @@ impl Agents {
         .await
     }
 
+    async fn ask_switch(&self, call: Call, ask: switch_asks::AskSwitch) -> Result<String, Refusal> {
+        let (author, harnesses) = (call.participant(), self.harnesses.clone());
+        let to = self.harness(&ask.harness)?;
+        call.command(move |tx| switch_asks::ask(tx, &harnesses, author, &to, ask))
+            .await?;
+        Ok(switch_asks::ASKED.to_owned())
+    }
+
     async fn go_on(
         &self,
         call: Call,
         GoOn { turn, harness }: GoOn,
     ) -> Result<Option<Sent>, Refusal> {
-        let author = call.participant();
-        if author.agent().is_some() {
-            return Err(Refusal::forbidden(
-                "Only a Person moves a Task to another account.",
-            ));
-        }
+        let author = switching::by_person(call.participant())?;
         let start = self.new_start(&harness)?;
         let fence = call.project().environment().fence();
         let harnesses = self.harnesses.clone();

@@ -26,8 +26,7 @@ pub struct LaterAsk {
     #[serde(default)]
     #[ts(optional)]
     pub after: Option<String>,
-    /// Or when it comes back, in milliseconds since the epoch. With
-    /// neither, a Task at work sleeps until its turn ends.
+    /// Or when it comes back, in milliseconds since the epoch.
     #[serde(default)]
     #[ts(optional, type = "number")]
     pub until: Option<i64>,

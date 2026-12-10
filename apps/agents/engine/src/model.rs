@@ -668,7 +668,7 @@ pub enum TaskStepState {
     /// The one you do now.
     InProgress,
     Done,
-    /// It waits for your Person: `needs` says what they are to do.
+    /// It waits for your Person, as `needs` says.
     Waits,
 }
 
@@ -837,6 +837,11 @@ pub enum Body {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         held: Option<String>,
+        /// The account an Agent asks to move the Tasks its form ticks to
+        /// (`switch_asks.rs`): the Person's yes moves each, as `switch` does.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        moves_to: Option<String>,
     },
     /// A line from Banda about the Thread, such as a session the
     /// Harness could not continue.
@@ -2279,6 +2284,9 @@ pub enum Fact {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         note: Option<String>,
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        moves_to: Option<String>,
     },
     #[serde(rename = "question.answered")]
     QuestionAnswered {
