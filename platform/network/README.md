@@ -208,9 +208,11 @@ too, is kept on this machine alone, in `members-quiet.json` (put aside
 as `members-quiet.unread` where it does not read), and silences them and
 no one else (ADR 0181, decision 5). Whose Quiet a call acts on, the
 kernel says (`Call::own`), so the network's Person is the owner wherever
-its table of names says so; an Agent's pass reaches neither, as the
-machine's wall holds (ADR 0162, step 1). A member taken out loses theirs
-as their devices go (`Devices::members`), and what they read of it ends.
+its table of names says so. An Agent's is its Person's, as they do with
+the bell (ADR 0162): it reads theirs anywhere, and sets it where they
+trust its Project; the module takes only the road that Person's Quiet
+goes. A member taken out loses theirs as their devices go
+(`Devices::members`), and what they read of it ends.
 The engine's pushes and the desktop's calls stay the owner's: a member's
 devices are pushed nothing.
 

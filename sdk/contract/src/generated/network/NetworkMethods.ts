@@ -215,7 +215,8 @@ unmet: StreamMethod<Nothing, Array<Unmet>>,
  * member's, a viewer's too, is kept on this machine alone, and
  * silences them and no one else (decision 5). With `at`, as a
  * member's own engine carries their Quiet here (#2867), it holds
- * only if newer than the one held.
+ * only if newer than the one held. An Agent sets its Person's,
+ * where they trust its Project.
  */
 quiet: CommandMethod<Quieting, Quieted>, 
 /**

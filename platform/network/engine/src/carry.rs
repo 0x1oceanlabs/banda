@@ -15,9 +15,10 @@
 //! own network are not carried to, as its log carries the Quiet there.
 //!
 //! What it carries follows the Person's Quiet as this machine holds it,
-//! which an Agent's pass cannot set (`network.*` is behind the machine's
-//! wall): it opens no road an Agent could take. The engine says the
-//! door's hello ([`TeamDoors`]), as this crate speaks no client.
+//! which their Agent sets only as they could, where they trust its
+//! Project (ADR 0162): it carries nothing the Person could not set
+//! themselves. The engine says the door's hello ([`TeamDoors`]), as this
+//! crate speaks no client.
 
 use crate::dialled::TeamDoor;
 use crate::quiet::ends;

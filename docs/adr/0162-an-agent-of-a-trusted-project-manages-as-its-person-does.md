@@ -56,6 +56,20 @@ Roma's choices of 2026-12-06, asked in the chat:
    window shows a setting an Agent changed as it shows the Person's,
    with no prompt.
 
+### Roma's word on the Quiet, 2026-12-10
+
+An Agent's pass could not reach its Person's Quiet (ADR 0181): it is
+the machine's, past the wall, so an Agent asked to hush the bell sent
+its Person to a menu. Roma said yes to the road (#2771):
+
+5. **An Agent sets its Person's Quiet, as they do with the bell.** It
+   reads theirs from any Project, and sets it (`network.quiet`,
+   `Manage`) where they trust its Project; never another Person's: the
+   kernel says whose (`Call::own`), the Person who started its Task.
+   Their Quiet then goes where it goes when they set it themselves: the
+   network's log for the owner, this machine and the team's machines
+   their own engine carries it to for a member (ADR 0181, decision 5).
+
 ## Not decided here
 
 - **Proposals** (ADR 0083, decision 3): what an Agent writes into the

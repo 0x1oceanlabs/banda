@@ -182,11 +182,12 @@ The kernel holds only what every module needs, and it names no module.
   always theirs, only the owner has a second name, and nothing on disk is
   rewritten (decision 19).
   What is a Person's own, as their Quiet (ADR 0181, decision 5), a
-  module asks of `Call::own` (`Members::own`): whom the caller stands
-  as, as `allows` reads it: a Person by that name, an Agent as its
-  Person; an Agent whose Person is not known stands as the owner while
-  the owner is the one member, and is refused once there are more
-  (#2813).
+  module asks of `Call::own(right)` (`Members::own_to`): a Person's, by that
+  name; an Agent's Person's, the Person it stands as as `allows` reads
+  it, decided at that right: it reads its own anywhere, and changes it
+  (`Manage`) only where its Person trusts its Project;
+  an Agent whose Person is not known stands as the owner while the owner
+  is the one member, and is refused once there are more (#2813).
 - **The Project wall** (ADR 0019, decision 2). A caller with an Agent's
   pass calls, subscribes and streams only in that pass's Project. The
   kernel checks it where it finds the Project, before the access decision

@@ -1622,8 +1622,16 @@ async fn a_task_a_members_device_started_is_theirs_and_its_agent_administers_not
         "{set:?}"
     );
 
-    // Ann sets her own Quiet from her phone, and the owner's stays off
-    // (ADR 0181, decision 5).
+    // It sets Ann's Quiet, as she does with the bell, and not the
+    // owner's (ADR 0181, decision 5; ADR 0162).
+    let quiet = json!({ "until": null }).to_string();
+    let mut agent = banda(&engine.dir, &["call", "network.quiet", "--params", &quiet]);
+    for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
+        agent.env(name, shells["session"][name].as_str().unwrap());
+    }
+    let set = agent.output().unwrap();
+    assert!(set.status.success(), "{set:?}");
+    let set: Value = serde_json::from_slice(&set.stdout).unwrap();
     let hers = commanded(
         &mut session,
         "network.quiet",
@@ -1631,7 +1639,16 @@ async fn a_task_a_members_device_started_is_theirs_and_its_agent_administers_not
         json!({ "until": null }),
     )
     .await;
-    assert!(hers["ok"]["quiet"]["at"].is_number(), "{hers}");
+    assert_eq!(hers["ok"], set["ok"], "the same Quiet, said once");
+    // And reads hers.
+    let mut agent = banda(&engine.dir, &["call", "network.quieted", "--count", "1"]);
+    for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
+        agent.env(name, shells["session"][name].as_str().unwrap());
+    }
+    let read = agent.output().unwrap();
+    assert!(read.status.success(), "{read:?}");
+    let read: Value = serde_json::from_slice(&read.stdout).unwrap();
+    assert_eq!(read.get("ok").unwrap_or(&read), &set["ok"], "{read}");
     let owners = engine.banda(&["call", "network.quieted", "--count", "1"]);
     let owners = owners.get("ok").cloned().unwrap_or(owners);
     assert_eq!(owners, json!({ "quiet": null, "here_only": false }));

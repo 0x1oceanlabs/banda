@@ -1796,17 +1796,34 @@ fn an_agents_banda_acts_under_its_pass() {
         assert!(!reported.contains("## The workspaces of"), "{whose}");
     }
 
-    // Its Person's Quiet is the machine's, past the wall: no pass sets
-    // it (ADR 0162, step 1).
+    // It sets its Person's Quiet, as they do with the bell: the owner's,
+    // for the Agent of the Task they started and for one whose Task is
+    // not known while the owner is the one member, said in the network's
+    // log (ADR 0181; ADR 0162).
     for (whose, variables) in [("session", session), ("process", process)] {
-        let until = json!({ "until": null }).to_string();
+        let until = json!({ "until": 4_000_000_000_000_i64 }).to_string();
         let set = places.as_agent(variables, &["call", "network.quiet", "--params", &until]);
-        assert_eq!(refusal(&set), "forbidden", "{whose}");
-        let said = self::refused(&set);
-        assert_eq!(
-            said["error"]["message"], "An Agent's pass is for its Project, not this machine.",
-            "{whose}"
-        );
+        assert!(set.status.success(), "{whose}: {set:?}");
+    }
+    let mut quieted = places.banda(&["call", "network.quieted", "--count", "1"]);
+    let quieted = quieted.output().unwrap();
+    let quieted: Value = serde_json::from_slice(&quieted.stdout).unwrap();
+    let quieted = quieted.get("ok").cloned().unwrap_or(quieted);
+    assert_eq!(
+        quieted["quiet"]["until"],
+        json!(4_000_000_000_000_i64),
+        "{quieted}"
+    );
+    assert_eq!(quieted["here_only"], json!(false), "{quieted}");
+    let log = places.ok("network.log", None, json!({}));
+    assert!(log.to_string().contains("4000000000000"), "{log}");
+    // And reads it, the one it set.
+    for (whose, variables) in [("session", session), ("process", process)] {
+        let read = places.as_agent(variables, &["call", "network.quieted", "--count", "1"]);
+        assert!(read.status.success(), "{whose}: {read:?}");
+        let read: Value = serde_json::from_slice(&read.stdout).unwrap();
+        let read = read.get("ok").cloned().unwrap_or(read);
+        assert_eq!(read, quieted, "{whose}");
     }
 
     // A pass the engine does not know is refused, in words that say so.

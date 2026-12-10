@@ -193,10 +193,14 @@ pub(crate) enum Whose {
 }
 
 impl crate::NetworkModule {
-    /// Whose Quiet `call` sets or reads: its caller's own, as the kernel
-    /// says it (`Call::own`).
-    pub(crate) fn whose_quiet(&self, call: &banda_kernel::Call) -> Result<Whose, Refusal> {
-        let person = call.own()?;
+    /// Whose Quiet `call` sets, or reads, as `right` says: its caller's
+    /// own, as the kernel says it (`Call::own`), an Agent's its Person's.
+    pub(crate) async fn whose_quiet(
+        &self,
+        call: &banda_kernel::Call,
+        right: banda_kernel::Right,
+    ) -> Result<Whose, Refusal> {
+        let person = call.own(right).await?;
         Ok(match self.paired.owner_of(person) {
             Some(owner) => Whose::Owner(owner),
             None => Whose::Member(person),
@@ -204,14 +208,16 @@ impl crate::NetworkModule {
     }
 
     /// The Quiet `call` reads, now and as it changes: its caller's own.
-    pub(crate) fn quieted_for(
+    pub(crate) async fn quieted_for(
         &self,
         call: &banda_kernel::Call,
     ) -> Result<watch::Receiver<Quieted>, Refusal> {
-        Ok(match self.whose_quiet(call)? {
-            Whose::Owner(_) => self.paired.quieted(),
-            Whose::Member(person) => self.paired.their_quieted(person),
-        })
+        Ok(
+            match self.whose_quiet(call, banda_kernel::Right::Read).await? {
+                Whose::Owner(_) => self.paired.quieted(),
+                Whose::Member(person) => self.paired.their_quieted(person),
+            },
+        )
     }
 }
 
