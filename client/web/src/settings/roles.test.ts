@@ -44,21 +44,42 @@ test("each member is shown by their name, theirs marked, with their devices and 
     device("arcm", MAX.person),
     device("old phone", MAX.person, true),
   ]
-  const shown = shownMembers([OWNER, ANN, { ...MAX, you: true }, OLD], devices)
+  const shown = shownMembers(
+    [OWNER, ANN, { ...MAX, you: true }, OLD],
+    "team",
+    devices
+  )
   expect(shown.map(({ title, about }) => [title, about])).toEqual([
-    ["Owner", "2 devices"],
-    ["Ann", "no device here · invited by Owner, Dec 3"],
+    // The owner who has named no one, by the machine's name, not a role.
+    ["team's Person", "2 devices"],
+    ["Ann", "no device here · invited by team's Person, Dec 3"],
     ["Max (you)", "1 device · invited by Ann, Dec 3"],
     // A member from before names were said.
     ["Person 01d0-old", "no device here"],
   ])
 })
 
-test("the owner reads themselves as You; with no devices read, no count is said", () => {
-  const shown = shownMembers([{ ...OWNER, you: true }, ANN])
+test("the owner reads themselves as You, named or not; with no devices read, no count is said", () => {
+  for (const owner of [OWNER, { ...OWNER, name: "Roma" }]) {
+    const shown = shownMembers([{ ...owner, you: true }, ANN], "team")
+    expect(shown.map(({ title, about }) => [title, about])).toEqual([
+      ["You", undefined],
+      ["Ann", "invited by You, Dec 3"],
+    ])
+  }
+})
+
+test("the owner who named themselves is read by that name (ADR 0179, decision 23)", () => {
+  const shown = shownMembers(
+    [
+      { ...OWNER, name: "Roma" },
+      { ...ANN, you: true },
+    ],
+    "team"
+  )
   expect(shown.map(({ title, about }) => [title, about])).toEqual([
-    ["You", undefined],
-    ["Ann", "invited by You, Dec 3"],
+    ["Roma", undefined],
+    ["Ann (you)", "invited by Roma, Dec 3"],
   ])
 })
 
@@ -68,10 +89,9 @@ test("whose role the caller has is the engine's mark", () => {
 })
 
 test("Remove asks once, with what the member loses", () => {
-  const [, ann, max] = shownMembers(
-    [OWNER, ANN, MAX],
-    [device("arcm", MAX.person)]
-  )
+  const [, ann, max] = shownMembers([OWNER, ANN, MAX], "team", [
+    device("arcm", MAX.person),
+  ])
   expect(removeWords(max!, "team")).toBe(
     "Remove Max? Their device loses team at once."
   )

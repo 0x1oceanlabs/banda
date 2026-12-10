@@ -5615,6 +5615,20 @@ async fn the_members_are_facts_of_this_machines_log_and_keep_an_admin() {
         .await
         .unwrap_err();
     assert_eq!(refused.code, Code::Forbidden);
+
+    // The owner names themselves (#2771), kept as their own fact and read
+    // again as the kernel opens: not blank, and not by an Agent.
+    let blank = members(&kernel, person, "name", json!({ "name": "  " })).await;
+    assert_eq!(blank.unwrap_err().code, Code::Invalid);
+    let by_agent = members(&kernel, agent, "name", json!({ "name": "Bot" })).await;
+    assert_eq!(by_agent.unwrap_err().code, Code::Forbidden);
+    let named = members(&kernel, person, "name", json!({ "name": " Roma " })).await;
+    assert_eq!(named.unwrap()["name"], "Roma");
+    let_go(kernel, &data, &[&machine]).await;
+    let kernel = open().await.unwrap();
+    let list = members(&kernel, person, "list", Value::Null).await.unwrap();
+    assert_eq!(list[0]["name"], "Roma", "{list}");
+    assert_eq!(list[0]["role"], "admin", "{list}");
 }
 
 #[tokio::test]

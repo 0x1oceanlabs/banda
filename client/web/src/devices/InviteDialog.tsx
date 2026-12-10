@@ -65,6 +65,7 @@ export function InviteDialog({
   others,
   relay,
   member,
+  nameYourself,
   onClose,
 }: {
   /** The machine whose door the device comes in at. */
@@ -76,6 +77,10 @@ export function InviteDialog({
   /** It invites a member, a Person new to `at`, as the role they are
    * given: it asks for it and their name first. */
   member?: boolean
+  /** The caller is the owner, who has no name here yet: the first
+   * member's invitation asks it once, for the members to read them by
+   * (ADR 0179, decision 23). */
+  nameYourself?: boolean
   /** Closed: `joined` says a device came in, for the list to read again. */
   onClose: (joined: boolean) => void
 }) {
@@ -86,6 +91,9 @@ export function InviteDialog({
   // invitations made since offer them.
   const [role, setRole] = useState<Role>("member")
   const [person, setPerson] = useState("")
+  const [yours, setYours] = useState("")
+  // The owner's name the next link waits for, until the machine holds it.
+  const naming = useRef<string>(undefined)
   const [offer, setOffer] = useState<Offer>()
   // Why "Cancel the invitation" did not drop it: it stays, to try again.
   const [uncancelled, setUncancelled] = useState<string>()
@@ -112,6 +120,12 @@ export function InviteDialog({
     let on = true
     void (async () => {
       try {
+        // The owner's own name first, once: a link is made after it holds.
+        const own = naming.current
+        if (own !== undefined) {
+          await engine.command("members.name", { name: own })
+          naming.current = undefined
+        }
         const invitation = await engine.command("network.invite", offer ?? {})
         if (invitation.id !== undefined) ids.current.add(invitation.id)
         if (on) setStands({ state: "made", invitation, at: Date.now() })
@@ -190,7 +204,10 @@ export function InviteDialog({
   // serves one: the same secret, another road.
   const scanned = (relayed && links.find((one) => !atRelay(one))) || link
   const called = person.trim()
+  const yourName = yours.trim()
+  const ready = called !== "" && (!nameYourself || yourName !== "")
   const make = () => {
+    if (nameYourself) naming.current = yourName
     setOffer({ role, name: called })
     setStands({ state: "making" })
     setNth((n) => n + 1)
@@ -256,16 +273,34 @@ export function InviteDialog({
                 <span>{trust}</span>
               </p>
             )}
-            <Input
-              aria-label="Their name"
-              placeholder="Their name, as the others will see it"
-              value={person}
-              maxLength={MEMBER_NAME_MOST}
-              onChange={(event) => setPerson(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && called) make()
-              }}
-            />
+            {nameYourself && (
+              <label className="flex flex-col gap-1.5">
+                <span className="text-meta font-medium">Your name</span>
+                <Input
+                  aria-label="Your name"
+                  placeholder="Name"
+                  value={yours}
+                  maxLength={MEMBER_NAME_MOST}
+                  onChange={(event) => setYours(event.target.value)}
+                />
+                <span className="text-meta text-muted-foreground">
+                  How members see you on {at.name}. Asked once.
+                </span>
+              </label>
+            )}
+            <label className="flex flex-col gap-1.5">
+              <span className="text-meta font-medium">Their name</span>
+              <Input
+                aria-label="Their name"
+                placeholder="Name"
+                value={person}
+                maxLength={MEMBER_NAME_MOST}
+                onChange={(event) => setPerson(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && ready) make()
+                }}
+              />
+            </label>
           </div>
         )}
         {stands.state === "making" && <Spinner />}
@@ -343,7 +378,7 @@ export function InviteDialog({
             </span>
           )}
           {stands.state === "choosing" && (
-            <Button disabled={!called} onClick={make}>
+            <Button disabled={!ready} onClick={make}>
               Make a link
             </Button>
           )}

@@ -108,7 +108,7 @@ export function Members({
   if (!read) return null
   const admin = yourRole(read.members) === "admin"
   const { listed } = read
-  const shown = shownMembers(read.members, listed?.devices)
+  const shown = shownMembers(read.members, name, listed?.devices)
   const change = (person: string, run: () => Promise<unknown>) => {
     setRefused(person)
     void act(run).then(again)
@@ -164,6 +164,9 @@ export function Members({
           others={[]}
           relay={listed?.relay}
           member
+          nameYourself={read.members.some(
+            (one) => one.you && one.owner && one.name === undefined
+          )}
           onClose={() => {
             setInviting(false)
             again()

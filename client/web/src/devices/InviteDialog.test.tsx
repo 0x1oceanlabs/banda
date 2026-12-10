@@ -448,3 +448,61 @@ test("an invitation for a member asks their role and name first, draws the tailn
     command.mock.calls.filter(([method]) => method === "network.uninvite")
   ).toEqual([["network.uninvite", { id: "invitation-2" }]])
 })
+
+test("the owner with no name yet names themselves in the first member's invitation, once, before its link is made (ADR 0179, decision 23)", async () => {
+  const asked: [string, object][] = []
+  const command = vi.fn(async (method: string, params: object) => {
+    asked.push([method, params])
+    if (method === "network.invite")
+      return {
+        secret: "s".repeat(43),
+        host_key: "h".repeat(43),
+        id: "invitation-1",
+        until: Date.now() + 60_000,
+        links: [LINK],
+        by: MAC.id,
+      }
+    return null
+  })
+  const call = vi.fn(async () => ({ devices: [], invited: [], doors: [] }))
+  const engine = { command, call } as unknown as Engine
+  await shown(
+    <InviteDialog
+      at={{ engine, name: "team" }}
+      others={[]}
+      member
+      nameYourself
+      onClose={() => {}}
+    />
+  )
+  const dialog = document.querySelector("[data-invite]")!
+  expect(dialog.textContent).toContain(
+    "How members see you on team. Asked once."
+  )
+  const make = () =>
+    [...document.querySelectorAll("button")].find(
+      (one) => one.textContent === "Make a link"
+    )!
+  const type = (label: string, value: string) =>
+    act(async () => {
+      const field = dialog.querySelector<HTMLInputElement>(
+        `input[aria-label="${label}"]`
+      )!
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )!.set!.call(field, value)
+      field.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+  // Their name alone is not enough: the owner's is asked too.
+  await type("Their name", "Lena")
+  expect(make().disabled).toBe(true)
+  await type("Your name", " Roma ")
+  expect(make().disabled).toBe(false)
+  await act(async () => make().click())
+  await act(async () => {})
+  expect(asked).toEqual([
+    ["members.name", { name: "Roma" }],
+    ["network.invite", { role: "member", name: "Lena" }],
+  ])
+})

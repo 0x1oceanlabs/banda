@@ -2,6 +2,7 @@
 import type { CallMethod } from "./CallMethod";
 import type { CommandMethod } from "./CommandMethod";
 import type { Member } from "./Member";
+import type { NameSelf } from "./NameSelf";
 import type { Nothing } from "./Nothing";
 import type { RemoveMember } from "./RemoveMember";
 import type { SetRole } from "./SetRole";
@@ -24,4 +25,11 @@ role: CommandMethod<SetRole, Member>,
  * Takes a member out of this machine: their devices are let in no
  * more. The Person who set the machine up stays.
  */
-remove: CommandMethod<RemoveMember, null>, };
+remove: CommandMethod<RemoveMember, null>, 
+/**
+ * Names the caller here, as the others see them (ADR 0179,
+ * decision 23): the owner names themselves once, in their first
+ * invitation of a member (#2771). An admin's, and a Person's
+ * alone, as the other changes of members.
+ */
+name: CommandMethod<NameSelf, Member>, };

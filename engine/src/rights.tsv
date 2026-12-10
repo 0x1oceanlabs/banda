@@ -196,6 +196,7 @@ look.themes	read	read	call	-	-	-
 machines.at_work	read	read	call	-	-	-
 machines.get	read	read	call	-	yes	-
 members.list	read	read	call	-	-	-
+members.name	administer	act	command	-	-	-
 members.remove	administer	act	command	-	-	-
 members.role	administer	act	command	-	-	-
 network.add	administer	act	command	-	-	-
