@@ -1140,6 +1140,12 @@ async fn threads_on_one_harness_share_its_process() {
 /// over the same folder before that is refused as open in another
 /// Banda. The machine's own scope holds a lock too.
 fn let_go(root: &Path) {
+    // Why a Project did not open as the engine starts again, which the
+    // kernel only logs: a test that then finds no Project says it (#2818).
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter("banda_kernel=error")
+        .with_test_writer()
+        .try_init();
     let projects = std::fs::read_dir(root.join(".data").join("projects"));
     let locks: Vec<PathBuf> = (projects.into_iter().flatten().flatten())
         .map(|entry| entry.path().join("project.lock"))

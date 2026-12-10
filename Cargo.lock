@@ -568,6 +568,7 @@ dependencies = [
  "toml",
  "toml_edit",
  "tracing",
+ "tracing-subscriber",
  "ts-rs",
  "uuid",
 ]
