@@ -121,9 +121,11 @@ async fn hello(paired: &Paired, pipe: Box<dyn Pipe>, kept: &Kept) -> Result<Clie
 }
 
 /// A session at the first of `doors`, on the tailnet, that lets this
-/// machine in as the device `kept` names. Else what the last door that
-/// answered refused it with, the machine's own word or another
-/// machine's that has its name; or none where no door answered.
+/// machine in as the device `kept` names; where none answers, at its
+/// door by its host key, through this machine's relay (#2828). Else what
+/// the last door that answered refused it with, the machine's own word
+/// or another machine's that has its name; or none where no door
+/// answered.
 pub(crate) async fn at_doors(
     paired: &Paired,
     doors: &[String],
@@ -138,7 +140,20 @@ pub(crate) async fn at_doors(
             Ok(Some(Err(_)) | None) | Err(_) => {}
         }
     }
-    Err(refused)
+    // Then, for a machine of the network, its key at this machine's
+    // relay, which bounds its own dial (#2828).
+    if refused.is_some() {
+        return Err(refused);
+    }
+    let Some(pipe) = paired.by_key(&kept.host_key).await else {
+        return Err(None);
+    };
+    let pipe: Box<dyn Pipe> = Box::new(pipe);
+    match tokio::time::timeout(CONNECTING, hello(paired, pipe, kept)).await {
+        Ok(Ok(client)) => Ok(client),
+        Ok(Err(Failure::Refused(refusal))) => Err(Some(refusal)),
+        Ok(Err(_)) | Err(_) => Err(None),
+    }
 }
 
 /// What this machine keeps of the machine `to` names, to come to its door.

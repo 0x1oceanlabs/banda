@@ -62,7 +62,14 @@ device that key makes it (`DeviceId::of_machine`), and the door lets it in
 as a guest in no Project, for a minute: `network.meet` is all it
 reaches, and the method refuses every caller that is no machine of the
 network. The engine gives the road, the doors the log says, with TLS
-(`engine/src/meet.rs`). `network.remove_machine`, on another machine of the
+(`engine/src/meet.rs`), and after them the other machine's host key at
+this machine's relay (`Paired::by_key`), so two machines that serve no
+door still meet (#2828). It dials from this machine's own endpoint at
+its own relay, as a second endpoint with the same key would push the
+first out: it reaches a machine dialled at the same relay, and one at
+another relay only by a direct path. The door holds a machine of the
+network in the pool of its devices only while it is one: removed, it is
+a stranger at once, and its connections end. `network.remove_machine`, on another machine of the
 network, removes a machine: it signs nothing its removal did not see,
 its key is admitted no more, and once it learns of it, it begins a
 network of its own. No machine removes itself, the last is not removed,

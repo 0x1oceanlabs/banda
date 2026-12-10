@@ -87,7 +87,7 @@ use ring::signature::{Ed25519KeyPair, KeyPair};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use tokio::sync::{oneshot, watch};
@@ -334,6 +334,11 @@ struct Kept {
     /// The relay machine.toml names, as `answer_at_key` follows it: an
     /// invitation carries it (ADR 0177, decision 5).
     relay: OnceLock<watch::Receiver<Option<String>>>,
+    /// The endpoint by the host key while it is bound: it dials the
+    /// network's other machines too ([`Paired::by_key`]).
+    endpoint: watch::Sender<Option<iroh::Endpoint>>,
+    /// The connection it keeps to each of them, which their pipes share.
+    dialled: Mutex<HashMap<iroh::PublicKey, iroh::endpoint::Connection>>,
     /// Who a session of a device of the network's log acts as: this
     /// machine's owner, whom its Projects name. The network names its
     /// Person by its first machine's.
@@ -439,6 +444,8 @@ impl Paired {
             seed,
             door: OnceLock::new(),
             relay: OnceLock::new(),
+            endpoint: watch::channel(None).0,
+            dialled: Mutex::default(),
             owner,
             nowhere: ProjectId::new(),
             state: state.to_owned(),
@@ -1130,18 +1137,6 @@ impl Paired {
     /// The machines that sign for the network, the first first.
     fn machines(&self) -> Vec<Member> {
         self.0.members.borrow().clone()
-    }
-
-    /// The network's other machines that say a door, as its log has them
-    /// now: those this one meets, and where what a Project of this one
-    /// delivers to a Project it does not have may go (ADR 0166, decision
-    /// 6). A machine with no door is reached by none.
-    pub fn others(&self) -> Vec<Member> {
-        let members = self.0.members.borrow();
-        (members.iter())
-            .filter(|one| !one.here && !one.doors.is_empty())
-            .cloned()
-            .collect()
     }
 
     /// The other machine of the network that is the device `id` at this
@@ -3739,10 +3734,13 @@ mod tests {
         assert!(guest.until <= now_ms() + MEETS_FOR);
         assert_eq!(paired.meets(id), Some(key.clone()));
 
+        // Removed, it is a stranger at once: no guest, and no meeting.
         paired
             .remove_machine(crate::invited::Owner::machine(), &key, None)
             .unwrap();
         assert!(paired.device(id).is_none());
+        assert!(paired.meets(id).is_none());
+        assert!(!paired.comes(other.public_key().as_ref().try_into().unwrap()));
     }
 
     #[test]
