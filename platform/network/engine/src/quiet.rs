@@ -7,7 +7,7 @@
 //! from the owner's network, in `members-quiet.json`.
 
 use crate::{Paired, log};
-use banda_kernel::{DeviceId, PersonId, Refusal, now_ms};
+use banda_kernel::{DeviceId, PersonId, Refusal, Right, now_ms};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -198,7 +198,7 @@ impl crate::NetworkModule {
     pub(crate) async fn whose_quiet(
         &self,
         call: &banda_kernel::Call,
-        right: banda_kernel::Right,
+        right: Right,
     ) -> Result<Whose, Refusal> {
         let person = call.own(right).await?;
         Ok(match self.paired.owner_of(person) {
@@ -212,12 +212,10 @@ impl crate::NetworkModule {
         &self,
         call: &banda_kernel::Call,
     ) -> Result<watch::Receiver<Quieted>, Refusal> {
-        Ok(
-            match self.whose_quiet(call, banda_kernel::Right::Read).await? {
-                Whose::Owner(_) => self.paired.quieted(),
-                Whose::Member(person) => self.paired.their_quieted(person),
-            },
-        )
+        Ok(match self.whose_quiet(call, Right::Read).await? {
+            Whose::Owner(_) => self.paired.quieted(),
+            Whose::Member(person) => self.paired.their_quieted(person),
+        })
     }
 }
 
