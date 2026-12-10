@@ -9,8 +9,10 @@
 #   start no workflow on main, so main's commit would have no `ci` and no
 #   Dev.
 # - A run that failed to start in the last three hours starts again, once.
-# - A red `main` has one open issue, "main is red", that names the tests
-#   from the run's summary (ci/README.md); it closes when main is green.
+# - A `main` red twice in a row on the same job has one open issue, "main
+#   is red", that names the job, the tests from the run's summary
+#   (ci/README.md) and the first red commit; it closes when main is green,
+#   saying for how long it was red. The ground lead reads it every turn.
 # - On Mondays, the lists raised on main in the week before, each by its
 #   commit's `List-Raise:` trailer (scripts/lists.mjs), in one issue for
 #   Roma, labelled `waits-roma`; none in a week, no issue.
@@ -115,26 +117,54 @@ Close this issue once the certificate is renewed. It is written by \`ci/watch.sh
 }
 relay_certificate || echo "watch: the relay's certificate was not read" >&2
 
-# A red main: one open issue that says which tests.
+# A red main: one open issue while `main`'s `ci` has failed twice in a row
+# on the same job, as once is too often a flake. It names the job, the
+# tests and the first red commit, is not written again while the red
+# lasts, and closes once main is green, saying how long it was red and
+# which commit healed it.
 title="main is red"
-run=$(gh run list --workflow ci --branch main --status completed --limit 10 \
-  --json databaseId,conclusion,headSha,url \
-  --jq '[.[] | select(.conclusion == "success" or .conclusion == "failure")] | first // empty | [.databaseId, .conclusion, .headSha, .url] | @tsv')
-[[ -n $run ]] || exit 0
-IFS=$'\t' read -r id conclusion sha url <<<"$run"
+runs=$(gh run list --workflow ci --branch main --event push --status completed --limit 20 \
+  --json databaseId,conclusion,headSha,url,createdAt \
+  --jq '.[] | select(.conclusion == "success" or .conclusion == "failure") | [.databaseId, .conclusion, .headSha, .url, .createdAt] | @tsv')
+[[ -n $runs ]] || exit 0
+IFS=$'\t' read -r id conclusion sha url created <<<"$(head -1 <<<"$runs")"
 issue=$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
   --jq "[.[] | select(.title == \"$title\")] | first | .number // empty")
 
 if [[ $conclusion == success ]]; then
-  [[ -z $issue ]] || act gh issue close "$issue" --comment "\`main\` is green again at ${sha:0:9}: $url"
+  [[ -n $issue ]] || exit 0
+  since=$(gh issue view "$issue" --json body --jq '.body' | sed -n 's/.*<!-- red-since: \([^ ]*\) -->.*/\1/p')
+  minutes=""
+  [[ -z $since ]] || minutes=" after $((($(epoch "$created") - $(epoch "$since")) / 60)) minutes red"
+  act gh issue close "$issue" --comment "\`main\` is green again at ${sha:0:9}$minutes: $url"
   exit 0
 fi
+
+# The jobs a run failed, a name a line, but `ci`, which sums them up.
+failed() { gh api "repos/{owner}/{repo}/actions/runs/$1/jobs?per_page=100" \
+  --jq '.jobs[] | select(.conclusion == "failure" and .name != "ci") | .name' | sort -u; }
+IFS=$'\t' read -r before before_conclusion _ <<<"$(sed -n 2p <<<"$runs")"
+[[ $before_conclusion == failure ]] || exit 0
+jobs=$(comm -12 <(failed "$id") <(failed "$before"))
+[[ -n $jobs ]] || exit 0
+[[ -z $issue ]] || exit 0
+
+# The first red run of this streak, and the pull request its commit came in.
+first_sha="" first_url="" since=""
+while IFS=$'\t' read -r _ c s u t; do
+  [[ $c == failure ]] || break
+  first_sha=$s first_url=$u since=$t
+done <<<"$runs"
+pull=$(gh api "repos/{owner}/{repo}/commits/$first_sha/pulls" --jq 'first | "#\(.number)" // empty' 2>/dev/null || true)
 
 dir=$(mktemp -d)
 gh run download "$id" --pattern 'tests-*' --dir "$dir" 2>/dev/null || true
 tests=$(cat "$dir"/*/*.tsv 2>/dev/null | awk -F'\t' '$1 != "quarantine" && $2 == "failed"' | sort -u |
   awk -F'\t' '{ gsub(/\|/, "\\|", $4); printf "| %s | `%s` | %s |\n", $1, $3, $4 }')
-body="\`ci\` is red on \`main\` at ${sha:0:9}: $url
+act gh issue create --title "$title" --label track:ground --body "\`ci\` has been red on \`main\` twice in a row on the same $(wc -l <<<"$jobs" | tr -d ' ' | sed 's/^1$/job/;s/^[0-9]*$/jobs/'): $(awk '{ printf "%s`%s`", (NR > 1 ? ", " : ""), $0 }' <<<"$jobs").
+
+- First red: ${first_sha:0:9}${pull:+, from $pull}: $first_url
+- Last red: ${sha:0:9}: $url
 
 $(if [[ -n $tests ]]; then
   printf '| Part | Where | Test |\n|---|---|---|\n%s\n' "$tests"
@@ -142,10 +172,6 @@ else
   echo "No test is named as failed: a part failed before or beside its tests; its log says why."
 fi)
 
-A flaky test gets its own issue labelled \`flaky\`; a real break is fixed in a PR of its own that names the commit (AGENTS.md). This issue is kept by \`ci/watch.sh\`: it updates it while \`main\` is red and closes it once it is green."
+A flaky test gets its own issue labelled \`flaky\`; a real break is fixed in a PR of its own that names the commit (AGENTS.md). This issue is written once by \`ci/watch.sh\` and closed by it once \`main\` is green.
 
-if [[ -n $issue ]]; then
-  act gh issue edit "$issue" --body "$body"
-else
-  act gh issue create --title "$title" --label track:ground --body "$body"
-fi
+<!-- red-since: $since -->"
