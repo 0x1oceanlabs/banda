@@ -1841,3 +1841,36 @@ test("an engine at a machine's door, as a browser's own, stays refused once its 
   })
   engine.close()
 })
+
+test("a host is a member of this machine's network by the host key it proved, as this machine's engine says its members; none where either is not known", async () => {
+  let refused = false
+  const here = ownEngine({
+    stream: (
+      _: unknown,
+      method: string,
+      __: unknown,
+      onPiece: (members: { host_key: string }[]) => void,
+      onEnd: () => void
+    ) => {
+      expect(method).toBe("network.members")
+      if (refused) onEnd()
+      else onPiece([{ host_key: "here-key" }, { host_key: "arc-key" }])
+      return () => undefined
+    },
+  }).engine
+  const { device, tell } = desktop()
+  const hosts = new KeptHosts(device, FORGETTING, here)
+  hosts.follow()
+  tell([
+    { ...live, hostKey: "arc-key" },
+    { ...live, name: "box", ssh: "box", hostKey: "box-key" },
+    { ...live, name: "new", ssh: "new" },
+  ])
+  expect(await hosts.member("arc")).toBe(true)
+  // Reached over ssh alone, in no network of this machine's: a close
+  // never reaches it (ADR 0182).
+  expect(await hosts.member("box")).toBe(false)
+  expect(await hosts.member("new")).toBeUndefined()
+  refused = true
+  expect(await hosts.member("arc")).toBeUndefined()
+})

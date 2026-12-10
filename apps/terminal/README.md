@@ -173,7 +173,10 @@ the same PR.
     0182), and keeps it while that machine is away, for 7 days. Closed
     then, the window says "Closes on arc once it is back"; once arc is
     back, its shell stops, a shell kept by its holder across a restart
-    of arc's engine too (ADR 0175).
+    of arc's engine too (ADR 0175). Only a member of this machine's
+    network is carried a word: closed on a machine reached only over
+    ssh, the window says "Still running on arc: it is not in your
+    network. Add it in Settings → Machines."
   - Another Pane that started a program opens it on that terminal, as a
     sign-in does: `{kind: "terminal.terminal", args: {terminal, title,
     shell: false, done}}`. `done` is a list of commands the Pane sends
