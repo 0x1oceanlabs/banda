@@ -78,8 +78,10 @@ same PR.
   them, each Harness and Terminal it starts outside the fence gets them
   as the manager says them then: the display whole, where the engine has
   none (`service::lent`). The unit has `OOMPolicy=continue` and `KillMode=mixed`:
-  SIGTERM goes to the engine, which stops its Harnesses and Terminals,
-  and what is left is killed after 15 s. An engine that crashed starts
+  SIGTERM goes to the engine, which lets the Turns that run end for 8 s
+  while no new one starts (`serve::drained`, ADR 0086, decision 6), then
+  stops its Harnesses and Terminals, and what is left is killed after
+  15 s. An engine that crashed starts
   again (`Restart=on-failure`), but not after three crashes in a minute.
   The engine raises its soft limit on open files to the hard one, as the
   window's child had it (`engine/src/service.rs`). On macOS it is a

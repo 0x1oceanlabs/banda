@@ -132,7 +132,7 @@ pub use store::{Answer, Tx, try_steps};
 pub use tables::module_name;
 pub use watching::{Changed, Watch};
 pub use window::{WindowAnswer, WindowRequest};
-pub use working::{AtWork, Working};
+pub use working::{AtWork, Drains, Working};
 
 /// The variable that names its Project in the environment of what Banda
 /// starts in one, a terminal's program or a Harness's process, which all

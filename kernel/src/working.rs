@@ -3,35 +3,76 @@
 //! machine awake while the count is above nothing (ADR 0097, decision 1).
 //! It names no module: the agents module holds it, and the engine reads
 //! it.
+//!
+//! While the engine drains before a restart, no new Turn starts
+//! ([`Working::drain`]): those that run end, and what would start waits
+//! in its Task's queue (ADR 0086, decision 6). Each that drains holds its
+//! own [`Drains`], the update and a stop alike, and it drains while any
+//! is held; the agents module reads it.
 
 use std::sync::Arc;
 use tokio::sync::watch;
 
-/// The count of what is at work. A clone counts the same.
+/// The count of what is at work, and whether new work waits. A clone
+/// counts the same.
 #[derive(Clone, Debug)]
-pub struct Working(Arc<watch::Sender<usize>>);
+pub struct Working {
+    count: Arc<watch::Sender<usize>>,
+    drains: Arc<watch::Sender<usize>>,
+}
 
 impl Working {
-    /// A count of nothing at work.
+    /// A count of nothing at work, with nothing draining.
     pub fn new() -> Working {
-        Working(Arc::new(watch::Sender::new(0)))
+        Working {
+            count: Arc::new(watch::Sender::new(0)),
+            drains: Arc::new(watch::Sender::new(0)),
+        }
     }
 
     /// One more at work, until the returned guard drops.
     pub fn hold(&self) -> AtWork {
-        self.0.send_modify(|count| *count += 1);
-        AtWork(self.0.clone())
+        self.count.send_modify(|count| *count += 1);
+        AtWork(self.count.clone())
     }
 
     /// How many are at work now, kept current.
     pub fn count(&self) -> watch::Receiver<usize> {
-        self.0.subscribe()
+        self.count.subscribe()
+    }
+
+    /// New work waits until the returned guard drops, and every other.
+    pub fn drain(&self) -> Drains {
+        self.drains.send_modify(|count| *count += 1);
+        Drains(self.drains.clone())
+    }
+
+    /// Once no drain holds new work: at once where none does.
+    pub async fn undrained(&self) {
+        let mut drains = self.drains.subscribe();
+        // `self` keeps the sender: it never closes while this waits.
+        let _ = drains.wait_for(|count| *count == 0).await;
+    }
+
+    /// Whether new work waits now.
+    pub fn draining(&self) -> bool {
+        *self.drains.borrow() > 0
     }
 }
 
 impl Default for Working {
     fn default() -> Working {
         Working::new()
+    }
+}
+
+/// A drain, held until it drops.
+#[derive(Debug)]
+pub struct Drains(Arc<watch::Sender<usize>>);
+
+impl Drop for Drains {
+    fn drop(&mut self) {
+        self.0.send_modify(|count| *count = count.saturating_sub(1));
     }
 }
 
@@ -64,6 +105,20 @@ mod tests {
         assert_eq!(*count.borrow_and_update(), 1);
         drop(second);
         assert_eq!(*count.borrow_and_update(), 0);
+    }
+
+    #[test]
+    fn new_work_waits_while_any_drain_is_held() {
+        let working = Working::new();
+        let other = working.clone();
+        assert!(!other.draining());
+        let update = working.drain();
+        let stop = other.drain();
+        assert!(other.draining(), "a clone sees it");
+        drop(update);
+        assert!(working.draining(), "the stop's holds still");
+        drop(stop);
+        assert!(!working.draining());
     }
 
     #[test]

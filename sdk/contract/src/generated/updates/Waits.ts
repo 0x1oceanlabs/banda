@@ -25,4 +25,9 @@ person: boolean,
  * Why this engine does not move by itself, in words: it moves as
  * Banda restarts.
  */
-restart?: string, };
+restart?: string, 
+/**
+ * Until when no new Turn starts, as the engine drains, in ms since
+ * the epoch: those that run end, and the engine moves.
+ */
+drains_until?: number, };

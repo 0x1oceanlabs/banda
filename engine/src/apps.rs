@@ -422,7 +422,7 @@ mod build {
             .filter(|helper| helper.is_file());
         let updates = Updates::new(banda, host.machine.updates()).restarts(
             host.restart.clone(),
-            host.working.count(),
+            host.working.clone(),
             host.hands.now(),
         );
         // It runs as its own service beside the engine's, which looks

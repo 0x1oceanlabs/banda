@@ -188,6 +188,28 @@ Roma decided on 2026-11-04:
      them, the update says how many before it restarts. Keeping Terminals
      across a restart is herdr-core's holder (research, point 9). That is
      its own ADR, later.
+
+   _Amended 2026-12-10 (#2886), as Roma chose it that day: a restart
+   cuts no Turn but by the Person's word or what is stronger than
+   Banda._ Before a restart the engine **drains**: no new Turn starts,
+   whoever would open it (a Person, a pull request's news, `later`,
+   another Task's Agent); it waits in its Task's queue, and those that
+   run end. Every restart Banda makes goes through that one door:
+   - **An update by itself never cuts a Turn.** It waits for nothing to
+     run, as before; with no such moment for an hour, it drains for at
+     most 10 minutes. If Turns still run then, the drain closes with no
+     restart, the queue goes on, and it tries again an hour later.
+   - **The Person's Update** drains at once, for at most 10 minutes,
+     then cuts what still runs: they saw how long and pressed it.
+     **Restart now** cuts at once. The update's button in the bar and
+     its card say it, "Restarting once 2 Agents finish · at most 8
+     min", and a message that waits says "Sends after the restart"
+     (Roma: in the update button, nowhere else).
+   - **A stop** (TERM: the service restarts, the Person logs out, the
+     machine shuts down) drains for 8 of the 15 seconds systemd and
+     launchd give before they kill, then cuts: the rest hands the
+     terminals to their holders.
+   - A crash has no door.
    - **The window and the engine say what they speak.** The engine's
      `welcome` says what it speaks: the protocol it picked from the
      client's range, its version and build, its Apps and their versions

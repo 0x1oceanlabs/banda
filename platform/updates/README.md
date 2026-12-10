@@ -63,7 +63,16 @@ PR.
   `updates` and how the engine moves; `when-idle` moves by itself, `ask`
   waits for the Person, `off` neither takes nor moves. `updates.state`'s
   `waits` says for what: `turns`, `terminals`, `typed_until`, `person`, or
-  `restart`, why it does not move by itself. Restart now
+  `restart`, why it does not move by itself, and `drains_until`.
+  **A drain** comes first where Turns alone hold it (ADR 0086, decision
+  6, amended 2026-12-10; `restart::drain`): the module says so on the
+  kernel's `Working` (`drain`), the agents module starts no new Turn
+  meanwhile, and they wait in their Task's queue. The engine drains by
+  itself after `DRAIN_AFTER` (an hour) with Turns, for at most
+  `DRAIN_MS` (10 minutes), and closes it with no restart if they still
+  run; an Update held for the Agents drains at once, and cuts what
+  still runs after `DRAIN_MS`. A TERM drains for 8 s
+  (`engine/src/serve.rs`). Restart now
   (`updates.restart`, `banda update --now`) asks first while Turns run,
   in Quit's words (`quit::restart_asks`), and moves anyway with `force`;
   open terminals and keys hold it not. The mechanism is the engine's
