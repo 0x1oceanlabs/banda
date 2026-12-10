@@ -240,6 +240,11 @@ What may be done to the Person who set the machine up was left open
     no Remove. The rule that the last admin stays one folds into this:
     the machine always has this admin. An engine reads them as an admin
     whatever an older engine's facts say.
+    On a machine under `banda serve`, that Person is the one the engine
+    names for the machine's user in its system. This gives them no power
+    they lack: whoever has that user reads and changes everything on the
+    machine already. Handing the machine to another Person is not built:
+    no one asked for it.
     _Not chosen:_ letting another admin change or remove them, held only
     by the last-admin rule.
 
