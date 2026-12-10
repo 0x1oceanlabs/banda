@@ -1206,7 +1206,25 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
     assert_eq!(theirs["role"], "member", "{listed}");
     assert_eq!(theirs["name"], "Ann", "{listed}");
     assert_eq!(theirs["invited_by"], json!(world.owner), "{listed}");
-    assert!(theirs["since"].is_i64(), "{listed}");
+    // The `at` the log gave her first fact, as after a restart (#2904).
+    let owner = banda_kernel::Participant::Person(world.owner);
+    let log = world
+        .kernel
+        .follow(owner, world.kernel.machine().unwrap())
+        .await;
+    let filter = banda_kernel::EventFilter {
+        module: Some("members".into()),
+        ..Default::default()
+    };
+    let facts = log.unwrap().events_after(0, filter, 100).await.unwrap();
+    let first = facts
+        .iter()
+        .find(|fact| fact.payload["person"] == json!(ann));
+    assert_eq!(
+        theirs["since"],
+        json!(first.expect("her fact").at),
+        "{listed}"
+    );
     assert!(theirs.get("owner").is_none() && theirs.get("you").is_none());
     // The owner's entry says they are the owner, and the owner asked:
     // it is theirs. Nobody invited them, and no invitation named them.

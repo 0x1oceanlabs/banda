@@ -5456,6 +5456,20 @@ async fn the_members_are_facts_of_this_machines_log_and_keep_an_admin() {
             })
             .collect()
     };
+    // The `at` the log gave the first fact of `who`: what their `since`
+    // is, before a restart as after it (#2904).
+    let first_at = async |kernel: &Kernel, by: Participant, who: PersonId| -> i64 {
+        let log = kernel.follow(by, kernel.machine().unwrap()).await;
+        let filter = EventFilter {
+            module: Some("members".into()),
+            ..Default::default()
+        };
+        let events = log.unwrap().events_after(0, filter, 100).await.unwrap();
+        (events.into_iter())
+            .find(|event| event.payload["person"] == json!(who))
+            .expect("their first fact")
+            .at
+    };
 
     let roles = |list: &Value| -> Vec<(Value, Value)> {
         (list.as_array().unwrap().iter())
@@ -5472,6 +5486,7 @@ async fn the_members_are_facts_of_this_machines_log_and_keep_an_admin() {
         list,
         json!([{ "person": owner, "role": "admin", "owner": true, "you": true, "since": since }])
     );
+    assert_eq!(since, first_at(&kernel, person, owner).await);
     let first = (json!({ "person": owner, "role": "admin" }), person);
     assert_eq!(said(&kernel, person).await, std::slice::from_ref(&first));
     let_go(kernel, &data, &[&machine]).await;
@@ -5567,7 +5582,8 @@ async fn the_members_are_facts_of_this_machines_log_and_keep_an_admin() {
     // owner's, who wrote it, whom the table of names still names.
     assert_eq!(list[1]["invited_by"], json!(owner), "{list}");
     assert_eq!(list[1]["you"], true, "{list}");
-    assert!(list[1]["since"].is_i64(), "{list}");
+    let theirs = first_at(&kernel, admin, stranger).await;
+    assert_eq!(list[1]["since"], json!(theirs), "{list}");
     let_go(kernel, &data, &[&machine]).await;
 
     // Facts an engine before decision 22 wrote that made the owner less:
