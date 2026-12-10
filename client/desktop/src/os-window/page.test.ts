@@ -135,6 +135,9 @@ it("the page's policy frames the hosts it is given and no other", () => {
   expect(policy).toContain("frame-ancestors 'none'")
 })
 
+/** Whether the doors the page may reach fail to be read. */
+let doorsFail = false
+
 /** A look with `wallpaper`, and no engine or other machine to ask. */
 const services = (wallpaper: string | null) =>
   Layer.mergeAll(
@@ -148,7 +151,11 @@ const services = (wallpaper: string | null) =>
     }),
     Layer.succeed(Engine)({} as Engine["Service"]),
     Layer.succeed(Hosts)({
-      doors: Effect.succeed(["arc.example.ts.net"]),
+      doors: Effect.suspend(() =>
+        doorsFail
+          ? Effect.die("no list")
+          : Effect.succeed(["arc.example.ts.net"])
+      ),
     } as unknown as Hosts["Service"])
   )
 
@@ -228,8 +235,18 @@ it.live(
             false
           )
           expect(yield* cancelled("wss://example.com/ws", atPage)).toBe(true)
-          // A socket of no frame, as a worker's, is the page's too.
+          // A socket of no frame, as a worker's, is the page's too; and
+          // so is one of a frame the page makes at about:blank.
           expect(yield* cancelled("wss://example.com/ws", null)).toBe(true)
+          expect(yield* cancelled("wss://example.com/ws", "about:blank")).toBe(
+            true
+          )
+          // With no list to read, nothing is reached.
+          doorsFail = true
+          expect(yield* cancelled("wss://arc.example.ts.net/ws", atPage)).toBe(
+            true
+          )
+          doorsFail = false
           expect(
             yield* cancelled("wss://example.com/ws", "app://visuals/v1/")
           ).toBeUndefined()

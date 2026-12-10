@@ -101,6 +101,12 @@ const urlOf = (frame?: { readonly url: string } | null) => {
   }
 }
 
+/** Whether `url` is of a frame on one of `hosts`, a module's own. */
+export const framedBy = (url: string | undefined, hosts: readonly string[]) => {
+  const at = url === undefined ? undefined : URL.parse(url)
+  return at?.protocol === "app:" && hosts.includes(at.host)
+}
+
 /** Whether the page may open a socket at `url`: at a door of `doors`,
  * each a host with its port where it has one (`Hosts.doors`), and no
  * other. */
@@ -174,9 +180,8 @@ export const pageLayer = <R>(folder: string, modules: Served<R>) =>
       )
       // The hosts a frame shows: the modules' and the sandbox host. The
       // byte host serves any file, so no frame shows one.
-      const csp = cspOf(
-        [...Object.keys(modules), "preview"].map((host) => `app://${host}`)
-      )
+      const framedHosts = [...Object.keys(modules), "preview"]
+      const csp = cspOf(framedHosts.map((host) => `app://${host}`))
       const doors = (yield* Hosts).doors
       const answer = (request: Request) => {
         const host = hosts.get(new URL(request.url).host)
@@ -208,14 +213,13 @@ export const pageLayer = <R>(folder: string, modules: Served<R>) =>
               answer(permission === "clipboard-sanitized-write")
           )
           // The page's sockets at another machine's door; a module's
-          // frame answers to its own policy.
+          // frame, on a host of its own, answers to its own policy. Every
+          // other frame, as one the page makes at about:blank, one gone,
+          // or a socket of no frame, as a worker's, is held to the list.
           session.defaultSession.webRequest.onBeforeRequest(
             { urls: ["wss://*/*"] },
             ({ url, frame }, answer) => {
-              // A frame gone, or a socket of no frame, as a worker's, is
-              // held to the page's list too.
-              const framed = urlOf(frame)
-              if (framed !== undefined && !fromPage(framed)) return answer({})
+              if (framedBy(urlOf(frame), framedHosts)) return answer({})
               void run(doors).then(
                 (now) => answer({ cancel: !reaches(url, now) }),
                 () => answer({ cancel: true })
