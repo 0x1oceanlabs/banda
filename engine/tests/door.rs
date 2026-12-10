@@ -1388,6 +1388,20 @@ async fn only_a_program_on_the_machine_dials_another_by_its_host_key() {
         "Only a program on this machine calls network.dial, as its window's main does."
     );
     assert!(!refused.to_string().contains(&seed), "{refused}");
+    // So is a team's door main reached on the tailnet (#2867, path B):
+    // main says it, and the page is refused it.
+    let team = json!({
+        "host_key": dial["host_key"],
+        "door": "https://team.example.ts.net",
+        "seed": seed,
+        "team": { "device": paired["ok"]["id"], "name": "team" },
+    });
+    let said = engine.banda(&["call", "network.team_door", "--params", &team.to_string()]);
+    assert_eq!(said["ok"], Value::Null, "{said}");
+    let asked = json!({ "type": "call", "id": 2, "method": "network.team_door", "params": team });
+    let refused = called(&mut socket, asked).await;
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    assert!(!refused.to_string().contains(&seed), "{refused}");
 }
 
 /// A machine that names a relay invites through it first, from any

@@ -220,8 +220,13 @@ devices are pushed nothing.
 
 One bell sets Quiet on the team machines too (#2867). Main dials a
 team's machine through its relay as the device it is there, and says so
-with `network.dial`'s `team` (the device and the machine's name); such a
-machine is a `TeamDoor` (`Paired::team_doors`). This module
+with `network.dial`'s `team` (the device and the machine's name); live
+at its door on the tailnet, main says it with `network.team_door` (the
+door, the seed and the same `team`), a call only main makes, marked
+`here`. Either way such a machine is a `TeamDoor`
+(`Paired::team_doors`), with its door on the tailnet where main said
+one; the engine goes there first, by `door_at`'s hello, and through the
+relay line where that is silent or there is none. This module
 (`engine/src/carry.rs`) follows the Person's Quiet and sets it at each
 team door as that device, by the key whose seed main handed; the engine
 says the door's hello (`engine/src/team.rs` of the `banda` crate,
@@ -239,9 +244,13 @@ that Quiet, as a refusal that may pass later is `missed`).
 
 What it does not hold:
 
-- a team machine the window has not reached through its relay since the
-  engine started gets nothing until it does: its tailnet door and an ssh
-  forward are not dialled by the engine, and the seed is never written;
+- a team machine the window has not reached through its relay or at its
+  door on the tailnet since the engine started gets nothing until it
+  does: one reached by an ssh forward alone is not, and the seed is never
+  written;
+- a door on the tailnet is taken as main says it, checked only for its
+  form (`door_at`); its hello proves the host key there, so a wrong one
+  carries nothing;
 - nothing is read back: a Quiet turned off at the team machine's door,
   from a phone, is not learned by the Person's own engine, whose bell
   still says it until it ends; a carry sent again after it loses to its

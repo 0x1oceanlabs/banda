@@ -1128,7 +1128,9 @@ function hostsOn(
   /** What this machine's engine answers a dial by host key. */
   dial: OwnEngine["Service"]["dial"] = () => Effect.succeed(undefined),
   /** The device this window is at a machine of its network. */
-  device: OwnEngine["Service"]["device"] = () => Effect.succeed(undefined)
+  device: OwnEngine["Service"]["device"] = () => Effect.succeed(undefined),
+  /** What this machine's engine is told of a team's door on the tailnet. */
+  teamDoor: OwnEngine["Service"]["teamDoor"] = () => Effect.void
 ) {
   const file = join(fake.dir, "hosts.toml")
   writeFileSync(file, toml)
@@ -1144,18 +1146,24 @@ function hostsOn(
         program: script(`echo "banda 0.1.0-dev.1 (build def456)"`),
       })
     ),
-    Layer.provide(ownEngine(dial, device)),
+    Layer.provide(ownEngine(dial, device, teamDoor)),
     Layer.provide(NodeServices.layer)
   )
 }
 
 /** This machine's engine, as the hosts use it: for a dial by host key,
- * and the device this window is at a machine of its network. */
+ * the device this window is at a machine of its network, and a team's
+ * door on the tailnet it is told of. */
 const ownEngine = (
   dial: OwnEngine["Service"]["dial"],
-  device: OwnEngine["Service"]["device"] = () => Effect.succeed(undefined)
+  device: OwnEngine["Service"]["device"] = () => Effect.succeed(undefined),
+  teamDoor: OwnEngine["Service"]["teamDoor"] = () => Effect.void
 ) =>
-  Layer.succeed(OwnEngine)({ dial, device } as unknown as OwnEngine["Service"])
+  Layer.succeed(OwnEngine)({
+    dial,
+    device,
+    teamDoor,
+  } as unknown as OwnEngine["Service"])
 
 /** Waits for the first host to be as `check` says, and gives it. */
 const reaches = (check: (host: HostState) => boolean) =>
@@ -3083,6 +3091,9 @@ it.live(
       const relay = yield* relayOf
       let dials = 0
       const dial = () => Effect.sync(() => (dials++, { port }))
+      const told: Array<[string, string, unknown]> = []
+      const teamDoor: OwnEngine["Service"]["teamDoor"] = (hostKey, at, team) =>
+        Effect.sync(() => void told.push([hostKey, at, team]))
       const fake = fakeSsh({})
       const proved = join(fake.dir, "host-keys.json")
       yield* Effect.gen(function* () {
@@ -3134,6 +3145,10 @@ it.live(
         })
         expect(near.door).toBeUndefined()
         expect(sshRan(fake)).toBe(false)
+        // This machine's engine is told of that door, as the team's
+        // device this window is there, and carries the Quiet by it too;
+        // through its relay alone it was told of none (#2867, path B).
+        expect(told).toEqual([[key, at, { device: "device-9", name: "arc" }]])
         // Its tailnet silent, the go goes back to its relay, dialled anew,
         // and the machine is away at no time (#2774).
         const seen = yield* watched
@@ -3146,7 +3161,19 @@ it.live(
         expect(seen.map((host) => host.state)).not.toContain("away")
       }).pipe(
         Effect.scoped,
-        Effect.provide(hostsOn(fake, {}, "", undefined, KEY, proved, dial))
+        Effect.provide(
+          hostsOn(
+            fake,
+            {},
+            "",
+            undefined,
+            KEY,
+            proved,
+            dial,
+            undefined,
+            teamDoor
+          )
+        )
       )
     }).pipe(Effect.scoped),
   20_000

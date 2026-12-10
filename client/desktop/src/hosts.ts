@@ -820,6 +820,7 @@ export class Hosts extends Context.Service<
             list.map(whereOf)
           ),
           dial: engine.dial,
+          teamDoor: engine.teamDoor,
           device: engine.device,
           // Not waited for: the go that proved it goes on meanwhile.
           claimed: (hostKey) =>

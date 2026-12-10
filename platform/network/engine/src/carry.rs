@@ -5,8 +5,10 @@
 //! with the `at` it was set at. The team machine takes it only if newer
 //! than the one it holds, so a Quiet turned off at its door since stays.
 //!
-//! The machines are those the window dialled in this run
-//! ([`Paired::team_doors`]): one it has not reached since the engine
+//! The machines are those the window dialled, or reached at their door on
+//! the tailnet (`network.team_door`), in this run
+//! ([`Paired::team_doors`]): it comes to the tailnet door first, then
+//! through the relay line. One it has not reached since the engine
 //! started gets nothing until it does. A machine that refuses (an older
 //! Banda, or the Person is no member there now) is not asked again for
 //! that Quiet; one that did not answer is asked once more each time a
@@ -49,6 +51,10 @@ pub trait TeamDoors: Send + Sync {
         method: &str,
         params: Value,
     ) -> Result<Value, Option<Refusal>>;
+
+    /// A pipe to the door on the tailnet at `door`'s address, by TLS;
+    /// none where it does not take a connection.
+    async fn tailnet(&self, door: &str) -> Option<Box<dyn Pipe>>;
 }
 
 /// Carries the Person's Quiet to the team machines, for the engine's run.
@@ -124,9 +130,20 @@ fn due(words: &Words, door: &TeamDoor) -> bool {
     }
 }
 
-/// Sets `quiet` at `door`'s machine, as the device the window is there.
+/// Sets `quiet` at `door`'s machine, as the device the window is there:
+/// at its door on the tailnet where main said the window reached it
+/// there, else, or where that door takes no connection, through its relay.
 async fn to(paired: &Paired, doors: &dyn TeamDoors, door: &TeamDoor, quiet: Quiet) -> Carry {
-    let Some((pipe, sign)) = paired.0.dialler.to_team(&door.host_key).await else {
+    let dialler = &paired.0.dialler;
+    let at_tailnet = match &door.door {
+        Some(at) => doors.tailnet(at).await,
+        None => None,
+    };
+    let pipe = match at_tailnet {
+        Some(pipe) => Some(pipe),
+        None => dialler.to_team(&door.host_key).await,
+    };
+    let (Some(pipe), Some(sign)) = (pipe, dialler.team_signer(&door.host_key)) else {
         return Carry::Missed;
     };
     let params = json!({ "until": quiet.until, "at": quiet.at });
@@ -190,6 +207,7 @@ mod tests {
             host_key: "team".to_owned(),
             device: banda_kernel::DeviceId::new(),
             name: "team".to_owned(),
+            door: None,
             reached,
         };
         let mut words = Words::new();
@@ -224,5 +242,59 @@ mod tests {
         };
         assert_eq!(taken(ours, answer(Some(off))), Carry::Later);
         assert_eq!(taken(ours, answer(None)), Carry::Later);
+    }
+
+    /// The road the carry took: the door it asked on the tailnet, and
+    /// whether it was asked there.
+    #[derive(Default)]
+    struct Roads(std::sync::Mutex<Vec<String>>);
+
+    #[async_trait]
+    impl TeamDoors for Roads {
+        async fn ask(
+            &self,
+            _: &TeamDoor,
+            _: Box<dyn Pipe>,
+            sign: Signer,
+            _: &str,
+            params: Value,
+        ) -> Result<Value, Option<Refusal>> {
+            assert!(!sign(b"hello").is_empty());
+            let quiet = Quiet {
+                until: params["until"].as_i64(),
+                at: params["at"].as_i64().unwrap(),
+            };
+            Ok(json!({ "quiet": quiet, "here_only": false }))
+        }
+
+        async fn tailnet(&self, door: &str) -> Option<Box<dyn Pipe>> {
+            self.0.lock().unwrap().push(door.to_owned());
+            Some(Box::new(tokio::io::duplex(64).0))
+        }
+    }
+
+    #[tokio::test]
+    async fn a_team_s_machine_main_reached_on_the_tailnet_is_carried_to_there_with_no_relay() {
+        let dir = tempfile::tempdir().unwrap();
+        let paired = Paired::open(dir.path(), banda_kernel::PersonId::new()).unwrap();
+        use base64::Engine as _;
+        let encoded = |bytes: &[u8]| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
+        let host_key = encoded(iroh::SecretKey::from_bytes(&[3; 32]).public().as_bytes());
+        let door = "https://team.example.ts.net";
+        let at = crate::TeamAt {
+            host_key: host_key.clone(),
+            door: door.to_owned(),
+            seed: serde_json::from_value(json!(encoded(&[4; 32]))).unwrap(),
+            team: crate::DialledTeam {
+                device: banda_kernel::DeviceId::new(),
+                name: "team".to_owned(),
+            },
+        };
+        paired.0.dialler.team_at(at).unwrap();
+        let team = paired.0.dialler.team_doors().borrow()[0].clone();
+        let roads = Roads::default();
+        let quiet = Quiet { until: None, at: 7 };
+        assert_eq!(to(&paired, &roads, &team, quiet).await, Carry::Holds);
+        assert_eq!(*roads.0.lock().unwrap(), [door]);
     }
 }

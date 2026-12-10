@@ -86,7 +86,7 @@ impl Guest {
 }
 
 /// A TLS connection to `name`, by the system's certificates.
-async fn tls(name: &str, port: u16) -> std::io::Result<Box<dyn Pipe>> {
+pub(crate) async fn tls(name: &str, port: u16) -> std::io::Result<Box<dyn Pipe>> {
     // Read once: the machines of a network meet over and over.
     static CONFIG: std::sync::OnceLock<Arc<rustls::ClientConfig>> = std::sync::OnceLock::new();
     let config = match CONFIG.get() {
