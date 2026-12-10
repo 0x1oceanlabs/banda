@@ -755,7 +755,7 @@ mod tests {
         let (mac, id) = device(1, &paired, true).await;
         let connection = mac.connect(at, ALPN).await.unwrap();
         assert!(asks(&connection).await.ends_with("the door"));
-        paired.remove(id, None).unwrap();
+        paired.remove(id, None, true).unwrap();
         assert_eq!(closed_with(&connection).await, GONE);
     }
 

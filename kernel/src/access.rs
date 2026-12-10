@@ -131,7 +131,9 @@ fn only_an_admin() -> Refusal {
 #[derive(Debug)]
 pub struct Members {
     owner: PersonId,
-    roles: RwLock<BTreeMap<PersonId, Role>>,
+    /// The members as they are now, and as they change: the door tells
+    /// the devices it keeps who was taken out ([`Members::changes`]).
+    roles: tokio::sync::watch::Sender<BTreeMap<PersonId, Role>>,
     /// The Person each Agent acts for, as the module that started its Task
     /// said it when its pass first came (ADR 0179, decision 21). Who
     /// started a Task never changes, so this never goes stale: a Person
@@ -146,7 +148,7 @@ pub struct Members {
 impl Members {
     /// A machine whose one member is its owner, an admin.
     pub fn of(owner: PersonId) -> Members {
-        let roles = RwLock::new(BTreeMap::from([(owner, Role::Admin)]));
+        let (roles, _) = tokio::sync::watch::channel(BTreeMap::from([(owner, Role::Admin)]));
         Members {
             owner,
             roles,
@@ -231,16 +233,16 @@ impl Members {
 
     /// Takes the members as the machine's log says them, whole.
     pub(crate) fn read_as(&self, roles: BTreeMap<PersonId, Role>) {
-        *self
-            .roles
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = roles;
+        self.roles.send_replace(roles);
     }
 
-    fn read(&self) -> std::sync::RwLockReadGuard<'_, BTreeMap<PersonId, Role>> {
-        self.roles
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    /// The members now, and each time they change.
+    pub(crate) fn changes(&self) -> tokio::sync::watch::Receiver<BTreeMap<PersonId, Role>> {
+        self.roles.subscribe()
+    }
+
+    fn read(&self) -> tokio::sync::watch::Ref<'_, BTreeMap<PersonId, Role>> {
+        self.roles.borrow()
     }
 }
 

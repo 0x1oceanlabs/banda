@@ -144,10 +144,12 @@ The kernel holds only what every module needs, and it names no module.
   never decides what an Agent asked a Person, nor runs programs as the
   Person (`Run`: a terminal, git's acts with their hooks, the browser's
   setup), which it runs through its Harness. It administers the machine
-  (`Administer`: its members, devices and invitations, its Harnesses'
+  (`Administer`: its members, the invitations that bring a Person, its Harnesses'
   accounts and keys, its own files, its updates; ADR 0179, decisions 14
   and 21) only as an admin's Agent, in a Project they trust, and only
-  through what its tools reach; who is a member, a Person alone changes. A method that needs more for some of
+  through what its tools reach; who is a member, a Person alone changes.
+  The machine's own network, its machines and the owner's devices, is
+  the owner's alone to change, as the network module holds it. A method that needs more for some of
   what it is given asks `Call::allowed`, as `settings.set` does for the
   machine's own files. No file outside `access.rs` asks for the owner but
   those `kernel/tests/architecture.rs` lists, a list that only falls.
