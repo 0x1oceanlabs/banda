@@ -1052,7 +1052,6 @@ mod tests {
             ("network.expect", Administer),
             ("network.leave", Read),
             ("network.dial", Administer),
-            ("network.quiet", Read),
             ("updates.restart", Administer),
             ("updates.app", Administer),
             ("updates.later", Administer),
@@ -1278,6 +1277,14 @@ mod tests {
             (
                 "machines.get",
                 "an Agent reads what this machine is, as its pass hears the name in the welcome and on `machine.named` (#843)",
+            ),
+            (
+                "network.quiet",
+                "an Agent sets its Person's Quiet, as they do with the bell: the kernel says whose (`Call::own`)",
+            ),
+            (
+                "network.quieted",
+                "an Agent reads its Person's Quiet, the one it sets",
             ),
         ];
         let passed: Vec<String> = (every_method().into_iter())
@@ -1540,8 +1547,8 @@ mod tests {
                 ],
             ),
             (
-                Persons,
-                "the Person's Quiet is theirs to set, from a window, a tab or the CLI (ADR 0181)",
+                Called,
+                "a Person's Quiet is theirs to set, from a window, a tab or the CLI, and their Agent's as they do with the bell, seldom: `banda call` (ADR 0181; ADR 0162)",
                 &["network.quiet"],
             ),
             (

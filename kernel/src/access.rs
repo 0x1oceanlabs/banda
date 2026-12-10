@@ -243,6 +243,26 @@ impl Members {
         decide(participant, right, Standing { role, trusted })
     }
 
+    /// The Person whose own `participant` acts on, to do what `right`
+    /// names (ADR 0181, decision 5): [`Members::own`], where an Agent may
+    /// do it in a Project that is `trusted` or not (to change it,
+    /// `Manage`, where its Person trusts its Project; ADR 0162).
+    pub fn own_to(
+        &self,
+        participant: &Participant,
+        right: Right,
+        trusted: bool,
+    ) -> Result<PersonId, Refusal> {
+        if participant.agent().is_some() {
+            let standing = Standing {
+                role: Some(Role::Member),
+                trusted,
+            };
+            decide(participant, right, standing)?;
+        }
+        self.own(participant)
+    }
+
     /// The Person whose own `participant` acts on, as a Person's Quiet
     /// (ADR 0181, decision 5): whom they stand as ([`Members::stands_as`]).
     /// Refused an Agent whose Person is not known once the machine has
@@ -741,17 +761,25 @@ mod tests {
         let (owners, anns, unknown) = (AgentId::new(), AgentId::new(), AgentId::new());
         members.acts_for(owners, owner);
         members.acts_for(anns, ann);
-        let own = |participant| members.own(&participant);
-        assert_eq!(own(Participant::Person(network)), Ok(owner));
+        let own = |participant, trusted| members.own_to(&participant, Right::Manage, trusted);
+        assert_eq!(own(Participant::Person(network), false), Ok(owner));
         // The owner alone: an Agent whose Person is not known acts for them.
-        assert_eq!(own(Participant::Agent(unknown)), Ok(owner));
+        assert_eq!(own(Participant::Agent(unknown), true), Ok(owner));
 
         members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, Role::Member)]));
-        assert_eq!(own(Participant::Person(ann)), Ok(ann));
-        assert_eq!(own(Participant::Agent(anns)), Ok(ann));
-        assert_eq!(own(Participant::Agent(owners)), Ok(owner));
-        let unknown = own(Participant::Agent(unknown)).unwrap_err();
+        assert_eq!(own(Participant::Person(ann), false), Ok(ann));
+        assert_eq!(own(Participant::Agent(anns), true), Ok(ann));
+        assert_eq!(own(Participant::Agent(owners), true), Ok(owner));
+        let unknown = own(Participant::Agent(unknown), true).unwrap_err();
         assert_eq!(unknown.code, crate::Code::Forbidden);
+        let untrusted = own(Participant::Agent(anns), false).unwrap_err();
+        assert_eq!(
+            untrusted.message,
+            "An Agent changes its Project only where its Person trusts it."
+        );
+        // What it only reads of its own needs no trust.
+        let reads = members.own_to(&Participant::Agent(anns), Right::Read, false);
+        assert_eq!(reads, Ok(ann));
     }
 
     #[test]

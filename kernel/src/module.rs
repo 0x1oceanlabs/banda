@@ -469,20 +469,28 @@ impl Call {
     /// the right its method names.
     pub async fn allowed(&self, right: Right) -> Result<(), Refusal> {
         access::at_most_member(self.project.capped(), right, &self.method)?;
-        let trusts = match (self.wall, &self.projects) {
-            (Some(wall), Some(projects)) if right == Right::Administer => {
-                (crate::kernel::open_in(projects, wall.project).await)
-                    .is_ok_and(|project| project.trusted())
-            }
-            _ => false,
-        };
+        let trusts = right == Right::Administer && self.trusts().await;
         (self.project.project.members()).allows(&self.participant, right, trusts)
     }
 
-    /// The Person whose own the call acts on, as a Person's Quiet
-    /// (`access::Members::own`).
-    pub fn own(&self) -> Result<PersonId, Refusal> {
-        (self.project.project.members()).own(&self.participant)
+    /// The Person whose own the call acts on, as a Person's Quiet, to do
+    /// what `right` names: its Person's, or its Agent's Person's, where an
+    /// Agent may do it there (`access::Members::own_to`). Only what changes
+    /// asks whether its Project is trusted.
+    pub async fn own(&self, right: Right) -> Result<PersonId, Refusal> {
+        let agent = self.participant.agent().is_some();
+        let trusts = agent && right != Right::Read && self.trusts().await;
+        (self.project.project.members()).own_to(&self.participant, right, trusts)
+    }
+
+    /// Whether the Project its caller's pass keeps it in is trusted; none
+    /// is for a caller with no wall.
+    async fn trusts(&self) -> bool {
+        match (self.wall, &self.projects) {
+            (Some(wall), Some(projects)) => (crate::kernel::open_in(projects, wall.project).await)
+                .is_ok_and(|project| project.trusted()),
+            _ => false,
+        }
     }
 
     /// The device whose key opened its caller's session, at the door (ADR

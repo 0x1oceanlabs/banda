@@ -2010,10 +2010,11 @@ banda_kernel::methods! {
         /// member's, a viewer's too, is kept on this machine alone, and
         /// silences them and no one else (decision 5). With `at`, as a
         /// member's own engine carries their Quiet here (#2867), it holds
-        /// only if newer than the one held.
-        command quiet(Quieting) -> Quieted, Read;
+        /// only if newer than the one held. An Agent sets its Person's,
+        /// where they trust its Project.
+        command quiet(Quieting) -> Quieted, Read, pass;
         /// The caller's own Quiet here, now and as it changes (ADR 0181).
-        stream quieted(Nothing) -> Quieted, Read;
+        stream quieted(Nothing) -> Quieted, Read, pass;
         /// The Person's network as this machine has it: its
         /// machines, each with the name it was admitted by and where its
         /// door is served, the first first and this machine marked
@@ -2589,13 +2590,13 @@ impl NetworkModule {
     }
 
     async fn quiet(&self, call: Call, quieting: Quieting) -> Result<Quieted, Refusal> {
-        let whose = self.whose_quiet(&call)?;
+        let whose = self.whose_quiet(&call, Right::Manage).await?;
         let (paired, by) = (self.paired.clone(), call.device());
         written(move || paired.say_quiet_of(whose, by, quieting)).await
     }
 
     async fn quieted(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
-        Ok(watching(self.quieted_for(&call)?))
+        Ok(watching(self.quieted_for(&call).await?))
     }
 
     async fn hand(&self, call: Call, hand: Hand) -> Result<PairedDevice, Refusal> {
@@ -2706,6 +2707,10 @@ impl Module for NetworkModule {
 
     fn guests_reach(&self, method: &str) -> bool {
         Self::method_guests(method)
+    }
+
+    fn passes_reach(&self, method: &str) -> bool {
+        Self::method_passes(method)
     }
 
     async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
