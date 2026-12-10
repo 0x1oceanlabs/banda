@@ -227,6 +227,7 @@ network.serving	administer	read	stream	-	-	-
 network.shown	read	read	call	network	-	-
 network.take	administer	act	command	-	-	-
 network.unhand	administer	act	command	-	-	-
+network.uninvite	read	act	command	-	-	-
 problems.find_issues	read	read	call	find_issues	-	-
 problems.list	read	read	call	problems	-	-
 problems.problem	read	read	call	problem	-	-

@@ -107,7 +107,7 @@ pub use hands::{Hands, InHand, TYPED_TOLD_EVERY_MS};
 pub use ids::{AgentId, CommandId, DeviceId, EventId, Participant, PersonId, ProjectId};
 pub use kernel::{Kernel, ProjectSummary, machine_away, no_project, present};
 pub use listens::Listens;
-pub use members::Starters;
+pub use members::{MEMBER_NAME_MOST, Starters};
 pub use methods::{Does, Kind, Method, Nothing, Picture, Tool};
 pub use module::Other;
 pub use module::{Call, Module, Scope, Stream, Wall, watching, watching_as};
@@ -373,6 +373,18 @@ mod tests {
             "The most characters a Project's words to its Agents hold, as the\n \
              * Person's own (ADR 0165, decisions 4 and 5).",
             super::WORDS_MOST,
+        );
+    }
+
+    /// Writes how many characters a member's name has, so the window
+    /// takes no more than the engine does.
+    #[test]
+    fn export_the_member_name_most() {
+        export(
+            "MEMBER_NAME_MOST",
+            "The most characters a member's name has, as an invitation gives\n \
+             * it (ADR 0179, decision 1).",
+            super::MEMBER_NAME_MOST,
         );
     }
 

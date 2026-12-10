@@ -100,7 +100,10 @@ that relay (ADR 0177, decision 5), and `network.list` says the relay.
 An invitation with no role is for a device of whoever makes it, which
 any member may (`Read`); one with a role, `admin`, `member` or `viewer`,
 which only an admin offers, brings a Person new to this machine (ADR
-0179, decision 15). The network's log is the owner's own network: a
+0179, decision 15), by the name it gives them, needed with a role
+(trimmed, `MEMBER_NAME_MOST` characters at most). Its maker drops one
+no device used with `network.uninvite`, and only an admin one with a
+role. The network's log is the owner's own network: a
 device of another member, and the one a new member comes in on, are
 kept apart in `members-devices.json` in the state, with the member each
 acts as (`person` in `network.list`), and removed as any device is.

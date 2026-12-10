@@ -63,8 +63,8 @@ mod served;
 
 pub use dialled::Seed;
 use files::{keep_json, read_or_none, read_or_set_aside, set_aside};
-pub use invited::Inviting;
 use invited::{Invited, Owner, live, person};
+pub use invited::{Inviting, Uninviting};
 pub use log::{Entry, SaidLogin};
 pub use nearby::{Near, door_line};
 pub use push::{Pushed, Subscription};
@@ -1965,8 +1965,14 @@ banda_kernel::methods! {
         /// is for a device of whoever makes it, and whoever holds the link
         /// joins as them: give it only to a device of yours. With a role,
         /// which only an admin offers, it brings a Person new to this
-        /// machine, a member with that role (ADR 0179, decision 15).
+        /// machine, a member with that role (ADR 0179, decision 15), whose
+        /// name the others see them by is needed with it.
         command invite(Inviting) -> Invitation, Read;
+        /// Drops an invitation no device used, by its `id`, so it lets
+        /// none in: its maker's to drop, and one with a role an admin's.
+        /// One gone already is dropped; one a device used is refused, as
+        /// that device is in.
+        command uninvite(Uninviting) -> (), Read;
         /// Hands a device other machines it was let in on: a machine
         /// handed again is as handed now, those not handed now stay, and
         /// past 16 the oldest go. It reads them in its own record
@@ -2856,24 +2862,50 @@ mod tests {
     }
 
     #[test]
+    fn an_invitation_with_a_role_names_its_person() {
+        let state = tempfile::tempdir().unwrap();
+        let paired = Paired::open(state.path(), PersonId::new()).unwrap();
+        for name in [None, Some(" ".to_owned())] {
+            let refused = paired.invite(None, PersonId::new(), Some(Role::Member), name);
+            assert_eq!(refused.unwrap_err().code, banda_kernel::Code::Invalid);
+        }
+    }
+
+    #[test]
+    fn an_invitation_no_device_used_is_dropped_and_lets_none_in() {
+        let state = tempfile::tempdir().unwrap();
+        let paired = Paired::open(state.path(), PersonId::new()).unwrap();
+        let (id, _, _) = paired.invite(None, PersonId::new(), None, None).unwrap();
+        paired.uninvite(&id).unwrap();
+        assert!(paired.0.invitations.lock().unwrap().is_empty());
+        // One gone already is dropped.
+        paired.uninvite(&id).unwrap();
+        // One a device used is refused: that device is in.
+        let (id, _, _) = paired.invite(None, PersonId::new(), None, None).unwrap();
+        (paired.0.invitations.lock().unwrap())[0].used_by = Some("key".into());
+        let refused = paired.uninvite(&id).unwrap_err();
+        assert_eq!(refused.code, banda_kernel::Code::Conflict);
+    }
+
+    #[test]
     fn only_a_few_invitations_wait_at_once() {
         let state = tempfile::tempdir().unwrap();
         let paired = Paired::open(state.path(), PersonId::new()).unwrap();
         let secrets: Vec<String> = (0..INVITED_MOST)
-            .map(|_| paired.invite(None, PersonId::new(), None).unwrap().1)
+            .map(|_| paired.invite(None, PersonId::new(), None, None).unwrap().1)
             .collect();
         // Each is its own.
         let mut once = secrets.clone();
         once.sort();
         once.dedup();
         assert_eq!(once.len(), INVITED_MOST);
-        let Err(full) = paired.invite(None, PersonId::new(), None) else {
+        let Err(full) = paired.invite(None, PersonId::new(), None, None) else {
             panic!("one more than the most is refused");
         };
         assert_eq!(full.code, banda_kernel::Code::Conflict);
         // A proof that proves none of them takes none out.
         assert!(paired.invited("bm90LWEtcHJvb2Y", "nonce", "key").is_err());
-        assert!(paired.invite(None, PersonId::new(), None).is_err());
+        assert!(paired.invite(None, PersonId::new(), None, None).is_err());
         // One nobody used goes as its time is out; one a device used is
         // kept as long again, for its window to read who came.
         let mut invitations = paired.0.invitations.lock().unwrap();
@@ -3282,7 +3314,8 @@ mod tests {
         // Removed on arc, the tablet is let in at the Mac no more once
         // the Mac has the entry, and what it invited there comes in no
         // more.
-        mac.invite(Some(tablet.id), PersonId::new(), None).unwrap();
+        mac.invite(Some(tablet.id), PersonId::new(), None, None)
+            .unwrap();
         arc.remove(crate::invited::Owner::machine(), tablet.id, None)
             .unwrap();
         let theirs = mac
@@ -3809,17 +3842,22 @@ mod tests {
 
         // The owner's invitation with a role brings a Person new here,
         // whose ID the engine makes: the kernel takes them in.
-        let (_, secret, _) = paired.invite(None, owner, Some(Role::Member)).unwrap();
+        let (_, secret, _) = paired
+            .invite(None, owner, Some(Role::Member), Some("Ann".into()))
+            .unwrap();
         let phone = came(holding(asking(1, "Ann's phone", "AAAA-0001"), &secret)).await;
         let ann = phone.member.expect("a new member");
-        assert_eq!((ann.role, ann.by), (Role::Member, owner));
+        assert_eq!(
+            (ann.role, ann.by, ann.name.as_deref()),
+            (Role::Member, owner, Some("Ann"))
+        );
         assert_ne!(ann.person, owner);
         assert_eq!(paired.device(phone.device).unwrap().person, ann.person);
         // Her device is not in the network's log, the owner's own network.
         assert!(!in_log(&paired, phone.device));
 
         // Her own invitation, with no role, lets in a device of hers.
-        let (_, secret, _) = (paired.invite(Some(phone.device), ann.person, None)).unwrap();
+        let (_, secret, _) = (paired.invite(Some(phone.device), ann.person, None, None)).unwrap();
         let laptop = came(holding(asking(2, "Ann's laptop", "AAAA-0002"), &secret)).await;
         assert_eq!(laptop.member, None);
         assert_eq!(paired.device(laptop.device).unwrap().person, ann.person);
@@ -3829,7 +3867,7 @@ mod tests {
         assert_eq!(again.device, laptop.device);
 
         // The owner's own, with no role, is the network's, as before.
-        let (_, secret, _) = paired.invite(None, owner, None).unwrap();
+        let (_, secret, _) = paired.invite(None, owner, None, None).unwrap();
         let tablet = came(holding(asking(3, "Roma's tablet", "AAAA-0004"), &secret)).await;
         assert_eq!(tablet.member, None);
         assert_eq!(paired.device(tablet.device).unwrap().person, owner);
@@ -3881,7 +3919,7 @@ mod tests {
 
         // Taken out of the members, she loses her phone here, and the
         // invitation she made lets in no one.
-        let (_, secret, _) = (reopened.invite(Some(phone.device), ann.person, None)).unwrap();
+        let (_, secret, _) = (reopened.invite(Some(phone.device), ann.person, None, None)).unwrap();
         reopened.members_now(&BTreeSet::from([owner])).unwrap();
         assert!(reopened.device(phone.device).unwrap().removed);
         assert!(reopened.listed_apart().is_empty());
@@ -3907,7 +3945,9 @@ mod tests {
 
         // A member the door did not take in after all: their device's
         // record goes, and the invitation waits for it again.
-        let (_, secret, _) = paired.invite(None, owner, Some(Role::Member)).unwrap();
+        let (_, secret, _) = paired
+            .invite(None, owner, Some(Role::Member), Some("Ann".into()))
+            .unwrap();
         let carol = asking(8, "Carol's phone", "AAAA-0008");
         let came = paired.ask(holding(carol.clone(), &secret)).unwrap();
         let came = came.answer.await.unwrap().unwrap();
@@ -3950,7 +3990,9 @@ mod tests {
 
         // A member's device acts as the member, never as the network's
         // Person.
-        let (_, secret, _) = arc.invite(None, on_arc, Some(Role::Member)).unwrap();
+        let (_, secret, _) = arc
+            .invite(None, on_arc, Some(Role::Member), Some("Ann".into()))
+            .unwrap();
         let asked = arc.ask(holding(asking(8, "Ann's phone", "AAAA-0008"), &secret));
         let came = asked.unwrap().answer.await.unwrap().unwrap();
         let ann = came.member.unwrap().person;

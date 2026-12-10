@@ -1125,14 +1125,28 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
         person: ann,
         role: Role::Member,
         by: world.owner,
+        name: Some("Ann".into()),
     };
     let (device, paired) = invited(&world, &phone, member).await;
     assert_eq!(paired["type"], "paired", "{paired}");
     // Ann is a member before her device hears it is paired, as the admin
     // who invited her said in the machine's log.
+    // She is listed by the name the invitation gave, with who brought her
+    // and since when.
     let listed = members(&world).await;
-    let theirs = json!({ "person": ann, "role": "member" });
-    assert!(listed.as_array().unwrap().contains(&theirs), "{listed}");
+    let list = listed.as_array().unwrap();
+    let theirs = (list.iter().find(|one| one["person"] == json!(ann))).expect("Ann");
+    assert_eq!(theirs["role"], "member", "{listed}");
+    assert_eq!(theirs["name"], "Ann", "{listed}");
+    assert_eq!(theirs["invited_by"], json!(world.owner), "{listed}");
+    assert!(theirs["since"].is_i64(), "{listed}");
+    assert!(theirs.get("owner").is_none() && theirs.get("you").is_none());
+    // The owner's entry says they are the owner, and the owner asked:
+    // it is theirs. Nobody invited them, and no invitation named them.
+    let owner = (list.iter().find(|one| one["owner"] == true)).expect("the owner");
+    assert_eq!(owner["person"], json!(world.owner), "{listed}");
+    assert_eq!(owner["you"], true, "{listed}");
+    assert!(owner.get("invited_by").is_none() && owner.get("name").is_none());
 
     // Her device comes in as Ann, and reads; the machine's own is an
     // admin's.
@@ -1156,6 +1170,7 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
         person: PersonId::new(),
         role: Role::Viewer,
         by: ann,
+        name: Some("Bo".into()),
     };
     let (_, refused) = invited(&world, &other, brought).await;
     assert_eq!(refused["type"], "goodbye", "{refused}");

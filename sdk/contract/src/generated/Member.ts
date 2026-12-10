@@ -5,4 +5,30 @@ import type { Role } from "./Role";
 /**
  * A member of this machine.
  */
-export type Member = { person: PersonId, role: Role, };
+export type Member = { person: PersonId, role: Role, 
+/**
+ * The name the others see them by, as the invitation that brought
+ * them gave it; none for the owner, and for a member from before.
+ */
+name?: string, 
+/**
+ * Who brought them, as the fact that first made them a member says
+ * its author; none for the owner, who was invited by nobody.
+ */
+invited_by?: PersonId, 
+/**
+ * Since when they are a member, in ms since the epoch, as that fact
+ * says it.
+ */
+since?: number, 
+/**
+ * They are the machine's owner, whose engine this is and who made
+ * its Projects (ADR 0179, decision 19): a fact, which says nothing
+ * of what may be done to them. Left out for every other member.
+ */
+owner?: boolean, 
+/**
+ * It is the caller, as whom they stand here. Left out for every
+ * other member.
+ */
+you?: boolean, };

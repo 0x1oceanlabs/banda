@@ -240,7 +240,7 @@ pub struct Asked {
 
 /// A device let in at the door: what it is here, and the member it
 /// brings, where an invitation with a role let it in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Came {
     pub device: DeviceId,
     pub member: Option<NewMember>,
@@ -259,12 +259,15 @@ impl From<DeviceId> for Came {
 /// the engine made their ID, as no device proves one it names. The kernel
 /// takes them in as a member, by the admin who invited them, before the
 /// device hears `paired`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewMember {
     pub person: PersonId,
     pub role: Role,
     /// The admin who made the invitation.
     pub by: PersonId,
+    /// The name the others see them by, as the admin gave it; none from
+    /// an invitation that gave none.
+    pub name: Option<String>,
 }
 
 /// The letters of a code: digits and capitals, none that reads as

@@ -3,6 +3,12 @@ import type { Role } from "../Role";
 
 /**
  * What `network.invite` is asked: the role it offers a Person new to
- * this machine, or none, for a device of the caller's own.
+ * this machine, with the name the others will see them by; or none, for
+ * a device of the caller's own.
  */
-export type Inviting = { role?: Role, };
+export type Inviting = { role?: Role, 
+/**
+ * Their name, as the others will see it: needed with a role, and
+ * at most [`MEMBER_NAME_MOST`] characters.
+ */
+name?: string, };

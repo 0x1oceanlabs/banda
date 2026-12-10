@@ -154,7 +154,10 @@ The kernel holds only what every module needs, and it names no module.
   machine's own files. No file outside `access.rs` asks for the owner but
   those `kernel/tests/architecture.rs` lists, a list that only falls.
 - **Members** (ADR 0179, decisions 1 and 19). The kernel's own
-  `members.*` lists this machine's members (`Read`), gives one another
+  `members.*` lists this machine's members (`Read`): each by the name
+  their invitation gave, who brought them and since when, as their first
+  fact says, the owner marked `owner` as a fact that decides nothing and
+  the caller's own entry `you`. It gives one another
   role and takes one out (`Administer`); the last admin stays, and a
   Person comes in by an admin's invitation with a role, as their device
   comes in at the door (`Members::admit`, the same write under the same
@@ -162,7 +165,8 @@ The kernel holds only what every module needs, and it names no module.
   `changed` as `members` in this machine's log, the log of its scope and
   not the Person's network log (ADR 0164), so the members are this
   machine's alone: its subject the Person's ID, its payload the Person and
-  their role, or none once out (`MemberChanged`), its author who changed
+  their role, or none once out, and the name an invitation gave
+  (`MemberChanged`; a fact from before names none), its author who changed
   it. The kernel reads them through as it opens the machine's scope; a
   log that says none has the owner as its one member, an admin, and says
   so first. An engine before this one passes over facts it does not know.

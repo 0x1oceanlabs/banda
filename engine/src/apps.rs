@@ -1533,6 +1533,7 @@ mod tests {
                     "network.allow",
                     "network.refuse",
                     "network.invite",
+                    "network.uninvite",
                     "network.hand",
                     "network.unhand",
                     "network.expect",
