@@ -9,6 +9,7 @@ import { linkPath } from "../lib/file-links"
 import { linkHint, outsideClick } from "../lib/links"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "./hover-card"
 import { MarkdownFileLink, useAsked } from "./markdown-file"
+import { stopFollowing } from "./message-scroller"
 
 /** The host supplies navigation; Markdown knows neither modules nor Electron. */
 type OpenLink = (url: string, external: boolean) => void
@@ -229,11 +230,20 @@ const LIT = {
   color: "var(--foreground)",
 }
 
-/** Scrolls the Thread so the place is in its middle, and lights it once. */
+/** Scrolls the Thread so the place is in its middle, and lights it once.
+ * Up, as a note's way back goes, the Person moved it there by hand: the
+ * Thread stops following its end, else a reply at its end would take it
+ * back. Down, a followed reply goes on being followed. */
 function go(event: MouseEvent<HTMLAnchorElement>) {
   event.preventDefault()
   const place = placeOf(event.currentTarget)
   if (!place) return
+  const view = place.closest("[data-slot=message-scroller-viewport]")
+  if (
+    view &&
+    place.getBoundingClientRect().top < view.getBoundingClientRect().top
+  )
+    stopFollowing(place, true)
   place.scrollIntoView({
     block: "center",
     // Chromium's: only the Thread scrolls, never the Strip around it.
