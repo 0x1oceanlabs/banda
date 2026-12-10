@@ -287,6 +287,15 @@ pub struct Wall {
     pub sees_others: bool,
 }
 
+/// Where a delivered call came from: a Project, and the machine of the
+/// Person's network it is on when it is another than this one
+/// ([`Kernel::carried`](crate::Kernel)).
+#[derive(Clone, Copy)]
+struct Delivered {
+    project: ProjectId,
+    machine: Option<DeviceId>,
+}
+
 /// One allowed call to a module's method: who makes it, in which Project, and
 /// for a command the receipt that makes it run once.
 pub struct Call {
@@ -304,12 +313,12 @@ pub struct Call {
     /// Every Project of this machine, which a call of their owner's may
     /// reach ([`Call::other`]); none for a stream.
     projects: Option<Projects>,
-    /// The Project of this machine a delivered command came from
-    /// ([`ModuleProject::deliver`]); none for any other call.
-    from: Option<ProjectId>,
-    /// The machine of the Person's network that Project is on, when it
-    /// is another than this one ([`Kernel::carried`](crate::Kernel)).
-    from_machine: Option<DeviceId>,
+    /// Where a delivered command came from ([`ModuleProject::deliver`]);
+    /// none for any other call.
+    from: Option<Delivered>,
+    /// Its caller is a machine expected for one move, which stands as a
+    /// member at most, whatever the right it asks ([`Call::allowed`]).
+    at_most_member: bool,
     /// Whether its caller asked for strict parameters (ADR 0171, decision
     /// 4).
     strict: bool,
@@ -354,7 +363,7 @@ impl Call {
             works_in: None,
             projects: None,
             from: None,
-            from_machine: None,
+            at_most_member: false,
             strict: false,
         }
     }
@@ -364,20 +373,20 @@ impl Call {
         Self { strict, ..self }
     }
 
-    /// The call, a command or a read carried from `from`, another Project
-    /// of this machine.
-    pub(crate) fn delivered(self, from: ProjectId) -> Self {
+    /// The call, a command or a read carried from `project`, another
+    /// Project of this machine or, with `machine`, of another machine of
+    /// the Person's network.
+    pub(crate) fn delivered(self, project: ProjectId, machine: Option<DeviceId>) -> Self {
         Self {
-            from: Some(from),
+            from: Some(Delivered { project, machine }),
             ..self
         }
     }
 
-    /// The call, carried from a Project of `machine`, another machine of
-    /// the Person's network.
-    pub(crate) fn brought_by(self, machine: Option<DeviceId>) -> Self {
+    /// The call, of a caller that stands as a member at most.
+    pub(crate) fn at_most_member(self, at_most_member: bool) -> Self {
         Self {
-            from_machine: machine,
+            at_most_member,
             ..self
         }
     }
@@ -387,7 +396,7 @@ impl Call {
     /// Project delivered. [`Call::delivered_from`] names the Project
     /// there.
     pub fn delivered_from_machine(&self) -> Option<DeviceId> {
-        self.from_machine
+        self.from.and_then(|from| from.machine)
     }
 
     /// The Project this call was carried from, when its module
@@ -396,7 +405,7 @@ impl Call {
     /// another of the Person's network: its caller's words come from
     /// there.
     pub fn delivered_from(&self) -> Option<ProjectId> {
-        self.from
+        self.from.map(|from| from.project)
     }
 
     /// The call, of a caller that works in the Copy `copy`.
@@ -455,6 +464,7 @@ impl Call {
     /// trusts it, for `Administer` alone: a Project's `Manage` is asked by
     /// the right its method names.
     pub async fn allowed(&self, right: Right) -> Result<(), Refusal> {
+        access::at_most_member(self.at_most_member, right, &self.method)?;
         let trusts = match (self.wall, &self.projects) {
             (Some(wall), Some(projects)) if right == Right::Administer => {
                 (crate::kernel::open_in(projects, wall.project).await)

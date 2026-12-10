@@ -1791,8 +1791,7 @@ pub(crate) fn arrive(
     };
     let receipt = command.map(|command| scope.receipt(command, &name, author, params));
     let call = Call::new(author, scope, name, receipt.clone(), Some(wall), None, None)
-        .delivered(from)
-        .brought_by(machine)
+        .delivered(from, machine)
         .reaching(projects);
     Ok(Arrival {
         reached,
