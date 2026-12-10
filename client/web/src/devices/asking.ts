@@ -6,7 +6,7 @@
  * which that machine says once it paired it, so one gesture lets it in
  * at every door the window reaches.
  */
-import type { Engine } from "@banda/contract"
+import { type Engine, Refused } from "@banda/contract"
 import type {
   Ask,
   DeviceKind,
@@ -173,12 +173,15 @@ const REJOINS_AFTER = 1500
 
 /** What `bringIn` did: the devices it let in on the machine joined, by
  * name; that machine's own window let in on the others, by its name
- * there; the machines that did not answer; and those that refused, each
- * with its words. */
+ * there; the machines that did not answer; those that answered but let
+ * only an admin there see their devices (`network.list`), as for this
+ * device a member's there, where it lets nothing in; and those that
+ * refused, each with its words. */
 export type Brought = {
   brought: string[]
   sent: string[]
   missed: string[]
+  adminOnly: string[]
   refused: string[]
 }
 
@@ -208,7 +211,13 @@ export async function bringIn(
   others: readonly Reached[]
 ): Promise<Brought> {
   const all = [x, ...others]
-  const done: Brought = { brought: [], sent: [], missed: [], refused: [] }
+  const done: Brought = {
+    brought: [],
+    sent: [],
+    missed: [],
+    adminOnly: [],
+    refused: [],
+  }
   const list = () =>
     Promise.allSettled(all.map(({ engine }) => engine.call("network.list", {})))
   let listed = await list()
@@ -234,7 +243,12 @@ export async function bringIn(
     // Each may be another device there now, and the machine that joined
     // ends the sessions it had: asked again, once more after a moment.
     if (united || made.why) listed = await list()
-    if (united && listed.some((one) => one.status === "rejected")) {
+    // One whose engine answered the call with a refusal is back already.
+    const away = listed.some(
+      (one, i) =>
+        one.status === "rejected" && !refusedCall(all[i]!.engine, one.reason)
+    )
+    if (united && away) {
       await new Promise((done) => setTimeout(done, REJOINS_AFTER))
       listed = await list()
     }
@@ -246,7 +260,14 @@ export async function bringIn(
   for (const [i, one] of listed.entries()) {
     const machine = all[i]!
     if (one.status !== "fulfilled") {
-      done.missed.push(machine.name)
+      // A call refused on an open connection is the engine's answer
+      // there: what this device may see there, the engine says, never
+      // the page. This window's own machine is never named apart.
+      const { reason } = one
+      if (!refusedCall(machine.engine, reason)) done.missed.push(machine.name)
+      else if (reason.refusal.code === "forbidden" && machine !== home)
+        done.adminOnly.push(machine.name)
+      else done.refused.push(`${machine.name}: ${problem(reason)}`)
       continue
     }
     doors.set(machine, doorIn(machine, one.value))
@@ -288,6 +309,12 @@ export async function bringIn(
   }
   return done
 }
+
+/** Whether `reason` is the engine's refusal of the call itself, on a
+ * connection it opened: not its door refusing the connection (an
+ * unpaired device, a key that does not fit), which is no answer. */
+const refusedCall = (engine: Engine, reason: unknown): reason is Refused =>
+  reason instanceof Refused && engine.status.state !== "refused"
 
 const LIST = new Intl.ListFormat("en-GB", { type: "conjunction" })
 
