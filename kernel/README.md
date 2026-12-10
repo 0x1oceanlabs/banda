@@ -15,7 +15,9 @@ The kernel holds only what every module needs, and it names no module.
   0033): `project.json`, which names the folder, the Project's SQLite with
   the modules' migrations and the event log, and the modules' files. The
   folder holds the work alone. One engine at a time opens a Project: it holds
-  a lock on `projects/<id>/project.lock` while the Project is open. Projects from
+  a lock on `projects/<id>/project.lock` while the Project is open, and
+  lets it go only once its database's connections closed (on Windows an
+  open one locks the next engine out). Projects from
   before ADR 0026 move their `.banda/` there the first time an engine
   starts, each as a foreign Project, not trusted, and only to a folder no
   Project names (ADR 0083, F0-3): what a folder holds is anyone's to
