@@ -139,6 +139,9 @@ fn banda(dir: &tempfile::TempDir, args: &[&str]) -> Command {
         .env("BANDA_CACHE", at("cache"))
         .env("BANDA_THUMBNAILS", "")
         .env("BANDA_LOG", "warn")
+        // A title's run would open a session of its own, whose shells a
+        // test reads (ADR 0118).
+        .env("BANDA_AUTO_TITLE", "off")
         // The page is the test's own, where it makes one: never what a
         // checkout happens to have built.
         .env("BANDA_PAGE_FILES", at("page"))
@@ -1404,4 +1407,173 @@ async fn an_invitation_of_a_machine_with_a_relay_goes_through_it() {
     );
     let listed = engine.banda(&["call", "network.list"]);
     assert_eq!(listed["ok"]["relay"], "http://127.0.0.1:9", "{listed}");
+}
+
+/// An engine served as [`Engine::start_served`] is, whose one Harness is
+/// the fake agent: it writes what the shell of the last session it opened
+/// is handed for `banda` in `shells.json` of its places.
+#[cfg(unix)]
+fn start_with_an_agent() -> Engine {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let list = format!(
+        "[[harness]]\nid = \"fake\"\nname = \"Fake\"\ncommand = {:?}\nenv = {{ FAKE_AGENT_SHELLS = {:?} }}\n",
+        common::fake_agent().display().to_string(),
+        dir.path().join("shells.json").display().to_string(),
+    );
+    std::fs::write(config.join("harnesses.toml"), list).unwrap();
+    let path = fake_tailscale(&dir);
+    Engine::start_on(dir, Some(path))
+}
+
+/// The device of `key` asks at `engine`'s door as `name`, from a page of
+/// `BROWSER`, with the invitation of `secret`: the device it is paired as.
+#[cfg(unix)]
+async fn invited_in(engine: &Engine, secret: &str, key: &Ed25519KeyPair, name: &str) -> Value {
+    let holds = |nonce: &str| proof(secret, nonce, key);
+    let (mut socket, _, asked) = ask_invited(engine.door(), key, name, Some(&holds)).await;
+    assert_eq!(asked["type"], "asked", "{asked}");
+    let paired = next(&mut socket).await;
+    assert_eq!(paired["type"], "paired", "{paired}");
+    paired["device"].clone()
+}
+
+/// What the engine answers `method` with `params` on `socket`, in
+/// `project` where one is named: a command, under an ID of its own.
+#[cfg(unix)]
+async fn commanded(
+    socket: &mut Socket,
+    method: &str,
+    project: Option<&str>,
+    params: Value,
+) -> Value {
+    let mut frame = json!({
+        "type": "call", "id": 1, "method": method,
+        "command": banda_kernel::CommandId::new(), "params": params,
+    });
+    if let Some(project) = project {
+        frame["project"] = json!(project);
+    }
+    called(socket, frame).await
+}
+
+/// An admin's invitation with a role makes a member of whoever comes in
+/// by it (ADR 0179, decision 15): `engine`'s owner makes one, and a phone
+/// comes in by it. The member's ID, and the phone's session.
+#[cfg(unix)]
+async fn a_member_comes_in(engine: &Engine, phone: &Ed25519KeyPair) -> (Value, Value, Socket) {
+    let made = engine.banda(&["call", "network.invite", "--params", r#"{"role":"member"}"#]);
+    let secret = made["ok"]["secret"].as_str().unwrap().to_owned();
+    let device = invited_in(engine, &secret, phone, "Ann's phone").await;
+    let members = engine.banda(&["call", "members.list"])["ok"].clone();
+    let members = members.as_array().unwrap();
+    assert_eq!(members.len(), 2, "{members:?}");
+    let ann = (members.iter().find(|one| one["role"] == "member"))
+        .expect("a member, as the invitation offered")["person"]
+        .clone();
+    let (session, welcome) = come_in_from(engine.door(), &device, phone, Some(BROWSER)).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    (ann, device, session)
+}
+
+#[cfg(unix)]
+const ONLY_AN_ADMIN: &str = "Only an admin of this machine changes this.";
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_them_until_they_are_out()
+ {
+    let engine = Engine::start_served();
+    let phone = key();
+    let (ann, device, mut session) = a_member_comes_in(&engine, &phone).await;
+
+    // She reads; the machine's own is an admin's, and so is bringing a
+    // Person to it.
+    let read = commanded(&mut session, "members.list", None, json!({})).await;
+    assert!(read["ok"].is_array(), "{read}");
+    let refused = commanded(&mut session, "network.list", None, json!({})).await;
+    assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");
+    let offered = json!({ "role": "viewer" });
+    let refused = commanded(&mut session, "network.invite", None, offered).await;
+    assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");
+
+    // Her own invitation, with no role, lets in a device of hers, which
+    // stands as her and brings nobody new.
+    let made = commanded(&mut session, "network.invite", None, json!({})).await;
+    let theirs = made["ok"]["secret"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{made}"));
+    let laptop = key();
+    let second = invited_in(&engine, theirs, &laptop, "Ann's laptop").await;
+    let listed = engine.banda(&["devices", "list"]);
+    let devices = listed["ok"]["devices"].as_array().unwrap();
+    for id in [&device, &second] {
+        let one = devices.iter().find(|one| one["id"] == *id);
+        assert_eq!(one.expect("listed")["person"], ann, "{listed}");
+    }
+    let members = engine.banda(&["call", "members.list"])["ok"].clone();
+    assert_eq!(members.as_array().unwrap().len(), 2, "{members}");
+    let (mut other, welcome) = come_in_from(engine.door(), &second, &laptop, Some(BROWSER)).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    let refused = commanded(&mut other, "network.list", None, json!({})).await;
+    assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");
+
+    // Taken out, her devices are refused on their next call, and come in
+    // no more.
+    let out = json!({ "person": ann }).to_string();
+    engine.banda(&["call", "members.remove", "--params", &out]);
+    let late = commanded(&mut session, "members.list", None, json!({})).await;
+    assert_eq!(late["error"]["code"], "forbidden", "{late}");
+    let (_, goodbye) = come_in_from(engine.door(), &second, &laptop, Some(BROWSER)).await;
+    assert_eq!(goodbye["reason"]["code"], "forbidden", "{goodbye}");
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_a_members_device_started_is_theirs_and_its_agent_administers_nothing() {
+    let engine = start_with_an_agent();
+    let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
+    let work = made["ok"]["id"].as_str().unwrap().to_owned();
+    let phone = key();
+    let (ann, _, mut session) = a_member_comes_in(&engine, &phone).await;
+
+    // She starts a Task from her phone: it is hers.
+    let hello = json!({ "harness": "fake", "text": "hello" });
+    let sent = commanded(&mut session, "agents.send", Some(&work), hello).await;
+    let task = sent["ok"]["task"].clone();
+    assert!(task.is_string(), "{sent}");
+    let thread = json!({ "thread": task }).to_string();
+    let view = engine.banda(&[
+        "call",
+        "agents.task",
+        "--params",
+        &thread,
+        "--project",
+        &work,
+    ]);
+    let author = &view["ok"]["items"][0]["author"];
+    assert_eq!(*author, json!({ "kind": "person", "id": ann }), "{view}");
+
+    // Its Agent stands as Ann, a member: what needs an admin, as the
+    // machine's own files, is refused it.
+    let shells = engine.dir.path().join("shells.json");
+    let read = || serde_json::from_slice::<Value>(&std::fs::read(&shells).ok()?).ok();
+    let shells = common::wait_for(Duration::from_secs(30), read).expect("a session opened");
+    let usage = json!({ "file": "harnesses.toml", "key": "usage.read", "value": "false" });
+    let usage = usage.to_string();
+    let mut agent = banda(
+        &engine.dir,
+        &["call", "keys.settings_set", "--params", &usage],
+    );
+    for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
+        agent.env(name, shells["session"][name].as_str().unwrap());
+    }
+    let set = agent.output().unwrap();
+    assert!(!set.status.success(), "{set:?}");
+    assert_eq!(
+        refusal(&set.stderr)["error"]["message"],
+        ONLY_AN_ADMIN,
+        "{set:?}"
+    );
 }

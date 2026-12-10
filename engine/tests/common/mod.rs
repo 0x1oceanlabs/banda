@@ -2,7 +2,7 @@
 // Each test file uses some of these.
 #![allow(dead_code)]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
 
@@ -49,6 +49,18 @@ pub const AGENTS: [&str; 4] = [
     "BANDA_PROJECT",
     "BANDA_SPACE",
 ];
+
+/// Builds the fake agent, next to this test's own binary.
+pub fn fake_agent() -> PathBuf {
+    let status = Command::new(env!("CARGO"))
+        .args(["build", "-q", "-p", "banda-fake-agent"])
+        .status()
+        .expect("cargo runs");
+    assert!(status.success(), "the fake agent builds");
+    let deps = std::env::current_exe().unwrap();
+    let profile = deps.parent().and_then(Path::parent).unwrap();
+    profile.join("banda-fake-agent")
+}
 
 /// What `found` finds, asked every ten milliseconds until `within` passes.
 pub fn wait_for<T>(within: Duration, mut found: impl FnMut() -> Option<T>) -> Option<T> {

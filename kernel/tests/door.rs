@@ -3,8 +3,8 @@
 //! their own keys.
 
 use banda_kernel::devices::{
-    self, Asked, Asking, Device, Devices, Guest, PROTOCOLS, ask_message, challenge_message, code,
-    goodbye_message, hello_message, paired_message, welcome_message,
+    self, Asked, Asking, Came, Device, Devices, Guest, NewMember, PROTOCOLS, ask_message,
+    challenge_message, code, goodbye_message, hello_message, paired_message, welcome_message,
 };
 use banda_kernel::{
     Call, DeviceId, Kernel, Kind, Module, PROTOCOL, PersonId, ProjectId, Refusal, Right, Scope,
@@ -47,10 +47,7 @@ struct Paired {
 }
 
 /// A device's asking, and who hears the Person's answer to it.
-type Waiting = (
-    Asking,
-    tokio::sync::oneshot::Sender<Result<DeviceId, Refusal>>,
-);
+type Waiting = (Asking, tokio::sync::oneshot::Sender<Result<Came, Refusal>>);
 
 impl Paired {
     /// The asking with `code`, taken out to be answered.
@@ -153,7 +150,9 @@ impl Devices for Paired {
     }
 }
 
-/// `seen.device` answers the device its caller's session came by.
+/// `seen.device` answers the device its caller's session came by, and
+/// `seen.govern`, which needs `Administer`, too: a guest reaches it and
+/// `seen.leave`.
 struct Seen;
 
 #[async_trait::async_trait]
@@ -171,15 +170,19 @@ impl Module for Seen {
     }
 
     fn right(&self, method: &str) -> Option<Right> {
-        matches!(method, "device" | "leave").then_some(Right::Read)
+        match method {
+            "device" | "leave" => Some(Right::Read),
+            "govern" => Some(Right::Administer),
+            _ => None,
+        }
     }
 
     fn kind(&self, method: &str) -> Option<Kind> {
-        matches!(method, "device" | "leave").then_some(Kind::Call)
+        matches!(method, "device" | "leave" | "govern").then_some(Kind::Call)
     }
 
     fn guests_reach(&self, method: &str) -> bool {
-        method == "leave"
+        matches!(method, "leave" | "govern")
     }
 
     async fn call(&self, call: Call, _method: &str, _params: Value) -> Result<Value, Refusal> {
@@ -683,7 +686,7 @@ async fn a_device_asks_at_the_door_and_is_paired_once_the_person_allows_its_code
 
     // Allowed: it hears the device it is here, in the machine's own word.
     let device = world.paired.pair(&phone, world.owner, Some(BROWSER));
-    answer.send(Ok(device)).unwrap();
+    answer.send(Ok(device.into())).unwrap();
     let paired = next(&mut socket).await;
     assert_eq!(paired["type"], "paired");
     assert_eq!(paired["device"], json!(device));
@@ -1051,4 +1054,135 @@ async fn a_guest_is_let_in_until_its_time_is_out_or_this_machine_expects_it_no_m
     let (mut again, challenge) = knock(world.address, None).await;
     say(&mut again, hello(guest, &devbox, &challenge, "")).await;
     assert_eq!(next(&mut again).await["reason"]["code"], "forbidden");
+}
+
+/// The members as `world`'s owner lists them: each Person with their role.
+async fn members(world: &World) -> Value {
+    let owner = banda_kernel::Participant::Person(world.owner);
+    (world
+        .kernel
+        .call(owner, "members.list", None, None, json!({})))
+    .await
+    .unwrap()
+}
+
+/// A device of `key` that asks at the door, let in as the engine lets in
+/// one that holds an invitation with a role: answered with `member`, the
+/// Person the engine made. Answers the device it is, and the door's last
+/// word to it.
+async fn invited(world: &World, key: &Ed25519KeyPair, member: NewMember) -> (DeviceId, Value) {
+    let (mut socket, challenge) = knock(world.address, Some(BROWSER)).await;
+    say(
+        &mut socket,
+        ask(key, "Ann's phone", "phone", &challenge, BROWSER),
+    )
+    .await;
+    let code = next(&mut socket).await["code"].as_str().unwrap().to_owned();
+    let (_, answer) = world.paired.asked(&code);
+    let device = world.paired.pair(key, member.person, Some(BROWSER));
+    let came = Came {
+        device,
+        member: Some(member),
+    };
+    answer.send(Ok(came)).unwrap();
+    (device, next(&mut socket).await)
+}
+
+#[tokio::test]
+async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_they_are_one() {
+    use banda_kernel::access::Role;
+    let world = world().await;
+    let ann = PersonId::new();
+    let phone = key();
+    let member = NewMember {
+        person: ann,
+        role: Role::Member,
+        by: world.owner,
+    };
+    let (device, paired) = invited(&world, &phone, member).await;
+    assert_eq!(paired["type"], "paired", "{paired}");
+    // Ann is a member before her device hears it is paired, as the admin
+    // who invited her said in the machine's log.
+    let listed = members(&world).await;
+    let theirs = json!({ "person": ann, "role": "member" });
+    assert!(listed.as_array().unwrap().contains(&theirs), "{listed}");
+
+    // Her device comes in as Ann, and reads; the machine's own is an
+    // admin's.
+    let (mut socket, challenge) = knock(world.address, Some(BROWSER)).await;
+    say(&mut socket, hello(device, &phone, &challenge, BROWSER)).await;
+    assert_eq!(next(&mut socket).await["type"], "welcome");
+    let call = |method: &str| json!({ "type": "call", "method": method });
+    let seen = asked(&mut socket, 1, call("seen.device")).await;
+    assert_eq!(seen["ok"]["participant"]["id"], json!(ann), "{seen}");
+    let govern = asked(&mut socket, 2, call("seen.govern")).await;
+    assert_eq!(govern["error"]["code"], "forbidden", "{govern}");
+    assert_eq!(
+        govern["error"]["message"],
+        "Only an admin of this machine changes this."
+    );
+
+    // A member brings no member: the device her invitation would let in
+    // is refused, and the members stay.
+    let other = key();
+    let brought = NewMember {
+        person: PersonId::new(),
+        role: Role::Viewer,
+        by: ann,
+    };
+    let (_, refused) = invited(&world, &other, brought).await;
+    assert_eq!(refused["type"], "goodbye", "{refused}");
+    assert_eq!(refused["reason"]["code"], "forbidden", "{refused}");
+    assert_eq!(members(&world).await.as_array().unwrap().len(), 2);
+
+    // Taken out, her device is refused on its next call, and is let in
+    // no more.
+    let owner = banda_kernel::Participant::Person(world.owner);
+    let command = Some(banda_kernel::CommandId::new());
+    let out = json!({ "person": ann });
+    let removed = (world.kernel).call(owner, "members.remove", None, command, out);
+    removed.await.unwrap();
+    let late = asked(&mut socket, 3, call("seen.device")).await;
+    assert_eq!(late["error"]["code"], "forbidden", "{late}");
+    let (mut again, challenge) = knock(world.address, Some(BROWSER)).await;
+    say(&mut again, hello(device, &phone, &challenge, BROWSER)).await;
+    let goodbye = next(&mut again).await;
+    assert_eq!(goodbye["reason"]["code"], "forbidden", "{goodbye}");
+    let words = goodbye["reason"]["message"].as_str().unwrap();
+    assert!(words.contains("no member of this machine"), "{words}");
+}
+
+#[tokio::test]
+async fn a_machine_expected_for_a_move_stands_as_a_member_at_most_and_one_of_the_network_as_the_owner()
+ {
+    let world = world().await;
+    let (work, nowhere) = (
+        project(&world, "Work").await,
+        project(&world, "Nowhere").await,
+    );
+    let call = |method: &str| json!({ "type": "call", "method": method });
+
+    // Expected by the owner, an admin: it stands as them, and no higher
+    // than a member.
+    let arc = key();
+    let until = banda_kernel::now_ms() + 60_000;
+    let guest = world.paired.expect(&arc, world.owner, work, until);
+    let (mut socket, challenge) = knock(world.address, None).await;
+    say(&mut socket, hello(guest, &arc, &challenge, "")).await;
+    assert_eq!(next(&mut socket).await["type"], "welcome");
+    let left = asked(&mut socket, 1, call("seen.leave")).await;
+    assert_eq!(left["ok"]["participant"]["id"], json!(world.owner));
+    let govern = asked(&mut socket, 2, call("seen.govern")).await;
+    assert_eq!(govern["error"]["code"], "forbidden", "{govern}");
+    let words = govern["error"]["message"].as_str().unwrap();
+    assert!(words.contains("a member at most"), "{words}");
+
+    // A machine of the network, come to share the log, is the owner's.
+    let devbox = key();
+    let machine = world.paired.meet(&devbox, world.owner, nowhere);
+    let (mut socket, challenge) = knock(world.address, None).await;
+    say(&mut socket, hello(machine, &devbox, &challenge, "")).await;
+    assert_eq!(next(&mut socket).await["type"], "welcome");
+    let govern = asked(&mut socket, 1, call("seen.govern")).await;
+    assert_eq!(govern["ok"]["device"], json!(machine), "{govern}");
 }

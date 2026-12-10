@@ -7,6 +7,7 @@
 //! member, an admin, and says so as it first starts (decision 19).
 
 use crate::access::{Members, Role};
+use crate::devices::NewMember;
 use crate::methods::{Asks, Nothing, Reads};
 use crate::project::{ModuleProject, Project};
 use crate::projects::Own;
@@ -22,8 +23,9 @@ crate::methods! {
         call list(Nothing) -> Vec<Member>, Read;
         /// Gives a member another role. The last admin stays one: the
         /// machine needs an admin. A Person comes in as a member by an
-        /// invitation, not here (S3). A Person's alone: no Agent changes
-        /// who is a member (ADR 0179, decision 21).
+        /// invitation with a role (`network.invite`), not here. A
+        /// Person's alone: no Agent changes who is a member (ADR 0179,
+        /// decision 21).
         command role(SetRole) -> Member, Administer;
         /// Takes a member out of this machine: their devices are let in no
         /// more. The last admin stays.
@@ -211,13 +213,53 @@ impl Members {
                 "This machine needs an admin: make another member one first.",
             ));
         }
-        let machine = ask.machine.ok_or_else(|| {
+        let changed = MemberChanged { person, role: to };
+        self.keep(ask.machine, ask.own.participant, changed, roles)
+            .await
+    }
+
+    /// Takes in `member`, whom an admin's invitation with a role brought
+    /// (ADR 0179, decision 15), as the device it came on is let in at the
+    /// door: said in the machine's log by that admin, then taken here.
+    /// Refused where they are no admin now, or the log keeps nothing.
+    pub(crate) async fn admit(
+        &self,
+        machine: Option<&Project>,
+        member: NewMember,
+    ) -> Result<(), Refusal> {
+        let _one = self.changing.lock().await;
+        let by = Participant::Person(member.by);
+        self.allows(&by, crate::Right::Administer, false)?;
+        let mut roles: BTreeMap<_, _> = self.every().into_iter().collect();
+        if roles.contains_key(&member.person) {
+            return Err(Refusal::conflict(format!(
+                "{} is a member of this machine already.",
+                member.person
+            )));
+        }
+        roles.insert(member.person, member.role);
+        let changed = MemberChanged {
+            person: member.person,
+            role: Some(member.role),
+        };
+        self.keep(machine, by, changed, roles).await
+    }
+
+    /// Says `changed`, by `author`, in `machine`'s log, then takes the
+    /// members as `roles`. Under [`Members::changing`].
+    async fn keep(
+        &self,
+        machine: Option<&Project>,
+        author: Participant,
+        changed: MemberChanged,
+        roles: BTreeMap<PersonId, Role>,
+    ) -> Result<(), Refusal> {
+        let machine = machine.ok_or_else(|| {
             Refusal::invalid(
                 "This engine keeps no log of the machine's: its members do not change.",
             )
         })?;
-        let changed = MemberChanged { person, role: to };
-        say(machine, ask.own.participant, changed).await?;
+        say(machine, author, changed).await?;
         self.read_as(roles);
         Ok(())
     }
