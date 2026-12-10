@@ -39,4 +39,10 @@ problems: Array<Problem>,
  * for a file the look only checks, its text. A change of another
  * key alone leaves it, unless the change moves the machine's lines.
  */
-rev: string, };
+rev: string, 
+/**
+ * Why the caller may not change this file, in the words a change of
+ * it is refused with: none where they may (ADR 0179). A window shows
+ * it where it would offer a change, and offers none.
+ */
+refused?: string, };

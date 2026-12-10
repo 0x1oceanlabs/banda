@@ -210,8 +210,10 @@ impl SettingsModule {
             .map_err(Refusal::invalid)
     }
 
-    async fn read(&self, _: Call, ask: ReadSetting) -> Result<SettingsRead, Refusal> {
-        read::read(self.settings, &self.config, &ask.file)
+    async fn read(&self, call: Call, ask: ReadSetting) -> Result<SettingsRead, Refusal> {
+        let mut read = read::read(self.settings, &self.config, &ask.file)?;
+        read.refused = may_change_file(&call, &ask.file).await.err().map(|no| no.message);
+        Ok(read)
     }
 
     async fn changed(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {

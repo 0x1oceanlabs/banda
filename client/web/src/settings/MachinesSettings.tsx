@@ -47,6 +47,7 @@ import { Switch } from "@banda/ui/components/switch"
 import { useAccount } from "@banda/ui/hooks/use-harnesses"
 import { useProjects } from "@banda/ui/hooks/use-projects"
 import { useRead } from "@banda/ui/hooks/use-read"
+import { useRefused } from "./machine-settings"
 import { cleanNamed, forgetNamed, useStatus } from "@banda/ui/hooks/use-status"
 import { shownProjects } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
@@ -429,6 +430,9 @@ function ThisMachine({
   const { listed } = useProjects(engine)
   const { busy, problem, ask } = useAsk()
   const keyed = useLookSettings()[FILE]
+  // Why the Person may not change machine.toml here, as a member at this
+  // machine's door: its rows say so, and offer no change.
+  const refused = useRefused(engine, FILE, true)
   // What the Person last set each switch to, over the look's line it was
   // set against: the look heard again says the file afresh.
   const [wrote, setWrote] = useState<Partial<Record<AwakeKey, Wrote>>>({})
@@ -477,58 +481,67 @@ function ThisMachine({
       <CardHeader>
         <CardTitle>This machine</CardTitle>
         <CardDescription>
-          machine.toml on {now.name}. Other windows show it by this name and
-          icon.
+          {refused ??
+            `machine.toml on ${now.name}. Other windows show it by this name and icon.`}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col border-t px-0 pt-3">
         <div className="flex flex-wrap items-center gap-3 px-(--card-spacing) pb-3">
-          <Popover>
-            <PopoverTrigger
-              render={
-                <Button
-                  variant="outline"
-                  className="size-11 p-0"
-                  aria-label="Change this machine's icon"
-                  title="Icon"
-                />
-              }
-            >
+          {refused ? (
+            <span className="flex items-center gap-2 text-ui font-medium">
               <MachineIcon icon={now.icon} size={20} />
-            </PopoverTrigger>
-            <PopoverContent align="start" className="w-64">
-              <MachinePicker
-                named={now}
-                about={`Written on ${now.name}, for every window.`}
-                taken={takenBy(hosts.map((one) => one.named))}
-                project={project}
-                onName={(name) => set("name", nameOf(name))}
-                onIcon={(icon) => set("icon", icon)}
+              {now.name}
+            </span>
+          ) : (
+            <>
+              <Popover>
+                <PopoverTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      className="size-11 p-0"
+                      aria-label="Change this machine's icon"
+                      title="Icon"
+                    />
+                  }
+                >
+                  <MachineIcon icon={now.icon} size={20} />
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-64">
+                  <MachinePicker
+                    named={now}
+                    about={`Written on ${now.name}, for every window.`}
+                    taken={takenBy(hosts.map((one) => one.named))}
+                    project={project}
+                    onName={(name) => set("name", nameOf(name))}
+                    onIcon={(icon) => set("icon", icon)}
+                  />
+                </PopoverContent>
+              </Popover>
+              <NameField
+                label="This machine's name"
+                value={now.name}
+                placeholder={found?.name}
+                onCommit={(name) => set("name", nameOf(name))}
               />
-            </PopoverContent>
-          </Popover>
-          <NameField
-            label="This machine's name"
-            value={now.name}
-            placeholder={found?.name}
-            onCommit={(name) => set("name", nameOf(name))}
-          />
-          {changed.length > 0 && found && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="text-muted-foreground"
-              aria-label="Back to what Banda finds"
-              title={`Back to what Banda finds: ${found.name}, the ${found.icon} icon`}
-              disabled={busy}
-              onClick={() =>
-                void ask(async () => {
-                  for (const key of changed) await write(engine, key, null)
-                })
-              }
-            >
-              <Undo2Icon />
-            </Button>
+              {changed.length > 0 && found && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground"
+                  aria-label="Back to what Banda finds"
+                  title={`Back to what Banda finds: ${found.name}, the ${found.icon} icon`}
+                  disabled={busy}
+                  onClick={() =>
+                    void ask(async () => {
+                      for (const key of changed) await write(engine, key, null)
+                    })
+                  }
+                >
+                  <Undo2Icon />
+                </Button>
+              )}
+            </>
           )}
           <div className="ml-auto text-right text-meta leading-5 text-muted-foreground">
             {facts && <div>{facts}</div>}
@@ -553,6 +566,7 @@ function ThisMachine({
             about={about(now.name)}
             on={shownOn(awakeOn(key, keyed, got), keyed?.[key], wrote[key])}
             busy={busy}
+            refused={refused}
             onChange={(on) => turn(key, on)}
             className="border-t px-(--card-spacing) py-3 last:pb-0"
           />
@@ -567,6 +581,7 @@ function ThisMachine({
             void ask(() => write(engine, "serve-door", on ? true : null))
           }
           dataKey="serve-door"
+          refused={refused}
           className="border-t px-(--card-spacing) py-3"
         />
         <div className="border-t [&>[data-key]]:px-(--card-spacing)">
@@ -574,6 +589,7 @@ function ThisMachine({
             named={now}
             engine={engine}
             live
+            refused={refused}
             lit={lit === "this.updates"}
           />
         </div>
@@ -604,6 +620,7 @@ function SwitchRow({
   about,
   on,
   busy,
+  refused,
   onChange,
   className,
 }: {
@@ -612,6 +629,9 @@ function SwitchRow({
   about: string
   on: boolean
   busy: boolean
+  /** Why the Person may not change it, as the engine says: said in place
+   * of `about`, and no switch. */
+  refused?: string
   onChange: (on: boolean) => void
   className?: string
 }) {
@@ -622,10 +642,26 @@ function SwitchRow({
     >
       <div className="min-w-0 flex-1">
         <div className="text-ui font-medium">{title}</div>
-        <div className="text-meta text-muted-foreground">{about}</div>
+        <div className="text-meta text-muted-foreground">
+          {refused ?? about}
+        </div>
       </div>
-      <BusySwitch label={title} on={on} busy={busy} onChange={onChange} />
+      {refused ? (
+        <Stands on={on} />
+      ) : (
+        <BusySwitch label={title} on={on} busy={busy} onChange={onChange} />
+      )}
     </div>
+  )
+}
+
+/** How a setting the Person may not change stands, in words, where its
+ * switch would be. */
+function Stands({ on }: { on: boolean }) {
+  return (
+    <span className="shrink-0 text-meta text-muted-foreground">
+      {on ? "On" : "Off"}
+    </span>
   )
 }
 
@@ -782,6 +818,9 @@ function HostRow({
   // Who is a member there, and as what the Person is, while it is live.
   const members = useMembers(kept.engine(key), live)
   const youAre = live ? youAreWords(members.read) : undefined
+  // Why the Person may not change its machine.toml there, as its engine
+  // says it: each of its rows says so, and offers no change.
+  const refused = useRefused(kept.engine(key), FILE, live)
   // Its entry as hosts.toml has it: as main last wrote it, until its
   // state says it (a machine connecting again keeps its last state).
   const inState = `${state.ssh ?? ""}\n${state.door ?? ""}\n${state.banda ?? ""}`
@@ -926,42 +965,45 @@ function HostRow({
               dataKey={`${key}.named`}
               title="Name and icon"
               about={
-                live
+                refused ??
+                (live
                   ? `Set on ${name}, in its machine.toml. Every window shows it the same.`
-                  : `${renameWords(name)}.`
+                  : `${renameWords(name)}.`)
               }
             >
               <span className="flex items-center gap-2">
                 <MachineMark named={named} form="full" />
-                <Popover>
-                  <PopoverTrigger
-                    render={
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={!live || busy}
-                        title={live ? undefined : renameWords(name)}
-                      />
-                    }
-                  >
-                    Edit
-                  </PopoverTrigger>
-                  <PopoverContent align="end" className="w-64">
-                    <MachinePicker
-                      named={named}
-                      about={
-                        live
-                          ? `Written on ${name}, for every window.`
-                          : `${renameWords(name)}.`
+                {!refused && (
+                  <Popover>
+                    <PopoverTrigger
+                      render={
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={!live || busy}
+                          title={live ? undefined : renameWords(name)}
+                        />
                       }
-                      taken={takenBy(others)}
-                      project={host.projects.at(0)}
-                      disabled={!live}
-                      onName={(text) => rename("name", nameOf(text))}
-                      onIcon={(icon) => rename("icon", icon)}
-                    />
-                  </PopoverContent>
-                </Popover>
+                    >
+                      Edit
+                    </PopoverTrigger>
+                    <PopoverContent align="end" className="w-64">
+                      <MachinePicker
+                        named={named}
+                        about={
+                          live
+                            ? `Written on ${name}, for every window.`
+                            : `${renameWords(name)}.`
+                        }
+                        taken={takenBy(others)}
+                        project={host.projects.at(0)}
+                        disabled={!live}
+                        onName={(text) => rename("name", nameOf(text))}
+                        onIcon={(icon) => rename("icon", icon)}
+                      />
+                    </PopoverContent>
+                  </Popover>
+                )}
               </span>
             </RowFrame>
             {live && (
@@ -986,6 +1028,7 @@ function HostRow({
               name={name}
               live={live}
               busy={busy}
+              refused={refused}
               onTurn={(on) =>
                 writeThere(
                   "awake-plugged-in",
@@ -1003,6 +1046,7 @@ function HostRow({
                 void writeThere("serve-door", on ? true : null, awayWords(name))
               }
               dataKey={`${key}.serve-door`}
+              refused={refused}
               row
             />
             <UpdatesRow
@@ -1010,6 +1054,7 @@ function HostRow({
               named={named}
               engine={kept.engine(key)}
               live={live}
+              refused={refused}
               lit={lit === `${key}.updates`}
             />
             {door !== undefined && (
@@ -1191,6 +1236,7 @@ function PluggedIn({
   name,
   live,
   busy,
+  refused,
   onTurn,
 }: {
   /** Its key in `hosts.toml`. */
@@ -1198,6 +1244,8 @@ function PluggedIn({
   name: string
   live: boolean
   busy: boolean
+  /** Why the Person may not change it there, as its engine says. */
+  refused?: string
   /** Whether it was written. */
   onTurn: (on: boolean) => Promise<boolean | undefined>
 }) {
@@ -1227,9 +1275,11 @@ function PluggedIn({
     <RowFrame
       dataKey={`${host}.awake-plugged-in`}
       title={title}
-      about={there.about}
+      about={refused ?? there.about}
     >
-      {there.can ? (
+      {refused ? (
+        <Stands on={on} />
+      ) : there.can ? (
         <BusySwitch
           label={`${title} on ${name}`}
           on={on}
@@ -1256,6 +1306,7 @@ function ServeDoor({
   live,
   busy,
   onTurn,
+  refused,
   row,
   dataKey,
   className,
@@ -1265,6 +1316,8 @@ function ServeDoor({
   live: boolean
   busy: boolean
   onTurn: (on: boolean) => void
+  /** Why the Person may not change it there, as its engine says. */
+  refused?: string
   /** Drawn as a row of another machine's, not this one's card. */
   row?: boolean
   dataKey: string
@@ -1292,11 +1345,13 @@ function ServeDoor({
   const ready = live && serving !== undefined
   const on = serving?.wanted ?? false
   const title = "Reach this machine from your other devices"
-  const about = (live && ended) || servedWords(name, live, serving)
+  const about = refused ?? ((live && ended) || servedWords(name, live, serving))
   if (row)
     return (
       <RowFrame dataKey={dataKey} title={title} about={about}>
-        {ready ? (
+        {refused ? (
+          <Stands on={on} />
+        ) : ready ? (
           <BusySwitch
             label={`${title}: ${name}`}
             on={on}
@@ -1315,6 +1370,7 @@ function ServeDoor({
       about={about}
       on={on}
       busy={busy || !ready}
+      refused={refused}
       onChange={onTurn}
       className={className}
     />

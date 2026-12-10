@@ -43,12 +43,16 @@ export function UpdatesRow({
   named,
   engine,
   live,
+  refused,
   lit,
 }: {
   host?: string
   named: Named
   engine: Engine
   live: boolean
+  /** Why the Person may not change it there, as its engine says: said
+   * after its line, its choice shown and not offered. */
+  refused?: string
   lit?: boolean
 }) {
   const heard = useHeard().get(host ?? "")
@@ -81,7 +85,7 @@ export function UpdatesRow({
       dataKey={`${host ?? "this"}.updates`}
       lit={lit}
       title="Restart for updates"
-      about={line}
+      about={[line, refused].filter(Boolean).join(" ") || undefined}
       wrong={problem ? [problem] : undefined}
     >
       <span className="flex items-center gap-1.5">
@@ -90,30 +94,36 @@ export function UpdatesRow({
             Update
           </Button>
         )}
-        <Select
-          value={takes ?? null}
-          disabled={!live || busy || takes === undefined}
-          onValueChange={(value) => {
-            if (value && value !== takes) set(value as TakeUpdates)
-          }}
-        >
-          <SelectTrigger
-            size="sm"
-            aria-label={`Restart for updates on ${named.name}`}
-            className="min-w-28"
+        {refused ? (
+          <span className="text-meta text-muted-foreground">
+            {takes ? TAKES[takes] : "…"}
+          </span>
+        ) : (
+          <Select
+            value={takes ?? null}
+            disabled={!live || busy || takes === undefined}
+            onValueChange={(value) => {
+              if (value && value !== takes) set(value as TakeUpdates)
+            }}
           >
-            <SelectValue>
-              {(value: TakeUpdates | null) => (value ? TAKES[value] : "…")}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {(Object.keys(TAKES) as TakeUpdates[]).map((value) => (
-              <SelectItem key={value} value={value}>
-                {TAKES[value]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+            <SelectTrigger
+              size="sm"
+              aria-label={`Restart for updates on ${named.name}`}
+              className="min-w-28"
+            >
+              <SelectValue>
+                {(value: TakeUpdates | null) => (value ? TAKES[value] : "…")}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {(Object.keys(TAKES) as TakeUpdates[]).map((value) => (
+                <SelectItem key={value} value={value}>
+                  {TAKES[value]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </span>
       {restart.dialog}
     </RowFrame>
