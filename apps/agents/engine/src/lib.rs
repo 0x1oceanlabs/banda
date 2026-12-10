@@ -2000,7 +2000,7 @@ impl Agents {
                 // An Agent writes from its Thread, which waits for the answer.
                 let by = match author {
                     Participant::Agent(agent) => Some(talk::By::of(tx, agent, Opener::Asked)?),
-                    Participant::Person(_) => None,
+                    Participant::Person(_) | Participant::Machine(_) => None,
                 };
                 let sent = send(tx, author, target, message, settings, steer, by, &fence)?;
                 if let (Some(item), Some(written)) = (sent.item, &written) {
@@ -2577,11 +2577,13 @@ impl Module for Agents {
         Self::method_guests(method)
     }
 
-    fn arrives(&self, method: &str) -> bool {
-        matches!(
-            method,
-            "asked" | "answered" | "cards" | "watched" | "ended" | "said"
-        )
+    fn arrives(&self, method: &str) -> banda_kernel::Arrives {
+        match method {
+            "asked" | "answered" | "cards" | "watched" | "ended" | "said" => {
+                banda_kernel::Arrives::FromProjects
+            }
+            _ => banda_kernel::Arrives::Not,
+        }
     }
 
     /// A title waits for a Harness's model to write it.

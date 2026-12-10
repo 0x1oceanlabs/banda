@@ -289,7 +289,8 @@ pub fn page(at: i64, kept: Kept, before: Option<ItemId>) -> Result<TaskEntries, 
             id: item.id,
             turn: item.turn.or_else(|| asked(turns, item.id)),
             by: match item.author {
-                Participant::Person(_) => By::Person,
+                // No machine's word writes in a Thread (ADR 0182).
+                Participant::Person(_) | Participant::Machine(_) => By::Person,
                 Participant::Agent(agent) if kept.agent.is_none_or(|own| own == agent) => By::Agent,
                 Participant::Agent(_) => By::AnotherAgent,
             },

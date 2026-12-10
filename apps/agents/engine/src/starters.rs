@@ -55,6 +55,7 @@ pub fn acts_for(sql: &Connection, thread: ThreadId) -> Result<Option<PersonId>, 
                 Some(of) => of,
                 None => return Ok(None),
             },
+            (Participant::Machine(_), _) => return Ok(None),
         };
     }
     Ok(None)

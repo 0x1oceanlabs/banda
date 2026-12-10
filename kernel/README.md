@@ -196,7 +196,7 @@ The kernel holds only what every module needs, and it names no module.
   module's own code carries one of its commands to the same module in
   another Project of this machine (`ModuleProject::deliver`), for the
   author it names: only to a method the module says takes it
-  (`Module::arrives`), under a receipt there, so carried again it arrives
+  (`Module::arrives` says `Arrives::FromProjects`), under a receipt there, so carried again it arrives
   once, by the author's rights there with no trust, walled in that
   Project, and the handler reads where it came from
   (`Call::delivered_from`). It is the wall's one door for an Agent's
@@ -219,6 +219,15 @@ The kernel holds only what every module needs, and it names no module.
   expected for a move stands as the Person who expected it, and never
   above a member: the router refuses it what needs `Administer`; a
   machine of the network stands as the owner.
+- **A machine's own word** (ADR 0182). A `carried` with no Agent is
+  what the machine says in its own name. It stands as
+  `Participant::Machine`, named by the key that opened the session, and
+  runs only a method its module marks `Arrives::FromMachines`, which no
+  Agent's word runs: the mark is its whole right, and the access rule
+  gives a machine no role, no trust and no Person (`access::arrives`;
+  `tests/door.rs`). `ModuleProject::deliver` takes one with
+  `Participant::Machine` for the author and carries it only to another
+  machine.
 - **The road to another machine** (ADR 0166, decision 6). A Project
   this machine does not have is one of another machine of the Person's
   network: `ModuleProject::deliver` gives an Agent's command for it to

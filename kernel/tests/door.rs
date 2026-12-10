@@ -203,6 +203,7 @@ impl Module for Seen {
 /// it ran in. `carry.hand`, which a guest reaches too, delivers into the
 /// Project its `to` names: `carry.seize`, which needs `Administer`, or
 /// `carry.lift`, which needs `Read` and asks `Administer` as it runs.
+/// `carry.stood` takes another machine's own word alone (ADR 0182).
 struct Carry;
 
 #[async_trait::async_trait]
@@ -222,7 +223,7 @@ impl Module for Carry {
     fn right(&self, method: &str) -> Option<Right> {
         match method {
             "take" | "peek" | "hand" => Some(Right::Run),
-            "brought" | "kept" => Some(Right::Write),
+            "brought" | "kept" | "stood" => Some(Right::Write),
             "seize" => Some(Right::Administer),
             "lift" => Some(Right::Read),
             _ => None,
@@ -232,7 +233,7 @@ impl Module for Carry {
     fn kind(&self, method: &str) -> Option<Kind> {
         match method {
             "take" | "peek" | "hand" | "lift" => Some(Kind::Call),
-            "brought" | "kept" | "seize" => Some(Kind::Command),
+            "brought" | "kept" | "seize" | "stood" => Some(Kind::Command),
             _ => None,
         }
     }
@@ -241,8 +242,12 @@ impl Module for Carry {
         matches!(method, "take" | "hand")
     }
 
-    fn arrives(&self, method: &str) -> bool {
-        matches!(method, "brought" | "seize" | "lift")
+    fn arrives(&self, method: &str) -> banda_kernel::Arrives {
+        match method {
+            "brought" | "seize" | "lift" => banda_kernel::Arrives::FromProjects,
+            "stood" => banda_kernel::Arrives::FromMachines,
+            _ => banda_kernel::Arrives::Not,
+        }
     }
 
     async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
@@ -264,6 +269,14 @@ impl Module for Carry {
         }
         if method == "lift" {
             call.allowed(Right::Administer).await?;
+        }
+        if method == "stood" {
+            return Ok(json!({
+                "author": call.participant(),
+                "person": call.person(),
+                "machine": call.delivered_from_machine(),
+                "reads": call.allowed(Right::Read).await.is_ok(),
+            }));
         }
         if method == "brought" {
             return Ok(json!({
@@ -918,6 +931,60 @@ async fn a_machine_of_the_network_brings_a_command_of_its_project_as_its_agent_o
     let mut plain = bring("carry.brought", work);
     plain.as_object_mut().unwrap().remove("carried");
     let refused = asked(&mut socket, 4, plain).await;
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+}
+
+#[tokio::test]
+async fn a_machine_says_a_word_of_its_own_only_to_a_method_marked_for_it_and_as_no_person() {
+    let world = world().await;
+    let (work, nowhere) = (
+        project(&world, "Work").await,
+        project(&world, "Nowhere").await,
+    );
+    let arc = key();
+    let machine = world.paired.meet(&arc, world.owner, nowhere);
+    let (mut socket, challenge) = knock(world.address, None).await;
+    say(&mut socket, hello(machine, &arc, &challenge, "")).await;
+    assert_eq!(next(&mut socket).await["type"], "welcome");
+    let say_it = |method: &str, carried: Value| {
+        json!({
+            "type": "call", "method": method, "project": work,
+            "command": banda_kernel::CommandId::new(),
+            "carried": carried,
+            "params": { "pane": "a Pane of arc's" },
+        })
+    };
+    let own = json!({ "from": ProjectId::new() });
+
+    // In its own name it stands as the machine its key proved, as no
+    // Person, and with no right of one: the mark is its whole right.
+    let said = asked(&mut socket, 1, say_it("carry.stood", own.clone())).await;
+    let stood = &said["ok"];
+    assert_eq!(
+        stood["author"],
+        json!({ "kind": "machine", "id": machine }),
+        "{said}"
+    );
+    assert_eq!(stood["machine"], json!(machine));
+    assert_eq!(stood["person"], Value::Null);
+    assert_eq!(stood["reads"], false);
+
+    // A method not marked for it is refused, even one that takes an
+    // Agent's word from another Project.
+    for (id, method) in [(2, "carry.brought"), (3, "carry.kept"), (4, "carry.seize")] {
+        let refused = asked(&mut socket, id, say_it(method, own.clone())).await;
+        assert_eq!(refused["error"]["code"], "forbidden", "{method}: {refused}");
+    }
+    let refused = asked(&mut socket, 5, say_it("carry.brought", own.clone())).await;
+    let message = refused["error"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("marked as coming from a machine"),
+        "{message}"
+    );
+
+    // And an Agent's word never runs what is marked for a machine.
+    let agents = json!({ "from": ProjectId::new(), "author": banda_kernel::AgentId::new() });
+    let refused = asked(&mut socket, 6, say_it("carry.stood", agents)).await;
     assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
 }
 

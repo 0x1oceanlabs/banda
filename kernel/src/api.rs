@@ -143,9 +143,11 @@ pub enum ClientFrame {
         #[ts(optional, type = "number")]
         not_after: Option<i64>,
         /// The command is one a Project of the calling machine delivers
-        /// to `project`, by its Agent (ADR 0166, decision 6): only a
-        /// machine of the Person's network says so, and it runs as that
-        /// Agent's, in a method that takes what another Project brings.
+        /// to `project`, by its Agent (ADR 0166, decision 6) or in the
+        /// machine's own name (ADR 0182): only a machine of the Person's
+        /// network says so, and it runs as that Agent's, in a method that
+        /// takes what another Project brings, or as the machine, in one
+        /// marked for a machine.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         carried: Option<Carried>,

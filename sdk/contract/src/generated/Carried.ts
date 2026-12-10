@@ -5,7 +5,13 @@ import type { ProjectId } from "./ProjectId";
 /**
  * What a call says when it is a command a Project of the calling machine
  * delivers to a Project of this one (ADR 0166, decision 6): the Project
- * it comes from and the Agent that wrote it. The machine is not said: it
- * is the one whose key opened the session.
+ * it comes from and the Agent that wrote it, or none when the machine
+ * says it in its own name (ADR 0182, decision 1). The machine is not
+ * said: it is the one whose key opened the session.
  */
-export type Carried = { from: ProjectId, author: AgentId, };
+export type Carried = { from: ProjectId, 
+/**
+ * Left out of a machine's own word, so an engine that knows none
+ * refuses it.
+ */
+author?: AgentId, };

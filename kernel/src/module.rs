@@ -65,6 +65,20 @@ pub enum Scope {
     Machine,
 }
 
+/// Whose word a method takes from elsewhere ([`Module::arrives`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arrives {
+    /// None: it is called here alone.
+    Not,
+    /// An Agent's, carried from another Project of this machine or of
+    /// another machine of the Person's network (ADR 0166, decision 6).
+    FromProjects,
+    /// Another machine's own, as it says one in its own name by the host
+    /// key its door proved, and with no Person's rights (ADR 0182): the
+    /// mark is its whole right, and the kernel runs no other method so.
+    FromMachines,
+}
+
 /// A bounded context: its own words, data and contract (ADR 0001, decision
 /// 3). The kernel knows a module only through this trait.
 ///
@@ -188,19 +202,21 @@ pub trait Module: Send + Sync + 'static {
         false
     }
 
-    /// Whether `method`, a command or a call named without the module's
-    /// prefix, takes what this module carries to it from another Project
-    /// of this machine ([`ModuleProject::deliver`]): an Agent's message to
-    /// a Task of another Project, or a call that reads its Tasks (ADR
-    /// 0166, decisions 4 and 6). A command that arrives so is also what a
-    /// machine of the Person's network brings from a Project of its own
-    /// (decision 6). Its handler reads where it came from in
-    /// [`Call::delivered_from`], and from which machine when it is
+    /// Whose word `method`, a command or a call named without the
+    /// module's prefix, takes from elsewhere ([`ModuleProject::deliver`]).
+    /// [`Arrives::FromProjects`]: what this module carries to it from
+    /// another Project of this machine, an Agent's message to a Task of
+    /// another Project or a call that reads its Tasks (ADR 0166,
+    /// decisions 4 and 6), and what a machine of the Person's network
+    /// brings from a Project of its own (decision 6).
+    /// [`Arrives::FromMachines`]: what another machine says in its own
+    /// name (ADR 0182), and nothing else. Its handler reads where it came
+    /// from in [`Call::delivered_from`], and from which machine when it is
     /// another in [`Call::delivered_from_machine`]: one that takes
     /// nothing from another machine refuses there. Nothing else arrives
     /// so.
-    fn arrives(&self, _method: &str) -> bool {
-        false
+    fn arrives(&self, _method: &str) -> Arrives {
+        Arrives::Not
     }
 
     /// Runs once a Project opens, after the outbox settled what a restart cut
@@ -432,11 +448,11 @@ impl Call {
 
     /// The Person who calls, as this machine names them (ADR 0179,
     /// decision 8): another name of a member is read as that member.
-    /// None for an Agent.
+    /// None for an Agent and for a machine's own word.
     pub fn person(&self) -> Option<PersonId> {
         match self.participant {
             Participant::Person(person) => Some(self.project.project.members().named(person)),
-            Participant::Agent(_) => None,
+            Participant::Agent(_) | Participant::Machine(_) => None,
         }
     }
 
