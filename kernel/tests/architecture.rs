@@ -654,7 +654,7 @@ const MODULE_METHODS: usize = 26;
 // list: kernel-module-project-methods
 const MODULE_PROJECT_METHODS: usize = 47;
 // list: kernel-call-fields
-const CALL_FIELDS: usize = 13;
+const CALL_FIELDS: usize = 12;
 // list: kernel-caller-fields
 const CALLER_FIELDS: usize = 10;
 

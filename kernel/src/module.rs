@@ -316,9 +316,6 @@ pub struct Call {
     /// Where a delivered command came from ([`ModuleProject::deliver`]);
     /// none for any other call.
     from: Option<Delivered>,
-    /// Its caller is a machine expected for one move, which stands as a
-    /// member at most, whatever the right it asks ([`Call::allowed`]).
-    at_most_member: bool,
     /// Whether its caller asked for strict parameters (ADR 0171, decision
     /// 4).
     strict: bool,
@@ -363,7 +360,6 @@ impl Call {
             works_in: None,
             projects: None,
             from: None,
-            at_most_member: false,
             strict: false,
         }
     }
@@ -379,14 +375,6 @@ impl Call {
     pub(crate) fn delivered(self, project: ProjectId, machine: Option<DeviceId>) -> Self {
         Self {
             from: Some(Delivered { project, machine }),
-            ..self
-        }
-    }
-
-    /// The call, of a caller that stands as a member at most.
-    pub(crate) fn at_most_member(self, at_most_member: bool) -> Self {
-        Self {
-            at_most_member,
             ..self
         }
     }
@@ -464,7 +452,7 @@ impl Call {
     /// trusts it, for `Administer` alone: a Project's `Manage` is asked by
     /// the right its method names.
     pub async fn allowed(&self, right: Right) -> Result<(), Refusal> {
-        access::at_most_member(self.at_most_member, right, &self.method)?;
+        access::at_most_member(self.project.capped(), right, &self.method)?;
         let trusts = match (self.wall, &self.projects) {
             (Some(wall), Some(projects)) if right == Right::Administer => {
                 (crate::kernel::open_in(projects, wall.project).await)
