@@ -230,7 +230,7 @@ allows only falls, and `scripts/lists.mjs` holds each marked one.
 | Every key of every settings file has a value and is reached in Settings, drawn by one section or found by the search; what only the Person changes is refused for an Agent | `platform/settings/engine/src/lib.rs`'s tests, `client/web/src/settings/sections.test.ts`, the settings engine's tests | [`platform/settings/README.md`](../platform/settings/README.md#checks) |
 | A colour, corner, type size, shadow, layer or length off Banda UI is refused; a rule with `:has` styles the element that has, no other | `client/web/src/look.test.ts`, `has.test.ts` | [`client/web/README.md`](../client/web/README.md#checks) |
 | Main runs an effect only in `main.ts` and two listed places; the bridge does not grow, and its leaves with knowledge only fall | `client/desktop/src/architecture.test.ts` | [`client/desktop/README.md`](../client/desktop/README.md#checks) |
-| The adapter says to a Harness what the recordings say; only `acp.rs` speaks ACP, and Agents talk through `talk.rs` alone | the agents engine's replays and `tests/architecture.rs` | [`apps/agents/README.md`](../apps/agents/README.md#checks) |
+| The adapter says to a Harness what the recordings say; only `acp.rs` speaks ACP, Agents talk through `talk.rs` alone, the store and the model call no rule, and the contexts reach each other only as listed | the agents engine's replays and `tests/architecture.rs` | [`apps/agents/README.md`](../apps/agents/README.md#checks) |
 | The Apps of the apps module's tests are App API 1's goldens: none changes unsaid (ADR 0147) | `platform/apps/engine/tests/goldens.rs` | [`platform/apps/README.md`](../platform/apps/README.md) |
 
 - **Module tests** run through the module's interface: commands go in and

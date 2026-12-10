@@ -1,18 +1,15 @@
 //! The agents module's tables. Only this module writes them, and only
 //! through these functions.
 
-use crate::changes::ChangedLines;
-use crate::doing::AtWork;
 use crate::elsewhere::{Asker, Held, Inbound, Place};
 use crate::full_access::Chosen;
 use crate::model::{
-    AccountUse, Archived, Asking, Body, Crew, CrewBrief, CrewEnded, CrewId, CrewState, Failure,
-    Image, ImageId, Item, ItemId, LISTED_MESSAGE, Later, LatestTurn, ListedThread, Offer, Opener,
-    PlanStep, QuestionState, SessionTold, Settings, Subagent, SubagentId, SubagentState, Subagents,
-    TaskStep, ThreadId, ThreadSummary, ToolContent, ToolStatus, TurnId, TurnState, TurnView, Usage,
-    VisualId, WaitsOn, Went, WrittenFrom,
+    AccountUse, Archived, Asking, Body, ChangedLines, Crew, CrewEnded, CrewId, CrewState, Failure,
+    Image, ImageId, Item, ItemId, LISTED_MESSAGE, Lanes, Later, LatestTurn, Offer, Opener,
+    PlanStep, QuestionState, SessionTold, Settings, Subagent, SubagentId, SubagentState, TaskStep,
+    ThreadId, ThreadSummary, ToolContent, ToolStatus, TurnId, TurnState, TurnView, Usage, VisualId,
+    WaitsOn, Went, WrittenFrom,
 };
-use crate::rules::Lanes;
 use crate::search;
 use banda_kernel::{AgentId, Error, Participant, ProjectId, Refusal};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -1151,22 +1148,22 @@ pub fn idle_on(sql: &Connection, harness: &str) -> Result<Vec<ThreadId>, Error> 
         .collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
-/// The Project's Threads, the latest first, each with where its work
-/// stands and what it does now, from `doing`: memory's, not the store's,
-/// read before them. A Thread takes what its latest turn does while that
-/// runs, so one whose turn ended or was handed over meanwhile takes none.
-pub fn threads(sql: &Connection, doing: &AtWork) -> Result<Vec<ListedThread>, Error> {
-    listed(sql, doing, None, None)
-}
+/// A Thread's row: it, its Agent and parent, and the Person's marks.
+pub type ThreadRow = (
+    ThreadSummary,
+    (AgentId, Option<ThreadId>),
+    (Option<Later>, Option<TurnId>, Option<Archived>),
+);
 
-/// The Project's Threads as [`threads`] lists them, or `only` that one;
-/// the latest `limit` of them, reading no more than those.
-pub fn listed(
+/// The Project's Threads' rows, the latest first, or `only` that one;
+/// the latest `limit` of them, reading no more than those: each with its
+/// Agent and parent, and the Person's marks (`later`, `seen`, `archived`).
+/// What the list says of each is `listing`'s.
+pub fn thread_rows(
     sql: &Connection,
-    doing: &AtWork,
     only: Option<ThreadId>,
     limit: Option<u16>,
-) -> Result<Vec<ListedThread>, Error> {
+) -> Result<Vec<ThreadRow>, Error> {
     // The Person's marks come with each row, not by a query of their own.
     let mut statement = sql.prepare(
         "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent, later,
@@ -1180,39 +1177,7 @@ pub fn listed(
         let marks = (maybe_column(row, 6)?, row.get(7)?, maybe_column(row, 8)?);
         Ok((read_thread(row)?, (row.get(5)?, row.get(9)?), marks))
     })?;
-    let summaries = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-    summaries
-        .into_iter()
-        .map(|(thread, (agent, parent), (later, seen, archived))| {
-            let mut latest = last_begun(sql, thread.id)?;
-            if let Some(latest) = latest.as_mut() {
-                latest.into_wait = crate::waits::into_wait(sql, latest.turn)?;
-            }
-            let now = latest.as_ref().and_then(|latest| {
-                let (turn, now) = doing.get(&thread.id)?;
-                let runs = latest.turn == *turn && latest.state == TurnState::Running;
-                runs.then(|| now.clone())
-            });
-            Ok(ListedThread {
-                agent,
-                parent,
-                subagents: listed_subagents(sql, thread.id, latest.as_ref())?,
-                crew: listed_crew(sql, thread.id)?,
-                crew_ended: crew_went_on(sql, thread.id, latest.as_ref())?,
-                stands: None,
-                latest,
-                asking: asking(sql, thread.id)?,
-                message: latest_message(sql, thread.id)?,
-                waits: waits(sql, thread.id)?,
-                later,
-                seen,
-                archived,
-                now: now.unwrap_or_default(),
-                changed_lines: last_changed_lines(sql, thread.id)?,
-                thread,
-            })
-        })
-        .collect()
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
 /// One turn, with what running it needs.
@@ -1445,7 +1410,10 @@ pub fn set_changed_lines(
 
 /// How many lines the Thread's latest turn that ended changed, if it
 /// changed any and was kept so: the same turn [`latest_ended`] names.
-fn last_changed_lines(sql: &Connection, thread: ThreadId) -> Result<Option<ChangedLines>, Error> {
+pub fn last_changed_lines(
+    sql: &Connection,
+    thread: ThreadId,
+) -> Result<Option<ChangedLines>, Error> {
     let [queued, running, withdrawn] = unended();
     Ok(sql
         .query_row(
@@ -2397,9 +2365,13 @@ pub fn lane_questions(sql: &Connection, sub: SubagentId) -> Result<Vec<Item>, Er
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// A Question that waits, with the sub-agent or the Crew that asked it.
+pub type AskingRow = (Asking, (Option<SubagentId>, Option<CrewId>));
+
 /// The Thread's Questions that still wait for an answer, the first asked
-/// first.
-pub fn asking(sql: &Connection, thread: ThreadId) -> Result<Vec<Asking>, Error> {
+/// first, each with the sub-agent or the Crew that asked it: who asks, in
+/// words, is `listing`'s.
+pub fn asking_rows(sql: &Connection, thread: ThreadId) -> Result<Vec<AskingRow>, Error> {
     let mut statement = sql.prepare(&format!(
         "SELECT id, json_extract(body, '$.title'),
                 CASE WHEN json_extract(body, '$.form') IS NULL
@@ -2425,64 +2397,34 @@ pub fn asking(sql: &Connection, thread: ThreadId) -> Result<Vec<Asking>, Error> 
         let whose = (row.get::<_, Option<SubagentId>>(3)?, row.get(4)?);
         Ok((question, whose))
     })?;
-    rows.map(|row| {
-        let (question, whose): (Asking, (Option<SubagentId>, Option<CrewId>)) = row?;
-        let asker = match whose {
-            (Some(sub), _) => lane_label(sql, sub)?,
-            (None, Some(crew)) => crew_title(sql, crew)?.map(|title| crate::crews::asker(&title)),
-            (None, None) => None,
-        };
-        Ok(Asking { asker, ..question })
-    })
-    .collect()
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// The Thread's direct sub-agents as its list says them (ADR 0103,
-/// decision 10): how many work, and how many failed since `latest` began,
-/// while the Thread works, its turn running or one of them working on
-/// after it ended, and one of them works or failed. None otherwise.
-fn listed_subagents(
+/// How many of the Thread's direct sub-agents work, running or asking,
+/// how many failed since `began`, and the latest at work.
+pub fn subagents_at_work(
     sql: &Connection,
     thread: ThreadId,
-    latest: Option<&LatestTurn>,
-) -> Result<Option<Subagents>, Error> {
-    let Some(latest) = latest else {
-        return Ok(None);
-    };
+    began: i64,
+) -> Result<(u16, u16, Option<SubagentId>), Error> {
     let [running, asks] = at_work();
-    let (working, failed, one): (u16, u16, Option<SubagentId>) = sql.query_row(
+    Ok(sql.query_row(
         "SELECT COALESCE(SUM(state IN (?2, ?3)), 0),
                 COALESCE(SUM(state = ?4 AND ended_at >= ?5), 0),
                 MAX(CASE WHEN state IN (?2, ?3) THEN id END)
          FROM agents_subagents WHERE thread = ?1 AND parent IS NULL",
-        params![
-            thread,
-            running,
-            asks,
-            word(SubagentState::Failed),
-            latest.began
-        ],
+        params![thread, running, asks, word(SubagentState::Failed), began],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-    )?;
-    let works = latest.state == TurnState::Running || working > 0;
-    if !works || working + failed == 0 {
-        return Ok(None);
-    }
-    let only = match one {
-        Some(one) if working == 1 => lane_label(sql, one)?,
-        _ => None,
-    };
-    Ok(Some(Subagents {
-        working,
-        failed,
-        only,
-    }))
+    )?)
 }
 
-/// What names sub-agent `sub` (ADR 0103, decision 17), among those started
-/// beside it, by the same parent in the same turn; none for a lane no
-/// longer kept.
-pub fn lane_label(sql: &Connection, sub: SubagentId) -> Result<Option<String>, Error> {
+/// Sub-agent `sub` and those started beside it, by the same parent in the
+/// same turn, itself among them, in the order they started; none for a
+/// lane no longer kept. What names it among them is `listing`'s.
+pub fn lane_beside(
+    sql: &Connection,
+    sub: SubagentId,
+) -> Result<Option<(Subagent, Vec<Subagent>)>, Error> {
     let Some(lane) = sql
         .query_row(&format!("{LANE} WHERE id = ?1"), params![sub], read_lane)
         .optional()?
@@ -2495,7 +2437,7 @@ pub fn lane_label(sql: &Connection, sub: SubagentId) -> Result<Option<String>, E
     let siblings = statement
         .query_map(params![sub, lane.turn, lane.parent], read_lane)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(Some(crate::lanes::label(&lane, &siblings)))
+    Ok(Some((lane, siblings)))
 }
 
 /// The message of the Thread's latest turn. From its turns to their
@@ -3204,22 +3146,20 @@ pub fn every_crew_at_work(sql: &Connection) -> Result<Vec<(ThreadId, Crew)>, Err
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// The Thread's Crew at work as its list says it (ADR 0103, decision 10):
-/// the one that started last.
-fn listed_crew(sql: &Connection, thread: ThreadId) -> Result<Option<CrewBrief>, Error> {
-    let crew = sql
+/// The Thread's Crew at work that started last.
+pub fn working_crew(sql: &Connection, thread: ThreadId) -> Result<Option<Crew>, Error> {
+    Ok(sql
         .query_row(
             &format!("{CREW} WHERE thread = ?1 AND state = ?2 ORDER BY rowid DESC LIMIT 1"),
             params![thread, word(CrewState::Working)],
             read_crew,
         )
-        .optional()?;
-    Ok(crew.map(|crew| crate::crews::brief(&crew)))
+        .optional()?)
 }
 
 /// The Crew the Thread's latest turn went on from, as its call says it
 /// (ADR 0103, decision 33).
-fn crew_went_on(
+pub fn crew_went_on(
     sql: &Connection,
     thread: ThreadId,
     latest: Option<&LatestTurn>,
@@ -3407,7 +3347,7 @@ pub fn waits_up(
     )?;
     let (task, elsewhere) = (crate::waits::TASK, crate::waits::ELSEWHERE);
     let waits = statement.query_map(
-        params![thread, task, crate::counts::UNTITLED, elsewhere, now],
+        params![thread, task, crate::model::UNTITLED, elsewhere, now],
         |row| {
             let on = WaitsOn {
                 source: row.get(0)?,
@@ -4031,7 +3971,9 @@ pub fn forget_thread(sql: &Connection, thread: ThreadId, now: i64) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Choice, Field};
+    use crate::doing::AtWork;
+    use crate::listing::{asking, lane_label, threads};
+    use crate::model::{Choice, Field, Subagents};
 
     /// The list of Tasks reads no Thread's every item: a Thread's latest
     /// message is found from its turns, and its open Questions by the

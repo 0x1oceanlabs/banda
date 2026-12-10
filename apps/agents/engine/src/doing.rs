@@ -18,10 +18,10 @@
 //! keeps no clock for it.
 
 use crate::acp::{Said, ToolPart, unstarted};
-use crate::model::{ThreadId, ToolKind, ToolStatus, TurnId};
+use crate::model::{Doing, DoingKind, DoingNow, Shows, ThreadId, ToolKind, ToolStatus, TurnId};
 use crate::touching::{ByProject, Place, diffed};
 use banda_kernel::{ProjectId, Stream};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -34,24 +34,6 @@ use ts_rs::TS;
 /// only once it ran that long, so one shorter is folded into what follows
 /// it.
 pub const EVERY: i64 = 1000;
-
-/// What a running turn does: a tool call of its kind, thinking, or writing
-/// its reply.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export, export_to = "agents/")]
-pub enum DoingKind {
-    Read,
-    Edit,
-    Delete,
-    Move,
-    Search,
-    Execute,
-    Think,
-    Fetch,
-    Other,
-    Reply,
-}
 
 impl From<ToolKind> for DoingKind {
     fn from(kind: ToolKind) -> DoingKind {
@@ -73,22 +55,6 @@ impl From<ToolKind> for DoingKind {
 /// stuck (ADR 0099, decision 2), in milliseconds.
 pub const STUCK: i64 = 3 * 60 * 1000;
 
-/// What a Thread at work shows of what it does (ADR 0169, decision 1),
-/// the first that holds, in the order its card says them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export, export_to = "agents/")]
-pub enum Shows {
-    /// It waits on a usage limit, until `limit_until`.
-    Limit,
-    /// It said nothing for [`STUCK`], since `stepped`.
-    Stuck,
-    /// Its Harness compacts the context.
-    Compacting,
-    /// What its turn does now, `doing`; with none said yet, it only works.
-    Doing,
-}
-
 /// What a Thread that does `now` shows at `at`, stuck after `stuck`
 /// milliseconds of nothing said. None for one that says nothing of what
 /// it does, as while its turn only waits on a command in the background.
@@ -102,58 +68,6 @@ pub fn shows(now: &DoingNow, at: i64, stuck: i64) -> Option<Shows> {
     } else {
         (now.doing.is_some() || now.stepped.is_some()).then_some(Shows::Doing)
     }
-}
-
-/// What a Thread's running turn does now, and since when.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct Doing {
-    pub what: DoingKind,
-    /// What it works on, in a few words for its card: the command, the
-    /// file's base name, the query or the host; else its tool's title. At
-    /// most 60 characters. None while it thinks or writes its reply.
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    /// When it began, in milliseconds since the epoch.
-    #[ts(type = "number")]
-    pub since: i64,
-}
-
-/// What a Thread does while a turn of its runs (ADR 0099, decision 11):
-/// none of it while none runs.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct DoingNow {
-    /// What its turn does now, and since when.
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub doing: Option<Doing>,
-    /// When its turn last said anything, a sub-agent's words too, in
-    /// milliseconds since the epoch; the turn's start until it says
-    /// something. A window tells by it that an Agent is stuck. None while
-    /// a turn the Agent opened itself waits on a command in the background
-    /// (`between.rs`): its silence is no Agent stuck.
-    #[ts(optional, type = "number")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stepped: Option<i64>,
-    /// Its Harness compacts the context now.
-    #[ts(as = "Option<bool>", optional)]
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub compacting: bool,
-    /// When a usage limit the turn waits on lets it go on, in
-    /// milliseconds since the epoch. Only a turn that runs waits so: one
-    /// that failed on its limit says it as it ended (`Failure`).
-    #[ts(optional, type = "number")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub limit_until: Option<i64>,
-    /// What of all this its Mark shows, by the engine's clock (ADR 0169):
-    /// a window draws it, and works nothing out. None from an engine that
-    /// does not say it, once its turn ended, and while it only waits on a
-    /// command in the background.
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub shows: Option<Shows>,
 }
 
 /// One Thread's in `agents.doing`; nothing but its ID once its turn ended,

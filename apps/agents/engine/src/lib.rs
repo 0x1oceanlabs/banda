@@ -46,6 +46,7 @@ mod kept;
 mod lanes;
 mod laters;
 pub mod laying;
+mod listing;
 mod live;
 mod marks;
 pub mod model;
@@ -1499,7 +1500,7 @@ impl Agents {
         // The cards leave the archived out first, so they are cut after.
         let read = listing.limit.filter(|_| !listing.short);
         let listed =
-            move |sql: &_| Ok((store::listed(sql, &doing, None, read)?, store::left(sql)?));
+            move |sql: &_| Ok((listing::listed(sql, &doing, None, read)?, store::left(sql)?));
         let (at, (mut threads, went)) = call.project().view(listed).await?;
         let mut cards = Vec::new();
         if listing.short {
@@ -1568,7 +1569,7 @@ impl Agents {
 
     async fn cards(&self, call: Call, _: Nothing) -> Result<Vec<TaskCard>, Refusal> {
         let doing = self.live.doings().now(call.project().id());
-        let listed = move |sql: &_| store::threads(sql, &doing);
+        let listed = move |sql: &_| listing::threads(sql, &doing);
         let (_, threads) = call.project().view(listed).await?;
         let mut cards = self.cards_of(&call, &threads);
         // Read from another machine, each says this one.

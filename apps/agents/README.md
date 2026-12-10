@@ -954,7 +954,13 @@ The bytes behind those URLs are in
 
 - **The engine's borders** (`engine/tests/architecture.rs`): only
   `acp.rs` and `acp/` name the ACP crate, and only `talk.rs` calls what
-  an Agent's ask, tell and wait are made of.
+  an Agent's ask, tell and wait are made of. `store.rs` and `model.rs`
+  call no rule: what the list of Tasks reads is put together with the
+  rules in `listing.rs`, above the store (P5-1, #2565). And the module's
+  contexts (a Task's turns, the adapter, Questions, sub-agents and Crews,
+  Visuals, moving, between Projects, the Plan, standing, waits, Later and
+  marks, the live view, search, issues) reach each other only as the list
+  `agents-context-edges` says, which only falls.
 - **Adapter tests** run the real engine. Only the Harness's transport is
   replayed: the fake agent plays a recorded conversation
   (`FAKE_AGENT_REPLAY`).

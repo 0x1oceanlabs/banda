@@ -14,85 +14,16 @@
 //! the last of it, as a window that sent it waits for them.
 
 use crate::doing::AtWork;
-use crate::model::{Fact, ListedThread, ThreadId, TurnState};
+use crate::model::{Calls, Does, Fact, ListedThread, Stand, Stands, ThreadId, TurnState};
 use crate::rules::later::{asleep, woke_by_itself};
-use crate::{counts, plans, sending, store, write_fact};
+use crate::{counts, listing, plans, sending, store, write_fact};
 use banda_kernel::{
     AgentId, Error, EventFilter, Listener, ModuleProject, Participant, Tx, Watch, now_ms,
 };
 use rusqlite::{Connection, params};
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use ts_rs::TS;
-
-/// Where a Task stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export, export_to = "agents/")]
-pub enum Stand {
-    /// It calls its Person, or is held theirs: `Stands::calls` says why.
-    Turn,
-    /// Nothing runs in it and nothing calls.
-    Open,
-    /// Its Agent is at work.
-    Working,
-    /// Its Agent waits on a fact Banda watches for it, a pull request or
-    /// another Task's turn, and nothing calls its Person (ADR 0168).
-    WaitsOn,
-    /// Put off, it sleeps (ADR 0074).
-    Later,
-    /// Its Person put it away (ADR 0096).
-    Archived,
-}
-
-/// Why a Task is its Person's turn, the loudest first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export, export_to = "agents/")]
-pub enum Calls {
-    /// A Question waits for its answer.
-    Asking,
-    /// Its latest turn failed, or Banda stopped while it ran, and its
-    /// Person has not seen it.
-    Failed,
-    /// Its latest turn ended well, and its Person has not seen it.
-    Done,
-    /// It woke from Later by itself, and its Person has not seen it wake.
-    Woke,
-    /// A step of its Plan waits for its Person, who saw it, and
-    /// `agents.toml` keeps such a Task theirs (ADR 0163, decision 6): it
-    /// calls no one.
-    Held,
-}
-
-/// What a Task put off does while it sleeps.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export, export_to = "agents/")]
-pub enum Does {
-    /// A Question waits for its answer.
-    Asking,
-    /// Its Agent is at work.
-    Working,
-}
-
-/// Where a Task stands, and why when it is its Person's turn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct Stands {
-    pub stand: Stand,
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub calls: Option<Calls>,
-    /// What one put off does all the same: a Later outranks its work and
-    /// its Question, so `stand` says neither, and its Mark and what may
-    /// be done with it need them, as "When it's done" and quitting.
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub does: Option<Does>,
-}
 
 impl Stands {
     /// Its Person's turn, for `calls`.
@@ -382,11 +313,11 @@ fn moved(
 ) -> Result<Vec<(ThreadId, AgentId, Stands)>, Error> {
     let none = AtWork::new();
     let listed = match which {
-        Which::All => store::listed(sql, &none, None, None)?,
+        Which::All => listing::listed(sql, &none, None, None)?,
         Which::Some(tasks) => {
             let mut listed = Vec::new();
             for task in tasks {
-                listed.extend(store::listed(sql, &none, Some(*task), None)?);
+                listed.extend(listing::listed(sql, &none, Some(*task), None)?);
             }
             listed
         }

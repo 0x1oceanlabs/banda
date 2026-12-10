@@ -8,7 +8,7 @@
 //! rules are in `questions.rs`, and what a Thread keeps of what a Harness
 //! says in `transcript/output.rs`.
 
-use crate::model::{Can, Failure, Now, Opener, TurnId, TurnState, TurnView};
+use crate::model::{Can, Failure, Lanes, Now, Opener, TurnId, TurnState, TurnView};
 use banda_kernel::Refusal;
 use std::collections::HashMap;
 
@@ -25,17 +25,6 @@ pub use moves::{Event, Step, Then, TurnFacts, next, now};
 /// Whether a turn has yet to end.
 pub fn ongoing(state: TurnState) -> bool {
     matches!(state, TurnState::Queued | TurnState::Running)
-}
-
-/// Whether a Thread's sub-agents are at work: running or asking (ADR 0103,
-/// Open questions). Fork and rewind wait for any; Stop reaches the direct
-/// ones.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Lanes {
-    /// A lane of the Thread is at work.
-    pub work: bool,
-    /// A direct one is: a lane the Agent started itself.
-    pub direct: bool,
 }
 
 /// Whether a Person may still change a message, take it back or send it

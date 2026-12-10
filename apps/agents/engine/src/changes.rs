@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::model::{Body, Item, ThreadId, ToolContent, ToolStatus, TurnId, TurnView};
+use crate::model::{Body, ChangedLines, Item, ThreadId, ToolContent, ToolStatus, TurnId, TurnView};
 
 /// What `agents.changes` is asked.
 #[derive(Deserialize, TS, schemars::JsonSchema)]
@@ -59,16 +59,6 @@ pub struct TurnFile {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub old: Option<String>,
     pub new: String,
-}
-
-/// How many lines a turn's tool calls, with its sub-agents' edits, added
-/// and removed over every file it changed: what a Thread's card says of
-/// it, as "+38 −9" (ADR 0098, decision 8).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct ChangedLines {
-    pub added: u32,
-    pub removed: u32,
 }
 
 /// How much of a message names its turn.
