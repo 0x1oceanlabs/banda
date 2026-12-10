@@ -66,7 +66,9 @@
 //! crate keeps the arrangement, reads `tiling.toml` and holds the Agents
 //! behind their walls.
 
+mod kept;
 mod stood;
+pub use stood::Word;
 pub mod tiling;
 
 pub use banda_tiling::agent::{AgentPane, shows_only};
@@ -82,6 +84,7 @@ pub use commands::{
     Arrange, Fill, Follow, Followed, Height, Maximize, MoveColumn, MovePane, MoveWorkspace,
     NamePane, OneColumn, OnePane, Open, Regroup, ShowAs, Size, Take, Tidy, Update,
 };
+use kept::{parsed, read};
 use model::{Arrangement, ColumnId, Named, Opening, PaneId, Place, Seed, Shown, Side, WorkspaceId};
 use placing::{Asked, By, Facts};
 use rusqlite::OptionalExtension;
@@ -345,6 +348,11 @@ banda_kernel::methods! {
         /// Brings the workspaces set aside back, after the ones there are
         /// now.
         command bring_back(Nothing) -> Done, Write;
+        /// Where a Pane of another machine's arrangement stands, said by
+        /// that machine in its own name (ADR 0182): `pane.shown` or
+        /// `pane.left` here, with the machine its key proved. Refused to
+        /// any other caller.
+        command stood(Word) -> Done, Write;
         /// Puts the workspaces back as they stood before the last Arrange
         /// by Project, while they still stand as it left them (ADR 0102,
         /// decision 9). Each Pane keeps the args it has now.
@@ -537,7 +545,7 @@ fn no_such_pane() -> Refusal {
 /// Drops the words a Thread's Pane an Agent opened would send first,
 /// whenever it was kept: they are the Person's alone to give (ADR 0083,
 /// decision 3).
-fn unasked(pane: &mut model::Pane) {
+pub(crate) fn unasked(pane: &mut model::Pane) {
     if pane.by.is_some()
         && pane.shows.kind == THREAD
         && let Some(args) = pane.shows.args.as_object_mut()
@@ -869,6 +877,32 @@ impl Module for Workspaces {
         Self::method_right(method)
     }
 
+    fn arrives(&self, method: &str) -> banda_kernel::Arrives {
+        match method {
+            "stood" => banda_kernel::Arrives::FromMachines,
+            _ => banda_kernel::Arrives::Not,
+        }
+    }
+
+    /// A word of where a Pane stands, carried to the machine of its
+    /// Project, 7 days at most (ADR 0106, decision 4), each Pane's in order.
+    async fn run(
+        &self,
+        project: ModuleProject,
+        effect: banda_kernel::Effect,
+    ) -> banda_kernel::Outcome {
+        stood::carry(project, effect.payload).await
+    }
+
+    /// One cut short by a restart goes again: it is delivered once.
+    fn on_restart(&self, _kind: &str) -> banda_kernel::OnRestart {
+        banda_kernel::OnRestart::Replay
+    }
+
+    fn retry(&self, _kind: &str) -> banda_kernel::Retry {
+        banda_kernel::Retry::within(stood::KEPT)
+    }
+
     fn kind(&self, method: &str) -> Option<Kind> {
         Self::method_kind(method)
     }
@@ -883,6 +917,10 @@ impl Module for Workspaces {
 }
 
 impl Workspaces {
+    async fn stood(&self, call: Call, word: Word) -> Result<Done, Refusal> {
+        stood::hear(call, word).await
+    }
+
     async fn list(&self, call: Call, _: Nothing) -> Result<Arranged, Refusal> {
         let whose = self.whose(&call);
         let (at, (workspaces, aside)) = call
@@ -1814,45 +1852,6 @@ fn load(sql: &rusqlite::Connection, whose: Whose) -> Result<Arrangement, Error> 
     match text {
         Some(text) => parsed(&text),
         None => Ok(model::start_from(&Seed::of(&whose.row()))),
-    }
-}
-
-/// An arrangement as this module keeps it, each Pane's args as its kind
-/// reads them now, and none an Agent may not give.
-fn parsed(text: &str) -> Result<Arrangement, Error> {
-    read(serde_json::from_str(text)?)
-}
-
-/// An arrangement as kept, read as this module keeps it now.
-fn read(mut kept: serde_json::Value) -> Result<Arrangement, Error> {
-    unowned(&mut kept);
-    let mut list: Arrangement = serde_json::from_value(kept)?;
-    upgraded(&mut list);
-    Ok(list)
-}
-
-/// Reads a Project's own Group, kept before ADR 0134, as columns in no
-/// Group, in their order (decision 3). A grace: it goes once every kept
-/// arrangement has been written again.
-fn unowned(kept: &mut serde_json::Value) {
-    for workspace in kept.as_array_mut().into_iter().flatten() {
-        let Some(own) = workspace.as_object_mut().and_then(|w| w.remove("own")) else {
-            continue;
-        };
-        for column in workspace["columns"].as_array_mut().into_iter().flatten() {
-            if column.get("group") == Some(&own) {
-                column.as_object_mut().map(|c| c.remove("group"));
-            }
-        }
-    }
-}
-
-/// Reads each Pane's args of `list` as its kind reads them now, and drops
-/// any an Agent may not give.
-fn upgraded(list: &mut Arrangement) {
-    for pane in model::panes_mut(list) {
-        pane.shows.upgrade();
-        unasked(pane);
     }
 }
 

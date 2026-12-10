@@ -427,6 +427,14 @@ impl Kernel {
     ) -> Result<(crate::project::Arrival, &'m str), Refusal> {
         let reached = crate::kernel::reach(&self.projects, to, false).await?;
         let (module, rest, _) = self.method(method)?;
+        // A machine's own word to a module of the machine runs in this
+        // machine's scope, once the Project it names is here (ADR 0182).
+        let reached = match (&self.machine, module.scope(), carried.author) {
+            (Some(machine), crate::Scope::Machine, None) => {
+                crate::kernel::held(machine.clone(), false).await?
+            }
+            _ => reached,
+        };
         let coming = Coming {
             from: carried.from,
             machine: Some(machine),

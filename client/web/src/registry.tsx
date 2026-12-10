@@ -6,9 +6,9 @@
  * engine runs its module.
  */
 import { ordered, type LinkClaim } from "@banda/ui/lib/claims"
-import { type Engine, type ProjectId, Unreachable } from "@banda/contract"
+import type { Engine, ProjectId } from "@banda/contract"
 import type { Named } from "@banda/contract/workspaces"
-import { type Act, HERE, type KeptHosts, sameData } from "@banda/core"
+import { type Act, sameData } from "@banda/core"
 import type { Verb } from "@banda/ui/intents"
 import {
   type Action,
@@ -26,7 +26,6 @@ import {
 import { type Label, type PaneState, paneOf, type Watch } from "@banda/ui/pane"
 import type { Filler, Fillers } from "@banda/ui/slots"
 import type { LucideIcon } from "lucide-react"
-import { toast } from "@banda/ui/components/sonner"
 import { memo, useCallback, useSyncExternalStore } from "react"
 import type { Kinds } from "./launcher"
 import { machineHeader } from "./window/named"
@@ -464,74 +463,16 @@ export function labelOf(
   )
 }
 
-/** Lets a Pane's module let go of it (`PaneKind.closed`), on the session
- * `engineOf` gives. Where its machine is out of reach, as that session
- * refuses or the act it answers does, or it may not have heard as it
- * went, `away` hears why: the Window keeps it to let go of once that
- * machine is back (ADR 0106, decision 4). Any other failure is the
- * module's, and is let be. */
-export function closedOf(
-  engineOf: () => Engine,
-  entry: Pick<Entry, "project" | "pane">,
-  here: boolean,
-  away: (why: Unreachable) => void = () => undefined
-): void {
-  const kind = kindOf(entry.pane.kind)
-  if (!kind?.closed) return
-  // Not one no machine the Window knows has: that names no machine.
-  const missed = (error: unknown) => {
-    if (error instanceof Unreachable && error.machine) away(error)
-  }
-  let engine: Engine
-  try {
-    engine = engineOf()
-  } catch (error) {
-    return missed(error)
-  }
-  const { project, pane } = entry
-  const act = told(
-    () => kind.closed?.({ engine, project, args: pane.args, here }),
+/** Lets a Pane's module let go of what this device keeps for it
+ * (`PaneKind.closed`). What its Project's machine keeps, that machine's
+ * engine lets go of as the workspaces say the Pane left, carried there
+ * while it is away (ADR 0182, decision 5). */
+export function closedOf({ project, pane }: Pick<Entry, "project" | "pane">) {
+  told(
+    () => kindOf(pane.kind)?.closed?.({ project, args: pane.args }),
     undefined
   )
-  if (act instanceof Promise) act.catch(missed)
 }
-
-/** What hears a Pane closed while its machine was away (`closedOf`): it
- * waits on this device for that machine, said in a toast (ADR 0106,
- * decision 4). */
-export function keptAway(
-  hosts: KeptHosts,
-  { project, pane }: Pick<Entry, "project" | "pane">
-) {
-  return (why: Unreachable) => {
-    hosts.left.add({
-      host: why.host,
-      boot: hosts.bootOf(why.host),
-      project,
-      pane,
-    })
-    toast(
-      why.host === HERE
-        ? "Closes once Banda is back on this machine"
-        : `Closes on ${why.machine} once it is back`
-    )
-  }
-}
-
-/** Lets go of each Pane closed while away once its machine is back, on
- * that machine's engine; one it cannot hear again waits again. Returns
- * how to stop. Each is let go of as one away is, this machine's too:
- * what waits for this one was kept before its engine let go of a
- * terminal by itself (P1-8), so it never heard that Pane leave. */
-export const letGoWhenBack = (hosts: KeptHosts) =>
-  hosts.onLeft((one, engine) =>
-    closedOf(
-      () => engine,
-      one,
-      false,
-      (why) => hosts.left.add({ ...one, host: why.host })
-    )
-  )
 
 /** Whether `module` runs: always, with no engine part; else while the
  * engine runs it. */

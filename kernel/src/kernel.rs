@@ -386,7 +386,11 @@ pub(crate) async fn reach(
     id: ProjectId,
     wait: bool,
 ) -> Result<Reached, Refusal> {
-    let project = open_in(projects, id).await?;
+    held(open_in(projects, id).await?, wait).await
+}
+
+/// `project` held as [`reach`] holds one: this machine's own scope too.
+pub(crate) async fn held(project: Arc<Project>, wait: bool) -> Result<Reached, Refusal> {
     let (moving, reached) = match wait {
         true => (
             project.moving.clone().read_owned().await,

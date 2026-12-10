@@ -7,7 +7,6 @@
  */
 import { useCallback, useContext } from "react"
 import type { ProjectId, Status } from "@banda/contract"
-import type { Leaving } from "../left"
 import { waitedName } from "../hosts"
 import { HERE, paneHost, type PaneState } from "../pane"
 import { type Queue, type Wait, waitsFor } from "../queue"
@@ -90,16 +89,4 @@ export function useWaitsOn(
   return shown && waitsFor(shown, status)
     ? waitedName(shown.name, shown.named.name)
     : undefined
-}
-
-/** How many Panes closed while host `host` was away wait to be let go of
- * there (ADR 0106, decision 4), which the pill counts beside the
- * messages; no host is this machine. */
-export function useLeftFor(host: string | undefined): number {
-  const select = useCallback(
-    (left: readonly Leaving[]) =>
-      left.filter((one) => one.host === (host ?? HERE)).length,
-    [host]
-  )
-  return useStore(useContext(HostsContext).left, select)
 }

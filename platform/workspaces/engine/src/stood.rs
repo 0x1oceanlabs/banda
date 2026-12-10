@@ -3,10 +3,13 @@
 //! of what a Pane shows hears them, as the terminal does of its shell.
 //! A device removed takes its arrangement, and its Panes leave with it.
 
-use super::{Whose, load, load_aside};
-use banda_kernel::{DeviceId, Error, Listener, Participant, Tx};
+use super::{Done, Whose, load, load_aside};
+use banda_kernel::{
+    Call, CommandId, DeviceId, Error, Listener, ModuleProject, Outcome, Participant, ProjectId,
+    Refusal, Tx,
+};
 use banda_tiling::model::{self, Arrangement, PaneId, Shown};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// A Pane stands in a device's arrangement here, as it is placed or its
@@ -18,13 +21,98 @@ pub const SHOWN: &str = "pane.shown";
 pub const LEFT: &str = "pane.left";
 
 /// What `pane.shown` and `pane.left` say: whose arrangement, which Pane,
-/// and what it shows; for `pane.left`, what it showed last.
+/// and what it shows; for `pane.left`, what it showed last. `machine` is
+/// another machine's, whose arrangement it is, as its key proved it
+/// (ADR 0182); none for this machine's own.
 #[derive(Serialize)]
 struct Stood<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    machine: Option<DeviceId>,
     device: Option<DeviceId>,
     pane: PaneId,
     #[serde(flatten)]
     shows: &'a Shown,
+}
+
+/// The kind of the effect that carries a word of where a Pane stands to
+/// the machine of its Project ([`Word`]).
+pub(crate) const CARRY: &str = "stood.carry";
+
+/// Where a Pane of this machine's arrangement stands, as this machine
+/// says it to the machine of the Pane's Project (`workspaces.stood`, ADR
+/// 0182): that machine says `pane.shown` or `pane.left` there, for this
+/// one. To a Project of this machine it goes nowhere.
+#[derive(Clone, Debug, Serialize, Deserialize, ts_rs::TS, schemars::JsonSchema)]
+#[ts(export_to = "workspaces/")]
+pub struct Word {
+    pub device: Option<DeviceId>,
+    pub pane: PaneId,
+    pub shows: Shown,
+    /// It no longer stands.
+    #[serde(default)]
+    pub left: bool,
+}
+
+/// What the effect [`CARRY`] holds: the word, its Project's, and the
+/// command it is delivered under, so a try again runs it once. Read back,
+/// the word stays as it was written.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Carry<W = serde_json::Value> {
+    pub command: CommandId,
+    pub to: ProjectId,
+    pub word: W,
+}
+
+/// How long a word waits for the machine of its Project: as a close that
+/// waited on a device did (ADR 0106, decision 4).
+pub(crate) const KEPT: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 60 * 60);
+
+/// Carries the word an effect [`CARRY`] holds to the machine of its
+/// Project (ADR 0182), said again on any refusal, for [`KEPT`]: while
+/// that machine is away, busy or runs a Banda that knows no `stood` yet.
+/// A word to this machine's own Project goes nowhere.
+pub(crate) async fn carry(project: ModuleProject, payload: serde_json::Value) -> Outcome {
+    let Ok(Carry { command, to, word }) = serde_json::from_value::<Carry>(payload) else {
+        return Outcome::Fail("not a word of where a Pane stands".into());
+    };
+    if project
+        .neighbours()
+        .await
+        .iter()
+        .any(|(here, _)| *here == to)
+    {
+        return Outcome::Done;
+    }
+    // The receiver names the machine by the key its door proved.
+    let machine = Participant::Machine(DeviceId::default());
+    match project.deliver(to, command, "stood", machine, word).await {
+        Ok(_) => Outcome::Done,
+        Err(refused) => Outcome::Retry(refused.message),
+    }
+}
+
+/// `workspaces.stood`: says `word` of another machine here, as its key
+/// proved it; refused to any other caller.
+pub(crate) async fn hear(call: Call, word: Word) -> Result<Done, Refusal> {
+    let author = call.participant();
+    let (Some(machine), Participant::Machine(_)) = (call.delivered_from_machine(), author) else {
+        return Err(Refusal::forbidden(
+            "Only another machine says where its Panes stand.",
+        ));
+    };
+    call.command(move |tx| {
+        let said = Stood {
+            machine: Some(machine),
+            device: word.device,
+            pane: word.pane,
+            shows: &word.shows,
+        };
+        let kind = if word.left { LEFT } else { SHOWN };
+        tx.emit(kind, 1, Some(&word.pane.to_string()), author, &said)
+            .map(drop)
+    })
+    .await?;
+    Ok(Done {})
 }
 
 /// Every Pane that stands in the list or in the aside, set aside to come
@@ -49,12 +137,25 @@ pub(crate) fn say(
     let (stood, stands) = (standing(before), standing(after));
     let mut say = |kind: &str, pane: PaneId, shows: &Shown| {
         let said = Stood {
+            machine: None,
             device,
             pane,
             shows,
         };
-        tx.emit(kind, 1, Some(&pane.to_string()), author, &said)
-            .map(drop)
+        tx.emit(kind, 1, Some(&pane.to_string()), author, &said)?;
+        // And to the machine of its Project, if another: in order, by Pane.
+        let word = Word {
+            device,
+            pane,
+            shows: shows.clone(),
+            left: kind == LEFT,
+        };
+        let carry = Carry {
+            command: CommandId::new(),
+            to: shows.project,
+            word,
+        };
+        tx.enqueue(CARRY, &pane.to_string(), &carry)
     };
     for (pane, shows) in &stands {
         if stood.get(pane) != Some(shows) {

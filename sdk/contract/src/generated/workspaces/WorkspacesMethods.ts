@@ -28,6 +28,7 @@ import type { Size } from "./Size";
 import type { Take } from "./Take";
 import type { Tidy } from "./Tidy";
 import type { Update } from "./Update";
+import type { Word } from "./Word";
 
 export type WorkspacesMethods = { 
 /**
@@ -151,6 +152,13 @@ set_aside: CommandMethod<Nothing, Done>,
  * now.
  */
 bring_back: CommandMethod<Nothing, Done>, 
+/**
+ * Where a Pane of another machine's arrangement stands, said by
+ * that machine in its own name (ADR 0182): `pane.shown` or
+ * `pane.left` here, with the machine its key proved. Refused to
+ * any other caller.
+ */
+stood: CommandMethod<Word, Done>, 
 /**
  * Puts the workspaces back as they stood before the last Arrange
  * by Project, while they still stand as it left them (ADR 0102,

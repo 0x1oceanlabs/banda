@@ -102,6 +102,8 @@ impl Module for Mail {
 }
 
 /// A module of the machine: with one, a Project reaches the others.
+/// `desk.say` says `desk.stood` in the machine's own name to the machine
+/// that has the Project `to`, which answers where it ran and as whom.
 struct Desk;
 
 #[async_trait::async_trait]
@@ -118,16 +120,38 @@ impl Module for Desk {
         &[]
     }
 
-    fn right(&self, _: &str) -> Option<Right> {
-        None
+    fn right(&self, method: &str) -> Option<Right> {
+        matches!(method, "say" | "stood").then_some(Right::Write)
     }
 
-    fn kind(&self, _: &str) -> Option<Kind> {
-        None
+    fn kind(&self, method: &str) -> Option<Kind> {
+        matches!(method, "say" | "stood").then_some(Kind::Command)
     }
 
-    async fn call(&self, _: Call, _: &str, _: Value) -> Result<Value, Refusal> {
-        Ok(Value::Null)
+    fn arrives(&self, method: &str) -> banda_kernel::Arrives {
+        match method {
+            "stood" => banda_kernel::Arrives::FromMachines,
+            _ => banda_kernel::Arrives::Not,
+        }
+    }
+
+    async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
+        match method {
+            "say" => {
+                let to: ProjectId = decode(params["to"].clone())?;
+                let machine = Participant::Machine(banda_kernel::DeviceId::new());
+                let said =
+                    call.project()
+                        .deliver(to, CommandId::new(), "stood", machine, json!({}));
+                said.await
+            }
+            "stood" => Ok(json!({
+                "here": call.project().id(),
+                "author": call.participant(),
+                "machine": call.delivered_from_machine(),
+            })),
+            _ => Ok(Value::Null),
+        }
     }
 }
 
@@ -421,6 +445,37 @@ async fn a_machine_s_own_word_goes_only_to_another_machine_named_there_by_its_ke
             "author": Participant::Machine(arc_device),
         })]
     );
+}
+
+/// A module of the machine says its machine's word to another machine,
+/// where it runs in that machine's own scope, as that machine names the
+/// sender by its key, once the Project the word names is there.
+#[tokio::test]
+async fn a_machine_s_word_to_a_module_of_the_machine_runs_in_the_other_machine_s_own_scope() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let owner = PersonId::new();
+    let on_arc = open(arc.path(), owner, &Mail::default()).await;
+    let on_mac = open(mac.path(), owner, &Mail::default()).await;
+    let there = create(&on_mac, owner, "there").await;
+    let arc_device = banda_kernel::DeviceId::new();
+    on_arc.reaches(Arc::new(Road {
+        to: on_mac.clone(),
+        owner,
+        nowhere: ProjectId::new(),
+        as_device: arc_device,
+        brought: Default::default(),
+    }));
+    let say = |to: ProjectId| {
+        let (person, command) = (Participant::Person(owner), Some(CommandId::new()));
+        on_arc.call(person, "desk.say", None, command, json!({ "to": to }))
+    };
+    let said = say(there.id).await.unwrap();
+    assert_eq!(said["here"], json!(on_mac.machine().unwrap()), "{said}");
+    assert_eq!(said["author"], json!(Participant::Machine(arc_device)));
+    assert_eq!(said["machine"], json!(arc_device));
+    // A Project no machine has: there is none.
+    let none = say(ProjectId::new()).await.unwrap_err();
+    assert_eq!(none.code, banda_kernel::Code::NotFound, "{none:?}");
 }
 
 /// An Agent reads every Project of the Person's other machines: each

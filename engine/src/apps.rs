@@ -1623,6 +1623,11 @@ mod tests {
             ),
             (
                 Windows,
+                "another machine says where its Panes stand, by its own key (ADR 0182)",
+                &["workspaces.stood"],
+            ),
+            (
+                Windows,
                 "the window's own hand on the Tiling: an Agent has `open_pane`, `move_pane`, `close_pane` and `act`",
                 &[
                     "workspaces.open",
