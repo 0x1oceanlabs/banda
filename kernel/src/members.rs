@@ -445,7 +445,6 @@ impl Members {
     }
 }
 
-/// Says `changed` in `machine`'s log, by `author`.
 /// Says `changed` in `machine`'s log, and answers the `at` the log gave
 /// it: what a member's `since` is read from, now and after a restart
 /// alike (#2904).
