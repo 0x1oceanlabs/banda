@@ -18,6 +18,7 @@ import {
   nearOffered,
   NO_ACTS,
   numbered,
+  unmetWords,
   pluggedInThere,
   powerRow,
   settle,
@@ -571,4 +572,12 @@ test("Add a machine offers the machines near that it reaches not, by host key or
     ]).map((one) => one.door)
   ).toEqual(["https://harbor.t.ts.net", "https://arc2.t.ts.net"])
   expect(nearOffered(near, [])).toEqual(near)
+})
+
+test("the Network line says what the machine lacks since when, then the engine's why (#2831)", () => {
+  const since = new Date(2026, 11, 10, 10, 41).getTime()
+  const why = "arcm does not answer by its key at relay.banda.so."
+  expect(unmetWords("arcm", { host_key: "k", since, why })).toBe(
+    `arcm has not had this machine's changes since 10:41: Quiet, devices, machines. ${why}`
+  )
 })
