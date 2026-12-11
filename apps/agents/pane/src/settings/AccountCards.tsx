@@ -56,7 +56,7 @@ export function HarnessGroup({
 }: {
   name: string
   children: ReactNode
-  onAdd: () => void
+  onAdd?: () => void
 }) {
   return (
     <section
@@ -66,14 +66,16 @@ export function HarnessGroup({
       <h3 className="text-ui font-semibold">{name}</h3>
       <div className="grid grid-cols-1 gap-2 @md:grid-cols-2">
         {children}
-        <button
-          type="button"
-          className="flex min-h-20 items-center justify-center gap-1.5 rounded-card border border-dashed text-ui text-muted-foreground outline-none hover:border-foreground/30 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={onAdd}
-        >
-          <PlusIcon className="size-4" />
-          Add a {name} account
-        </button>
+        {onAdd && (
+          <button
+            type="button"
+            className="flex min-h-20 items-center justify-center gap-1.5 rounded-card border border-dashed text-ui text-muted-foreground outline-none hover:border-foreground/30 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={onAdd}
+          >
+            <PlusIcon className="size-4" />
+            Add {/^[aeiou]/i.test(name) ? "an" : "a"} {name} account
+          </button>
+        )}
       </div>
     </section>
   )

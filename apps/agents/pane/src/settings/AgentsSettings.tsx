@@ -135,6 +135,8 @@ export function AgentsSettings({
   const shown = list.find((one) => one.id === opened.id)
   const of = (one: HarnessView) =>
     groups.find((group) => group.harness === one.harness)!.name
+  const harnessOf = (id: string) =>
+    answer.harnesses.find((one) => one.id === id)
   const limitsOf = (id: string) => limits.find((l) => l.harness === id)
   if (shown)
     return (
@@ -142,6 +144,7 @@ export function AgentsSettings({
         {...props}
         harness={shown}
         of={of(shown)}
+        signsIn={harnessOf(shown.harness)?.signs_in}
         limits={limitsOf(shown.id)}
         now={now}
         use={uses?.get(shown.id)}
@@ -166,50 +169,56 @@ export function AgentsSettings({
           engine={engine}
         />
       )}
-      {groups.map(({ harness, name, accounts }) => (
-        <HarnessGroup
-          key={harness}
-          name={name}
-          onAdd={() => setAdding({ of: { harness, name } })}
-        >
-          {accounts.map((one) => (
-            <AccountCard
-              key={one.id}
-              engine={engine}
-              harness={one}
-              limits={limitsOf(one.id)}
-              now={now}
-              use={uses?.get(one.id)}
-              roles={roles}
-              machines={answer.machines?.find((m) => m.account === one.id)}
-              said={signInSaid(signInOf(one.id), nameOf, now)}
-              onOpen={() => open(one.id)}
-            />
-          ))}
-          {answer.elsewhere
-            ?.filter((away) => away.harness === harness)
-            .map((away) => (
-              <ElsewhereCard
-                key={elsewhereKey(away)}
-                away={away}
-                here={here}
-                onSign={() => setSigning({ away })}
+      {groups.map(({ harness, name, accounts }) => {
+        const info = harnessOf(harness)
+        const canAdd = info?.profiles ?? !info?.signs_in
+        return (
+          <HarnessGroup
+            key={harness}
+            name={name}
+            onAdd={
+              canAdd ? () => setAdding({ of: { harness, name } }) : undefined
+            }
+          >
+            {accounts.map((one) => (
+              <AccountCard
+                key={one.id}
+                engine={engine}
+                harness={one}
+                limits={limitsOf(one.id)}
+                now={now}
+                use={uses?.get(one.id)}
+                roles={roles}
+                machines={answer.machines?.find((m) => m.account === one.id)}
+                said={signInSaid(signInOf(one.id), nameOf, now)}
+                onOpen={() => open(one.id)}
               />
             ))}
-          {answer.omarchy
-            ?.filter((found) => found.harness === harness)
-            .map((found) => (
-              <ElsewhereCard
-                key={`omarchy ${elsewhereKey(found)}`}
-                away={found}
-                here={here}
-                line="Found in Omarchy"
-                action="Sign in to Banda"
-                onSign={() => setSigning({ away: found, omarchy: true })}
-              />
-            ))}
-        </HarnessGroup>
-      ))}
+            {answer.elsewhere
+              ?.filter((away) => away.harness === harness)
+              .map((away) => (
+                <ElsewhereCard
+                  key={elsewhereKey(away)}
+                  away={away}
+                  here={here}
+                  onSign={() => setSigning({ away })}
+                />
+              ))}
+            {answer.omarchy
+              ?.filter((found) => found.harness === harness)
+              .map((found) => (
+                <ElsewhereCard
+                  key={`omarchy ${elsewhereKey(found)}`}
+                  away={found}
+                  here={here}
+                  line="Found in Omarchy"
+                  action="Sign in to Banda"
+                  onSign={() => setSigning({ away: found, omarchy: true })}
+                />
+              ))}
+          </HarnessGroup>
+        )
+      })}
       <Button
         variant="outline"
         className="h-auto min-h-9 justify-start border-dashed text-left whitespace-normal text-muted-foreground"
@@ -228,7 +237,7 @@ export function AgentsSettings({
           onClose={() => setSigning(undefined)}
         />
       )}
-      {adding?.of && ["claude", "codex"].includes(adding.of.harness) ? (
+      {adding?.of && harnessOf(adding.of.harness)?.profiles ? (
         <AccountSetup
           engine={engine}
           base={list.find((one) => one.harness === adding.of!.harness)!}
@@ -402,7 +411,9 @@ function AddEntry({
       : `{ ${named}, command = ${tomlOf(command!)}, args = ${tomlOf(args)} }`
     write(file.set(`harness.${wanted}`, entry))
   }
-  const title = of ? `Add a ${of.name} account` : "Add a Harness"
+  const title = of
+    ? `Add ${/^[aeiou]/i.test(of.name) ? "an" : "a"} ${of.name} account`
+    : "Add a Harness"
   return (
     <Dialog
       open={adding !== undefined}

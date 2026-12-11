@@ -83,6 +83,8 @@ type PageProps = Props & {
   harness: HarnessView
   /** Its Harness's name, as its group shows it. */
   of: string
+  /** Whether Banda manages sign-in for accounts of this Harness. */
+  signsIn?: boolean
   limits?: Limits
   now: number
   use?: Use
@@ -341,6 +343,7 @@ function AccountState({
   engine,
   project,
   harness,
+  signsIn,
   open,
   limits,
   account,
@@ -367,7 +370,7 @@ function AccountState({
           ? "Not signed in."
           : `${harness.name} does not say who is signed in.`}
       </p>
-      {["claude", "codex"].includes(harness.harness) ? (
+      {signsIn ? (
         <AccountLogin engine={engine} harness={harness.id} />
       ) : (
         <Ways

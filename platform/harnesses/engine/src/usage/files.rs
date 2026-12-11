@@ -125,6 +125,7 @@ pub(super) fn read(path: &Path, kind: Kind, mut cursor: Cursor) -> io::Result<Ba
                         journal::claude(&value).or_else(|| journal::claude_prompt(&value, offset))
                     }
                     Kind::Codex => cursor.codex.read(&value, offset),
+                    Kind::Antigravity => None,
                 };
                 if let Some(mut record) = record {
                     if record.session.is_empty() {

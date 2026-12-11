@@ -42,8 +42,9 @@ fn sources(harnesses: &[Harness]) -> Vec<Source> {
         .filter_map(|h| {
             let kind = Kind::of(h)?;
             let row = kind.row();
+            let journals = row.journals?;
             let home = h.env.get("HOME").map(PathBuf::from).or_else(dirs::home_dir);
-            let root = row.home(&h.env, home.as_deref())?.join(row.journals);
+            let root = row.home(&h.env, home.as_deref())?.join(journals);
             let root = dunce::canonicalize(&root).unwrap_or(root);
             let id = format!("{}:{}", row.id, root.display());
             if !seen.insert(id.clone()) {

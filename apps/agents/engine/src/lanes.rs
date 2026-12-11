@@ -456,9 +456,10 @@ impl Lane {
                 return None;
             }
         };
-        let native = session
+        let running = session
             .upgrade()
-            .is_some_and(|session| session.running().native);
+            .map(|session| session.running())
+            .unwrap_or_default();
         let transcript = Transcript::lane(
             hearer.project.clone(),
             hearer.thread,
@@ -466,7 +467,7 @@ impl Lane {
             record.turn,
             record.id,
             hearer.harness.clone(),
-            native,
+            running,
             hearer.live.doings().clone(),
         );
         let mut lane = Lane {

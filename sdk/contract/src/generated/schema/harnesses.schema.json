@@ -191,7 +191,7 @@
       ]
     },
     "Cli": {
-      "description": "A CLI the Person installed, which an adapter runs in place of a copy\nof its own (ADR 0003, decision 3).",
+      "description": "A CLI the Person installed, which an adapter runs in place of a copy\nof its own (ADR 0003, decision 3), or which itself speaks ACP natively\nwhen `variable` is empty.",
       "type": "object",
       "properties": {
         "program": {
@@ -199,17 +199,16 @@
           "type": "string"
         },
         "variable": {
-          "description": "The variable that tells the adapter where it is: Claude Code's\n`CLAUDE_CODE_EXECUTABLE`, Codex's `CODEX_PATH`.",
+          "description": "The variable that tells the adapter where it is: Claude Code's\n`CLAUDE_CODE_EXECUTABLE`, Codex's `CODEX_PATH`. Empty when the CLI\nitself is the ACP program (such as Antigravity's `agy`).",
           "type": "string"
         },
         "minimum": {
-          "description": "The oldest version the adapter supports: the one it was built for.\nAn older CLI still runs, with a warning.",
+          "description": "The oldest version supported. An older CLI still runs, with a warning.",
           "type": "string"
         }
       },
       "required": [
-        "program",
-        "variable"
+        "program"
       ]
     },
     "AccountKind": {
@@ -271,6 +270,16 @@
           "description": "OpenAI's knot.",
           "type": "string",
           "const": "chatgpt"
+        },
+        {
+          "description": "Antigravity's mark: a bold arch.",
+          "type": "string",
+          "const": "antigravity"
+        },
+        {
+          "description": "Gemini's four-point star.",
+          "type": "string",
+          "const": "gemini"
         },
         {
           "description": "A briefcase: the work account.",

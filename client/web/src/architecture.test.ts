@@ -2879,12 +2879,8 @@ function namesAHarness(text: string, ids: readonly string[]): number {
 const TS_HARNESS_NAMES: [string, number][] = [
   // Which Harness's keys the account's page says, and how.
   ["apps/agents/pane/src/settings/AccountKeys.tsx", 1],
-  // The Harnesses whose accounts a key can sign in to.
-  ["apps/agents/pane/src/settings/AccountPage.tsx", 2],
   // How each Harness's account is set up: its sign-in and its key.
   ["apps/agents/pane/src/settings/AccountSetup.tsx", 2],
-  // The Harnesses an account added can take a key for.
-  ["apps/agents/pane/src/settings/AgentsSettings.tsx", 2],
   // Each Harness's own emblems, and the one it falls back to.
   ["client/ui/src/components/emblem.tsx", 4],
   // The program a machine's sign-in runs in its terminal.

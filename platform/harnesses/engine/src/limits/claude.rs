@@ -29,7 +29,7 @@ pub(crate) const USAGE: &str = "https://api.anthropic.com/api/oauth/usage";
 const ANSWERING: Duration = Duration::from_secs(10);
 
 /// The variable that names Claude Code's configuration folder.
-const CONFIG: &str = crate::kinds::CLAUDE.home;
+const CONFIG: &str = crate::kinds::CLAUDE.home.unwrap();
 
 const HOUR: i64 = 60 * 60 * 1000;
 

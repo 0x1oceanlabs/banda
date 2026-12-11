@@ -34,8 +34,8 @@ pub fn named(title: Option<&str>) -> Result<Option<String>, Refusal> {
 }
 
 /// The words a Harness's small model has in its name: Claude's Haiku,
-/// OpenAI's mini, Gemini's Flash and Flash Lite.
-const SMALL: [&str; 5] = ["haiku", "mini", "flash", "lite", "small"];
+/// OpenAI's mini, Gemini's Flash, Flash Lite and Hydrogen.
+const SMALL: [&str; 6] = ["haiku", "mini", "flash", "lite", "small", "hydrogen"];
 
 /// The Harness's small model among the `options` it offers: the model
 /// option's ID, and the first value whose value or name has one of the
@@ -277,12 +277,17 @@ mod tests {
         // By its name, when its value says nothing.
         let named = [("a1", "Large"), ("b2", "Small and quick")];
         assert_eq!(small(&named).as_deref(), Some("b2"));
-        // Gemini is not mini; its Flash is small.
+        // Gemini is not mini; its Flash and Hydrogen are small.
         let gemini = [
             ("gemini-2.5-pro", "Gemini 2.5 Pro"),
             ("gemini-2.5-flash", "Gemini 2.5 Flash"),
         ];
         assert_eq!(small(&gemini).as_deref(), Some("gemini-2.5-flash"));
+        let neon = [
+            ("gemini-4-neon", "Gemini 4 Neon"),
+            ("gemini-4-hydrogen", "Gemini 4 Hydrogen"),
+        ];
+        assert_eq!(small(&neon).as_deref(), Some("gemini-4-hydrogen"));
         assert_eq!(small(&[("HAIKU-4-5", "x")]).as_deref(), Some("HAIKU-4-5"));
         // None small: the Thread's model stays. The effort's "lite" is no model.
         assert_eq!(small(&[("fast", "Fast"), ("smart", "Smart")]), None);

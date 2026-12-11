@@ -89,6 +89,10 @@ pub enum Icon {
     Codex,
     /// OpenAI's knot.
     Chatgpt,
+    /// Antigravity's mark: a bold arch.
+    Antigravity,
+    /// Gemini's four-point star.
+    Gemini,
     /// A briefcase: the work account.
     Work,
     /// A house: one's own.
@@ -128,6 +132,7 @@ impl Icon {
         match self {
             Self::ClaudeCode | Self::Claude => Some("claude"),
             Self::Codex | Self::Chatgpt => Some("codex"),
+            Self::Antigravity | Self::Gemini => Some("antigravity"),
             _ => None,
         }
     }
@@ -140,6 +145,7 @@ impl Icon {
         match (kind, harness) {
             (AccountKind::Subscription, "claude") => Some(Self::ClaudeCode),
             (AccountKind::Subscription, "codex") => Some(Self::Codex),
+            (AccountKind::Subscription, "antigravity") => Some(Self::Antigravity),
             (AccountKind::Subscription, _) => None,
             (AccountKind::Api, _) => Some(Self::Key),
             (AccountKind::Gateway, _) => Some(Self::Gateway),

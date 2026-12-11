@@ -17,7 +17,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 /// The variable that names Codex's home.
-pub const VARIABLE: &str = crate::kinds::CODEX.home;
+pub const VARIABLE: &str = crate::kinds::CODEX.home.unwrap();
 
 /// Whether a home can shadow another here: not where links need the
 /// Person's leave, Windows, where each Codex account keeps its sessions and

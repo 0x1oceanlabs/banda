@@ -182,7 +182,7 @@ pub(crate) fn resolved(
 pub(crate) fn own_folder(harness: &Harness, root: &Path) -> Option<PathBuf> {
     let variable = (harness.of.as_deref())
         .and_then(Kind::named)
-        .map(|kind| kind.row().home)?;
+        .and_then(|kind| kind.row().home)?;
     let home = dunce::canonicalize(harness.env.get(variable)?).ok()?;
     let root = dunce::canonicalize(root).ok()?;
     // Exactly this Account's direct child of the engine's folder: a

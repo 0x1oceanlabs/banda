@@ -12,6 +12,11 @@ pub struct Running {
     pub native: bool,
     /// The mode it runs in, when that is one of Banda's.
     pub mode: Option<Mode>,
+    /// Whether this native Harness offers neither `Auto` nor `FullAccess`
+    /// of its own (such as Antigravity, whose freest mode is
+    /// `accept-edits`) and currently runs in `AcceptEdits`, so Banda
+    /// fulfills `FullAccess` by answering its permission requests.
+    pub bridges_full_access: bool,
     /// It plans before it changes anything.
     pub plan: bool,
     /// Its options, and whether it can plan. Its slash commands and
@@ -20,6 +25,15 @@ pub struct Running {
     /// The commands it said, or `None` before it has: a session that has
     /// not said them yet leaves the Thread's.
     pub commands: Option<Commands>,
+}
+
+impl Running {
+    /// Whether Banda should answer permission requests on the Harness's
+    /// behalf for `wanted` (non-native Harnesses, or a native Harness that
+    /// bridges `FullAccess` outside plan mode).
+    pub(crate) fn answers_by_mode(&self, wanted: Mode) -> bool {
+        !self.native || (wanted == Mode::FullAccess && !self.plan && self.bridges_full_access)
+    }
 }
 
 /// What a session said a message can ask it to run.
@@ -31,13 +45,24 @@ pub struct Commands {
     pub slashed: Vec<String>,
 }
 
-/// Each mode as the Harnesses with modes of their own name it, Claude
-/// Code's first, then Codex's; from the strictest to the freest.
-const MODES: [(Mode, [&str; 2]); 4] = [
-    (Mode::Supervised, ["default", "read-only"]),
-    (Mode::AcceptEdits, ["acceptEdits", "workspace-write"]),
-    (Mode::Auto, ["auto", "agent"]),
-    (Mode::FullAccess, ["bypassPermissions", "agent-full-access"]),
+/// Each mode as the Harnesses with modes of their own name it: Claude
+/// Code's first, then Codex's, then Antigravity's; from the strictest to
+/// the freest.
+const MODES: [(Mode, [&str; 3]); 4] = [
+    (Mode::Supervised, ["default", "read-only", "default"]),
+    (
+        Mode::AcceptEdits,
+        ["acceptEdits", "workspace-write", "accept-edits"],
+    ),
+    (Mode::Auto, ["auto", "agent", "auto"]),
+    (
+        Mode::FullAccess,
+        [
+            "bypassPermissions",
+            "agent-full-access",
+            "bypassPermissions",
+        ],
+    ),
 ];
 /// Planning: one of Claude Code's modes, and Codex's collaboration mode.
 const PLAN: &str = "plan";
@@ -258,15 +283,15 @@ fn mode_of(value: &str) -> Option<Mode> {
         .map(|(mode, _)| *mode)
 }
 
-/// Whether the Harness has modes Banda knows: Claude Code's or Codex's,
-/// told by the two strictest, which each offers always. Another Harness's
-/// mode named `default` is not enough.
+/// Whether the Harness has modes Banda knows: Claude Code's, Codex's or
+/// Antigravity's, told by the two strictest, which each offers always.
+/// Another Harness's mode named `default` is not enough.
 pub(super) fn native(options: &[acp::SessionConfigOption]) -> bool {
     let Some(modes) = options.iter().find(|o| is_mode(o)) else {
         return false;
     };
     let offers = values(modes);
-    (0..2).any(|harness| {
+    (0..3).any(|harness| {
         MODES[..2]
             .iter()
             .all(|(_, names)| offers.contains(&names[harness]))
@@ -299,9 +324,18 @@ pub(super) fn running(known: &Known) -> Running {
         _ => 3,
     };
     offered.sort_by_key(rank);
+    let mode = mode_now.as_deref().and_then(mode_of);
+    let offers_auto_or_full = modes.is_some_and(|m| {
+        values(m)
+            .into_iter()
+            .filter_map(mode_of)
+            .any(|m| matches!(m, Mode::Auto | Mode::FullAccess))
+    });
+    let bridges_full_access = native && !offers_auto_or_full && mode == Some(Mode::AcceptEdits);
     Running {
         native,
-        mode: mode_now.as_deref().and_then(mode_of),
+        mode,
+        bridges_full_access,
         plan: native
             && [mode_now, planning_now]
                 .iter()
@@ -773,6 +807,63 @@ mod tests {
             ..Settings::default()
         };
         assert!(settle(claude, &supervised).is_empty(), "it runs so already");
+    }
+
+    #[test]
+    fn antigravity_gets_its_own_modes_and_plans() {
+        use acp::SessionConfigOptionCategory as Category;
+        let agy = vec![
+            select(
+                "model",
+                "gemini-4-neon",
+                &["gemini-4-neon", "gemini-4-hydrogen"],
+            )
+            .category(Category::Model),
+            select("thought_level", "high", &["low", "medium", "high", "xhigh"])
+                .category(Category::ThoughtLevel),
+            select("mode", "default", &["default", "accept-edits", "plan"])
+                .category(Category::Mode),
+        ];
+        assert!(native(&agy));
+        let run = running(&Known::new(agy.clone()));
+        assert!(run.native && run.offer.plans);
+        assert_eq!(run.mode, Some(Mode::Supervised));
+        assert!(!run.bridges_full_access);
+        assert_eq!(
+            run.offer
+                .options
+                .iter()
+                .map(|o| o.id.as_str())
+                .collect::<Vec<_>>(),
+            ["model", "thought_level"]
+        );
+        // Full access settles to the freest native mode (`accept-edits`)
+        // and sets `bridges_full_access`; Plan mode switches natively to `plan`.
+        assert_eq!(
+            settle(agy.clone(), &Settings::default()),
+            ["mode=accept-edits"]
+        );
+        let accepted = vec![
+            select("mode", "accept-edits", &["default", "accept-edits", "plan"])
+                .category(Category::Mode),
+        ];
+        assert!(running(&Known::new(accepted)).bridges_full_access);
+        // Claude Code without bypassPermissions still offers `auto`, so it
+        // never bridges FullAccess over its safety classifier.
+        let claude_root = vec![
+            select(
+                "mode",
+                "acceptEdits",
+                &["default", "acceptEdits", "auto", "plan"],
+            )
+            .category(Category::Mode),
+        ];
+        assert!(!running(&Known::new(claude_root)).bridges_full_access);
+        let planning = Settings {
+            plan: true,
+            ..Settings::default()
+        };
+        assert_eq!(settle(agy, &planning), ["mode=plan"]);
     }
 
     #[test]

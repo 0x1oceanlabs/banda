@@ -11,8 +11,11 @@
 //! before it, and says why. Each kept read says `limits_changed`, whose
 //! subject is the Harness's ID.
 
+mod antigravity;
 pub(crate) mod claude;
 mod codex;
+
+pub(crate) use antigravity::login_status as antigravity_login_status;
 
 use crate::model::{LimitWindow, Limits, LimitsFailed, WindowKind};
 use crate::{Harness, Harnesses, LimitsSettings, account_changed};
@@ -236,6 +239,7 @@ impl Reader {
             let read = match kind {
                 Kind::Claude => claude::read(&harness, &reader.anthropic).await,
                 Kind::Codex => codex::read(&*project.environment(), &harness).await,
+                Kind::Antigravity => antigravity::read(&*project.environment(), &harness).await,
             };
             let wait = read.as_ref().err().and_then(|failure| failure.wait);
             if let Err(error) = keep(&project, &harness.id, read).await {
@@ -483,5 +487,7 @@ mod tests {
         assert_eq!(Kind::of(&harness), None);
         let codex = Harnesses::known().find("codex").unwrap();
         assert_eq!(Kind::of(&codex), Some(Kind::Codex));
+        let antigravity = Harnesses::known().find("antigravity").unwrap();
+        assert_eq!(Kind::of(&antigravity), Some(Kind::Antigravity));
     }
 }

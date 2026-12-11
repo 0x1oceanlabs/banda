@@ -288,7 +288,9 @@ impl Session {
             .iter()
             .any(|o| is_mode(o) && tried.iter().any(|t| **t == *o.id.0));
         let planning = wanted.plan && running.plan;
-        if running.native && mode_set && !planning && running.mode != Some(wanted.mode) {
+        let bridged = wanted.mode == Mode::FullAccess && running.bridges_full_access;
+        if running.native && mode_set && !planning && running.mode != Some(wanted.mode) && !bridged
+        {
             let runs = running.mode.map_or("a mode of its own", Mode::name);
             refused.push(format!(
                 "{} offers no {} here, so it runs in {runs}.",

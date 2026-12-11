@@ -119,7 +119,13 @@ pub async fn find(
     SAID.lock().unwrap().insert(path.clone(), version.clone());
     let outdated = Located::new(path.clone(), harness).outdated(&harness.name);
     let mut started = harness.clone();
-    started.env.insert(cli.variable.clone(), path.clone());
+    if cli.variable.is_empty() {
+        if started.command == cli.program {
+            started.command = path.clone();
+        }
+    } else {
+        started.env.insert(cli.variable.clone(), path.clone());
+    }
     let view = CliView {
         path,
         version,
@@ -201,20 +207,24 @@ fn npm_runs(shim: &Path) -> Option<PathBuf> {
 /// Where a CLI's vendor installs it, by its name, which no PATH may
 /// name: Claude Code's installer in `.local/bin` of the Person's home on
 /// every system, Codex's there too but on Windows in
-/// `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`. So a CLI a setup just
+/// `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`, and Antigravity's there too
+/// but on Windows in `%LOCALAPPDATA%\agy\bin`. So a CLI a setup just
 /// installed is found with no new login (ADR 0140, decision 3).
 fn vendors(program: &str) -> Vec<PathBuf> {
     let local = || dirs::home_dir().map(|home| home.join(".local").join("bin"));
+    let data_local = dirs::data_local_dir;
     let folder = match program {
         "claude" => local(),
         "codex" if !cfg!(windows) => local(),
-        "codex" => dirs::data_local_dir().map(|local| {
+        "codex" => data_local().map(|local| {
             local
                 .join("Programs")
                 .join("OpenAI")
                 .join("Codex")
                 .join("bin")
         }),
+        "agy" if !cfg!(windows) => local(),
+        "agy" => data_local().map(|local| local.join("agy").join("bin")),
         _ => None,
     };
     folder.map_or_else(Vec::new, |folder| {
@@ -229,14 +239,33 @@ fn claims(program: &str, said: &str) -> bool {
     !cfg!(windows) || program != "claude" || said.contains("(Claude Code)")
 }
 
+/// Runs `path` with `args` as a Harness CLI probe in `environment`, under
+/// `harness`'s environment, waiting at most `wait`.
+pub(crate) async fn probe(
+    environment: &dyn Environment,
+    path: &str,
+    args: Vec<String>,
+    harness: &Harness,
+    wait: Duration,
+) -> Option<std::process::Output> {
+    let mut asking = Program::harness_probe(path, args);
+    asking.env = harness.env.clone();
+    let asked = environment.spawn(&asking, Input::Null).ok()?;
+    timeout(wait, asked.wait_with_output()).await.ok()?.ok()
+}
+
 /// What the CLI at `path` says to `--version`, in `environment`; none when
 /// it did not start, or said nothing within [`ASKING`]: then it cannot
 /// tell, which is not "not installed" (ADR 0059, decision 3).
 async fn said_by(environment: &dyn Environment, path: &str, harness: &Harness) -> Option<String> {
-    let mut asking = Program::harness_probe(path, vec!["--version".to_owned()]);
-    asking.env = harness.env.clone();
-    let asked = environment.spawn(&asking, Input::Null).ok()?;
-    let said = timeout(ASKING, asked.wait_with_output()).await.ok()?.ok()?;
+    let said = probe(
+        environment,
+        path,
+        vec!["--version".to_owned()],
+        harness,
+        ASKING,
+    )
+    .await?;
     Some(String::from_utf8_lossy(&said.stdout).into_owned())
 }
 

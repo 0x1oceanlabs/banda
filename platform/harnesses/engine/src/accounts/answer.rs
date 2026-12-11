@@ -66,6 +66,15 @@ pub struct HarnessOf {
     /// none when it names none, and the menu is the first three the
     /// Harness offers (ADR 0114, decision 7).
     pub models: Vec<String>,
+    /// Whether Banda manages sign-in for accounts of this Harness.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub signs_in: bool,
+    /// Whether this Harness supports separate profile accounts, isolated
+    /// by a home folder variable.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub profiles: bool,
 }
 
 /// What a new account of a Harness is called and coloured, beside the
@@ -99,6 +108,7 @@ pub(super) fn answer(
             .collect();
         let title = title(&accounts, &one.harness);
         let (name, colour) = fresh(&title, &theirs);
+        let kind = crate::kinds::Kind::named(&one.harness);
         harnesses.push(HarnessOf {
             id: one.harness.clone(),
             title,
@@ -108,6 +118,8 @@ pub(super) fn answer(
                 colour,
             },
             models: models.remove(&one.harness).unwrap_or_default(),
+            signs_in: kind.is_some(),
+            profiles: kind.is_some_and(|k| k.row().home.is_some()),
         });
     }
     AccountList {

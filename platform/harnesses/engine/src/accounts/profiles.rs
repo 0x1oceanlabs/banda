@@ -229,6 +229,9 @@ impl Profiles {
         let Some(kind) = crate::kinds::Kind::of(harness).filter(|_| self.omarchy_s(harness)) else {
             return Ok(false);
         };
+        let Some(variable) = kind.row().home else {
+            return Ok(false);
+        };
         let _writing = self.lock()?;
         std::fs::create_dir_all(&self.owned)
             .map_err(|e| Refusal::invalid(format!("Account folders cannot be created: {e}")))?;
@@ -251,7 +254,7 @@ impl Profiles {
             }
         }
         let folder = dunce::canonicalize(&folder).map_err(|e| Refusal::invalid(e.to_string()))?;
-        self.store.set_home(&harness.id, kind.row().home, &folder)?;
+        self.store.set_home(&harness.id, variable, &folder)?;
         Ok(true)
     }
 
@@ -409,7 +412,7 @@ impl Profiles {
                 "An Account ID is 1–80 lowercase letters, digits and hyphens, starting with a letter or digit.",
             ));
         }
-        let variable = crate::kinds::Kind::named(&account.harness).map(|kind| kind.row().home);
+        let variable = crate::kinds::Kind::named(&account.harness).and_then(|kind| kind.row().home);
         let variable = variable.ok_or_else(|| {
             Refusal::invalid("Accounts can be connected to Claude Code or Codex.")
         })?;
