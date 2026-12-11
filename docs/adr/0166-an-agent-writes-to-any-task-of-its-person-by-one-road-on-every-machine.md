@@ -98,6 +98,16 @@ Evidence: [the research](../research/2026-12-06-agents-talk-to-agents.md).
    in the sender's outbox, or in Banda Cloud's mailbox, which ADR 0164
    lets Cloud be and which signs nothing. Its CommandId delivers it once.
    The reply and `agents.turn.ended@1` come back the same way.
+   _Amended 2026-12-11 (Roma's call, on how an Agent reads a file of
+   another machine to copy it here):_ the road carries a call too, a
+   read with no receipt, besides the command. It goes only to a method
+   marked to arrive from other Projects (`Arrives::FromProjects`), only
+   for an Agent, by its Person's role there and walled by that Project.
+   Nothing is kept: a call cut on the road ran nothing the caller relies
+   on, and the caller asks again. An engine from before it refuses one
+   as a command with no ID, and the caller says that machine's Banda is
+   too old (ADR 0183). The first is `files.piece`, which `files.bring`
+   asks for each piece of a file (ADR 0162, decision 7).
 
 7. **A message from an Agent is never the Person's word** (ADR 0083). It
    answers no Question, trusts nothing, changes no access, and runs with
