@@ -1,5 +1,6 @@
 import { expect, test } from "vitest"
-import { quitAsks } from "../src/quit"
+import type { Engine } from "../src/engine"
+import { atWork, quitAsks } from "../src/quit"
 
 test("Quit asks in one set of words how many Agents work here, Cancel the default (ADR 0086, decision 3)", () => {
   expect(quitAsks({ agents: 1, terminals: 0 }, true)).toEqual({
@@ -36,4 +37,15 @@ test("Quit counts the terminals where a command runs beside the Agents, as banda
 test("with nothing at work Quit asks nothing", () => {
   expect(quitAsks({ agents: 0, terminals: 0 }, true)).toBeNull()
   expect(quitAsks({ agents: 0, terminals: 0 }, false)).toBeNull()
+})
+
+test("Quit counts what works by the engine's machines.at_work alone, and takes an Agent at work where the engine does not answer, so it asks (#3000)", async () => {
+  const said = (call: () => Promise<unknown>) => ({ call }) as unknown as Engine
+  expect(
+    await atWork(said(() => Promise.resolve({ agents: 2, terminals: 1 })))
+  ).toEqual({ agents: 2, terminals: 1 })
+  expect(await atWork(said(() => Promise.reject(new Error("gone"))))).toEqual({
+    agents: 1,
+    terminals: 0,
+  })
 })

@@ -2,17 +2,12 @@ import { vi } from "vitest"
 
 vi.mock("electron", () => ({ app: {}, powerMonitor: {}, ipcMain: {} }))
 import { expect, it } from "@effect/vitest"
-import {
-  type Engine as Client,
-  type EngineStatus,
-  quitAsks,
-} from "@banda/contract"
+import { type Engine as Client, quitAsks } from "@banda/contract"
 import { Engine } from "@banda/desktop-kit"
-import { Effect, Exit, Layer, Scope, Stream } from "effect"
+import { Effect, Exit, Layer, Scope } from "effect"
 import type { BrowserWindow } from "electron"
 import { Acts } from "../acts"
 import { Stop } from "../engine"
-import { Status } from "../status"
 import { fakeApp } from "../testing"
 import { askedLayer } from "./asked"
 import { Quitting } from "./quitting"
@@ -65,16 +60,12 @@ function on(
       openBanda: Effect.succeed(window),
       page: () => Effect.succeed(window),
     }),
-    Layer.succeed(Status)({
-      current: Effect.succeed({ agents: { working } } as EngineStatus),
-      changes: Stream.empty,
-    }),
     Layer.succeed(Engine)({
       address: Effect.never,
       client: Effect.succeed({
         call: (method: string) =>
           method === "machines.at_work"
-            ? Promise.resolve({ terminals })
+            ? Promise.resolve({ agents: working, terminals })
             : Promise.reject(new Error(method)),
       } as unknown as Client),
       door: Effect.never,

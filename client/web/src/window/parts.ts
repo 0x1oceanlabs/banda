@@ -6,18 +6,18 @@
  */
 import { type Dispatch, type SetStateAction, useContext, useState } from "react"
 import {
+  atWork,
   type AtWork,
   type Engine,
   type ProjectId,
   type ProjectSummary,
-  terminalsAtWork,
 } from "@banda/contract"
 import type { openProjects } from "@banda/ui/lib/projects"
 import { HostsContext, useEngineOf, usePaneOn } from "@banda/core/react"
 import { device } from "../boot"
 import { quiet } from "../calls/quiet"
 import { besideOf, callAfter } from "../calls/sight"
-import { callingOf, itemsOf, type Stores, workingHere } from "../calls/stores"
+import { callingOf, itemsOf, type Stores } from "../calls/stores"
 import { elsewhere } from "../devices/elsewhere"
 import type { useLookDrawer } from "../look"
 import { lookingInto } from "../problems/look"
@@ -210,10 +210,9 @@ export function useParts({
     // Quit stops this machine's Agents and the commands in its terminals:
     // it asks while some work, or run (ADR 0175, decision 9).
     quit: () => {
-      const agents = workingHere(stores)
-      void terminalsAtWork(engine).then((terminals) => {
-        if (agents + terminals === 0) device.quit()
-        else setQuitting({ agents, terminals })
+      void atWork(engine).then((at) => {
+        if (at.agents + at.terminals === 0) device.quit()
+        else setQuitting(at)
       })
     },
     // This machine's Problem is looked into on this machine, never in the
