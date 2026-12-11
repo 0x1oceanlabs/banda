@@ -116,14 +116,16 @@ export const whereOf = (host: Listed) => host.ssh ?? host.door ?? host.name
  * it keeps under what the host goes by, or under its door, as it was
  * joined there before it got an ssh address. */
 export const doorKept = (host: Listed, run: Run): Door | undefined => {
-  if (host.handed) return host.handed
   const kept = doorsKept(run)
-  return (
+  const door =
+    host.handed ??
     kept[whereOf(host)] ??
     (host.door === undefined ? undefined : kept[host.door]) ??
     // One joined through its relay is kept by its name.
     (host.relay === undefined ? undefined : kept[host.name])
-  )
+  // The relay one said once joined at its door is kept by its name (C2).
+  const relay = kept[host.name]?.relay
+  return door && relay && !door.relay ? { ...door, relay } : door
 }
 
 /** What this device keeps of `host`'s door, as the roads to it ask. */
