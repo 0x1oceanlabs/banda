@@ -1,13 +1,21 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { MINUTE } from "../lib/words"
 
-/** The time now, in milliseconds, again every `every` ms while `ticking`. */
+/** The time now, in milliseconds, again every `every` ms while `ticking`,
+ * and at once as `every` or `ticking` changes after the first render: one
+ * that ticks faster from now starts from now. */
 export function useNow(every: number, ticking = true): number {
   const [now, setNow] = useState(Date.now)
+  const started = useRef(false)
   useEffect(() => {
-    if (!ticking) return
-    const timer = setInterval(() => setNow(Date.now()), every)
-    return () => clearInterval(timer)
+    const tick = () => setNow(Date.now())
+    const first = started.current ? setTimeout(tick, 0) : undefined
+    started.current = true
+    const timer = ticking ? setInterval(tick, every) : undefined
+    return () => {
+      clearTimeout(first)
+      clearInterval(timer)
+    }
   }, [every, ticking])
   return now
 }

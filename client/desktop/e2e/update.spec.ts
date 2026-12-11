@@ -170,8 +170,9 @@ test("Update is one call: the engine holds it for the Agents its restart would s
 
   // A Thread works, on an engine that stops with the window, as a
   // checkout's does and Windows': Update asks first, and waiting is the
-  // default. The engine holds it: the row says what it waits for, and
-  // nothing asks the app.
+  // default. The engine holds it and drains for the Agent: the bar's
+  // clock and the head say until when, the row offers Restart now, and
+  // nothing asks the app (#2886, mock A).
   await composer.fill("wait please")
   await composer.press("Enter")
   tell(window, ready)
@@ -181,16 +182,23 @@ test("Update is one call: the engine holds it for the Agents its restart would s
   await here.getByRole("button", { name: "Update" }).click()
   await expect(page.getByRole("dialog")).toContainText("An Agent is working")
   await page.getByRole("button", { name: "Update when they finish" }).click()
-  await expect(here).toContainText("After 1 Agent")
+  await expect(here).toContainText("Waits")
+  await expect(here).toContainText("New turns wait for the restart.")
+  await expect(here.getByRole("button", { name: "Restart now" })).toBeVisible()
   await expect(here.getByRole("button", { name: "Update" })).toBeHidden()
+  await expect(popover.locator("[data-update-say]")).toHaveText(
+    /^Restarting once its Agent finishes · at most \d+ min/
+  )
   expect(state()).toMatchObject({ held: true })
   expect(state().wants_app).toBeUndefined()
   await page.screenshot({ path: "test-results/8-update-held.png" })
 
   // The window loads again: the wait is the engine's, and still there.
   await page.reload()
-  await page.getByRole("button", { name: "Banda 1763 is ready" }).click()
-  await expect(here).toContainText("After 1 Agent")
+  await page
+    .getByRole("button", { name: /^Restarting once its Agent finishes/ })
+    .click()
+  await expect(here).toContainText("Waits")
   await page.keyboard.press("Escape")
 
   // The Agent is done: the engine asks the app to restart, by itself.

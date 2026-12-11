@@ -69,6 +69,15 @@ impl Ending {
         )
     }
 
+    /// A turn a restart cut again after Banda went on with it: it stays
+    /// cut, with Retry (ADR 0018, decision 4).
+    pub fn cut_twice() -> Ending {
+        Ending::new(
+            TurnState::Interrupted,
+            Some("A restart cut this turn twice in a row."),
+        )
+    }
+
     pub fn failed(reason: impl Into<String>, failure: Option<Failure>) -> Ending {
         Ending {
             state: TurnState::Failed,

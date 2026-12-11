@@ -153,7 +153,10 @@ PR.
   with no button: Installing, then Restarting. Update is one call,
   `updates.restart`; where it would stop Agents the page asks first, and
   "Update when they finish" is `wait`, which the engine holds (`held`),
-  so a window that loads again still shows it. "Check now" is
+  so a window that loads again still shows it. While it drains for them
+  (`drains_until`), the bar's icon is a clock, the head says "Restarting
+  once 2 Agents finish · at most 8 min", and the row "Waits", with
+  Restart now, which is `force` (#2886). "Check now" is
   `updates.check` on each machine. That Banda updated a window shows
   once, and keeps for itself that it did. It says only what it knows
   (`machines.ts`): a machine is "Up to date" on the newest version any

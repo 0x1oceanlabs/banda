@@ -869,9 +869,11 @@ PR.
   it, try it again, change, take back or send its message now, or send a
   message into it. `rules::can` asks `next` what it accepts, and the
   window shows only what it allows.
-- **A restart interrupts** the turn it cut short and closes that turn's
-  open Questions. Turns that waited stay queued, and the queue is held. A
-  message sent into a turn that never got it waits for a turn of its own.
+- **A restart cuts a turn once:** Banda goes on with it, closes its open
+  Questions and says so in the Task. Cut again so, it ends interrupted,
+  "A restart cut this turn twice in a row.", with Try again, and the
+  queue is held. A message sent into a turn that never got it waits for
+  a turn of its own.
 - Its methods and their rights are the `methods!` table in
   `apps/agents/engine/src/lib.rs`, and its facts in `model.rs`.
 

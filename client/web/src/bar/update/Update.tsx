@@ -177,7 +177,11 @@ export function UpdateWidget({ engine }: { engine: Engine }) {
   const here = heard[0] && shownHere(heard[0], seen)
   const machines = here && here !== heard[0] ? [here, ...heard.slice(1)] : heard
   const app = here?.said?.app
-  const now = useNow(MINUTE)
+  // While an Update drains, the minutes it says left keep up.
+  const drains = machines.some(
+    ({ said }) => said?.held && said.waits?.drains_until
+  )
+  const now = useNow(drains ? MINUTE / 6 : MINUTE)
   const [acted, setActed] = useState<ReadonlyMap<string, Acted>>(new Map())
   const rows = useRows(machines, now, acted, useWorkingHere())
   const act = useCallback(
@@ -308,6 +312,8 @@ export function barWords(worst: Worst, name: string): string {
       return `Downloading${worst.version ? ` ${worst.version}` : ""} · ${Math.round(worst.share * 100)}%`
     case "updating":
       return `Updating${worst.version ? ` to ${worst.version}` : ""}`
+    case "waits":
+      return worst.restarting
     case "looking":
       return "Checking for updates…"
     case "quiet":
@@ -391,6 +397,7 @@ function About({
               hover={hoverOf(row, known)}
               lit={lit !== undefined && machine.host === lit}
               onUpdate={() => updating.ask(machine, row)}
+              onRestart={() => updating.restartNow(machine, row)}
               onRetry={() => retry(machine)}
             />
           ))}
@@ -453,6 +460,7 @@ function MachineRow({
   hover,
   lit,
   onUpdate,
+  onRestart,
   onRetry,
 }: {
   machine: MachineUpdates
@@ -461,6 +469,7 @@ function MachineRow({
   hover?: string
   lit: boolean
   onUpdate: () => void
+  onRestart: () => void
   onRetry: () => void
 }) {
   return (
@@ -498,6 +507,18 @@ function MachineRow({
       {row.why && (
         <span className="col-span-2 col-start-2 text-meta leading-snug text-muted-foreground">
           {row.why}
+        </span>
+      )}
+      {row.act === "restart" && (
+        <span className="col-span-2 col-start-2 mt-0.5">
+          <Button
+            variant="outline"
+            size="xs"
+            className="text-destructive hover:text-destructive"
+            onClick={onRestart}
+          >
+            Restart now
+          </Button>
         </span>
       )}
       {row.command && (
@@ -545,9 +566,10 @@ function Corner({
     >
       {row.kind === "updating" && <Spinner aria-hidden className="size-3" />}
       {row.kind === "ok" && <CheckIcon className="size-3.5 text-added" />}
-      {row.kind === "waits" && row.status.startsWith("After") && (
-        <ClockIcon className="size-3.25" />
-      )}
+      {row.kind === "waits" &&
+        (row.status.startsWith("After") || row.act === "restart") && (
+          <ClockIcon className="size-3.25" />
+        )}
       {row.status}
     </span>
   )
@@ -631,6 +653,10 @@ export function useUpdateThere(
   }
   return {
     ask,
+    /** Restart now, while the engine drains for the Agents: it stops
+     * them, and Banda goes on with their turns once. */
+    restartNow: (machine: MachineUpdates, row: Row) =>
+      go(machine, row, { force: true }),
     dialog: (
       <UpdateDialog
         machine={asking?.machine}
@@ -779,10 +805,14 @@ function Copy({ text }: { text: string }) {
 
 /** The arrow up in a circle (ADR 0072, decision 2): drawn to the share
  * that is down, a green dot once a version is ready,
- * a short arc running round while Banda looks, a `!` when it failed, and
- * a check once Banda updated. globals.css moves it by
+ * a short arc running round while Banda looks, a `!` when it failed, a
+ * clock while the Person's Update drains for the Agents, and a check
+ * once Banda updated. globals.css moves it by
  * `data-update-icon`. */
 function UpdateIcon({ worst }: { worst: Worst }) {
+  // New turns wait for the restart: the clock, as the row says Waits.
+  if (worst.kind === "waits")
+    return <ClockIcon data-update-icon="waits" className="size-4 shrink-0" />
   const around = 2 * Math.PI * 9.5
   const share =
     worst.kind === "downloading"

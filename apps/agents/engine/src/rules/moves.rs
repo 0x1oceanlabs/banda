@@ -289,7 +289,8 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
         // 0018, decision 4, amended).
         Event::CutShort => match state {
             Queued => Ok(Step::to(Queued).then(Then::Start)),
-            _ if turn.restarted || turn.held => Ok(Step::ended(Ending::cut_short()).holding(true)),
+            _ if turn.restarted => Ok(Step::ended(Ending::cut_twice()).holding(true)),
+            _ if turn.held => Ok(Step::ended(Ending::cut_short()).holding(true)),
             // Banda was stopping it for a message: that message goes next.
             _ if turn.stopping => Ok(Step::ended(Ending::cut_short())),
             _ => Ok(Step::to(Queued).then(Then::GoOn)),
@@ -557,6 +558,16 @@ mod tests {
             ..TurnFacts::of(Running)
         };
         let cut = next(&restarted, Event::CutShort).unwrap();
+        assert_eq!(
+            cut.ending,
+            Some(Ending::cut_twice()),
+            "it says it was cut twice"
+        );
+        let held = TurnFacts {
+            held: true,
+            ..TurnFacts::of(Running)
+        };
+        let cut = next(&held, Event::CutShort).unwrap();
         assert_eq!(cut.ending, Some(Ending::cut_short()));
         let asked = next(&TurnFacts::of(Running), Event::Stop).unwrap();
         assert_eq!(asked.ending, None, "it ends when its Harness does");

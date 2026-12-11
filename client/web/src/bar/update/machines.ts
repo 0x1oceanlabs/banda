@@ -8,7 +8,7 @@
  */
 import type { MachineIcon } from "@banda/contract/machines"
 import type { AppUpdate, UpdateState, Waits } from "@banda/contract/updates"
-import { ago } from "@banda/ui/lib/words"
+import { MINUTE, ago } from "@banda/ui/lib/words"
 import {
   above,
   dayOf,
@@ -70,6 +70,8 @@ export type Act =
   | "update"
   /** Looks again: after a failure. */
   | "retry"
+  /** Stops the Agents a held Update drains for, and restarts now. */
+  | "restart"
 
 /** A machine's row. */
 export type Row = {
@@ -82,6 +84,9 @@ export type Row = {
   status?: string
   /** The line under its name, only when it needs one. */
   why?: string
+  /** What the popover's head says under its title while the Person's
+   * Update drains: "Restarting once 2 Agents finish · at most 8 min". */
+  restarting?: string
   /** What went wrong, as the program said it, behind Details. */
   details?: string
   /** Its one button. */
@@ -117,7 +122,7 @@ export function rowOf(
   const row = app ? withApp(engine, app, said?.with_app) : engine
   // The Person's Update waits there for the Agents (ADR 0137, decision 4).
   return said?.held && (row.kind === "ready" || row.kind === "waits")
-    ? heldRow(row, turns ?? said.waits?.turns ?? 0)
+    ? heldRow(row, turns ?? said.waits?.turns ?? 0, said.waits, now)
     : row
 }
 
@@ -213,9 +218,35 @@ export function updatingRow(
   }
 }
 
-/** `row` once the Person said to update when the Agents there finish. */
-function heldRow(row: Row, turns: number): Row {
+/** `row` once the Person said to update when the Agents there finish.
+ * While the engine drains for them (`drains` until, ADR 0086, decision
+ * 6), new turns wait, it restarts at most then, and Restart now stops
+ * them at once (mock A, #2886). */
+function heldRow(
+  row: Row,
+  counted: number,
+  said: Waits | undefined,
+  now: number
+): Row {
+  // The engine drains for the turns it counts: those this window does not
+  // see too.
+  const drains = said?.drains_until
+  const turns =
+    drains === undefined ? counted : Math.max(counted, said?.turns ?? 0)
   const waits = { turns, terminals: 0, person: false }
+  if (turns > 0 && drains !== undefined && drains > now) {
+    const agents = turns === 1 ? "the Agent" : `the ${turns} Agents`
+    const minutes = Math.max(1, Math.ceil((drains - now) / MINUTE))
+    return {
+      kind: "waits",
+      from: row.from,
+      to: row.to,
+      status: "Waits",
+      why: `New turns wait for the restart. Restart now stops ${agents}, and Banda goes on with ${turns === 1 ? "its turn" : "their turns"} once.`,
+      act: "restart",
+      restarting: `Restarting once ${turns === 1 ? "its Agent finishes" : `${turns} Agents finish`} · at most ${minutes} min`,
+    }
+  }
   return {
     kind: "waits",
     from: row.from,
@@ -375,10 +406,17 @@ export type Worst =
   | { kind: "downloading"; share: number; version?: string }
   /** The Person said Update, and it installs or restarts. */
   | { kind: "updating"; version?: string }
+  /** The Person's Update waits for the Agents, and new turns wait for
+   * it: the head's line. */
+  | { kind: "waits"; restarting: string }
   | { kind: "looking" }
   /** Nothing is on its way; `title`, where not every machine is known to
    * be up to date, is what the hover says in place of that. */
   | { kind: "quiet"; title?: string }
+
+/** The row whose Person's Update drains for the Agents, if one does. */
+const drainingOf = <R extends { row: Row }>(rows: readonly R[]) =>
+  rows.find(({ row }) => row.restarting !== undefined)
 
 /** The bar's icon over `rows`, with this window's `app`; `checking`
  * while the look the Person asked for runs. */
@@ -393,6 +431,8 @@ export function worstOf(
     return { kind: "updated", version: numberOf(app.running) }
   const updating = rows.find(({ row }) => row.kind === "updating")
   if (updating) return { kind: "updating", version: updating.row.to }
+  const restarting = drainingOf(rows)?.row.restarting
+  if (restarting) return { kind: "waits", restarting }
   const ready = rows.find(
     ({ row }) => row.kind === "ready" || row.kind === "waits"
   )
@@ -511,13 +551,13 @@ export function titleOf(
   if (updating?.row.to) return { title: `Updating to ${updating.row.to}` }
   const taking = rows.find(({ row }) => row.kind === "taking")
   if (taking?.row.to) return { title: `Downloading ${taking.row.to}` }
-  const ready = rows.find(
-    ({ row }) => row.kind === "ready" || row.kind === "waits"
-  )
+  const ready =
+    drainingOf(rows) ??
+    rows.find(({ row }) => row.kind === "ready" || row.kind === "waits")
   if (ready?.row.to)
     return {
       title: `${name} ${ready.row.to} is ready`,
-      say: dayIn(ready.row.to, known),
+      say: ready.row.restarting ?? dayIn(ready.row.to, known),
       prs: known.prs.get(ready.row.to),
     }
   const reached = rows.filter(({ row }) => row.kind !== "away")
