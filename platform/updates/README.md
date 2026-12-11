@@ -55,8 +55,9 @@ PR.
   line `- #1975 …` for each PR main took since the release before.
 - **The engine moves onto a ready copy once nothing runs** (ADR 0119,
   decision 3; `platform/updates/engine/src/restart.rs`): no Turn runs
-  (the kernel's `Working`), no terminal is open, as a restart still ends
-  them (#462), and no key reached one for ten minutes (the kernel's
+  (the kernel's `Working`), no terminal a restart would end is open (a
+  terminal in a holder is handed over, ADR 0175, decision 10), and no key
+  reached one for ten minutes (the kernel's
   `Hands`, which the terminal module tells: the keys typed into this
   machine's terminals are the Person's one input the engine receives).
   One pure function, `restart::next`, decides from those, machine.toml's

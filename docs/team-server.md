@@ -127,8 +127,9 @@ not built yet ([#2950](https://github.com/0x1oceanlabs/banda/issues/2950)).
 ## 7. Updates
 
 The engine looks at the Stable channel and takes each new Stable itself.
-It restarts on it once no Agent works there, no terminal is open, and no
-key reached one for ten minutes. `machine.toml`'s `updates` says how:
+It restarts on it once no Agent works there and no key reached a
+terminal for ten minutes; its terminals are handed over to the new
+engine, their shells running on. `machine.toml`'s `updates` says how:
 `when-idle` (the default), `ask` (it waits for `banda update --now`) or
 `off`. `banda update --check` says what runs and what is newest.
 
