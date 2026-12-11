@@ -52,6 +52,8 @@ pub struct Kernel {
     pub(crate) environment: Arc<dyn Environment>,
     /// What makes the Projects' Copies (ADR 0145).
     pub(crate) copier: Option<Arc<dyn crate::Copier>>,
+    /// What seals a Project's file and opens it (ADR 0184, decision 5).
+    pub(crate) sealer: Option<Arc<dyn crate::Sealer>>,
     /// What says who started a Task (ADR 0179, decision 21).
     pub(crate) starters: Option<Arc<dyn crate::Starters>>,
     /// What this host is called and drawn by, as it is now; none when the

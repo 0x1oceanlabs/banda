@@ -359,6 +359,9 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         // 0083).
         .environment(environment)
         .copier(apps::copier())
+        // A Project's file sealed to the Person's keys, which the
+        // network's log says (ADR 0184, decision 5).
+        .sealer(paired.clone())
         .starters(apps::starters())
         .own(places.own())
         .passes(places.passes());

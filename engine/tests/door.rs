@@ -1712,8 +1712,8 @@ async fn another_admin_pairs_their_own_leaves_the_owners_network_be_and_a_person
     // The owner's network itself is not his to change.
     let machine = json!({ "host_key": public(&key()), "name": "Bob's" });
     let refused = commanded(&mut session, "network.admit", None, machine).await;
-    let only_the_owner = "Only this machine's owner changes their network: its machines and \
-                          their devices.";
+    let only_the_owner = "Only this machine's owner changes their network: its machines, their \
+                          devices and their recovery phrase.";
     assert_eq!(refused["error"]["message"], only_the_owner, "{refused}");
     // His Quiet is his own, and silences nobody else (ADR 0181, decision 5).
     let quiet = json!({ "until": null });

@@ -73,6 +73,10 @@ pub(crate) enum Does {
         #[serde(flatten)]
         quiet: Quiet,
     },
+    /// The public half of the Person's recovery phrase (ADR 0184, decision
+    /// 5), an age recipient: the last by `at` is the one a Project's file
+    /// is sealed to, whichever machine signed it.
+    Recovery { recipient: String },
 }
 
 /// A Person's Quiet as the network's log says it (ADR 0181, decision 1):
@@ -255,6 +259,15 @@ pub(crate) struct Read {
     pub devices: Vec<Member>,
     /// Each Person's Quiet, the last said by `at` (ADR 0181).
     pub quiet: std::collections::BTreeMap<PersonId, Quiet>,
+    /// The recovery phrase's public half, the last said by `at` (ADR 0184).
+    pub recovery: Option<Recovery>,
+}
+
+/// The recovery phrase's public half as the log says it, and when.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Recovery {
+    pub recipient: String,
+    pub at: i64,
 }
 
 impl Read {
@@ -718,6 +731,16 @@ fn read_but<'a>(
                 let held = read.quiet.entry(person).or_insert(quiet);
                 if quiet.at >= held.at {
                     *held = quiet;
+                }
+            }
+            // Any machine says the recovery phrase: the last by `at`
+            // holds, as a Quiet does.
+            Does::Recovery { recipient } => {
+                if (read.recovery.as_ref()).is_none_or(|held| body.at >= held.at) {
+                    read.recovery = Some(Recovery {
+                        recipient,
+                        at: body.at,
+                    });
                 }
             }
         }

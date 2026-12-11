@@ -4,10 +4,10 @@
 use banda_kernel::api::Identity;
 use banda_kernel::{
     AgentId, App, Call, Caller, Code, CommandId, DeviceId, Effect, Error, Event, EventFilter,
-    Kernel, Kind, Landing, Lease, Listener, Module, ModuleProject, OnRestart, Outcome,
+    Kernel, Kind, Landing, Lease, Listener, Module, ModuleProject, OnRestart, Opening, Outcome,
     PROJECT_CHANGED, Participant, Pass, PersonId, ProjectChange, ProjectChanged, ProjectId,
-    ProjectSummary, Refusal, Registry, Retry, Right, Scope, Settled, SignKind, Stream, TurnedOff,
-    Tx, decode, now_ms,
+    ProjectSummary, Refusal, Registry, Retry, Right, Scope, Sealer, Sealing, Settled, SignKind,
+    Stream, TurnedOff, Tx, decode, now_ms,
 };
 use futures::{SinkExt, StreamExt};
 use serde::Deserialize;
@@ -517,9 +517,55 @@ impl Module for Hears {
 async fn open(root: &Path, owner: PersonId, notes: &Notes) -> Arc<Kernel> {
     Kernel::builder(root, root.join(".data"), owner)
         .module(notes.clone())
+        .sealer(Phrased)
         .open()
         .await
         .unwrap()
+}
+
+/// Seals a Project's file to the phrase "right" alone, in the clear behind
+/// a line that says so: the kernel's part of a file, with no cipher.
+struct Phrased;
+
+const SEALED: &[u8] = b"sealed to right\n";
+
+struct Sealed(Box<dyn std::io::Write + Send>);
+
+impl std::io::Write for Sealed {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.write(bytes)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
+impl Sealing for Sealed {
+    fn finish(mut self: Box<Self>) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
+impl Sealer for Phrased {
+    fn seal(&self, mut to: Box<dyn std::io::Write + Send>) -> Result<Box<dyn Sealing>, Refusal> {
+        to.write_all(SEALED).unwrap();
+        Ok(Box::new(Sealed(to)))
+    }
+
+    fn open(
+        &self,
+        mut from: Box<dyn std::io::Read + Send>,
+        by: &Opening,
+    ) -> Result<Box<dyn std::io::Read + Send>, Refusal> {
+        let mut said = [0; SEALED.len()];
+        from.read_exact(&mut said).unwrap();
+        assert_eq!(said, SEALED);
+        match by {
+            Opening::Phrase(words) if words == "right" => Ok(from),
+            Opening::Phrase(_) => Err(Refusal::forbidden("This phrase does not open this file.")),
+        }
+    }
 }
 
 async fn create_project(
@@ -753,8 +799,20 @@ async fn a_project_s_file_brings_it_back_on_another_machine_with_its_store_and_d
         copy,
         trusted: true,
     };
+    let phrase = |words: &str| Opening::Phrase(words.to_owned());
     let opened = std::fs::File::open(&file).unwrap();
-    let (read, back) = other.unpack(opened, landing(false)).await.unwrap();
+    let wrong = other.unpack(opened, phrase("wrong"), landing(false));
+    let wrong = wrong.await.unwrap_err();
+    assert_eq!(wrong.code, Code::Forbidden, "{wrong:?}");
+    assert!(
+        other.projects().await.is_empty(),
+        "a file not opened lands nothing"
+    );
+    let opened = std::fs::File::open(&file).unwrap();
+    let (read, back) = other
+        .unpack(opened, phrase("right"), landing(false))
+        .await
+        .unwrap();
     assert_eq!(read, contents);
     assert_eq!((back.id, back.name.as_str()), (project.id, "Research"));
     assert!(
@@ -782,7 +840,8 @@ async fn a_project_s_file_brings_it_back_on_another_machine_with_its_store_and_d
     assert!(!mine.exists(), "what a module keeps for its machine stays");
 
     let opened = std::fs::File::open(&file).unwrap();
-    let twice = other.unpack(opened, landing(false)).await.unwrap_err();
+    let twice = other.unpack(opened, phrase("right"), landing(false));
+    let twice = twice.await.unwrap_err();
     assert_eq!(twice.code, Code::Conflict, "{twice:?}");
     let elsewhere = here.path().join("Copy");
     std::fs::create_dir_all(&elsewhere).unwrap();
@@ -792,7 +851,10 @@ async fn a_project_s_file_brings_it_back_on_another_machine_with_its_store_and_d
         trusted: false,
     };
     let opened = std::fs::File::open(&file).unwrap();
-    let (_, copied) = kernel.unpack(opened, copy()).await.unwrap();
+    let (_, copied) = kernel
+        .unpack(opened, phrase("right"), copy())
+        .await
+        .unwrap();
     assert_ne!(copied.id, project.id, "a copy has an id of its own");
     assert!(!copied.trusted, "a file says nothing of trust here");
     let listed = (kernel.call(person, "notes.list", Some(copied.id), None, Value::Null))
@@ -801,7 +863,8 @@ async fn a_project_s_file_brings_it_back_on_another_machine_with_its_store_and_d
     assert_eq!(listed["items"], json!(["first"]));
     assert_eq!(kernel.projects().await.len(), 2);
     let opened = std::fs::File::open(&file).unwrap();
-    let taken = kernel.unpack(opened, copy()).await.unwrap_err();
+    let taken = kernel.unpack(opened, phrase("right"), copy());
+    let taken = taken.await.unwrap_err();
     assert_eq!(taken.code, Code::Conflict, "one folder is one Project");
 }
 

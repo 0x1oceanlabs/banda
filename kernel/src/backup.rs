@@ -1,5 +1,6 @@
 //! A Project's file (ADR 0184): its backup and its move, one tar stream
-//! compressed with zstd. This is the kernel's part, the Project's data:
+//! compressed with zstd, sealed by the [`Sealer`] the engine gives, which
+//! knows the Person's keys. This is the kernel's part, the Project's data:
 //!
 //! ```text
 //! manifest.json      the file's: its format, when, which Banda, the host
@@ -17,7 +18,7 @@
 //! - Only files and folders go in, and only those come out: no link, and
 //!   no name that leaves the folder it lands in.
 //! - Not here yet: the Project's folder (`folder.bundle`, the git App's),
-//!   the seal (age), and making the paths its messages name this
+//!   and making the paths its messages name this
 //!   machine's, which [`Held::data`] says the old of.
 
 use crate::host::{Dir, Found};
@@ -30,6 +31,7 @@ use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
 /// The major version of the format this Banda writes, and the newest it
 /// reads (ADR 0184, decision 4).
@@ -87,6 +89,37 @@ pub struct Landing {
     pub trusted: bool,
 }
 
+/// What seals a Project's file to the Person's keys, and opens it again
+/// (ADR 0184, decision 5): the module that keeps those keys gives it. The
+/// kernel names no cipher and no key: it writes and reads what is inside.
+pub trait Sealer: Send + Sync + 'static {
+    /// What is written to the answer is sealed into `to`, to the keys the
+    /// Person has now; refused, in words, where they have none to seal to.
+    fn seal(&self, to: Box<dyn Write + Send>) -> Result<Box<dyn Sealing>, Refusal>;
+
+    /// Opens `from`, a file [`Sealer::seal`] sealed, by `by`: answers what
+    /// is inside, read as it is opened. A file `by` does not open, or one
+    /// not sealed so, is refused in words.
+    fn open(
+        &self,
+        from: Box<dyn Read + Send>,
+        by: &Opening,
+    ) -> Result<Box<dyn Read + Send>, Refusal>;
+}
+
+/// A file being sealed: written whole, then finished, or it is not whole.
+pub trait Sealing: Write + Send {
+    /// Writes the end of the seal.
+    fn finish(self: Box<Self>) -> io::Result<()>;
+}
+
+/// What opens a Project's file. Held in memory only, for one opening.
+pub enum Opening {
+    /// The recovery phrase the Person was shown, its words as they typed
+    /// them.
+    Phrase(String),
+}
+
 impl Kernel {
     /// Writes the file of the Project `id` to `to`, with `host`, this
     /// machine's public host key, and answers what it holds. Writes to the
@@ -102,7 +135,10 @@ impl Kernel {
         let manifest = project.manifest.lock().unwrap().clone();
         let stays = self.stays()?;
         let host = host.to_owned();
+        let sealer = self.sealer()?;
         let packed = tokio::task::spawn_blocking(move || {
+            // Refused before the store is copied, where nothing seals it.
+            let mut sealing = sealer.seal(Box::new(to))?;
             fits(&data.join(DATABASE))?;
             let (head, store) = copy(&data.join(DATABASE))?;
             let contents = Contents {
@@ -118,10 +154,17 @@ impl Kernel {
                     data: data.clone(),
                 }],
             };
-            write(&contents, &manifest, store, &data, &stays, to)?;
+            write(&contents, &manifest, store, &data, &stays, &mut sealing)?;
+            sealing.finish()?;
             Ok::<_, Error>(contents)
         });
         Ok(packed.await.map_err(|_| Error::Closed)??)
+    }
+
+    /// What seals the Projects' files, or why none is made here.
+    fn sealer(&self) -> Result<Arc<dyn Sealer>, Refusal> {
+        (self.sealer.clone())
+            .ok_or_else(|| Refusal::invalid("This machine seals and opens no Project's file."))
     }
 
     /// What every module this engine has, run in a Project or not, keeps
@@ -134,15 +177,17 @@ impl Kernel {
         Ok(stays.collect::<Result<Vec<_>, _>>()?.concat())
     }
 
-    /// Places the Project of the file `from` on this machine as `landing`
-    /// says, opens it and lists it; answers what the file held and the
+    /// Places the Project of the file `from`, opened `by`, on this machine
+    /// as `landing` says, opens it and lists it; answers what the file held and the
     /// Project as it is here. Its Tasks are at rest, as the file has them,
     /// and it is trusted only as `landing` says.
     pub async fn unpack(
         &self,
         from: impl Read + Send + 'static,
+        by: Opening,
         landing: Landing,
     ) -> Result<(Contents, ProjectSummary), Refusal> {
+        let sealer = self.sealer()?;
         let folder = folder_found(&landing.folder)?;
         self.not_bandas(&folder)?;
         let _adding = self.adding.lock().await;
@@ -157,6 +202,7 @@ impl Kernel {
         let held: Vec<ProjectId> = self.projects.read().await.keys().copied().collect();
         let stays = self.stays()?;
         let (contents, manifest, data) = tokio::task::spawn_blocking(move || {
+            let from = sealer.open(Box::new(from), &by)?;
             read(from, &projects, &stays, |manifest| {
                 if landing.copy {
                     manifest.id = ProjectId::new();

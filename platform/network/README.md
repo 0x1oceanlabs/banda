@@ -163,6 +163,20 @@ one whose other side is gone ends after 30 s, and a device the machine
 removes loses its connections at once. This crate is the
 one that names iroh, which `kernel/tests/architecture.rs` holds.
 
+A Project's file is sealed here (ADR 0184, decision 5;
+`engine/src/sealed.rs`): `Paired` is the kernel's `Sealer`, and seals with
+age to the recovery phrase the log's last `recovery` entry says, by `at`:
+a new one's `at` is past the one held, whatever this machine's clock
+says, and a machine carries it into a log it joins or begins where that
+one says none.
+`network.phrase` makes a phrase, 24 words (BIP 39) shown once and kept
+nowhere, which give an X25519 key by HKDF-SHA256; a `call`, so no receipt
+keeps them. A file opens by the words it was sealed to, whatever their
+case and spaces. age's post-quantum recipients seal to none but their
+own kind, so the phrase's key is age's classic X25519, as a browser's
+would be. This crate is the one that names age too. Not yet: the
+devices' keys beside the phrase (#2949).
+
 The other way, `network.dial` dials another machine by its host key for
 this machine's window, which speaks no iroh (ADR 0177, decision 4): it
 answers a port of the loopback, one for each machine for the engine's

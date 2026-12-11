@@ -306,6 +306,8 @@ export const DOES = {
   "devices.quiet": "act",
   "network.quieted": "read",
   "devices.quieted": "read",
+  "network.phrase": "act",
+  "devices.phrase": "act",
   "network.shown": "read",
   "devices.shown": "read",
   "network.expect": "act",

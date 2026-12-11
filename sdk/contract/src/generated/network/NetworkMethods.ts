@@ -22,6 +22,7 @@ import type { Machine } from "./Machine";
 import type { Member } from "./Member";
 import type { Near } from "./Near";
 import type { PairedDevice } from "./PairedDevice";
+import type { Phrase } from "./Phrase";
 import type { PushTo } from "./PushTo";
 import type { Quieted } from "./Quieted";
 import type { Quieting } from "./Quieting";
@@ -233,6 +234,11 @@ quiet: CommandMethod<Quieting, Quieted>,
  * The caller's own Quiet here, now and as it changes (ADR 0181).
  */
 quieted: StreamMethod<Nothing, Quieted>, 
+/**
+ * A new recovery phrase for the files sealed from now on (ADR 0184),
+ * shown once: the owner's, a `call` so no receipt keeps its words.
+ */
+phrase: CallMethod<Nothing, Phrase>, 
 /**
  * The Person's network as this machine has it: its
  * machines, each with the name it was admitted by and where its
