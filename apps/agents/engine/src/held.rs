@@ -1,0 +1,317 @@
+//! What another Project's Agent writes a Task of this one, held for its
+//! Person's yes (ADR 0166, decision 3): a message from a Project they
+//! have not trusted, and the answer of a Task of one too. The Task asks
+//! its Person, as an App asks (`asks.rs`), and their answer lets it in
+//! or refuses it ([`decided`]); a day with no answer lets it go
+//! ([`let_go`]), and so does its Task as it leaves ([`left`]). Who hears
+//! that it came to nothing is `sent.rs`'s to say: the sender of a
+//! message, from the outbox, and for an answer the Agent that asked for
+//! it, here, but one whose Task leaves.
+
+use crate::elsewhere::{Asked, Asker, Inbound, let_in, says};
+use crate::model::{Body, ItemId, ThreadId};
+use crate::rules::title::{one_line, start};
+use crate::{Sent, sent, store};
+use banda_kernel::{Error, Participant, Refusal, Tx};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+
+/// A message, or an answer, that waits for the Person's yes, and who
+/// wrote it.
+#[derive(Deserialize, Serialize)]
+struct Held {
+    asked: Asked,
+    author: Participant,
+}
+
+/// Whose Person and Task Banda's word of what was held names: its
+/// sender's, "its", or, to the Agent that asked for an answer, "your".
+fn whose(by: &Asker) -> &'static str {
+    match by.answers {
+        Some(_) => "your",
+        None => "its",
+    }
+}
+
+/// The App whose Question asks for a held message: this one, which acts
+/// on the answer itself.
+const APP: &str = "agents";
+
+/// The answers that Question offers, by their IDs.
+const IN: &str = "in";
+/// And every message of its Project after it (`Inbound::Accept`).
+const ALWAYS: &str = "always";
+const REFUSE: &str = "refuse";
+
+/// How much of the sender's title and of its Project's name the Question
+/// says, and of its message in its quiet line, in characters: its title,
+/// with the name of the machine it came from, and that line fit what an
+/// App's Question may be (`asks.rs`).
+pub(crate) const FROM: usize = 58;
+const TEXT: usize = 299;
+
+/// How much of the sender's Project's name the "always" answer says, so
+/// its name fits what an App's answer may be (`asks.rs`).
+const ALWAYS_FROM: usize = 12;
+
+/// How many messages a Task holds at most, and one of each Task that
+/// writes: the rest are refused at once, so no Agent fills a Task with
+/// Questions.
+const HELD: usize = 3;
+
+/// The line a held message's card says under the word Held: its sender's
+/// Task by its title, when it has one, and its words, on one line.
+fn held_line(title: &str, text: &str) -> String {
+    let line = match one_line(title) {
+        title if title.is_empty() => one_line(text),
+        title => format!("{title}: {}", one_line(text)),
+    };
+    start(&line, TEXT)
+}
+
+/// Holds what `author`, an Agent of a Project its Person has not trusted,
+/// asks, tells or answers a Task of this one: the Task asks its Person
+/// whether to let it in, in the turn that runs or its latest. An answer
+/// is counted as a message is, and what refuses it is said to the Agent
+/// that asked for it.
+pub(crate) fn hold(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Result<Sent, Error> {
+    let thread = asked.thread;
+    if store::thread(tx.sql(), thread)?.is_none() {
+        return Err(Refusal::not_found("There is no such Task.").into());
+    }
+    let turn = match store::running(tx.sql(), thread)? {
+        Some(running) => Some(running.id),
+        None => store::latest_ended(tx.sql(), thread)?,
+    };
+    let Some(turn) = turn else {
+        return Err(Refusal::conflict(
+            "That Task has had no turn yet: it takes no message from a Project its Person has \
+             not trusted.",
+        )
+        .into());
+    };
+    let from = &asked.asker;
+    let answers = from.answers.is_some();
+    let held = held_of(tx.sql(), thread)?;
+    if held.iter().any(|held| held.asked.asker.place == from.place) {
+        return Err(Refusal::conflict(match answers {
+            true => "A word of that Task waits for your Person's yes already.",
+            false => {
+                "Your earlier message to that Task still waits for its Person's yes: write to \
+                 it once they answered."
+            }
+        })
+        .into());
+    }
+    if held.len() >= HELD {
+        return Err(Refusal::conflict(match answers {
+            true => format!("Your Task holds {HELD} messages for your Person's yes already."),
+            false => format!(
+                "That Task holds {HELD} messages for its Person's yes already: it takes no \
+                 more until they answer."
+            ),
+        })
+        .into());
+    }
+    let on = (from.machine.as_deref())
+        .map(|machine| format!(" on {machine}"))
+        .unwrap_or_default();
+    let what = match answers {
+        true => "the answer of",
+        false => "a message from",
+    };
+    let title = format!(
+        "Let in {what} \"{}\" in {}{on}, a Project you have not trusted?",
+        start(&one_line(&from.title), FROM),
+        start(&one_line(&from.project_name), FROM),
+    );
+    let note = start(&one_line(&asked.text), TEXT);
+    let answer = |id: &str, name: &str, allows| crate::asks::answer(id, name, allows, id == ALWAYS);
+    let always = format!(
+        "Let it in, and always from {}",
+        start(&one_line(&from.project_name), ALWAYS_FROM)
+    );
+    let choices = vec![
+        answer(IN, "Let it in", true),
+        answer(ALWAYS, &always, true),
+        answer(REFUSE, "Refuse", false),
+    ];
+    let item = ItemId::new();
+    let question = crate::asks::Ask {
+        title,
+        note: Some(note),
+        choices,
+        held: Some(held_line(&from.title, &asked.text)),
+        ..Default::default()
+    };
+    crate::asks::write(tx, author, (thread, turn, item), question, APP.to_owned())?;
+    keep_held(tx.sql(), item, thread, &Held { asked, author }, tx.now())?;
+    Ok(Sent {
+        thread,
+        turn: Some(turn),
+        item: Some(item),
+        held: true,
+        paused: crate::paused(tx.sql(), thread)?,
+    })
+}
+
+/// The Person answered the Question `item` with `choice`: when it asks
+/// for a held message, that goes into its Task's queue, by the rules as
+/// they stand now, or its sender is told it was refused.
+pub fn decided(tx: &mut Tx<'_>, item: ItemId, choice: &str) -> Result<(), Error> {
+    let Some((thread, Held { asked, author })) = take_held(tx.sql(), item)? else {
+        // The Question came with a Task that moved or was forked, and its
+        // message stayed behind, refused: nothing is there to let in.
+        let ours = |body| matches!(body, Body::Question { app: Some(app), .. } if app == APP);
+        if choice != REFUSE && store::item(tx.sql(), item)?.is_some_and(|(_, item)| ours(item.body))
+        {
+            return Err(Refusal::conflict(
+                "That message is held no longer: its Task moved or was copied since, and its \
+                 sender was told it was not let in. Refuse it to close this.",
+            )
+            .into());
+        }
+        return Ok(());
+    };
+    let whose = whose(&asked.asker);
+    match choice {
+        IN => {}
+        // "Always" lets in what its Project writes from now on, to any
+        // Task of this one: it trusts nothing. What is held of it
+        // already stays for its own answer.
+        ALWAYS => {
+            let from = Some(asked.asker.place.project);
+            store::set_inbound(tx.sql(), from, Some(Inbound::Accept))?;
+        }
+        _ => {
+            let how = format!("was refused by {whose} Person");
+            return sent::refused(tx, thread, &asked.asker, &how);
+        }
+    }
+    let how = format!("was let in by {whose} Person, but not taken");
+    take_in(tx, author, thread, asked, &how)
+}
+
+/// Lets a message that was held into `thread`'s queue. A rule that refuses
+/// it now is the sender's to hear, as `how` it went and why, not the
+/// Person's: their answer stands.
+fn take_in(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    thread: ThreadId,
+    asked: Asked,
+    how: &str,
+) -> Result<(), Error> {
+    let sender = asked.asker.clone();
+    match let_in(tx, author, asked) {
+        Ok(_) => sent::let_in(tx, thread, &sender),
+        Err(Error::Refused(why)) => {
+            let how = format!("{how}: {}", why.message);
+            sent::refused(tx, thread, &sender, how.trim_end_matches('.'))
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// How long a message waits for the Person's yes, in milliseconds: a
+/// day (ADR 0166, decision 3; Roma's call). Then it is let go.
+pub const HELD_FOR: i64 = 24 * 60 * 60 * 1000;
+
+/// The Questions whose held message has waited its day by `now`.
+pub fn overdue(sql: &Connection, now: i64) -> Result<Vec<ItemId>, Error> {
+    held_before(sql, now - HELD_FOR)
+}
+
+/// The message the Question `item` asks for waited a day with no answer:
+/// it is held no longer and the Question closes, as the Task's own Agent's
+/// act. One whose Project this one accepts by now, as "always" said for
+/// another of its messages, goes in; any other is refused, and its sender
+/// told. One answered meanwhile stays as it is.
+pub fn let_go(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
+    let Some((thread, Held { asked, author })) = take_held(tx.sql(), item)? else {
+        return Ok(());
+    };
+    let closer = store::agent_of(tx.sql(), thread)?.map_or(author, Participant::Agent);
+    crate::questions::withdrawn(tx, closer, item)?;
+    if says(tx.sql(), Some(asked.asker.place.project), false)? == Inbound::Accept {
+        return take_in(tx, author, thread, asked, "was not taken");
+    }
+    let whose = whose(&asked.asker);
+    let how = format!("was not let in: {whose} Person did not answer within a day");
+    sent::refused(tx, thread, &asked.asker, &how)
+}
+
+/// The messages held for `thread` are refused: all of them, as it leaves
+/// this Project, deleted or moved; or with `gone`, those whose Question
+/// went with the entries its Person took back. An answer held for it is
+/// let go of with them.
+pub fn left(tx: &mut Tx<'_>, thread: ThreadId, gone: bool) -> Result<(), Error> {
+    for Held { asked, .. } in take_held_of(tx.sql(), thread, gone)? {
+        // An answer is dropped, and its Task's Agent told nothing: a
+        // Task that leaves is written no more, and one gone back runs no
+        // turn for it. Where it stays, its entry says so.
+        match asked.asker.answers {
+            Some(_) if gone => sent::answer_refused(tx, thread, &asked.asker, None)?,
+            Some(_) => {}
+            None => {
+                let how = "was not let in: its Task went on without it";
+                sent::refused(tx, thread, &asked.asker, how)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Keeps `held`, a message for `thread` that waits for its Person's yes,
+/// by the Question `item` that asks for it.
+fn keep_held(
+    sql: &Connection,
+    item: ItemId,
+    thread: ThreadId,
+    held: &Held,
+    now: i64,
+) -> Result<(), Error> {
+    sql.execute(
+        "INSERT INTO agents_held (item, thread, held, at) VALUES (?1, ?2, ?3, ?4)",
+        params![item, thread, store::json(held)?, now],
+    )?;
+    Ok(())
+}
+
+/// The message the Question `item` asks for, and its Task, kept no longer.
+fn take_held(sql: &Connection, item: ItemId) -> Result<Option<(ThreadId, Held)>, Error> {
+    Ok(sql
+        .query_row(
+            "DELETE FROM agents_held WHERE item = ?1 RETURNING thread, held",
+            params![item],
+            |row| Ok((row.get(0)?, store::column(row, 1)?)),
+        )
+        .optional()?)
+}
+
+/// The messages held for `thread`, kept no longer: all of them, or with
+/// `gone` only those whose Question is no entry of it any more.
+fn take_held_of(sql: &Connection, thread: ThreadId, gone: bool) -> Result<Vec<Held>, Error> {
+    let mut statement = sql.prepare_cached(
+        "DELETE FROM agents_held
+         WHERE thread = ?1 AND (NOT ?2 OR item NOT IN (SELECT id FROM agents_items))
+         RETURNING held",
+    )?;
+    let held = statement.query_map(params![thread, gone], |row| store::column(row, 0))?;
+    Ok(held.collect::<Result<_, _>>()?)
+}
+
+/// The Questions that ask for a message held since before `before`.
+fn held_before(sql: &Connection, before: i64) -> Result<Vec<ItemId>, Error> {
+    let mut statement =
+        sql.prepare_cached("SELECT item FROM agents_held WHERE at < ?1 ORDER BY at")?;
+    let held = statement.query_map(params![before], |row| row.get(0))?;
+    Ok(held.collect::<Result<_, _>>()?)
+}
+
+/// The messages held for `thread`.
+fn held_of(sql: &Connection, thread: ThreadId) -> Result<Vec<Held>, Error> {
+    let mut statement = sql.prepare_cached("SELECT held FROM agents_held WHERE thread = ?1")?;
+    let held = statement.query_map(params![thread], |row| store::column(row, 0))?;
+    Ok(held.collect::<Result<_, _>>()?)
+}

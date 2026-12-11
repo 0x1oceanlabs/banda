@@ -1,7 +1,7 @@
 //! The agents module's tables. Only this module writes them, and only
 //! through these functions.
 
-use crate::elsewhere::{Asker, Held, Inbound, Place};
+use crate::elsewhere::{Asker, Inbound, Place};
 use crate::full_access::Chosen;
 use crate::model::{
     AccountUse, Archived, Asking, Body, ChangedLines, Crew, CrewEnded, CrewId, CrewState, Failure,
@@ -492,6 +492,14 @@ ALTER TABLE agents_turns ADD COLUMN restarted INTEGER NOT NULL DEFAULT 0;
 "#,
     // A row while the engine drains before a restart (`queue.rs`).
     "CREATE TABLE agents_drains (since INTEGER NOT NULL);",
+    r#"
+-- The answers of other Projects' Tasks that came for a Task of this one
+-- (ADR 0166, decision 3; `elsewhere.rs`), each by the turn it answers:
+-- one held or not let in opens no turn, and is taken once all the same.
+CREATE TABLE agents_answers (turn TEXT PRIMARY KEY, thread TEXT NOT NULL);
+INSERT INTO agents_answers SELECT a.answers, t.thread FROM agents_askers a
+    JOIN agents_turns t ON t.id = a.turn WHERE a.answers IS NOT NULL;
+"#,
 ];
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -546,7 +554,7 @@ fn unreadable(index: usize, error: serde_json::Error) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, Box::new(error))
 }
 
-fn column<T: DeserializeOwned>(row: &Row<'_>, index: usize) -> rusqlite::Result<T> {
+pub(crate) fn column<T: DeserializeOwned>(row: &Row<'_>, index: usize) -> rusqlite::Result<T> {
     let text: String = row.get(index)?;
     serde_json::from_str(&text).map_err(|e| unreadable(index, e))
 }
@@ -2213,6 +2221,7 @@ pub fn delete_thread(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
         "DELETE FROM agents_crews WHERE thread = ?1",
         "DELETE FROM agents_askers WHERE turn IN (SELECT id FROM agents_turns WHERE thread = ?1)",
         "DELETE FROM agents_sent WHERE turn IN (SELECT id FROM agents_turns WHERE thread = ?1)",
+        "DELETE FROM agents_answers WHERE thread = ?1",
         "DELETE FROM agents_turns WHERE thread = ?1",
         "DELETE FROM agents_threads WHERE id = ?1",
     ] {
@@ -2556,13 +2565,14 @@ pub fn askers_waiting_on(sql: &Connection, thread: ThreadId) -> Result<Vec<Asker
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// Whether the answer of `turn`, a turn of another Project, was kept.
-pub fn answer_kept(sql: &Connection, turn: TurnId) -> Result<bool, Error> {
-    Ok(sql.query_row(
-        "SELECT EXISTS (SELECT 1 FROM agents_askers WHERE answers = ?1)",
-        params![turn],
-        |row| row.get(0),
-    )?)
+/// Keeps that the answer of `turn`, a turn of another Project, came for
+/// `thread`, one held or not let in too. Whether it came now first.
+pub fn keep_answer(sql: &Connection, turn: TurnId, thread: ThreadId) -> Result<bool, Error> {
+    let kept = sql.execute(
+        "INSERT OR IGNORE INTO agents_answers (turn, thread) VALUES (?1, ?2)",
+        params![turn, thread],
+    )?;
+    Ok(kept == 1)
 }
 
 /// The Project of this machine `thread` went to, if it left this one for
@@ -3451,60 +3461,6 @@ pub fn inbounds(sql: &Connection) -> Result<Vec<(ProjectId, Inbound)>, Error> {
     Ok(said.collect::<Result<_, _>>()?)
 }
 
-/// Keeps `held`, a message for `thread` that waits for its Person's yes,
-/// by the Question `item` that asks for it.
-pub fn keep_held(
-    sql: &Connection,
-    item: ItemId,
-    thread: ThreadId,
-    held: &Held,
-    now: i64,
-) -> Result<(), Error> {
-    sql.execute(
-        "INSERT INTO agents_held (item, thread, held, at) VALUES (?1, ?2, ?3, ?4)",
-        params![item, thread, json(held)?, now],
-    )?;
-    Ok(())
-}
-
-/// The message the Question `item` asks for, and its Task, kept no longer.
-pub fn take_held(sql: &Connection, item: ItemId) -> Result<Option<(ThreadId, Held)>, Error> {
-    Ok(sql
-        .query_row(
-            "DELETE FROM agents_held WHERE item = ?1 RETURNING thread, held",
-            params![item],
-            |row| Ok((row.get(0)?, column(row, 1)?)),
-        )
-        .optional()?)
-}
-
-/// The messages held for `thread`, kept no longer: all of them, or with
-/// `gone` only those whose Question is no entry of it any more.
-pub fn take_held_of(sql: &Connection, thread: ThreadId, gone: bool) -> Result<Vec<Held>, Error> {
-    let mut statement = sql.prepare_cached(
-        "DELETE FROM agents_held
-         WHERE thread = ?1 AND (NOT ?2 OR item NOT IN (SELECT id FROM agents_items))
-         RETURNING held",
-    )?;
-    let held = statement.query_map(params![thread, gone], |row| column(row, 0))?;
-    Ok(held.collect::<Result<_, _>>()?)
-}
-
-/// The Questions that ask for a message held since before `before`.
-pub fn held_before(sql: &Connection, before: i64) -> Result<Vec<ItemId>, Error> {
-    let mut statement =
-        sql.prepare_cached("SELECT item FROM agents_held WHERE at < ?1 ORDER BY at")?;
-    let held = statement.query_map(params![before], |row| row.get(0))?;
-    Ok(held.collect::<Result<_, _>>()?)
-}
-
-/// The messages held for `thread`.
-pub fn held_of(sql: &Connection, thread: ThreadId) -> Result<Vec<Held>, Error> {
-    let mut statement = sql.prepare_cached("SELECT held FROM agents_held WHERE thread = ?1")?;
-    let held = statement.query_map(params![thread], |row| column(row, 0))?;
-    Ok(held.collect::<Result<_, _>>()?)
-}
-
 /// Keeps that `watcher`, a Task of another Project, waits for a turn of
 /// `thread` to end.
 pub fn keep_watcher(sql: &Connection, thread: ThreadId, watcher: Place) -> Result<(), Error> {
@@ -4047,6 +4003,40 @@ mod tests {
             sql.execute_batch(migration).unwrap();
         }
         sql
+    }
+
+    /// An answer a turn of this Project has from before answers were
+    /// kept apart is taken once still, as one that comes now is.
+    #[test]
+    fn an_answer_a_turn_has_from_before_is_taken_once_as_one_that_comes_now() {
+        let sql = Connection::open_in_memory().unwrap();
+        let apart = |m: &&str| m.contains("CREATE TABLE agents_answers");
+        let at = MIGRATIONS.iter().position(apart).unwrap();
+        let (before, from) = MIGRATIONS.split_at(at);
+        for migration in before {
+            sql.execute_batch(migration).unwrap();
+        }
+        let (thread, turn, had) = (ThreadId::new(), TurnId::new(), TurnId::new());
+        // A turn's row alone, of no Thread kept here.
+        sql.pragma_update(None, "foreign_keys", false).unwrap();
+        sql.execute(
+            "INSERT INTO agents_turns (id, thread, agent, author, message, state, created_at)
+             VALUES (?1, ?2, '', '', '', 'done', 0)",
+            params![turn, thread],
+        )
+        .unwrap();
+        sql.execute(
+            "INSERT INTO agents_askers (turn, asker, answers) VALUES (?1, '{}', ?2)",
+            params![turn, had],
+        )
+        .unwrap();
+        for migration in from {
+            sql.execute_batch(migration).unwrap();
+        }
+        assert!(!keep_answer(&sql, had, thread).unwrap());
+        let comes = TurnId::new();
+        assert!(keep_answer(&sql, comes, thread).unwrap());
+        assert!(!keep_answer(&sql, comes, thread).unwrap());
     }
 
     #[test]
@@ -5770,7 +5760,7 @@ mod tests {
         // And who of another Project waits for a turn of it to end: let
         // go as it leaves (`waits::task_gone`).
         // And the messages held for it: refused as it leaves
-        // (`elsewhere::left`).
+        // (`held::left`).
         // And what the Project does with messages from Projects not
         // trusted: the Project's own word, of no Task.
         // And what its session read as it opened (ADR 0165): where it
@@ -5778,7 +5768,10 @@ mod tests {
         // And what showed what asked a turn of it: the asking Task's
         // entry stays in this Project, as it stood (ADR 0166, decision 11).
         // And whether the engine drains: the Project's, of no Task.
-        const APART: [&str; 11] = [
+        // And the answers that came for it: taken once here, as those a
+        // turn has are (`agents_askers`).
+        const APART: [&str; 12] = [
+            "agents_answers",
             "agents_drains",
             "agents_sent",
             "agents_told",

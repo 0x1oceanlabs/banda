@@ -7,7 +7,7 @@
 //!
 //! The same clock ends a wait that lasted its time with no news (ADR
 //! 0168, decision 6; `waits::overdue`), and lets go of a message held
-//! for a day (ADR 0166, decision 3; `elsewhere::let_go`).
+//! for a day (ADR 0166, decision 3; `held::let_go`).
 
 use crate::model::{ThreadId, Wake, Woke};
 use crate::rules::later::asleep;
@@ -76,13 +76,13 @@ pub async fn watch(mut heard: Listener) {
         }
         // And a message held for a day is let go (ADR 0166, decision 3),
         // by the same clock: a minute late at most.
-        let overdue = project.read(move |sql| crate::elsewhere::overdue(sql, now));
+        let overdue = project.read(move |sql| crate::held::overdue(sql, now));
         let overdue = overdue.await.unwrap_or_else(|error| {
             tracing::warn!(%error, "the messages held for a day were not read");
             Vec::new()
         });
         for item in overdue {
-            let gone = project.write(move |tx| crate::elsewhere::let_go(tx, item));
+            let gone = project.write(move |tx| crate::held::let_go(tx, item));
             if let Err(error) = gone.await {
                 tracing::warn!(%error, "a message held for a day was not let go");
             }

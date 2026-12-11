@@ -3,6 +3,9 @@ import type { Asker } from "./Asker";
 import type { ThreadId } from "./ThreadId";
 
 /**
- * What `answered` takes: the answer for `thread`, from `answerer`.
+ * What `answered` takes: the answer for `thread`, from `answerer`, and
+ * whether the Person trusts the Project it comes from, as the engine
+ * that carries it says, as it does of a message ([`Asked`]); one from
+ * before says nothing, and is taken as of a Project not trusted.
  */
-export type Answered = { thread: ThreadId, text: string, answerer: Asker, };
+export type Answered = { thread: ThreadId, text: string, answerer: Asker, trusted?: boolean, };

@@ -41,6 +41,7 @@ mod elsewhere;
 mod entries;
 mod full_access;
 mod handoff;
+mod held;
 mod images;
 mod issues;
 mod kept;
@@ -660,8 +661,8 @@ banda_kernel::methods! {
         /// get, `tell` instead. A message waits its turn in a Task that
         /// works; a Person's with `steer` joins the turn that runs.
         /// `held` in the answer: that Task's Person has not trusted your
-        /// Project, and the message waits for their yes; its answer comes
-        /// as they let it in, and Banda tells you if they refuse it.
+        /// Project, and it waits for their yes, as its answer does where
+        /// yours has not trusted its Project: Banda tells you a refusal.
         command send(Send) -> Sent, Write, tool "send";
         /// Tells a Task something, of this Project or of another of your
         /// Person's Projects on any machine, with no reply asked: none
@@ -819,13 +820,13 @@ banda_kernel::methods! {
         command wake(WakeAsk) -> (), Write, tool "wake";
         /// Waits for another Task, of this Project or, with `project`, of
         /// another of your Person's on any machine: when a turn of it
-        /// ends, Banda tells you how, with the start of its last reply,
-        /// in a turn of your own, once. End your turn meanwhile, and never
-        /// poll; call it again for that Task's next turn. `goes_on` says
-        /// whether a turn of it goes on now: when none does, you are told
-        /// as its next one ends, or as it is deleted or moves. What you
-        /// `send` a Task answers by itself, with no `wait`, and that
-        /// answer ends a wait on it with no other word.
+        /// ends, Banda tells you how, in a turn of your own, once, with
+        /// the start of its last reply unless your Person has not trusted
+        /// its Project. End your turn meanwhile, never poll, and call it
+        /// again for its next turn. `goes_on` says whether a turn of it
+        /// goes on now: with none, you are told as its next one ends, or
+        /// as it is deleted or moves. What you `send` a Task answers by
+        /// itself, and that answer ends a wait on it.
         command wait(WaitAsk) -> Waiting, Write, tool "wait";
         /// Marks that its Person saw a Thread wake by itself, or dismissed
         /// that it did (ADR 0074): its row no longer says it woke, and,
@@ -2120,7 +2121,7 @@ impl Agents {
             let answered = questions::answer(tx, &live, author, item, choice.clone(), values)?;
             // The engine's own: a held message's (ADR 0166), a move's (#2866).
             switch_asks::decided(tx, &harnesses, &fence, author, answered)?;
-            elsewhere::decided(tx, item, &choice)
+            held::decided(tx, item, &choice)
         })
         .await
     }
@@ -3105,7 +3106,7 @@ fn rewind(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<(), Erro
     }
     store::rewind(tx.sql(), thread, turn, tx.now())?;
     // A held message whose Question went with those entries is refused.
-    elsewhere::left(tx, thread, true)?;
+    held::left(tx, thread, true)?;
     emit(tx, author, thread, &Fact::ThreadRewound { thread, turn })?;
     Ok(())
 }

@@ -6,7 +6,8 @@
 //! Here too is Banda's word of it to the sender's Project, which carries
 //! how the entry stands.
 
-use crate::elsewhere::{Asked, Asker, FROM, arrive, from_elsewhere};
+use crate::elsewhere::{Asked, Asker, arrive, from_elsewhere};
+use crate::held::FROM;
 use crate::model::{Body, Fact, FromTask, Item, ItemId, Opener, ThreadId, TurnId};
 use crate::rules::title::{one_line, start};
 use crate::{Sent, emit, store, waits};
@@ -96,7 +97,8 @@ pub enum SentState {
     Delivered,
     /// That Task's answer came back.
     Answered,
-    /// That Task's Person refused it, or did not let it in in time.
+    /// That Task's Person refused it, or did not let it in in time; or
+    /// its answer was not let in here.
     Refused,
     /// It never got there: its machine did not answer in time.
     Undelivered,
@@ -458,8 +460,12 @@ struct Say {
 }
 
 /// Queues for `sender` that its message to `thread` came to nothing, as
-/// `how` says.
+/// `how` says. For an answer, `sender` gave it and asked for nothing:
+/// `thread`, which asked for it, hears ([`answer_refused`]).
 pub fn refused(tx: &mut Tx<'_>, thread: ThreadId, sender: &Asker, how: &str) -> Result<(), Error> {
+    if sender.answers.is_some() {
+        return answer_refused(tx, thread, sender, Some(how));
+    }
     let Some((title, agent)) = store::title_and_agent(tx.sql(), thread)? else {
         return Ok(());
     };
@@ -472,9 +478,37 @@ pub fn refused(tx: &mut Tx<'_>, thread: ThreadId, sender: &Asker, how: &str) -> 
     say(tx, (thread, agent), sender, says, went)
 }
 
+/// The answer of `answerer` for `thread`, the Task of this Project that
+/// asked for it, was not let in: the entry of what it asked says so, and
+/// with `how` it went, its Agent is told, once. By that Task's ID: its
+/// title is its Project's word, which was not let in.
+pub fn answer_refused(
+    tx: &mut Tx<'_>,
+    thread: ThreadId,
+    answerer: &Asker,
+    how: Option<&str>,
+) -> Result<(), Error> {
+    let of = answerer.place.thread;
+    if let Some(entry) = answerer.sent {
+        let went = SentWent::because(SentState::Refused, "its answer was not let in");
+        stands(tx, entry, of, went)?;
+    }
+    match how {
+        Some(how) => {
+            let says = format!("The answer of Task {of} {how}. Nothing more comes of it.");
+            waits::tell(tx, thread, &says)
+        }
+        None => Ok(()),
+    }
+}
+
 /// Queues for `sender` that its message, held, was let into `thread`,
 /// which its entry names now.
 pub fn let_in(tx: &mut Tx<'_>, thread: ThreadId, sender: &Asker) -> Result<(), Error> {
+    // An answer has no entry there: the one here said so as it came in.
+    if sender.answers.is_some() {
+        return Ok(());
+    }
     let Some((title, agent)) = store::title_and_agent(tx.sql(), thread)? else {
         return Ok(());
     };
