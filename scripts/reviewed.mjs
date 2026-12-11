@@ -17,12 +17,37 @@
 //
 //   Design: #3022
 //
-// It holds that the steps are claimed, not that they ran: a session that
-// writes the lines without running them is not caught here (#3022).
+// CI holds that the steps are claimed, not that they ran. In Claude Code,
+// the repository's `.claude/settings.json` holds more, with this script
+// as two hooks (`--hook`), Roma's choice of 2026-12-11 (#3022):
+//
+// - after the Skill tool ran `code-review` or `simplify`, it writes the
+//   record itself, the branch, the commit, the skill and its level, in
+//   the checkout's git folder (`banda/reviewed.jsonl`), not in its tree;
+// - before a Bash call that opens the branch's PR or arms its merge
+//   (`gh pr create`, `gh pr merge`), it reads the branch's files from its
+//   merge base with origin/main: one that changes what Banda does, with
+//   no record of a review at its level and of a simplify after it on
+//   this branch, is refused (exit 2) with what to run. A merge of
+//   another branch's PR, as the central session's by Roma's word, passes.
+//
+// Its limits: a hook holds Claude Code alone, and Codex only CI's lines.
+// A record says the skill ran on the branch, not that what it found was
+// fixed: `code-review` runs forked, and its record is written once it has
+// ended; `simplify` runs in the session, and its record as it starts. A
+// command the Person types, as `/code-review high`, is no Skill call and
+// leaves none, nor does a review with no level named. Records go by the
+// branch's name, so a renamed branch has none and a name used again keeps
+// the old ones; the hook reads the folder the session is in, not one a
+// command `cd`s to. A hook that cannot tell, out of git or gh, lets the
+// call go.
 //
 //   BODY="<description>" LABELS="<labels, a line each>" \
 //     node scripts/reviewed.mjs < files                  the PR's, a line each
-import { readFileSync } from "node:fs"
+//   node scripts/reviewed.mjs --hook < event             Claude Code's hook's
+import { execFileSync } from "node:child_process"
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const LEVELS = ["low", "medium", "high", "xhigh", "max", "ultra"]
@@ -57,6 +82,29 @@ function said(body, label) {
   return body.match(line)?.[1]?.toLowerCase()
 }
 
+/**
+ * What `files` ask of a review: the first that changes what Banda does,
+ * and the level it asks for, or nothing for documents, mocks and tests.
+ */
+export function weigh(files) {
+  const does = files.filter(
+    (file) =>
+      CARRIED.some((carried) => carried.test(file)) ||
+      !ASIDE.some((aside) => aside.test(file))
+  )
+  if (does.length === 0) return undefined
+  const high = does.find((file) => HIGH.some((place) => place.test(file)))
+  return high ? { file: high, want: "high" } : { file: does[0], want: "medium" }
+}
+
+/** How `want` reads in a refusal. */
+const asked = ({ file, want }) =>
+  want === "high"
+    ? `\`high\` at least, as ${file} is the kernel's, the contract's or the fence's`
+    : "`medium` at least"
+
+const below = (level, want) => LEVELS.indexOf(level) < LEVELS.indexOf(want)
+
 /** Why `body` does not hold for `files`, or nothing when it does. */
 export function refusal(body, files, labels = []) {
   const why = []
@@ -68,25 +116,18 @@ export function refusal(body, files, labels = []) {
       'It closes a slice of a track, and its description has no line `Design: #<issue>` that names the note the slice was designed in (AGENTS.md, "What is in play").'
     )
   }
-  const does = files.filter(
-    (file) =>
-      CARRIED.some((carried) => carried.test(file)) ||
-      !ASIDE.some((aside) => aside.test(file))
-  )
-  if (does.length === 0) return why
-  const high = does.find((file) => HIGH.some((place) => place.test(file)))
-  const want = high ? "high" : "medium"
+  const weight = weigh(files)
+  if (!weight) return why
   const review = said(body, "Review")
   const simplify = said(body, "Simplify")
-  const asked = high
-    ? `\`high\` at least, as ${high} is the kernel's, the contract's or the fence's`
-    : "`medium` at least"
   if (!review) {
     why.push(
-      `It changes what Banda does (${does[0]}), and its description has no line \`Review: <level>, <found> found, <fixed> fixed\`: ${asked}.`
+      `It changes what Banda does (${weight.file}), and its description has no line \`Review: <level>, <found> found, <fixed> fixed\`: ${asked(weight)}.`
     )
-  } else if (LEVELS.indexOf(review) < LEVELS.indexOf(want)) {
-    why.push(`Its review was \`${review}\`; this change asks for ${asked}.`)
+  } else if (below(review, weight.want)) {
+    why.push(
+      `Its review was \`${review}\`; this change asks for ${asked(weight)}.`
+    )
   }
   if (simplify !== "done") {
     why.push(
@@ -96,7 +137,122 @@ export function refusal(body, files, labels = []) {
   return why
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/** The skill a Skill call ran, without its plugin's name, and its level. */
+function skillOf(input) {
+  const skill = String(input?.skill ?? "")
+    .split(":")
+    .pop()
+  const level = String(input?.args ?? "")
+    .trim()
+    .split(/\s+/)[0]
+    .toLowerCase()
+  return { skill, level: LEVELS.includes(level) ? level : "" }
+}
+
+/**
+ * Why the branch's PR may not open or arm yet, by `records` of the skills
+ * run on it, oldest first; nothing when it may.
+ */
+export function unready(files, records) {
+  const weight = weigh(files)
+  if (!weight) return undefined
+  const at = records.findLastIndex(
+    ({ skill, level }) => skill === "code-review" && !below(level, weight.want)
+  )
+  const run = `\`/code-review ${weight.want}\`, then \`/simplify\``
+  if (at < 0) {
+    return `This branch changes what Banda does (${weight.file}), and no review at its level, with the level named, ran on it here: it asks for ${asked(weight)}. Run ${run}, fix what they find, then this again (AGENTS.md, "Workflow", steps 4 and 5).`
+  }
+  if (!records.slice(at + 1).some(({ skill }) => skill === "simplify")) {
+    return `This branch had its review, but no \`/simplify\` after it. Run \`/simplify\`, then this again (AGENTS.md, "Workflow", step 5).`
+  }
+  return undefined
+}
+
+/**
+ * Each call in a Bash command that opens a PR or arms a merge (`gh pr
+ * create`, `gh pr merge` but `--disable-auto`), at the start of a command
+ * of its own: the PR it names, as a number, a link or a branch, or "" for
+ * the branch's own.
+ */
+export function gates(command) {
+  const calls = command.matchAll(
+    /(?:^|[;&|(]|\n)\s*gh\s+pr\s+(create|merge)\b([^;&|\n]*)/g
+  )
+  return [...calls]
+    .filter(
+      ([, verb, rest]) => verb === "create" || !/--disable-auto\b/.test(rest)
+    )
+    .map(([, verb, rest]) => {
+      const [first = ""] = rest.trim().split(/\s+/)
+      return { pr: verb === "merge" && !first.startsWith("-") ? first : "" }
+    })
+}
+
+function hook(event) {
+  const run = (program, ...args) =>
+    execFileSync(program, args, {
+      cwd: event.cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim()
+  const skill = event.tool_name === "Skill" && skillOf(event.tool_input)
+  const calls =
+    event.tool_name === "Bash"
+      ? gates(String(event.tool_input?.command ?? ""))
+      : []
+  if (!["code-review", "simplify"].includes(skill?.skill) && calls.length === 0)
+    return
+  const branch = run("git", "branch", "--show-current")
+  const kept = resolve(
+    event.cwd,
+    run("git", "rev-parse", "--git-path", "banda/reviewed.jsonl")
+  )
+  if (skill) {
+    const commit = run("git", "rev-parse", "HEAD")
+    mkdirSync(dirname(kept), { recursive: true })
+    const record = {
+      branch,
+      commit,
+      ...skill,
+      at: new Date().toISOString(),
+    }
+    appendFileSync(kept, `${JSON.stringify(record)}\n`)
+    return
+  }
+  const head = (pr) =>
+    run("gh", "pr", "view", pr, "--json", "headRefName", "-q", ".headRefName")
+  if (!branch || !calls.some(({ pr }) => !pr || head(pr) === branch)) return
+  const base = run("git", "merge-base", "HEAD", "origin/main")
+  const files = run("git", "diff", "--name-only", base, "HEAD")
+    .split("\n")
+    .filter(Boolean)
+  let records = []
+  try {
+    records = readFileSync(kept, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
+  } catch {
+    // None yet.
+  }
+  const why = unready(
+    files,
+    records.filter((record) => record.branch === branch)
+  )
+  if (why) {
+    process.stderr.write(`${why}\n`)
+    process.exit(2)
+  }
+}
+
+if (process.argv[2] === "--hook") {
+  try {
+    hook(JSON.parse(readFileSync(0, "utf8")))
+  } catch {
+    // Out of git, gh or a branch, the hook cannot tell: CI's lines hold.
+  }
+} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const files = readFileSync(0, "utf8").split("\n").filter(Boolean)
   const labels = (process.env.LABELS ?? "").split("\n").filter(Boolean)
   const why = refusal(process.env.BODY ?? "", files, labels)

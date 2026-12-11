@@ -159,7 +159,9 @@ One change, one branch, one PR. Nothing is pushed straight to `main`.
    refuses a change to what Banda does, one whose review was below its
    level, and a slice with no design
    ([`scripts/reviewed.mjs`](scripts/reviewed.mjs) says which files ask
-   for which).
+   for which). In Claude Code a hook of the repository's goes before:
+   it refuses `gh pr create`, and `gh pr merge` of your branch's PR, until
+   `/code-review` at its level and `/simplify` after it ran on the branch.
 8. **Remove the worktree you made** once its PR is merged. A Copy goes
    when its Task is deleted, by Banda.
 
