@@ -56,6 +56,7 @@ import { Program, versionOf } from "./program"
 import {
   cleaned,
   DEVICE,
+  doorKept,
   doorsKept,
   type Door,
   HOST_KEY,
@@ -707,9 +708,7 @@ export class Hosts extends Context.Service<
       name: string,
       change: { ssh?: string; banda?: string }
     ) => Effect.Effect<HostEntry, Refused>
-    /** Keeps in host `name`'s pairing the roads it says it has: its
-     * `relay`, and its `door`, as `servedAt` keeps an ssh host's; it fails
-     * for a door that does not answer from here with its key. */
+    /** Keeps the `relay` and the answering `door` host `name` says. */
     readonly learn: (
       name: string,
       roads: { door?: string; relay?: string }
@@ -1307,7 +1306,8 @@ export class Hosts extends Context.Service<
             }),
           learn: (name, { door, relay }) =>
             Effect.gen(function* () {
-              const was = doorsKept(run)[name]
+              const entry = reached.get(name)?.entry
+              const was = entry && doorKept(entry, run)
               if (was && relay && RELAY.test(relay) && was.relay !== relay)
                 doorsKept(run, { [name]: { ...was, relay } })
               if (door === undefined) return

@@ -200,7 +200,6 @@ export const held = (
 ) =>
   Effect.gen(function* () {
     const { hostKey, device, build, version } = kept
-    const via = host.relay ?? kept.relay
     let { url, route } = road
     while (true) {
       const where =
@@ -228,6 +227,8 @@ export const held = (
         route === "relay" ? answersAgain(at, hostKey, run) : Effect.never
       const end = yield* Effect.raceFirst(ended, back)
       if (typeof end !== "string") {
+        // As kept now: one learned since it went live counts.
+        const via = host.relay ?? at.kept()?.relay ?? kept.relay
         const again =
           route === "tailnet" && relay && via !== undefined
             ? yield* throughRelay(host, via, hostKey, device, set, run)
