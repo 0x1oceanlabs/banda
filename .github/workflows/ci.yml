@@ -57,9 +57,10 @@ jobs:
           fetch-depth: 2
       # A PR's checkout is its merge with main, whose first parent is main.
       # `code` is all but the docs and banda.so's own files (site/, its
-      # vercel.json). `rust` is the Rust and what builds it, all `windows`
-      # and `fence` check. `site` is what banda.so is built of, as
-      # vercel.json's ignoreCommand lists it.
+      # vercel.json); `reviewed` asks no review of these either, nor of
+      # tests (scripts/reviewed.mjs). `rust` is the Rust and what builds
+      # it, all `windows` and `fence` check. `site` is what banda.so is
+      # built of, as vercel.json's ignoreCommand lists it.
       - id: diff
         run: |
           changes() { [[ "$GITHUB_EVENT_NAME" != pull_request ]] || ! git diff --quiet HEAD^1 HEAD -- "$@"; }
@@ -108,6 +109,51 @@ jobs:
             { echo "### Lists this PR raises"; sed 's/^/- List-Raise: /' <<<"$LIST_RAISE"; } >> "$GITHUB_STEP_SUMMARY"
           fi
           node scripts/lists.mjs --base HEAD^1
+
+  # A PR that changes what Banda does names its review and its simplify
+  # (AGENTS.md, "Workflow", steps 4 and 5; scripts/reviewed.mjs). A job of
+  # its own, so a description put right reruns it alone, with `ci`, once
+  # the run has ended: `gh run rerun <run> --failed`. It reads the description as it is then,
+  # not as the run's event had it. Renovate's PRs are let through: an
+  # Agent takes one by its release notes (AGENTS.md, "Dependencies").
+  reviewed:
+    name: reviewed
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'renovate[bot]'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            ci/Dockerfile
+            scripts/reviewed.mjs
+            scripts/reviewed.test.mjs
+          sparse-checkout-cone-mode: false
+      - id: node
+        run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - run: node --test scripts/reviewed.test.mjs
+      - name: Its review and its simplify are named
+        # bash -o pipefail: files GitHub did not give are no PR of none.
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          BODY=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" -q '.body // ""')
+          export BODY
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" -q '.[].filename' |
+            node scripts/reviewed.mjs
 
   check:
     # GitHub adds the parts, "check (rust)"; a skipped job is just "check".
@@ -513,7 +559,7 @@ jobs:
 
   ci:
     name: ci
-    needs: [changes, check, windows, fence, same-path, server, site]
+    needs: [changes, reviewed, check, windows, fence, same-path, server, site]
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -558,8 +604,9 @@ jobs:
           done
       - name: Every part passed or had nothing to check
         run: |
-          echo "changes=${{ needs.changes.result }} check=${{ needs.check.result }} windows=${{ needs.windows.result }} fence=${{ needs.fence.result }} same-path=${{ needs.same-path.result }} server=${{ needs.server.result }} site=${{ needs.site.result }}"
+          echo "changes=${{ needs.changes.result }} reviewed=${{ needs.reviewed.result }} check=${{ needs.check.result }} windows=${{ needs.windows.result }} fence=${{ needs.fence.result }} same-path=${{ needs.same-path.result }} server=${{ needs.server.result }} site=${{ needs.site.result }}"
           [[ "${{ needs.changes.result }}" == success ]]
+          [[ "${{ needs.reviewed.result }}" == success || "${{ needs.reviewed.result }}" == skipped ]]
           [[ "${{ needs.check.result }}" == success || "${{ needs.check.result }}" == skipped ]]
           [[ "${{ needs.windows.result }}" == success || "${{ needs.windows.result }}" == skipped ]]
           [[ "${{ needs.fence.result }}" == success || "${{ needs.fence.result }}" == skipped ]]

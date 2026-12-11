@@ -36,6 +36,18 @@ specs that need the machine's browser are skipped where none is named.
 packs and publishes Banda Dev on the same runners, so nothing runs on
 devbox any more (below).
 
+`reviewed` reads a PR's description and its files
+(`scripts/reviewed.mjs`): one that changes what Banda does, all but
+documents, mocks and tests, says `Review: <level>, …` and
+`Simplify: done` (AGENTS.md, "Workflow"), at the level the script asks
+of its files. It holds that the
+steps are claimed, not that they ran. It reads the description as it is
+when it runs: a description put right takes `gh run rerun <run>
+--failed` once the run has ended, which runs it and `ci` again, and
+nothing else. The skill's topics, `skill/*.md` and `SKILL.md`, are no
+documents: Agents are told them. Renovate's
+PRs and a fork's skip it.
+
 How long it took, on devbox and here, is in
 `docs/research/2026-11-11-ci-devbox-to-github.md`.
 

@@ -148,7 +148,12 @@ One change, one branch, one PR. Nothing is pushed straight to `main`.
    `/simplify`. After the review, so nothing is polished that will change.
 6. **Check what you touched** ([below](#checks-before-a-pr)).
 7. **Open the PR and arm the merge:** `gh pr merge --auto --rebase`, and
-   go on. The PR merges itself once `ci` is green.
+   go on. The PR merges itself once `ci` is green. Its description says
+   steps 4 and 5 in a line each, `Review: high, 7 found, 7 fixed` and
+   `Simplify: done`; without them `ci`'s part `reviewed` refuses a change
+   to what Banda does, and one whose review was below its level
+   ([`scripts/reviewed.mjs`](scripts/reviewed.mjs) says which files ask
+   for which).
 8. **Remove the worktree you made** once its PR is merged. A Copy goes
    when its Task is deleted, by Banda.
 
