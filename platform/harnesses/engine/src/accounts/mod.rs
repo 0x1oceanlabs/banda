@@ -1030,13 +1030,18 @@ async fn told(held: &mut Option<tokio::sync::watch::Receiver<Vec<MachineLogins>>
 /// An Account ID made of `name`: its letters and digits, lowercase, the
 /// rest a hyphen; `gateway` for a name with none.
 fn id_of(name: &str) -> String {
-    let id = name
+    let words: Vec<String> = (name
         .to_lowercase()
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join("-");
-    if id.is_empty() { "gateway".into() } else { id }
+        .split(|c: char| !c.is_ascii_alphanumeric()))
+    .filter(|word| !word.is_empty())
+    .map(str::to_owned)
+    .collect();
+    // Short enough for a number after it, in the 80 an ID may be.
+    let id: String = words.join("-").chars().take(60).collect();
+    match id.trim_end_matches('-') {
+        "" => "gateway".into(),
+        id => id.into(),
+    }
 }
 
 fn tell_changed(
