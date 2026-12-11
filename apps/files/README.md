@@ -20,6 +20,9 @@ the same PR.
   a little among matches of their kind. `files.places` answers home,
   Desktop and Downloads as the system names them (XDG's user dirs on
   Linux).
+- **A job's name is its Project's.** A move, a copy or a placing named
+  by its `job` is stopped by `files.cancel` in its own Project only, and
+  a name that runs there already is refused (#2936).
 - **A file from another machine comes in pieces** (ADR 0120, decision
   4). No engine talks to another, so the Person's window carries it:
   `files.take_piece` keeps each piece, 512 KiB at most, in the Project's

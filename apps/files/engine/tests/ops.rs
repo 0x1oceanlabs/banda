@@ -10,7 +10,7 @@
 #[cfg(all(unix, not(target_os = "macos")))]
 use banda_files::model::Trashcan;
 use banda_files::model::{Done, Job, Searched, Step};
-use banda_kernel::{Code, CommandId, Participant, Refusal};
+use banda_kernel::{Code, CommandId, Participant, ProjectId, Refusal};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::time::Duration;
@@ -428,6 +428,65 @@ async fn a_long_copy_says_how_far_it_is_and_stops_when_asked() {
             .count(),
         48
     );
+}
+
+// A job's name is its Project's: a cancel of that name in another
+// Project stops nothing here (#2936).
+#[tokio::test]
+async fn a_cancel_in_another_project_stops_no_job_here() {
+    let world = World::new().await;
+    std::fs::create_dir_all(world.folder.join("big")).unwrap();
+    let chunk = vec![7u8; 1 << 20];
+    for n in 0..48 {
+        std::fs::write(world.folder.join(format!("big/{n:02}.bin")), &chunk).unwrap();
+    }
+    let person = Participant::Person(world.owner);
+    let other = (world.kernel).call(
+        person,
+        "projects.create",
+        None,
+        Some(CommandId::new()),
+        json!({ "name": "Other" }),
+    );
+    let other: ProjectId = serde_json::from_value(other.await.unwrap()["id"].clone()).unwrap();
+    let mut stream = (world.kernel)
+        .stream(
+            person,
+            "files.copy",
+            Some(world.project),
+            json!({ "paths": ["big"], "dir": "", "job": "the copy" }),
+        )
+        .await
+        .unwrap();
+    // On its first progress the other Project cancels, and the copy goes
+    // to its end. Keyed by its name alone, that cancel stopped it: this
+    // failed before #2936 (a copy that ends first passes either way).
+    let mut cancelled = false;
+    let done = loop {
+        let piece = tokio::time::timeout(Duration::from_secs(20), stream.recv())
+            .await
+            .unwrap()
+            .expect("it ended without saying so");
+        match serde_json::from_value(piece).unwrap() {
+            Job::Progress { .. } if !cancelled => {
+                cancelled = true;
+                let cancel = (world.kernel).call(
+                    person,
+                    "files.cancel",
+                    Some(other),
+                    Some(CommandId::new()),
+                    json!({ "job": "the copy" }),
+                );
+                cancel.await.unwrap();
+            }
+            Job::Progress { .. } => {}
+            Job::Done(done) => break done,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert!(cancelled, "no progress was said");
+    assert!(!done.stopped, "{done:?}");
+    assert_eq!(done.paths.len(), 1, "{done:?}");
 }
 
 #[tokio::test]

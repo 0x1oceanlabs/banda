@@ -15,6 +15,7 @@ clash: Clash,
  */
 answers?: { [key in string]: Clash }, 
 /**
- * Names the job, so `files.cancel` can stop it.
+ * Names the job, so `files.cancel` in its Project can stop it; a
+ * name that runs there already is refused.
  */
 job?: string, };
