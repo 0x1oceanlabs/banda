@@ -41,7 +41,12 @@
 // reads as a call. Records go by the branch's name, so a renamed branch
 // has none and a name used again keeps the old ones; the hook reads the
 // folder the session is in, not one a command `cd`s to. A hook that
-// cannot tell, out of git or gh, lets the call go.
+// cannot tell, out of git or gh, lets the call go. A record is not tied
+// to a commit, as a rebase before the PR writes them again: a review of
+// the first commit stands for the twenty after it, which the central
+// session's daily reading of the diffs is left to see. The hook reads
+// every Bash call, with no `if` before it: whether an `if` sees into a
+// command of several was not tried. It costs some 23 ms a call.
 //
 //   BODY="<description>" LABELS="<labels, a line each>" \
 //     node scripts/reviewed.mjs < files                  the PR's, a line each
