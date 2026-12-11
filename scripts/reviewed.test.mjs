@@ -67,3 +67,15 @@ test("the kernel, the contract and the fence ask for high", () => {
     )
   }
 })
+
+test("a slice's PR names its design, whatever it changes", () => {
+  const slice = ["track:ground"]
+  const docs = ["docs/now.md"]
+  assert.match(refusal("Closes #3022", docs, slice)[0], /Design: #<issue>/)
+  assert.deepEqual(refusal("Closes #3022\nDesign: #3022", docs, slice), [])
+  assert.match(refusal("Closes #3022\nDesign: soon", docs, slice)[0], /Design/)
+  assert.deepEqual(refusal("Part of #2548", docs, slice), [])
+  assert.deepEqual(refusal("Closes #3022", docs, ["bug"]), [])
+  const code = ["scripts/reviewed.mjs"]
+  assert.equal(refusal("Fixes #1", code, slice).length, 3)
+})

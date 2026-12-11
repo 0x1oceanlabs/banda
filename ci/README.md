@@ -40,7 +40,8 @@ devbox any more (below).
 (`scripts/reviewed.mjs`): one that changes what Banda does, all but
 documents, mocks and tests, says `Review: <level>, …` and
 `Simplify: done` (AGENTS.md, "Workflow"), at the level the script asks
-of its files. It holds that the
+of its files; and a slice's PR, a `track:` label and `Closes #n`, says
+`Design: #n`, the issue its design note is in. It holds that the
 steps are claimed, not that they ran. It reads the description as it is
 when it runs: a description put right takes `gh run rerun <run>
 --failed` once the run has ended, which runs it and `ci` again, and
