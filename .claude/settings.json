@@ -17,7 +17,6 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(gh pr *)",
             "command": "node \"$CLAUDE_PROJECT_DIR/scripts/reviewed.mjs\" --hook"
           }
         ]
