@@ -13,10 +13,12 @@ import { cn } from "@banda/ui/lib/utils"
 import { BellIcon, BellOffIcon, SettingsIcon } from "lucide-react"
 import { useState } from "react"
 import {
+  carriedLine,
   choicesAt,
   quiet,
   quietWords,
   useQuiet,
+  useQuietCarried,
   useQuietHereOnly,
 } from "../../calls/quiet"
 import { MachinesPopover } from "./MachinesPopover"
@@ -63,6 +65,7 @@ const FADES = "transition-opacity duration-(--dur-fast) ease-(--ease)"
 function QuietBell() {
   const on = useQuiet()
   const hereOnly = useQuietHereOnly()
+  const carried = carriedLine(useQuietCarried())
   const keyFor = useKeyLabel()
   // When the popover last opened: what its choices and words are of.
   const [now, setNow] = useState(Date.now)
@@ -103,7 +106,20 @@ function QuietBell() {
           </PopoverDescription>
           {quieted && hereOnly && (
             <PopoverDescription className="pt-1">
-              Quiet on this machine only: the network&apos;s log is full.
+              Not on your other machines: the network&apos;s log is full.
+            </PopoverDescription>
+          )}
+          {quieted && carried.length > 0 && (
+            <PopoverDescription className="pt-1">
+              {carried.map((part, at) =>
+                typeof part === "string" ? (
+                  part
+                ) : (
+                  <span key={at} className="font-medium text-foreground">
+                    {part.name}
+                  </span>
+                )
+              )}
             </PopoverDescription>
           )}
         </div>

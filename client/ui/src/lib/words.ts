@@ -154,3 +154,17 @@ export function duration(ms: number): string {
   if (minutes < 60) return `${minutes}m ${pad(seconds % 60)}s`
   return `${Math.floor(minutes / 60)}h ${pad(minutes % 60)}m`
 }
+
+const LIST = new Intl.ListFormat("en-GB", { type: "conjunction" })
+
+/** Machines as one reads them in a row: "arc, devbox and this Mac". */
+export const named = (names: readonly string[]): string => LIST.format(names)
+
+/** `named`, each name a part of its own, for a line that draws the names
+ * apart from the words between them. */
+export const namedParts = (
+  names: readonly string[]
+): (string | { name: string })[] =>
+  LIST.formatToParts(names).map((part) =>
+    part.type === "element" ? { name: part.value } : part.value
+  )

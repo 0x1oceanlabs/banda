@@ -13,9 +13,10 @@
  * marks call again on their own next beat.
  */
 import type { Engine } from "@banda/contract"
-import type { Quieted, SaidQuiet } from "@banda/contract/network"
+import { sameData } from "@banda/core"
+import type { Carried, Quieted, SaidQuiet } from "@banda/contract/network"
 import { type Readable, Store, useStore } from "@banda/core/react"
-import { HOUR, MINUTE, wakes } from "@banda/ui/lib/words"
+import { HOUR, MINUTE, namedParts, wakes } from "@banda/ui/lib/words"
 import { dayAt } from "./later-time"
 
 /** Quiet until a time, in ms; until it is turned off; or off. */
@@ -68,6 +69,50 @@ export function quietOf(said: SaidQuiet | null, now: number): Quiet {
  * off as a time long past. */
 export function untilOf(quiet: Quiet): number | null {
   return quiet === "on" ? null : quiet === "off" ? 0 : quiet
+}
+
+/** A piece of the line that says where Quiet holds: words, or a team
+ * machine's name, which the bell draws apart. */
+export type CarriedPart = string | { name: string }
+
+/**
+ * Where the Person's Quiet holds beyond this machine, as one line of
+ * words (variant A of the mock, #2867): on the team machines that took
+ * it, and for each that did not, why. None where it holds here alone.
+ */
+export function carriedLine(carried: readonly Carried[]): CarriedPart[] {
+  if (carried.length === 0) return []
+  const of = (stands: Carried["carry"]["stands"]) =>
+    carried
+      .filter(({ carry }) => carry.stands === stands)
+      .map(({ machine }) => machine)
+  const holds = of("holds")
+  const line: CarriedPart[] =
+    holds.length > 0
+      ? ["Quiet here and on ", ...namedParts(holds), "."]
+      : ["Quiet here."]
+  const clause = (names: string[], one: string, many: string) => {
+    if (names.length > 0)
+      line.push(" ", ...namedParts(names), names.length > 1 ? many : one)
+  }
+  clause(
+    of("missed"),
+    " is away: it goes quiet when it is back.",
+    " are away: they go quiet when they are back."
+  )
+  clause(
+    of("later"),
+    " keeps a Quiet set there since.",
+    " keep a Quiet set there since."
+  )
+  for (const { machine, carry } of carried) {
+    if (carry.stands !== "refused") continue
+    // The other machine's own words, as a sentence of their own.
+    const words = carry.words.trim()
+    line.push(" ", { name: machine }, " did not take it.")
+    if (words) line.push(` ${words}${/[.!?]$/.test(words) ? "" : "."}`)
+  }
+  return line
 }
 
 /** The engine Quiet is the Person's on, as the window reaches it. */
@@ -171,6 +216,8 @@ export const quiet = new Quieting()
 
 const same = (value: Quiet) => value
 const hereOnly = (said: Quieted) => said.here_only
+const NONE: Carried[] = []
+const carriedOf = (said: Quieted) => said.carried ?? NONE
 
 /** This window's Quiet, drawn again as it changes. */
 export function useQuiet(): Quiet {
@@ -180,4 +227,10 @@ export function useQuiet(): Quiet {
 /** Whether the Person's Quiet holds on this machine alone. */
 export function useQuietHereOnly(): boolean {
   return useStore(quiet.said, hereOnly)
+}
+
+/** The team machines the Person's Quiet was carried to, and how it
+ * stands at each (#2867). */
+export function useQuietCarried(): readonly Carried[] {
+  return useStore(quiet.said, carriedOf, sameData)
 }

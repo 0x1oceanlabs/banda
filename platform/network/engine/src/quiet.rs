@@ -143,7 +143,8 @@ pub struct Quieting {
 
 /// The Person's Quiet as this machine has it (ADR 0181): none before
 /// anyone set it. `here_only` where the network's log had no room for
-/// it, so it holds on this machine alone.
+/// it, so the other machines of the Person's network do not have it; the
+/// team machines it was carried to do (`carried`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "network/")]
 pub struct Quieted {
@@ -151,7 +152,7 @@ pub struct Quieted {
     pub here_only: bool,
     /// Where this machine's engine carried it, to machines of a team where
     /// the Person is a member (#2867), and how it stands at each: none
-    /// where it holds on this machine alone.
+    /// where it was carried nowhere.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<Carried>>")]
     pub carried: Vec<Carried>,
