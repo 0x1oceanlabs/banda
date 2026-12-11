@@ -21,7 +21,9 @@ use crate::client::{Client, Pipe};
 use crate::there::{self, Kept};
 use banda_agents::moving::{Carried, Carrier, Stayed, There, Watch};
 use banda_kernel::devices::Devices as _;
-use banda_kernel::{Code, CommandId, Kernel, Named, Participant, PersonId, ProjectId, Refusal};
+use banda_kernel::{
+    Caller, Code, CommandId, Kernel, Named, Participant, PersonId, ProjectId, Refusal,
+};
 use banda_network::{Paired, door_at};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -191,7 +193,7 @@ impl Reach {
     }
 
     /// One method of this engine, in `project` seen in its Copy `copy`,
-    /// where a Task works in one.
+    /// where a Task works in one, as its Person.
     async fn here_in(
         &self,
         project: ProjectId,
@@ -200,9 +202,22 @@ impl Reach {
         params: Value,
     ) -> Result<Value, Refusal> {
         let person = Participant::Person(self.owner);
+        self.here_as(person, project, copy, method, params).await
+    }
+
+    /// One method of this engine, in `project` seen in `copy`, as
+    /// `caller`.
+    async fn here_as(
+        &self,
+        caller: impl Into<Caller>,
+        project: ProjectId,
+        copy: Option<&str>,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, Refusal> {
         let command = Some(CommandId::new());
         let answer = (self.kernel)
-            .answer_in(person, method, Some(project), copy, command, None, params)
+            .answer_in(caller, method, Some(project), copy, command, None, params)
             .await?;
         Ok(answer.value)
     }
@@ -375,12 +390,24 @@ async fn reach(roads: &Reach, watch: &dyn Watch, to: &There) -> Result<Guest, St
 async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), Stayed> {
     let (thread, from) = (moved.thread, moved.from);
     let Some(to) = &moved.there else {
-        // Within this machine: the one step, then the message, there.
+        // Within this machine: the one step, then the message, there, as
+        // the one who asked, by their rights now (#2937): an Agent behind
+        // its own Project's wall.
+        let by = match moved.by {
+            Some(Participant::Agent(agent)) => Caller::agent(agent, from),
+            Some(asker) => Caller::from(asker),
+            None => Caller::from(Participant::Person(roads.owner)),
+        };
         let ask = json!({ "thread": thread, "project": moved.project });
-        roads.here(from, "agents.move_task", ask).await?;
+        roads
+            .here_as(by.clone(), from, None, "agents.move_task", ask)
+            .await?;
         if let Some(text) = &moved.message {
             let send = json!({ "thread": thread, "text": text });
-            if let Err(refusal) = roads.here(moved.project, "agents.send", send).await {
+            let sent = roads
+                .here_as(by, moved.project, None, "agents.send", send)
+                .await;
+            if let Err(refusal) = sent {
                 tracing::warn!(%refusal, "a moved Task did not take its Person's message");
             }
         }

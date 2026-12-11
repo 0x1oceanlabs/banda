@@ -68,7 +68,7 @@ pub struct MoveThread {
     pub project: ProjectId,
 }
 
-/// Moves `thread` from the call's Project to `project`, for the Person
+/// Moves `thread` from the call's Project to `project`, for the one
 /// who calls. One there already stays as it is.
 pub async fn move_task(
     live: &Live,
@@ -76,11 +76,6 @@ pub async fn move_task(
     MoveThread { thread, project }: MoveThread,
 ) -> Result<(), Refusal> {
     let author = call.participant();
-    if author.agent().is_some() {
-        return Err(Refusal::forbidden(
-            "Only a Person moves a Task to another Project.",
-        ));
-    }
     let here = call.project();
     if project == here.id() {
         return Ok(());

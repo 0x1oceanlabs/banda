@@ -14291,10 +14291,13 @@ async fn a_person_moves_a_thread_to_another_project_whole_and_its_session_goes_o
     assert!(home_folder.join("made.txt").is_file());
     assert!(!work_folder.join("made.txt").exists());
 
-    // Moved where it is, it stays; only a Person moves it, to a Project
-    // there is.
+    // Moved where it is, it stays; its Agent moves it only where its
+    // Person trusts the Project, to a Project there is.
     home.move_to(person, &thread, home.project).await.unwrap();
     assert!(home.lists(&thread).await);
+    let trust = |trusted: bool| json!({ "project": home.project, "trusted": trusted });
+    let untrusted = home.call_in(None, person, "projects.trust", trust(false));
+    untrusted.await.unwrap();
     let refused = home
         .move_to(agent_of(&view), &thread, work.project)
         .await
@@ -14309,6 +14312,94 @@ async fn a_person_moves_a_thread_to_another_project_whole_and_its_session_goes_o
     let none = home.move_to(person, &none, work.project).await.unwrap_err();
     assert_eq!(none.code, Code::NotFound, "{none:?}");
     assert!(home.lists(&thread).await && !work.lists(&thread).await);
+
+    // Trusted, its Agent moves it as its Person does, and the move is
+    // its own (ADR 0162, decisions 4 and 7).
+    home.call_in(None, person, "projects.trust", trust(true))
+        .await
+        .unwrap();
+    let passed = Caller {
+        only: Some(home.project),
+        ..Caller::from(agent_of(&view))
+    };
+    let params = json!({ "thread": thread, "project": work.project });
+    let command = Some(CommandId::new());
+    let moved = (home.kernel).call(
+        passed,
+        "agents.move_task",
+        Some(home.project),
+        command,
+        params,
+    );
+    moved.await.unwrap();
+    assert!(!home.lists(&thread).await && work.lists(&thread).await);
+    let arrived = work.facts("thread.arrived").await;
+    assert_eq!(arrived.last().unwrap().author, agent_of(&view));
+}
+
+// An Agent asks for its Task's move, and cancels it, where its Person
+// trusts its Project, as they do; in one they do not, it is refused (ADR
+// 0162, decision 7). The job carries it as the Agent.
+#[tokio::test]
+async fn an_agent_asks_for_its_tasks_move_and_cancels_it_where_its_person_trusts_the_project() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let person = work.person();
+    let sent = work.send(None, "wait").await;
+    let thread = sent["task"].clone();
+    work.until(&thread, |v| {
+        texts(v).contains(&"message: Waiting.".to_owned())
+    })
+    .await;
+    let agent = Participant::Agent(work.listed(&thread).await.agent);
+    let as_agent = |method: &'static str, params: Value| {
+        let passed = Caller {
+            only: Some(work.project),
+            ..Caller::from(agent)
+        };
+        let command = Some(CommandId::new());
+        (work.kernel).call(passed, method, Some(work.project), command, params)
+    };
+    let trust = async |trusted: bool| {
+        let trust = json!({ "project": work.project, "trusted": trusted });
+        let said = work.call_in(None, person, "projects.trust", trust);
+        said.await.unwrap();
+    };
+    let ask = json!({ "thread": thread, "project": home.project, "name": "Home" });
+    let cancel = json!({ "thread": thread });
+
+    trust(false).await;
+    let refused = as_agent("agents.move_to", ask.clone()).await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+    trust(true).await;
+    // Its words in the moved Task would be its Person's, and a door it
+    // names is checked against no machine of theirs yet.
+    let mut words = ask.clone();
+    words["message"] = json!("go on");
+    let refused = as_agent("agents.move_to", words).await.unwrap_err();
+    assert!(
+        refused.message.starts_with("`message` is your Person's"),
+        "{refused:?}"
+    );
+    let mut there = ask.clone();
+    there["there"] = json!({
+        "machine": "devbox", "host_key": "AAAA", "device": uuid::Uuid::now_v7(),
+        "project": home.project,
+    });
+    let refused = as_agent("agents.move_to", there).await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+    as_agent("agents.move_to", ask).await.unwrap();
+    trust(false).await;
+    let refused = as_agent("agents.cancel_move", cancel.clone()).await;
+    assert_eq!(refused.unwrap_err().code, Code::Forbidden);
+    trust(true).await;
+    as_agent("agents.cancel_move", cancel.clone())
+        .await
+        .unwrap();
+    let none = as_agent("agents.cancel_move", cancel).await.unwrap_err();
+    assert_eq!(none.code, Code::NotFound, "{none:?}");
+    assert!(work.lists(&thread).await && !home.lists(&thread).await);
 }
 
 #[tokio::test]

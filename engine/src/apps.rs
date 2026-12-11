@@ -1413,15 +1413,11 @@ mod tests {
                     "agents.go_on",
                     "agents.move_task",
                     "agents.move_to",
+                    "agents.cancel_move",
                     "agents.archive",
                     "agents.unarchive",
                     "agents.rename",
                 ],
-            ),
-            (
-                Persons,
-                "only a Person cancels a Task's move",
-                &["agents.cancel_move"],
             ),
             (
                 Windows,

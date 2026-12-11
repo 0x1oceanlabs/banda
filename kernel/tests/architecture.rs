@@ -325,7 +325,8 @@ fn no_person_is_compared_with_the_owner_but_in_access() {
 /// 8). A list that only falls, as #2929's slice 3 takes each into a right.
 // list: agent-asked-by-hand
 const AGENT_ASKED: &[(&str, usize)] = &[
-    // What only a Person does, by hand still: moving a Task, a Later
+    // What only a Person does, by hand still: a Task's move to another
+    // machine and the words that go with one, its steps there, a Later
     // that goes on by itself, what they saw, how freely an Agent acts,
     // their words to every Agent, a switch of account.
     ("apps/agents/engine/src/elsewhere.rs", 2),
@@ -338,7 +339,6 @@ const AGENT_ASKED: &[(&str, usize)] = &[
     ("apps/agents/engine/src/switch_asks.rs", 1),
     ("apps/agents/engine/src/switching.rs", 1),
     ("apps/agents/engine/src/to_machine.rs", 1),
-    ("apps/agents/engine/src/to_project.rs", 1),
     // The Person's own gestures in their tabs, beside the Agent's tools.
     ("apps/browser/engine/src/lib.rs", 1),
     ("apps/browser/engine/src/machine.rs", 6),

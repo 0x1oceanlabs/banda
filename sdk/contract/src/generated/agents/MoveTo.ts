@@ -13,7 +13,8 @@ export type MoveTo = { thread: ThreadId,
  */
 project: ProjectId, 
 /**
- * That Project's name, for the words a refusal says.
+ * That Project's name, for the words a refusal says, with `there`:
+ * a Project of this machine is named by its own name.
  */
 name?: string, 
 /**
