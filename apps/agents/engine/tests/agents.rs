@@ -8650,7 +8650,7 @@ async fn an_answer_from_a_project_this_one_refuses_is_not_let_in_and_its_asker_t
 #[tokio::test]
 async fn an_answer_from_another_machine_not_trusted_is_held_once() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let (on_arc, on_mac, (_, cut)) = two_machines(arc.path(), mac.path()).await;
+    let (on_arc, on_mac, (_, cut, _)) = two_machines(arc.path(), mac.path()).await;
     let (a, _) = on_arc.finish(None, "hello").await;
     let (b, vb) = on_mac.finish(None, "hi there").await;
     let trust = json!({ "project": on_arc.project, "trusted": false });
