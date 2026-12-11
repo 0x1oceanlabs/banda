@@ -1,7 +1,7 @@
 //! A file that comes from another machine (ADR 0120, decision 4). No
-//! engine talks to another, so the Person's window carries it: it reads
-//! the file from the machine that has it and writes each piece to this
-//! one ([`take`]), which then puts the file in its folder ([`plan`],
+//! engine talks to another, so the Person's window carries it, or their
+//! Agent where they trust the Project: it reads the file from the
+//! machine that has it and writes each piece to this one ([`take`]), which then puts the file in its folder ([`plan`],
 //! [`land`]), as a move from the Project's data does, by the rule a copy
 //! keeps for a name taken.
 //!
@@ -10,11 +10,11 @@
 //! name. It goes as the copy lands or is cancelled
 //! ([`forget`]), and what a copy left behind goes after a day ([`sweep`]).
 //!
-//! Only a Person carries, as for a Thread's move (ADR 0116, decision 4).
+//! Carrying needs `Manage`, as a Thread's move does (ADR 0162, decision 7).
 
 use crate::model::{Clash, Clashing, Done};
 use crate::ops::{self, Plan, Run};
-use banda_kernel::{Call, Refusal};
+use banda_kernel::Refusal;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -27,15 +27,6 @@ pub const PIECE: usize = 512 * 1024;
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 /// The pieces of a copy, in its folder.
 const PART: &str = "part";
-
-pub fn person_only(call: &Call) -> Result<(), Refusal> {
-    if call.participant().agent().is_some() {
-        return Err(Refusal::forbidden(
-            "Only a Person copies a file from another machine.",
-        ));
-    }
-    Ok(())
-}
 
 /// The folder of copy `job` in the Project's data: the job's name is one
 /// a window gives, letters, digits and `-`, so never a path.

@@ -678,8 +678,10 @@ async fn a_file_placed_where_its_name_is_taken_asks_keeps_both_or_skips() {
 }
 
 #[tokio::test]
-async fn only_a_person_carries_a_file_from_another_machine() {
+async fn an_agent_carries_a_file_from_another_machine_where_its_person_trusts_the_project() {
     let world = World::new().await;
+    let trust = |trusted: bool| json!({ "project": world.project, "trusted": trusted });
+    world.command("projects.trust", trust(false)).await.unwrap();
     let piece = piece_of("job", 0, b"x");
     let refusal = refused(
         world
@@ -687,16 +689,41 @@ async fn only_a_person_carries_a_file_from_another_machine() {
             .await,
     );
     assert_eq!(refusal.code, Code::Forbidden);
-    world.command("files.take_piece", piece).await.unwrap();
+    world
+        .command("files.take_piece", piece.clone())
+        .await
+        .unwrap();
     let ask = json!({ "job": "job", "into": "", "name": "x.txt", "size": 1 });
     let refusal = (world.stream_as_agent("files.place", ask.clone()).await).expect_err("it went");
     assert_eq!(refusal.code, Code::Forbidden);
-    // Nor does an Agent's cancel take the Person's pieces away.
+    // Where its Person trusts the Project, it does as they do (ADR 0162,
+    // decision 7).
+    world.command("projects.trust", trust(true)).await.unwrap();
+    // Its cancel takes the pieces away, as theirs does.
+    let taken = world.command_as_agent("files.take_piece", piece.clone());
+    taken.await.unwrap();
+    let cancel = json!({ "job": "job" });
     world
-        .command_as_agent("files.cancel", json!({ "job": "job" }))
+        .command_as_agent("files.cancel", cancel)
         .await
         .unwrap();
-    assert!(matches!(placed(&world, ask).await, Job::Done(_)));
+    assert!(
+        unplaced(&world, ask.clone())
+            .await
+            .message
+            .contains("again")
+    );
+    world
+        .command_as_agent("files.take_piece", piece)
+        .await
+        .unwrap();
+    let mut placing = world.stream_as_agent("files.place", ask).await.unwrap();
+    let mut last = None;
+    while let Some(piece) = placing.recv().await {
+        last = Some(piece);
+    }
+    let last: Job = serde_json::from_value(last.expect("no piece")).unwrap();
+    assert!(matches!(last, Job::Done(_)), "{last:?}");
     assert_eq!(world.text("x.txt"), "x");
 }
 

@@ -28,8 +28,10 @@ the same PR.
   bytes came: a stream as `files.copy` is, with its rule for a name
   taken, its progress, its stop and a copy's undo. One that did not
   come whole is not placed; the pieces go as it lands, with
-  `files.cancel`, or after a day. Only a Person carries
-  (`engine/src/carried.rs`).
+  `files.cancel`, or after a day. Both need `Manage`: an Agent carries
+  only where its Person trusts the Project, and as it places, its walled
+  thread reaches the copies' folder in the Project's data too
+  (`engine/src/carried.rs`; ADR 0162, decision 7).
   In the Pane (`pane/src/across.ts`, `acts.tsx`'s `bring`), a drop or a
   paste of another machine's files copies them here: the window reads
   each where it is, by range through the file host, looks at it before

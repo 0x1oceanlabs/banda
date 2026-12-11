@@ -115,7 +115,7 @@ files.locate	read	read	call	-	-	-	-
 files.make	write	act	command	-	-	-	-
 files.move	write	act	stream	-	-	-	-
 files.opened	write	act	command	-	-	-	-
-files.place	write	act	stream	-	-	-	-
+files.place	manage	act	stream	-	-	-	-
 files.places	read	read	call	-	-	-	-
 files.read	read	read	call	-	-	-	-
 files.recent	read	read	call	-	-	-	-
@@ -125,7 +125,7 @@ files.search	read	read	stream	-	-	-	-
 files.sheet	read	read	call	-	-	-	-
 files.size	read	read	stream	-	-	-	-
 files.stat	read	read	call	-	-	-	-
-files.take_piece	write	act	command	-	-	-	-
+files.take_piece	manage	act	command	-	-	-	-
 files.thumb	read	read	call	-	-	-	-
 files.trash	write	act	command	-	-	-	-
 files.trashed	read	read	call	-	-	-	-

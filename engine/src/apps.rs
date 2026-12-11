@@ -1463,17 +1463,15 @@ mod tests {
                     "files.restore",
                     "files.delete",
                     "files.empty",
-                ],
-            ),
-            (
-                Windows,
-                "what the Files Pane says of the Person's hand: a file opened, one carried from another machine, a job stopped",
-                &[
-                    "files.opened",
                     "files.take_piece",
                     "files.place",
                     "files.cancel",
                 ],
+            ),
+            (
+                Windows,
+                "what the Files Pane says of the Person's hand: a file opened",
+                &["files.opened"],
             ),
             (
                 Persons,

@@ -138,17 +138,18 @@ move: StreamMethod<MoveAsk, Job>,
  */
 copy: StreamMethod<MoveAsk, Job>, 
 /**
- * Keeps a piece of a file the Person's window carries from another
- * machine, 512 KiB at most, at its byte: the next one, or the
+ * Keeps a piece of a file carried from another machine, 512 KiB
+ * at most, at its byte: the next one, or the
  * first, which begins the copy anew. In the Project's data, until
- * `place` or `cancel`, or a day. Only the Person's.
+ * `place` or `cancel`, or a day. An Agent copies one where its
+ * Person trusts the Project (ADR 0162, decision 7).
  */
 take_piece: CommandMethod<PieceAsk, null>, 
 /**
  * Puts the file `take_piece` kept into a folder under its name,
  * when all its bytes came: where the name is taken, as `copy`
  * does, and it says how far it is, stops and ends as `copy`
- * does. Only the Person's.
+ * does.
  */
 place: StreamMethod<PlaceAsk, Job>, 
 /**
