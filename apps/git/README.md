@@ -84,6 +84,24 @@ it.
   before anyone asks for one, as `invalid`, which a new Task's start
   shows (`projects.may_copy`).
 
+A Project's file carries its folder as a git bundle (ADR 0184, decision
+2; `folder.rs`, `Copier::bundle` and `unbundle`):
+
+- `bundle` writes, with an index of its own, one commit on `HEAD` of the
+  work tree as it is: files changed and new, and those git ignores, as
+  `.env`. It has a ref of its own under `refs/banda/backup/` while
+  `git bundle --all` writes every ref, and only then: the Person's index,
+  refs and files are left as they were. A folder git ignores, an ignored
+  file over 100 MB (`TOO_BIG`), a repository inside, a submodule or not,
+  and what a filter cleans, as Git LFS's, stay out, each named by its
+  path in the answer; ignored files go by their names as they are.
+- `unbundle` makes a repository of the same object format in the folder
+  the kernel names, and never in one around it; takes every ref by
+  `git bundle unbundle`, as a Thread's move does, but a backup's
+  snapshot; adds the remotes, checks the branch
+  out and lays the snapshot on the work tree, leaving the index at
+  `HEAD`: the work not committed is work not committed again.
+
 A turn's checkpoints are of the folder its Thread works in: its Copy,
 when its start names one (`checkpoint.rs`, which hears `thread.started`
 for it); their refs are the repository's, which every Copy of it shares.

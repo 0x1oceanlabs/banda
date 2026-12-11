@@ -3372,9 +3372,61 @@ fn a_project_backed_up_on_one_machine_goes_on_in_the_same_task_on_another() {
         .expect("the fake agent replies")
     };
 
+    let git = |folder: &Path, args: &[&str]| {
+        let ran = Command::new("git")
+            .args([
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "-C",
+            ])
+            .arg(folder)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(ran.status.success(), "git {args:?}: {ran:?}");
+        String::from_utf8(ran.stdout).unwrap()
+    };
+
     let (_one, _held, one) = here.serve();
-    let project = here.ok("projects.create", None, json!({ "name": "Work" }));
-    let project = text(&project["id"]).to_owned();
+    let made = here.ok("projects.create", None, json!({ "name": "Work" }));
+    let project = text(&made["id"]).to_owned();
+    // Its folder is a repository, with work not committed, a file new,
+    // a secret git ignores and a folder a build makes again.
+    let work = PathBuf::from(text(&made["folder"]));
+    std::fs::write(work.join("README"), "one").unwrap();
+    std::fs::write(work.join(".gitignore"), "node_modules/\n.env\n").unwrap();
+    git(&work, &["init", "--quiet", "--initial-branch=main"]);
+    git(&work, &["add", "."]);
+    git(&work, &["commit", "--quiet", "-m", "first"]);
+    git(
+        &work,
+        &["remote", "add", "origin", "https://example.com/work.git"],
+    );
+    std::fs::write(work.join("README"), "two").unwrap();
+    std::fs::write(work.join("notes.txt"), "new").unwrap();
+    std::fs::write(work.join(".env"), "SECRET=1").unwrap();
+    std::fs::create_dir_all(work.join("node_modules")).unwrap();
+    std::fs::write(work.join("node_modules/x.js"), "built").unwrap();
+    // And a repository of its own inside it, which goes as its commit.
+    let nested = work.join("vendor/lib");
+    std::fs::create_dir_all(&nested).unwrap();
+    std::fs::write(nested.join("lib.rs"), "fn f() {}").unwrap();
+    git(&nested, &["init", "--quiet"]);
+    git(&nested, &["add", "."]);
+    git(&nested, &["commit", "--quiet", "-m", "lib"]);
+    let as_it_is = || {
+        // `status` first: it writes the index's stat as it reads.
+        let said = [
+            "status --porcelain",
+            "rev-parse HEAD",
+            // A turn's checkpoints come as the turn ends, apart from this.
+            "for-each-ref refs/heads refs/remotes refs/tags refs/banda/backup",
+        ]
+        .map(|args| git(&work, &args.split(' ').collect::<Vec<_>>()));
+        (said, std::fs::read(work.join(".git/index")).unwrap())
+    };
     let send = json!({ "harness": "fake", "text": "hello" });
     let sent = here.ok("agents.send", Some(&project), send);
     replied(&here, &project, &sent["task"], "hello");
@@ -3387,16 +3439,39 @@ fn a_project_backed_up_on_one_machine_goes_on_in_the_same_task_on_another() {
         .collect();
     let file = here.root.with_file_name("work.banda");
     let backup = json!({ "project": project, "to": file });
-    here.ok("projects.backup", None, backup);
+    let before = as_it_is();
+    let backed = here.ok("projects.backup", None, backup);
+    assert_eq!(
+        backed["left_out"],
+        json!([
+            { "path": "node_modules/", "why": "ignored_folder" },
+            { "path": "vendor/lib", "why": "submodule" }
+        ])
+    );
+    let after = as_it_is();
+    assert_eq!(after.0, before.0, "the folder and its refs as they were");
+    assert!(after.1 == before.1, "its index as it was");
 
     let (_two, _also, two) = there.serve();
     let folder = there.root.join("Work");
-    std::fs::create_dir_all(&folder).unwrap();
     let restore =
         json!({ "from": file, "phrase": words.join(" "), "folder": folder, "trusted": true });
     let back = there.ok("projects.restore", None, restore);
     assert_eq!(text(&back["id"]), project, "under its own id");
     assert_ne!(one["host_key"], two["host_key"], "another machine");
+    // Its folder is back: the branch at its commit, the work not
+    // committed on top, the secret and the remote; not the build's.
+    let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
+    assert_eq!(git(&folder, &["branch", "--show-current"]).trim(), "main");
+    assert_eq!(
+        (read("README"), read("notes.txt"), read(".env")),
+        ("two".into(), "new".into(), "SECRET=1".into())
+    );
+    assert!(!folder.join("node_modules").exists());
+    let status = git(&folder, &["status", "--porcelain"]);
+    assert_eq!(status, " M README\n?? notes.txt\n", "{status}");
+    let origin = git(&folder, &["remote", "get-url", "origin"]);
+    assert_eq!(origin.trim(), "https://example.com/work.git");
     let again = json!({ "thread": sent["task"], "text": "again" });
     there.ok("agents.send", Some(&project), again);
     let items = replied(&there, &project, &sent["task"], "again");

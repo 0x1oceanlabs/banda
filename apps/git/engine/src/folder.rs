@@ -324,19 +324,7 @@ async fn unpack_into(
     if let Some(branch) = branch.as_deref().filter(|branch| Some(*branch) != own) {
         went_another_way(&repo, branch, &head).await?;
     }
-    let checkout = match &branch {
-        Some(branch) => vec!["checkout", "--quiet", "-B", branch.as_str(), head.as_str()],
-        None => vec!["checkout", "--quiet", "--detach", head.as_str()],
-    };
-    repo.run([&checkout[..], &["--"]].concat(), repo.asked())
-        .await?;
-    repo.run(
-        ["read-tree", "-u", "--reset", snapshot.as_str()],
-        repo.asked(),
-    )
-    .await?;
-    repo.run(["reset", "--quiet", head.as_str()], repo.asked())
-        .await?;
+    lay(&repo, branch.as_deref(), &head, &snapshot).await?;
     if let Err(error) = std::fs::remove_file(&path) {
         tracing::warn!(%error, "a move's bundle could not be taken away");
     }
@@ -376,6 +364,225 @@ async fn went_another_way(repo: &Repo, branch: &str, head: &str) -> Result<(), R
         "The branch {branch} went another way in this folder: move the Task once they \
          agree."
     )))
+}
+
+/// Checks `branch` out at `head`, or `head` alone, and lays `snapshot`,
+/// a commit on it, on the work tree: its work is work not committed again,
+/// the index at `head`. As the Person's own git, hooks and all.
+async fn lay(repo: &Repo, branch: Option<&str>, head: &str, snapshot: &str) -> Result<(), Refusal> {
+    let checkout = match branch {
+        Some(branch) => ["checkout", "--quiet", "-B", branch, head, "--"].to_vec(),
+        None => ["checkout", "--quiet", "--detach", head, "--"].to_vec(),
+    };
+    repo.run(checkout, repo.asked()).await?;
+    repo.run(["read-tree", "-u", "--reset", snapshot], repo.asked())
+        .await?;
+    repo.run(["reset", "--quiet", head], repo.asked()).await?;
+    Ok(())
+}
+
+/// Where a backup's snapshot is kept while its bundle is written, and
+/// only then, each under a name of its own (ADR 0184, decision 2).
+const BACKUP: &str = "refs/banda/backup/";
+
+/// An ignored file bigger than this stays out of a Project's file, and is
+/// named so (ADR 0184, decision 2).
+pub const TOO_BIG: u64 = 100 << 20;
+
+/// How long writing or taking a whole repository's bundle may take.
+const WHOLE: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
+/// What a listing of the whole folder may hold: no cap, so nothing of it
+/// is left out unsaid.
+fn whole(index: Option<&std::path::Path>, stdin: Option<Vec<u8>>) -> Opts<'_> {
+    Opts {
+        cap: Some(usize::MAX),
+        index,
+        stdin,
+        time: Some(WHOLE),
+        ..Opts::default()
+    }
+}
+
+/// The names `listed` says, each ended with a NUL.
+fn names(listed: &[u8]) -> impl Iterator<Item = &[u8]> {
+    listed.split(|b| *b == 0).filter(|name| !name.is_empty())
+}
+
+/// Writes the whole repository of `repo` to `to`, one bundle of every
+/// ref, with the folder's work not committed, ignored files but those
+/// too big and ignored folders, as a snapshot commit on `HEAD`; says what
+/// stayed out. The folder, its index and its refs are as they were: the
+/// snapshot is made through an index of the engine's own, and its ref is
+/// there only while the bundle is written.
+pub async fn bundle_whole(
+    repo: &Repo,
+    to: &std::path::Path,
+) -> Result<banda_kernel::Bundled, Refusal> {
+    use banda_kernel::{Left, LeftOut};
+    let Some(head) = repo.head().await? else {
+        return Err(Refusal::conflict(
+            "This folder's repository has no commit yet: commit once, then back it up.",
+        ));
+    };
+    let branch = repo.branch().await?;
+    let mut left_out = Vec::new();
+    let said = |path: &[u8], why| LeftOut {
+        path: String::from_utf8_lossy(path).into_owned(),
+        why,
+    };
+    let ignored = [
+        "ls-files",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "--directory",
+        "-z",
+    ];
+    let ignored = repo.run(ignored, whole(None, None)).await?.stdout;
+    let mut carried = Vec::new();
+    for name in names(&ignored) {
+        let size = || std::fs::metadata(repo.top.join(String::from_utf8_lossy(name).as_ref()));
+        if name.ends_with(b"/") {
+            left_out.push(said(name, Left::IgnoredFolder));
+        } else if size().is_ok_and(|found| found.len() > TOO_BIG) {
+            left_out.push(said(name, Left::TooBig));
+        } else {
+            carried.extend_from_slice(name);
+            carried.push(0);
+        }
+    }
+    let (folder, index) = crate::index::own_index(repo).await?;
+    let opts = |stdin| whole(Some(&index), stdin);
+    // A file a filter cleans, as LFS's, goes as the index has it: Banda's
+    // own git runs no filter, and would carry its bytes as they are here.
+    let all = [
+        "ls-files",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "-z",
+    ];
+    let all = repo.run(all, opts(None)).await?.stdout;
+    let filtered = checkpoint::cleaned(repo, opts(None), all)
+        .await?
+        .ok_or_else(|| Refusal::conflict("This folder has more files than Banda can list."))?;
+    left_out.extend(filtered.iter().map(|name| said(name, Left::Lfs)));
+    let whole_index = &crate::index::INDEX[..];
+    let add = &[
+        "add",
+        "--all",
+        "--pathspec-from-file=-",
+        "--pathspec-file-nul",
+    ][..];
+    let all_but = checkpoint::all_but(&filtered);
+    repo.run([whole_index, add].concat(), opts(Some(all_but)))
+        .await?;
+    if !carried.is_empty() {
+        // Each by its name as it is: no glob nor magic takes in more.
+        let forced = [whole_index, &["--literal-pathspecs"], add, &["--force"]].concat();
+        repo.run(forced, opts(Some(carried))).await?;
+    }
+    // A repository inside this one, a submodule or not, goes as its
+    // commit, which its own remote holds.
+    let staged = repo.run(["ls-files", "--stage", "-z"], opts(None)).await?;
+    for entry in names(&staged.stdout).filter(|entry| entry.starts_with(b"160000 ")) {
+        if let Some(tab) = entry.iter().position(|b| *b == b'\t') {
+            left_out.push(said(&entry[tab + 1..], Left::Submodule));
+        }
+    }
+    let tree = repo.run(["write-tree"], opts(None)).await?.text();
+    let snapshot = checkpoint::commit_on(repo, &tree, Some(&head), "Banda backup").await?;
+    let mut remotes = Vec::new();
+    for name in repo.remotes().await? {
+        if let Some(url) = repo.config(&format!("remote.{name}.url")).await? {
+            remotes.push((name, url));
+        }
+    }
+    // Named as the index of this backup's own is, which no other has
+    // while it is there.
+    let own = folder.path().file_name().unwrap_or_default();
+    let reference = format!("{BACKUP}{}", own.to_string_lossy());
+    let kept = ["update-ref", reference.as_str(), snapshot.as_str()];
+    repo.run(kept, Opts::default()).await?;
+    let to = to.display().to_string();
+    let bundled = repo
+        .run(
+            ["bundle", "create", to.as_str(), "--all"],
+            whole(None, None),
+        )
+        .await;
+    let _ = repo
+        .run(["update-ref", "-d", reference.as_str()], Opts::default())
+        .await;
+    bundled?;
+    Ok(banda_kernel::Bundled {
+        branch,
+        head,
+        snapshot,
+        remotes,
+        left_out,
+    })
+}
+
+/// Makes `into`, an empty folder, the one `held` says `from` was bundled
+/// from: every ref of it, its remotes, its branch checked out at its
+/// commit, and the snapshot's work not committed on top. `environment`
+/// is where the Person's acts run there.
+pub async fn unbundle_whole(
+    from: &std::path::Path,
+    into: &std::path::Path,
+    environment: std::sync::Arc<dyn banda_kernel::Environment>,
+    held: &banda_kernel::Bundled,
+) -> Result<(), Refusal> {
+    let not_whole = || Refusal::invalid("This is not a Project's file from Banda, or not whole.");
+    if !commit(&held.head) || !commit(&held.snapshot) {
+        return Err(not_whole());
+    }
+    if let Some(branch) = &held.branch {
+        crate::act::ref_name(branch)?;
+    }
+    let format = match held.head.len() {
+        64 => "--object-format=sha256",
+        _ => "--object-format=sha1",
+    };
+    crate::run::git(into, ["init", "--quiet", format], Opts::default())
+        .await?
+        .checked()?;
+    // The repository just made, and never one around it.
+    let repo = crate::copy::top_at(into, environment)
+        .await
+        .map_err(|_| not_whole())?;
+    // Taken as a Thread's move takes its bundle: by `bundle unbundle`,
+    // then each ref but a backup's snapshot.
+    let from = from.display().to_string();
+    let taken = repo
+        .run(["bundle", "unbundle", from.as_str()], whole(None, None))
+        .await
+        .map_err(|_| not_whole())?
+        .text();
+    let refs: String = (taken.lines())
+        .filter_map(|line| line.split_once(' '))
+        .filter(|(sha, name)| commit(sha) && name.starts_with("refs/") && !name.starts_with(BACKUP))
+        .map(|(sha, name)| format!("create {name} {sha}\n"))
+        .collect();
+    let opts = Opts {
+        stdin: Some(refs.into_bytes()),
+        ..Opts::default()
+    };
+    repo.run(["update-ref", "--stdin"], opts).await?;
+    if repo.parent(&held.snapshot).await?.as_deref() != Some(held.head.as_str()) {
+        return Err(not_whole());
+    }
+    for (name, url) in &held.remotes {
+        crate::act::ref_name(name)?;
+        repo.run(
+            ["remote", "add", "--", name.as_str(), url.as_str()],
+            Opts::default(),
+        )
+        .await?;
+    }
+    lay(&repo, held.branch.as_deref(), &held.head, &held.snapshot).await
 }
 
 #[cfg(test)]

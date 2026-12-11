@@ -567,13 +567,18 @@ fn write_private_as(path: &Path, bytes: &[u8], synced: bool) -> io::Result<()> {
 /// folder it goes to, which is made: readable only by its user.
 fn beside(path: &Path, temporary: &Path) -> io::Result<std::fs::File> {
     if let Some(folder) = path.parent() {
-        std::fs::create_dir_all(folder)?;
+        folder_made(folder)?;
     }
     let mut options = std::fs::File::options();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     options.open(temporary)
+}
+
+/// Makes the folder `path`, and those above it, where they are not.
+pub(crate) fn folder_made(path: &Path) -> io::Result<()> {
+    std::fs::create_dir_all(path)
 }
 
 /// A new file being written beside the place it goes, readable only by its
