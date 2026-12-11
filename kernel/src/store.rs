@@ -156,6 +156,16 @@ CREATE TABLE kernel_cursors (
 ALTER TABLE kernel_receipts ADD COLUMN written INTEGER NOT NULL DEFAULT 0;
 UPDATE kernel_receipts SET written = 1 WHERE answered = 0 AND seq IS NOT NULL;
 "#,
+    // An effect held for a machine whose Banda is older than it (ADR 0183,
+    // decision 5): by that machine's host key and the version it said,
+    // until it says another; and when it woke, which its deadline counts
+    // from then.
+    r#"
+ALTER TABLE kernel_outbox ADD COLUMN held_host TEXT;
+ALTER TABLE kernel_outbox ADD COLUMN held_version TEXT;
+ALTER TABLE kernel_outbox ADD COLUMN woke_at INTEGER;
+CREATE INDEX kernel_outbox_held ON kernel_outbox (held_host) WHERE held_host IS NOT NULL;
+"#,
 ];
 
 type Job = Box<dyn FnOnce(&mut Connection) + Send>;

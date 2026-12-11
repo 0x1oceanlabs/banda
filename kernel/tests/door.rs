@@ -259,7 +259,7 @@ impl Module for Carry {
             return match at {
                 "seize" => {
                     let id = banda_kernel::CommandId::new();
-                    project.deliver(to, id, at, author, json!({})).await
+                    Ok(project.deliver(to, id, at, author, json!({})).await?)
                 }
                 _ => {
                     let read = project.read_everywhere(at, author, json!({})).await;

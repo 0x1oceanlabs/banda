@@ -36,7 +36,7 @@ use crate::talk::By;
 use crate::{Message, Sent, Target, Waiting, waits};
 use banda_kernel::{
     AgentId, Call, Code, CommandId, Effect, Error, Fence, ModuleProject, Outcome, Participant,
-    ProjectId, Refusal, Tx, decode,
+    ProjectId, Refusal, Settled, Tx, Undelivered, decode,
 };
 use rusqlite::Connection;
 use schemars::JsonSchema;
@@ -259,10 +259,15 @@ pub async fn write_to(
     let sent = here.deliver(project, id, "asked", call.participant(), params);
     match sent::going(here, (from, agent), (project, &asked), sent).await {
         Ok(sent) => serde_json::from_value(sent).map_err(|_| Refusal::internal()),
-        // Its machine does not answer now: the message waits here, and
-        // goes as it does, or Banda tells the Agent it did not (ADR
-        // 0166, decision 6).
-        Err(refused) if refused == banda_kernel::machine_away() => {
+        // Its machine does not answer now, or its Banda is older (ADR
+        // 0183, decision 5): the message waits here, and goes as it can,
+        // or Banda tells the Agent it did not (ADR 0166, decision 6).
+        Err(not) => {
+            let waits = match not {
+                Undelivered::Refused(refused) if refused == banda_kernel::machine_away() => away(),
+                Undelivered::Held(older) => older.words(),
+                Undelivered::Refused(refused) => return Err(refused),
+            };
             let key = format!("ask:{from}");
             let ask = Ask {
                 id,
@@ -276,10 +281,9 @@ pub async fn write_to(
                 turn: None,
                 item: None,
                 held: false,
-                paused: Some(away()),
+                paused: Some(waits),
             })
         }
-        Err(refused) => Err(refused),
     }
 }
 
@@ -355,15 +359,16 @@ pub async fn carry_ask(project: ModuleProject, effect: &Effect) -> Outcome {
                 "Your message to the Task {thread} was delivered: its machine answers again.{waits}"
             )
         }
-        Err(refused) if refused.code == Code::MayHaveRun => format!(
+        Err(Undelivered::Held(older)) => return Outcome::Held(older),
+        Err(Undelivered::Refused(refused)) if refused.code == Code::MayHaveRun => format!(
             "Your message to the Task {thread} may not have been delivered: {}",
             refused.message
         ),
-        Err(refused) if refused.code.is_final() => format!(
+        Err(Undelivered::Refused(refused)) if refused.code.is_final() => format!(
             "Your message to the Task {thread} was not delivered: {}",
             refused.message
         ),
-        Err(refused) => return Outcome::Retry(refused.message),
+        Err(Undelivered::Refused(refused)) => return Outcome::Retry(refused.message),
     };
     let told = move |tx: &mut Tx<'_>| {
         if let (Some(entry), Some(went)) = (entry, went) {
@@ -377,16 +382,15 @@ pub async fn carry_ask(project: ModuleProject, effect: &Effect) -> Outcome {
     }
 }
 
-/// Tells the Agent whose message waited for its machine past
-/// [`WAITS_FOR`] that it was not delivered.
-pub fn settle_ask(tx: &mut Tx<'_>, effect: &Effect) -> Result<(), Error> {
+/// Tells the Agent whose message did not arrive, past [`WAITS_FOR`] or
+/// held for a machine that left the network, that it was not delivered.
+pub fn settle_ask(tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Result<(), Error> {
     let Ok(Ask { asked, .. }) = serde_json::from_value::<Ask>(effect.payload.clone()) else {
         return Ok(());
     };
-    sent::unanswered(tx, &asked, MINUTES)?;
+    let why = sent::unanswered(tx, &asked, settled, MINUTES)?;
     let says = format!(
-        "Your message to the Task {} was not delivered: its machine did not answer within \
-         {MINUTES} minutes.",
+        "Your message to the Task {} was not delivered: {why}.",
         asked.thread
     );
     waits::tell(tx, asked.asker.place.thread, &says)
@@ -783,7 +787,7 @@ pub async fn answered(call: Call, mut answered: Answered) -> Result<(), Refusal>
         let on = call
             .project()
             .deliver(to, CommandId::new(), "answered", author, params);
-        on.await?;
+        on.await.map_err(Refusal::from)?;
     }
     Ok(())
 }
@@ -921,11 +925,12 @@ pub(crate) async fn arrive(
     let again = once.then(CommandId::new);
     match deliver_once_more(project, to, (id, again), method, agent, params).await {
         Ok(_) => Outcome::Done,
-        Err(refused) if refused.code.is_final() => {
+        Err(Undelivered::Held(older)) => Outcome::Held(older),
+        Err(Undelivered::Refused(refused)) if refused.code.is_final() => {
             tracing::warn!(%refused, method, "nothing arrived in another Project's Task");
             Outcome::Done
         }
-        Err(refused) => Outcome::Retry(refused.message),
+        Err(Undelivered::Refused(refused)) => Outcome::Retry(refused.message),
     }
 }
 
@@ -939,11 +944,11 @@ async fn deliver_once_more(
     method: &str,
     agent: AgentId,
     params: Value,
-) -> Result<Value, Refusal> {
+) -> Result<Value, Undelivered> {
     let author = Participant::Agent(agent);
     let carried = (project.deliver(to, id, method, author, params.clone())).await;
     match (carried, again) {
-        (Err(refused), Some(again)) if refused.code == Code::MayHaveRun => {
+        (Err(Undelivered::Refused(refused)), Some(again)) if refused.code == Code::MayHaveRun => {
             project.deliver(to, again, method, author, params).await
         }
         (carried, _) => carried,
@@ -1024,7 +1029,7 @@ pub async fn watch(
         Err(refused) => {
             here.write(move |tx| waits::ended_elsewhere(tx, author, own, thread, None))
                 .await?;
-            Err(refused)
+            Err(refused.into())
         }
     }
 }

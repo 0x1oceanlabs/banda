@@ -1839,6 +1839,109 @@ async fn restart_posts(
     open_posts(root, owner, posts).await
 }
 
+/// What a machine of the network at `version`, older than this one,
+/// says of a command it does not take (ADR 0183, decision 5).
+fn older(host_key: &str, version: &str) -> banda_kernel::Older {
+    banda_kernel::Older {
+        host_key: host_key.to_owned(),
+        version: version.to_owned(),
+        machine: "devbox".to_owned(),
+        refused: Refusal::invalid("Banda on devbox is older: update Banda on devbox."),
+    }
+}
+
+/// That `worker` finds none of `kinds` ready, a while after it asks.
+async fn none_ready(worker: &ModuleProject, kinds: &[&str]) {
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let lease = worker.lease("w", kinds, Duration::from_secs(60)).await;
+    assert!(lease.unwrap().is_none(), "nothing is ready");
+}
+
+#[tokio::test]
+async fn an_effect_held_for_an_older_machine_goes_once_it_says_another_version() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, posts) = (PersonId::new(), Posts::default());
+    let kernel = open_posts(root.path(), owner, &posts).await;
+    let project = create(&kernel, owner, "Work").await;
+    let worker = worker_of(&posts);
+    post(&kernel, owner, &project, "post", "a").await;
+    let lease = leased(&worker, "w", &["post"]).await;
+    let held = Outcome::Held(Box::new(older("devbox-key", "0.2690.0")));
+    worker.finish(lease.claim, held).await.unwrap();
+
+    // Held, it is due never: not as the same version is said again, nor
+    // as another machine says another.
+    none_ready(&worker, &["post"]).await;
+    kernel.machine_said("devbox-key", "0.2690.0").await;
+    kernel.machine_said("mac-key", "0.2700.0").await;
+    none_ready(&worker, &["post"]).await;
+
+    // Updated, it goes, counting no try; refused so again, it is held
+    // again under the new version, with no count of the times.
+    kernel.machine_said("devbox-key", "0.2695.0").await;
+    let lease = leased(&worker, "w", &["post"]).await;
+    assert_eq!(lease.effect.attempts, 0);
+    let held = Outcome::Held(Box::new(older("devbox-key", "0.2695.0")));
+    worker.finish(lease.claim, held).await.unwrap();
+    kernel.machine_said("devbox-key", "0.2695.0").await;
+    none_ready(&worker, &["post"]).await;
+    kernel.machine_said("devbox-key", "0.2700.0").await;
+    let lease = leased(&worker, "w", &["post"]).await;
+    assert_eq!(lease.effect.attempts, 0);
+    let person = Participant::Person(owner);
+    worker
+        .finish(lease.claim, posted("w", person))
+        .await
+        .unwrap();
+    assert_eq!(posted_by(&kernel, &project).await, [json!("w")]);
+}
+
+#[tokio::test]
+async fn a_held_effect_outlives_a_restart_and_wakes_at_the_first_welcome_of_another_version() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, posts) = (PersonId::new(), Posts::default());
+    let kernel = open_posts(root.path(), owner, &posts).await;
+    let project = create(&kernel, owner, "Work").await;
+    post(&kernel, owner, &project, "post", "a").await;
+    let worker = worker_of(&posts);
+    let lease = leased(&worker, "w", &["post"]).await;
+    let held = Outcome::Held(Box::new(older("devbox-key", "0.2690.0")));
+    worker.finish(lease.claim, held).await.unwrap();
+
+    // devbox was updated while this engine was down: the version it
+    // said before wakes nothing, the one it says now does.
+    drop(worker);
+    let kernel = restart_posts(kernel, root.path(), owner, &posts).await;
+    let worker = worker_of(&posts);
+    kernel.machine_said("devbox-key", "0.2690.0").await;
+    none_ready(&worker, &["post"]).await;
+    kernel.machine_said("devbox-key", "0.2700.0").await;
+    leased(&worker, "w", &["post"]).await;
+}
+
+#[tokio::test]
+async fn a_held_effect_ends_as_not_delivered_once_its_machine_leaves_the_network() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, posts) = (PersonId::new(), Posts::default());
+    let kernel = open_posts(root.path(), owner, &posts).await;
+    let project = create(&kernel, owner, "Work").await;
+    post(&kernel, owner, &project, "post", "a").await;
+    let worker = worker_of(&posts);
+    let lease = leased(&worker, "w", &["post"]).await;
+    let held = Outcome::Held(Box::new(older("devbox-key", "0.2690.0")));
+    worker.finish(lease.claim, held).await.unwrap();
+
+    kernel.others_are(&["devbox-key".to_owned()]).await;
+    none_ready(&worker, &["post"]).await;
+    assert!(!kinds(&kernel, &project).await.contains(&"lost".to_owned()));
+    kernel.others_are(&["mac-key".to_owned()]).await;
+    assert_eq!(
+        lost_how(&kernel, &project).await,
+        "failed: the machine it was held for is in your network no more"
+    );
+    none_ready(&worker, &["post"]).await;
+}
+
 #[tokio::test]
 async fn a_lease_its_worker_does_not_renew_outlives_one_restart_only() {
     let root = tempfile::tempdir().unwrap();

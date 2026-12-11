@@ -120,7 +120,7 @@ impl Kernel {
     }
 
     /// Every Project open now.
-    async fn open_projects(&self) -> Vec<Arc<crate::Project>> {
+    pub(crate) async fn open_projects(&self) -> Vec<Arc<crate::Project>> {
         (self.projects.read().await.values())
             .filter_map(|entry| match entry {
                 Entry::Open(project) => Some(project.clone()),

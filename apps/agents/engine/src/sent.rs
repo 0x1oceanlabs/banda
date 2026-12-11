@@ -12,7 +12,7 @@ use crate::rules::title::{one_line, start};
 use crate::{Sent, emit, store, waits};
 use banda_kernel::{
     AgentId, Call, Code, CommandId, Effect, Error, ModuleProject, Outcome, Participant, ProjectId,
-    Refusal, Tx,
+    Refusal, Settled, Tx, Undelivered,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
@@ -348,8 +348,8 @@ pub async fn going(
     here: &ModuleProject,
     from: (ThreadId, AgentId),
     (project, asked): (ProjectId, &Asked),
-    delivering: impl Future<Output = Result<Value, Refusal>>,
-) -> Result<Value, Refusal> {
+    delivering: impl Future<Output = Result<Value, Undelivered>>,
+) -> Result<Value, Undelivered> {
     let thread = asked.thread;
     let Some(entry) = asked.asker.sent else {
         return delivering.await;
@@ -372,10 +372,12 @@ pub async fn going(
 
 /// How a message went on, as its Project answered: held or delivered,
 /// and its Task named as that Project names it; refused, where it said
-/// no; else not delivered, as it said why. One that may have arrived, or
-/// whose machine does not answer now, stands as it did.
-pub fn went(sent: &Result<Value, Refusal>) -> Option<SentWent> {
+/// no; else not delivered, as it said why. One that may have arrived,
+/// whose machine does not answer now, or which is held until its machine
+/// is updated, stands as it did.
+pub fn went(sent: &Result<Value, Undelivered>) -> Option<SentWent> {
     match sent {
+        Err(Undelivered::Held(_)) => None,
         Ok(sent) => {
             let Arrived { sent, to } = Arrived::deserialize(sent).ok()?;
             let state = if sent.held {
@@ -388,9 +390,9 @@ pub fn went(sent: &Result<Value, Refusal>) -> Option<SentWent> {
                 ..SentWent::to(state)
             })
         }
-        Err(refused) if refused.code == Code::MayHaveRun => None,
-        Err(refused) if *refused == banda_kernel::machine_away() => None,
-        Err(refused) => {
+        Err(Undelivered::Refused(refused)) if refused.code == Code::MayHaveRun => None,
+        Err(Undelivered::Refused(refused)) if *refused == banda_kernel::machine_away() => None,
+        Err(Undelivered::Refused(refused)) => {
             let state = match refused.code {
                 Code::Forbidden => SentState::Refused,
                 _ => SentState::Undelivered,
@@ -411,15 +413,25 @@ fn shown(written: Result<(), Error>) {
     }
 }
 
-/// `asked` waited for its machine past `minutes`: its entry says it was
-/// not delivered.
-pub fn unanswered(tx: &mut Tx<'_>, asked: &Asked, minutes: u64) -> Result<(), Error> {
-    let why = format!("its machine did not answer within {minutes} minutes");
-    let went = SentWent::because(SentState::Undelivered, why);
-    match asked.asker.sent {
-        Some(entry) => stands(tx, entry, asked.thread, went),
-        None => Ok(()),
+/// `asked` did not arrive, as `settled` says: its machine left the
+/// network while it was held for it (ADR 0183, decision 5), or did not
+/// answer within `minutes`. Its entry says it was not delivered, and why,
+/// which this answers.
+pub fn unanswered(
+    tx: &mut Tx<'_>,
+    asked: &Asked,
+    settled: &Settled,
+    minutes: u64,
+) -> Result<String, Error> {
+    let why = match settled {
+        Settled::Failed(why) if why == banda_kernel::LEFT => why.clone(),
+        _ => format!("its machine did not answer within {minutes} minutes"),
+    };
+    let went = SentWent::because(SentState::Undelivered, why.clone());
+    if let Some(entry) = asked.asker.sent {
+        stands(tx, entry, asked.thread, went)?;
     }
+    Ok(why)
 }
 
 /// The effect that carries Banda's word to a Task of another Project.
@@ -559,7 +571,7 @@ pub async fn said(call: Call, said: Noticed) -> Result<(), Refusal> {
         let on = call
             .project()
             .deliver(to, CommandId::new(), "said", author, params);
-        on.await?;
+        on.await.map_err(Refusal::from)?;
     }
     Ok(())
 }

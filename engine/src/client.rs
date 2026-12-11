@@ -475,22 +475,46 @@ impl Client {
     /// Banda to update (ADR 0183, decision 4). A name no Banda takes is
     /// left as it is, for `banda call` to say the names near it.
     fn said(&self, refusal: Refusal, method: &str) -> Refusal {
+        self.older("", &refusal, method)
+            .map_or(refusal, |older| older.refused)
+    }
+
+    /// The engine as one older than this banda, where it refused a call
+    /// of `method` as one it does not take and this banda takes it: by
+    /// its version and name, and the refusal as this banda says it,
+    /// which Banda to update (ADR 0183, decisions 3 and 4). None for any
+    /// other refusal. `host_key` is the machine's, where the caller knows
+    /// it.
+    pub fn older(
+        &self,
+        host_key: &str,
+        refusal: &Refusal,
+        method: &str,
+    ) -> Option<banda_kernel::Older> {
         let mine = env!("BANDA_VERSION");
-        match &self.version {
-            Some(theirs)
-                if banda_updates::feed::is_above(mine, theirs) && knows(method, &refusal) =>
-            {
-                let here = if self.door {
-                    "that machine"
-                } else {
-                    "this machine"
-                };
-                let machine = self.named.as_ref().map_or(here, |named| &named.name);
-                let mine = format!("this banda's {mine}");
-                banda_kernel::methods::older(refusal, machine, theirs, &mine)
-            }
-            _ => refusal,
+        let theirs = self.version.as_deref()?;
+        if !banda_updates::feed::is_above(mine, theirs) || !knows(method, refusal) {
+            return None;
         }
+        let here = if self.door {
+            "that machine"
+        } else {
+            "this machine"
+        };
+        let machine = self.named.as_ref().map_or(here, |named| &named.name);
+        let words = format!("this banda's {mine}");
+        Some(banda_kernel::Older {
+            host_key: host_key.to_owned(),
+            version: theirs.to_owned(),
+            machine: machine.to_owned(),
+            refused: banda_kernel::methods::older(refusal.clone(), machine, theirs, &words),
+        })
+    }
+
+    /// Its Banda's version, as its welcome said; none from an engine that
+    /// said none.
+    pub fn version(&self) -> Option<&str> {
+        self.version.as_deref()
     }
 
     /// Sends one call and waits for nothing: its answer comes as a

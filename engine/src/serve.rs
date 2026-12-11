@@ -416,6 +416,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     // network goes by their doors (ADR 0166, decision 6).
     kernel.reaches(std::sync::Arc::new(crate::peers::Peers::new(
         paired.clone(),
+        kernel.clone(),
     )));
 
     // A Task's move goes by this engine's own methods and by other
@@ -436,7 +437,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     // 0164, decision 6).
     banda_network::meeting::keep(
         paired.clone(),
-        std::sync::Arc::new(crate::meet::Doors(paired.clone())),
+        std::sync::Arc::new(crate::meet::Doors(paired.clone(), kernel.clone())),
     );
 
     let identity = OwnerSecret {

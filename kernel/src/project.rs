@@ -1185,8 +1185,8 @@ impl ModuleProject {
     /// A Project this machine does not have is one of another machine of
     /// the Person's network: an Agent's command goes to it by the road
     /// the engine gave ([`Machines`](crate::Machines)), and arrives there
-    /// by the same way (`Kernel::carried`). With no road, there is no
-    /// such Project.
+    /// by the same way (`Kernel::carried`); one older there holds it
+    /// (`Undelivered::Held`, ADR 0183). With no road, no such Project.
     ///
     /// [`Module::arrives`]: crate::Module::arrives
     pub async fn deliver(
@@ -1196,16 +1196,16 @@ impl ModuleProject {
         method: &str,
         author: Participant,
         params: Value,
-    ) -> Result<Value, Refusal> {
+    ) -> Result<Value, crate::Undelivered> {
         let arrival = match (author, self.machine_projects()) {
             (Participant::Machine(_), Some(here)) if here.read().await.contains_key(&to) => {
-                return Err(crate::access::only_to_another_machine());
+                return Err(crate::access::only_to_another_machine().into());
             }
             (Participant::Machine(_), _) => Err(crate::no_project()),
             _ => (self.arrival(to, method, author, &params, Some(command))).await,
         };
         match (arrival, author, self.road()) {
-            (Ok(arrival), ..) => arrival.run(method, params, Ok(())).await,
+            (Ok(arrival), ..) => Ok(arrival.run(method, params, Ok(())).await?),
             // Not of this machine: an Agent's command goes by the road
             // (what goes between machines is never a Person's word), but
             // not one of a call that stands as a member at most, which
@@ -1223,9 +1223,9 @@ impl ModuleProject {
                     },
                     params,
                 };
-                road.bring(bring).await
+                Ok(road.bring(bring).await?)
             }
-            (Err(refused), ..) => Err(refused),
+            (Err(refused), ..) => Err(refused.into()),
         }
     }
 

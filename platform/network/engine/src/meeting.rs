@@ -53,6 +53,11 @@ pub trait Doors: Send + Sync {
     /// one's network, asked as this machine by its host key; or why
     /// nothing answered.
     async fn ask(&self, other: &Member, method: &str, params: Value) -> Result<Value, Refusal>;
+
+    /// The network's other machines are `others` now, by their host keys,
+    /// as each round finds them in the log: what waits for a machine
+    /// among them no more lets go (ADR 0183, decision 5).
+    async fn others_are(&self, _others: &[String]) {}
 }
 
 /// How long the log was here as each machine, by its host key, last had
@@ -139,6 +144,10 @@ async fn round(paired: &Paired, doors: &dyn Doors, met: &mut Met, all: bool) {
             .any(|one| one.host_key == key)
     };
     unmet.retain(|one| member(&one.host_key));
+    let keys: Vec<String> = (others.iter().chain(&roadless))
+        .map(|one| one.host_key.clone())
+        .collect();
+    doors.others_are(&keys).await;
     for other in &roadless {
         not_met(&mut unmet, other, paired.unreached(other));
     }

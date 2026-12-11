@@ -2751,7 +2751,7 @@ impl Module for Agents {
     fn settle(&self, tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Result<(), Error> {
         match effect.kind.as_str() {
             moving::MOVE => moving::settle(tx, effect),
-            elsewhere::ASK => elsewhere::settle_ask(tx, effect),
+            elsewhere::ASK => elsewhere::settle_ask(tx, effect, settled),
             // An answer that never reached the Harness closes its Question.
             questions::REPLY => questions::abandoned(tx, effect),
             _ => effects::settle(tx, effect, settled),

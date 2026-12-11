@@ -7805,6 +7805,8 @@ struct Road {
     away: Arc<AtomicBool>,
     /// Once set, what it brings runs, and its answer is lost on the way.
     cut: Arc<AtomicBool>,
+    /// While set, the other machine's Banda is older than every command.
+    older: Arc<AtomicBool>,
 }
 
 impl Road {
@@ -7834,16 +7836,19 @@ impl Road {
 
 #[async_trait::async_trait]
 impl banda_kernel::Machines for Road {
-    async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, banda_kernel::Refusal> {
+    async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, banda_kernel::NotBrought> {
         if self.away.load(SeqCst) {
-            return Err(banda_kernel::machine_away());
+            return Err(banda_kernel::machine_away().into());
+        }
+        if self.older.load(SeqCst) && bring.command.is_some() {
+            return Err(banda_kernel::NotBrought::Older(Box::new(OLDER_MAC.clone())));
         }
         let cut = self.cut.swap(false, SeqCst);
         let (to, command) = (Some(bring.to), bring.command);
         let answer = (self.door(&bring.method, to, command, bring.carried, bring.params)).await;
         match cut {
-            true => Err(banda_kernel::Refusal::may_have_run("The answer was lost.")),
-            false => answer,
+            true => Err(banda_kernel::Refusal::may_have_run("The answer was lost.").into()),
+            false => answer.map_err(Into::into),
         }
     }
 
@@ -7860,8 +7865,9 @@ impl banda_kernel::Machines for Road {
 }
 
 /// The switches of the road to the second machine: one takes it away,
-/// the other loses the answer of what it brings next.
-type Switches = (Arc<AtomicBool>, Arc<AtomicBool>);
+/// one loses the answer of what it brings next, and one makes its Banda
+/// older than every command, which it refuses so (ADR 0183, decision 5).
+type Switches = (Arc<AtomicBool>, Arc<AtomicBool>, Arc<AtomicBool>);
 
 /// Two machines of one Person's network, each with a Project, joined by
 /// a road each way; and the switches of the road to the second one.
@@ -7886,12 +7892,13 @@ async fn two_machines(arc: &Path, mac: &Path) -> (World, World, Switches) {
     let on_mac = World::open_with(mac, owner, on("m1pro")).await;
     let on_mac = World::in_a_project(on_mac, owner, "fake").await;
     let switches: Switches = Default::default();
-    let road = |to: &World, (away, cut): Switches| Road {
+    let road = |to: &World, (away, cut, older): Switches| Road {
         to: to.kernel.clone(),
         owner,
         as_device: banda_kernel::DeviceId::new(),
         away,
         cut,
+        older,
     };
     let to_mac = road(&on_mac, switches.clone());
     let to_arc = road(&on_arc, Default::default());
@@ -7940,7 +7947,7 @@ async fn an_agent_asks_a_task_on_another_machine_and_its_answer_comes_back() {
 #[tokio::test]
 async fn a_message_to_a_machine_away_waits_and_goes_as_it_answers() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let (on_arc, on_mac, (away, cut)) = two_machines(arc.path(), mac.path()).await;
+    let (on_arc, on_mac, (away, cut, _)) = two_machines(arc.path(), mac.path()).await;
     let (a, va) = on_arc.finish(None, "hello").await;
     let (b, _) = on_mac.finish(None, "hi there").await;
     let agent_a = agent_of(&va);
@@ -7963,6 +7970,56 @@ async fn a_message_to_a_machine_away_waits_and_goes_as_it_answers() {
     });
     view.await;
     assert!(!cut.load(SeqCst));
+    let said = texts(&on_mac.thread(&b).await);
+    let asked = said.iter().filter(|said| *said == "message: count");
+    assert_eq!(asked.count(), 1, "{said:?}");
+}
+
+/// The Mac as a machine whose Banda is older than what arc sends it.
+static OLDER_MAC: std::sync::LazyLock<banda_kernel::Older> =
+    std::sync::LazyLock::new(|| banda_kernel::Older {
+        host_key: "mac-key".into(),
+        version: "0.2690.0".into(),
+        machine: "m1pro".into(),
+        refused: banda_kernel::Refusal::invalid(
+            "Banda on m1pro is 0.2690.0, older than this banda's 0.2700.0: update Banda on m1pro.",
+        ),
+    });
+
+#[tokio::test]
+async fn a_message_to_an_older_machine_is_held_until_it_is_updated_and_goes_once() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, (_, _, older)) = two_machines(arc.path(), mac.path()).await;
+    let (a, va) = on_arc.finish(None, "hello").await;
+    let (b, _) = on_mac.finish(None, "hi there").await;
+    let agent_a = agent_of(&va);
+
+    // The Mac's Banda is older: the Agent hears so at once, and that the
+    // message is held, not lost, so it does not send it again.
+    older.store(true, SeqCst);
+    let ask = json!({ "thread": b, "project": on_mac.project, "text": "count" });
+    let sent = on_arc.call(agent_a, "agents.send", ask).await.unwrap();
+    let paused = sent["paused"].as_str().unwrap_or_default();
+    assert!(paused.contains("update Banda on m1pro"), "{sent}");
+    assert!(
+        paused.contains("held until m1pro is updated, and goes then"),
+        "{sent}"
+    );
+    // Said again at the same version, it stays held.
+    on_arc.kernel.machine_said("mac-key", "0.2690.0").await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let said = texts(&on_mac.thread(&b).await);
+    assert!(!said.contains(&"message: count".to_owned()), "{said:?}");
+    // Updated, the Mac says another version: it goes, once, and A is told.
+    older.store(false, SeqCst);
+    on_arc.kernel.machine_said("mac-key", "0.2700.0").await;
+    on_mac.until(&b, settled(2)).await;
+    let delivered = |view: &ThreadView| {
+        texts(view)
+            .iter()
+            .any(|said| said.contains("was delivered"))
+    };
+    on_arc.until(&a, delivered).await;
     let said = texts(&on_mac.thread(&b).await);
     let asked = said.iter().filter(|said| *said == "message: count");
     assert_eq!(asked.count(), 1, "{said:?}");
@@ -8089,7 +8146,7 @@ async fn what_an_agent_sends_another_project_shows_held_then_refused_or_answered
 #[tokio::test]
 async fn what_an_agent_sends_a_machine_away_waits_and_is_named_as_it_arrives() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let (on_arc, on_mac, (away, _)) = two_machines(arc.path(), mac.path()).await;
+    let (on_arc, on_mac, (away, _, _)) = two_machines(arc.path(), mac.path()).await;
     let (b, _) = on_mac.finish(None, "hi there").await;
     let (a, agent_a) = on_arc.at_work().await;
 
@@ -8193,7 +8250,7 @@ async fn a_message_held_on_its_own_machine_says_no_machine() {
 #[tokio::test]
 async fn an_agent_finds_the_tasks_of_the_other_machines() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let (on_arc, on_mac, (away, _)) = two_machines(arc.path(), mac.path()).await;
+    let (on_arc, on_mac, (away, _, _)) = two_machines(arc.path(), mac.path()).await;
     let (_, va) = on_arc.finish(None, "hello").await;
     let (b, _) = on_mac.finish(None, "hi there").await;
     let agent_a = agent_of(&va);

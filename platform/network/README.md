@@ -64,7 +64,11 @@ reaches, and the method refuses every caller that is no machine of the
 network. The engine gives the road, the doors the log says, with TLS
 (`engine/src/meet.rs`), and after them the other machine's host key at
 this machine's relay (`Paired::by_key`), so two machines that serve no
-door still meet (#2828). It dials from this machine's own endpoint at
+door still meet (#2828). Each round tells the road the network's other
+machines (`Doors::others_are`), and the road tells the kernel the version
+each says as it welcomes this one: what waits for a machine whose Banda
+was older goes once it is newer, and ends once it is in the network no
+more (ADR 0183, decision 5). It dials from this machine's own endpoint at
 its own relay, as a second endpoint with the same key would push the
 first out: it reaches a machine dialled at the same relay, and one at
 another relay only by a direct path. The door holds a machine of the
