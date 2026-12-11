@@ -16,7 +16,7 @@
  * (`FiberSet.makeRuntimePromise`), which is no run of this kind.
  */
 import { existsSync, readFileSync } from "node:fs"
-import { join, relative, resolve } from "node:path"
+import { dirname, join, relative, resolve } from "node:path"
 import { mapTable } from "@banda/contract/bridge"
 import { beyond, parts, sources } from "@banda/ui/testing/architecture"
 import ts from "typescript"
@@ -317,4 +317,196 @@ const KNOWING = [
 test("what in the bridge is a function with knowledge only falls", () => {
   expect(beyond(KNOWING, leaves), "listed but no leaf: take it out").toEqual([])
   expect(new Set(KNOWING).size, "listed twice").toBe(KNOWING.length)
+})
+
+/**
+ * What the window judges of reaching another machine (#3045, slice 1c of
+ * #3038): which road, whether it is live, how it is named, and what this
+ * device keeps of it. The engine is to own all of it, one record and one
+ * state with its reason (`docs/window.md`: the engine decides), and the
+ * window only to call and show. Each name below is such a judgement, by
+ * the module that makes it; a file judges where it makes one or imports
+ * one from there, or names a file or a call only a judge needs.
+ */
+const JUDGES: Record<string, readonly string[]> = {
+  "client/desktop/src/doors.ts": [
+    "answersAgain",
+    "doorAnswers",
+    "notAnswered",
+    "roadAgain",
+    "relayKept",
+    "roadAt",
+    "silent",
+    "throughRelay",
+  ],
+  "client/desktop/src/routes.ts": ["doorKept", "doorsKept", "keepAtDoor"],
+  "client/desktop/src/joined.ts": [
+    "addedAs",
+    "handedFrom",
+    "joinedOf",
+    "nameFrom",
+  ],
+  "client/core/src/hosts.ts": ["#judgeHere", "#shownNow", "notAnswered"],
+  "client/web/src/settings/machines.ts": ["numbered"],
+  "client/web/src/devices/network.ts": ["keepsRelay", "learnDoor", "roadsHere"],
+}
+
+/** The files and calls only a judge of reach names. */
+const JUDGED_BY = [
+  "host-doors.json",
+  "host-keys.json",
+  "network.dial",
+  "network.team_door",
+]
+
+/** Each file of the window, `client/desktop`, `client/core` and the
+ * page, that judges reach, with what it judges by. A list that only
+ * falls, to none but the ssh road main carries (#3045): a file that
+ * judges by one less loses it here, and a new one is the engine's. */
+// list: reach-judged-in-window
+const REACH_JUDGED_IN_WINDOW: Record<string, readonly string[]> = {
+  "client/core/src/hosts.ts": ["#judgeHere", "#shownNow", "notAnswered"],
+  "client/desktop/src/doors.ts": [
+    "answersAgain",
+    "doorAnswers",
+    "doorKept",
+    "doorsKept",
+    "notAnswered",
+    "relayKept",
+    "roadAgain",
+    "roadAt",
+    "silent",
+    "throughRelay",
+  ],
+  "client/desktop/src/engine.ts": ["network.dial", "network.team_door"],
+  "client/desktop/src/forward.ts": ["host-keys.json"],
+  "client/desktop/src/hosts.ts": [
+    "addedAs",
+    "doorAnswers",
+    "doorsKept",
+    "handedFrom",
+    "joinedOf",
+    "nameFrom",
+    "relayKept",
+  ],
+  "client/desktop/src/joined.ts": [
+    "addedAs",
+    "doorKept",
+    "doorsKept",
+    "handedFrom",
+    "joinedOf",
+    "nameFrom",
+  ],
+  "client/desktop/src/routes.ts": [
+    "doorAnswers",
+    "doorKept",
+    "doorsKept",
+    "host-doors.json",
+    "keepAtDoor",
+    "notAnswered",
+    "roadAgain",
+    "silent",
+  ],
+  "client/web/src/App.tsx": ["keepsRelay"],
+  "client/web/src/devices/network.ts": ["keepsRelay", "learnDoor", "roadsHere"],
+  "client/web/src/settings/MachinesSettings.tsx": ["learnDoor"],
+  "client/web/src/settings/machines.ts": ["numbered"],
+  "client/web/src/sidebar/list/MachinesPopover.tsx": ["notAnswered"],
+}
+
+/** The module `specifier`, imported by `file`, as a path from the root:
+ * `@banda/core` and `@banda/core/react` are core's, whose indexes say
+ * what `hosts.ts` makes. */
+function moduleOf(specifier: string, file: string): string | undefined {
+  if (specifier === "@banda/core" || specifier === "@banda/core/react")
+    return "client/core/src/hosts.ts"
+  if (!specifier.startsWith(".")) return undefined
+  const path = relative(root, resolve(dirname(file), specifier))
+  return [".ts", ".tsx", "/index.ts"]
+    .map((end) => path + end)
+    .find((one) => one in JUDGES)
+}
+
+/** What `source`, the code of `file`, judges reach by: the judges it
+ * makes, where it is their module; those it imports from it; and the
+ * files and calls it names. Read as TypeScript reads it, so a comment or
+ * a name of its own elsewhere is none. */
+function judgedBy(source: string, file: string): string[] {
+  const own = JUDGES[relative(root, file)] ?? []
+  const found = new Set<string>()
+  const visit = (node: ts.Node): void => {
+    if (ts.isStringLiteralLike(node) && JUDGED_BY.includes(node.text))
+      found.add(node.text)
+    else if (
+      (ts.isFunctionDeclaration(node) ||
+        ts.isVariableDeclaration(node) ||
+        ts.isMethodDeclaration(node)) &&
+      node.name !== undefined &&
+      own.includes(node.name.getText())
+    )
+      found.add(node.name.getText())
+    else if (
+      ts.isImportDeclaration(node) &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      const from = moduleOf(node.moduleSpecifier.text, file)
+      const named = node.importClause?.namedBindings
+      if (from && named && ts.isNamedImports(named))
+        for (const one of named.elements) {
+          const name = (one.propertyName ?? one.name).text
+          if (JUDGES[from]?.includes(name)) found.add(name)
+        }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true))
+  return [...found].sort()
+}
+
+/** The window's code where reach is judged: main's, core's and the
+ * page's, without tests. */
+const windowCode = [
+  "client/desktop/src",
+  "client/core/src",
+  "client/web/src",
+].flatMap((folder) => sources(join(root, folder), { tests: false }))
+
+test("the window judges reach only where the list holds, and the list only falls (#3045)", () => {
+  const judged = Object.fromEntries(
+    windowCode.flatMap((file) => {
+      const by = judgedBy(readFileSync(file, "utf8"), file)
+      return by.length > 0 ? [[relative(root, file), by]] : []
+    })
+  )
+  expect(judged).toEqual(REACH_JUDGED_IN_WINDOW)
+})
+
+test("the lint finds a judge made, imported or named, and none in a comment or of another module", () => {
+  const at = (path: string) => join(root, path)
+  const page = at("client/web/src/x.tsx")
+  expect(
+    judgedBy(
+      'import { notAnswered, Engine } from "@banda/core"\nconst f = "host-doors.json"',
+      page
+    )
+  ).toEqual(["host-doors.json", "notAnswered"])
+  // A name of its own, a comment, and a judge's name from another module.
+  expect(
+    judgedBy(
+      'function joinedOf() {}\n// doorAnswers\nimport { silent } from "effect"',
+      page
+    )
+  ).toEqual([])
+  expect(
+    judgedBy(
+      "export const silent = 1\nconst x = 2",
+      at("client/desktop/src/doors.ts")
+    )
+  ).toEqual(["silent"])
+  expect(
+    judgedBy(
+      'import { doorsKept } from "./routes"',
+      at("client/desktop/src/hosts.ts")
+    )
+  ).toEqual(["doorsKept"])
 })
