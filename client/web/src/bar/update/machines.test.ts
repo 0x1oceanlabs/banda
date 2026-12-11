@@ -342,6 +342,35 @@ describe("this machine's row holds this window's app, as its engine says it", ()
       status: "After 1 Agent",
     })
   })
+
+  it("an Update held while the engine drains offers Restart now, and the head says until when", () => {
+    const drains = { ...waits, turns: 2, drains_until: now + 7.5 * MINUTE }
+    const held = with_(ready, { with_app: true, held: true, waits: drains })
+    const row = rowOf(held, now, 2)
+    expect(row).toEqual({
+      kind: "waits",
+      from: "dev.640",
+      to: "dev.642",
+      status: "Waits",
+      why: "New turns wait for the restart. Restart now stops the 2 Agents, and Banda goes on with their turns once.",
+      act: "restart",
+      restarting: "Restarting once 2 Agents finish · at most 8 min",
+    })
+    const rows = [{ machine: held, row }]
+    expect(worstOf(undefined, rows)).toEqual({
+      kind: "waits",
+      restarting: "Restarting once 2 Agents finish · at most 8 min",
+    })
+    // The drain over, or no Agent left, it is the held row it was.
+    expect(rowOf(held, now + 8 * MINUTE, 2).act).toBeUndefined()
+    // The engine drains for turns this window does not count too.
+    expect(rowOf(held, now, 0)).toMatchObject({ act: "restart" })
+    const done = with_(ready, {
+      held: true,
+      waits: { ...drains, turns: 0 },
+    })
+    expect(rowOf(done, now, 0).act).toBeUndefined()
+  })
 })
 
 describe("what a copy in place waits for", () => {
