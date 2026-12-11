@@ -1053,7 +1053,7 @@ fn a_thread_on_a_harness_this_computer_lacks_fails_plainly() {
 }
 
 #[test]
-fn a_restart_interrupts_the_turn_it_cut_short_and_closes_its_question() {
+fn a_restart_closes_the_question_of_the_turn_it_cut_and_goes_on_with_it() {
     let root = tempfile::tempdir().unwrap();
     let runtime = || tokio::runtime::Runtime::new().unwrap();
 
@@ -1092,14 +1092,13 @@ fn a_restart_interrupts_the_turn_it_cut_short_and_closes_its_question() {
             .await
             .unwrap();
         let view: ThreadView = serde_json::from_value(view).unwrap();
-        assert_eq!(state(&view, &turn), Some(TurnState::Interrupted));
-        assert!(matches!(
-            view.items.last().unwrap().body,
-            Body::Question {
-                state: QuestionState::Closed,
-                ..
-            }
-        ));
+        // It waits to go on, first, as the engine's outbox starts it.
+        assert_eq!(state(&view, &turn), Some(TurnState::Queued));
+        let asked = view.items.iter().find_map(|item| match &item.body {
+            Body::Question { state, .. } => Some(*state),
+            _ => None,
+        });
+        assert_eq!(asked, Some(QuestionState::Closed));
     });
 }
 
@@ -4407,8 +4406,11 @@ async fn a_harness_that_stops_holds_the_queue_and_its_turn_goes_again_first() {
     assert_eq!(last_reply(&view), "message: You said: after");
 }
 
+/// A turn a restart cut goes on once, by a turn Banda opens with its
+/// line in the Task, and the queue goes on behind it by itself: a cut no
+/// longer holds it (ADR 0018, decision 4, amended 2026-12-10).
 #[test]
-fn a_restart_holds_the_queue_until_a_person_sends_again() {
+fn a_restart_goes_on_once_with_the_turn_it_cut_and_the_queue_after_it() {
     let root = tempfile::tempdir().unwrap();
     across_a_restart(
         root.path(),
@@ -4419,18 +4421,16 @@ fn a_restart_holds_the_queue_until_a_person_sends_again() {
             (wait, second)
         },
         async |world, (wait, second)| {
-            let thread = &wait["task"];
-            tokio::time::sleep(Duration::from_millis(300)).await;
-            let view = world.thread(thread).await;
-            assert_eq!(state(&view, &wait["turn"]), Some(TurnState::Interrupted));
-            assert_eq!(state(&view, &second["turn"]), Some(TurnState::Queued));
-            assert!(view.held, "a restart holds the queue");
-
-            let third = world.send(Some(thread), "third").await;
-            let view = world.ended(&third).await;
+            let view = world.ended(&second).await;
+            // The turn it cut went on, in itself, and ended before the
+            // queue behind it started.
+            assert_eq!(state(&view, &wait["turn"]), Some(TurnState::Done));
             assert_eq!(state(&view, &second["turn"]), Some(TurnState::Done));
-            assert_eq!(last_reply(&view), "message: You said: third");
-            assert!(!view.held);
+            assert_eq!(view.turns.len(), 2, "no turn was opened for it");
+            assert!(view.turns[0].ended <= view.turns[1].started);
+            assert!(!view.held, "a restart holds no queue");
+            let line = "notice: A restart cut this turn short: Banda went on with it.";
+            assert!(texts(&view).iter().any(|t| t == line), "{:?}", texts(&view));
         },
     );
 }
@@ -4662,7 +4662,7 @@ async fn what_the_agent_does_by_itself_stays_stopped_when_a_message_follows_the_
 }
 
 #[test]
-fn a_restart_ends_what_the_agent_did_by_itself() {
+fn a_restart_goes_on_once_with_what_the_agent_did_by_itself() {
     let root = tempfile::tempdir().unwrap();
     across_a_restart(
         root.path(),
@@ -4674,10 +4674,10 @@ fn a_restart_ends_what_the_agent_did_by_itself() {
         },
         async |world, (sent, own)| {
             let view = world
-                .until(&sent["task"], |v| {
-                    state(v, &own) == Some(TurnState::Interrupted)
-                })
+                .until(&sent["task"], |v| state(v, &own) == Some(TurnState::Done))
                 .await;
+            let line = "notice: A restart cut this turn short: Banda went on with it.";
+            assert!(texts(&view).iter().any(|t| t == line), "{:?}", texts(&view));
             assert!(!view.held, "nothing a Person sent waits");
         },
     );
@@ -13333,7 +13333,10 @@ fn a_restart_loses_the_lanes_at_work_and_closes_their_questions() {
                 )
             );
             assert!(lane.ended.is_some());
-            assert_eq!(state(&view, &sent["turn"]), Some(TurnState::Interrupted));
+            // The turn itself goes on, once (ADR 0018, decision 4).
+            let went_on = [TurnState::Queued, TurnState::Running, TurnState::Done];
+            let now = state(&view, &sent["turn"]).unwrap();
+            assert!(went_on.contains(&now), "{now:?}");
             let item = view.items.iter().find(|item| item.id == question).unwrap();
             assert!(matches!(
                 item.body,

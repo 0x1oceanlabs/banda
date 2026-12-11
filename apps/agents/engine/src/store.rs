@@ -485,6 +485,11 @@ CREATE TABLE agents_sent (
     item TEXT NOT NULL
 );
 "#,
+    r#"
+-- A turn a restart cut, which Banda went on with once (ADR 0018,
+-- decision 4, amended): a restart that cuts it again leaves it cut.
+ALTER TABLE agents_turns ADD COLUMN restarted INTEGER NOT NULL DEFAULT 0;
+"#,
 ];
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -893,6 +898,28 @@ pub fn image_kind(sql: &Connection, id: ImageId) -> Result<Option<String>, Error
         .query_row(
             "SELECT mime FROM agents_images WHERE id = ?1",
             params![id],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
+/// Marks `turn` as one a restart cut, which Banda goes on with once.
+pub fn set_restarted(sql: &Connection, turn: TurnId) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_turns SET restarted = 1 WHERE id = ?1",
+        params![turn],
+    )?;
+    Ok(())
+}
+
+/// The turn of `thread` Banda goes on with after a restart cut it, while
+/// it waits or runs.
+pub fn going_on(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Error> {
+    Ok(sql
+        .query_row(
+            "SELECT id FROM agents_turns WHERE thread = ?1 AND restarted = 1
+             AND state IN ('queued', 'running') ORDER BY created_at DESC LIMIT 1",
+            params![thread],
             |row| row.get(0),
         )
         .optional()?)

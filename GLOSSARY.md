@@ -154,8 +154,9 @@ or is stopped.
 **Queue**:
 The messages of a Task that wait for their turns, in order, after the
 turn that runs. A Person can change one, take it back or send it into the
-turn that runs. A stop, a restart or a Harness that stopped holds the queue
-until the Person continues.
+turn that runs. A stop, or a Harness that stopped, holds the queue until the
+Person continues; a restart holds it only when it cut the turn Banda went on
+with after a restart before.
 _Avoid_: backlog, pending.
 
 **Steering**:

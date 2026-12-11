@@ -11,8 +11,9 @@
 //!   ([`model`]). A message queues a turn, or goes into the turn that runs
 //!   (steering); the outbox runs a Thread's turns one at a time, and
 //!   Threads run side by side. A waiting message can be changed, taken
-//!   back or sent now, and a stop or a restart holds the queue until a
-//!   Person lets it go (ADR 0003, decision 8).
+//!   back or sent now, and a stop holds the queue until a Person lets it
+//!   go (ADR 0003, decision 8); a turn a restart cut goes on once (ADR
+//!   0018, decision 4).
 //! - **Harnesses** are reached through ACP, one process per Project and
 //!   Harness entry (`hosts.rs`). ACP's words stop in `acp.rs` and `acp/`.
 //! - **An Agent reaches Banda** through `banda mcp`, which every session

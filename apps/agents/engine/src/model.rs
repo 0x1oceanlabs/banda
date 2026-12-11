@@ -2005,7 +2005,8 @@ pub enum Fact {
         into_wait: bool,
     },
     /// A message waits for a turn of its own: a failed turn's, tried
-    /// again, or one that could not join the turn it was sent into.
+    /// again, or one that could not join the turn it was sent into; or a
+    /// turn a restart cut waits again, to go on (ADR 0018, decision 4).
     #[serde(rename = "turn.queued")]
     TurnQueued { turn: TurnId, message: ItemId },
     /// The Thread's queue waits for a Person, or goes on.
