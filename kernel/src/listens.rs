@@ -23,6 +23,10 @@ use std::collections::BTreeMap;
 struct Manifest {
     #[serde(default)]
     needs: Needs,
+    /// What it keeps in each Project's data for this machine alone, by
+    /// name: out of the Project's file (ADR 0184, decision 2).
+    #[serde(default)]
+    stays: Vec<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -40,12 +44,21 @@ pub struct Listens {
     pub kinds: Vec<String>,
 }
 
+fn manifest(module: &dyn Module) -> Result<Manifest, Refusal> {
+    toml::from_str(module.manifest()).map_err(|error| {
+        Refusal::invalid(format!("{}'s manifest is not read: {error}", module.name()))
+    })
+}
+
 /// What `module`'s manifest declares it hears, by each listener's name.
 fn read(module: &dyn Module) -> Result<BTreeMap<String, Listens>, Refusal> {
-    let manifest: Manifest = toml::from_str(module.manifest()).map_err(|error| {
-        Refusal::invalid(format!("{}'s manifest is not read: {error}", module.name()))
-    })?;
-    Ok(manifest.needs.listens)
+    Ok(manifest(module)?.needs.listens)
+}
+
+/// What `module`'s manifest says it keeps in a Project's data for this
+/// machine alone, by name: its `stays`.
+pub(crate) fn stays(module: &dyn Module) -> Result<Vec<String>, Refusal> {
+    Ok(manifest(module)?.stays)
 }
 
 /// The facts `module`'s listener `name` hears of another part, as its

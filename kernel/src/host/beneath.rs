@@ -169,7 +169,7 @@ fn same_start(a: &mut File, b: &mut File, length: u64) -> io::Result<bool> {
 }
 
 /// What a name in a folder is, opened.
-enum Found {
+pub(crate) enum Found {
     File(File),
     Folder(Dir),
 }
@@ -190,7 +190,7 @@ fn not_plain(name: &OsStr) -> io::Error {
 }
 
 #[cfg(unix)]
-use unix::Dir;
+pub(crate) use unix::Dir;
 
 #[cfg(unix)]
 mod unix {
@@ -309,7 +309,7 @@ mod unix {
 }
 
 #[cfg(not(unix))]
-use paths::Dir;
+pub(crate) use paths::Dir;
 
 #[cfg(not(unix))]
 mod paths {

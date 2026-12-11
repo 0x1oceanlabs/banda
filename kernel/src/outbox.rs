@@ -722,6 +722,19 @@ pub(crate) fn lost_lease() -> Refusal {
     )
 }
 
+/// Abandons every effect of a store's copy not run yet, as a Project's
+/// file carries it (ADR 0184, decision 6): it runs where it was queued,
+/// never again from the file. The copy is opened by no Project, so its
+/// modules do not hear it: their own record of it stays as it was.
+pub(crate) fn abandon_in_copy(copy: &Connection, now: i64) -> Result<usize, Error> {
+    Ok(copy.execute(
+        "UPDATE kernel_outbox SET state = 'abandoned', settled_at = ?1, lease_until = NULL,
+           error = 'It was carried in a file: it runs where it was queued.'
+         WHERE state IN ('pending', 'running')",
+        [now],
+    )?)
+}
+
 /// What runs under an earlier boot: the engine's runs, and the leases an
 /// earlier boot gave a fresh term that their workers did not renew.
 fn running_before(sql: &Connection, boot: &str) -> Result<Vec<Claimed>, Error> {

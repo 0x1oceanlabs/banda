@@ -51,6 +51,11 @@ struct Manifest {
     /// The settings files it owns, in `~/.config/banda`.
     #[serde(default)]
     settings: Vec<String>,
+    /// What it keeps in each Project's data folder for this machine alone,
+    /// by name: the kernel leaves it out of the Project's file (ADR 0184,
+    /// decision 2).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    stays: Vec<String>,
     /// The prefixes its tables kept from an id it had before (ADR 0085,
     /// decision 12), which its SQL reaches beside its own: its engine part
     /// tells the kernel them (`Module::legacy_prefixes`), and the tests
@@ -212,6 +217,7 @@ pub fn installed(apps: &std::path::Path) -> Vec<Offer> {
             api: Some(app.api),
             from_banda: false,
             settings: Vec::new(),
+            stays: Vec::new(),
             legacy_prefixes: Vec::new(),
             was: Vec::new(),
             was_methods: Vec::new(),

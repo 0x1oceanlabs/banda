@@ -52,6 +52,21 @@ The kernel holds only what every module needs, and it names no module.
   (ADR 0046): `projects.create { scratch: true }` makes it, with no name, in
   a new folder `~/Banda/scratch/<date>-<id8>/`, and `projects.update
   { scratch: false, name }` makes a Project of it.
+- **A Project's file** (ADR 0184, `backup.rs`): its backup and its move.
+  `Kernel::pack` writes a tar stream compressed with zstd: `manifest.json`
+  first (`Contents`: the format, when, which Banda, the host key, the
+  Project's id, name, epoch and log head), its `project.json`, its store
+  by SQLite's online backup on a connection of its own, one moment's,
+  copied in memory so no copy is left on disk, with what its outbox had
+  not run abandoned, and the rest of its data folder but its lock, what
+  is written half there and what a module keeps for its machine alone,
+  as its `app.toml` says in `stays`.
+  `Kernel::unpack` places one whole or not at all, at a folder of this
+  machine, under its id where no Project here has it, or as a copy with a
+  new one, trusted only as the Person says there and with no Copies; it
+  lands only files and folders inside the Project's data, and refuses a
+  newer format. Not yet: the folder's bundle, the seal and the methods
+  (#2949).
 - **Trust** (ADR 0083, decision 5). A Project is trusted or not, `trusted`
   in its summary; its `project.json` says `untrusted` only when it is not,
   so one that does not say is trusted. Only the Person changes it,

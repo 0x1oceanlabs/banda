@@ -51,6 +51,7 @@
 pub mod access;
 pub mod api;
 mod apps;
+mod backup;
 mod copies;
 mod cursors;
 pub mod devices;
@@ -94,6 +95,7 @@ mod working;
 
 pub use access::{Caller, Carried, Right};
 pub use apps::{App, AppMethods};
+pub use backup::{Contents, FORMAT, Held, Landing};
 pub use banda_base::{decode, decode_strictly, id};
 pub use copies::{Copier, Lost, Made, ProjectCopy, copy_at, named as copy_named};
 pub use cursors::{Ack, Listener};

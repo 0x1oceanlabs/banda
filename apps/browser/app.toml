@@ -13,6 +13,10 @@ api = 1
 from-banda = true
 # The settings files it owns, in ~/.config/banda.
 settings = ["browser.toml"]
+# What it keeps in each Project's data for this machine alone, by name:
+# the Agents' profile, which stays out of the Project's file and never
+# moves (ADR 0184, decision 2; ADR 0083, decision 4).
+stays = ["browser"]
 
 # What it needs of Banda (ADR 0082, decision 2): the facts of other parts
 # it hears, each listener by its name. The rest it could declare here is

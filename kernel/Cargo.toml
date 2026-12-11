@@ -19,9 +19,10 @@ axum.workspace = true
 futures.workspace = true
 getrandom.workspace = true
 banda-base = { path = "base", features = ["engine"] }
-rusqlite = { workspace = true, features = ["hooks"] }
+rusqlite = { workspace = true, features = ["backup", "hooks", "serialize"] }
 rustix = { workspace = true, features = ["fs"] }
 sysinfo.workspace = true
+tar.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -32,6 +33,7 @@ toml.workspace = true
 tracing.workspace = true
 ts-rs.workspace = true
 uuid = { workspace = true, features = ["v4", "v7"] }
+zstd.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus.workspace = true
