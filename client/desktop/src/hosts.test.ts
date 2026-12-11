@@ -3142,6 +3142,11 @@ it.live(
         expect(kept().arc).toMatchObject({ door: at, relay: said })
         yield* hosts.learn("arc", { relay: "ftp://nowhere" })
         expect(kept().arc.relay).toBe(said)
+        // One it names no more is forgotten, and kept again once named.
+        yield* hosts.learn("arc", { relay: "" })
+        expect(kept().arc.relay).toBeUndefined()
+        yield* hosts.learn("arc", { relay: said })
+        expect(kept().arc.relay).toBe(said)
         // The go live through its relay moves to it, with no new go.
         const near = yield* reaches(
           (host) => host.state === "live" && host.route === "tailnet"

@@ -56,7 +56,6 @@ import { Program, versionOf } from "./program"
 import {
   cleaned,
   DEVICE,
-  doorKept,
   doorsKept,
   type Door,
   HOST_KEY,
@@ -83,6 +82,7 @@ import {
   type Link,
   RELAY,
   RELAY_WAIT,
+  relayKept,
 } from "./doors"
 import {
   addedAs,
@@ -708,7 +708,9 @@ export class Hosts extends Context.Service<
       name: string,
       change: { ssh?: string; banda?: string }
     ) => Effect.Effect<HostEntry, Refused>
-    /** Keeps the `relay` and the answering `door` host `name` says. */
+    /** Keeps the `relay` host `name` says, or forgets it for `""`, but for
+     * one reached by ssh (`relayKept`); and its `door` on the tailnet,
+     * refused where it does not answer from here. */
     readonly learn: (
       name: string,
       roads: { door?: string; relay?: string }
@@ -1307,9 +1309,7 @@ export class Hosts extends Context.Service<
           learn: (name, { door, relay }) =>
             Effect.gen(function* () {
               const entry = reached.get(name)?.entry
-              const was = entry && doorKept(entry, run)
-              if (was && relay && RELAY.test(relay) && was.relay !== relay)
-                doorsKept(run, { [name]: { ...was, relay } })
+              if (entry && relay !== undefined) relayKept(entry, relay, run)
               if (door === undefined) return
               // Only a door that answers from here with the key this
               // device was paired by, so a go never waits on one it

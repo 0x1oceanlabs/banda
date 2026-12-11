@@ -2,7 +2,16 @@ import { type Engine, Refused } from "@banda/contract"
 import type { Listed, PairedDevice } from "@banda/contract/network"
 import { expect, test, vi } from "vitest"
 import { bringIn } from "./asking"
-import { besides, expel, roadsHere, share, signsBeside, unite } from "./network"
+import { device } from "../boot"
+import {
+  besides,
+  expel,
+  keepsRelay,
+  roadsHere,
+  share,
+  signsBeside,
+  unite,
+} from "./network"
 import { remove } from "./paired"
 
 /** A network as its machines keep it: the entries, as words, the
@@ -357,4 +366,28 @@ test("a machine's door and relay are read from what a member reads, and from its
     roadsHere({ call: refused } as unknown as Engine)
   ).rejects.toBeInstanceOf(Refused)
   expect(refused).toHaveBeenCalledTimes(1)
+})
+
+test("a machine's relay is kept as its engine opens, once while it says the same, and forgotten once it names none", async () => {
+  const learn = vi.spyOn(device.hosts, "learn").mockResolvedValue(undefined)
+  let relay: string | undefined = "https://relay.banda.so"
+  const call = vi.fn(async () => ({ machines: [], devices: [], relay }))
+  const engine = { call } as unknown as Engine
+  keepsRelay(engine, "arcm")
+  await vi.waitFor(() =>
+    expect(learn).toHaveBeenCalledWith("arcm", {
+      relay: "https://relay.banda.so",
+    })
+  )
+  // Open again with the same relay: main is asked nothing.
+  keepsRelay(engine, "arcm")
+  await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(2))
+  expect(learn).toHaveBeenCalledTimes(1)
+  // One it names no more is forgotten.
+  relay = undefined
+  keepsRelay(engine, "arcm")
+  await vi.waitFor(() =>
+    expect(learn).toHaveBeenLastCalledWith("arcm", { relay: "" })
+  )
+  learn.mockRestore()
 })

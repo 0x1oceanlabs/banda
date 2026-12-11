@@ -122,7 +122,7 @@ import {
   type Wrote,
 } from "./machines"
 import { bringIn } from "../devices/asking"
-import { learnRoads } from "../devices/network"
+import { learnDoor } from "../devices/network"
 import { reachedNow } from "../devices/reached"
 import {
   buildWords,
@@ -1590,12 +1590,12 @@ function AddMachine({
       )
       const did = await bringIn({ engine: there, name: named }, others)
       setAdded({ name, ...done, brought: broughtWords(named, did) })
-      // What it was not joined by: its door on the tailnet, which this
-      // device goes by first where it answers, or its relay, where it is
-      // reached once that door is silent (ADR 0177, decisions 4 and 5).
-      // Written last, as it reaches the machine again; one added by ssh
-      // is reached by ssh.
-      if (entry.ssh === undefined) await learnRoads(there, entry.name, entry)
+      // One joined through its relay learns its door on the tailnet
+      // there, which this device then goes by first where it answers
+      // (ADR 0177, decision 5); written last, as it reaches the machine
+      // again.
+      if (entry.relay !== undefined && entry.door === undefined)
+        await learnDoor(there, entry.name)
     })()
   }
   // The machine Install set up and Add added, by its address: what its
