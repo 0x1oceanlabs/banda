@@ -123,9 +123,12 @@ export const doorKept = (host: Listed, run: Run): Door | undefined => {
     (host.door === undefined ? undefined : kept[host.door]) ??
     // One joined through its relay is kept by its name.
     (host.relay === undefined ? undefined : kept[host.name])
-  // The relay one said once joined at its door is kept by its name (C2).
-  const relay = kept[host.name]?.relay
-  return door && relay && !door.relay ? { ...door, relay } : door
+  // The relay one said once joined at its door is kept by its name (C2),
+  // laid only over the same machine's pairing.
+  const named = kept[host.name]
+  return door && named?.relay && !door.relay && named.hostKey === door.hostKey
+    ? { ...door, relay: named.relay }
+    : door
 }
 
 /** What this device keeps of `host`'s door, as the roads to it ask. */

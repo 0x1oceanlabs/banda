@@ -125,8 +125,9 @@ export const BRIDGE = bridge({
   /** This device's signature of the page's `ask` at a door; fails for
    * anything else. */
   hostAsk: invoke<[message: string], string>(),
-  /** Keeps `door`, which host `name`, joined through its relay, says it
-   * is served at on the tailnet, so its go tries it before the relay. */
+  /** Keeps the roads host `name` says (`Hosts.learn`): its `relay`, or
+   * none for `""`, and its `door` on the tailnet, refused where it does
+   * not answer from here. */
   hostLearn: invoke<
     [name: string, roads: { door?: string; relay?: string }],
     void

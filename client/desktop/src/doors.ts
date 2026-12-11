@@ -10,7 +10,15 @@
  */
 import { doorSocket, type EngineAt, type HostState } from "@banda/core"
 import { Console, Deferred, Effect } from "effect"
-import { type Door, isDoor, lineAt, type Listed, type Run } from "./routes"
+import {
+  type Door,
+  doorKept,
+  doorsKept,
+  isDoor,
+  lineAt,
+  type Listed,
+  type Run,
+} from "./routes"
 
 /** What this device keeps of a machine's door now, and whether that
  * machine may be held to a host key. */
@@ -158,7 +166,11 @@ const roadAt = (
         : relay && via !== undefined
           ? yield* throughRelay(host, via, hostKey, device, set, run)
           : undefined
-    return road === undefined ? undefined : { kept, road }
+    // A relay it only learned refusing is away, as with no relay: it is
+    // asked again soon, and its door with it.
+    if (road === undefined || ("refused" in road && host.relay === undefined))
+      return undefined
+    return { kept, road }
   })
 
 /** A road to `host`'s door that answers, asked every `times.door` ms
@@ -281,6 +293,18 @@ const throughRelay = (
     )
     return undefined
   })
+
+/** Keeps the relay `host`'s machine says (C2), under its name beside its
+ * pairing, or forgets it for `""`; none for one reached by ssh, or one
+ * that is no relay's address. */
+export const relayKept = (host: Listed, relay: string, run: Run) => {
+  const was = host.ssh === undefined ? doorKept(host, run) : undefined
+  const now = relay || undefined
+  // One its hosts.toml names already goes by that.
+  if (!was || was.relay === now || host.relay === relay) return
+  if (now === undefined || RELAY.test(now))
+    doorsKept(run, { [host.name]: { ...was, relay: now } })
+}
 
 /** A relay's address, as `hosts.toml` names it: http or https, a host
  * and a port, no path. */

@@ -226,24 +226,36 @@ export async function roadsHere(
   }
 }
 
-/** Keeps in the pairing of the machine `name`, just joined, the roads it
- * says it has (`roadsHere`) that its entry `has` not: the relay of one
- * joined at its door, taken once that door is silent; the door of one
- * joined through its relay, where it answers from here. One it cannot
- * keep is told, and it is reached as it was. */
-export async function learnRoads(
-  there: Engine,
-  name: string,
-  has: { door?: string; relay?: string }
-): Promise<void> {
+/** Keeps in the pairing of the machine `name`, just joined through its
+ * relay, the door on the tailnet it says it has (`roadsHere`), where it
+ * answers from here; its relay `keepsRelay` keeps. One it cannot keep is
+ * told, and it is reached through its relay alone. */
+export async function learnDoor(there: Engine, name: string): Promise<void> {
   try {
-    const { door, relay } = await roadsHere(there)
-    const lacks = {
-      ...(has.door === undefined && door !== undefined && { door }),
-      ...(has.relay === undefined && relay !== undefined && { relay }),
-    }
-    if (lacks.door ?? lacks.relay) await device.hosts.learn(name, lacks)
+    const { door } = await roadsHere(there)
+    if (door !== undefined) await device.hosts.learn(name, { door })
   } catch (error) {
-    console.warn(`${name} keeps the roads it was joined by:`, error)
+    console.warn(`${name} is reached through its relay alone:`, error)
   }
 }
+
+/** Keeps the relay host `name` says it has, as its engine opens, and
+ * forgets one it names no more (`""`): one joined at its door before
+ * #3034 learns it so, with no new join. Main keeps it only for a machine
+ * with no ssh. It goes with the engine's one record of a machine's roads
+ * (#3045). */
+export function keepsRelay(engine: Engine, name: string): void {
+  roadsHere(engine)
+    .then(async ({ relay = "" }) => {
+      if (said.get(name) === relay) return
+      await device.hosts.learn(name, { relay })
+      said.set(name, relay)
+    })
+    .catch((error: unknown) => {
+      console.warn(`${name} keeps the relay it had:`, error)
+    })
+}
+
+/** The relay each host was last said to have, so an engine that opens
+ * again with the same one asks main nothing. */
+const said = new Map<string, string>()
