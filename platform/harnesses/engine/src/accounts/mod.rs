@@ -143,7 +143,7 @@ impl Accounts {
         if self.harnesses.find(&args.id).is_some() {
             return Err(Refusal::conflict("That Account ID is already registered."));
         }
-        if Kind::named(&args.harness).is_none() {
+        if !Kind::named(&args.harness).is_some_and(|kind| kind.row().gateways) {
             return Err(Refusal::invalid("A gateway serves Claude Code or Codex."));
         }
         let kept = self.secrets()?.put(&args.id, &args.key).await?;

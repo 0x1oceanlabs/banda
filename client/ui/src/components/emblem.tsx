@@ -99,6 +99,26 @@ const OWN: Readonly<Record<string, { viewBox: string; body: ReactNode }>> = {
       />
     ),
   },
+  antigravity: {
+    viewBox: "0 0 24 24",
+    body: (
+      <path d="M12 2.25c-1.15 0-2.16.67-2.66 1.7L2.6 18.6c-.56 1.21.32 2.65 1.66 2.65.94 0 1.73-.59 2.28-1.35 1.56-2.18 3.24-3.65 5.46-3.65s3.9 1.47 5.46 3.65c.55.76 1.34 1.35 2.28 1.35 1.34 0 2.22-1.44 1.66-2.65L14.66 3.95c-.5-1.03-1.51-1.7-2.66-1.7Zm0 4.65 3.62 7.52c-1.1-.68-2.31-1.07-3.62-1.07s-2.52.39-3.62 1.07L12 6.9Z" />
+    ),
+  },
+  gemini: {
+    viewBox: "0 0 24 24",
+    body: (
+      <path d="M12 1.5C12.35 7.2 16.8 11.65 22.5 12c-5.7.35-10.15 4.8-10.5 10.5-.35-5.7-4.8-10.15-10.5-10.5C7.2 11.65 11.65 7.2 12 1.5Z" />
+    ),
+  },
+}
+
+/** Each built-in Harness's own icons, its default first (ADR 0093,
+ * decision 2). */
+const OWN_ICONS: Readonly<Record<string, Icon[]>> = {
+  claude: ["claude-code", "claude"],
+  codex: ["codex", "chatgpt"],
+  antigravity: ["antigravity", "gemini"],
 }
 
 /** The icons an account of `harness` may pick, by their groups (ADR 0093,
@@ -107,12 +127,10 @@ const OWN: Readonly<Record<string, { viewBox: string; body: ReactNode }>> = {
 export function iconGroupsOf(
   harness: string
 ): { group: string; icons: Icon[] }[] {
-  const own: Readonly<Record<string, Icon[]>> = {
-    claude: ["claude-code", "claude"],
-    codex: ["codex", "chatgpt"],
-  }
   return [
-    ...(own[harness] ? [{ group: "Its own", icons: own[harness] }] : []),
+    ...(OWN_ICONS[harness]
+      ? [{ group: "Its own", icons: OWN_ICONS[harness] }]
+      : []),
     { group: "Whose", icons: ["work", "personal", "team", "client"] },
     { group: "What for", icons: ["spare", "experiments"] },
     {
@@ -128,6 +146,8 @@ export const ICON_NAMES: Readonly<Record<Icon, string>> = {
   claude: "Claude",
   codex: "Codex",
   chatgpt: "ChatGPT",
+  antigravity: "Antigravity",
+  gemini: "Gemini",
   work: "Work",
   personal: "Personal",
   team: "Team",
@@ -144,12 +164,6 @@ export const ICON_NAMES: Readonly<Record<Icon, string>> = {
 /** The colours' names, by `colour`: 0 the Harness's own, then the four
  * (ADR 0093, decision 3). */
 export const COLOUR_NAMES = ["Own", "Violet", "Rose", "Green", "Graphite"]
-
-/** The icon of each Harness's own entry before the list is read. */
-const PROGRAM: Readonly<Record<string, Icon>> = {
-  claude: "claude-code",
-  codex: "codex",
-}
 
 /**
  * The colour of `of`'s emblem, as CSS: its Harness's own is Claude's
@@ -176,7 +190,7 @@ export function emblemOf(
   const found = harnesses.find((one) => one.id === id)
   if (found) return found
   const mark = name.match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "?"
-  return { id, name, harness: id, mark, icon: PROGRAM[id], colour: 0 }
+  return { id, name, harness: id, mark, icon: OWN_ICONS[id]?.[0], colour: 0 }
 }
 
 /**

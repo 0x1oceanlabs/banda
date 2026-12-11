@@ -18,6 +18,10 @@ test("an emblem's own colour is Claude's orange behind Claude's icons, else the 
     "var(--account-claude)"
   )
   expect(emblemColour({ icon: "codex", colour: 0 })).toBe("var(--account-own)")
+  expect(emblemColour({ icon: "antigravity", colour: 0 })).toBe(
+    "var(--account-own)"
+  )
+  expect(emblemColour({ icon: "gemini", colour: 0 })).toBe("var(--account-own)")
   expect(emblemColour({ icon: "work", colour: 0 })).toBe("var(--account-own)")
   expect(emblemColour({ colour: 0 })).toBe("var(--account-own)")
   expect(emblemColour({ icon: "claude-code", colour: 4 })).toBe(
@@ -36,6 +40,7 @@ test("an entry the list has is its own; one it has not is its Harness's", () => 
     colour: 0,
   })
   expect(emblemOf([], "codex").icon).toBe("codex")
+  expect(emblemOf([], "antigravity").icon).toBe("antigravity")
   const other = emblemOf([], "opencode", "  open code")
   expect([other.icon, other.mark, other.colour]).toEqual([undefined, "O", 0])
 })
@@ -50,14 +55,20 @@ test("an account picks its Harness's own icons and the neutral ones, which the e
     ["How it runs", 5],
   ])
   expect(iconGroupsOf("codex")[0]!.icons).toEqual(["codex", "chatgpt"])
+  expect(iconGroupsOf("antigravity")[0]!.icons).toEqual([
+    "antigravity",
+    "gemini",
+  ])
   expect(groups("opencode").map(([group]) => group)).toEqual([
     "Whose",
     "What for",
     "How it runs",
   ])
-  // Fifteen icons in all (decision 4).
+  // Seventeen icons in all (Claude's 2, Codex's 2, Antigravity's 2, 11 neutral).
   const all = new Set(
-    ["claude", "codex"].flatMap((h) => iconGroupsOf(h).flatMap((g) => g.icons))
+    ["claude", "codex", "antigravity"].flatMap((h) =>
+      iconGroupsOf(h).flatMap((g) => g.icons)
+    )
   )
-  expect(all.size).toBe(15)
+  expect(all.size).toBe(17)
 })

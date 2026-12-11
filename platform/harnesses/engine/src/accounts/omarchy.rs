@@ -124,7 +124,10 @@ impl Omarchy {
         }
         for provider in crate::kinds::Kind::ALL.map(crate::kinds::Kind::id) {
             let row = crate::kinds::Kind::named(provider).unwrap().row();
-            let (variable, default) = (row.home, row.default_home);
+            let Some(variable) = row.home else {
+                continue;
+            };
+            let default = row.default_home;
             let Some(base) = list
                 .iter()
                 .find(|h| h.id == provider && h.of.is_none() && h.enabled)
@@ -263,15 +266,15 @@ mod tests {
         let list = d.merge(known());
         assert_eq!(
             list.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
-            ["claude", "codex", "omarchy-claude-c2"]
+            ["claude", "codex", "antigravity", "omarchy-claude-c2"]
         );
         assert_eq!(list[0].name, "C1");
-        assert_eq!(list[2].name, "C2");
-        assert_eq!(list[2].carried, list[0].carried);
-        assert_eq!(list[2].harness(), "claude");
+        assert_eq!(list[3].name, "C2");
+        assert_eq!(list[3].carried, list[0].carried);
+        assert_eq!(list[3].harness(), "claude");
         assert!(!d.state.join("claude/c2/.credentials.json").exists());
         registry(&d, r#"{"accounts":[]}"#);
-        assert_eq!(d.merge(known()).len(), 2);
+        assert_eq!(d.merge(known()).len(), 3);
     }
     #[test]
     fn manual_accounts_and_disabled_harnesses_win() {
@@ -287,17 +290,17 @@ mod tests {
             d.state.join("claude/c2").display().to_string(),
         );
         list.push(manual);
-        assert_eq!(d.merge(list).len(), 3);
+        assert_eq!(d.merge(list).len(), 4);
         let mut list = known();
         list[0].enabled = false;
-        assert_eq!(d.merge(list).len(), 2);
+        assert_eq!(d.merge(list).len(), 3);
         let mut list = known();
         list[0]
             .env
             .insert("CLAUDE_CONFIG_DIR".into(), "/manual/account".into());
         assert_eq!(
             d.merge(list).len(),
-            2,
+            3,
             "an explicit profile is independent of Omarchy"
         );
     }
@@ -305,12 +308,12 @@ mod tests {
     fn malformed_registry_and_escaping_paths_are_ignored() {
         let (_dir, d) = setup();
         registry(&d, "broken");
-        assert_eq!(d.merge(known()).len(), 2);
+        assert_eq!(d.merge(known()).len(), 3);
         registry(
             &d,
             r#"{"accounts":[{"id":"../other","label":"bad"},{"id":"c2","label":"bad","home":"/tmp"}]}"#,
         );
-        assert_eq!(d.merge(known()).len(), 2);
+        assert_eq!(d.merge(known()).len(), 3);
     }
     #[test]
     fn installed_acp_programs_do_not_override_explicit_entries() {
@@ -321,9 +324,10 @@ mod tests {
             PathBuf::from("/installed/opencode"),
         ));
         let mut list = d.merge(known());
-        assert_eq!(list[2].args, ["acp"]);
-        assert!(list[2].carried.is_none());
-        list[2].enabled = false;
-        assert!(!d.merge(list)[2].enabled);
+        let opencode = list.iter().position(|h| h.id == "opencode").unwrap();
+        assert_eq!(list[opencode].args, ["acp"]);
+        assert!(list[opencode].carried.is_none());
+        list[opencode].enabled = false;
+        assert!(!d.merge(list)[opencode].enabled);
     }
 }

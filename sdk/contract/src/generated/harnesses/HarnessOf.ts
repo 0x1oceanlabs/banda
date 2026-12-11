@@ -23,4 +23,13 @@ next: NewAccount,
  * none when it names none, and the menu is the first three the
  * Harness offers (ADR 0114, decision 7).
  */
-models: Array<string>, };
+models: Array<string>, 
+/**
+ * Whether Banda manages sign-in for accounts of this Harness.
+ */
+signs_in?: boolean, 
+/**
+ * Whether this Harness supports separate profile accounts, isolated
+ * by a home folder variable.
+ */
+profiles?: boolean, };

@@ -25,20 +25,24 @@ pub(crate) const SECRET_WAIT_MS: u64 = 60_000;
 pub(crate) enum Kind {
     Claude,
     Codex,
+    Antigravity,
 }
 
 /// What a Harness Banda knows does its own way.
 pub(crate) struct Row {
     /// Its ID, as its built-in entry's.
     pub id: &'static str,
+    /// The CLI binary name it runs (`claude`, `codex`, `agy`).
+    pub program: &'static str,
     /// The variable that names an account's home, where it keeps its
-    /// sign-in, and that home's folder in the Person's by default.
-    pub home: &'static str,
+    /// sign-in, when the Harness supports separate profile folders via env.
+    pub home: Option<&'static str>,
     pub default_home: &'static str,
-    /// The variable that tells its adapter where its CLI is.
-    pub cli: &'static str,
-    /// The folder of its home its journals are in.
-    pub journals: &'static str,
+    /// The variable that tells its adapter where its CLI is; `None` when
+    /// the CLI itself speaks ACP natively.
+    pub cli: Option<&'static str>,
+    /// The folder of its home its JSONL usage journals are in, if any.
+    pub journals: Option<&'static str>,
     /// The way a Person signs in to their own plan at this machine, in
     /// their browser: the one a setup takes for a subscription (ADR 0140),
     /// whatever its place among the ways its adapter lists.
@@ -50,6 +54,8 @@ pub(crate) struct Row {
     /// decision 1), when its Harness has one; else its CLI takes the key
     /// itself, on stdin.
     pub api_way: Option<&'static str>,
+    /// Whether this Harness supports Banda-managed gateway accounts.
+    pub gateways: bool,
     /// Whether a gateway account asks Banda for its key with a helper its
     /// home's settings name, as Claude Code's `apiKeyHelper`; else its
     /// gateway's configuration says how ([`Kind::gateway`]).
@@ -120,21 +126,23 @@ impl Row {
         person: Option<&Path>,
     ) -> Option<PathBuf> {
         let named = |home: Option<String>| home.filter(|home| !home.is_empty()).map(PathBuf::from);
-        (named(env.get(self.home).cloned()))
-            .or_else(|| named(std::env::var(self.home).ok()))
+        self.home
+            .and_then(|var| named(env.get(var).cloned()).or_else(|| named(std::env::var(var).ok())))
             .or_else(|| Some(person?.join(self.default_home)))
     }
 }
 
 pub(crate) const CLAUDE: Row = Row {
     id: "claude",
-    home: "CLAUDE_CONFIG_DIR",
+    program: "claude",
+    home: Some("CLAUDE_CONFIG_DIR"),
     default_home: ".claude",
-    cli: "CLAUDE_CODE_EXECUTABLE",
-    journals: "projects",
+    cli: Some("CLAUDE_CODE_EXECUTABLE"),
+    journals: Some("projects"),
     own_way: "claude-ai-login",
     email: Some("--email"),
     api_way: Some("console-login"),
+    gateways: true,
     key_helper: true,
     device_code: false,
     sessions: Some("BANDA_CLAUDE_SESSIONS"),
@@ -150,13 +158,15 @@ pub(crate) const CLAUDE: Row = Row {
 
 pub(crate) const CODEX: Row = Row {
     id: "codex",
-    home: "CODEX_HOME",
+    program: "codex",
+    home: Some("CODEX_HOME"),
     default_home: ".codex",
-    cli: "CODEX_PATH",
-    journals: "sessions",
+    cli: Some("CODEX_PATH"),
+    journals: Some("sessions"),
     own_way: "chat-gpt",
     email: None,
     api_way: None,
+    gateways: true,
     key_helper: false,
     device_code: true,
     sessions: None,
@@ -170,15 +180,40 @@ pub(crate) const CODEX: Row = Row {
     },
 };
 
+pub(crate) const ANTIGRAVITY: Row = Row {
+    id: "antigravity",
+    program: "agy",
+    home: None,
+    default_home: ".gemini/antigravity-cli",
+    cli: None,
+    journals: None,
+    own_way: "terminal-login",
+    email: None,
+    api_way: Some("gemini-api-key"),
+    gateways: false,
+    key_helper: false,
+    device_code: false,
+    sessions: None,
+    shells: None,
+    shadows: false,
+    vendor: "Google",
+    account: "Google",
+    install: Install {
+        unix: "curl -fsSL https://antigravity.google/cli/install.sh | sh",
+        windows: "irm https://antigravity.google/cli/install.ps1 | iex",
+    },
+};
+
 impl Kind {
     /// Every Harness Banda knows.
-    pub(crate) const ALL: [Kind; 2] = [Kind::Claude, Kind::Codex];
+    pub(crate) const ALL: [Kind; 3] = [Kind::Claude, Kind::Codex, Kind::Antigravity];
 
     /// Its row.
     pub(crate) const fn row(self) -> &'static Row {
         match self {
             Kind::Claude => &CLAUDE,
             Kind::Codex => &CODEX,
+            Kind::Antigravity => &ANTIGRAVITY,
         }
     }
 
@@ -188,9 +223,9 @@ impl Kind {
     }
 
     /// What `harness` runs: the Harness it is an account of (ADR 0078),
-    /// else the CLI its adapter is told of, by the variable or the
-    /// program's name, else its ID. So a second account, an entry of its
-    /// own with Claude Code's adapter, is Claude Code's.
+    /// else the CLI its adapter or native binary runs, by the variable or
+    /// the program's name, else its ID. So a second account, an entry of
+    /// its own with Claude Code's adapter, is Claude Code's.
     pub(crate) fn of(harness: &Harness) -> Option<Kind> {
         if let Some(kind) = harness.of.as_deref().and_then(Kind::named) {
             return Some(kind);
@@ -198,11 +233,23 @@ impl Kind {
         let Some(cli) = &harness.cli else {
             return Kind::named(&harness.id);
         };
-        let told = Kind::ALL
-            .into_iter()
-            .find(|kind| kind.row().cli == cli.variable);
-        let program = std::path::Path::new(&cli.program).file_stem();
-        told.or_else(|| Kind::named(program?.to_str()?))
+        let told = (!cli.variable.is_empty())
+            .then(|| {
+                Kind::ALL
+                    .into_iter()
+                    .find(|kind| kind.row().cli == Some(cli.variable.as_str()))
+            })
+            .flatten();
+        let program = std::path::Path::new(&cli.program)
+            .file_stem()
+            .and_then(|s| s.to_str());
+        told.or_else(|| {
+            let program = program?;
+            Kind::ALL
+                .into_iter()
+                .find(|kind| kind.row().program == program || kind.row().id == program)
+        })
+        .or_else(|| Kind::named(&harness.id))
     }
 
     /// The ID Banda knows it by, as its built-in entry's.
@@ -248,6 +295,9 @@ impl Kind {
                 // What Codex's adapter starts its sessions with.
                 (harness.env).insert("MODEL_PROVIDER".to_owned(), CODEX_PROVIDER.to_owned());
             }
+            Kind::Antigravity => {
+                return Err("a gateway is an account of Claude Code or Codex".to_owned());
+            }
         }
         Ok(())
     }
@@ -260,6 +310,7 @@ mod tests {
     #[test]
     fn a_harness_is_named_by_its_id() {
         assert_eq!(Kind::named("claude"), Some(Kind::Claude));
+        assert_eq!(Kind::named("antigravity"), Some(Kind::Antigravity));
         assert_eq!(Kind::named("CODEX_PATH"), None, "a variable is no ID");
         assert_eq!(Kind::named("pi"), None);
         for kind in Kind::ALL {

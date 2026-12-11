@@ -107,13 +107,27 @@ impl Process {
         if self.about.reports_account {
             let _ = timeout(FIRST_REPORT, account.wait_for(Option::is_some)).await;
         }
-        let status = account.borrow().clone();
-        let by_account = status.as_ref().is_some_and(|s| s.kind == "account");
+        let reported = account.borrow().clone();
+        let mut by_account = reported.as_ref().is_some_and(|s| s.kind == "account");
+        let mut status = reported.map(SignedInAs::from);
+        if status.is_none()
+            && crate::kinds::Kind::of(harness) == Some(crate::kinds::Kind::Antigravity)
+        {
+            let path = cli
+                .as_ref()
+                .map(|c| c.path.as_str())
+                .unwrap_or(&harness.command);
+            status =
+                crate::limits::antigravity_login_status(&*self.environment, path, harness).await;
+            by_account = status.as_ref().is_some_and(|s| s.signed_in);
+        } else if !self.about.reports_account && self.about.signs_out {
+            by_account = status.as_ref().is_none_or(|s| s.signed_in);
+        }
         Ok(Account {
             ways: self.ways.clone(),
             adapter: self.about.adapter.clone(),
             cli,
-            signed_in_as: status.map(SignedInAs::from),
+            signed_in_as: status,
             signs_out: self.about.signs_out && by_account,
         })
     }

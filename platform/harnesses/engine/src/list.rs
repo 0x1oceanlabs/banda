@@ -5,7 +5,7 @@
 
 use crate::accounts::entries;
 use crate::carried::Carried;
-use crate::kinds::{CLAUDE, CODEX, Kind};
+use crate::kinds::{ANTIGRAVITY, CLAUDE, CODEX, Kind};
 use crate::model::{AccountKind, Icon, LimitsLook};
 use crate::shadow;
 use banda_kernel::{Holes, Program, ProjectId, SSH_AGENT, project_env};
@@ -168,16 +168,18 @@ impl std::fmt::Debug for Credentials {
 }
 
 /// A CLI the Person installed, which an adapter runs in place of a copy
-/// of its own (ADR 0003, decision 3).
+/// of its own (ADR 0003, decision 3), or which itself speaks ACP natively
+/// when `variable` is empty.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
 pub struct Cli {
     /// Its name on PATH, or its path.
     pub program: String,
     /// The variable that tells the adapter where it is: Claude Code's
-    /// `CLAUDE_CODE_EXECUTABLE`, Codex's `CODEX_PATH`.
+    /// `CLAUDE_CODE_EXECUTABLE`, Codex's `CODEX_PATH`. Empty when the CLI
+    /// itself is the ACP program (such as Antigravity's `agy`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub variable: String,
-    /// The oldest version the adapter supports: the one it was built for.
-    /// An older CLI still runs, with a warning.
+    /// The oldest version supported. An older CLI still runs, with a warning.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minimum: Option<String>,
 }
@@ -1082,7 +1084,7 @@ const ADAPTERS: [Adapter; 2] = [
         version: "0.99.1",
         // The adapter's Agent SDK 0.3.312 was built for Claude Code
         // 2.1.312 (its `claudeCodeVersion`).
-        cli: ("claude", CLAUDE.cli, "2.1.312"),
+        cli: ("claude", CLAUDE.cli.unwrap(), "2.1.312"),
     },
     Adapter {
         id: CODEX.id,
@@ -1091,55 +1093,84 @@ const ADAPTERS: [Adapter; 2] = [
         package: "@agentclientprotocol/codex-acp",
         version: "2.5.0",
         // The adapter depends on `@openai/codex` ^0.165.0.
-        cli: ("codex", CODEX.cli, "0.165.0"),
+        cli: ("codex", CODEX.cli.unwrap(), "0.165.0"),
     },
 ];
 
 /// The name of Banda's own Harness `id`, `Claude Code` for `claude`, as
 /// its program is called whatever its entry is renamed to.
 pub(crate) fn program(id: &str) -> Option<&'static str> {
+    if id == ANTIGRAVITY.id {
+        return Some("Antigravity");
+    }
     ADAPTERS.iter().find(|a| a.id == id).map(|a| a.name)
 }
 
-/// Each adapter as Banda starts it: from npm, as `npx` downloads it,
-/// without the vendors' CLIs it never runs; or the copy Banda carries,
-/// when the engine found it and a Node on its host (`Harness::start`).
+/// Each built-in Harness as Banda starts it: the carried ACP adapters for
+/// Claude Code and Codex, and Antigravity's native `agy acp` server.
 pub(crate) fn known() -> Vec<Harness> {
-    ADAPTERS
+    let built_in = |id: &str, name: &str, short: &str, command: &str, args: Vec<String>| Harness {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        short: Some(short.to_owned()),
+        command: command.to_owned(),
+        args,
+        enabled: true,
+        retired: None,
+        env: BTreeMap::new(),
+        cli: None,
+        of: None,
+        kind: AccountKind::default(),
+        url: None,
+        login: None,
+        named_at: None,
+        mark: None,
+        icon: None,
+        colour: None,
+        shadows: None,
+        carried: None,
+        record: None,
+        cwd: None,
+        holes: Holes::default(),
+        credentials: Credentials::default(),
+    };
+    let mut list: Vec<Harness> = ADAPTERS
         .iter()
         .map(|adapter| {
             let (program, variable, minimum) = adapter.cli;
             Harness {
-                id: adapter.id.to_owned(),
-                name: adapter.name.to_owned(),
-                short: Some(adapter.short.to_owned()),
-                command: "npx".to_owned(),
-                args: vec!["-y".to_owned(), adapter.npm()],
-                enabled: true,
-                retired: None,
                 env: BTreeMap::from([("npm_config_omit".to_owned(), "optional".to_owned())]),
                 cli: Some(Cli {
                     program: program.to_owned(),
                     variable: variable.to_owned(),
                     minimum: Some(minimum.to_owned()),
                 }),
-                of: None,
-                kind: AccountKind::default(),
-                url: None,
-                login: None,
-                named_at: None,
-                mark: None,
-                icon: None,
-                colour: None,
-                shadows: None,
                 carried: Some(adapter.file()),
-                record: None,
-                cwd: None,
-                holes: Holes::default(),
-                credentials: Credentials::default(),
+                ..built_in(
+                    adapter.id,
+                    adapter.name,
+                    adapter.short,
+                    "npx",
+                    vec!["-y".to_owned(), adapter.npm()],
+                )
             }
         })
-        .collect()
+        .collect();
+    list.push(Harness {
+        cli: Some(Cli {
+            program: ANTIGRAVITY.program.to_owned(),
+            variable: String::new(),
+            minimum: Some("1.5.0".to_owned()),
+        }),
+        ..built_in(
+            ANTIGRAVITY.id,
+            "Antigravity",
+            "Antigravity",
+            ANTIGRAVITY.program,
+            vec!["acp".to_owned()],
+        )
+    });
+    list
 }
 
 impl Adapter {

@@ -4,4 +4,4 @@
  * The icon of an account's emblem: two of its Harness's own for Claude
  * Code and Codex, and the neutral ones any account may take.
  */
-export type Icon = "claude-code" | "claude" | "codex" | "chatgpt" | "work" | "personal" | "team" | "client" | "spare" | "experiments" | "key" | "gateway" | "cloud" | "local" | "box";
+export type Icon = "claude-code" | "claude" | "codex" | "chatgpt" | "antigravity" | "gemini" | "work" | "personal" | "team" | "client" | "spare" | "experiments" | "key" | "gateway" | "cloud" | "local" | "box";

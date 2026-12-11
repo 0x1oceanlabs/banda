@@ -689,9 +689,10 @@ impl Hearer {
             return Ok(None);
         }
         let session = session.upgrade();
-        let native = session
+        let running = session
             .as_ref()
-            .is_some_and(|session| session.running().native);
+            .map(|session| session.running())
+            .unwrap_or_default();
         let run = session.map(|session| {
             self.live
                 .crew(self.project.id(), self.thread, record.id, &session)
@@ -703,7 +704,7 @@ impl Hearer {
             record.turn,
             record.id,
             self.harness.clone(),
-            native,
+            running,
         );
         Ok(Some(Track {
             record,

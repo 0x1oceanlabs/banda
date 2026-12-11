@@ -118,6 +118,7 @@ pub(super) async fn held(harness: &Harness) -> Option<Option<Held>> {
         _ if harness.kind != AccountKind::Subscription => None,
         Kind::Claude => crate::limits::claude::signed(harness).await,
         Kind::Codex => codex(harness),
+        Kind::Antigravity => return None,
     })
 }
 
@@ -127,6 +128,7 @@ pub(super) fn named(harness: &Harness) -> Option<Login> {
     match Kind::of(harness)? {
         Kind::Claude => crate::limits::claude::profile(harness),
         Kind::Codex => codex(harness).map(|held| held.login),
+        Kind::Antigravity => None,
     }
 }
 

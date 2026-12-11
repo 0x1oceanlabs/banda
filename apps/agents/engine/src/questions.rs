@@ -93,6 +93,8 @@ pub fn ask(
         start,
     } = whose;
     if form.is_none()
+        && plan.is_none()
+        && start.is_none()
         && by_mode.is_some_and(|mode| allowed(mode, tool))
         && let Some(once) = allow_once(&choices)
     {

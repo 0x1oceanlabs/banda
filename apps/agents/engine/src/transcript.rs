@@ -334,7 +334,7 @@ impl Transcript {
         turn: TurnId,
         sub: SubagentId,
         harness: String,
-        native: bool,
+        running: Running,
         doings: Arc<Doings>,
     ) -> Transcript {
         Transcript {
@@ -349,10 +349,7 @@ impl Transcript {
             crew: None,
             harness,
             settings: Settings::default(),
-            running: Running {
-                native,
-                ..Running::default()
-            },
+            running,
             pieces: Pieces::default(),
             tools: HashMap::new(),
             asked: HashMap::new(),
@@ -376,7 +373,7 @@ impl Transcript {
         turn: TurnId,
         crew: CrewId,
         harness: String,
-        native: bool,
+        running: Running,
     ) -> Transcript {
         Transcript {
             toucher: None,
@@ -390,10 +387,7 @@ impl Transcript {
             crew: Some(crew),
             harness,
             settings: Settings::default(),
-            running: Running {
-                native,
-                ..Running::default()
-            },
+            running,
             pieces: Pieces::default(),
             tools: HashMap::new(),
             asked: HashMap::new(),
@@ -566,12 +560,17 @@ impl Transcript {
                 let title = called.or(title).or(shown);
                 let by_mode = match (self.sub, self.crew) {
                     // The Agent's own keep their turn's mode.
-                    (None, None) => (!self.running.native).then_some(self.settings.mode),
-                    _ if self.running.native => None,
+                    (None, None) => self
+                        .running
+                        .answers_by_mode(self.settings.mode)
+                        .then_some(self.settings.mode),
                     // A sub-agent, or a Crew's agent, may ask after its turn
                     // ended: by the Thread's mode as it asks (ADR 0103,
                     // decision 28).
-                    _ => Some(self.mode_now().await?),
+                    _ => {
+                        let now = self.mode_now().await?;
+                        self.running.answers_by_mode(now).then_some(now)
+                    }
                 };
                 let tool = tool.unwrap_or(ToolKind::Other);
                 let (sub, crew) = (self.sub, self.crew);
