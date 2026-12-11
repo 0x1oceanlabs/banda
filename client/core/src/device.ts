@@ -254,12 +254,15 @@ export interface Device extends Pick<PaneDevice, "has"> {
     add: (machine: { ssh: string; banda?: string }) => Promise<HostEntry>
     set: (
       name: string,
-      change: { ssh?: string; banda?: string; relay?: string }
+      change: { ssh?: string; banda?: string }
     ) => Promise<HostEntry>
-    /** Keeps `door`, which host `name`, joined through its relay, says
-     * it is served at on the tailnet, as the door its go tries first,
-     * where it answers from here (ADR 0177, decision 5). */
-    learn: (name: string, door: string) => Promise<void>
+    /** Keeps the roads host `name` says it has, once joined: its relay,
+     * taken once its door is silent, and its door on the tailnet, tried
+     * first where it answers from here (ADR 0177, decisions 4 and 5). */
+    learn: (
+      name: string,
+      roads: { door?: string; relay?: string }
+    ) => Promise<void>
     remove: (name: string) => Promise<void>
     test: (ssh: string, banda: string | null) => Promise<HostTest>
     install: (

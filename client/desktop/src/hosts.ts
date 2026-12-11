@@ -359,22 +359,22 @@ const keyLine = (key: string) =>
   new RegExp(`^(\\s*${key}\\s*=\\s*)(?:"[^"\\\\]*"|'[^']*')(\\s*(?:#.*)?)$`)
 const BLANK = /^\s*(?:#.*)?$/
 
-/** `text` with host `name`'s `ssh`, `banda` and `relay` set in place as
- * `change` says, an empty one taken out: the line that holds each, its comment
+/** `text` with host `name`'s `ssh` and `banda` set in place as `change`
+ * says, an empty one taken out: the line that holds each, its comment
  * kept, or a new line after the host's last; its other keys, the
  * comments and every other host as they were. Or why it cannot be. Its
  * values are plain (`addressRefusal`), so JSON's quotes are TOML's. */
 export function setIn(
   text: string,
   name: string,
-  change: { ssh?: string; banda?: string; relay?: string }
+  change: { ssh?: string; banda?: string }
 ): { text: string } | { why: string } {
   const block = blockOf(text, name)
   if ("why" in block) return block
   const { table, listed, at, lines, headers, header } = block
   let end = headers.find((index) => index > header) ?? lines.length
   const now: Record<string, unknown> = { ...(listed[at] as object) }
-  for (const key of ["ssh", "banda", "relay"] as const) {
+  for (const key of ["ssh", "banda"] as const) {
     const value = change[key]
     if (value === undefined || (now[key] ?? "") === value) continue
     const line = keyLine(key)
@@ -464,15 +464,14 @@ export function addOf(
   return "why" in added ? added : { text: added.text, value: entry }
 }
 
-/** `hosts.toml`'s `text` with host `name`'s `ssh`, `banda` or `relay`
- * changed as `change` says (`setIn`), an empty `banda` none; and the
- * entry written.
+/** `hosts.toml`'s `text` with host `name`'s `ssh` or `banda` changed as
+ * `change` says (`setIn`), an empty `banda` none; and the entry written.
  * Or why not: no such host, an address Banda refuses, or one of a
  * machine another host reaches. */
 export function setOf(
   text: string,
   name: string,
-  change: { ssh?: string; banda?: string; relay?: string }
+  change: { ssh?: string; banda?: string }
 ): { text: string; value: Listed } | { why: string } {
   const table = tableOf(text)
   if (typeof table === "string") return { why: `hosts.toml: ${table}` }
@@ -481,7 +480,6 @@ export function setOf(
   const was = listed[at] as Record<string, unknown> | undefined
   if (!was) return { why: noHostWords(name) }
   const banda = change.banda ?? was.banda
-  const relay = change.relay ?? was.relay
   // An empty ssh is none, for a machine that keeps its door.
   const ssh =
     change.ssh === "" && was.door !== undefined
@@ -492,7 +490,7 @@ export function setOf(
     ...(ssh === undefined ? {} : { ssh }),
     ...(was.door === undefined ? {} : { door: was.door }),
     ...(banda === undefined || banda === "" ? {} : { banda }),
-    ...(relay === undefined ? {} : { relay }),
+    ...(was.relay === undefined ? {} : { relay: was.relay }),
   }
   // Only an address moved to another machine is checked, so a machine the
   // file has twice from before stays editable. One joined at its door
@@ -699,7 +697,7 @@ export class Hosts extends Context.Service<
      * `hosts.toml`, which win where both name one machine. They are not
      * written to the file: handed none, they go. */
     readonly hand: (machines: readonly Machine[]) => Effect.Effect<void>
-    /** Changes host `name`'s `ssh`, `banda` or `relay` in `hosts.toml`, in place,
+    /** Changes host `name`'s `ssh` or `banda` in `hosts.toml`, in place,
      * the rest as it was, and reaches it again; an empty `banda` is none.
      * One handed gets a row by its door that keeps them, its pairing
      * kept beside.
@@ -707,14 +705,15 @@ export class Hosts extends Context.Service<
      * refused, or one of a machine another host reaches. */
     readonly set: (
       name: string,
-      change: { ssh?: string; banda?: string; relay?: string }
+      change: { ssh?: string; banda?: string }
     ) => Effect.Effect<HostEntry, Refused>
-    /** Keeps `door`, which host `name`, joined through its relay, says it
-     * is served at on the tailnet, in its pairing, as `servedAt` keeps an
-     * ssh host's: its go tries it before the relay. It fails for a host
-     * with no pairing and an address that is no door's or does not
-     * answer from here with the key it was paired by. */
-    readonly learn: (name: string, door: string) => Effect.Effect<void, Refused>
+    /** Keeps in host `name`'s pairing the roads it says it has: its
+     * `relay`, and its `door`, as `servedAt` keeps an ssh host's; it fails
+     * for a door that does not answer from here with its key. */
+    readonly learn: (
+      name: string,
+      roads: { door?: string; relay?: string }
+    ) => Effect.Effect<void, Refused>
     /** Takes host `name` out of `hosts.toml`, the rest as it was, and ends
      * its ssh. One this machine's engine hands this device is let go of
      * there too, by `unhand` and its host key, as it would come back. */
@@ -1303,12 +1302,15 @@ export class Hosts extends Context.Service<
                   door,
                   banda: to.banda,
                   ...(to.ssh ? { ssh: to.ssh } : {}),
-                  ...(to.relay ? { relay: to.relay } : {}),
                 })
               )
             }),
-          learn: (name, door) =>
+          learn: (name, { door, relay }) =>
             Effect.gen(function* () {
+              const was = doorsKept(run)[name]
+              if (was && relay && RELAY.test(relay) && was.relay !== relay)
+                doorsKept(run, { [name]: { ...was, relay } })
+              if (door === undefined) return
               // Only a door that answers from here with the key this
               // device was paired by, so a go never waits on one it
               // cannot reach.

@@ -99,14 +99,19 @@ export function machinesAnswers(latency: number) {
         Schema.Struct({
           ssh: Schema.optionalKey(Schema.String),
           banda: Schema.optionalKey(Schema.String),
-          relay: Schema.optionalKey(Schema.String),
         }),
       ]),
       ([name, change]) => Hosts.use((hosts) => hosts.set(name, change)),
     ],
     hostLearn: [
-      Schema.Tuple([Schema.String, Schema.String]),
-      ([name, door]) => Hosts.use((hosts) => hosts.learn(name, door)),
+      Schema.Tuple([
+        Schema.String,
+        Schema.Struct({
+          door: Schema.optionalKey(Schema.String),
+          relay: Schema.optionalKey(Schema.String),
+        }),
+      ]),
+      ([name, roads]) => Hosts.use((hosts) => hosts.learn(name, roads)),
     ],
     // One its own machine's engine hands is let go of there too.
     hostRemove: [

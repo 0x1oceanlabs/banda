@@ -560,21 +560,6 @@ it("a change of a host is refused for one not there, an address Banda refuses, o
   })
 })
 
-it("a machine joined at its door keeps the relay it says, so it is reached there once its door is silent (C2)", () => {
-  const door = `${WRITTEN}\n[[hosts]]\nname = "harbor"\ndoor = "https://harbor.ts.net"\n`
-  expect(setOf(door, "harbor", { relay: "https://relay.banda.so" })).toEqual({
-    text: `${door}relay = "https://relay.banda.so"\n`,
-    value: {
-      name: "harbor",
-      door: "https://harbor.ts.net",
-      relay: "https://relay.banda.so",
-    },
-  })
-  expect(setOf(door, "harbor", { relay: "ftp://relay" })).toEqual({
-    why: expect.stringMatching(/`relay` is not/),
-  })
-})
-
 it("a machine is added once, whatever its address: by its machine, not its words", () => {
   for (const ssh of ["arc", "ARC", "ssh://roma@arc:22", "other@arc"])
     expect(addOf(WRITTEN, { ssh })).toEqual({
@@ -3141,15 +3126,22 @@ it.live(
         // would wait on it for nothing.
         const other = yield* doorOf("x".repeat(43))
         const otherAt = `http://127.0.0.1:${(other.address() as AddressInfo).port}`
-        const wrong = yield* Effect.flip(hosts.learn("arc", otherAt))
+        const wrong = yield* Effect.flip(hosts.learn("arc", { door: otherAt }))
         expect(wrong.message).toBe(
           `arc does not answer at ${otherAt} from this device.`
         )
         const kept = () =>
           JSON.parse(readFileSync(join(fake.dir, "host-doors.json"), "utf8"))
         expect(kept().arc.door).toBeUndefined()
-        yield* hosts.learn("arc", at)
+        yield* hosts.learn("arc", { door: at })
         expect(kept().arc.door).toBe(at)
+        // A relay it says is kept in its pairing too, as one joined at its
+        // door learns it (C2); hosts.toml is not written for it.
+        const said = "https://relay.example.net"
+        yield* hosts.learn("arc", { relay: said })
+        expect(kept().arc).toMatchObject({ door: at, relay: said })
+        yield* hosts.learn("arc", { relay: "ftp://nowhere" })
+        expect(kept().arc.relay).toBe(said)
         // The go live through its relay moves to it, with no new go.
         const near = yield* reaches(
           (host) => host.state === "live" && host.route === "tailnet"
@@ -3411,16 +3403,16 @@ it.live(
         // Nor its door or key on disk: it is handed again each run.
         expect(existsSync(join(fake.dir, "host-doors.json"))).toBe(false)
         expect(existsSync(join(fake.dir, "host-keys.json"))).toBe(false)
-        // Given ssh settings, or the relay it says once joined at its
-        // door (C2), it is a row of the file by its door, which is that
-        // machine still.
-        const relay = "https://relay.banda.so"
-        yield* hosts.set(live.name, { banda: "~/bin/banda", relay })
-        const hosts_ = (yield* hosts.current).map(
-          ({ name, door, banda, relay }) => ({ name, door, banda, relay })
-        )
+        // Given ssh settings, it is a row of the file by its door, which
+        // is that machine still.
+        yield* hosts.set(live.name, { banda: "~/bin/banda" })
+        const hosts_ = (yield* hosts.current).map(({ name, door, banda }) => ({
+          name,
+          door,
+          banda,
+        }))
         expect(hosts_).toEqual([
-          { name: live.name, door: at, banda: "~/bin/banda", relay },
+          { name: live.name, door: at, banda: "~/bin/banda" },
         ])
         yield* hosts.hand([])
         yield* hosts.remove(hosts_[0]!.name, handedNot)
