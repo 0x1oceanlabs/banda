@@ -324,7 +324,34 @@ test("a row goes to the Trash and Undo puts it back; the Trash place puts back t
   await expect(dialog).toContainText("a.txt")
   await expect(dialog.locator("diffs-container")).toBeFocused()
   await page.keyboard.press("Control+a")
+  // Where the caret was after each key, and as the page moved it between
+  // keys (`~`), for the day the names come typed in another order (#2918):
+  // the line it was in and where in it.
+  await page.evaluate(() => {
+    const host = document.querySelector("diffs-container")
+    const carets: string[] = []
+    Object.assign(window, { carets })
+    const note = (mark: string) => () => {
+      const range = host?.shadowRoot
+        ? document.getSelection()?.getComposedRanges({
+            shadowRoots: [host.shadowRoot],
+          })[0]
+        : undefined
+      const line = range?.endContainer.parentElement?.closest("[data-line]")
+      carets.push(
+        `${mark}${line?.textContent ?? "?"}@${range?.endOffset ?? "?"}`
+      )
+    }
+    document.addEventListener("keyup", note(""), true)
+    document.addEventListener("selectionchange", note("~"))
+  })
   await page.keyboard.type("one.txt\ntwo.txt\nthree.txt")
+  const typed = dialog.locator("diffs-container [data-line]")
+  const carets = () =>
+    page.evaluate(() => (window as { carets?: string[] }).carets)
+  expect(await typed.allTextContents(), JSON.stringify(await carets())).toEqual(
+    ["one.txt", "two.txt", "three.txt"]
+  )
   await dialog.getByRole("button", { name: "Review changes" }).click()
   await expect(dialog).toContainText("3 names change")
   await page.screenshot({ path: "test-results/files-bulk-rename.png" })
