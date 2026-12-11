@@ -2027,6 +2027,9 @@ banda_kernel::methods! {
         /// A new recovery phrase (ADR 0184): files sealed from now on open by it,
         /// those before by the old one alone. A `call`, so no receipt keeps it.
         call phrase(Nothing) -> sealed::Phrase, Administer;
+        /// Says the X25519 key the device that asks seals a Project's file
+        /// with, made for that alone (ADR 0184): each time it comes in.
+        command seal_key(sealed::SealKey) -> (), Read;
         /// The Person's network as this machine has it: its
         /// machines, each with the name it was admitted by and where its
         /// door is served, the first first and this machine marked
@@ -2616,10 +2619,6 @@ impl NetworkModule {
         written(move || paired.say_quiet_of(whose, by, quieting)).await
     }
 
-    async fn phrase(&self, call: Call, _: Nothing) -> Result<sealed::Phrase, Refusal> {
-        self.phrase_for(&call).await
-    }
-
     async fn quieted(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
         Ok(watching(self.quieted_for(&call).await?))
     }
@@ -2762,7 +2761,7 @@ mod tests {
     }
 
     /// A device's asking: its key `byte` over, named `name`, with `code`.
-    fn asking(byte: u8, name: &str, code: &str) -> Asking {
+    pub(crate) fn asking(byte: u8, name: &str, code: &str) -> Asking {
         Asking {
             key: [byte; 32],
             name: name.to_owned(),

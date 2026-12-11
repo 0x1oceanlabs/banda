@@ -228,6 +228,7 @@ network.quieted	read	read	stream	-	yes	-	-
 network.refuse	administer	act	command	-	-	-	-
 network.remove	administer	act	command	-	-	-	-
 network.remove_machine	administer	act	command	-	-	-	-
+network.seal_key	read	act	command	-	-	-	-
 network.serving	administer	read	stream	-	-	-	-
 network.shown	read	read	call	network	-	-	-
 network.take	administer	act	command	-	-	-	-

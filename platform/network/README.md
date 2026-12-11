@@ -175,8 +175,15 @@ keeps them. A file opens by the words it was sealed to, whatever their
 case and spaces: a new phrase opens the files sealed from then on, and
 those sealed before open by the old one alone, so a Person who changes
 it keeps the old words too while those files matter. The phrase is the
-one recipient for now: ADR 0184, decision 5, also seals to each device's
-key, which waits (#2949). age's post-quantum recipients seal to none but their
+first recipient. Each device of the network is one too, by a key of
+its own for the seal alone, never the key it is known by (decision 5,
+amended): an X25519 key it makes, whose public half it says with
+`network.seal_key` each time it comes in, kept as its `seal` entry in
+the log, the last by `at` holding: written only where it changed, and
+a new one an hour after the last at most, so no device fills the log.
+One this Banda does not read is left out, not a refusal of every file. A device that said none is no
+recipient yet, and one removed is none from then on. Not yet: a device
+opening a file, and a team's admins' devices (#2949). age's post-quantum recipients seal to none but their
 own kind, so the phrase's key is age's classic X25519, as a browser's
 would be. This crate is the one that names age too.
 
