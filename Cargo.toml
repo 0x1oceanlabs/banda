@@ -84,8 +84,9 @@ percent-encoding = "2.3"
 # A freedesktop thumbnail is a PNG that says its file's URI and time.
 png = "0.18.1"
 # Each program the engine starts on Windows is born in a Job Object of its
-# own, which none of it can leave (ADR 0090, decision 3).
-process-wrap = { version = "10.0.1", default-features = false, features = ["tokio1", "job-object", "creation-flags", "kill-on-drop"] }
+# own, which none of it can leave (ADR 0090, decision 3). Its `tracing`
+# says each step it takes, so a start that fails names the step (#2548).
+process-wrap = { version = "10.0.1", default-features = false, features = ["tokio1", "job-object", "creation-flags", "kill-on-drop", "tracing"] }
 # The Public Suffix List, compiled in: the site of a page a machine's tab
 # shows, as a browser takes a site to be (ADR 0132; ADR 0029, decision 7).
 psl = "2.1.265"
