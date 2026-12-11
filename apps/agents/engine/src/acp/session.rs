@@ -248,8 +248,9 @@ impl Session {
 
     /// Sets the session's options so it runs as `wanted`: one at a time,
     /// since an option may change what another offers. What it runs with
-    /// then, and in plain words each setting the Harness did not take.
-    pub async fn settle(&self, wanted: &Settings) -> (Running, Vec<String>) {
+    /// then, in plain words each setting the Harness did not take, and the
+    /// model the Task is to keep, when it keeps another word for what runs.
+    pub async fn settle(&self, wanted: &Settings) -> (Running, Vec<String>, Option<KeptModel>) {
         let (connection, session) = (&*self.connection, &self.id);
         let (mut tried, mut refused) = (Vec::new(), Vec::new());
         let known = loop {
@@ -274,6 +275,13 @@ impl Session {
                 refused.push(why);
             }
         };
+        let model = kept_model(&known, wanted);
+        if let Some((chose, runs)) = model.as_ref().and_then(|kept| kept.missing.as_ref()) {
+            refused.push(format!(
+                "{} offers no model {chose} here, so it runs on {runs}.",
+                connection.process.name()
+            ));
+        }
         let running = connection.runs(&known);
         let mode_set = known
             .options
@@ -288,7 +296,7 @@ impl Session {
                 wanted.mode.name()
             ));
         }
-        (running, refused)
+        (running, refused, model)
     }
 
     /// Sets one option, named `name`, and learns what the session runs

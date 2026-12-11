@@ -518,6 +518,12 @@ PR.
   had when it was sent, and its turn sets them on the session when it
   starts. The options come from the Harness, as it last offered them in
   the Thread (`thread.offered`); Banda keeps no model list of its own.
+  A Harness may rename a model's word between versions, as Claude Code
+  has Fable 5.2 as `claude-fable-5-2` and as `fable`: a kept model the
+  session offers under another word is set under that word, and the
+  Thread keeps the word it runs by (`options::same_model`, `kept_model`).
+  One it offers under none is a notice, once: the Thread keeps the model
+  that runs instead.
   When the Harness starts or leaves a plan by itself, the Thread's settings
   follow; a mode it moves to otherwise, or a stricter one it runs in
   because it lacks the chosen one, is a notice.
