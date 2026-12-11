@@ -6,9 +6,10 @@ starts, ends or freezes a track changes this page.
 
 ## In play
 
-Six tracks since 2026-12-08. Each is a label, `track:<name>`, and one plan
-issue; a slice is a sub-issue of its plan, and that issue says where the
-slice stands. A PR names its track and closes its slice.
+Six tracks since 2026-12-08, and `terminal` since 2026-12-11. Each is a
+label, `track:<name>`, and one plan issue; a slice is a sub-issue of its
+plan, and that issue says where the slice stands. A PR names its track
+and closes its slice.
 
 | Track | It builds | It is done when | Its plan |
 | --- | --- | --- | --- |
@@ -18,6 +19,7 @@ slice stands. A PR names its track and closes its slice.
 | **`cloud`** | a machine reached with no tailnet, then the account, the directory of machines and push | a laptop on another network opens a machine by an invitation alone | [#2569](https://github.com/0x1oceanlabs/banda/issues/2569) |
 | **`client`** | the engine works alone; a thin client on a weak link | a browser at a door does what the desktop does | [#2571](https://github.com/0x1oceanlabs/banda/issues/2571) |
 | **`browser`** | the browser's Pane and its tools, put in order | its review's plan is in | [#2573](https://github.com/0x1oceanlabs/banda/issues/2573) |
+| **`terminal`** | the terminal for a day's work: what was never tried, its bugs, Windows, as one deep module | a day in a terminal on Linux, the Mac and Windows loses nothing across updates, restarts and crashes | [#3007](https://github.com/0x1oceanlabs/banda/issues/3007) |
 
 - Why these, their steps and what depends on what:
   [the refactoring plan](research/2026-12-07-deep-refactor-plan.md).
