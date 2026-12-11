@@ -8,6 +8,7 @@
 import { type Engine, Refused } from "@banda/contract"
 import type { Listed } from "@banda/contract/network"
 import { problem } from "@banda/ui/lib/words"
+import { device } from "../boot"
 import type { Reached } from "./asking"
 
 /** The most characters a machine's name holds in the network's log. */
@@ -202,22 +203,53 @@ export async function unite(
   }
 }
 
+/** The roads a machine says it has: its door on the tailnet, and the
+ * relay it is reached at by its host key; each none where it says none. */
+export type Roads = { door?: string; relay?: string }
+
 /**
- * Where `engine`'s machine says its door is served on the tailnet now:
- * its own row of `network.shown`, which a member's device reads too
+ * The roads `engine`'s machine says it has now: its own row of
+ * `network.shown` and its relay, which a member's device reads too
  * (#2835); `network.list`'s, an admin's, from an engine from before
- * `network.shown`. None where it serves its door nowhere.
+ * `network.shown`.
  */
-export async function doorHere(engine: Engine): Promise<string | undefined> {
+export async function roadsHere(engine: Engine): Promise<Roads> {
   try {
-    const { machines } = await engine.call("network.shown", {})
-    return machines.find((one) => one.here)?.doors[0]
+    const { machines, relay } = await engine.call("network.shown", {})
+    return roads(machines.find((one) => one.here)?.doors[0], relay)
   } catch (error) {
     const unknown =
       error instanceof Refused &&
       (error.refusal.code === "invalid" || error.refusal.code === "not_found")
     if (!unknown) throw error
-    const { doors } = await engine.call("network.list", {})
-    return doors[0]
+    const { doors, relay } = await engine.call("network.list", {})
+    return roads(doors[0], relay)
+  }
+}
+
+const roads = (door?: string, relay?: string): Roads => ({
+  ...(door === undefined ? {} : { door }),
+  ...(relay === undefined ? {} : { relay }),
+})
+
+/** Keeps the roads the machine `name`, just joined, says it has
+ * (`roadsHere`): the relay a machine joined at its door lacks, so it is
+ * reached there once its door is silent; the door one joined through its
+ * relay lacks, where it answers from here. What it has already is not
+ * asked; one it cannot keep is told, and it is reached as it was. */
+export async function learnRoads(
+  there: Engine,
+  name: string,
+  has: Roads
+): Promise<void> {
+  try {
+    const said = await roadsHere(there)
+    // The relay first: a door that does not answer from here is refused.
+    if (has.relay === undefined && said.relay !== undefined)
+      await device.hosts.set(name, { relay: said.relay })
+    if (has.door === undefined && said.door !== undefined)
+      await device.hosts.learn(name, said.door)
+  } catch (error) {
+    console.warn(`${name} keeps the roads it was joined by:`, error)
   }
 }

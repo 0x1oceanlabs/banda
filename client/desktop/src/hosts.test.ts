@@ -560,6 +560,21 @@ it("a change of a host is refused for one not there, an address Banda refuses, o
   })
 })
 
+it("a machine joined at its door keeps the relay it says, so it is reached there once its door is silent (C2)", () => {
+  const door = `${WRITTEN}\n[[hosts]]\nname = "harbor"\ndoor = "https://harbor.ts.net"\n`
+  expect(setOf(door, "harbor", { relay: "https://relay.banda.so" })).toEqual({
+    text: `${door}relay = "https://relay.banda.so"\n`,
+    value: {
+      name: "harbor",
+      door: "https://harbor.ts.net",
+      relay: "https://relay.banda.so",
+    },
+  })
+  expect(setOf(door, "harbor", { relay: "ftp://relay" })).toEqual({
+    why: expect.stringMatching(/`relay` is not/),
+  })
+})
+
 it("a machine is added once, whatever its address: by its machine, not its words", () => {
   for (const ssh of ["arc", "ARC", "ssh://roma@arc:22", "other@arc"])
     expect(addOf(WRITTEN, { ssh })).toEqual({

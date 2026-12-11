@@ -367,14 +367,14 @@ const BLANK = /^\s*(?:#.*)?$/
 export function setIn(
   text: string,
   name: string,
-  change: { ssh?: string; banda?: string }
+  change: { ssh?: string; banda?: string; relay?: string }
 ): { text: string } | { why: string } {
   const block = blockOf(text, name)
   if ("why" in block) return block
   const { table, listed, at, lines, headers, header } = block
   let end = headers.find((index) => index > header) ?? lines.length
   const now: Record<string, unknown> = { ...(listed[at] as object) }
-  for (const key of ["ssh", "banda"] as const) {
+  for (const key of ["ssh", "banda", "relay"] as const) {
     const value = change[key]
     if (value === undefined || (now[key] ?? "") === value) continue
     const line = keyLine(key)
@@ -471,7 +471,7 @@ export function addOf(
 export function setOf(
   text: string,
   name: string,
-  change: { ssh?: string; banda?: string }
+  change: { ssh?: string; banda?: string; relay?: string }
 ): { text: string; value: Listed } | { why: string } {
   const table = tableOf(text)
   if (typeof table === "string") return { why: `hosts.toml: ${table}` }
@@ -480,6 +480,7 @@ export function setOf(
   const was = listed[at] as Record<string, unknown> | undefined
   if (!was) return { why: noHostWords(name) }
   const banda = change.banda ?? was.banda
+  const relay = change.relay ?? was.relay
   // An empty ssh is none, for a machine that keeps its door.
   const ssh =
     change.ssh === "" && was.door !== undefined
@@ -490,7 +491,7 @@ export function setOf(
     ...(ssh === undefined ? {} : { ssh }),
     ...(was.door === undefined ? {} : { door: was.door }),
     ...(banda === undefined || banda === "" ? {} : { banda }),
-    ...(was.relay === undefined ? {} : { relay: was.relay }),
+    ...(relay === undefined ? {} : { relay }),
   }
   // Only an address moved to another machine is checked, so a machine the
   // file has twice from before stays editable. One joined at its door
@@ -697,7 +698,7 @@ export class Hosts extends Context.Service<
      * `hosts.toml`, which win where both name one machine. They are not
      * written to the file: handed none, they go. */
     readonly hand: (machines: readonly Machine[]) => Effect.Effect<void>
-    /** Changes host `name`'s `ssh` or `banda` in `hosts.toml`, in place,
+    /** Changes host `name`'s `ssh`, `banda` or `relay` in `hosts.toml`, in place,
      * the rest as it was, and reaches it again; an empty `banda` is none.
      * One handed gets a row by its door that keeps them, its pairing
      * kept beside.
@@ -705,7 +706,7 @@ export class Hosts extends Context.Service<
      * refused, or one of a machine another host reaches. */
     readonly set: (
       name: string,
-      change: { ssh?: string; banda?: string }
+      change: { ssh?: string; banda?: string; relay?: string }
     ) => Effect.Effect<HostEntry, Refused>
     /** Keeps `door`, which host `name`, joined through its relay, says it
      * is served at on the tailnet, in its pairing, as `servedAt` keeps an

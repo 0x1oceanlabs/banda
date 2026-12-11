@@ -2,7 +2,7 @@ import { type Engine, Refused } from "@banda/contract"
 import type { Listed, PairedDevice } from "@banda/contract/network"
 import { expect, test, vi } from "vitest"
 import { bringIn } from "./asking"
-import { besides, doorHere, expel, share, signsBeside, unite } from "./network"
+import { besides, expel, roadsHere, share, signsBeside, unite } from "./network"
 import { remove } from "./paired"
 
 /** A network as its machines keep it: the entries, as words, the
@@ -323,33 +323,38 @@ test("the machines a window reaches beside one are of its network or apart, as e
   })
 })
 
-test("a machine's door is read from its own row of the network a member reads, and from its list on an engine from before that (#2835)", async () => {
+test("a machine's door and relay are read from what a member reads, and from its list on an engine from before that (#2835)", async () => {
   const shown = {
     machines: [
       { name: "arc", here: false, doors: ["https://arc.ts.net"], added_at: 1 },
       { name: "arcm", here: true, doors: ["https://arcm.ts.net"], added_at: 2 },
     ],
     devices: [],
+    relay: "https://relay.banda.so",
   }
   const now = vi.fn(async () => shown)
-  expect(await doorHere({ call: now } as unknown as Engine)).toBe(
-    "https://arcm.ts.net"
-  )
+  expect(await roadsHere({ call: now } as unknown as Engine)).toEqual({
+    door: "https://arcm.ts.net",
+    relay: "https://relay.banda.so",
+  })
   expect(now).toHaveBeenCalledWith("network.shown", {})
+  // A machine that serves no door and names no relay says neither.
+  const none = vi.fn(async () => ({ ...shown, machines: [], relay: undefined }))
+  expect(await roadsHere({ call: none } as unknown as Engine)).toEqual({})
   const older = vi.fn(async (method: string) => {
     if (method === "network.shown")
       throw new Refused({ code: "not_found", message: "No such method." })
     return { doors: ["https://old.ts.net"] }
   })
-  expect(await doorHere({ call: older } as unknown as Engine)).toBe(
-    "https://old.ts.net"
-  )
+  expect(await roadsHere({ call: older } as unknown as Engine)).toEqual({
+    door: "https://old.ts.net",
+  })
   expect(older).toHaveBeenLastCalledWith("network.list", {})
   const refused = vi.fn(async () => {
     throw new Refused({ code: "forbidden", message: "No." })
   })
   await expect(
-    doorHere({ call: refused } as unknown as Engine)
+    roadsHere({ call: refused } as unknown as Engine)
   ).rejects.toBeInstanceOf(Refused)
   expect(refused).toHaveBeenCalledTimes(1)
 })

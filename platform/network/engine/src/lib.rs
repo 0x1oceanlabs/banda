@@ -62,6 +62,7 @@ mod quiet;
 mod relayed;
 pub mod sealed;
 mod served;
+mod shown;
 
 pub use dialled::{Dial, Dialled, DialledTeam, Seed, Signer, TeamAt, TeamDoor};
 use files::{keep_json, read_or_none, read_or_set_aside, set_aside};
@@ -72,6 +73,7 @@ pub use nearby::{Near, door_line};
 pub use push::{Pushed, Subscription};
 pub use quiet::{Carried, Carry, Quiet, Quieted, Quieting};
 pub use served::Serving;
+pub use shown::{Shown, ShownDevice, ShownMachine};
 
 use banda_kernel::access::Role;
 use banda_kernel::api::APP_ORIGIN;
@@ -2216,58 +2218,6 @@ pub struct Remove {
     device: DeviceId,
 }
 
-/// The network, as `network.shown` says it to whoever may read: with no
-/// key in it.
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "network/")]
-pub struct Shown {
-    /// The machines that sign for it, the first first.
-    pub machines: Vec<ShownMachine>,
-    /// The devices let in at their doors, the oldest first.
-    pub devices: Vec<ShownDevice>,
-}
-
-/// A machine of the network, in [`Shown`].
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "network/")]
-pub struct ShownMachine {
-    /// What the machine that admitted it calls it; for the network's
-    /// first, what its door says; none where that one says no door.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub name: Option<String>,
-    /// It is the machine that answers.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    #[ts(optional, as = "Option<bool>")]
-    pub here: bool,
-    /// Where its door is served beyond its loopback, each as
-    /// `https://name[:port]`; none where it says none.
-    pub doors: Vec<String>,
-    /// When it began the network or was admitted, in ms since the epoch.
-    #[ts(type = "number")]
-    pub added_at: i64,
-}
-
-/// A device of the network, in [`Shown`].
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "network/")]
-pub struct ShownDevice {
-    /// What the Person reads it by: "Roma's Mac".
-    pub name: String,
-    pub kind: DeviceKind,
-    /// It is the own window of the machine that answers.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    #[ts(optional, as = "Option<bool>")]
-    pub here: bool,
-    /// It came in by an invitation.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    #[ts(optional, as = "Option<bool>")]
-    pub invited: bool,
-    /// When it was paired, in ms since the epoch.
-    #[ts(type = "number")]
-    pub added_at: i64,
-}
-
 /// A machine of the network, as `network.list` says it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "network/")]
@@ -2595,7 +2545,11 @@ impl NetworkModule {
                 added_at: one.added_at,
             })
             .collect();
-        Ok(Shown { machines, devices })
+        Ok(Shown {
+            machines,
+            devices,
+            relay: self.paired.relay(),
+        })
     }
 
     async fn unmet(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {

@@ -122,7 +122,7 @@ import {
   type Wrote,
 } from "./machines"
 import { bringIn } from "../devices/asking"
-import { doorHere } from "../devices/network"
+import { learnRoads } from "../devices/network"
 import { reachedNow } from "../devices/reached"
 import {
   buildWords,
@@ -1590,12 +1590,11 @@ function AddMachine({
       )
       const did = await bringIn({ engine: there, name: named }, others)
       setAdded({ name, ...done, brought: broughtWords(named, did) })
-      // One joined through its relay learns its door on the tailnet
-      // there, which this device then goes by first where it answers
-      // (ADR 0177, decision 5); written last, as it reaches the machine
-      // again.
-      if (entry.relay !== undefined && entry.door === undefined)
-        await learnDoor(there, entry.name)
+      // What it was not joined by: its door on the tailnet, which this
+      // device goes by first where it answers, or its relay, where it is
+      // reached once that door is silent (ADR 0177, decisions 4 and 5).
+      // Written last, as it reaches the machine again.
+      await learnRoads(there, entry.name, entry)
     })()
   }
   // The machine Install set up and Add added, by its address: what its
@@ -1896,18 +1895,6 @@ function AddMachine({
       )}
     </div>
   )
-}
-
-/** Writes the door on the tailnet the machine `name`, joined through its
- * relay, says it is served at (`doorHere`), where it answers from here;
- * else it stays reached through its relay alone. */
-async function learnDoor(there: Engine, name: string) {
-  try {
-    const door = await doorHere(there)
-    if (door !== undefined) await device.hosts.learn(name, door)
-  } catch (error) {
-    console.warn(`${name} is reached through its relay alone:`, error)
-  }
 }
 
 /** This device's key, for the list of the relay that refused it (ADR
