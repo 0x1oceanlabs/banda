@@ -455,7 +455,7 @@ pub struct Worktrees;
 const NO_GIT: &str = "This Project's folder is no git repository: a Copy needs git here, for now.";
 
 /// The repository `of`, a Project's folder, is the top of.
-async fn top_at(of: &Path, environment: Arc<dyn Environment>) -> Result<Repo, Refusal> {
+pub(crate) async fn top_at(of: &Path, environment: Arc<dyn Environment>) -> Result<Repo, Refusal> {
     let repo = (Repo::in_folder(of, environment).await?).ok_or_else(|| Refusal::invalid(NO_GIT))?;
     // A worktree is of the whole repository: a Project that is a folder
     // inside one would get more than its own.
@@ -526,6 +526,25 @@ impl banda_kernel::Copier for Worktrees {
         environment: Arc<dyn Environment>,
     ) -> Result<Lost, Refusal> {
         lost(&copy.folder, copy.branch.as_deref(), environment).await
+    }
+
+    async fn bundle(
+        &self,
+        of: &Path,
+        environment: Arc<dyn Environment>,
+        to: &Path,
+    ) -> Result<banda_kernel::Bundled, Refusal> {
+        crate::folder::bundle_whole(&top_at(of, environment).await?, to).await
+    }
+
+    async fn unbundle(
+        &self,
+        from: &Path,
+        into: &Path,
+        environment: Arc<dyn Environment>,
+        held: &banda_kernel::Bundled,
+    ) -> Result<(), Refusal> {
+        crate::folder::unbundle_whole(from, into, environment, held).await
     }
 
     async fn remove(

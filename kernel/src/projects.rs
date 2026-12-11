@@ -95,15 +95,17 @@ crate::methods! {
         /// lose work that is nowhere else, which the refusal says, unless
         /// `all` is true.
         command uncopy(RemoveCopy) -> (), Manage;
-        /// Writes a Project's file (ADR 0184) on this machine: its store
-        /// and its data, sealed to the keys of the Person who asks, the
-        /// recovery phrase first. Not its folder yet. Only a Person makes
-        /// one; refused where a file is there already.
-        call backup(crate::backup::BackupProject) -> (), Manage;
-        /// Lands a Project's file of this machine's here, opened by the
-        /// recovery phrase, its Tasks at rest. A Project on this machine
-        /// already is refused, unless it comes as a copy; one cut short or
-        /// not opened lands nothing. Only a Person restores one.
+        /// Writes a Project's file (ADR 0184) on this machine: its store,
+        /// its data and its folder's repository, sealed to the keys of the
+        /// Person who asks, the recovery phrase first; answers what stayed
+        /// out. Only a Person makes one; refused where a file is there
+        /// already.
+        call backup(crate::backup::BackupProject) -> crate::backup::Backed, Manage;
+        /// Lands a Project's file here, opened by the recovery phrase, its
+        /// Tasks at rest, its folder in `folder`, which is empty or not
+        /// made yet. A Project on this machine already is refused, unless
+        /// it comes as a copy; one cut short or not opened lands nothing.
+        /// Only a Person restores one.
         command restore(crate::backup::RestoreProject) -> ProjectSummary, Manage;
     }
 }

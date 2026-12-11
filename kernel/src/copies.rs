@@ -92,6 +92,60 @@ impl Lost {
     }
 }
 
+/// A Project's folder as its file's `folder.bundle` holds it (ADR 0184,
+/// decision 2): every ref of its repository, and its work not committed
+/// as a snapshot commit on `head`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Bundled {
+    /// The branch checked out; none for a `HEAD` detached.
+    pub branch: Option<String>,
+    /// The commit checked out.
+    pub head: String,
+    /// The commit that holds the work not committed: `head`'s child.
+    pub snapshot: String,
+    /// Its remotes, each by its name and the address it fetches from,
+    /// which a bundle does not hold.
+    pub remotes: Vec<(String, String)>,
+    /// What stayed out of it, each said by its path.
+    pub left_out: Vec<LeftOut>,
+}
+
+/// What stayed out of a Project's file, and why: said to the Person as it
+/// is made, never left to the log.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[ts(export)]
+pub struct LeftOut {
+    /// Its path in the folder, a folder's ending in `/`.
+    pub path: String,
+    pub why: Left,
+}
+
+/// Why a machine with no [`Copier`] that bundles refuses a file's folder.
+pub(crate) const UNBUNDLES_NONE: &str = "This machine unbundles no Project's folder.";
+
+/// Why something stayed out of a Project's file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Left {
+    /// The Project's folder, said by its path: it is no repository with a
+    /// commit, whose files this Banda does not carry yet (#2949).
+    Folder,
+    /// A Copy of the Project's folder, said by its name: its branch is in
+    /// the file, its folder and its work not committed not yet (#2949).
+    Copy,
+    /// A folder git ignores, as `node_modules/`: a build makes it again.
+    IgnoredFolder,
+    /// A file git ignores that is too big to carry.
+    TooBig,
+    /// A repository inside the folder, a submodule or not: the file holds
+    /// the commit it is at, which comes from its own remote.
+    Submodule,
+    /// A file git LFS keeps: the file holds its pointer, and its contents
+    /// come from the LFS remote.
+    Lfs,
+}
+
 /// What makes and removes Copies of a folder: git's worktree, for a
 /// repository's. `of` is the Project's own folder, and `environment` where
 /// its programs run.
@@ -138,6 +192,35 @@ pub trait Copier: Send + Sync + 'static {
         copy: &ProjectCopy,
         all: bool,
     ) -> Result<(), Refusal>;
+
+    /// Writes the repository `of` is the top of to `to`, one bundle of
+    /// every ref, its work not committed too, and says what stayed out.
+    /// The folder, its index and its refs are left as they were.
+    async fn bundle(
+        &self,
+        of: &Path,
+        environment: Arc<dyn Environment>,
+        to: &Path,
+    ) -> Result<Bundled, Refusal> {
+        let _ = (of, environment, to);
+        Err(Refusal::invalid(
+            "This machine bundles no Project's folder.",
+        ))
+    }
+
+    /// Makes `into`, an empty folder, the one `held` says `from` was
+    /// bundled from: its branch at its commit, its work not committed on
+    /// top, and its remotes.
+    async fn unbundle(
+        &self,
+        from: &Path,
+        into: &Path,
+        environment: Arc<dyn Environment>,
+        held: &Bundled,
+    ) -> Result<(), Refusal> {
+        let _ = (from, into, environment, held);
+        Err(Refusal::invalid(UNBUNDLES_NONE))
+    }
 }
 
 /// What every Project makes its Copies with, and where.

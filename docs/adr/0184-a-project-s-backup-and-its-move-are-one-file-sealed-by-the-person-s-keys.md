@@ -48,9 +48,18 @@ other form or key, on the same day.
      every App's tables come back whole, with the Questions, the receipts
      and the outbox (ADR 0085, decision 11).
    - `folder.bundle`: `git bundle --all` of the Project's folder, with
-     `refs/banda/*`; for each of its Copies, its branch is in the bundle
-     and its changes not committed are a tar beside it. A folder that is
-     no git repository is a tar.
+     `refs/banda/*`. Its work not committed, its files new and the files
+     git ignores are one snapshot commit on `HEAD`, as a Thread's move
+     carries them, under `refs/banda/backup/*` while the bundle is
+     written and only then: the Person's folder, index and refs are left
+     as they were. For each of its Copies, its branch is in the bundle,
+     and its work not committed a snapshot of its own. A folder git
+     ignores (`node_modules/`, `target/`), which a build makes again, and
+     an ignored file over 100 MB stay out; so do the commits of a
+     repository inside it, a submodule or not, and git LFS's objects,
+     which come from their remotes. What stays out
+     is said to the Person, by its path, as the file is made. A folder
+     that is no git repository is a tar.
    - `data/`: the rest of the Project's data folder, as its Apps keep it:
      `images/`, `files/`, the Harnesses' sessions (`sessions/`, which a
      Task goes on from), `visuals/`, `titles/` and what else an App keeps
@@ -58,11 +67,19 @@ other form or key, on the same day.
    - It does **not** hold: the Agents' browser profile (`browser/`), which
      never moves (ADR 0083, decision 4); the engine's passes
      (`passes.sqlite3`) and `run.json`; a Harness's sign-ins and the
-     keychain's secrets (Roma).
+     keychain's secrets (Roma). The secrets a Person keeps in their own
+     folder, as `.env`, do go: they are the Project's, and the file is
+     sealed to the Person's keys.
 
    _Made exact on 2026-12-11, before anything was built: the first text
    named only `images/` and `files/`, and a Task could not go on without
    its Harness's session._
+
+   _Made exact again on 2026-12-11, as the folder was built (#3052, the
+   central session's call): it said a tar of each Copy's changes beside
+   the bundle; they are snapshot commits in it, on the road a Thread's
+   move takes, and what git ignores, and what stays out and why, is now
+   said._
 
 3. **What a machine's file adds, in the second slice.** `machine.sqlite3`,
    the network's log, its devices and members, and the machine's half of

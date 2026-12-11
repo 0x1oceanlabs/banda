@@ -98,7 +98,9 @@ pub use access::{Caller, Carried, Right};
 pub use apps::{App, AppMethods};
 pub use backup::{Contents, FORMAT, Held, Landing, Opening, Sealer, Sealing};
 pub use banda_base::{decode, decode_strictly, id};
-pub use copies::{Copier, Lost, Made, ProjectCopy, copy_at, named as copy_named};
+pub use copies::{
+    Bundled, Copier, Left, LeftOut, Lost, Made, ProjectCopy, copy_at, named as copy_named,
+};
 pub use cursors::{Ack, Listener};
 pub use environment::{Environment, Holes, Input, Program, SSH_AGENT, Whose};
 pub use error::{Code, Error, Refusal};

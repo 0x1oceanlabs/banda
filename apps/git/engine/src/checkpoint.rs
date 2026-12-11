@@ -113,23 +113,34 @@ pub async fn capture(repo: &Repo, reference: &str) -> Result<(), Refusal> {
         tracing::info!(%reference, "too many untracked or changed files for a checkpoint");
         return Ok(());
     };
+    let commit = commit_on(repo, &tree, head.as_deref(), "Banda checkpoint").await?;
+    repo.run(["update-ref", reference, &commit], Opts::default())
+        .await?;
+    Ok(())
+}
+
+/// A commit of `tree` on `parent`, by Banda, said `message`: a snapshot
+/// of the work tree no branch holds.
+pub async fn commit_on(
+    repo: &Repo,
+    tree: &str,
+    parent: Option<&str>,
+    message: &str,
+) -> Result<String, Failure> {
     let mut commit = vec![
         "-c",
         "user.name=Banda",
         "-c",
         "user.email=banda@users.noreply.banda.so",
         "commit-tree",
-        &tree,
+        tree,
         "-m",
-        "Banda checkpoint",
+        message,
     ];
-    if let Some(head) = &head {
-        commit.extend(["-p", head]);
+    if let Some(parent) = parent {
+        commit.extend(["-p", parent]);
     }
-    let commit = repo.run(commit, Opts::default()).await?.text();
-    repo.run(["update-ref", reference, &commit], Opts::default())
-        .await?;
-    Ok(())
+    Ok(repo.run(commit, Opts::default()).await?.text())
 }
 
 /// The files untracked, changed or gone against `index` whose `filter`
@@ -157,24 +168,27 @@ async fn filtered(repo: &Repo, index: &Path) -> Result<Option<BTreeSet<Vec<u8>>>
         return Ok(None);
     }
     let names = [untracked.stdout, changed.stdout].concat();
-    cleaned(repo, index, names).await
+    let opts = Opts {
+        index: Some(index),
+        ..Opts::default()
+    };
+    cleaned(repo, opts, names).await
 }
 
 /// The ones of `names`, each ended with a NUL, a filter driver cleans, as
-/// the attributes say now, read through `index`; none when they are more
-/// than a git's output holds.
+/// the attributes say now, read through the index `opts` names; none when
+/// they are more than a git's output holds.
 pub async fn cleaned(
     repo: &Repo,
-    index: &Path,
+    opts: Opts<'_>,
     names: Vec<u8>,
 ) -> Result<Option<BTreeSet<Vec<u8>>>, Failure> {
     if names.is_empty() {
         return Ok(Some(BTreeSet::new()));
     }
     let opts = Opts {
-        index: Some(index),
         stdin: Some(names),
-        ..Opts::default()
+        ..opts
     };
     let check = ["check-attr", "--stdin", "-z", "filter"];
     let said = repo.run(check, opts).await?;
@@ -195,7 +209,7 @@ fn with_filter(said: &[u8]) -> BTreeSet<Vec<u8>> {
 
 /// The pathspecs, as `--pathspec-file-nul` reads them, of every file but
 /// `left`, each named as it is.
-fn all_but(left: &BTreeSet<Vec<u8>>) -> Vec<u8> {
+pub fn all_but(left: &BTreeSet<Vec<u8>>) -> Vec<u8> {
     let mut pathspecs = b".\0".to_vec();
     for name in left {
         pathspecs.extend_from_slice(b":(exclude,literal)");

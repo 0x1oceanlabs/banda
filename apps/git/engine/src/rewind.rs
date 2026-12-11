@@ -162,7 +162,11 @@ async fn since(repo: &Repo, thread: &str, turn: &str) -> Result<Since, Refusal> 
     let names: Vec<u8> = (files.iter())
         .flat_map(|(_, path)| path.iter().copied().chain([0]))
         .collect();
-    let Some(cleaned) = checkpoint::cleaned(repo, &now.index, names).await? else {
+    let opts = Opts {
+        index: Some(&now.index),
+        ..Opts::default()
+    };
+    let Some(cleaned) = checkpoint::cleaned(repo, opts, names).await? else {
         return Ok(Since::TooMany);
     };
     let files = (files.into_iter())

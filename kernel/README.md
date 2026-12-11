@@ -77,8 +77,16 @@ The kernel holds only what every module needs, and it names no module.
   member's keys wait (#3049); `projects.restore {from,
   phrase, folder, copy?, trusted?}` lands it, as `projects.add` adds a
   Project. Neither is an Agent's: a file carries the whole conversation
-  past its wall. Not yet: the folder's bundle, a device opening a file by
-  its key, and a team member's file (#2949, #3049).
+  past its wall. Its folder goes as `folder.bundle`, which the `Copier`
+  port writes and reads (`bundle`, `unbundle`; git's, `apps/git`): every
+  ref, and the work not committed, new and ignored files as a snapshot
+  commit, the folder left as it was; what stays out (an ignored folder,
+  a file too big, a submodule, LFS, a Copy for now) is said in
+  `projects.backup`'s answer. A restore makes the folder it names, empty
+  or not made yet, and takes it away again where the file does not land
+  whole. Not yet: a Copy's folder, a folder that is no repository, a
+  device opening a file by its key, and a team member's file (#2949,
+  #3049).
 - **Trust** (ADR 0083, decision 5). A Project is trusted or not, `trusted`
   in its summary; its `project.json` says `untrusted` only when it is not,
   so one that does not say is trusted. Only the Person changes it,

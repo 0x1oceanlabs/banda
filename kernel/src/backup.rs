@@ -26,6 +26,7 @@ use crate::kernel::Kernel;
 use crate::project::{DATABASE, LOCK, MANIFEST, Manifest, UNFINISHED};
 use crate::projects::{Own, folder_to_be, from_home};
 use crate::projects::{SCRATCH_TRUSTED, folder_found, say_trust};
+use crate::{Bundled, LeftOut};
 use crate::{CommandId, Error, Participant, PersonId, ProjectId, ProjectSummary, Refusal, now_ms};
 use rusqlite::{Connection, MAIN_DB, OpenFlags};
 use serde::{Deserialize, Serialize};
@@ -45,9 +46,14 @@ const CONTENTS: &str = "manifest.json";
 const STORE: &str = "store.sqlite3";
 /// The data folder, in the file.
 const DATA: &str = "data";
+/// The Project's folder, as its Copier bundles it, in the file and, as a
+/// file lands, in its data until the folder is made of it.
+const BUNDLE: &str = "folder.bundle";
 /// The names of a Project's data folder that stay out of its file, but
 /// those its modules keep for this machine ([`stays`]).
-const LEFT: [&str; 3] = [LOCK, "move.json", "move.pending"];
+const LEFT: [&str; 4] = [LOCK, "move.json", "move.pending", BUNDLING];
+/// Where a Project's folder is bundled, in its data, as its file is made.
+const BUNDLING: &str = "bundling";
 
 /// What a file holds, as its first entry says.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,6 +82,10 @@ pub struct Held {
     /// Where its data was on the machine that made it: what its messages
     /// name a kept file by.
     pub data: PathBuf,
+    /// Its folder, as [`BUNDLE`] holds it; none where it is not in the
+    /// file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<Bundled>,
 }
 
 /// Where a Project from a file lands.
@@ -144,6 +154,26 @@ impl Kernel {
         let stays = self.stays()?;
         let sealer = self.sealer()?;
         let host = sealer.host_key();
+        // Its folder first, in its data where no file of it goes.
+        let bundling = data.join(BUNDLING);
+        crate::host::folder_made(&bundling).map_err(Error::from)?;
+        let bundle = bundling.join(format!("{}.bundle", ProjectId::new()));
+        let (of, environment) = (project.folder(), project.environment.clone());
+        // Gone again however the file went, with what a git stopped left.
+        let gone = || {
+            let _ = crate::host::remove_left(&bundle);
+            let _ = crate::host::remove_left(&bundle.with_extension("bundle.lock"));
+        };
+        let folder = match &self.copier {
+            Some(copier) if copier.takes(&of, environment.clone()).await.is_ok() => Some(
+                copier
+                    .bundle(&of, environment, &bundle)
+                    .await
+                    .inspect_err(|_| gone())?,
+            ),
+            _ => None,
+        };
+        let bundled = folder.is_some().then(|| bundle.clone());
         let packed = tokio::task::spawn_blocking(move || {
             // Refused before the store is copied, where nothing seals it.
             let mut sealing = sealer.seal(whose, Box::new(to))?;
@@ -160,13 +190,25 @@ impl Kernel {
                     epoch: 0,
                     head,
                     data: data.clone(),
+                    folder,
                 }],
             };
-            write(&contents, &manifest, store, &data, &stays, &mut sealing)?;
+            let bundle = bundled.as_deref();
+            write(
+                &contents,
+                &manifest,
+                store,
+                &data,
+                bundle,
+                &stays,
+                &mut sealing,
+            )?;
             sealing.finish()?;
             Ok::<_, Error>(contents)
         });
-        Ok(packed.await.map_err(|_| Error::Closed)??)
+        let packed = packed.await.map_err(|_| Error::Closed);
+        gone();
+        Ok(packed??)
     }
 
     /// What seals the Projects' files, or why none is made here.
@@ -196,9 +238,46 @@ impl Kernel {
         landing: Landing,
     ) -> Result<(Contents, ProjectSummary), Refusal> {
         let sealer = self.sealer()?;
-        let folder = folder_found(&landing.folder)?;
+        let folder = folder_to_be(&landing.folder)?;
         self.not_bandas(&folder)?;
         let _adding = self.adding.lock().await;
+        let made = !folder.exists();
+        if !made
+            && std::fs::read_dir(&folder)
+                .map_err(Error::from)?
+                .next()
+                .is_some()
+        {
+            return Err(Refusal::conflict(format!(
+                "{} has files in it: name an empty folder, or one not made yet.",
+                folder.display()
+            )));
+        }
+        crate::host::folder_made(&folder).map_err(Error::from)?;
+        // What it lands is taken away again where it does not land whole.
+        let landed = self.land(&folder, sealer, from, by, landing).await;
+        if landed.is_err() {
+            match made {
+                true => drop(crate::host::remove_all(&folder)),
+                false => emptied(&folder),
+            }
+        }
+        landed
+    }
+
+    /// [`Kernel::unpack`]'s work once its folder is there, empty: the
+    /// Project's data placed, its folder unbundled into it, and opened.
+    /// What it placed of the data goes again where it fails.
+    async fn land(
+        &self,
+        folder: &Path,
+        sealer: Arc<dyn Sealer>,
+        from: impl Read + Send + 'static,
+        by: Opening,
+        landing: Landing,
+    ) -> Result<(Contents, ProjectSummary), Refusal> {
+        let folder = folder_found(folder)?;
+        self.not_bandas(&folder)?;
         if let Some(there) = self.at(&folder).await {
             let name = there.summary().name;
             return Err(Refusal::conflict(format!(
@@ -209,7 +288,8 @@ impl Kernel {
         let projects = self.projects_data.clone();
         let held: Vec<ProjectId> = self.projects.read().await.keys().copied().collect();
         let stays = self.stays()?;
-        let (contents, manifest, data) = tokio::task::spawn_blocking(move || {
+        let into = folder.clone();
+        let read = tokio::task::spawn_blocking(move || {
             let from = sealer.open(Box::new(from), &by)?;
             read(from, &projects, &stays, |manifest| {
                 if landing.copy {
@@ -221,7 +301,7 @@ impl Kernel {
                         manifest.name
                     )));
                 }
-                manifest.folder = folder;
+                manifest.folder = into;
                 // Its Copies come with its folder, which is not in it yet.
                 manifest.copies.clear();
                 // Trusted here only as the Person says here (ADR 0083,
@@ -236,6 +316,26 @@ impl Kernel {
         })
         .await
         .map_err(|_| Error::Closed)??;
+        let (contents, manifest, data) = read;
+        let held = contents
+            .projects
+            .first()
+            .and_then(|held| held.folder.as_ref());
+        if let Some(held) = held {
+            let unbundled = match &self.copier {
+                Some(copier) => {
+                    let environment = self.environment.clone();
+                    let from = data.join(BUNDLE);
+                    copier.unbundle(&from, &folder, environment, held).await
+                }
+                None => Err(Refusal::invalid(crate::copies::UNBUNDLES_NONE)),
+            };
+            if let Err(refused) = unbundled {
+                let _ = crate::host::remove_all(&data);
+                return Err(refused);
+            }
+            let _ = crate::host::remove_left(&data.join(BUNDLE));
+        }
         let summary = self.open_placed(data, manifest).await?;
         Ok((contents, summary))
     }
@@ -248,6 +348,14 @@ pub(crate) struct BackupProject {
     /// Where the file is written on this machine: absolute, or from the
     /// home folder, `~/backups/app.banda`. Nothing is there yet.
     to: String,
+}
+
+/// What `projects.backup` made.
+#[derive(Serialize, TS, schemars::JsonSchema)]
+pub(crate) struct Backed {
+    /// What stayed out of the file, each by its path and why: said to the
+    /// Person as the file is made.
+    left_out: Vec<LeftOut>,
 }
 
 /// `projects.restore`'s ask.
@@ -287,7 +395,11 @@ impl Kernel {
     /// `projects.backup`: writes the Project's file at `to`, beside it
     /// until it is whole and on the disk, so a file cut short is never one
     /// that looks whole, and never over a file there.
-    pub(crate) async fn backup(&self, ask: Own<'_>, backup: BackupProject) -> Result<(), Refusal> {
+    pub(crate) async fn backup(
+        &self,
+        ask: Own<'_>,
+        backup: BackupProject,
+    ) -> Result<Backed, Refusal> {
         crate::access::within(ask.only, Some(backup.project))?;
         let whose = self.persons(&ask, "makes")?;
         let to = from_home(&backup.to)?;
@@ -311,14 +423,28 @@ impl Kernel {
         };
         let new = crate::host::NewFile::at(&to).map_err(unwritten)?;
         let file = new.writer().map_err(unwritten)?;
-        self.pack(backup.project, whose, file).await?;
+        let contents = self.pack(backup.project, whose, file).await?;
         tokio::task::spawn_blocking(move || new.keep())
             .await
             .map_err(|_| Error::Closed)?
             .map_err(|error| match error.kind() {
                 io::ErrorKind::AlreadyExists => there(),
                 _ => Error::from(error).into(),
-            })
+            })?;
+        let project = self.project(backup.project).await?;
+        let held = contents.projects.into_iter().next();
+        let mut left_out = match held.and_then(|held| held.folder) {
+            Some(folder) => folder.left_out,
+            None => vec![LeftOut {
+                path: project.folder().display().to_string(),
+                why: crate::Left::Folder,
+            }],
+        };
+        left_out.extend(project.copies().into_iter().map(|copy| LeftOut {
+            path: copy.name,
+            why: crate::Left::Copy,
+        }));
+        Ok(Backed { left_out })
     }
 
     /// `projects.restore`: lands the Project of the file `from` here.
@@ -400,6 +526,7 @@ fn write(
     manifest: &Manifest,
     mut store: Connection,
     data: &Path,
+    bundle: Option<&Path>,
     stays: &[String],
     to: impl Write,
 ) -> Result<(), Error> {
@@ -410,6 +537,9 @@ fn write(
     entry(&mut tar, &own, &serde_json::to_vec_pretty(manifest)?)?;
     entry(&mut tar, Path::new(STORE), &store.serialize(MAIN_DB)?)?;
     drop(store);
+    if let Some(bundle) = bundle {
+        file(&mut tar, Path::new(BUNDLE), File::open(bundle)?)?;
+    }
     let data = Dir::root(data)?;
     for name in data.names()? {
         if !stays_out(&name.to_string_lossy(), stays) {
@@ -430,6 +560,17 @@ fn stays_out(name: &str, stays: &[String]) -> bool {
         || name == MANIFEST
         || name.starts_with(DATABASE)
         || name.ends_with(UNFINISHED)
+}
+
+/// Takes away what is in `folder`, as a file that did not land left it:
+/// the folder was empty before.
+fn emptied(folder: &Path) {
+    for one in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let _ = match one.file_type().is_ok_and(|kind| kind.is_dir()) {
+            true => crate::host::remove_all(&one.path()),
+            false => crate::host::remove_left(&one.path()),
+        };
+    }
 }
 
 /// Adds what was `found` as `name`: a folder with what it holds, or a
@@ -532,6 +673,8 @@ fn read(
     // What the file holds wrongly, apart from what this machine failed at.
     let mut wrong = false;
     let mut stored = false;
+    let mut bundled = false;
+    let wants_bundle = contents.projects.iter().any(|held| held.folder.is_some());
     let placed = crate::project::place(projects, &manifest, |into| {
         let mut refuse = |error| {
             wrong = true;
@@ -544,6 +687,10 @@ fn read(
                 _ if path == Path::new(STORE) && !stored => {
                     stored = true;
                     into.join(DATABASE)
+                }
+                _ if path == Path::new(BUNDLE) && wants_bundle && !bundled => {
+                    bundled = true;
+                    into.join(BUNDLE)
                 }
                 Ok(inside) if within(inside) && !kept_out(inside, stays) => into.join(inside),
                 _ => return Err(refuse(io::ErrorKind::InvalidData.into())),
@@ -563,7 +710,7 @@ fn read(
                 _ => refuse(error),
             })?;
         }
-        match stored {
+        match stored && bundled == wants_bundle {
             true => Ok(()),
             false => Err(refuse(io::ErrorKind::InvalidData.into())),
         }
@@ -677,6 +824,7 @@ mod tests {
             epoch: 0,
             head: 0,
             data: PathBuf::new(),
+            folder: None,
         };
         let contents = Contents {
             format: FORMAT,

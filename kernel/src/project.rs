@@ -311,7 +311,7 @@ pub struct Project {
     modules: std::sync::RwLock<Arc<[Arc<dyn Module>]>>,
     passes: Arc<Passes>,
     window: Arc<Window>,
-    environment: Arc<dyn Environment>,
+    pub(crate) environment: Arc<dyn Environment>,
     copies: crate::copies::Copies,
     /// Held while a Copy is made or removed: one at a time.
     copying: tokio::sync::Mutex<()>,
