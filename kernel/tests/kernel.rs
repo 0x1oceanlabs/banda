@@ -548,9 +548,17 @@ impl Sealing for Sealed {
 }
 
 impl Sealer for Phrased {
-    fn seal(&self, mut to: Box<dyn std::io::Write + Send>) -> Result<Box<dyn Sealing>, Refusal> {
+    fn seal(
+        &self,
+        _: banda_kernel::PersonId,
+        mut to: Box<dyn std::io::Write + Send>,
+    ) -> Result<Box<dyn Sealing>, Refusal> {
         to.write_all(SEALED).unwrap();
         Ok(Box::new(Sealed(to)))
+    }
+
+    fn host_key(&self) -> String {
+        "host-key".to_owned()
     }
 
     fn open(
@@ -780,7 +788,7 @@ async fn a_project_s_file_brings_it_back_on_another_machine_with_its_store_and_d
 
     let file = here.path().join("research.banda");
     let made = std::fs::File::create(&file).unwrap();
-    let contents = kernel.pack(project.id, "host-key", made).await.unwrap();
+    let contents = kernel.pack(project.id, kernel.owner(), made).await.unwrap();
     assert_eq!(contents.format, banda_kernel::FORMAT);
     assert_eq!(contents.host, "host-key");
     let [held] = &contents.projects[..] else {
@@ -866,6 +874,93 @@ async fn a_project_s_file_brings_it_back_on_another_machine_with_its_store_and_d
     let taken = kernel.unpack(opened, phrase("right"), copy());
     let taken = taken.await.unwrap_err();
     assert_eq!(taken.code, Code::Conflict, "one folder is one Project");
+}
+
+/// `projects.backup` writes the file whole or not at all, for a Person
+/// alone; `projects.restore` lands it, and a file cut short, or one the
+/// phrase does not open, lands nothing, half a Project least of all.
+#[tokio::test]
+async fn a_person_backs_a_project_up_and_restores_it_by_its_methods() {
+    let (here, there) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let owner = PersonId::new();
+    let notes = Notes::default();
+    let kernel = open(here.path(), owner, &notes).await;
+    let person = Participant::Person(owner);
+    let project = create(&kernel, owner, "Research").await;
+    add(&kernel, person, &project, "first").await.unwrap();
+    let file = here.path().join("research.banda");
+    let backup = |caller: Participant, to: &Path| {
+        let ask = json!({ "project": project.id, "to": to });
+        kernel.call(caller, "projects.backup", None, None, ask)
+    };
+
+    // An Agent, in the trusted Project it may manage, makes none.
+    let trust = json!({ "project": project.id, "trusted": true });
+    let command = Some(CommandId::new());
+    let trusted = kernel.call(person, "projects.trust", None, command, trust);
+    trusted.await.unwrap();
+    let agent = banda_kernel::Caller::agent(banda_kernel::AgentId::new(), project.id);
+    let ask = json!({ "project": project.id, "to": file });
+    let refused = kernel.call(agent, "projects.backup", Some(project.id), None, ask);
+    let refused = refused.await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+    assert!(refused.message.starts_with("Only a Person"), "{refused:?}");
+    backup(person, &file).await.unwrap();
+    let parts = walkdir(here.path()).into_iter();
+    let parts = parts.filter(|path| path.extension() == Some("part".as_ref()));
+    assert!(file.exists() && parts.count() == 0, "only the file is left");
+    let again = backup(person, &file).await.unwrap_err();
+    assert_eq!(again.code, Code::Conflict, "never over a file: {again:?}");
+
+    let other = open(there.path(), owner, &notes).await;
+    let folder = there.path().join("Research");
+    std::fs::create_dir_all(&folder).unwrap();
+    let restore = |from: &Path, phrase: &str| {
+        let ask = json!({ "from": from, "phrase": phrase, "folder": folder });
+        let command = Some(CommandId::new());
+        other.call(person, "projects.restore", None, command, ask)
+    };
+    let bytes = std::fs::read(&file).unwrap();
+    let short = there.path().join("short.banda");
+    std::fs::write(&short, &bytes[..bytes.len() - 10]).unwrap();
+    let ask = json!({ "from": file, "phrase": "right", "folder": folder });
+    let command = Some(CommandId::new());
+    let agent = Participant::Agent(banda_kernel::AgentId::new());
+    let refused = other.call(agent, "projects.restore", None, command, ask);
+    assert_eq!(refused.await.unwrap_err().code, Code::Forbidden);
+    let cut = restore(&short, "right").await.unwrap_err();
+    assert_eq!(cut.code, Code::Invalid, "{cut:?}");
+    let wrong = restore(&file, "wrong").await.unwrap_err();
+    assert_eq!(wrong.code, Code::Forbidden, "{wrong:?}");
+    assert!(other.projects().await.is_empty());
+    let left = walkdir(there.path()).into_iter().find(|path| {
+        let name = path.file_name().unwrap().to_string_lossy();
+        name.ends_with(".new") || name == project.id.to_string()
+    });
+    assert_eq!(left, None, "no half of a Project is left");
+
+    let back = restore(&file, "right").await.unwrap();
+    assert_eq!(back["id"], json!(project.id));
+    assert_eq!(back["trusted"], json!(false), "trusted only as said here");
+    let listed = (other.call(person, "notes.list", Some(project.id), None, Value::Null))
+        .await
+        .unwrap();
+    assert_eq!(listed["items"], json!(["first"]));
+    let twice = restore(&file, "right").await.unwrap_err();
+    assert_eq!(twice.code, Code::Conflict, "{twice:?}");
+}
+
+/// Every path beneath `root`.
+fn walkdir(root: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(root).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            found.extend(walkdir(&path));
+        }
+        found.push(path);
+    }
+    found
 }
 
 #[tokio::test]

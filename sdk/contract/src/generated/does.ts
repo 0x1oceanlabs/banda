@@ -28,6 +28,8 @@ export const DOES = {
   "projects.may_copy": "read",
   "projects.copy_lost": "read",
   "projects.uncopy": "act",
+  "projects.backup": "act",
+  "projects.restore": "act",
   "window.requests": "read",
   "window.answer": "act",
   "members.list": "read",

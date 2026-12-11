@@ -553,21 +553,75 @@ pub fn write_private_unsynced(path: &Path, bytes: &[u8]) -> io::Result<()> {
 
 fn write_private_as(path: &Path, bytes: &[u8], synced: bool) -> io::Result<()> {
     use std::io::Write as _;
-    if let Some(folder) = path.parent() {
-        std::fs::create_dir_all(folder)?;
-    }
     let temporary = path.with_extension("new");
-    let mut options = std::fs::File::options();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(&temporary)?;
+    let mut file = beside(path, &temporary)?;
     file.write_all(bytes)?;
     if synced {
         file.sync_all()?;
     }
     drop(file);
     rename(&temporary, path)
+}
+
+/// Opens `temporary`, emptied, to write what goes to `path` next, in the
+/// folder it goes to, which is made: readable only by its user.
+fn beside(path: &Path, temporary: &Path) -> io::Result<std::fs::File> {
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    let mut options = std::fs::File::options();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(temporary)
+}
+
+/// A new file being written beside the place it goes, readable only by its
+/// user: [`NewFile::keep`] puts it there whole, waited for on the disk,
+/// where nothing is; dropped before, what was written of it is removed.
+pub(crate) struct NewFile {
+    file: std::fs::File,
+    temporary: PathBuf,
+    path: PathBuf,
+    kept: bool,
+}
+
+impl NewFile {
+    /// Opens a new file for `path`, written beside it under a name of its
+    /// own, so two never write one.
+    pub(crate) fn at(path: &Path) -> io::Result<NewFile> {
+        let mut name = path.file_name().unwrap_or_default().to_owned();
+        name.push(beneath::part());
+        let temporary = path.with_file_name(name);
+        Ok(NewFile {
+            file: beside(path, &temporary)?,
+            temporary,
+            path: path.to_owned(),
+            kept: false,
+        })
+    }
+
+    /// A handle to write it by.
+    pub(crate) fn writer(&self) -> io::Result<std::fs::File> {
+        self.file.try_clone()
+    }
+
+    /// Puts it in place once it is on the disk: one there already is
+    /// never replaced, and this fails as `AlreadyExists`.
+    pub(crate) fn keep(mut self) -> io::Result<()> {
+        self.file.sync_all()?;
+        move_folder(&self.temporary, &self.path)?;
+        self.kept = true;
+        Ok(())
+    }
+}
+
+impl Drop for NewFile {
+    fn drop(&mut self) {
+        if !self.kept {
+            let _ = remove_left(&self.temporary);
+        }
+    }
 }
 
 /// Puts `from` in place of `to`, a file or a folder, which it replaces
@@ -577,9 +631,10 @@ pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
     tried(|| std::fs::rename(from, to))
 }
 
-/// Moves the folder `from` to `to`, where nothing may be: what is there is
-/// never replaced, and the move fails as `AlreadyExists`. On Windows it is
-/// tried for a few seconds, while a program just stopped still works in it.
+/// Moves the folder or file `from` to `to`, where nothing may be: what
+/// is there is never replaced, and the move fails as `AlreadyExists`. On
+/// Windows it is tried for a few seconds, while a program just stopped
+/// still works in it.
 pub fn move_folder(from: &Path, to: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {

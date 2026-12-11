@@ -26,7 +26,7 @@
 use crate::{NetworkModule, Owner, Paired, internal, log};
 use age::x25519;
 use banda_kernel::methods::Nothing;
-use banda_kernel::{Call, DeviceId, Opening, Refusal, Sealer, Sealing, now_ms};
+use banda_kernel::{Call, DeviceId, Opening, PersonId, Refusal, Sealer, Sealing, now_ms};
 use bip39::Mnemonic;
 use ring::hkdf;
 use ring::rand::{SecureRandom, SystemRandom};
@@ -246,11 +246,27 @@ impl Paired {
 }
 
 impl Sealer for Paired {
-    fn seal(&self, to: Box<dyn Write + Send>) -> Result<Box<dyn Sealing>, Refusal> {
+    /// The owner's file, to their phrase and devices. A member's waits for
+    /// keys of their own: sealed to the owner's, it would be the owner's
+    /// to read and not theirs (#3049).
+    fn seal(
+        &self,
+        whose: PersonId,
+        to: Box<dyn Write + Send>,
+    ) -> Result<Box<dyn Sealing>, Refusal> {
+        if whose != self.0.owner {
+            return Err(Refusal::forbidden(
+                "A member's Project is not sealed to their own keys yet: only this machine's owner backs one up for now.",
+            ));
+        }
         let recipients = self.recipients()?;
         let recipients = recipients.iter().map(|one| one as &dyn age::Recipient);
         let sealing = age::Encryptor::with_recipients(recipients).map_err(internal)?;
         Ok(Box::new(Sealed(sealing.wrap_output(to).map_err(internal)?)))
+    }
+
+    fn host_key(&self) -> String {
+        self.host_key_text()
     }
 
     fn open(
@@ -298,7 +314,9 @@ mod tests {
     /// `inside`, sealed by `sealer`.
     fn sealed(sealer: &Paired, inside: &[u8]) -> Vec<u8> {
         let file = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let mut sealing = sealer.seal(Box::new(To(file.clone()))).unwrap();
+        let mut sealing = sealer
+            .seal(sealer.0.owner, Box::new(To(file.clone())))
+            .unwrap();
         sealing.write_all(inside).unwrap();
         sealing.finish().unwrap();
         file.lock().unwrap().clone()
@@ -331,7 +349,7 @@ mod tests {
         let (at_arc, at_mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let arc = Paired::open(at_arc.path(), PersonId::new()).unwrap();
         let mac = Paired::open(at_mac.path(), PersonId::new()).unwrap();
-        let none = mac.seal(Box::new(io::sink())).err().unwrap();
+        let none = mac.seal(mac.0.owner, Box::new(io::sink())).err().unwrap();
         assert!(none.message.contains("network.phrase"), "{none:?}");
         let admit = Admit {
             host_key: mac.host_key_text(),

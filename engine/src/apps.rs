@@ -1353,6 +1353,11 @@ mod tests {
             ),
             (
                 Persons,
+                "a Project's file carries its whole conversation past its wall: a Person's, until Roma's word on #2929",
+                &["projects.backup", "projects.restore"],
+            ),
+            (
+                Persons,
                 "only a Person changes who is a member of the machine (ADR 0179, decision 21)",
                 &["members.role", "members.remove", "members.name"],
             ),

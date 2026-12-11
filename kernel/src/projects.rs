@@ -95,6 +95,16 @@ crate::methods! {
         /// lose work that is nowhere else, which the refusal says, unless
         /// `all` is true.
         command uncopy(RemoveCopy) -> (), Manage;
+        /// Writes a Project's file (ADR 0184) on this machine: its store
+        /// and its data, sealed to the keys of the Person who asks, the
+        /// recovery phrase first. Not its folder yet. Only a Person makes
+        /// one; refused where a file is there already.
+        call backup(crate::backup::BackupProject) -> (), Manage;
+        /// Lands a Project's file of this machine's here, opened by the
+        /// recovery phrase, its Tasks at rest. A Project on this machine
+        /// already is refused, unless it comes as a copy; one cut short or
+        /// not opened lands nothing. Only a Person restores one.
+        command restore(crate::backup::RestoreProject) -> ProjectSummary, Manage;
     }
 }
 
@@ -445,9 +455,10 @@ impl Kernel {
 
     /// Whether a command of `projects.*` runs as it arrives, outside its
     /// session's queue: making and removing a Copy, which a checkout may
-    /// take minutes over, and which each Project does one at a time.
+    /// take minutes over, and which each Project does one at a time, and
+    /// landing a Project's file.
     pub(crate) fn own_runs_on(name: &str) -> bool {
-        matches!(name, "copy" | "uncopy")
+        matches!(name, "copy" | "uncopy" | "restore")
     }
 
     pub(crate) async fn own_call(
@@ -562,7 +573,10 @@ impl Kernel {
     }
 
     /// Looks for `summary`'s Project's sign now, as one is added or named.
-    async fn find_sign_now(&self, summary: ProjectSummary) -> Result<ProjectSummary, Refusal> {
+    pub(crate) async fn find_sign_now(
+        &self,
+        summary: ProjectSummary,
+    ) -> Result<ProjectSummary, Refusal> {
         let Ok(project) = self.project(summary.id).await else {
             return Ok(self.lettered(summary).await);
         };
@@ -1352,7 +1366,7 @@ pub(crate) fn folder_found(folder: &Path) -> Result<PathBuf, Refusal> {
 
 /// The folder at `folder`, resolved; or, when it is not made yet, where it
 /// will be: the nearest folder above it, resolved, with the rest as given.
-fn folder_to_be(folder: &Path) -> Result<PathBuf, Refusal> {
+pub(crate) fn folder_to_be(folder: &Path) -> Result<PathBuf, Refusal> {
     let Some(there) = (folder.ancestors()).find(|dir| dir.exists()) else {
         return folder_found(folder);
     };
@@ -1363,7 +1377,7 @@ fn folder_to_be(folder: &Path) -> Result<PathBuf, Refusal> {
 }
 
 /// `~` or `~/…` from the home folder; any other path must be absolute.
-fn from_home(path: &str) -> Result<PathBuf, Refusal> {
+pub(crate) fn from_home(path: &str) -> Result<PathBuf, Refusal> {
     let home = || dirs::home_dir().ok_or_else(|| Refusal::not_found("There is no home folder."));
     let path = match path.trim() {
         "~" => home()?,
