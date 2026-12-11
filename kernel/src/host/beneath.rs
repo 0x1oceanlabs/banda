@@ -177,7 +177,7 @@ pub(crate) enum Found {
 /// A name for a file written beside its place, before it is put there:
 /// one of its own, so two copies that write the same file at once, as a
 /// fork's move and its source's, never write or take away each other's.
-fn part() -> OsString {
+pub(super) fn part() -> OsString {
     format!(".{}.part", uuid::Uuid::new_v4()).into()
 }
 

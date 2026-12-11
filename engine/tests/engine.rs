@@ -3354,3 +3354,52 @@ fn a_task_that_moves_to_a_folder_with_changes_of_its_own_works_in_a_copy_there()
     // arc's folder is as it was: the work is not taken out of it.
     assert_eq!(read(&ours), "one\ntwo\n");
 }
+
+/// A Project backed up on one machine comes back on another, of another
+/// host key, by the recovery phrase alone, and its Task goes on there
+/// (ADR 0184, decision 9).
+#[test]
+fn a_project_backed_up_on_one_machine_goes_on_in_the_same_task_on_another() {
+    let (here, there) = (Places::new(), Places::new());
+    let replied = |places: &Places, project: &str, task: &Value, said: &str| {
+        let ask = json!({ "thread": task });
+        wait_for(Duration::from_secs(30), || {
+            let view = places.ok("agents.task", Some(project), ask.clone());
+            let items = view["items"].as_array().unwrap().clone();
+            let last = &items.last()?["body"]["text"];
+            (last == &json!(format!("You said: {said}"))).then_some(items)
+        })
+        .expect("the fake agent replies")
+    };
+
+    let (_one, _held, one) = here.serve();
+    let project = here.ok("projects.create", None, json!({ "name": "Work" }));
+    let project = text(&project["id"]).to_owned();
+    let send = json!({ "harness": "fake", "text": "hello" });
+    let sent = here.ok("agents.send", Some(&project), send);
+    replied(&here, &project, &sent["task"], "hello");
+    let phrase = here.ok("network.phrase", None, json!({}));
+    let words: Vec<&str> = phrase["words"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(text)
+        .collect();
+    let file = here.root.with_file_name("work.banda");
+    let backup = json!({ "project": project, "to": file });
+    here.ok("projects.backup", None, backup);
+
+    let (_two, _also, two) = there.serve();
+    let folder = there.root.join("Work");
+    std::fs::create_dir_all(&folder).unwrap();
+    let restore =
+        json!({ "from": file, "phrase": words.join(" "), "folder": folder, "trusted": true });
+    let back = there.ok("projects.restore", None, restore);
+    assert_eq!(text(&back["id"]), project, "under its own id");
+    assert_ne!(one["host_key"], two["host_key"], "another machine");
+    let again = json!({ "thread": sent["task"], "text": "again" });
+    there.ok("agents.send", Some(&project), again);
+    let items = replied(&there, &project, &sent["task"], "again");
+    let said: Vec<&Value> = items.iter().map(|item| &item["body"]["text"]).collect();
+    assert!(said.contains(&&json!("You said: hello")), "{said:?}");
+}

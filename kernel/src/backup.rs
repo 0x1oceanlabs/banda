@@ -24,14 +24,16 @@
 use crate::host::{Dir, Found};
 use crate::kernel::Kernel;
 use crate::project::{DATABASE, LOCK, MANIFEST, Manifest, UNFINISHED};
+use crate::projects::{Own, folder_to_be, from_home};
 use crate::projects::{SCRATCH_TRUSTED, folder_found, say_trust};
-use crate::{CommandId, Error, ProjectId, ProjectSummary, Refusal, now_ms};
+use crate::{CommandId, Error, Participant, PersonId, ProjectId, ProjectSummary, Refusal, now_ms};
 use rusqlite::{Connection, MAIN_DB, OpenFlags};
 use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
+use ts_rs::TS;
 
 /// The major version of the format this Banda writes, and the newest it
 /// reads (ADR 0184, decision 4).
@@ -94,8 +96,14 @@ pub struct Landing {
 /// kernel names no cipher and no key: it writes and reads what is inside.
 pub trait Sealer: Send + Sync + 'static {
     /// What is written to the answer is sealed into `to`, to the keys the
-    /// Person has now; refused, in words, where they have none to seal to.
-    fn seal(&self, to: Box<dyn Write + Send>) -> Result<Box<dyn Sealing>, Refusal>;
+    /// Person `whose` has now; refused, in words, where they have none to
+    /// seal to.
+    fn seal(&self, whose: PersonId, to: Box<dyn Write + Send>)
+    -> Result<Box<dyn Sealing>, Refusal>;
+
+    /// This machine's public host key, as a file says the machine that
+    /// made it.
+    fn host_key(&self) -> String;
 
     /// Opens `from`, a file [`Sealer::seal`] sealed, by `by`: answers what
     /// is inside, read as it is opened. A file `by` does not open, or one
@@ -121,24 +129,24 @@ pub enum Opening {
 }
 
 impl Kernel {
-    /// Writes the file of the Project `id` to `to`, with `host`, this
-    /// machine's public host key, and answers what it holds. Writes to the
-    /// Project go on as it is made: its store is one moment's.
+    /// Writes the file of the Project `id` to `to`, sealed to the keys of
+    /// `whose`, and answers what it holds. Writes to the Project go on as
+    /// it is made: its store is one moment's.
     pub async fn pack(
         &self,
         id: ProjectId,
-        host: &str,
+        whose: PersonId,
         to: impl Write + Send + 'static,
     ) -> Result<Contents, Refusal> {
         let project = self.project(id).await?;
         let data = project.data().to_owned();
         let manifest = project.manifest.lock().unwrap().clone();
         let stays = self.stays()?;
-        let host = host.to_owned();
         let sealer = self.sealer()?;
+        let host = sealer.host_key();
         let packed = tokio::task::spawn_blocking(move || {
             // Refused before the store is copied, where nothing seals it.
-            let mut sealing = sealer.seal(Box::new(to))?;
+            let mut sealing = sealer.seal(whose, Box::new(to))?;
             fits(&data.join(DATABASE))?;
             let (head, store) = copy(&data.join(DATABASE))?;
             let contents = Contents {
@@ -230,6 +238,113 @@ impl Kernel {
         .map_err(|_| Error::Closed)??;
         let summary = self.open_placed(data, manifest).await?;
         Ok((contents, summary))
+    }
+}
+
+/// `projects.backup`'s ask.
+#[derive(Deserialize, TS, schemars::JsonSchema)]
+pub(crate) struct BackupProject {
+    project: ProjectId,
+    /// Where the file is written on this machine: absolute, or from the
+    /// home folder, `~/backups/app.banda`. Nothing is there yet.
+    to: String,
+}
+
+/// `projects.restore`'s ask.
+#[derive(Deserialize, TS, schemars::JsonSchema)]
+pub(crate) struct RestoreProject {
+    /// The file, on this machine: absolute, or from the home folder.
+    from: String,
+    /// The recovery phrase it was sealed to, its words as they are typed.
+    phrase: String,
+    /// The folder the Project's work is in here, which is there already:
+    /// absolute, or from the home folder.
+    folder: String,
+    /// Lands it as a new Project, with an ID of its own, where the one it
+    /// was is on this machine or another still.
+    #[serde(default)]
+    #[ts(optional)]
+    copy: Option<bool>,
+    /// Whether it is trusted here; not, unless the Person says so.
+    #[serde(default)]
+    #[ts(optional)]
+    trusted: Option<bool>,
+}
+
+impl Kernel {
+    /// The Person who asks, as this machine names them, or a refusal for
+    /// an Agent: a Project's file holds the whole of its conversation, and
+    /// goes past its wall.
+    fn persons(&self, ask: &Own<'_>, what: &str) -> Result<PersonId, Refusal> {
+        match ask.participant {
+            Participant::Person(person) => Ok(self.members.named(person)),
+            _ => Err(Refusal::forbidden(format!(
+                "Only a Person {what} a Project's file: ask your Person to."
+            ))),
+        }
+    }
+
+    /// `projects.backup`: writes the Project's file at `to`, beside it
+    /// until it is whole and on the disk, so a file cut short is never one
+    /// that looks whole, and never over a file there.
+    pub(crate) async fn backup(&self, ask: Own<'_>, backup: BackupProject) -> Result<(), Refusal> {
+        crate::access::within(ask.only, Some(backup.project))?;
+        let whose = self.persons(&ask, "makes")?;
+        let to = from_home(&backup.to)?;
+        let there = || {
+            Refusal::conflict(format!(
+                "{} is there already: name a file that is not.",
+                to.display()
+            ))
+        };
+        if std::fs::symlink_metadata(&to).is_ok() {
+            return Err(there());
+        }
+        self.not_bandas(&folder_to_be(&to)?).map_err(|_| {
+            Refusal::invalid(format!(
+                "{} is in Banda's own folders: write it elsewhere.",
+                to.display()
+            ))
+        })?;
+        let unwritten = |error: io::Error| {
+            Refusal::invalid(format!("{} cannot be written: {error}.", to.display()))
+        };
+        let new = crate::host::NewFile::at(&to).map_err(unwritten)?;
+        let file = new.writer().map_err(unwritten)?;
+        self.pack(backup.project, whose, file).await?;
+        tokio::task::spawn_blocking(move || new.keep())
+            .await
+            .map_err(|_| Error::Closed)?
+            .map_err(|error| match error.kind() {
+                io::ErrorKind::AlreadyExists => there(),
+                _ => Error::from(error).into(),
+            })
+    }
+
+    /// `projects.restore`: lands the Project of the file `from` here.
+    pub(crate) async fn restore(
+        &self,
+        ask: Own<'_>,
+        restore: RestoreProject,
+    ) -> Result<ProjectSummary, Refusal> {
+        self.persons(&ask, "restores")?;
+        let from = from_home(&restore.from)?;
+        let file = File::open(&from).map_err(|error| match error.kind() {
+            io::ErrorKind::NotFound => {
+                Refusal::not_found(format!("There is no file at {}.", from.display()))
+            }
+            _ => Refusal::invalid(format!("{} cannot be read: {error}.", from.display())),
+        })?;
+        let landing = Landing {
+            folder: from_home(&restore.folder)?,
+            copy: restore.copy == Some(true),
+            trusted: restore.trusted == Some(true),
+        };
+        let phrase = Opening::Phrase(restore.phrase);
+        let (_, summary) = self
+            .unpack(io::BufReader::new(file), phrase, landing)
+            .await?;
+        self.find_sign_now(summary).await
     }
 }
 

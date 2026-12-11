@@ -62,15 +62,23 @@ The kernel holds only what every module needs, and it names no module.
   is written half there and what a module keeps for its machine alone,
   as its `app.toml` says in `stays`. The stream is sealed by the
   `Sealer` port the engine gives (`Kernel::builder(..).sealer(..)`): the
-  network module's, which seals with age to the keys its log says. The
-  kernel names no cipher and no key; with no sealer, no file is made.
+  network module's, which seals with age to the keys of the Person whose
+  file it is, as its log says, and names the host key. The kernel names
+  no cipher and no key; with no sealer, no file is made.
   `Kernel::unpack` opens a file `by` an `Opening` (the recovery phrase)
   and places one whole or not at all, at a folder of this
   machine, under its id where no Project here has it, or as a copy with a
   new one, trusted only as the Person says there and with no Copies; it
   lands only files and folders inside the Project's data, and refuses a
-  newer format. Not yet: the folder's bundle, the devices' keys and the
-  methods (#2949).
+  newer format. `projects.backup {project, to}` writes the file on this
+  machine, beside it until it is whole and on the disk
+  (`host::NewFile`) and never over a file there, for a Person the
+  machine lets manage Projects (`Manage`), the owner alone while a
+  member's keys wait (#3049); `projects.restore {from,
+  phrase, folder, copy?, trusted?}` lands it, as `projects.add` adds a
+  Project. Neither is an Agent's: a file carries the whole conversation
+  past its wall. Not yet: the folder's bundle, a device opening a file by
+  its key, and a team member's file (#2949, #3049).
 - **Trust** (ADR 0083, decision 5). A Project is trusted or not, `trusted`
   in its summary; its `project.json` says `untrusted` only when it is not,
   so one that does not say is trusted. Only the Person changes it,

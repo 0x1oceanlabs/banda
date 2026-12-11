@@ -191,8 +191,10 @@ recipient as it seals), kept as its `seal` entry in
 the log, the last by `at` holding: written only where it changed, and
 a new one an hour after the last at most, so no device fills the log.
 One this Banda does not read is left out, not a refusal of every file. A device that said none is no
-recipient yet, and one removed is none from then on. Not yet: a device
-opening a file, and a team's admins' devices (#2949). age's post-quantum recipients seal to none but their
+recipient yet, and one removed is none from then on. It seals the
+owner's file alone: a team member's waits for keys of their own, the
+admins' devices beside them, and is refused in words until then (#3049).
+Not yet: a device opening a file (#2949). age's post-quantum recipients seal to none but their
 own kind, so the phrase's key is age's classic X25519, as a browser's
 would be. This crate is the one that names age too.
 

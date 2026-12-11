@@ -242,6 +242,7 @@ problems.problem	read	read	call	problem	-	-	-
 problems.record	write	act	command	-	-	-	-
 problems.send_issue	decide	act	command	-	-	-	-
 projects.add	manage	act	command	-	-	-	-
+projects.backup	manage	act	call	-	-	-	-
 projects.browse	manage	read	call	-	-	-	-
 projects.copies	read	read	call	-	-	-	-
 projects.copy	manage	act	command	-	-	-	-
@@ -255,6 +256,7 @@ projects.listed	read	read	call	-	-	-	-
 projects.locate	manage	act	command	-	-	-	-
 projects.may_copy	read	read	call	-	-	-	-
 projects.remove	manage	act	command	-	-	-	-
+projects.restore	manage	act	command	-	-	-	-
 projects.sign	read	read	call	-	-	-	-
 projects.tools	read	read	call	-	-	-	-
 projects.trust	trust	act	command	-	-	-	-
