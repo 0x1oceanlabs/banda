@@ -252,6 +252,6 @@ test("the line says where Quiet holds beyond this machine, and why not where it 
       ])
     )
   ).toBe(
-    "Quiet here. [box] keeps a Quiet set there since. [team] did not take it. Its Banda is older than this one. [old] did not take it. This device is not a member. [odd] did not take it."
+    "Quiet here. [box] keeps its own Quiet, set there later. [team] did not take it. Its Banda is older than this one. [old] did not take it. This device is not a member. [odd] did not take it."
   )
 })
