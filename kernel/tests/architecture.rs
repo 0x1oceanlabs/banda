@@ -317,6 +317,79 @@ fn no_person_is_compared_with_the_owner_but_in_access() {
     falls(found, OWNER_ASKED, what);
 }
 
+/// Where a handler asks by hand whether its caller is an Agent, by file
+/// and how often: `.agent().is_some()`, `.agent().is_none()`, a `let`
+/// that refuses in its `else`, a `match` on `.agent()`, or a refusing arm
+/// of `Participant::Agent(`. Who may do what is the method's right, which
+/// `access::decide` reads, and nothing else says it (ADR 0162, decision
+/// 8). A list that only falls, as #2929's slice 3 takes each into a right.
+// list: agent-asked-by-hand
+const AGENT_ASKED: &[(&str, usize)] = &[
+    // What only a Person does, by hand still: moving a Task, a Later
+    // that goes on by itself, what they saw, how freely an Agent acts,
+    // their words to every Agent, a switch of account.
+    ("apps/agents/engine/src/elsewhere.rs", 2),
+    ("apps/agents/engine/src/laters.rs", 2),
+    ("apps/agents/engine/src/marks.rs", 1),
+    ("apps/agents/engine/src/moving.rs", 1),
+    ("apps/agents/engine/src/rules/later.rs", 3),
+    ("apps/agents/engine/src/rules/message.rs", 1),
+    ("apps/agents/engine/src/store.rs", 1),
+    ("apps/agents/engine/src/switch_asks.rs", 1),
+    ("apps/agents/engine/src/switching.rs", 1),
+    ("apps/agents/engine/src/to_machine.rs", 1),
+    ("apps/agents/engine/src/to_project.rs", 1),
+    // The Person's own gestures in their tabs, beside the Agent's tools.
+    ("apps/browser/engine/src/lib.rs", 1),
+    ("apps/browser/engine/src/machine.rs", 6),
+    ("apps/browser/engine/src/machine/gate.rs", 3),
+    // Carrying a file and a Task's folder between machines.
+    ("apps/files/engine/src/carried.rs", 1),
+    ("apps/git/engine/src/folder.rs", 1),
+    // The kernel's own: whose Quiet an Agent's call is, what a Project's
+    // Agents see, its trust, and its members.
+    ("kernel/src/module.rs", 1),
+    ("kernel/src/project.rs", 1),
+    ("kernel/src/projects.rs", 3),
+    ("kernel/src/router.rs", 1),
+    // A Person's Quiet, the screen an Agent looks at, and a Pane of its
+    // own.
+    ("platform/network/engine/src/lib.rs", 1),
+    ("platform/screen/engine/src/lib.rs", 1),
+    ("platform/workspaces/engine/src/lib.rs", 1),
+];
+
+/// How often `code` asks by hand whether its caller is an Agent.
+fn asks_for_an_agent(code: &str) -> usize {
+    (without_tests(code).iter())
+        .map(|line| {
+            let matched = line.trim_start().starts_with("match ") && line.contains(".agent()");
+            let refused = line.contains("Participant::Agent(") && line.contains("Err(");
+            let asked = [".agent().is_some()", ".agent().is_none()", ".agent() else"];
+            holds(&[line], &asked) + usize::from(matched) + usize::from(refused)
+        })
+        .sum()
+}
+
+#[test]
+fn no_handler_asks_whether_its_caller_is_an_agent_but_those_the_list_holds() {
+    let found = counted(&[repository()], |name, _, code| match name {
+        "kernel/src/access.rs" => 0,
+        _ => asks_for_an_agent(code),
+    });
+    let what = "who asks by hand whether its caller is an Agent (give the method its right)";
+    falls(found, AGENT_ASKED, what);
+}
+
+#[test]
+fn the_count_sees_an_agent_asked_for_and_no_comment_nor_test() {
+    let code = "fn a(c: &Call) {\n    if c.participant().agent().is_some() {}\n    \
+        match c.participant().agent() {}\n    let Some(a) = c.agent() else {};\n    \
+        Participant::Agent(_) => Err(no()),\n    // x.agent().is_none()\n}\n\
+        #[cfg(test)]\nmod tests {\n    fn b() { y.agent().is_some(); }\n}\n";
+    assert_eq!(asks_for_an_agent(code), 4);
+}
+
 /// Whether `value`, a part of a Cargo.toml, names an iroh crate: as a
 /// dependency's key, or as the `package` a dependency of another name
 /// takes, in whichever table of dependencies it is.
