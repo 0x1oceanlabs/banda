@@ -111,7 +111,8 @@ jobs:
           node scripts/lists.mjs --base HEAD^1
 
   # A PR that changes what Banda does names its review and its simplify
-  # (AGENTS.md, "Workflow", steps 4 and 5; scripts/reviewed.mjs). A job of
+  # (AGENTS.md, "Workflow", steps 4 and 5), and a slice's PR its design
+  # (AGENTS.md, "What is in play"; scripts/reviewed.mjs). A job of
   # its own, so a description put right reruns it alone, with `ci`, once
   # the run has ended: `gh run rerun <run> --failed`. It reads the description as it is then,
   # not as the run's event had it. Renovate's PRs are let through: an
@@ -143,15 +144,17 @@ jobs:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
       - run: node --test scripts/reviewed.test.mjs
-      - name: Its review and its simplify are named
+      - name: Its design, its review and its simplify are named
         # bash -o pipefail: files GitHub did not give are no PR of none.
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          BODY=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" -q '.body // ""')
-          export BODY
+          pull=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
+          BODY=$(jq -r '.body // ""' <<<"$pull")
+          LABELS=$(jq -r '.labels[].name' <<<"$pull")
+          export BODY LABELS
           gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" -q '.[].filename' |
             node scripts/reviewed.mjs
 
