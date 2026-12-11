@@ -172,10 +172,13 @@ one says none.
 `network.phrase` makes a phrase, 24 words (BIP 39) shown once and kept
 nowhere, which give an X25519 key by HKDF-SHA256; a `call`, so no receipt
 keeps them. A file opens by the words it was sealed to, whatever their
-case and spaces. age's post-quantum recipients seal to none but their
+case and spaces: a new phrase opens the files sealed from then on, and
+those sealed before open by the old one alone, so a Person who changes
+it keeps the old words too while those files matter. The phrase is the
+one recipient for now: ADR 0184, decision 5, also seals to each device's
+key, which waits (#2949). age's post-quantum recipients seal to none but their
 own kind, so the phrase's key is age's classic X25519, as a browser's
-would be. This crate is the one that names age too. Not yet: the
-devices' keys beside the phrase (#2949).
+would be. This crate is the one that names age too.
 
 The other way, `network.dial` dials another machine by its host key for
 this machine's window, which speaks no iroh (ADR 0177, decision 4): it

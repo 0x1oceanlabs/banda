@@ -2024,8 +2024,8 @@ banda_kernel::methods! {
         command quiet(Quieting) -> Quieted, Read, pass;
         /// The caller's own Quiet here, now and as it changes (ADR 0181).
         stream quieted(Nothing) -> Quieted, Read, pass;
-        /// A new recovery phrase for the files sealed from now on (ADR 0184),
-        /// shown once: the owner's, a `call` so no receipt keeps its words.
+        /// A new recovery phrase (ADR 0184): files sealed from now on open by it,
+        /// those before by the old one alone. A `call`, so no receipt keeps it.
         call phrase(Nothing) -> sealed::Phrase, Administer;
         /// The Person's network as this machine has it: its
         /// machines, each with the name it was admitted by and where its
