@@ -102,8 +102,8 @@ export function carriedLine(carried: readonly Carried[]): CarriedPart[] {
   )
   clause(
     of("later"),
-    " keeps a Quiet set there since.",
-    " keep a Quiet set there since."
+    " keeps its own Quiet, set there later.",
+    " keep their own Quiet, set there later."
   )
   for (const { machine, carry } of carried) {
     if (carry.stands !== "refused") continue
