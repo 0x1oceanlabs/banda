@@ -1,6 +1,8 @@
 import { afterEach, expect, test, vi } from "vitest"
 import type { Quieted } from "@banda/contract/network"
 import {
+  type CarriedPart,
+  carriedLine,
   choicesAt,
   nineAfter,
   quietAt,
@@ -197,4 +199,59 @@ test("a turn the engine refuses gives way to what the engine said last", async (
   expect(said.has("data-quiet")).toBe(false)
   expect(warn).toHaveBeenCalled()
   warn.mockRestore()
+})
+
+/** The line as text, each machine's name in brackets. */
+const read = (parts: CarriedPart[]) =>
+  parts
+    .map((part) => (typeof part === "string" ? part : `[${part.name}]`))
+    .join("")
+
+test("the line says where Quiet holds beyond this machine, and why not where it does not (#2867, variant A)", () => {
+  expect(carriedLine([])).toEqual([])
+  expect(
+    read(carriedLine([{ machine: "team", carry: { stands: "holds" } }]))
+  ).toBe("Quiet here and on [team].")
+  expect(
+    read(
+      carriedLine([
+        { machine: "team", carry: { stands: "holds" } },
+        { machine: "lab", carry: { stands: "holds" } },
+        { machine: "studio", carry: { stands: "missed" } },
+      ])
+    )
+  ).toBe(
+    "Quiet here and on [team] and [lab]. [studio] is away: it goes quiet when it is back."
+  )
+  expect(
+    read(
+      carriedLine([
+        { machine: "team", carry: { stands: "missed" } },
+        { machine: "studio", carry: { stands: "missed" } },
+      ])
+    )
+  ).toBe(
+    "Quiet here. [team] and [studio] are away: they go quiet when they are back."
+  )
+  expect(
+    read(
+      carriedLine([
+        {
+          machine: "team",
+          carry: {
+            stands: "refused",
+            words: "Its Banda is older than this one",
+          },
+        },
+        { machine: "box", carry: { stands: "later" } },
+        {
+          machine: "old",
+          carry: { stands: "refused", words: "This device is not a member." },
+        },
+        { machine: "odd", carry: { stands: "refused", words: " " } },
+      ])
+    )
+  ).toBe(
+    "Quiet here. [box] keeps a Quiet set there since. [team] did not take it. Its Banda is older than this one. [old] did not take it. This device is not a member. [odd] did not take it."
+  )
 })

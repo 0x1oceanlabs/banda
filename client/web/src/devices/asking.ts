@@ -316,10 +316,8 @@ export async function bringIn(
 const refusedCall = (engine: Engine, reason: unknown): reason is Refused =>
   reason instanceof Refused && engine.status.state !== "refused"
 
-const LIST = new Intl.ListFormat("en-GB", { type: "conjunction" })
-
-/** Machines as one reads them in a row: "arc, devbox and this Mac". */
-export const named = (names: readonly string[]): string => LIST.format(names)
+/** Machines as one reads them in a row, as every list of names is. */
+export { named } from "@banda/ui/lib/words"
 
 export const KINDS: Record<DeviceKind, string> = {
   desktop: "Desktop",
