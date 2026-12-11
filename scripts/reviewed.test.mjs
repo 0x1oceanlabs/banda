@@ -1,7 +1,7 @@
 // node --test scripts/reviewed.test.mjs, as `ci`'s job `reviewed` runs it.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { refusal } from "./reviewed.mjs"
+import { gates, refusal, unready } from "./reviewed.mjs"
 
 const BOTH = "Review: medium, 2 found, 2 fixed\nSimplify: done"
 
@@ -78,4 +78,39 @@ test("a slice's PR names its design, whatever it changes", () => {
   assert.deepEqual(refusal("Closes #3022", docs, ["bug"]), [])
   const code = ["scripts/reviewed.mjs"]
   assert.equal(refusal("Fixes #1", code, slice).length, 3)
+})
+
+test("the hook lets a branch's PR open once its review and its simplify ran", () => {
+  const code = ["client/web/src/thread.tsx"]
+  const review = (level) => ({ skill: "code-review", level })
+  const simplify = { skill: "simplify", level: "" }
+  assert.equal(unready(["docs/now.md", "e2e/a.spec.ts"], []), undefined)
+  assert.match(unready(code, []), /\/code-review medium/)
+  assert.match(unready(code, [review("medium")]), /no `\/simplify` after it/)
+  assert.match(unready(code, [simplify, review("medium")]), /no `\/simplify`/)
+  assert.equal(unready(code, [review("medium"), simplify]), undefined)
+  assert.match(unready(code, [review(""), simplify]), /no review/)
+  const kernel = ["kernel/src/access.rs"]
+  assert.match(unready(kernel, [review("medium"), simplify]), /`high` at least/)
+  assert.equal(
+    unready(kernel, [review("high"), simplify, review("low")]),
+    undefined
+  )
+})
+
+test("the hook stops opening a PR and arming a merge, not their other calls", () => {
+  assert.deepEqual(gates("gh pr create --label track:ground --title x"), [
+    { pr: "" },
+  ])
+  assert.deepEqual(gates("cd a && gh pr merge --auto --rebase"), [{ pr: "" }])
+  assert.deepEqual(gates("gh pr merge 2983 --auto --rebase"), [{ pr: "2983" }])
+  assert.deepEqual(gates("gh pr merge fix/a --rebase"), [{ pr: "fix/a" }])
+  assert.deepEqual(gates("gh pr merge 2983 --auto && gh pr merge --auto"), [
+    { pr: "2983" },
+    { pr: "" },
+  ])
+  assert.deepEqual(gates("gh pr merge 2983 --disable-auto"), [])
+  assert.deepEqual(gates("gh pr view 2983 && gh pr list"), [])
+  assert.deepEqual(gates("git commit -m 'run gh pr merge --auto'"), [])
+  assert.deepEqual(gates('gh pr edit 1 --body "then gh pr create"'), [])
 })
