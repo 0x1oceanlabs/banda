@@ -1593,8 +1593,9 @@ function AddMachine({
       // What it was not joined by: its door on the tailnet, which this
       // device goes by first where it answers, or its relay, where it is
       // reached once that door is silent (ADR 0177, decisions 4 and 5).
-      // Written last, as it reaches the machine again.
-      await learnRoads(there, entry.name, entry)
+      // Written last, as it reaches the machine again; one added by ssh
+      // is reached by ssh.
+      if (entry.ssh === undefined) await learnRoads(there, entry.name, entry)
     })()
   }
   // The machine Install set up and Add added, by its address: what its

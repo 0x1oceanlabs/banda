@@ -242,14 +242,11 @@ export async function learnRoads(
   name: string,
   has: Roads
 ): Promise<void> {
-  try {
-    const said = await roadsHere(there)
-    // The relay first: a door that does not answer from here is refused.
-    if (has.relay === undefined && said.relay !== undefined)
-      await device.hosts.set(name, { relay: said.relay })
-    if (has.door === undefined && said.door !== undefined)
-      await device.hosts.learn(name, said.door)
-  } catch (error) {
+  const told = (error: unknown) =>
     console.warn(`${name} keeps the roads it was joined by:`, error)
-  }
+  const said = await roadsHere(there).catch(told)
+  if (has.relay === undefined && said?.relay !== undefined)
+    await device.hosts.set(name, { relay: said.relay }).catch(told)
+  if (has.door === undefined && said?.door !== undefined)
+    await device.hosts.learn(name, said.door).catch(told)
 }
