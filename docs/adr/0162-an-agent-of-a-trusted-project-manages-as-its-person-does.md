@@ -87,12 +87,23 @@ an Agent of a trusted Project may do too, Roma answered, verbatim:
    another Project, on this machine or another, cancels such a move, and
    copies a file from another machine, as the Person does. Moving a
    Task to another account stays the Person's: the Agent asks them for
-   it (`ask_switch`, #2866).
+   it (`ask_switch`, #2866). _Amended 2026-12-11 (Roma's call, "put it
+   off", by the lead's card):_ an Agent moves a Task to another Project
+   of **this** machine. A move to another machine is put off: the Agent
+   is refused and asks its Person in words. On today's roads the other
+   machine expects only a guest the Person's device asked for, the
+   move's carrier stands there as the machine's owner, and a carried
+   command takes no trust, so `Manage` is refused to it (#2929).
 8. **The method's right says it, and nothing else does.** Each of these
    methods needs `Manage`, so the kernel's one rule (`access::decide`)
    lets an Agent of a trusted Project call it and refuses one of a
    Project not trusted, in its one sentence. No handler asks whether
-   its caller is an Agent. The rest of what only a Person does stays
+   its caller is an Agent. _Amended 2026-12-11:_ but for the steps of a
+   move to another machine (`to_machine.rs`, `moving.rs` and the git
+   App's `folder.rs`), which still ask whether it is a Person, and go
+   with the move that is put off (decision 7). The list
+   `agent-asked-by-hand` in `kernel/tests/architecture.rs` names each
+   handler that still asks, and only falls. The rest of what only a Person does stays
    so: what they saw of a Task, how freely an Agent acts, trust,
    membership and answering a Question. Someday, and a Later that goes
    on by itself, are not decided here: they are a turn by time (#2748).
