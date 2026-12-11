@@ -50,8 +50,8 @@ the same PR.
   that Project (its path is held inside it, links followed, and the
   read runs behind the Landlock wall). `files.piece` arrives from
   Projects alone and refuses a call of its own. It needs `Read`, which
-  every role has on its whole machine; from another machine the Agent
-  stands there as a member for now, not by its Person's role (#2948). Here the pieces are
+  every role has on its whole machine: from another machine the Agent
+  stands there as a member (#2813), which adds nothing to the read. Here the pieces are
   kept and placed as `files.place` does, `into` held inside this
   Project; a file that changed meanwhile, or did not come whole, is not
   placed, and its pieces go however it ended (`tests/bring.rs`).
