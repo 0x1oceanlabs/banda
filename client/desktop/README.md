@@ -313,4 +313,8 @@ page is one part of. A change to main changes this page in the same PR.
   lists with their count and reason (ADR 0020). The bridge does not
   grow: its leaves are counted from `BRIDGE` itself, and those that are a
   function with knowledge, not a window's or a device's nature, are a list
-  that only falls, to none (the deep refactor plan's §7, check 7).
+  that only falls, to none (the deep refactor plan's §7, check 7). And
+  what the window judges of reaching another machine (which road, live or
+  away, its name, what this device keeps of it) is a list of the files
+  of main, core and the page that do so, that only falls, to the ssh road
+  main carries: the network engine owns it (#3045).
