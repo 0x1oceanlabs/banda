@@ -2003,7 +2003,11 @@ async fn a_message_sent_while_the_engine_drains_waits_for_the_restart() {
     let drain = working.drain();
     world.until(thread, |v| v.now == Some(Now::Restarts)).await;
     let said = world.events_of(thread, "thread.can").await;
-    assert_eq!(said.len(), before.len(), "a Task at rest is said as it moves");
+    assert_eq!(
+        said.len(),
+        before.len(),
+        "a Task at rest is said as it moves"
+    );
 
     let waits = world.send(Some(thread), "after the restart").await;
     tokio::time::sleep(Duration::from_millis(300)).await;

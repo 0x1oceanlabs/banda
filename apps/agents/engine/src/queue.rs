@@ -198,20 +198,21 @@ fn drains(sql: &Connection) -> Result<bool, Error> {
 /// again each Task a drain changes ([`drained`]).
 pub fn follow_drains(project: &ModuleProject, working: &Working) {
     let (project, mut drains) = (project.downgrade(), working.drains());
+    // As it opens, the Project's own write says the drain as it is then.
+    let mut was = *drains.borrow_and_update() > 0;
     tokio::spawn(async move {
-        loop {
+        // The engine's `Working` keeps the sender: it never closes.
+        while drains.changed().await.is_ok() {
             let draining = *drains.borrow_and_update() > 0;
+            if draining == was {
+                continue;
+            }
             let Some(project) = project.upgrade() else {
                 return;
             };
-            let said = project.write(move |tx| drained(tx, draining)).await;
-            if let Err(error) = said {
-                tracing::warn!(%error, "the queue could not say the restart");
-            }
-            drop(project);
-            // The engine's `Working` keeps the sender: it never closes.
-            if drains.changed().await.is_err() {
-                return;
+            match project.write(move |tx| drained(tx, draining)).await {
+                Ok(()) => was = draining,
+                Err(error) => tracing::warn!(%error, "the queue could not say the restart"),
             }
         }
     });
