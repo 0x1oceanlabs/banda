@@ -60,6 +60,7 @@ mod nearby;
 mod push;
 mod quiet;
 mod relayed;
+pub mod sealed;
 mod served;
 
 pub use dialled::{Dial, Dialled, DialledTeam, Seed, Signer, TeamAt, TeamDoor};
@@ -1098,7 +1099,7 @@ impl Paired {
         if !log.read().signs(&host_key) {
             let now = now_ms();
             set_aside(&self.0.state.join(log::FILE), &left(now)).map_err(internal)?;
-            self.begin_carrying_quiet(log, now);
+            self.begin_carrying_said(log, now);
             log.keep().map_err(internal)?;
         }
         let mut known = self.0.known.lock().unwrap();
@@ -1329,7 +1330,7 @@ impl Paired {
             if !logins.is_empty() {
                 let _ = theirs.append(&self.0.host, now_ms(), None, log::Does::Logins { logins });
             }
-            self.carry_quiet(log.read(), &mut theirs);
+            self.carry_said(log.read(), &mut theirs);
             let file = self.0.state.join(log::FILE);
             std::fs::copy(&file, file.with_extension(left(now_ms()))).map_err(internal)?;
             theirs.keep().map_err(internal)?;
@@ -2023,6 +2024,9 @@ banda_kernel::methods! {
         command quiet(Quieting) -> Quieted, Read, pass;
         /// The caller's own Quiet here, now and as it changes (ADR 0181).
         stream quieted(Nothing) -> Quieted, Read, pass;
+        /// A new recovery phrase for the files sealed from now on (ADR 0184),
+        /// shown once: the owner's, a `call` so no receipt keeps its words.
+        call phrase(Nothing) -> sealed::Phrase, Administer;
         /// The Person's network as this machine has it: its
         /// machines, each with the name it was admitted by and where its
         /// door is served, the first first and this machine marked
@@ -2610,6 +2614,10 @@ impl NetworkModule {
         let whose = self.whose_quiet(&call, Right::Manage).await?;
         let (paired, by) = (self.paired.clone(), call.device());
         written(move || paired.say_quiet_of(whose, by, quieting)).await
+    }
+
+    async fn phrase(&self, call: Call, _: Nothing) -> Result<sealed::Phrase, Refusal> {
+        self.phrase_for(&call).await
     }
 
     async fn quieted(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {

@@ -1104,6 +1104,9 @@ mod tests {
         }
         // The machine's members are the kernel's own (`members.rs`).
         let members = ["members.name", "members.remove", "members.role"];
+        // The recovery phrase opens every Project's file (ADR 0184): the
+        // owner's, so an admin's at least.
+        let sealing = ["network.phrase"];
         // And no other method needs `Administer`.
         let administered: Vec<&String> = (methods.iter())
             .filter(|(_, method)| method.right == Administer)
@@ -1114,6 +1117,7 @@ mod tests {
             .map(|(name, _)| *name)
             .chain(accounts)
             .chain(members)
+            .chain(sealing)
             .collect();
         let mut listed = listed;
         listed.sort();
@@ -1544,6 +1548,11 @@ mod tests {
                     "network.unhand",
                     "network.expect",
                 ],
+            ),
+            (
+                Persons,
+                "a recovery phrase opens every Project's file: it is shown to the Person once and kept nowhere, never in a transcript (ADR 0184)",
+                &["network.phrase"],
             ),
             (
                 Called,

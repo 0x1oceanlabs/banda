@@ -520,7 +520,7 @@ impl Owner {
 /// the network's log: the owner's own machines and devices.
 fn only_the_owner() -> Refusal {
     Refusal::forbidden(
-        "Only this machine's owner changes their network: its machines and their devices.",
+        "Only this machine's owner changes their network: its machines, their devices and their recovery phrase.",
     )
 }
 

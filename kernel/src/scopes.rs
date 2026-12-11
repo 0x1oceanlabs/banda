@@ -25,6 +25,7 @@ pub struct KernelBuilder {
     machine: Option<PathBuf>,
     environment: Arc<dyn Environment>,
     copier: Option<Arc<dyn crate::Copier>>,
+    sealer: Option<Arc<dyn crate::Sealer>>,
     starters: Option<Arc<dyn crate::Starters>>,
     passes: Option<PathBuf>,
     pass_term: std::time::Duration,
@@ -73,6 +74,13 @@ impl KernelBuilder {
     /// worktree. With none, no Project has a Copy.
     pub fn copier(mut self, copier: impl crate::Copier) -> Self {
         self.copier = Some(Arc::new(copier));
+        self
+    }
+
+    /// What seals a Project's file to the Person's keys and opens it (ADR
+    /// 0184, decision 5): the network's. With none, no file is made.
+    pub fn sealer(mut self, sealer: impl crate::Sealer) -> Self {
+        self.sealer = Some(Arc::new(sealer));
         self
     }
 
@@ -236,6 +244,7 @@ impl KernelBuilder {
             window,
             environment: self.environment,
             copier: self.copier,
+            sealer: self.sealer,
             starters: self.starters,
             named: self.named,
             power: self.power,
@@ -350,6 +359,7 @@ impl Kernel {
             machine: None,
             environment: Arc::new(Nowhere),
             copier: None,
+            sealer: None,
             starters: None,
             passes: None,
             pass_term: passes::TERM,

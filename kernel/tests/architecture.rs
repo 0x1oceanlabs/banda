@@ -390,17 +390,44 @@ fn the_count_sees_an_agent_asked_for_and_no_comment_nor_test() {
     assert_eq!(asks_for_an_agent(code), 4);
 }
 
-/// Whether `value`, a part of a Cargo.toml, names an iroh crate: as a
-/// dependency's key, or as the `package` a dependency of another name
-/// takes, in whichever table of dependencies it is.
-fn names_iroh(value: &toml::Value) -> bool {
-    let iroh = |name: &str| name == "iroh" || name.starts_with("iroh-");
+/// Whether `value`, a part of a Cargo.toml, names a crate of `family`
+/// (`iroh`, `iroh-relay`): as a dependency's key, or as the `package` a
+/// dependency of another name takes, in whichever table of dependencies
+/// it is.
+fn names_crate(value: &toml::Value, family: &str) -> bool {
+    let of = |name: &str| {
+        name == family
+            || name
+                .strip_prefix(family)
+                .is_some_and(|rest| rest.starts_with('-'))
+    };
     match value {
         toml::Value::Table(table) => table.iter().any(|(key, value)| {
-            iroh(key) || (key == "package" && value.as_str().is_some_and(iroh)) || names_iroh(value)
+            of(key)
+                || (key == "package" && value.as_str().is_some_and(of))
+                || names_crate(value, family)
         }),
         _ => false,
     }
+}
+
+/// The crates of the workspace whose Cargo.toml names a crate of `family`.
+fn naming_crate(family: &str) -> Vec<String> {
+    let root: toml::Table = std::fs::read_to_string(repository().join("Cargo.toml"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let members = root["workspace"]["members"].as_array().unwrap();
+    assert!(!members.is_empty(), "the workspace lists its crates");
+    (members.iter())
+        .map(|member| member.as_str().unwrap())
+        .filter(|member| {
+            let manifest = repository().join(member).join("Cargo.toml");
+            let manifest: toml::Table = std::fs::read_to_string(manifest).unwrap().parse().unwrap();
+            names_crate(&toml::Value::Table(manifest), family)
+        })
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Only the network module's engine crate depends on iroh (ADR 0177,
@@ -408,22 +435,30 @@ fn names_iroh(value: &toml::Value) -> bool {
 /// from it through the kernel's port, which names no transport.
 #[test]
 fn only_the_network_module_names_iroh() {
-    let root: toml::Table = std::fs::read_to_string(repository().join("Cargo.toml"))
-        .unwrap()
-        .parse()
+    assert_eq!(naming_crate("iroh"), ["platform/network/engine"]);
+}
+
+/// Only the network module's engine crate depends on age (ADR 0184,
+/// decision 5): its log says the Person's keys, and it seals a Project's
+/// file through the kernel's port, which names no cipher and no key.
+#[test]
+fn only_the_network_module_names_age() {
+    assert_eq!(naming_crate("age"), ["platform/network/engine"]);
+}
+
+#[test]
+fn the_count_sees_a_crate_of_a_family_and_none_that_only_begins_so() {
+    let manifest: toml::Value = "[dependencies]\nage.workspace = true\nagent = \"1\"\n\
+        [target.'cfg(unix)'.dependencies]\nseal = { package = \"age-core\" }\n"
+        .parse::<toml::Table>()
+        .map(toml::Value::Table)
         .unwrap();
-    let members = root["workspace"]["members"].as_array().unwrap();
-    assert!(!members.is_empty(), "the workspace lists its crates");
-    let naming: Vec<&str> = members
-        .iter()
-        .map(|member| member.as_str().unwrap())
-        .filter(|member| {
-            let manifest = repository().join(member).join("Cargo.toml");
-            let manifest: toml::Table = std::fs::read_to_string(manifest).unwrap().parse().unwrap();
-            names_iroh(&toml::Value::Table(manifest))
-        })
-        .collect();
-    assert_eq!(naming, ["platform/network/engine"]);
+    assert!(names_crate(&manifest, "age"));
+    let none: toml::Value = "[dependencies]\nagent = \"1\"\nimage = \"1\"\n"
+        .parse::<toml::Table>()
+        .map(toml::Value::Table)
+        .unwrap();
+    assert!(!names_crate(&none, "age"));
 }
 
 /// How many braces `line` opens and closes, but those in a string or a

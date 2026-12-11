@@ -60,13 +60,17 @@ The kernel holds only what every module needs, and it names no module.
   copied in memory so no copy is left on disk, with what its outbox had
   not run abandoned, and the rest of its data folder but its lock, what
   is written half there and what a module keeps for its machine alone,
-  as its `app.toml` says in `stays`.
-  `Kernel::unpack` places one whole or not at all, at a folder of this
+  as its `app.toml` says in `stays`. The stream is sealed by the
+  `Sealer` port the engine gives (`Kernel::builder(..).sealer(..)`): the
+  network module's, which seals with age to the keys its log says. The
+  kernel names no cipher and no key; with no sealer, no file is made.
+  `Kernel::unpack` opens a file `by` an `Opening` (the recovery phrase)
+  and places one whole or not at all, at a folder of this
   machine, under its id where no Project here has it, or as a copy with a
   new one, trusted only as the Person says there and with no Copies; it
   lands only files and folders inside the Project's data, and refuses a
-  newer format. Not yet: the folder's bundle, the seal and the methods
-  (#2949).
+  newer format. Not yet: the folder's bundle, the devices' keys and the
+  methods (#2949).
 - **Trust** (ADR 0083, decision 5). A Project is trusted or not, `trusted`
   in its summary; its `project.json` says `untrusted` only when it is not,
   so one that does not say is trusted. Only the Person changes it,
@@ -776,7 +780,7 @@ command (with its ID)
   caller is an Agent: who may do what is its method's right alone (ADR
   0162, decision 8), and the list falls as each becomes one.
   Only the network module's engine crate depends on iroh, by any name
-  (ADR 0177, decision 2).
+  (ADR 0177, decision 2), and on age (ADR 0184, decision 5).
 - **The fence's tests** make real namespaces. Where the system refuses
   them, as devbox's CI containers do, each says why and skips;
   `scripts/check.sh` outside CI sets `BANDA_FENCE_TESTS=require`, so there

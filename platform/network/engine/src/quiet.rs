@@ -330,12 +330,21 @@ impl Paired {
         self.0.quiet.tell(self.0.log.lock().unwrap().read());
     }
 
-    /// Begins `log` anew, as a machine the network removed does, with the
-    /// Person's Quiet it had.
-    pub(crate) fn begin_carrying_quiet(&self, log: &mut log::Log, at: i64) {
+    /// Begins `log` anew, as a machine the network removed does, with
+    /// what the Person said there ([`Paired::carry_said`]).
+    pub(crate) fn begin_carrying_said(&self, log: &mut log::Log, at: i64) {
         let begun = log::Log::begin(&self.0.state, &self.0.host, self.0.owner, at);
         let was = std::mem::replace(log, begun);
-        self.carry_quiet(was.read(), log);
+        self.carry_said(was.read(), log);
+    }
+
+    /// Carries what the Person said for all their machines, as `from` and
+    /// this machine have it, into `to`, a log this machine joins or begins
+    /// anew: their recovery phrase ([`Paired::carry_recovery`]) and their
+    /// Quiet.
+    pub(crate) fn carry_said(&self, from: &log::Read, to: &mut log::Log) {
+        self.carry_recovery(from, to);
+        self.carry_quiet(from, to);
     }
 
     /// Whether the Person's Quiet holds at `now`, so nothing calls them
@@ -347,7 +356,7 @@ impl Paired {
     /// Carries the Person's Quiet, as `from` and this machine have it,
     /// into `to`, a log this machine joins or begins anew, where `to` has
     /// none as late and room for it (ADR 0181).
-    pub(crate) fn carry_quiet(&self, from: &log::Read, to: &mut log::Log) {
+    fn carry_quiet(&self, from: &log::Read, to: &mut log::Log) {
         let here = *self.0.quiet.here.lock().unwrap();
         let Some(quiet) = quieted_of(from, self.0.owner, here).quiet else {
             return;
