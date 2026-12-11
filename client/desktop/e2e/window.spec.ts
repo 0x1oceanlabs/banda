@@ -140,8 +140,13 @@ test("a Person makes a Project, starts a Thread in it, and works with it", async
   await page.screenshot({ path: "test-results/2-question.png" })
   await question.getByRole("button", { name: "Allow", exact: true }).click()
   await expect(thread.getByText("The check passed.")).toBeVisible()
-  // The turn ended: its work folds behind how long it took.
+  // The turn ended: its work folds behind how long it took. Its fold may
+  // come a moment after its last words, and openWork takes the last fold,
+  // which till then is the first turn's (#1740).
   await expect(question).toBeHidden()
+  await expect(
+    thread.getByRole("button", { name: /^Worked for .*ran a command/ })
+  ).toBeVisible()
   await openWork(thread)
   await expect(thread.getByText("Allowed: Run a check")).toBeVisible()
   // The Person watched it finish, so nothing calls for them: its Mark in
