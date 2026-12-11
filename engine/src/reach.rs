@@ -4,8 +4,10 @@
 //! move takes a step of. It takes ADR 0116's steps in their order
 //! ([`carry`]), by two roads:
 //!
-//! - **Here**: one of this engine's own methods, as its Person. The job
-//!   packs and lets the Task leave through the methods a window called.
+//! - **Here**: one of this engine's own methods, as the one who asked,
+//!   by their rights then (#2937); an ask kept from before as the
+//!   machine's owner. The job packs and lets the Task leave through the
+//!   methods a window called.
 //! - **There**: the other machine's door, where this engine comes as a
 //!   guest, by its host key, as the device that machine's `network.expect`
 //!   named. It tries the doors that machine said, on the tailnet, with
@@ -179,37 +181,12 @@ impl Reach {
     async fn hello(&self, pipe: Box<dyn Pipe>, to: &There) -> Result<Client, Failure> {
         hello(&self.paired, pipe, &kept(to)).await
     }
-}
-
-impl Reach {
-    /// One method of this engine, in `project`, as its Person.
-    async fn here(
-        &self,
-        project: ProjectId,
-        method: &str,
-        params: Value,
-    ) -> Result<Value, Refusal> {
-        self.here_in(project, None, method, params).await
-    }
 
     /// One method of this engine, in `project` seen in its Copy `copy`,
-    /// where a Task works in one, as its Person.
-    async fn here_in(
+    /// where a Task works in one, as `caller`.
+    async fn here(
         &self,
-        project: ProjectId,
-        copy: Option<&str>,
-        method: &str,
-        params: Value,
-    ) -> Result<Value, Refusal> {
-        let person = Participant::Person(self.owner);
-        self.here_as(person, project, copy, method, params).await
-    }
-
-    /// One method of this engine, in `project` seen in `copy`, as
-    /// `caller`.
-    async fn here_as(
-        &self,
-        caller: impl Into<Caller>,
+        caller: Caller,
         project: ProjectId,
         copy: Option<&str>,
         method: &str,
@@ -389,24 +366,22 @@ async fn reach(roads: &Reach, watch: &dyn Watch, to: &There) -> Result<Guest, St
 /// Carries the Task of `moved`, as ADR 0116's decision 4 orders it.
 async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), Stayed> {
     let (thread, from) = (moved.thread, moved.from);
+    // Each step on this machine is the one who asked, by their rights now
+    // (#2937): an Agent behind its own Project's wall, a member as the
+    // member. An ask kept before goes as the machine's owner.
+    let by = match moved.by.unwrap_or(Participant::Person(roads.owner)) {
+        Participant::Agent(agent) => Caller::agent(agent, from),
+        asker => Caller::from(asker),
+    };
+    let here =
+        |project, copy, method, params| roads.here(by.clone(), project, copy, method, params);
     let Some(to) = &moved.there else {
-        // Within this machine: the one step, then the message, there, as
-        // the one who asked, by their rights now (#2937): an Agent behind
-        // its own Project's wall.
-        let by = match moved.by {
-            Some(Participant::Agent(agent)) => Caller::agent(agent, from),
-            Some(asker) => Caller::from(asker),
-            None => Caller::from(Participant::Person(roads.owner)),
-        };
+        // Within this machine: the one step, then the message, there.
         let ask = json!({ "thread": thread, "project": moved.project });
-        roads
-            .here_as(by.clone(), from, None, "agents.move_task", ask)
-            .await?;
+        here(from, None, "agents.move_task", ask).await?;
         if let Some(text) = &moved.message {
             let send = json!({ "thread": thread, "text": text });
-            let sent = roads
-                .here_as(by, moved.project, None, "agents.send", send)
-                .await;
+            let sent = here(moved.project, None, "agents.send", send).await;
             if let Err(refusal) = sent {
                 tracing::warn!(%refusal, "a moved Task did not take its Person's message");
             }
@@ -416,7 +391,7 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
     let mut door = reach(roads, watch, to).await?;
 
     // The two keep a Task the same way, or nothing is packed.
-    let ours = roads.here(from, "agents.keeps", json!({})).await?;
+    let ours = here(from, None, "agents.keeps", json!({})).await?;
     let theirs = match door.call("agents.keeps", json!({})).await {
         Ok(theirs) => theirs,
         Err(refusal) if lacks(&refusal) => Value::Null,
@@ -433,12 +408,12 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
     // Packed first: it says whether the Task works in a Copy here, whose
     // work is what goes (ADR 0150, decision 2).
     let ask = json!({ "thread": thread });
-    let packed: Packed = said(roads.here(from, "agents.pack_task", ask).await?)?;
+    let packed: Packed = said(here(from, None, "agents.pack_task", ask).await?)?;
     let (id, ours_in) = (&packed.id, packed.copy.as_deref());
     watch.goes_on().await?;
     // What an Agent started here that listens: its line there names it
     // (ADR 0150, decision 10). A machine that knows none says none.
-    let listening: Vec<Value> = match roads.here(from, "terminal.servers", json!({})).await {
+    let listening: Vec<Value> = match here(from, None, "terminal.servers", json!({})).await {
         Ok(found) => (found["servers"].as_array().into_iter().flatten())
             .filter(|server| server["by"] == "agent")
             .map(|server| json!({ "port": server["port"], "program": server["program"] }))
@@ -453,7 +428,7 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
         Err(refusal) => Err(refusal),
     };
     let ask = json!({ "commits": [] });
-    let looked = roads.here_in(from, ours_in, "git.folder_for", ask).await;
+    let looked = here(from, ours_in, "git.folder_for", ask).await;
     let ours = folder_of(looked)?;
     // The commits the other folder has, and whether the work goes into
     // a Copy there, as that folder's git says (ADR 0150, decision 1).
@@ -471,7 +446,7 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
     let folder = match &goes {
         Some((have, _)) => {
             let ask = json!({ "move": id, "thread": thread, "have": have });
-            let packed = roads.here_in(from, ours_in, "git.pack_folder", ask).await?;
+            let packed = here(from, ours_in, "git.pack_folder", ask).await?;
             Some(said::<PackedFolder>(packed)?)
         }
         None => None,
@@ -483,7 +458,7 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
         loop {
             watch.goes_on().await?;
             let ask = json!({ "move": id, "part": part, "at": at });
-            let piece: Piece = said(roads.here(from, "agents.packed", ask).await?)?;
+            let piece: Piece = said(here(from, None, "agents.packed", ask).await?)?;
             let size = bytes_of(&piece.data);
             let take = json!({ "move": id, "part": part, "at": at, "data": piece.data });
             door.call("agents.take_piece", take).await?;
@@ -533,10 +508,12 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
         "move": id, "project": moved.project, "machine": to.machine,
         "folder": folder.is_some(),
     });
-    if let Err(refusal) = roads.here(from, "agents.leave_task", leave).await {
+    if let Err(refusal) = here(from, None, "agents.leave_task", leave).await {
         // It stays where it was, so its copy goes: asked only now, as
         // after a Task left its copy is the Task.
-        let _ = door.call("agents.give_back", json!({ "move": id })).await;
+        if let Err(given) = door.call("agents.give_back", json!({ "move": id })).await {
+            tracing::warn!(%given, machine = %to.machine, "a Task that stayed here is there too");
+        }
         return Err(refusal.into());
     }
     // It moved. What is left is said to the other machine, where the
@@ -545,7 +522,7 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
     // not where it works any more (ADR 0150, decision 6).
     if let Some(agent) = &packed.agent {
         let left = json!({ "agent": agent });
-        if let Err(refusal) = roads.here(from, "browser.left", left).await {
+        if let Err(refusal) = here(from, None, "browser.left", left).await {
             tracing::warn!(%refusal, "a moved Task's tabs stay open here");
         }
     }
