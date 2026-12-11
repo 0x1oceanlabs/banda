@@ -77,9 +77,10 @@ pub(crate) enum Does {
     /// 5), an age recipient: the last by `at` is the one a Project's file
     /// is sealed to, whichever machine signed it.
     Recovery { recipient: String },
-    /// The device of `key` seals a Project's file with `seal`, an age
-    /// X25519 recipient of a key of its own for that alone (ADR 0184,
-    /// decision 5): the last said holds, while the device is paired.
+    /// The device of `key` seals a Project's file with `seal`, the public
+    /// half of an X25519 key of its own for that alone, 32 bytes as
+    /// base64url (ADR 0184, decision 5): the last by `at` holds, while the
+    /// device is paired.
     Seal { key: String, seal: String },
 }
 
@@ -233,8 +234,9 @@ pub(crate) struct Member {
     pub added_by: Option<DeviceId>,
     /// When a machine removed it; none while it is paired.
     pub removed_at: Option<i64>,
-    /// The age recipient it seals a Project's file with, the last it said
-    /// by `at`; none before it said one (ADR 0184, decision 5).
+    /// The seal key it seals a Project's file with, as base64url, the
+    /// last it said by `at`; none before it said one (ADR 0184, decision
+    /// 5).
     pub seal: Option<Recipient>,
 }
 

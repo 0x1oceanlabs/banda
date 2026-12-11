@@ -10,7 +10,8 @@
  * `PushKept` is the other half: while pushes are on, it says to every
  * machine the page reaches where a push finds this device. And `Looking`
  * says to each, from any device, that the Person looks at Banda here: a
- * machine pushes only while they look at none.
+ * machine pushes only while they look at none. `SealKept` says to each
+ * this device's seal key, so a Project's file is sealed to it too.
  */
 import type { Engine } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
@@ -21,6 +22,7 @@ import { named } from "./asking"
 import { elsewhere } from "./elsewhere"
 import { kept, later, turnOn, useStand } from "./push"
 import { useReached } from "./reached"
+import { sayTo } from "./seal"
 
 export function PushAsk({ engine }: { engine: Engine }) {
   const stand = useStand()
@@ -90,6 +92,17 @@ export function PushKept({ engine }: { engine: Engine }) {
     // A browser that gives no subscription now gives one the next time.
     void kept(reached.map((one) => one.engine)).catch(() => {})
   }, [on, reached])
+  return null
+}
+
+/** Says this device's seal key to every machine the page reaches, once
+ * each (`seal.ts`): a Project's file made there is sealed to it too. */
+export function SealKept({ engine }: { engine: Engine }) {
+  const reached = useReached(engine)
+  useEffect(() => {
+    // A browser with no X25519 says none: the phrase still opens files.
+    void sayTo(reached.map((one) => one.engine)).catch(() => {})
+  }, [reached])
   return null
 }
 

@@ -16,8 +16,9 @@
 //!
 //! Each device of the network seals too, by a key of its own for that
 //! alone, never the one it is known by (decision 5, amended): an X25519
-//! key it makes, whose public half it says with `network.seal_key` each
-//! time it comes in, and the log keeps as its `seal` entry. A device that
+//! key it makes, whose public half it says with `network.seal_key` as
+//! its page first reaches each machine, and the log keeps as its `seal`
+//! entry. A device that
 //! has said none is no recipient yet. Not here yet: a device opening a
 //! file, and a team's admins' devices.
 #![allow(deprecated)]
@@ -71,6 +72,17 @@ fn identity(phrase: &Mnemonic) -> x25519::Identity {
     Zeroizing::new(text).parse().expect("age reads its own key")
 }
 
+/// The age recipient of a device's seal key, 32 bytes as base64url;
+/// none for what is no such key.
+fn recipient_of(key: &str) -> Option<x25519::Recipient> {
+    let key = crate::key_bytes(key)?;
+    let hrp = bech32::Hrp::parse("age").expect("age's prefix");
+    bech32::encode::<bech32::Bech32>(hrp, &key)
+        .ok()?
+        .parse()
+        .ok()
+}
+
 /// The words `words` as a phrase Banda made, or why not in words.
 fn phrase_of(words: &str) -> Result<Mnemonic, Refusal> {
     Mnemonic::parse_normalized(&Zeroizing::new(words.to_lowercase())).map_err(|_| {
@@ -85,7 +97,7 @@ fn phrase_of(words: &str) -> Result<Mnemonic, Refusal> {
 #[ts(export, export_to = "network/")]
 pub struct SealKey {
     /// The public half of the X25519 key the device made for the seal
-    /// alone, as age writes a recipient: `age1…`.
+    /// alone: 32 bytes, as base64url, as Banda writes every key.
     pub seal: String,
 }
 
@@ -166,10 +178,10 @@ impl Sealing for Sealed {
 impl Paired {
     /// Says `seal` in the network's log as the seal key of `device`, one
     /// of the network's own, where it is not what the log says already: a
-    /// device says it each time it comes in.
+    /// device's page says it as it first reaches each machine.
     fn say_seal(&self, device: DeviceId, seal: String) -> Result<(), Refusal> {
-        seal.parse::<x25519::Recipient>()
-            .map_err(|_| Refusal::invalid("This is no X25519 key as age writes one: age1…"))?;
+        recipient_of(&seal)
+            .ok_or_else(|| Refusal::invalid("This is no X25519 key: 32 bytes, as base64url."))?;
         let _changing = self.0.changing.lock().unwrap();
         let mut log = self.0.log.lock().unwrap();
         let Some(one) = (log.read().devices.iter())
@@ -222,12 +234,12 @@ impl Paired {
         let devices = (read.devices.iter())
             .filter(|one| one.removed_at.is_none())
             .filter_map(|one| one.seal.as_ref())
-            .filter_map(|seal| match seal.recipient.parse() {
-                Ok(recipient) => Some(recipient),
-                Err(error) => {
-                    tracing::warn!(%error, "a device's seal key is not read: it is no recipient");
-                    None
+            .filter_map(|seal| {
+                let recipient = recipient_of(&seal.recipient);
+                if recipient.is_none() {
+                    tracing::warn!("a device's seal key is not read: it is no recipient");
                 }
+                recipient
             });
         Ok(std::iter::once(phrase).chain(devices).collect())
     }
@@ -365,6 +377,13 @@ mod tests {
         (device.id, device.key)
     }
 
+    /// The public half of `key` as a device says it: 32 bytes, base64url.
+    fn raw(key: &x25519::Identity) -> String {
+        use base64::Engine as _;
+        let (_, bytes) = bech32::decode(&key.to_public().to_string()).unwrap();
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+    }
+
     /// Whether the file `paired` seals opens by `key` alone, as a device
     /// holding it opens it.
     fn opens_by(paired: &Paired, key: &x25519::Identity) -> bool {
@@ -387,8 +406,7 @@ mod tests {
         let (laptop_s, phone_s) = (x25519::Identity::generate(), x25519::Identity::generate());
         assert!(!opens_by(&paired, &laptop_s), "said none yet");
 
-        let say =
-            |device, key: &x25519::Identity| paired.say_seal(device, key.to_public().to_string());
+        let say = |device, key: &x25519::Identity| paired.say_seal(device, raw(key));
         say(laptop, &laptop_s).unwrap();
         let had = paired.entries().len();
         say(laptop, &laptop_s).unwrap();
@@ -429,7 +447,7 @@ mod tests {
 
         let wrong = paired.say_seal(laptop, "not a key".to_owned()).unwrap_err();
         assert_eq!(wrong.code, Code::Invalid);
-        let stranger = paired.say_seal(DeviceId::new(), laptop_s.to_public().to_string());
+        let stranger = paired.say_seal(DeviceId::new(), raw(&laptop_s));
         assert_eq!(stranger.unwrap_err().code, Code::Invalid);
     }
 
