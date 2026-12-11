@@ -126,22 +126,54 @@ pub(super) fn learn(
     }
 }
 
-/// The values a choice option offers; none for any other.
-pub(super) fn values(option: &acp::SessionConfigOption) -> Vec<&str> {
+/// The choices a choice option offers, in its order; none for any other.
+fn choices(option: &acp::SessionConfigOption) -> Vec<&acp::SessionConfigSelectOption> {
     let acp::SessionConfigKind::Select(select) = &option.kind else {
         return Vec::new();
     };
     match &select.options {
-        acp::SessionConfigSelectOptions::Ungrouped(choices) => {
-            choices.iter().map(|c| &*c.value.0).collect()
+        acp::SessionConfigSelectOptions::Ungrouped(choices) => choices.iter().collect(),
+        acp::SessionConfigSelectOptions::Grouped(groups) => {
+            groups.iter().flat_map(|g| &g.options).collect()
         }
-        acp::SessionConfigSelectOptions::Grouped(groups) => groups
-            .iter()
-            .flat_map(|g| &g.options)
-            .map(|c| &*c.value.0)
-            .collect(),
         _ => Vec::new(),
     }
+}
+
+/// The values a choice option offers; none for any other.
+pub(super) fn values(option: &acp::SessionConfigOption) -> Vec<&str> {
+    choices(option).into_iter().map(|c| &*c.value.0).collect()
+}
+
+/// The model a session offers that is `wanted`, where it names it
+/// otherwise: Claude Code has called one model `fable` and
+/// `claude-fable-5-2` in turn, and a Task chosen under one word goes on
+/// with that model under the other. Its own word first; else the model
+/// whose name the word ends with, as `claude-fable-5-2` ends with "Fable
+/// 5.2"; else the newest whose word holds it, as `claude-fable-5-2` holds
+/// `fable`. Never the Harness's `default`, which moves on by itself.
+fn same_model<'a>(option: &'a acp::SessionConfigOption, wanted: &str) -> Option<&'a str> {
+    let offered = choices(option);
+    if let Some(own) = offered.iter().find(|c| *c.value.0 == *wanted) {
+        return Some(&own.value.0);
+    }
+    let slug = |name: &str| {
+        let words = name
+            .to_lowercase()
+            .replace(|c: char| !c.is_alphanumeric(), " ");
+        words.split_whitespace().collect::<Vec<_>>().join("-")
+    };
+    let models = || (offered.iter()).filter(|c| *c.value.0 != *DEFAULT_MODEL);
+    let named = models().find(|c| {
+        let name = slug(&c.name);
+        !name.is_empty() && (wanted == name || wanted.ends_with(&format!("-{name}")))
+    });
+    let holds = || {
+        (models())
+            .filter(|c| c.value.0.split('-').any(|word| word == wanted))
+            .max_by(|a, b| a.value.0.cmp(&b.value.0))
+    };
+    named.or_else(holds).map(|c| &*c.value.0)
 }
 
 fn current(option: &acp::SessionConfigOption) -> Option<OptionValue> {
@@ -326,16 +358,7 @@ fn slash_command(command: &acp::AvailableCommand) -> SlashCommand {
 }
 
 fn harness_option(option: &acp::SessionConfigOption) -> Option<HarnessOption> {
-    let choices = match &option.kind {
-        acp::SessionConfigKind::Select(select) => match &select.options {
-            acp::SessionConfigSelectOptions::Ungrouped(choices) => choices.iter().collect(),
-            acp::SessionConfigSelectOptions::Grouped(groups) => {
-                groups.iter().flat_map(|g| &g.options).collect()
-            }
-            _ => Vec::new(),
-        },
-        _ => Vec::new(),
-    };
+    let choices = choices(option);
     let category = category(option);
     let levels = category.as_deref() == Some("thought_level");
     Some(HarnessOption {
@@ -434,12 +457,60 @@ fn wanted_value(
         return choice(if wanted.plan { PLAN } else { WORKING });
     }
     match (wanted.options.get(&*option.id.0)?, &option.kind) {
+        (OptionValue::Choice(value), acp::SessionConfigKind::Select(_)) if is_model(option) => {
+            same_model(option, value).and_then(choice)
+        }
         (OptionValue::Choice(value), acp::SessionConfigKind::Select(_)) => choice(value),
         (OptionValue::Toggle(on), acp::SessionConfigKind::Boolean(_)) => {
             Some(OptionValue::Toggle(*on))
         }
         _ => None,
     }
+}
+
+fn is_model(option: &acp::SessionConfigOption) -> bool {
+    option.category == Some(acp::SessionConfigOptionCategory::Model)
+}
+
+/// The model a Task keeps, `wanted`'s, against what its session runs
+/// once it is settled, `known`: the option's ID and the word the session
+/// runs it by, when the Task keeps another word for it, or a model the
+/// session offers under none; then the name of what runs, if it runs no
+/// model the Task chose. The Task keeps what runs, so the window shows it
+/// and a missing model is said once.
+pub(super) fn kept_model(known: &Known, wanted: &Settings) -> Option<KeptModel> {
+    let option = known.options.iter().find(|o| is_model(o))?;
+    let Some(OptionValue::Choice(value)) = wanted.options.get(&*option.id.0) else {
+        return None;
+    };
+    let Some(OptionValue::Choice(now)) = current(option) else {
+        return None;
+    };
+    if *value == now {
+        return None;
+    }
+    let missing = same_model(option, value).is_none().then(|| {
+        let runs = (choices(option).into_iter()).find(|c| *c.value.0 == *now);
+        (
+            value.clone(),
+            runs.map_or_else(|| now.clone(), |c| c.name.clone()),
+        )
+    });
+    Some(KeptModel {
+        option: option.id.0.to_string(),
+        value: now,
+        missing,
+    })
+}
+
+/// What a Task keeps as its model, by [`kept_model`].
+#[derive(Debug, PartialEq)]
+pub struct KeptModel {
+    pub option: String,
+    pub value: String,
+    /// The model it chose that its session offers under no word, and the
+    /// name of what runs instead.
+    pub missing: Option<(String, String)>,
 }
 
 /// The next option to set for a session to run as `wanted`: the mode, the
@@ -456,7 +527,7 @@ pub(super) fn next_change(
             0
         } else if native && is_collaboration(o) {
             1
-        } else if o.category == Some(acp::SessionConfigOptionCategory::Model) {
+        } else if is_model(o) {
             2
         } else {
             3
@@ -510,10 +581,13 @@ mod tests {
 
     /// Sets each next change in turn, as the Harness would take it.
     fn settle(options: Vec<acp::SessionConfigOption>, wanted: &Settings) -> Vec<String> {
-        let mut known = Known::new(options);
+        settle_known(&mut Known::new(options), wanted)
+    }
+
+    fn settle_known(known: &mut Known, wanted: &Settings) -> Vec<String> {
         let mut tried = Vec::new();
         let mut set = Vec::new();
-        while let Some((id, value)) = next_change(&known, wanted, &tried) {
+        while let Some((id, value)) = next_change(known, wanted, &tried) {
             let value = value.as_value_id().unwrap().0.to_string();
             set.push(format!("{id}={value}"));
             let option = known.options.iter_mut().find(|o| *o.id.0 == *id).unwrap();
@@ -523,6 +597,91 @@ mod tests {
             tried.push(id);
         }
         set
+    }
+
+    /// Claude Code's models as one version or the next names them: Fable
+    /// 5.2 as `claude-fable-5-2`, or as `fable`.
+    fn claude_models(fable: &str) -> Vec<acp::SessionConfigOption> {
+        let choices = [
+            ("default", "Default (recommended)"),
+            ("opus", "Opus 5.5"),
+            (fable, "Fable 5.2"),
+            ("sonnet", "Sonnet 5.5"),
+            ("claude-fable-5-1", "Fable 5.1"),
+        ];
+        let choices = (choices.iter())
+            .map(|(value, name)| acp::SessionConfigSelectOption::new(value.to_string(), *name))
+            .collect::<Vec<_>>();
+        let model = acp::SessionConfigOption::select("model", "Model", "opus", choices)
+            .category(acp::SessionConfigOptionCategory::Model);
+        vec![model]
+    }
+
+    #[test]
+    fn a_model_kept_under_one_word_runs_where_the_harness_names_it_another() {
+        let wanting = |model: &str| Settings {
+            options: [("model".to_owned(), OptionValue::Choice(model.to_owned()))].into(),
+            ..Settings::default()
+        };
+        let full = claude_models("claude-fable-5-2");
+        let short = claude_models("fable");
+        // Chosen as `fable`, offered as `claude-fable-5-2`, and back.
+        assert_eq!(
+            settle(full.clone(), &wanting("fable")),
+            ["model=claude-fable-5-2"]
+        );
+        assert_eq!(
+            settle(short.clone(), &wanting("claude-fable-5-2")),
+            ["model=fable"]
+        );
+        // Its own word first, and an older model is no newer one.
+        assert_eq!(
+            settle(full, &wanting("claude-fable-5-1")),
+            ["model=claude-fable-5-1"]
+        );
+        let opus = wanting("claude-opus-5-5");
+        assert!(
+            settle(short.clone(), &opus).is_empty(),
+            "it runs Opus 5.5 already"
+        );
+
+        // Settled under the other word, the Task keeps that word; under
+        // its own, nothing.
+        let fable = wanting("claude-fable-5-2");
+        let mut settled = Known::new(short.clone());
+        settle_known(&mut settled, &fable);
+        let kept = kept_model(&settled, &fable).unwrap();
+        assert_eq!(
+            (&*kept.option, &*kept.value, kept.missing),
+            ("model", "fable", None)
+        );
+        assert_eq!(kept_model(&settled, &wanting("fable")), None);
+        // One it offers under no word is said, by what runs instead.
+        let gone = wanting("claude-fable-4");
+        assert!(settle(short.clone(), &gone).is_empty());
+        let kept = kept_model(&Known::new(short), &gone).unwrap();
+        let said = Some(("claude-fable-4".to_owned(), "Opus 5.5".to_owned()));
+        assert_eq!((&*kept.value, kept.missing), ("opus", said));
+
+        // Never the default, and the newest of those its word holds,
+        // whatever their order.
+        let choices = [
+            ("default", "Sonnet 5.5"),
+            ("claude-sonnet-4-5", "Sonnet 4.5"),
+            ("claude-sonnet-5-5", "Sonnet 5.5"),
+        ];
+        let choices = (choices.iter())
+            .map(|(value, name)| acp::SessionConfigSelectOption::new(value.to_string(), *name))
+            .collect::<Vec<_>>();
+        let model = acp::SessionConfigOption::select("model", "Model", "default", choices)
+            .category(acp::SessionConfigOptionCategory::Model);
+        let older_first = vec![model];
+        let newest = ["model=claude-sonnet-5-5"];
+        assert_eq!(settle(older_first.clone(), &wanting("sonnet")), newest);
+        assert_eq!(
+            settle(older_first, &wanting("claude-sonnet-5-5-x")),
+            Vec::<String>::new()
+        );
     }
 
     #[test]

@@ -23,7 +23,7 @@
 //! turn answers the Harness's Questions by the mode where the mode allows,
 //! and asks the Person otherwise.
 
-use crate::acp::{self, Opened, Prompt, PromptImage, Running, Session, Steered};
+use crate::acp::{self, KeptModel, Opened, Prompt, PromptImage, Running, Session, Steered};
 use crate::between;
 use crate::crews;
 use crate::doing::Doer;
@@ -33,8 +33,8 @@ use crate::images::Images;
 use crate::kept;
 use crate::live::{Live, TurnRun};
 use crate::model::{
-    Body, Fact, Failure, Image, Item, ItemId, Opener, Settings, SlashCommand, ThreadId, TurnId,
-    TurnState,
+    Body, Fact, Failure, Image, Item, ItemId, Opener, OptionValue, Settings, SlashCommand,
+    ThreadId, TurnId, TurnState,
 };
 use crate::rules::to_thread::Wrote;
 use crate::rules::{self, Ending, Event};
@@ -67,6 +67,32 @@ pub struct SteerEffect {
 }
 
 /// Writes lines from Banda into the turn.
+/// Keeps the model `kept` says as the Thread's, where its settings are
+/// still those the turn ran with, `ran`: the word its session runs it by,
+/// or what it runs in place of one it does not offer. The window shows
+/// it, and the next turn asks for it as it is.
+fn keep_model(
+    tx: &mut Tx<'_>,
+    agent: Participant,
+    thread: ThreadId,
+    ran: &Settings,
+    kept: KeptModel,
+) -> Result<(), Error> {
+    let before = store::settings(tx.sql(), thread)?;
+    if before.options.get(&kept.option) != ran.options.get(&kept.option) {
+        return Ok(());
+    }
+    let mut settings = before;
+    (settings.options).insert(kept.option, OptionValue::Choice(kept.value));
+    store::set_settings(tx.sql(), thread, &settings)?;
+    let configured = Fact::ThreadConfigured {
+        thread,
+        settings,
+        supervised: None,
+    };
+    emit(tx, agent, thread, &configured)
+}
+
 async fn notices(
     project: &ModuleProject,
     turn: &store::Turn,
@@ -711,7 +737,7 @@ async fn work(
             .await
             .map_err(|e| unplanned(plain(e)))?;
     }
-    let (running, mut refused) = session.settle(&settings).await;
+    let (running, mut refused, model) = session.settle(&settings).await;
     let (mut prompt, left_out) =
         prompt_of(project, &harness.name, &running, Whose::of(turn), message)
             .await
@@ -729,6 +755,7 @@ async fn work(
         prompt.text = history.clone() + &prompt.text;
     }
     let (id, agent, now) = (turn.id, Participant::Agent(turn.agent), running.clone());
+    let ran = settings.clone();
     // What the Agent used, as it last said, between turns too.
     let usage = session.usage();
     project
@@ -742,6 +769,9 @@ async fn work(
                 store::set_arrival(tx.sql(), thread, Some(&arrived))?;
             }
             offered(tx, agent, thread, &now)?;
+            if let Some(model) = model {
+                keep_model(tx, agent, thread, &ran, model)?;
+            }
             if let Some(usage) = usage {
                 used(tx, agent, thread, usage)?;
             }
