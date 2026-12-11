@@ -35,7 +35,7 @@ impl Module for Mail {
 
     fn right(&self, method: &str) -> Option<Right> {
         match method {
-            "send" | "take" | "keep" | "stood" => Some(Right::Write),
+            "send" | "take" | "keep" | "stood" | "peek" => Some(Right::Write),
             "count" | "neighbours" | "gather" | "who" => Some(Right::Read),
             _ => None,
         }
@@ -44,14 +44,14 @@ impl Module for Mail {
     fn kind(&self, method: &str) -> Option<Kind> {
         match method {
             "send" | "take" | "keep" | "stood" => Some(Kind::Command),
-            "count" | "neighbours" | "gather" | "who" => Some(Kind::Call),
+            "count" | "neighbours" | "gather" | "who" | "peek" => Some(Kind::Call),
             _ => None,
         }
     }
 
     fn arrives(&self, method: &str) -> banda_kernel::Arrives {
         match method {
-            "take" | "count" | "who" => banda_kernel::Arrives::FromProjects,
+            "take" | "count" | "who" | "peek" => banda_kernel::Arrives::FromProjects,
             "stood" => banda_kernel::Arrives::FromMachines,
             _ => banda_kernel::Arrives::Not,
         }
@@ -85,7 +85,7 @@ impl Module for Mail {
             }
             "count" => Ok(json!({ "here": call.project().id(), "from": call.delivered_from() })),
             "neighbours" => Ok(json!(call.project().neighbours().await)),
-            "who" => Ok(json!(call.participant())),
+            "who" | "peek" => Ok(json!(call.participant())),
             "gather" => {
                 let at = params["at"].as_str().unwrap_or("count").to_owned();
                 let read = (call.project()).read_everywhere(&at, call.participant(), Value::Null);
@@ -311,6 +311,11 @@ async fn an_agent_asks_one_other_project_a_call_that_arrives_so_and_nothing_else
         command.unwrap_err().message,
         "There is no call \"mail.take\"."
     );
+    // A call that needs more than Read is never asked so (ADR 0166,
+    // decision 6, amended 2026-12-11): every role reads, and no more.
+    let more = send(&kernel, agent, &here, ask("peek")).await.unwrap_err();
+    assert_eq!(more.code, banda_kernel::Code::Forbidden, "{more:?}");
+    assert!(more.message.contains("needs more than Read"), "{more:?}");
     // Never the Project it comes from, and an Agent's alone.
     let mut own = ask("count");
     own["to"] = json!(here.id);
@@ -438,6 +443,32 @@ async fn a_command_for_a_project_of_another_machine_goes_by_the_road_and_its_ans
         who,
         Ok(json!(Participant::Agent(agent))),
         "the Agent's there too"
+    );
+    let more = send(&on_arc, agent, &here, ask("peek")).await.unwrap_err();
+    assert!(more.message.contains("needs more than Read"), "{more:?}");
+    // The Mac holds it too, from an engine that asks it anyway; and a
+    // device that is no machine of the network reaches no call there.
+    let carried = || banda_kernel::Carried {
+        from: here.id,
+        author: Some(agent),
+    };
+    let at_door = |network: bool, method: &'static str| {
+        let caller = banda_kernel::Caller {
+            network,
+            carried: Some(carried()),
+            ..banda_kernel::Caller::from(Participant::Person(owner))
+                .on(arc_device)
+                .as_guest(ProjectId::new())
+        };
+        let to = Some(there.id);
+        on_mac.answer_in(caller, method, to, None, None, None, json!({}))
+    };
+    let more = at_door(true, "mail.peek").await.unwrap_err();
+    assert!(more.message.contains("needs more than Read"), "{more:?}");
+    let outside = at_door(false, "mail.count").await.unwrap_err();
+    assert_eq!(
+        outside.message,
+        "Only a machine of the Person's network brings a command of its Projects."
     );
     let unmarked = send(&on_arc, agent, &here, ask("neighbours")).await;
     assert_eq!(

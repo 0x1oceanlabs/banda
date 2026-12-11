@@ -5,7 +5,9 @@
 //! knows the network, its machines' doors and this machine's key, and
 //! fills the port ([`Kernel::reaches`](crate::Kernel::reaches)).
 
-use crate::{Carried, CommandId, ModuleProject, Participant, ProjectId, Refusal};
+use crate::{
+    Carried, CommandId, Kind, Module, ModuleProject, Participant, ProjectId, Refusal, Right,
+};
 use serde_json::Value;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -86,8 +88,9 @@ impl ModuleProject {
     /// another machine of the Person's network, for `author`, an Agent:
     /// by the way of [`ModuleProject::deliver`], under no receipt, so
     /// what it answers is kept nowhere there. Only a method the module
-    /// says arrives from Projects, by the Agent's rights there with no
-    /// trust, walled there. What a module reads of one other Project at
+    /// says arrives from Projects, which needs `Read` and no more
+    /// ([`reads_only`]), by the Agent's rights there with no trust, walled
+    /// there. What a module reads of one other Project at
     /// length, as a file's pieces, goes so.
     pub async fn ask(
         &self,
@@ -101,6 +104,7 @@ impl ModuleProject {
                 "Only an Agent's call is asked of another Project.",
             ));
         };
+        reads_only(&*self.itself()?, method)?;
         let arrival = self.arrival(to, method, author, &params, None).await;
         match (arrival, self.road()) {
             (Ok(arrival), _) => arrival.read(method, params).await,
@@ -122,5 +126,25 @@ impl ModuleProject {
             }
             (Err(refused), _) => Err(refused),
         }
+    }
+}
+
+/// Refused where `method` of `module` is a call that needs more than
+/// `Read`: a call asked of another Project under no receipt only reads
+/// (ADR 0166, decision 6, amended 2026-12-11), and every role has `Read`
+/// on its whole machine (ADR 0179, decision 5), so no role there is
+/// asked for more. Both ends hold it: the one that asks and the one
+/// asked.
+pub(crate) fn reads_only(module: &dyn Module, method: &str) -> Result<(), Refusal> {
+    // What is no call is refused as the arrival refuses it.
+    match (module.kind(method), module.right(method)) {
+        (Some(Kind::Call), Some(right)) if right != Right::Read => {
+            Err(Refusal::forbidden(format!(
+                "{}.{method} is asked of another Project with no receipt, so it only reads: it needs \
+             more than Read.",
+                module.name()
+            )))
+        }
+        _ => Ok(()),
     }
 }
