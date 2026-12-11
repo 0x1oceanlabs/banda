@@ -120,6 +120,28 @@ test("a turn that ended folds its work, and its last reply stays", () => {
   ])
 })
 
+test("what a Person sent into a turn by Steer stays out of its fold (ADR 0170)", () => {
+  const state = play(
+    asked(),
+    event("turn.started", { turn: "u" }),
+    tool("a"),
+    event(
+      "message.posted",
+      { item: "s", turn: "u", text: "also this", images: [] },
+      { author: person }
+    ),
+    tool("b"),
+    reply("r"),
+    event("turn.ended", { turn: "u", state: "done" })
+  )
+  expect(shape(timeline(state, "Claude"))).toEqual([
+    "m",
+    { fold: ["a", "b"] },
+    "s",
+    "r",
+  ])
+})
+
 test("a Visual stays out of its turn's fold, where the Agent showed it", () => {
   const visual = (item: string) =>
     event("visual.shown", {

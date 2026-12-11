@@ -214,6 +214,12 @@ function asks(lines: Line[]): Set<string> {
   return ids
 }
 
+/** What a Person sent into a turn that ran, by Steer: they wrote it to
+ * be read, so no fold hides it (ADR 0170). */
+function steered(item: Item): boolean {
+  return item.body.kind === "message" && item.author.kind === "person"
+}
+
 /** Whether `line` is an entry that stays out of its turn's fold, or the
  * sub-agents its anchors start. `asked` is what {@link asks} gives. */
 function staysOut(line: Line, asked: Set<string>): boolean {
@@ -223,6 +229,7 @@ function staysOut(line: Line, asked: Set<string>): boolean {
       (staysKind(line.item.body.kind) ||
         shows(line.item) ||
         pictures(line.item) ||
+        steered(line.item) ||
         asked.has(line.item.id)))
   )
 }
