@@ -12,9 +12,11 @@ export type AddGateway = {
  */
 harness: string, 
 /**
- * Stable Account ID: lowercase letters, digits and hyphens.
+ * Stable Account ID: lowercase letters, digits and hyphens. When
+ * omitted, the first of its name's, `openrouter`, `openrouter-2`…,
+ * that no entry has.
  */
-id: string, name?: string, colour?: number, icon?: Icon, 
+id?: string, name?: string, colour?: number, icon?: Icon, 
 /**
  * Its address: Anthropic's API for Claude Code, such as
  * `https://openrouter.ai/api`; OpenAI's Responses API for Codex, such

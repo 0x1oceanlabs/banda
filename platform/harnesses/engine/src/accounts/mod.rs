@@ -140,16 +140,23 @@ impl Accounts {
     pub(crate) async fn add_gateway(&self, args: AddGateway) -> Result<GatewayAdded, Refusal> {
         let url = gateway_url(&args.url)?;
         let profiles = self.owning()?;
-        if self.harnesses.find(&args.id).is_some() {
-            return Err(Refusal::conflict("That Account ID is already registered."));
-        }
+        let id = match args.id {
+            Some(id) if self.harnesses.find(&id).is_some() => {
+                return Err(Refusal::conflict("That Account ID is already registered."));
+            }
+            Some(id) => id,
+            None => answer::free_id(
+                &id_of(args.name.as_deref().unwrap_or_default()),
+                &self.harnesses.views(),
+            ),
+        };
         if Kind::named(&args.harness).is_none() {
             return Err(Refusal::invalid("A gateway serves Claude Code or Codex."));
         }
-        let kept = self.secrets()?.put(&args.id, &args.key).await?;
+        let kept = self.secrets()?.put(&id, &args.key).await?;
         let account = ConnectAccount {
             harness: args.harness,
-            id: args.id.clone(),
+            id: id.clone(),
             name: args.name,
             colour: args.colour,
             icon: args.icon,
@@ -160,7 +167,7 @@ impl Accounts {
         let account = match profiles.connect_as(account, Some(url)) {
             Ok(account) => account,
             Err(refused) => {
-                let _ = self.secrets()?.forget(&args.id).await;
+                let _ = self.secrets()?.forget(&id).await;
                 return Err(refused);
             }
         };
@@ -280,7 +287,7 @@ impl Accounts {
                 list.elsewhere = network::elsewhere(&list.accounts, &held);
                 list.machines = network::machines(&list.accounts, &mine.borrow(), &held);
             }
-            list.omarchy = omarchy_offers(&harnesses);
+            list.omarchy = omarchy::offers(&harnesses);
             list
         }
     }
@@ -1020,36 +1027,16 @@ async fn told(held: &mut Option<tokio::sync::watch::Receiver<Vec<MachineLogins>>
 }
 
 /// Says that `harness`'s sign-in changed: every process of it goes.
-/// The logins Omarchy's Accounts hold that no entry of `harnesses` holds,
-/// each once, to sign in to an Account of Banda's (ADR 0158, decision 2).
-/// A folder signed in to none is not offered.
-fn omarchy_offers(harnesses: &Harnesses) -> Vec<LoginElsewhere> {
-    let offers = harnesses.omarchy_offers();
-    if offers.is_empty() {
-        return vec![];
-    }
-    let mut held: Vec<String> = (harnesses.now().iter())
-        .filter_map(|own| own.login.clone().or_else(|| sign_ins::named(own)))
-        .map(|login| login.id)
-        .collect();
-    let mut found = Vec::new();
-    for (harness, view) in offers {
-        let Some(login) = sign_ins::named(&harness).filter(|login| !held.contains(&login.id))
-        else {
-            continue;
-        };
-        held.push(login.id.clone());
-        found.push(LoginElsewhere {
-            harness: view.harness,
-            login,
-            name: view.name,
-            mark: view.mark,
-            icon: view.icon,
-            colour: view.colour,
-            on: vec!["Omarchy".into()],
-        });
-    }
-    found
+/// An Account ID made of `name`: its letters and digits, lowercase, the
+/// rest a hyphen; `gateway` for a name with none.
+fn id_of(name: &str) -> String {
+    let id = name
+        .to_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    if id.is_empty() { "gateway".into() } else { id }
 }
 
 fn tell_changed(
@@ -1379,7 +1366,7 @@ mod tests {
         let refused = accounts
             .add_gateway(AddGateway {
                 harness: "claude".into(),
-                id: "or".into(),
+                id: Some("or".into()),
                 name: Some("OpenRouter".into()),
                 colour: None,
                 icon: None,

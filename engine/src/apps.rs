@@ -340,6 +340,7 @@ mod build {
                 secrets,
             )
             .with_network(host.devices.clone())
+            .adopting_omarchy(&host.places.state.join("omarchy-adopted"))
     }
 
     /// Banda's keys, which an Agent binds for its Person (ADR 0071).

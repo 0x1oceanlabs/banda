@@ -4,7 +4,6 @@ import type { HarnessView, Limits } from "@banda/contract/harnesses"
 import { DAY, HOUR } from "@banda/ui/lib/words"
 import {
   cardWindows,
-  freeId,
   gatewaysOf,
   groupsOf,
   lastWords,
@@ -142,13 +141,7 @@ test("the default and the fallback are chosen through the engine it is handed", 
   ])
 })
 
-test("a new account takes the first free ID, and a gateway the ones its Harness speaks to", () => {
-  const taken = [
-    entry("claude", "claude", "C1"),
-    entry("claude-2", "claude", "C2"),
-  ]
-  expect(freeId("claude", taken)).toBe("claude-3")
-  expect(freeId("openrouter", taken)).toBe("openrouter")
+test("a gateway account offers the gateways its Harness speaks to", () => {
   const ids = (harness: string) => gatewaysOf(harness).map((one) => one.id)
   expect(ids("claude")).toEqual([
     "openrouter",
