@@ -23,6 +23,19 @@ use std::io;
 use std::process::ExitStatus;
 use tokio::process::Command;
 
+mod steps;
+
+/// `command` as process-wrap starts it: suspended, put in a Job Object of
+/// its own that ends as it is let go of, then resumed.
+fn wrapped(command: Command) -> CommandWrap {
+    let mut wrapped = CommandWrap::from(command);
+    // The flags go through process-wrap, which adds its own to them.
+    (wrapped.wrap(CreationFlags(crate::host::FLAGS)))
+        .wrap(JobObject)
+        .wrap(KillOnDrop);
+    wrapped
+}
+
 /// A program on Windows, in a Job Object of its own.
 #[derive(Debug)]
 pub(super) struct Process {
@@ -34,14 +47,18 @@ impl Process {
     /// Starts `command` in a Job Object of its own, which ends as it is let
     /// go of.
     pub(super) fn spawn(command: Command) -> io::Result<Process> {
-        let mut wrapped = CommandWrap::from(command);
-        // The flags go through process-wrap, which adds its own to them.
-        (wrapped.wrap(CreationFlags(crate::host::FLAGS)))
-            .wrap(JobObject)
-            .wrap(KillOnDrop);
-        Ok(Process {
-            child: wrapped.spawn()?,
-        })
+        let std = command.as_std();
+        let program = std.get_program().to_owned();
+        let folder = std.get_current_dir().map(ToOwned::to_owned);
+        let mut wrapped = wrapped(command);
+        // Which of its steps refused, process-wrap's error does not say: it
+        // makes the process, puts it in its Job Object and resumes it, and
+        // each may answer "Access is denied" (#2548).
+        let child = steps::named(|| wrapped.spawn()).map_err(|(error, at)| {
+            tracing::warn!(%error, at, ?program, ?folder, "a program did not start");
+            error
+        })?;
+        Ok(Process { child })
     }
 
     pub(super) fn pipes(&mut self) -> Pipes {

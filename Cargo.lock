@@ -4567,6 +4567,7 @@ dependencies = [
  "indexmap 2.14.2",
  "nix",
  "tokio",
+ "tracing",
  "windows",
 ]
 
