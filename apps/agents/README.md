@@ -795,7 +795,12 @@ PR.
   the message waits in the outbox (`ask-elsewhere`, replayed after a
   restart) for ten minutes at most, `send` answers `paused`, and the
   Agent is told in its Task, as Banda's word, once it was delivered or
-  could not be. One from a Project its Person has not trusted is
+  could not be. A machine whose Banda is older than the message holds
+  it (ADR 0183, decision 5): `paused` says which Banda to update and
+  that it goes then, so the Agent does not send it twice; it waits,
+  with no deadline, until that machine says another version, and is
+  not delivered once that machine leaves the network. The sent card
+  stands as Waits meanwhile (#3028). One from a Project its Person has not trusted is
   held (decision 3): the Task asks its Person, as an App asks
   (`asks::write`, the Question's `app` is `agents`), in its turn that
   runs or its latest, with who wrote and the start of what, and the

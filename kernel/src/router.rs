@@ -218,6 +218,46 @@ impl Kernel {
         }
     }
 
+    /// The machine of `host_key` said `version` as it welcomed this one:
+    /// what was held for it under another version goes now (ADR 0183,
+    /// decision 5). The road says it on each welcome; the same version
+    /// again wakes nothing.
+    pub async fn machine_said(&self, host_key: &str, version: &str) {
+        let scopes = self.scopes().await;
+        let woke = scopes.iter().map(|project| async move {
+            if let Err(error) = crate::held::wake(project, host_key, version).await {
+                tracing::error!(%error, project = %project.id(), "the outbox could not wake what it held");
+            }
+        });
+        futures::future::join_all(woke).await;
+    }
+
+    /// The network's other machines are `others` now, by their host
+    /// keys: what was held for a machine no longer among them ends as
+    /// not delivered, as its module says (ADR 0183, decision 5).
+    pub async fn others_are(&self, others: &[String]) {
+        let Ok(others) = serde_json::to_string(others) else {
+            return;
+        };
+        let scopes = self.scopes().await;
+        let ended = scopes.iter().map(|project| {
+            let others = others.clone();
+            async move {
+                if let Err(error) = crate::held::let_go(project, others).await {
+                    tracing::error!(%error, project = %project.id(), "the outbox could not let go of what it held");
+                }
+            }
+        });
+        futures::future::join_all(ended).await;
+    }
+
+    /// This machine's own scope and every open Project: where an effect
+    /// may be held.
+    async fn scopes(&self) -> Vec<Arc<crate::Project>> {
+        let open = self.open_projects().await;
+        self.machine.iter().cloned().chain(open).collect()
+    }
+
     /// The Copy a caller works in: its pass's, else the one its call
     /// names, where its pass names none and its Project has that Copy, as
     /// a Harness's shells say from the folder they run in (ADR 0145,

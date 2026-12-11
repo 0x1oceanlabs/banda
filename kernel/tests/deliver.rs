@@ -75,7 +75,7 @@ impl Module for Mail {
                 let ask = params["ask"] == json!(true);
                 let params = json!({ "text": text });
                 match id {
-                    Some(id) => call.project().deliver(to, id, &at, author, params).await,
+                    Some(id) => Ok(call.project().deliver(to, id, &at, author, params).await?),
                     None if ask => call.project().ask(to, &at, author, params).await,
                     None => {
                         let read = call.project().read_everywhere(&at, author, params);
@@ -147,7 +147,7 @@ impl Module for Desk {
                 let said =
                     call.project()
                         .deliver(to, CommandId::new(), "stood", machine, json!({}));
-                said.await
+                Ok(said.await?)
             }
             "stood" => Ok(json!({
                 "here": call.project().id(),
@@ -365,10 +365,11 @@ impl Road {
 
 #[async_trait::async_trait]
 impl banda_kernel::Machines for Road {
-    async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, Refusal> {
+    async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, banda_kernel::NotBrought> {
         self.brought.lock().unwrap().push(bring.to);
         let (to, command) = (Some(bring.to), bring.command);
-        (self.door(&bring.method, to, command, bring.carried, bring.params)).await
+        let brought = self.door(&bring.method, to, command, bring.carried, bring.params);
+        Ok(brought.await?)
     }
 
     async fn gather(&self, gather: banda_kernel::Gather) -> Vec<Value> {

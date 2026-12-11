@@ -9,9 +9,10 @@
 use crate::Failure;
 use crate::client::Client;
 use crate::there::Kept;
-use banda_kernel::{CommandId, DeviceId, Refusal};
+use banda_kernel::{CommandId, DeviceId, Kernel, Refusal};
 use banda_network::{Member, Paired};
 use serde_json::Value;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// How long a machine has to answer what it was asked, a whole log
@@ -22,30 +23,46 @@ pub(crate) const ANSWERING: Duration = Duration::from_secs(30);
 /// A session at the doors of `other`, a machine of the network, as this
 /// machine: by its host key, as the device that key makes it, and only
 /// where the door proves the host key the log names. Else what a door
-/// refused it with, or none where no door answered.
-pub async fn at_member(paired: &Paired, other: &Member) -> Result<Client, Option<Refusal>> {
+/// refused it with, or none where no door answered. `kernel` hears the
+/// version it says as it welcomes this one, which wakes what was held
+/// for it (ADR 0183, decision 5).
+pub async fn at_member(
+    paired: &Paired,
+    kernel: &Kernel,
+    other: &Member,
+) -> Result<Client, Option<Refusal>> {
     let kept = Kept {
         host_key: other.host_key.clone(),
         device: DeviceId::of_machine(&paired.host_key_text()),
         door: 0,
     };
-    crate::reach::at_doors(paired, &other.doors, &kept).await
+    let client = crate::reach::at_doors(paired, &other.doors, &kept).await?;
+    if let Some(version) = client.version() {
+        kernel.machine_said(&other.host_key, version).await;
+    }
+    Ok(client)
 }
 
-/// The doors of the network's machines, come to as this machine.
-pub struct Doors(pub Paired);
+/// The doors of the network's machines, come to as this machine; and the
+/// kernel, told which machines are in the network, for what it holds for
+/// one (ADR 0183, decision 5).
+pub struct Doors(pub Paired, pub Arc<Kernel>);
 
 #[async_trait::async_trait]
 impl banda_network::meeting::Doors for Doors {
     async fn ask(&self, other: &Member, method: &str, params: Value) -> Result<Value, Refusal> {
         let away = || Refusal::app_unavailable("None of that machine's doors answers now.");
-        let mut client =
-            (at_member(&self.0, other).await).map_err(|refused| refused.unwrap_or_else(away))?;
+        let mut client = (at_member(&self.0, &self.1, other).await)
+            .map_err(|refused| refused.unwrap_or_else(away))?;
         let asked = client.ask(method, None, CommandId::new(), params);
         match tokio::time::timeout(ANSWERING, asked).await {
             Ok(Ok(answer)) => Ok(answer),
             Ok(Err(Failure::Refused(refusal))) => Err(refusal),
             Ok(Err(_)) | Err(_) => Err(away()),
         }
+    }
+
+    async fn others_are(&self, others: &[String]) {
+        self.1.others_are(others).await;
     }
 }

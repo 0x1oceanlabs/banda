@@ -63,6 +63,7 @@ mod fence;
 mod foreign;
 pub mod gh;
 mod hands;
+mod held;
 pub mod host;
 pub mod https;
 mod ids;
@@ -106,6 +107,7 @@ pub use export::cell;
 pub use fence::{Fence, FenceLayer, FenceWhy};
 pub use foreign::{Foreign, ForeignWhy};
 pub use hands::{Hands, InHand, TYPED_TOLD_EVERY_MS};
+pub use held::LEFT;
 pub use ids::{AgentId, CommandId, DeviceId, EventId, Participant, PersonId, ProjectId};
 pub use kernel::{Kernel, ProjectSummary, machine_away, no_project, present};
 pub use listens::Listens;
@@ -116,7 +118,7 @@ pub use module::{Arrives, Call, Module, Scope, Stream, Wall, watching, watching_
 pub use named::{MachineIcon, NAME_MOST, Named, clean_name, hidden};
 pub use outbox::{Claim, Effect, LONGEST_LEASE, Lease, OnRestart, Outcome, Retry, Settled};
 pub use passes::{Pass, secret};
-pub use peers::{Bring, GATHERING, Gather, Machines};
+pub use peers::{Bring, GATHERING, Gather, Machines, NotBrought, Older, Undelivered};
 pub use project::{Committed, ModuleProject, Project, ReadEverywhere, Tally, WeakModuleProject};
 pub use projects::{
     PROJECT_CHANGED, ProjectChange, ProjectChanged, ProjectList, WORDS_MOST, words,

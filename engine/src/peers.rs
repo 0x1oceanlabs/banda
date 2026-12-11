@@ -14,14 +14,15 @@
 use crate::Failure;
 use crate::meet::ANSWERING;
 use banda_kernel::{
-    Bring, GATHERING, Gather, Machines, ProjectId, Refusal, machine_away, no_project,
+    Bring, GATHERING, Gather, Kernel, Machines, NotBrought, Older, ProjectId, Refusal,
+    machine_away, no_project,
 };
 use banda_network::{Member, Paired};
 use futures::StreamExt;
 use futures::stream::FuturesUnordered;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 /// The network's machines, come to as this machine, with the one that
 /// last answered for a Project a call was asked of: a file's next piece
@@ -29,13 +30,17 @@ use std::sync::Mutex;
 pub struct Peers {
     paired: Paired,
     found: Mutex<HashMap<ProjectId, String>>,
+    /// Told the version each machine says as it welcomes this one
+    /// ([`crate::meet::at_member`]).
+    kernel: Arc<Kernel>,
 }
 
 impl Peers {
-    pub fn new(paired: Paired) -> Peers {
+    pub fn new(paired: Paired, kernel: Arc<Kernel>) -> Peers {
         Peers {
             paired,
             found: Mutex::default(),
+            kernel,
         }
     }
 }
@@ -53,6 +58,9 @@ enum Came {
     /// Its engine is older than a call asked of one Project, and asks a
     /// command's ID of it, whether it has the Project or not.
     Old,
+    /// It has the Project, and its Banda is older than the command, which
+    /// it refused as one it does not take: it is held for it.
+    Older(Older),
     /// A call its session lost, or that it did not answer in time: it
     /// ran nothing kept, and another machine may have the Project.
     Cut(Refusal),
@@ -60,7 +68,7 @@ enum Came {
 
 impl Peers {
     async fn at(&self, other: &Member, bring: &Bring) -> Came {
-        let Ok(mut client) = crate::meet::at_member(&self.paired, other).await else {
+        let Ok(mut client) = crate::meet::at_member(&self.paired, &self.kernel, other).await else {
             return Came::Away;
         };
         let cut = || match bring.command {
@@ -80,7 +88,14 @@ impl Peers {
             {
                 Came::Old
             }
-            Ok(Err(Failure::Refused(refusal))) => Came::Answered(Err(refusal)),
+            // Held only where it names what it does not take: a module
+            // turned off there says none, and no newer Banda serves it.
+            Ok(Err(Failure::Refused(refusal))) => match (refusal.unknown.as_ref())
+                .and_then(|_| client.older(&other.host_key, &refusal, &bring.method))
+            {
+                Some(older) => Came::Older(older),
+                None => Came::Answered(Err(refusal)),
+            },
             Ok(Err(_)) | Err(_) if bring.command.is_none() => Came::Cut(cut()),
             Ok(Err(_)) | Err(_) => Came::Answered(Err(cut())),
         }
@@ -92,14 +107,17 @@ impl Peers {
         &self,
         others: &[Member],
         bring: &Bring,
-    ) -> (Result<Value, Refusal>, Option<String>) {
+    ) -> (Result<Value, NotBrought>, Option<String>) {
         let mut came: FuturesUnordered<_> = (others.iter())
             .map(|one| async move { (self.at(one, bring).await, one.host_key.clone()) })
             .collect();
         let (mut away, mut old, mut lost) = (false, false, None);
         while let Some((one, host_key)) = came.next().await {
             match one {
-                Came::Answered(answer) => return (answer, Some(host_key)),
+                Came::Answered(answer) => return (answer.map_err(Into::into), Some(host_key)),
+                Came::Older(older) => {
+                    return (Err(NotBrought::Older(Box::new(older))), Some(host_key));
+                }
                 Came::NotHere => {}
                 Came::Away => away = true,
                 Came::Old => old = true,
@@ -115,7 +133,7 @@ impl Peers {
             ),
             (None, false, false) => no_project(),
         };
-        (Err(refused), None)
+        (Err(refused.into()), None)
     }
 }
 
@@ -127,7 +145,7 @@ fn asks_an_id(refusal: &Refusal) -> bool {
 
 #[async_trait::async_trait]
 impl Machines for Peers {
-    async fn bring(&self, bring: Bring) -> Result<Value, Refusal> {
+    async fn bring(&self, bring: Bring) -> Result<Value, NotBrought> {
         let others = self.paired.others();
         // A call goes first to the machine that answered for its Project.
         let found = bring.command.is_none().then(|| {
@@ -139,7 +157,8 @@ impl Machines for Peers {
         // Its answer is final, but that it has the Project no more.
         if let Some(Some(one)) = found {
             match self.at(&one, &bring).await {
-                Came::Answered(answer) => return answer,
+                Came::Answered(answer) => return answer.map_err(Into::into),
+                Came::Older(older) => return Err(NotBrought::Older(Box::new(older))),
                 Came::NotHere => drop(self.found.lock().unwrap().remove(&bring.to)),
                 Came::Away | Came::Old | Came::Cut(_) => {}
             }
@@ -155,7 +174,9 @@ impl Machines for Peers {
         let others = self.paired.others();
         let read = others.iter().map(|other| async {
             let read = async {
-                let mut client = crate::meet::at_member(&self.paired, other).await.ok()?;
+                let mut client = crate::meet::at_member(&self.paired, &self.kernel, other)
+                    .await
+                    .ok()?;
                 client.gather(&gather).await.ok()
             };
             match tokio::time::timeout(GATHERING, read).await {

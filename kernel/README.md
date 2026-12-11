@@ -716,6 +716,16 @@ command (with its ID)
   then five tries more, so a host that slept through it still tries as it
   wakes. Runs cut short count up to five whatever the deadline. Then the
   effect fails and its module says so.
+- An effect a machine of the network refused, its Banda older than the
+  command (ADR 0183, decision 5), is held (`Outcome::Held`): what
+  `ModuleProject::deliver` answers as `Undelivered::Held`, from the road's
+  `NotBrought::Older`. It keeps its key, is due never and counts no try,
+  by that machine's host key and the version it said. `Kernel::machine_said`,
+  which the engine calls at each welcome of another machine, wakes it
+  once that machine says another version: it runs again, its deadline
+  counted from then, and is held again if refused so again. It survives a
+  restart. `Kernel::others_are`, from the network's rounds, ends it as
+  not delivered (`LEFT`) once its machine is in the network no more.
 - A worker outside the engine runs the effects queued for one
   (`Tx::enqueue_for_worker`), under a lease (ADR 0082, A6): it takes one
   with `ModuleProject::lease`, keeps it with `renew` and settles it with

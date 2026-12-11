@@ -6,7 +6,7 @@
 use super::{Done, Whose, load, load_aside};
 use banda_kernel::{
     Call, CommandId, DeviceId, Error, Listener, ModuleProject, Outcome, Participant, ProjectId,
-    Refusal, Tx,
+    Refusal, Tx, Undelivered,
 };
 use banda_tiling::model::{self, Arrangement, PaneId, Shown};
 use serde::{Deserialize, Serialize};
@@ -69,8 +69,9 @@ pub(crate) const KEPT: std::time::Duration = std::time::Duration::from_secs(7 * 
 
 /// Carries the word an effect [`CARRY`] holds to the machine of its
 /// Project (ADR 0182), said again on any refusal, for [`KEPT`]: while
-/// that machine is away, busy or runs a Banda that knows no `stood` yet.
-/// A word to this machine's own Project goes nowhere.
+/// that machine is away or busy. One whose Banda knows no `stood` yet
+/// holds it until it is updated (ADR 0183, decision 5). A word to this
+/// machine's own Project goes nowhere.
 pub(crate) async fn carry(project: ModuleProject, payload: serde_json::Value) -> Outcome {
     let Ok(Carry { command, to, word }) = serde_json::from_value::<Carry>(payload) else {
         return Outcome::Fail("not a word of where a Pane stands".into());
@@ -87,7 +88,8 @@ pub(crate) async fn carry(project: ModuleProject, payload: serde_json::Value) ->
     let machine = Participant::Machine(DeviceId::default());
     match project.deliver(to, command, "stood", machine, word).await {
         Ok(_) => Outcome::Done,
-        Err(refused) => Outcome::Retry(refused.message),
+        Err(Undelivered::Held(older)) => Outcome::Held(older),
+        Err(Undelivered::Refused(refused)) => Outcome::Retry(refused.message),
     }
 }
 

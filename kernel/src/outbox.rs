@@ -88,6 +88,16 @@ pub enum Outcome {
     Retry(String),
     /// It will never work.
     Fail(String),
+    /// A machine whose Banda is older than it refused it as one it does
+    /// not take: it waits, due never and counting no try, until that
+    /// machine says another version ([`Kernel::machine_said`]), then runs
+    /// again as one queued then. It ends as not delivered once that
+    /// machine is in the network no more ([`Kernel::others_are`]). ADR
+    /// 0183, decision 5.
+    ///
+    /// [`Kernel::machine_said`]: crate::Kernel::machine_said
+    /// [`Kernel::others_are`]: crate::Kernel::others_are
+    Held(Box<crate::Older>),
 }
 
 impl Outcome {
@@ -192,7 +202,13 @@ impl Retry {
     /// ends at `now`. None for work on this host, which counts every try,
     /// and before the deadline. A deadline is read on the wall clock: it
     /// bounds how long to try, and nothing that runs once rests on it.
-    fn late_from(&self, late: Option<u32>, attempts: u32, queued: i64, now: i64) -> Option<u32> {
+    pub(crate) fn late_from(
+        &self,
+        late: Option<u32>,
+        attempts: u32,
+        queued: i64,
+        now: i64,
+    ) -> Option<u32> {
         let within = self.within?;
         late.or_else(|| (now >= queued.saturating_add(ms(within))).then_some(attempts))
     }
@@ -285,12 +301,12 @@ impl Boot {
 
 /// An effect as the kernel holds it while it runs: its module, its claim,
 /// and how it counts its tries.
-struct Claimed {
+pub(crate) struct Claimed {
     module: String,
     effect: Effect,
     token: i64,
-    /// When it was queued, on the wall clock.
-    queued: i64,
+    /// When it was queued, or woke from being held, on the wall clock.
+    pub(crate) queued: i64,
     /// Where it counts its tries from, past its deadline
     /// ([`Retry::late_from`]).
     late_from: Option<u32>,
@@ -301,13 +317,15 @@ struct Claimed {
 }
 
 /// The columns [`read_claimed`] reads, of the outbox as `o`.
-const CLAIMED: &str = "o.module, o.id, o.kind, o.key, o.payload, o.attempts, o.claim, o.created_at,
-     o.late_from, o.cuts, o.worker";
+pub(crate) const CLAIMED: &str = "o.module, o.id, o.kind, o.key, o.payload, o.attempts, o.claim,
+     COALESCE(o.woke_at, o.created_at), o.late_from, o.cuts, o.worker";
 
 /// A pending effect that may run now: the first of its key, with nothing of
-/// its key running, whoever runs it.
+/// its key running, whoever runs it. One held for an older machine holds
+/// back no other: what comes after it for that machine is held too.
 const FIRST_OF_ITS_KEY: &str = "o.id = (SELECT MIN(p.id) FROM kernel_outbox p
-                 WHERE p.module = o.module AND p.key = o.key AND p.state = 'pending')
+                 WHERE p.module = o.module AND p.key = o.key AND p.state = 'pending'
+                   AND p.held_host IS NULL)
            AND NOT EXISTS (SELECT 1 FROM kernel_outbox r
                  WHERE r.module = o.module AND r.key = o.key AND r.state = 'running')";
 
@@ -317,7 +335,7 @@ fn find<'m>(modules: &'m [Arc<dyn Module>], kept: &str) -> Option<&'m Arc<dyn Mo
     modules.iter().find(|m| kept_of(&***m) == kept)
 }
 
-fn kept_of(module: &dyn Module) -> &'static str {
+pub(crate) fn kept_of(module: &dyn Module) -> &'static str {
     crate::tables::kept(module.name(), module.was())
 }
 
@@ -786,7 +804,7 @@ fn claim(tx: &mut Tx<'_>, boot: &str, run_here: &str) -> Result<Vec<Claimed>, Er
 
 /// Takes a pending effect for `boot`, under a claim whose token counts one
 /// take more.
-fn take(sql: &Connection, claimed: &mut Claimed, boot: &str) -> Result<(), Error> {
+pub(crate) fn take(sql: &Connection, claimed: &mut Claimed, boot: &str) -> Result<(), Error> {
     claimed.token += 1;
     sql.execute(
         "UPDATE kernel_outbox SET state = 'running', boot = ?1, claim = ?2 WHERE id = ?3",
@@ -840,12 +858,13 @@ fn finish(
         Outcome::Retry(reason) | Outcome::Fail(reason) => {
             settle(tx, module, claimed, Settled::Failed(reason.clone()))
         }
+        Outcome::Held(older) => crate::held::hold(&tx.kernel(), claimed.claim(), older),
     }
 }
 
 /// Settles an effect that will not run to its end, and has its module write
 /// what that means, if its claim still holds it.
-fn settle(
+pub(crate) fn settle(
     tx: &mut Tx<'_>,
     module: &dyn Module,
     claimed: &Claimed,
@@ -873,7 +892,7 @@ fn settle(
 /// wall clock, and when the first lease `boot` gave that had not run out by
 /// `now` runs out, on its own. One that waits behind a run of its key is
 /// not due: the loop wakes as that run ends.
-fn next_due(
+pub(crate) fn next_due(
     sql: &Connection,
     boot: &str,
     now: i64,
@@ -897,7 +916,7 @@ fn next_due(
     Ok((due, runs_out))
 }
 
-fn read_claimed(row: &rusqlite::Row<'_>) -> rusqlite::Result<Claimed> {
+pub(crate) fn read_claimed(row: &rusqlite::Row<'_>) -> rusqlite::Result<Claimed> {
     Ok(Claimed {
         module: row.get(0)?,
         effect: Effect {
@@ -916,7 +935,7 @@ fn read_claimed(row: &rusqlite::Row<'_>) -> rusqlite::Result<Claimed> {
 }
 
 impl Claimed {
-    fn claim(&self) -> Claim {
+    pub(crate) fn claim(&self) -> Claim {
         Claim {
             effect: self.effect.id,
             token: self.token,

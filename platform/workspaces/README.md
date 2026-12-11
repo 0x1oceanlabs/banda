@@ -23,7 +23,9 @@ them, and the browser's tabs may.
 
 A Pane of another machine's Project is that machine's to hear too (ADR
 0182): each word is carried there in the outbox (`stood.carry`, in
-order per Pane, kept 7 days while that machine is away) as `stood`, the
+order per Pane, kept 7 days while that machine is away, and held until
+it is updated where its Banda knows no `stood` yet: ADR 0183, decision
+5) as `stood`, the
 one method a machine says by its own key, marked `FromMachines` and
 refused to any other caller. There it is said again in that machine's
 own log, its `device` named under the sending machine, so a shell drawn

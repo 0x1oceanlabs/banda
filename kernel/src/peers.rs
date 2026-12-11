@@ -29,6 +29,82 @@ pub struct Bring {
     pub params: Value,
 }
 
+/// A machine of the network whose Banda is older than a command brought
+/// to it, which it refused as one it does not take (ADR 0183, decision
+/// 5): by its host key, at the version it said as it welcomed this one,
+/// and the words decision 3 says of it, by its name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Older {
+    pub host_key: String,
+    pub version: String,
+    /// What the Person calls it.
+    pub machine: String,
+    /// The refusal it gave, as a client says it ([`methods::older`]).
+    ///
+    /// [`methods::older`]: crate::methods::older
+    pub refused: Refusal,
+}
+
+impl Older {
+    /// What a sender hears of a command held for it: that it is not lost,
+    /// and goes as that machine is updated, so it is not sent twice.
+    pub fn words(&self) -> String {
+        format!(
+            "{} It is held until {} is updated, and goes then: do not send it again.",
+            self.refused.message, self.machine
+        )
+    }
+}
+
+/// Why the road did not bring a command: refused, or older there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotBrought {
+    Refused(Refusal),
+    Older(Box<Older>),
+}
+
+impl From<Refusal> for NotBrought {
+    fn from(refused: Refusal) -> NotBrought {
+        NotBrought::Refused(refused)
+    }
+}
+
+/// Why [`ModuleProject::deliver`] did not deliver: refused, or held for
+/// a machine whose Banda is older, until it is updated (ADR 0183,
+/// decision 5). An effect returns the held one as
+/// [`Outcome::Held`](crate::Outcome::Held), and it waits so.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Undelivered {
+    Refused(Refusal),
+    Held(Box<Older>),
+}
+
+impl From<NotBrought> for Undelivered {
+    fn from(not: NotBrought) -> Undelivered {
+        match not {
+            NotBrought::Refused(refused) => Undelivered::Refused(refused),
+            NotBrought::Older(older) => Undelivered::Held(older),
+        }
+    }
+}
+
+impl From<Refusal> for Undelivered {
+    fn from(refused: Refusal) -> Undelivered {
+        Undelivered::Refused(refused)
+    }
+}
+
+/// A call that holds nothing, whose caller does not wait, hears which
+/// Banda to update: only what an outbox holds says [`Older::words`].
+impl From<Undelivered> for Refusal {
+    fn from(not: Undelivered) -> Refusal {
+        match not {
+            Undelivered::Refused(refused) => refused,
+            Undelivered::Held(older) => older.refused,
+        }
+    }
+}
+
 /// How long a machine has to be come to and to answer a read of all its
 /// Projects ([`Machines::gather`]): no read waits longer for one, as an
 /// Agent waits for it.
@@ -57,9 +133,12 @@ pub struct Gather {
 ///   one in, so the Project may be there: it is brought again later;
 /// - `may_have_run`: it went, and no answer came back: it may have run;
 /// - any other is the receiving machine's own.
+///
+/// A command the machine with the Project refused as one it does not
+/// take, its Banda older than this one's, is [`NotBrought::Older`].
 #[async_trait::async_trait]
 pub trait Machines: Send + Sync + 'static {
-    async fn bring(&self, bring: Bring) -> Result<Value, Refusal>;
+    async fn bring(&self, bring: Bring) -> Result<Value, NotBrought>;
 
     /// Reads at every other machine: what each of its Projects answered,
     /// all together. A machine away, or one that refuses, gives nothing.
@@ -122,7 +201,7 @@ impl ModuleProject {
                     },
                     params,
                 };
-                road.bring(bring).await
+                (road.bring(bring).await).map_err(|not| Undelivered::from(not).into())
             }
             (Err(refused), _) => Err(refused),
         }

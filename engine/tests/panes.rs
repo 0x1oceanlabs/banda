@@ -284,9 +284,9 @@ struct Road {
 
 #[async_trait::async_trait]
 impl banda_kernel::Machines for Road {
-    async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, Refusal> {
+    async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, banda_kernel::NotBrought> {
         if self.away.load(std::sync::atomic::Ordering::SeqCst) {
-            return Err(banda_kernel::machine_away());
+            return Err(banda_kernel::machine_away().into());
         }
         let caller = Caller {
             network: true,
@@ -304,7 +304,7 @@ impl banda_kernel::Machines for Road {
             None,
             bring.params,
         );
-        answer.await.map(|answer| answer.value)
+        answer.await.map(|answer| answer.value).map_err(Into::into)
     }
 
     async fn gather(&self, _: banda_kernel::Gather) -> Vec<Value> {
