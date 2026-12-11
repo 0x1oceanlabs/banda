@@ -2637,9 +2637,10 @@ impl Module for Agents {
         if self.swept.lock().unwrap().insert(project.id()) {
             tokio::spawn(deleting::sweep_copies(project.clone()));
         }
-        let agents = old_agents::read(project.data());
+        let (agents, draining) = (old_agents::read(project.data()), self.working.draining());
         project
             .write(move |tx| {
+                queue::drained(tx, draining)?; // A drain an ended engine left goes first.
                 store::fill_harnesses(tx.sql(), &agents)?;
                 between::cut_short(tx)?;
                 lanes::lost(tx)?;

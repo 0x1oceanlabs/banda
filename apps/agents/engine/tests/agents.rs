@@ -1986,9 +1986,9 @@ async fn the_engine_says_what_a_message_sent_now_does_as_the_turns_move() {
 }
 
 /// While the engine drains before a restart, a message sent now waits
-/// for it (ADR 0086, decision 6): the Task says `restarts`, and the
-/// message's turn waits in the queue until the drain ends; then it runs,
-/// and the Task says `starts` again.
+/// for it (ADR 0086, decision 6): the Task says `restarts`, by a fact
+/// once a message waits, and the message's turn waits in the queue until
+/// the drain ends; then it runs, and the Task says `starts` again.
 #[tokio::test]
 async fn a_message_sent_while_the_engine_drains_waits_for_the_restart() {
     let root = tempfile::tempdir().unwrap();
@@ -1999,16 +1999,19 @@ async fn a_message_sent_while_the_engine_drains_waits_for_the_restart() {
     let thread = &thread;
     assert_eq!(view.now, Some(Now::Starts), "nothing drains yet");
 
+    let before = world.events_of(thread, "thread.can").await;
     let drain = working.drain();
     world.until(thread, |v| v.now == Some(Now::Restarts)).await;
     let said = world.events_of(thread, "thread.can").await;
-    assert_eq!(said.last().unwrap()["now"], "restarts", "said by a fact");
+    assert_eq!(said.len(), before.len(), "a Task at rest is said as it moves");
 
     let waits = world.send(Some(thread), "after the restart").await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     let view = world.thread(thread).await;
     assert_eq!(state(&view, &waits["turn"]), Some(TurnState::Queued));
     assert_eq!(view.now, Some(Now::Restarts), "still, with one waiting");
+    let said = world.events_of(thread, "thread.can").await;
+    assert_eq!(said.last().unwrap()["now"], "restarts", "said by a fact");
 
     drop(drain);
     let view = world.ended(&waits).await;
