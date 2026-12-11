@@ -51,7 +51,7 @@ import { Problem } from "../thread/SignIn"
 import { ApiKeyForm, GatewayForm, KEPT_WORDS } from "./AccountKeys"
 import { AccountLogin } from "./AccountLogin"
 import { EmblemPicker } from "./AccountPage"
-import { freeId, gatewaysOf, KIND_WORDS } from "./accounts"
+import { gatewaysOf, KIND_WORDS } from "./accounts"
 
 const PURPOSES: { name: string; icon: Icon }[] = [
   { name: "Work", icon: "work" },
@@ -120,11 +120,7 @@ export function AccountSetup({
   onClose: () => void
 }) {
   const of = answer.harnesses.find((one) => one.id === base.harness)
-  const fresh = of?.next ?? {
-    id: freeId(base.harness, answer.accounts),
-    name: "",
-    colour: 1,
-  }
+  const fresh = of?.next ?? { id: base.harness, name: "", colour: 1 }
   const title = of?.title ?? base.harness
   const codex = base.harness === "codex"
   const [kind, setKind] = useState<AccountKind>()
@@ -341,7 +337,6 @@ export function AccountSetup({
             engine={engine}
             base={base}
             title={title}
-            taken={answer.accounts}
             colour={colour}
             onBusy={setRunning}
             onAdded={(added) => {

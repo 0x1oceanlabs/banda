@@ -76,6 +76,13 @@ impl HarnessesModule {
         self
     }
 
+    /// Adopts Omarchy's Accounts used in place once, as `marker` says,
+    /// then only offers them ([`Accounts::adopt_omarchy`]).
+    pub fn adopting_omarchy(self, marker: &std::path::Path) -> Self {
+        self.accounts.adopt_omarchy(marker);
+        self
+    }
+
     /// Installs `harness` with `line`, a stand-in of its vendor's
     /// installer: only a test does. As `git` it is Git's installer, and as
     /// `git-at` the file Git is looked for at.
