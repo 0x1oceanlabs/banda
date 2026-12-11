@@ -167,7 +167,13 @@ fn served(
         let trusted = trusted_for(module, right, trusts);
         project.members().allows(participant, right, trusted)?;
         project.available(module.name())?;
-        return Err(crate::methods::none(method));
+        // The engine has the method, and this Project does not serve its
+        // module: no newer Banda serves it either (ADR 0183, decision 4).
+        let unknown = None;
+        return Err(Refusal {
+            unknown,
+            ..crate::methods::none(method)
+        });
     };
     let right = here
         .right(rest)
