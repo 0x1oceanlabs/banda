@@ -22,7 +22,7 @@ import { AS_OF } from "./calls/as-of"
 import { RoutingContext } from "./tiling/mount"
 import { AskToShare } from "./sharing/AskToShare"
 import { DevicesAsking } from "./devices/AskingDialog"
-import { Looking, PushKept } from "./devices/PushAsk"
+import { Looking, PushKept, SealKept } from "./devices/PushAsk"
 import { relayBytesFrom } from "@banda/ui/hooks/use-file-url"
 import { Updates } from "./bar/update/heard"
 
@@ -106,6 +106,7 @@ export function App({ engine }: { engine: Engine }) {
               </Updates>
               <DevicesAsking engine={engine} />
               <PushKept engine={engine} />
+              <SealKept engine={engine} />
               <Looking engine={engine} />
             </Machines>
           </RoutingContext>

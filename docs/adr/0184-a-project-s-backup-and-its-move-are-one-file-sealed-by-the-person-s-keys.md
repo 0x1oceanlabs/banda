@@ -102,9 +102,9 @@ other form or key, on the same day.
    and a browser's cannot leave its WebCrypto store, so it can be no age
    recipient; nor is it given a second meaning. So each device makes a
    second key, X25519, for the seal alone, whose private half never
-   leaves it either: a browser's in WebCrypto, not extractable, a
-   desktop's beside its device key in main's file, a phone's in its own
-   store. Its public half is the device's entry in the network's log,
+   leaves it either: in the WebCrypto store of the page that is the
+   device, not extractable, a browser's and a desktop window's alike, a
+   phone's in its own store. Its public half is the device's entry in the network's log,
    `seal`, which a machine writes as the device says it over its own
    session.
 
@@ -122,7 +122,9 @@ other form or key, on the same day.
    nobody, Banda Cloud included, holds a key to it.
 
    _Amended on 2026-12-11, after this ADR merged: it said "each device,
-   by its key"; Roma chose a second key per device, for the seal alone._
+   by its key"; Roma chose a second key per device, for the seal alone.
+   A desktop window keeps it in its page's WebCrypto store, as a
+   browser does, no longer in main's file (#2949, step 2b)._
 
 6. **A restore.** A file is restored on a machine by one of its
    recipients. The Project comes back under its own id where no machine of

@@ -6,6 +6,6 @@
 export type SealKey = { 
 /**
  * The public half of the X25519 key the device made for the seal
- * alone, as age writes a recipient: `age1…`.
+ * alone: 32 bytes, as base64url, as Banda writes every key.
  */
 seal: string, };

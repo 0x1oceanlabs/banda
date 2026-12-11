@@ -178,7 +178,9 @@ it keeps the old words too while those files matter. The phrase is the
 first recipient. Each device of the network is one too, by a key of
 its own for the seal alone, never the key it is known by (decision 5,
 amended): an X25519 key it makes, whose public half it says with
-`network.seal_key` each time it comes in, kept as its `seal` entry in
+`network.seal_key` as its page first reaches each machine, 32 bytes as
+base64url, as every key in Banda goes (the engine reads it as an age
+recipient as it seals), kept as its `seal` entry in
 the log, the last by `at` holding: written only where it changed, and
 a new one an hour after the last at most, so no device fills the log.
 One this Banda does not read is left out, not a refusal of every file. A device that said none is no
