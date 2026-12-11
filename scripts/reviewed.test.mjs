@@ -1,7 +1,7 @@
 // node --test scripts/reviewed.test.mjs, as `ci`'s job `reviewed` runs it.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { gates, refusal, unready } from "./reviewed.mjs"
+import { gates, refusal, skillOf, unready } from "./reviewed.mjs"
 
 const BOTH = "Review: medium, 2 found, 2 fixed\nSimplify: done"
 
@@ -31,6 +31,7 @@ test("a line is the label's own: no box unticked, no word from the next line", (
   )
   assert.equal(refusal("Review:\nhigh\nSimplify:\ndone", files).length, 2)
   assert.deepEqual(refusal("> **Review:** high\n* Simplify: done", files), [])
+  assert.deepEqual(refusal("**Review**: high\n**Simplify**: done", files), [])
 })
 
 test("a change to what Banda does names its review and its simplify", () => {
@@ -54,11 +55,17 @@ test("a change to what Banda does names its review and its simplify", () => {
   )
 })
 
-test("the kernel, the contract and the fence ask for high", () => {
+test("the kernel, the contract, access, the fence and the door ask for high", () => {
   for (const file of [
     "kernel/src/access.rs",
     "sdk/contract/src/generated/a.ts",
     "platform/fence/src/spec.rs",
+    "engine/src/rights.tsv",
+    "engine/src/fence.rs",
+    "platform/environments/src/fenced.rs",
+    "platform/network/engine/src/invited.rs",
+    "engine/src/devices.rs",
+    "engine/src/meet.rs",
   ]) {
     assert.match(refusal(BOTH, [file])[0], /was `medium`.*`high` at least/)
     assert.deepEqual(
@@ -72,6 +79,7 @@ test("a slice's PR names its design, whatever it changes", () => {
   const slice = ["track:ground"]
   const docs = ["docs/now.md"]
   assert.match(refusal("Closes #3022", docs, slice)[0], /Design: #<issue>/)
+  assert.match(refusal("Fixes #9", docs, slice)[0], /bug's fix.*the same issue/)
   assert.deepEqual(refusal("Closes #3022\nDesign: #3022", docs, slice), [])
   assert.match(refusal("Closes #3022\nDesign: soon", docs, slice)[0], /Design/)
   assert.deepEqual(refusal("Part of #2548", docs, slice), [])
@@ -109,8 +117,32 @@ test("the hook stops opening a PR and arming a merge, not their other calls", ()
     { pr: "2983" },
     { pr: "" },
   ])
+  assert.deepEqual(gates("gh pr merge --auto --rebase 3022"), [{ pr: "3022" }])
+  assert.deepEqual(gates("gh pr merge -R o/r --auto 12"), [{ pr: "12" }])
+  assert.deepEqual(gates("GH_TOKEN=x gh pr create --fill"), [{ pr: "" }])
+  assert.deepEqual(gates("gh -R o/r pr merge --auto"), [{ pr: "" }])
+  assert.deepEqual(gates("echo $(gh pr create --fill)"), [{ pr: "" }])
   assert.deepEqual(gates("gh pr merge 2983 --disable-auto"), [])
   assert.deepEqual(gates("gh pr view 2983 && gh pr list"), [])
   assert.deepEqual(gates("git commit -m 'run gh pr merge --auto'"), [])
   assert.deepEqual(gates('gh pr edit 1 --body "then gh pr create"'), [])
+})
+
+test("a review's record names its level, and one of another target is none", () => {
+  const of = (skill, args) => skillOf({ skill, args })
+  assert.deepEqual(of("code-review", "medium"), {
+    skill: "code-review",
+    level: "medium",
+  })
+  assert.deepEqual(of("code-review", "--fix high"), {
+    skill: "code-review",
+    level: "high",
+  })
+  assert.deepEqual(of("code-review", ""), { skill: "code-review", level: "" })
+  assert.equal(of("code-review", "high 2983").skill, "")
+  assert.deepEqual(of("simplify", "focus on the hook"), {
+    skill: "simplify",
+    level: "",
+  })
+  assert.equal(of("plugin:simplify", "").skill, "simplify")
 })
