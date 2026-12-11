@@ -1546,7 +1546,7 @@ impl ModuleProject {
     }
 
     /// This module, as it is taken here now, or as it runs here.
-    fn itself(&self) -> Result<Arc<dyn Module>, Refusal> {
+    pub(crate) fn itself(&self) -> Result<Arc<dyn Module>, Refusal> {
         (self.taken.clone())
             .or_else(|| self.project.serving(self.module))
             .ok_or_else(|| Refusal::conflict(format!("{} does not run here.", self.module)))

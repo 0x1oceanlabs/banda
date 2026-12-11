@@ -755,6 +755,25 @@ mod tests {
         }
     }
 
+    /// What another Project asks of one here under no receipt needs `Read`
+    /// alone (ADR 0166, decision 6, amended 2026-12-11), and it reads by
+    /// the role of the Agent's Person here: an Agent of a viewer reads it
+    /// and changes nothing, and one of a Person who is no member here
+    /// reads nothing.
+    #[test]
+    fn an_agent_of_a_viewer_reads_and_of_one_no_member_reads_nothing() {
+        let (owner, ann, stranger) = (PersonId::new(), PersonId::new(), PersonId::new());
+        let members = Members::of(owner);
+        members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, Role::Viewer)]));
+        let (anns, strangers) = (AgentId::new(), AgentId::new());
+        members.acts_for(anns, ann);
+        members.acts_for(strangers, stranger);
+        let may = |agent, right| members.allows(&Participant::Agent(agent), right, false);
+        assert_eq!(may(anns, Right::Read), Ok(()));
+        assert!(may(anns, Right::Write).is_err());
+        assert!(may(strangers, Right::Read).is_err());
+    }
+
     /// A machine's own word stands as no Person, with no role, in a
     /// trusted Project too, on a machine of one member or more (ADR 0182,
     /// decision 3): it is allowed no right, and whose it is, none.
