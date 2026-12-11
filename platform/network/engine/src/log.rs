@@ -77,6 +77,10 @@ pub(crate) enum Does {
     /// 5), an age recipient: the last by `at` is the one a Project's file
     /// is sealed to, whichever machine signed it.
     Recovery { recipient: String },
+    /// The device of `key` seals a Project's file with `seal`, an age
+    /// X25519 recipient of a key of its own for that alone (ADR 0184,
+    /// decision 5): the last said holds, while the device is paired.
+    Seal { key: String, seal: String },
 }
 
 /// A Person's Quiet as the network's log says it (ADR 0181, decision 1):
@@ -229,6 +233,9 @@ pub(crate) struct Member {
     pub added_by: Option<DeviceId>,
     /// When a machine removed it; none while it is paired.
     pub removed_at: Option<i64>,
+    /// The age recipient it seals a Project's file with, the last it said
+    /// by `at`; none before it said one (ADR 0184, decision 5).
+    pub seal: Option<Recipient>,
 }
 
 /// A machine of the network, as the log reads.
@@ -260,12 +267,13 @@ pub(crate) struct Read {
     /// Each Person's Quiet, the last said by `at` (ADR 0181).
     pub quiet: std::collections::BTreeMap<PersonId, Quiet>,
     /// The recovery phrase's public half, the last said by `at` (ADR 0184).
-    pub recovery: Option<Recovery>,
+    pub recovery: Option<Recipient>,
 }
 
-/// The recovery phrase's public half as the log says it, and when.
+/// An age recipient as the log says it, the recovery phrase's or a
+/// device's seal key, and when it was said: the last by `at` holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Recovery {
+pub(crate) struct Recipient {
     pub recipient: String,
     pub at: i64,
 }
@@ -656,6 +664,7 @@ fn read_but<'a>(
                     added_at: body.at,
                     added_by: body.by,
                     removed_at: None,
+                    seal: None,
                 });
             }
             Does::Admit { machine } => {
@@ -733,11 +742,23 @@ fn read_but<'a>(
                     *held = quiet;
                 }
             }
+            // Any machine says a device's seal key: the last by `at`
+            // holds, as the device made it last.
+            Does::Seal { key, seal } => {
+                if let Some(one) = live(&mut read.devices, &key)
+                    && (one.seal.as_ref()).is_none_or(|held| body.at >= held.at)
+                {
+                    one.seal = Some(Recipient {
+                        recipient: seal,
+                        at: body.at,
+                    });
+                }
+            }
             // Any machine says the recovery phrase: the last by `at`
             // holds, as a Quiet does.
             Does::Recovery { recipient } => {
                 if (read.recovery.as_ref()).is_none_or(|held| body.at >= held.at) {
-                    read.recovery = Some(Recovery {
+                    read.recovery = Some(Recipient {
                         recipient,
                         at: body.at,
                     });

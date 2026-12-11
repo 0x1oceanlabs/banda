@@ -1568,6 +1568,7 @@ mod tests {
                     "network.leave",
                     "network.push_to",
                     "network.push_try",
+                    "network.seal_key",
                 ],
             ),
             (

@@ -29,6 +29,7 @@ import type { Quieting } from "./Quieting";
 import type { Reaching } from "./Reaching";
 import type { Remove } from "./Remove";
 import type { RemoveMachine } from "./RemoveMachine";
+import type { SealKey } from "./SealKey";
 import type { Serving } from "./Serving";
 import type { Shown } from "./Shown";
 import type { TeamAt } from "./TeamAt";
@@ -239,6 +240,11 @@ quieted: StreamMethod<Nothing, Quieted>,
  * those before by the old one alone. A `call`, so no receipt keeps it.
  */
 phrase: CallMethod<Nothing, Phrase>, 
+/**
+ * Says the X25519 key the device that asks seals a Project's file
+ * with, made for that alone (ADR 0184): each time it comes in.
+ */
+seal_key: CommandMethod<SealKey, null>, 
 /**
  * The Person's network as this machine has it: its
  * machines, each with the name it was admitted by and where its

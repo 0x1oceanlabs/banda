@@ -14,19 +14,23 @@
 //! browser's keys are X25519 at most, so the devices' keys could not stand
 //! beside them.
 //!
-//! The phrase is the one recipient for now: ADR 0184, decision 5, seals
-//! to each device's key and a team's admins' devices too, which wait
-//! (#2949).
+//! Each device of the network seals too, by a key of its own for that
+//! alone, never the one it is known by (decision 5, amended): an X25519
+//! key it makes, whose public half it says with `network.seal_key` each
+//! time it comes in, and the log keeps as its `seal` entry. A device that
+//! has said none is no recipient yet. Not here yet: a device opening a
+//! file, and a team's admins' devices.
 #![allow(deprecated)]
 
 use crate::{NetworkModule, Owner, Paired, internal, log};
 use age::x25519;
-use banda_kernel::{Call, Opening, Refusal, Sealer, Sealing, now_ms};
+use banda_kernel::methods::Nothing;
+use banda_kernel::{Call, DeviceId, Opening, Refusal, Sealer, Sealing, now_ms};
 use bip39::Mnemonic;
 use ring::hkdf;
 use ring::rand::{SecureRandom, SystemRandom};
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::io::{self, BufReader, Read, Write};
 use ts_rs::TS;
 use zeroize::Zeroizing;
@@ -36,6 +40,10 @@ const SALT: &[u8] = b"banda/recovery/1";
 
 /// What the phrase's key is for, beside its salt.
 const FOR: &[u8] = b"age X25519 identity";
+
+/// How long a device keeps its seal key before it may say another: an
+/// hour, in ms.
+const AGAIN: i64 = 60 * 60 * 1000;
 
 /// A recovery phrase as `network.phrase` makes it: shown to the Person
 /// once, then forgotten. The files sealed before it open by the phrase
@@ -72,12 +80,28 @@ fn phrase_of(words: &str) -> Result<Mnemonic, Refusal> {
     })
 }
 
+/// The seal key a device says it seals with (`network.seal_key`).
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct SealKey {
+    /// The public half of the X25519 key the device made for the seal
+    /// alone, as age writes a recipient: `age1…`.
+    pub seal: String,
+}
+
 impl NetworkModule {
     /// `network.phrase`: the owner's alone.
-    pub(crate) async fn phrase_for(&self, call: &Call) -> Result<Phrase, Refusal> {
-        let owner = self.owners(call)?;
+    pub(crate) async fn phrase(&self, call: Call, _: Nothing) -> Result<Phrase, Refusal> {
+        let owner = self.owners(&call)?;
         let paired = self.paired.clone();
         crate::written(move || paired.new_phrase(owner)).await
+    }
+
+    /// `network.seal_key`: said by a device of the network for itself.
+    pub(crate) async fn seal_key(&self, call: Call, said: SealKey) -> Result<(), Refusal> {
+        let device = crate::asks(&call)?;
+        let paired = self.paired.clone();
+        crate::written(move || paired.say_seal(device, said.seal)).await
     }
 }
 
@@ -139,16 +163,81 @@ impl Sealing for Sealed {
     }
 }
 
-impl Sealer for Paired {
-    fn seal(&self, to: Box<dyn Write + Send>) -> Result<Box<dyn Sealing>, Refusal> {
-        let recovery = (self.0.log.lock().unwrap().read().recovery.clone()).ok_or_else(|| {
+impl Paired {
+    /// Says `seal` in the network's log as the seal key of `device`, one
+    /// of the network's own, where it is not what the log says already: a
+    /// device says it each time it comes in.
+    fn say_seal(&self, device: DeviceId, seal: String) -> Result<(), Refusal> {
+        seal.parse::<x25519::Recipient>()
+            .map_err(|_| Refusal::invalid("This is no X25519 key as age writes one: age1…"))?;
+        let _changing = self.0.changing.lock().unwrap();
+        let mut log = self.0.log.lock().unwrap();
+        let Some(one) = (log.read().devices.iter())
+            .find(|one| one.device.id == device && one.removed_at.is_none())
+        else {
+            return Err(Refusal::invalid(
+                "This device is not in this machine's owner's network now: pair it here, or say it again once this machine has heard of it.",
+            ));
+        };
+        let now = now_ms();
+        // Past the one held, so it holds whatever this machine's clock says.
+        let at = (one.seal.as_ref()).map_or(now, |held| now.max(held.at.saturating_add(1)));
+        match &one.seal {
+            Some(held) if held.recipient == seal => return Ok(()),
+            // A device keeps its seal key: a new one an hour after the
+            // last, at most, so no device fills the log.
+            Some(held) if now.saturating_sub(held.at) < AGAIN => {
+                return Err(Refusal::conflict(
+                    "This device said another seal key less than an hour ago: say this one again later.",
+                ));
+            }
+            _ => {}
+        }
+        if !log.has_room() {
+            return Err(Refusal::conflict(
+                "The network's log is half full: this device's seal key waits until it has room.",
+            ));
+        }
+        let does = log::Does::Seal {
+            key: one.device.key.clone(),
+            seal,
+        };
+        log.write(&self.0.host, at, None, does).map_err(internal)?;
+        self.settled(&mut log)
+    }
+
+    /// Who a Project's file is sealed to now: the recovery phrase, and
+    /// each device of the network that said its seal key.
+    fn recipients(&self) -> Result<Vec<x25519::Recipient>, Refusal> {
+        let log = self.0.log.lock().unwrap();
+        let read = log.read();
+        let recovery = (read.recovery.as_ref()).ok_or_else(|| {
             Refusal::invalid(
                 "There is no recovery phrase to seal this file to yet: make one with network.phrase first.",
             )
         })?;
-        let recipient: x25519::Recipient = recovery.recipient.parse().map_err(internal)?;
-        let recipients = [&recipient as &dyn age::Recipient];
-        let sealing = age::Encryptor::with_recipients(recipients.into_iter()).map_err(internal)?;
+        let phrase = recovery.recipient.parse().map_err(internal)?;
+        // A seal key this Banda does not read, as a later one's kind, is
+        // left out, not a refusal of every file.
+        let devices = (read.devices.iter())
+            .filter(|one| one.removed_at.is_none())
+            .filter_map(|one| one.seal.as_ref())
+            .filter_map(|seal| match seal.recipient.parse() {
+                Ok(recipient) => Some(recipient),
+                Err(error) => {
+                    tracing::warn!(%error, "a device's seal key is not read: it is no recipient");
+                    None
+                }
+            });
+        Ok(std::iter::once(phrase).chain(devices).collect())
+    }
+}
+
+impl Sealer for Paired {
+    fn seal(&self, to: Box<dyn Write + Send>) -> Result<Box<dyn Sealing>, Refusal> {
+        let recipients = self.recipients()?;
+        let recipients = recipients.iter().map(|one| one as &dyn age::Recipient);
+        let sealing = age::Encryptor::with_recipients(recipients).map_err(internal)?;
         Ok(Box::new(Sealed(sealing.wrap_output(to).map_err(internal)?)))
     }
 
@@ -181,27 +270,36 @@ mod tests {
     use crate::invited::Owner;
     use banda_kernel::{Code, PersonId};
 
-    /// Seals `inside` by `paired`, and opens it again by `words`.
+    /// Where a test's file is written.
+    struct To(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl Write for To {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().write(bytes)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// `inside`, sealed by `sealer`.
+    fn sealed(sealer: &Paired, inside: &[u8]) -> Vec<u8> {
+        let file = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut sealing = sealer.seal(Box::new(To(file.clone()))).unwrap();
+        sealing.write_all(inside).unwrap();
+        sealing.finish().unwrap();
+        file.lock().unwrap().clone()
+    }
+
+    /// Seals `inside` by `sealer`, and opens it again by `words` on `paired`.
     fn round(
         paired: &Paired,
         sealer: &Paired,
         words: &str,
         inside: &[u8],
     ) -> Result<Vec<u8>, Refusal> {
-        let file = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        struct To(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
-        impl Write for To {
-            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-                self.0.lock().unwrap().write(bytes)
-            }
-            fn flush(&mut self) -> io::Result<()> {
-                Ok(())
-            }
-        }
-        let mut sealing = sealer.seal(Box::new(To(file.clone())))?;
-        sealing.write_all(inside).unwrap();
-        sealing.finish().unwrap();
-        let sealed = file.lock().unwrap().clone();
+        let sealed = sealed(sealer, inside);
         assert!(
             !sealed.windows(inside.len()).any(|at| at == inside),
             "sealed"
@@ -254,6 +352,85 @@ mod tests {
         let garbage = Opening::Phrase(next);
         let not = arc.open(Box::new(io::Cursor::new(b"not age".to_vec())), &garbage);
         assert_eq!(not.err().unwrap().code, Code::Invalid);
+    }
+
+    /// Pairs a device of `byte`'s key on `paired`, as the Person allows
+    /// it: its id, and its key as the log names it.
+    fn pair(paired: &Paired, byte: u8) -> (DeviceId, String) {
+        let code = format!("ABC{byte}-DEFG");
+        let asking = crate::tests::asking(byte, &format!("device {byte}"), &code);
+        // Held until it is answered: one no device waits on any more goes.
+        let _waits = banda_kernel::devices::Devices::ask(paired, asking).unwrap();
+        let device = paired.allow(&code, None, paired.0.owner).unwrap();
+        (device.id, device.key)
+    }
+
+    /// Whether the file `paired` seals opens by `key` alone, as a device
+    /// holding it opens it.
+    fn opens_by(paired: &Paired, key: &x25519::Identity) -> bool {
+        let file = sealed(paired, b"inside");
+        let opening = age::Decryptor::new_buffered(&file[..]).unwrap();
+        opening
+            .decrypt([key as &dyn age::Identity].into_iter())
+            .is_ok()
+    }
+
+    /// Each device of the network that says its seal key is sealed to,
+    /// beside the phrase; one removed is not, and saying the same key
+    /// again writes nothing.
+    #[test]
+    fn a_file_is_sealed_to_each_device_that_said_its_seal_key() {
+        let state = tempfile::tempdir().unwrap();
+        let paired = Paired::open(state.path(), PersonId::new()).unwrap();
+        paired.new_phrase(Owner::machine()).unwrap();
+        let ((laptop, laptop_key), (phone, _)) = (pair(&paired, 1), pair(&paired, 2));
+        let (laptop_s, phone_s) = (x25519::Identity::generate(), x25519::Identity::generate());
+        assert!(!opens_by(&paired, &laptop_s), "said none yet");
+
+        let say =
+            |device, key: &x25519::Identity| paired.say_seal(device, key.to_public().to_string());
+        say(laptop, &laptop_s).unwrap();
+        let had = paired.entries().len();
+        say(laptop, &laptop_s).unwrap();
+        assert_eq!(paired.entries().len(), had, "said once");
+        say(phone, &phone_s).unwrap();
+        assert!(opens_by(&paired, &laptop_s) && opens_by(&paired, &phone_s));
+        assert_eq!(
+            paired.recipients().unwrap().len(),
+            3,
+            "the phrase and two devices"
+        );
+
+        paired.remove(Owner::machine(), phone, None).unwrap();
+        assert!(
+            !opens_by(&paired, &phone_s),
+            "a device removed seals no more"
+        );
+        assert!(opens_by(&paired, &laptop_s));
+
+        // A new key within the hour waits; one said by `at` past the held
+        // one holds, whatever order the log reads them in; one this Banda
+        // does not read is left out, and the rest are sealed to.
+        let again = say(laptop, &x25519::Identity::generate()).unwrap_err();
+        assert_eq!(again.code, Code::Conflict, "{again:?}");
+        let write = |at: i64, seal: &str| {
+            let does = log::Does::Seal {
+                key: laptop_key.clone(),
+                seal: seal.to_owned(),
+            };
+            let mut log = paired.0.log.lock().unwrap();
+            log.write(&paired.0.host, at, None, does).unwrap();
+        };
+        write(1, "age1older");
+        assert!(opens_by(&paired, &laptop_s), "an older one holds not");
+        write(now_ms() + 1000, "age1pq-of-a-later-banda");
+        assert!(!opens_by(&paired, &laptop_s), "the later one holds");
+        assert_eq!(paired.recipients().unwrap().len(), 1, "the phrase alone");
+
+        let wrong = paired.say_seal(laptop, "not a key".to_owned()).unwrap_err();
+        assert_eq!(wrong.code, Code::Invalid);
+        let stranger = paired.say_seal(DeviceId::new(), laptop_s.to_public().to_string());
+        assert_eq!(stranger.unwrap_err().code, Code::Invalid);
     }
 
     #[test]
