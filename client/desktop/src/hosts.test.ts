@@ -3411,16 +3411,16 @@ it.live(
         // Nor its door or key on disk: it is handed again each run.
         expect(existsSync(join(fake.dir, "host-doors.json"))).toBe(false)
         expect(existsSync(join(fake.dir, "host-keys.json"))).toBe(false)
-        // Given ssh settings, it is a row of the file by its door, which
-        // is that machine still.
-        yield* hosts.set(live.name, { banda: "~/bin/banda" })
-        const hosts_ = (yield* hosts.current).map(({ name, door, banda }) => ({
-          name,
-          door,
-          banda,
-        }))
+        // Given ssh settings, or the relay it says once joined at its
+        // door (C2), it is a row of the file by its door, which is that
+        // machine still.
+        const relay = "https://relay.banda.so"
+        yield* hosts.set(live.name, { banda: "~/bin/banda", relay })
+        const hosts_ = (yield* hosts.current).map(
+          ({ name, door, banda, relay }) => ({ name, door, banda, relay })
+        )
         expect(hosts_).toEqual([
-          { name: live.name, door: at, banda: "~/bin/banda" },
+          { name: live.name, door: at, banda: "~/bin/banda", relay },
         ])
         yield* hosts.hand([])
         yield* hosts.remove(hosts_[0]!.name, handedNot)

@@ -359,8 +359,8 @@ const keyLine = (key: string) =>
   new RegExp(`^(\\s*${key}\\s*=\\s*)(?:"[^"\\\\]*"|'[^']*')(\\s*(?:#.*)?)$`)
 const BLANK = /^\s*(?:#.*)?$/
 
-/** `text` with host `name`'s `ssh` and `banda` set in place as `change`
- * says, an empty one taken out: the line that holds each, its comment
+/** `text` with host `name`'s `ssh`, `banda` and `relay` set in place as
+ * `change` says, an empty one taken out: the line that holds each, its comment
  * kept, or a new line after the host's last; its other keys, the
  * comments and every other host as they were. Or why it cannot be. Its
  * values are plain (`addressRefusal`), so JSON's quotes are TOML's. */
@@ -464,8 +464,9 @@ export function addOf(
   return "why" in added ? added : { text: added.text, value: entry }
 }
 
-/** `hosts.toml`'s `text` with host `name`'s `ssh` or `banda` changed as
- * `change` says (`setIn`), an empty `banda` none; and the entry written.
+/** `hosts.toml`'s `text` with host `name`'s `ssh`, `banda` or `relay`
+ * changed as `change` says (`setIn`), an empty `banda` none; and the
+ * entry written.
  * Or why not: no such host, an address Banda refuses, or one of a
  * machine another host reaches. */
 export function setOf(
@@ -1302,6 +1303,7 @@ export class Hosts extends Context.Service<
                   door,
                   banda: to.banda,
                   ...(to.ssh ? { ssh: to.ssh } : {}),
+                  ...(to.relay ? { relay: to.relay } : {}),
                 })
               )
             }),
