@@ -381,9 +381,12 @@ function project(state: ThreadState, event: Event): ThreadState {
     }
     case "turn.started": {
       const started = state.turns.find((t) => t.id === fact.payload.turn)
-      // A message reads where its turn starts, unless an earlier turn ran it.
+      // A message reads where its turn starts, unless an earlier turn ran it
+      // or this one ran it before a restart cut it.
       const first =
-        started && firstTurnOf(state.turns, started.message)?.id === started.id
+        started &&
+        started.started === undefined &&
+        firstTurnOf(state.turns, started.message)?.id === started.id
       const message = first && state.items.find((i) => i.id === started.message)
       return {
         ...next,
