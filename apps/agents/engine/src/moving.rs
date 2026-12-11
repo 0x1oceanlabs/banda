@@ -420,7 +420,9 @@ fn agents_may_not(ask: &MoveTo) -> Option<&'static str> {
         return Some("`message` is your Person's to give: send it once the Task moved.");
     }
     if ask.there.is_some() {
-        return Some("An Agent moves a Task to another Project of this machine only, for now.");
+        return Some(
+            "An Agent moves a Task to another Project of this machine only: ask your Person to move it to another machine.",
+        );
     }
     None
 }

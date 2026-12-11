@@ -332,7 +332,7 @@ struct Came {
 fn person_only(call: &Call) -> Result<(), Refusal> {
     if call.participant().agent().is_some() {
         return Err(Refusal::forbidden(
-            "Only a Person moves a Task to another machine.",
+            "Only a Person moves a Task to another machine: ask your Person to move it.",
         ));
     }
     Ok(())
