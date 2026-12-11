@@ -46,7 +46,8 @@ mod walled;
 mod write;
 
 use banda_kernel::{
-    Call, Changed, Code, Kind, Module, Nothing, Participant, Reach, Refusal, Right, Stream, host,
+    Call, Changed, Code, Kind, Module, Nothing, Participant, ProjectId, Reach, Refusal, Right,
+    Stream, host,
 };
 use model::{
     Archive, ArchiveAsk, CancelAsk, Counted, Done, FindAsk, Found, Info, InfoAsk, ItemsAsk, Job,
@@ -154,9 +155,10 @@ pub struct Files {
     /// Who wrote each file last through `files.write`, and its hash then,
     /// so a write refused can say who moved the file.
     wrote: Arc<Mutex<HashMap<PathBuf, (String, Participant)>>>,
-    /// The moves and copies running that a caller named, each with what
-    /// stops it.
-    jobs: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+    /// The moves and copies running that a caller named, by their
+    /// Project and name, each with what stops it: a cancel stops only its
+    /// own Project's job, and a name runs once in a Project (#2936).
+    jobs: Arc<Mutex<HashMap<JobOf, Arc<AtomicBool>>>>,
     /// Where files' small pictures are kept, and how many are made at
     /// once.
     thumbs: Arc<thumb::Thumbs>,
@@ -266,9 +268,9 @@ banda_kernel::methods! {
         /// does, and it says how far it is, stops and ends as `copy`
         /// does. Only the Person's.
         stream place(PlaceAsk) -> Job, Write;
-        /// Stops a move or a copy that named its job: what it left half
-        /// done is removed, and it says what it did. The pieces
-        /// `take_piece` kept for the job go too.
+        /// Stops a move or a copy that named its job in this Project: what
+        /// it left half done is removed, and it says what it did. The
+        /// pieces `take_piece` kept for the job go too.
         command cancel(CancelAsk) -> (), Write;
         /// Sends paths to the system's Trash, and answers how to put them
         /// back, where the system lets an app (not on macOS).
@@ -517,6 +519,9 @@ fn walls(call: &Call) -> Option<Vec<PathBuf>> {
 fn walled_in(call: &Call) -> Option<PathBuf> {
     walls(call).and_then(|folders| folders.into_iter().next())
 }
+
+/// A named job, by its Project and its name.
+type JobOf = (ProjectId, String);
 
 /// `work` for `call`, off the engine's threads: an Agent's on a thread
 /// the kernel keeps to its Project's folder ([`walled`]).
@@ -938,10 +943,18 @@ impl Files {
     ) -> Result<(), Refusal> {
         let stop = Arc::new(AtomicBool::new(false));
         let jobs = self.jobs.clone();
+        let job = job.map(|job| (call.project().id(), job));
         if let Some(job) = &job {
-            (jobs.lock().unwrap()).insert(job.clone(), stop.clone());
+            let mut running = jobs.lock().unwrap();
+            if running.contains_key(job) {
+                return Err(Refusal::conflict(
+                    "A job of that name runs in this Project already.",
+                ));
+            }
+            running.insert(job.clone(), stop.clone());
         }
-        started(call, move || {
+        let named = job.clone();
+        let started = started(call, move || {
             let mut tell = |piece: Job| {
                 if let Ok(piece) = serde_json::to_value(piece) {
                     let _ = say.blocking_send(piece);
@@ -957,7 +970,14 @@ impl Files {
                 jobs.lock().unwrap().remove(&job);
             }
             tell(Job::Done(done));
-        })
+        });
+        // One that never started leaves its name free.
+        if started.is_err()
+            && let Some(job) = named
+        {
+            self.jobs.lock().unwrap().remove(&job);
+        }
+        started
     }
 
     async fn take_piece(&self, call: Call, ask: PieceAsk) -> Result<(), Refusal> {
@@ -1009,7 +1029,8 @@ impl Files {
     }
 
     async fn cancel(&self, call: Call, ask: CancelAsk) -> Result<(), Refusal> {
-        if let Some(stop) = self.jobs.lock().unwrap().get(&ask.job) {
+        let job = (call.project().id(), ask.job.clone());
+        if let Some(stop) = self.jobs.lock().unwrap().get(&job) {
             stop.store(true, Ordering::Relaxed);
         }
         if carried::person_only(&call).is_ok()

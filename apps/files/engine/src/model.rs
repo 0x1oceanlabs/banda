@@ -453,7 +453,8 @@ pub struct MoveAsk {
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     #[ts(optional, as = "Option<std::collections::BTreeMap<String, Clash>>")]
     pub answers: std::collections::BTreeMap<String, Clash>,
-    /// Names the job, so `files.cancel` can stop it.
+    /// Names the job, so `files.cancel` in its Project can stop it; a
+    /// name that runs there already is refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub job: Option<String>,

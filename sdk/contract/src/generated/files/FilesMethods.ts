@@ -152,9 +152,9 @@ take_piece: CommandMethod<PieceAsk, null>,
  */
 place: StreamMethod<PlaceAsk, Job>, 
 /**
- * Stops a move or a copy that named its job: what it left half
- * done is removed, and it says what it did. The pieces
- * `take_piece` kept for the job go too.
+ * Stops a move or a copy that named its job in this Project: what
+ * it left half done is removed, and it says what it did. The
+ * pieces `take_piece` kept for the job go too.
  */
 cancel: CommandMethod<CancelAsk, null>, 
 /**
