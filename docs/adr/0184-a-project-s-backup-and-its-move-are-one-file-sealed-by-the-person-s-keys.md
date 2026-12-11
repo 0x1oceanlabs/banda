@@ -136,7 +136,9 @@ other form or key, on the same day.
    sealed bytes into storage, and the bytes go there past `api`. This is a
    fourth time a machine speaks to `api`, beside Bind, Unbind and a new
    relay (ADR 0178, decision 3, amended here). How the calls look, and
-   their checks, is the cloud track's (#2569).
+   their checks, is the cloud track's (#2569), as its lead's
+   [note](https://github.com/0x1oceanlabs/banda/issues/2569#issuecomment-7623742789)
+   says.
 
    _Added on 2026-12-11, after this ADR merged: it stood under "Not
    decided here" until Roma answered._
