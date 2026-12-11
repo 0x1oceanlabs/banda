@@ -92,7 +92,7 @@ impl Module for Notes {
         match method {
             "add" | "stamp" | "linger" | "post" | "touch" | "type" | "give" => Some(Right::Write),
             "list" => Some(Right::Read),
-            "purge" => Some(Right::Manage),
+            "purge" | "hand" => Some(Right::Manage),
             "admin" => Some(Right::Administer),
             "count" => Some(Right::Read),
             "pass" | "whose" => Some(Right::Read),
@@ -103,7 +103,7 @@ impl Module for Notes {
 
     fn kind(&self, method: &str) -> Option<Kind> {
         match method {
-            "add" | "purge" | "stamp" | "linger" | "post" | "give" => Some(Kind::Command),
+            "add" | "purge" | "stamp" | "linger" | "post" | "give" | "hand" => Some(Kind::Command),
             "list" | "pass" | "whose" | "show" | "touch" | "type" | "admin" => Some(Kind::Call),
             "count" => Some(Kind::Stream),
             _ => None,
@@ -189,7 +189,8 @@ impl Module for Notes {
                 self.typed.lock().unwrap().push(text);
                 Ok(Value::Null)
             }
-            "give" => {
+            // `give` as `Write`, `hand` as `Manage`, as a Task's move is.
+            "give" | "hand" => {
                 let to: ProjectId = decode(params["to"].clone())?;
                 let text = params["text"].as_str().unwrap_or_default().to_owned();
                 let other = call.other(to).await?;
@@ -4613,7 +4614,7 @@ async fn letters_that_start_alike_are_told_apart() {
 }
 
 #[tokio::test]
-async fn a_persons_command_reaches_another_project_and_an_agents_never_does() {
+async fn a_persons_command_reaches_another_project_and_an_agents_only_where_it_manages() {
     let dir = tempfile::tempdir().unwrap();
     let owner = PersonId::new();
     let notes = Notes::default();
@@ -4638,25 +4639,47 @@ async fn a_persons_command_reaches_another_project_and_an_agents_never_does() {
     assert_eq!(items(&home).await, json!(["moved"]));
     assert_eq!(items(&work).await, json!([]));
 
-    // An Agent's pass keeps it in its own Project, whatever it calls.
+    // An Agent's pass keeps it in its own Project, but in a method that
+    // manages it, which it calls where its Person trusts the Project
+    // (ADR 0162, decisions 7 and 8).
     let agent = Caller::agent(AgentId::new(), work.id);
-    let by_agent = kernel.call(
-        agent,
-        "notes.give",
-        Some(work.id),
-        Some(CommandId::new()),
-        give(home.id),
+    let trust = async |trusted: bool| {
+        let trust = json!({ "project": work.id, "trusted": trusted });
+        let command = Some(CommandId::new());
+        let said = kernel.call(person, "projects.trust", None, command, trust);
+        said.await.unwrap();
+    };
+    let by_agent = |method: &'static str| {
+        let command = Some(CommandId::new());
+        kernel.call(agent.clone(), method, Some(work.id), command, give(home.id))
+    };
+    trust(true).await;
+    let refused = by_agent("notes.give").await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden);
+    assert_eq!(
+        refused.message,
+        "An Agent reaches another Project only in what manages its own."
     );
-    assert_eq!(by_agent.await.unwrap_err().code, Code::Forbidden);
+    trust(false).await;
+    let refused = by_agent("notes.hand").await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden);
+    assert_eq!(items(&home).await, json!(["moved"]));
+    trust(true).await;
+    by_agent("notes.hand").await.unwrap();
+    assert_eq!(items(&home).await, json!(["moved", "moved"]));
     // Nor does one with no pass, whose own Project is no wall.
     let unwalled = kernel.call(
         Participant::Agent(AgentId::new()),
-        "notes.give",
+        "notes.hand",
         Some(work.id),
         Some(CommandId::new()),
         give(home.id),
     );
-    assert_eq!(unwalled.await.unwrap_err().code, Code::Forbidden);
+    let refused = unwalled.await.unwrap_err();
+    assert_eq!(
+        refused.message,
+        "An Agent changes this only where its Person trusts its Project."
+    );
     // Its own Project is no other, and one there is not, is not found.
     let own = kernel.call(
         person,
@@ -4674,7 +4697,7 @@ async fn a_persons_command_reaches_another_project_and_an_agents_never_does() {
         give(ProjectId::new()),
     );
     assert_eq!(nowhere.await.unwrap_err().code, Code::NotFound);
-    assert_eq!(items(&home).await, json!(["moved"]));
+    assert_eq!(items(&home).await, json!(["moved", "moved"]));
     assert_eq!(items(&work).await, json!([]));
 }
 

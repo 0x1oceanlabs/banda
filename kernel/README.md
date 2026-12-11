@@ -196,7 +196,10 @@ The kernel holds only what every module needs, and it names no module.
   kernel checks it where it finds the Project, before the access decision
   (`access::within`), for the API and for callers in the engine alike. A
   call that names no Project runs in the pass's; any other Project is
-  refused. `projects.list` shows it only its own.
+  refused. `projects.list` shows it only its own. Its one way past it is
+  `Call::other`, in a method that needs `Manage`, which it calls where
+  its Person trusts its Project: it writes in the other Project by its
+  Person's role (`access::reaches_others`; ADR 0162, decisions 7 and 8).
 - **What only main calls.** A `methods!` line marked `here` is called
   only by a program on this machine, as the window's main hands the seed
   of its device key (`network.dial`): its dispatch asks
@@ -748,6 +751,9 @@ command (with its ID)
   `access.rs`, where `Members` is the one caller of `decide` (ADR 0179,
   decision 20); `decide` is private there, so the compiler holds that it
   has no other.
+  A fourth list holds where a handler still asks by hand whether its
+  caller is an Agent: who may do what is its method's right alone (ADR
+  0162, decision 8), and the list falls as each becomes one.
   Only the network module's engine crate depends on iroh, by any name
   (ADR 0177, decision 2).
 - **The fence's tests** make real namespaces. Where the system refuses

@@ -609,6 +609,40 @@ impl From<Participant> for Caller {
     }
 }
 
+/// Whether a call of `participant`'s, to a method that needs `right`,
+/// may reach the other Projects of this machine beside its own
+/// (`Call::other`): a Person's may; an Agent's only where the method needs
+/// `Manage`, which the kernel allows it where its Person trusts its
+/// Project. So an Agent moves a Task as its Person does, by the method's
+/// right and nothing else (ADR 0162, decisions 7 and 8).
+pub(crate) fn reaches_others(participant: &Participant, right: Option<Right>) -> bool {
+    !matches!(participant, Participant::Agent(_)) || right == Some(Right::Manage)
+}
+
+/// What a call that may reach no other Project is told (`reaches_others`).
+pub(crate) fn reaches_none(participant: &Participant, method: &str) -> Refusal {
+    match participant {
+        Participant::Agent(_) => {
+            Refusal::forbidden("An Agent reaches another Project only in what manages its own.")
+        }
+        _ => Refusal::invalid(format!("{method} reaches no other Project.")),
+    }
+}
+
+/// Whether a call that may reach other Projects (`reaches_others`) reaches
+/// `project`: a Person's, within its wall, if any; an Agent's crosses its
+/// pass's, as its method manages its own Project.
+pub(crate) fn crosses(
+    participant: &Participant,
+    wall: Option<ProjectId>,
+    project: ProjectId,
+) -> Result<(), Refusal> {
+    match participant {
+        Participant::Agent(_) => Ok(()),
+        _ => within(wall, Some(project)),
+    }
+}
+
 /// The Project wall (ADR 0019, decision 2): a caller with a pass works only
 /// in the Project of its pass, `only`; one with `None` works anywhere.
 /// `project` is the one a call, a subscription or a stream is for. The

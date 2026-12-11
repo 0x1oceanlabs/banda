@@ -326,8 +326,8 @@ pub struct Call {
     /// The Copy its caller's pass names (ADR 0145, decision 7), for a call
     /// to a module of the machine, which is seen in no Project's Copy.
     works_in: Option<String>,
-    /// Every Project of this machine, which a call of their owner's may
-    /// reach ([`Call::other`]); none for a stream.
+    /// Every Project of this machine, which a call may reach
+    /// ([`Call::other`]); none for a stream.
     projects: Option<Projects>,
     /// Where a delivered command came from ([`ModuleProject::deliver`]);
     /// none for any other call.
@@ -560,26 +560,24 @@ impl Call {
     }
 
     /// This module in `project`, another open Project of this machine, for
-    /// a call of their owner's that moves the module's own data there, as
-    /// a Person moves a Thread to another Project (ADR 0098, decision 14).
-    /// What it writes there is the module's own, in that Project's store
-    /// and data, under no receipt: it is the call's to write once. Only a
-    /// Person reaches it, the owner, whose every right holds there too: an
-    /// Agent stays in its own Project, with a pass or without, whatever
-    /// right the method needs. The call's own Project is no other.
+    /// a call that moves the module's own data there, as a Thread moves to
+    /// another Project (ADR 0098, decision 14). What it writes there is the
+    /// module's own, in that Project's store and data, under no receipt:
+    /// it is the call's to write once. Its caller writes there by its
+    /// role; an Agent crosses its Project's wall only in a call whose
+    /// method needs `Manage` (`access::reaches_others`). The call's own
+    /// Project is no other.
     pub async fn other(&self, project: ProjectId) -> Result<Other, Refusal> {
-        if self.participant.agent().is_some() {
-            return Err(Refusal::forbidden(
-                "An Agent reaches no Project but its own.",
-            ));
-        }
-        access::within(self.wall.map(|wall| wall.project), Some(project))?;
+        // The right its method needs, as the Project serves it now.
+        let right = (self.method.split_once('.'))
+            .and_then(|(module, rest)| self.project.project.serving(module)?.right(rest));
+        let projects = (self.projects.as_ref())
+            .filter(|_| access::reaches_others(&self.participant, right))
+            .ok_or_else(|| access::reaches_none(&self.participant, &self.method))?;
+        access::crosses(&self.participant, self.wall.map(|w| w.project), project)?;
         if project == self.project.id() {
             return Err(Refusal::invalid("That is the Project this call runs in."));
         }
-        let projects = (self.projects.as_ref()).ok_or_else(|| {
-            Refusal::invalid(format!("{} reaches no other Project.", self.method))
-        })?;
         let reached = crate::kernel::reach(projects, project, true).await?;
         // Writing needs no trust.
         reached
