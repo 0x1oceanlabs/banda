@@ -172,7 +172,7 @@ async fn an_agent_brings_a_file_of_another_project_whole_where_its_person_trusts
     let ask =
         json!({ "project": there, "path": "notes/big.bin", "into": "in", "name": "copy.bin" });
     let heard = machine.bring(agent.clone(), ask).await.unwrap();
-    let landed = folder.join("in/copy.bin");
+    let landed = folder.join("in").join("copy.bin");
     assert_eq!(
         done(&heard).paths,
         vec![landed.to_string_lossy().into_owned()]
