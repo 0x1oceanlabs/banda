@@ -20,7 +20,7 @@ import {
   TraceTitle,
 } from "@banda/ui/components/trace"
 import { cn } from "@banda/ui/lib/utils"
-import { ArrowDownIcon } from "lucide-react"
+import { ArrowDownIcon, ClockIcon } from "lucide-react"
 import { type Listing, threadOf, working } from "./state"
 import { type QueueActions, steerable, type Waiting } from "./queued"
 import type { Asker } from "../entries/parts/Brief"
@@ -260,12 +260,23 @@ export function Transcript({
             {turn?.state === "queued" && (
               <MessageScrollerItem key="getting-ready">
                 <Trace>
-                  <TraceLine status="running">
-                    <TraceIcon>
-                      <Spinner className="motion-reduce:animate-none" />
-                    </TraceIcon>
-                    <TraceTitle>{`${name} is getting ready…`}</TraceTitle>
-                  </TraceLine>
+                  {state.now === "restarts" ? (
+                    // The engine drains before a restart: the turn waits,
+                    // and nothing gets ready (ADR 0086, decision 6).
+                    <TraceLine status="pending">
+                      <TraceIcon>
+                        <ClockIcon />
+                      </TraceIcon>
+                      <TraceTitle>Waits for the restart</TraceTitle>
+                    </TraceLine>
+                  ) : (
+                    <TraceLine status="running">
+                      <TraceIcon>
+                        <Spinner className="motion-reduce:animate-none" />
+                      </TraceIcon>
+                      <TraceTitle>{`${name} is getting ready…`}</TraceTitle>
+                    </TraceLine>
+                  )}
                 </Trace>
               </MessageScrollerItem>
             )}
