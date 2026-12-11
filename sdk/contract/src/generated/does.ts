@@ -147,6 +147,8 @@ export const DOES = {
   "files.copy": "act",
   "files.take_piece": "act",
   "files.place": "act",
+  "files.bring": "act",
+  "files.piece": "read",
   "files.cancel": "act",
   "files.trash": "act",
   "files.trashed": "read",

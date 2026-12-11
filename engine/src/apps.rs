@@ -1462,6 +1462,11 @@ mod tests {
                 ],
             ),
             (
+                Called,
+                "an Agent brings a file of another Project with `banda call`, as it copies one here",
+                &["files.bring"],
+            ),
+            (
                 Windows,
                 "what the Files Pane says of the Person's hand: a file opened, one carried from another machine, a job stopped",
                 &[

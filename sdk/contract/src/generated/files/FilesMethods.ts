@@ -5,6 +5,7 @@ import type { Nothing } from "../Nothing";
 import type { StreamMethod } from "../StreamMethod";
 import type { Archive } from "./Archive";
 import type { ArchiveAsk } from "./ArchiveAsk";
+import type { BringAsk } from "./BringAsk";
 import type { CancelAsk } from "./CancelAsk";
 import type { Counted } from "./Counted";
 import type { Done } from "./Done";
@@ -22,7 +23,9 @@ import type { MakeAsk } from "./MakeAsk";
 import type { MoveAsk } from "./MoveAsk";
 import type { Opened } from "./Opened";
 import type { OpenedAsk } from "./OpenedAsk";
+import type { Piece } from "./Piece";
 import type { PieceAsk } from "./PieceAsk";
+import type { PieceAt } from "./PieceAt";
 import type { PlaceAsk } from "./PlaceAsk";
 import type { Places } from "./Places";
 import type { ReadAsk } from "./ReadAsk";
@@ -151,6 +154,20 @@ take_piece: CommandMethod<PieceAsk, null>,
  * does. Only the Person's.
  */
 place: StreamMethod<PlaceAsk, Job>, 
+/**
+ * Copies a file of another Project, of another machine of the
+ * Person's network or of this one, into a folder here, as `place`
+ * does: an Agent's, where its Person trusts this Project (ADR
+ * 0162, decision 7). It reads there by the Agent's rights, walled
+ * in that Project, and keeps nothing there; the Person's window
+ * carries one itself.
+ */
+bring: StreamMethod<BringAsk, Job>, 
+/**
+ * A piece of a file, which `bring` in another Project asks of this
+ * one alone: never a call of its own.
+ */
+piece: CallMethod<PieceAt, Piece>, 
 /**
  * Stops a move or a copy that named its job in this Project: what
  * it left half done is removed, and it says what it did. The

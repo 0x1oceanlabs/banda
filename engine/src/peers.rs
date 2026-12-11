@@ -13,14 +13,32 @@
 
 use crate::Failure;
 use crate::meet::ANSWERING;
-use banda_kernel::{Bring, GATHERING, Gather, Machines, Refusal, machine_away, no_project};
+use banda_kernel::{
+    Bring, GATHERING, Gather, Machines, ProjectId, Refusal, machine_away, no_project,
+};
 use banda_network::{Member, Paired};
 use futures::StreamExt;
 use futures::stream::FuturesUnordered;
 use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::Mutex;
 
-/// The network's machines, come to as this machine.
-pub struct Peers(pub Paired);
+/// The network's machines, come to as this machine, with the one that
+/// last answered for a Project a call was asked of: a file's next piece
+/// goes to it first, not to every machine again.
+pub struct Peers {
+    paired: Paired,
+    found: Mutex<HashMap<ProjectId, String>>,
+}
+
+impl Peers {
+    pub fn new(paired: Paired) -> Peers {
+        Peers {
+            paired,
+            found: Mutex::default(),
+        }
+    }
+}
 
 /// What one machine made of a command brought to it.
 enum Came {
@@ -32,49 +50,103 @@ enum Came {
     NotHere,
     /// None of its doors let this machine in: the Project may be there.
     Away,
+    /// Its engine is older than a call asked of one Project, and asks a
+    /// command's ID of it, whether it has the Project or not.
+    Old,
 }
 
 impl Peers {
     async fn at(&self, other: &Member, bring: &Bring) -> Came {
-        let Ok(mut client) = crate::meet::at_member(&self.0, other).await else {
+        let Ok(mut client) = crate::meet::at_member(&self.paired, other).await else {
             return Came::Away;
         };
-        let cut = || {
-            Refusal::may_have_run(
+        let cut = || match bring.command {
+            Some(_) => Refusal::may_have_run(
                 "The machine of that Project took the message and did not say how it went: it \
                  may be there.",
-            )
+            ),
+            None => Refusal::app_unavailable(
+                "The machine of that Project did not answer in time: nothing ran, ask again.",
+            ),
         };
         match tokio::time::timeout(ANSWERING, client.bring(bring)).await {
             Ok(Ok(answer)) => Came::Answered(Ok(answer)),
             Ok(Err(Failure::Refused(refusal))) if refusal == no_project() => Came::NotHere,
+            Ok(Err(Failure::Refused(refusal)))
+                if bring.command.is_none() && asks_an_id(&refusal) =>
+            {
+                Came::Old
+            }
             Ok(Err(Failure::Refused(refusal))) => Came::Answered(Err(refusal)),
             Ok(Err(_)) | Err(_) => Came::Answered(Err(cut())),
         }
     }
+
+    /// Brings `bring` to each of `others` at once: the answer of the one
+    /// that has its Project, and which one it was.
+    async fn first(
+        &self,
+        others: &[Member],
+        bring: &Bring,
+    ) -> (Result<Value, Refusal>, Option<String>) {
+        let mut came: FuturesUnordered<_> = (others.iter())
+            .map(|one| async move { (self.at(one, bring).await, one.host_key.clone()) })
+            .collect();
+        let (mut away, mut old) = (false, false);
+        while let Some((one, host_key)) = came.next().await {
+            match one {
+                Came::Answered(answer) => return (answer, Some(host_key)),
+                Came::NotHere => {}
+                Came::Away => away = true,
+                Came::Old => old = true,
+            }
+        }
+        let refused = match (away, old) {
+            (true, _) => machine_away(),
+            (false, true) => Refusal::app_unavailable(
+                "A machine of your Person's network runs a Banda too old to be asked this: \
+                 update it.",
+            ),
+            (false, false) => no_project(),
+        };
+        (Err(refused), None)
+    }
+}
+
+/// What an engine from before a call asked of one Project says to one:
+/// that it is a command and needs a command's ID.
+fn asks_an_id(refusal: &Refusal) -> bool {
+    refusal.code == banda_kernel::Code::Invalid && refusal.message.ends_with("needs a command ID.")
 }
 
 #[async_trait::async_trait]
 impl Machines for Peers {
     async fn bring(&self, bring: Bring) -> Result<Value, Refusal> {
-        let others = self.0.others();
-        let mut came: FuturesUnordered<_> = others.iter().map(|one| self.at(one, &bring)).collect();
-        let mut away = false;
-        while let Some(one) = came.next().await {
-            match one {
-                Came::Answered(answer) => return answer,
-                Came::NotHere => {}
-                Came::Away => away = true,
-            }
+        let others = self.paired.others();
+        // A call goes first to the machine that answered for its Project.
+        let found = bring.command.is_none().then(|| {
+            let found = self.found.lock().unwrap().get(&bring.to).cloned();
+            (others.iter())
+                .find(|one| Some(&one.host_key) == found.as_ref())
+                .cloned()
+        });
+        if let Some(Some(one)) = found
+            && let (Ok(answer), _) = self.first(std::slice::from_ref(&one), &bring).await
+        {
+            return Ok(answer);
         }
-        Err(if away { machine_away() } else { no_project() })
+        let (answer, from) = self.first(&others, &bring).await;
+        if let (None, Some(host_key)) = (bring.command, from) {
+            self.found.lock().unwrap().insert(bring.to, host_key);
+        }
+        answer
     }
 
     async fn gather(&self, gather: Gather) -> Vec<Value> {
-        let others = self.0.others();
+        let others = self.paired.others();
         let read = others.iter().map(|other| async {
             let read = async {
-                let mut client = crate::meet::at_member(&self.0, other).await.ok()?;
+                let mut client = crate::meet::at_member(&self.paired, other).await.ok()?;
                 client.gather(&gather).await.ok()
             };
             match tokio::time::timeout(GATHERING, read).await {

@@ -13,9 +13,9 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 /// Mail: `send` carries its text to `take` in the Project `to`, under the
-/// command `id`; `take` keeps what arrives, with where it came from and
+/// command `id`, or with `ask` asks the call `at` of `to` alone; `take` keeps what arrives, with where it came from and
 /// the Project it is walled in; `keep` takes nothing from elsewhere.
-/// `count`, a call, says where it runs; `neighbours`, the other Projects;
+/// `count`, a call, says where it runs, and `who` as whom; `neighbours`, the other Projects;
 /// `gather` reads `at` in every other Project, here and on the other
 /// machines.
 #[derive(Clone, Default)]
@@ -36,7 +36,7 @@ impl Module for Mail {
     fn right(&self, method: &str) -> Option<Right> {
         match method {
             "send" | "take" | "keep" | "stood" => Some(Right::Write),
-            "count" | "neighbours" | "gather" => Some(Right::Read),
+            "count" | "neighbours" | "gather" | "who" => Some(Right::Read),
             _ => None,
         }
     }
@@ -44,14 +44,14 @@ impl Module for Mail {
     fn kind(&self, method: &str) -> Option<Kind> {
         match method {
             "send" | "take" | "keep" | "stood" => Some(Kind::Command),
-            "count" | "neighbours" | "gather" => Some(Kind::Call),
+            "count" | "neighbours" | "gather" | "who" => Some(Kind::Call),
             _ => None,
         }
     }
 
     fn arrives(&self, method: &str) -> banda_kernel::Arrives {
         match method {
-            "take" | "count" => banda_kernel::Arrives::FromProjects,
+            "take" | "count" | "who" => banda_kernel::Arrives::FromProjects,
             "stood" => banda_kernel::Arrives::FromMachines,
             _ => banda_kernel::Arrives::Not,
         }
@@ -70,10 +70,13 @@ impl Module for Mail {
                     (_, Some(machine)) => Participant::Machine(decode(machine.clone())?),
                     _ => call.participant(),
                 };
-                // With no ID, it reads every other Project of this machine.
+                // With no ID, it reads every other Project of this machine,
+                // or asks `to` alone.
+                let ask = params["ask"] == json!(true);
                 let params = json!({ "text": text });
                 match id {
                     Some(id) => call.project().deliver(to, id, &at, author, params).await,
+                    None if ask => call.project().ask(to, &at, author, params).await,
                     None => {
                         let read = call.project().read_everywhere(&at, author, params);
                         Ok(json!(read.await.here))
@@ -82,6 +85,7 @@ impl Module for Mail {
             }
             "count" => Ok(json!({ "here": call.project().id(), "from": call.delivered_from() })),
             "neighbours" => Ok(json!(call.project().neighbours().await)),
+            "who" => Ok(json!(call.participant())),
             "gather" => {
                 let at = params["at"].as_str().unwrap_or("count").to_owned();
                 let read = (call.project()).read_everywhere(&at, call.participant(), Value::Null);
@@ -281,6 +285,43 @@ async fn a_call_reads_in_another_project_of_its_person_with_no_receipt() {
     assert!(mail.taken.lock().unwrap().is_empty());
 }
 
+#[tokio::test]
+async fn an_agent_asks_one_other_project_a_call_that_arrives_so_and_nothing_else() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, agent, mail) = (PersonId::new(), AgentId::new(), Mail::default());
+    let kernel = open(root.path(), owner, &mail).await;
+    let (here, there) = (
+        create(&kernel, owner, "here").await,
+        create(&kernel, owner, "there").await,
+    );
+    let ask = |at: &str| json!({ "to": there.id, "at": at, "ask": true });
+    let read = send(&kernel, agent, &here, ask("count")).await;
+    assert_eq!(read, Ok(json!({ "here": there.id, "from": here.id })));
+    // As the Agent there, never its Person nor the machine's owner.
+    let who = send(&kernel, agent, &here, ask("who")).await;
+    assert_eq!(who, Ok(json!(Participant::Agent(agent))));
+    // Only a call its module says arrives from Projects.
+    let unmarked = send(&kernel, agent, &here, ask("neighbours")).await;
+    assert_eq!(
+        unmarked.unwrap_err().message,
+        "mail.neighbours takes nothing from another Project."
+    );
+    let command = send(&kernel, agent, &here, ask("take")).await;
+    assert_eq!(
+        command.unwrap_err().message,
+        "There is no call \"mail.take\"."
+    );
+    // Never the Project it comes from, and an Agent's alone.
+    let mut own = ask("count");
+    own["to"] = json!(here.id);
+    let own = send(&kernel, agent, &here, own).await.unwrap_err();
+    assert_eq!(own.message, "That is the Project it comes from.");
+    let mut person = ask("count");
+    person["as"] = json!(owner);
+    let person = send(&kernel, agent, &here, person).await.unwrap_err();
+    assert_eq!(person.code, banda_kernel::Code::Forbidden);
+}
+
 /// The road between two kernels of one test: what one brings runs in
 /// the other, as a machine of the network that came to its door by the
 /// device `as_device`. It keeps what it was asked to bring.
@@ -321,7 +362,7 @@ impl Road {
 impl banda_kernel::Machines for Road {
     async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, Refusal> {
         self.brought.lock().unwrap().push(bring.to);
-        let (to, command) = (Some(bring.to), Some(bring.command));
+        let (to, command) = (Some(bring.to), bring.command);
         (self.door(&bring.method, to, command, bring.carried, bring.params)).await
     }
 
@@ -386,6 +427,28 @@ async fn a_command_for_a_project_of_another_machine_goes_by_the_road_and_its_ans
     let person = json!({ "to": there.id, "id": CommandId::new(), "text": "x", "as": owner });
     let refused = send(&on_arc, agent, &here, person).await.unwrap_err();
     assert_eq!(refused.code, banda_kernel::Code::NotFound, "{refused:?}");
+
+    // An Agent's call asked of the Mac's Project alone goes by the road
+    // too, and reads there as a call: only one that arrives so.
+    let ask = |at: &str| json!({ "to": there.id, "at": at, "ask": true });
+    let read = send(&on_arc, agent, &here, ask("count")).await;
+    assert_eq!(read, Ok(json!({ "here": there.id, "from": here.id })));
+    let who = send(&on_arc, agent, &here, ask("who")).await;
+    assert_eq!(
+        who,
+        Ok(json!(Participant::Agent(agent))),
+        "the Agent's there too"
+    );
+    let unmarked = send(&on_arc, agent, &here, ask("neighbours")).await;
+    assert_eq!(
+        unmarked.unwrap_err().message,
+        "mail.neighbours takes nothing from another Project."
+    );
+    assert_eq!(
+        mail_mac.taken.lock().unwrap().len(),
+        1,
+        "a call took nothing"
+    );
 }
 
 /// A machine's own word goes only to another machine, which names it by

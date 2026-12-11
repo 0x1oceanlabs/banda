@@ -104,6 +104,7 @@ browser.watch	read	read	stream	-	-	-	-
 browser.watched	read	read	call	-	-	-	-
 bytes.issue	read	read	call	-	-	-	-
 files.archive	read	read	call	-	-	-	-
+files.bring	manage	act	stream	-	-	-	-
 files.cancel	write	act	command	-	-	-	-
 files.copy	write	act	stream	-	-	-	-
 files.delete	write	act	command	-	-	-	-
@@ -115,6 +116,7 @@ files.locate	read	read	call	-	-	-	-
 files.make	write	act	command	-	-	-	-
 files.move	write	act	stream	-	-	-	-
 files.opened	write	act	command	-	-	-	-
+files.piece	read	read	call	-	-	-	-
 files.place	write	act	stream	-	-	-	-
 files.places	read	read	call	-	-	-	-
 files.read	read	read	call	-	-	-	-

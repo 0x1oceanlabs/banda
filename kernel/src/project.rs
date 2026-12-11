@@ -978,7 +978,7 @@ impl Reaction {
 #[derive(Clone)]
 pub struct ModuleProject {
     pub(crate) project: Arc<Project>,
-    module: &'static str,
+    pub(crate) module: &'static str,
     /// The module itself, while it is told it opened as the engine takes
     /// it ([`Project::add`]), before it runs here.
     taken: Option<Arc<dyn Module>>,
@@ -991,7 +991,7 @@ pub struct ModuleProject {
     /// this machine that call delivers into; it delivers to none of
     /// another machine. Only the live call holds it: a
     /// [`WeakModuleProject`], kept for later work, does not.
-    at_most_member: bool,
+    pub(crate) at_most_member: bool,
 }
 
 /// A [`ModuleProject`] held weakly ([`ModuleProject::downgrade`]): it
@@ -1216,7 +1216,7 @@ impl ModuleProject {
                 let bring = crate::peers::Bring {
                     to,
                     method: format!("{}.{method}", self.module),
-                    command,
+                    command: Some(command),
                     carried: crate::Carried {
                         from: self.id(),
                         author: author.agent(),
@@ -1230,7 +1230,7 @@ impl ModuleProject {
     }
 
     /// The road to the Person's other machines, once the engine gave it.
-    fn road(&self) -> Option<Arc<dyn crate::peers::Machines>> {
+    pub(crate) fn road(&self) -> Option<Arc<dyn crate::peers::Machines>> {
         let machine = self.project.machine.as_deref().unwrap_or(&self.project);
         machine.peers.as_ref()?.road()
     }
@@ -1290,7 +1290,7 @@ impl ModuleProject {
 
     /// The way [`ModuleProject::deliver`] and [`ModuleProject::read_everywhere`]
     /// take to `method` in `to`: a command with its ID, a call with none.
-    async fn arrival(
+    pub(crate) async fn arrival(
         &self,
         to: ProjectId,
         method: &str,

@@ -7839,7 +7839,7 @@ impl banda_kernel::Machines for Road {
             return Err(banda_kernel::machine_away());
         }
         let cut = self.cut.swap(false, SeqCst);
-        let (to, command) = (Some(bring.to), Some(bring.command));
+        let (to, command) = (Some(bring.to), bring.command);
         let answer = (self.door(&bring.method, to, command, bring.carried, bring.params)).await;
         match cut {
             true => Err(banda_kernel::Refusal::may_have_run("The answer was lost.")),
