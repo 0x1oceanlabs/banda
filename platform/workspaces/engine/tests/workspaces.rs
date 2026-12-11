@@ -2760,7 +2760,7 @@ async fn a_removed_device_takes_its_arrangement_with_it() {
     assert_eq!(after.len(), said.len() + 3);
     assert!(after[said.len()..].iter().all(|(kind, _)| kind == "opened"));
 
-    drop(machine);
+    machine.close(root.path()).await;
     for table in ["workspaces_arrangements", "workspaces_placed"] {
         assert_eq!(rows_of(root.path(), table, &tab.to_string()), 0);
     }
