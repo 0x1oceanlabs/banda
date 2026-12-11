@@ -1,0 +1,140 @@
+---
+status: accepted
+date: 2026-12-11
+---
+
+# A Project's backup and its move are one file, sealed by the Person's keys
+
+_It serves [what we build](../what-we-build.md), principle 6 (everything can
+run on the Person's own machines) and principle 9 (where the work runs makes
+no difference), and story 6 (no server of one's own): a Person can leave a
+machine with their work, survive a dead disk, and later keep the same file
+in Banda Cloud. It is step P2-6 of the server track's plan (#2567), issue
+#2949. It makes exact ADR 0085, decision 11 (a backup and a move are one
+artefact), and gives ADR 0081's "the log of a Project, sealed, in object
+storage" its file._
+
+ADR 0085 decided that a backup and a move are one artefact: a SQLite
+online backup of the store, a git bundle of the folder with `refs/banda/*`,
+and the data folders, with a move fenced by `project.handed_off{to, epoch}`.
+Nothing of it is built. A team's server is the first place that needs it:
+without a backup, a team cannot be promised that it can leave, or that a
+dead disk costs nothing.
+
+Roma chose, on 2026-12-11 (#2949):
+
+- **"По Project"**: the first slice backs up and moves one Project; a
+  whole machine is a second slice, in the same file.
+- **"Устройства + фраза"**: the file is sealed to the keys of the Person's
+  devices and to a recovery phrase shown once; on a team's machine, to its
+  admins' devices too. In his words: "бэкап был зашифрованный, и
+  расшифровывался ключами пользователя".
+- **"Не переносить"**: a Harness's sign-ins and the keychain's secrets do
+  not go in the file; after a restore, the Person signs in to the Harness
+  again.
+
+The form was agreed with the cloud track's lead, whose plan (#2569) had no
+other form or key, on the same day.
+
+## Decision
+
+1. **One file, one Project.** A backup is one file that holds one
+   Project. A move ships the same file. A whole machine is later the same
+   file with all of its Projects and the machine's own part (decision 3),
+   not another format.
+
+2. **What a Project's file holds.**
+   - `store.sqlite3`: the Project's store, by SQLite's online backup, so
+     every App's tables come back whole, with the Questions, the receipts
+     and the outbox (ADR 0085, decision 11).
+   - `folder.bundle`: `git bundle --all` of the Project's folder, with
+     `refs/banda/*`; for each of its Copies, its branch is in the bundle
+     and its changes not committed are a tar beside it. A folder that is
+     no git repository is a tar.
+   - `data/`: the Project's `images/` and `files/`.
+   - It does **not** hold: the Agents' browser profile, which never moves
+     (ADR 0083, decision 4); the engine's passes (`passes.sqlite3`) and
+     `run.json`; a Harness's sign-ins and the keychain's secrets (Roma).
+
+3. **What a machine's file adds, in the second slice.** `machine.sqlite3`,
+   the network's log, its devices and members, and the machine's half of
+   `~/.config/banda` (ADR 0081's split). It holds the host key's **public**
+   half only, never its secret: a machine restored with a live one's key
+   would be two machines of one key, at the relay, at the door and in the
+   network's log. A restored machine is a new machine, let in by an
+   invitation as any is (on a machine bound to Banda Cloud, a new Bind).
+   "The same machine after its disk died" is an explicit step of its own,
+   later: its old key is removed from the network first.
+
+4. **The format.** A tar stream compressed with zstd, whose first entry is
+   `manifest.json`: the format's version, when it was made, the Banda that
+   made it, the machine's public host key, and for each Project its id,
+   its name, its `epoch` and the head of its log. Names and the manifest
+   are inside the seal. A Banda refuses a file of a newer format's major
+   version, and says which Banda reads it.
+
+5. **Sealed by the Person's keys, with age.** The whole stream is
+   encrypted with [age](https://age-encryption.org), to these recipients:
+   - each device of the Person, by its key;
+   - a recovery key derived from a phrase of words shown to the Person
+     once, the first time they back up: the phrase gives an X25519 key by
+     a KDF, which is an ordinary recipient beside the devices (age does
+     not mix a passphrase recipient with others);
+   - on a team's machine, each device of its admins too.
+
+   A device's key never leaves the device: the device that restores opens
+   the file's key, and the engine reads the rest. The recipients are those
+   of the moment the file is made. A device removed later can still open
+   the files made before; taking that away means sealing them again, which
+   is not built now. Losing every device and the phrase loses the file:
+   nobody, Banda Cloud included, holds a key to it.
+
+6. **A restore.** A file is restored on a machine by one of its
+   recipients. The Project comes back under its own id where no machine of
+   the Person's network holds it, or where its last event hands it to this
+   machine; where another machine still holds it, it comes as a new
+   Project with a new id, a copy. Its Tasks are as they were, at rest; a
+   turn that ran when the file was made is not run again.
+
+7. **A move.** A move is ADR 0085's, decision 11, with this file: every
+   App of the Project says it can move; the source writes
+   `project.handed_off{to, epoch}` as the last event of the Project's log,
+   seals the file to the target machine's host key, and ships it through
+   the target's door. The target opens only a file whose last event names
+   it. From then on the source refuses every write to the Project, and
+   says where it went. `projects.move --check` says what stays behind and
+   refuses a target whose Apps are older.
+
+8. **Banda Cloud keeps the file as it is** (ADR 0081). Its account gives
+   the right to put and take the sealed bytes of one's own objects, and is
+   no key. Beside each object Cloud keeps, in the clear, only the
+   Project's id, when it was made, its size and the machine's public host
+   key; the rest is inside the seal. A log kept piece by piece, in place
+   of whole files, is later.
+
+9. **The checks.** A test in `ci` makes a Project with Tasks on engine A,
+   backs it up, restores it on a fresh engine B, and has the fake agent go
+   on in the same Task; a move's source refuses a write after
+   `handed_off`. A slice is tried by hand on two machines, arc and devbox,
+   before it is called done.
+
+## Not decided here
+
+- Who puts a machine's file into Banda Cloud, the machine or the Person's
+  device, and how: a machine speaks to Cloud's `api` today only to bind,
+  unbind and change its relay (ADR 0178). It is the cloud track's (#2569),
+  and Roma's word.
+- Backups on a schedule, and how many are kept.
+- Sealing old files again when a device is removed.
+- How the window shows the recovery phrase: a mock comes first.
+
+## Not chosen
+
+- **A passphrase as the only key** (age's scrypt recipient): one secret to
+  type each time, and it cannot sit beside the devices' keys.
+- **The devices' keys only:** losing every device would lose every backup.
+- **The host key's secret in the machine's file:** two machines of one key
+  once the old one comes back.
+- **The Harness's sign-ins in the file:** they are the provider's
+  credentials, kept by the keychain or the Harness; a new sign-in costs a
+  minute.
