@@ -74,7 +74,7 @@ export const BRIDGE = bridge({
    * there, an address Banda refuses, or one of a machine another host
    * reaches. */
   hostSet: invoke<
-    [name: string, change: { ssh?: string; banda?: string }],
+    [name: string, change: { ssh?: string; banda?: string; relay?: string }],
     HostEntry
   >(),
   /** Takes host `name` out of `hosts.toml`, the rest kept, and ends its

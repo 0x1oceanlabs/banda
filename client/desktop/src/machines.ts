@@ -99,6 +99,7 @@ export function machinesAnswers(latency: number) {
         Schema.Struct({
           ssh: Schema.optionalKey(Schema.String),
           banda: Schema.optionalKey(Schema.String),
+          relay: Schema.optionalKey(Schema.String),
         }),
       ]),
       ([name, change]) => Hosts.use((hosts) => hosts.set(name, change)),

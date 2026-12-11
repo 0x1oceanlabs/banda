@@ -49,8 +49,11 @@ follows the log's first entry, signed, is taken, and more than a log
 holds is refused.
 
 `network.shown` is the network for whoever may read, the tool `network`
-and so `banda network`: the machines with their names and doors, and
-the devices with their names and kinds, and no key. An Agent reads it;
+and so `banda network`: the machines with their names and doors, the
+devices with their names and kinds, and the relay `machine.toml` names,
+and no key (`engine/src/shown.rs`). A device joined at a door keeps
+that relay from it, and one joined through the relay keeps the door.
+An Agent reads it;
 only the Person changes the network.
 
 The machines share the log themselves too (`meeting.rs`; ADR 0164,

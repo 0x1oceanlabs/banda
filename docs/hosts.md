@@ -153,7 +153,10 @@ door = "https://harbor.tail1234.ts.net"
 A machine paired with already, by ssh or at its door, may be reached
 through a relay by its host key, where its door on the tailnet does
 not answer (ADR 0177, decision 4): its entry has `relay`, the relay's
-`http` or `https` address with no path. Settings does not write it yet.
+`http` or `https` address with no path. A machine joined at its door
+writes it once it is in, from the relay its `machine.toml` names
+(`network.shown`), so its window reaches it there when the tailnet is
+off.
 
 ```toml
 [[hosts]]

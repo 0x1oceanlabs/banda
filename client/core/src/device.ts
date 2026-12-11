@@ -254,7 +254,7 @@ export interface Device extends Pick<PaneDevice, "has"> {
     add: (machine: { ssh: string; banda?: string }) => Promise<HostEntry>
     set: (
       name: string,
-      change: { ssh?: string; banda?: string }
+      change: { ssh?: string; banda?: string; relay?: string }
     ) => Promise<HostEntry>
     /** Keeps `door`, which host `name`, joined through its relay, says
      * it is served at on the tailnet, as the door its go tries first,

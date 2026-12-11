@@ -14,4 +14,11 @@ machines: Array<ShownMachine>,
 /**
  * The devices let in at their doors, the oldest first.
  */
-devices: Array<ShownDevice>, };
+devices: Array<ShownDevice>, 
+/**
+ * The relay machine.toml names, where this machine is reached by
+ * its host key when its doors do not answer (ADR 0177, decision 4):
+ * a device that joined at a door keeps it, as one that joined
+ * through it does. None where it names none.
+ */
+relay?: string, };
