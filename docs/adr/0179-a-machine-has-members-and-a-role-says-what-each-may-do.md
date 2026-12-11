@@ -188,6 +188,18 @@ the last comment). What was not chosen is said in a line.
     machine's account only.
     _Not chosen:_ never keeping a member's own sign-in on the team's
     machine.
+
+    _Added on 2026-12-11, after this ADR merged (#2950):_ Roma kept this
+    default ("B. Доступ машины") over a turn that does not start without
+    the member's own sign-in. The GitHub token and the ssh agent a
+    member's Agent pushes with follow the same rule (in Roma's words:
+    "давай гибко два варианта не будем ограничивать так же и с
+    аккаунтами"): the machine's by default, the member's own once they
+    connect it and choose it; Banda forbids neither. A turn says whose
+    Harness account it runs on, and a push whose token or key it goes
+    with, where the member sees it. Whether an admin may keep a team's
+    members to their own sign-ins alone, by a setting and never by
+    default, is not decided here.
 19. **A machine with one owner migrates to one member.** As an engine
     that knows members first starts on a store without them, the kernel
     writes one: the owner's PersonId, role admin, invited by nobody.
