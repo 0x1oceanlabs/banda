@@ -85,6 +85,10 @@ default where a behaviour could go two ways.
      to `api` only at Bind, at Unbind and when its relay's URL changes:
      no standing connection and no heartbeat, so the directory knows a
      list, never which machine is on; a device learns that by dialling.
+     _Amended by ADR 0184 (decision 8) on 2026-12-11, by Roma's word: a
+     bound machine also asks `api`, signed so, for a one-time link to put
+     a Project's sealed file into Banda Cloud's storage; the bytes go past
+     `api`._
    - **How it is undone:** Unbind, in the same place, by the same right.
      The machine forgets the issuer at once, takes no token from then on,
      asks the directory to drop its entry, and leaves Banda's relay.
