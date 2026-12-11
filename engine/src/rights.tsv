@@ -8,7 +8,7 @@ agents.archive	manage	act	command	-	-	-	-
 agents.ask_switch	write	act	command	ask_switch	-	-	-
 agents.asked	write	act	command	-	-	-	-
 agents.attach	write	act	command	-	-	-	-
-agents.cancel_move	write	act	command	-	-	-	-
+agents.cancel_move	manage	act	command	-	-	-	-
 agents.cards	read	read	call	-	-	-	-
 agents.changes	read	read	call	-	-	-	-
 agents.configure	decide	act	command	-	-	-	-
@@ -32,8 +32,8 @@ agents.later	write	act	command	later	-	-	-
 agents.leave_task	write	act	command	-	-	-	-
 agents.may_move_here	read	read	call	-	-	-	-
 agents.may_rewind	read	read	call	-	-	-	-
-agents.move_task	write	act	command	-	-	-	-
-agents.move_to	write	act	command	-	-	-	-
+agents.move_task	manage	act	command	-	-	-	-
+agents.move_to	manage	act	command	-	-	-	-
 agents.moved_on	write	act	command	-	-	yes	-
 agents.moving	read	read	stream	-	-	-	-
 agents.notify	write	act	command	notify	-	-	-

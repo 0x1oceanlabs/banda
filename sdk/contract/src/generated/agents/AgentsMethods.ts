@@ -547,8 +547,8 @@ go_on: CommandMethod<GoOn, Sent | null>,
  * at work or whose sub-agent is, one that asks or has a message
  * waiting, one another Thread works for, one being deleted, and a
  * fork that has not run yet, is refused; none moves into a
- * Project of No project. Only a Person moves a Thread (ADR 0098,
- * decision 14).
+ * Project of No project. An Agent moves one where its Person
+ * trusts the Project, as itself (ADR 0162, decision 7).
  */
 move_task: CommandMethod<MoveThread, null>, 
 /**
@@ -615,7 +615,12 @@ give_back: CommandMethod<OneMove, null>,
  * lets it leave. `stop` stops the turn that runs first. `there`
  * is what that machine's `network.expect` answered. `message` is
  * sent to its Agent once it arrived. A job that cannot go on
- * says why in the Task. Only a Person asks.
+ * says why in the Task. Within this machine the job moves it as
+ * the one who asked, by their rights then, and a Project there
+ * is named by its own name. An Agent asks where its Person
+ * trusts the Project (ADR 0162, decision 7), with no `message`,
+ * which would be its Person's words, and no `there` for now
+ * (#2929).
  */
 move_to: CommandMethod<MoveTo, null>, 
 /**
@@ -628,7 +633,7 @@ move_to: CommandMethod<MoveTo, null>,
 may_move_here: CallMethod<OneThread, null>, 
 /**
  * Cancels a Task's move, while the other machine has not begun
- * to unpack it: the Task stays. Only a Person cancels.
+ * to unpack it: the Task stays.
  */
 cancel_move: CommandMethod<OneThread, null>, 
 /**

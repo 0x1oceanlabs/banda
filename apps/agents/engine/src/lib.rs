@@ -905,9 +905,9 @@ banda_kernel::methods! {
         /// at work or whose sub-agent is, one that asks or has a message
         /// waiting, one another Thread works for, one being deleted, and a
         /// fork that has not run yet, is refused; none moves into a
-        /// Project of No project. Only a Person moves a Thread (ADR 0098,
-        /// decision 14).
-        command move_task(MoveThread) -> (), Write;
+        /// Project of No project. An Agent moves one where its Person
+        /// trusts the Project, as itself (ADR 0162, decision 7).
+        command move_task(MoveThread) -> (), Manage;
         /// Packs a Thread at rest into one artefact in this Project's
         /// data, for a Project on another machine (ADR 0116): its rows
         /// and the files they name, as `move_task` takes them. It
@@ -959,8 +959,13 @@ banda_kernel::methods! {
         /// lets it leave. `stop` stops the turn that runs first. `there`
         /// is what that machine's `network.expect` answered. `message` is
         /// sent to its Agent once it arrived. A job that cannot go on
-        /// says why in the Task. Only a Person asks.
-        command move_to(MoveTo) -> (), Write;
+        /// says why in the Task. Within this machine the job moves it as
+        /// the one who asked, by their rights then, and a Project there
+        /// is named by its own name. An Agent asks where its Person
+        /// trusts the Project (ADR 0162, decision 7), with no `message`,
+        /// which would be its Person's words, and no `there` for now
+        /// (#2929).
+        command move_to(MoveTo) -> (), Manage;
         /// Whether a Task may move to another Project of this machine by
         /// where it works, the one thing this asks: one that works in a
         /// Copy goes only to another machine (ADR 0150, decision 4).
@@ -968,8 +973,8 @@ banda_kernel::methods! {
         /// it waits for. Asked as the move's dialog opens.
         call may_move_here(OneThread) -> (), Read;
         /// Cancels a Task's move, while the other machine has not begun
-        /// to unpack it: the Task stays. Only a Person cancels.
-        command cancel_move(OneThread) -> (), Write;
+        /// to unpack it: the Task stays.
+        command cancel_move(OneThread) -> (), Manage;
         /// The moves asked in this Project and not ended, now and as each
         /// changes: where each goes, whether it waits, is carried or
         /// arrives, and the bytes carried.

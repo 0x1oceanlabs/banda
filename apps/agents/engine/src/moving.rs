@@ -82,7 +82,8 @@ pub struct MoveTo {
     /// The Project it moves to: one of the other machine's with `there`,
     /// else another of this machine's.
     pub project: ProjectId,
-    /// That Project's name, for the words a refusal says.
+    /// That Project's name, for the words a refusal says, with `there`:
+    /// a Project of this machine is named by its own name.
     #[serde(default)]
     #[ts(optional)]
     pub name: Option<String>,
@@ -150,6 +151,11 @@ struct Asked {
     there: Option<There>,
     message: Option<String>,
     asked_at: i64,
+    /// Who asked: the job takes its step on this machine as them, by
+    /// their rights then (#2937). None for an ask kept before, which goes
+    /// as the machine's owner.
+    #[serde(default)]
+    by: Option<Participant>,
 }
 
 /// What the effect carries: the ask it runs, and its Task, for the line
@@ -173,6 +179,9 @@ pub struct Carried {
     /// The other machine; none within this one.
     pub there: Option<There>,
     pub message: Option<String>,
+    /// Who asked for it, whose the step on this machine is; none for the
+    /// machine's owner.
+    pub by: Option<Participant>,
 }
 
 /// Why a Task stayed where it was.
@@ -398,17 +407,32 @@ impl Moves {
     }
 }
 
-fn person_only(call: &Call) -> Result<(), Refusal> {
-    match call.participant().agent() {
-        Some(_) => Err(Refusal::forbidden("Only a Person moves a Task.")),
-        None => Ok(()),
+/// What an Agent may not give `agents.move_to`, and why: the job sends
+/// `message` as its Person's words (ADR 0083, decision 3), and comes to
+/// the door `there` names as this machine, which nothing checks against
+/// the machines of the Person's network yet (#2929).
+fn agents_may_not(ask: &MoveTo) -> Option<&'static str> {
+    if ask
+        .message
+        .as_deref()
+        .is_some_and(|words| !words.trim().is_empty())
+    {
+        return Some("`message` is your Person's to give: send it once the Task moved.");
     }
+    if ask.there.is_some() {
+        return Some("An Agent moves a Task to another Project of this machine only, for now.");
+    }
+    None
 }
 
 /// `agents.move_to`: keeps the ask, stops the turn that runs when asked
 /// to, and queues the job behind the Task's turn.
 pub async fn ask(moves: &Arc<Moves>, call: &Call, ask: MoveTo) -> Result<(), Refusal> {
-    person_only(call)?;
+    if call.participant().agent().is_some()
+        && let Some(why) = agents_may_not(&ask)
+    {
+        return Err(Refusal::forbidden(why));
+    }
     let MoveTo {
         thread,
         project,
@@ -427,14 +451,21 @@ pub async fn ask(moves: &Arc<Moves>, call: &Call, ask: MoveTo) -> Result<(), Ref
     }
     let short =
         |words: Option<String>| words.map(|w| w.trim().to_owned()).filter(|w| !w.is_empty());
+    // A Project of this machine is reached now, by the asker's rights, and
+    // named by its own name.
+    let name = match there {
+        None => Some(call.other(project).await?.name()),
+        Some(_) => short(name),
+    };
     let asked = Asked {
         id: Uuid::new_v4(),
         thread,
         project,
-        name: short(name),
+        name,
         there,
         message: short(message),
         asked_at: now_ms(),
+        by: Some(call.participant()),
     };
     let (id, said) = (asked.id, asked.moving());
     let (kept, data) = (moves.clone(), here.data().to_owned());
@@ -472,7 +503,6 @@ pub async fn ask(moves: &Arc<Moves>, call: &Call, ask: MoveTo) -> Result<(), Ref
 /// `agents.cancel_move`: the Task stays, while the other machine has not
 /// begun to unpack it.
 pub async fn cancel(moves: &Arc<Moves>, call: &Call, thread: ThreadId) -> Result<(), Refusal> {
-    person_only(call)?;
     let here = call.project();
     let arriving = (moves.said.borrow().iter())
         .any(|(of, one)| *of == here.id() && one.thread == thread && one.step == Step::Arriving);
@@ -555,6 +585,7 @@ pub async fn run(
         name: asked.name.clone(),
         there: asked.there.clone(),
         message: asked.message.clone(),
+        by: asked.by,
     };
     let watch = Watching {
         moves,
@@ -646,6 +677,7 @@ mod tests {
             there: None,
             message: None,
             asked_at: at,
+            by: None,
         };
         let (old, new) = (ask(now_ms() - KEPT - 1), ask(now_ms()));
         write(data.path(), &[old]).unwrap();
