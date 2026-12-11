@@ -242,7 +242,10 @@ const CONTEXTS: &[(&str, &[&str])] = &[
         "moving",
         &["to_project", "to_machine", "moving", "rules/to_project"],
     ),
-    ("between", &["elsewhere", "rules/to_thread", "sent", "talk"]),
+    (
+        "between",
+        &["elsewhere", "held", "rules/to_thread", "sent", "talk"],
+    ),
     ("plan", &["plans"]),
     ("standing", &["standing", "counts"]),
     ("waits", &["waits"]),

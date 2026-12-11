@@ -8489,6 +8489,257 @@ async fn a_message_held_for_a_day_is_let_go_and_its_sender_told() {
     assert_eq!(view.turns.len(), 1);
 }
 
+/// Banda's lines in a Task, in order.
+fn notices(view: &ThreadView) -> Vec<String> {
+    let notice = |said: String| said.strip_prefix("notice: ").map(str::to_owned);
+    texts(view).into_iter().filter_map(notice).collect()
+}
+
+/// The Question a Task asks its Person now, whole.
+fn open_question(view: &ThreadView) -> Option<&Item> {
+    let (id, _) = open(view)?;
+    view.items.iter().find(|item| item.id == id)
+}
+
+/// The answer of a Task of a Project its Person has not trusted meets
+/// the rule a message from it meets (ADR 0166, decision 3, amended
+/// 2026-12-11): it is held, and opens no turn until they let it in.
+/// Refused, the Agent that asked hears so once, and the Task that
+/// answered nothing; "always" takes the next one at once.
+#[tokio::test]
+async fn an_answer_from_a_project_not_trusted_waits_for_the_persons_yes() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let (a, agent_a) = work.at_work().await;
+    let trust = json!({ "project": home.project, "trusted": false });
+    let untrusts = work.call_in(None, work.person(), "projects.trust", trust);
+    untrusts.await.unwrap();
+    let answer = |item: ItemId, choice: &'static str| {
+        let answer = json!({ "item": item, "choice": choice });
+        work.call(work.person(), "agents.answer", answer)
+    };
+    let ask = json!({ "thread": b, "project": home.project, "text": "count" });
+    let asks = || work.call(agent_a, "agents.send", ask.clone());
+    let answers = async || {
+        let posted = work.posted_answers(&a).await;
+        posted.iter().filter(|a| **a == json!(true)).count()
+    };
+
+    // Held: the message goes, as Work is trusted there, and its answer
+    // waits in A for its Person, in no turn of its own.
+    assert!(asks().await.unwrap().get("held").is_none());
+    let view = work.until(&a, asking).await;
+    let question = open_question(&view).unwrap();
+    let Body::Question { title, note, .. } = &question.body else {
+        panic!("a Question")
+    };
+    assert_eq!(
+        title,
+        "Let in the answer of \"hi there\" in Home, a Project you have not trusted?"
+    );
+    assert!(note.is_some(), "its first words are the Question's line");
+    assert_eq!((view.turns.len(), answers().await), (1, 0));
+    assert_eq!(sent(&view), ["sent to hi there: count (Delivered)"]);
+
+    // Refused: A's Agent is told once, and its entry says so. B, which
+    // asked for nothing, is told nothing.
+    answer(question.id, "refuse").await.unwrap();
+    let view = work.until(&a, |view| !notices(view).is_empty()).await;
+    // By its ID: its title is its Project's word, which was not let in.
+    let id = b.as_str().unwrap();
+    let refused =
+        format!("The answer of Task {id} was refused by your Person. Nothing more comes of it.");
+    assert_eq!(notices(&view), [refused]);
+    assert_eq!(sent(&view), ["sent to hi there: count (Refused)"]);
+    let why = view.items.iter().find_map(|item| match &item.body {
+        Body::Sent { sent } => sent.why.clone(),
+        _ => None,
+    });
+    assert_eq!(why.as_deref(), Some("its answer was not let in"));
+    assert_eq!(answers().await, 0);
+    let there = home.until(&b, settled(2)).await;
+    assert!(notices(&there).is_empty(), "{:?}", texts(&there));
+
+    // "Always": this one comes in as an answer, and the next of its
+    // Project is held no more, though it is trusted no more than it was.
+    asks().await.unwrap();
+    let view = work.until(&a, asking).await;
+    let always = open(&view).unwrap().0;
+    answer(always, "always").await.unwrap();
+    let answered = |n: usize| {
+        move |view: &ThreadView| {
+            sent(view)
+                .iter()
+                .filter(|s| s.ends_with("(Answered)"))
+                .count()
+                == n
+        }
+    };
+    work.until(&a, answered(1)).await;
+    assert_eq!(answers().await, 1);
+    asks().await.unwrap();
+    let view = work.until(&a, answered(2)).await;
+    assert!(!asking(&view), "{:?}", texts(&view));
+    assert_eq!(answers().await, 2);
+    assert_eq!(notices(&view).len(), 1, "{:?}", texts(&view));
+}
+
+/// A Task that holds an answer is deleted all the same: the answer is
+/// let go of with it, and nothing is written into a Task that leaves.
+#[tokio::test]
+async fn a_task_that_holds_an_answer_is_deleted_and_the_answer_let_go() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (a, va) = work.finish(None, "hello").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let trust = json!({ "project": home.project, "trusted": false });
+    let untrusts = work.call_in(None, work.person(), "projects.trust", trust);
+    untrusts.await.unwrap();
+
+    let ask = json!({ "thread": b, "project": home.project, "text": "count" });
+    work.call(agent_of(&va), "agents.send", ask).await.unwrap();
+    work.until(&a, asking).await;
+    work.archive(work.person(), &a, true).await.unwrap();
+    work.delete(work.person(), &a).await.unwrap();
+    assert!(!work.lists(&a).await);
+    // The Task that answered hears nothing of it.
+    let there = home.until(&b, settled(2)).await;
+    assert!(notices(&there).is_empty(), "{:?}", texts(&there));
+}
+
+/// A Project that takes no word from another by name takes no answer
+/// from it either: the Agent that asked hears so, once.
+#[tokio::test]
+async fn an_answer_from_a_project_this_one_refuses_is_not_let_in_and_its_asker_told() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let (a, agent_a) = work.at_work().await;
+    let refuse = json!({ "project": home.project, "says": "refuse" });
+    (work.call(work.person(), "agents.set_inbound", refuse))
+        .await
+        .unwrap();
+
+    let ask = json!({ "thread": b, "project": home.project, "text": "count" });
+    work.call(agent_a, "agents.send", ask).await.unwrap();
+    let view = work.until(&a, |view| !notices(view).is_empty()).await;
+    let id = b.as_str().unwrap();
+    let refused = format!(
+        "The answer of Task {id} was not let in: Your Project takes no word from that Task's \
+         Project: your Person said so. Nothing more comes of it."
+    );
+    assert_eq!(notices(&view), [refused]);
+    assert!(!asking(&view), "{:?}", texts(&view));
+    assert_eq!(sent(&view), ["sent to hi there: count (Refused)"]);
+    assert!(
+        work.posted_answers(&a)
+            .await
+            .iter()
+            .all(|a| *a != json!(true))
+    );
+}
+
+/// Between machines, the answering machine says whether its Project is
+/// trusted, as the sending one says of a message: an answer from one
+/// that is not is held, and names its machine. One whose receipt was
+/// lost on the way comes twice, and asks once.
+#[tokio::test]
+async fn an_answer_from_another_machine_not_trusted_is_held_once() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, (_, cut)) = two_machines(arc.path(), mac.path()).await;
+    let (a, _) = on_arc.finish(None, "hello").await;
+    let (b, vb) = on_mac.finish(None, "hi there").await;
+    let trust = json!({ "project": on_arc.project, "trusted": false });
+    let untrusts = on_arc.call_in(None, on_arc.person(), "projects.trust", trust);
+    untrusts.await.unwrap();
+
+    // What arc brings the Mac next, the answer, runs there and is lost.
+    cut.store(true, SeqCst);
+    let ask = json!({ "thread": a, "project": on_arc.project, "text": "count" });
+    on_mac
+        .call(agent_of(&vb), "agents.send", ask)
+        .await
+        .unwrap();
+    on_arc.until(&a, settled(2)).await;
+    let view = on_mac.until(&b, asking).await;
+    let question = open_question(&view).unwrap();
+    let Body::Question { title, .. } = &question.body else {
+        panic!("a Question")
+    };
+    assert!(
+        title.starts_with("Let in the answer of \"hello\" in Work on arc, a Project"),
+        "{title}"
+    );
+    assert!(
+        !cut.load(SeqCst),
+        "the answer went by the road that loses it"
+    );
+
+    // Refused, and carried again since: no second Question, no second word.
+    let answer = json!({ "item": question.id, "choice": "refuse" });
+    (on_mac.call(on_mac.person(), "agents.answer", answer))
+        .await
+        .unwrap();
+    let view = on_mac.until(&b, settled(2)).await;
+    assert_eq!(notices(&view).len(), 1, "{:?}", texts(&view));
+    assert!(!asking(&view), "{:?}", texts(&view));
+    let questions = view
+        .items
+        .iter()
+        .filter(|item| matches!(item.body, Body::Question { .. }));
+    assert_eq!(questions.count(), 1);
+}
+
+/// The news of a wait says what the Task replied, its Project's word:
+/// from a Project its Person has not trusted, Banda says only that the
+/// wait ended, and asks no one (ADR 0166, decision 3, amended 2026-12-11).
+#[tokio::test]
+async fn the_news_of_a_wait_on_a_project_not_trusted_leaves_out_its_reply() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (a, va) = work.finish(None, "hello").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let trust = json!({ "project": home.project, "trusted": false });
+    let untrusts = work.call_in(None, work.person(), "projects.trust", trust);
+    untrusts.await.unwrap();
+
+    let wait = json!({ "task": b, "project": home.project });
+    (work.call(agent_of(&va), "agents.wait", wait.clone()))
+        .await
+        .unwrap();
+    home.finish(Some(&b), "count").await;
+    let view = work.until(&a, settled(2)).await;
+    let news = notices(&view);
+    assert_eq!(news.len(), 1, "{:?}", texts(&view));
+    let id = b.as_str().unwrap();
+    assert!(
+        news[0].starts_with(&format!("Task {id} ended a turn")),
+        "{news:?}"
+    );
+    assert!(news[0].contains("is your Person's to let in"), "{news:?}");
+    assert!(!news[0].contains("hi there"), "{news:?}");
+    assert!(!asking(&view), "{:?}", texts(&view));
+
+    // "Accept" said of that Project takes its reply too.
+    let accept = json!({ "project": home.project, "says": "accept" });
+    (work.call(work.person(), "agents.set_inbound", accept))
+        .await
+        .unwrap();
+    work.call(agent_of(&va), "agents.wait", wait).await.unwrap();
+    home.finish(Some(&b), "count").await;
+    let view = work.until(&a, settled(3)).await;
+    assert!(
+        notices(&view)[1].starts_with("Task \"hi there\""),
+        "{:?}",
+        notices(&view)
+    );
+}
+
 #[tokio::test]
 async fn an_agent_tells_a_task_and_no_reply_comes_back() {
     let root = tempfile::tempdir().unwrap();

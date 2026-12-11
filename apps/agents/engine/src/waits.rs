@@ -197,7 +197,7 @@ pub fn task_gone(
     how: &str,
 ) -> Result<(), Error> {
     // The messages held for it are refused.
-    elsewhere::left(tx, thread, false)?;
+    crate::held::left(tx, thread, false)?;
     let subject = thread.to_string();
     let waiting = store::waiting(tx.sql(), TASK, &subject)?;
     let watching = store::take_watchers(tx.sql(), thread)?;
@@ -226,6 +226,16 @@ fn watch_ended(tx: &Tx<'_>, thread: ThreadId, what: &str) -> Result<String, Erro
     Ok(format!(
         "Task \"{title}\" ({thread}) {what}, and the watch on it ended with that."
     ))
+}
+
+/// Banda's words that the watch on `on`, a Task of another Project,
+/// ended, with what that Task replied left out, for `why`: by its ID, as
+/// its title is its Project's word too.
+pub(crate) fn left_out(on: ThreadId, why: &str) -> String {
+    format!(
+        "Task {on} ended a turn or left its Project, and the watch on it ended with that. \
+         Banda leaves out what it replied: {why}"
+    )
 }
 
 /// Hears one fact of an App about a subject of its own: a wait it asks

@@ -809,7 +809,7 @@ PR.
   is kept in `agents_held` by that Question, and `send` answers `held`.
   The counts say it of the Task (`CountedThread.held_message`), so the
   menu bar's row and a push say Held, as its card does.
-  Their answer (`agents.answer`, `elsewhere::decided`) lets it into the
+  Their answer (`agents.answer`, `held::decided`; the hold is `held.rs`) lets it into the
   queue by the rules as they stand then, or refuses it, and the sender's
   Agent is told a refusal from the outbox (`said-elsewhere` to
   `agents.said`), as Banda's word in its Task; a Task deleted or moved
@@ -827,7 +827,7 @@ PR.
   Window's `project.settings` Slot). The Question's
   third answer, "Let it in, and always from …", sets `accept` for the
   sender's Project, and trusts nothing. A message held for a day with
-  no answer is let go (`elsewhere::let_go`, by the clock that wakes a
+  no answer is let go (`held::let_go`, by the clock that wakes a
   put-off Task, `time_comes.rs`): its Question closes, and its sender is
   told, but for one whose Project this one accepts by then, which goes
   in. The asked turn
@@ -836,7 +836,21 @@ PR.
   Projects, so no circle closes across Projects either. The Harness reads
   the other Project's name and ID. As the turn ends, its answer goes from
   the outbox (`answer-elsewhere`, replayed after a restart, arriving
-  once by its receipt) to `agents.answered` there. An Agent finds the
+  once by its receipt) to `agents.answered` there. The answer meets the
+  rule a message meets, at the same door (`elsewhere::come_in`, decision
+  3 as amended 2026-12-11): the answering engine says whether its
+  Project is trusted (`Answered.trusted`; one from before says nothing,
+  which reads as not trusted), and an answer from a Project not trusted
+  is held by the same Question, "Let in the answer of …", counted with
+  the messages held. Let in, it opens its turn as an answer; refused, by
+  the Person, the rule, the day or the count, the asking Task's Agent is
+  told once, as Banda's word, which names that Task by its ID and not
+  by its title, its Project's word; its entry says Refused, and the
+  answering Task hears nothing. One held for a Task that is deleted, or
+  whose Question its Person took back, is let go of with no word. An
+  answer is taken once by the turn it answers (`agents_answers`,
+  `store::keep_answer`), held or refused too, so one carried twice asks
+  once. An Agent finds the
   Task with `tasks(scope: person)`: the other Projects' Tasks as short
   cards (title, Project, Harness, where it stands as the bar counts it (`stands`), the Plan's
   line), the latest 50, those archived left out: each Project makes its
@@ -880,7 +894,10 @@ PR.
   its own, first, and lets it go if that Project refuses. As a turn of the Task ends, or it leaves, the news goes from
   that Project's outbox (`ended-elsewhere`, replayed after a restart) to
   `agents.ended` here, which tells the Task while it waits still, and
-  only ends the wait of a Project trusted no longer. A watched Project
+  only ends the wait of a Project trusted no longer. The news says what
+  that Task replied, so it meets the same rule (`Ended.trusted`): from
+  a Project this one does not accept, Banda says only that the watch
+  ended, and asks no one. A watched Project
   removed tells no one (#2374).
 - **A turn says what a Person may do with it** (`can`, ADR 0014): stop
   it, try it again, change, take back or send its message now, or send a

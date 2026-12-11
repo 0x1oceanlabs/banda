@@ -3,6 +3,8 @@ import type { ThreadId } from "./ThreadId";
 
 /**
  * What `ended` takes: a turn of `on`, which `thread` waits for, ended,
- * as `news` says; with none, the wait only ends.
+ * as `news` says; with none, the wait only ends. And whether the Person
+ * trusts the Project of `on`, as [`Answered`] says it: its news says
+ * what that Task replied.
  */
-export type Ended = { thread: ThreadId, on: ThreadId, news?: string, };
+export type Ended = { thread: ThreadId, on: ThreadId, news?: string, trusted?: boolean, };
