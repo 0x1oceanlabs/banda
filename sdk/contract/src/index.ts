@@ -75,7 +75,7 @@ export {
 } from "./door"
 export { newId } from "./ids"
 export type { AtWork } from "./generated/machines/AtWork"
-export { quitAsks, type QuitAsks, terminalsAtWork } from "./quit"
+export { atWork, quitAsks, type QuitAsks } from "./quit"
 export type {
   Answer,
   CommandCall,

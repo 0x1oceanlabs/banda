@@ -45,24 +45,29 @@ export function quitAsks(at: AtWork, mac: boolean): QuitAsks | null {
   }
 }
 
-/** How long Quit waits for the engine to say its terminals at work. */
+/** How long Quit waits for the engine to say what is at work. */
 const AT_WORK_WITHIN = 2000
 
-/** How many terminals run a command on `engine`'s machine, which Quit
- * stops beside its Agents (`machines.at_work`); none where the engine
- * does not say at once, so it holds no Quit back. */
-export async function terminalsAtWork(engine: Engine): Promise<number> {
+/** What Quit takes to be at work where the engine does not say in time:
+ * an Agent, so it asks, and Cancel, its default, leaves what may work
+ * working. */
+const UNSAID: AtWork = { agents: 1, terminals: 0 }
+
+/** What works on `engine`'s machine, which Quit stops: its Agents and the
+ * terminals where a command runs, as the engine counts them
+ * (`machines.at_work`), the one count the window, the Mac's dialog and
+ * `banda stop` ask by (#3000). */
+export async function atWork(engine: Engine): Promise<AtWork> {
   let late: ReturnType<typeof setTimeout> | undefined
   try {
-    const said = await Promise.race([
+    return await Promise.race([
       engine.call("machines.at_work", {}, { once: true }),
       new Promise<never>((_, refuse) => {
         late = setTimeout(() => refuse(new Error("late")), AT_WORK_WITHIN)
       }),
     ])
-    return said.terminals
   } catch {
-    return 0
+    return UNSAID
   } finally {
     clearTimeout(late)
   }
