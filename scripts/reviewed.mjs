@@ -6,10 +6,9 @@
 //   Review: high, 7 found, 7 fixed
 //   Simplify: done
 //
-// `medium` at least, and `high` at least for the kernel, the contract and
-// the fence (`kernel/`, which holds access too, `sdk/contract/`,
-// `platform/fence/`). A PR of documents, mocks or tests alone needs
-// neither; it may say `Review: none, documents only`.
+// `medium` at least, and `high` at least for the kernel, the contract,
+// access, the fence and the door (`HIGH` below). A PR of documents, mocks
+// or tests alone needs neither; it may say `Review: none, documents only`.
 //
 // A slice's PR, one with a `track:` label that closes an issue, names the
 // note its design is in (AGENTS.md, "What is in play"), whatever it
@@ -33,14 +32,16 @@
 //
 // Its limits: a hook holds Claude Code alone, and Codex only CI's lines.
 // A record says the skill ran on the branch, not that what it found was
-// fixed: `code-review` runs forked, and its record is written once it has
-// ended; `simplify` runs in the session, and its record as it starts. A
-// command the Person types, as `/code-review high`, is no Skill call and
-// leaves none, nor does a review with no level named. Records go by the
-// branch's name, so a renamed branch has none and a name used again keeps
-// the old ones; the hook reads the folder the session is in, not one a
-// command `cd`s to. A hook that cannot tell, out of git or gh, lets the
-// call go.
+// fixed: `code-review` runs forked, and its record is written once it
+// has ended; `simplify` runs in the session, and its record as it
+// starts. A command the Person types, as `/code-review high`, is no
+// Skill call and leaves none, nor does a review with no level named or
+// of another PR. A review counts for the code that came after it on the
+// branch too, and a line of a quoted text that begins as `gh pr merge`
+// reads as a call. Records go by the branch's name, so a renamed branch
+// has none and a name used again keeps the old ones; the hook reads the
+// folder the session is in, not one a command `cd`s to. A hook that
+// cannot tell, out of git or gh, lets the call go.
 //
 //   BODY="<description>" LABELS="<labels, a line each>" \
 //     node scripts/reviewed.mjs < files                  the PR's, a line each
@@ -70,7 +71,23 @@ const ASIDE = [
 ]
 
 /** Where the review is `high` at least. */
-const HIGH = [/^kernel\//, /^sdk\/contract\//, /^platform\/fence\//]
+const HIGH = [
+  /^kernel\//,
+  /^sdk\/contract\//,
+  // Who may do what: the rights' table, and the fence an Agent runs in.
+  /^engine\/src\/rights\.tsv$/,
+  /^engine\/src\/fence\.rs$/,
+  /^platform\/fence\//,
+  /^platform\/environments\/src\/fenced\.rs$/,
+  // The door: who is paired, invited or a member's device, and the
+  // console that pairs one.
+  /^platform\/network\/engine\/src\//,
+  /^engine\/src\/devices\.rs$/,
+  // The roads to another machine's door, which prove its host key and
+  // come in by this one's: the network's, a message's, a team's, a
+  // Task's move, the CLI's pairing.
+  /^engine\/src\/(meet|peers|team|reach|there)\.rs$/,
+]
 
 /**
  * The first word after `label:` on a line of its own, as `Review: high`,
@@ -78,7 +95,10 @@ const HIGH = [/^kernel\//, /^sdk\/contract\//, /^platform\/fence\//]
  * it, but not a box unticked, and the word is on the label's line.
  */
 function said(body, label) {
-  const line = new RegExp(`^[ \\t>*_-]*${label}:[ \\t*_]*([a-z]+|#\\d+)`, "im")
+  const line = new RegExp(
+    `^[ \\t>*_-]*${label}[*_]*:[ \\t*_]*([a-z]+|#\\d+)`,
+    "im"
+  )
   return body.match(line)?.[1]?.toLowerCase()
 }
 
@@ -100,7 +120,7 @@ export function weigh(files) {
 /** How `want` reads in a refusal. */
 const asked = ({ file, want }) =>
   want === "high"
-    ? `\`high\` at least, as ${file} is the kernel's, the contract's or the fence's`
+    ? `\`high\` at least, as ${file} is in a place that asks for it (\`HIGH\` in scripts/reviewed.mjs: the kernel, the contract, access, the fence, the door)`
     : "`medium` at least"
 
 const below = (level, want) => LEVELS.indexOf(level) < LEVELS.indexOf(want)
@@ -113,7 +133,7 @@ export function refusal(body, files, labels = []) {
     /\b(close[sd]?|fix(e[sd])?|resolve[sd]?):? #\d+/i.test(body)
   if (slice && !said(body, "Design")?.startsWith("#")) {
     why.push(
-      'It closes a slice of a track, and its description has no line `Design: #<issue>` that names the note the slice was designed in (AGENTS.md, "What is in play").'
+      'It closes a slice of a track, and its description has no line `Design: #<issue>` that names the note the slice was designed in (AGENTS.md, "What is in play"). For a bug\'s fix the note is its cause and the one place it is fixed, a comment on that issue itself: `Design: #<the same issue>`.'
     )
   }
   const weight = weigh(files)
@@ -137,16 +157,22 @@ export function refusal(body, files, labels = []) {
   return why
 }
 
-/** The skill a Skill call ran, without its plugin's name, and its level. */
-function skillOf(input) {
+/**
+ * The skill a Skill call ran, without its plugin's name, and the level
+ * its arguments name; none for a review of another target, as a PR's
+ * number, which is no review of this branch.
+ */
+export function skillOf(input) {
   const skill = String(input?.skill ?? "")
     .split(":")
     .pop()
-  const level = String(input?.args ?? "")
-    .trim()
-    .split(/\s+/)[0]
+  const words = String(input?.args ?? "")
     .toLowerCase()
-  return { skill, level: LEVELS.includes(level) ? level : "" }
+    .split(/\s+/)
+    .filter((word) => word && !word.startsWith("-"))
+  if (skill === "code-review" && words.some((word) => !LEVELS.includes(word)))
+    return { skill: "" }
+  return { skill, level: words.find((word) => LEVELS.includes(word)) ?? "" }
 }
 
 /**
@@ -177,16 +203,38 @@ export function unready(files, records) {
  */
 export function gates(command) {
   const calls = command.matchAll(
-    /(?:^|[;&|(]|\n)\s*gh\s+pr\s+(create|merge)\b([^;&|\n]*)/g
+    /(?:^|[;&|(`]|\n)\s*(?:\w+=\S*\s+)*(?:(?:env|command)\s+)?gh\s+(?:-{1,2}[\w-]+(?:[= ]\S+)?\s+)*pr\s+(create|merge)\b([^;&|`)\n]*)/g
   )
   return [...calls]
     .filter(
       ([, verb, rest]) => verb === "create" || !/--disable-auto\b/.test(rest)
     )
-    .map(([, verb, rest]) => {
-      const [first = ""] = rest.trim().split(/\s+/)
-      return { pr: verb === "merge" && !first.startsWith("-") ? first : "" }
-    })
+    .map(([, verb, rest]) => ({ pr: verb === "merge" ? named(rest) : "" }))
+}
+
+/** gh pr merge's flags that take a value. */
+const VALUED = new Set([
+  "-R",
+  "--repo",
+  "-t",
+  "--subject",
+  "-b",
+  "--body",
+  "-F",
+  "--body-file",
+  "-A",
+  "--author-email",
+  "--match-head-commit",
+])
+
+/** The PR a `gh pr merge` names among its flags, or "" for the branch's. */
+function named(rest) {
+  const words = rest.trim().split(/\s+/).filter(Boolean)
+  for (let at = 0; at < words.length; at++) {
+    if (VALUED.has(words[at])) at++
+    else if (!words[at].startsWith("-")) return words[at]
+  }
+  return ""
 }
 
 function hook(event) {
@@ -224,7 +272,7 @@ function hook(event) {
     run("gh", "pr", "view", pr, "--json", "headRefName", "-q", ".headRefName")
   if (!branch || !calls.some(({ pr }) => !pr || head(pr) === branch)) return
   const base = run("git", "merge-base", "HEAD", "origin/main")
-  const files = run("git", "diff", "--name-only", base, "HEAD")
+  const files = run("git", "diff", "--name-only", "--no-renames", base, "HEAD")
     .split("\n")
     .filter(Boolean)
   let records = []
