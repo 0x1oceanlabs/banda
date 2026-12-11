@@ -12,6 +12,7 @@
  *   Banda to update when it has not (decision 9). `banda --host` reads
  *   the same table, and says the same words.
  */
+import { DOES } from "./generated/does"
 import { NEEDS } from "./generated/network/NEEDS"
 import { NONE } from "./generated/NONE"
 import { OLDER } from "./generated/OLDER"
@@ -45,17 +46,21 @@ export class Needs {
   }
 
   /** `refusal` as this window says it: a call an engine older than it
-   * does not take says which Banda to update (decision 4). It names what
-   * the engine does not take, where its words from before `unknown` did. */
+   * does not take says which Banda to update (decision 4). A method this
+   * window does not know stays the engine's: no Banda has it. It names
+   * what the engine does not take, where its words from before `unknown`
+   * did. */
   said(refusal: Refusal, mine = MINE): Refusal {
     const theirs = this.#said?.version
     if (!mine || !theirs || !above(mine, theirs)) return refusal
-    const named = refusal.message.startsWith(NONE)
-      ? refusal.message.slice(NONE.length, -2)
-      : undefined
+    const { message } = refusal
+    const none = message.startsWith(NONE) && message.endsWith('".')
+    const named = none ? message.slice(NONE.length, -2) : undefined
+    if (named !== undefined && !Object.hasOwn(DOES, named)) return refusal
     const unknown = refusal.unknown ?? (refusal.code === "invalid" && named)
     if (!unknown) return refusal
-    const machine = this.#said?.named?.name ?? "this machine"
+    const here = this.#door ? "that machine" : "this machine"
+    const machine = this.#said?.named?.name ?? here
     return {
       code: "invalid",
       unknown,

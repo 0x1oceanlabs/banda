@@ -430,9 +430,9 @@ impl Client {
                 needs, machine, version,
             )));
         }
-        let id = self.asked(method, project, command, params).await?;
+        let id = self.asked(method, project, command, params.clone()).await?;
         match self.answered(id).await {
-            Err(Failure::Refused(refusal)) => Err(Failure::Refused(self.said(refusal))),
+            Err(Failure::Refused(refusal)) => Err(Failure::Refused(self.said(refusal, method))),
             answered => answered,
         }
     }
@@ -470,16 +470,22 @@ impl Client {
         }
     }
 
-    /// `refusal` as this banda says it: a call an engine older than it does
-    /// not take says which Banda to update (ADR 0183, decision 4).
-    fn said(&self, refusal: Refusal) -> Refusal {
+    /// `refusal` of a call of `method` as this banda says it: a call an
+    /// engine older than it does not take, and this banda does, says which
+    /// Banda to update (ADR 0183, decision 4). A name no Banda takes is
+    /// left as it is, for `banda call` to say the names near it.
+    fn said(&self, refusal: Refusal, method: &str) -> Refusal {
         let mine = env!("BANDA_VERSION");
         match &self.version {
-            Some(theirs) if banda_updates::feed::is_above(mine, theirs) => {
-                let machine = self
-                    .named
-                    .as_ref()
-                    .map_or("this machine", |named| &named.name);
+            Some(theirs)
+                if banda_updates::feed::is_above(mine, theirs) && knows(method, &refusal) =>
+            {
+                let here = if self.door {
+                    "that machine"
+                } else {
+                    "this machine"
+                };
+                let machine = self.named.as_ref().map_or(here, |named| &named.name);
                 let mine = format!("this banda's {mine}");
                 banda_kernel::methods::older(refusal, machine, theirs, &mine)
             }
@@ -746,6 +752,29 @@ impl Until {
     }
 }
 
+/// Whether this banda takes what an engine refused as one it does not take
+/// (ADR 0183, decision 4): the method, where the engine said it has none;
+/// else each parameter it named, by the first of its names.
+fn knows(method: &str, refusal: &Refusal) -> bool {
+    let known = crate::methods::known(None);
+    let Some(known) = known.iter().find(|known| known.method == method) else {
+        return false;
+    };
+    if banda_kernel::methods::is_none(refusal) {
+        return true;
+    }
+    let (Some(unknown), Some(takes)) = (&refusal.unknown, known.takes()) else {
+        return false;
+    };
+    let fields = takes["properties"].as_object();
+    let first = |name: &str| name.split('.').next().unwrap_or(name).to_owned();
+    fields.is_some_and(|fields| {
+        unknown
+            .split(", ")
+            .all(|name| fields.contains_key(&first(name)))
+    })
+}
+
 /// A count of seconds, as `--until-idle` takes it.
 fn seconds(said: &str) -> Result<std::time::Duration, String> {
     let seconds = said.parse().ok();
@@ -760,4 +789,28 @@ fn here(places: &Places) -> Option<String> {
     let project = std::env::var(banda_kernel::PROJECT_VARIABLE).ok()?;
     let folder = std::env::current_dir().ok()?;
     banda_kernel::copy_at(&places.root, project.parse().ok()?, &folder)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::knows;
+    use banda_kernel::Refusal;
+    use banda_kernel::methods::none;
+
+    /// Only what this banda takes is said to want a newer Banda: a name
+    /// mistyped is no method of any, and stays the engine's (ADR 0183,
+    /// decision 4).
+    #[test]
+    fn only_a_method_or_a_parameter_this_banda_takes_wants_a_newer_banda() {
+        assert!(knows("agents.tasks", &none("agents.tasks")));
+        assert!(!knows("agnets.tasks", &none("agnets.tasks")));
+        let param = |name: &str| Refusal::invalid("It takes no such.").unknown(name);
+        assert!(knows("network.invite", &param("role")));
+        assert!(knows("network.invite", &param("role, name")));
+        assert!(!knows("network.invite", &param("rle")));
+        assert!(!knows(
+            "network.invite",
+            &Refusal::invalid("Something else.")
+        ));
+    }
 }

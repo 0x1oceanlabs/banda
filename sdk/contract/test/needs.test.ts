@@ -29,6 +29,12 @@ test("a call an older engine does not take says which Banda to update, by its na
     message: WORDS,
     unknown: "members.list",
   })
+  // A name no Banda has is the engine's to say: mistyped, say.
+  const typo = {
+    code: "invalid" as const,
+    message: 'There is no method "agnets.tasks".',
+  }
+  expect(needs.said(typo, "0.2700.0")).toBe(typo)
   // Any other refusal is as it came; so is one of an engine as new, and
   // any where this window's build says no version.
   const other = { code: "not_found" as const, message: "No such Task." }
