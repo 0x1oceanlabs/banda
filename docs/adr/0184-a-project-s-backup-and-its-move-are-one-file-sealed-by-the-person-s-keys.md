@@ -83,7 +83,7 @@ other form or key, on the same day.
 
 5. **Sealed by the Person's keys, with age.** The whole stream is
    encrypted with [age](https://age-encryption.org), to these recipients:
-   - each device of the Person, by its key;
+   - each device of the Person, by its seal key (below);
    - a recovery key derived from a phrase of words shown to the Person
      once, the first time they back up: the phrase gives an X25519 key by
      a KDF, which is an ordinary recipient beside the devices (age does
@@ -96,12 +96,33 @@ other form or key, on the same day.
    a new phrase replaces it for the files made after. The phrase itself is
    kept nowhere: Banda shows it and forgets it.
 
-   A device's key never leaves the device: the device that restores opens
-   the file's key, and the engine reads the rest. The recipients are those
-   of the moment the file is made. A device removed later can still open
+   A device seals with a key of its own for that alone, never with the
+   key it is known by (Roma, 2026-12-11: "A. Второй ключ"). The key a
+   device proves itself by at a door (ADR 0124, decision 1) is Ed25519,
+   and a browser's cannot leave its WebCrypto store, so it can be no age
+   recipient; nor is it given a second meaning. So each device makes a
+   second key, X25519, for the seal alone, whose private half never
+   leaves it either: a browser's in WebCrypto, not extractable, a
+   desktop's beside its device key in main's file, a phone's in its own
+   store. Its public half is the device's entry in the network's log,
+   `seal`, which a machine writes as the device says it over its own
+   session.
+
+   A device paired before it had a seal key makes one and says it the
+   next time it comes in. Until then it is no recipient, and a file made
+   meanwhile is not refused for it: the device is told it has nothing to
+   open that file with yet, and how to have it, open Banda there once.
+
+   A device's keys never leave the device: the device that restores opens
+   the file's key with its seal key and hands the engine that file's key
+   alone, over its session, and the engine reads the rest. The recipients
+   are those of the moment the file is made. A device removed later can still open
    the files made before; taking that away means sealing them again, which
    is not built now. Losing every device and the phrase loses the file:
    nobody, Banda Cloud included, holds a key to it.
+
+   _Amended on 2026-12-11, after this ADR merged: it said "each device,
+   by its key"; Roma chose a second key per device, for the seal alone._
 
 6. **A restore.** A file is restored on a machine by one of its
    recipients. The Project comes back under its own id where no machine of
