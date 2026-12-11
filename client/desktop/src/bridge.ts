@@ -74,7 +74,7 @@ export const BRIDGE = bridge({
    * there, an address Banda refuses, or one of a machine another host
    * reaches. */
   hostSet: invoke<
-    [name: string, change: { ssh?: string; banda?: string; relay?: string }],
+    [name: string, change: { ssh?: string; banda?: string }],
     HostEntry
   >(),
   /** Takes host `name` out of `hosts.toml`, the rest kept, and ends its
@@ -127,7 +127,10 @@ export const BRIDGE = bridge({
   hostAsk: invoke<[message: string], string>(),
   /** Keeps `door`, which host `name`, joined through its relay, says it
    * is served at on the tailnet, so its go tries it before the relay. */
-  hostLearn: invoke<[name: string, door: string], void>(),
+  hostLearn: invoke<
+    [name: string, roads: { door?: string; relay?: string }],
+    void
+  >(),
   /** Adds the machine at `door`, by the `name` it said, which let this
    * device in as `device` and proved `hostKey`: this device is handed it
    * on its own machine's engine, and reaches it there; at a relay's

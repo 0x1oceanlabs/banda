@@ -148,14 +148,15 @@ const roadAt = (
     const kept = yield* at.followed
     if (run.key === undefined || kept === undefined) return undefined
     const { hostKey, device } = kept
+    const via = host.relay ?? kept.relay
     if (!(yield* at.proved(hostKey))) return undefined
     const tailnet = kept.door === undefined ? undefined : doorSocket(kept.door)
     const road: Found["road"] | undefined =
       tailnet !== undefined &&
       (yield* doorAnswers(tailnet, hostKey, run.times.door))
         ? { url: tailnet, route: "tailnet" }
-        : relay && host.relay !== undefined
-          ? yield* throughRelay(host, host.relay, hostKey, device, set, run)
+        : relay && via !== undefined
+          ? yield* throughRelay(host, via, hostKey, device, set, run)
           : undefined
     return road === undefined ? undefined : { kept, road }
   })
@@ -199,6 +200,7 @@ export const held = (
 ) =>
   Effect.gen(function* () {
     const { hostKey, device, build, version } = kept
+    const via = host.relay ?? kept.relay
     let { url, route } = road
     while (true) {
       const where =
@@ -227,8 +229,8 @@ export const held = (
       const end = yield* Effect.raceFirst(ended, back)
       if (typeof end !== "string") {
         const again =
-          route === "tailnet" && relay && host.relay !== undefined
-            ? yield* throughRelay(host, host.relay, hostKey, device, set, run)
+          route === "tailnet" && relay && via !== undefined
+            ? yield* throughRelay(host, via, hostKey, device, set, run)
             : undefined
         if (again !== undefined && !("refused" in again)) {
           ;({ url, route } = again)

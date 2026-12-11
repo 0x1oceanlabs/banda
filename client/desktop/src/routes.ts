@@ -1159,6 +1159,9 @@ export type Door = {
   build: string | null
   version: string | null
   door?: string
+  /** The relay it is reached at by its host key, as it said once joined
+   * at its door (ADR 0177, decision 4): its entry's `relay` goes first. */
+  relay?: string
 }
 
 /** Those kept for a run of main with no file. */

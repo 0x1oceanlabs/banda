@@ -142,14 +142,16 @@ export const device = {
      * its key made from the address; the entry written. */
     add: (machine: { ssh: string; banda?: string }): Promise<HostEntry> =>
       desktop()?.hostAdd(machine) ?? elsewhere(),
-    /** Changes host `name`'s address, its `banda` or its relay in
-     * `hosts.toml`; an empty `banda` is none. The entry written. */
+    /** Changes host `name`'s address or its `banda` in `hosts.toml`; an
+     * empty `banda` is none. The entry written. */
     set: (
       name: string,
-      change: { ssh?: string; banda?: string; relay?: string }
+      change: { ssh?: string; banda?: string }
     ): Promise<HostEntry> => desktop()?.hostSet(name, change) ?? elsewhere(),
-    learn: (name: string, door: string): Promise<void> =>
-      desktop()?.hostLearn(name, door) ?? elsewhere(),
+    learn: (
+      name: string,
+      roads: { door?: string; relay?: string }
+    ): Promise<void> => desktop()?.hostLearn(name, roads) ?? elsewhere(),
     /** Takes host `name` out of `hosts.toml`; its Projects stay there. */
     remove: (name: string): Promise<void> =>
       desktop()?.hostRemove(name) ?? elsewhere(),

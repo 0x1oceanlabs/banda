@@ -203,50 +203,47 @@ export async function unite(
   }
 }
 
-/** The roads a machine says it has: its door on the tailnet, and the
- * relay it is reached at by its host key; each none where it says none. */
-export type Roads = { door?: string; relay?: string }
-
 /**
- * The roads `engine`'s machine says it has now: its own row of
- * `network.shown` and its relay, which a member's device reads too
- * (#2835); `network.list`'s, an admin's, from an engine from before
- * `network.shown`.
+ * The roads `engine`'s machine says it has now: its door on the tailnet,
+ * from its own row of `network.shown`, and the relay it is reached at by
+ * its host key, which a member's device reads too (#2835); `network.list`'s,
+ * an admin's, from an engine from before `network.shown`. Each none where
+ * it says none.
  */
-export async function roadsHere(engine: Engine): Promise<Roads> {
+export async function roadsHere(
+  engine: Engine
+): Promise<{ door?: string; relay?: string }> {
   try {
     const { machines, relay } = await engine.call("network.shown", {})
-    return roads(machines.find((one) => one.here)?.doors[0], relay)
+    return { door: machines.find((one) => one.here)?.doors[0], relay }
   } catch (error) {
     const unknown =
       error instanceof Refused &&
       (error.refusal.code === "invalid" || error.refusal.code === "not_found")
     if (!unknown) throw error
     const { doors, relay } = await engine.call("network.list", {})
-    return roads(doors[0], relay)
+    return { door: doors[0], relay }
   }
 }
 
-const roads = (door?: string, relay?: string): Roads => ({
-  ...(door === undefined ? {} : { door }),
-  ...(relay === undefined ? {} : { relay }),
-})
-
-/** Keeps the roads the machine `name`, just joined, says it has
- * (`roadsHere`): the relay a machine joined at its door lacks, so it is
- * reached there once its door is silent; the door one joined through its
- * relay lacks, where it answers from here. What it has already is not
- * asked; one it cannot keep is told, and it is reached as it was. */
+/** Keeps in the pairing of the machine `name`, just joined, the roads it
+ * says it has (`roadsHere`) that its entry `has` not: the relay of one
+ * joined at its door, taken once that door is silent; the door of one
+ * joined through its relay, where it answers from here. One it cannot
+ * keep is told, and it is reached as it was. */
 export async function learnRoads(
   there: Engine,
   name: string,
-  has: Roads
+  has: { door?: string; relay?: string }
 ): Promise<void> {
-  const told = (error: unknown) =>
+  try {
+    const { door, relay } = await roadsHere(there)
+    const lacks = {
+      ...(has.door === undefined && door !== undefined && { door }),
+      ...(has.relay === undefined && relay !== undefined && { relay }),
+    }
+    if (lacks.door ?? lacks.relay) await device.hosts.learn(name, lacks)
+  } catch (error) {
     console.warn(`${name} keeps the roads it was joined by:`, error)
-  const said = await roadsHere(there).catch(told)
-  if (has.relay === undefined && said?.relay !== undefined)
-    await device.hosts.set(name, { relay: said.relay }).catch(told)
-  if (has.door === undefined && said?.door !== undefined)
-    await device.hosts.learn(name, said.door).catch(told)
+  }
 }
