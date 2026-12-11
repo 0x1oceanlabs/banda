@@ -14,8 +14,9 @@
 //! browser's keys are X25519 at most, so the devices' keys could not stand
 //! beside them.
 //!
-//! Not here yet: the devices' own keys as recipients beside the phrase,
-//! and a team's admins' devices.
+//! The phrase is the one recipient for now: ADR 0184, decision 5, seals
+//! to each device's key and a team's admins' devices too, which wait
+//! (#2949).
 #![allow(deprecated)]
 
 use crate::{NetworkModule, Owner, Paired, internal, log};
@@ -37,7 +38,8 @@ const SALT: &[u8] = b"banda/recovery/1";
 const FOR: &[u8] = b"age X25519 identity";
 
 /// A recovery phrase as `network.phrase` makes it: shown to the Person
-/// once, then forgotten.
+/// once, then forgotten. The files sealed before it open by the phrase
+/// they were sealed to alone.
 #[derive(Debug, Serialize, JsonSchema, TS)]
 #[ts(export, export_to = "network/")]
 pub struct Phrase {

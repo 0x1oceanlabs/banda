@@ -2,7 +2,8 @@
 
 /**
  * A recovery phrase as `network.phrase` makes it: shown to the Person
- * once, then forgotten.
+ * once, then forgotten. The files sealed before it open by the phrase
+ * they were sealed to alone.
  */
 export type Phrase = { 
 /**

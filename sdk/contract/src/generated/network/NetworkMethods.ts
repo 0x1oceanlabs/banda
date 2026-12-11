@@ -235,8 +235,8 @@ quiet: CommandMethod<Quieting, Quieted>,
  */
 quieted: StreamMethod<Nothing, Quieted>, 
 /**
- * A new recovery phrase for the files sealed from now on (ADR 0184),
- * shown once: the owner's, a `call` so no receipt keeps its words.
+ * A new recovery phrase (ADR 0184): files sealed from now on open by it,
+ * those before by the old one alone. A `call`, so no receipt keeps it.
  */
 phrase: CallMethod<Nothing, Phrase>, 
 /**
