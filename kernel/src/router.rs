@@ -406,6 +406,33 @@ impl Kernel {
         Ok(crate::project::read_each(reads).await)
     }
 
+    /// Answers `method`, a call the Project `carried.from` of `machine`
+    /// asks of `to` alone by its Agent ([`ModuleProject::ask`]): by the
+    /// way of [`Kernel::carried`], under no receipt. A machine's own word
+    /// asks nothing so.
+    ///
+    /// [`ModuleProject::ask`]: crate::ModuleProject::ask
+    async fn carried_ask(
+        &self,
+        machine: DeviceId,
+        carried: Carried,
+        to: ProjectId,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, Refusal> {
+        if carried.author.is_none() {
+            return Err(Refusal::forbidden(
+                "Only an Agent's call is asked of another Project.",
+            ));
+        }
+        if carried.from == to {
+            return Err(Refusal::invalid("That is the Project it comes from."));
+        }
+        let from = (machine, carried);
+        let (arrival, rest) = (self.carried_arrival(from, to, method, &params, None)).await?;
+        arrival.read(rest, params).await
+    }
+
     /// The way of `method`, which the Project `carried.from` of `machine`
     /// brings to `to`, as [`ModuleProject::deliver`]'s, with a command's
     /// ID or none. The Project first: a machine that has none says so,
@@ -506,7 +533,11 @@ impl Kernel {
                 let read = self.carried_read(machine, carried, method, params).await?;
                 return Ok(plain(Value::Array(read)));
             };
-            let command = command.ok_or_else(|| needs_command_id(method))?;
+            // With no command, an Agent's read of that one Project.
+            let Some(command) = command else {
+                let read = self.carried_ask(machine, carried, to, method, params);
+                return read.await.map(plain);
+            };
             let brought = Brought {
                 machine,
                 carried,
@@ -665,8 +696,9 @@ impl Kernel {
         project: Option<ProjectId>,
         params: &Value,
     ) -> Option<Queue> {
-        // What a machine of the network brings is a command for the
-        // Project it names, which its own pass does not: in its order.
+        // What a machine of the network brings for the Project it names,
+        // a command or an Agent's call, which its own pass does not: in
+        // that Project's order.
         if caller.carried.is_some() {
             let known = |id: &ProjectId| self.known(*id);
             return (project.filter(|_| caller.network).filter(known)).map(Queue::Project);

@@ -569,6 +569,55 @@ pub struct PieceAsk {
     pub data: String,
 }
 
+/// What `files.bring` asks: a file of another Project, of another
+/// machine of the Person's network or of this one, copied into a folder
+/// of this Project.
+#[derive(Clone, Debug, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[ts(export, export_to = "files/")]
+pub struct BringAsk {
+    /// The Project the file is in.
+    pub project: banda_kernel::ProjectId,
+    /// The file there: relative to that Project's folder, or whole
+    /// inside it.
+    pub path: String,
+    /// The folder of this Project it goes into.
+    pub into: String,
+    /// Its name there; the file's own unless said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub name: Option<String>,
+    /// What to do when the name is taken in the folder: ask unless said.
+    #[serde(default)]
+    pub taken: Clash,
+    /// A name `files.cancel` stops it by: letters, digits and `-`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub job: Option<String>,
+}
+
+/// What `files.piece` asks: the bytes of a file from one on.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[ts(export, export_to = "files/")]
+pub struct PieceAt {
+    pub path: String,
+    #[ts(type = "number")]
+    pub at: u64,
+}
+
+/// A piece of a file, as `files.piece` answers: 512 KiB at most from the
+/// byte asked, with what says it is the same file still.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "files/")]
+pub struct Piece {
+    /// Its bytes, base64; none past its end.
+    pub data: String,
+    /// The file's whole size.
+    #[ts(type = "number")]
+    pub size: u64,
+    /// Its size and the time it changed: another means it changed.
+    pub stamp: String,
+}
+
 /// What `files.place` asks: the file copy `job` carried, into a folder.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "files/")]

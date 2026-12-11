@@ -41,6 +41,18 @@ the same PR.
   another machine's tree comes in by its bytes. A folder is refused in
   words, and so is a copy while either machine is away. The Pane asks
   the device for each machine (`Device.machineOf`), never where it is.
+- **An Agent brings a file of another Project** (ADR 0162, decision 7),
+  of another machine of the Person's network or of this one:
+  `files.bring` needs `Manage`, so its Person trusts its Project here. It
+  asks that Project for each piece (`files.piece`) by
+  `ModuleProject::ask`: a call with no receipt, so nothing of the file
+  is kept there, by the Agent's rights there with no trust, walled in
+  that Project (its path is held inside it, links followed, and the
+  read runs behind the Landlock wall). `files.piece` arrives from
+  Projects alone and refuses a call of its own. Here the pieces are
+  kept and placed as `files.place` does, `into` held inside this
+  Project; a file that changed meanwhile, or did not come whole, is not
+  placed, and its pieces go however it ended (`tests/bring.rs`).
 - **`files.find` answers every "which file"**: the composer's `@` and the
   Banda menu's Files, a source of the files module's own. The menu opens
   `name:42` at line 42; its Tab offers "Show in Files" too.

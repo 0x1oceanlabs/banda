@@ -50,11 +50,11 @@ use banda_kernel::{
     Stream, host,
 };
 use model::{
-    Archive, ArchiveAsk, CancelAsk, Counted, Done, FindAsk, Found, Info, InfoAsk, ItemsAsk, Job,
-    ListAsk, Listing, LocateAsk, Located, Locked, MakeAsk, Making, MoveAsk, Opened, OpenedAsk,
-    PieceAsk, PlaceAsk, Places, ReadAsk, RecentAsk, RenameAsk, SearchAsk, Searched, Sheet,
-    SheetAsk, SizeAsk, Stat, StatAsk, Step, Text, Thumb, ThumbAsk, TrashAsk, Trashcan, WatchAsk,
-    Watched, WriteAsk, Written,
+    Archive, ArchiveAsk, BringAsk, CancelAsk, Counted, Done, FindAsk, Found, Info, InfoAsk,
+    ItemsAsk, Job, ListAsk, Listing, LocateAsk, Located, Locked, MakeAsk, Making, MoveAsk, Opened,
+    OpenedAsk, Piece, PieceAsk, PieceAt, PlaceAsk, Places, ReadAsk, RecentAsk, RenameAsk,
+    SearchAsk, Searched, Sheet, SheetAsk, SizeAsk, Stat, StatAsk, Step, Text, Thumb, ThumbAsk,
+    TrashAsk, Trashcan, WatchAsk, Watched, WriteAsk, Written,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -268,6 +268,16 @@ banda_kernel::methods! {
         /// does, and it says how far it is, stops and ends as `copy`
         /// does. Only the Person's.
         stream place(PlaceAsk) -> Job, Write;
+        /// Copies a file of another Project, of another machine of the
+        /// Person's network or of this one, into a folder here, as `place`
+        /// does: an Agent's, where its Person trusts this Project (ADR
+        /// 0162, decision 7). It reads there by the Agent's rights, walled
+        /// in that Project, and keeps nothing there; the Person's window
+        /// carries one itself.
+        stream bring(BringAsk) -> Job, Manage;
+        /// A piece of a file, which `bring` in another Project asks of this
+        /// one alone: never a call of its own.
+        call piece(PieceAt) -> Piece, Read;
         /// Stops a move or a copy that named its job in this Project: what
         /// it left half done is removed, and it says what it did. The
         /// pieces `take_piece` kept for the job go too.
@@ -321,6 +331,13 @@ impl Module for Files {
 
     fn kind(&self, method: &str) -> Option<Kind> {
         Self::method_kind(method)
+    }
+
+    fn arrives(&self, method: &str) -> banda_kernel::Arrives {
+        match method {
+            "piece" => banda_kernel::Arrives::FromProjects,
+            _ => banda_kernel::Arrives::Not,
+        }
     }
 
     async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
@@ -529,7 +546,15 @@ async fn reaching<T: Send + 'static>(
     call: &Call,
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, Refusal> {
-    match walls(call) {
+    reaching_in(walls(call), work).await
+}
+
+/// `work`, off the engine's threads: on one kept to `walls`, if any.
+async fn reaching_in<T: Send + 'static>(
+    walls: Option<Vec<PathBuf>>,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, Refusal> {
+    match walls {
         None => blocking(work).await,
         Some(folders) => walled::run(folders, work).await.map_err(|error| {
             tracing::warn!(%error, "an Agent's call could not be kept to its Project");
@@ -978,54 +1003,6 @@ impl Files {
             self.jobs.lock().unwrap().remove(&job);
         }
         started
-    }
-
-    async fn take_piece(&self, call: Call, ask: PieceAsk) -> Result<(), Refusal> {
-        use base64::Engine as _;
-        carried::person_only(&call)?;
-        let folder = carried::folder(call.project().data(), &ask.job)?;
-        let piece = (base64::engine::general_purpose::STANDARD.decode(ask.data))
-            .map_err(|_| Refusal::invalid("A piece is base64."))?;
-        if piece.len() > carried::PIECE {
-            return Err(Refusal::invalid("A piece is 512 KiB at most."));
-        }
-        let kept = blocking(move || carried::take(&folder, ask.at, &piece)).await?;
-        match kept.map_err(|error| failed(format!("The piece could not be kept: {error}.")))? {
-            true => Ok(()),
-            false => Err(Refusal::conflict(
-                "That piece is not the next one: copy the file again.",
-            )),
-        }
-    }
-
-    async fn place(&self, call: Call, ask: PlaceAsk) -> Result<Stream, Refusal> {
-        carried::person_only(&call)?;
-        if let Some(why) = ops::misnamed(&ask.name) {
-            return Err(Refusal::invalid(why));
-        }
-        let folder = carried::folder(call.project().data(), &ask.job)?;
-        let dir = Reach::of(&call, &ask.into)?.into_path();
-        self.fence(&call, &dir.join(&ask.name), &ask.name, false)?;
-        let planned = blocking({
-            let (folder, name, into) = (folder.clone(), ask.name, ask.into);
-            move || {
-                if !dir.is_dir() {
-                    return Err(Refusal::not_found(format!("{into} is not a folder there.")));
-                }
-                carried::plan(&folder, &dir, &name, ask.size, ask.taken)
-            }
-        });
-        let planned = planned.await??;
-        let (say, heard) = tokio::sync::mpsc::channel(16);
-        match planned {
-            Ok(plan) => self.run(&call, Some(ask.job), say, move |run| {
-                carried::land(&folder, plan, run)
-            })?,
-            Err(clashes) => {
-                let _ = send(&say, &Job::Clashes { clashes }).await;
-            }
-        }
-        Ok(heard)
     }
 
     async fn cancel(&self, call: Call, ask: CancelAsk) -> Result<(), Refusal> {

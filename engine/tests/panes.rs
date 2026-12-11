@@ -300,7 +300,7 @@ impl banda_kernel::Machines for Road {
             &bring.method,
             Some(bring.to),
             None,
-            Some(bring.command),
+            bring.command,
             None,
             bring.params,
         );

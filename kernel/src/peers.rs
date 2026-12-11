@@ -1,24 +1,26 @@
 //! The road to the Person's other machines (ADR 0166, decision 6): what
 //! a module carries to a Project this machine does not have
-//! ([`ModuleProject::deliver`](crate::ModuleProject::deliver)) goes by
-//! it, to the machine that has it. The kernel only asks: the engine
+//! ([`ModuleProject::deliver`](crate::ModuleProject::deliver),
+//! [`ModuleProject::ask`]) goes by it, to the machine that has it. The kernel only asks: the engine
 //! knows the network, its machines' doors and this machine's key, and
 //! fills the port ([`Kernel::reaches`](crate::Kernel::reaches)).
 
-use crate::{Carried, CommandId, ProjectId, Refusal};
+use crate::{Carried, CommandId, ModuleProject, Participant, ProjectId, Refusal};
 use serde_json::Value;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 /// One command for a Project of another machine, an Agent's or the
-/// machine's own (ADR 0182).
+/// machine's own (ADR 0182); or one call, an Agent's, which reads there
+/// under no receipt ([`ModuleProject::ask`]).
 pub struct Bring {
     /// The Project it is for.
     pub to: ProjectId,
     /// The method, by its whole name: `agents.asked`.
     pub method: String,
-    /// It runs once under it, however often it is brought.
-    pub command: CommandId,
+    /// A command runs once under it, however often it is brought; a call
+    /// has none.
+    pub command: Option<CommandId>,
     /// The Project of this machine it comes from, and the Agent that
     /// wrote it.
     pub carried: Carried,
@@ -75,5 +77,50 @@ impl Peers {
 
     pub(crate) fn road(&self) -> Option<Arc<dyn Machines>> {
         self.road.get().cloned()
+    }
+}
+
+impl ModuleProject {
+    /// Asks `method`, a call of this module named without its prefix, of
+    /// the same module in `to`, another Project of this machine or of
+    /// another machine of the Person's network, for `author`, an Agent:
+    /// by the way of [`ModuleProject::deliver`], under no receipt, so
+    /// what it answers is kept nowhere there. Only a method the module
+    /// says arrives from Projects, by the Agent's rights there with no
+    /// trust, walled there. What a module reads of one other Project at
+    /// length, as a file's pieces, goes so.
+    pub async fn ask(
+        &self,
+        to: ProjectId,
+        method: &str,
+        author: Participant,
+        params: Value,
+    ) -> Result<Value, Refusal> {
+        let Participant::Agent(agent) = author else {
+            return Err(Refusal::forbidden(
+                "Only an Agent's call is asked of another Project.",
+            ));
+        };
+        let arrival = self.arrival(to, method, author, &params, None).await;
+        match (arrival, self.road()) {
+            (Ok(arrival), _) => arrival.read(method, params).await,
+            // Not of this machine: by the road, as a command goes.
+            (Err(refused), Some(road))
+                if refused == crate::no_project() && !self.at_most_member =>
+            {
+                let bring = Bring {
+                    to,
+                    method: format!("{}.{method}", self.module),
+                    command: None,
+                    carried: Carried {
+                        from: self.id(),
+                        author: Some(agent),
+                    },
+                    params,
+                };
+                road.bring(bring).await
+            }
+            (Err(refused), _) => Err(refused),
+        }
     }
 }

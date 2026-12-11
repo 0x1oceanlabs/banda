@@ -220,7 +220,9 @@ The kernel holds only what every module needs, and it names no module.
   goes by `ModuleProject::read_everywhere`, the same way with no receipt
   (decision 4), to every other open Project of this machine
   (`ModuleProject::neighbours` names them) and, for an Agent, of the
-  Person's other machines.
+  Person's other machines. An Agent's call that reads one other Project at
+  length, as a file's pieces, goes by `ModuleProject::ask`, the same way
+  with no receipt, so what it answers is kept nowhere there.
 - **A command another machine brings** (ADR 0166, decision 6; ADR 0164,
   decision 6, amended). A machine of the Person's network, come to the
   door by its host key (`devices::Guest::network`), brings a command a
@@ -255,7 +257,9 @@ The kernel holds only what every module needs, and it names no module.
   `ModuleProject::read_everywhere` reads every Project of the other
   machines the same way (`Machines::gather`): a carried call that names
   no Project and no command, which each machine answers for all of its
-  Projects of the Person (`Kernel::carried_read`). A Person's word goes
+  Projects of the Person (`Kernel::carried_read`); `ModuleProject::ask`
+  goes as a command does, with no command, and the machine that has
+  the Project answers that call alone. A Person's word goes
   to no other machine, and with no road there is no such Project
   (`tests/deliver.rs`).
 - **This machine** (ADR 0025, decision 1). A module whose data holds

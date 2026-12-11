@@ -497,9 +497,10 @@ impl Client {
     /// this machine delivers to a Project of that one (ADR 0166, decision
     /// 6), and waits for its answer. That engine takes it only from a
     /// machine of the Person's network, and runs it once under its
-    /// command, however often it is brought.
+    /// command, however often it is brought; or one call with none, an
+    /// Agent's read of that Project alone.
     pub async fn bring(&mut self, bring: &Bring) -> Result<Value, Failure> {
-        let (to, command) = (Some(bring.to), Some(bring.command));
+        let (to, command) = (Some(bring.to), bring.command);
         let params = bring.params.clone();
         (self.carry(&bring.method, to, command, bring.carried, params)).await
     }
