@@ -53,6 +53,9 @@ enum Came {
     /// Its engine is older than a call asked of one Project, and asks a
     /// command's ID of it, whether it has the Project or not.
     Old,
+    /// A call its session lost, or that it did not answer in time: it
+    /// ran nothing kept, and another machine may have the Project.
+    Cut(Refusal),
 }
 
 impl Peers {
@@ -78,6 +81,7 @@ impl Peers {
                 Came::Old
             }
             Ok(Err(Failure::Refused(refusal))) => Came::Answered(Err(refusal)),
+            Ok(Err(_)) | Err(_) if bring.command.is_none() => Came::Cut(cut()),
             Ok(Err(_)) | Err(_) => Came::Answered(Err(cut())),
         }
     }
@@ -92,22 +96,24 @@ impl Peers {
         let mut came: FuturesUnordered<_> = (others.iter())
             .map(|one| async move { (self.at(one, bring).await, one.host_key.clone()) })
             .collect();
-        let (mut away, mut old) = (false, false);
+        let (mut away, mut old, mut lost) = (false, false, None);
         while let Some((one, host_key)) = came.next().await {
             match one {
                 Came::Answered(answer) => return (answer, Some(host_key)),
                 Came::NotHere => {}
                 Came::Away => away = true,
                 Came::Old => old = true,
+                Came::Cut(refusal) => lost = Some(refusal),
             }
         }
-        let refused = match (away, old) {
-            (true, _) => machine_away(),
-            (false, true) => Refusal::app_unavailable(
+        let refused = match (lost, away, old) {
+            (Some(cut), _, _) => cut,
+            (None, true, _) => machine_away(),
+            (None, false, true) => Refusal::app_unavailable(
                 "A machine of your Person's network runs a Banda too old to be asked this: \
                  update it.",
             ),
-            (false, false) => no_project(),
+            (None, false, false) => no_project(),
         };
         (Err(refused), None)
     }
@@ -130,10 +136,13 @@ impl Machines for Peers {
                 .find(|one| Some(&one.host_key) == found.as_ref())
                 .cloned()
         });
-        if let Some(Some(one)) = found
-            && let (Ok(answer), _) = self.first(std::slice::from_ref(&one), &bring).await
-        {
-            return Ok(answer);
+        // Its answer is final, but that it has the Project no more.
+        if let Some(Some(one)) = found {
+            match self.at(&one, &bring).await {
+                Came::Answered(answer) => return answer,
+                Came::NotHere => drop(self.found.lock().unwrap().remove(&bring.to)),
+                Came::Away | Came::Old | Came::Cut(_) => {}
+            }
         }
         let (answer, from) = self.first(&others, &bring).await;
         if let (None, Some(host_key)) = (bring.command, from) {
