@@ -22,7 +22,7 @@ use crate::model::{
 };
 use crate::rules::Event;
 use crate::{Error, Sent, emit, paused, rules, search, sent, store, talk, turn_of, writer};
-use banda_kernel::{AgentId, Participant, Refusal, Tx};
+use banda_kernel::{AgentId, ModuleProject, Participant, Refusal, Tx, Working};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -61,6 +61,7 @@ pub fn answer(sql: &Connection, thread: ThreadId) -> Result<Answer, Error> {
         }
         None => rules::now(None, false),
     };
+    let now = restarts(sql, now)?;
     rules::can(&mut turns, &openers, held, lanes, now);
     Ok(Answer { turns, now, held })
 }
@@ -94,6 +95,13 @@ pub fn heard(
     if !moves(fact) {
         return Ok(());
     }
+    say(tx, author, thread)
+}
+
+/// Says what a Person may do in `thread`, as [`heard`] does, when it
+/// changed since it was last said: also as the engine starts or stops
+/// draining before a restart ([`follow_drains`]).
+pub fn say(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
     // None of a Thread that is gone.
     let Some(before) = said(tx.sql(), thread)? else {
         return Ok(());
@@ -163,6 +171,75 @@ fn moves(fact: &Fact) -> bool {
             | Fact::QuestionAnswered { .. }
             | Fact::QuestionClosed { .. }
     )
+}
+
+/// What a message sent now does, `now` as the turns say it: while the
+/// engine drains before a restart no turn starts (ADR 0086, decision 6),
+/// so one that would start a turn waits for the restart.
+fn restarts(sql: &Connection, now: Now) -> Result<Now, Error> {
+    let starts = matches!(now, Now::Starts | Now::TakesOver);
+    Ok(match starts && drains(sql)? {
+        true => Now::Restarts,
+        false => now,
+    })
+}
+
+/// Whether the engine drained when the Project last heard.
+fn drains(sql: &Connection) -> Result<bool, Error> {
+    let drains = sql.query_row("SELECT EXISTS (SELECT 1 FROM agents_drains)", [], |row| {
+        row.get(0)
+    })?;
+    Ok(drains)
+}
+
+/// Keeps the Project's row of the engine's drain, which is the engine's
+/// and in memory, in step with it from as the Project opens until it is
+/// let go, so what is said in a write reads it ([`restarts`]); and says
+/// each Thread again as the drain starts and ends. A row left by an
+/// engine that ended while it drained goes at the first step.
+pub fn follow_drains(project: &ModuleProject, working: &Working) {
+    let (project, mut drains) = (project.downgrade(), working.drains());
+    tokio::spawn(async move {
+        loop {
+            let draining = *drains.borrow_and_update() > 0;
+            let Some(project) = project.upgrade() else {
+                return;
+            };
+            let said = project.write(move |tx| drained(tx, draining)).await;
+            if let Err(error) = said {
+                tracing::warn!(%error, "the queue could not say the restart");
+            }
+            drop(project);
+            // The engine's `Working` keeps the sender: it never closes.
+            if drains.changed().await.is_err() {
+                return;
+            }
+        }
+    });
+}
+
+/// The row as `draining` says, and each Thread said again, by its Agent,
+/// if it changed.
+fn drained(tx: &mut Tx<'_>, draining: bool) -> Result<(), Error> {
+    if drains(tx.sql())? == draining {
+        return Ok(());
+    }
+    match draining {
+        true => tx.sql().execute(
+            "INSERT INTO agents_drains (since) VALUES (?1)",
+            params![tx.now()],
+        )?,
+        false => tx.sql().execute("DELETE FROM agents_drains", [])?,
+    };
+    let threads: Vec<(ThreadId, AgentId)> = tx
+        .sql()
+        .prepare("SELECT id, agent FROM agents_threads WHERE said IS NOT NULL")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    for (thread, agent) in threads {
+        say(tx, Participant::Agent(agent), thread)?;
+    }
+    Ok(())
 }
 
 /// The Thread's turn a message sent now goes into, if it joins one: one

@@ -2,6 +2,7 @@ import type { Event, Participant } from "@banda/contract"
 import type {
   Item,
   ListedThread,
+  Now,
   ThreadView,
   TurnView,
 } from "@banda/contract/agents"
@@ -28,7 +29,7 @@ import {
   writerOf,
   writing,
 } from "./state"
-import { steerable, waiting } from "./queued"
+import { steerable, waiting, whyWaits } from "./queued"
 import { timeline } from "./timeline"
 
 /** `turn` as `state` has it now. */
@@ -733,6 +734,24 @@ test("once the engine says what may be done, the Pane works out only fork and re
   const asks = event("thread.can", { thread: "t", now: "asks", turns: [] })
   expect(steerable(apply(joins, asks))).toBe(false)
   expect(apply(joins, asks).turns).toEqual(joins.turns)
+})
+
+test("a `now` this window does not know is carried, and the message is only Queued", () => {
+  // An engine newer than the window says a `now` it has no words for
+  // (ADR 0183): as this window's Stable did with `restarts`, it keeps it,
+  // offers no Send now, and says no why.
+  const later = "from_a_later_engine" as Now
+  const said = play(
+    event(
+      "message.posted",
+      { item: "m1", turn: "u1", text: "hello" },
+      { author: person }
+    ),
+    event("thread.can", { thread: "t", now: later, turns: [] })
+  )
+  expect(said.now).toBe(later)
+  expect(steerable(said)).toBe(false)
+  expect(whyWaits(said.now, false, "Claude")).toBeUndefined()
 })
 
 test("what the Agent does by itself is a turn its notice starts", () => {

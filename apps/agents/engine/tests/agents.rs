@@ -1985,6 +1985,38 @@ async fn the_engine_says_what_a_message_sent_now_does_as_the_turns_move() {
     assert_eq!(after.last().unwrap()["now"], "starts");
 }
 
+/// While the engine drains before a restart, a message sent now waits
+/// for it (ADR 0086, decision 6): the Task says `restarts`, and the
+/// message's turn waits in the queue until the drain ends; then it runs,
+/// and the Task says `starts` again.
+#[tokio::test]
+async fn a_message_sent_while_the_engine_drains_waits_for_the_restart() {
+    let root = tempfile::tempdir().unwrap();
+    let working = Working::new();
+    let agents = Agents::new(harnesses()).counted_in(working.clone());
+    let world = World::new_with(root.path(), agents).await;
+    let (thread, view) = world.finish(None, "hello").await;
+    let thread = &thread;
+    assert_eq!(view.now, Some(Now::Starts), "nothing drains yet");
+
+    let drain = working.drain();
+    world.until(thread, |v| v.now == Some(Now::Restarts)).await;
+    let said = world.events_of(thread, "thread.can").await;
+    assert_eq!(said.last().unwrap()["now"], "restarts", "said by a fact");
+
+    let waits = world.send(Some(thread), "after the restart").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let view = world.thread(thread).await;
+    assert_eq!(state(&view, &waits["turn"]), Some(TurnState::Queued));
+    assert_eq!(view.now, Some(Now::Restarts), "still, with one waiting");
+
+    drop(drain);
+    let view = world.ended(&waits).await;
+    assert_eq!(state(&view, &waits["turn"]), Some(TurnState::Done));
+    let view = world.until(thread, |v| v.now == Some(Now::Starts)).await;
+    assert_eq!(view.now, Some(Now::Starts));
+}
+
 /// Which machine the Person writes from goes before the message only
 /// when it is not the one the session was told of, and the Thread shows
 /// the message as written (ADR 0122).

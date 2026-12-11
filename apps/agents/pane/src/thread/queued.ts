@@ -44,8 +44,9 @@ export function steerable(state: ThreadState): boolean {
 
 /** Why a message that waits cannot go now, when more than its place in
  * the queue keeps it (ADR 0170, decision 1): the Agent asks something
- * first, or its turn is stopping. A held queue says its own, with
- * Continue; with none of these, it is only Queued. */
+ * first, its turn is stopping, or Banda restarts first (ADR 0086,
+ * decision 6). A held queue says its own, with Continue; with none of
+ * these, or a `now` this window does not know, it is only Queued. */
 export function whyWaits(
   now: Now | undefined,
   held: boolean,
@@ -62,6 +63,12 @@ export function whyWaits(
     return {
       word: "Waits for the stop",
       title: `${name} is stopping: it goes once it has stopped.`,
+    }
+  if (now === "restarts")
+    return {
+      word: "Sends after the restart",
+      title:
+        "Banda restarts once the Agents at work finish: it goes once Banda is back.",
     }
   return undefined
 }

@@ -4,4 +4,4 @@
  * What a message a Person sends now does in a Task, as its turns stand
  * (ADR 0170, decision 2).
  */
-export type Now = "starts" | "joins" | "takes_over" | "asks" | "stopping";
+export type Now = "starts" | "joins" | "takes_over" | "asks" | "stopping" | "restarts";
