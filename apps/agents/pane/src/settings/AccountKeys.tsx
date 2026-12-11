@@ -16,7 +16,7 @@ import {
 import { Input } from "@banda/ui/components/input"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { Problem } from "../thread/SignIn"
-import { type Gateway, freeId, gatewaysOf } from "./accounts"
+import { type Gateway, gatewaysOf } from "./accounts"
 
 /** Where a gateway's key went, in words. */
 export const KEPT_WORDS: Readonly<Record<Kept, string>> = {
@@ -29,7 +29,6 @@ export function GatewayForm({
   engine,
   base,
   title: harness,
-  taken,
   colour,
   onAdded,
   onBusy,
@@ -38,7 +37,6 @@ export function GatewayForm({
   base: HarnessView
   /** What its Harness is called: `Claude Code`. */
   title: string
-  taken: readonly HarnessView[]
   colour: number
   onAdded: (added: GatewayAdded) => void
   onBusy: (busy: boolean) => void
@@ -50,7 +48,6 @@ export function GatewayForm({
   const [key, setKey] = useState("")
   const { busy, problem, act } = useAct()
   useEffect(() => onBusy(busy), [busy, onBusy])
-  const id = freeId(chosen.id, taken)
   const ready = !busy && [name, url, key].every((text) => text.trim())
   const choose = (gateway: Gateway) => {
     setChosen(gateway)
@@ -62,7 +59,6 @@ export function GatewayForm({
     const added = await act(() =>
       engine.command("harnesses.add_gateway", {
         harness: base.harness,
-        id,
         name: name.trim(),
         colour,
         url: url.trim(),
@@ -128,7 +124,7 @@ export function GatewayForm({
           It goes in this computer’s keyring (on a server with no screen, a file
           only you can read), never in a file {harness} reads. This window never
           shows it again: {harness} asks for it with{" "}
-          <code>banda secret get {id}</code>.
+          <code>banda secret get</code>.
         </FieldDescription>
       </Field>
       <Button type="submit" className="self-end" disabled={!ready}>

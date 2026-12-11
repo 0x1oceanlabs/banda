@@ -251,8 +251,12 @@ impl PreparedRetirement {
 pub struct AddGateway {
     /// The registered Harness: claude or codex.
     pub harness: String,
-    /// Stable Account ID: lowercase letters, digits and hyphens.
-    pub id: String,
+    /// Stable Account ID: lowercase letters, digits and hyphens. When
+    /// omitted, the first of its name's, `openrouter`, `openrouter-2`…,
+    /// that no entry has.
+    #[ts(optional)]
+    #[serde(default)]
+    pub id: Option<String>,
     #[ts(optional)]
     pub name: Option<String>,
     #[ts(optional)]

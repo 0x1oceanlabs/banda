@@ -261,3 +261,18 @@ async fn a_codex_gateway_is_a_provider_of_its_own_and_an_address_is_checked() {
     assert_eq!(empty.unwrap_err().code, Code::Invalid);
     assert!(world.list.find("bad").is_none());
 }
+
+#[tokio::test]
+async fn a_gateway_with_no_id_takes_its_name_s_first_free_one() {
+    let world = World::open().await;
+    let add = || {
+        world.person(
+            "harnesses.add_gateway",
+            json!({ "harness": "claude", "name": "z.ai", "url": "https://api.z.ai/api/anthropic", "key": "k" }),
+        )
+    };
+    let first = add().await.unwrap();
+    assert_eq!(first["account"]["id"], "z-ai");
+    let second = add().await.unwrap();
+    assert_eq!(second["account"]["id"], "z-ai-2");
+}
