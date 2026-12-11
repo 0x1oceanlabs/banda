@@ -155,7 +155,7 @@ jobs:
           BODY=$(jq -r '.body // ""' <<<"$pull")
           LABELS=$(jq -r '.labels[].name' <<<"$pull")
           export BODY LABELS
-          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" -q '.[].filename' |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" -q '.[] | .filename, (.previous_filename // empty)' |
             node scripts/reviewed.mjs
 
   check:
