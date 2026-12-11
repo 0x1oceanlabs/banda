@@ -4,8 +4,9 @@
 //! engine's ([`Restart`]: the module asks, the engine stops as a TERM
 //! stops it and runs the new copy in its place).
 //!
-//! Nothing runs means no Turn runs, no terminal is open, as a restart
-//! still ends them (#462), and no key reached one in the last
+//! Nothing runs means no Turn runs, no terminal a restart would end is
+//! open (one outside a holder: a held one is handed over, ADR 0175,
+//! decision 10), and no key reached one in the last
 //! [`QUIET_MS`]: the keys the Person types into this machine's terminals,
 //! the one input the engine itself receives. A Thread's composer is the
 //! window's, and a Turn it sends holds the restart anyway.
@@ -65,7 +66,7 @@ pub struct Waits {
     /// The Turns that run.
     #[serde(default)]
     pub turns: u32,
-    /// The terminals open, which a restart would end.
+    /// The terminals open that a restart would end: none in a holder.
     #[serde(default)]
     pub terminals: u32,
     /// Until when the Person's last key holds it, in ms since the epoch.

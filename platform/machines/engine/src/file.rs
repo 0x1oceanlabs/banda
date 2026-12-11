@@ -75,8 +75,8 @@ pub(crate) struct MachineFile {
     /// set here by hand. Empty, the default, names none.
     pub relay: Option<String>,
     /// Take Banda's updates: when-idle takes each new engine and restarts
-    /// on it once no Agent works here, no terminal is open and no key
-    /// reached one for ten minutes; ask takes it and waits for you to
+    /// on it once no Agent works here, no terminal it would end is open
+    /// and no key reached one for ten minutes; ask takes it and waits for you to
     /// restart; off takes none. when-idle by default.
     pub updates: Option<TakeUpdates>,
 }

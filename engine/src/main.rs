@@ -235,8 +235,8 @@ enum Command {
     /// channel has, what it takes and what is ready, as one JSON line.
     ///
     /// The engine moves onto a copy in place by itself once no Turn runs,
-    /// no terminal is open and no key reached one for ten minutes, as
-    /// machine.toml's `updates` says ("when-idle", "ask" or "off").
+    /// no terminal it would end is open and no key reached one for ten
+    /// minutes, as machine.toml's `updates` says ("when-idle", "ask" or "off").
     Update {
         /// Looks at the channel now, and takes the newest engine when it is
         /// newer, then says what it found.
@@ -248,9 +248,9 @@ enum Command {
         #[arg(long, value_name = "VERSION")]
         version: Option<String>,
         /// Updates this machine now: restarts the engine on the copy in
-        /// place, which ends its terminals, and asks Banda's app there to
-        /// restart into its version ready; while Agents work, it asks
-        /// first, as Quit does.
+        /// place, which hands its terminals over, and asks Banda's app
+        /// there to restart into its version ready; while Agents work, it
+        /// asks first, as Quit does.
         #[arg(long)]
         now: bool,
         /// With --now: restarts while Agents work, without asking.

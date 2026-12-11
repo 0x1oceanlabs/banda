@@ -10,7 +10,7 @@ export type Waits = {
  */
 turns: number, 
 /**
- * The terminals open, which a restart would end.
+ * The terminals open that a restart would end: none in a holder.
  */
 terminals: number, 
 /**
