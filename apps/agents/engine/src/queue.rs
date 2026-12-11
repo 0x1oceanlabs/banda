@@ -195,8 +195,7 @@ fn drains(sql: &Connection) -> Result<bool, Error> {
 /// Keeps the Project's row of the engine's drain, which is the engine's
 /// and in memory, in step with it from as the Project opens until it is
 /// let go, so what is said in a write reads it ([`restarts`]); and says
-/// each Thread again as the drain starts and ends. A row left by an
-/// engine that ended while it drained goes at the first step.
+/// again each Task a drain changes ([`drained`]).
 pub fn follow_drains(project: &ModuleProject, working: &Working) {
     let (project, mut drains) = (project.downgrade(), working.drains());
     tokio::spawn(async move {
@@ -218,9 +217,12 @@ pub fn follow_drains(project: &ModuleProject, working: &Working) {
     });
 }
 
-/// The row as `draining` says, and each Thread said again, by its Agent,
-/// if it changed.
-fn drained(tx: &mut Tx<'_>, draining: bool) -> Result<(), Error> {
+/// The row as `draining` says, and said again, by its Agent, each Task
+/// it changes, if it changed: one with a turn that waits or runs, or that
+/// was said to wait for a restart. The others are said as they next move,
+/// so a drain writes no fact for every Task of the Project. A row an
+/// engine that ended left goes as the Project opens.
+pub fn drained(tx: &mut Tx<'_>, draining: bool) -> Result<(), Error> {
     if drains(tx.sql())? == draining {
         return Ok(());
     }
@@ -233,7 +235,10 @@ fn drained(tx: &mut Tx<'_>, draining: bool) -> Result<(), Error> {
     };
     let threads: Vec<(ThreadId, AgentId)> = tx
         .sql()
-        .prepare("SELECT id, agent FROM agents_threads WHERE said IS NOT NULL")?
+        .prepare(
+            "SELECT id, agent FROM agents_threads WHERE json_extract(said, '$.now') = 'restarts' \
+             OR id IN (SELECT thread FROM agents_turns WHERE state IN ('queued', 'running'))",
+        )?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<Result<_, _>>()?;
     for (thread, agent) in threads {

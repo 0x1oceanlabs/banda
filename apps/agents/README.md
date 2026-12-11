@@ -227,7 +227,9 @@ PR.
   Task's row keeps what it last said. While the engine drains, what would
   start a turn waits for the restart (`restarts`, "Sends after the restart" in the Pane): each open Project keeps
   a row of the drain (`agents_drains`), which a watch of `Working` keeps
-  in step, and says each Task again as the drain starts and ends. A window
+  in step, and a row an ended engine left goes as the Project opens. As
+  the drain starts and ends, each Task with a turn that waits or runs is
+  said again; one at rest is said as it next moves. A window
   that does not know a `now` says the message is only Queued. The fact is the queue's: whether a
   turn forks or is gone back to turns for every turn at once, so the Pane
   works those two out, and the checkpoints hold it to the engine. The
