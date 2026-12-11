@@ -5,4 +5,11 @@ import type { Code } from "./Code";
  * What a caller is told when a call is not done: a stable code to act on
  * and plain words to show. Callers read `code`, never `message`.
  */
-export type Refusal = { code: Code, message: string, };
+export type Refusal = { code: Code, message: string, 
+/**
+ * The method, or the parameters, the engine does not take, by name,
+ * as it refuses them `invalid` (ADR 0183, decision 4): a client that
+ * knows the engine is older says so, and what to update. An engine
+ * from before says none, and an older client reads past it.
+ */
+unknown?: string, };

@@ -11,6 +11,13 @@ use ts_rs::TS;
 pub struct Refusal {
     pub code: Code,
     pub message: String,
+    /// The method, or the parameters, the engine does not take, by name,
+    /// as it refuses them `invalid` (ADR 0183, decision 4): a client that
+    /// knows the engine is older says so, and what to update. An engine
+    /// from before says none, and an older client reads past it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub unknown: Option<String>,
 }
 
 /// Why a call was not done. A caller decides what to do by this alone.
@@ -90,6 +97,15 @@ impl Refusal {
         Self {
             code,
             message: message.into(),
+            unknown: None,
+        }
+    }
+
+    /// This refusal, naming what the engine does not take.
+    pub fn unknown(self, unknown: impl Into<String>) -> Self {
+        Self {
+            unknown: Some(unknown.into()),
+            ..self
         }
     }
 
@@ -163,7 +179,11 @@ pub fn decode_strictly<T: serde::de::DeserializeOwned>(
         false => format!("no `{}`", names.join("`, `")),
     };
     let error = error.unwrap_or_default();
-    Err(unfit(format!("{error}the method takes {takes}")))
+    let refusal = unfit(format!("{error}the method takes {takes}"));
+    match names.is_empty() {
+        true => Err(refusal),
+        false => Err(refusal.unknown(names.join(", "))),
+    }
 }
 
 /// A field passed over, by its names from the top, as `inner.more`; `None`
@@ -219,6 +239,13 @@ mod tests {
         let refused = decode_strictly::<Listing>(params).unwrap_err();
         assert_eq!(refused.code, Code::Invalid);
         assert!(refused.message.contains("takes no `scpe`"), "{refused}");
+        // By name too, for a client to say which Banda to update (ADR
+        // 0183, decision 4); a refusal of another kind names none.
+        assert_eq!(refused.unknown.as_deref(), Some("scpe"));
+        let unfit = decode_strictly::<Listing>(json!({ "scope": 1 })).unwrap_err();
+        assert_eq!(unfit.unknown, None);
+        let said = serde_json::to_value(&unfit).unwrap();
+        assert_eq!(said, json!({ "code": "invalid", "message": unfit.message }));
     }
 
     #[test]

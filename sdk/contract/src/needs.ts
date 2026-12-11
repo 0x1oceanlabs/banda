@@ -1,23 +1,36 @@
 /**
- * What a call needs of an engine reached at a door (ADR 0183, decision 9).
- * The client asks every engine strictly, so a parameter a method does not
- * take is refused, never dropped; but an engine from before that drops
- * the parameters it does not read, where it reads no session strictly.
- * So before a call `NEEDS` names goes through a door, the client asks
- * whether that engine has what it needs, once a session, and says which
- * Banda to update when it has not. `banda --host` reads the same table.
+ * What a call needs of an engine older than this window (ADR 0183).
+ *
+ * - A call the engine refuses as one it does not take, a method or a
+ *   parameter, is said in the newer side's words where the engine is
+ *   older: which Banda to update (decision 4).
+ * - The client asks every engine strictly, so a parameter a method does
+ *   not take is refused, never dropped; but an engine from before that
+ *   drops the parameters it does not read, at a door, where it reads no
+ *   session strictly. So before a call `NEEDS` names goes through a door,
+ *   the client asks whether that engine has what it needs, and says which
+ *   Banda to update when it has not (decision 9). `banda --host` reads
+ *   the same table, and says the same words.
  */
 import { NEEDS } from "./generated/network/NEEDS"
 import { NONE } from "./generated/NONE"
+import { OLDER } from "./generated/OLDER"
+import { above } from "./version"
 import type { EngineFrame } from "./generated/EngineFrame"
 import type { Refusal } from "./generated/Refusal"
 
 /** What the engine said of itself in its welcome. */
 type Said = Pick<Extract<EngineFrame, { type: "welcome" }>, "named" | "version">
 
+/** This window's version, as the build says it (`BANDA_VERSION`); none
+ * in a build by hand, which says no engine is older. */
+const MINE = (import.meta as { env?: { BANDA_VERSION?: string } }).env
+  ?.BANDA_VERSION
+
 export class Needs {
-  /** At a door, what its engine said in its welcome; none elsewhere. */
-  #door: Said | undefined
+  /** What the engine said in its welcome, and whether at a door. */
+  #said: Said | undefined
+  #door = false
   readonly #ask: (method: string) => Promise<unknown>
 
   /** `ask` asks the engine a method that takes nothing. */
@@ -25,17 +38,40 @@ export class Needs {
     this.#ask = ask
   }
 
-  /** A new session: at a door, with what its engine `said`. */
-  welcomed(said: Said | undefined): void {
-    this.#door = said
+  /** A new session, with what its engine `said`, and whether at a door. */
+  welcomed(said: Said, door: boolean): void {
+    this.#said = said
+    this.#door = door
+  }
+
+  /** `refusal` as this window says it: a call an engine older than it
+   * does not take says which Banda to update (decision 4). It names what
+   * the engine does not take, where its words from before `unknown` did. */
+  said(refusal: Refusal, mine = MINE): Refusal {
+    const theirs = this.#said?.version
+    if (!mine || !theirs || !above(mine, theirs)) return refusal
+    const named = refusal.message.startsWith(NONE)
+      ? refusal.message.slice(NONE.length, -2)
+      : undefined
+    const unknown = refusal.unknown ?? (refusal.code === "invalid" && named)
+    if (!unknown) return refusal
+    const machine = this.#said?.named?.name ?? "this machine"
+    return {
+      code: "invalid",
+      unknown,
+      message: OLDER.replaceAll("{machine}", machine)
+        .replace("{theirs}", theirs)
+        .replace("{mine}", `this window's ${mine}`),
+    }
   }
 
   /** The refusal a call of `method` with `params` gets before it goes;
    * none when it may go. Asked once the session is open, as its welcome
    * says where it is. */
   async of(method: string, params: unknown): Promise<Refusal | undefined> {
-    const said = this.#door
-    if (!said || typeof params !== "object" || params === null) return
+    const said = this.#said
+    if (!this.#door || !said || typeof params !== "object" || params === null)
+      return
     const given = params as Record<string, unknown>
     const row = NEEDS.find(
       (one) =>
@@ -50,7 +86,11 @@ export class Needs {
       // decision 4); a call that never got its answer fails as it is.
       const refusal = (error as { refusal?: Refusal }).refusal
       if (!refusal) throw error
-      if (refusal.code !== "invalid" || !refusal.message.startsWith(NONE))
+      const none = refusal.message.startsWith(NONE)
+      if (
+        refusal.code !== "invalid" ||
+        (!none && refusal.unknown !== row.needs)
+      )
         return
     }
     return {

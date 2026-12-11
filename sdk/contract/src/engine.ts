@@ -346,6 +346,9 @@ type Hearing = {
  * one sent `once`, at the first break. */
 const ATTEMPTS = 3
 const FIRST_WAIT = 250
+/** A parameter a method does not take is refused, never dropped (ADR
+ * 0183, decision 9). */
+const HELLO = { type: "hello", protocol: PROTOCOL, strict: true } as const
 const LONGEST_WAIT = 5000
 
 /**
@@ -1183,12 +1186,7 @@ export class Engine {
       const { secret } = address
       this.#secret = secret
       socket.onopen = () => {
-        this.#send({
-          type: "hello",
-          protocol: PROTOCOL,
-          token: secret,
-          strict: true,
-        })
+        this.#send({ ...HELLO, token: secret })
         this.#said()
       }
       socket.onmessage = (message) =>
@@ -1290,7 +1288,7 @@ export class Engine {
       case "welcome":
         this.#wait = FIRST_WAIT
         this.#welcomed = this.#secret
-        this.#needs.welcomed(door ? frame : undefined)
+        this.#needs.welcomed(frame, door !== undefined)
         this.#set({
           state: "open",
           engine: frame.engine,
@@ -1359,7 +1357,8 @@ export class Engine {
         const pending = this.#pending.get(frame.id)
         if (pending) {
           this.#pending.delete(frame.id)
-          if (frame.error) pending.reject(new Refused(frame.error))
+          if (frame.error)
+            pending.reject(new Refused(this.#needs.said(frame.error)))
           else pending.resolve(frame)
           break
         }
