@@ -16,3 +16,4 @@ window 2645 speed.spec.ts the window starts fast, stays small and answers keys a
 window 2689 window.spec.ts back from another workspace, a Thread opens at the start of what came
 window 2690 sidebar-group.spec.ts a group's header is a stop of the pick
 window 1730 files-edit.spec.ts a file is edited in place
+window 2918 files-ops.spec.ts a row goes to the Trash and Undo puts it back
