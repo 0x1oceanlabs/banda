@@ -126,8 +126,20 @@ other form or key, on the same day.
    the right to put and take the sealed bytes of one's own objects, and is
    no key. Beside each object Cloud keeps, in the clear, only the
    Project's id, when it was made, its size and the machine's public host
-   key; the rest is inside the seal. A log kept piece by piece, in place
-   of whole files, is later.
+   key; the rest is inside the seal. Cloud also sees how many files a
+   Project has, how big and how often they come. A log kept piece by
+   piece, in place of whole files, is later.
+
+   **The machine puts its file into Cloud itself** (Roma, 2026-12-11:
+   "Машина"), with no device at hand: it asks `api`, signing the request
+   with its host key as it does at Bind, for a one-time link to put the
+   sealed bytes into storage, and the bytes go there past `api`. This is a
+   fourth time a machine speaks to `api`, beside Bind, Unbind and a new
+   relay (ADR 0178, decision 3, amended here). How the calls look, and
+   their checks, is the cloud track's (#2569).
+
+   _Added on 2026-12-11, after this ADR merged: it stood under "Not
+   decided here" until Roma answered._
 
 9. **The checks.** A test in `ci` makes a Project with Tasks on engine A,
    backs it up, restores it on a fresh engine B, and has the fake agent go
@@ -137,10 +149,6 @@ other form or key, on the same day.
 
 ## Not decided here
 
-- Who puts a machine's file into Banda Cloud, the machine or the Person's
-  device, and how: a machine speaks to Cloud's `api` today only to bind,
-  unbind and change its relay (ADR 0178). It is the cloud track's (#2569),
-  and Roma's word.
 - Backups on a schedule, and how many are kept.
 - Sealing old files again when a device is removed.
 - How the window shows the recovery phrase: a mock comes first.
