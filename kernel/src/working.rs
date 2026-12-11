@@ -54,6 +54,11 @@ impl Working {
         let _ = drains.wait_for(|count| *count == 0).await;
     }
 
+    /// How many drains hold new work now, kept current.
+    pub fn drains(&self) -> watch::Receiver<usize> {
+        self.drains.subscribe()
+    }
+
     /// Whether new work waits now.
     pub fn draining(&self) -> bool {
         *self.drains.borrow() > 0
@@ -115,6 +120,7 @@ mod tests {
         let update = working.drain();
         let stop = other.drain();
         assert!(other.draining(), "a clone sees it");
+        assert_eq!(*other.drains().borrow(), 2, "each drain counts");
         drop(update);
         assert!(working.draining(), "the stop's holds still");
         drop(stop);

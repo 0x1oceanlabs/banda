@@ -221,10 +221,14 @@ PR.
   decision 2; `queue.rs`). A Task as read carries what may be done with
   each turn (`can`) and what a message sent now does (`now`: it starts a
   turn, joins the one that runs, takes over the Agent's own, or waits for
-  an answer or a stop). After each fact of a turn, the hold, a Question, a
-  sub-agent or a Crew, the engine works both out again and says
+  an answer, a stop or a restart). After each fact of a turn, the hold, a
+  Question, a sub-agent or a Crew, the engine works both out again and says
   `thread.can` when they changed, naming the turns it changed for; the
-  Task's row keeps what it last said. The fact is the queue's: whether a
+  Task's row keeps what it last said. While the engine drains, what would
+  start a turn waits for the restart (`restarts`, "Sends after the restart" in the Pane): each open Project keeps
+  a row of the drain (`agents_drains`), which a watch of `Working` keeps
+  in step, and says each Task again as the drain starts and ends. A window
+  that does not know a `now` says the message is only Queued. The fact is the queue's: whether a
   turn forks or is gone back to turns for every turn at once, so the Pane
   works those two out, and the checkpoints hold it to the engine. The
   Pane applies the fact and works out nothing else, but for a Task whose

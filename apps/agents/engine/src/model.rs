@@ -389,6 +389,9 @@ pub enum Now {
     /// The turn that runs is stopping, or its queue is held: it waits
     /// until the turn has stopped.
     Stopping,
+    /// The engine drains before a restart: it waits in the queue and
+    /// starts once Banda is back (ADR 0086, decision 6).
+    Restarts,
 }
 
 /// What a Person may do with one turn, as the engine says it by a fact

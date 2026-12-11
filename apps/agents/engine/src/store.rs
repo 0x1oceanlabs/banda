@@ -490,6 +490,8 @@ CREATE TABLE agents_sent (
 -- decision 4, amended): a restart that cuts it again leaves it cut.
 ALTER TABLE agents_turns ADD COLUMN restarted INTEGER NOT NULL DEFAULT 0;
 "#,
+    // A row while the engine drains before a restart (`queue.rs`).
+    "CREATE TABLE agents_drains (since INTEGER NOT NULL);",
 ];
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -5775,7 +5777,9 @@ mod tests {
         // goes, its session opens anew and keeps what it reads there.
         // And what showed what asked a turn of it: the asking Task's
         // entry stays in this Project, as it stood (ADR 0166, decision 11).
-        const APART: [&str; 10] = [
+        // And whether the engine drains: the Project's, of no Task.
+        const APART: [&str; 11] = [
+            "agents_drains",
             "agents_sent",
             "agents_told",
             "agents_inbound",
