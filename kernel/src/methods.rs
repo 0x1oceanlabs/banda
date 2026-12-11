@@ -126,7 +126,7 @@ fn takes<T: JsonSchema>(method: &str) -> String {
 
 /// The refusal for a name that is no method.
 pub fn none(method: &str) -> Refusal {
-    Refusal::invalid(format!("{NONE}{method}\"."))
+    Refusal::invalid(format!("{NONE}{method}\".")).unknown(method)
 }
 
 /// Whether `refusal` is [`none`]'s, for the CLI, which says the methods
@@ -181,6 +181,32 @@ pub fn wanting(needs: &Needs, machine: &str, version: &str) -> Refusal {
         .replace("{machine}", machine)
         .replace("{version}", version);
     Refusal::invalid(words)
+}
+
+/// What a client says of a call an engine older than it refused as one it
+/// does not take (ADR 0183, decision 4): the words of decision 3, with
+/// `{machine}`, `{theirs}` and `{mine}`, this client and its version.
+pub(crate) const OLDER: &str =
+    "Banda on {machine} is {theirs}, older than {mine}: update Banda on {machine}.";
+
+/// `refusal` as a client says it whose engine, on `machine` at `theirs`,
+/// is older than it, at `mine` ("this banda's 0.2700.0"), where the engine
+/// refused the call as one it does not take: by `unknown`, or by an
+/// engine's words from before it said that, whose `unknown` it then
+/// says. Any other refusal is as it came.
+pub fn older(refusal: Refusal, machine: &str, theirs: &str, mine: &str) -> Refusal {
+    // An engine from before `unknown` names the method in its words.
+    let named = (refusal.message.strip_prefix(NONE))
+        .filter(|_| refusal.code == crate::Code::Invalid)
+        .and_then(|rest| rest.strip_suffix("\"."));
+    let Some(unknown) = refusal.unknown.clone().or(named.map(str::to_owned)) else {
+        return refusal;
+    };
+    let words = OLDER
+        .replace("{machine}", machine)
+        .replace("{theirs}", theirs)
+        .replace("{mine}", mine);
+    Refusal::invalid(words).unknown(unknown)
 }
 
 /// The refusal of a call of the stream `name`.
@@ -786,8 +812,40 @@ macro_rules! methods {
 
 #[cfg(test)]
 mod tests {
-    use super::{Nothing, Reads, read};
+    use super::{Nothing, Reads, none, older, read};
+    use crate::Refusal;
     use serde_json::json;
+
+    /// A method or a parameter an engine does not take is named, and a
+    /// client newer than the engine says which Banda to update, of an
+    /// engine from before `unknown` too; any other refusal is as it came
+    /// (ADR 0183, decision 4).
+    #[test]
+    fn a_call_an_older_engine_does_not_take_says_which_banda_to_update() {
+        let mine = "this banda's 0.2700.0";
+        let words =
+            "Banda on arc is 0.2554.0, older than this banda's 0.2700.0: update Banda on arc.";
+        let missing = none("members.list");
+        assert_eq!(missing.unknown.as_deref(), Some("members.list"));
+        let said = older(missing.clone(), "arc", "0.2554.0", mine);
+        assert_eq!(
+            (said.message.as_str(), said.unknown),
+            (words, missing.unknown)
+        );
+        let before = Refusal::invalid(missing.message);
+        let said = older(before, "arc", "0.2554.0", mine);
+        assert_eq!(
+            (said.message.as_str(), said.unknown.as_deref()),
+            (words, Some("members.list"))
+        );
+        let param =
+            Refusal::invalid("The call's parameters do not fit: the method takes no `role`.");
+        let said = older(param.clone().unknown("role"), "arc", "0.2554.0", mine);
+        assert_eq!(said.message, words);
+        assert_eq!(older(param.clone(), "arc", "0.2554.0", mine), param);
+        let other = Refusal::not_found("There is no method \"x\".");
+        assert_eq!(older(other.clone(), "arc", "0.2554.0", mine), other);
+    }
 
     #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
     struct Listing {

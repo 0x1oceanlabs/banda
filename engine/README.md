@@ -412,6 +412,10 @@ same PR.
   beside a flattened one (`workspaces.open`'s `place`), and a list
   given for an object inside the parameters, which serde reads as its
   fields in order: only the parameters whole are refused as a list.
+  The refusal names it, and a method that is none, as `unknown`; a
+  client newer than the engine, by the version its welcome said, says
+  then which Banda to update, in the kernel's words (`methods::older`,
+  generated as `OLDER`; ADR 0183, decision 4).
 - **The CLI prints JSON.** `banda call <method>` prints `{"ok": …}`, as
   `banda project add <path>` does with the Project it added.
   `banda follow` prints events, one per line, and `banda call` of a

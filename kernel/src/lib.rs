@@ -399,6 +399,19 @@ mod tests {
         );
     }
 
+    /// Writes what a client says of a call an older engine does not take,
+    /// so the window says what `banda` says (ADR 0183, decision 4).
+    #[test]
+    fn export_the_words_of_an_older_engine() {
+        export(
+            "OLDER",
+            "What a client says of a call an engine older than it does not\n \
+             * take, with `{machine}`, `{theirs}` and `{mine}` (ADR 0183,\n \
+             * decision 4).",
+            format!("{:?}", super::methods::OLDER),
+        );
+    }
+
     #[test]
     fn export_the_methods_that_take_no_copy() {
         let prefixes = serde_json::to_string(&super::NO_COPY).unwrap();

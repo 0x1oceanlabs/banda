@@ -149,6 +149,13 @@ export default defineConfig({
   // has it as a peer, and a second copy would give each its own contexts
   // and hooks (ADR 0089).
   resolve: { dedupe: ["react", "react-dom"] },
+  // The page's version, as scripts/package.sh names the build's, so it
+  // says when an engine it calls is older (ADR 0183, decision 4).
+  define: {
+    "import.meta.env.BANDA_VERSION": JSON.stringify(
+      process.env.BANDA_VERSION ?? ""
+    ),
+  },
   // The page loads from disk, so one large chunk costs nothing to fetch.
   build: {
     target: "es2023",

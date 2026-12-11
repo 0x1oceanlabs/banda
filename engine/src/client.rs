@@ -431,7 +431,10 @@ impl Client {
             )));
         }
         let id = self.asked(method, project, command, params).await?;
-        self.answered(id).await
+        match self.answered(id).await {
+            Err(Failure::Refused(refusal)) => Err(Failure::Refused(self.said(refusal))),
+            answered => answered,
+        }
     }
 
     /// Whether the engine has `method`, a read that takes nothing: only
@@ -464,6 +467,23 @@ impl Client {
                     None => Ok(ok.unwrap_or(Value::Null)),
                 };
             }
+        }
+    }
+
+    /// `refusal` as this banda says it: a call an engine older than it does
+    /// not take says which Banda to update (ADR 0183, decision 4).
+    fn said(&self, refusal: Refusal) -> Refusal {
+        let mine = env!("BANDA_VERSION");
+        match &self.version {
+            Some(theirs) if banda_updates::feed::is_above(mine, theirs) => {
+                let machine = self
+                    .named
+                    .as_ref()
+                    .map_or("this machine", |named| &named.name);
+                let mine = format!("this banda's {mine}");
+                banda_kernel::methods::older(refusal, machine, theirs, &mine)
+            }
+            _ => refusal,
         }
     }
 
