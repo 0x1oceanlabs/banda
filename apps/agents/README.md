@@ -203,13 +203,16 @@ PR.
 - **The queue shows after the Thread.** A waiting message can be changed
   (`agents.edit`), taken back (`agents.withdraw`) or sent now into the
   running turn (`agents.steer`). It reads where its turn starts. A Person's
-  stop, a restart while a turn sent to the Agent ran, and a
-  Harness that stopped, whoever opened its turn, hold the queue
-  (`thread.held`) until the Person continues (`agents.resume`), sends
-  another message or tries the failed turn again, which goes first. A
-  restart while only the Agent's own turn ran, and a stop Banda made for a
-  message, hold nothing (ADR 0018, decision 4; `rules::next` holds the
-  table, a test a row).
+  stop and a Harness that stopped, whoever opened its turn, hold the
+  queue (`thread.held`) until the Person continues (`agents.resume`),
+  sends another message or tries the failed turn again, which goes first.
+  A turn a restart cut, whoever opened it, Banda goes on with once, in
+  the same turn: it waits again, its queue held behind it until it ended,
+  its Agent is told to go on, and the Task says so in a line. Cut again
+  so, or with its queue held, as by a Person's stop, it ends cut and
+  holds the queue; one Banda was stopping for a message ends cut and the
+  message goes next (ADR 0018, decision 4; `rules::next` holds the table,
+  a test a row).
   The queue's commands are in `queue.rs`, beside what it says: a message
   posted, changed, taken back, sent now, or put back to wait when its turn
   could not take it. Each asks the one rule whether a message sent now

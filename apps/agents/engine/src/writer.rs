@@ -111,7 +111,8 @@ pub fn known(sql: &Connection, turn: &store::Turn) -> Result<TurnFacts, Error> {
     let lanes = store::lanes_at_work(sql, turn.thread)?;
     // Read anew: the turn a caller holds may be as it was when it began.
     let stopping = store::turn(sql, turn.id)?.is_some_and(|now| now.stopping);
-    Ok(rules::known(
+    let going = store::going_on(sql, turn.thread)?;
+    let known = rules::known(
         &turns,
         &openers,
         held,
@@ -119,7 +120,11 @@ pub fn known(sql: &Connection, turn: &store::Turn) -> Result<TurnFacts, Error> {
         turn.id,
         turn.opener,
         stopping,
-    ))
+    );
+    Ok(TurnFacts {
+        restarted: going == Some(turn.id),
+        ..known
+    })
 }
 
 /// Writes `step`, which moves `turn` from `was`.
@@ -146,7 +151,15 @@ fn write(
         apply(tx, Participant::Agent(own.agent), &own, done)??;
     }
     match &step.ending {
-        Some(ending) => end(tx, author, turn, was, ending)?,
+        Some(ending) => {
+            let went_on = store::going_on(tx.sql(), turn.thread)? == Some(turn.id);
+            end(tx, author, turn, was, ending)?;
+            // The queue a turn that went on after a restart held goes on,
+            // unless this end holds it for a Person.
+            if went_on && !step.held {
+                resume(tx, author, turn.thread)?;
+            }
+        }
         None if (was, step.state) == (TurnState::Queued, TurnState::Running) => {
             store::set_turn(tx.sql(), turn.id, step.state, None, None, tx.now())?;
             let harness = store::run_on(tx.sql(), turn.id)?;
@@ -156,6 +169,15 @@ fn write(
             };
             emit(tx, author, turn.thread, &started)?;
         }
+        // A turn a restart cut waits again, to go on.
+        None if (was, step.state) == (TurnState::Running, TurnState::Queued) => {
+            store::set_turn(tx.sql(), turn.id, step.state, None, None, tx.now())?;
+            let queued = Fact::TurnQueued {
+                turn: turn.id,
+                message: turn.message,
+            };
+            emit(tx, author, turn.thread, &queued)?;
+        }
         None => {}
     }
     match step.then {
@@ -164,9 +186,26 @@ fn write(
             let stop = TurnEffect { turn: turn.id };
             tx.enqueue(STOP, &turn.id.to_string(), &stop)?;
         }
+        Some(Then::GoOn) => go_on(tx, author, turn)?,
         Some(Then::HandOver) | None => {}
     }
     Ok(())
+}
+
+/// What Banda tells an Agent whose turn a restart cut.
+pub const RESTARTED: &str = "A restart of Banda cut your turn short: go on where you left off.";
+
+/// Goes on with `turn`, which a restart cut: once, as it is marked; with
+/// Banda's line in the Task; first, as its queue is held until it ended
+/// (ADR 0018, decision 4, amended).
+fn go_on(tx: &mut Tx<'_>, author: Participant, turn: &store::Turn) -> Result<(), Error> {
+    store::set_restarted(tx.sql(), turn.id)?;
+    hold(tx, author, turn.thread)?;
+    // What it asked, its Harness can no longer hear answered.
+    questions::close_unanswered(tx, author, turn.thread, turn.id)?;
+    let line = "A restart cut this turn short: Banda went on with it.";
+    crate::notices::post(tx, author, turn.thread, line)?;
+    start_later(tx, turn.thread, turn.id)
 }
 
 /// The outbox starts `turn` after the Thread's turns queued before it.

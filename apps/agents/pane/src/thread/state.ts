@@ -410,6 +410,12 @@ function project(state: ThreadState, event: Event): ThreadState {
       }
     case "turn.queued": {
       const { turn, message } = fact.payload
+      // A turn a restart cut waits again, to go on, as it was.
+      if (state.turns.some((t) => t.id === turn))
+        return {
+          ...next,
+          turns: changeTurn(state, turn, { state: "queued" }),
+        }
       return {
         ...next,
         // A message its turn could not take belongs to no turn but its own.

@@ -22,6 +22,8 @@ pub struct TurnFacts {
     pub first: bool,
     /// It is the Thread's latest that began ([`super::Position::latest`]).
     pub latest: bool,
+    /// A restart cut it, and Banda goes on with it, once.
+    pub restarted: bool,
     /// Its Thread's queue waits for a Person.
     pub held: bool,
     /// It runs and was asked to stop: by a Person, or by Banda for a
@@ -49,6 +51,7 @@ impl TurnFacts {
             by_itself: false,
             by_notice: false,
             by_person: true,
+            restarted: false,
             first: true,
             latest: true,
             held: false,
@@ -120,6 +123,9 @@ pub enum Then {
     /// It is stopping: the outbox asks its Harness to stop it, and it
     /// ends when the Harness does.
     AskStop,
+    /// A restart cut it: it waits again, first, as the queue behind it
+    /// is held until it ended, and its Agent is told to go on with it.
+    GoOn,
     /// The Agent's own turn that runs ends: the Harness takes this turn's
     /// prompt into what it does.
     HandOver,
@@ -181,7 +187,10 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
         // waits until a Person lets the queue go. One that finds the
         // Agent's own turn running takes it over, as the Harness takes its
         // prompt into what it does.
-        Event::Start if turn.held => Err(Refusal::conflict("The Task's queue waits for a Person.")),
+        // A turn a restart cut goes on while the queue behind it waits.
+        Event::Start if turn.held && !turn.restarted => {
+            Err(Refusal::conflict("The Task's queue waits for a Person."))
+        }
         Event::Start if turn.own_works => Ok(Step::to(Running).then(Then::HandOver)),
         Event::Start if turn.works => other(),
         Event::Start => to(Running),
@@ -272,13 +281,18 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
             let died = ending.failure == Some(Failure::HarnessStopped);
             Ok(Step::ended(ending).holding(died))
         }
-        // After a restart the queue waits for a Person, behind what was
-        // sent to the Agent. A turn that never began, as one that waited
-        // for the engine's drain, starts again by itself: no Harness ran
-        // it (ADR 0018, decision 4, amended).
+        // A turn a restart cut, whoever opened it, Banda goes on with
+        // once, in the same turn, before the queue; cut again so, or with
+        // its queue held, as by a Person's stop, it stays cut and the
+        // queue waits for a Person. A turn that never began, as one that waited for the
+        // engine's drain, starts again by itself: no Harness ran it (ADR
+        // 0018, decision 4, amended).
         Event::CutShort => match state {
             Queued => Ok(Step::to(Queued).then(Then::Start)),
-            _ => Ok(Step::ended(Ending::cut_short()).holding(!turn.by_notice)),
+            _ if turn.restarted || turn.held => Ok(Step::ended(Ending::cut_short()).holding(true)),
+            // Banda was stopping it for a message: that message goes next.
+            _ if turn.stopping => Ok(Step::ended(Ending::cut_short())),
+            _ => Ok(Step::to(Queued).then(Then::GoOn)),
         },
     }
 }
@@ -367,7 +381,7 @@ mod tests {
         let table = [
             //            Queue           Open       Start      Stop                 Change    Withdraw     Steer      Retry          Fork           Rewind         End     CutShort
             (Queued,      ["Queued Start", "Running", "Running", "Stopped",           "Queued", "Withdrawn", "-",       "-",           "-",           "-",           "Done", "Queued Start"]),
-            (Running,     ["-",            "-",       "-",       "Running H AskStop", "-",      "-",         "Running", "-",           "-",           "-",           "Done", "Interrupted H"]),
+            (Running,     ["-",            "-",       "-",       "Running H AskStop", "-",      "-",         "Running", "-",           "-",           "-",           "Done", "Queued GoOn"]),
             (Done,        ["-",            "-",       "-",       "-",                 "-",      "-",         "-",       "-",           "Done",        "Done",        "-",    "-"]),
             (Stopped,     ["-",            "-",       "-",       "-",                 "-",      "-",         "-",       "-",           "Stopped",     "Stopped",     "-",    "-"]),
             (Failed,      ["-",            "-",       "-",       "-",                 "-",      "-",         "-",       "Failed",      "Failed",      "Failed",      "-",    "-"]),
@@ -425,7 +439,11 @@ mod tests {
             ("the Agent's own",  own(Running),                              Event::Steer,      "-"),
             ("Banda told it",    told(Running),                             Event::Steer,      "Running"),
             ("Banda told it",    told(Failed),                              Event::Retry,      "-"),
-            ("Banda told it",    told(Running),                             Event::CutShort,   "Interrupted"),
+            ("Banda told it",    told(Running),                             Event::CutShort,   "Queued GoOn"),
+            ("went on, cut again", TurnFacts { restarted: true, ..told(Running) }, Event::CutShort, "Interrupted H"),
+            ("a Person's stop, cut", TurnFacts { held: true, ..stopping(of(Running)) }, Event::CutShort, "Interrupted H"),
+            ("Banda's stop, cut", stopping(own(Running)),                   Event::CutShort,   "Interrupted"),
+            ("going on, held",   TurnFacts { restarted: true, held: true, ..of(Queued) }, Event::Start, "Running"),
             ("the Agent's own",  own(Running),                              Event::Stop,       "Running H AskStop"),
             ("the Agent's own",  own(Failed),                               Event::Retry,      "-"),
             ("not the latest",   TurnFacts { latest: false, ..of(Failed) }, Event::Retry,      "-"),
@@ -436,7 +454,7 @@ mod tests {
             ("an Agent's word",  TurnFacts { by_person: false, ..of(Done) }, Event::Rewind,    "-"),
             ("tried again",      TurnFacts { first: false, ..of(Done) },    Event::Rewind,     "-"),
             ("its Harness died", of(Running),                               harness_stopped(), "Failed H"),
-            ("the Agent's own",  own(Running),                              Event::CutShort,   "Interrupted"),
+            ("the Agent's own",  own(Running),                              Event::CutShort,   "Queued GoOn"),
             ("its Harness died", own(Running),                              harness_stopped(), "Failed H"),
             ("cancelled unasked", of(Running),                              cancelled(),       "Failed"),
             ("cancelled asked",  stopping(of(Running)),                     cancelled(),       "Stopped"),
@@ -513,7 +531,8 @@ mod tests {
             ("a Person stopped it",                     of(Running),  Event::Stop,       true),
             ("its Harness stopped",                     of(Running),  harness_stopped(), true),
             ("its Harness stopped, the Agent's own",    own(Running), harness_stopped(), true),
-            ("a restart, a Person's turn ran",          of(Running),  Event::CutShort,   true),
+            ("a restart, a Person's turn ran",          of(Running),  Event::CutShort,   false),
+            ("a restart cut Banda's going on with one", TurnFacts { restarted: true, ..of(Running) }, Event::CutShort, true),
             ("a restart, a Person's turn was starting", of(Queued),   Event::CutShort,   false),
             ("a restart, the Agent's own ran",          own(Running), Event::CutShort,   false),
             ("Banda stopped it for a message",          of(Running),  Event::GiveWay,    false),
@@ -533,7 +552,11 @@ mod tests {
             stopped.ending.and_then(|e| e.failure),
             Some(Failure::HarnessStopped)
         );
-        let cut = next(&TurnFacts::of(Running), Event::CutShort).unwrap();
+        let restarted = TurnFacts {
+            restarted: true,
+            ..TurnFacts::of(Running)
+        };
+        let cut = next(&restarted, Event::CutShort).unwrap();
         assert_eq!(cut.ending, Some(Ending::cut_short()));
         let asked = next(&TurnFacts::of(Running), Event::Stop).unwrap();
         assert_eq!(asked.ending, None, "it ends when its Harness does");

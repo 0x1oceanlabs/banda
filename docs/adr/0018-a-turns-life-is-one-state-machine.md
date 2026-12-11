@@ -122,12 +122,17 @@ Agents start, steer and stop turns too ("давай по порядку c d e").
 
    _Amended 2026-12-10 (#2886), as Roma chose it that day ("yes, once"):_
    a turn a restart cut, whoever started it, does not hold the queue:
-   Banda goes on with it by itself, by a turn of its own (`by_notice`)
-   in the same session, and the Task says in a line that the restart cut
-   it and Banda went on. Once: a turn cut so twice in a row, with no
-   other event between, is shown cut, with Retry, and holds the queue,
-   so a Harness that dies as it starts does not go round for ever. What
-   waited in the queue goes once the engine is back, by itself, and so
+   Banda goes on with it by itself, in the same turn and session: it
+   waits again, the queue held behind it until it ended, its Agent is
+   told to go on, and the
+   Task says in a line that the restart cut it and Banda went on (as
+   built, #2886: a turn of its own would have answered the Task that
+   asked with "cut short" and let the queue run first). Once: a turn
+   cut so twice in a row, with no other event between, is shown cut,
+   with Retry, and holds the queue, so a Harness that dies as it starts
+   does not go round for ever; so is one whose queue a Person's stop
+   held.
+   What waited in the queue goes behind it, by itself, and so
    does a turn that was starting but had not begun, as one that waited
    for the engine's drain: no Harness ran it (built first).
 

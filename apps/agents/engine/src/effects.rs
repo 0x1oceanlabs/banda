@@ -169,17 +169,21 @@ pub async fn start(
                 }
                 return Ok(None);
             }
+            // A turn a restart cut goes on: its Agent is told so, and its
+            // message stays where it ran.
+            let goes_on = store::going_on(tx.sql(), turn.thread)? == Some(turn.id);
             // A message reads where its turn starts, after what came while
             // it waited; a message tried again stays where it was.
             let first = store::turns_of(tx.sql(), turn.message)?
                 .first()
                 .map(|t| t.id);
-            if first == Some(turn.id) {
+            if first == Some(turn.id) && !goes_on {
                 store::move_last(tx.sql(), turn.message)?;
             }
             // A turn Banda opened by telling its Agent: its notice's
             // words, and whose they are.
             let told = match store::item(tx.sql(), turn.message)? {
+                _ if goes_on => Some(writer::RESTARTED.to_owned()),
                 Some((_, item)) if turn.opener == Opener::Told => match item.body {
                     Body::Notice { text } => Some(crate::waits::prompt(&text)),
                     _ => None,
