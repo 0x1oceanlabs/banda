@@ -428,10 +428,12 @@ impl Kernel {
         if carried.from == to {
             return Err(Refusal::invalid("That is the Project it comes from."));
         }
-        let (module, rest, _) = self.method(method)?;
-        crate::peers::reads_only(&*module, rest)?;
         let from = (machine, carried);
         let (arrival, rest) = (self.carried_arrival(from, to, method, &params, None)).await?;
+        // The Project first, as `carried_arrival` reaches it: a machine
+        // that has none says so, whatever the method.
+        let (module, _, _) = self.method(method)?;
+        crate::peers::reads_only(&*module, rest)?;
         arrival.read(rest, params).await
     }
 
