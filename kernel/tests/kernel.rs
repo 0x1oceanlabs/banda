@@ -4,9 +4,10 @@
 use banda_kernel::api::Identity;
 use banda_kernel::{
     AgentId, App, Call, Caller, Code, CommandId, DeviceId, Effect, Error, Event, EventFilter,
-    Kernel, Kind, Lease, Listener, Module, ModuleProject, OnRestart, Outcome, PROJECT_CHANGED,
-    Participant, Pass, PersonId, ProjectChange, ProjectChanged, ProjectId, ProjectSummary, Refusal,
-    Registry, Retry, Right, Scope, Settled, SignKind, Stream, TurnedOff, Tx, decode, now_ms,
+    Kernel, Kind, Landing, Lease, Listener, Module, ModuleProject, OnRestart, Outcome,
+    PROJECT_CHANGED, Participant, Pass, PersonId, ProjectChange, ProjectChanged, ProjectId,
+    ProjectSummary, Refusal, Registry, Retry, Right, Scope, Settled, SignKind, Stream, TurnedOff,
+    Tx, decode, now_ms,
 };
 use futures::{SinkExt, StreamExt};
 use serde::Deserialize;
@@ -78,6 +79,11 @@ impl Module for Notes {
 
     fn migrations(&self) -> &'static [&'static str] {
         &["CREATE TABLE notes_items (id INTEGER PRIMARY KEY, text TEXT NOT NULL)"]
+    }
+
+    /// What it keeps for this machine alone, as an `app.toml` says it.
+    fn manifest(&self) -> &'static str {
+        r#"stays = ["notes-here"]"#
     }
 
     async fn closing(&self, project: ModuleProject) {
@@ -704,6 +710,99 @@ async fn a_project_is_a_folder_and_opens_again_after_a_restart() {
         .await
         .unwrap();
     assert_eq!(listed["items"], json!(["first"]));
+}
+
+/// A Project's file (ADR 0184): its store, one moment's, and its data but
+/// what a module keeps for this machine alone, back on another machine under its id, or as a copy
+/// beside it.
+#[tokio::test]
+async fn a_project_s_file_brings_it_back_on_another_machine_with_its_store_and_data() {
+    let (here, there) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let owner = PersonId::new();
+    let notes = Notes::default();
+    let kernel = open(here.path(), owner, &notes).await;
+    let person = Participant::Person(owner);
+    let project = create(&kernel, owner, "Research").await;
+    add(&kernel, person, &project, "first").await.unwrap();
+    let data = kernel.project(project.id).await.unwrap().data().to_owned();
+    std::fs::create_dir_all(data.join("files/a")).unwrap();
+    std::fs::write(data.join("files/a/notes.md"), "# kept").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(here.path(), data.join("files/a/out")).unwrap();
+    std::fs::create_dir_all(data.join("notes-here")).unwrap();
+    std::fs::write(data.join("notes-here/cache"), "this machine's").unwrap();
+
+    let file = here.path().join("research.banda");
+    let made = std::fs::File::create(&file).unwrap();
+    let contents = kernel.pack(project.id, "host-key", made).await.unwrap();
+    assert_eq!(contents.format, banda_kernel::FORMAT);
+    assert_eq!(contents.host, "host-key");
+    let [held] = &contents.projects[..] else {
+        panic!("one Project: {contents:?}")
+    };
+    assert_eq!((held.id, held.name.as_str()), (project.id, "Research"));
+    assert!(held.head > 0, "{held:?}");
+    assert_eq!(held.data, data);
+    add(&kernel, person, &project, "after").await.unwrap();
+
+    let other = open(there.path(), owner, &notes).await;
+    let folder = there.path().join("Research");
+    std::fs::create_dir_all(&folder).unwrap();
+    let landing = |copy| Landing {
+        folder: folder.clone(),
+        copy,
+        trusted: true,
+    };
+    let opened = std::fs::File::open(&file).unwrap();
+    let (read, back) = other.unpack(opened, landing(false)).await.unwrap();
+    assert_eq!(read, contents);
+    assert_eq!((back.id, back.name.as_str()), (project.id, "Research"));
+    assert!(
+        back.trusted && back.trust_said,
+        "trusted as the Person said here"
+    );
+    assert_eq!(
+        back.folder,
+        dunce::canonicalize(&folder).unwrap().display().to_string()
+    );
+    let listed = (other.call(person, "notes.list", Some(project.id), None, Value::Null))
+        .await
+        .unwrap();
+    assert_eq!(
+        listed["items"],
+        json!(["first"]),
+        "the store as it was packed"
+    );
+    let placed = other.project(project.id).await.unwrap().data().to_owned();
+    let kept = std::fs::read_to_string(placed.join("files/a/notes.md")).unwrap();
+    assert_eq!(kept, "# kept");
+    let out = placed.join("files/a/out");
+    assert!(!out.exists() && !out.is_symlink(), "a link is not carried");
+    let mine = placed.join("notes-here");
+    assert!(!mine.exists(), "what a module keeps for its machine stays");
+
+    let opened = std::fs::File::open(&file).unwrap();
+    let twice = other.unpack(opened, landing(false)).await.unwrap_err();
+    assert_eq!(twice.code, Code::Conflict, "{twice:?}");
+    let elsewhere = here.path().join("Copy");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let copy = || Landing {
+        folder: elsewhere.clone(),
+        copy: true,
+        trusted: false,
+    };
+    let opened = std::fs::File::open(&file).unwrap();
+    let (_, copied) = kernel.unpack(opened, copy()).await.unwrap();
+    assert_ne!(copied.id, project.id, "a copy has an id of its own");
+    assert!(!copied.trusted, "a file says nothing of trust here");
+    let listed = (kernel.call(person, "notes.list", Some(copied.id), None, Value::Null))
+        .await
+        .unwrap();
+    assert_eq!(listed["items"], json!(["first"]));
+    assert_eq!(kernel.projects().await.len(), 2);
+    let opened = std::fs::File::open(&file).unwrap();
+    let taken = kernel.unpack(opened, copy()).await.unwrap_err();
+    assert_eq!(taken.code, Code::Conflict, "one folder is one Project");
 }
 
 #[tokio::test]

@@ -150,6 +150,9 @@ windows-registry = "0.6.1"
 # while its Agents work (ADR 0097).
 zbus = { version = "5.19.0", default-features = false, features = ["tokio"] }
 zip = { version = "9.4.1", default-features = false }
+# A Project's file, a tar stream compressed with zstd (ADR 0184, decision
+# 4).
+zstd = "0.13"
 
 # A released engine's panic names Banda's files and lines by itself: its
 # backtrace reads them from these tables, with no symbols file to upload

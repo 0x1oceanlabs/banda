@@ -1,0 +1,555 @@
+//! A Project's file (ADR 0184): its backup and its move, one tar stream
+//! compressed with zstd. This is the kernel's part, the Project's data:
+//!
+//! ```text
+//! manifest.json      the file's: its format, when, which Banda, the host
+//!                    key, and the Project's id, name, epoch and log head
+//! data/project.json  the Project's own manifest, first of its data
+//! store.sqlite3      its store, by SQLite's online backup: one moment's
+//! data/…             the rest of its data folder, as its Apps keep it
+//! ```
+//!
+//! - `data/` holds all of `projects/<id>/` but what a module's `app.toml`
+//!   says in `stays` it keeps for its machine alone, the store's own
+//!   files, its lock, and what is written half there (a move's journal, a
+//!   file aside). A file of it is read up to the size it had as it was met:
+//!   one an App goes on writing comes as it was then.
+//! - Only files and folders go in, and only those come out: no link, and
+//!   no name that leaves the folder it lands in.
+//! - Not here yet: the Project's folder (`folder.bundle`, the git App's),
+//!   the seal (age), and making the paths its messages name this
+//!   machine's, which [`Held::data`] says the old of.
+
+use crate::host::{Dir, Found};
+use crate::kernel::Kernel;
+use crate::project::{DATABASE, LOCK, MANIFEST, Manifest, UNFINISHED};
+use crate::projects::{SCRATCH_TRUSTED, folder_found, say_trust};
+use crate::{CommandId, Error, ProjectId, ProjectSummary, Refusal, now_ms};
+use rusqlite::{Connection, MAIN_DB, OpenFlags};
+use serde::{Deserialize, Serialize};
+use std::fs::File;
+use std::io::{self, Read, Write};
+use std::path::{Component, Path, PathBuf};
+
+/// The major version of the format this Banda writes, and the newest it
+/// reads (ADR 0184, decision 4).
+pub const FORMAT: u32 = 1;
+
+/// The file's own manifest, its first entry.
+const CONTENTS: &str = "manifest.json";
+/// The store, in the file.
+const STORE: &str = "store.sqlite3";
+/// The data folder, in the file.
+const DATA: &str = "data";
+/// The names of a Project's data folder that stay out of its file, but
+/// those its modules keep for this machine ([`stays`]).
+const LEFT: [&str; 3] = [LOCK, "move.json", "move.pending"];
+
+/// What a file holds, as its first entry says.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Contents {
+    /// [`FORMAT`] of the Banda that made it.
+    pub format: u32,
+    /// When, in ms since the epoch.
+    pub made_at: i64,
+    /// The version of the Banda that made it.
+    pub made_by: String,
+    /// The public host key of the machine that made it.
+    pub host: String,
+    /// Its Projects: one, for now.
+    pub projects: Vec<Held>,
+}
+
+/// One Project of a file.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Held {
+    pub id: ProjectId,
+    pub name: String,
+    /// How many times it was handed to another machine: none yet.
+    pub epoch: u64,
+    /// The head of its log in the file.
+    pub head: i64,
+    /// Where its data was on the machine that made it: what its messages
+    /// name a kept file by.
+    pub data: PathBuf,
+}
+
+/// Where a Project from a file lands.
+pub struct Landing {
+    /// Its folder on this machine, which is there.
+    pub folder: PathBuf,
+    /// As a new Project, with an id of its own: a copy, beside the one
+    /// that may still be held somewhere. Without it, the Project comes
+    /// back under its id, which no Project here may have.
+    pub copy: bool,
+    /// The Person says, as they restore it here, that they trust it: as
+    /// `projects.add` takes it. A file says nothing of trust here.
+    pub trusted: bool,
+}
+
+impl Kernel {
+    /// Writes the file of the Project `id` to `to`, with `host`, this
+    /// machine's public host key, and answers what it holds. Writes to the
+    /// Project go on as it is made: its store is one moment's.
+    pub async fn pack(
+        &self,
+        id: ProjectId,
+        host: &str,
+        to: impl Write + Send + 'static,
+    ) -> Result<Contents, Refusal> {
+        let project = self.project(id).await?;
+        let data = project.data().to_owned();
+        let manifest = project.manifest.lock().unwrap().clone();
+        let stays = self.stays()?;
+        let host = host.to_owned();
+        let packed = tokio::task::spawn_blocking(move || {
+            fits(&data.join(DATABASE))?;
+            let (head, store) = copy(&data.join(DATABASE))?;
+            let contents = Contents {
+                format: FORMAT,
+                made_at: now_ms(),
+                made_by: crate::version().to_owned(),
+                host,
+                projects: vec![Held {
+                    id,
+                    name: manifest.name.clone(),
+                    epoch: 0,
+                    head,
+                    data: data.clone(),
+                }],
+            };
+            write(&contents, &manifest, store, &data, &stays, to)?;
+            Ok::<_, Error>(contents)
+        });
+        Ok(packed.await.map_err(|_| Error::Closed)??)
+    }
+
+    /// What every module this engine has, run in a Project or not, keeps
+    /// in a Project's data for its machine alone.
+    fn stays(&self) -> Result<Vec<String>, Refusal> {
+        let modules = self.runs().modules.clone();
+        let stays = modules
+            .iter()
+            .map(|module| crate::listens::stays(&**module));
+        Ok(stays.collect::<Result<Vec<_>, _>>()?.concat())
+    }
+
+    /// Places the Project of the file `from` on this machine as `landing`
+    /// says, opens it and lists it; answers what the file held and the
+    /// Project as it is here. Its Tasks are at rest, as the file has them,
+    /// and it is trusted only as `landing` says.
+    pub async fn unpack(
+        &self,
+        from: impl Read + Send + 'static,
+        landing: Landing,
+    ) -> Result<(Contents, ProjectSummary), Refusal> {
+        let folder = folder_found(&landing.folder)?;
+        self.not_bandas(&folder)?;
+        let _adding = self.adding.lock().await;
+        if let Some(there) = self.at(&folder).await {
+            let name = there.summary().name;
+            return Err(Refusal::conflict(format!(
+                "{} is the Project {name}'s folder already.",
+                folder.display()
+            )));
+        }
+        let projects = self.projects_data.clone();
+        let held: Vec<ProjectId> = self.projects.read().await.keys().copied().collect();
+        let stays = self.stays()?;
+        let (contents, manifest, data) = tokio::task::spawn_blocking(move || {
+            read(from, &projects, &stays, |manifest| {
+                if landing.copy {
+                    manifest.id = ProjectId::new();
+                    manifest.command = CommandId::new();
+                } else if held.contains(&manifest.id) {
+                    return Err(Refusal::conflict(format!(
+                        "The Project {} is on this machine already.",
+                        manifest.name
+                    )));
+                }
+                manifest.folder = folder;
+                // Its Copies come with its folder, which is not in it yet.
+                manifest.copies.clear();
+                // Trusted here only as the Person says here (ADR 0083,
+                // decision 5).
+                if manifest.scratch && !landing.trusted {
+                    return Err(Refusal::invalid(SCRATCH_TRUSTED));
+                }
+                say_trust(manifest, landing.trusted);
+                manifest.version = crate::project::VERSION;
+                Ok(())
+            })
+        })
+        .await
+        .map_err(|_| Error::Closed)??;
+        let summary = self.open_placed(data, manifest).await?;
+        Ok((contents, summary))
+    }
+}
+
+/// Refuses, in words, a store at `path` whose copy in memory would not fit
+/// in what this machine has free: packing one takes about twice its size
+/// (measured: 100 MB took 227 MB, 400 MB took 864 MB), rather than the
+/// engine running out of memory. Where the free memory is not read, it
+/// packs.
+fn fits(path: &Path) -> Result<(), Refusal> {
+    let size = |path: &Path| std::fs::metadata(path).map_or(0, |found| found.len());
+    let mut wal = path.as_os_str().to_owned();
+    wal.push("-wal");
+    let needs = (size(path) + size(Path::new(&wal))) * 11 / 5;
+    let Ok(mut system) = sysinfo::System::new() else {
+        return Ok(());
+    };
+    system.refresh_memory();
+    let free = system.available_memory();
+    match needs <= free {
+        true => Ok(()),
+        false => Err(Refusal::conflict(format!(
+            "Packing this Project takes about {} MB of memory, and this machine has {} MB free: free some, then pack it again.",
+            needs >> 20,
+            free >> 20
+        ))),
+    }
+}
+
+/// Copies the whole store at `path` into a database in memory by SQLite's
+/// online backup, one moment's in one read transaction of a connection of
+/// its own, so the Project's reads and writes go on beside it, with every
+/// module's tables; answers it with the log's head it holds (ADR 0184,
+/// decision 2). No copy is left on disk. What its outbox had not run is
+/// abandoned in it: it runs where it was queued, and never again from the
+/// file (decision 6).
+fn copy(path: &Path) -> Result<(i64, Connection), Error> {
+    let sql = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    sql.busy_timeout(std::time::Duration::from_secs(5))?;
+    let snapshot = sql.unchecked_transaction()?;
+    let head = crate::events::head(&snapshot)?;
+    let mut copy = Connection::open_in_memory()?;
+    rusqlite::backup::Backup::new(&snapshot, &mut copy)?.run_to_completion(
+        i32::MAX,
+        std::time::Duration::ZERO,
+        None,
+    )?;
+    crate::outbox::abandon_in_copy(&copy, now_ms())?;
+    Ok((head, copy))
+}
+
+fn write(
+    contents: &Contents,
+    manifest: &Manifest,
+    mut store: Connection,
+    data: &Path,
+    stays: &[String],
+    to: impl Write,
+) -> Result<(), Error> {
+    let mut tar = tar::Builder::new(zstd::Encoder::new(to, 0)?);
+    let said = serde_json::to_vec(contents)?;
+    entry(&mut tar, Path::new(CONTENTS), &said)?;
+    let own = Path::new(DATA).join(MANIFEST);
+    entry(&mut tar, &own, &serde_json::to_vec_pretty(manifest)?)?;
+    entry(&mut tar, Path::new(STORE), &store.serialize(MAIN_DB)?)?;
+    drop(store);
+    let data = Dir::root(data)?;
+    for name in data.names()? {
+        if !stays_out(&name.to_string_lossy(), stays) {
+            walk(&mut tar, &Path::new(DATA).join(&name), data.found(&name)?)?;
+        }
+    }
+    tar.into_inner()?.finish()?.flush()?;
+    Ok(())
+}
+
+/// Whether the name `name` in a Project's data folder stays out of its
+/// file: the kernel's own there, what is written half, or what a module
+/// keeps for its machine alone (`stays`). A file that holds one is no
+/// Project's file.
+fn stays_out(name: &str, stays: &[String]) -> bool {
+    LEFT.contains(&name)
+        || stays.iter().any(|stays| stays == name)
+        || name == MANIFEST
+        || name.starts_with(DATABASE)
+        || name.ends_with(UNFINISHED)
+}
+
+/// Adds what was `found` as `name`: a folder with what it holds, or a
+/// file. Each name is opened from its folder through no link, and never
+/// waits on what is no file (`host::Dir`): an Agent writes in a Project's
+/// data. What is gone as it is met is passed over, as is a link: an App
+/// goes on removing what it keeps as the file is made.
+fn walk<W: Write>(tar: &mut tar::Builder<W>, name: &Path, found: Option<Found>) -> io::Result<()> {
+    match found {
+        None => Ok(()),
+        Some(Found::File(opened)) => file(tar, name, opened),
+        Some(Found::Folder(folder)) => {
+            let mut header = tar::Header::new_gnu();
+            header.set_entry_type(tar::EntryType::Directory);
+            header.set_mode(0o755);
+            header.set_size(0);
+            tar.append_data(&mut header, name, io::empty())?;
+            for inside in folder.names()? {
+                walk(tar, &name.join(&inside), folder.found(&inside)?)?;
+            }
+            Ok(())
+        }
+    }
+}
+
+/// Adds the file `opened` as `name`, as long as it was when it was
+/// opened: what is written to it after is not in it, and what it lost is
+/// zeros.
+fn file<W: Write>(tar: &mut tar::Builder<W>, name: &Path, opened: File) -> io::Result<()> {
+    let found = opened.metadata()?;
+    let mut header = tar::Header::new_gnu();
+    header.set_metadata_in_mode(&found, tar::HeaderMode::Complete);
+    let size = found.len();
+    let bytes = opened.take(size).chain(io::repeat(0)).take(size);
+    tar.append_data(&mut header, name, bytes)
+}
+
+fn entry<W: Write>(tar: &mut tar::Builder<W>, name: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut header = tar::Header::new_gnu();
+    header.set_mode(0o644);
+    header.set_size(bytes.len() as u64);
+    header.set_mtime(u64::try_from(now_ms() / 1000).unwrap_or_default());
+    tar.append_data(&mut header, name, bytes)
+}
+
+/// What is not a Project's file, or not one whole, whatever was wrong.
+fn not_one<E>(_: E) -> Refusal {
+    Refusal::invalid("This is not a Project's file from Banda, or not whole.")
+}
+
+/// The version a file's manifest says, read before the rest of it: a
+/// newer format may say the rest otherwise.
+#[derive(Deserialize)]
+struct Version {
+    format: u32,
+    #[serde(default)]
+    made_by: Option<String>,
+}
+
+/// Reads a file from `from` into `projects/`: its Project's manifest as
+/// `land` makes it this machine's, its store and its data, placed whole or
+/// not at all. Answers what it held, the manifest and where it went. What
+/// is not such a file, or not whole, is refused as invalid: one without
+/// its store, or with a name its data would keep out ([`stays_out`]).
+fn read(
+    from: impl Read,
+    projects: &Path,
+    stays: &[String],
+    land: impl FnOnce(&mut Manifest) -> Result<(), Refusal>,
+) -> Result<(Contents, Manifest, PathBuf), Error> {
+    let mut tar = tar::Archive::new(zstd::Decoder::new(from).map_err(not_one)?);
+    let mut entries = tar.entries().map_err(not_one)?;
+    let mut next = |name: &str| -> Result<Vec<u8>, Refusal> {
+        let entry = entries.next().transpose().map_err(not_one)?;
+        let mut entry = entry.ok_or_else(|| not_one(()))?;
+        if entry.path().map_err(not_one)? != Path::new(name) {
+            return Err(not_one(()));
+        }
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).map_err(not_one)?;
+        Ok(bytes)
+    };
+    let said = next(CONTENTS)?;
+    let version: Version = serde_json::from_slice(&said).map_err(not_one)?;
+    if version.format > FORMAT {
+        return Err(Refusal::invalid(format!(
+            "This file was made by Banda {}, newer than this Banda's {}: update Banda here to read it.",
+            version.made_by.as_deref().unwrap_or("?"),
+            crate::version()
+        ))
+        .into());
+    }
+    let contents: Contents = serde_json::from_slice(&said).map_err(not_one)?;
+    let own = next(&format!("{DATA}/{MANIFEST}"))?;
+    let mut manifest: Manifest = serde_json::from_slice(&own).map_err(not_one)?;
+    if contents.projects.iter().all(|held| held.id != manifest.id) {
+        return Err(not_one(()).into());
+    }
+    land(&mut manifest)?;
+    // What the file holds wrongly, apart from what this machine failed at.
+    let mut wrong = false;
+    let mut stored = false;
+    let placed = crate::project::place(projects, &manifest, |into| {
+        let mut refuse = |error| {
+            wrong = true;
+            error
+        };
+        for entry in entries {
+            let mut entry = entry.map_err(&mut refuse)?;
+            let path = entry.path().map_err(&mut refuse)?.into_owned();
+            let to = match path.strip_prefix(DATA) {
+                _ if path == Path::new(STORE) && !stored => {
+                    stored = true;
+                    into.join(DATABASE)
+                }
+                Ok(inside) if within(inside) && !kept_out(inside, stays) => into.join(inside),
+                _ => return Err(refuse(io::ErrorKind::InvalidData.into())),
+            };
+            // A folder comes before what it holds, as the file is written.
+            let kind = entry.header().entry_type();
+            if !matches!(kind, tar::EntryType::Directory | tar::EntryType::Regular) {
+                return Err(refuse(io::ErrorKind::InvalidData.into()));
+            }
+            // What is wrong with the stream, as one cut short, is the
+            // file's; what this machine fails to write is its own.
+            entry.unpack(&to).map_err(|error| match error.kind() {
+                io::ErrorKind::StorageFull
+                | io::ErrorKind::PermissionDenied
+                | io::ErrorKind::ReadOnlyFilesystem
+                | io::ErrorKind::QuotaExceeded => error,
+                _ => refuse(error),
+            })?;
+        }
+        match stored {
+            true => Ok(()),
+            false => Err(refuse(io::ErrorKind::InvalidData.into())),
+        }
+    });
+    match placed {
+        Ok(data) => Ok((contents, manifest, data)),
+        Err(_) if wrong => Err(not_one(()).into()),
+        Err(error) => Err(error),
+    }
+}
+
+/// Whether the first name of `inside`, a path in the data folder, stays
+/// out of a Project's file.
+fn kept_out(inside: &Path, stays: &[String]) -> bool {
+    let first = inside.components().next();
+    first.is_some_and(|first| stays_out(&first.as_os_str().to_string_lossy(), stays))
+}
+
+/// Whether `path` names something inside the folder it is joined to, and
+/// is not that folder.
+fn within(path: &Path) -> bool {
+    let mut parts = path.components().peekable();
+    parts.peek().is_some() && parts.all(|part| matches!(part, Component::Normal(_)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_name_inside_its_folder_lands() {
+        assert!(within(Path::new("files/a/notes.md")));
+        assert!(!within(Path::new("")));
+        assert!(!within(Path::new("../x")));
+        assert!(!within(Path::new("files/../../x")));
+        assert!(!within(Path::new("/etc/passwd")));
+    }
+
+    #[test]
+    fn what_the_outbox_had_not_run_is_abandoned_in_the_copy_and_the_store_is_untouched() {
+        use crate::store::{KERNEL, KERNEL_MIGRATIONS, migrate};
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join(DATABASE);
+        let mut sql = Connection::open(&path).unwrap();
+        migrate(&mut sql, KERNEL, KERNEL_MIGRATIONS).unwrap();
+        for state in ["pending", "running", "done"] {
+            sql.execute(
+                "INSERT INTO kernel_outbox (module, kind, key, payload, state, next_at, created_at)
+                 VALUES ('notes', 'publish', 'feed', '{}', ?1, 0, 0)",
+                [state],
+            )
+            .unwrap();
+        }
+        let states = |sql: &Connection| -> Vec<String> {
+            let mut read = sql
+                .prepare("SELECT state FROM kernel_outbox ORDER BY id")
+                .unwrap();
+            let rows = read.query_map([], |row| row.get(0)).unwrap();
+            rows.map(Result::unwrap).collect()
+        };
+        let (_, copied) = copy(&path).unwrap();
+        assert_eq!(states(&copied), ["abandoned", "abandoned", "done"]);
+        assert_eq!(states(&sql), ["pending", "running", "done"]);
+    }
+
+    fn made(contents: &[u8], rest: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut tar = tar::Builder::new(zstd::Encoder::new(Vec::new(), 0).unwrap());
+        entry(&mut tar, Path::new(CONTENTS), contents).unwrap();
+        for (name, bytes) in rest {
+            // By its bytes: the builder refuses a name that leaves.
+            let mut header = tar::Header::new_gnu();
+            header.as_gnu_mut().unwrap().name[..name.len()].copy_from_slice(name.as_bytes());
+            header.set_mode(0o644);
+            header.set_size(bytes.len() as u64);
+            header.set_cksum();
+            tar.append(&header, *bytes).unwrap();
+        }
+        tar.into_inner().unwrap().finish().unwrap()
+    }
+
+    fn read_in(projects: &Path, bytes: Vec<u8>) -> Result<Contents, Refusal> {
+        let read = read(io::Cursor::new(bytes), projects, &[], |_| Ok(()));
+        Ok(read?.0)
+    }
+
+    #[test]
+    fn a_file_of_a_newer_format_or_none_of_banda_s_is_refused_and_lands_nothing() {
+        let projects = tempfile::tempdir().unwrap();
+        let newer = serde_json::json!({
+            "format": FORMAT + 1, "made_at": 0, "made_by": "9.0.0", "host": "", "projects": [],
+        });
+        let refused = read_in(projects.path(), made(newer.to_string().as_bytes(), &[]));
+        let refused = refused.unwrap_err();
+        let both = format!("Banda 9.0.0, newer than this Banda's {}", crate::version());
+        assert!(refused.message.contains(&both), "{refused:?}");
+        assert!(refused.message.contains("update Banda here"), "{refused:?}");
+        let other = read_in(projects.path(), made(b"{}", &[]));
+        assert_eq!(other.unwrap_err().code, crate::Code::Invalid);
+        let garbage = read_in(projects.path(), b"not zstd".to_vec());
+        assert!(garbage.is_err());
+        assert_eq!(std::fs::read_dir(projects.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_name_that_leaves_or_one_its_data_keeps_out_or_no_store_lands_nothing() {
+        let projects = tempfile::tempdir().unwrap();
+        let id = ProjectId::new();
+        let held = Held {
+            id,
+            name: "x".into(),
+            epoch: 0,
+            head: 0,
+            data: PathBuf::new(),
+        };
+        let contents = Contents {
+            format: FORMAT,
+            made_at: 0,
+            made_by: String::new(),
+            host: String::new(),
+            projects: vec![held],
+        };
+        let mut manifest = serde_json::to_value(Manifest::new(
+            projects.path(),
+            "x",
+            crate::Participant::Person(crate::PersonId::new()),
+            CommandId::new(),
+        ))
+        .unwrap();
+        manifest["id"] = serde_json::json!(id);
+        let (contents, manifest) = (
+            serde_json::to_vec(&contents).unwrap(),
+            serde_json::to_vec(&manifest).unwrap(),
+        );
+        let wrong: [&[(&str, &[u8])]; 5] = [
+            &[("store.sqlite3", b""), ("data/../../escaped", b"x")],
+            &[("store.sqlite3", b""), ("data/move.json", b"{}")],
+            &[("store.sqlite3", b""), ("data/project.sqlite3-wal", b"")],
+            &[("store.sqlite3", b""), ("store.sqlite3", b"")],
+            &[("data/files", b"")],
+        ];
+        for rest in wrong {
+            let mut entries = vec![("data/project.json", &manifest[..])];
+            entries.extend_from_slice(rest);
+            let refused = read_in(projects.path(), made(&contents, &entries));
+            assert_eq!(refused.unwrap_err().code, crate::Code::Invalid, "{rest:?}");
+            assert_eq!(std::fs::read_dir(projects.path()).unwrap().count(), 0);
+        }
+        assert!(!projects.path().parent().unwrap().join("escaped").exists());
+    }
+}

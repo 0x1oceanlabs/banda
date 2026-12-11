@@ -35,7 +35,7 @@ use uuid::Uuid;
 
 pub(crate) const MANIFEST: &str = "project.json";
 pub(crate) const LOCK: &str = "project.lock";
-const DATABASE: &str = "project.sqlite3";
+pub(crate) const DATABASE: &str = "project.sqlite3";
 /// A Project's data while it is being written, before it is renamed into
 /// place: the engine opens none of these, and clears them.
 pub(crate) const UNFINISHED: &str = ".new";
@@ -302,7 +302,7 @@ pub struct Project {
     data: PathBuf,
     /// Its `project.json`, as the Person changes its name, pin and archive.
     /// Its ID stays fixed; a promotion may move its folder.
-    manifest: std::sync::Mutex<Manifest>,
+    pub(crate) manifest: std::sync::Mutex<Manifest>,
     /// Where its data went once it was removed: deleted as it closes.
     removed: std::sync::Mutex<Option<PathBuf>>,
     members: Arc<Members>,

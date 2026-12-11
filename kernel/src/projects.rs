@@ -369,7 +369,8 @@ fn changes(was: &[ProjectSummary], now: &[ProjectSummary]) -> Vec<ProjectChanged
 const BROWSED: usize = 200;
 
 /// Why the scratch Project of a Thread in No Project is never untrusted.
-const SCRATCH_TRUSTED: &str = "A Task in No Project is trusted: its folder is Banda's own.";
+pub(crate) const SCRATCH_TRUSTED: &str =
+    "A Task in No Project is trusted: its folder is Banda's own.";
 
 /// Where the scratch Projects' folders go, under the root (ADR 0046).
 const SCRATCH: &str = "scratch";
@@ -872,7 +873,7 @@ impl Kernel {
 
     /// The Project whose folder is `folder`, absolute and resolved: open, or
     /// missing it.
-    async fn at(&self, folder: &Path) -> Option<Entry> {
+    pub(crate) async fn at(&self, folder: &Path) -> Option<Entry> {
         let projects = self.projects.read().await;
         (projects.values())
             .find(|s| crate::host::same(&s.folder(), folder))
@@ -883,6 +884,16 @@ impl Kernel {
     /// lists it.
     async fn place_project(&self, manifest: Manifest) -> Result<ProjectSummary, Refusal> {
         let data = project::place(&self.projects_data, &manifest, |_| Ok(()))?;
+        self.open_placed(data, manifest).await
+    }
+
+    /// Opens the Project just placed in `data` and lists it; removes its
+    /// data if it does not open.
+    pub(crate) async fn open_placed(
+        &self,
+        data: PathBuf,
+        manifest: Manifest,
+    ) -> Result<ProjectSummary, Refusal> {
         let project = match self.open_project(data.clone(), manifest).await {
             Ok(project) => project,
             Err(error) => {
@@ -981,12 +992,7 @@ impl Kernel {
         if untrusted && entry.scratch() {
             return Err(Refusal::invalid(SCRATCH_TRUSTED));
         }
-        // Trusting it is saying so; not trusting it unsays it.
-        let said = |manifest: &mut Manifest| {
-            manifest.untrusted = untrusted;
-            manifest.trust_said = trusted;
-            manifest.said = trusted.then(|| Said::now(SaidBy::Person));
-        };
+        let said = |manifest: &mut Manifest| say_trust(manifest, trusted);
         let (summary, changed) = match entry {
             Entry::Open(open) => {
                 let changed = open.trust_said() != trusted || open.trusted() != trusted;
@@ -1216,7 +1222,7 @@ impl Kernel {
     /// one: its modules would read and write Banda's data, state or
     /// config as a Project's work, from the engine (#2273). A folder that
     /// holds one, as the home folder, is not refused: it may be a Project.
-    fn not_bandas(&self, resolved: &Path) -> Result<(), Refusal> {
+    pub(crate) fn not_bandas(&self, resolved: &Path) -> Result<(), Refusal> {
         let own = |own: &PathBuf| dunce::canonicalize(own).unwrap_or_else(|_| own.clone());
         let bandas = |folder: &PathBuf| crate::host::within(resolved, &own(folder));
         match self.own.iter().any(bandas) {
@@ -1319,8 +1325,16 @@ fn put_away(data: &Path, gone: PathBuf) -> PathBuf {
     }
 }
 
+/// The Person says now whether they trust it: trusting it is saying so,
+/// and not trusting it unsays it.
+pub(crate) fn say_trust(manifest: &mut Manifest, trusted: bool) {
+    manifest.untrusted = !trusted;
+    manifest.trust_said = trusted;
+    manifest.said = trusted.then(|| Said::now(SaidBy::Person));
+}
+
 /// The folder at `folder`, resolved: refused when there is none.
-fn folder_found(folder: &Path) -> Result<PathBuf, Refusal> {
+pub(crate) fn folder_found(folder: &Path) -> Result<PathBuf, Refusal> {
     let canonical = match dunce::canonicalize(folder) {
         Ok(canonical) => canonical,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {

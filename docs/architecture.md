@@ -101,8 +101,8 @@ contract. It is one folder: an App's in `apps/`, the platform's in
 <name>/
   engine/      Rust crate: rules · store · operation · adapters
   pane/        React package: its window part, one defineModule
-  app.toml     id, kind, name, version, api, from Banda, settings files,
-               legacy table prefixes, needs (what it hears), unstable marks
+  app.toml     id, kind, name, version, api, from Banda, settings, what stays
+               on its machine, legacy prefixes, needs (hears), unstable marks
   window.json  its window part as the engine reads it, written by the window's tests:
                what `banda modules` prints, as each Pane kind's lucide
                icon, and the kinds that open as a Group of their own,
