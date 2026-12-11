@@ -187,7 +187,8 @@ Evidence: [the research](../research/2026-12-06-agents-talk-to-agents.md).
 5. Decision 9 with slice 1: the Harness adapter's setting and the skill's
    words.
 6. Decision 11 after slice 3: the entry and its states on one
-   machine first, then across machines.
+   machine first, then across machines. _Built 2026-12-09_ (#2776,
+   #2800); across two real machines it is held by a test, not tried yet.
 7. Checks: the kernel's Project wall test allows `agents.send` across
    Projects only by decision 3; a test holds that no message from an
    Agent opens a `Person` turn.
