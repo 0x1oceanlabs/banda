@@ -65,6 +65,20 @@ Evidence: [the research](../research/2026-12-06-agents-talk-to-agents.md).
    the held Question's "always from this Project" sets `accept` for the
    sender's, and trusts nothing. A `wait` goes by trust alone: what it
    tells is the Task's reply, which this setting lets no one read.
+   _Amended 2026-12-11 (Roma's call, #2947):_ the answer of a Task and
+   the news of a `wait` are that Project's words too, and meet this rule
+   at the door a message meets it:
+   - an answer from a Project not trusted is held as a message is, and
+     counted with the messages held. Refused, or with no yes within a
+     day, the Agent that asked hears so, once; the Task that answered
+     hears nothing, as it asked for nothing;
+   - the news of a `wait` on a Task of such a Project says that its turn
+     ended and not what it replied, and asks no one: a wait asked for no
+     answer. Who may wait still goes by trust alone;
+   - whether a Project is trusted, the engine that carries its answer
+     says, as it says of a message. One from before this says nothing,
+     and its answers are held until its machine updates, or the Person
+     says "always from this Project".
 
 4. **Finding.** `tasks` takes `scope: project | person`. With `person` it
    lists the Person's Tasks on every machine of the network, each as a
