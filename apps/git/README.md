@@ -97,8 +97,12 @@ whole of it):
   died left is swept as the next begins. A folder git ignores whole, an
   ignored file over 100 MB (`TOO_BIG`), a repository inside, a submodule
   or not, and a committed file Git LFS keeps stay out, each named by its
-  path in the answer; so is a file this engine cannot read, which goes as
-  `HEAD` has it, if it has it, and not as the index has it. An ignored
+  path in the answer. An LFS file whose bytes hash to the `oid` its
+  pointer in `HEAD` names is unchanged and goes as that pointer, in the
+  mode the work gave it: this engine runs no filter, and git, where its
+  index entry is stale or racy, reads those bytes as a change. A file
+  this engine cannot read is named too, and goes as `HEAD` has it, if it
+  has it, and not as the index has it. An ignored
   file gone before it is added is passed over.
 - `unbundle` makes a repository of the same object format in the folder
   the kernel names, and never in one around it; takes every ref by
