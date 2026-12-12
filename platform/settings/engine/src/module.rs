@@ -69,6 +69,38 @@ pub struct RenameSetting {
     pub to: String,
 }
 
+/// What the log keeps of a key changed through the engine, with the
+/// command's receipt (P1-4, #3093): the file and the key, and what a
+/// rename made of it, never the value, as a setting may hold an address
+/// or a key. It is the machine's own, in its store.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Changed<'a> {
+    file: &'a str,
+    key: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    to: Option<&'a str>,
+}
+
+/// Commits the fact `kind` of `key` in `file` changed, with `call`'s
+/// receipt: a resend of the command is answered from it and writes
+/// nothing again.
+async fn record(
+    call: &Call,
+    kind: &'static str,
+    file: &str,
+    key: &str,
+    to: Option<&str>,
+) -> Result<(), Refusal> {
+    let author = call.participant();
+    let fact = serde_json::to_value(Changed { file, key, to }).map_err(|_| Refusal::internal())?;
+    let subject = file.to_owned();
+    call.command(move |tx| {
+        tx.emit(kind, 1, Some(&subject), author, &fact)?;
+        Ok(())
+    })
+    .await
+}
+
 /// The files of the machine itself, which only an admin changes, and
 /// their Agent where they trust its Project (ADR 0179; Roma, 2026-12-09).
 const THE_MACHINES: [&str; 3] = ["machine.toml", "harnesses.toml", "sharing.toml"];
@@ -170,6 +202,7 @@ impl SettingsModule {
             .map_err(refused)?;
         self.heard.send_replace(());
         self.tell(call.participant(), |chose| chose(&file, &key, Some(&value)))?;
+        record(&call, "set", &file, &key, None).await?;
         Ok(format!("{key} is {value} in {file} now"))
     }
 
@@ -183,6 +216,7 @@ impl SettingsModule {
             .map_err(refused)?;
         self.heard.send_replace(());
         self.tell(call.participant(), |chose| chose(&file, &key, None))?;
+        record(&call, "reset", &file, &key, None).await?;
         Ok(format!("{key} is as Banda has it in {file} now"))
     }
 
@@ -198,6 +232,7 @@ impl SettingsModule {
         self.tell(call.participant(), |chose| {
             crate::chose_renamed(chose.as_ref(), &file, &key, &to)
         })?;
+        record(&call, "renamed", &file, &key, Some(&to)).await?;
         Ok(format!("{key} is {to} in {file} now"))
     }
 
@@ -243,14 +278,14 @@ banda_kernel::methods! {
         /// Person changes, as each file says, with the reason: give them
         /// the line then. Keys are bound with `keys_bind`. Tell your Person
         /// what changed.
-        call set(SetSetting) -> String, Write, tool "settings_set", seldom;
+        command set(SetSetting) -> String, Write, tool "settings_set", seldom;
         /// Takes a key of a settings file out, as `banda settings reset`
         /// does, with `settings_set`'s refusals.
-        call reset(ResetSetting) -> String, Write, tool "settings_reset", seldom;
+        command reset(ResetSetting) -> String, Write, tool "settings_reset", seldom;
         /// Names a key of a settings file otherwise, in its table, as
         /// `banda settings rename` does, with `settings_set`'s refusals for
         /// the key and for what it becomes.
-        call rename(RenameSetting) -> String, Write, tool "settings_rename", seldom;
+        command rename(RenameSetting) -> String, Write, tool "settings_rename", seldom;
         /// What one of Banda's settings files says now, as `banda settings
         /// get` does: each key a line, `sound.volume = 0.6  # your file,
         /// line 3`, its value as the window has it and where that comes

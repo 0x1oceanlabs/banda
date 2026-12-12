@@ -2,7 +2,7 @@
  * Another machine's settings, as Settings shows them for it (ADR 0106,
  * decision 7, step 5b): only the machine's parts of its files, which that
  * machine's engine reads (`keys.settings_read`), follows
- * (`keys.settings_changed`) and writes (`keys.settings_set`). The rest of
+ * (`keys.settings_changed`) and writes (`settings.set`, a command). The rest of
  * every file stays this device's, as the look reads it here. Whose copy a
  * key is, its schema says (`x-class`).
  */
@@ -47,9 +47,8 @@ function throughEngine(engine: Engine): SettingsWriter {
     )
   return {
     set: (file, key, value) =>
-      said(engine.call("keys.settings_set", { file, key, value })),
-    reset: (file, key) =>
-      said(engine.call("keys.settings_reset", { file, key })),
+      said(engine.command("settings.set", { file, key, value })),
+    reset: (file, key) => said(engine.command("settings.reset", { file, key })),
   }
 }
 

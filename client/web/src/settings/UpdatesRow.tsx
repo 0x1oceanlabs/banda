@@ -72,7 +72,7 @@ export function UpdatesRow({
     setBusy(true)
     setProblem(undefined)
     engine
-      .call("keys.settings_set", {
+      .command("settings.set", {
         file: "machine.toml",
         key: "updates",
         value: tomlOf(value),

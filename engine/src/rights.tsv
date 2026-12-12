@@ -281,9 +281,9 @@ screen.windows	read	read	call	screen_windows	-	-	-
 settings.changed	read	read	stream	-	-	-	-
 settings.get	read	read	call	settings_get	-	-	-
 settings.read	read	read	call	-	-	-	-
-settings.rename	write	act	call	settings_rename	-	-	-
-settings.reset	write	act	call	settings_reset	-	-	-
-settings.set	write	act	call	settings_set	-	-	-
+settings.rename	write	act	command	settings_rename	-	-	-
+settings.reset	write	act	command	settings_reset	-	-	-
+settings.set	write	act	command	settings_set	-	-	-
 sharing.example	read	read	call	-	-	-	-
 sharing.new_id	decide	act	command	-	-	-	-
 sharing.state	read	read	call	-	-	-	-
