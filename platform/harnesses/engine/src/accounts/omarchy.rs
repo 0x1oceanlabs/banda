@@ -259,9 +259,7 @@ impl super::Accounts {
                 }
                 tracing::info!(account = %entry.id, "an Omarchy Account is in this machine's list now");
             }
-            if let Err(error) = std::fs::write(marker, "") {
-                tracing::warn!(%error, "that Omarchy's Accounts are adopted was not kept");
-            }
+            super::mark_adopted(marker);
         }
         self.harnesses.offer_omarchy();
     }
