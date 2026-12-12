@@ -109,25 +109,27 @@ fi
 relay_answers() {
   local host=relay.banda.so title issue said
   title="$host does not answer"
-  issue=$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
-    --jq "[.[] | select(.title == \"$title\")] | first | .number // empty")
-  if said=$(curl -fsS -o /dev/null --max-time 10 --retry 3 --retry-delay 20 --retry-all-errors \
-    "https://$host/healthz" 2>&1); then
+  # Listed, not searched: the search's index is behind an issue written a
+  # moment ago, and the next run would write it again.
+  issue=$(gh issue list --state open --label track:cloud --limit 200 --json number,title \
+    --jq "[.[] | select(.title == \"$title\")] | first | .number // empty") || return 1
+  if said=$(curl -fsS --max-time 10 --retry 3 --retry-delay 20 --retry-all-errors \
+    "https://$host/healthz" 2>&1) && jq -e '.status == "ok"' <<<"$said" >/dev/null 2>&1; then
     [[ -z $issue ]] || act gh issue close "$issue" --comment "\`$host\` answers again."
-    return 0
+    return
   fi
   [[ -z $issue ]] || return 0
-  act gh issue create --title "$title" --label track:cloud --body "\`https://$host/healthz\` did not answer in four tries over a minute and a half:
+  act gh issue create --title "$title" --label track:cloud --body "\`https://$host/healthz\` did not answer \`{\"status\":\"ok\"}\` in four tries over a minute and a half. What it said last:
 
 \`\`\`
-$(tail -1 <<<"$said")
+$(tail -1 <<<"$said" | cut -c1-300)
 \`\`\`
 
-While it is down, a machine reached through the relay alone is away, and no invitation at it works. On its server, \`docker compose ps\` and \`docker compose logs relay\` say why, and \`docker compose up -d\` starts it, as \`infra/relay/README.md\` says.
+While it is down, a machine reached through the relay alone is away, and no invitation at it works. On its server, \`docker compose ps\` and \`docker compose logs relay\` say why, and \`docker compose up -d\` starts it, as \`infra/relay/README.md\` says; where the words above name its certificate, that page's end says how to read it.
 
 This issue is written by \`ci/watch.sh\` and closed by it once the relay answers."
 }
-relay_answers || echo "watch: the relay was not asked" >&2
+relay_answers || echo "watch: the relay's issue was not read or written" >&2
 
 # The relay's certificate, read from outside: one open issue on
 # track:cloud once under 20 days are left (#2718). The relay renews it
