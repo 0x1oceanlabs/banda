@@ -152,32 +152,6 @@ pub struct Found {
 /// gets none, as it is told of no turn of theirs
 /// ([`crate::elsewhere::watched`]): it writes to a Task whose ID its
 /// Person gave it.
-/// What `tasks` answers: this Project's Tasks and cards, read at `at`,
-/// with the cards of the Person's other Projects and machines, each cut at
-/// the listing's limit.
-pub async fn list(
-    call: &Call,
-    listing: &Listing,
-    at: i64,
-    (mut threads, went, mut cards): (Vec<ListedThread>, Vec<Went>, Vec<TaskCard>),
-) -> ThreadList {
-    let mut found = everywhere(call, listing.scope, listing.waits).await;
-    if let Some(limit) = listing.limit.map(usize::from) {
-        threads.truncate(limit);
-        cards.truncate(limit);
-        found.cards.truncate(limit);
-    }
-    ThreadList {
-        at,
-        threads,
-        went,
-        cards,
-        elsewhere: found.cards,
-        away: found.away,
-        partly: found.partly,
-    }
-}
-
 pub async fn everywhere(call: &Call, scope: Scope, waits: bool) -> Found {
     let (here, author) = (call.project(), call.participant());
     if scope == Scope::Project || crate::elsewhere::untrusted_agent(call) {
@@ -240,6 +214,32 @@ pub async fn everywhere(call: &Call, scope: Scope, waits: bool) -> Found {
         found.cards.truncate(CARDS);
     }
     found
+}
+
+/// What `tasks` answers: this Project's Tasks and cards, read at `at`,
+/// with the cards of the Person's other Projects and machines, each cut at
+/// the listing's limit.
+pub async fn list(
+    call: &Call,
+    listing: &Listing,
+    at: i64,
+    (mut threads, went, mut cards): (Vec<ListedThread>, Vec<Went>, Vec<TaskCard>),
+) -> ThreadList {
+    let mut found = everywhere(call, listing.scope, listing.waits).await;
+    if let Some(limit) = listing.limit.map(usize::from) {
+        threads.truncate(limit);
+        cards.truncate(limit);
+        found.cards.truncate(limit);
+    }
+    ThreadList {
+        at,
+        threads,
+        went,
+        cards,
+        elsewhere: found.cards,
+        away: found.away,
+        partly: found.partly,
+    }
 }
 
 #[cfg(test)]

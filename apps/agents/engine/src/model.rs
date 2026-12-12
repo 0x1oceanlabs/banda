@@ -1033,9 +1033,11 @@ pub struct ThreadSummary {
 #[serde(rename_all = "lowercase")]
 #[ts(export, export_to = "agents/")]
 pub enum TaskKind {
-    #[default]
-    Task,
     Arc,
+    /// An ordinary Task; a kind a newer engine names is read as one.
+    #[default]
+    #[serde(other)]
+    Task,
 }
 
 impl TaskKind {
@@ -2091,12 +2093,12 @@ pub enum Fact {
     /// a rewind, since the log is never rewritten (ADR 0002, decision 6).
     #[serde(rename = "thread.deleted")]
     ThreadDeleted { thread: ThreadId },
-    /// The Person renamed the Thread (ADR 0077): `title` is its title now,
-    /// `was` the one before.
     /// The Person made the Thread an Arc, or an ordinary Task again (ADR
     /// 0185): `kind` is its kind now.
     #[serde(rename = "thread.kind")]
     ThreadKind { thread: ThreadId, kind: TaskKind },
+    /// The Person renamed the Thread (ADR 0077): `title` is its title now,
+    /// `was` the one before.
     #[serde(rename = "thread.renamed")]
     ThreadRenamed {
         thread: ThreadId,
