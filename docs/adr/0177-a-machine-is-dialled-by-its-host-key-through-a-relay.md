@@ -117,6 +117,12 @@ SSO and limits wait.
      them (decision 6). On a desktop, main keeps it; the engine of its
      own machine holds it in memory only, while it dials for main,
      handed with each `network.dial`, never written or logged.
+   - _Amended 2026-12-12 (#3045; Roma, "A. Сначала одно место" ("A. One place first"), 2026-12-11):_ the
+     desktop's own engine makes the go, not main: it tries the tailnet's
+     door first and the relay after it, proves the device there, and
+     says the state (ADR 0164, decision 8, as amended). Main still keeps
+     the device key and hands it with each go, held in memory only, as
+     above, and the page opens the road the engine names.
 
 5. **An invitation carries the key and the relay.** ADR 0152's link is
    `https://<door>/#<host key>.<secret>`; for a machine reached through a
@@ -172,6 +178,8 @@ SSO and limits wait.
 8. **A tailnet stays a route.** A machine that serves its door on a
    tailnet keeps doing so (ADR 0152); main tries it first. Banda embeds
    no Tailscale.
+   - _Amended 2026-12-12 (#3045):_ the engine tries it first, in its go
+     (decision 4).
 
 ## What this ADR does not do
 
