@@ -105,6 +105,11 @@ export const notAnswered = (host: Listed) =>
     ? "its door on the tailnet does not answer"
     : `its door does not answer, on the tailnet or through its relay: ${RELAY_SILENT}`
 
+/** Why a machine reached at its door alone is away, whose relay, which
+ * this device only learned, refuses it: in the relay's own words. */
+const learnedRefuses = (host: Listed, kept: Door, why: string) =>
+  `${kept.door === undefined ? "" : `${notAnswered(host)}, and `}the relay it said refuses this device: ${why}`
+
 /** How long the first answer through a relay may take: the engine dials
  * the machine first. */
 export const RELAY_WAIT = 15_000
@@ -117,8 +122,10 @@ export const RELAY_WAIT = 15_000
  * door (`run.dial`; ADR 0177, decision 4). Live while that door answers,
  * with the page given its address, the device this one is and the host
  * key to hold it to. None where this device keeps no pairing there,
- * another machine holds its key, or no road answers now: ssh goes on. It
- * starts nothing there, and says the build the last go over ssh said.
+ * another machine holds its key, or no road answers now: ssh goes on.
+ * Away, for one with no ssh, where a relay it only learned refuses this
+ * device. It starts nothing there, and says the build the last go over
+ * ssh said.
  */
 export const atDoor = (
   host: Listed,
@@ -131,8 +138,14 @@ export const atDoor = (
     const found = yield* roadAt(host, set, run, at, relay)
     if (found === undefined) return undefined
     // The relay refuses this device: no asking again changes that soon.
+    // One it only learned, of a machine reached at its door alone, is
+    // away, as with no relay: asked again soon, and its door with it; but
+    // its row says it was the relay, in its words (`roadAt` drops one
+    // of a machine with ssh, which goes on to ssh).
     if ("refused" in found.road)
-      return { state: "refused", why: found.road.refused } satisfies Ended
+      return host.relay === undefined
+        ? away(learnedRefuses(host, found.kept, found.road.refused))
+        : ({ state: "refused", why: found.road.refused } satisfies Ended)
     return yield* held(host, set, run, at, {
       ...found,
       road: found.road,
@@ -166,9 +179,12 @@ const roadAt = (
         : relay && via !== undefined
           ? yield* throughRelay(host, via, hostKey, device, set, run)
           : undefined
-    // A relay it only learned refusing is away, as with no relay: it is
-    // asked again soon, and its door with it.
-    if (road === undefined || ("refused" in road && host.relay === undefined))
+    // A relay it only learned refusing is no road, as with no relay, where
+    // ssh goes on: it is asked again soon, and its door with it.
+    if (
+      road === undefined ||
+      ("refused" in road && host.relay === undefined && host.ssh !== undefined)
+    )
       return undefined
     return { kept, road }
   })
