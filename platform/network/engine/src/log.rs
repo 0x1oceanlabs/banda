@@ -1110,15 +1110,20 @@ mod tests {
             }
         );
         assert_eq!(serde_json::to_value(&read).unwrap(), before);
-        // And an engine from before, which knows no relay, reads the doors
-        // of one from after: no field it does not know refuses the entry.
+        // And an engine from before, Stable 0.2697's, which knows no relay,
+        // takes an entry written now: it checks the signature over the
+        // body's very text (`Entry::checked`, the same there), and its
+        // `doors` has no `deny_unknown_fields`, so it reads the doors.
         #[derive(Deserialize)]
         #[serde(tag = "does", rename_all = "snake_case")]
         enum Before {
             Doors { doors: Vec<String> },
         }
-        let after = serde_json::to_value(said("https://relay.example.net")).unwrap();
-        let Before::Doors { doors } = Before::deserialize(&after).unwrap();
+        let written = (log.entries().iter())
+            .find(|one| one.body.contains("\"relay\""))
+            .unwrap();
+        let body = written.checked().expect("signed over the text written");
+        let Before::Doors { doors } = Before::deserialize(&body.does).unwrap();
         assert_eq!(doors, ["https://arc.example.ts.net"]);
     }
 
