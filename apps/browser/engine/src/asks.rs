@@ -510,7 +510,7 @@ impl Asks {
     /// keeps.
     async fn take_back_before(&self, project: &ModuleProject) {
         let own = ["browser.asked", "browser.heard", "browser.unasked"];
-        let Some(own) = every(project, "browser", &own, None, 0).await else {
+        let Some(own) = every(project, Some("browser"), &own, 0).await else {
             return;
         };
         let mut open = BTreeMap::new();
@@ -525,20 +525,17 @@ impl Asks {
                 }
             }
         }
-        // An answer or a close comes in its Task, after its Question.
-        let mut threads = BTreeMap::new();
-        for (seq, thread, _) in open.values() {
-            let first = threads.entry(thread.clone()).or_insert(*seq);
-            *first = (*first).min(*seq);
-        }
+        // An answer or a close comes after its Question, from the App
+        // that holds Questions, which this listener hears.
+        let Some(first) = open.values().map(|(seq, ..)| *seq).min() else {
+            return;
+        };
         let kinds = ["question.answered", "question.closed"];
-        for (thread, first) in threads {
-            let Some(closes) = every(project, "agents", &kinds, Some(thread), first).await else {
-                return;
-            };
-            for event in closes {
-                open.remove(event.payload["item"].as_str().unwrap_or_default());
-            }
+        let Some(closes) = every(project, None, &kinds, first).await else {
+            return;
+        };
+        for event in closes {
+            open.remove(event.payload["item"].as_str().unwrap_or_default());
         }
         // Read last: a Question asked meanwhile is kept before its fact.
         {
@@ -845,19 +842,18 @@ async fn say_unasked(project: &ModuleProject, gone: Vec<(Participant, Unasked)>,
     }
 }
 
-/// Every fact of `project`'s log of `module` and `kinds`, about `subject`
-/// when it names one, after the position `after`, oldest first; none when
+/// Every fact of `project`'s log of `kinds`, of `module` when it names
+/// one, after the position `after`, oldest first; none when
 /// the log refuses, which is said.
 async fn every(
     project: &ModuleProject,
-    module: &str,
+    module: Option<&str>,
     kinds: &[&str],
-    subject: Option<String>,
     after: i64,
 ) -> Option<Vec<Event>> {
     let filter = EventFilter {
-        module: Some(module.to_owned()),
-        subject,
+        module: module.map(str::to_owned),
+        subject: None,
         kinds: Some(kinds.iter().map(|&kind| kind.to_owned()).collect()),
     };
     match project.events_after(after, filter, usize::MAX).await {
