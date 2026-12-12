@@ -258,25 +258,22 @@ export function lacks(release, version, feeds) {
   return lacking
 }
 
-/** The runs on main that are no merge gate, yet a Stable is promoted
- * knowing what they said (#2663). */
-export const ASIDE_RUNS = ["windows.yml", "macos.yml"]
-
-/** What `workflow` said on main at `sha`, in words, with the run's
- * address. Where its run there was cancelled by a newer push, the first
- * that finished on a later commit, within a day of it; where none ran
- * there, as `macos.yml` runs only when its paths change, the newest that
- * finished on an earlier one, which tested the same code. Each named as
- * such. It throws nothing: what it cannot read, it says. */
-export async function saidAt(github, repo, sha, workflow) {
+/** What `workflow` said on main at `commit`, its `sha` and its `date`,
+ * in words, with the run's address. Where its run there was cancelled by
+ * a newer push, the first that finished on a later commit, within a day
+ * of it; where none ran there, as `macos.yml` runs only when its paths
+ * change, the newest that finished on an earlier one, which tested the
+ * same code. Each named as such. It throws nothing: what it cannot read,
+ * it says (#2663). */
+export async function saidAt(github, repo, commit, workflow) {
   try {
-    return await runAt(github, repo, sha, workflow)
+    return await runAt(github, repo, commit, workflow)
   } catch (error) {
     return `could not be read: ${error.message}`
   }
 }
 
-async function runAt(github, repo, sha, workflow) {
+async function runAt(github, repo, { sha, date }, workflow) {
   const runs = `/repos/${repo}/actions/workflows/${workflow}/runs`
   // A scratch repository's trial may have no such workflow.
   const asked = await orNone(
@@ -291,44 +288,43 @@ async function runAt(github, repo, sha, workflow) {
   if (at) return `${at.conclusion} at it, ${at.html_url}`
   const running = here.find((run) => run.status !== "completed")
   if (running) return `still running at it, ${running.html_url}`
-  // GitHub reads a date with no fraction of a second.
-  const day = (time) => new Date(time).toISOString().replace(/\.\d+Z$/, "Z")
-  const cancelled = here[0]
-  let created
-  if (cancelled) {
-    const from = Date.parse(cancelled.created_at)
-    created = `${day(from)}..${day(from + 24 * 3600 * 1000)}`
-  } else {
-    const { commit } = await github("GET", `/repos/${repo}/commits/${sha}`)
-    created = `<=${day(commit.committer.date)}`
-  }
-  // Newest first, as GitHub lists them; a cancelled run looks forward.
+  // GitHub reads a time with no fraction of a second.
+  const stamp = (time) => new Date(time).toISOString().replace(/\.\d+Z$/, "Z")
+  const cancelled = here[0] && Date.parse(here[0].created_at)
+  const look = cancelled
+    ? {
+        created: `${stamp(cancelled)}..${stamp(cancelled + 24 * 3600 * 1000)}`,
+        way: "ahead",
+        words: "later, as a newer push cancelled its run at it",
+        none: "its run at it was cancelled, and none finished within a day after",
+      }
+    : {
+        created: `<=${stamp(date)}`,
+        way: "behind",
+        words: "before, as it did not run at it",
+        none: "no run at it, nor before it",
+      }
+  // Newest first, as GitHub lists them: forward, the oldest are wanted.
   const near = []
   for (let page = 1; page <= 3; page++) {
     const { workflow_runs: some } = await github(
       "GET",
-      `${runs}?branch=main&event=push&status=completed&per_page=100&page=${page}&created=${created}`
+      `${runs}?branch=main&event=push&status=completed&per_page=100&page=${page}&created=${look.created}`
     )
     near.push(...some.filter(ended))
     if (some.length < 100 || !cancelled) break
   }
   if (cancelled) near.reverse()
-  const way = cancelled ? "ahead" : "behind"
   for (const run of near.slice(0, 10)) {
     const { status, ahead_by, behind_by } = await github(
       "GET",
-      `/repos/${repo}/compare/${sha}...${run.head_sha}`
+      `/repos/${repo}/compare/${sha}...${run.head_sha}?per_page=1`
     )
-    if (status !== way) continue
-    const count = cancelled ? ahead_by : behind_by
-    const commits = `${count} commit${count === 1 ? "" : "s"}`
-    return cancelled
-      ? `${run.conclusion} at ${run.head_sha.slice(0, 9)}, ${commits} later, as a newer push cancelled its run at it: ${run.html_url}`
-      : `${run.conclusion} at ${run.head_sha.slice(0, 9)}, ${commits} before, as it did not run at it: ${run.html_url}`
+    if (status !== look.way) continue
+    const count = ahead_by + behind_by
+    return `${run.conclusion} at ${run.head_sha.slice(0, 9)}, ${count} commit${count === 1 ? "" : "s"} ${look.words}: ${run.html_url}`
   }
-  return cancelled
-    ? "its run at it was cancelled, and none finished within a day after"
-    : "no run at it, nor before it"
+  return look.none
 }
 
 /** What a script is told, of the `options` it has, as `parseArgs` reads
