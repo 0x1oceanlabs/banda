@@ -336,10 +336,11 @@ is out again finishes a run that stopped.
 
 Before it changes anything, it says what `tests (Windows)` and `macos`
 said at the Dev's commit, with each run's address: neither is a merge
-gate, so a Dev can be out with one red. Where none finished there, a
-newer push cancelled it or it did not run, it names the first that
-finished on a later commit, within a day. It refuses nothing for them:
-whether a red run holds is Roma's word (#2663).
+gate, so a Dev can be out with one red. Where a newer push cancelled
+the run there, it names the first that finished on a later commit,
+within a day; where none ran there, as `macos` runs only when its paths
+change, the newest that finished on an earlier one. Nor can it stop a
+promotion: whether a red run holds is Roma's word (#2663).
 
 `node scripts/withdraw.mjs 1781 "<why>"` takes a bad release back (ADR
 0092, decision 10): it deletes that release and every one above it, on
