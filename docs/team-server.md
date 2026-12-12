@@ -32,8 +32,11 @@ sudo useradd -m team
 ```
 
 From here on, log in as that user over ssh (`ssh team@server`), or with
-`sudo machinectl shell team@`. `sudo -u team` and `su` give no user
-manager, so step 3 cannot make a service from such a shell.
+`sudo machinectl shell team@`. `machinectl` is in the package
+`systemd-container` on Debian, Ubuntu and Fedora
+(`sudo apt install systemd-container`); Arch has it in `systemd`.
+`sudo -u team` and `su` give no user manager, so step 3 cannot make a
+service from such a shell.
 
 ## 2. Install
 
