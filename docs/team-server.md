@@ -31,12 +31,22 @@ Person, its admin for good (decision 22).
 sudo useradd -m team
 ```
 
-From here on, log in as that user over ssh (`ssh team@server`), or with
-`sudo machinectl shell team@`. `machinectl` is in the package
-`systemd-container` on Debian, Ubuntu and Fedora
-(`sudo apt install systemd-container`); Arch has it in `systemd`.
-`sudo -u team` and `su` give no user manager, so step 3 cannot make a
-service from such a shell.
+From here on, work as that user in a shell that reaches its user
+manager, which step 3 makes the service with. Any one of these does:
+
+- ssh: `ssh team@server`;
+- `sudo machinectl shell team@`, where `machinectl` is there: it comes
+  in the package `systemd-container` on Debian, Ubuntu and Fedora, and
+  Arch has it in `systemd`;
+- with no package, once the user's manager runs (`sudo loginctl
+  enable-linger team`, the first line of [step 3](#3-as-a-service)):
+
+  ```sh
+  sudo -H -u team env XDG_RUNTIME_DIR=/run/user/$(id -u team) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u team)/bus sh
+  ```
+
+A bare `sudo -u team` or `su` gives no user manager, so step 3 cannot
+make a service from such a shell.
 
 ## 2. Install
 
