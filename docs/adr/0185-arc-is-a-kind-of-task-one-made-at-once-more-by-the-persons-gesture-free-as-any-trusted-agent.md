@@ -100,9 +100,14 @@ of this ADR; nothing below waits for it.
    that is how a wake works, not a bound. No other Task gets a wake on
    another Project's facts by this decision.
 
-7. **What wakes an Arc is that Arc's setting,** every fact of decision 6
-   by default, so that several Arcs do not tell the Person the same thing
-   of one fact. Its form is slice 2's note.
+7. **What an Arc hears is its own setting, and a fact wakes one voice.**
+   An Arc hears either every Project of its Person, or the Projects it
+   names; by default every Project. A fact of a Project wakes the Arcs
+   that name that Project; only when none names it does it wake those
+   that hear every Project. So several Arcs do not tell the Person the
+   same thing of one fact. The setting is the Person's, and the card
+   carries it, so the rule is read from the cards on every machine and no
+   machine decides.
 
 8. **It has no bound of its own.** No "one turn in ten minutes", no
    number a day, no silence after silence. The bounds are the Person's
@@ -143,12 +148,16 @@ of this ADR; nothing below waits for it.
 2. **The wake and its settings** (decisions 6 to 9): a note in a sub-issue
    first. Before `waits` is what wakes an Arc, `partly` says why a machine
    answered in part, and a reader not let to look is told so, never given
-   an empty list (#2748, the review of slice A). The note proposes the
-   simplest form of decision 7's setting.
+   an empty list (#2748, the review of slice A). When the machine of an Arc
+   that names a Project does not answer, those that hear every Project
+   wake for it: two voices are better than none.
 3. **The window and the phone**, after fork 8's mock.
 
 ## Checks that hold it
 
 - A test that only `agents.make_arc`, either way, writes the kind.
+- A test that a fact wakes the Arcs that name its Project and not those
+  that hear every Project; those when none names it, or when the machine
+  of the one that names it does not answer.
 - A test that the wake opens one turn for a burst, and none when the
   Arc's setting, the Person's Quiet or putting it off says not to.
