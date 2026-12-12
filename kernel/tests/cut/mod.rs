@@ -8,8 +8,9 @@
 /// The lines of `code` without its tests: each item under `#[cfg(test)]`
 /// or `#[cfg(all(test, …))]`, a test module or a function, method, field
 /// or statement only a test has, is cut to its end. That is the brace
-/// that closes its first, or, when it opens none, its `;` or `,` outside
-/// any bracket, or the brace of the block around it, which it leaves.
+/// that closes its first, or, when it opens none, its `;` outside any
+/// bracket (or its `,`, but in a signature: a `fn`'s, an `impl`'s, its
+/// `where`), or the brace of the block around it, which it leaves.
 /// What follows a test-only item is kept, and so are comments. A string
 /// is read across lines, raw ones too, so a brace or a `#[cfg(test)]`
 /// in one is none.
@@ -26,12 +27,13 @@ pub fn without_tests(code: &str) -> Vec<&str> {
             kept.push(line);
             continue;
         }
-        let (mut depth, mut brackets, mut opened) = (0isize, 0isize, false);
+        let (mut depth, mut brackets, mut opened, mut signed) = (0isize, 0isize, false, false);
         for line in std::iter::once(line).chain(lines.by_ref()) {
             // A comment's `;` or `,` ends nothing.
             if inside == Inside::Code && line.trim_start().starts_with("//") {
                 continue;
             }
+            signed |= signs(line);
             let said = scan(line, &mut inside);
             depth += said.opens as isize - said.closes as isize;
             brackets += said.brackets;
@@ -41,8 +43,9 @@ pub fn without_tests(code: &str) -> Vec<&str> {
                 kept.push(line);
                 break;
             }
-            let end = line.trim_end();
-            let ends = end.ends_with(';') || end.ends_with(',');
+            // What a comment after the code says ends nothing either.
+            let end = line[..said.code].trim_end();
+            let ends = end.ends_with(';') || (!signed && end.ends_with(','));
             if inside == Inside::Code
                 && ((opened && depth <= 0) || (!opened && brackets <= 0 && ends))
             {
@@ -54,11 +57,36 @@ pub fn without_tests(code: &str) -> Vec<&str> {
 }
 
 /// The lines of `code` as it runs: without its tests, as
-/// [`without_tests`] cuts them, nor its comments' lines.
+/// [`without_tests`] cuts them, nor its comments' lines; a string's line
+/// that starts so is kept.
 pub fn code(code: &str) -> Vec<&str> {
+    let mut inside = Inside::Code;
     (without_tests(code).into_iter())
-        .filter(|line| !line.trim_start().starts_with("//"))
+        .filter(|line| {
+            let comment = inside == Inside::Code && line.trim_start().starts_with("//");
+            scan(line, &mut inside);
+            !comment
+        })
         .collect()
+}
+
+/// Whether `line` starts a signature, whose `,` ends no item: a `fn`, an
+/// `impl` or its `where`, its visibility and its qualifiers left.
+fn signs(line: &str) -> bool {
+    let mut rest = line.trim_start();
+    for prefix in [
+        "pub(crate) ",
+        "pub(super) ",
+        "pub ",
+        "const ",
+        "async ",
+        "unsafe ",
+    ] {
+        rest = rest.strip_prefix(prefix).unwrap_or(rest);
+    }
+    ["fn ", "impl", "where"]
+        .iter()
+        .any(|word| rest.starts_with(word))
 }
 
 /// How many braces `line` opens and closes, but those in a string, a
@@ -77,12 +105,14 @@ enum Inside {
     Raw(usize),
 }
 
-/// What a line holds in code: the braces it opens and closes, and the
-/// parentheses and square brackets it opens less those it closes.
+/// What a line holds in code: the braces it opens and closes, the
+/// parentheses and square brackets it opens less those it closes, and
+/// where its code ends, at a comment or the line's end.
 struct Said {
     opens: usize,
     closes: usize,
     brackets: isize,
+    code: usize,
 }
 
 /// Reads `line` from where the line before left `inside`, and leaves it
@@ -93,6 +123,7 @@ fn scan(line: &str, inside: &mut Inside) -> Said {
         opens: 0,
         closes: 0,
         brackets: 0,
+        code: line.len(),
     };
     let bytes = line.as_bytes();
     let word =
@@ -132,8 +163,9 @@ fn scan(line: &str, inside: &mut Inside) -> Said {
                 b'\'' => {
                     let rest = &line[at + 1..];
                     if let Some(escaped) = rest.strip_prefix('\\') {
-                        if let Some(end) = escaped.find('\'') {
-                            at += 2 + end;
+                        // Past the escaped character, which may be `'`.
+                        if let Some(end) = escaped.get(1..).and_then(|after| after.find('\'')) {
+                            at += 3 + end;
                         }
                     } else if let Some(c) = rest.chars().next()
                         && rest[c.len_utf8()..].starts_with('\'')
@@ -141,7 +173,10 @@ fn scan(line: &str, inside: &mut Inside) -> Said {
                         at += c.len_utf8() + 1;
                     }
                 }
-                b'/' if bytes.get(at + 1) == Some(&b'/') => break,
+                b'/' if bytes.get(at + 1) == Some(&b'/') => {
+                    said.code = at;
+                    break;
+                }
                 b'{' => said.opens += 1,
                 b'}' => said.closes += 1,
                 b'(' | b'[' => said.brackets += 1,

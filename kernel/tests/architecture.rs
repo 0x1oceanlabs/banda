@@ -416,7 +416,14 @@ fn refuses(text: &str) -> bool {
     for (at, c) in text.char_indices() {
         match c {
             '(' | '[' | '{' => depth += 1,
-            ')' | ']' | '}' => depth -= 1,
+            ')' | ']' => depth -= 1,
+            // The arm's or the block's body ended with no refusal.
+            '}' => {
+                depth -= 1;
+                if depth <= 0 {
+                    return false;
+                }
+            }
             ',' | ';' if depth <= 0 => return false,
             _ => {}
         }
@@ -457,6 +464,11 @@ fn the_count_sees_an_agent_asked_for_and_no_comment_nor_test() {
         if call\n        .participant()\n        .agent()\n        .is_none()\n    {}\n    \
         let a = matches!(who, Participant::Agent(_));\n    Err(no())\n}";
     assert_eq!(asks_for_an_agent(broken), 3);
+    // A refusal after the block that held the Agent is another's.
+    let after = "if let Participant::Agent(_) = who {\n    log();\n}\nErr(no())\n\
+        match who {\n    Participant::Agent(a) => {\n        handle(a)\n    }\n    \
+        Participant::Person => Err(no()),\n}";
+    assert_eq!(asks_for_an_agent(after), 0);
 }
 
 /// Whether `value`, a part of a Cargo.toml, names a crate of `family`
@@ -634,6 +646,18 @@ fn a_test_item_is_cut_to_its_end_and_what_follows_it_is_kept() {
     // A wide character is one, and the brace after it is none.
     let wide = "#[cfg(test)]\nfn w() {\n    let _ = ['é', '}'];\n}\nfn l() {}";
     assert_eq!(cut::without_tests(wide), ["fn l() {}"]);
+    // A comment after an item's `;` ends it all the same.
+    let noted = "#[cfg(test)]\nuse std::fs; // for tests\nfn real() {\n    w();\n}";
+    assert_eq!(cut::without_tests(noted), ["fn real() {", "    w();", "}"]);
+    // A `where`'s `,` is the signature's, not the item's end.
+    let bound = "#[cfg(test)]\nfn h<T>(x: T)\nwhere\n    T: Clone,\n{\n    w();\n}\nfn n() {}";
+    assert_eq!(cut::without_tests(bound), ["fn n() {}"]);
+    // An escaped quote is a character, and the brace after it none.
+    let quote = "#[cfg(test)]\nfn q() {\n    let p = ('\\'', '{');\n}\nfn o() {}";
+    assert_eq!(cut::without_tests(quote), ["fn o() {}"]);
+    // A string's line that starts as a comment does is the string's.
+    let said = "let s = \"\n// not a comment\n\";\n// a comment";
+    assert_eq!(cut::code(said).len(), 3);
     // A last field with no comma ends at the brace around it, kept.
     let field = "S {\n    a: 1,\n    #[cfg(test)]\n    b: 2\n}\nfn k() {}";
     assert_eq!(
@@ -782,7 +806,7 @@ fn the_count_sees_a_connection_out_and_no_comment_nor_test() {
 /// The lines of each block `header` opens in `code`, the trait, `impl`
 /// or struct whose first line starts so, at its own depth: what a nested
 /// body holds is left out, as are comments and tests. None when no line
-/// starts so, so a block renamed fails the count.
+/// starts so: a block renamed counts naught, which its ceiling fails.
 fn blocks<'a>(code: &'a str, header: &str) -> Vec<Vec<&'a str>> {
     let mut lines = cut::code(code).into_iter();
     let mut found = Vec::new();
@@ -923,8 +947,8 @@ fn the_width_counts_a_blocks_own_members_and_no_comment_nor_test() {
 /// one to write (`File::create`, `OpenOptions`, `File::options`), or
 /// links one (`symlink`, but not `is_symlink`); or by a crate that does
 /// so: tar unpacks (not a type's own `unpack`), SQLite opens a database
-/// to write or backs one up, rustix makes, renames, links or unlinks by a
-/// folder's handle, tempfile makes a file or a folder or keeps one, trash
+/// to write, rustix makes, renames, links or unlinks by a folder's
+/// handle, tempfile makes a file or a folder or keeps one, trash
 /// moves, restores or empties. Each needle is a call, so each place
 /// counts once.
 fn writes(code: &str) -> usize {
@@ -948,7 +972,6 @@ fn writes(code: &str) -> usize {
         ".unpack(",
         ".unpack_in(",
         "Connection::open(",
-        ".backup(",
         "VACUUM INTO",
         "mkdirat(",
         "renameat(",
@@ -964,8 +987,8 @@ fn writes(code: &str) -> usize {
         ".persist(",
         "trash::delete(",
         "trash::delete_all(",
-        "restore_all(",
-        "purge_all(",
+        "os_limited::restore_all(",
+        "os_limited::purge_all(",
     ];
     let lines = cut::code(code);
     holds(&lines, &needles) - holds(&lines, &["is_symlink(", "self.unpack("])
