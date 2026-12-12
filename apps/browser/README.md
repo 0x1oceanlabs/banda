@@ -158,10 +158,13 @@ PR.
     `window.open`, asks at the first read or action, as before. A
     Question is kept with the tabs it was asked on: once the last of them
     closes, by `browser_close`, the Person or a Task that left the
-    machine, or goes with a driver or a Chromium that ended (`machine/life.rs`,
-    #2781), `browser.unasked` takes it back, and the Task asks no more
-    (#1949). A machine's tab ends with the Task that opened it: once
-    that Task is deleted or archived (`thread.deleted`,
+    machine, or goes with a driver or a Chromium that ended
+    (`machine/life.rs`, #2781), `browser.unasked` takes it back, and the
+    Task asks no more (#1949). So does the engine as it starts, of each
+    Question the run before still asked: what it was asked on ended with
+    that run, and the Agent's next call asks again, once. A machine's tab
+    ends with the Task that opened it: once that Task is deleted or
+    archived (`thread.deleted`,
     `thread.archived`, heard as `task-ends`), the engine closes the
     tabs its Agent opened there (`machine/life.rs`, #2764), but a tab
     handed to the Person, which is theirs then; a turn's end closes

@@ -830,10 +830,12 @@ async fn a_site_with_no_rule_asks_the_person_in_the_task_and_their_answer_holds(
     machine.call("browser.snapshot", read).await.unwrap();
 }
 
-/// A Question asked before the engine started again is the browser's
-/// still: its fact says so, and its answer holds.
+/// A Question still asked as the engine starts again is taken back: what
+/// it was asked on ended with the run before. One the Person closed is
+/// let be. The Agent's next call asks once more, and that answer holds
+/// (#1949).
 #[tokio::test]
-async fn an_answer_holds_for_a_question_asked_before_the_engine_started_again() {
+async fn a_question_asked_before_the_engine_started_again_is_taken_back() {
     let machine = with_tasks().await;
     let tab = machine
         .open_allowed("https://github.com/a", "github.com")
@@ -841,6 +843,10 @@ async fn an_answer_holds_for_a_question_asked_before_the_engine_started_again() 
     let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
     assert!(machine.reads(by, thread, tab).await.is_err());
     let id = machine.facts("browser.asked").await[0].payload["ask"].clone();
+    let (other, closed) = (AgentId::new(), uuid::Uuid::now_v7());
+    assert!(machine.reads(other, closed, tab).await.is_err());
+    let shut = machine.facts("browser.asked").await[1].payload["ask"].clone();
+    (machine.says("question.closed", closed, &shut, None)).await;
 
     let Machine {
         root,
@@ -872,11 +878,23 @@ async fn an_answer_holds_for_a_question_asked_before_the_engine_started_again() 
     let tab = machine
         .open_allowed("https://github.com/a", "github.com")
         .await;
-    (machine.says("question.answered", thread, &id, Some("once"))).await;
+    let unasked = machine.unasked(1).await;
+    let [one] = &unasked[..] else {
+        panic!("{unasked:?}")
+    };
+    assert_eq!(
+        (&one.payload["thread"], &one.payload["ask"]),
+        (&json!(thread), &id)
+    );
+    assert!(machine.reads(by, thread, tab).await.is_err());
+    let asked = machine.facts("browser.asked").await;
+    assert_eq!(asked.len(), 3);
+    let again = asked[2].payload["ask"].clone();
+    (machine.says("question.answered", thread, &again, Some("once"))).await;
     let heard = machine.heard_answers(1).await;
     assert_eq!(heard.payload["says"], "github.com: allowed once. Carry on.");
     machine.reads(by, thread, tab).await.unwrap();
-    assert_eq!(machine.facts("browser.asked").await.len(), 1);
+    assert_eq!(machine.facts("browser.unasked").await.len(), 1);
 }
 
 /// A machine whose system keeps Chromium's sandbox from the browser,
