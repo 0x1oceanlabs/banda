@@ -283,12 +283,10 @@ fn sources() -> Vec<String> {
     found
 }
 
-/// `code` as it runs: without its tests, as the one cutter cuts them,
-/// nor its comments' lines, each line trimmed.
+/// `code` as it runs, as the one cutter reads it, each line trimmed.
 fn running(code: &str) -> String {
-    (cut::without_tests(code).into_iter())
+    (cut::code(code).into_iter())
         .map(str::trim)
-        .filter(|line| !line.starts_with("//"))
         .flat_map(|line| [line, "\n"])
         .collect()
 }
