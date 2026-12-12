@@ -197,6 +197,21 @@ fn end(text: &str, longest: usize) -> String {
     format!("…{}", &text[at..])
 }
 
+/// `text` trimmed, when it is one line of at most `most` characters; why
+/// a `what` is not, when it is not.
+pub fn a_line<'a>(text: &'a str, most: usize, what: &str) -> Result<&'a str, Refusal> {
+    let text = text.trim();
+    if text.is_empty() || text.contains('\n') {
+        return Err(Refusal::invalid(format!("A {what} is one line of text.")));
+    }
+    if text.chars().count() > most {
+        return Err(Refusal::invalid(format!(
+            "A {what} is at most {most} characters."
+        )));
+    }
+    Ok(text)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

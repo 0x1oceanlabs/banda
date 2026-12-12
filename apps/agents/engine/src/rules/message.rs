@@ -198,21 +198,6 @@ pub fn from_machine(now: Option<&WrittenFrom>, before: Option<&WrittenFrom>, tex
     format!("{said}\n\n{text}")
 }
 
-/// `text` trimmed, when it is one line of at most `most` characters; why
-/// a `what` is not, when it is not.
-pub fn one_line<'a>(text: &'a str, most: usize, what: &str) -> Result<&'a str, Refusal> {
-    let text = text.trim();
-    if text.is_empty() || text.contains('\n') {
-        return Err(Refusal::invalid(format!("A {what} is one line of text.")));
-    }
-    if text.chars().count() > most {
-        return Err(Refusal::invalid(format!(
-            "A {what} is at most {most} characters."
-        )));
-    }
-    Ok(text)
-}
-
 /// The Thread an Agent writes from: its own. An Agent of no Thread, as
 /// one a test makes up, writes nowhere.
 pub fn own_thread(thread: Option<ThreadId>) -> Result<ThreadId, Refusal> {

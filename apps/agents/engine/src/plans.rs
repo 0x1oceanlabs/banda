@@ -8,8 +8,8 @@
 //! it gets, once, until it keeps the Plan again ([`reminder`]).
 
 use crate::model::{Fact, ItemId, TaskStep, TaskStepState, ThreadId, TurnId};
-use crate::rules::message::one_line;
 use crate::rules::message::own_thread;
+use crate::rules::title::a_line;
 use crate::{emit, store};
 use banda_kernel::{AgentId, Error, Participant, Refusal, Tx};
 use rusqlite::{Connection, params};
@@ -179,10 +179,10 @@ fn checked(steps: Vec<TaskStep>) -> Result<Vec<TaskStep>, Refusal> {
             |TaskStep {
                  text, state, needs, ..
              }| {
-                let text = one_line(&text, STEP, "step")?.to_owned();
+                let text = a_line(&text, STEP, "step")?.to_owned();
                 let needs = match (state, needs) {
                     (TaskStepState::Waits, Some(needs)) => {
-                        Some(one_line(&needs, NEEDS, "step's `needs`")?.to_owned())
+                        Some(a_line(&needs, NEEDS, "step's `needs`")?.to_owned())
                     }
                     (TaskStepState::Waits, None) => {
                         return Err(Refusal::invalid(

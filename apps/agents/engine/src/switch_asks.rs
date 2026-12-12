@@ -16,7 +16,7 @@
 
 use crate::asks::{self, Ask};
 use crate::model::{Body, Field, FieldValue, Input, OptionChoice, ThreadId, UNTITLED, Values};
-use crate::rules::message::one_line;
+use crate::rules::title::a_line;
 use crate::{Message, Target, send, store, switching};
 use banda_harnesses::{Harness, Harnesses};
 use banda_kernel::{Error, Fence, Participant, Refusal, Tx};
@@ -69,7 +69,7 @@ pub fn ask(
     let own = store::thread_of(tx.sql(), agent)?
         .ok_or_else(|| Refusal::forbidden("An Agent asks from its own Task."))?;
     let why = (ask.why.as_deref())
-        .map(|why| one_line(why, WHY, "reason").map(str::to_owned))
+        .map(|why| a_line(why, WHY, "reason").map(str::to_owned))
         .transpose()?;
     if ask.tasks.is_empty() || ask.tasks.len() > MOST {
         let most = format!("Ask for one Task to {MOST} at a time.");

@@ -2,7 +2,7 @@
 //! a line the turn keeps, which its `done` call says in the toast, the
 //! system notification and the bell. It tells nothing by itself.
 
-use crate::rules::message::one_line;
+use crate::rules::title::a_line;
 use crate::store;
 use banda_kernel::{AgentId, Error, Refusal, Tx};
 use schemars::JsonSchema;
@@ -27,7 +27,7 @@ pub struct Notify {
 
 /// Keeps the note on the Agent's turn that runs, in place of one it kept.
 pub fn note(tx: &mut Tx<'_>, agent: AgentId, Notify { text }: Notify) -> Result<(), Error> {
-    let text = one_line(&text, NOTE, "note")?;
+    let text = a_line(&text, NOTE, "note")?;
     let thread = crate::rules::message::own_thread(store::thread_of(tx.sql(), agent)?)?;
     let turn = store::running(tx.sql(), thread)?
         .ok_or_else(|| Refusal::conflict("A note is kept in a turn that runs."))?;
