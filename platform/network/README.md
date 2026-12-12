@@ -201,7 +201,11 @@ cipher) and hands the engine that key alone, by which it opens the file
 for `projects.restore`, 16 bytes as base64url, which this crate reads;
 age holds the key to the header's MAC, so a wrong one is refused in
 words. The page loads its cipher only as it opens a file. The window's screens that do so are not built
-yet (#2949). age's post-quantum recipients seal to none but their
+yet (#2949). A Project moved to another machine is sealed to that
+machine's own seal key alone: an X25519 key made from its host key's
+seed by HKDF, by a label no other key made from it has
+(`MACHINE_SALT`, `MACHINE_FOR`), which it says only in `network.expect`'s
+answer (`seal`) and opens by as the file lands (ADR 0184, decision 7). age's post-quantum recipients seal to none but their
 own kind, so the phrase's key is age's classic X25519, as a browser's
 would be. This crate is the one that names age too.
 

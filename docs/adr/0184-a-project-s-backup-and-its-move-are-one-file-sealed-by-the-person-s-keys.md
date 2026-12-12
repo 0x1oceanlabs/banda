@@ -170,6 +170,33 @@ other form or key, on the same day.
    says where it went. `projects.move --check` says what stays behind and
    refuses a target whose Apps are older.
 
+   _Made exact on 2026-12-12, as the move was begun (#3064, central's
+   word):_
+   - **The target's own seal key.** The file is sealed to the target
+     machine's own seal key: an X25519 key made from its host key's seed by
+     HKDF, with a label no other key made from the seed has. It is not
+     sealed to the host key itself, as age's ssh recipient would, so the
+     host key serves one purpose.
+     - The target says its public half only in `network.expect`'s answer,
+       over a door whose host key is pinned.
+     - A new host key makes a new seal key. That is no loss: a move's file
+       lives for the minutes of the move and is kept nowhere.
+   - **The fence.** It lives in the Project's own log: `project.handed_off
+     {to, name, epoch}`, `project.taken_back {epoch}`, and
+     `project.arrived {epoch}`, which the target writes as the file lands.
+     - The last of the three says whether the store refuses every module's
+       write. Writes are refused once the Project's modules picked up
+       their work as it opened. The outbox takes no effect to run while
+       it holds, and a Project is not handed on while one runs.
+     - A move's file lands only on its target. A Person's own backup of a
+       Project handed on lands anywhere they restore it: their way back
+       where a move never arrived.
+     - The epoch is the highest any of them says.
+   - **The right.** A backup is `Manage` on the Project: it copies, and
+     takes nothing away. A move is `Administer` on this machine and on the
+     target: it takes a Project off one machine and puts it on another,
+     which is each machine's admin's call.
+
 8. **Banda Cloud keeps the file as it is** (ADR 0081). Its account gives
    the right to put and take the sealed bytes of one's own objects, and is
    no key. Beside each object Cloud keeps, in the clear, only the
