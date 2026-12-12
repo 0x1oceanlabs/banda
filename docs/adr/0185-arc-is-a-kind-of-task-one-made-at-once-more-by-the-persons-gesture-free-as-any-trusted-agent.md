@@ -26,10 +26,11 @@ Roma chose, by question cards in the central Task and in its chat, on
 - **Who makes one (fork 1): the Person's gesture, "один предлагаю
   создавать сразу для человека по умолчанию".** One Arc is made for a
   Person at once; "Make this Arc" takes a Task that leads already.
-- **How many (fork 2): "я бы несколько Arc сразу делал, потому что по
-  сути это тоже Task с доп. функциями и особым видом визуально".** As
-  many as the Person makes. It replaced, the same day, his first card:
-  one Arc Main and no channels.
+- **How many (fork 2), first: one Arc Main for each Person in 1.0, and
+  no channels.**
+- **Fork 2 changed the same day, in his words: "я бы несколько Arc сразу
+  делал, потому что по сути это тоже Task с доп. функциями и особым видом
+  визуально".** As many as the Person makes.
 - **Where the first lives (fork 3): a Project of its own, "Arc", on one
   machine,** trusted at birth, its memory as files in its folder.
 - **A team (fork 9): each member has their own.**
@@ -69,10 +70,13 @@ of this ADR; nothing below waits for it.
 
 4. **More are the Person's gesture.** "New Arc" in any Project starts an
    Arc there; "Make this Arc" turns a Task into one, a lead's among them,
-   and it keeps its history. Both are a gesture on one of the Person's
-   devices, never an Agent's call (fork 1b, below). An Arc lives in the
-   Project it was made in, and keeps its memory as files in that
-   Project's folder (ADR 0156). "Make this Task" turns it back.
+   on any Task of a trusted Project. The Task stays in its Project with
+   its history and gets the kind `arc`; nothing is archived, and the Arcs
+   there were stay Arcs. Both are a gesture on one of the Person's
+   devices, never an Agent's call (fork 1b, below). The same method turns
+   an Arc back into an ordinary Task. An Arc lives in the Project it was
+   made in, and keeps its memory as files in that Project's folder (ADR
+   0156); this ADR gives Arcs no memory they share.
 
 5. **It may do whatever an Agent of its Project may,** and has no list of
    its own. In a trusted Project that is all an Agent of one may (ADR 0162,
@@ -96,17 +100,9 @@ of this ADR; nothing below waits for it.
    that is how a wake works, not a bound. No other Task gets a wake on
    another Project's facts by this decision.
 
-7. **What an Arc hears is its own setting, and a fact wakes one voice.**
-   An Arc hears either every Project of its Person, or the Projects it
-   names. The one made at once hears every Project; one the Person makes
-   hears every Project until they name some. A fact of a Project wakes the
-   Arcs that name that Project; only when none names it does it wake those
-   that hear every Project. So several Arcs do not tell the Person the
-   same thing, and an Arc made for a Project takes its facts from the one
-   that hears all. The setting is the Arc's, written by the Person or by
-   an Agent that may manage its Project, and the card carries it, so the
-   rule is read from the cards on every machine and needs no machine to
-   decide.
+7. **What wakes an Arc is that Arc's setting,** every fact of decision 6
+   by default, so that several Arcs do not tell the Person the same thing
+   of one fact. Its form is slice 2's note.
 
 8. **It has no bound of its own.** No "one turn in ten minutes", no
    number a day, no silence after silence. The bounds are the Person's
@@ -130,13 +126,15 @@ of this ADR; nothing below waits for it.
 
 ## What is not decided here
 
-- **How the window and the phone show Arcs** (fork 8), one or several:
+- **How the window and the phone show Arcs** (fork 8), and how the window
+  lays out several:
   with its mock and #2742, as an amendment of this ADR. Until then an Arc
   shows as any Task's card, with its kind.
 - **An Agent that makes an Arc** (fork 1b): after the Person's gesture has
   run.
-- **A Task led by an Arc** (`led_by`, #2748): not built; the setting of
-  decision 7 names Projects, not Tasks.
+- **Channels** are no kind of their own: several Arcs take their place.
+  A Task led by an Arc (`led_by`, #2748) comes only if a hierarchy is
+  needed.
 
 ## Slices
 
@@ -146,13 +144,12 @@ of this ADR; nothing below waits for it.
 2. **The wake and its settings** (decisions 6 to 9): a note in a sub-issue
    first. Before `waits` is what wakes an Arc, `partly` says why a machine
    answered in part, and a reader not let to look is told so, never given
-   an empty list (#2748, the review of slice A).
+   an empty list (#2748, the review of slice A). The note proposes the
+   simplest form of decision 7's setting.
 3. **The window and the phone**, after fork 8's mock.
 
 ## Checks that hold it
 
 - A test that only `agents.make_arc` and its way back write the kind.
-- A test that a fact wakes the Arcs that name its Project and not those
-  that hear all, and those that hear all when none names it.
 - A test that the wake opens one turn for a burst, and none when the
   Arc's setting, the Person's Quiet or putting it off says not to.
