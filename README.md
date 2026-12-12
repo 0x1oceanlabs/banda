@@ -10,54 +10,66 @@ through: Threads where you work with an Agent (Claude Code or Codex), the
 terminal, a browser, the Diff of what changed. You work with Agents you
 already have, in the folders you already have.
 
-Banda runs on Linux (x64) and macOS (Apple silicon). Only Banda Dev is
-published for now; a Stable release will come later.
+Banda runs on Linux (x64), macOS (Apple silicon) and Windows (x64). It
+comes as two apps side by side: **Banda**, the Stable, a Dev promoted on
+Roma's word, and **Banda Dev**, published after each green push to
+`main`. Each keeps its own data and settings. The commands below install
+Banda; for Banda Dev, take the `banda-dev` cask or files instead.
 
 ## Install it
 
 ### macOS
 
-Install [Homebrew](https://brew.sh), then Banda Dev from our tap:
+Install [Homebrew](https://brew.sh), then Banda from our tap:
 
 ```sh
-brew install --cask 0x1oceanlabs/banda/banda-dev
+brew install --cask 0x1oceanlabs/banda/banda
 ```
 
-Open **Banda Dev** from Applications. The app is signed ad hoc and is not
+Open **Banda** from Applications. The app is signed ad hoc and is not
 notarized yet; the cask removes its quarantine so macOS lets it open.
 
 Banda's engine, which runs your Agents, starts as you log in to the Mac,
 and keeps running if the app quits unexpectedly. macOS says "Background
 Items Added" once, and lists it in System Settings → General → Login
 Items & Extensions as "banda", from an unidentified developer, since the
-app is signed ad hoc. **Quit Banda Dev** (⌘Q) stops the engine and its
+app is signed ad hoc. **Quit Banda** (⌘Q) stops the engine and its
 Agents, and so does logging out.
 
 - To start the engine only as you open Banda, set
   `start-at-login = false` in `machine.toml` (Banda's settings, or
-  `~/Library/Application Support/banda-dev/machine.toml`). Switching
+  `~/Library/Application Support/banda/machine.toml`). Switching
   "banda" off in System Settings instead makes the engine stop with the
   app.
-- `brew uninstall --zap --cask banda-dev` removes everything, the login
+- `brew uninstall --zap --cask banda` removes everything, the login
   start too. A plain `brew uninstall` leaves it.
 
 ### Linux
 
-Download the newest `banda-dev-…-x86_64.AppImage` from
-[Releases](https://github.com/0x1oceanlabs/banda/releases), make that file
-executable, and start it from the folder containing the download:
+Download `banda-…-x86_64.AppImage` from the
+[latest release](https://github.com/0x1oceanlabs/banda/releases/latest),
+make that file executable, and start it from the folder containing the
+download:
 
 ```sh
-chmod +x ./banda-dev-*-x86_64.AppImage
-./banda-dev-*-x86_64.AppImage
+chmod +x ./banda-*-x86_64.AppImage
+./banda-*-x86_64.AppImage
 ```
 
 It needs FUSE 3 and adds itself to your launcher on its first start.
 
+### Windows
+
+Download `banda-…-x64.exe` from the
+[latest release](https://github.com/0x1oceanlabs/banda/releases/latest)
+and run it: it installs for you alone, with no administrator. It is
+unsigned yet: SmartScreen warns once (**More info**, then **Run
+anyway**), and where Smart App Control is on, Windows refuses it.
+
 ## Updates
 
-Banda Dev is published after a green push to `main`. Its widget on the bar
-shows the running version and checks for a new one a minute after launch,
+Banda Dev is published after a green push to `main`; Banda, when Roma
+promotes a Dev that held. The widget on the bar shows the running version and checks for a new one a minute after launch,
 then every hour. The Banda menu's **Check for updates** checks at once.
 
 - **Linux AppImage:** downloads a new version in the background and
@@ -70,13 +82,13 @@ then every hour. The Banda menu's **Check for updates** checks at once.
   that fails, offers the command instead:
 
   ```sh
-  brew update && brew upgrade --cask banda-dev
+  brew update && brew upgrade --cask banda
   ```
 
   If the Mac's files are still being published, Banda checks again in a
   minute.
 
-Banda Dev keeps its data and settings apart from the future Stable app
+Banda and Banda Dev keep their data and settings apart from each other
 and from Banda Local, which runs from a checkout.
 
 ## What it needs
@@ -177,14 +189,10 @@ commit it was packed from and that commit's date beside the version. The release
 green push to `main`
 ([`.github/workflows/release.yml`](.github/workflows/release.yml)).
 
-Windows' installer is built by hand for now, and published nowhere
-([`.github/workflows/release-windows.yml`](.github/workflows/release-windows.yml)):
-`gh workflow run release-windows --ref <branch>`, then the run's artifact.
-It is Banda Dev, unsigned: SmartScreen warns once (More info, then Run
-anyway), and where Smart App Control is on, Windows refuses it. Its
-version is Banda Local's, `0.0.0-local` and the run's number, which is no
-version Banda publishes, so it takes no update: a Dev goes over it by
-hand.
+Every Dev release carries Windows' installers too, Banda's and Banda
+Dev's, unsigned. [`.github/workflows/release-windows.yml`](.github/workflows/release-windows.yml)
+installs, reinstalls and uninstalls one for a PR that changes the
+installer.
 
 The ways to bring Banda to Linux: [`docs/research/2026-11-02-linux-distribution.md`](docs/research/2026-11-02-linux-distribution.md).
 
