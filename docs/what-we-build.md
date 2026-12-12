@@ -129,6 +129,16 @@ away is said honestly, in one word, and nothing waits for it in silence.
   with its own machine's engine stopped. The phone, which has no machine of
   its own, and devbox, which has no window, pass every try of story 1.
 
+### 10. A Person can leave with everything
+
+- **The code:** whatever Banda keeps for a Person (their Projects, the
+  Tasks' history, the Agents' memory, an App's data) packs into a file
+  sealed to the Person's own keys, and opens on another machine, from a
+  machine we host too. Banda Cloud keeps nothing that the Person cannot
+  take away.
+- **The check:** a Project packed on one machine opens on another, and
+  its Agent goes on with the same Task.
+
 ## Apps on every machine and every device
 
 Principles 3 and 9 together: **an App's logic lives on a machine, and the
