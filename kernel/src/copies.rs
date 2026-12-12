@@ -139,15 +139,18 @@ pub enum Left {
     Copy,
     /// A folder git ignores, as `node_modules/`: a build makes it again.
     IgnoredFolder,
-    /// A file git ignores that is too big to carry.
+    /// A file too big to carry: one git ignores, or work under a filter
+    /// that goes as its committed version.
     TooBig,
     /// A repository inside the folder, a submodule or not: the file holds
     /// the commit it is at, which comes from its own remote.
     Submodule,
     /// A file git LFS keeps: the file holds its pointer, and its contents
-    /// come from the LFS remote.
+    /// come from the LFS remote. Contents committed and not pushed there
+    /// are on this machine alone: push them before the file leaves it.
     Lfs,
-    /// A file Banda could not read, as one another user owns.
+    /// A file Banda could not read, as one another user owns: one git
+    /// tracks goes as its last commit has it, a new one not at all.
     Unreadable,
 }
 
