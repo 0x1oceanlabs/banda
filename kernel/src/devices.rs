@@ -126,6 +126,10 @@ pub struct Guest {
     pub network: bool,
 }
 
+/// How many removed keys a `hello` from an unknown ID is tried against:
+/// work done before anyone is known, so it is bounded.
+pub const REMOVED_TRIED: usize = 16;
+
 /// The devices port (ADR 0124, decisions 1 and 6): this machine's host key
 /// and the devices it paired, which the engine keeps in its state. The
 /// kernel only asks: it makes no key and writes no record.
@@ -137,6 +141,14 @@ pub trait Devices: Send + Sync + 'static {
     /// The device `id` as this machine keeps it; none for one it never
     /// paired.
     fn device(&self, id: DeviceId) -> Option<Device>;
+    /// The keys of the devices this machine removed, the latest first, at
+    /// most [`REMOVED_TRIED`]: a `hello` from an ID it never paired that
+    /// one of them signed is told it was removed, to pair again with a
+    /// code (ADR 0164, decision 7, as amended 2026-12-12). None by
+    /// default.
+    fn removed_keys(&self) -> Vec<[u8; 32]> {
+        Vec::new()
+    }
     /// Says each time this machine removed a device: every session a
     /// device has open then asks whether it is still paired, and ends if
     /// not.
@@ -850,8 +862,7 @@ fn admit(
     else {
         return Err(forbidden());
     };
-    let paired = door.devices.device(device).ok_or_else(forbidden)?;
-    if !fits(&nonce) || paired.origin.as_deref() != origin {
+    if !fits(&nonce) {
         return Err(forbidden());
     }
     let message = hello_message(
@@ -861,9 +872,19 @@ fn admit(
         &nonce,
     );
     let sig = URL_SAFE_NO_PAD.decode(sig).map_err(|_| forbidden())?;
-    UnparsedPublicKey::new(&ED25519, paired.key)
-        .verify(message.as_bytes(), &sig)
-        .map_err(|_| forbidden())?;
+    let signs = |key: &[u8; 32]| {
+        (UnparsedPublicKey::new(&ED25519, key).verify(message.as_bytes(), &sig)).is_ok()
+    };
+    let Some(paired) = door.devices.device(device) else {
+        // An ID never paired here, by a key this machine removed: as a
+        // window its own machine paired again (ADR 0164, decision 5).
+        let keys = door.devices.removed_keys();
+        let removed = keys.iter().take(REMOVED_TRIED).any(signs);
+        return Err(if removed { revoked() } else { forbidden() });
+    };
+    if paired.origin.as_deref() != origin || !signs(&paired.key) {
+        return Err(forbidden());
+    }
     if paired.removed {
         return Err(revoked());
     }
