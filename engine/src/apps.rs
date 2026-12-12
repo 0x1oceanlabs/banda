@@ -2005,6 +2005,124 @@ mod tests {
         );
     }
 
+    /// The methods that act as a call, not a command (R4-02): they have
+    /// no command ID, so they leave no receipt and no record, and a phone
+    /// sending one again acts twice. Those are these alone; a new method
+    /// that acts is a command, and one made a command leaves the list.
+    // list: acting-calls
+    const ACTING_CALLS: &[&str] = &[
+        "browser.act",
+        "browser.close",
+        "browser.hand_back",
+        "browser.handoff",
+        "browser.input",
+        "browser.left",
+        "browser.let_drive",
+        "browser.navigate",
+        "browser.open",
+        "browser.setup_cancel",
+        "browser.setup_start",
+        "browser.stop",
+        "git.branch",
+        "git.init",
+        "git.pack_folder",
+        "git.revert",
+        "git.rewind",
+        "git.stage",
+        "git.switch",
+        "git.unpack_folder",
+        "git.unstage",
+        "harnesses.login_account",
+        "harnesses.login_cancel",
+        "harnesses.login_input",
+        "harnesses.setup_cancel",
+        "harnesses.setup_start",
+        "keys.act",
+        "keys.bind",
+        "keys.free",
+        "keys.reset",
+        "keys.set_mod",
+        "network.dial",
+        "network.meet",
+        "network.phrase",
+        "network.team_door",
+        "projects.backup",
+        "pulls.act",
+        "pulls.act_issue",
+        "screen.shot",
+        "settings.rename",
+        "settings.reset",
+        "settings.set",
+        "terminal.close",
+        "terminal.open",
+        "terminal.resize",
+        "terminal.seen",
+        "terminal.stop_server",
+        "terminal.write",
+        "updates.app",
+        "updates.check",
+        "updates.later",
+        "updates.restart",
+        "updates.take",
+        "window.answer",
+    ];
+
+    #[test]
+    fn a_method_that_acts_is_a_command_but_those_listed() {
+        let acting: BTreeSet<String> = every_method()
+            .into_iter()
+            .filter(|(_, method)| method.does == Does::Act && method.kind == Kind::Call)
+            .map(|(name, _)| name)
+            .collect();
+        let listed: BTreeSet<String> = ACTING_CALLS.iter().map(|name| name.to_string()).collect();
+        let new: Vec<_> = acting.difference(&listed).collect();
+        assert!(
+            new.is_empty(),
+            "{new:?} act as calls: make each a command, which leaves a receipt (R4-02)"
+        );
+        let gone: Vec<_> = listed.difference(&acting).collect();
+        assert!(
+            gone.is_empty(),
+            "{gone:?} act as calls no more: take them out of ACTING_CALLS"
+        );
+    }
+
+    /// The kernel and the engine's crate stay narrow (R4-03): the lines
+    /// of each folder's sources without their tests have a ceiling, today's
+    /// lines rounded up to the next 100. One over its ceiling fails, and so
+    /// does one more than `NARROW_SLACK` lines under it, whose ceiling
+    /// falls to it. What either gains belongs in a module, or a part of
+    /// its own.
+    const NARROW_SLACK: usize = 300;
+    // list: kernel-lines
+    const KERNEL_LINES: usize = 21_400;
+    // list: engine-lines
+    const ENGINE_LINES: usize = 15_400;
+
+    #[test]
+    fn the_kernel_and_the_engine_crate_grow_by_no_more_than_their_ceilings() {
+        let mut wrong = Vec::new();
+        for (folder, ceiling) in [("kernel/src", KERNEL_LINES), ("engine/src", ENGINE_LINES)] {
+            let mut files = Vec::new();
+            rust_sources(&repository().join(folder), &mut files);
+            let lines: usize = (files.iter())
+                .map(|file| lines_without_tests(&std::fs::read_to_string(file).unwrap()))
+                .sum();
+            if lines > ceiling {
+                wrong.push(format!(
+                    "{folder} has {lines} lines without its tests, over its ceiling {ceiling}: \
+                     move a part into a module of its own, or ask Roma (R4-03)"
+                ));
+            } else if ceiling - lines > NARROW_SLACK {
+                wrong.push(format!(
+                    "{folder} has {lines} lines without its tests, {} under its ceiling {ceiling}: lower it",
+                    ceiling - lines
+                ));
+            }
+        }
+        assert_eq!(wrong, Vec::<String>::new());
+    }
+
     #[test]
     fn a_files_tests_are_cut_to_their_end_and_what_follows_is_kept() {
         let code = "fn a() {}\n#[cfg(test)]\nmod tests {\n    fn t() { let s = \"}\"; }\n}\nfn b() {}\n#[cfg(test)]\nmod more;\nfn c() {}\n";

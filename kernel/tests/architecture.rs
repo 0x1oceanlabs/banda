@@ -430,6 +430,72 @@ fn naming_crate(family: &str) -> Vec<String> {
         .collect()
 }
 
+/// The kernel holds only what every module needs (R4-03): the crates it
+/// builds with, on every system, are these alone. A new one is a module's,
+/// or Roma's word; one it drops leaves the list.
+// list: kernel-dependencies
+const KERNEL_DEPENDENCIES: &[&str] = &[
+    "async-trait",
+    "axum",
+    "banda-base",
+    "base64",
+    "dirs",
+    "dunce",
+    "futures",
+    "getrandom",
+    "notify-debouncer-full",
+    "process-wrap",
+    "reqwest",
+    "ring",
+    "rusqlite",
+    "rustix",
+    "schemars",
+    "serde",
+    "serde_json",
+    "sha2",
+    "sysinfo",
+    "tar",
+    "thiserror",
+    "tokio",
+    "toml",
+    "tracing",
+    "ts-rs",
+    "uuid",
+    "windows",
+    "windows-registry",
+    "zbus",
+    "zeroize",
+    "zstd",
+];
+
+#[test]
+fn the_kernel_builds_with_the_crates_listed_alone() {
+    let manifest: toml::Table = std::fs::read_to_string(repository().join("kernel/Cargo.toml"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let names = |table: Option<&toml::Value>| -> Vec<String> {
+        (table.and_then(toml::Value::as_table).into_iter())
+            .flat_map(|table| table.keys().cloned())
+            .collect()
+    };
+    let mut found = names(manifest.get("dependencies"));
+    for target in (manifest
+        .get("target")
+        .and_then(toml::Value::as_table)
+        .into_iter())
+    .flat_map(|t| t.values())
+    {
+        found.extend(names(target.get("dependencies")));
+    }
+    found.sort();
+    found.dedup();
+    assert_eq!(
+        found, KERNEL_DEPENDENCIES,
+        "a crate the kernel takes on is a module's first, or Roma's word; one it drops leaves the list"
+    );
+}
+
 /// Only the network module's engine crate depends on iroh (ADR 0177,
 /// decision 2): it holds the host key, and the door's other pipes come
 /// from it through the kernel's port, which names no transport.
