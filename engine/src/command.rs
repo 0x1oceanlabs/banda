@@ -478,7 +478,7 @@ mod tests {
                 continue;
             };
             // Its tests may name what they like.
-            let text = text.split("#[cfg(test)]").next().unwrap_or_default();
+            let text = crate::cut::without_tests(&text).join("\n");
             // Every other piece between quotes is a string's: a method
             // named whole, as a call names it.
             let mut named: Vec<&str> = (text.split('"').skip(1).step_by(2))

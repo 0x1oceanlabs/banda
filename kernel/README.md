@@ -832,6 +832,10 @@ command (with its ID)
   0162, decision 8), and the list falls as each becomes one.
   Only the network module's engine crate depends on iroh, by any name
   (ADR 0177, decision 2), and on age (ADR 0184, decision 5).
+  Each check that reads Rust reads it without its tests by one cutter,
+  `kernel/tests/cut/mod.rs`, which every crate's check takes in by
+  `#[path]`: an item under `#[cfg(test)]` or `#[cfg(all(test, …))]` is cut
+  to its end, and what follows it is kept.
 - **The fence's tests** make real namespaces. Where the system refuses
   them, as devbox's CI containers do, each says why and skips;
   `scripts/check.sh` outside CI sets `BANDA_FENCE_TESTS=require`, so there

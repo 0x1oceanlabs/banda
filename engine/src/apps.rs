@@ -1872,71 +1872,10 @@ mod tests {
         ("apps/agents/engine/src/store.rs", "P5-2"),
     ];
 
-    /// How many braces `line` opens and closes, but those in a string, a
-    /// character or a comment: `"{"` and `'}'` are none.
-    fn braces(line: &str) -> (usize, usize) {
-        let (mut opens, mut closes) = (0, 0);
-        let mut chars = line.chars().peekable();
-        while let Some(c) = chars.next() {
-            match c {
-                '"' => {
-                    while let Some(c) = chars.next() {
-                        match c {
-                            '\\' => _ = chars.next(),
-                            '"' => break,
-                            _ => {}
-                        }
-                    }
-                }
-                // A character, `'{'` or `'\n'`; a lifetime, `'a`, is left.
-                '\'' => {
-                    let mut ahead = chars.clone();
-                    let quoted = match ahead.next() {
-                        Some('\\') => ahead.any(|c| c == '\''),
-                        Some(_) => ahead.next() == Some('\''),
-                        None => false,
-                    };
-                    if quoted {
-                        chars = ahead;
-                    }
-                }
-                '/' if chars.peek() == Some(&'/') => break,
-                '{' => opens += 1,
-                '}' => closes += 1,
-                _ => {}
-            }
-        }
-        (opens, closes)
-    }
-
-    /// How many lines `code` has without its tests: each item under
-    /// `#[cfg(test)]` or `#[cfg(all(test, …))]`, a test module or what only
-    /// a test has, is cut to its end.
+    /// How many lines `code` has without its tests, as the one cutter
+    /// cuts them.
     fn lines_without_tests(code: &str) -> usize {
-        let mut kept = 0;
-        let mut lines = code.lines();
-        while let Some(line) = lines.next() {
-            let attribute = line.trim_start();
-            if !(attribute.starts_with("#[cfg(test)]") || attribute.starts_with("#[cfg(all(test,"))
-            {
-                kept += 1;
-                continue;
-            }
-            // The item runs to the brace that closes its first, or to its
-            // `;` or `,` when it opens none.
-            let (mut depth, mut opened) = (0isize, false);
-            for line in std::iter::once(line).chain(lines.by_ref()) {
-                let (opens, closes) = braces(line);
-                depth += opens as isize - closes as isize;
-                opened |= opens > 0;
-                let end = line.trim_end();
-                if (opened && depth <= 0) || (!opened && (end.ends_with(';') || end.ends_with(',')))
-                {
-                    break;
-                }
-            }
-        }
-        kept
+        crate::cut::without_tests(code).len()
     }
 
     /// Every `.rs` file under `folder`, but those of a `tests` or

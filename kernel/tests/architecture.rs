@@ -3,6 +3,9 @@
 //! (ADR 0062). Which crate depends on which is the engine's to hold
 //! (`engine/src/apps.rs`).
 
+mod cut;
+
+use cut::braces;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -288,6 +291,7 @@ fn the_count_sees_each_way_code_names_an_app_and_no_comment_nor_test() {
 /// compared with the owner nowhere else. A list that only falls. The
 /// owner a part was handed as it was built (the API's secret, the
 /// network's log, the engine's reach) is no call, and is P3-9's.
+// list: kernel-owner-asked
 const OWNER_ASKED: &[(&str, usize)] = &[
     // The doors to the owner the members hold, for those below:
     // `Kernel::owner`, `Project::owner` and `ModuleProject::owner`.
@@ -461,72 +465,12 @@ fn the_count_sees_a_crate_of_a_family_and_none_that_only_begins_so() {
     assert!(!names_crate(&none, "age"));
 }
 
-/// How many braces `line` opens and closes, but those in a string or a
-/// character: `"{"` and `'}'` are none.
-fn braces(line: &str) -> (usize, usize) {
-    let (mut opens, mut closes) = (0, 0);
-    let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '"' => {
-                while let Some(c) = chars.next() {
-                    match c {
-                        '\\' => _ = chars.next(),
-                        '"' => break,
-                        _ => {}
-                    }
-                }
-            }
-            // A character, `'{'` or `'\n'`; a lifetime, `'a`, is left.
-            '\'' => {
-                let mut ahead = chars.clone();
-                let quoted = match ahead.next() {
-                    Some('\\') => ahead.find(|c| *c == '\'').is_some(),
-                    Some(_) => ahead.next() == Some('\''),
-                    None => false,
-                };
-                if quoted {
-                    chars = ahead;
-                }
-            }
-            '{' => opens += 1,
-            '}' => closes += 1,
-            _ => {}
-        }
-    }
-    (opens, closes)
-}
-
-/// The lines of a file's code: comment lines are left out, and each item
-/// under `#[cfg(test)]` or `#[cfg(all(test, …))]`, a test module or a
-/// method or field only a test has, to its end. What follows a test-only
-/// item in the file is kept.
+/// The lines of a file's code, as the one cutter of tests cuts it
+/// ([`cut::without_tests`]), and without its comment lines.
 fn without_tests(code: &str) -> Vec<&str> {
-    let mut kept = Vec::new();
-    let mut lines = code
-        .lines()
-        .filter(|line| !line.trim_start().starts_with("//"));
-    while let Some(line) = lines.next() {
-        let attribute = line.trim_start();
-        if !(attribute.starts_with("#[cfg(test)]") || attribute.starts_with("#[cfg(all(test,")) {
-            kept.push(line);
-            continue;
-        }
-        // The item runs to the brace that closes its first, or to its
-        // `;` or `,` when it opens none.
-        let mut depth = 0;
-        let mut opened = false;
-        for line in std::iter::once(line).chain(lines.by_ref()) {
-            let (opens, closes) = braces(line);
-            depth += opens as isize - closes as isize;
-            opened |= opens > 0;
-            let end = line.trim_end();
-            if (opened && depth <= 0) || (!opened && (end.ends_with(';') || end.ends_with(','))) {
-                break;
-            }
-        }
-    }
-    kept
+    (cut::without_tests(code).into_iter())
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect()
 }
 
 /// How often `lines` hold any of `needles`.
@@ -542,6 +486,10 @@ fn a_test_item_is_cut_to_its_end_and_what_follows_it_is_kept() {
     let code = "fn a() {}\n// fn b() {}\n#[cfg(test)]\nfn c() {\n    let s = \"}\";\n}\nfn d() {}\n#[cfg(test)]\nmod tests;\nfn e() {}";
     assert_eq!(without_tests(code), ["fn a() {}", "fn d() {}", "fn e() {}"]);
     assert_eq!(braces(r#"let a = '{'; let b = "{"; fn f<'a>() {"#), (1, 0));
+    // The one cutter keeps comments, and a comment's `;` ends no item;
+    // `all(test, …)` is a test's too.
+    let gated = "#[cfg(all(test, unix))]\n// a note;\nfn g() {\n}\nfn h() {}\n// kept";
+    assert_eq!(cut::without_tests(gated), ["fn h() {}", "// kept"]);
 }
 
 /// How often `code` makes a channel with no bound: tokio's
