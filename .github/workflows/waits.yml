@@ -8,10 +8,9 @@
 #
 # A workflow of its own, and not a part of `ci`, so a label put on or taken
 # off runs these seconds and not the whole of `ci`. It reads the PR as it
-# is when it runs, not as its event saw it, with a token that reads pull
-# requests alone, which a fork's PR gets as well: a run that comes late,
-# or again (ci/watch.sh re-runs one that failed to start), judges what the
-# PR says now.
+# is when it runs, with a token that reads pull requests alone (a fork's
+# PR gets it too), so a run that comes late, or again, judges what the PR
+# says now.
 name: waits
 
 on:
@@ -21,25 +20,23 @@ on:
 permissions:
   pull-requests: read
 
-# No concurrency group: a run cancelled by the next leaves a check
-# `cancelled`, and when it is the newest, the ruleset holds the PR back
-# though every run that finished passed (#3126, opened with its label: two
-# events in one second). Every run reads the PR now, so whichever is the
-# newest says what the PR says.
+# No concurrency group: a cancelled run, when the newest, leaves the check
+# `cancelled`, and the ruleset holds the PR back (#3126, opened with its
+# label: two events in one second). Every run reads the PR now, so the
+# newest is right.
 
 jobs:
   waits:
     name: not waiting for Roma
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 2
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          pr=$(gh api "repos/$REPO/pulls/$PR")
-          LABELLED=$(jq '[.labels[].name] | index("waits-roma") != null' <<<"$pr")
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
+          LABELLED=$(jq 'any(.labels[]; .name == "waits-roma")' <<<"$pr")
           BODY=$(jq -r '.body // ""' <<<"$pr")
           if [[ $LABELLED == true ]]; then
             echo "::error::This PR has the label waits-roma: it merges once Roma has taken the label off."
