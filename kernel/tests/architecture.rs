@@ -560,9 +560,13 @@ fn a_test_item_is_cut_to_its_end_and_what_follows_it_is_kept() {
     // A signature over many lines is cut whole, at its body's end.
     let long = "#[cfg(test)]\nfn at<'a>(\n    a: u8,\n    b: u8,\n) -> u8 {\n    a\n}\nfn i() {}";
     assert_eq!(cut::without_tests(long), ["fn i() {}"]);
-    // A brace in a string, or in a raw string with `"` in it, is none.
-    let text = "#[cfg(test)]\nmod t {\n    const J: &str = \"{\";\n    const R: &str = r#\"\"{\"\"#;\n}\nfn j() {}";
+    // A brace in a string over many lines, or in a raw string with `"`
+    // in it, is none.
+    let text = "#[cfg(test)]\nmod t {\n    const J: &str = \"{\n  }}\";\n    const R: &str = r#\"\"{\"\"#;\n}\nfn j() {}";
     assert_eq!(cut::without_tests(text), ["fn j() {}"]);
+    // A `#[cfg(test)]` in a string is the string's, not an item's.
+    let said = "let s = \"\n#[cfg(test)]\nmod m {\";\nfn m() {}";
+    assert_eq!(cut::without_tests(said).len(), 4);
     // A wide character is one, and the brace after it is none.
     let wide = "#[cfg(test)]\nfn w() {\n    let _ = ['é', '}'];\n}\nfn l() {}";
     assert_eq!(cut::without_tests(wide), ["fn l() {}"]);
@@ -903,6 +907,8 @@ const FILE_WRITES: &[(&str, usize)] = &[
     ("apps/git/engine/src/stage.rs", 1),
     // The terminal module: its shell integration's files.
     ("apps/terminal/engine/src/shell.rs", 2),
+    // The engine's build: the list of its parts, in Cargo's `OUT_DIR`.
+    ("engine/build.rs", 1),
     // The engine: its state (the lock, its runs, its children, `banda`'s
     // link), its service's unit, `banda export`'s and `banda app`'s
     // folders, the fence's folders and the window's pipe.
@@ -930,7 +936,6 @@ const FILE_WRITES: &[(&str, usize)] = &[
     ("kernel/src/sign.rs", 1),
     // The apps module: the Apps installed from a folder or a repository,
     // and a new App's folder.
-    ("platform/apps/engine/src/folder.rs", 3),
     ("platform/apps/engine/src/installed.rs", 9),
     ("platform/apps/engine/src/new.rs", 2),
     // The bytes module: the file a token serves, opened to read.

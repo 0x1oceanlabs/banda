@@ -1863,7 +1863,7 @@ mod tests {
         ("kernel/src/project.rs", 1950),
         ("kernel/src/projects.rs", 1500),
         ("kernel/src/store.rs", 1250),
-        ("platform/apps/engine/src/folder.rs", 1150),
+        ("platform/apps/engine/src/folder.rs", 900),
         ("platform/apps/engine/src/tree.rs", 1200),
         ("platform/fence/src/linux/launch.rs", 1050),
         ("platform/harnesses/engine/src/accounts/mod.rs", 1300),
