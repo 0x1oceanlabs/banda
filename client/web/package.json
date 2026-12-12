@@ -24,6 +24,7 @@
     "@banda/pulls-pane": "workspace:*",
     "@banda/terminal-pane": "workspace:*",
     "@banda/ui": "workspace:*",
+    "@noble/ciphers": "2.5.0",
     "lucide-react": "^1.65.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

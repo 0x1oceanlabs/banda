@@ -257,6 +257,7 @@ projects.locate	manage	act	command	-	-	-	-
 projects.may_copy	read	read	call	-	-	-	-
 projects.remove	manage	act	command	-	-	-	-
 projects.restore	manage	act	command	-	-	-	-
+projects.sealed_to	manage	read	call	-	-	-	-
 projects.sign	read	read	call	-	-	-	-
 projects.tools	read	read	call	-	-	-	-
 projects.trust	trust	act	command	-	-	-	-

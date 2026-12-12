@@ -905,6 +905,7 @@ dependencies = [
  "windows",
  "windows-registry",
  "zbus",
+ "zeroize",
  "zstd",
 ]
 
@@ -989,6 +990,7 @@ name = "banda-network"
 version = "0.1.0"
 dependencies = [
  "age",
+ "age-core",
  "async-trait",
  "axum",
  "banda-kernel",

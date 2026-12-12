@@ -65,8 +65,9 @@ The kernel holds only what every module needs, and it names no module.
   network module's, which seals with age to the keys of the Person whose
   file it is, as its log says, and names the host key. The kernel names
   no cipher and no key; with no sealer, no file is made.
-  `Kernel::unpack` opens a file `by` an `Opening` (the recovery phrase)
-  and places one whole or not at all, at a folder of this
+  `Kernel::unpack` opens a file `by` an `Opening`, the recovery phrase
+  or the file's own key a device unwrapped, text the kernel only passes
+  to the sealer, and places one whole or not at all, at a folder of this
   machine, under its id where no Project here has it, or as a copy with a
   new one, trusted only as the Person says there and with no Copies; it
   lands only files and folders inside the Project's data, and refuses a
@@ -74,8 +75,10 @@ The kernel holds only what every module needs, and it names no module.
   machine, beside it until it is whole and on the disk
   (`host::NewFile`) and never over a file there, for a Person the
   machine lets manage Projects (`Manage`), the owner alone while a
-  member's keys wait (#3049); `projects.restore {from,
-  phrase, folder, copy?, trusted?}` lands it, as `projects.add` adds a
+  member's keys wait (#3049); `projects.sealed_to {from}` says the
+  keys a file's key is wrapped to, which a device's page unwraps
+  (`client/web/src/devices/seal.ts`); `projects.restore {from,
+  phrase | key, folder, copy?, trusted?}` lands it, by one of them, as `projects.add` adds a
   Project. Neither is an Agent's: a file carries the whole conversation
   past its wall. Its folder goes as `folder.bundle`, which the `Copier`
   port writes and reads (`bundle`, `unbundle`; git's, `apps/git`): every
@@ -86,9 +89,9 @@ The kernel holds only what every module needs, and it names no module.
   in the data's `bundling/`, gone as it ends; one an engine that died
   left goes as the next starts. A restore makes the folder it names, empty or not made yet, and
   takes it away again where the file does not land whole. The format is
-  2 since a file holds its folder. Not yet: a Copy's folder, a folder that is no repository, a
-  device opening a file by its key, and a team member's file (#2949,
-  #3049).
+  2 since a file holds its folder. Not yet: a Copy's folder, a folder that is no repository,
+  the window's screens that restore a file (step 5), and a team member's
+  file (#2949, #3049).
 - **Trust** (ADR 0083, decision 5). A Project is trusted or not, `trusted`
   in its summary; its `project.json` says `untrusted` only when it is not,
   so one that does not say is trusted. Only the Person changes it,
