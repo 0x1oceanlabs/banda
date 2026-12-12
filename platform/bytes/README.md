@@ -55,8 +55,21 @@ page's fetch nor a picture (Electron's handler hears no `Sec-Fetch-*`,
 so a navigation is what asks to be upgraded and names no origin), and
 its response sandboxes the page whatever the frame says: `sandbox
 allow-scripts`, never `allow-same-origin`, with `default-src 'none'`,
-pictures inline or from the byte host, inline styles and scripts. The
-page's `frame-src` names it, the one host a frame shows.
+pictures inline or from the byte host, inline styles and scripts, and no
+frame of its own. The page's `frame-src` names it, the one host a frame
+shows.
+
+At a door, `/p/` and `/b/` share their address with Banda's own page,
+which holds its pairing and opens the API. No file there runs in that
+origin: a page at `/p/` has no origin of its own (its sandbox, sent
+however it is opened), and one opened by its address, by a browser that
+says so (`Sec-Fetch-Dest`), gets nothing; a file at `/b/` runs no script.
+A page's pictures come from `/b/` of the door it came from by `'self'`,
+which Chromium matches by the page's address though its origin is no
+one's (probed in Chromium 156; WebKit untried). Nothing a request says,
+its `Host` neither, goes into a policy. The page served at a door
+shows the bytes and pages of the other machines it was handed, as it
+connects to them (`engine/src/page.rs`).
 
 A module's own page may be given with a dress (`Bytes::page` and
 `Dress`), as agents gives a Visual's: it is read whole at each serve,

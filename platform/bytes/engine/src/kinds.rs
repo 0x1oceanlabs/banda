@@ -35,9 +35,12 @@ const TEXT: &str = "text/plain; charset=utf-8";
 const BYTES: &str = "application/octet-stream";
 
 /// What a page may do: its own scripts and styles, inline; pictures inline
-/// or from the byte host; nothing else, and always sandboxed, with no
-/// origin of its own (no `allow-same-origin`).
-pub const PAGE_CSP: &str = "default-src 'none'; img-src app://files data:; \
+/// or from the byte host, the desktop's or the door's it came from
+/// (`'self'`, which Chromium matches by the page's address though its
+/// origin is no one's); no frame, nothing else, and always sandboxed, with
+/// no origin of its own (no `allow-same-origin`): at a door it shares its
+/// address with Banda's page, and reads none of it.
+pub const PAGE_CSP: &str = "default-src 'none'; img-src 'self' app://files data:; \
      style-src 'unsafe-inline'; script-src 'unsafe-inline'; sandbox allow-scripts";
 
 /// What a file is served as at `/b/`, by its extension in lower case.

@@ -48,12 +48,14 @@ const OWN: &str = "channels";
 /// Ghostty draws terminals with. Styles may be inline, as the page's
 /// components set lengths; scripts may not. A file's bytes and a page of
 /// a Pane come from this door too. Nothing frames it. [`policy`] adds the
-/// doors of the other machines to what it may connect to.
+/// doors of the other machines to what it may connect to, and show
+/// pictures, media and frames from.
 const POLICY: &str = "default-src 'self'; \
     script-src 'self' 'wasm-unsafe-eval'; \
     style-src 'self' 'unsafe-inline'; \
     img-src 'self' data:; \
     media-src 'self'; \
+    frame-src 'self'; \
     font-src 'self' data:; \
     connect-src 'self'; \
     worker-src 'self'; \
@@ -66,9 +68,16 @@ const POLICY: &str = "default-src 'self'; \
 /// The words of [`POLICY`] that say where the page may connect.
 const CONNECTS: &str = "connect-src 'self'";
 
+/// The words of [`POLICY`] that say where the page shows a file's bytes
+/// and a Pane's page from. The doors of [`policy`] are read as the page
+/// is served: a machine handed later is shown once the page loads again,
+/// as `boot/browser.ts` has it do.
+const SHOWS: [&str; 3] = ["img-src 'self'", "media-src 'self'", "frame-src 'self'"];
+
 /// [`POLICY`] for a page that may also connect to `doors`, each the host
 /// of another machine's door, with its port where it has one (ADR 0124,
-/// decision 6): its WebSocket and its files, by TLS alone. Each is a door
+/// decision 6): its WebSocket and its files, by TLS alone, and the bytes
+/// and pages of its Panes (`/b/`, `/p/`). Each is a door
 /// a machine of this machine's network says is its own in the network's
 /// log (ADR 0164, decision 8), or one a window of the Person's handed to
 /// a device here, never a pattern.
@@ -76,7 +85,13 @@ fn policy(doors: &[String]) -> String {
     let more: String = (doors.iter())
         .map(|door| format!(" wss://{door} https://{door}"))
         .collect();
-    POLICY.replacen(CONNECTS, &format!("{CONNECTS}{more}"), 1)
+    let shown: String = (doors.iter())
+        .map(|door| format!(" https://{door}"))
+        .collect();
+    let policy = POLICY.replacen(CONNECTS, &format!("{CONNECTS}{more}"), 1);
+    SHOWS.iter().fold(policy, |policy, shows| {
+        policy.replacen(shows, &format!("{shows}{shown}"), 1)
+    })
 }
 
 /// The doors of other machines the page may connect to now.
@@ -328,6 +343,11 @@ mod tests {
         assert!(policy.contains(
             "connect-src 'self' wss://devbox.example.ts.net https://devbox.example.ts.net;"
         ));
+        // A Pane of that machine shows its pictures, media and pages from
+        // its door, as it does from this one's.
+        for shows in ["img-src", "media-src", "frame-src"] {
+            assert!(policy.contains(&format!("{shows} 'self' https://devbox.example.ts.net")));
+        }
         assert!(policy.contains("script-src 'self' 'wasm-unsafe-eval';"));
         assert_eq!(headers["x-content-type-options"], "nosniff");
         assert_eq!(headers["vary"], "accept");

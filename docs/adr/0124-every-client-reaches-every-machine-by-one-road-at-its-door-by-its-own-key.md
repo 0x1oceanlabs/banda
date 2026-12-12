@@ -309,7 +309,10 @@ revoked}`. After `welcome` the frames are today's. The door speaks with
   is handed to none. The page a machine serves may then connect to those
   doors besides its own: its policy's `connect-src` names each, `wss://`
   and `https://`, a host a window handed and never a pattern, and only
-  an `https` address with no path is taken.
+  an `https` address with no path is taken. (Amended 2026-12-12, with P1-3
+  slice 2, #2855: the same doors are in its `img-src`, `media-src` and
+  `frame-src`, so a Pane of that machine shows its bytes and pages from
+  its door.)
 - **A browser shows every machine it was let in on (SE5, PR 4c).** A
   device hears the machines it was handed from its own machine
   (`devices.machines`, a stream: now, and as that machine's devices
