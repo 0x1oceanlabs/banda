@@ -137,8 +137,10 @@ export class OwnEngine extends Context.Service<
      * and gives the page where it reaches it now: its session ended as
      * revoked, as after this machine joined a network, which knows this
      * window's key by another id and as another machine's device (ADR
-     * 0164). A window removed here is not let in again by this: it stays
-     * refused until Banda starts again. */
+     * 0164). A window removed, here or on another machine, is paired
+     * again too: its own machine never shuts it out, and that pairing
+     * counts here alone (ADR 0164, decisions 5 and 7, as amended
+     * 2026-12-12). */
     readonly pair: Effect.Effect<void>
     /** This device's signature of the page's `hello` to this engine's
      * door; anything else is refused. */
@@ -373,26 +375,9 @@ export const engineLayer = (
         pair: Effect.suspend(() => {
           const now = run
           if (!key || now === undefined) return Effect.void
-          return Effect.tryPromise(() =>
-            clientNow().call("network.list", {})
-          ).pipe(
-            Effect.flatMap(({ devices }) =>
-              // Removed here, it is not let in again by itself: Banda's
-              // next start pairs it, as the Person starts it. Else it
-              // pairs as at the start, which says it is this machine's
-              // own window again, as the network had it as another's.
-              !devices.some((one) => one.key === key.public)
-                ? Console.error(
-                    "banda: this window was removed on this machine; it pairs again as Banda starts"
-                  )
-                : run === now
-                  ? forThePage(now)
-                  : Effect.void
-            ),
-            Effect.catch((error) =>
-              Console.error("banda: this window was not paired anew:", error)
-            )
-          )
+          // As at the start: it says it is this machine's own window again,
+          // as the network had it as another's or removed it.
+          return forThePage(now)
         }),
         sign: (message: string) =>
           key && hostKey !== undefined && helloTo(message, hostKey)

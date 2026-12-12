@@ -712,10 +712,10 @@ test("this machine joins a network that knows its window by another id, and the 
   await expect(thread.getByText("You said: after the join")).toBeVisible()
 })
 
-test("the window removed on its own machine stays out: it lets itself in again by nothing but Banda's next start (#2775)", async () => {
+test("the window removed on its own machine is never shut out of it: its main pairs it again at once, by a new ID, and its Panes work on (ADR 0164, decisions 5 and 7; #3039)", async () => {
   window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  const { thread, composer } = await firstThread(page)
   const listed = () =>
     JSON.parse(window.banda("devices", "list")).ok.devices as {
       id: string
@@ -727,11 +727,12 @@ test("the window removed on its own machine stays out: it lets itself in again b
     "--params",
     JSON.stringify({ device: own!.id })
   )
-  await expect(
-    page.getByText("This device was removed from this machine.").first()
-  ).toBeVisible()
-  await page.waitForTimeout(3_000)
-  expect(listed()).toEqual([])
+  const again = () => listed().map((one) => one.id)
+  await expect.poll(again, { timeout: 15_000 }).toHaveLength(1)
+  expect(again()).not.toContain(own!.id)
+  await composer.fill("after the removal")
+  await composer.press("Enter")
+  await expect(thread.getByText("You said: after the removal")).toBeVisible()
 })
 
 test("no process of the window stays in the unit of what started it (ADR 0086, decision 7)", async () => {

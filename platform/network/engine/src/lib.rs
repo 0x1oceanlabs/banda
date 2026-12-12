@@ -688,7 +688,15 @@ impl Paired {
         let (name, origin) = fitting(&add)?;
         let _changing = self.0.changing.lock().unwrap();
         self.no_machine(&add.key)?;
-        if let Some(already) = self.find(|one| one.removed_at.is_none() && one.key == add.key) {
+        // A window its own main paired again here, which counts here alone,
+        // is no pairing a code at this door makes the network's.
+        let own_alone = || {
+            let log = self.0.log.lock().unwrap();
+            let live = |one: &&log::Member| one.removed_at.is_none() && one.device.key == add.key;
+            (log.read().devices.iter()).any(|one| live(&one) && one.only_at.is_some())
+        };
+        let already = self.find(|one| one.removed_at.is_none() && one.key == add.key);
+        if let Some(already) = already.filter(|_| add.here || !own_alone()) {
             if already.person.is_some() {
                 return Err(Refusal::conflict(
                     "This key is paired already, as a member's device. Remove that device first.",
@@ -1464,6 +1472,7 @@ fn read_through(
             let device = &one.device;
             let mut handed = machines(device.id);
             handed.retain(|machine| !gone(read, machine));
+            let removed_at = one.removed_for(host_key);
             PairedDevice {
                 id: device.id,
                 name: device.name.clone(),
@@ -1474,8 +1483,8 @@ fn read_through(
                 added_at: one.added_at,
                 added_by: one.added_by,
                 invited: device.invited,
-                removed_at: one.removed_at,
-                machines: match one.removed_at {
+                removed_at,
+                machines: match removed_at {
                     None => handed,
                     Some(_) => Vec::new(),
                 },
@@ -1655,6 +1664,28 @@ impl Devices for Paired {
 
     fn removals(&self) -> watch::Receiver<u64> {
         self.0.removals.subscribe()
+    }
+
+    fn removed_keys(&self) -> Vec<[u8; 32]> {
+        let known = self.0.known.lock().unwrap();
+        // A key paired again, as the window its own main paired anew, is
+        // no removed key here: its other IDs are strangers.
+        let live = |key: &str| {
+            known
+                .iter()
+                .any(|one| one.removed_at.is_none() && one.key == key)
+        };
+        let mut removed: Vec<&PairedDevice> = (known.iter())
+            .filter(|one| one.removed_at.is_some() && !live(&one.key))
+            .collect();
+        removed.sort_by_key(|one| std::cmp::Reverse(one.removed_at));
+        let mut keys: Vec<[u8; 32]> = Vec::new();
+        for key in removed.iter().filter_map(|one| key_bytes(&one.key)) {
+            if !keys.contains(&key) && keys.len() < devices::REMOVED_TRIED {
+                keys.push(key);
+            }
+        }
+        keys
     }
 
     fn ask(&self, asking: Asking) -> Result<Asked, Refusal> {
@@ -3962,6 +3993,85 @@ mod tests {
         assert_ne!(ann, on_arc);
         assert_eq!(arc.device(came.device).unwrap().person, ann);
         assert_eq!(*arc.whose_network().borrow(), Some(on_arc));
+    }
+
+    #[test]
+    fn a_window_removed_for_the_network_lives_on_its_own_machine_and_is_refused_elsewhere_until_a_code_pairs_it()
+     {
+        let (at_arc, at_mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let arc = Paired::open(at_arc.path(), PersonId::new()).unwrap();
+        let mac = Paired::open(at_mac.path(), PersonId::new()).unwrap();
+        let admit = Admit {
+            host_key: mac.host_key_text(),
+            name: "m1pro".to_owned(),
+        };
+        let admitted = arc.admit(Owner::machine(), admit, None).unwrap();
+        let joining = mac.join(Owner::machine(), admitted, None).unwrap();
+        arc.take(Owner::machine(), joining.entries).unwrap();
+        let meet = || {
+            mac.take(Owner::machine(), arc.entries()).unwrap();
+            arc.take(Owner::machine(), mac.entries()).unwrap();
+        };
+        // The Mac's own window, as its main pairs it at each start.
+        let key = URL_SAFE_NO_PAD.encode([5; 32]);
+        let window = || Add {
+            kind: DeviceKind::Desktop,
+            origin: Some(APP_ORIGIN.to_owned()),
+            here: true,
+            ..add(&key, "Roma's Mac")
+        };
+        let first = mac.add_as(window(), None, mac.0.owner).unwrap().id;
+        meet();
+        // Removed on arc for the network, the Mac's too.
+        arc.remove(Owner::machine(), first, None).unwrap();
+        meet();
+        assert!(mac.device(first).unwrap().removed);
+        // Its main pairs it again at once: it lives on the Mac, and arc
+        // still says it was removed, by its new ID and by its key alone.
+        let again = mac.add_as(window(), None, mac.0.owner).unwrap().id;
+        meet();
+        assert!(!mac.device(again).unwrap().removed);
+        assert!(arc.device(again).unwrap().removed);
+        assert!(arc.listed().iter().all(|one| one.key != key));
+        assert_eq!(arc.removed_keys(), [[5; 32]]);
+        // A start of the Mac's again changes nothing.
+        let mac = Paired::open(at_mac.path(), PersonId::new()).unwrap();
+        let meet = || {
+            mac.take(Owner::machine(), arc.entries()).unwrap();
+            arc.take(Owner::machine(), mac.entries()).unwrap();
+        };
+        assert_eq!(mac.add_as(window(), None, mac.0.owner).unwrap().id, again);
+        assert!(!mac.device(again).unwrap().removed);
+        // Paired by the Person at arc's door, it is the network's again,
+        // and the Mac's own gives way to it.
+        let coded = Add {
+            here: false,
+            ..window()
+        };
+        let back = arc.add_as(coded, None, arc.0.owner).unwrap().id;
+        mac.take(Owner::machine(), arc.entries()).unwrap();
+        assert!(!arc.device(back).unwrap().removed);
+        assert!(!mac.device(back).unwrap().removed);
+        assert!(mac.device(again).unwrap().removed);
+        // And the Mac's main finds it its own window there; its key is no
+        // removed one now.
+        assert_eq!(mac.add_as(window(), None, mac.0.owner).unwrap().id, back);
+        assert!(arc.removed_keys().is_empty());
+
+        // Paired with a code at the Mac's own door, one its main paired
+        // again there is the network's too.
+        arc.remove(Owner::machine(), back, None).unwrap();
+        meet();
+        let alone = mac.add_as(window(), None, mac.0.owner).unwrap().id;
+        let coded = Add {
+            here: false,
+            ..window()
+        };
+        let back = mac.add_as(coded, None, mac.0.owner).unwrap().id;
+        assert_ne!(back, alone);
+        meet();
+        assert!(!arc.device(back).unwrap().removed);
+        assert!(mac.device(alone).unwrap().removed);
     }
 
     #[test]
