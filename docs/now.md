@@ -18,7 +18,7 @@ the slice stands. A PR names its track and closes its slice.
 | 3. The window redesigned, with its spaces | `client`, then `ux` | a browser at a door does what the desktop does, and the redesign's mocks are chosen and built |
 | 4. The kernel and a team: Tasks, the move, the backup, members and rights | `server`, `agents` | two people work in one Project on a company's computer, and a Project packed on one machine opens on another |
 | 5. A phone, over the relay and the redesign | `phone` | its plan says |
-| 6. Arc: one central session that helps lead the rest | `arc` | its plan says |
+| 6. Arc: one central session that helps lead the rest | `arc`, on `agents` | the Person asks one Task what waits for them and hears it by itself, from every Project and machine, and it has its place in the window |
 
 How much of each runs, by Roma's choice of 2026-12-12 ("four at full
 strength"):
@@ -31,7 +31,7 @@ strength"):
 | **`server`**, **`agents`** | full strength, to finish and mend what is built: no new line of work starts | [#2567](https://github.com/0x1oceanlabs/banda/issues/2567), [#2565](https://github.com/0x1oceanlabs/banda/issues/2565) |
 | **`ux`** | no code: Roma's choices of the spaces, by mocks | [#2742](https://github.com/0x1oceanlabs/banda/issues/2742) |
 | **`phone`** | no code but a spike: how a client with no UDP reaches a machine, and what the first version holds | [#2993](https://github.com/0x1oceanlabs/banda/issues/2993) |
-| **`arc`** | no code: a note of its first slice's architecture | [#2748](https://github.com/0x1oceanlabs/banda/issues/2748) |
+| **`arc`** | Arc Main, by Roma's choice of 2026-12-12, in three slices: it answers what waits, then it hears, then its place in the window; each with its note first, the second with its ADR, the third with its mock | [#2748](https://github.com/0x1oceanlabs/banda/issues/2748) |
 | **`terminal`**, **`browser`** | beside 1.0: one slice at a time, bugs first | [#3007](https://github.com/0x1oceanlabs/banda/issues/3007), [#2573](https://github.com/0x1oceanlabs/banda/issues/2573) |
 
 - In a track at full strength a slice is closed once it was tried, on two
