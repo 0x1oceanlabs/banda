@@ -40,6 +40,8 @@ const ARCM: PairedDevice = {
 function machine(members: Member[], listed: boolean, refusal?: Refused) {
   const call = vi.fn(async (method: string) => {
     if (method === "members.list") return members
+    if (method === "network.invitation")
+      return { secret: "s", links: ["https://relay.test/#h.s"] }
     if (method === "network.list") {
       if (!listed)
         throw new Refused({
@@ -53,13 +55,7 @@ function machine(members: Member[], listed: boolean, refusal?: Refused) {
   const command = vi.fn(async (method: string) => {
     if (refusal) throw refusal
     if (method === "network.invite")
-      return {
-        secret: "s",
-        host_key: "h",
-        id: "inv-1",
-        until: Date.now() + 60_000,
-        links: ["https://relay.test/#h.s"],
-      }
+      return { host_key: "h", id: "inv-1", until: Date.now() + 60_000 }
     return null
   })
   return { call, command } as unknown as Engine & {

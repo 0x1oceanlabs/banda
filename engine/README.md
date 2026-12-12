@@ -48,7 +48,9 @@ same PR.
   `banda devices list | add | remove` is this machine's console:
   `add --self --key …` pairs this machine's own window, and `remove`
   ends a device's sessions at once. `banda devices invite` makes an
-  invitation, a link that lets one device in for five minutes (ADR 0152).
+  invitation, which lets one device in for five minutes (ADR 0152), and
+  prints its id: `banda call network.invitation` reads its link by that,
+  as the command's receipt keeps no secret.
 - **The engine is the machine's, and outlives the window** (ADR 0086,
   decisions 1 and 3). On Linux it is a systemd user unit of the Person's
   session, `<folder>-engine` (`banda-engine`, `banda-dev-engine`; a state

@@ -16,8 +16,10 @@ import type { Expected } from "./Expected";
 import type { Go } from "./Go";
 import type { Hand } from "./Hand";
 import type { Invitation } from "./Invitation";
+import type { InvitationId } from "./InvitationId";
 import type { Inviting } from "./Inviting";
 import type { Joining } from "./Joining";
+import type { Link } from "./Link";
 import type { Listed } from "./Listed";
 import type { Member } from "./Member";
 import type { Near } from "./Near";
@@ -35,7 +37,6 @@ import type { Serving } from "./Serving";
 import type { Shown } from "./Shown";
 import type { TeamAt } from "./TeamAt";
 import type { Unhand } from "./Unhand";
-import type { Uninviting } from "./Uninviting";
 import type { Unmet } from "./Unmet";
 import type { Went } from "./Went";
 
@@ -175,16 +176,26 @@ nearby: CallMethod<Nothing, Array<Near>>,
  * joins as them: give it only to a device of yours. With a role,
  * which only an admin offers, it brings a Person new to this
  * machine, a member with that role (ADR 0179, decision 15), whose
- * name the others see them by is needed with it.
+ * name the others see them by is needed with it. It answers what
+ * the invitation is told by, never its secret, as the receipt
+ * keeps its answer: `network.invitation` reads that.
  */
 invite: CommandMethod<Inviting, Invitation>, 
+/**
+ * The secret of an invitation this Person made, by its `id`, and
+ * the links that carry it: read from memory while it waits to be
+ * used, refused once a device used it, its time is out, it was
+ * dropped or the engine started again. A `call`, so no receipt
+ * keeps it.
+ */
+invitation: CallMethod<InvitationId, Link>, 
 /**
  * Drops an invitation no device used, by its `id`, so it lets
  * none in: its maker's to drop, and one with a role an admin's.
  * One gone already is dropped; one a device used is refused, as
  * that device is in.
  */
-uninvite: CommandMethod<Uninviting, null>, 
+uninvite: CommandMethod<InvitationId, null>, 
 /**
  * Hands a device other machines it was let in on: a machine
  * handed again is as handed now, those not handed now stay, and

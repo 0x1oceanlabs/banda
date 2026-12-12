@@ -2,36 +2,25 @@
 import type { DeviceId } from "../DeviceId";
 
 /**
- * What `network.invite` answers: an invitation, as the Person hands it
- * to the device it is for.
+ * What `network.invite` answers: what the invitation is told by, and
+ * never its secret, as the command's receipt keeps this answer for
+ * thirty days; `network.invitation` reads the secret by `id`.
  */
 export type Invitation = { 
-/**
- * What the device proves it holds as it asks: 32 random bytes, as
- * base64url. It is said once, here.
- */
-secret: string, 
 /**
  * This machine's host key, which the device holds its door to.
  */
 host_key: string, 
 /**
  * What `network.list` tells it by, as it says which device it let
- * in (`invited`): no secret. None from an engine before it said so.
+ * in (`invited`), and `network.invitation` reads its secret by. None
+ * from an engine before it said so.
  */
 id?: string, 
 /**
  * When its time is out, in ms since the epoch.
  */
 until: number, 
-/**
- * The invitation as a link: first, where machine.toml names a relay,
- * one through it, `https://<relay>/#<host key>.<secret>` (ADR 0177,
- * decision 5), which reaches this machine from any network; then one
- * for each place its door is served beyond loopback,
- * `https://<door>/#<host key>.<secret>`.
- */
-links: Array<string>, 
 /**
  * The device whose session made it, as the device it lets in names
  * it (`added_by`); none for this machine's console.

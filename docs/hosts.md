@@ -196,7 +196,8 @@ Banda reads the one line that door says of itself, its machine's name
 and host key, and this window asks there to be let in. It shows a code,
 which you allow on that machine (`banda devices allow <code>`) or on a
 device it already lets in. A link that is an invitation, as `banda
-devices invite` prints it there, lets this window in with no one asked,
+call network.invitation` reads it there by the id `banda devices invite`
+prints, lets this window in with no one asked,
 and the door must prove the host key the link names. This machine's
 engine then keeps it for this window (`network.hand`; ADR 0164,
 decision 8), and the window reaches it at its door, with no row in this

@@ -247,8 +247,12 @@ test.skipIf(process.platform === "win32")(
     await until(client, "open")
     const invitation = await client.command("devices.invite", {})
     expect(invitation.host_key).toBe(running.host_key)
-    const invited = { hostKey: invitation.host_key, secret: invitation.secret }
-    expect(invitation.links).toEqual([
+    // Its receipt keeps no secret: it is read by its id (#3115).
+    const link = await client.call("network.invitation", {
+      id: invitation.id ?? "",
+    })
+    const invited = { hostKey: invitation.host_key, secret: link.secret }
+    expect(link.links).toEqual([
       `https://arc.example.ts.net/#${invited.hostKey}.${invited.secret}`,
     ])
 
