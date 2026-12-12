@@ -10,6 +10,7 @@ import { defineConfig } from "@playwright/test"
  * desktop's).
  */
 const AT_THE_DOOR = [
+  "door-origin.spec.ts",
   "effort.spec.ts",
   "files-agent.spec.ts",
   "files-edit.spec.ts",
