@@ -61,8 +61,15 @@ pub(crate) enum Does {
     Window { key: String },
     /// Where the signer's door is served beyond its loopback now (decision
     /// 8), each as `https://name[:port]`: all of them, so what it said
-    /// before holds no more.
-    Doors { doors: Vec<String> },
+    /// before holds no more; and the relay it is dialled at by its host
+    /// key, none where it names none (ADR 0164, decision 3, as amended
+    /// 2026-12-12). An entry from before says no relay, and an engine
+    /// from before reads none.
+    Doors {
+        doors: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        relay: Option<String>,
+    },
     /// The logins the signer's Harnesses are signed in as now (ADR 0174):
     /// all of them, so what it said before holds no more.
     Logins { logins: Vec<SaidLogin> },
@@ -196,6 +203,15 @@ pub(crate) fn doors_said(doors: Vec<String>) -> Vec<String> {
     said
 }
 
+/// The relay `relay` names, where it is an http or https address, as its
+/// origin: an invitation is a link at it, with no path. None for anything
+/// else.
+pub(crate) fn relay_said(relay: &str) -> Option<String> {
+    let url: iroh::RelayUrl = relay.parse().ok()?;
+    (url.has_host() && matches!(url.scheme(), "http" | "https"))
+        .then(|| url.origin().ascii_serialization())
+}
+
 /// A machine as the entry that admits it says it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub(crate) struct Admitted {
@@ -253,6 +269,8 @@ pub(crate) struct Host {
     pub removed_at: Option<i64>,
     /// Where its door is served, as it last said; none before it said.
     pub doors: Vec<String>,
+    /// The relay it is dialled at, as it last said; none before it said.
+    pub relay: Option<String>,
     /// The logins it holds, as it last said; none before it said.
     pub logins: Vec<SaidLogin>,
 }
@@ -641,6 +659,7 @@ fn read_but<'a>(
                     added_at: body.at,
                     removed_at: None,
                     doors: Vec::new(),
+                    relay: None,
                     logins: Vec::new(),
                 });
             }
@@ -679,6 +698,7 @@ fn read_but<'a>(
                         added_at: body.at,
                         removed_at: None,
                         doors: Vec::new(),
+                        relay: None,
                         logins: Vec::new(),
                     });
                 }
@@ -725,9 +745,10 @@ fn read_but<'a>(
                 }
             }
             // A machine says its own doors, and no other's.
-            Does::Doors { doors } => {
+            Does::Doors { doors, relay } => {
                 if let Some(one) = (read.machines.iter_mut()).find(|one| one.key == body.signer) {
                     one.doors = doors_said(doors);
+                    one.relay = relay.as_deref().and_then(relay_said);
                 }
             }
             // A machine says its own logins, and no other's.
@@ -992,6 +1013,7 @@ mod tests {
         log.write(&arc, 2, None, Does::Admit { machine }).unwrap();
         let doors = |doors: &[&str]| Does::Doors {
             doors: doors.iter().map(|door| (*door).to_owned()).collect(),
+            relay: None,
         };
         log.write(&arc, 3, None, doors(&["https://arc.example.ts.net"]))
             .unwrap();
@@ -1016,13 +1038,88 @@ mod tests {
         let many: Vec<String> = (0..DOORS_MOST + 3)
             .map(|at| format!("https://m{at}.example.ts.net"))
             .collect();
-        log.write(&mac, 7, None, Does::Doors { doors: many })
-            .unwrap();
+        log.write(
+            &mac,
+            7,
+            None,
+            Does::Doors {
+                doors: many,
+                relay: None,
+            },
+        )
+        .unwrap();
         assert_eq!(log.read().machines[1].doors.len(), DOORS_MOST);
 
         // Kept as written: a log opened again reads the same.
         let again = Log::open(state.path(), &text(&arc)).unwrap().unwrap();
         assert_eq!(again.read().machines[1].doors.len(), DOORS_MOST);
+    }
+
+    #[test]
+    fn a_machine_says_its_relay_beside_its_doors_and_an_entry_from_before_says_none() {
+        let state = tempfile::tempdir().unwrap();
+        let (arc, stranger) = (key(), key());
+        let mut log = Log::begin(state.path(), &arc, PersonId::new(), 1);
+        let said = |relay: &str| Does::Doors {
+            doors: vec!["https://arc.example.ts.net".to_owned()],
+            relay: Some(relay.to_owned()),
+        };
+        log.write(&arc, 2, None, said("https://relay.example.net"))
+            .unwrap();
+        let arc_reads = |log: &Log| log.read().machines[0].clone();
+        assert_eq!(
+            arc_reads(&log).relay.as_deref(),
+            Some("https://relay.example.net")
+        );
+        assert_eq!(arc_reads(&log).doors, ["https://arc.example.ts.net"]);
+        // One that is no relay's address is none; and one that is no
+        // machine of the network says nothing.
+        log.write(&arc, 3, None, said("ftp://relay.example.net"))
+            .unwrap();
+        assert_eq!(arc_reads(&log).relay, None);
+        log.write(&arc, 4, None, said("https://relay.example.net"))
+            .unwrap();
+        log.write(&stranger, 5, None, said("https://evil.example"))
+            .unwrap();
+        assert_eq!(
+            arc_reads(&log).relay.as_deref(),
+            Some("https://relay.example.net")
+        );
+        // Said again with none, it holds no more.
+        log.write(
+            &arc,
+            6,
+            None,
+            Does::Doors {
+                doors: Vec::new(),
+                relay: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(arc_reads(&log).relay, None);
+
+        // An entry from before says none, and writes as it was.
+        let before =
+            serde_json::json!({ "does": "doors", "doors": ["https://arc.example.ts.net"] });
+        let read = Does::deserialize(&before).unwrap();
+        assert_eq!(
+            read,
+            Does::Doors {
+                doors: vec!["https://arc.example.ts.net".to_owned()],
+                relay: None
+            }
+        );
+        assert_eq!(serde_json::to_value(&read).unwrap(), before);
+        // And an engine from before, which knows no relay, reads the doors
+        // of one from after: no field it does not know refuses the entry.
+        #[derive(Deserialize)]
+        #[serde(tag = "does", rename_all = "snake_case")]
+        enum Before {
+            Doors { doors: Vec<String> },
+        }
+        let after = serde_json::to_value(said("https://relay.example.net")).unwrap();
+        let Before::Doors { doors } = Before::deserialize(&after).unwrap();
+        assert_eq!(doors, ["https://arc.example.ts.net"]);
     }
 
     #[test]

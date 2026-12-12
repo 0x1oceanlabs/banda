@@ -203,6 +203,12 @@ pub struct Machine {
     pub host_key: String,
     /// Where its door is served: `https://devbox.example.ts.net`.
     pub door: String,
+    /// The relay it is dialled at by its host key, as it says it: none
+    /// where it names none, or said none yet (ADR 0164, decision 3, as
+    /// amended 2026-12-12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub relay: Option<String>,
     /// The device this one is on that machine.
     pub device: DeviceId,
 }
@@ -487,6 +493,8 @@ impl Paired {
     /// Keeps the door served on the tailnet, on `https`, as `wanted` says
     /// (ADR 0152, decision 4): `network.serving` says how it stands. Once
     /// the door listens ([`Paired::at_door`]); before, it does nothing.
+    /// After [`Paired::answer_at_key`], so the doors it says carry the
+    /// relay.
     pub fn serve_door(&self, wanted: watch::Receiver<bool>, https: u16) {
         let Some(door) = self.0.door.get().copied() else {
             return;
@@ -542,6 +550,9 @@ impl Paired {
     /// Tailscale does not answer changes nothing said.
     async fn say_where(self, door: u16, mut serving: watch::Receiver<served::Serving>) {
         let mut members = self.0.members.subscribe();
+        // The relay machine.toml names, which `answer_at_key` follows
+        // already: said again as it changes.
+        let mut relay = self.0.relay.get().cloned();
         // Before the serving's first word, the door may go to the last
         // run's port still.
         let mut asks = false;
@@ -564,6 +575,12 @@ impl Paired {
                     Err(_) => return,
                 },
                 changed = members.changed() => if changed.is_err() { return },
+                changed = async {
+                    match relay.as_mut() {
+                        Some(relay) => relay.changed().await,
+                        None => std::future::pending().await,
+                    }
+                } => if changed.is_err() { relay = None },
                 () = tokio::time::sleep(served::SERVE_AGAIN) => asks = true,
             }
         }
@@ -576,48 +593,48 @@ impl Paired {
         *self.0.doors.lock().unwrap() = Some(log::doors_said(doors));
     }
 
-    /// Says this machine's doors in the network's log, where the log says
-    /// others, or none yet; nothing before Tailscale said where they are.
+    /// Says this machine's doors and its relay in the network's log, where
+    /// the log says others, or none yet: before Tailscale said where its
+    /// doors are, the doors it said before stand.
     fn say_doors(&self) -> Result<(), Refusal> {
-        let Some(doors) = self.0.doors.lock().unwrap().clone() else {
-            return Ok(());
-        };
-        let does = log::Does::Doors {
-            doors: doors.clone(),
-        };
-        self.say_own(|one| one.doors != doors, "doors", does)
+        let (doors, relay) = (self.0.doors.lock().unwrap().clone(), self.relay());
+        self.say_own("doors", |own| {
+            let doors = doors.unwrap_or_else(|| own.doors.clone());
+            (own.doors != doors || own.relay != relay).then_some(log::Does::Doors { doors, relay })
+        })
     }
 
-    /// Writes `does`, which says what this machine is, in the network's
-    /// log, where its entry there `differs`, and while the log has room
-    /// for what a machine writes by itself: the Person's gestures keep
-    /// its other half, and a machine whose `what` changes over and over
-    /// fills none of it.
+    /// Writes what `says` makes of this machine's entry in the network's
+    /// log, where it differs, and while the log has room for what a
+    /// machine writes by itself: the Person's gestures keep its other
+    /// half, and a machine whose `what` changes over and over fills none
+    /// of it.
     fn say_own(
         &self,
-        differs: impl Fn(&log::Host) -> bool,
         what: &str,
-        does: log::Does,
+        says: impl FnOnce(&log::Host) -> Option<log::Does>,
     ) -> Result<(), Refusal> {
         let _changing = self.0.changing.lock().unwrap();
         let host_key = self.host_key_text();
-        let says = {
+        let does = {
             let log = self.0.log.lock().unwrap();
             // What this machine holds is said here at once, written or not.
             self.tell_held(&log, &host_key);
-            let other = (log.read().signing()).any(|one| one.key == host_key && differs(one));
+            let does = (log.read().signing())
+                .find(|one| one.key == host_key)
+                .and_then(says);
             let room = log.has_room();
-            if other && !room {
+            if does.is_some() && !room {
                 tracing::warn!(
                     "the network's log is half full: this machine's {what} are said no more"
                 );
             }
-            other && room
+            does.filter(|_| room)
         };
-        if !says {
-            return Ok(());
+        match does {
+            Some(does) => self.record(Owner::machine(), None, does),
+            None => Ok(()),
         }
-        self.record(Owner::machine(), None, does)
     }
 
     /// Says the logins this machine's Harnesses hold now in the network's
@@ -629,11 +646,11 @@ impl Paired {
         // Only who is signed in and what each is called is written again:
         // new letters or a colour wait for the next, and fill no room.
         let news = log::news(&logins);
-        let differs = |one: &log::Host| log::news(&one.logins) != news;
-        let does = log::Does::Logins {
-            logins: logins.clone(),
-        };
-        self.say_own(differs, "logins", does)
+        self.say_own("logins", |own| {
+            (log::news(&own.logins) != news).then(|| log::Does::Logins {
+                logins: logins.clone(),
+            })
+        })
     }
 
     /// The logins each machine of the network says, this one's too, as
@@ -662,9 +679,7 @@ impl Paired {
     /// The relay machine.toml names now, as its origin: an invitation
     /// is a link at it, with no path.
     pub(crate) fn relay(&self) -> Option<String> {
-        let relay = self.0.relay.get()?.borrow().clone()?;
-        let url: iroh::RelayUrl = relay.parse().ok()?;
-        url.has_host().then(|| url.origin().ascii_serialization())
+        (self.0.relay.get()?.borrow().as_deref()).and_then(log::relay_said)
     }
 
     /// The network's devices paired now, the oldest first: the owner's.
@@ -754,7 +769,8 @@ impl Paired {
                 "A device is handed {MACHINES_MOST} machines at most."
             )));
         }
-        for machine in &machines {
+        let mut machines = machines;
+        for machine in &mut machines {
             machine_named(&machine.name, &machine.host_key)?;
             if door_host(&machine.door).is_none() {
                 return Err(Refusal::invalid(
@@ -762,11 +778,16 @@ impl Paired {
                      https://name:port.",
                 ));
             }
+            // Kept as its origin, as the log keeps one.
+            if let Some(relay) = &mut machine.relay {
+                *relay = log::relay_said(relay).ok_or_else(|| {
+                    Refusal::invalid("A machine's relay is an http or https address.")
+                })?;
+            }
         }
         let _changing = self.0.changing.lock().unwrap();
         // One the network removed is handed to none: a window that
         // reaches it still may name it.
-        let mut machines = machines;
         machines.retain(|one| !gone(self.0.log.lock().unwrap().read(), one));
         let mut known = self.0.known.lock().unwrap().clone();
         let Some(one) = (known.iter_mut()).find(|one| one.id == device && one.removed_at.is_none())
@@ -834,6 +855,9 @@ impl Paired {
                     name: before.or_else(|| one.name.clone()).or_else(named)?,
                     host_key: one.host_key.clone(),
                     door: door.clone(),
+                    // An engine from before says none: the one handed stands.
+                    relay: (one.relay.clone())
+                        .or_else(|| handed(&one.host_key).and_then(|had| had.relay.clone())),
                     device: device.id,
                 })
             })
@@ -1324,8 +1348,10 @@ impl Paired {
             // Where its door is served, so the log it answers, which the
             // network's other machines take, says it already.
             let doors = self.0.doors.lock().unwrap().clone().unwrap_or_default();
-            if !doors.is_empty() {
-                let _ = theirs.append(&self.0.host, now_ms(), None, log::Does::Doors { doors });
+            let relay = self.relay();
+            if !doors.is_empty() || relay.is_some() {
+                let does = log::Does::Doors { doors, relay };
+                let _ = theirs.append(&self.0.host, now_ms(), None, does);
             }
             // And the logins it holds, and the Person's Quiet, for the same reason.
             let logins = self.0.logins.lock().unwrap().clone().unwrap_or_default();
@@ -1378,6 +1404,7 @@ fn members_of(read: &log::Read, host_key: &str) -> Vec<Member> {
             name: one.name.clone(),
             added_at: one.added_at,
             doors: one.doors.clone(),
+            relay: one.relay.clone(),
         })
         .collect()
 }
@@ -2242,6 +2269,12 @@ pub struct Member {
     #[serde(default)]
     #[ts(optional, as = "Option<Vec<String>>")]
     pub doors: Vec<String>,
+    /// The relay it is dialled at by its host key, as it last said in the
+    /// network's log: none where it names none, and from an engine from
+    /// before the log said relays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub relay: Option<String>,
 }
 
 /// The logins a machine of the network says it holds (ADR 0174).
@@ -3355,6 +3388,7 @@ mod tests {
                 name: "devbox".to_owned(),
                 host_key: URL_SAFE_NO_PAD.encode([9u8; 32]),
                 door: "https://devbox.example.ts.net".to_owned(),
+                relay: None,
                 device: DeviceId::new(),
             }],
             added_by: Some(window.id),
@@ -3533,6 +3567,7 @@ mod tests {
             name: "m1pro".to_owned(),
             host_key: mac.host_key_text(),
             door: door("m1pro"),
+            relay: None,
             device: phone.id,
         };
         assert_eq!(arc.reached(Some(phone.id)), std::slice::from_ref(&at_mac));
@@ -3553,6 +3588,25 @@ mod tests {
         let at_arc = &mac.reached(Some(phone.id))[0];
         assert_eq!((at_arc.name.as_str(), &at_arc.door), ("arc", &door("arc")));
         assert!(arc.reached(None).is_empty());
+        // Its relay is said beside its doors, and a device reaches it by it.
+        let (_names, relay) = watch::channel(Some("https://relay.example.net".to_owned()));
+        let _ = mac.0.relay.set(relay);
+        mac.say_doors().unwrap();
+        arc.take(crate::invited::Owner::machine(), mac.entries())
+            .unwrap();
+        let relay = Some("https://relay.example.net".to_owned());
+        assert_eq!(arc.machines()[1].relay, relay);
+        assert_eq!(arc.reached(Some(phone.id))[0].relay, relay);
+        // One it names no more is said so, though Tailscale has said
+        // nothing this run: the doors said before stand.
+        let doors = mac.0.doors.lock().unwrap().take();
+        _names.send_replace(None);
+        mac.say_doors().unwrap();
+        arc.take(crate::invited::Owner::machine(), mac.entries())
+            .unwrap();
+        assert_eq!(arc.machines()[1].relay, None);
+        assert_eq!(arc.machines()[1].doors, [door("m1pro")]);
+        *mac.0.doors.lock().unwrap() = doors;
 
         // Served no more: said, and the page connects there no more.
         mac.served_at(Vec::new());
@@ -3589,6 +3643,7 @@ mod tests {
             name: name.to_owned(),
             host_key: URL_SAFE_NO_PAD.encode([name.len() as u8; 32]),
             door: door.to_owned(),
+            relay: None,
             device: DeviceId::new(),
         };
         let devbox = machine("devbox", "https://devbox.example.ts.net");
@@ -3622,6 +3677,40 @@ mod tests {
             paired.other_doors(),
             ["devbox.example.ts.net:8443", "m1pro.example.ts.net:8443"]
         );
+        // With the relay it says, kept as its origin, which a hand with
+        // none forgets; one that is no relay's address is refused.
+        let relayed = Machine {
+            relay: Some("HTTPS://Relay.Example.net/".to_owned()),
+            ..machine("devbox", "https://devbox.example.ts.net:8443")
+        };
+        let hand = |machine: &Machine| {
+            paired.hand(
+                crate::invited::Owner::machine(),
+                phone.id,
+                vec![machine.clone()],
+            )
+        };
+        hand(&relayed).unwrap();
+        let devbox_now = || {
+            paired
+                .reached(Some(phone.id))
+                .into_iter()
+                .find(|one| one.name == "devbox")
+        };
+        let origin = Some("https://relay.example.net".to_owned());
+        assert_eq!(devbox_now().unwrap().relay, origin);
+        let bad = Machine {
+            relay: Some("ftp://relay.example.net".to_owned()),
+            ..relayed.clone()
+        };
+        assert!(hand(&bad).unwrap_err().message.contains("relay"));
+        assert_eq!(devbox_now().unwrap().relay, origin);
+        hand(&Machine {
+            relay: None,
+            ..relayed
+        })
+        .unwrap();
+        assert_eq!(devbox_now().unwrap().relay, None);
         // Past the most, the oldest go.
         let many: Vec<Machine> = (0..MACHINES_MOST)
             .map(|at| Machine {

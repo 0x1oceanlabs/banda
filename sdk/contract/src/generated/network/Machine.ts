@@ -22,6 +22,12 @@ host_key: string,
  */
 door: string, 
 /**
+ * The relay it is dialled at by its host key, as it says it: none
+ * where it names none, or said none yet (ADR 0164, decision 3, as
+ * amended 2026-12-12).
+ */
+relay?: string, 
+/**
  * The device this one is on that machine.
  */
 device: DeviceId, };
