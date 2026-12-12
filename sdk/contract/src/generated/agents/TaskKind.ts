@@ -4,4 +4,4 @@
  * What kind a Task is (ADR 0185): an ordinary one, or an Arc, which keeps
  * its Person's work in view. Only `agents.make_arc` changes it.
  */
-export type TaskKind = "task" | "arc";
+export type TaskKind = "arc" | "task";
