@@ -426,7 +426,7 @@ impl Drop for Ended {
 /// Why the door closed a connection: its pool was full, or its time or
 /// its device is gone.
 const FULL: VarInt = VarInt::from_u32(1);
-const GONE: VarInt = VarInt::from_u32(2);
+pub(crate) const GONE: VarInt = VarInt::from_u32(2);
 
 /// The connection `incoming` opens, if it opens within `within`.
 async fn opened(incoming: Incoming, within: Duration) -> Option<Connection> {

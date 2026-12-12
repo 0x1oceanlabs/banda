@@ -23,6 +23,7 @@
 //! crate speaks no client.
 
 use crate::dialled::TeamDoor;
+use crate::going::{Gone, Road, Ways, door_pipe, first_road};
 use crate::quiet::ends;
 use crate::{Carried, Carry, Paired, Quiet, Quieted, Signer};
 use async_trait::async_trait;
@@ -37,32 +38,38 @@ use tokio::sync::watch;
 /// How long one carry has, from the pipe to the team machine's answer.
 const WITHIN: Duration = Duration::from_secs(30);
 
-/// How long one carry has at a team machine's door on the tailnet, from
-/// the connection to its answer, before it goes through the relay.
-const TAILNET_WITHIN: Duration = Duration::from_secs(10);
-
-/// The road to a team machine's door, which the engine says hello on.
+/// The doors of other machines, which the engine says hello at: the one
+/// hello this crate is lent, as it speaks no client.
 #[async_trait]
 pub trait TeamDoors: Send + Sync {
-    /// What `method` answers at `door`'s machine, over `pipe`, said as
-    /// the device `door` names by what `sign` signs; or its refusal, or
-    /// none where it did not answer.
-    async fn ask(
-        &self,
-        door: &TeamDoor,
-        pipe: Box<dyn Pipe>,
-        sign: Signer,
-        method: &str,
-        params: Value,
-    ) -> Result<Value, Option<Refusal>>;
-
     /// A pipe to the door on the tailnet at `door`'s address, by TLS;
     /// none where it does not take a connection.
     async fn tailnet(&self, door: &str) -> Option<Box<dyn Pipe>>;
+
+    /// The door of the machine of `host_key`, over `pipe`, after it said
+    /// welcome to the hello of `device`, signed by `sign` with the app's
+    /// origin, as the window's page says it: or the door's own refusal,
+    /// said after it proved `host_key`; or none where no such answer
+    /// came, as from a door that did not prove that key.
+    async fn hello(
+        &self,
+        host_key: &str,
+        device: banda_kernel::DeviceId,
+        pipe: Box<dyn Pipe>,
+        sign: Signer,
+    ) -> Result<Box<dyn Welcomed>, Option<Refusal>>;
+}
+
+/// A door that said welcome: what its methods answer there.
+#[async_trait]
+pub trait Welcomed: Send {
+    /// What `method` answers there, or its refusal, or none where it did
+    /// not answer.
+    async fn ask(&mut self, method: &str, params: Value) -> Result<Value, Option<Refusal>>;
 }
 
 /// Carries the Person's Quiet to the team machines, for the engine's run.
-pub fn keep(paired: Paired, doors: Arc<dyn TeamDoors>) {
+pub(crate) fn keep(paired: Paired, doors: Arc<dyn TeamDoors>) {
     tokio::spawn(follow(paired, doors));
 }
 
@@ -141,28 +148,27 @@ fn due(words: &Words, door: &TeamDoor) -> bool {
     }
 }
 
-/// Sets `quiet` at `door`'s machine, as the device the window is there:
-/// at its door on the tailnet where main is live there now, and through
-/// its relay where that door did not take it, or there is none.
+/// Sets `quiet` at `door`'s machine, as the device the window is there,
+/// by the one go to a machine ([`first_road`]): at its door on the
+/// tailnet where main is live there now, then through the relay line the
+/// window dialled.
 async fn to(paired: &Paired, doors: &dyn TeamDoors, door: &TeamDoor, quiet: Quiet) -> Carry {
-    let dialler = &paired.0.dialler;
     let params = json!({ "until": quiet.until, "at": quiet.at });
-    let ask = async |pipe| {
-        let sign = dialler.team_signer(&door.host_key).ok_or(None)?;
-        (doors.ask(door, pipe, sign, "network.quiet", params.clone())).await
+    let roads: Vec<(Road, &str)> = (door.door.as_deref().map(|at| (Road::Door, at)))
+        .into_iter()
+        .chain([(Road::Relay, "the relay the window dialled")])
+        .collect();
+    let mut by = Quieting {
+        paired,
+        doors,
+        door,
+        params,
     };
-    let mut said = Err(None);
-    if let Some(at) = &door.door {
-        // Bounded, so a door that takes a connection and says nothing
-        // leaves the relay its time.
-        let there = async { ask(doors.tailnet(at).await.ok_or(None)?).await };
-        said = (tokio::time::timeout(TAILNET_WITHIN, there).await).unwrap_or(Err(None));
-    }
-    if said.is_err()
-        && let Some(pipe) = dialler.to_team(&door.host_key).await
-    {
-        said = ask(pipe).await;
-    }
+    let said = match first_road(&roads, &mut by).await {
+        Ok((_, said)) => Ok(said),
+        Err(Gone::Refused(refusal)) => Err(Some(refusal)),
+        Err(Gone::Away { last, .. }) => Err(last),
+    };
     match said {
         Ok(said) => taken(quiet, said),
         // What sending again changes nothing for: the door refused this
@@ -171,6 +177,37 @@ async fn to(paired: &Paired, doors: &dyn TeamDoors, door: &TeamDoor, quiet: Quie
             words: refusal.message,
         },
         Err(_) => Carry::Missed,
+    }
+}
+
+/// A carry of the Quiet to a team machine, as the device the window is
+/// there.
+struct Quieting<'a> {
+    paired: &'a Paired,
+    doors: &'a dyn TeamDoors,
+    door: &'a TeamDoor,
+    params: Value,
+}
+
+#[async_trait]
+impl Ways for Quieting<'_> {
+    /// What the Quiet's call answers there. A call that fails after a
+    /// welcome goes on to the next road, as a hello that fails does.
+    type Welcome = Value;
+
+    async fn pipe(&mut self, road: Road, by: &str) -> Result<Box<dyn Pipe>, String> {
+        match road {
+            Road::Door => door_pipe(self.doors, by).await,
+            Road::Relay => (self.paired.0.dialler.to_team(&self.door.host_key).await)
+                .ok_or_else(|| "the window reached it through no relay".to_owned()),
+        }
+    }
+
+    async fn hello(&mut self, pipe: Box<dyn Pipe>) -> Result<Self::Welcome, Option<Refusal>> {
+        let (dialler, door) = (&self.paired.0.dialler, self.door);
+        let sign = dialler.team_signer(&door.host_key).ok_or(None)?;
+        let mut there = (self.doors.hello(&door.host_key, door.device, pipe, sign)).await?;
+        there.ask("network.quiet", self.params.clone()).await
     }
 }
 
@@ -267,25 +304,34 @@ mod tests {
 
     #[async_trait]
     impl TeamDoors for Roads {
-        async fn ask(
+        async fn tailnet(&self, door: &str) -> Option<Box<dyn Pipe>> {
+            self.0.lock().unwrap().push(door.to_owned());
+            Some(Box::new(tokio::io::duplex(64).0))
+        }
+
+        async fn hello(
             &self,
-            _: &TeamDoor,
+            _: &str,
+            _: banda_kernel::DeviceId,
             _: Box<dyn Pipe>,
             sign: Signer,
-            _: &str,
-            params: Value,
-        ) -> Result<Value, Option<Refusal>> {
+        ) -> Result<Box<dyn Welcomed>, Option<Refusal>> {
             assert!(!sign(b"hello").is_empty());
+            Ok(Box::new(Takes))
+        }
+    }
+
+    /// A team machine's door that takes the Quiet it is set.
+    struct Takes;
+
+    #[async_trait]
+    impl Welcomed for Takes {
+        async fn ask(&mut self, _: &str, params: Value) -> Result<Value, Option<Refusal>> {
             let quiet = Quiet {
                 until: params["until"].as_i64(),
                 at: params["at"].as_i64().unwrap(),
             };
             Ok(json!({ "quiet": quiet, "here_only": false }))
-        }
-
-        async fn tailnet(&self, door: &str) -> Option<Box<dyn Pipe>> {
-            self.0.lock().unwrap().push(door.to_owned());
-            Some(Box::new(tokio::io::duplex(64).0))
         }
     }
 

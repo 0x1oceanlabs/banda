@@ -7,11 +7,98 @@
 //! That engine keeps no relay: a machine handed by its relay alone, which
 //! it writes again, comes back with no road, and is read as none.
 
+use crate::PairedDevice;
 use crate::files::{keep_json, read_or_none};
-use crate::{Machine, PairedDevice};
-use banda_kernel::DeviceId;
+use banda_kernel::{DeviceId, Refusal};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+use ts_rs::TS;
+
+/// Another machine a device was let in on, as the window that let it in
+/// hands it over (ADR 0124, decision 6): where its door is served, the
+/// host key it proves there, and the device it is there. This machine
+/// vouches for none of it: the Person's window said so, and the device
+/// checks the host key at that door itself.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Machine {
+    /// What it says it is called: "devbox".
+    pub name: String,
+    /// Its host key, public: Ed25519, as base64url.
+    pub host_key: String,
+    /// Where its door is served: `https://devbox.example.ts.net`; none
+    /// for one reached through its relay alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub door: Option<String>,
+    /// The relay it is dialled at by its host key, as it says it: none
+    /// where it names none, or said none yet (ADR 0164, decision 3, as
+    /// amended 2026-12-12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub relay: Option<String>,
+    /// The device this one is on that machine.
+    pub device: DeviceId,
+}
+
+/// Whose machines `machines` is asked.
+#[derive(Debug, Default, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Reaching {
+    /// The device a program on the machine asks for. A device leaves it
+    /// out, or names itself.
+    #[ts(optional)]
+    pub(crate) device: Option<DeviceId>,
+}
+
+/// With no params at all it reads as with none named, as it took none
+/// before it took a device.
+impl<'de> Deserialize<'de> for Reaching {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Said {
+            #[serde(default)]
+            device: Option<DeviceId>,
+        }
+        let said = Option::<Said>::deserialize(deserializer)?;
+        Ok(Self {
+            device: said.and_then(|said| said.device),
+        })
+    }
+}
+
+/// The device `machines` answers for: the one that asks, or the one a
+/// program on the machine names. A device that names another is refused:
+/// it reads no other's roads.
+pub(crate) fn reaching(
+    asks: Option<DeviceId>,
+    named: Option<DeviceId>,
+) -> Result<Option<DeviceId>, Refusal> {
+    match (asks, named) {
+        (Some(own), Some(other)) if own != other => Err(Refusal::forbidden(
+            "A device hears the machines it reaches itself, not another's.",
+        )),
+        (own, named) => Ok(own.or(named)),
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Hand {
+    pub(crate) device: DeviceId,
+    /// The other machines it was let in on.
+    pub(crate) machines: Vec<Machine>,
+}
+
+/// What `network.unhand` is asked: the device, and the machine it lets go of.
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Unhand {
+    pub(crate) device: DeviceId,
+    /// The machine's host key.
+    pub(crate) host_key: String,
+}
 
 /// A machine as the file keeps it.
 #[derive(Deserialize, Serialize)]

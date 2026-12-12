@@ -211,6 +211,7 @@ network.dial	administer	act	call	-	-	-	yes
 network.elsewhere	read	read	stream	-	-	-	-
 network.expect	administer	act	command	-	-	-	-
 network.front	read	read	stream	-	-	-	-
+network.go	administer	act	call	-	-	-	yes
 network.hand	administer	act	command	-	-	-	-
 network.invite	read	act	command	-	-	-	-
 network.join	administer	act	command	-	-	-	-

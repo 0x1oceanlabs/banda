@@ -1402,6 +1402,13 @@ async fn only_a_program_on_the_machine_dials_another_by_its_host_key() {
     let refused = called(&mut socket, asked).await;
     assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
     assert!(!refused.to_string().contains(&seed), "{refused}");
+    // And a go as a device (#3045): no page has the engine say a hello
+    // for it.
+    let go = json!({ "host_key": dial["host_key"], "seed": seed });
+    let asked = json!({ "type": "call", "id": 3, "method": "network.go", "params": go });
+    let refused = called(&mut socket, asked).await;
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    assert!(!refused.to_string().contains(&seed), "{refused}");
 }
 
 /// A machine that names a relay invites through it first, from any

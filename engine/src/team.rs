@@ -11,7 +11,8 @@ use crate::client::{Client, Pipe};
 use crate::there::Kept;
 use banda_kernel::api::APP_ORIGIN;
 use banda_kernel::{CommandId, Refusal};
-use banda_network::{Signer, TeamDoor};
+use banda_network::Signer;
+use banda_network::carry::Welcomed;
 use serde_json::Value;
 
 /// The doors of the team machines the window dialled.
@@ -19,27 +20,29 @@ pub struct TeamDoors;
 
 #[async_trait::async_trait]
 impl banda_network::carry::TeamDoors for TeamDoors {
-    async fn ask(
+    async fn tailnet(&self, door: &str) -> Option<Box<dyn banda_kernel::devices::Pipe>> {
+        // The go bounds the door on the tailnet, from the connection to
+        // its answer.
+        Some(Box::new(crate::reach::tailnet(door).await?))
+    }
+
+    async fn hello(
         &self,
-        door: &TeamDoor,
+        host_key: &str,
+        device: banda_kernel::DeviceId,
         pipe: Box<dyn banda_kernel::devices::Pipe>,
         sign: Signer,
-        method: &str,
-        params: Value,
-    ) -> Result<Value, Option<Refusal>> {
-        let refused = |failure| match failure {
-            Failure::Refused(refusal) => Some(refusal),
-            _ => None,
-        };
+    ) -> Result<Box<dyn Welcomed>, Option<Refusal>> {
         // The kernel's pipe, as the client takes one.
         let pipe: Box<dyn Pipe> = Box::new(pipe);
         let kept = Kept {
-            host_key: door.host_key.clone(),
-            device: door.device,
+            host_key: host_key.to_owned(),
+            device,
             door: 0,
         };
         // The window's device was paired from its page, which the door
-        // holds it to: its hello says the app's origin, as the page's does.
+        // holds it to: its hello says the app's origin, as the page's
+        // does, never the caller's.
         let at = Client::at_door(
             pipe,
             &kept,
@@ -47,15 +50,28 @@ impl banda_network::carry::TeamDoors for TeamDoors {
             APP_ORIGIN,
             "No door answers there.",
             true,
+            true,
         );
-        let mut client = at.await.map_err(refused)?;
-        let asked = client.ask(method, None, CommandId::new(), params);
-        asked.await.map_err(refused)
+        match tokio::time::timeout(crate::reach::CONNECTING, at).await {
+            Ok(Ok(client)) => Ok(Box::new(Door(client))),
+            // A door that proved no host key, or signed no goodbye, said
+            // nothing of that machine's: its failure is no refusal.
+            Ok(Err(Failure::Refused(refusal))) => Err(Some(refusal)),
+            Ok(Err(_)) | Err(_) => Err(None),
+        }
     }
+}
 
-    async fn tailnet(&self, door: &str) -> Option<Box<dyn banda_kernel::devices::Pipe>> {
-        let connecting = crate::reach::tailnet(door);
-        let pipe = tokio::time::timeout(crate::reach::CONNECTING, connecting);
-        Some(Box::new(pipe.await.ok()??))
+/// A team machine's door that said welcome to the window's device.
+struct Door(Client);
+
+#[async_trait::async_trait]
+impl Welcomed for Door {
+    async fn ask(&mut self, method: &str, params: Value) -> Result<Value, Option<Refusal>> {
+        let asked = self.0.ask(method, None, CommandId::new(), params);
+        asked.await.map_err(|failure| match failure {
+            Failure::Refused(refusal) => Some(refusal),
+            _ => None,
+        })
     }
 }

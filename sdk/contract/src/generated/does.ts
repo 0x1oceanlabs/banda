@@ -302,6 +302,8 @@ export const DOES = {
   "devices.unhand": "act",
   "network.machines": "read",
   "devices.machines": "read",
+  "network.go": "act",
+  "devices.go": "act",
   "network.members": "read",
   "devices.members": "read",
   "network.unmet": "read",

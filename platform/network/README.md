@@ -233,6 +233,39 @@ program on the machine dials: its line is marked `here`
 (`Call::asked_here`);
 a `call`, so no receipt keeps a hash of it.
 
+The one go to another machine is `going::first_road` (#3045; card 2 of
+the architecture review of 2026-12-12). It takes each road in order: the
+doors on the tailnet first, each bounded by `DOOR_WITHIN`, then the
+machine's key at its relay. Its caller makes the pipe and says the hello
+(`Ways`). Only a goodbye `revoked`, which the hello takes only signed by
+the machine's host key, ends the go as refused. Any other answer goes on
+to the next road: no answer, `forbidden`, an unsigned goodbye, or another
+machine's word at a stale name. A device's go and the Quiet's carry both
+go by it. The engine lends the hello once, `TeamDoors::hello`, which hands
+back the door that said welcome (`Welcomed`). The engine's own go as this
+machine (`engine/src/reach.rs`, `at_doors`) moves onto it next (3b-2).
+
+`network.go` is a device's go to a machine it reaches, by that
+machine's host key alone (#3045; `engine/src/going.rs`). It is local
+only and Administer, as `network.dial` is.
+- **Roads.** The device's record gives the roads: the door on the
+  tailnet first, then the relay. The engine gives the hello: the app's
+  origin, signed by the device's seed, which must be that device's key.
+- **One state.** One `Reach` is kept per device key and host key:
+  `connecting`, `live { road }`, `away { why }` or
+  `refused { code, why }`. `network.machines` gives each machine with
+  the calling device's own `reach`, and none before its own go.
+- **Refused.** Only the door's own goodbye `revoked`, signed by its host
+  key over the hello it answers, is `refused`; another refusal of its
+  waits as an away does. A refused device is
+  dialled there no more, by a go, the page's port or the Quiet, until
+  a go says `retry` for a Person's gesture.
+- **Away.** A relay's refusal, a connection closed with `GONE`, or no
+  answer is `away`. A go dials it again only after a wait that doubles
+  from one second to a minute; a connection the page or the Quiet asks
+  for is not held by that wait. Two goes to one machine at once are one:
+  the second hears `connecting`.
+
 A machine says where its door is served in the network's log, an entry
 `doors` it signs (ADR 0164, decision 8): asked of Tailscale as the
 serving settles, written only where the log says otherwise, and said
@@ -284,7 +317,7 @@ door, the seed and the same `team`), a call only main makes, marked
 (`Paired::team_doors`), with the door on the tailnet main is live at
 now, forgotten once main dials its relay again; the engine goes there
 first, and through the relay line where that door did not take the
-Quiet or there is none. This module
+Quiet or there is none, by the one go (`first_road`). This module
 (`engine/src/carry.rs`) follows the Person's Quiet and sets it at each
 team door as that device, by the key whose seed main handed; the engine
 says the door's hello (`engine/src/team.rs` of the `banda` crate,
