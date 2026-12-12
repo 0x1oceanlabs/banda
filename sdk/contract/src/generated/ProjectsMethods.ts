@@ -20,6 +20,8 @@ import type { ProjectList } from "./ProjectList";
 import type { ProjectSummary } from "./ProjectSummary";
 import type { RemoveCopy } from "./RemoveCopy";
 import type { RestoreProject } from "./RestoreProject";
+import type { SealedTo } from "./SealedTo";
+import type { SealedToAsk } from "./SealedToAsk";
 import type { Tool } from "./Tool";
 import type { TrustProject } from "./TrustProject";
 import type { UpdateProject } from "./UpdateProject";
@@ -147,10 +149,18 @@ uncopy: CommandMethod<RemoveCopy, null>,
  */
 backup: CallMethod<BackupProject, Backed>, 
 /**
- * Lands a Project's file here, opened by the recovery phrase, its
+ * Lands a Project's file here, opened by the recovery phrase or a
+ * device's key, its
  * Tasks at rest, its folder in `folder`, which is empty or not
  * made yet. A Project on this machine already is refused, unless
  * it comes as a copy; one cut short or not opened lands nothing.
  * Only a Person restores one.
  */
-restore: CommandMethod<RestoreProject, ProjectSummary>, };
+restore: CommandMethod<RestoreProject, ProjectSummary>, 
+/**
+ * The keys a Project's file on this machine is sealed to, each
+ * wrapping its own key, as a device of the Person's unwraps one
+ * with its seal key to open it (`restore`'s `key`). Only a Person
+ * asks.
+ */
+sealed_to: CallMethod<SealedToAsk, SealedTo>, };

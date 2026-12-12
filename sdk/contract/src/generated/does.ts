@@ -30,6 +30,7 @@ export const DOES = {
   "projects.uncopy": "act",
   "projects.backup": "act",
   "projects.restore": "act",
+  "projects.sealed_to": "read",
   "window.requests": "read",
   "window.answer": "act",
   "members.list": "read",

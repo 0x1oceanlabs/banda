@@ -9,9 +9,15 @@ export type RestoreProject = {
  */
 from: string, 
 /**
- * The recovery phrase it was sealed to, its words as they are typed.
+ * The recovery phrase it was sealed to, its words as they are typed;
+ * or else `key`.
  */
-phrase: string, 
+phrase?: string, 
+/**
+ * The file's own key, as a device of the Person's unwrapped it
+ * (`projects.sealed_to`). It goes no further than this opening.
+ */
+key?: string, 
 /**
  * The folder the Project's work is in here, which is there already:
  * absolute, or from the home folder.

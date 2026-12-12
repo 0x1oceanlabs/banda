@@ -7,8 +7,20 @@
  * device. The page says its public half to each machine it reaches, as
  * it first reaches it, with `network.seal_key`; the machine keeps it in
  * the network's log, which carries it to the Person's other machines.
+ *
+ * It opens a file as age does, here: of the keys the file's own key is
+ * wrapped to (`projects.sealed_to`), the one sealed to this device gives
+ * that key by X25519, HKDF-SHA256 and ChaCha20-Poly1305, and the page
+ * hands the engine that key alone, for that file alone. This is the one
+ * place of the window that imports a cipher.
  */
-import { base64url, type Engine, Refused } from "@banda/contract"
+import {
+  base64url,
+  bytesOf,
+  type Engine,
+  Refused,
+  type Wrapped,
+} from "@banda/contract"
 import { inBrowser, type Kept } from "../boot/browser"
 
 const SEAL_KEY = "seal"
@@ -60,6 +72,59 @@ export async function sayTo(
     if (one.status === "rejected" && !(one.reason instanceof Refused))
       told.delete(fresh[i]!)
   })
+}
+
+/** What age's X25519 stanza is wrapped for. */
+const STANZA = new TextEncoder().encode("age-encryption.org/v1/X25519")
+
+/** The key of a file sealed to `keys`, as this device's seal key unwraps
+ * the one sealed to it: 16 bytes as base64url, what `projects.restore`
+ * opens it by; none where the file was not sealed to this device, as one
+ * made before it said its key. */
+export async function fileKey(
+  keys: readonly Wrapped[],
+  kept: Kept = inBrowser()
+): Promise<string | undefined> {
+  const pair = await kept.get<CryptoKeyPair>(SEAL_KEY)
+  if (!pair) return undefined
+  // Loaded as a file is opened, not with the page.
+  const { chacha20poly1305 } = await import("@noble/ciphers/chacha.js")
+  const own = new Uint8Array(
+    await crypto.subtle.exportKey("raw", pair.publicKey)
+  )
+  for (const wrapped of keys) {
+    const share = bytesOf(wrapped.share)
+    const theirs = await crypto.subtle
+      .importKey("raw", share, { name: "X25519" }, false, [])
+      .catch(() => undefined)
+    if (!theirs) continue
+    // A share of low order gives no secret, and WebCrypto refuses it.
+    const shared = await crypto.subtle
+      .deriveBits({ name: "X25519", public: theirs }, pair.privateKey, 256)
+      .then((bits) => new Uint8Array(bits))
+      .catch(() => undefined)
+    if (!shared) continue
+    const salt = new Uint8Array([...share, ...own])
+    const secret = await crypto.subtle.importKey("raw", shared, "HKDF", false, [
+      "deriveBits",
+    ])
+    const wrapping = new Uint8Array(
+      await crypto.subtle.deriveBits(
+        { name: "HKDF", hash: "SHA-256", salt, info: STANZA },
+        secret,
+        256
+      )
+    )
+    try {
+      const opened = chacha20poly1305(wrapping, new Uint8Array(12)).decrypt(
+        bytesOf(wrapped.key)
+      )
+      if (opened.length === 16) return base64url(opened)
+    } catch {
+      // Sealed to another key: the next may be this device's.
+    }
+  }
+  return undefined
 }
 
 /** Forgets the key read and the machines told: for a test. */

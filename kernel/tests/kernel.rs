@@ -572,7 +572,23 @@ impl Sealer for Phrased {
         match by {
             Opening::Phrase(words) if words == "right" => Ok(from),
             Opening::Phrase(_) => Err(Refusal::forbidden("This phrase does not open this file.")),
+            Opening::Key(key) if key.as_str() == "BwcHBwcHBwcHBwcHBwcHBw" => Ok(from),
+            Opening::Key(_) => Err(Refusal::forbidden("This key does not open this file.")),
         }
+    }
+
+    fn wrapped(
+        &self,
+        mut from: Box<dyn std::io::Read + Send>,
+    ) -> Result<Vec<banda_kernel::Wrapped>, Refusal> {
+        let mut said = [0; SEALED.len()];
+        from.read_exact(&mut said).unwrap();
+        assert_eq!(said, SEALED);
+        let wrapped = banda_kernel::Wrapped {
+            share: "share".to_owned(),
+            key: "wrapped".to_owned(),
+        };
+        Ok(vec![wrapped])
     }
 }
 
@@ -975,13 +991,49 @@ async fn a_person_backs_a_project_up_and_restores_it_by_its_methods() {
         "empty again"
     );
 
-    let back = restore(&file, "right").await.unwrap();
+    // A device's key opens it as the phrase does: the keys it was sealed
+    // to are a Person's to ask for, and one road opens it, not two.
+    let ask = json!({ "from": file });
+    let sealed = other.call(person, "projects.sealed_to", None, None, ask.clone());
+    let sealed = sealed.await.unwrap();
+    assert_eq!(
+        sealed["keys"],
+        json!([{ "share": "share", "key": "wrapped" }])
+    );
+    let agent = Participant::Agent(banda_kernel::AgentId::new());
+    let refused = other.call(agent, "projects.sealed_to", None, None, ask);
+    assert_eq!(refused.await.unwrap_err().code, Code::Forbidden);
+    let by = |opening: Value| {
+        let mut ask = json!({ "from": file, "folder": folder });
+        ask.as_object_mut()
+            .unwrap()
+            .extend(opening.as_object().unwrap().clone());
+        let command = Some(CommandId::new());
+        other.call(person, "projects.restore", None, command, ask)
+    };
+    let seven = "BwcHBwcHBwcHBwcHBwcHBw";
+    let both = by(json!({ "key": seven, "phrase": "right" }))
+        .await
+        .unwrap_err();
+    assert_eq!(both.code, Code::Invalid, "{both:?}");
+    let wrong = by(json!({ "key": "CAgICAgICAgICAgICAgICA" }));
+    assert_eq!(wrong.await.unwrap_err().code, Code::Forbidden);
+    let back = by(json!({ "key": seven })).await.unwrap();
     assert_eq!(back["id"], json!(project.id));
     assert_eq!(back["trusted"], json!(false), "trusted only as said here");
     let listed = (other.call(person, "notes.list", Some(project.id), None, Value::Null))
         .await
         .unwrap();
     assert_eq!(listed["items"], json!(["first"]));
+    // The key opens this file alone and is written nowhere: not to the
+    // store, a log or a problem of the machine it opened on.
+    for path in walkdir(there.path()).into_iter().chain(walkdir(&folder)) {
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        let has = bytes.windows(seven.len()).any(|w| w == seven.as_bytes());
+        assert!(!has, "{} holds the key", path.display());
+    }
     let twice = restore(&file, "right").await.unwrap_err();
     assert_eq!(twice.code, Code::Conflict, "{twice:?}");
     drop(other);

@@ -1,6 +1,7 @@
 import { bytesOf, type Engine, Refused } from "@banda/contract"
 import { beforeEach, describe, expect, it } from "vitest"
-import { forget, sayTo, sealKey } from "./seal"
+import fixture from "./seal.fixture.json"
+import { fileKey, forget, sayTo, sealKey } from "./seal"
 
 const keeping = () => {
   const held = new Map<string, unknown>()
@@ -63,5 +64,44 @@ describe("a device's seal key", () => {
     expect(arc.said).toEqual(once)
     expect(own.said).toEqual(once)
     expect(away.said).toEqual([...once, ...once])
+  })
+})
+
+describe("a file this device opens", () => {
+  beforeEach(forget)
+
+  /** The fixture's key, kept as the page keeps its own: not to be handed
+   * out. */
+  const keptAs = async (d: string, x: string) => {
+    const key = { kty: "OKP", crv: "X25519", x }
+    const privateKey = await crypto.subtle.importKey(
+      "jwk",
+      { ...key, d },
+      { name: "X25519" },
+      false,
+      ["deriveBits"]
+    )
+    const pub = await crypto.subtle.importKey(
+      "jwk",
+      key,
+      { name: "X25519" },
+      true,
+      []
+    )
+    const kept = keeping()
+    kept.held.set("seal", { privateKey, publicKey: pub })
+    return kept
+  }
+
+  it("gives the key of a file the engine sealed to it, as age opens it there", async () => {
+    const kept = await keptAs(fixture.secret, fixture.public)
+    expect(await fileKey(fixture.keys, kept)).toBe(fixture.fileKey)
+  })
+
+  it("gives none for a file sealed to another device, or with no key kept", async () => {
+    const kept = keeping()
+    await sealKey(kept)
+    expect(await fileKey(fixture.keys, kept)).toBeUndefined()
+    expect(await fileKey(fixture.keys, keeping())).toBeUndefined()
   })
 })

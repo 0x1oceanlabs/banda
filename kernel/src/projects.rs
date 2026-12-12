@@ -101,12 +101,18 @@ crate::methods! {
         /// out. Only a Person makes one; refused where a file is there
         /// already.
         call backup(crate::backup::BackupProject) -> crate::backup::Backed, Manage;
-        /// Lands a Project's file here, opened by the recovery phrase, its
+        /// Lands a Project's file here, opened by the recovery phrase or a
+        /// device's key, its
         /// Tasks at rest, its folder in `folder`, which is empty or not
         /// made yet. A Project on this machine already is refused, unless
         /// it comes as a copy; one cut short or not opened lands nothing.
         /// Only a Person restores one.
         command restore(crate::backup::RestoreProject) -> ProjectSummary, Manage;
+        /// The keys a Project's file on this machine is sealed to, each
+        /// wrapping its own key, as a device of the Person's unwraps one
+        /// with its seal key to open it (`restore`'s `key`). Only a Person
+        /// asks.
+        call sealed_to(crate::backup::SealedToAsk) -> crate::backup::SealedTo, Manage, read;
     }
 }
 

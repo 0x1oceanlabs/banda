@@ -45,6 +45,7 @@ export type { Channel } from "./generated/Channel"
 export type { Named } from "./generated/Named"
 export type { WindowAnswer } from "./generated/WindowAnswer"
 export type { WindowRequest } from "./generated/WindowRequest"
+export type { Wrapped } from "./generated/Wrapped"
 export {
   Engine,
   Lost,

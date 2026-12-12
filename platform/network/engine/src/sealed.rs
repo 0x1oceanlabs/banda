@@ -19,19 +19,29 @@
 //! key it makes, whose public half it says with `network.seal_key` as
 //! its page first reaches each machine, and the log keeps as its `seal`
 //! entry. A device that
-//! has said none is no recipient yet. Not here yet: a device opening a
-//! file, and a team's admins' devices.
+//! has said none is no recipient yet.
+//!
+//! A device opens a file by that key, which never leaves it: the engine
+//! says the file's X25519 stanzas ([`Sealer::wrapped`]), the device's page
+//! unwraps the file's key from the one sealed to it, as age does
+//! (`client/web/src/devices/seal.ts`), and hands back that key alone
+//! ([`Opening::Key`]), which age checks against the file's header. Not
+//! here yet: a team's admins' devices.
 #![allow(deprecated)]
 
 use crate::{NetworkModule, Owner, Paired, internal, log};
 use age::x25519;
+use age_core::format::{FileKey, Stanza};
 use banda_kernel::methods::Nothing;
-use banda_kernel::{Call, DeviceId, Opening, PersonId, Refusal, Sealer, Sealing, now_ms};
+use banda_kernel::{Call, DeviceId, Opening, PersonId, Refusal, Sealer, Sealing, Wrapped, now_ms};
+use base64::Engine as _;
+use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
 use bip39::Mnemonic;
 use ring::hkdf;
 use ring::rand::{SecureRandom, SystemRandom};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
 use std::io::{self, BufReader, Read, Write};
 use ts_rs::TS;
 use zeroize::Zeroizing;
@@ -274,20 +284,81 @@ impl Sealer for Paired {
         from: Box<dyn Read + Send>,
         by: &Opening,
     ) -> Result<Box<dyn Read + Send>, Refusal> {
-        let Opening::Phrase(words) = by;
-        let key = identity(&phrase_of(words)?);
-        let opening = age::Decryptor::new_buffered(BufReader::new(from)).map_err(|_| {
-            Refusal::invalid("This is not a Project's file from Banda, or not whole.")
-        })?;
-        match opening.decrypt([&key as &dyn age::Identity].into_iter()) {
-            Ok(opened) => Ok(Box::new(opened)),
-            Err(age::DecryptError::NoMatchingKeys) => Err(Refusal::forbidden(
-                "This phrase does not open this file: it was sealed to another.",
+        let key: Box<dyn age::Identity> = match by {
+            Opening::Phrase(words) => Box::new(identity(&phrase_of(words)?)),
+            Opening::Key(key) => Box::new(Handed(file_key(key)?)),
+        };
+        let opening =
+            age::Decryptor::new_buffered(BufReader::new(from)).map_err(|_| not_whole())?;
+        match (opening.decrypt([&*key].into_iter()), by) {
+            (Ok(opened), _) => Ok(Box::new(opened)),
+            // A key handed in that is not the file's fails its header's
+            // check, which says nothing else of the file.
+            (Err(_), Opening::Key(_)) => Err(Refusal::forbidden(
+                "This device's key does not open this file.",
             )),
-            Err(_) => Err(Refusal::invalid(
-                "This is not a Project's file from Banda, or not whole.",
-            )),
+            (Err(age::DecryptError::NoMatchingKeys), Opening::Phrase(_)) => {
+                Err(Refusal::forbidden(
+                    "This phrase does not open this file: it was sealed to another.",
+                ))
+            }
+            (Err(_), Opening::Phrase(_)) => Err(not_whole()),
         }
+    }
+
+    fn wrapped(&self, from: Box<dyn Read + Send>) -> Result<Vec<Wrapped>, Refusal> {
+        let opening =
+            age::Decryptor::new_buffered(BufReader::new(from)).map_err(|_| not_whole())?;
+        let listed = Listed::default();
+        let _ = opening.decrypt([&listed as &dyn age::Identity].into_iter());
+        Ok(listed.0.into_inner())
+    }
+}
+
+/// A file's key as a device hands it: 16 bytes, as base64url.
+fn file_key(said: &str) -> Result<Zeroizing<[u8; 16]>, Refusal> {
+    let bytes = Zeroizing::new(URL_SAFE_NO_PAD.decode(said).unwrap_or_default());
+    let key = <[u8; 16]>::try_from(bytes.as_slice());
+    (key.map(Zeroizing::new))
+        .map_err(|_| Refusal::invalid("A file's key is 16 bytes, as base64url."))
+}
+
+fn not_whole() -> Refusal {
+    Refusal::invalid("This is not a Project's file from Banda, or not whole.")
+}
+
+/// A file's key a device handed in: what it answers for the file's
+/// X25519 stanzas, which age then checks against the header.
+struct Handed(Zeroizing<[u8; 16]>);
+
+impl age::Identity for Handed {
+    fn unwrap_stanza(&self, stanza: &Stanza) -> Option<Result<FileKey, age::DecryptError>> {
+        (stanza.tag == "X25519").then(|| {
+            let mut key = Box::new([0; 16]);
+            key.copy_from_slice(&*self.0);
+            Ok(FileKey::new(key))
+        })
+    }
+}
+
+/// Lists a file's X25519 stanzas as it is asked to open it, and opens
+/// none.
+#[derive(Default)]
+struct Listed(RefCell<Vec<Wrapped>>);
+
+impl age::Identity for Listed {
+    fn unwrap_stanza(&self, stanza: &Stanza) -> Option<Result<FileKey, age::DecryptError>> {
+        let share = (stanza.args.first())
+            .filter(|_| stanza.tag == "X25519" && stanza.body.len() == 32)
+            .and_then(|share| STANDARD_NO_PAD.decode(share).ok())
+            .filter(|share| share.len() == 32);
+        if let Some(share) = share {
+            self.0.borrow_mut().push(Wrapped {
+                share: URL_SAFE_NO_PAD.encode(share),
+                key: URL_SAFE_NO_PAD.encode(&stanza.body),
+            });
+        }
+        None
     }
 }
 
@@ -334,11 +405,7 @@ mod tests {
             !sealed.windows(inside.len()).any(|at| at == inside),
             "sealed"
         );
-        let by = Opening::Phrase(words.to_owned());
-        let mut opened = paired.open(Box::new(io::Cursor::new(sealed)), &by)?;
-        let mut read = Vec::new();
-        opened.read_to_end(&mut read).unwrap();
-        Ok(read)
+        opened(paired, &sealed, &Opening::Phrase(words.to_owned()))
     }
 
     /// A phrase made on one machine is in the network's log: another
@@ -518,5 +585,115 @@ mod tests {
             "{refused:?}"
         );
         assert!(phrase_of("hello world").is_err());
+    }
+
+    /// Opens a file as an X25519 key does, and keeps the file's key it
+    /// unwrapped: what a device's page hands back.
+    struct Recorded(x25519::Identity, RefCell<Option<[u8; 16]>>);
+
+    impl age::Identity for Recorded {
+        fn unwrap_stanza(&self, stanza: &Stanza) -> Option<Result<FileKey, age::DecryptError>> {
+            use age::secrecy::ExposeSecret;
+            Some(self.0.unwrap_stanza(stanza)?.map(|key| {
+                let bytes = *key.expose_secret();
+                *self.1.borrow_mut() = Some(bytes);
+                FileKey::new(Box::new(bytes))
+            }))
+        }
+    }
+
+    /// The key of `file` as `key` unwraps it.
+    fn file_key_of(file: &[u8], key: &x25519::Identity) -> [u8; 16] {
+        let recorded = Recorded(key.clone(), RefCell::new(None));
+        let opening = age::Decryptor::new_buffered(file).unwrap();
+        let _ = opening.decrypt([&recorded as &dyn age::Identity].into_iter());
+        recorded.1.into_inner().expect("sealed to it")
+    }
+
+    /// What `file` holds, opened `by` on `paired`.
+    fn opened(paired: &Paired, file: &[u8], by: &Opening) -> Result<Vec<u8>, Refusal> {
+        let mut opened = paired.open(Box::new(io::Cursor::new(file.to_vec())), by)?;
+        let mut read = Vec::new();
+        let cut = |error: io::Error| Refusal::invalid(error.to_string());
+        opened.read_to_end(&mut read).map_err(cut)?;
+        Ok(read)
+    }
+
+    /// A device opens a file by the key it unwrapped from the stanza
+    /// sealed to it: the engine says them all, and opens by that key
+    /// alone, which its header holds to.
+    #[test]
+    fn a_device_opens_a_file_by_the_key_it_unwraps_and_by_no_other() {
+        let state = tempfile::tempdir().unwrap();
+        let paired = Paired::open(state.path(), PersonId::new()).unwrap();
+        paired.new_phrase(Owner::machine()).unwrap();
+        let (laptop, _) = pair(&paired, 1);
+        let seal = x25519::Identity::generate();
+        paired.say_seal(laptop, raw(&seal)).unwrap();
+        let file = sealed(&paired, b"inside");
+
+        let listed = paired.wrapped(Box::new(io::Cursor::new(file.clone())));
+        let listed = listed.unwrap();
+        assert_eq!(listed.len(), 2, "the phrase's and the laptop's");
+        let key = |bytes: &[u8]| Opening::Key(Zeroizing::new(URL_SAFE_NO_PAD.encode(bytes)));
+        let key = key(&file_key_of(&file, &seal));
+        assert_eq!(opened(&paired, &file, &key).unwrap(), b"inside");
+        let wrong = Opening::Key(Zeroizing::new(URL_SAFE_NO_PAD.encode([0; 16])));
+        let wrong = opened(&paired, &file, &wrong).unwrap_err();
+        assert_eq!(wrong.code, Code::Forbidden, "{wrong:?}");
+        let cut = Opening::Key(Zeroizing::new("Bwc".to_owned()));
+        let cut = opened(&paired, &file, &cut).unwrap_err();
+        assert_eq!(cut.code, Code::Invalid, "a key cut short: {cut:?}");
+        let short = &file[..file.len() - 8];
+        assert!(opened(&paired, short, &key).is_err(), "a file cut short");
+        let not = paired.wrapped(Box::new(io::Cursor::new(b"not age".to_vec())));
+        assert_eq!(not.unwrap_err().code, Code::Invalid);
+    }
+
+    /// The window's test of its half (`client/web/src/devices/seal.ts`)
+    /// unwraps a file sealed here to a key it is given: made where there
+    /// is none, which fails until it is committed, and held to what age
+    /// opens here ever after.
+    #[test]
+    fn the_window_s_fixture_is_a_file_sealed_to_its_key() {
+        use serde_json::{Value, json};
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../client/web/src/devices/seal.fixture.json");
+        let state = tempfile::tempdir().unwrap();
+        let paired = Paired::open(state.path(), PersonId::new()).unwrap();
+        if !path.exists() {
+            let seal = x25519::Identity::generate();
+            let recipient = seal.to_public();
+            let encryptor =
+                age::Encryptor::with_recipients([&recipient as &dyn age::Recipient].into_iter())
+                    .unwrap();
+            let mut file = Vec::new();
+            let mut writing = encryptor.wrap_output(&mut file).unwrap();
+            writing.write_all(b"inside").unwrap();
+            writing.finish().unwrap();
+            use age::secrecy::ExposeSecret;
+            let (_, secret) = bech32::decode(seal.to_string().expose_secret()).unwrap();
+            let keys = paired.wrapped(Box::new(io::Cursor::new(file.clone())));
+            let made = json!({
+                "secret": URL_SAFE_NO_PAD.encode(secret),
+                "public": raw(&seal),
+                "keys": keys.unwrap(),
+                "fileKey": URL_SAFE_NO_PAD.encode(file_key_of(&file, &seal)),
+                "file": URL_SAFE_NO_PAD.encode(&file),
+            });
+            let made = serde_json::to_string_pretty(&made).unwrap();
+            std::fs::write(&path, made + "\n").unwrap();
+            panic!(
+                "{} was missing and is written now: commit it",
+                path.display()
+            );
+        }
+        let fixture: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let said = |name: &str| fixture[name].as_str().unwrap().to_owned();
+        let file = URL_SAFE_NO_PAD.decode(said("file")).unwrap();
+        let by = Opening::Key(Zeroizing::new(said("fileKey")));
+        assert_eq!(opened(&paired, &file, &by).unwrap(), b"inside");
+        let keys = paired.wrapped(Box::new(io::Cursor::new(file)));
+        assert_eq!(json!(keys.unwrap()), fixture["keys"]);
     }
 }

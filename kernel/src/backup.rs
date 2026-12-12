@@ -144,6 +144,23 @@ pub trait Sealer: Send + Sync + 'static {
         from: Box<dyn Read + Send>,
         by: &Opening,
     ) -> Result<Box<dyn Read + Send>, Refusal>;
+
+    /// The keys `from`, a file [`Sealer::seal`] sealed, says its own key
+    /// is wrapped to, as a device unwraps one with its seal key; refused
+    /// in words for what is no such file.
+    fn wrapped(&self, from: Box<dyn Read + Send>) -> Result<Vec<Wrapped>, Refusal>;
+}
+
+/// A file's own key as one key it was sealed to wraps it: what a device
+/// unwraps with its seal key, and hands back as [`Opening::Key`]. Both
+/// are the sealer's text, as base64url; nothing in it is secret.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS, schemars::JsonSchema)]
+#[ts(export)]
+pub struct Wrapped {
+    /// What it was wrapped with, for this file alone.
+    pub share: String,
+    /// The file's key, wrapped.
+    pub key: String,
 }
 
 /// A file being sealed: written whole, then finished, or it is not whole.
@@ -152,11 +169,15 @@ pub trait Sealing: Write + Send {
     fn finish(self: Box<Self>) -> io::Result<()>;
 }
 
-/// What opens a Project's file. Held in memory only, for one opening.
+/// What opens a Project's file. Held in memory only, for one opening,
+/// and never written.
 pub enum Opening {
     /// The recovery phrase the Person was shown, its words as they typed
     /// them.
     Phrase(String),
+    /// The file's own key, as a device of the Person's unwrapped it from
+    /// one of its [`Wrapped`] keys, in the sealer's text.
+    Key(zeroize::Zeroizing<String>),
 }
 
 impl Kernel {
@@ -372,13 +393,36 @@ pub(crate) struct Backed {
     left_out: Vec<LeftOut>,
 }
 
+/// `projects.sealed_to`'s ask.
+#[derive(Deserialize, TS, schemars::JsonSchema)]
+pub(crate) struct SealedToAsk {
+    /// The file, on this machine: absolute, or from the home folder.
+    from: String,
+}
+
+/// What `projects.sealed_to` says of a file.
+#[derive(Serialize, TS, schemars::JsonSchema)]
+pub(crate) struct SealedTo {
+    /// Its key as each key it was sealed to wraps it: a device tries each
+    /// with its seal key, and one opens where the file was sealed to it.
+    keys: Vec<Wrapped>,
+}
+
 /// `projects.restore`'s ask.
 #[derive(Deserialize, TS, schemars::JsonSchema)]
 pub(crate) struct RestoreProject {
     /// The file, on this machine: absolute, or from the home folder.
     from: String,
-    /// The recovery phrase it was sealed to, its words as they are typed.
-    phrase: String,
+    /// The recovery phrase it was sealed to, its words as they are typed;
+    /// or else `key`.
+    #[serde(default)]
+    #[ts(optional)]
+    phrase: Option<String>,
+    /// The file's own key, as a device of the Person's unwrapped it
+    /// (`projects.sealed_to`). It goes no further than this opening.
+    #[serde(default)]
+    #[ts(optional)]
+    key: Option<String>,
     /// The folder the Project's work is in here, which is there already:
     /// absolute, or from the home folder.
     folder: String,
@@ -468,24 +512,50 @@ impl Kernel {
         restore: RestoreProject,
     ) -> Result<ProjectSummary, Refusal> {
         self.persons(&ask, "restores")?;
-        let from = from_home(&restore.from)?;
-        let file = File::open(&from).map_err(|error| match error.kind() {
-            io::ErrorKind::NotFound => {
-                Refusal::not_found(format!("There is no file at {}.", from.display()))
+        let by = match (restore.phrase, restore.key) {
+            (Some(words), None) => Opening::Phrase(words),
+            (None, Some(key)) => Opening::Key(zeroize::Zeroizing::new(key)),
+            _ => {
+                return Err(Refusal::invalid(
+                    "Open a Project's file by its recovery phrase or by a device's key: one of them.",
+                ));
             }
-            _ => Refusal::invalid(format!("{} cannot be read: {error}.", from.display())),
-        })?;
+        };
+        let file = opened(&restore.from)?;
         let landing = Landing {
             folder: from_home(&restore.folder)?,
             copy: restore.copy == Some(true),
             trusted: restore.trusted == Some(true),
         };
-        let phrase = Opening::Phrase(restore.phrase);
-        let (_, summary) = self
-            .unpack(io::BufReader::new(file), phrase, landing)
-            .await?;
+        let (_, summary) = self.unpack(io::BufReader::new(file), by, landing).await?;
         self.find_sign_now(summary).await
     }
+
+    /// `projects.sealed_to`: a Person's, as a restore is.
+    pub(crate) async fn sealed_to(
+        &self,
+        ask: Own<'_>,
+        asked: SealedToAsk,
+    ) -> Result<SealedTo, Refusal> {
+        self.persons(&ask, "opens")?;
+        let sealer = self.sealer()?;
+        let file = opened(&asked.from)?;
+        let keys = tokio::task::spawn_blocking(move || sealer.wrapped(Box::new(file)));
+        let keys = keys.await.map_err(|_| Error::Closed)??;
+        Ok(SealedTo { keys })
+    }
+}
+
+/// The file at `from`, absolute or from the home folder, opened to be
+/// read; or why not in words.
+fn opened(from: &str) -> Result<File, Refusal> {
+    let from = from_home(from)?;
+    File::open(&from).map_err(|error| match error.kind() {
+        io::ErrorKind::NotFound => {
+            Refusal::not_found(format!("There is no file at {}.", from.display()))
+        }
+        _ => Refusal::invalid(format!("{} cannot be read: {error}.", from.display())),
+    })
 }
 
 /// Refuses, in words, a store at `path` whose copy in memory would not fit

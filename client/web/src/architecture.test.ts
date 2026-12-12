@@ -3010,3 +3010,17 @@ test("the fold lint finds an apply that folds, named or written, and none that r
     0
   )
 })
+
+/** A cipher of the page's own is one place's (ADR 0184, #3053): a device
+ * opens a Project's file there, by its seal key, and hands the engine
+ * that file's key alone. */
+test("only the device's seal imports a cipher", () => {
+  const ciphering = pageCode
+    .flatMap((folder) => sources(folder))
+    .filter((file) => file !== import.meta.filename)
+    .filter((file) =>
+      imports(code(file)).some((name) => name.startsWith("@noble/"))
+    )
+    .map((file) => relative(root, file).split(sep).join("/"))
+  expect(ciphering).toEqual(["client/web/src/devices/seal.ts"])
+})

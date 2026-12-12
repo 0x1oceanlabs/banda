@@ -1186,6 +1186,10 @@ mod tests {
         let marked = [
             ("projects.browse", "it lists the folders a path names"),
             ("projects.foreign", "it looks at a folder for Add Project"),
+            (
+                "projects.sealed_to",
+                "it reads the keys a Project's file is sealed to, for the Person alone",
+            ),
             ("window.requests", "it listens for what to ask the window"),
             ("terminal.watch", "it says what a terminal shows"),
             (

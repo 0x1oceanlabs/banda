@@ -194,7 +194,14 @@ One this Banda does not read is left out, not a refusal of every file. A device 
 recipient yet, and one removed is none from then on. It seals the
 owner's file alone: a team member's waits for keys of their own, the
 admins' devices beside them, and is refused in words until then (#3049).
-Not yet: a device opening a file (#2949). age's post-quantum recipients seal to none but their
+A device opens a file by that key, which never leaves it: its page
+unwraps the file's key from the stanza `projects.sealed_to` says
+(`client/web/src/devices/seal.ts`, the one place of the window with a
+cipher) and hands the engine that key alone, by which it opens the file
+for `projects.restore`, 16 bytes as base64url, which this crate reads;
+age holds the key to the header's MAC, so a wrong one is refused in
+words. The page loads its cipher only as it opens a file. The window's screens that do so are not built
+yet (#2949). age's post-quantum recipients seal to none but their
 own kind, so the phrase's key is age's classic X25519, as a browser's
 would be. This crate is the one that names age too.
 
