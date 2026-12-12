@@ -564,6 +564,18 @@ fn a_test_item_is_cut_to_its_end_and_what_follows_it_is_kept() {
     // `all(test, …)` is a test's too.
     let gated = "#[cfg(all(test, unix))]\n// a note;\nfn g() {\n}\nfn h() {}\n// kept";
     assert_eq!(cut::without_tests(gated), ["fn h() {}", "// kept"]);
+    // A signature over many lines is cut whole, at its body's end.
+    let long = "#[cfg(test)]\nfn at<'a>(\n    a: u8,\n    b: u8,\n) -> u8 {\n    a\n}\nfn i() {}";
+    assert_eq!(cut::without_tests(long), ["fn i() {}"]);
+    // A brace in a string, or in a raw string with `"` in it, is none.
+    let text = "#[cfg(test)]\nmod t {\n    const J: &str = \"{\";\n    const R: &str = r#\"\"{\"\"#;\n}\nfn j() {}";
+    assert_eq!(cut::without_tests(text), ["fn j() {}"]);
+    // A last field with no comma ends at the brace around it, kept.
+    let field = "S {\n    a: 1,\n    #[cfg(test)]\n    b: 2\n}\nfn k() {}";
+    assert_eq!(
+        cut::without_tests(field),
+        ["S {", "    a: 1,", "}", "fn k() {}"]
+    );
 }
 
 /// How often `code` makes a channel with no bound: tokio's
