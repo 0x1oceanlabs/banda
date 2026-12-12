@@ -6,21 +6,36 @@ starts, ends or freezes a track changes this page.
 
 ## In play
 
-Six tracks since 2026-12-08, and `terminal` since 2026-12-11. Each is a
-label, `track:<name>`, and one plan issue; a slice is a sub-issue of its
-plan, and that issue says where the slice stands. A PR names its track
-and closes its slice.
+Since 2026-12-12 the tracks serve version 1.0, which is six things Roma
+named on 2026-12-11. A track is still a label, `track:<name>`, and one
+plan issue; a slice is a sub-issue of its plan, and that issue says where
+the slice stands. A PR names its track and closes its slice.
 
-| Track | It builds | It is done when | Its plan |
-| --- | --- | --- | --- |
-| **`ground`** | CI that checks `main`, the checks that hold the shape, order on GitHub | a red `main` is seen the hour it goes red, and a PR that raises a list is refused | [#2563](https://github.com/0x1oceanlabs/banda/issues/2563) |
-| **`agents`** | an Agent's work, Agents writing to each other and what wakes a Task, as deep modules | an engine restarts and every Agent goes on | [#2565](https://github.com/0x1oceanlabs/banda/issues/2565) |
-| **`server`** | the engine on a server, many machines on one computer, members and roles | each Person has a machine on a company's computer, and two people work in one Project | [#2567](https://github.com/0x1oceanlabs/banda/issues/2567) |
-| **`cloud`** | a machine reached with no tailnet, then the account, the directory of machines and push | a laptop on another network opens a machine by an invitation alone | [#2569](https://github.com/0x1oceanlabs/banda/issues/2569) |
-| **`client`** | the engine works alone; a thin client on a weak link | a browser at a door does what the desktop does | [#2571](https://github.com/0x1oceanlabs/banda/issues/2571) |
-| **`browser`** | the browser's Pane and its tools, put in order | its review's plan is in | [#2573](https://github.com/0x1oceanlabs/banda/issues/2573) |
-| **`terminal`** | the terminal for a day's work: what was never tried, its bugs, Windows, as one deep module | a day in a terminal on Linux, the Mac and Windows loses nothing across updates, restarts and crashes | [#3007](https://github.com/0x1oceanlabs/banda/issues/3007) |
+| 1.0 needs | Built by | It is done when |
+| --- | --- | --- |
+| 1. A green `main`, and builds a Person installs on Linux, macOS and Windows | `ground` | a red `main` is seen the hour it goes red, and a signed Stable comes out on the three systems |
+| 2. Banda Cloud: the relay, joining and reaching machines, then the account | `cloud` | a laptop on another network opens a machine by an invitation alone, and Roma's walk of it finds nothing |
+| 3. The window redesigned, with its spaces | `client`, then `ux` | a browser at a door does what the desktop does, and the redesign's mocks are chosen and built |
+| 4. The kernel and a team: Tasks, the move, the backup, members and rights | `server`, `agents` | two people work in one Project on a company's computer, and a Project packed on one machine opens on another |
+| 5. A phone, over the relay and the redesign | `phone` | its plan says |
+| 6. Arc: one central session that helps lead the rest | `arc` | its plan says |
 
+How much of each runs, by Roma's choice of 2026-12-12 ("four at full
+strength"):
+
+| Track | Now | Its plan |
+| --- | --- | --- |
+| **`ground`** | full strength | [#2563](https://github.com/0x1oceanlabs/banda/issues/2563) |
+| **`cloud`** | full strength | [#2569](https://github.com/0x1oceanlabs/banda/issues/2569) |
+| **`client`** | full strength: what `ux` and `phone` stand on comes first | [#2571](https://github.com/0x1oceanlabs/banda/issues/2571) |
+| **`server`**, **`agents`** | full strength, to finish and mend what is built: no new line of work starts | [#2567](https://github.com/0x1oceanlabs/banda/issues/2567), [#2565](https://github.com/0x1oceanlabs/banda/issues/2565) |
+| **`ux`** | no code: Roma's choices of the spaces, by mocks | [#2742](https://github.com/0x1oceanlabs/banda/issues/2742) |
+| **`phone`** | no code but a spike: how a client with no UDP reaches a machine, and what the first version holds | [#2993](https://github.com/0x1oceanlabs/banda/issues/2993) |
+| **`arc`** | no code: a note of its first slice's architecture | [#2748](https://github.com/0x1oceanlabs/banda/issues/2748) |
+| **`terminal`**, **`browser`** | beside 1.0: one slice at a time, bugs first | [#3007](https://github.com/0x1oceanlabs/banda/issues/3007), [#2573](https://github.com/0x1oceanlabs/banda/issues/2573) |
+
+- In a track at full strength a slice is closed once it was tried, on two
+  machines where it crosses them.
 - Why these, their steps and what depends on what:
   [the refactoring plan](research/2026-12-07-deep-refactor-plan.md).
   A step of refactoring is taken with the slice that needs it, not ahead.
@@ -41,10 +56,12 @@ and closes its slice.
 
 Everything else. No session starts it without Roma's word.
 
-- Three tracks that wait, each a label with no plan yet: `phone` (the
-  shell, the input, the list) and `ux` (how windows are arranged) after
-  `client`; `arc` (a proactive Agent, dictation and a voice) after
-  `agents`.
+- A track's code where the table above says "no code", and a second
+  slice at once in `terminal` or `browser`.
+- What is not in 1.0: Agents of other makers (A2A), one place for access
+  to MCP servers and accounts, traces by OpenTelemetry, a browser's tab
+  through the relay, hosting in Banda Cloud. Each stays an idea until 1.0
+  is out.
 - What the tracks put off, what Roma set aside, and parked ideas: the
   issues with the label
   [`backlog`](https://github.com/0x1oceanlabs/banda/issues?q=is%3Aopen+label%3Abacklog),
