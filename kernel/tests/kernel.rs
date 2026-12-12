@@ -3245,6 +3245,7 @@ async fn a_pass_connects_as_its_agent_and_only_in_its_project() {
         json!({ "type": "call", "id": 2, "method": "notes.list", "project": other.id }),
         json!({ "type": "subscribe", "id": 3, "project": other.id, "after": 0 }),
         json!({ "type": "stream", "id": 4, "project": other.id, "method": "notes.count" }),
+        json!({ "type": "call", "id": 10, "method": "projects.sign", "params": { "project": other.id } }),
     ];
     for frame in elsewhere {
         let refused = ask(frame.clone()).await;

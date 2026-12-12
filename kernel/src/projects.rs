@@ -1209,9 +1209,10 @@ impl Kernel {
 
     async fn sign(
         &self,
-        _: Own<'_>,
+        ask: Own<'_>,
         OneProject { project }: OneProject,
     ) -> Result<Option<String>, Refusal> {
+        access::within(ask.only, Some(project))?;
         let entry = self.projects.read().await.get(&project).cloned();
         let entry = entry.ok_or_else(no_project)?;
         Ok((entry.picture()).and_then(|kept| sign::data_url(&entry.data(), &kept)))
