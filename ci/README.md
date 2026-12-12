@@ -335,6 +335,13 @@ before, and the `banda` cask in the tap takes its zip. The release stays
 a Dev for Banda Dev, which takes every release. Promoting the Stable that
 is out again finishes a run that stopped.
 
+Before it changes anything, it says what `tests (Windows)` and `macos`
+said at the Dev's commit, with each run's address: neither is a merge
+gate, so a Dev can be out with one red. Where none finished there, a
+newer push cancelled it or it did not run, it names the first that
+finished on a later commit, within a day. It refuses nothing for them:
+whether a red run holds is Roma's word (#2663).
+
 `node scripts/withdraw.mjs 1781 "<why>"` takes a bad release back (ADR
 0092, decision 10): it deletes that release and every one above it, on
 Roma's yes, and keeps their tags. It puts Latest on the Stable before,

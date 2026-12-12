@@ -17,7 +17,10 @@
 //   its prerelease mark off and marks it Latest, which is how Banda finds
 //   it (`feed::Which::takes`), and writes into its notes the PRs main
 //   took since the Stable before;
-// - writes the `banda` cask into the tap from the release's zip.
+// - writes the `banda` cask into the tap from the release's zip;
+// - says what `tests (Windows)` and `macos`, no merge gate, said at the
+//   Dev's commit (`saidAt`), and refuses nothing for it: whether a red
+//   one holds is Roma's word (#2663).
 //
 // The release stays a Dev: its tag, its files and Banda Dev's update
 // files are as they were, and Banda Dev takes every release. Promoting
@@ -40,6 +43,7 @@ import {
   saidOf,
 } from "../sdk/contract/src/version.ts"
 import {
+  ASIDE_RUNS,
   FIRST_STABLE,
   REPO,
   STABLE_FEEDS,
@@ -53,6 +57,7 @@ import {
   orNone,
   outIn,
   prsBetween,
+  saidAt,
   stablesIn,
   told,
   tokenOf,
@@ -245,6 +250,10 @@ console.log(
 console.log(
   `  cask: ${CASK} in ${tap} at ${version}${line.cask ? `; it is at ${line.cask}` : "; there is none yet"}`
 )
+const { sha } = await github("GET", `/repos/${repo}/commits/${tag}`)
+for (const workflow of ASIDE_RUNS) {
+  console.log(`  ${workflow}: ${await saidAt(github, repo, sha, workflow)}`)
+}
 if (dry) {
   console.log("A dry run: nothing was changed.")
   process.exit(0)
