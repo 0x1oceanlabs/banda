@@ -5,7 +5,6 @@
 
 mod cut;
 
-use cut::braces;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -392,14 +391,17 @@ fn asks_for_an_agent(code: &str) -> usize {
         }
         text.push_str(line);
     }
-    let asked: usize = [".agent().is_some()", ".agent().is_none()", ".agent() else"]
-        .iter()
-        .map(|needle| text.matches(needle).count())
-        .sum();
+    let asked = holds(
+        &[&text],
+        &[".agent().is_some()", ".agent().is_none()", ".agent() else"],
+    );
     let matched = (text.match_indices("match "))
         .filter(|(at, _)| {
             let rest = &text[at + "match ".len()..];
-            rest[..rest.find('{').unwrap_or(rest.len())].contains(".agent()")
+            rest.split('{')
+                .next()
+                .unwrap_or_default()
+                .contains(".agent()")
         })
         .count();
     let refused = (text.match_indices("Participant::Agent("))
@@ -416,18 +418,13 @@ fn refuses(text: &str) -> bool {
     for (at, c) in text.char_indices() {
         match c {
             '(' | '[' | '{' => depth += 1,
-            ')' | ']' => depth -= 1,
-            // The arm's or the block's body ended with no refusal.
-            '}' => {
-                depth -= 1;
-                if depth <= 0 {
-                    return false;
-                }
-            }
+            ')' | ']' | '}' => depth -= 1,
             ',' | ';' if depth <= 0 => return false,
             _ => {}
         }
-        if depth < 0 {
+        // Out of the bracket it is in, or past the end of its arm's or
+        // its block's body, with no refusal.
+        if depth < 0 || (c == '}' && depth == 0) {
             return false;
         }
         if text[at..].starts_with("Err(") && !text[..at].ends_with("let ") {
@@ -628,6 +625,7 @@ fn holds(lines: &[&str], needles: &[&str]) -> usize {
 fn a_test_item_is_cut_to_its_end_and_what_follows_it_is_kept() {
     let code = "fn a() {}\n// fn b() {}\n#[cfg(test)]\nfn c() {\n    let s = \"}\";\n}\nfn d() {}\n#[cfg(test)]\nmod tests;\nfn e() {}";
     assert_eq!(cut::code(code), ["fn a() {}", "fn d() {}", "fn e() {}"]);
+    let braces = |line| cut::Reader::default().braces(line);
     assert_eq!(braces(r#"let a = '{'; let b = "{"; fn f<'a>() {"#), (1, 0));
     // The one cutter keeps comments, and a comment's `;` ends no item;
     // `all(test, …)` is a test's too.
@@ -652,6 +650,9 @@ fn a_test_item_is_cut_to_its_end_and_what_follows_it_is_kept() {
     // A `where`'s `,` is the signature's, not the item's end.
     let bound = "#[cfg(test)]\nfn h<T>(x: T)\nwhere\n    T: Clone,\n{\n    w();\n}\nfn n() {}";
     assert_eq!(cut::without_tests(bound), ["fn n() {}"]);
+    // A field is no item for a word it starts with: `implied`'s `,` ends it.
+    let field = "S {\n    #[cfg(test)]\n    implied: bool,\n    b: u8,\n}";
+    assert_eq!(cut::without_tests(field), ["S {", "    b: u8,", "}"]);
     // An escaped quote is a character, and the brace after it none.
     let quote = "#[cfg(test)]\nfn q() {\n    let p = ('\\'', '{');\n}\nfn o() {}";
     assert_eq!(cut::without_tests(quote), ["fn o() {}"]);
@@ -807,24 +808,20 @@ fn the_count_sees_a_connection_out_and_no_comment_nor_test() {
 /// or struct whose first line starts so, at its own depth: what a nested
 /// body holds is left out, as are comments and tests. None when no line
 /// starts so: a block renamed counts naught, which its ceiling fails.
-fn blocks<'a>(code: &'a str, header: &str) -> Vec<Vec<&'a str>> {
-    let mut lines = cut::code(code).into_iter();
-    let mut found = Vec::new();
-    while let Some(first) = lines.find(|line| line.trim_start().starts_with(header)) {
-        let (opens, closes) = braces(first);
-        let mut depth = opens as isize - closes as isize;
-        let mut kept = Vec::new();
-        while depth > 0 {
-            let Some(line) = lines.next() else { break };
-            if depth == 1 {
-                kept.push(line.trim());
-            }
-            let (opens, closes) = braces(line);
+fn blocks<'a>(code: &'a str, header: &str) -> Vec<&'a str> {
+    let mut reader = cut::Reader::default();
+    let (mut depth, mut kept) = (0isize, Vec::new());
+    for line in cut::code(code) {
+        let starts = reader.in_code() && line.trim_start().starts_with(header);
+        if depth == 1 {
+            kept.push(line.trim());
+        }
+        let (opens, closes) = reader.braces(line);
+        if depth > 0 || starts {
             depth += opens as isize - closes as isize;
         }
-        found.push(kept);
     }
-    found
+    kept
 }
 
 /// The text of a member with its visibility taken off: `pub fn a` is
@@ -842,7 +839,7 @@ fn unveiled(line: &str) -> (bool, &str) {
 /// `impl` of a type counted: every `fn` of a trait, or the public ones of
 /// an `impl` when `public` says so. Naught when none opens.
 fn methods(code: &str, header: &str, public: bool) -> usize {
-    (blocks(code, header).concat().iter())
+    (blocks(code, header).iter())
         .map(|line| unveiled(line))
         .filter(|(open, _)| *open || !public)
         .filter(|(_, rest)| {
@@ -854,7 +851,7 @@ fn methods(code: &str, header: &str, public: bool) -> usize {
 
 /// How many fields the struct `header` opens in `code` has.
 fn fields(code: &str, header: &str) -> usize {
-    (blocks(code, header).concat().iter())
+    (blocks(code, header).iter())
         .filter(|line| {
             let (_, rest) = unveiled(line);
             let name = rest.split(':').next().unwrap_or_default();
@@ -867,9 +864,9 @@ fn fields(code: &str, header: &str) -> usize {
 
 /// What a module's author faces (the deep refactor plan's §7, row 6): the
 /// methods of the trait `Module` and the public ones of `ModuleProject`,
-/// in each of its `impl`s in the kernel,
-/// and the fields of `Call` and `Caller`. Each is held at its ceiling, so
-/// a fall fails too and lowers it. A widening rises only by a commit's
+/// in each of its `impl`s in the kernel, and the fields of `Call` and
+/// `Caller`. Each is held at its ceiling, so a fall fails too and lowers
+/// it. A widening rises only by a commit's
 /// trailer `List-Raise: <name>, <Roma's word>`. Where a standing ADR Roma
 /// accepted asks for it (as ADR 0179's members and role may widen
 /// `Caller`), the ADR is that word: `List-Raise: <name>, ADR <n>,
@@ -891,12 +888,11 @@ fn what_a_modules_author_faces_does_not_widen() {
         source("kernel/src/module.rs"),
         source("kernel/src/access.rs"),
     );
-    let mut kernel = Vec::new();
-    sources(&repository().join("kernel/src"), &mut kernel);
-    let project: usize = (kernel.iter())
-        .map(|file| std::fs::read_to_string(file).unwrap())
-        .map(|code| methods(&code, "impl ModuleProject {", true))
-        .sum();
+    let project: usize = counted(&[repository().join("kernel/src")], |_, _, code| {
+        methods(code, "impl ModuleProject {", true)
+    })
+    .values()
+    .sum();
     for (name, counted, ceiling) in [
         (
             "kernel-module-methods",
@@ -990,8 +986,10 @@ fn writes(code: &str) -> usize {
         "os_limited::restore_all(",
         "os_limited::purge_all(",
     ];
-    let lines = cut::code(code);
-    holds(&lines, &needles) - holds(&lines, &["is_symlink(", "self.unpack("])
+    // Searched once over the whole text: no needle holds a line's end.
+    let joined = cut::code(code).join("\n");
+    let text = [joined.as_str()];
+    holds(&text, &needles) - holds(&text, &["is_symlink(", "self.unpack("])
 }
 
 /// Where Rust outside a `tests/` writes files, by file and how often (the

@@ -15,6 +15,40 @@
 /// is read across lines, raw ones too, so a brace or a `#[cfg(test)]`
 /// in one is none.
 pub fn without_tests(code: &str) -> Vec<&str> {
+    walk(code).into_iter().map(|(line, _)| line).collect()
+}
+
+/// The lines of `code` as it runs: without its tests, as
+/// [`without_tests`] cuts them, nor its comments' lines; a string's line
+/// that starts so is kept.
+pub fn code(code: &str) -> Vec<&str> {
+    (walk(code).into_iter())
+        .filter(|(line, at)| !(*at == Inside::Code && comment(line)))
+        .map(|(line, _)| line)
+        .collect()
+}
+
+/// Braces read across lines, each line from where the one before left a
+/// string: what it opens and closes in code, so `"{"` and `'}'` are none.
+#[derive(Default)]
+pub struct Reader(Inside);
+
+impl Reader {
+    /// Whether the next line starts in code, not in a string.
+    pub fn in_code(&self) -> bool {
+        self.0 == Inside::Code
+    }
+
+    /// How many braces `line` opens and closes in code.
+    pub fn braces(&mut self, line: &str) -> (usize, usize) {
+        let said = scan(line, &mut self.0);
+        (said.opens, said.closes)
+    }
+}
+
+/// Each line [`without_tests`] keeps, with where it starts: in code or in
+/// a string.
+fn walk(code: &str) -> Vec<(&str, Inside)> {
     let mut kept = Vec::new();
     let mut inside = Inside::Code;
     let mut lines = code.lines();
@@ -23,29 +57,35 @@ pub fn without_tests(code: &str) -> Vec<&str> {
         let gated =
             attribute.starts_with("#[cfg(test)]") || attribute.starts_with("#[cfg(all(test,");
         if inside != Inside::Code || !gated {
+            kept.push((line, inside));
             scan(line, &mut inside);
-            kept.push(line);
             continue;
         }
-        let (mut depth, mut brackets, mut opened, mut signed) = (0isize, 0isize, false, false);
+        let (mut depth, mut brackets, mut opened) = (0isize, 0isize, false);
+        // Whether it is an item, whose `,` (a signature's, a `where`'s)
+        // ends nothing: read from its first line but attributes.
+        let mut item = None;
         for line in std::iter::once(line).chain(lines.by_ref()) {
             // A comment's `;` or `,` ends nothing.
-            if inside == Inside::Code && line.trim_start().starts_with("//") {
+            if inside == Inside::Code && comment(line) {
                 continue;
             }
-            signed |= signs(line);
+            if item.is_none() && !line.trim_start().starts_with("#[") {
+                item = Some(starts_an_item(line));
+            }
+            let before = inside;
             let said = scan(line, &mut inside);
             depth += said.opens as isize - said.closes as isize;
             brackets += said.brackets;
             opened |= said.opens > 0;
             // The brace of the block around it: that line is not the item's.
             if !opened && depth < 0 {
-                kept.push(line);
+                kept.push((line, before));
                 break;
             }
             // What a comment after the code says ends nothing either.
             let end = line[..said.code].trim_end();
-            let ends = end.ends_with(';') || (!signed && end.ends_with(','));
+            let ends = end.ends_with(';') || (item == Some(false) && end.ends_with(','));
             if inside == Inside::Code
                 && ((opened && depth <= 0) || (!opened && brackets <= 0 && ends))
             {
@@ -56,50 +96,54 @@ pub fn without_tests(code: &str) -> Vec<&str> {
     kept
 }
 
-/// The lines of `code` as it runs: without its tests, as
-/// [`without_tests`] cuts them, nor its comments' lines; a string's line
-/// that starts so is kept.
-pub fn code(code: &str) -> Vec<&str> {
-    let mut inside = Inside::Code;
-    (without_tests(code).into_iter())
-        .filter(|line| {
-            let comment = inside == Inside::Code && line.trim_start().starts_with("//");
-            scan(line, &mut inside);
-            !comment
-        })
-        .collect()
+/// Whether `line`, in code, is a comment's.
+fn comment(line: &str) -> bool {
+    line.trim_start().starts_with("//")
 }
 
-/// Whether `line` starts a signature, whose `,` ends no item: a `fn`, an
-/// `impl` or its `where`, its visibility and its qualifiers left.
-fn signs(line: &str) -> bool {
+/// Whether `line` starts an item, a `fn`, an `impl`, a `mod`, a type and
+/// the like, as its first word says once its visibility is left: not a
+/// field, an arm or a statement.
+fn starts_an_item(line: &str) -> bool {
     let mut rest = line.trim_start();
-    for prefix in [
-        "pub(crate) ",
-        "pub(super) ",
-        "pub ",
-        "const ",
-        "async ",
-        "unsafe ",
-    ] {
-        rest = rest.strip_prefix(prefix).unwrap_or(rest);
+    if let Some(after) = rest.strip_prefix("pub")
+        && (after.starts_with(' ') || after.starts_with('('))
+    {
+        rest = match after.strip_prefix('(') {
+            Some(scoped) => scoped.split_once(')').map_or("", |(_, rest)| rest),
+            None => after,
+        }
+        .trim_start();
     }
-    ["fn ", "impl", "where"]
-        .iter()
-        .any(|word| rest.starts_with(word))
-}
-
-/// How many braces `line` opens and closes, but those in a string, a
-/// character or a comment: `"{"` and `'}'` are none.
-pub fn braces(line: &str) -> (usize, usize) {
-    let said = scan(line, &mut Inside::Code);
-    (said.opens, said.closes)
+    let word = rest
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .next()
+        .unwrap_or_default();
+    [
+        "fn",
+        "async",
+        "unsafe",
+        "extern",
+        "const",
+        "static",
+        "impl",
+        "trait",
+        "mod",
+        "struct",
+        "enum",
+        "union",
+        "type",
+        "use",
+        "macro_rules",
+    ]
+    .contains(&word)
 }
 
 /// Where a line of Rust leaves off: in code, in a string, or in a raw
 /// string closed by `"` and that many `#`.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum Inside {
+    #[default]
     Code,
     Text,
     Raw(usize),
