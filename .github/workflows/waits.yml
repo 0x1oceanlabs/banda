@@ -18,9 +18,11 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: waits-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+# No concurrency group: a run cancelled by the next leaves a check
+# `cancelled`, and when it is the newest, the ruleset holds the PR back
+# though every run that finished passed (#3126, opened with its label: two
+# events in one second). Each run reads its own event's labels and
+# description, and the newest event's run is the newest check.
 
 jobs:
   waits:
