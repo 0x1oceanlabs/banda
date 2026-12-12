@@ -264,12 +264,13 @@ export function lacks(release, version, feeds) {
  * of it; where none ran there, as `macos.yml` runs only when its paths
  * change, the newest that finished on an earlier one, which tested the
  * same code. Each named as such. It throws nothing: what it cannot read,
- * it says (#2663). */
+ * it says (#2663). Its `conclusion` is that run's, none where no run
+ * finished. */
 export async function saidAt(github, repo, commit, workflow) {
   try {
     return await runAt(github, repo, commit, workflow)
   } catch (error) {
-    return `could not be read: ${error.message}`
+    return { said: `could not be read: ${error.message}` }
   }
 }
 
@@ -279,15 +280,19 @@ async function runAt(github, repo, { sha, date }, workflow) {
   const asked = await orNone(
     github("GET", `${runs}?head_sha=${sha}&event=push&per_page=100`)
   )
-  if (!asked) return `${repo} has no such workflow`
+  if (!asked) return { said: `${repo} has no such workflow` }
   const here = asked.workflow_runs
   const ended = (run) =>
     run.status === "completed" &&
     !["cancelled", "skipped"].includes(run.conclusion)
   const at = here.find(ended)
-  if (at) return `${at.conclusion} at it, ${at.html_url}`
+  if (at)
+    return {
+      conclusion: at.conclusion,
+      said: `${at.conclusion} at it, ${at.html_url}`,
+    }
   const running = here.find((run) => run.status !== "completed")
-  if (running) return `still running at it, ${running.html_url}`
+  if (running) return { said: `still running at it, ${running.html_url}` }
   // GitHub reads a time with no fraction of a second.
   const stamp = (time) => new Date(time).toISOString().replace(/\.\d+Z$/, "Z")
   const cancelled = here[0] && Date.parse(here[0].created_at)
@@ -322,9 +327,12 @@ async function runAt(github, repo, { sha, date }, workflow) {
     )
     if (status !== look.way) continue
     const count = ahead_by + behind_by
-    return `${run.conclusion} at ${run.head_sha.slice(0, 9)}, ${count} commit${count === 1 ? "" : "s"} ${look.words}: ${run.html_url}`
+    return {
+      conclusion: run.conclusion,
+      said: `${run.conclusion} at ${run.head_sha.slice(0, 9)}, ${count} commit${count === 1 ? "" : "s"} ${look.words}: ${run.html_url}`,
+    }
   }
-  return look.none
+  return { said: look.none }
 }
 
 /** What a script is told, of the `options` it has, as `parseArgs` reads

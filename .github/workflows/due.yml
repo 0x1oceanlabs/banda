@@ -1,0 +1,48 @@
+# Each day, the newest Dev that held is proposed to Roma as the Stable:
+# scripts/due.mjs keeps one open issue labelled `stable-due` (#3110, slice
+# 4 of #3095). It promotes nothing: Roma's yes does (ADR 0141, decision 2).
+name: stable due
+
+on:
+  schedule:
+    - cron: "41 6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: stable-due
+  cancel-in-progress: false
+
+jobs:
+  due:
+    name: stable due
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            ci/Dockerfile
+            .github/release.toml
+            client/desktop/src/channel.ts
+            scripts/cask.mjs
+            scripts/due.mjs
+            scripts/promote.mjs
+            scripts/releases.mjs
+            sdk/contract/src/version.ts
+          sparse-checkout-cone-mode: false
+      - id: node
+        run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - run: node scripts/due.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

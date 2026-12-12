@@ -257,7 +257,7 @@ const saids = await Promise.all(
     saidAt(github, repo, { sha, date: commit.committer.date }, workflow)
   )
 )
-aside.forEach((workflow, at) => console.log(`  ${workflow}: ${saids[at]}`))
+aside.forEach((workflow, at) => console.log(`  ${workflow}: ${saids[at].said}`))
 if (dry) {
   console.log("A dry run: nothing was changed.")
   process.exit(0)
