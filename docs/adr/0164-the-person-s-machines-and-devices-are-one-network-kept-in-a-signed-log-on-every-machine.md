@@ -100,7 +100,10 @@ proposed them.
      an `add` that follows the removal and whose `window_of` is its own
      signer, counts at that machine alone: the others read its key as
      removed still. Only the Person's pairing with a code at a door, an
-     `add` with no `window_of`, brings the key back on every machine.
+     `add` with no `window_of`, brings the key back on every machine. An
+     engine from before this rule reads that `add` as the network's, so
+     the removal holds on every machine only once each runs an engine
+     with it (#3078).
 
 6. **The machines share the log.** Whenever two machines of a network
    meet, at either's door, they say which entries they have and send what
