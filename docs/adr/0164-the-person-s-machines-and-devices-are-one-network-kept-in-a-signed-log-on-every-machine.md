@@ -58,6 +58,15 @@ proposed them.
    its state. `devices.json`, the handed machines, the guests of a move
    between the Person's own machines, `hosts.toml`'s list of machines and
    a browser's list of them become views of the log, or go.
+   - _Amended 2026-12-12 (#3045; Roma, "A. Сначала одно место" ("A. One place first"), 2026-12-11):_ a
+     machine's `doors` entry says its relay too, an optional `relay`
+     beside its doors, from its `machine.toml`. An entry from before has
+     none, and an engine from before skips it. The machines a device
+     reaches are the log's members with their roads, and beside them the
+     machines handed to it at a door outside the network (`handed.json`,
+     ADR 0152): the engine keeps both, and `network.machines` says them.
+     `hosts.toml`'s relay rows and `host-doors.json` move into them at a
+     first start, and go.
 
 4. **Who signs.** A machine of the network signs, and vouches for the
    machines and devices it adds. A device signs nothing: a gesture on it
@@ -84,6 +93,12 @@ proposed them.
      counts for nothing. A desktop and the CLI keep one key for every
      machine, so a new key for a device waits until the window reads the
      network (step 3). A machine's key stays as above.
+   - _Amended 2026-12-12 (#3039; Roma, "A. Своё окно живёт" ("A. Its own window lives"), 2026-12-12):_ a
+     window its own machine's main pairs again after its key's removal,
+     an `add` that follows the removal and whose `window_of` is its own
+     signer, counts at that machine alone: the others read its key as
+     removed still. Only the Person's pairing with a code at a door, an
+     `add` with no `window_of`, brings the key back on every machine.
 
 6. **The machines share the log.** Whenever two machines of a network
    meet, at either's door, they say which entries they have and send what
@@ -111,6 +126,13 @@ proposed them.
    - _Amends ADR 0124 and ADR 0152, decision 6 each_: a device is handed
      no machines; it reads the members, with their doors, from any
      machine it reaches.
+   - _Amended 2026-12-12 (#3039; Roma, "A. Своё окно живёт" ("A. Its own window lives"), 2026-12-12):_ a
+     window is never shut out of its own machine's engine: removed there
+     or on another machine, its main pairs it again at once, which stays
+     local by decision 5. Another machine refuses a removed key, by any
+     ID it gives, in the words "This device was removed from this
+     machine. Pair it again.": its door tries the removed devices' keys
+     against the `hello`'s signature, so the `hello` does not change.
 
 8. **Routes apart from membership.** A machine says its doors in the log,
    as it knows them. What one device alone knows, as an ssh alias of its
@@ -120,6 +142,14 @@ proposed them.
    later direct and iroh) and decides only which road and whether a
    machine is live or away: it keeps no list of its own. What is near, as
    `devices.nearby`, stays a suggestion that ends in an asking.
+   - _Amended 2026-12-12 (#3045; Roma, "A. Сначала одно место" ("A. One place first"), 2026-12-11):_ on a
+     desktop the route part is its machine's engine. It goes to each
+     machine itself, the tailnet's door first and then the relay, by the
+     device's key, and keeps one state for it, connecting, live by a
+     road, away, or refused in the door's own words, which
+     `network.machines` carries. Main opens the road the engine names,
+     and the page shows the state: neither judges. The ssh road stays
+     main's until an issue of its own moves it.
 
 9. **Stable and Dev are two networks.** Each channel of Banda on a
    machine has its own host key and log, as it has its own door today.

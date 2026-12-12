@@ -78,6 +78,12 @@ status --json` and never runs `tailscale serve`
      (`host-keys.json`), and a machine is told from another by its host
      key, never by the name or address it was added under (ADR 0124's
      "hosts by host key"; #835, #1826).
+   - _Amended 2026-12-12 (#3045; Roma, "A. Сначала одно место" ("A. One place first"), 2026-12-11):_ a
+     machine joined at its door, or through a relay by an invitation, is
+     no `hosts.toml` entry: `network.hand` takes it with a door, a relay
+     or both, and the engine keeps its roads with its host key in
+     `handed.json`, and learns the other road from what the machine says
+     once met. `hosts.toml` keeps the ssh settings the Person wrote.
 
 3. **An invitation is a link to a door, with its host key and a secret
    for one use.** `https://<door>/#<host key>.<secret>`.
@@ -127,6 +133,9 @@ status --json` and never runs `tailscale serve`
      a signed list of members says who is the Person's, any device carries
      it to any machine, and nothing is left to hand. This ADR adds no
      debt book for a machine that was away: that is the Person key's work.
+   - _Amended 2026-12-12 (#3045):_ the machines a desktop is handed are
+     its engine's, with their roads (decision 2), and it reads them from
+     `network.machines`, as a browser does.
 
 7. **Not now.**
    - A door on a local network with no tailnet. It needs `direct` TLS in

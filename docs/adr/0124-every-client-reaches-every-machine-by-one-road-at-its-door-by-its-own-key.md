@@ -499,3 +499,11 @@ list`, its `doors`), and keeps the first address with the host key, the
   address in the words "Banda is stopped on this machine", and the pill on
   each Pane of this machine says them, with Start, which starts the
   engine again. An engine that crashed is started again, as before.
+- _Amended 2026-12-12 (#3045; Roma, "A. Сначала одно место" ("A. One place first"), 2026-12-11):_
+  `host-doors.json` goes, and `host-keys.json` with it for a machine
+  reached at its door or through a relay: the host key it proved and the
+  device this one is there are the engine's, in the network's log for a
+  member and in `handed.json` for a machine handed at its door (ADR 0164,
+  decisions 3 and 8, as amended), and main reads them from
+  `network.machines`. An ssh host's stays main's until the ssh road
+  moves.
