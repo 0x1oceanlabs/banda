@@ -22,7 +22,7 @@ pub(crate) fn key(file: &Path) -> std::io::Result<(Ed25519KeyPair, Option<[u8; 3
             Ok(key) => return Ok(key),
             Err(error) => {
                 tracing::warn!(%error, "the host key does not read: it is put aside, and made again");
-                let _ = std::fs::rename(file, file.with_extension("unread"));
+                let _ = crate::files::set_aside(file, "unread");
             }
         },
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
