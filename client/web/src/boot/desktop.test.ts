@@ -29,9 +29,7 @@ test("without the desktop each part does nothing, and the settings say why they 
   expect(await device.look.current()).toBeNull()
   expect(device.look.listen(() => undefined)).toBeUndefined()
   expect(() => device.frame.follow(() => undefined)).not.toThrow()
-  expect(await device.settings.set("look.toml", "a", "1")).toEqual([
-    "Only Banda's app writes the settings.",
-  ])
+  expect(device.settings.writes()).toBe(false)
 })
 
 test("the device says it can save a copy where the desktop does, and in a page of its own it cannot", () => {

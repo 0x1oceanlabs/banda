@@ -3,7 +3,7 @@
  * schema; what it is now and where that comes from beside it (decision 6);
  * and a ↶ for a key the Person's file sets. A change applies at once:
  * the section's writer writes it (a key of the machine's through the
- * engine of the machine shown, the rest through `banda settings set`;
+ * engine of the machine shown, the rest through this machine's;
  * ADR 0106, step 5b), and the look brings it back.
  */
 import type { JsonValue } from "@banda/contract"
@@ -20,7 +20,7 @@ import { cn } from "@banda/ui/lib/utils"
 import type { CustomRow, SettingsWriter } from "@banda/ui/settings"
 import { FileCogIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
-import { onThisDevice } from "./machine-settings"
+import { onThisDevice } from "./write"
 import { device } from "../boot"
 
 export function SettingRow({

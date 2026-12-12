@@ -15,6 +15,7 @@ import {
 import type { openProjects } from "@banda/ui/lib/projects"
 import { HostsContext, useEngineOf, usePaneOn } from "@banda/core/react"
 import { device } from "../boot"
+import { onThisDevice } from "../settings/write"
 import { quiet } from "../calls/quiet"
 import { besideOf, callAfter } from "../calls/sight"
 import { callingOf, itemsOf, type Stores } from "../calls/stores"
@@ -190,7 +191,7 @@ export function useParts({
     menu: toggleMenu,
     fillPeek,
     glance,
-    pickFlow: (to) => writeFlow(device.settings.set, pickFlow(to)),
+    pickFlow: (to) => writeFlow(onThisDevice.set, pickFlow(to)),
     peek: (pane, project) =>
       setPeek((was) =>
         pane
@@ -228,7 +229,7 @@ export function useParts({
     ...useTops(kept),
     sessionOf: engineOf,
     waiting: kept.waiting,
-    writeSetting: device.settings.set,
+    writeSetting: onThisDevice.set,
     attach: (chips) =>
       attachChips(chips, focused(drawnNow()), kept, (entry) =>
         change((w) => focusEntry(w, entry))

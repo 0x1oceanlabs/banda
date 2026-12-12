@@ -129,7 +129,7 @@ export function useChosen(
             item: row.listed.id,
           })
         case "group":
-          return writeSidebar(parts.writeSetting, "group", row.group)
+          return writeSidebar("group", row.group)
         case "look":
           return writeLook(parts.writeSetting, row)
         case "found":

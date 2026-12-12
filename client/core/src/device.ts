@@ -10,7 +10,7 @@
  */
 import type { Address, Named, Params, ProjectId } from "@banda/contract"
 import type { Machine } from "@banda/contract/network"
-import type { Listed, Look } from "@banda/contract/look"
+import type { Look } from "@banda/contract/look"
 import type { HostsDevice } from "./hosts"
 import type { PaneState, Place } from "./pane"
 import type { PaneDevice } from "./route"
@@ -336,15 +336,11 @@ export interface Device extends Pick<PaneDevice, "has"> {
   frame: { follow: (take: (inset: number | null) => void) => void }
   /** `sidebar.toml` (ADR 0008). */
   sidebar: { edit: () => void }
-  /** The settings' files (ADR 0016): each change answers what was wrong,
-   * if it was refused. */
+  /** The settings' files (ADR 0016), which this machine's engine writes
+   * (P1-4): whether this device writes them, and where they show. */
   settings: {
-    set: (file: string, key: string, value: string) => Promise<string[]>
-    reset: (file: string, key: string) => Promise<string[]>
-    rename: (file: string, key: string, to: string) => Promise<string[]>
     reveal: (file: string) => void
     writes: () => boolean
-    themes: () => Promise<Listed[]>
   }
   /** What broke in Banda (ADR 0039): `reopen` opens the page again as it
    * opened, after it broke (decision 2); `started` tells the desktop's

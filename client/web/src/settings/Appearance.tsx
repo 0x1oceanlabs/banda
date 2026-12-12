@@ -43,7 +43,7 @@ import {
   THEME_ROW,
   THEMES_OWN,
 } from "./appearance-keys"
-import { onThisDevice } from "./machine-settings"
+import { onThisDevice } from "./write"
 import { SettingRow } from "./SettingRow"
 
 const whole = (look: Look) => look

@@ -14,6 +14,7 @@ import {
   opens,
   PARTITION,
 } from "@banda/browser-pane/desktop"
+import type { JsonValue } from "@banda/contract"
 import { BROWSER_FILE } from "@banda/contract/browser"
 import { fileOf } from "@banda/contract/look"
 import { Context, Effect, FiberSet, Layer, Schema, Stream } from "effect"
@@ -89,7 +90,7 @@ export class Browser extends Context.Service<
           Stream.runForEach((on) => Effect.promise(() => blocker.set(on)))
         )
       )
-      const write = (key: string, value: unknown) =>
+      const write = (key: string, value: JsonValue) =>
         settings.write("browser.toml", key, value)
       const pin = (id: string, pinned: boolean) =>
         Effect.gen(function* () {

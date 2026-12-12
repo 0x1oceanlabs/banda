@@ -9,6 +9,7 @@ import { createRoot } from "react-dom/client"
 import { expect, test, vi } from "vitest"
 import { type Engine, Unreachable } from "@banda/contract"
 import { classOf } from "@banda/contract/settings"
+import { settingsThrough } from "./write"
 import {
   hasMachinePart,
   type MachineSettings,
@@ -109,15 +110,28 @@ test("a section writes a key of the machine's through its engine, which says a r
     "arc is away: nothing was sent.",
   ])
   await writer.reset("agents.toml", "start.account")
-  // This device's: through the desktop, which a test has not.
-  const desktop = ["Only Banda's app writes the settings."]
-  expect(await writer.set("look.toml", "tile.border", "2")).toEqual(desktop)
-  expect(await writer.set("agents.toml", "enter", '"queue"')).toEqual(desktop)
+  // This device's: through the engine its window opened, none before.
+  const notYet = ["Banda has not reached this machine's engine yet."]
+  expect(await writer.set("look.toml", "tile.border", "2")).toEqual(notYet)
+  const here = machine(() => "on")
+  settingsThrough(here.engine)
+  await writer.set("look.toml", "tile.border", "2")
+  await writer.set("agents.toml", "enter", '"queue"')
   expect(calls.map(([method, params]) => [method, params])).toEqual([
     [
       "keys.settings_set",
       { file: "sharing.toml", key: "problems", value: "true" },
     ],
     ["keys.settings_reset", { file: "agents.toml", key: "start.account" }],
+  ])
+  expect(here.calls).toEqual([
+    [
+      "keys.settings_set",
+      { file: "look.toml", key: "tile.border", value: "2" },
+    ],
+    [
+      "keys.settings_set",
+      { file: "agents.toml", key: "enter", value: '"queue"' },
+    ],
   ])
 })

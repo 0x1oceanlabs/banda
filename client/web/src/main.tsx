@@ -18,6 +18,7 @@ import { followLook } from "./look"
 import { keepProblem, watchProblems } from "./problems/keep"
 import { type Broke, BrokeCard } from "./safe/Broke"
 import { OFFER_AFTER, starting } from "./safe/starts"
+import { settingsThrough } from "./settings/write"
 import { device } from "./boot"
 import { DIRECTORY } from "./directory"
 
@@ -64,6 +65,8 @@ function open(engine: Engine) {
   quiet.follow(document.documentElement, engine)
   // Its files' bytes come through the device, which reads them there.
   relayBytesFrom(engine)
+  // Its settings are written through it, as another machine's (P1-4).
+  settingsThrough(engine)
   // A Pane in a window of its own draws alone (ADR 0025, decision 9).
   const popped = poppedOf(location.hash)
   // The other machines a browser was handed by a window that joined

@@ -11,7 +11,7 @@
  */
 import type { Address, Params } from "@banda/contract"
 import type { Machine } from "@banda/contract/network"
-import type { Listed, Look } from "@banda/contract/look"
+import type { Look } from "@banda/contract/look"
 import {
   type ActAnswer,
   type ActAsk,
@@ -38,7 +38,6 @@ const desktop = (): Host | undefined => window.banda
 export const ELSEWHERE = "Only Banda's app reaches other machines."
 
 /** Why a setting is not written without the desktop. */
-const NO_SETTINGS = "Only Banda's app writes the settings."
 
 /** What a host's part answers without the desktop. */
 const elsewhere = () => Promise.reject(new Error(ELSEWHERE))
@@ -314,27 +313,11 @@ export const device = {
   },
   /** The settings' files (ADR 0016). */
   settings: {
-    /** Sets `key` in `file` to `value`, TOML; what was wrong, if refused. */
-    set: (file: string, key: string, value: string) =>
-      desktop()?.settings.set(file, key, value) ??
-      Promise.resolve([NO_SETTINGS]),
-    /** Takes `key` out of `file`; what was wrong, if refused. */
-    reset: (file: string, key: string) =>
-      desktop()?.settings.reset(file, key) ?? Promise.resolve([NO_SETTINGS]),
-    /** Moves `key` in `file` to the key `to`, its value and comment
-     * kept; what was wrong, if refused. */
-    rename: (file: string, key: string, to: string) =>
-      desktop()?.settings.rename(file, key, to) ??
-      Promise.resolve([NO_SETTINGS]),
     /** Shows `file` in the system's file manager, the settings' folder
      * for none; nothing without the desktop. */
     reveal: (file: string): void => void desktop()?.settings.reveal(file),
     /** Whether this device writes the settings' files: the desktop. */
     writes: (): boolean => desktop() !== undefined,
-    /** The themes there are, as `banda look themes` lists them (ADR
-     * 0007); none without the desktop. */
-    themes: (): Promise<Listed[]> =>
-      desktop()?.settings.themes() ?? Promise.resolve([]),
   },
   /** What broke in Banda (ADR 0039). */
   problems: {

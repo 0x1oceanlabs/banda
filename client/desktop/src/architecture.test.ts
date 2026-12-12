@@ -268,7 +268,7 @@ mapTable(BRIDGE, (_, path) => leaves.push(path))
  * the count to it.
  */
 // list: desktop-bridge-leaves
-const BRIDGE_LEAVES = 81
+const BRIDGE_LEAVES = 77
 
 test("the bridge does not grow, and its count follows it down", () => {
   expect(
@@ -307,10 +307,6 @@ const KNOWING = [
   "browser.tabs", // writes browser.toml outside the settings' road
   "browser.pin", // writes browser.toml outside the settings' road
   "browser.allowed", // writes a site's Always or Deny into browser.toml
-  "settings.set", // a settings write by main's CLI child (P1-4)
-  "settings.reset", // a settings write by main's CLI child (P1-4)
-  "settings.rename", // a settings write by main's CLI child (P1-4)
-  "settings.themes", // lists the themes, the look's method (P1-4)
   "files.exists", // reads the disk for a path: a read the engine answers
 ]
 

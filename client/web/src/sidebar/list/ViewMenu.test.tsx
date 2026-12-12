@@ -6,13 +6,18 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { device } from "../../boot"
+import { onThisDevice } from "../../settings/write"
 import { ViewRows } from "./ViewMenu"
 
 vi.mock("../../boot", () => ({
   device: {
-    settings: { set: vi.fn(() => Promise.resolve([])) },
     sidebar: { edit: vi.fn() },
   },
+}))
+
+vi.mock("../../settings/write", () => ({
+  logged: () => undefined,
+  onThisDevice: { set: vi.fn(() => Promise.resolve([])) },
 }))
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -27,7 +32,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root?.unmount())
   page.remove()
-  vi.mocked(device.settings.set).mockClear()
+  vi.mocked(onThisDevice.set).mockClear()
   vi.mocked(device.sidebar.edit).mockClear()
 })
 
@@ -56,7 +61,7 @@ const picked = (label: string) =>
 const switchOf = (label: string) =>
   page.querySelector<HTMLElement>(`[role=switch][aria-label="${label}"]`)!
 
-const writes = () => vi.mocked(device.settings.set).mock.calls
+const writes = () => vi.mocked(onThisDevice.set).mock.calls
 
 test("the view menu picks how the list is grouped, a card's lines and Your turn's order, each as sidebar.toml has it (ADR 0098, decisions 3, 7 and 9)", () => {
   draw({ ...DEFAULT_SIDEBAR, group: "project", card: 2 })
