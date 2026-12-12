@@ -830,24 +830,8 @@ async fn a_site_with_no_rule_asks_the_person_in_the_task_and_their_answer_holds(
     machine.call("browser.snapshot", read).await.unwrap();
 }
 
-/// A Question still asked as the engine starts again is taken back: what
-/// it was asked on ended with the run before. One the Person closed is
-/// let be. The Agent's next call asks once more, and that answer holds
-/// (#1949).
-#[tokio::test]
-async fn a_question_asked_before_the_engine_started_again_is_taken_back() {
-    let machine = with_tasks().await;
-    let tab = machine
-        .open_allowed("https://github.com/a", "github.com")
-        .await;
-    let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
-    assert!(machine.reads(by, thread, tab).await.is_err());
-    let id = machine.facts("browser.asked").await[0].payload["ask"].clone();
-    let (other, closed) = (AgentId::new(), uuid::Uuid::now_v7());
-    assert!(machine.reads(other, closed, tab).await.is_err());
-    let shut = machine.facts("browser.asked").await[1].payload["ask"].clone();
-    (machine.says("question.closed", closed, &shut, None)).await;
-
+/// The machine's engine started again over the same folders and log.
+async fn started_again(machine: Machine) -> Machine {
     let Machine {
         root,
         owner,
@@ -869,12 +853,60 @@ async fn a_question_asked_before_the_engine_started_again_is_taken_back() {
         drop(kernel);
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     };
-    let machine = Machine {
+    Machine {
         root,
         owner,
         kernel,
         project,
-    };
+    }
+}
+
+/// A Question the Person answered as the engine stopped, before it said
+/// `browser.heard`, is no Question to take back as it starts again: the
+/// answer reaches the Agent, and holds (#1949).
+#[tokio::test]
+async fn an_answer_given_as_the_engine_stopped_is_heard_and_not_taken_back() {
+    let machine = with_tasks().await;
+    let tab = machine
+        .open_allowed("https://github.com/a", "github.com")
+        .await;
+    let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+    assert!(machine.reads(by, thread, tab).await.is_err());
+    let id = machine.facts("browser.asked").await[0].payload["ask"].clone();
+    (machine.says("question.answered", thread, &id, Some("always"))).await;
+
+    let machine = started_again(machine).await;
+    let heard = machine.heard_answers(1).await;
+    assert_eq!(
+        heard.payload["says"],
+        "github.com: always allowed. Carry on."
+    );
+    // Always is the machine's rule now.
+    let tab = machine.open("https://github.com/a").await;
+    machine.reads(by, thread, tab).await.unwrap();
+    assert!(machine.facts("browser.unasked").await.is_empty());
+    assert_eq!(machine.facts("browser.asked").await.len(), 1);
+}
+
+/// A Question still asked as the engine starts again is taken back: what
+/// it was asked on ended with the run before. One the Person closed is
+/// let be. The Agent's next call asks once more, and that answer holds
+/// (#1949).
+#[tokio::test]
+async fn a_question_asked_before_the_engine_started_again_is_taken_back() {
+    let machine = with_tasks().await;
+    let tab = machine
+        .open_allowed("https://github.com/a", "github.com")
+        .await;
+    let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+    assert!(machine.reads(by, thread, tab).await.is_err());
+    let id = machine.facts("browser.asked").await[0].payload["ask"].clone();
+    let (other, closed) = (AgentId::new(), uuid::Uuid::now_v7());
+    assert!(machine.reads(other, closed, tab).await.is_err());
+    let shut = machine.facts("browser.asked").await[1].payload["ask"].clone();
+    (machine.says("question.closed", closed, &shut, None)).await;
+
+    let machine = started_again(machine).await;
     let tab = machine
         .open_allowed("https://github.com/a", "github.com")
         .await;
