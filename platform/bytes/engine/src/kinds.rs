@@ -155,6 +155,8 @@ impl Use {
                 );
                 set(header::REFERRER_POLICY, "no-referrer");
             }
+            // Bytes only go up there, with headers of their own (`received`).
+            Served::Upload => {}
         }
         headers
     }

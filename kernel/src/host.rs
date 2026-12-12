@@ -584,7 +584,7 @@ pub(crate) fn folder_made(path: &Path) -> io::Result<()> {
 /// A new file being written beside the place it goes, readable only by its
 /// user: [`NewFile::keep`] puts it there whole, waited for on the disk,
 /// where nothing is; dropped before, what was written of it is removed.
-pub(crate) struct NewFile {
+pub struct NewFile {
     file: std::fs::File,
     temporary: PathBuf,
     path: PathBuf,
@@ -594,7 +594,7 @@ pub(crate) struct NewFile {
 impl NewFile {
     /// Opens a new file for `path`, written beside it under a name of its
     /// own, so two never write one.
-    pub(crate) fn at(path: &Path) -> io::Result<NewFile> {
+    pub fn at(path: &Path) -> io::Result<NewFile> {
         let mut name = path.file_name().unwrap_or_default().to_owned();
         name.push(beneath::part());
         let temporary = path.with_file_name(name);
@@ -607,13 +607,13 @@ impl NewFile {
     }
 
     /// A handle to write it by.
-    pub(crate) fn writer(&self) -> io::Result<std::fs::File> {
+    pub fn writer(&self) -> io::Result<std::fs::File> {
         self.file.try_clone()
     }
 
     /// Puts it in place once it is on the disk: one there already is
     /// never replaced, and this fails as `AlreadyExists`.
-    pub(crate) fn keep(mut self) -> io::Result<()> {
+    pub fn keep(mut self) -> io::Result<()> {
         self.file.sync_all()?;
         move_folder(&self.temporary, &self.path)?;
         self.kept = true;
