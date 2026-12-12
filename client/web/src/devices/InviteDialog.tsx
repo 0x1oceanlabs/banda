@@ -15,7 +15,7 @@
  */
 import { type KeyboardEvent, useEffect, useRef, useState } from "react"
 import { MEMBER_NAME_MOST, type Role } from "@banda/contract"
-import type { Invitation, PairedDevice } from "@banda/contract/network"
+import type { Invitation, Link, PairedDevice } from "@banda/contract/network"
 import { Button } from "@banda/ui/components/button"
 import { CopyButton } from "@banda/ui/components/copy-button"
 import {
@@ -49,7 +49,8 @@ type Stands =
   | { state: "making" }
   | {
       state: "made"
-      invitation: Invitation
+      /** The invitation, with its secret and links read by its id. */
+      invitation: Invitation & Link
       /** When it was made, by this device's clock. */
       at: number
     }
@@ -120,8 +121,23 @@ export function InviteDialog({
     let on = true
     void (async () => {
       try {
-        const invitation = await engine.command("network.invite", offer ?? {})
-        if (invitation.id !== undefined) ids.current.add(invitation.id)
+        const made = await engine.command("network.invite", offer ?? {})
+        if (made.id !== undefined) ids.current.add(made.id)
+        // Its receipt keeps no secret (#3115): the secret and its links
+        // are read by its id, while it waits to be used. An engine from
+        // before it said them in its answer still does.
+        const said = made as Invitation & Partial<Link>
+        const byId = { id: made.id ?? "" }
+        // One whose link is not read is dropped, not left to wait unseen.
+        const dropped = (error: unknown) => {
+          void engine.command("network.uninvite", byId).catch(() => {})
+          throw error
+        }
+        const link =
+          said.secret !== undefined && said.links !== undefined
+            ? { secret: said.secret, links: said.links }
+            : await engine.call("network.invitation", byId).catch(dropped)
+        const invitation = { ...made, ...link }
         if (on) setStands({ state: "made", invitation, at: Date.now() })
       } catch (error) {
         if (on) setStands({ state: "refused", why: problem(error) })

@@ -48,10 +48,11 @@ pub enum DevicesCommand {
     Allow { code: String },
     /// Sends the device that asks with this code away.
     Refuse { code: String },
-    /// Makes an invitation and prints it: its secret, and a link for each
-    /// place this machine's door is served, none where nothing serves it.
-    /// The device that opens the link in five minutes joins with no one
-    /// asked, and no second device does.
+    /// Makes an invitation and prints what it is told by, never its
+    /// secret: `banda call network.invitation --params '{"id":"<id>"}'`
+    /// reads that, and a link for each place this machine's door is
+    /// served. The device that opens the link in five minutes joins with
+    /// no one asked, and no second device does.
     Invite,
 }
 

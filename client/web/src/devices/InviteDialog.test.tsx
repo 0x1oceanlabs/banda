@@ -5,7 +5,12 @@
  * device it lets in came, lets it in on the other machines it reaches.
  */
 import { type Engine, Refused } from "@banda/contract"
-import type { Invitation, PairedDevice, Used } from "@banda/contract/network"
+import type {
+  Invitation,
+  Link,
+  PairedDevice,
+  Used,
+} from "@banda/contract/network"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { encode } from "uqr"
@@ -51,24 +56,40 @@ const PHONE: PairedDevice = {
   invited: true,
 }
 
+/** An invitation as the dialog holds it: what `network.invite` answers,
+ * and the secret and links `network.invitation` reads by its id. */
+type Made = Invitation & Link
+
 /** A machine whose devices are `devices` now, and what it was asked. */
-function machine(devices: PairedDevice[], invite?: Invitation | Refused) {
+function machine(devices: PairedDevice[], invite?: Made | Refused) {
   const invited: Used[] = []
   const command = vi.fn(async (method: string, params: object) => {
     if (method === "network.invite") {
       if (invite instanceof Refused) throw invite
-      return invite
+      // Its answer keeps no secret, as its receipt keeps it (#3115); an
+      // engine from before it said an id said it there.
+      if (invite?.id === undefined) return invite
+      const { host_key, id, until, by } = invite
+      return { host_key, id, until, by }
     }
     if (method === "network.add")
       return { ...PHONE, id: `there-${devices.length}`, ...params }
     return null
   })
-  const call = vi.fn(async () => ({
-    host_key: "host",
-    devices: [...devices],
-    invited: [...invited],
-    doors: ["https://there.example.ts.net"],
-  }))
+  const call = vi.fn(async (method: string, params?: { id: string }) => {
+    // The secret and its links, read by the invitation's id.
+    if (method === "network.invitation") {
+      if (!invite || invite instanceof Refused || params?.id !== invite.id)
+        throw new Refused({ code: "not_found", message: "No invitation." })
+      return { secret: invite.secret, links: invite.links }
+    }
+    return {
+      host_key: "host",
+      devices: [...devices],
+      invited: [...invited],
+      doors: ["https://there.example.ts.net"],
+    }
+  })
   return {
     devices,
     invited,
@@ -98,7 +119,7 @@ test("an invitation shows as a QR code and its link; the device it lets in joins
       "Date",
     ],
   })
-  const invitation: Invitation = {
+  const invitation: Made = {
     secret: "s".repeat(43),
     host_key: "h".repeat(43),
     id: "this-one",
@@ -214,7 +235,7 @@ test("a machine whose door is served nowhere says why it makes no invitation, an
     ],
   })
   // From an engine before it said which device an invitation let in.
-  const soon: Invitation = {
+  const soon: Made = {
     secret: "s".repeat(43),
     host_key: "h".repeat(43),
     until: Date.now() + 1500,
@@ -274,7 +295,7 @@ test("a QR code draws each dark module of the link's code once, inside a margin 
 
 test("an invitation through a relay says where to paste its link, as a browser opens nothing there yet (ADR 0177, decision 5)", async () => {
   const link = `https://relay.banda.so/#${"h".repeat(43)}.${"s".repeat(43)}`
-  const invitation: Invitation = {
+  const invitation: Made = {
     secret: "s".repeat(43),
     host_key: "h".repeat(43),
     id: "through-relay",
@@ -301,7 +322,7 @@ test("an invitation through a relay says where to paste its link, as a browser o
 
 test("an invitation through a relay of a machine that serves a door on the tailnet: its code carries that door for a phone there, its link stays the relay's (#2569)", async () => {
   const relayLink = `https://relay.banda.so/#${"h".repeat(43)}.${"s".repeat(43)}`
-  const invitation: Invitation = {
+  const invitation: Made = {
     secret: "s".repeat(43),
     host_key: "h".repeat(43),
     id: "both",
@@ -345,7 +366,7 @@ test("an invitation for a member asks their role and name first, draws the tailn
     ],
   })
   const relayLink = `https://relay.banda.so/#${"h".repeat(43)}.${"s".repeat(43)}`
-  const made = (n: number, until: number): Invitation => ({
+  const made = (n: number, until: number): Made => ({
     secret: "s".repeat(43),
     host_key: "h".repeat(43),
     id: `invitation-${n}`,

@@ -68,12 +68,54 @@ pub struct Inviting {
     name: Option<String>,
 }
 
-/// What `network.uninvite` is asked: the invitation to drop, by what
-/// `network.invite` answered it is told by.
+/// An invitation, by what `network.invite` answered it is told by: the
+/// one `network.uninvite` drops, and whose secret `network.invitation`
+/// reads.
 #[derive(Debug, Deserialize, JsonSchema, TS)]
 #[ts(export, export_to = "network/")]
-pub struct Uninviting {
+pub struct InvitationId {
     id: String,
+}
+
+/// What `network.invite` answers: what the invitation is told by, and
+/// never its secret, as the command's receipt keeps this answer for
+/// thirty days; `network.invitation` reads the secret by `id`.
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Invitation {
+    /// This machine's host key, which the device holds its door to.
+    pub host_key: String,
+    /// What `network.list` tells it by, as it says which device it let
+    /// in (`invited`), and `network.invitation` reads its secret by. None
+    /// from an engine before it said so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub id: Option<String>,
+    /// When its time is out, in ms since the epoch.
+    #[ts(type = "number")]
+    pub until: i64,
+    /// The device whose session made it, as the device it lets in names
+    /// it (`added_by`); none for this machine's console.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub by: Option<DeviceId>,
+}
+
+/// What `network.invitation` answers: the invitation's secret, as the
+/// Person hands it to the device it is for. A `call`'s answer, kept by no
+/// receipt.
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Link {
+    /// What the device proves it holds as it asks: 32 random bytes, as
+    /// base64url.
+    pub secret: String,
+    /// The invitation as a link: first, where machine.toml names a relay,
+    /// one through it, `https://<relay>/#<host key>.<secret>` (ADR 0177,
+    /// decision 5), which reaches this machine from any network; then one
+    /// for each place its door is served beyond loopback,
+    /// `https://<door>/#<host key>.<secret>`.
+    pub links: Vec<String>,
 }
 
 /// With no params at all it reads as with no role, as it took none
@@ -172,6 +214,25 @@ impl Paired {
         }
         one.used_by = Some(key.to_owned());
         Ok((one.holds.clone(), first))
+    }
+
+    /// The secret of the invitation told by `id`, for `person`, who made
+    /// it, while it waits to be used. Refused alike where a device used
+    /// it, its time is out, it was dropped, the engine started again since,
+    /// or another made it: no word says which.
+    pub(super) fn secret(&self, id: &str, person: PersonId) -> Result<String, Refusal> {
+        let now = now_ms();
+        let invitations = self.0.invitations.lock().unwrap();
+        let waits = |one: &&Invited| {
+            one.id == id && one.until > now && one.used_by.is_none() && one.holds.person == person
+        };
+        let one = invitations.iter().find(waits).ok_or_else(|| {
+            Refusal::not_found(
+                "This invitation was used already, its time is out, or Banda there started \
+                 again since: make a new one.",
+            )
+        })?;
+        Ok(URL_SAFE_NO_PAD.encode(one.secret))
     }
 
     /// What the invitation told by `id` says, while the machine keeps it.
@@ -550,15 +611,7 @@ impl NetworkModule {
             call.allowed(Right::Administer).await?;
         }
         let person = person(&call)?;
-        // Its relay first, which reaches it from any network; then its
-        // doors on the tailnet.
-        let doors: Vec<String> = self
-            .paired
-            .relay()
-            .into_iter()
-            .chain(self.doors().await)
-            .collect();
-        if doors.is_empty() {
+        if self.paired.relay().is_none() && self.doors().await.is_empty() {
             return Err(Refusal::conflict(
                 "Nothing serves this machine's door beyond the machine itself, so no other \
                  device could use an invitation. Serve its door on your tailnet, or name a \
@@ -566,18 +619,35 @@ impl NetworkModule {
             ));
         }
         let by = call.device();
-        let (id, secret, until) = self.paired.invite(by, person, role, name)?;
-        let host_key = self.paired.host_key_text();
-        let link = |door: String| format!("{door}/#{host_key}.{secret}");
-        let links = doors.into_iter().map(link).collect();
+        let (id, _, until) = self.paired.invite(by, person, role, name)?;
         Ok(Invitation {
-            secret,
-            host_key,
+            host_key: self.paired.host_key_text(),
             id: Some(id),
             until,
-            links,
             by,
         })
+    }
+
+    /// The secret of an invitation the caller made, and its links to the
+    /// places its door is served now: its maker's alone to read.
+    pub(super) async fn invitation(
+        &self,
+        call: Call,
+        InvitationId { id }: InvitationId,
+    ) -> Result<Link, Refusal> {
+        let secret = self.paired.secret(&id, person(&call)?)?;
+        let host_key = self.paired.host_key_text();
+        let link = |door: String| format!("{door}/#{host_key}.{secret}");
+        let links = self.beyond().await.into_iter().map(link).collect();
+        Ok(Link { secret, links })
+    }
+
+    /// Where a device reaches this machine's door from beyond it: its
+    /// relay first, which reaches it from any network; then its doors on
+    /// the tailnet.
+    async fn beyond(&self) -> Vec<String> {
+        let relay = self.paired.relay().into_iter();
+        relay.chain(self.doors().await).collect()
     }
 
     /// Drops an invitation: its maker's to drop, and one with a role, an
@@ -585,7 +655,7 @@ impl NetworkModule {
     pub(super) async fn uninvite(
         &self,
         call: Call,
-        Uninviting { id }: Uninviting,
+        InvitationId { id }: InvitationId,
     ) -> Result<(), Refusal> {
         let Some(holds) = self.paired.holds(&id) else {
             return Ok(());
@@ -644,6 +714,28 @@ mod tests {
         assert!(named(Some(Role::Admin), Some(&"x".repeat(MEMBER_NAME_MOST + 1))).is_err());
         assert!(named(Some(Role::Admin), Some(&"é".repeat(MEMBER_NAME_MOST))).is_ok());
         assert!(named(None, Some("Lena")).is_err());
+    }
+
+    #[test]
+    fn only_its_maker_reads_an_invitation_s_secret_and_only_while_it_waits() {
+        let state = tempfile::tempdir().unwrap();
+        let paired = Paired::open(state.path(), PersonId::new()).unwrap();
+        let (maker, other) = (PersonId::new(), PersonId::new());
+        let (id, secret, _) = paired.invite(None, maker, None, None).unwrap();
+        assert_eq!(paired.secret(&id, maker).unwrap(), secret);
+        assert!(paired.secret(&id, other).is_err());
+        assert!(paired.secret("unknown", maker).is_err());
+        // Used by a device, it is read no more, though it is kept.
+        (paired.0.invitations.lock().unwrap())[0].used_by = Some("key".into());
+        assert!(paired.secret(&id, maker).is_err());
+        // Its time out, or dropped, it is read no more.
+        let (id, _, _) = paired.invite(None, maker, None, None).unwrap();
+        (paired.0.invitations.lock().unwrap())[1].until = now_ms();
+        assert!(paired.secret(&id, maker).is_err());
+        let (id, _, _) = paired.invite(None, maker, None, None).unwrap();
+        paired.uninvite(&id).unwrap();
+        let refused = paired.secret(&id, maker).unwrap_err();
+        assert_eq!(refused.code, banda_kernel::Code::NotFound);
     }
 }
 

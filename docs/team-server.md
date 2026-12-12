@@ -102,9 +102,12 @@ At the server's console, an invitation for the first admin, by their name:
 
 ```sh
 banda call network.invite '{"role":"admin","name":"Lena"}'
+banda call network.invitation '{"id":"<the id it printed>"}'
 ```
 
-It prints a link for each road the door is served on. Each link lets in
+The first prints the invitation's id, never its secret, as the command's
+receipt keeps what it answers; the second prints a link for each road
+the door is served on. Each link lets in
 one device within five minutes. On their own device, in Banda: Settings
 → Machines → Add a machine, paste the link, Connect. The machine's row
 says `live · you are admin`. From then on, admins invite the others from

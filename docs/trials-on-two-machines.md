@@ -88,14 +88,15 @@ tried. With `--list`, put the machine on the list by its host key first:
 On the machine's trial:
 
 ```sh
-banda devices invite | jq -r '.ok.links[0]'
+id=$(banda devices invite | jq -r .ok.id)
+banda call network.invitation "{\"id\":\"$id\"}" | jq -r '.ok.links[0]'
 # http://100.74.190.39:43340/#<host key>.<secret>
 ```
 
 That link brings a device of the machine's owner. One that brings a new
 Person as a member of the machine (ADR 0179, decision 15) is
 `banda call network.invite '{"role":"member","name":"Lena"}'` (or `admin`, `viewer`; the name is needed with a role),
-with the same answer.
+whose link is read by its id the same way.
 
 The link is at the relay, first, because `machine.toml` names one. It
 lets in one device, within five minutes. In the device's window:

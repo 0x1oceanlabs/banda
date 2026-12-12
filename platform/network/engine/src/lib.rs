@@ -24,8 +24,10 @@
 //!
 //! The Person lets a device in before it asks by an invitation (ADR 0152,
 //! decision 3): `network.invite` makes a secret for one device and five
-//! minutes, kept in memory only, and answers it with a link to each place
-//! this machine's door is served. A device that asks with a proof of it
+//! minutes, kept in memory only, and answers what it is told by;
+//! `network.invitation` reads the secret by that, with a link to each
+//! place this machine's door is served, while it waits to be used. The
+//! command's receipt so keeps no secret. A device that asks with a proof of it
 //! is paired with no one asked, and its record says so, `invited`.
 //!
 //! An invitation is for a device of whoever makes it, or, with a role,
@@ -72,8 +74,8 @@ pub use dialled::{Dial, Dialled, DialledTeam, Seed, Signer, TeamAt, TeamDoor};
 use files::{keep_json, read_or_none, read_or_set_aside, set_aside};
 pub use going::{Go, Reach, Reached, Road, WAITS_FIRST, WAITS_MOST, Went};
 use handed::reaching;
+pub use invited::{Invitation, InvitationId, Inviting, Link, NEEDS};
 use invited::{Invited, Owner, live, person};
-pub use invited::{Inviting, NEEDS, Uninviting};
 pub use log::{Entry, SaidLogin};
 pub use nearby::{Near, door_line};
 pub use push::{Pushed, Subscription};
@@ -1931,13 +1933,21 @@ banda_kernel::methods! {
         /// joins as them: give it only to a device of yours. With a role,
         /// which only an admin offers, it brings a Person new to this
         /// machine, a member with that role (ADR 0179, decision 15), whose
-        /// name the others see them by is needed with it.
+        /// name the others see them by is needed with it. It answers what
+        /// the invitation is told by, never its secret, as the receipt
+        /// keeps its answer: `network.invitation` reads that.
         command invite(Inviting) -> Invitation, Read;
+        /// The secret of an invitation this Person made, by its `id`, and
+        /// the links that carry it: read from memory while it waits to be
+        /// used, refused once a device used it, its time is out, it was
+        /// dropped or the engine started again. A `call`, so no receipt
+        /// keeps it.
+        call invitation(InvitationId) -> Link, Read;
         /// Drops an invitation no device used, by its `id`, so it lets
         /// none in: its maker's to drop, and one with a role an admin's.
         /// One gone already is dropped; one a device used is refused, as
         /// that device is in.
-        command uninvite(Uninviting) -> (), Read;
+        command uninvite(InvitationId) -> (), Read;
         /// Hands a device other machines it was let in on: a machine
         /// handed again is as handed now, those not handed now stay, and
         /// past 16 the oldest go. It reads them in its own record
@@ -2032,37 +2042,6 @@ banda_kernel::methods! {
 pub struct Answer {
     /// As both screens show it: `4F7K-92QD`.
     code: String,
-}
-
-/// What `network.invite` answers: an invitation, as the Person hands it
-/// to the device it is for.
-#[derive(Debug, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "network/")]
-pub struct Invitation {
-    /// What the device proves it holds as it asks: 32 random bytes, as
-    /// base64url. It is said once, here.
-    pub secret: String,
-    /// This machine's host key, which the device holds its door to.
-    pub host_key: String,
-    /// What `network.list` tells it by, as it says which device it let
-    /// in (`invited`): no secret. None from an engine before it said so.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub id: Option<String>,
-    /// When its time is out, in ms since the epoch.
-    #[ts(type = "number")]
-    pub until: i64,
-    /// The invitation as a link: first, where machine.toml names a relay,
-    /// one through it, `https://<relay>/#<host key>.<secret>` (ADR 0177,
-    /// decision 5), which reaches this machine from any network; then one
-    /// for each place its door is served beyond loopback,
-    /// `https://<door>/#<host key>.<secret>`.
-    pub links: Vec<String>,
-    /// The device whose session made it, as the device it lets in names
-    /// it (`added_by`); none for this machine's console.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub by: Option<DeviceId>,
 }
 
 /// The machine `network.expect` is asked to expect.

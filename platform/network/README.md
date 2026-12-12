@@ -112,6 +112,10 @@ A device this machine has not paired asks at its door, and the Person
 allows it by its code; or they make an invitation first
 (`network.invite`, ADR 0152), a secret for one device and five minutes,
 and the device that proves it holds it is paired with no one asked.
+The command answers what the invitation is told by, never its secret,
+as its receipt keeps its answer thirty days: its maker reads the secret
+and its links by that id with `network.invitation`, a `call`, while it
+waits to be used, from memory (#3115).
 Where machine.toml names a relay, the invitation's first link is at
 that relay (ADR 0177, decision 5), and `network.list` says the relay.
 An invitation with no role is for a device of whoever makes it, which

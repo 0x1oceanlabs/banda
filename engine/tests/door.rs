@@ -575,12 +575,14 @@ fn a_machine_whose_door_is_served_nowhere_makes_no_invitation() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_with_an_invitation_is_paired_with_no_one_asked_and_no_second_one_is() {
     let engine = Engine::start_served();
-    let invitation = engine.banda(&["devices", "invite"])["ok"].clone();
-    let secret = invitation["secret"].as_str().unwrap().to_owned();
+    let made = engine.banda(&["devices", "invite"]);
+    let invitation = made["ok"].clone();
     assert_eq!(invitation["host_key"], engine.host_key());
-    // Its link is the door, the host key and the secret.
+    // Its link, read by its id, is the door, the host key and the secret.
+    let read = link_of(&engine, &made);
+    let secret = read["secret"].as_str().unwrap().to_owned();
     let link = format!("{SERVED}/#{}.{secret}", engine.host_key());
-    assert_eq!(invitation["links"], json!([link]));
+    assert_eq!(read["links"], json!([link]));
 
     // A proof made for another device's key lets this one in nowhere,
     // and uses nothing up.
@@ -645,9 +647,9 @@ async fn a_device_with_an_invitation_is_paired_with_no_one_asked_and_no_second_o
     // A second invitation, which the same device opens: it is paired
     // already and comes in as it is, the machine says it came by this
     // one too, and no other device comes in by it.
-    let again = engine.banda(&["devices", "invite"])["ok"].clone();
-    assert_ne!(again["id"], invitation["id"]);
-    let secret = again["secret"].as_str().unwrap().to_owned();
+    let again = engine.banda(&["devices", "invite"]);
+    assert_ne!(again["ok"]["id"], invitation["id"]);
+    let secret = secret_of(&engine, &again);
     let known = |nonce: &str| proof(&secret, nonce, &phone);
     let (mut socket, _, _) = ask_invited(engine.door(), &phone, "Roma's phone", Some(&known)).await;
     assert_eq!(next(&mut socket).await["device"], device["id"]);
@@ -655,7 +657,7 @@ async fn a_device_with_an_invitation_is_paired_with_no_one_asked_and_no_second_o
     assert_eq!(listed["ok"]["devices"].as_array().unwrap().len(), 1);
     let used = json!([
         { "invitation": invitation["id"], "device": device["id"] },
-        { "invitation": again["id"], "device": device["id"] },
+        { "invitation": again["ok"]["id"], "device": device["id"] },
     ]);
     assert_eq!(listed["ok"]["invited"], used, "{listed}");
     let second = |nonce: &str| proof(&secret, nonce, &other);
@@ -672,10 +674,7 @@ async fn a_device_with_an_invitation_is_paired_with_no_one_asked_and_no_second_o
         }),
     )
     .await;
-    let theirs = made["ok"]["secret"]
-        .as_str()
-        .unwrap_or_else(|| panic!("{made}"));
-    let theirs = theirs.to_owned();
+    let theirs = secret_in(&mut session, &made).await;
     engine.banda(&["devices", "remove", "Roma's phone"]);
     let late = |nonce: &str| proof(&theirs, nonce, &other);
     let (_, _, goodbye) = ask_invited(engine.door(), &other, "Too late", Some(&late)).await;
@@ -1428,11 +1427,12 @@ async fn an_invitation_of_a_machine_with_a_relay_goes_through_it() {
     let host_key = made["ok"]["host_key"]
         .as_str()
         .unwrap_or_else(|| panic!("{made}"));
-    let secret = made["ok"]["secret"].as_str().unwrap();
+    let read = link_of(&engine, &made);
+    let secret = read["secret"].as_str().unwrap();
     assert_eq!(
-        made["ok"]["links"],
+        read["links"],
         json!([format!("http://127.0.0.1:9/#{host_key}.{secret}")]),
-        "{made}"
+        "{read}"
     );
     let listed = engine.banda(&["call", "network.list"]);
     assert_eq!(listed["ok"]["relay"], "http://127.0.0.1:9", "{listed}");
@@ -1448,6 +1448,71 @@ fn start_with_an_agent() -> Engine {
     common::fake_harness(&config, &dir.path().join("shells.json"), None);
     let path = fake_tailscale(&dir);
     Engine::start_on(dir, Some(path))
+}
+
+/// The secret of the invitation `made` answered and its links, as its
+/// maker reads them by its id: the command's answer keeps none (#3115).
+fn link_of(engine: &Engine, made: &Value) -> Value {
+    let id = json!({ "id": made["ok"]["id"] }).to_string();
+    let read = engine.banda(&["call", "network.invitation", "--params", &id]);
+    assert!(read["ok"]["secret"].is_string(), "{read}");
+    read["ok"].clone()
+}
+
+/// The secret alone.
+#[cfg(unix)]
+fn secret_of(engine: &Engine, made: &Value) -> String {
+    link_of(engine, made)["secret"].as_str().unwrap().to_owned()
+}
+
+/// The same, read in the session on `socket` that made it.
+#[cfg(unix)]
+async fn secret_in(socket: &mut Socket, made: &Value) -> String {
+    let read = json!({
+        "type": "call", "id": 1, "method": "network.invitation",
+        "params": { "id": made["ok"]["id"] },
+    });
+    let read = called(socket, read).await;
+    let secret = read["ok"]["secret"].as_str();
+    secret.unwrap_or_else(|| panic!("{read}")).to_owned()
+}
+
+/// The first file under `dir` that holds `what`.
+#[cfg(unix)]
+fn holding(dir: &std::path::Path, what: &[u8]) -> Option<std::path::PathBuf> {
+    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if let Some(found) = holding(&path, what) {
+                return Some(found);
+            }
+        } else if (std::fs::read(&path).ok())
+            .is_some_and(|bytes| bytes.windows(what.len()).any(|at| at == what))
+        {
+            return Some(path);
+        }
+    }
+    None
+}
+
+#[cfg(unix)]
+#[test]
+fn an_invitation_s_receipt_keeps_no_secret_and_its_resend_makes_no_second_one() {
+    let engine = Engine::start_served();
+    let command = uuid::Uuid::now_v7().to_string();
+    let invite = || engine.banda(&["call", "network.invite", "--command", &command]);
+    let made = invite();
+    assert!(made["ok"]["id"].is_string(), "{made}");
+    assert!(
+        made["ok"]["secret"].is_null() && made["ok"]["links"].is_null(),
+        "{made}"
+    );
+    // Said again, as a cut connection does, it is the same invitation.
+    assert_eq!(invite()["ok"], made["ok"]);
+    // Read by its maker, it is kept nowhere written.
+    let secret = secret_of(&engine, &made);
+    let found = holding(engine.dir.path(), secret.as_bytes());
+    assert!(found.is_none(), "the secret is in {found:?}");
 }
 
 /// The device of `key` asks at `engine`'s door as `name`, from a page of
@@ -1492,7 +1557,7 @@ async fn a_member_comes_in(engine: &Engine, phone: &Ed25519KeyPair) -> (Value, V
         "--params",
         r#"{"role":"member","name":"Ann"}"#,
     ]);
-    let secret = made["ok"]["secret"].as_str().unwrap().to_owned();
+    let secret = secret_of(engine, &made);
     let device = invited_in(engine, &secret, phone, "Ann's phone").await;
     let members = engine.banda(&["call", "members.list"])["ok"].clone();
     let members = members.as_array().unwrap();
@@ -1565,11 +1630,9 @@ async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_th
     // Her own invitation, with no role, lets in a device of hers, which
     // stands as her and brings nobody new.
     let made = commanded(&mut session, "network.invite", None, json!({})).await;
-    let theirs = made["ok"]["secret"]
-        .as_str()
-        .unwrap_or_else(|| panic!("{made}"));
+    let theirs = secret_in(&mut session, &made).await;
     let laptop = key();
-    let second = invited_in(&engine, theirs, &laptop, "Ann's laptop").await;
+    let second = invited_in(&engine, &theirs, &laptop, "Ann's laptop").await;
     let listed = engine.banda(&["devices", "list"]);
     let devices = listed["ok"]["devices"].as_array().unwrap();
     for id in [&device, &second] {
@@ -1696,7 +1759,7 @@ async fn another_admin_pairs_their_own_leaves_the_owners_network_be_and_a_person
         "--params",
         r#"{"role":"admin","name":"Bo"}"#,
     ]);
-    let secret = made["ok"]["secret"].as_str().unwrap().to_owned();
+    let secret = secret_of(&engine, &made);
     let phone = key();
     let device = invited_in(&engine, &secret, &phone, "Bob's phone").await;
     let after = engine.banda(&["call", "members.list"])["ok"].clone();
@@ -1739,10 +1802,7 @@ async fn another_admin_pairs_their_own_leaves_the_owners_network_be_and_a_person
         json!({ "role": "member", "name": "Cy" }),
     )
     .await;
-    let his = made["ok"]["secret"]
-        .as_str()
-        .unwrap_or_else(|| panic!("{made}"))
-        .to_owned();
+    let his = secret_in(&mut session, &made).await;
     let demoted = json!({ "person": bob, "role": "member" }).to_string();
     engine.banda(&["call", "members.role", "--params", &demoted]);
     let carol = key();
@@ -1759,7 +1819,7 @@ async fn another_admin_pairs_their_own_leaves_the_owners_network_be_and_a_person
         "--params",
         r#"{"role":"member","name":"Ann"}"#,
     ]);
-    let secret = made["ok"]["secret"].as_str().unwrap().to_owned();
+    let secret = secret_of(&engine, &made);
     invited_in(&engine, &secret, &carol, "Carol's").await;
     let members = engine.banda(&["call", "members.list"])["ok"].clone();
     assert_eq!(members.as_array().unwrap().len(), 3, "{members}");
