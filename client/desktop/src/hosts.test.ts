@@ -3594,6 +3594,42 @@ it.live(
   20_000
 )
 
+it.live(
+  "a relay a machine joined at its door said, which refuses this device, leaves it away, and says it was the relay, in its words (#3045)",
+  () =>
+    Effect.gen(function* () {
+      const key = "q".repeat(43)
+      const fake = fakeSsh({ engines: [] })
+      const proved = join(fake.dir, "host-keys.json")
+      const words =
+        "relay.example refuses this device: its key is not in the relay's list (not authorized)"
+      const dial = () => Effect.succeed({ refused: words })
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        // Its door on the tailnet answers nothing.
+        yield* hosts.hand([
+          {
+            name: "harbor",
+            host_key: key,
+            door: "http://127.0.0.1:9",
+            device: "device-7",
+          },
+        ])
+        yield* hosts.learn("harbor", { relay: "https://relay.example" })
+        const away = yield* reaches(
+          (host) => host.state === "away" && host.why.includes("relay")
+        )
+        expect(away).toMatchObject({
+          why: `its door on the tailnet does not answer, and the relay it said refuses this device: ${words}`,
+        })
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(hostsOn(fake, {}, "", undefined, KEY, proved, dial))
+      )
+    }).pipe(Effect.scoped),
+  20_000
+)
+
 it("a relay is an http or https address with no path", () => {
   const one = (relay: string) =>
     hostsOf(`[[hosts]]\nname = "arc"\nssh = "arc"\nrelay = "${relay}"\n`)
