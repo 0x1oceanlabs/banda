@@ -1065,6 +1065,26 @@ async fn a_person_backs_a_project_up_and_restores_it_by_its_methods() {
     assert!(!stale.exists(), "swept as the engine starts again");
 }
 
+/// Hands `project` to `to`, named `name`, once no effect of it runs: each
+/// note added queues one, which may run still. Answers the epoch.
+async fn hand_on(
+    kernel: &Kernel,
+    project: ProjectId,
+    to: &str,
+    name: &str,
+    by: Participant,
+) -> u64 {
+    for _ in 0..500 {
+        match kernel.hand_off(project, to.into(), name.into(), by).await {
+            Err(refused) if refused.message.contains("runs now") => {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            handed => return handed.unwrap(),
+        }
+    }
+    panic!("an effect of the Project never ended");
+}
+
 /// A Project handed to another machine refuses every write and says where
 /// it went, by its log, again as the engine starts; it lands only on the
 /// machine it was handed to, which takes writes again (ADR 0184,
@@ -1080,13 +1100,8 @@ async fn a_project_handed_on_is_read_here_and_lands_only_where_it_went() {
     add(&kernel, person, &project, "first").await.unwrap();
 
     // Handed elsewhere and taken back, at the next epoch: written to again.
-    let away = kernel.hand_off(
-        project.id,
-        "elsewhere".to_owned(),
-        "devbox".to_owned(),
-        person,
-    );
-    assert_eq!(away.await.unwrap(), 1);
+    let away = hand_on(&kernel, project.id, "elsewhere", "devbox", person);
+    assert_eq!(away.await, 1);
     let refused = add(&kernel, person, &project, "late").await.unwrap_err();
     assert_eq!(refused.code, Code::Conflict, "{refused:?}");
     assert!(refused.message.contains("moved to devbox"), "{refused:?}");
@@ -1108,8 +1123,9 @@ async fn a_project_handed_on_is_read_here_and_lands_only_where_it_went() {
     );
 
     // Handed to a machine: fenced as the engine starts again too.
-    let to = kernel.hand_off(project.id, host_of(there.path()), "there".into(), person);
-    assert_eq!(to.await.unwrap(), 3, "taken back at 2");
+    let there_key = host_of(there.path());
+    let to = hand_on(&kernel, project.id, &there_key, "there", person);
+    assert_eq!(to.await, 3, "taken back at 2");
     drop(kernel);
     let kernel = reopen(here.path(), owner, &notes, 1).await;
     let again = add(&kernel, person, &project, "late").await.unwrap_err();
@@ -1159,13 +1175,8 @@ async fn a_project_handed_on_is_read_here_and_lands_only_where_it_went() {
 
     // Handed on from there to a machine that is not this one: refused
     // here, and nothing of it left.
-    let on = other.hand_off(
-        project.id,
-        "elsewhere".to_owned(),
-        "devbox".to_owned(),
-        person,
-    );
-    assert_eq!(on.await.unwrap(), 4);
+    let on = hand_on(&other, project.id, "elsewhere", "devbox", person);
+    assert_eq!(on.await, 4);
     let file = there.path().join("on.banda");
     let made = std::fs::File::create(&file).unwrap();
     let sealed = banda_kernel::SealedFor::Machine("machine-key".to_owned());
