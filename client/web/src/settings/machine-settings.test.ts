@@ -6,7 +6,7 @@
  */
 import { act, createElement } from "react"
 import { createRoot } from "react-dom/client"
-import { expect, test, vi } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
 import { type Engine, Unreachable } from "@banda/contract"
 import { classOf } from "@banda/contract/settings"
 import { settingsThrough } from "./write"
@@ -32,6 +32,8 @@ test("a key is the machine's, shared or the device's by its top-level key's clas
   expect(hasMachinePart("terminal.toml")).toBe(false)
   expect(hasMachinePart("look.toml")).toBe(false)
 })
+
+afterEach(() => vi.unstubAllGlobals())
 
 /** An engine that answers `keys.settings_read` with `value` for `file`,
  * and lets the test say a file changed. */
@@ -110,9 +112,15 @@ test("a section writes a key of the machine's through its engine, which says a r
     "arc is away: nothing was sent.",
   ])
   await writer.reset("agents.toml", "start.account")
-  // This device's: through the engine its window opened, none before.
-  const notYet = ["Banda has not reached this machine's engine yet."]
-  expect(await writer.set("look.toml", "tile.border", "2")).toEqual(notYet)
+  // This device's: none in a browser, which writes no machine's files;
+  // in Banda's app, through the engine its window opened, none before.
+  expect(await writer.set("look.toml", "tile.border", "2")).toEqual([
+    "Only Banda's app writes the settings.",
+  ])
+  vi.stubGlobal("window", { ...window, banda: {} })
+  expect(await writer.set("look.toml", "tile.border", "2")).toEqual([
+    "Banda has not reached this machine's engine yet.",
+  ])
   const here = machine(() => "on")
   settingsThrough(here.engine)
   await writer.set("look.toml", "tile.border", "2")

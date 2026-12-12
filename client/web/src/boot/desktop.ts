@@ -37,8 +37,6 @@ const desktop = (): Host | undefined => window.banda
  * words, which Settings shows as they are. */
 export const ELSEWHERE = "Only Banda's app reaches other machines."
 
-/** Why a setting is not written without the desktop. */
-
 /** What a host's part answers without the desktop. */
 const elsewhere = () => Promise.reject(new Error(ELSEWHERE))
 

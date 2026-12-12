@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
-import type { Engine as Client } from "@banda/contract"
+import { type Engine as Client, Refused } from "@banda/contract"
 import { Engine, Settings } from "@banda/desktop-kit"
 import { Editors } from "./editors"
 import { settingsLayer } from "./settings"
@@ -13,7 +13,11 @@ function fakeEngine() {
     command: async (method: string, params: { value: string }) => {
       asked.push([method, params])
       if (params.value === '"bad"')
-        throw new Error("browser.toml:1: tabs is top or left")
+        throw new Refused({
+          code: "invalid",
+          message: "browser.toml:1: tabs is top or left",
+        })
+      if (params.value === '"lost"') throw new Error("the engine went away")
       return ""
     },
   } as unknown as Client
@@ -31,7 +35,7 @@ function fakeEngine() {
 }
 
 it.effect(
-  "main writes a key through this machine's engine, as TOML, and a refusal fails in its words",
+  "main writes a key through this machine's engine, as TOML, and a refusal fails in its words, and a lost engine broke",
   () => {
     const { asked, layer } = fakeEngine()
     return Effect.gen(function* () {
@@ -40,17 +44,31 @@ it.effect(
       const refused = yield* Effect.flip(
         Settings.use((s) => s.write("browser.toml", "tabs", "bad"))
       )
-      expect(refused.message).toBe("browser.toml:1: tabs is top or left")
+      expect(refused).toMatchObject({
+        _tag: "Refused",
+        message: "browser.toml:1: tabs is top or left",
+      })
+      const lost = yield* Effect.flip(
+        Settings.use((s) => s.write("browser.toml", "tabs", "lost"))
+      )
+      expect(lost._tag).toBe("Broke")
       expect(asked).toEqual([
         [
-          "settings.set",
+          "keys.settings_set",
           { file: "browser.toml", key: "tabs", value: '"left"' },
         ],
         [
-          "settings.set",
+          "keys.settings_set",
           { file: "browser.toml", key: "pinned", value: '["a", "b"]' },
         ],
-        ["settings.set", { file: "browser.toml", key: "tabs", value: '"bad"' }],
+        [
+          "keys.settings_set",
+          { file: "browser.toml", key: "tabs", value: '"bad"' },
+        ],
+        [
+          "keys.settings_set",
+          { file: "browser.toml", key: "tabs", value: '"lost"' },
+        ],
       ])
     }).pipe(Effect.provide(layer))
   }
