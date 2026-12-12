@@ -152,7 +152,8 @@ One change, one branch, one PR. Nothing is pushed straight to `main`.
    `/simplify`. After the review, so nothing is polished that will change.
 6. **Check what you touched** ([below](#checks-before-a-pr)).
 7. **Open the PR and arm the merge:** `gh pr merge --auto --rebase`, and
-   go on. The PR merges itself once `ci` is green. Its description says
+   go on. The PR merges itself once `ci` and `not waiting for Roma` are
+   green. Its description says
    steps 4 and 5 in a line each, `Review: high, 7 found, 7 fixed` and
    `Simplify: done`, and a slice's PR its design, `Design: #n`
    ([above](#what-is-in-play)). Without them `ci`'s part `reviewed`

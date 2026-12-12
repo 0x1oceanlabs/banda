@@ -3,7 +3,7 @@
 # shards, Windows for its `windows` part, and Ubuntu again for the fence's
 # tests and the same-path test, which turn user namespaces on for
 # themselves, Ubuntu for the engine in a plain container, and Ubuntu for
-# banda.so. One required status, `ci`, sums them
+# banda.so. One status, `ci`, sums them
 # up: a PR that changes only docs passes it without running them, and one
 # that changes only the site runs the site's part alone.
 #

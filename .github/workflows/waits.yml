@@ -2,7 +2,9 @@
 # sessions"): it has the label `waits-roma`, or says in the first line of
 # its description that it waits for Roma. Then its check `not waiting for
 # Roma` fails, so an armed one waits too, and passes again once the label
-# is off and the line rewritten (#2563, slice 4).
+# is off and the line rewritten (#2563, slice 4). The ruleset requires it
+# beside `ci` since 2026-12-12: while it required `ci` alone, #3077 merged
+# with this check red.
 #
 # A workflow of its own, and not a part of `ci`, so a label put on or taken
 # off runs these seconds and not the whole of `ci`. It reads only what
