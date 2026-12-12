@@ -324,6 +324,7 @@ mod tests {
                 here: false,
                 added_at: 1,
                 doors: Vec::new(),
+                relay: None,
             })
         });
         assert_eq!(theirs(&paired, &teams), []);

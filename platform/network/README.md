@@ -79,8 +79,8 @@ network in the pool of its devices only while it is one: removed, it is
 a stranger at once, and its connections end. A machine not met at its last
 try is in `network.unmet`, with since when and why in words: the relay
 refuses this machine's key, or the other does not answer by its key there
-(asleep, or at another relay, as the log does not say another machine's
-relay), or this machine names no relay; it goes once they meet (#2831). `network.remove_machine`, on another machine of the
+(asleep, or at another relay, which the log says but the meeting does
+not read yet, #3045), or this machine names no relay; it goes once they meet (#2831). `network.remove_machine`, on another machine of the
 network, removes a machine: it signs nothing its removal did not see,
 its key is admitted no more, and once it learns of it, it begins a
 network of its own. No machine removes itself, the last is not removed,
@@ -219,9 +219,14 @@ a `call`, so no receipt keeps a hash of it.
 A machine says where its door is served in the network's log, an entry
 `doors` it signs (ADR 0164, decision 8): asked of Tailscale as the
 serving settles, written only where the log says otherwise, and said
-again in a network it joins. `network.members` streams the network's
-machines, each with its host key, name and doors, to whoever may read
-this machine; the page this machine serves may connect to those doors.
+again in a network it joins. The same entry says the relay its
+`machine.toml` names, as an origin, said again as it changes; an entry
+from before says none (ADR 0164, decision 3, as amended 2026-12-12).
+`network.members` streams the network's machines, each with its host
+key, name, doors and relay, to whoever may read this machine; the page
+this machine serves may connect to those doors. `network.machines` gives
+a device each machine it reaches with its relay too: the member's, else
+the one it was handed by (`network.hand`), kept as an origin.
 
 A machine says the logins its Harnesses hold in the log too, an entry
 `logins` (ADR 0174): who, at which Harness, and what its Account is

@@ -27,4 +27,10 @@ added_at: number,
  * said, as for a machine with no door served, and from an engine
  * from before the log said doors.
  */
-doors?: Array<string>, };
+doors?: Array<string>, 
+/**
+ * The relay it is dialled at by its host key, as it last said in the
+ * network's log: none where it names none, and from an engine from
+ * before the log said relays.
+ */
+relay?: string, };
