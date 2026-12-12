@@ -190,7 +190,9 @@ other form or key, on the same day.
        it holds, and a Project is not handed on while one runs.
      - A move's file lands only on its target. A Person's own backup of a
        Project handed on lands anywhere they restore it: their way back
-       where a move never arrived.
+       where a move never arrived. It takes the Project back at the next
+       epoch, as taking it back does, so a copy of the move is the older
+       wherever the two meet.
      - The epoch is the highest any of them says.
    - **The right.** A backup is `Manage` on the Project: it copies, and
      takes nothing away. A move is `Administer` on this machine and on the

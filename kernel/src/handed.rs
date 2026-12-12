@@ -5,8 +5,10 @@
 //!   here before the file is made, not while an effect runs. From then on
 //!   the Project's store refuses every module's write, and says where it
 //!   went, and its outbox takes no effect to run.
-//! - `project.taken_back {epoch}`: the move did not happen, as the target
-//!   itself said; the store takes writes again.
+//! - `project.taken_back {epoch}`: the Project is here again at the next
+//!   epoch ([`back`]): its move did not happen, as the target itself
+//!   said, or the Person restored a backup of it made while it was fenced.
+//!   A copy of that move is the older wherever the two meet.
 //! - `project.arrived {epoch}`: written into the landed log before the
 //!   Project opens, on the target of a move's file or wherever a Person
 //!   restores their backup, which lifts the fence the file brought.
@@ -36,6 +38,14 @@ pub struct Handed {
     pub name: String,
     /// Its epoch: one more than the last.
     pub epoch: u64,
+}
+
+/// What `project.taken_back` says of a Project fenced by `handed`, back
+/// here: the next epoch, which no copy of the move it left has.
+fn back(handed: &Handed) -> Epoch {
+    Epoch {
+        epoch: handed.epoch + 1,
+    }
 }
 
 /// What `project.taken_back` and `project.arrived` say.
@@ -136,16 +146,16 @@ impl Kernel {
         let project = self.project(id).await?;
         (project.store())
             .hand(move |tx| {
-                match fence_of(&tx.kernel())? {
-                    Some(handed) if handed.epoch == epoch => {}
+                let handed = match fence_of(&tx.kernel())? {
+                    Some(handed) if handed.epoch == epoch => handed,
                     _ => {
                         return Err(Refusal::conflict(format!(
                             "This Project was not handed on by move {epoch}."
                         ))
                         .into());
                     }
-                }
-                tx.emit(TAKEN_BACK, 1, None, by, &Epoch { epoch })?;
+                };
+                tx.emit(TAKEN_BACK, 1, None, by, &back(&handed))?;
                 Ok(None)
             })
             .await?;
@@ -155,8 +165,9 @@ impl Kernel {
 
 /// Lands the log `sql` of a Project's file opened on the machine `here`,
 /// before the Project opens: a move's file (`moved`) lands only where its
-/// log handed it, and a Person's backup anywhere. Where the log is fenced,
-/// it says the Project arrived, as `by` lands it, which lifts the fence.
+/// log handed it, and says it arrived; a Person's backup lands anywhere,
+/// and where its log is fenced, takes the Project back at the next epoch,
+/// as [`Kernel::take_back`] does. Either lifts the fence, as `by` lands it.
 pub(crate) fn landed(
     sql: &Connection,
     here: &str,
@@ -175,19 +186,25 @@ pub(crate) fn landed(
         }
         (Some(handed), _) => handed,
     };
+    let (kind, epoch) = match moved {
+        true => (
+            ARRIVED,
+            Epoch {
+                epoch: handed.epoch,
+            },
+        ),
+        false => (TAKEN_BACK, back(&handed)),
+    };
     let mut event = Event {
         seq: 0,
         id: EventId::new(),
         module: KERNEL.to_owned(),
-        kind: ARRIVED.to_owned(),
+        kind: kind.to_owned(),
         version: 1,
         subject: None,
         author: by,
         at: crate::now_ms(),
-        payload: serde_json::to_value(Epoch {
-            epoch: handed.epoch,
-        })
-        .map_err(Error::from)?,
+        payload: serde_json::to_value(epoch).map_err(Error::from)?,
     };
     crate::events::append(sql, &mut event).map_err(Error::from)?;
     Ok(())

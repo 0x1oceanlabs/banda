@@ -97,9 +97,12 @@ The kernel holds only what every module needs, and it names no module.
   outbox takes no effect to run; it is refused while an effect runs, and
   to the machine itself. Its file is made only of a log so fenced, sealed
   to the target machine alone (`SealedFor::Machine`), opened there by
-  `Opening::Machine`, and lands only on the machine it names. A Person's
-  own backup of it lands anywhere. Either writes `project.arrived` into
-  the landed log before the Project opens, which lifts the fence. Not
+  `Opening::Machine`, lands only on the machine it names, and writes
+  `project.arrived` there. A Person's own backup of it lands anywhere and
+  takes it back at the next epoch, as `take_back` does
+  (`project.taken_back {epoch + 1}`), so a copy of the move is the older
+  wherever the two meet. Either is written into the landed log before the
+  Project opens. Not
   yet: the move that
   carries it (`projects.move`, step 4b), a Copy's folder, a folder that
   is no repository, the window's screens that restore a file (step 5),
