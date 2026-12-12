@@ -461,6 +461,15 @@ impl Call {
         self.wall
     }
 
+    /// Whether its caller names a path outside a Project's folder, which
+    /// is the machine's own, its OS user's files (P3-6, #3112): a Person
+    /// with no wall who has the machine's right, `Administer`, as the
+    /// kernel decides it. A member, a viewer, a guest machine and an
+    /// Agent reach only inside the Project's folder they call in.
+    pub fn reaches_whole(&self) -> bool {
+        self.wall.is_none() && self.allows(Right::Administer, false).is_ok()
+    }
+
     /// Whether its caller may also do what `right` names, as the kernel
     /// decides it: for a method that needs more for some of what it is
     /// given, as `settings.set` does to change the machine's own files
@@ -468,8 +477,14 @@ impl Call {
     /// trusts it, for `Administer` alone: a Project's `Manage` is asked by
     /// the right its method names.
     pub async fn allowed(&self, right: Right) -> Result<(), Refusal> {
-        access::at_most_member(self.project.capped(), right, &self.method)?;
         let trusts = right == Right::Administer && self.trusts().await;
+        self.allows(right, trusts)
+    }
+
+    /// [`Call::allowed`], once it is known whether the caller's Project
+    /// counts as trusted.
+    fn allows(&self, right: Right, trusts: bool) -> Result<(), Refusal> {
+        access::at_most_member(self.project.capped(), right, &self.method)?;
         (self.project.project.members()).allows(&self.participant, right, trusts)
     }
 

@@ -296,7 +296,10 @@ async fn what_is_brought_stays_inside_the_project_it_is_read_in_and_the_one_it_g
     for ask in asked {
         let refused = machine.bring(agent.clone(), ask.clone()).await.unwrap_err();
         assert_eq!(refused.code, Code::Forbidden, "{ask}: {refused:?}");
-        assert!(refused.message.contains("outside it"), "{ask}: {refused:?}");
+        assert!(
+            refused.message.contains("is outside the Project's folder"),
+            "{ask}: {refused:?}"
+        );
     }
     assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 1);
     assert!(!folder.join("secret.txt").exists() && !folder.join("link.txt").exists());

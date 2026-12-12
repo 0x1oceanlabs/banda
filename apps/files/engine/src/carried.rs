@@ -18,9 +18,7 @@
 
 use crate::model::{BringAsk, Clash, Clashing, Done, Job, Piece, PieceAsk, PieceAt, PlaceAsk};
 use crate::ops::{self, Plan, Run};
-use crate::{
-    Files, Stream, amiss, blocking, failed, reaching, reaching_in, send, walled_in, walls,
-};
+use crate::{Files, Stream, amiss, blocking, failed, reaching, reaching_in, send, walls};
 use banda_kernel::{Call, CommandId, Participant, ProjectId, Reach, Refusal, WeakModuleProject};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -311,7 +309,7 @@ impl Files {
             ));
         }
         let path = Reach::of(&call, &ask.path)?.into_path();
-        let walled = walled_in(&call);
+        let walled = Reach::held_to(&call);
         let read = reaching(&call, move || piece(walled.as_deref(), &path, ask.at)).await?;
         let (bytes, size, stamp) = read.map_err(|error| amiss(&ask.path, &error))?;
         let data = base64::engine::general_purpose::STANDARD.encode(bytes);
