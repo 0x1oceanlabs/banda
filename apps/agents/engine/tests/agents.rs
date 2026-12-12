@@ -2863,6 +2863,16 @@ fn last_reply(view: &ThreadView) -> String {
     texts(view).last().cloned().unwrap_or_default()
 }
 
+/// The last line of `turn` alone: a turn of the Agent's own may write
+/// after it, as it comes (#1933).
+fn last_reply_in(view: &ThreadView, turn: &Value) -> String {
+    let items: Vec<Item> = (view.items.iter())
+        .filter(|item| item.turn.is_some_and(|its| json!(its) == *turn))
+        .cloned()
+        .collect();
+    entries(&items).pop().unwrap_or_default()
+}
+
 #[tokio::test]
 async fn a_threads_settings_become_its_harnesss_options() {
     let root = tempfile::tempdir().unwrap();
@@ -4751,7 +4761,10 @@ async fn a_message_waits_while_the_agent_asks_in_a_turn_of_its_own() {
         .unwrap();
     let view = world.ended(&next).await;
     assert_eq!(state(&view, &own), Some(TurnState::Done));
-    assert_eq!(last_reply(&view), "message: You said: and this");
+    assert_eq!(
+        last_reply_in(&view, &next["turn"]),
+        "message: You said: and this"
+    );
     // The answer lets the message take the Agent's own turn over at once:
     // what it does with the answer comes as it comes, in a turn of its
     // own once that one ended (#2881).
