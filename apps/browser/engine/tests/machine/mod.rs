@@ -682,6 +682,18 @@ impl Machine {
         }
         panic!("the browser never said it heard answer {count}");
     }
+
+    /// The Questions taken back, once there are `count`.
+    async fn unasked(&self, count: usize) -> Vec<banda_kernel::Event> {
+        for _ in 0..500 {
+            let unasked = self.facts("browser.unasked").await;
+            if unasked.len() >= count {
+                return unasked;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("no Question was taken back");
+    }
 }
 
 /// A site with no rule asks the Person in the Agent's Task, once, and the
@@ -2339,17 +2351,6 @@ async fn a_site_s_question_is_taken_back_once_its_tabs_closed() {
         }
         let asked = machine.facts("browser.asked").await;
         let id = asked.last().unwrap().payload["ask"].clone();
-        let machine = &machine;
-        let unasked = |count: usize| async move {
-            for _ in 0..500 {
-                let unasked = machine.facts("browser.unasked").await;
-                if unasked.len() >= count {
-                    return unasked;
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-            }
-            panic!("no Question was taken back");
-        };
         for (at, tab) in tabs.iter().enumerate() {
             match close {
                 "agent" => {
@@ -2388,13 +2389,48 @@ async fn a_site_s_question_is_taken_back_once_its_tabs_closed() {
             }
         }
         taken += 1;
-        let unasked = unasked(taken).await;
+        let unasked = machine.unasked(taken).await;
         let last = &unasked.last().unwrap().payload;
         assert_eq!(
             (&last["thread"], &last["ask"]),
             (&json!(thread), &id),
             "{close}"
         );
+    }
+}
+
+/// A driver that ends takes its tabs with it, and so does a Chromium that
+/// ends under a driver that runs on: a site's Question asked on them is
+/// taken back in its Task, as of a tab that closed (#2781).
+#[tokio::test]
+async fn a_site_s_question_is_taken_back_once_its_driver_or_chromium_ended() {
+    for key in ["Die", "Crash"] {
+        let machine = with_tasks().await;
+        let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+        let caller = Caller::agent(by, machine.project).in_thread(thread);
+        let call = |method: &'static str, params: Value| {
+            (machine.kernel).call(caller.clone(), method, None, None, params)
+        };
+        let asking = call(
+            "browser.open",
+            json!({ "url": "https://gist.github.com/b" }),
+        );
+        asking.await.unwrap();
+        let asked = machine.facts("browser.asked").await;
+        let id = asked.last().unwrap().payload["ask"].clone();
+        let other = call("browser.open", json!({ "url": "http://localhost/" }));
+        other.await.unwrap();
+        assert!(machine.facts("browser.unasked").await.is_empty());
+
+        let ends = json!({ "tab": 100_002, "action": "press", "key": key });
+        // Refused either way: the tab went under the call.
+        let _ = call("browser.act", ends).await;
+        let unasked = machine.unasked(1).await;
+        let [one] = &unasked[..] else {
+            panic!("{key}: {unasked:?}")
+        };
+        let said = (&one.payload["thread"], &one.payload["ask"]);
+        assert_eq!(said, (&json!(thread), &id), "{key}");
     }
 }
 

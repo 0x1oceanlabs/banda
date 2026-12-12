@@ -12,11 +12,12 @@
 //! the next call starts another. What holds a tab is kept in memory
 //! alone: the tabs end with the engine's run, as its driver does.
 
-use super::{Kept, LISTING, Machine, Tabs};
-use banda_kernel::{AgentId, Call, DeviceId, Listener, ModuleProject, ProjectId};
+use super::{Kept, LISTING, Listed, Machine, Tabs, decoded, profile_of};
+use banda_kernel::{AgentId, Call, DeviceId, Listener, ModuleProject, ProjectId, Refusal};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
@@ -86,6 +87,16 @@ struct Stood {
 }
 
 impl Tabs {
+    /// What the driver lists of the tabs in `profile`, kept or not, and
+    /// keeping none: none while no driver runs.
+    pub(super) async fn listing(&self, profile: &Path) -> Result<Vec<Listed>, Refusal> {
+        let Some(driver) = self.state().driver.clone() else {
+            return Ok(Vec::new());
+        };
+        let params = json!({ "profile": profile.to_string_lossy() });
+        decoded(driver.ask("tabs", params, LISTING, false).await?)
+    }
+
     /// Lets go of a driver whose tabs all went, that no call or watch
     /// holds now.
     fn let_go_bare(&self) {
@@ -139,16 +150,25 @@ impl Machine {
     }
 
     /// From now on, keeps which tabs the Panes of `heard`'s Project hold,
-    /// and closes the Project's idle tabs each minute, until it closes.
+    /// closes the Project's idle tabs each minute, and takes back a site's
+    /// Question asked on a tab the driver has no more (`unask_gone`), until
+    /// it closes.
     pub(crate) async fn follow_panes(self: Arc<Self>, mut heard: Listener) {
         let mut sweep = tokio::time::interval(SWEEP);
         sweep.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        // The driver says so when its tabs changed, and when it ended.
+        let mut listed = self.tabs.lists();
         loop {
             let next = tokio::select! {
                 next = heard.next() => next,
                 _ = sweep.tick() => {
                     let Some(project) = heard.project() else { return };
                     self.idle(&project).await;
+                    continue;
+                }
+                Ok(()) = listed.changed() => {
+                    let Some(project) = heard.project() else { return };
+                    self.unask_gone(&project).await;
                     continue;
                 }
             };
@@ -209,7 +229,7 @@ impl Machine {
         if some {
             let after = Duration::from_secs(60 * u64::from(self.settings().idle_minutes));
             // Asked apart from the tabs' lock, which `closing` holds.
-            let asked = self.asks.asked_tabs();
+            let asked = self.asks.asked_tabs(project.id());
             let idle = |tab: u32, kept: &Kept| {
                 kept.opened.is_some()
                     && kept.stopped.is_none()
@@ -219,6 +239,31 @@ impl Machine {
             self.closing(project, idle).await;
         }
         self.tabs.let_go_bare();
+    }
+
+    /// Takes back each site's Question of `project` asked on a machine's
+    /// tab its driver has no more: one that ended took every tab with it,
+    /// and a Chromium that went took those of its profile (#2781). The
+    /// driver is asked only while such a Question waits.
+    async fn unask_gone(&self, project: &ModuleProject) {
+        let asked = self.asks.asked_tabs(project.id());
+        if asked.is_empty() {
+            return;
+        }
+        // A list that keeps what it lists would keep a tab that closes
+        // meanwhile. One refused is read again: a driver that ended says
+        // so once more.
+        let listed = match self.tabs.listing(&profile_of(project)).await {
+            Ok(listed) => listed,
+            Err(refused) => {
+                tracing::warn!(%refused, "the browser's driver did not list its tabs");
+                return;
+            }
+        };
+        let alive: HashSet<u32> = listed.iter().map(|tab| tab.id).collect();
+        for tab in asked.difference(&alive) {
+            self.gone(Some(project), *tab).await;
+        }
     }
 
     /// Closes the machine's tabs `agent` opened in `call`'s Project, as

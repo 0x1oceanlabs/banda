@@ -183,6 +183,13 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       })
     case "act": {
       if (params.key === "Die") process.exit(1)
+      // A key that ends the Chromium under the call: its tabs go with
+      // it, and the driver runs on.
+      if (params.key === "Crash") {
+        tabs.clear()
+        changed()
+        return none()
+      }
       // A key that closes its tab under the call.
       if (params.key === "Gone") {
         tabs.delete(params.tab)
