@@ -283,11 +283,7 @@ impl Tabs {
         profile: &Path,
         asks: Option<&Asks>,
     ) -> Result<Vec<SeenTab>, Refusal> {
-        let Some(driver) = self.state().driver.clone() else {
-            return Ok(Vec::new());
-        };
-        let params = json!({ "profile": profile.to_string_lossy() });
-        let listed: Vec<Listed> = decoded(driver.ask("tabs", params, LISTING, false).await?)?;
+        let listed = self.listing(profile).await?;
         self.keep(project, None, listed.iter().map(|tab| tab.id));
         let seen = |tab: Listed| {
             let mut seen = SeenTab {
@@ -373,8 +369,8 @@ fn named(params: &mut Value, by: Participant) {
 
 /// Where the machine's tabs of `call`'s Project keep their profile: one
 /// per Project, under its data on this machine (ADR 0132, decision 4).
-fn profile_of(call: &Call) -> PathBuf {
-    call.project().data().join("browser").join("profile")
+fn profile_of(project: &ModuleProject) -> PathBuf {
+    project.data().join("browser").join("profile")
 }
 
 /// Where a machine's tab saves what it downloads: the Person's Downloads,
@@ -610,7 +606,7 @@ impl Machine {
         };
         let driver = self.started(Some(call)).await?;
         let mut params = json!({
-            "profile": profile_of(call).to_string_lossy(),
+            "profile": profile_of(call.project()).to_string_lossy(),
             "downloads": downloads_of(call).to_string_lossy(),
         });
         named(&mut params, by);
@@ -756,7 +752,8 @@ impl Machine {
         let by = call.participant();
         self.access(by, false)?;
         let asks = by.agent().is_none().then_some(&*self.asks);
-        let (project, profile) = (call.project().id(), profile_of(call));
+        let project = call.project();
+        let (project, profile) = (project.id(), profile_of(project));
         self.tabs.list(project, &profile, asks).await
     }
 
@@ -770,7 +767,8 @@ impl Machine {
             ));
         }
         let (hears, stream) = mpsc::channel(1);
-        let (project, profile) = (call.project().id(), profile_of(call));
+        let project = call.project();
+        let (project, profile) = (project.id(), profile_of(project));
         let (tabs, asks) = (self.tabs.clone(), self.asks.clone());
         tokio::spawn(following::follow(project, profile, tabs, asks, hears));
         Ok(stream)

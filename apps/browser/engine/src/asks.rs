@@ -34,7 +34,7 @@ use crate::acting::Question;
 use crate::settings::{SiteRule, site_key};
 use crate::setup::Setups;
 use banda_kernel::{
-    AgentId, Call, EventFilter, Listener, ModuleProject, Named, Participant, Refusal,
+    AgentId, Call, EventFilter, Listener, ModuleProject, Named, Participant, ProjectId, Refusal,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -146,6 +146,8 @@ struct AskedSetup {
 /// window's, and its answer holds for those alone.
 enum Open {
     Site {
+        /// The Project of the Agent that asked, whose tabs these are.
+        project: ProjectId,
         agent: AgentId,
         thread: String,
         site: String,
@@ -241,13 +243,16 @@ impl Asks {
         })
     }
 
-    /// Every machine's tab a site's Question is open on.
-    pub(crate) fn asked_tabs(&self) -> HashSet<u32> {
+    /// Every machine's tab of `project` a site's Question is open on.
+    pub(crate) fn asked_tabs(&self, project: ProjectId) -> HashSet<u32> {
         let state = self.state();
         let sites = state.open.values().filter_map(|open| match open {
             Open::Site {
-                tabs, yours: false, ..
-            } => Some(tabs.keys()),
+                project: of,
+                tabs,
+                yours: false,
+                ..
+            } if *of == project => Some(tabs.keys()),
             _ => None,
         });
         sites.flatten().copied().collect()
@@ -308,6 +313,7 @@ impl Asks {
             }
             let (thread, site) = (thread.to_string(), site.to_owned());
             let open = Open::Site {
+                project: call.project().id(),
                 agent,
                 thread,
                 site,
@@ -758,6 +764,7 @@ async fn asked_before(
                 return Some(Open::Setup { thread });
             }
             return Some(Open::Site {
+                project: project.id(),
                 agent: event.author.agent()?,
                 thread: thread.to_owned(),
                 site: event.payload["site"].as_str()?.to_owned(),
