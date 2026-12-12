@@ -49,6 +49,9 @@ const REFUSE: &str = "refuse";
 /// App's Question may be (`asks.rs`).
 pub(crate) const FROM: usize = 58;
 const TEXT: usize = 299;
+/// And how much of each where the Question says the answer's machine has
+/// an older Banda, which takes more words.
+const FROM_OLDER: usize = 35;
 
 /// How much of the sender's Project's name the "always" answer says, so
 /// its name fits what an App's answer may be (`asks.rs`).
@@ -69,12 +72,49 @@ fn held_line(title: &str, text: &str) -> String {
     start(&line, TEXT)
 }
 
+/// What the Question of a held message, or of a held answer, asks. An
+/// answer whose engine said nothing of its Project's trust, as one from
+/// before does, is `unsaid`: this machine cannot know it, and says that,
+/// not that the Project is not trusted. One that came on from a Project
+/// its Task left names no machine, and says "its".
+fn asks(from: &Asker, unsaid: bool) -> String {
+    let on = (from.machine.as_deref())
+        .map(|machine| format!(" on {machine}"))
+        .unwrap_or_default();
+    let named = |most| {
+        let project = start(&one_line(&from.project_name), most);
+        let title = start(&one_line(&from.title), most);
+        format!("\"{title}\" in {project}{on}")
+    };
+    if unsaid {
+        return format!(
+            "Let in the answer of {}? {} machine's Banda is older and does not say whether \
+             its Project is trusted.",
+            named(FROM_OLDER),
+            from.machine.as_ref().map_or("Its", |_| "That")
+        );
+    }
+    let what = match from.answers {
+        Some(_) => "the answer of",
+        None => "a message from",
+    };
+    format!(
+        "Let in {what} {}, a Project you have not trusted?",
+        named(FROM)
+    )
+}
+
 /// Holds what `author`, an Agent of a Project its Person has not trusted,
 /// asks, tells or answers a Task of this one: the Task asks its Person
 /// whether to let it in, in the turn that runs or its latest. An answer
 /// is counted as a message is, and what refuses it is said to the Agent
-/// that asked for it.
-pub(crate) fn hold(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Result<Sent, Error> {
+/// that asked for it; one `unsaid` is asked of as [`asks`] says.
+pub(crate) fn hold(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    asked: Asked,
+    unsaid: bool,
+) -> Result<Sent, Error> {
     let thread = asked.thread;
     if store::thread(tx.sql(), thread)?.is_none() {
         return Err(Refusal::not_found("There is no such Task.").into());
@@ -113,18 +153,7 @@ pub(crate) fn hold(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Result
         })
         .into());
     }
-    let on = (from.machine.as_deref())
-        .map(|machine| format!(" on {machine}"))
-        .unwrap_or_default();
-    let what = match answers {
-        true => "the answer of",
-        false => "a message from",
-    };
-    let title = format!(
-        "Let in {what} \"{}\" in {}{on}, a Project you have not trusted?",
-        start(&one_line(&from.title), FROM),
-        start(&one_line(&from.project_name), FROM),
-    );
+    let title = asks(from, unsaid);
     let note = start(&one_line(&asked.text), TEXT);
     let answer = |id: &str, name: &str, allows| crate::asks::answer(id, name, allows, id == ALWAYS);
     let always = format!(
@@ -314,4 +343,51 @@ fn held_of(sql: &Connection, thread: ThreadId) -> Result<Vec<Held>, Error> {
     let mut statement = sql.prepare_cached("SELECT held FROM agents_held WHERE thread = ?1")?;
     let held = statement.query_map(params![thread], |row| store::column(row, 0))?;
     Ok(held.collect::<Result<_, _>>()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::elsewhere::Place;
+    use crate::model::TurnId;
+    use banda_kernel::{NAME_MOST, ProjectId};
+
+    /// Each wording of the Question fits what a Question's title may be,
+    /// with the longest names a Task, a Project and a machine have.
+    #[test]
+    fn the_question_of_what_is_held_fits_a_title_at_its_longest() {
+        let long = |most| "w".repeat(most);
+        let from = |answers| Asker {
+            place: Place {
+                project: ProjectId::new(),
+                thread: ThreadId::new(),
+            },
+            project_name: long(200),
+            title: long(200),
+            chain: Vec::new(),
+            answers,
+            machine: Some(long(NAME_MOST)),
+            sent: None,
+        };
+        let answer = Some(TurnId::new());
+        for (from, unsaid) in [
+            (from(None), false),
+            (from(answer), false),
+            (from(answer), true),
+        ] {
+            let title = asks(&from, unsaid);
+            let length = title.chars().count();
+            assert!(length <= crate::asks::TITLE, "{length}: {title}");
+        }
+        let older = asks(&from(answer), true);
+        assert!(older.ends_with(
+            "? That machine's Banda is older and does not say whether its Project is trusted."
+        ));
+        assert!(!older.contains("not trusted"), "{older}");
+        let moved = Asker {
+            machine: None,
+            ..from(answer)
+        };
+        assert!(asks(&moved, true).contains("? Its machine's Banda is older"));
+    }
 }

@@ -37,7 +37,7 @@ pub const HEARD: &str = "app-asks";
 /// How long a Question's title and its quiet line may be, in characters,
 /// and each answer's name; and how many answers it offers at most, which
 /// the keys 1–9 pick.
-const TITLE: usize = 200;
+pub(crate) const TITLE: usize = 200;
 const NOTE: usize = 300;
 const NAME: usize = 40;
 const CHOICES: usize = 9;
