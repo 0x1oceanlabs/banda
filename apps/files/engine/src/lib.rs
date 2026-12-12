@@ -472,12 +472,9 @@ fn long_named(path: PathBuf) -> PathBuf {
 }
 
 /// Whether a path is one `call` may take from the Trash or put there:
-/// any, or one in the Project's folder for an Agent.
+/// any for an admin of the machine, else one in the Project's folder.
 fn reached(call: &Call) -> impl Fn(&Path) -> bool + Send + 'static {
-    let walled = call.wall().map(|_| {
-        let folder = call.project().folder();
-        dunce::canonicalize(&folder).unwrap_or(folder)
-    });
+    let walled = Reach::held_to(call);
     move |path: &Path| {
         walled
             .as_ref()
@@ -521,20 +518,10 @@ async fn blocking<T: Send + 'static>(
         .map_err(|_| Refusal::internal())
 }
 
-/// The folders an Agent's call reaches: its Project's, resolved; none
-/// for the Person's.
+/// The folders a call reaches: its Project's, resolved; none for an
+/// admin of the machine's ([`Call::reaches_whole`]).
 fn walls(call: &Call) -> Option<Vec<PathBuf>> {
-    call.wall().map(|_| {
-        let folder = call.project().folder();
-        vec![dunce::canonicalize(&folder).unwrap_or(folder)]
-    })
-}
-
-/// The Project's folder an Agent's call is kept to, resolved, which its
-/// reads and writes open their files from on Linux (`beneath`); none for
-/// the Person's.
-fn walled_in(call: &Call) -> Option<PathBuf> {
-    walls(call).and_then(|folders| folders.into_iter().next())
+    Reach::held_to(call).map(|folder| vec![folder])
 }
 
 /// A named job, by its Project and its name.
@@ -577,11 +564,11 @@ fn started(call: &Call, work: impl FnOnce() + Send + 'static) -> Result<(), Refu
 
 impl Files {
     /// What the fence keeps read-only from `call`'s caller: from an
-    /// Agent's, [`Files::kept`]; from the Person's, nothing.
+    /// admin of the machine's, nothing; from any other, [`Files::kept`].
     fn kept_from(&self, call: &Call) -> Vec<PathBuf> {
-        match call.wall() {
-            Some(_) => self.kept.to_vec(),
-            None => Vec::new(),
+        match call.reaches_whole() {
+            true => Vec::new(),
+            false => self.kept.to_vec(),
         }
     }
 
@@ -639,7 +626,7 @@ impl Files {
         let upto = ask.upto.unwrap_or(read::UPTO);
         let config = self.config.clone();
         let kept = self.kept_from(&call);
-        let walled = walled_in(&call);
+        let walled = Reach::held_to(&call);
         let text = reaching(&call, move || {
             let mut text = match walled {
                 #[cfg(target_os = "linux")]
@@ -656,7 +643,7 @@ impl Files {
         let path = Reach::of(&call, &ask.path)?.into_path();
         let config = self.config.clone();
         let kept = self.kept_from(&call);
-        let walled = walled_in(&call);
+        let walled = Reach::held_to(&call);
         let saved = reaching(&call, {
             let path = path.clone();
             move || {
@@ -722,9 +709,9 @@ impl Files {
     async fn locate(&self, call: Call, ask: LocateAsk) -> Result<Vec<Located>, Refusal> {
         let folder = call.project().folder();
         let home = dirs::home_dir();
-        let walled = call.wall().is_some();
+        let walled = !call.reaches_whole();
         reaching(&call, move || {
-            // An Agent looks only where its own reads reach, each path
+            // A walled call looks only where its own reads reach, each path
             // checked before it is looked at: the fence does not keep a
             // stat out, and an answer filtered after the search would
             // still tell what is outside.
@@ -739,7 +726,12 @@ impl Files {
         .await
     }
 
-    async fn places(&self, _call: Call, _: Nothing) -> Result<Places, Refusal> {
+    async fn places(&self, call: Call, _: Nothing) -> Result<Places, Refusal> {
+        // A call walled to its Project's folder has that folder for its
+        // home, and no other place.
+        if let Some(folder) = Reach::held_to(&call) {
+            return Ok(places::walled(&folder));
+        }
         let places = blocking(places::here).await?;
         places.ok_or_else(|| Refusal::not_found("This user has no home folder."))
     }
@@ -755,10 +747,16 @@ impl Files {
         let opened = (call.project())
             .read(|sql| recent::latest(sql, None))
             .await?;
-        // Those gone since are left out, not forgotten: one may come back.
+        // A walled call hears only those in its Project's folder, as they
+        // were kept, before one is looked at; those gone since are left
+        // out, not forgotten: one may come back.
+        let within = reached(&call);
         blocking(move || {
             (opened.into_iter())
-                .filter(|file| Path::new(&file.path).exists())
+                .filter(|file| {
+                    let path = Path::new(&file.path);
+                    within(path) && path.exists()
+                })
                 .take(limit)
                 .collect()
         })

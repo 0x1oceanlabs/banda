@@ -718,9 +718,10 @@ impl Apps {
             });
         };
         let folder = PathBuf::from(folder.unwrap_or_else(|| ".".to_owned()));
-        // An Agent's is a repository out on the network: one on this disk
-        // would be a folder outside its Project.
-        let remote = call.wall().is_some();
+        // An Agent's, a member's or a viewer's is a repository out on the
+        // network: one on this disk would be a folder outside its Project,
+        // which only an admin of the machine names (#3112).
+        let remote = !call.reaches_whole();
         let fetched = Fetched(self.installed.fetching(now_ms())?);
         let commit = fetched::fetch(&fetched.0, &address, rev.as_deref(), remote).await?;
         // The App's folder is one inside the repository, whatever its

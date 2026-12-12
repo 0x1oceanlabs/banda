@@ -6249,20 +6249,7 @@ async fn the_members_are_facts_of_this_machines_log_and_keep_an_admin() {
 
     // A second member, as an invitation will write them (S3): written by
     // hand in the machine's log, read as the kernel opens.
-    let sql = rusqlite::Connection::open(machine.join("project.sqlite3")).unwrap();
-    sql.execute(
-        "INSERT INTO kernel_events (id, module, kind, version, subject, author_kind, author_id, at, payload)
-         VALUES (?1, 'members', 'changed', 1, ?2, 'person', ?3, ?4, ?5)",
-        rusqlite::params![
-            Uuid::now_v7().to_string(),
-            stranger.to_string(),
-            owner.to_string(),
-            now_ms(),
-            json!({ "person": stranger, "role": "viewer" }).to_string()
-        ],
-    )
-    .unwrap();
-    drop(sql);
+    write_role(&machine, owner, stranger, json!("viewer"));
     let kernel = open().await.unwrap();
     let viewer = Participant::Person(stranger);
     members(&kernel, viewer, "list", Value::Null).await.unwrap();
@@ -6306,20 +6293,7 @@ async fn the_members_are_facts_of_this_machines_log_and_keep_an_admin() {
 
     // Facts an engine before decision 22 wrote that made the owner less:
     // they are read as an admin all the same.
-    let sql = rusqlite::Connection::open(machine.join("project.sqlite3")).unwrap();
-    sql.execute(
-        "INSERT INTO kernel_events (id, module, kind, version, subject, author_kind, author_id, at, payload)
-         VALUES (?1, 'members', 'changed', 1, ?2, 'person', ?3, ?4, ?5)",
-        rusqlite::params![
-            Uuid::now_v7().to_string(),
-            owner.to_string(),
-            stranger.to_string(),
-            now_ms(),
-            json!({ "person": owner, "role": null }).to_string()
-        ],
-    )
-    .unwrap();
-    drop(sql);
+    write_role(&machine, stranger, owner, json!(null));
     let kernel = open().await.unwrap();
     let list = members(&kernel, admin, "list", Value::Null).await.unwrap();
     assert_eq!(roles(&list), both);
@@ -6385,20 +6359,7 @@ async fn an_agent_stands_as_the_person_who_started_its_task_and_one_of_no_task_a
     let_go(kernel, &data, &[&machine]).await;
     // A second member, as an invitation will write them (S3b).
     let max = PersonId::new();
-    let sql = rusqlite::Connection::open(machine.join("project.sqlite3")).unwrap();
-    sql.execute(
-        "INSERT INTO kernel_events (id, module, kind, version, subject, author_kind, author_id, at, payload)
-         VALUES (?1, 'members', 'changed', 1, ?2, 'person', ?3, ?4, ?5)",
-        rusqlite::params![
-            Uuid::now_v7().to_string(),
-            max.to_string(),
-            owner.to_string(),
-            now_ms(),
-            json!({ "person": max, "role": "member" }).to_string()
-        ],
-    )
-    .unwrap();
-    drop(sql);
+    write_role(&machine, owner, max, json!("member"));
     let kernel = open().await.unwrap();
     let address = serve(&kernel, owner).await;
     let (owners_task, maxs_task) = (Uuid::now_v7(), Uuid::now_v7());
@@ -6467,5 +6428,124 @@ impl banda_kernel::Starters for Notes {
 
     async fn acts_for(&self, _project: &ModuleProject, thread: Uuid) -> Option<PersonId> {
         self.started.lock().unwrap().get(&thread).copied()
+    }
+}
+
+/// Writes `person`'s `role` on the machine whose store is in `machine`, by
+/// hand in its log as an invitation will (S3), for the kernel to read as
+/// it opens; a `null` role takes theirs away.
+fn write_role(machine: &Path, by: PersonId, person: PersonId, role: Value) {
+    let sql = rusqlite::Connection::open(machine.join("project.sqlite3")).unwrap();
+    sql.execute(
+        "INSERT INTO kernel_events (id, module, kind, version, subject, author_kind, author_id, at, payload)
+         VALUES (?1, 'members', 'changed', 1, ?2, 'person', ?3, ?4, ?5)",
+        rusqlite::params![
+            Uuid::now_v7().to_string(),
+            person.to_string(),
+            by.to_string(),
+            now_ms(),
+            json!({ "person": person, "role": role }).to_string()
+        ],
+    )
+    .unwrap();
+}
+
+/// Answers where a path its caller names is, as the kernel's guard reads
+/// it: `reach` as the files module asks before it reads, `machine` as a
+/// module of the machine asks.
+struct Paths;
+
+#[async_trait::async_trait]
+impl Module for Paths {
+    fn name(&self) -> &'static str {
+        "paths"
+    }
+
+    fn migrations(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn right(&self, method: &str) -> Option<Right> {
+        matches!(method, "reach" | "machine").then_some(Right::Read)
+    }
+
+    fn kind(&self, method: &str) -> Option<Kind> {
+        matches!(method, "reach" | "machine").then_some(Kind::Call)
+    }
+
+    async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
+        let asked = params["path"].as_str().unwrap_or_default();
+        let reach = match method {
+            "machine" => banda_kernel::Reach::of_machine(&call, asked).await?,
+            _ => banda_kernel::Reach::of(&call, asked)?,
+        };
+        Ok(json!(reach.path()))
+    }
+}
+
+/// P3-6 (#3112): a path outside a Project's folder is the machine's own,
+/// named by its admin alone; a member, a viewer and an Agent reach only
+/// inside the folder of the Project they call in.
+#[tokio::test]
+async fn only_an_admin_names_a_path_outside_a_project_s_folder() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let (data, machine) = (root.path().join(".data"), root.path().join(".machine"));
+    let open = || {
+        Kernel::builder(root.path(), &data, owner)
+            .module(Paths)
+            .module(Desk)
+            .machine(&machine)
+            .open()
+    };
+    let kernel = open().await.unwrap();
+    let project = create(&kernel, owner, "Work").await;
+    std::fs::write(Path::new(&project.folder).join("notes.md"), "mine").unwrap();
+    let_go(kernel, &data, &[&machine]).await;
+    // A member and a viewer, as an invitation writes them.
+    let (member, viewer) = (PersonId::new(), PersonId::new());
+    write_role(&machine, owner, member, json!("member"));
+    write_role(&machine, owner, viewer, json!("viewer"));
+    let kernel = open().await.unwrap();
+    let outside = root.path().join("secret.txt");
+    std::fs::write(&outside, "the machine's").unwrap();
+    let asks = async |by: PersonId, method: &str, path: &Path| {
+        let params = json!({ "path": path });
+        (kernel.call(
+            Participant::Person(by),
+            method,
+            Some(project.id),
+            None,
+            params,
+        ))
+        .await
+    };
+    let reach = async |by: PersonId, path: &Path| asks(by, "paths.reach", path).await;
+
+    for path in [outside.as_path(), Path::new("../secret.txt")] {
+        reach(owner, path)
+            .await
+            .expect("its admin names the machine's own");
+    }
+    asks(owner, "paths.machine", &outside)
+        .await
+        .expect("its admin names a path to a module of the machine");
+    for person in [member, viewer] {
+        let refused = asks(person, "paths.machine", &outside).await.unwrap_err();
+        assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+        assert!(refused.message.contains("Only an admin of this machine"));
+        for path in [outside.as_path(), Path::new("../secret.txt")] {
+            let refused = reach(person, path).await.unwrap_err();
+            assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+            assert!(
+                refused
+                    .message
+                    .contains("Only an admin of this machine names a path outside"),
+                "{refused:?}"
+            );
+        }
+        let inside = reach(person, Path::new("notes.md")).await.unwrap();
+        let file = dunce::canonicalize(Path::new(&project.folder).join("notes.md")).unwrap();
+        assert_eq!(inside, json!(file), "inside the Project's folder");
     }
 }

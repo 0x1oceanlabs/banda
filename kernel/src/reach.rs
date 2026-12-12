@@ -1,18 +1,23 @@
 //! The path guard (ADR 0073, decision 14): where a path a call names
 //! really is, and whether its caller may reach it.
 //!
-//! A relative path starts at the Project's folder. The Person may name
-//! any path, absolute or not. An Agent's call, which its pass walls in
-//! its Project, reaches only inside the Project's folder: the path is
-//! read as the system reads it, links and `..` followed, and refused when
-//! it lands outside. A path that is not there yet, as one about to be
-//! written, is read through the nearest folder above it that is, and none
-//! of the names after it is one the host refuses: Windows would read
-//! `.git.` or `.git::$DATA` as `.git` (ADR 0090, decision 3).
+//! A relative path starts at the Project's folder. A path outside it is
+//! the machine's own, its OS user's files: only a Person who administers
+//! the machine names one, absolute or not ([`Call::reaches_whole`]). A
+//! member's call, a viewer's, a guest machine's and an Agent's reach only
+//! inside the Project's folder: the path is read as the system reads it,
+//! links and `..` followed, and refused when it lands outside. A path
+//! that is not there yet, as one about to be written, is read through the
+//! nearest folder above it that is, and none of the names after it is one
+//! the host refuses: Windows would read `.git.` or `.git::$DATA` as `.git`
+//! (ADR 0090, decision 3).
 
 use crate::{Call, Refusal};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+
+/// Why a path outside a Project's folder is refused.
+const OUTSIDE: &str = "Only an admin of this machine names a path outside a Project's folder, and not through an Agent.";
 
 /// A path a call may reach, as the system reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,15 +28,27 @@ pub struct Reach {
 
 impl Reach {
     /// The path `asked` of `call`: from its Project's folder when it is
-    /// relative, and held inside that folder when an Agent asks.
+    /// relative, and held inside that folder unless its caller reaches
+    /// the machine's own.
     pub fn of(call: &Call, asked: impl AsRef<Path>) -> Result<Reach, Refusal> {
-        Reach::resolve(&call.project().folder(), asked, call.wall().is_some())
+        Reach::resolve(&call.project().folder(), asked, !call.reaches_whole())
+    }
+
+    /// The folder `call` is held to, resolved: its Project's, or none
+    /// when its caller reaches the machine's own
+    /// ([`Call::reaches_whole`]).
+    pub fn held_to(call: &Call) -> Option<PathBuf> {
+        (!call.reaches_whole()).then(|| {
+            let folder = call.project().folder();
+            dunce::canonicalize(&folder).unwrap_or(folder)
+        })
     }
 
     /// The path `asked` of a call to a module of this machine, which has
     /// no Project's folder of its own. An Agent's call reaches only inside
     /// the folder of the Project its pass walls it in, where a relative
-    /// path starts. The Person names any path, whole.
+    /// path starts. A Person who administers the machine names any path,
+    /// whole; no one else names one.
     pub async fn of_machine(call: &Call, asked: impl AsRef<Path>) -> Result<Reach, Refusal> {
         let asked = asked.as_ref();
         if call.wall().is_some() {
@@ -39,6 +56,11 @@ impl Reach {
                 Refusal::not_found("The Project this Agent works in is not on this machine.")
             })?;
             return Reach::resolve(&folder, asked, true);
+        }
+        if !call.reaches_whole() {
+            return Err(Refusal::forbidden(
+                "Only an admin of this machine names a path to it.",
+            ));
         }
         if !asked.is_absolute() {
             return Err(Refusal::invalid(format!(
@@ -60,7 +82,7 @@ impl Reach {
         let inside = crate::host::within(&path, &folder);
         if walled && !inside {
             return Err(Refusal::forbidden(format!(
-                "An Agent reaches only its Project's folder, and {} is outside it.",
+                "{} is outside the Project's folder. {OUTSIDE}",
                 asked.display()
             )));
         }

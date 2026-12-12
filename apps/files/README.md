@@ -12,8 +12,10 @@ the same PR.
   1 MiB, or that it is binary), `files.find` (fuzzy, gitignore-aware)
   and the stream `files.watch`, on the kernel's watch service. Each path
   goes through the kernel's path guard, `Reach`: a relative path starts
-  at the Project's folder, the Person reaches any, an Agent only its
-  Project's. It only reads; writing comes later.
+  at the Project's folder, an admin of the machine reaches any, a member,
+  a viewer and an Agent only the Project's (#3112): their `files.places`
+  is that folder, and their `files.recent` only what is in it. It only
+  reads; writing comes later.
 - **It keeps what the Person opened**, in `files_recent` (path, last
   time, count): `files.file` says each file it shows with the command
   `files.opened`, `files.recent` lists them, and `files.find` raises them

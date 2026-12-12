@@ -13,6 +13,16 @@ pub fn here() -> Option<Places> {
     Some(of(&home, dirs::desktop_dir(), dirs::download_dir()))
 }
 
+/// The places of a call walled to `folder`, its Project's: that folder
+/// for its home, and no other.
+pub fn walled(folder: &Path) -> Places {
+    Places {
+        home: shown(folder),
+        desktop: None,
+        downloads: None,
+    }
+}
+
 /// The places under `home`: the folder the system names for each, else
 /// the one of that name in `home`, when it is there.
 pub fn of(home: &Path, desktop: Option<PathBuf>, downloads: Option<PathBuf>) -> Places {
