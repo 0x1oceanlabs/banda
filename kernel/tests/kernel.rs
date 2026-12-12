@@ -1079,7 +1079,7 @@ async fn a_project_handed_on_is_read_here_and_lands_only_where_it_went() {
     let project = create(&kernel, owner, "Atlas").await;
     add(&kernel, person, &project, "first").await.unwrap();
 
-    // Handed elsewhere and taken back: written to again, the next epoch on.
+    // Handed elsewhere and taken back, at the next epoch: written to again.
     let away = kernel.hand_off(
         project.id,
         "elsewhere".to_owned(),
@@ -1109,7 +1109,7 @@ async fn a_project_handed_on_is_read_here_and_lands_only_where_it_went() {
 
     // Handed to a machine: fenced as the engine starts again too.
     let to = kernel.hand_off(project.id, host_of(there.path()), "there".into(), person);
-    assert_eq!(to.await.unwrap(), 2);
+    assert_eq!(to.await.unwrap(), 3, "taken back at 2");
     drop(kernel);
     let kernel = reopen(here.path(), owner, &notes, 1).await;
     let again = add(&kernel, person, &project, "late").await.unwrap_err();
@@ -1127,7 +1127,7 @@ async fn a_project_handed_on_is_read_here_and_lands_only_where_it_went() {
     let made = std::fs::File::create(&file).unwrap();
     let sealed = banda_kernel::SealedFor::Machine("machine-key".to_owned());
     let contents = kernel.pack(project.id, sealed, made).await.unwrap();
-    assert_eq!(contents.projects[0].epoch, 2);
+    assert_eq!(contents.projects[0].epoch, 3);
 
     // Its target opens it by its own key, and it is written to there.
     let other = open(there.path(), owner, &notes).await;
@@ -1165,7 +1165,7 @@ async fn a_project_handed_on_is_read_here_and_lands_only_where_it_went() {
         "devbox".to_owned(),
         person,
     );
-    assert_eq!(on.await.unwrap(), 3);
+    assert_eq!(on.await.unwrap(), 4);
     let file = there.path().join("on.banda");
     let made = std::fs::File::create(&file).unwrap();
     let sealed = banda_kernel::SealedFor::Machine("machine-key".to_owned());
@@ -1197,6 +1197,7 @@ async fn a_project_handed_on_is_read_here_and_lands_only_where_it_went() {
 
     // The Person's own backup of it lands anywhere, as they restore it,
     // and is written to there: where its move never arrived, a way back.
+    // It is taken back at the next epoch, so the move's copy is the older.
     let landing = Landing {
         folder: folder.clone(),
         copy: false,
@@ -1207,6 +1208,45 @@ async fn a_project_handed_on_is_read_here_and_lands_only_where_it_went() {
     let restored = kernel.unpack(opened, Opening::Phrase("right".to_owned()), landing);
     let (_, restored) = restored.await.unwrap();
     add(&kernel, person, &restored, "restored").await.unwrap();
+    let again = std::fs::File::create(third.path().join("again.banda")).unwrap();
+    let whose = banda_kernel::SealedFor::Person(owner);
+    let again = kernel.pack(project.id, whose, again).await.unwrap();
+    assert_eq!(again.projects[0].epoch, 5, "past the move's 4");
+}
+
+/// A Project is not handed on while one of its effects runs, whose end
+/// neither machine would then write; once it settled, it is, and what
+/// still waits goes with it: a worker here leases none of it.
+#[tokio::test]
+async fn a_project_is_not_handed_on_while_an_effect_of_it_runs() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, posts) = (PersonId::new(), Posts::default());
+    let kernel = Kernel::builder(root.path(), root.path().join(".data"), owner)
+        .module(posts.clone())
+        .sealer(Phrased(host_of(root.path())))
+        .open()
+        .await
+        .unwrap();
+    let project = create(&kernel, owner, "Work").await;
+    let person = Participant::Person(owner);
+    post(&kernel, owner, &project, "post", "a").await;
+    post(&kernel, owner, &project, "post", "b").await;
+    let worker = worker_of(&posts);
+    let minute = Duration::from_secs(60);
+    let lease = worker.lease("w1", &["post"], minute).await.unwrap();
+    let lease = lease.expect("the engine left it for a worker");
+
+    let hand = || kernel.hand_off(project.id, "elsewhere".into(), "devbox".into(), person);
+    let refused = hand().await.unwrap_err();
+    assert_eq!(refused.code, Code::Conflict, "{refused:?}");
+    assert!(refused.message.contains("runs now"), "{refused:?}");
+    worker
+        .finish(lease.claim, posted("w1", person))
+        .await
+        .unwrap();
+    assert_eq!(hand().await.unwrap(), 1);
+    let left = worker.lease("w2", &["post"], minute).await.unwrap();
+    assert!(left.is_none(), "b waits, and goes with the file");
 }
 
 /// Every path beneath `root`.
