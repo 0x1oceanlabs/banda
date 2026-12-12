@@ -1009,7 +1009,7 @@ fn read_thread(row: &Row<'_>) -> rusqlite::Result<ThreadSummary> {
         copy: row.get("copy")?,
         plan: read_plan(row)?,
         // One a newer engine named otherwise is an ordinary Task.
-        kind: match row.get::<_, String>("kind")?.as_str() {
+        kind: match row.get_ref("kind")?.as_str()? {
             "arc" => TaskKind::Arc,
             _ => TaskKind::Task,
         },
@@ -2619,10 +2619,9 @@ pub fn switch(sql: &Connection, thread: ThreadId, harness: &str) -> Result<(), E
 
 /// Makes a Thread of `kind` (ADR 0185).
 pub fn set_kind(sql: &Connection, thread: ThreadId, kind: TaskKind) -> Result<(), Error> {
-    let kind = if kind.is_task() { "task" } else { "arc" };
     sql.execute(
         "UPDATE agents_threads SET kind = ?2 WHERE id = ?1",
-        params![thread, kind],
+        params![thread, word(kind)],
     )?;
     Ok(())
 }

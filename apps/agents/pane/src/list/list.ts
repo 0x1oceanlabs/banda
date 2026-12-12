@@ -247,7 +247,8 @@ function applied(state: ThreadList, event: Event): ThreadList {
     }
     case "thread.kind": {
       // An Arc or an ordinary Task again (ADR 0185): the row's kind only.
-      const kind = fact.payload.kind === "arc" ? "arc" : undefined
+      const { kind: was } = fact.payload
+      const kind = was === "task" ? undefined : was
       return change(state, event, (thread) => ({ ...thread, kind }))
     }
     case "thread.planned": {

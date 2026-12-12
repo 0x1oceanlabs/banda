@@ -223,7 +223,9 @@ pub async fn list(
     call: &Call,
     listing: &Listing,
     at: i64,
-    (mut threads, went, mut cards): (Vec<ListedThread>, Vec<Went>, Vec<TaskCard>),
+    mut threads: Vec<ListedThread>,
+    went: Vec<Went>,
+    mut cards: Vec<TaskCard>,
 ) -> ThreadList {
     let mut found = everywhere(call, listing.scope, listing.waits).await;
     if let Some(limit) = listing.limit.map(usize::from) {
