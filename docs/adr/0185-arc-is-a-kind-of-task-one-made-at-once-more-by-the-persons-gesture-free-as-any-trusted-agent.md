@@ -69,10 +69,10 @@ of this ADR; nothing below waits for it.
    or deletes it, as any Project.
 
 4. **More are the Person's gesture.** "New Arc" in any Project starts an
-   Arc there; "Make this Arc" turns a Task into one, a lead's among them,
-   on any Task of a trusted Project. The Task stays in its Project with
-   its history and gets the kind `arc`; nothing is archived, and the Arcs
-   there were stay Arcs. Both are a gesture on one of the Person's
+   Arc there. "Make this Arc" turns any Task of a trusted Project into
+   one, a lead's among them: the Task stays in its Project with its
+   history and gets the kind `arc`; nothing is archived, and every Arc
+   made before stays an Arc. Both are a gesture on one of the Person's
    devices, never an Agent's call (fork 1b, below). The same method turns
    an Arc back into an ordinary Task. An Arc lives in the Project it was
    made in, and keeps its memory as files in that Project's folder (ADR
@@ -127,8 +127,7 @@ of this ADR; nothing below waits for it.
 ## What is not decided here
 
 - **How the window and the phone show Arcs** (fork 8), and how the window
-  lays out several:
-  with its mock and #2742, as an amendment of this ADR. Until then an Arc
+  lays out several: with its mock and #2742, as an amendment of this ADR. Until then an Arc
   shows as any Task's card, with its kind.
 - **An Agent that makes an Arc** (fork 1b): after the Person's gesture has
   run.
@@ -138,7 +137,7 @@ of this ADR; nothing below waits for it.
 
 ## Slices
 
-1. **The kind**: `kind`, `agents.make_arc` and its way back, the "Arc"
+1. **The kind**: `kind`, `agents.make_arc` either way, the "Arc"
    Project made at the first run, "New Arc" and "Make this Arc". Its note
    is a sub-issue of #2748, first.
 2. **The wake and its settings** (decisions 6 to 9): a note in a sub-issue
@@ -150,6 +149,6 @@ of this ADR; nothing below waits for it.
 
 ## Checks that hold it
 
-- A test that only `agents.make_arc` and its way back write the kind.
+- A test that only `agents.make_arc`, either way, writes the kind.
 - A test that the wake opens one turn for a burst, and none when the
   Arc's setting, the Person's Quiet or putting it off says not to.
