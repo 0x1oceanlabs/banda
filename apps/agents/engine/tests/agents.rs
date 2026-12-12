@@ -10430,7 +10430,10 @@ async fn only_the_person_makes_a_task_an_arc_and_only_in_a_project_they_trust() 
     assert_eq!(kind(world.listed(&thread).await), TaskKind::Arc);
     assert_eq!(world.thread(&thread).await.thread.kind, TaskKind::Arc);
     let listing = json!({ "short": true });
-    let listed = world.call(person, "agents.tasks", listing).await.unwrap();
+    let listed = world
+        .call(person, "agents.tasks", listing.clone())
+        .await
+        .unwrap();
     assert_eq!(listed["cards"][0]["kind"], "arc");
     let said = world.facts("thread.kind").await;
     assert_eq!(said.len(), 1);
@@ -10448,9 +10451,7 @@ async fn only_the_person_makes_a_task_an_arc_and_only_in_a_project_they_trust() 
     assert_eq!(kind(world.listed(&thread).await), TaskKind::Task);
     let refused = make(person, true).await.unwrap_err();
     assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
-    let listed = world
-        .call(person, "agents.tasks", json!({ "short": true }))
-        .await;
+    let listed = world.call(person, "agents.tasks", listing).await;
     assert!(listed.unwrap()["cards"][0].get("kind").is_none());
 }
 
