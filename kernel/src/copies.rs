@@ -106,6 +106,9 @@ pub struct Bundled {
     /// Its remotes, each by its name and the address it fetches from,
     /// which a bundle does not hold.
     pub remotes: Vec<(String, String)>,
+    /// Its stashes, the newest first, each by its commit and what it says.
+    #[serde(default)]
+    pub stashes: Vec<(String, String)>,
     /// What stayed out of it, each said by its path.
     pub left_out: Vec<LeftOut>,
 }
@@ -144,6 +147,8 @@ pub enum Left {
     /// A file git LFS keeps: the file holds its pointer, and its contents
     /// come from the LFS remote.
     Lfs,
+    /// A file Banda could not read, as one another user owns.
+    Unreadable,
 }
 
 /// What makes and removes Copies of a folder: git's worktree, for a

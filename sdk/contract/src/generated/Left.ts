@@ -3,4 +3,4 @@
 /**
  * Why something stayed out of a Project's file.
  */
-export type Left = "folder" | "copy" | "ignored_folder" | "too_big" | "submodule" | "lfs";
+export type Left = "folder" | "copy" | "ignored_folder" | "too_big" | "submodule" | "lfs" | "unreadable";

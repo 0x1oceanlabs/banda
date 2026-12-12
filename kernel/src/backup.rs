@@ -17,9 +17,11 @@
 //!   one an App goes on writing comes as it was then.
 //! - Only files and folders go in, and only those come out: no link, and
 //!   no name that leaves the folder it lands in.
-//! - Not here yet: the Project's folder (`folder.bundle`, the git App's),
-//!   and making the paths its messages name this
-//!   machine's, which [`Held::data`] says the old of.
+//! - Its folder goes as `folder.bundle`, which the `Copier` port writes and
+//!   reads (git's, `apps/git`), made in a folder of the backup's own in
+//!   the data's [`BUNDLING`]. Not here yet: its Copies' folders, a folder that is no
+//!   repository, and making the paths its messages name this machine's,
+//!   which [`Held::data`] says the old of.
 
 use crate::host::{Dir, Found};
 use crate::kernel::Kernel;
@@ -37,8 +39,8 @@ use std::sync::Arc;
 use ts_rs::TS;
 
 /// The major version of the format this Banda writes, and the newest it
-/// reads (ADR 0184, decision 4).
-pub const FORMAT: u32 = 1;
+/// reads (ADR 0184, decision 4): 2 since a file holds its folder.
+pub const FORMAT: u32 = 2;
 
 /// The file's own manifest, its first entry.
 const CONTENTS: &str = "manifest.json";
@@ -53,7 +55,26 @@ const BUNDLE: &str = "folder.bundle";
 /// those its modules keep for this machine ([`stays`]).
 const LEFT: [&str; 4] = [LOCK, "move.json", "move.pending", BUNDLING];
 /// Where a Project's folder is bundled, in its data, as its file is made.
-const BUNDLING: &str = "bundling";
+pub(crate) const BUNDLING: &str = "bundling";
+
+/// A backup's own folder in [`BUNDLING`], taken away as it is dropped, the
+/// backup done or not; one an engine that died left goes as the next
+/// starts (`scopes.rs`).
+struct Bundling(PathBuf);
+
+impl Bundling {
+    fn made(data: &Path) -> Result<Bundling, Refusal> {
+        let own = data.join(BUNDLING).join(ProjectId::new().to_string());
+        crate::host::folder_made(&own).map_err(Error::from)?;
+        Ok(Bundling(own))
+    }
+}
+
+impl Drop for Bundling {
+    fn drop(&mut self) {
+        let _ = crate::host::remove_all(&self.0);
+    }
+}
 
 /// What a file holds, as its first entry says.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,23 +175,16 @@ impl Kernel {
         let stays = self.stays()?;
         let sealer = self.sealer()?;
         let host = sealer.host_key();
-        // Its folder first, in its data where no file of it goes.
-        let bundling = data.join(BUNDLING);
-        crate::host::folder_made(&bundling).map_err(Error::from)?;
-        let bundle = bundling.join(format!("{}.bundle", ProjectId::new()));
+        // Its folder first, in a folder of this backup's own in its data,
+        // where no file of it goes: gone however the file went, with what a
+        // git stopped left.
+        let bundling = Bundling::made(&data)?;
+        let bundle = bundling.0.join(BUNDLE);
         let (of, environment) = (project.folder(), project.environment.clone());
-        // Gone again however the file went, with what a git stopped left.
-        let gone = || {
-            let _ = crate::host::remove_left(&bundle);
-            let _ = crate::host::remove_left(&bundle.with_extension("bundle.lock"));
-        };
         let folder = match &self.copier {
-            Some(copier) if copier.takes(&of, environment.clone()).await.is_ok() => Some(
-                copier
-                    .bundle(&of, environment, &bundle)
-                    .await
-                    .inspect_err(|_| gone())?,
-            ),
+            Some(copier) if copier.takes(&of, environment.clone()).await.is_ok() => {
+                Some(copier.bundle(&of, environment, &bundle).await?)
+            }
             _ => None,
         };
         let bundled = folder.is_some().then(|| bundle.clone());
@@ -207,7 +221,7 @@ impl Kernel {
             Ok::<_, Error>(contents)
         });
         let packed = packed.await.map_err(|_| Error::Closed);
-        gone();
+        drop(bundling);
         Ok(packed??)
     }
 

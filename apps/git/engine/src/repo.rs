@@ -21,7 +21,7 @@ const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const FETCH: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Whether `sha` is a whole object name, which a fetch can ask for.
-fn full(sha: &str) -> bool {
+pub(crate) fn full(sha: &str) -> bool {
     matches!(sha.len(), 40 | 64) && sha.chars().all(|c| c.is_ascii_hexdigit())
 }
 

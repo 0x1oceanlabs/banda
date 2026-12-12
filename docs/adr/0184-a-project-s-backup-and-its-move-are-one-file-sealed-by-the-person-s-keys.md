@@ -56,9 +56,12 @@ other form or key, on the same day.
      and its work not committed a snapshot of its own. A folder git
      ignores (`node_modules/`, `target/`), which a build makes again, and
      an ignored file over 100 MB stay out; so do the commits of a
-     repository inside it, a submodule or not, and git LFS's objects,
-     which come from their remotes. What stays out
-     is said to the Person, by its path, as the file is made. A folder
+     repository inside it, a submodule or not, and the objects of the
+     files git LFS keeps, which come from their remotes. Work not
+     committed under any `filter` goes as its bytes are. What stays out
+     is said to the Person, by its path, as the file is made. Every stash
+     goes. Not carried, and not said each time: the branches' upstreams,
+     the repository's own config, its hooks and `info/exclude`. A folder
      that is no git repository is a tar.
    - `data/`: the rest of the Project's data folder, as its Apps keep it:
      `images/`, `files/`, the Harnesses' sessions (`sessions/`, which a
@@ -80,6 +83,11 @@ other form or key, on the same day.
    the bundle; they are snapshot commits in it, on the road a Thread's
    move takes, and what git ignores, and what stays out and why, is now
    said._
+
+   _Made exact a third time on 2026-12-12, as central's reading of the
+   folder found it short (#3052): work under any filter goes as its
+   bytes are, and only LFS's committed objects stay out; every stash
+   goes; and what does not go and is not said each time is named._
 
 3. **What a machine's file adds, in the second slice.** `machine.sqlite3`,
    the network's log, its devices and members, and the machine's half of
