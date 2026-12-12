@@ -3504,7 +3504,7 @@ pub fn take_watchers(sql: &Connection, thread: ThreadId) -> Result<Vec<Place>, E
 /// Each table that holds a Thread's rows, its own first, and which of
 /// their rows are the Thread's, with `?1` its ID. A table added later that
 /// holds a Thread's rows joins it, or a move leaves them behind. Its
-/// images' rows go apart ([`thread_images`]), and the index of its
+/// images' rows go apart ([`crate::moving::rows::thread_images`]), and the index of its
 /// messages is written again where they go ([`search`]).
 pub(crate) const THREAD_TABLES: [(&str, &str); 7] = [
     ("agents_threads", "id = ?1"),

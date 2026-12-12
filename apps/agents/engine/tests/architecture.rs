@@ -115,10 +115,18 @@ fn only_make_arc_writes_a_tasks_kind() {
 /// `moving`'s own (P5-2, #3118): no file outside it names them.
 #[test]
 fn only_moving_names_a_tasks_rows() {
-    const MOVING: [&str; 3] = ["moving/rows.rs", "to_project.rs", "to_machine.rs"];
+    // list: agents-moving-rows
+    const MOVING: [&str; 3] = [
+        "src/moving/rows.rs", // they are written here
+        "src/to_project.rs",  // a move to another Project reads and writes them
+        "src/to_machine.rs",  // a move to another machine carries them
+    ];
     for (path, code) in code() {
         let path = path.to_string_lossy().replace('\\', "/");
-        if MOVING.iter().any(|file| path.ends_with(file)) {
+        if MOVING
+            .iter()
+            .any(|file| path.ends_with(&format!("/{file}")))
+        {
             continue;
         }
         let code = shipped(&code);

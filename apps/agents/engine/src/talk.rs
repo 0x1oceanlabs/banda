@@ -9,6 +9,7 @@
 //! together, which the engine's architecture test holds.
 
 use crate::model::{FromTask, Opener, ThreadId, TurnState};
+use crate::rules::message::own_thread;
 use crate::rules::to_thread;
 use crate::{Message, Sent, Target, Waiting, elsewhere, send, sent, store, waits};
 use banda_kernel::{AgentId, Call, Error, Fence, Participant, ProjectId, Refusal, Tx};
@@ -28,7 +29,7 @@ pub struct By {
 impl By {
     /// From `agent`'s own Task, of this Project.
     pub fn of(tx: &Tx<'_>, agent: AgentId, opener: Opener) -> Result<By, Error> {
-        let own = crate::rules::message::own_thread(store::thread_of(tx.sql(), agent)?)?;
+        let own = own_thread(store::thread_of(tx.sql(), agent)?)?;
         Ok(By::here(opener, own))
     }
 
@@ -124,7 +125,7 @@ pub async fn wait(
     }
     let author = call.participant();
     call.command(move |tx| {
-        let own = crate::rules::message::own_thread(store::thread_of(tx.sql(), agent)?)?;
+        let own = own_thread(store::thread_of(tx.sql(), agent)?)?;
         let goes_on = waits::on_task(tx, author, own, thread)?;
         Ok(Waiting { goes_on })
     })

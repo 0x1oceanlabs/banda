@@ -378,7 +378,7 @@ impl ImageRow {
     }
 }
 
-/// The images `thread`'s items name, as [`drop_unsent_images`] reads
+/// The images `thread`'s items name, as [`crate::store::drop_unsent_images`] reads
 /// what an item names, and those its items carry.
 pub fn thread_images(sql: &Connection, thread: ThreadId) -> Result<Vec<ImageRow>, Error> {
     const ITEMS: &str = "SELECT id FROM agents_items WHERE thread = ?1";

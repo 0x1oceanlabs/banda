@@ -224,6 +224,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_agent_writes_from_its_own_task() {
+        let nowhere = own_thread(None).unwrap_err();
+        assert_eq!(nowhere.message, "An Agent writes from its own Task.");
+    }
+
+    #[test]
     fn a_persons_machine_is_kept_clean_and_an_agents_not_at_all() {
         let from = |machine: &str| {
             Some(WrittenFrom {
