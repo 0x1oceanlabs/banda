@@ -7003,11 +7003,10 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
                 "kind": "call",
                 "does": "read",
                 "description": "The Tasks of this Project, the latest first: each one's ID, \
-                    title and Harness, what it was last asked, how its latest turn stands, and \
-                    the Questions it waits on. With `scope: person`, those of your Person's \
-                    other Projects on any machine too, as short cards: the Tasks you may \
-                    `send` to by their Project. In a Project your Person has not trusted \
-                    you get no cards: ask them for a Task's ID, or to trust the Project.",
+                    title, Harness, last ask, how its latest turn stands and the Questions it \
+                    waits on. With `scope: person`, your Person's other Projects' too, on any \
+                    machine, as short cards to `send` to. In a Project your Person has not \
+                    trusted you get no cards: ask them for a Task's ID, or to trust it.",
                 "schema": {
                     "type": "object",
                     "properties": {
@@ -7025,6 +7024,11 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
                             "description": "As short cards in `cards`, none archived: a few words \
                                 each.",
                             "default": false
+                        },
+                        "waits": {
+                            "type": "boolean",
+                            "description": "Only those waiting for your Person.",
+                            "default": false
                         }
                     },
                     "description": "What `tasks` takes. None at all lists this Project's.",
@@ -7034,8 +7038,8 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
                             {
                                 "type": "string",
                                 "const": "person",
-                                "description": "Your Person's, of every Project of this machine: \
-                                    the others' as\nshort cards, in `elsewhere`."
+                                "description": "Your Person's other Projects' too, on any \
+                                    machine, in `elsewhere`."
                             }
                         ],
                         "description": "Whose Tasks `tasks` lists."
@@ -7805,8 +7809,11 @@ struct Road {
     away: Arc<AtomicBool>,
     /// Once set, what it brings runs, and its answer is lost on the way.
     cut: Arc<AtomicBool>,
-    /// While set, the other machine's Banda is older than every command.
+    /// While set, the other machine's Banda is older than every command,
+    /// and than `waits`, which it reads as nothing.
     older: Arc<AtomicBool>,
+    /// The other machine's name, as the network has it.
+    name: &'static str,
 }
 
 impl Road {
@@ -7852,15 +7859,22 @@ impl banda_kernel::Machines for Road {
         }
     }
 
-    async fn gather(&self, gather: banda_kernel::Gather) -> Vec<Value> {
+    async fn gather(&self, gather: banda_kernel::Gather) -> Vec<banda_kernel::Gathered> {
+        let machine = self.name.to_owned();
         if self.away.load(SeqCst) {
-            return Vec::new();
+            return vec![banda_kernel::Gathered {
+                machine,
+                read: None,
+            }];
         }
-        let read = self.door(&gather.method, None, None, gather.carried, gather.params);
-        match read.await {
-            Ok(Value::Array(read)) => read,
-            _ => Vec::new(),
-        }
+        let older = self.older.load(SeqCst);
+        let params = if older { Value::Null } else { gather.params };
+        let read = self.door(&gather.method, None, None, gather.carried, params);
+        let read = match read.await {
+            Ok(Value::Array(read)) => Some(read),
+            _ => None,
+        };
+        vec![banda_kernel::Gathered { machine, read }]
     }
 }
 
@@ -7892,16 +7906,17 @@ async fn two_machines(arc: &Path, mac: &Path) -> (World, World, Switches) {
     let on_mac = World::open_with(mac, owner, on("m1pro")).await;
     let on_mac = World::in_a_project(on_mac, owner, "fake").await;
     let switches: Switches = Default::default();
-    let road = |to: &World, (away, cut, older): Switches| Road {
+    let road = |to: &World, (away, cut, older): Switches, name| Road {
         to: to.kernel.clone(),
         owner,
         as_device: banda_kernel::DeviceId::new(),
         away,
         cut,
         older,
+        name,
     };
-    let to_mac = road(&on_mac, switches.clone());
-    let to_arc = road(&on_arc, Default::default());
+    let to_mac = road(&on_mac, switches.clone(), "m1pro");
+    let to_arc = road(&on_arc, Default::default(), "arc");
     on_arc.kernel.reaches(Arc::new(to_mac));
     on_mac.kernel.reaches(Arc::new(to_arc));
     (on_arc, on_mac, switches)
@@ -8272,6 +8287,64 @@ async fn an_agent_finds_the_tasks_of_the_other_machines() {
     away.store(true, SeqCst);
     let listed = on_arc.call(agent_a, "agents.tasks", scope).await.unwrap();
     assert!(listed.get("elsewhere").is_none(), "{listed}");
+}
+
+/// Arc's question, "what waits for me?" (#3071): `tasks` with `waits`
+/// finds a Task that waits on another machine behind more than 50 newer
+/// ones, and says which machine did not answer whole: one whose Banda
+/// sends its latest, from before `waits`, and one away.
+#[tokio::test]
+async fn what_waits_is_found_on_every_machine_and_one_that_did_not_answer_whole_is_named() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, (away, _, older)) = two_machines(arc.path(), mac.path()).await;
+    let (a, va) = on_arc.finish(None, "hello").await;
+    let agent_a = agent_of(&va);
+    let (b, _) = on_mac.finish(None, "hi there").await;
+    for n in 0..51 {
+        let (seen, _) = on_mac.finish(None, &format!("seen {n}")).await;
+        let read = json!({ "thread": seen });
+        on_mac
+            .call(on_mac.person(), "agents.read", read)
+            .await
+            .unwrap();
+    }
+    let waits = json!({ "scope": "person", "waits": true });
+
+    let listed = on_arc.call(agent_a, "agents.tasks", waits.clone());
+    let listed = listed.await.unwrap();
+    assert_eq!(listed["tasks"].as_array().unwrap().len(), 1, "{listed}");
+    assert_eq!(listed["tasks"][0]["id"], a);
+    let cards = listed["elsewhere"].as_array().unwrap();
+    assert_eq!(cards.len(), 1, "{listed}");
+    assert_eq!(cards[0]["task"], b);
+    assert_eq!(cards[0]["machine"], "m1pro");
+    assert_eq!(
+        cards[0]["stands"],
+        json!({ "stand": "turn", "calls": "done" })
+    );
+    assert!(listed.get("away").is_none(), "{listed}");
+    assert!(listed.get("partly").is_none(), "{listed}");
+    // Without `waits`, the latest 50, and it is behind them.
+    let scope = json!({ "scope": "person" });
+    let latest = on_arc.call(agent_a, "agents.tasks", scope).await.unwrap();
+    let latest = latest["elsewhere"].as_array().unwrap();
+    assert_eq!(latest.len(), 50);
+    assert!(latest.iter().all(|card| card["task"] != b));
+
+    // A Banda from before `waits` sends its latest: what waits there may
+    // be missing, and the list says so.
+    older.store(true, SeqCst);
+    let listed = on_arc.call(agent_a, "agents.tasks", waits.clone());
+    let listed = listed.await.unwrap();
+    assert!(listed.get("elsewhere").is_none(), "{listed}");
+    assert_eq!(listed["partly"], json!(["m1pro"]));
+    older.store(false, SeqCst);
+    // One away gave nothing: named so, not as one where nothing waits.
+    away.store(true, SeqCst);
+    let listed = on_arc.call(agent_a, "agents.tasks", waits).await.unwrap();
+    assert!(listed.get("elsewhere").is_none(), "{listed}");
+    assert_eq!(listed["away"], json!(["m1pro"]));
+    assert!(listed.get("partly").is_none(), "{listed}");
 }
 
 /// One Task tells a Task of another machine, and waits for a turn of it

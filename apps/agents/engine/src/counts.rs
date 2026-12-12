@@ -26,6 +26,12 @@ pub fn counted(thread: &ListedThread, now: i64, holds: bool) -> Option<Stands> {
     matches!(stands.stand, Stand::Turn | Stand::Working | Stand::WaitsOn).then_some(stands)
 }
 
+/// Whether a Task that stands so waits for its Person: their turn, as
+/// the bar counts it (#3071).
+pub fn for_person(stands: Option<Stands>) -> bool {
+    stands.is_some_and(|stands| stands.stand == Stand::Turn)
+}
+
 /// `thread`'s title as the sidebar shows it: "New Task" while it has none.
 pub fn shown_title(thread: &ListedThread) -> &str {
     match thread.thread.title.as_str() {

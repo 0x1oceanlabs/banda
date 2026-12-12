@@ -25,8 +25,7 @@
 //! What another Project's Agent writes runs with the rights it has here,
 //! and is never its Person's word (ADR 0083).
 
-use crate::counts;
-use crate::model::{FromTask, ItemId, ListedThread, Opener, TaskCard, ThreadId, TurnId};
+use crate::model::{FromTask, ItemId, Opener, ThreadId, TurnId};
 use crate::rules;
 use crate::sent::{self, Arrived};
 use crate::talk::By;
@@ -34,7 +33,7 @@ use crate::{Message, Sent, Target, Waiting, waits};
 use crate::{held, store};
 use banda_kernel::{
     AgentId, Call, Code, CommandId, Effect, Error, Fence, ModuleProject, Outcome, Participant,
-    ProjectId, Refusal, Settled, Tx, Undelivered, decode,
+    ProjectId, Refusal, Settled, Tx, Undelivered,
 };
 use rusqlite::Connection;
 use schemars::JsonSchema;
@@ -42,75 +41,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
-/// The Tasks of every other open Project, of this machine and the others
-/// of the Person's network, as cards, the latest first, those archived
-/// left out (ADR 0166, decision 4). Each Project makes its own
-/// (`agents.cards`), as `read_everywhere` reaches them there, all at
-/// once; one that moves or changes its Apps now, is slow to answer, or
-/// whose machine is away, is left out. An Agent of a Project its Person
-/// has not trusted gets none, as it is told of no turn of theirs
-/// ([`watched`]): it writes to a Task whose ID its Person gave it.
-pub async fn cards(call: &Call) -> Vec<TaskCard> {
-    let here = call.project();
-    let author = call.participant();
-    if author.agent().is_some() && !here.trusted() {
-        return Vec::new();
-    }
-    let read = here.read_everywhere("cards", author, Value::Null).await;
-    let decoded = |read: Value| {
-        (decode::<Vec<TaskCard>>(read))
-            .inspect_err(|refusal| tracing::info!(%refusal, "a Project gave cards amiss"))
-            .ok()
-    };
-    // Each of another machine says so, whatever that one said.
-    let named = |card: TaskCard| TaskCard {
-        machine: Some(
-            rules::message::machine_said(card.machine)
-                .unwrap_or_else(|| rules::message::ANOTHER.to_owned()),
-        ),
-        ..card
-    };
-    let near = read.here.into_iter().filter_map(decoded).flatten();
-    let far = (read.elsewhere.into_iter())
-        .filter_map(decoded)
-        .flatten()
-        .map(named);
-    let mut cards: Vec<_> = near.chain(far).collect();
-    cards.sort_by_key(|card| std::cmp::Reverse(card.updated_at));
-    cards.truncate(CARDS);
-    cards
-}
-
-/// How many cards an Agent gets at most, the latest: it reads them all,
-/// and each Task in No Project is a Project of its own.
-pub const CARDS: usize = 50;
-
-/// `threads`, the Tasks of `project`, named `name`, as their cards, the
-/// latest `CARDS` of those not archived, at `now`; one whose Plan waits
-/// for its Person is theirs once seen, where `holds` (`counts::counted`).
-pub fn cards_of(
-    project: ProjectId,
-    name: &str,
-    threads: &[ListedThread],
-    now: i64,
-    holds: bool,
-) -> Vec<TaskCard> {
-    let kept = threads.iter().filter(|task| !task.is_archived());
-    let card = |task: &ListedThread| {
-        let plan = crate::plans::stands(&task.thread.plan);
-        TaskCard {
-            task: task.thread.id,
-            title: counts::shown_title(task).to_owned(),
-            project,
-            project_name: name.to_owned(),
-            harness: task.thread.harness.clone(),
-            stands: counts::counted(task, now, holds),
-            plan: plan.map(|step| step.text.clone()),
-            updated_at: task.thread.updated_at,
-            machine: None,
-        }
-    };
-    kept.take(CARDS).map(card).collect()
+/// Whether `call` is of an Agent of a Project its Person has not trusted:
+/// one told of no other Project's Tasks (`crate::cards`) nor turns.
+pub fn untrusted_agent(call: &Call) -> bool {
+    call.participant().agent().is_some() && !call.project().trusted()
 }
 
 /// The effect that carries an asked turn's answer back to the Project of
