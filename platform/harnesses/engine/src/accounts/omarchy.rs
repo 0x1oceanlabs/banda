@@ -236,7 +236,7 @@ impl super::Accounts {
     /// from then on Omarchy's are only offered (ADR 0158, decision 2).
     /// `marker`, in the engine's own state, says it was done: not the list
     /// Banda and Banda Dev share, which an older Banda must read.
-    pub fn adopt_omarchy(&self, marker: &Path) {
+    pub(crate) fn adopt_omarchy(&self, marker: &Path) {
         if !marker.exists() {
             // With nowhere to write them, they stay used in place.
             let Ok(profiles) = self.owning() else {
