@@ -36,7 +36,7 @@ import { DEFAULT_SIDEBAR, type Sidebar } from "@banda/contract/sidebar"
 import { TILING_FILE } from "@banda/contract/workspaces"
 import { currentLook, takeLook, useLook } from "@banda/ui/lib/look"
 import { DEFAULT_SOUND, type SoundSettings } from "@banda/ui/sound"
-import { device } from "./boot"
+import { themesHere } from "./settings/write"
 import { DEFAULT_NOTIFY } from "./calls/settings"
 import type { Device } from "@banda/core"
 
@@ -217,9 +217,9 @@ export function useLookSettings(): Look["settings"] {
 const NO_THEMES: readonly Listed[] = []
 
 /**
- * The themes there are, as `banda look themes` lists them, asked of the
- * device each time `asked` turns true, as a theme folder may have come
- * since; none until it answers, and without the desktop. The Banda menu
+ * The themes there are, as `banda look themes` lists them, asked of this
+ * machine's engine each time `asked` turns true, as a theme folder may
+ * have come since; none until it answers. The Banda menu
  * asks as Themes… is gone into, Settings as its Appearance shows.
  */
 export function useThemes(asked: boolean): readonly Listed[] {
@@ -227,7 +227,7 @@ export function useThemes(asked: boolean): readonly Listed[] {
   useEffect(() => {
     if (!asked) return
     let on = true
-    device.settings.themes().then(
+    themesHere().then(
       (listed) => on && setThemes(listed),
       () => on && setThemes(NO_THEMES)
     )

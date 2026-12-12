@@ -20,6 +20,7 @@ import { useLookKeys } from "../look"
 import { ModCard } from "./Mod"
 import { RowFrame } from "@banda/ui/components/setting-row"
 import { device } from "../boot"
+import { onThisDevice } from "./write"
 
 export function Keys({ lit }: { lit?: string }) {
   const keys = useLookKeys()
@@ -82,7 +83,7 @@ function Line({
   ask: (on: boolean) => void
 }) {
   const { refused, write } = useWrite({ against: bind })
-  const settings = device.settings.writes() ? device.settings : undefined
+  const settings = device.settings.writes() ? onThisDevice : undefined
 
   // While it asks, the next key pressed is the line's: the line takes it
   // where it is, its action and comment kept. Esc stops.

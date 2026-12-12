@@ -110,9 +110,7 @@ export function ViewMenu() {
 
 /** The view menu's rows for `sidebar` as the look has it. */
 export function ViewRows({ sidebar }: { sidebar: Sidebar }) {
-  const write = device.settings.set
-  const pick = (key: string, value: JsonValue) =>
-    writeSidebar(write, key, value)
+  const pick = (key: string, value: JsonValue) => writeSidebar(key, value)
   return (
     <>
       <div className={MENU_LABEL}>View</div>

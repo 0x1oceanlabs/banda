@@ -26,6 +26,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { bindPath, KEYS_FILE, type Move, movesOf } from "../actions/actions"
 import { useLookKeys } from "../look"
 import { device } from "../boot"
+import { onThisDevice } from "./write"
 import { usuals } from "../registry"
 
 /** The mods Settings offers first, each with when it fits. */
@@ -65,7 +66,7 @@ export function ModCard() {
   const keys = useLookKeys()
   const now = keys.mod
   const keyFor = useKeyLabel()
-  const settings = device.settings.writes() ? device.settings : undefined
+  const settings = device.settings.writes() ? onThisDevice : undefined
   const { refused, write } = useWrite({ against: now })
   // A mod picked whose moves wait to be seen.
   const [asked, setAsked] = useState<{

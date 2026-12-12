@@ -26,7 +26,7 @@ import type {
 } from "@banda/core"
 import { FILES_BRIDGE } from "@banda/ui/desktop"
 import { bridge, type HostOf, invoke, push, send } from "@banda/contract/bridge"
-import type { Listed, Look } from "@banda/contract/look"
+import type { Look } from "@banda/contract/look"
 
 export type { Notice } from "@banda/notifications-pane/desktop"
 
@@ -165,22 +165,11 @@ export const BRIDGE = bridge({
   },
   /** The browser's pages: their tabs, icons and downloads. */
   browser: BROWSER_BRIDGE,
-  /**
-   * The settings' files (ADR 0016): the desktop changes them through
-   * `banda settings`; the look brings each change back.
-   */
+  /** The settings' files (ADR 0016), which this machine's engine writes
+   * (P1-4): the desktop only opens one where the Person edits it. */
   settings: {
-    /** Sets `key` in `file` to `value`, TOML; what was wrong, if refused. */
-    set: invoke<[file: string, key: string, value: string], string[]>(),
-    /** Takes `key` out of `file`; what was wrong, if refused. */
-    reset: invoke<[file: string, key: string], string[]>(),
-    /** Names `key` in `file` `to` instead, where it is, its value and
-     * comments kept; what was wrong, if refused. */
-    rename: invoke<[file: string, key: string, to: string], string[]>(),
     /** Opens `file` in the Person's editor; its folder when it is not there. */
     reveal: invoke<[file: string]>(),
-    /** The themes there are. */
-    themes: invoke<[], Listed[]>(),
   },
   /** Editing in the page. */
   edit: {
