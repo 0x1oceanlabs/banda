@@ -431,8 +431,9 @@ fn naming_crate(family: &str) -> Vec<String> {
 }
 
 /// The kernel holds only what every module needs (R4-03): the crates it
-/// builds with, on every system, are these alone. A new one is a module's,
-/// or Roma's word; one it drops leaves the list.
+/// and `kernel/base` build with, on every system, are these alone, by
+/// their packages' names. A new one is a module's, or Roma's word; one
+/// they drop leaves the list.
 // list: kernel-dependencies
 const KERNEL_DEPENDENCIES: &[&str] = &[
     "async-trait",
@@ -451,6 +452,7 @@ const KERNEL_DEPENDENCIES: &[&str] = &[
     "rustix",
     "schemars",
     "serde",
+    "serde_ignored",
     "serde_json",
     "sha2",
     "sysinfo",
@@ -470,23 +472,30 @@ const KERNEL_DEPENDENCIES: &[&str] = &[
 
 #[test]
 fn the_kernel_builds_with_the_crates_listed_alone() {
-    let manifest: toml::Table = std::fs::read_to_string(repository().join("kernel/Cargo.toml"))
-        .unwrap()
-        .parse()
-        .unwrap();
+    // The crates a table of dependencies names, by package.
     let names = |table: Option<&toml::Value>| -> Vec<String> {
         (table.and_then(toml::Value::as_table).into_iter())
-            .flat_map(|table| table.keys().cloned())
+            .flatten()
+            .map(|(key, value)| {
+                let package = value.get("package").and_then(toml::Value::as_str);
+                package.unwrap_or(key).to_owned()
+            })
             .collect()
     };
-    let mut found = names(manifest.get("dependencies"));
-    for target in (manifest
-        .get("target")
-        .and_then(toml::Value::as_table)
-        .into_iter())
-    .flat_map(|t| t.values())
-    {
-        found.extend(names(target.get("dependencies")));
+    let mut found = Vec::new();
+    for crate_ in ["kernel", "kernel/base"] {
+        let manifest = repository().join(crate_).join("Cargo.toml");
+        let manifest: toml::Table = std::fs::read_to_string(manifest).unwrap().parse().unwrap();
+        let targets = (manifest
+            .get("target")
+            .and_then(toml::Value::as_table)
+            .into_iter())
+        .flat_map(|targets| targets.values());
+        for table in std::iter::once(&toml::Value::Table(manifest.clone())).chain(targets) {
+            for kind in ["dependencies", "build-dependencies"] {
+                found.extend(names(table.get(kind)));
+            }
+        }
     }
     found.sort();
     found.dedup();
