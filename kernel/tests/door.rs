@@ -262,8 +262,10 @@ impl Module for Carry {
                     Ok(project.deliver(to, id, at, author, json!({})).await?)
                 }
                 _ => {
+                    // Those that answered: one refused gives null.
                     let read = project.read_everywhere(at, author, json!({})).await;
-                    Ok(json!({ "read": read.here.len() }))
+                    let answered = read.here.iter().filter(|one| !one.is_null()).count();
+                    Ok(json!({ "read": answered }))
                 }
             };
         }

@@ -89,7 +89,8 @@ impl Module for Mail {
             "gather" => {
                 let at = params["at"].as_str().unwrap_or("count").to_owned();
                 let read = (call.project()).read_everywhere(&at, call.participant(), Value::Null);
-                Ok(json!(read.await.elsewhere))
+                let read = read.await.elsewhere.into_iter().flat_map(|one| one.read);
+                Ok(json!(read.flatten().collect::<Vec<_>>()))
             }
             _ => {
                 let taken = json!({
@@ -280,8 +281,9 @@ async fn a_call_reads_in_another_project_of_its_person_with_no_receipt() {
     // the other.
     let amiss = send(&kernel, agent, &here, to("count", Some(CommandId::new()))).await;
     assert_eq!(amiss.unwrap_err().code, banda_kernel::Code::Invalid);
+    // A Project that refuses gives null in its place, so the reader knows.
     let amiss = send(&kernel, agent, &here, to("take", None)).await;
-    assert_eq!(amiss, Ok(json!([])));
+    assert_eq!(amiss, Ok(json!([null])));
     assert!(mail.taken.lock().unwrap().is_empty());
 }
 
@@ -372,12 +374,14 @@ impl banda_kernel::Machines for Road {
         Ok(brought.await?)
     }
 
-    async fn gather(&self, gather: banda_kernel::Gather) -> Vec<Value> {
+    async fn gather(&self, gather: banda_kernel::Gather) -> Vec<banda_kernel::Gathered> {
         let read = self.door(&gather.method, None, None, gather.carried, gather.params);
-        match read.await {
-            Ok(Value::Array(read)) => read,
-            _ => Vec::new(),
-        }
+        let read = match read.await {
+            Ok(Value::Array(read)) => Some(read),
+            _ => None,
+        };
+        let machine = "mac".to_owned();
+        vec![banda_kernel::Gathered { machine, read }]
     }
 }
 
@@ -617,6 +621,6 @@ async fn an_agent_reads_every_project_of_the_other_machines() {
     let person = gather(Participant::Person(owner), "count").await.unwrap();
     assert_eq!(person, json!([]));
     let command = gather(Participant::Agent(agent), "take").await.unwrap();
-    assert_eq!(command, json!([]));
+    assert_eq!(command, json!([null, null]));
     assert!(mail_mac.taken.lock().unwrap().is_empty());
 }

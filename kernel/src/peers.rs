@@ -123,6 +123,15 @@ pub struct Gather {
     pub params: Value,
 }
 
+/// What one other machine gave [`Machines::gather`]: its name, as the
+/// network has it; and each of its Projects' answers, null for one that
+/// gave none, or none when the machine was away, refused or was late.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gathered {
+    pub machine: String,
+    pub read: Option<Vec<Value>>,
+}
+
 /// The port: brings a command to the machine of the Person's network
 /// that has its Project, at its door, as this machine.
 ///
@@ -141,8 +150,8 @@ pub trait Machines: Send + Sync + 'static {
     async fn bring(&self, bring: Bring) -> Result<Value, NotBrought>;
 
     /// Reads at every other machine: what each of its Projects answered,
-    /// all together. A machine away, or one that refuses, gives nothing.
-    async fn gather(&self, gather: Gather) -> Vec<Value>;
+    /// by machine. A machine away, or one that refuses, says it gave none.
+    async fn gather(&self, gather: Gather) -> Vec<Gathered>;
 }
 
 /// The road, once the engine gave it.

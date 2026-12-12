@@ -1244,7 +1244,7 @@ impl ModuleProject {
     /// gave ([`Machines::gather`](crate::Machines::gather)), for an
     /// Agent's reading alone, as what goes between machines is never a
     /// Person's word. One that refuses, moves now, or does not answer in
-    /// time ([`read_each`]) gives nothing, nor does a machine away.
+    /// time ([`read_each`]) gives null; a machine away, none (`Gathered`).
     pub async fn read_everywhere(
         &self,
         method: &str,
@@ -1762,17 +1762,17 @@ pub(crate) async fn open_projects(
 }
 
 /// What [`ModuleProject::read_everywhere`] read: what this machine's
-/// other Projects answered, and those of the Person's other machines.
+/// other Projects answered, and each of the Person's other machines.
 #[derive(Debug, Default)]
 pub struct ReadEverywhere {
     pub here: Vec<Value>,
-    pub elsewhere: Vec<Value>,
+    pub elsewhere: Vec<crate::Gathered>,
 }
 
 /// Runs each of `reads`, a Project's ID and its read, all at once, each
 /// within [`EACH_READS`](crate::peers::EACH_READS): what each answered.
-/// One that refuses, or does not answer in time, gives nothing, and the
-/// log says which and why.
+/// One that refuses, or does not answer in time, gives null, so a reader
+/// knows one is missing, and the log says which and why.
 pub(crate) async fn read_each<F>(reads: impl IntoIterator<Item = (ProjectId, F)>) -> Vec<Value>
 where
     F: std::future::Future<Output = Result<Value, Refusal>>,
@@ -1782,13 +1782,9 @@ where
         let read = tokio::time::timeout(crate::peers::EACH_READS, read).await;
         (read.unwrap_or_else(|_| Err(late())))
             .inspect_err(|refusal| tracing::info!(%project, %refusal, "a Project gave no answer"))
-            .ok()
+            .unwrap_or(Value::Null)
     });
-    futures::future::join_all(reads)
-        .await
-        .into_iter()
-        .flatten()
-        .collect()
+    futures::future::join_all(reads).await
 }
 
 /// The way of what comes to the Project `reached` holds, of `projects`:

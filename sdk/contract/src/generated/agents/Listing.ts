@@ -12,4 +12,8 @@ limit?: number,
 /**
  * As short cards in `cards`, none archived: a few words each.
  */
-short?: boolean, };
+short?: boolean, 
+/**
+ * Only those waiting for your Person.
+ */
+waits?: boolean, };

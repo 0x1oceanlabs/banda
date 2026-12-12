@@ -14,7 +14,7 @@
 use crate::Failure;
 use crate::meet::ANSWERING;
 use banda_kernel::{
-    Bring, GATHERING, Gather, Kernel, Machines, NotBrought, Older, ProjectId, Refusal,
+    Bring, GATHERING, Gather, Gathered, Kernel, Machines, NotBrought, Older, ProjectId, Refusal,
     machine_away, no_project,
 };
 use banda_network::{Member, Paired};
@@ -170,7 +170,7 @@ impl Machines for Peers {
         answer
     }
 
-    async fn gather(&self, gather: Gather) -> Vec<Value> {
+    async fn gather(&self, gather: Gather) -> Vec<Gathered> {
         let others = self.paired.others();
         let read = others.iter().map(|other| async {
             let read = async {
@@ -179,12 +179,14 @@ impl Machines for Peers {
                     .ok()?;
                 client.gather(&gather).await.ok()
             };
-            match tokio::time::timeout(GATHERING, read).await {
+            let read = match tokio::time::timeout(GATHERING, read).await {
                 Ok(Some(Value::Array(read))) => Some(read),
                 _ => None,
-            }
+            };
+            // One the network names not is told apart by its key.
+            let machine = (other.name.clone()).unwrap_or_else(|| other.host_key[..8].to_owned());
+            Gathered { machine, read }
         });
-        let read = futures::future::join_all(read).await;
-        read.into_iter().flatten().flatten().collect()
+        futures::future::join_all(read).await
     }
 }

@@ -1414,47 +1414,8 @@ pub enum Scope {
     /// This Project's.
     #[default]
     Project,
-    /// Your Person's, of every Project of this machine: the others' as
-    /// short cards, in `elsewhere`.
+    /// Your Person's other Projects' too, on any machine, in `elsewhere`.
     Person,
-}
-
-/// What `tasks` takes. None at all lists this Project's.
-#[derive(Clone, Copy, Debug, Default, Serialize, TS, schemars::JsonSchema)]
-#[ts(export, export_to = "agents/")]
-pub struct Listing {
-    #[ts(optional, as = "Option<Scope>")]
-    #[serde(default)]
-    pub scope: Scope,
-    /// At most so many in each list, the latest.
-    #[ts(optional)]
-    #[serde(default)]
-    pub limit: Option<u16>,
-    /// As short cards in `cards`, none archived: a few words each.
-    #[ts(optional, as = "Option<bool>")]
-    #[serde(default)]
-    pub short: bool,
-}
-
-/// Read from `null` too, as the CLI sends a call with no parameters.
-impl<'de> Deserialize<'de> for Listing {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        #[derive(Default, Deserialize)]
-        struct Given {
-            #[serde(default)]
-            scope: Option<Scope>,
-            #[serde(default)]
-            limit: Option<u16>,
-            #[serde(default)]
-            short: Option<bool>,
-        }
-        let given = Option::<Given>::deserialize(deserializer)?.unwrap_or_default();
-        Ok(Listing {
-            scope: given.scope.unwrap_or_default(),
-            limit: given.limit,
-            short: given.short.unwrap_or_default(),
-        })
-    }
 }
 
 /// A Task of another Project of its Person, in few words, as Banda makes
@@ -1511,12 +1472,22 @@ pub struct ThreadList {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cards: Vec<TaskCard>,
     /// With `scope: person`: the Tasks of your Person's other Projects, of
-    /// this machine and their others, as cards, the latest first, at most
-    /// 50, those archived left out (ADR 0166, decision 4); a card of
+    /// this machine and their others, as cards, the latest first: 50, or
+    /// with `waits` all that wait; none archived (ADR 0166 d4); a card of
     /// another machine says it (`machine`).
     #[ts(as = "Option<Vec<TaskCard>>", optional)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub elsewhere: Vec<TaskCard>,
+    /// With `scope: person`: the machines that gave nothing, so their
+    /// Tasks are not in `elsewhere` (`crate::cards`).
+    #[ts(as = "Option<Vec<String>>", optional)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub away: Vec<String>,
+    /// With `waits`: the machines that answered but did not say they gave
+    /// every Task that waits, so some may be missing.
+    #[ts(as = "Option<Vec<String>>", optional)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub partly: Vec<String>,
 }
 
 /// A Task that left its Project, and where it went.

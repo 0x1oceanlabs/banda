@@ -2,6 +2,7 @@
 //! it does now, the lines it changed and whether its lanes work. Kept apart
 //! from `model.rs` for its size; the model's, as the rest.
 
+use super::Scope;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -180,4 +181,49 @@ pub struct DoingNow {
 pub struct ChangedLines {
     pub added: u32,
     pub removed: u32,
+}
+
+/// What `tasks` takes. None at all lists this Project's.
+#[derive(Clone, Copy, Debug, Default, Serialize, TS, schemars::JsonSchema)]
+#[ts(export, export_to = "agents/")]
+pub struct Listing {
+    #[ts(optional, as = "Option<Scope>")]
+    #[serde(default)]
+    pub scope: Scope,
+    /// At most so many in each list, the latest.
+    #[ts(optional)]
+    #[serde(default)]
+    pub limit: Option<u16>,
+    /// As short cards in `cards`, none archived: a few words each.
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default)]
+    pub short: bool,
+    /// Only those waiting for your Person.
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default)]
+    pub waits: bool,
+}
+
+/// Read from `null` too, as the CLI sends a call with no parameters.
+impl<'de> Deserialize<'de> for Listing {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Default, Deserialize)]
+        struct Given {
+            #[serde(default)]
+            scope: Option<Scope>,
+            #[serde(default)]
+            limit: Option<u16>,
+            #[serde(default)]
+            short: Option<bool>,
+            #[serde(default)]
+            waits: Option<bool>,
+        }
+        let given = Option::<Given>::deserialize(deserializer)?.unwrap_or_default();
+        Ok(Listing {
+            scope: given.scope.unwrap_or_default(),
+            limit: given.limit,
+            short: given.short.unwrap_or_default(),
+            waits: given.waits.unwrap_or_default(),
+        })
+    }
 }

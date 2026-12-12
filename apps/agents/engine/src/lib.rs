@@ -29,6 +29,7 @@ mod agent_pane;
 mod aside;
 mod asks;
 mod between;
+mod cards;
 mod changes;
 pub mod chosen_modes;
 pub mod counts;
@@ -106,8 +107,8 @@ use live::{Hold, Live};
 use marks::{ImportMarks, Imported, ReadAsk};
 use model::{
     AccountUse, Body, CrewId, CrewView, Fact, Fit, Image, ImageId, Item, ItemId, Listing, Offer,
-    Opener, Scope, Settings, SubagentId, SubagentView, TaskCard, ThreadId, ThreadList,
-    ThreadSummary, ThreadView, TurnId, TurnState, VERSION, VisualId, WrittenFrom,
+    Opener, Settings, SubagentId, SubagentView, ThreadId, ThreadList, ThreadSummary, ThreadView,
+    TurnId, TurnState, VERSION, VisualId, WrittenFrom,
 };
 use moving::{MoveTo, Moving};
 use notes::Notify;
@@ -566,18 +567,16 @@ impl Agents {
 
 banda_kernel::methods! {
     Agents(Call) as "AgentsMethods" in "agents/" {
-        /// The Tasks of this Project, the latest first: each one's ID, title
-        /// and Harness, what it was last asked, how its latest turn stands,
-        /// and the Questions it waits on. With `scope: person`, those of
-        /// your Person's other Projects on any machine too, as short
-        /// cards: the Tasks you may `send` to by their Project. In a
-        /// Project your Person has not trusted you get no cards: ask them
-        /// for a Task's ID, or to trust the Project.
+        /// The Tasks of this Project, the latest first: each one's ID, title,
+        /// Harness, last ask, how its latest turn stands and the Questions
+        /// it waits on. With `scope: person`, your Person's other Projects'
+        /// too, on any machine, as short cards to `send` to. In a Project
+        /// your Person has not trusted you get no cards: ask them for a
+        /// Task's ID, or to trust it.
         call tasks(Listing) -> ThreadList, Read, tool "tasks", was "threads";
-        /// This Project's Tasks as short cards, the latest 50 of those not
-        /// archived: what an Agent of another of its Person's Projects
-        /// finds of them (ADR 0166, decision 4).
-        call cards(Nothing) -> Vec<TaskCard>, Read;
+        /// This Project's Tasks as short cards, the latest 50 not archived, or all
+        /// that wait: what another of its Person's Projects finds (ADR 0166 d4).
+        call cards(cards::CardsOf) -> cards::Cards, Read;
         /// What this Project does with a message from an Agent of a
         /// Project its Person has not trusted (ADR 0166, decision 3):
         /// `accept` it into the Task's queue, `hold` it for the Person's
@@ -1520,35 +1519,38 @@ fn write_fact(
 impl Agents {
     async fn tasks(&self, call: Call, listing: Listing) -> Result<ThreadList, Refusal> {
         let doing = self.live.doings().now(call.project().id());
-        // The cards leave the archived out first, so they are cut after.
-        let read = listing.limit.filter(|_| !listing.short);
+        // The cards leave the archived out first, and `waits` all but those
+        // that wait, so they are cut after.
+        let read = listing.limit.filter(|_| !listing.short && !listing.waits);
         let listed =
             move |sql: &_| Ok((listing::listed(sql, &doing, None, read)?, store::left(sql)?));
         let (at, (mut threads, went)) = call.project().view(listed).await?;
         let mut cards = Vec::new();
         if listing.short {
-            cards = self.cards_of(&call, &std::mem::take(&mut threads));
+            let taken = std::mem::take(&mut threads);
+            cards = std::mem::take(self.cards_of(&call, &taken, listing.waits).cards_mut());
         } else {
             let now = banda_kernel::now_ms();
             let holds = (self.config.as_deref()).is_none_or(sending::waits_in_inbox);
             for thread in &mut threads {
                 thread.stands = Some(standing::stands(thread, now, holds));
             }
+            threads.retain(|thread| !listing.waits || counts::for_person(thread.stands));
         }
-        let mut elsewhere = match listing.scope {
-            Scope::Person => elsewhere::cards(&call).await,
-            Scope::Project => Vec::new(),
-        };
-        if let Some(limit) = listing.limit {
-            cards.truncate(limit.into());
-            elsewhere.truncate(limit.into());
+        let mut found = cards::everywhere(&call, listing.scope, listing.waits).await;
+        if let Some(limit) = listing.limit.map(usize::from) {
+            threads.truncate(limit);
+            cards.truncate(limit);
+            found.cards.truncate(limit);
         }
         Ok(ThreadList {
             at,
             threads,
             went,
             cards,
-            elsewhere,
+            elsewhere: found.cards,
+            away: found.away,
+            partly: found.partly,
         })
     }
 
@@ -1590,25 +1592,23 @@ impl Agents {
             .await
     }
 
-    async fn cards(&self, call: Call, _: Nothing) -> Result<Vec<TaskCard>, Refusal> {
+    async fn cards(&self, call: Call, of: cards::CardsOf) -> Result<cards::Cards, Refusal> {
         let doing = self.live.doings().now(call.project().id());
         let listed = move |sql: &_| listing::threads(sql, &doing);
         let (_, threads) = call.project().view(listed).await?;
-        let mut cards = self.cards_of(&call, &threads);
+        let mut cards = self.cards_of(&call, &threads, of.waits);
         // Read from another machine, each says this one.
         if call.delivered_from_machine().is_some() {
-            let machine = self.machine_named();
-            (cards.iter_mut()).for_each(|card| card.machine = machine.clone());
+            (cards.cards_mut().iter_mut()).for_each(|card| card.machine = self.machine_named());
         }
         Ok(cards)
     }
 
-    /// `threads` of the call's Project as its short cards, as they stand now.
-    fn cards_of(&self, call: &Call, threads: &[model::ListedThread]) -> Vec<TaskCard> {
-        let (project, name) = (call.project().id(), call.project().name());
-        let now = banda_kernel::now_ms();
+    /// `threads` of the call's Project as its short cards, as they stand now (`cards::of`).
+    fn cards_of(&self, call: &Call, threads: &[model::ListedThread], waits: bool) -> cards::Cards {
         let holds = (self.config.as_deref()).is_none_or(sending::waits_in_inbox);
-        elsewhere::cards_of(project, &name, threads, now, holds)
+        let at = (banda_kernel::now_ms(), holds);
+        cards::of(call.project(), threads, at, waits)
     }
 
     async fn task(

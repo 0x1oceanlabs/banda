@@ -244,7 +244,14 @@ const CONTEXTS: &[(&str, &[&str])] = &[
     ),
     (
         "between",
-        &["elsewhere", "held", "rules/to_thread", "sent", "talk"],
+        &[
+            "cards",
+            "elsewhere",
+            "held",
+            "rules/to_thread",
+            "sent",
+            "talk",
+        ],
     ),
     ("plan", &["plans"]),
     ("standing", &["standing", "counts"]),

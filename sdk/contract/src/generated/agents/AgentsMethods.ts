@@ -11,6 +11,8 @@ import type { Arrived } from "./Arrived";
 import type { AskSwitch } from "./AskSwitch";
 import type { Asked } from "./Asked";
 import type { Attach } from "./Attach";
+import type { Cards } from "./Cards";
+import type { CardsOf } from "./CardsOf";
 import type { ChangesAsk } from "./ChangesAsk";
 import type { Configure } from "./Configure";
 import type { CrewView } from "./CrewView";
@@ -67,7 +69,6 @@ import type { Since } from "./Since";
 import type { SubagentView } from "./SubagentView";
 import type { Switch } from "./Switch";
 import type { TakePiece } from "./TakePiece";
-import type { TaskCard } from "./TaskCard";
 import type { TaskEntries } from "./TaskEntries";
 import type { TaskStep } from "./TaskStep";
 import type { Tell } from "./Tell";
@@ -89,21 +90,19 @@ import type { Written } from "./Written";
 
 export type AgentsMethods = { 
 /**
- * The Tasks of this Project, the latest first: each one's ID, title
- * and Harness, what it was last asked, how its latest turn stands,
- * and the Questions it waits on. With `scope: person`, those of
- * your Person's other Projects on any machine too, as short
- * cards: the Tasks you may `send` to by their Project. In a
- * Project your Person has not trusted you get no cards: ask them
- * for a Task's ID, or to trust the Project.
+ * The Tasks of this Project, the latest first: each one's ID, title,
+ * Harness, last ask, how its latest turn stands and the Questions
+ * it waits on. With `scope: person`, your Person's other Projects'
+ * too, on any machine, as short cards to `send` to. In a Project
+ * your Person has not trusted you get no cards: ask them for a
+ * Task's ID, or to trust it.
  */
 tasks: CallMethod<Listing, ThreadList>, 
 /**
- * This Project's Tasks as short cards, the latest 50 of those not
- * archived: what an Agent of another of its Person's Projects
- * finds of them (ADR 0166, decision 4).
+ * This Project's Tasks as short cards, the latest 50 not archived, or all
+ * that wait: what another of its Person's Projects finds (ADR 0166 d4).
  */
-cards: CallMethod<Nothing, Array<TaskCard>>, 
+cards: CallMethod<CardsOf, Cards>, 
 /**
  * What this Project does with a message from an Agent of a
  * Project its Person has not trusted (ADR 0166, decision 3):

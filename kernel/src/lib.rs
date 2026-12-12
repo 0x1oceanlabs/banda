@@ -120,7 +120,7 @@ pub use module::{Arrives, Call, Module, Scope, Stream, Wall, watching, watching_
 pub use named::{MachineIcon, NAME_MOST, Named, clean_name, hidden};
 pub use outbox::{Claim, Effect, LONGEST_LEASE, Lease, OnRestart, Outcome, Retry, Settled};
 pub use passes::{Pass, secret};
-pub use peers::{Bring, GATHERING, Gather, Machines, NotBrought, Older, Undelivered};
+pub use peers::{Bring, GATHERING, Gather, Gathered, Machines, NotBrought, Older, Undelivered};
 pub use project::{Committed, ModuleProject, Project, ReadEverywhere, Tally, WeakModuleProject};
 pub use projects::{
     PROJECT_CHANGED, ProjectChange, ProjectChanged, ProjectList, WORDS_MOST, words,

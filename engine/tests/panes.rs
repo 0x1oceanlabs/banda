@@ -307,7 +307,7 @@ impl banda_kernel::Machines for Road {
         answer.await.map(|answer| answer.value).map_err(Into::into)
     }
 
-    async fn gather(&self, _: banda_kernel::Gather) -> Vec<Value> {
+    async fn gather(&self, _: banda_kernel::Gather) -> Vec<banda_kernel::Gathered> {
         Vec::new()
     }
 }

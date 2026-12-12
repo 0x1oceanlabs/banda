@@ -299,7 +299,9 @@ The kernel holds only what every module needs, and it names no module.
   `ModuleProject::read_everywhere` reads every Project of the other
   machines the same way (`Machines::gather`): a carried call that names
   no Project and no command, which each machine answers for all of its
-  Projects of the Person (`Kernel::carried_read`); `ModuleProject::ask`
+  Projects of the Person (`Kernel::carried_read`). What it read is by
+  machine (`Gathered`), so one that gave nothing is named, not taken for
+  one with nothing to give; `ModuleProject::ask`
   goes as a command does, with no command, and the machine that has
   the Project answers that call alone. A Person's word goes
   to no other machine, and with no road there is no such Project
