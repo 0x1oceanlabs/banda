@@ -11,8 +11,9 @@ took twice another's time. A new test counts 5 seconds until
 runs the specs `client/desktop/playwright.config.ts` lists in
 `AT_THE_DOOR` once more, the page at the door of an engine no window
 started, in `BANDA_CHROMIUM`'s browser: a second client shows the same.
-One status, `ci`, sums them up. A PR that changes
-only Markdown or `docs/` passes it without running them.
+One status, `ci`, sums them up. A PR that changes only Markdown or
+`docs/` passes it without running them. The ruleset requires `ci` and
+`not waiting for Roma` (`waits.yml`, which says why).
 
 `site`, `scripts/check.sh site`, checks banda.so (ADR 0128): the format
 and lints of `site/`, its types, and its build, with no Rust and no
