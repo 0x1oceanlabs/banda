@@ -11,8 +11,9 @@
 //!   only then: the Person's folder, index and refs are as they were.
 //! - What stays out is said by its path: a folder git ignores whole, an
 //!   ignored file over [`TOO_BIG`], a repository inside, a submodule or
-//!   not, which goes as its commit at most, and a committed file git LFS
-//!   keeps, whose contents its remote has.
+//!   not, which goes as its commit at most, a committed file git LFS
+//!   keeps, whose contents its remote has, and a file this engine cannot
+//!   read, which goes as `HEAD` has it, if it has it.
 //! - A restore makes a repository in the empty folder the kernel names,
 //!   never in one around it, takes every ref as a Thread's move takes its
 //!   bundle, adds the remotes and the stashes, and lays the branch and the
@@ -86,10 +87,19 @@ pub async fn bundle(repo: &Repo, to: &Path) -> Result<Bundled, Refusal> {
     left_out.extend(ignored);
     let (folder, index) = crate::index::own_index(repo).await?;
     let opts = |stdin| whole(Some(&index), stdin);
-    // A repository inside, a submodule or not, is no file of this one.
-    let all = ["ls-files", "--others", "--exclude-standard", "-z"];
+    // A repository inside, a submodule or not, is no file of this one;
+    // and a file of the work this engine cannot read goes as `HEAD` has
+    // it, said, where it would fail the whole backup.
+    let all = [
+        "ls-files",
+        "--others",
+        "--modified",
+        "--deduplicate",
+        "--exclude-standard",
+        "-z",
+    ];
     let all = repo.run(all, opts(None)).await?.stdout;
-    let inside: BTreeSet<Vec<u8>> = names(&all)
+    let mut inside: BTreeSet<Vec<u8>> = names(&all)
         .filter(|name| name.ends_with(b"/"))
         .map(<[u8]>::to_vec)
         .collect();
@@ -97,6 +107,11 @@ pub async fn bundle(repo: &Repo, to: &Path) -> Result<Bundled, Refusal> {
         let name = name.strip_suffix(b"/").unwrap_or(name);
         said(name, Left::Submodule)
     }));
+    let top = repo.top.clone();
+    let unread = tokio::task::spawn_blocking(move || unreadable(&top, &all));
+    let unread = unread.await.map_err(|_| Refusal::internal())?;
+    left_out.extend(unread.iter().map(|name| said(name, Left::Unreadable)));
+    inside.extend(unread.iter().cloned());
     let at = &crate::index::INDEX[..];
     let add = [
         at,
@@ -128,26 +143,29 @@ pub async fn bundle(repo: &Repo, to: &Path) -> Result<Bundled, Refusal> {
         .ok_or_else(too_many)?;
     let (big, as_bytes): (BTreeSet<_>, BTreeSet<_>) = (filtered.into_iter())
         .partition(|name| size(&repo.top, name).is_some_and(|size| size > TOO_BIG));
-    if !big.is_empty() {
+    left_out.extend(big.iter().map(|name| said(name, Left::TooBig)));
+    // What the index had of a file not read, staged before, goes no more.
+    let as_head: BTreeSet<_> = big.into_iter().chain(unread.iter().cloned()).collect();
+    if !as_head.is_empty() {
         let back = [
             at,
             &["--literal-pathspecs", "reset", "--quiet", head.as_str()],
             &["--pathspec-from-file=-", "--pathspec-file-nul"],
         ]
         .concat();
-        let names: Vec<u8> = big
+        let names: Vec<u8> = as_head
             .iter()
             .flat_map(|name| name.iter().copied().chain([0]))
             .collect();
         repo.run(back, opts(Some(names))).await?;
         tree = repo.run(["write-tree"], opts(None)).await?.text();
-        left_out.extend(big.iter().map(|name| said(name, Left::TooBig)));
     }
     // A committed file LFS keeps goes as its pointer, but where its work
     // went as its bytes.
     let lfs = ["ls-files", "--cached", "-z", "--", ":(attr:filter=lfs)"];
     let lfs = repo.run(lfs, whole(None, None)).await?.stdout;
-    let lfs = names(&lfs).filter(|name| !as_bytes.contains(*name));
+    let lfs = names(&lfs)
+        .filter(|name| !as_bytes.contains(*name) && !unread.iter().any(|not| not == name));
     left_out.extend(lfs.map(|name| said(name, Left::Lfs)));
     let snapshot = checkpoint::commit_on(repo, &tree, Some(&head), "Banda backup").await?;
     let stashes = stashes(repo).await?;
@@ -243,6 +261,24 @@ fn looked(top: &Path, listed: &[u8]) -> (Vec<u8>, Vec<LeftOut>) {
         }
     }
     (carried, left_out)
+}
+
+/// Those files of `listed` in `top` that are there but cannot be read.
+fn unreadable(top: &Path, listed: &[u8]) -> Vec<Vec<u8>> {
+    names(listed)
+        .filter(|name| !name.ends_with(b"/"))
+        .filter(|name| {
+            let Some(file) = crate::rewind::named(top, name) else {
+                return false;
+            };
+            // A file alone: a folder, a pipe or a link is git's to add.
+            match std::fs::symlink_metadata(&file) {
+                Ok(found) => found.is_file() && std::fs::File::open(&file).is_err(),
+                Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+            }
+        })
+        .map(<[u8]>::to_vec)
+        .collect()
 }
 
 /// Adds `names`, each ended with a NUL, to `index`: each by its name as it
@@ -453,6 +489,9 @@ mod tests {
     async fn a_backup_carries_all_the_work_and_its_stashes_and_names_what_stays_out() {
         let root = tempfile::tempdir().unwrap();
         let top = repository(root.path());
+        write(&top, "held.txt", "committed");
+        git(&top, &["add", "held.txt"]);
+        git(&top, &["commit", "--quiet", "-m", "held"]);
         for n in 1..=3 {
             write(&top, "README", &format!("stashed {n}"));
             git(
@@ -475,13 +514,16 @@ mod tests {
         std::os::unix::fs::symlink("big.bin", top.join("link.bin")).unwrap();
         std::fs::create_dir_all(top.join("inside")).unwrap();
         git(&top.join("inside"), &["init", "--quiet"]);
-        // A file Banda cannot read, where it runs as no one who reads all.
+        // Files Banda cannot read, where it runs as no one who reads all:
+        // one git ignores, one new and one changed that it does not.
         write(&top, "locked.log", "locked");
+        write(&top, "cache.db", "a container's");
+        write(&top, "held.txt", "changed");
         #[cfg(unix)]
-        {
+        for name in ["locked.log", "cache.db", "held.txt"] {
             use std::os::unix::fs::PermissionsExt;
             let locked = std::fs::Permissions::from_mode(0o000);
-            std::fs::set_permissions(top.join("locked.log"), locked).unwrap();
+            std::fs::set_permissions(top.join(name), locked).unwrap();
         }
         let unreadable = std::fs::File::open(top.join("locked.log")).is_err();
         let stashed = git(&top, &["stash", "list", "--format=%H %gs"]);
@@ -494,12 +536,16 @@ mod tests {
             .map(|left| (left.path.as_str(), left.why))
             .collect();
         out.sort_by_key(|(path, _)| *path);
-        let mut expected = vec![
-            ("big.bin", Left::TooBig),
+        let mut expected = vec![("big.bin", Left::TooBig)];
+        if unreadable {
+            expected.push(("cache.db", Left::Unreadable));
+            expected.push(("held.txt", Left::Unreadable));
+        }
+        expected.extend([
             ("huge.psd", Left::TooBig),
             ("inside", Left::Submodule),
             ("kept.psd", Left::Lfs),
-        ];
+        ]);
         if unreadable {
             expected.push(("locked.log", Left::Unreadable));
         }
@@ -520,6 +566,10 @@ mod tests {
         assert_eq!(read("secret.sec"), "plain", "under a filter of its own");
         assert_eq!(read("logs/a.log"), "a log", "a file `*.log` ignores");
         assert_eq!(read(".env"), "SECRET=1");
+        if unreadable {
+            assert_eq!(read("held.txt"), "committed", "as `HEAD` has it");
+            assert!(!into.join("cache.db").exists());
+        }
         assert!(!into.join("node_modules").exists() && !into.join("big.bin").exists());
         #[cfg(unix)]
         assert_eq!(
