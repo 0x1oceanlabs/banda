@@ -2137,6 +2137,12 @@ pub struct Expected {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub port: Option<u16>,
+    /// This machine's own seal key, its public half, which a Project moved
+    /// here is sealed to (ADR 0184, decision 7): said here alone, over the
+    /// door its host key proves. None where its host key has no seed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub seal: Option<String>,
 }
 
 /// An invitation that let a device in, as `network.list` says it.
@@ -2476,6 +2482,7 @@ impl NetworkModule {
             host_key: self.paired.host_key_text(),
             doors: self.doors().await,
             port: self.paired.0.door.get().copied(),
+            seal: banda_kernel::Sealer::machine_key(&self.paired).ok(),
         })
     }
 
