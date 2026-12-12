@@ -13,6 +13,9 @@
 //! Person's terminal and git act outside it. Each place that makes one is
 //! named here with whose it makes ([`WHOSE`]).
 
+#[path = "../../../kernel/tests/cut/mod.rs"]
+mod cut;
+
 use std::path::{Path, PathBuf};
 
 /// What starts a process, as Rust's source says it: a command's own
@@ -280,41 +283,14 @@ fn sources() -> Vec<String> {
     found
 }
 
-/// `code` as it runs: without its comments' lines, nor the test modules
-/// it holds (`#[cfg(test)] mod … { … }`, to the brace that closes it),
-/// which make what they test with.
+/// `code` as it runs: without its tests, as the one cutter cuts them,
+/// nor its comments' lines, each line trimmed.
 fn running(code: &str) -> String {
-    let mut kept = String::new();
-    let mut lines = code.lines().map(str::trim);
-    while let Some(line) = lines.next() {
-        if line.starts_with("//") {
-            continue;
-        }
-        if line != "#[cfg(test)]" {
-            kept.push_str(line);
-            kept.push('\n');
-            continue;
-        }
-        let Some(next) = lines.next() else { break };
-        if !(next.starts_with("mod ") || next.starts_with("pub mod ")) {
-            kept.push_str(next);
-            kept.push('\n');
-            continue;
-        }
-        // `mod tests;` ends on its line, `mod tests {` at its last brace.
-        let mut depth = opened(next);
-        while depth > 0 {
-            let Some(inside) = lines.next() else { break };
-            depth += opened(inside);
-        }
-    }
-    kept
-}
-
-/// How many more braces `line` opens than it closes.
-fn opened(line: &str) -> isize {
-    let count = |brace| isize::try_from(line.matches(brace).count()).unwrap();
-    count('{') - count('}')
+    (cut::without_tests(code).into_iter())
+        .map(str::trim)
+        .filter(|line| !line.starts_with("//"))
+        .flat_map(|line| [line, "\n"])
+        .collect()
 }
 
 /// Whether `code` holds `name` at `at` as a name of its own, not as the
