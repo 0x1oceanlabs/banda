@@ -194,8 +194,9 @@ impl Paired {
             .ok_or_else(|| Refusal::invalid("This is no X25519 key: 32 bytes, as base64url."))?;
         let _changing = self.0.changing.lock().unwrap();
         let mut log = self.0.log.lock().unwrap();
+        let host_key = self.host_key_text();
         let Some(one) = (log.read().devices.iter())
-            .find(|one| one.device.id == device && one.removed_at.is_none())
+            .find(|one| one.device.id == device && one.removed_for(&host_key).is_none())
         else {
             return Err(Refusal::invalid(
                 "This device is not in this machine's owner's network now: pair it here, or say it again once this machine has heard of it.",
@@ -241,8 +242,9 @@ impl Paired {
         let phrase = recovery.recipient.parse().map_err(internal)?;
         // A seal key this Banda does not read, as a later one's kind, is
         // left out, not a refusal of every file.
+        let host_key = self.host_key_text();
         let devices = (read.devices.iter())
-            .filter(|one| one.removed_at.is_none())
+            .filter(|one| one.removed_for(&host_key).is_none())
             .filter_map(|one| one.seal.as_ref())
             .filter_map(|seal| {
                 let recipient = recipient_of(&seal.recipient);

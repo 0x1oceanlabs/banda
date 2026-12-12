@@ -129,6 +129,11 @@ impl Devices for Paired {
         self.known.lock().unwrap().get(&id).cloned()
     }
 
+    fn removed_keys(&self) -> Vec<[u8; 32]> {
+        let known = self.known.lock().unwrap();
+        (known.values().filter(|one| one.removed).map(|one| one.key)).collect()
+    }
+
     fn removals(&self) -> tokio::sync::watch::Receiver<u64> {
         self.removals.subscribe()
     }
@@ -615,6 +620,18 @@ async fn a_removed_device_loses_its_sessions_at_once_and_opens_no_other() {
     assert!(the_machine_s(host, &challenge, WINDOW, &posed, &stranger));
     let real = hello(world.device, &world.key, &challenge, WINDOW);
     assert!(!the_machine_s(host, &challenge, WINDOW, &real, &stranger));
+
+    // An ID this machine never paired, by the key it removed, as a window
+    // paired again on its own machine, is told it was removed too; by a
+    // key it never knew, it is a stranger (ADR 0164, decision 7).
+    let (mut anew, challenge) = knock(world.address, Some(WINDOW)).await;
+    let asked = hello(DeviceId::new(), &world.key, &challenge, WINDOW);
+    say(&mut anew, asked).await;
+    assert_eq!(next(&mut anew).await["reason"]["code"], "revoked");
+    let (mut unknown, challenge) = knock(world.address, Some(WINDOW)).await;
+    let asked = hello(DeviceId::new(), &key(), &challenge, WINDOW);
+    say(&mut unknown, asked).await;
+    assert_eq!(next(&mut unknown).await["reason"]["code"], "forbidden");
 }
 
 #[tokio::test]

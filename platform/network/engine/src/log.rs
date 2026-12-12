@@ -238,6 +238,11 @@ pub(crate) struct Member {
     /// last it said by `at`; none before it said one (ADR 0184, decision
     /// 5).
     pub seal: Option<Recipient>,
+    /// The machine, by its host key, it counts at alone: a window its own
+    /// machine's main paired again after its key was removed, which the
+    /// others read as removed still (ADR 0164, decision 5, as amended
+    /// 2026-12-12). None for one the network has.
+    pub only_at: Option<String>,
 }
 
 /// A machine of the network, as the log reads.
@@ -342,6 +347,16 @@ fn short(entries: &[Entry]) -> std::io::Result<()> {
     match entries.len() > ENTRIES_MOST {
         true => Err(refused("the log handed is longer than a log may be")),
         false => Ok(()),
+    }
+}
+
+impl Member {
+    /// When it was removed, as the machine of `host_key` reads it: one
+    /// that counts at another machine alone is removed here since it was
+    /// added (ADR 0164, decision 5).
+    pub fn removed_for(&self, host_key: &str) -> Option<i64> {
+        let elsewhere = (self.only_at.as_deref()).is_some_and(|only| only != host_key);
+        self.removed_at.or(elsewhere.then_some(self.added_at))
     }
 }
 
@@ -652,14 +667,28 @@ fn read_but<'a>(
         match does {
             Does::Begin { .. } => {}
             Does::Add { device } => {
+                // After its key's removal, its own main pairing the window
+                // again counts at its machine alone; the Person pairing it
+                // with a code brings it back everywhere, in its place.
+                let removals = removals.get(&device.key);
+                let again = removals.is_some_and(|all| !all.is_empty());
+                let only_at = (again && device.window_of.as_ref() == Some(&body.signer))
+                    .then(|| body.signer.clone());
                 let live = |one: &Member| one.removed_at.is_none() && one.device.key == device.key;
-                let taken =
-                    (read.devices.iter()).any(|one| one.device.id == device.id || live(one));
+                let taken = (read.devices.iter()).any(|one| {
+                    one.device.id == device.id
+                        || live(one) && (one.only_at.is_none() || one.only_at == only_at)
+                });
                 // A removal wins over an add it does not come before.
-                let removed = (removals.get(&device.key).into_iter().flatten())
+                let removed = (removals.into_iter().flatten())
                     .any(|removal| !follows(parents, &body.after, removal));
                 if taken || removed {
                     continue;
+                }
+                if only_at.is_none() {
+                    for one in read.devices.iter_mut().filter(|one| live(one)) {
+                        one.removed_at = Some(body.at);
+                    }
                 }
                 read.devices.push(Member {
                     device,
@@ -667,6 +696,7 @@ fn read_but<'a>(
                     added_by: body.by,
                     removed_at: None,
                     seal: None,
+                    only_at,
                 });
             }
             Does::Admit { machine } => {
@@ -919,6 +949,55 @@ mod tests {
         let devices = &log.read().devices;
         assert_eq!(devices.len(), 2);
         assert_eq!(devices[1].removed_at, None);
+    }
+
+    #[test]
+    fn a_window_its_own_main_pairs_again_after_its_removal_counts_there_alone_until_a_code_pairs_it()
+     {
+        let state = tempfile::tempdir().unwrap();
+        let (arc, mac) = (key(), key());
+        let mut log = Log::begin(state.path(), &arc, PersonId::new(), 1);
+        let machine = Admitted {
+            key: text(&mac),
+            name: "m1pro".to_owned(),
+        };
+        log.write(&arc, 2, None, Does::Admit { machine }).unwrap();
+        let window = Joined {
+            window_of: Some(text(&mac)),
+            ..joined(1)
+        };
+        log.write(&mac, 3, None, add(&window)).unwrap();
+        // Removed on arc, for the network.
+        let remove = Does::Remove {
+            key: window.key.clone(),
+        };
+        log.write(&arc, 4, None, remove).unwrap();
+        // Its own main pairs it again on the Mac: as the Mac's alone, as
+        // the IDs a Mac doubled before this read too.
+        let anew = Joined {
+            id: DeviceId::new(),
+            ..window.clone()
+        };
+        log.write(&mac, 5, None, add(&anew)).unwrap();
+        let devices = &log.read().devices;
+        assert_eq!(devices.len(), 2);
+        assert_eq!(devices[1].only_at, Some(text(&mac)));
+        assert_eq!(devices[1].removed_at, None);
+        // Paired with a code at a door, by arc's console, it is the
+        // network's again, in the place of the Mac's own.
+        let coded = Joined {
+            id: DeviceId::new(),
+            window_of: None,
+            ..window
+        };
+        log.write(&arc, 6, None, add(&coded)).unwrap();
+        let devices = &log.read().devices;
+        assert_eq!(devices.len(), 3);
+        assert_eq!(devices[1].removed_at, Some(6), "the Mac's own gives way");
+        assert_eq!(
+            (devices[2].only_at.as_ref(), devices[2].removed_at),
+            (None, None)
+        );
     }
 
     #[test]
