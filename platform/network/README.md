@@ -92,14 +92,20 @@ network names the Person by its first machine's. A
 machine that kept its devices in `devices.json` before writes its log
 from it once, and puts that file aside as `devices.moved`. A device
 reaches the network's other machines by `network.machines`: each member
-that says a door, at the first it says in the log, as the device it is
-here, with nobody handing it. A device asks for itself alone; a program
+that says a door or a relay, at the first door it says in the log, as
+the device it is here, with nobody handing it. A device asks for itself alone; a program
 on the machine, which is no device, names the one it asks for. What a
 device was handed besides
 (`network.hand`), in `handed.json`, is for machines from before the
-network and members that say no door: a member that says one is said
-once, at that door and by the name the device was handed it by, and one
-the network removed is handed to none any more. `network.unhand` lets a
+network and members that say no road: a member that says one is said
+once, by the name the device was handed it by, with the road it was
+handed where it says none, and one the network removed is handed to none
+any more. A machine is handed with its door, its relay or both, and one
+with no door is no road for a page: `door` is optional (#3045).
+`handed.json` keeps a door as text, empty for none, so an engine from
+before reads the file whole after a rollback (`handed.rs`). It keeps no
+relay, so a machine handed by its relay alone has no road once it writes
+the file, and is reached by none until it is handed again. `network.unhand` lets a
 device go of one it was handed, as the Person removes it from a window.
 
 A device this machine has not paired asks at its door, and the Person

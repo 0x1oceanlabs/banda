@@ -65,7 +65,10 @@ export function nameFrom(
 export function handedFrom(machines: readonly Machine[]): Listed[] {
   const now: Listed[] = []
   for (const { name, door, host_key, device } of machines) {
+    // One reached by its relay alone is no host here until main reads
+    // the engine's roads (#3045, PR 4).
     if (
+      door === undefined ||
       !isDoor(door) ||
       !HOST_KEY.test(host_key) ||
       !DEVICE.test(device) ||

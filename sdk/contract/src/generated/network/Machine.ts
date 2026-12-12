@@ -18,9 +18,10 @@ name: string,
  */
 host_key: string, 
 /**
- * Where its door is served: `https://devbox.example.ts.net`.
+ * Where its door is served: `https://devbox.example.ts.net`; none
+ * for one reached through its relay alone.
  */
-door: string, 
+door?: string, 
 /**
  * The relay it is dialled at by its host key, as it says it: none
  * where it names none, or said none yet (ADR 0164, decision 3, as
