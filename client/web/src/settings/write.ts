@@ -52,12 +52,12 @@ export function throughEngine(engine: Engine): SettingsRenamer {
   }
 }
 
-let opened: Engine | undefined
+let opened: { engine: Engine; writer: SettingsRenamer } | undefined
 
 /** The engine this device's settings go through: the one the window
  * opened, set once as it opens. */
 export function settingsThrough(engine: Engine) {
-  opened = engine
+  opened = { engine, writer: throughEngine(engine) }
 }
 
 const NOT_YET = ["Banda has not reached this machine's engine yet."]
@@ -76,9 +76,7 @@ const refusing = (why: string[]): SettingsRenamer => ({
 const here = (): SettingsRenamer =>
   !device.settings.writes()
     ? refusing(ONLY_THE_APP)
-    : opened
-      ? throughEngine(opened)
-      : refusing(NOT_YET)
+    : (opened?.writer ?? refusing(NOT_YET))
 
 /** This device's files, through the engine the window opened. */
 export const onThisDevice: SettingsRenamer = {
@@ -92,5 +90,5 @@ export const onThisDevice: SettingsRenamer = {
  * opened its engine. */
 export const themesHere = (): Promise<Listed[]> =>
   device.settings.writes() && opened
-    ? opened.call("look.themes", {})
+    ? opened.engine.call("look.themes", {})
     : Promise.resolve([])
