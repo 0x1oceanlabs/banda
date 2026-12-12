@@ -108,10 +108,10 @@ Agent's tools say `thread` until that ADR's steps 2 and 3.
 _Avoid_: thread, chat.
 
 **Arc**:
-The kind of Task that keeps a Person's whole work in view: one Arc Main
-for each Person, made with their first machine in a Project "Arc", or
-the Task they make it with "Make this Arc". It may do what an Agent of a
-trusted Project may, and what is useful wakes it (ADR 0185).
+The kind of Task that keeps its Person's work in view, and what is useful
+wakes it. One is made with the Person's first machine, in a Project "Arc";
+more by "New Arc" or "Make this Arc". It may do what an Agent of its
+Project may, and hears every Project or those it names (ADR 0185).
 _Avoid_: main session, central session.
 
 **Entry**:
