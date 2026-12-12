@@ -1,0 +1,158 @@
+---
+status: accepted
+date: 2026-12-12
+---
+
+# Arc is a kind of Task: one made at once, more by the Person's gesture, free as any trusted Agent
+
+_It serves [what we build](../what-we-build.md), principle 1 (three actors:
+the Person, the Agent and the machine), principle 5 (a network with no
+centre) and principle 8 (built for one Person first, in the shape of a
+network), and story 1 (one Banda on every machine): a Person with many
+Tasks on many machines has an Agent that keeps the whole in view and tells
+them what waits. It is the Arc line of 1.0 (#2748, `track:arc`). It
+decides ADR 0166's decision 10 (a proactive Agent), left open there._
+
+The central session has led Roma's tracks for weeks as an ordinary Task
+(#2682). What it lacked: a place the Person finds at once, a wake when a
+Task anywhere comes to the Person's turn, and a list of what waits that is
+not cut at the latest 50. Slice A gave the list (#3071, `tasks` with
+`waits`, which names a machine that did not answer whole). This ADR
+decides what an Arc is; the wake and the window are its slices.
+
+Roma chose, by question cards in the central Task and in its chat, on
+2026-12-12 (each written in #2748):
+
+- **Who makes one (fork 1): the Person's gesture, "один предлагаю
+  создавать сразу для человека по умолчанию".** One Arc is made for a
+  Person at once; "Make this Arc" takes a Task that leads already.
+- **How many (fork 2): "я бы несколько Arc сразу делал, потому что по
+  сути это тоже Task с доп. функциями и особым видом визуально".** As
+  many as the Person makes. It replaced, the same day, his first card:
+  one Arc Main and no channels.
+- **Where the first lives (fork 3): a Project of its own, "Arc", on one
+  machine,** trusted at birth, its memory as files in its folder.
+- **A team (fork 9): each member has their own.**
+- **What it may do (the mandate): "давай не ограничивать там, где не
+  нужно, потому что всё равно расширять; моё предложение — давать
+  полную свободу, а ограничивает пусть человек настройками."** None of
+  the three mandates offered (Watcher, Steward, Digest).
+
+Forks 5, 6, 7 and 10 follow from these and are a step's design; the
+central session took the agents lead's picks. Fork 8 (how the window and
+the phone show Arcs) goes to Roma with its mock and #2742, as an amendment
+of this ADR; nothing below waits for it.
+
+## Decision
+
+1. **Arc is a kind of Task.** A Task's row in the agents module has a
+   `kind`: `task` or `arc`. An Arc is a Task with more to it: its wake
+   (decision 6) and, with fork 8, its place and look in the window.
+   Nothing else differs. The agents module is the kind's one writer,
+   through one method, `agents.make_arc`. The kernel learns nothing new:
+   an Arc's rights are its Project's, as any Task's are. The card and the
+   contract carry the kind, so the window, the CLI and an Agent read it
+   alike.
+
+2. **As many as the Person makes.** No count is held, on a machine or
+   across them, and no Arc stands above another: several Arcs are what
+   channels were to be, with no kind of their own. In a team each member
+   makes their own; an Arc speaks for one Person, sees what their role
+   lets them see (ADR 0179) and spends their account.
+
+3. **One is made at once, with the Person's first machine.** The first
+   run (ADR 0059) makes a Project "Arc" on that machine, trusted, and an
+   Arc in it, with the Harness the first run made ready. Setting up one's
+   own machine is the Person's gesture, and the trust is part of it: no
+   Agent trusts a Project (ADR 0162, decision 3). The Person untrusts it,
+   or deletes it, as any Project.
+
+4. **More are the Person's gesture.** "New Arc" in any Project starts an
+   Arc there; "Make this Arc" turns a Task into one, a lead's among them,
+   and it keeps its history. Both are a gesture on one of the Person's
+   devices, never an Agent's call (fork 1b, below). An Arc lives in the
+   Project it was made in, and keeps its memory as files in that
+   Project's folder (ADR 0156). "Make this Task" turns it back.
+
+5. **It may do whatever an Agent of its Project may,** and has no list of
+   its own. In a trusted Project that is all an Agent of one may (ADR 0162,
+   decisions 1, 2, 6, 7; ADR 0166): read every card on every machine, tell
+   and send to any Task, start, rename, move and put off Tasks. What stays
+   the Person's stays so for every Agent, not as a bound on Arc: answering
+   a Question and trust (ADR 0162, decision 3), and a gesture where the
+   Person's is needed (ADR 0083). It gets no right another Agent of its
+   Project lacks: Arc is a place and a wake, not a power.
+
+6. **What is useful wakes it, by its kind.** The agents module, which
+   alone knows the kind, opens an Arc's turn when, on any of the Person's
+   machines it reaches:
+   - a Task comes to the Person's turn;
+   - a turn fails;
+   - a pull request a Task watches ends its checks, or is merged or
+     closed;
+   - a time the Arc or the Person set comes.
+
+   What comes while the Arc's turn runs, or in one burst, is one turn:
+   that is how a wake works, not a bound. No other Task gets a wake on
+   another Project's facts by this decision.
+
+7. **What an Arc hears is its own setting, and a fact wakes one voice.**
+   An Arc hears either every Project of its Person, or the Projects it
+   names. The one made at once hears every Project; one the Person makes
+   hears every Project until they name some. A fact of a Project wakes the
+   Arcs that name that Project; only when none names it does it wake those
+   that hear every Project. So several Arcs do not tell the Person the
+   same thing, and an Arc made for a Project takes its facts from the one
+   that hears all. The setting is the Arc's, written by the Person or by
+   an Agent that may manage its Project, and the card carries it, so the
+   rule is read from the cards on every machine and needs no machine to
+   decide.
+
+8. **It has no bound of its own.** No "one turn in ten minutes", no
+   number a day, no silence after silence. The bounds are the Person's
+   settings, off until they set one: which of decision 6's facts wake it,
+   how often at most, how many turns a day. The Person's Quiet (ADR 0181)
+   and putting an Arc off stop it as they stop any Task, and the guard
+   every Task has against turns Banda opens in a row (`IN_A_ROW`) stays
+   as it is.
+
+9. **Away as any Task, and it catches up once.** An Arc lives on its
+   Project's machine. While that machine is off, it is away, as every Task
+   there is, and its card says so. When the machine comes back, it reads
+   once what gathered while it was away, from where it last read: one
+   turn, not one for each fact. It moves to another machine only as its
+   Project or its Task does, by the Person's move (ADR 0116, ADR 0184): no
+   rule of its own.
+
+10. **Any Harness, the Person's choice.** As for any Task: an Arc spends
+    its own account, and what it spent is shown with it (the window's part
+    comes with fork 8).
+
+## What is not decided here
+
+- **How the window and the phone show Arcs** (fork 8), one or several:
+  with its mock and #2742, as an amendment of this ADR. Until then an Arc
+  shows as any Task's card, with its kind.
+- **An Agent that makes an Arc** (fork 1b): after the Person's gesture has
+  run.
+- **A Task led by an Arc** (`led_by`, #2748): not built; the setting of
+  decision 7 names Projects, not Tasks.
+
+## Slices
+
+1. **The kind**: `kind`, `agents.make_arc` and its way back, the "Arc"
+   Project made at the first run, "New Arc" and "Make this Arc". Its note
+   is a sub-issue of #2748, first.
+2. **The wake and its settings** (decisions 6 to 9): a note in a sub-issue
+   first. Before `waits` is what wakes an Arc, `partly` says why a machine
+   answered in part, and a reader not let to look is told so, never given
+   an empty list (#2748, the review of slice A).
+3. **The window and the phone**, after fork 8's mock.
+
+## Checks that hold it
+
+- A test that only `agents.make_arc` and its way back write the kind.
+- A test that a fact wakes the Arcs that name its Project and not those
+  that hear all, and those that hear all when none names it.
+- A test that the wake opens one turn for a burst, and none when the
+  Arc's setting, the Person's Quiet or putting it off says not to.
