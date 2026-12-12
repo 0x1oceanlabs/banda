@@ -4,7 +4,7 @@
 //! machine file's `rev`, then each again as its part changes, by a set or
 //! by hand, and nothing for a change of what is not the machine's.
 
-use banda_kernel::{AgentId, Code, CommandId, Kernel, Participant, PersonId, Stream};
+use banda_kernel::{AgentId, Code, CommandId, EventFilter, Kernel, Participant, PersonId, Stream};
 use banda_settings::SettingsModule;
 use banda_settings::read::SettingChanged;
 use serde_json::{Value, json};
@@ -52,8 +52,9 @@ async fn a_machine_s_settings_are_read_and_followed_through_its_engine() {
     let kernel = open(root.path(), owner).await;
     let person = Participant::Person(owner);
     let call = async |method: &str, params: Value| {
-        let command = Some(CommandId::new());
-        kernel.call(person, method, None, command, params).await
+        kernel
+            .call(person, method, None, Some(CommandId::new()), params)
+            .await
     };
 
     let mut changed = (kernel.stream(person, "settings.changed", None, json!({})))
@@ -163,8 +164,9 @@ async fn the_person_s_changes_are_told_and_an_agent_s_are_refused_or_not_told() 
     .await
     .unwrap();
     let call = async |by: Participant, method: &str, params: Value| {
-        let command = Some(CommandId::new());
-        kernel.call(by, method, None, command, params).await
+        kernel
+            .call(by, method, None, Some(CommandId::new()), params)
+            .await
     };
     let person = Participant::Person(owner);
     let agent = Participant::Agent(AgentId::new());
@@ -277,42 +279,26 @@ async fn a_change_sent_again_is_written_once_and_kept_as_one_fact_with_no_value(
 
     let machine = kernel.machine().unwrap();
     let log = kernel.follow(person, machine).await.unwrap();
-    let said = log.events_after(0, Default::default(), 50).await.unwrap();
-    let said: Vec<_> = (said.into_iter())
-        .filter(|event| event.module == "settings")
-        .collect();
+    let settings = EventFilter {
+        module: Some("settings".into()),
+        ..Default::default()
+    };
+    let said = log.events_after(0, settings, 50).await.unwrap();
     let kinds: Vec<_> = said.iter().map(|event| &*event.kind).collect();
     assert_eq!(kinds, ["set", "renamed", "reset"]);
-    let facts: Vec<_> = said
-        .iter()
-        .map(|event| {
-            (
-                event.subject.as_deref(),
-                event.payload.clone(),
-                event.author,
-            )
-        })
-        .collect();
+    for event in &said {
+        assert_eq!(event.subject.as_deref(), Some("machine.toml"));
+        assert_eq!(event.author, person);
+    }
+    let payloads: Vec<_> = said.iter().map(|event| event.payload.clone()).collect();
     assert_eq!(
-        facts,
+        payloads,
         [
-            (
-                Some("machine.toml"),
-                json!({ "file": "machine.toml", "key": "name" }),
-                person
-            ),
-            (
-                Some("machine.toml"),
-                json!({ "file": "machine.toml", "key": "name", "to": "icon" }),
-                person
-            ),
-            (
-                Some("machine.toml"),
-                json!({ "file": "machine.toml", "key": "icon" }),
-                person
-            ),
+            json!({ "file": "machine.toml", "key": "name" }),
+            json!({ "file": "machine.toml", "key": "name", "to": "icon" }),
+            json!({ "file": "machine.toml", "key": "icon" }),
         ]
     );
-    let text = serde_json::to_string(&facts).unwrap();
+    let text = serde_json::to_string(&payloads).unwrap();
     assert!(!text.contains(written_value), "no value in the log: {text}");
 }

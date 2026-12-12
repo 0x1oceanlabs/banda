@@ -376,14 +376,12 @@ fn acts() -> Does {
 /// The refusal for a command sent with no command ID: what a client of
 /// an older build gets of a method that became a command since, and shows
 /// as it is (#3093), so it says what to do in the Person's words.
+/// `engine/src/peers.rs` knows it by its first words.
 pub(crate) fn needs_command_id(method: &str) -> Refusal {
-    Refusal::invalid(format!("{NEEDS_COMMAND_ID} ({method})"))
+    Refusal::invalid(format!(
+        "This device's Banda is older than this machine's: update Banda on this device. ({method})"
+    ))
 }
-
-/// What [`needs_command_id`] says; `engine/src/peers.rs` knows it by
-/// its words.
-const NEEDS_COMMAND_ID: &str =
-    "This device's Banda is older than this machine's: update Banda on this device.";
 
 /// What a method does, as a client sends it (ADR 0106, law 4): it
 /// only reads, so it may wait for the link and go again; or it acts, so

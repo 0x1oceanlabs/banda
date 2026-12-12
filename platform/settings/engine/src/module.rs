@@ -73,12 +73,12 @@ pub struct RenameSetting {
 /// command's receipt (P1-4, #3093): the file and the key, and what a
 /// rename made of it, never the value, as a setting may hold an address
 /// or a key. It is the machine's own, in its store.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-struct Changed<'a> {
-    file: &'a str,
-    key: &'a str,
+#[derive(Serialize)]
+struct Changed {
+    file: String,
+    key: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    to: Option<&'a str>,
+    to: Option<String>,
 }
 
 /// Commits the fact `kind` of `key` in `file` changed, with `call`'s
@@ -93,10 +93,13 @@ async fn record(
     to: Option<&str>,
 ) -> Result<(), Refusal> {
     let author = call.participant();
-    let fact = serde_json::to_value(Changed { file, key, to }).map_err(|_| Refusal::internal())?;
-    let subject = file.to_owned();
+    let fact = Changed {
+        file: file.to_owned(),
+        key: key.to_owned(),
+        to: to.map(str::to_owned),
+    };
     call.command(move |tx| {
-        tx.emit(kind, 1, Some(&subject), author, &fact)?;
+        tx.emit(kind, 1, Some(&fact.file), author, &fact)?;
         Ok(())
     })
     .await
