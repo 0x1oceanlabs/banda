@@ -12,7 +12,8 @@
 //! - What stays out is said by its path: a folder git ignores whole, an
 //!   ignored file over [`TOO_BIG`], a repository inside, a submodule or
 //!   not, which goes as its commit at most, a committed file git LFS
-//!   keeps, whose contents its remote has, and a file this engine cannot
+//!   keeps, whose contents its remote has, unchanged where its bytes are
+//!   those its pointer names ([`pointed`]), and a file this engine cannot
 //!   read, which goes as `HEAD` has it, if it has it.
 //! - A restore makes a repository in the empty folder the kernel names,
 //!   never in one around it, takes every ref as a Thread's move takes its
@@ -27,7 +28,7 @@ use crate::folder::{commit, lay};
 use crate::repo::Repo;
 use crate::run::Opts;
 use banda_kernel::{Bundled, Environment, Left, LeftOut, Refusal};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::path::Path;
 use std::sync::Arc;
@@ -136,11 +137,35 @@ pub async fn bundle(repo: &Repo, to: &Path) -> Result<Bundled, Refusal> {
     let mut tree = repo.run(["write-tree"], opts(None)).await?.text();
     // Work under a filter goes as its bytes are, which a filter would
     // have kept small: one too big goes as `HEAD` has it, and is said.
-    let changed = ["diff-tree", "-r", "-z", "--name-only", &head, &tree];
+    // `:<mode> <mode> <blob> <blob> <status>` and the path, each ended
+    // with a NUL: `HEAD`'s, then the work's.
+    let changed = ["diff-tree", "-r", "-z", &head, &tree];
     let changed = repo.run(changed, whole(None, None)).await?.stdout;
-    let filtered = checkpoint::cleaned(repo, whole(None, None), changed)
+    let changed: Vec<&[u8]> = names(&changed).collect();
+    let (changed, _) = changed.as_chunks::<2>();
+    let paths = (changed.iter())
+        .flat_map(|[_, path]| path.iter().copied().chain([0]))
+        .collect();
+    let mut filtered = checkpoint::cleaned(repo, whole(None, None), paths)
         .await?
         .ok_or_else(too_many)?;
+    let lfs = ["ls-files", "--cached", "-z", "--", ":(attr:filter=lfs)"];
+    let lfs = repo.run(lfs, whole(None, None)).await?.stdout;
+    let lfs: BTreeSet<&[u8]> = names(&lfs).collect();
+    let kept = (changed.iter())
+        .filter(|[_, path]| lfs.contains(path) && filtered.contains(*path))
+        .filter_map(|[modes, name]| {
+            let modes = std::str::from_utf8(modes).ok()?;
+            match modes.split(' ').collect::<Vec<_>>()[..] {
+                [_, mode, blob, _, _] if blob.bytes().any(|b| b != b'0') => {
+                    Some(Kept { name, mode, blob })
+                }
+                _ => None,
+            }
+        })
+        .collect();
+    let same = pointed(repo, kept).await?;
+    filtered.retain(|name| !same.contains_key(name));
     let (big, as_bytes): (BTreeSet<_>, BTreeSet<_>) = (filtered.into_iter())
         .partition(|name| size(&repo.top, name).is_some_and(|size| size > TOO_BIG));
     left_out.extend(big.iter().map(|name| said(name, Left::TooBig)));
@@ -158,14 +183,21 @@ pub async fn bundle(repo: &Repo, to: &Path) -> Result<Bundled, Refusal> {
             .flat_map(|name| name.iter().copied().chain([0]))
             .collect();
         repo.run(back, opts(Some(names))).await?;
+    }
+    // An LFS file its pointer names goes as that pointer, in the mode the
+    // work gave it.
+    if !same.is_empty() {
+        let info = [at, &["update-index", "-z", "--index-info"]].concat();
+        repo.run(info, opts(Some(same.values().flatten().copied().collect())))
+            .await?;
+    }
+    if !as_head.is_empty() || !same.is_empty() {
         tree = repo.run(["write-tree"], opts(None)).await?.text();
     }
     // A committed file LFS keeps goes as its pointer, but where its work
-    // went as its bytes.
-    let lfs = ["ls-files", "--cached", "-z", "--", ":(attr:filter=lfs)"];
-    let lfs = repo.run(lfs, whole(None, None)).await?.stdout;
-    let lfs = names(&lfs)
-        .filter(|name| !as_bytes.contains(*name) && !unread.iter().any(|not| not == name));
+    // went as its bytes, or was said.
+    let lfs =
+        (lfs.into_iter()).filter(|name| !as_bytes.contains(*name) && !as_head.contains(*name));
     left_out.extend(lfs.map(|name| said(name, Left::Lfs)));
     let snapshot = checkpoint::commit_on(repo, &tree, Some(&head), "Banda backup").await?;
     let stashes = stashes(repo).await?;
@@ -344,6 +376,78 @@ async fn swept(repo: &Repo) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// A committed file LFS keeps that the work changed, as git reads it.
+struct Kept<'a> {
+    name: &'a [u8],
+    /// Its mode in the work.
+    mode: &'a str,
+    /// Its blob in `HEAD`.
+    blob: &'a str,
+}
+
+/// Of `kept`, those whose bytes are the ones their pointer in `HEAD`
+/// names, each with the line `update-index -z --index-info` stages that
+/// pointer with: no change, though git, which runs no filter here, reads
+/// one as changed where what its index knows of it is stale.
+async fn pointed(repo: &Repo, kept: Vec<Kept<'_>>) -> Result<BTreeMap<Vec<u8>, Vec<u8>>, Refusal> {
+    let mut same = BTreeMap::new();
+    if kept.is_empty() {
+        return Ok(same);
+    }
+    let blobs = |kept: &mut dyn Iterator<Item = &Kept>| {
+        let blobs: String = kept.map(|kept| format!("{}\n", kept.blob)).collect();
+        whole(None, Some(blobs.into_bytes()))
+    };
+    let found = repo.run(["cat-file", "--batch-check"], blobs(&mut kept.iter()));
+    let found = found.await?.text();
+    // `<blob> blob <size>` a line; a pointer is under 1024 bytes, as LFS's
+    // spec says.
+    let small: Vec<(&Kept, usize)> = (kept.iter().zip(found.lines()))
+        .filter_map(|(kept, line)| {
+            let size = line.strip_prefix(kept.blob)?.strip_prefix(" blob ")?;
+            Some((kept, size.parse().ok().filter(|size| *size < 1024)?))
+        })
+        .collect();
+    if small.is_empty() {
+        return Ok(same);
+    }
+    let read = blobs(&mut small.iter().map(|(kept, _)| *kept));
+    let read = repo.run(["cat-file", "--batch"], read).await?.stdout;
+    let mut rest = &read[..];
+    for (kept, size) in small {
+        // A line as `--batch-check`'s, the blob, then `\n`.
+        let Some(start) = rest.iter().position(|b| *b == b'\n').map(|end| end + 1) else {
+            break;
+        };
+        let Some(pointer) = rest.get(start..start + size) else {
+            break;
+        };
+        rest = rest.get(start + size + 1..).unwrap_or_default();
+        let pointer = String::from_utf8_lossy(pointer);
+        let field = |key: &str| (pointer.lines()).find_map(|line| line.strip_prefix(key));
+        let (Some(oid), Some(Ok(bytes))) =
+            (field("oid sha256:"), field("size ").map(str::parse::<u64>))
+        else {
+            continue;
+        };
+        // A file of another size, or no file at all, is no pointer's.
+        let Some(file) = (crate::rewind::named(&repo.top, kept.name)).filter(|file| {
+            std::fs::symlink_metadata(file).is_ok_and(|met| met.is_file() && met.len() == bytes)
+        }) else {
+            continue;
+        };
+        if crate::folder::sha256(file)
+            .await
+            .is_ok_and(|read| read == (bytes, oid.to_owned()))
+        {
+            let line = format!("{} {}\t", kept.mode, kept.blob);
+            let line = [line.as_bytes(), kept.name, b"\0"].concat();
+            same.insert(kept.name.to_vec(), line);
+        }
+    }
+    Ok(same)
+}
+
 /// The size of the file git names `name` in `top`, as a link has it.
 fn size(top: &Path, name: &[u8]) -> Option<u64> {
     let file = crate::rewind::named(top, name)?;
@@ -436,6 +540,7 @@ pub async fn unbundle(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sha2::{Digest, Sha256};
     use std::path::PathBuf;
     use std::process::Command;
 
@@ -638,6 +743,61 @@ mod tests {
         assert!(
             listed.contains("here.log") && !listed.contains("gone.log"),
             "{listed}"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_lfs_file_its_pointer_names_goes_as_the_pointer_though_its_index_entry_is_stale() {
+        let root = tempfile::tempdir().unwrap();
+        let top = repository(root.path());
+        // Committed as LFS commits them, which no filter here does: a
+        // pointer in `HEAD`, the bytes it names in the work tree, and an
+        // index that knows nothing of the file, as a racy one may not.
+        let bytes = "the picture";
+        let sha: String = Sha256::digest(bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let pointer = format!(
+            "version https://git-lfs.github.com/spec/v1\noid sha256:{sha}\nsize {}\n",
+            bytes.len()
+        );
+        write(&top, "pointer", &pointer);
+        let blob = git(&top, &["hash-object", "-w", "--no-filters", "pointer"]);
+        std::fs::remove_file(top.join("pointer")).unwrap();
+        for name in ["same.psd", "other.psd"] {
+            let cached = format!("100644,{},{name}", blob.trim());
+            git(&top, &["update-index", "--add", "--cacheinfo", &cached]);
+        }
+        git(&top, &["commit", "--quiet", "-m", "pointers"]);
+        write(&top, "same.psd", bytes);
+        write(&top, "other.psd", "the picture, drawn on");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let run = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(top.join("same.psd"), run).unwrap();
+        }
+
+        let to = root.path().join("folder.bundle");
+        let held = bundle(&Repo::at(top.clone()), &to).await.unwrap();
+        let lfs: Vec<_> = (held.left_out.iter())
+            .filter(|left| left.why == Left::Lfs)
+            .map(|left| left.path.as_str())
+            .collect();
+        assert_eq!(lfs, ["edited.psd", "kept.psd", "same.psd"]);
+        let snapshot = |name: &str| git(&top, &["show", &format!("{}:{name}", held.snapshot)]);
+        assert_eq!(snapshot("same.psd"), pointer, "as its pointer");
+        let listed = git(&top, &["ls-tree", &held.snapshot, "same.psd"]);
+        #[cfg(unix)]
+        assert!(
+            listed.starts_with("100755 "),
+            "in the work's mode: {listed}"
+        );
+        assert_eq!(
+            snapshot("other.psd"),
+            "the picture, drawn on",
+            "changed, as its bytes"
         );
     }
 }
