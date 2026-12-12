@@ -273,6 +273,8 @@ impl KernelBuilder {
                 let _ = std::fs::remove_dir_all(&data);
                 continue;
             }
+            // What a backup the engine died in was bundling.
+            let _ = crate::host::remove_all(&data.join(crate::backup::BUNDLING));
             // A Space's files take their names first; left as they were, the
             // Project waits for the next start (ADR 0069, for good).
             let mut manifest =

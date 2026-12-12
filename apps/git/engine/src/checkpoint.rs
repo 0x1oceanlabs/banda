@@ -235,8 +235,13 @@ async fn forget(repo: &Repo, thread: &str, turns: &[&str]) -> Result<(), Refusal
             deletes.push_str(&format!("delete {}\n", reference(thread, turn, side)?));
         }
     }
+    update_refs(repo, deletes).await
+}
+
+/// Runs `update-ref --stdin` on `lines`: all of them, or none.
+pub(crate) async fn update_refs(repo: &Repo, lines: String) -> Result<(), Refusal> {
     let opts = Opts {
-        stdin: Some(deletes.into_bytes()),
+        stdin: Some(lines.into_bytes()),
         ..Opts::default()
     };
     repo.run(["update-ref", "--stdin"], opts).await?;

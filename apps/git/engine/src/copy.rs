@@ -534,7 +534,7 @@ impl banda_kernel::Copier for Worktrees {
         environment: Arc<dyn Environment>,
         to: &Path,
     ) -> Result<banda_kernel::Bundled, Refusal> {
-        crate::folder::bundle_whole(&top_at(of, environment).await?, to).await
+        crate::backup::bundle(&top_at(of, environment).await?, to).await
     }
 
     async fn unbundle(
@@ -544,7 +544,7 @@ impl banda_kernel::Copier for Worktrees {
         environment: Arc<dyn Environment>,
         held: &banda_kernel::Bundled,
     ) -> Result<(), Refusal> {
-        crate::folder::unbundle_whole(from, into, environment, held).await
+        crate::backup::unbundle(from, into, environment, held).await
     }
 
     async fn remove(

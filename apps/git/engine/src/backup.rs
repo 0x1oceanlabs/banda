@@ -1,0 +1,593 @@
+//! A Project's file carries its folder (ADR 0184, decision 2): the whole
+//! repository as one git bundle, which the kernel puts in the file as
+//! `folder.bundle` through its `Copier` port ([`bundle`], [`unbundle`]).
+//!
+//! - Every ref goes, and the work tree as it is now as one snapshot commit
+//!   on `HEAD`: files changed and new, those git ignores, as `.env`, and
+//!   work under a `filter` as its bytes are, since Banda's own git runs no
+//!   filter. Every stash goes too.
+//! - The snapshot is made through an index of the engine's own, and its
+//!   refs are under `refs/banda/backup/` while the bundle is written and
+//!   only then: the Person's folder, index and refs are as they were.
+//! - What stays out is said by its path: a folder git ignores whole, an
+//!   ignored file over [`TOO_BIG`], a repository inside, a submodule or
+//!   not, which goes as its commit at most, and a committed file git LFS
+//!   keeps, whose contents its remote has.
+//! - A restore makes a repository in the empty folder the kernel names,
+//!   never in one around it, takes every ref as a Thread's move takes its
+//!   bundle, adds the remotes and the stashes, and lays the branch and the
+//!   snapshot as the move does ([`crate::folder::lay`]), with no LFS smudge:
+//!   it needs no sign-in to LFS, and `git lfs pull` fills those files.
+//! - Not carried, and so said in ADR 0184: branches' upstreams, the
+//!   repository's own config, its hooks and `info/exclude`.
+
+use crate::checkpoint;
+use crate::folder::{commit, lay};
+use crate::repo::Repo;
+use crate::run::Opts;
+use banda_kernel::{Bundled, Environment, Left, LeftOut, Refusal};
+use std::collections::BTreeSet;
+use std::ffi::OsStr;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// Where a backup's snapshot and stashes are kept while its bundle is
+/// written, and only then.
+const BACKUP: &str = "refs/banda/backup/";
+/// A backup's snapshot, beside its stashes, `stash-<n>`, under its own name.
+const SNAPSHOT: &str = "snapshot";
+
+/// An ignored file bigger than this stays out of a Project's file, and is
+/// named so (ADR 0184, decision 2).
+pub const TOO_BIG: u64 = 100 << 20;
+
+/// How long writing or taking a whole repository's bundle may take.
+const WHOLE: Duration = Duration::from_secs(30 * 60);
+
+/// What a listing of the whole folder may hold: no cap, so nothing of it
+/// is left out unsaid.
+fn whole(index: Option<&Path>, stdin: Option<Vec<u8>>) -> Opts<'_> {
+    Opts {
+        cap: Some(usize::MAX),
+        index,
+        stdin,
+        time: Some(WHOLE),
+        ..Opts::default()
+    }
+}
+
+/// The names `listed` says, each ended with a NUL.
+fn names(listed: &[u8]) -> impl Iterator<Item = &[u8]> {
+    listed.split(|b| *b == 0).filter(|name| !name.is_empty())
+}
+
+/// What stayed out, said by `path` as git names it.
+fn said(path: &[u8], why: Left) -> LeftOut {
+    LeftOut {
+        path: String::from_utf8_lossy(path).into_owned(),
+        why,
+    }
+}
+
+/// Writes the repository `repo` is the top of to `to`, as the module says,
+/// and what stayed out. Where it fails, what it wrote in `to`'s folder is
+/// the kernel's to take away.
+pub async fn bundle(repo: &Repo, to: &Path) -> Result<Bundled, Refusal> {
+    let Some(head) = repo.head().await? else {
+        return Err(Refusal::conflict(
+            "This folder's repository has no commit yet: commit once, then back it up.",
+        ));
+    };
+    swept(repo).await?;
+    let branch = repo.branch().await?;
+    let mut left_out = Vec::new();
+    let (carried, ignored) = ignored(repo).await?;
+    left_out.extend(ignored);
+    let (folder, index) = crate::index::own_index(repo).await?;
+    let opts = |stdin| whole(Some(&index), stdin);
+    // A repository inside, a submodule or not, is no file of this one.
+    let all = ["ls-files", "--others", "--exclude-standard", "-z"];
+    let all = repo.run(all, opts(None)).await?.stdout;
+    let inside: BTreeSet<Vec<u8>> = names(&all)
+        .filter(|name| name.ends_with(b"/"))
+        .map(<[u8]>::to_vec)
+        .collect();
+    left_out.extend(inside.iter().map(|name| {
+        let name = name.strip_suffix(b"/").unwrap_or(name);
+        said(name, Left::Submodule)
+    }));
+    let at = &crate::index::INDEX[..];
+    let add = [
+        at,
+        &[
+            "add",
+            "--all",
+            "--pathspec-from-file=-",
+            "--pathspec-file-nul",
+        ],
+    ]
+    .concat();
+    repo.run(add, opts(Some(checkpoint::all_but(&inside))))
+        .await?;
+    carry(repo, &index, carried).await?;
+    let staged = repo.run(["ls-files", "--stage", "-z"], opts(None)).await?;
+    for entry in names(&staged.stdout).filter(|entry| entry.starts_with(b"160000 ")) {
+        if let Some(tab) = entry.iter().position(|b| *b == b'\t') {
+            left_out.push(said(&entry[tab + 1..], Left::Submodule));
+        }
+    }
+    let too_many = || Refusal::conflict("This folder has more files than Banda can list.");
+    let mut tree = repo.run(["write-tree"], opts(None)).await?.text();
+    // Work under a filter goes as its bytes are, which a filter would
+    // have kept small: one too big goes as `HEAD` has it, and is said.
+    let changed = ["diff-tree", "-r", "-z", "--name-only", &head, &tree];
+    let changed = repo.run(changed, whole(None, None)).await?.stdout;
+    let filtered = checkpoint::cleaned(repo, whole(None, None), changed)
+        .await?
+        .ok_or_else(too_many)?;
+    let (big, as_bytes): (BTreeSet<_>, BTreeSet<_>) = (filtered.into_iter())
+        .partition(|name| size(&repo.top, name).is_some_and(|size| size > TOO_BIG));
+    if !big.is_empty() {
+        let back = [
+            at,
+            &["--literal-pathspecs", "reset", "--quiet", head.as_str()],
+            &["--pathspec-from-file=-", "--pathspec-file-nul"],
+        ]
+        .concat();
+        let names: Vec<u8> = big
+            .iter()
+            .flat_map(|name| name.iter().copied().chain([0]))
+            .collect();
+        repo.run(back, opts(Some(names))).await?;
+        tree = repo.run(["write-tree"], opts(None)).await?.text();
+        left_out.extend(big.iter().map(|name| said(name, Left::TooBig)));
+    }
+    // A committed file LFS keeps goes as its pointer, but where its work
+    // went as its bytes.
+    let lfs = ["ls-files", "--cached", "-z", "--", ":(attr:filter=lfs)"];
+    let lfs = repo.run(lfs, whole(None, None)).await?.stdout;
+    let lfs = names(&lfs).filter(|name| !as_bytes.contains(*name));
+    left_out.extend(lfs.map(|name| said(name, Left::Lfs)));
+    let snapshot = checkpoint::commit_on(repo, &tree, Some(&head), "Banda backup").await?;
+    let stashes = stashes(repo).await?;
+    let mut remotes = Vec::new();
+    for name in repo.remotes().await? {
+        if let Some(url) = repo.config(&format!("remote.{name}.url")).await? {
+            remotes.push((name, url));
+        }
+    }
+    // Named as the index of this backup's own is.
+    let own = folder.path().file_name().unwrap_or_default();
+    let own = format!("{BACKUP}{}", own.to_string_lossy());
+    let mut kept = vec![(format!("{own}/{SNAPSHOT}"), snapshot.clone())];
+    for (n, (stash, _)) in stashes.iter().enumerate() {
+        kept.push((format!("{own}/stash-{n}"), stash.clone()));
+    }
+    let made: String = (kept.iter())
+        .map(|(name, commit)| format!("update {name} {commit}\n"))
+        .collect();
+    checkpoint::update_refs(repo, made).await?;
+    let to = to.display().to_string();
+    let written = repo
+        .run(
+            ["bundle", "create", to.as_str(), "--all"],
+            whole(None, None),
+        )
+        .await;
+    let gone = (kept.iter())
+        .map(|(name, _)| format!("delete {name}\n"))
+        .collect();
+    let _ = checkpoint::update_refs(repo, gone).await;
+    written?;
+    Ok(Bundled {
+        branch,
+        head,
+        snapshot,
+        remotes,
+        stashes,
+        left_out,
+    })
+}
+
+/// The ignored files that go, each ended with a NUL, and what of them
+/// stays out: a folder ignored whole, a file too big and one Banda cannot
+/// read.
+async fn ignored(repo: &Repo) -> Result<(Vec<u8>, Vec<LeftOut>), Refusal> {
+    let listed = [
+        "ls-files",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "--directory",
+        "-z",
+    ];
+    let listed = repo.run(listed, whole(None, None)).await?.stdout;
+    // Each is looked at on disk, many maybe: off the engine's threads.
+    let top = repo.top.clone();
+    let looked = tokio::task::spawn_blocking(move || looked(&top, &listed));
+    looked.await.map_err(|_| Refusal::internal())
+}
+
+/// [`ignored`]'s look at each of `listed` in `top`.
+fn looked(top: &Path, listed: &[u8]) -> (Vec<u8>, Vec<LeftOut>) {
+    let listed: Vec<&[u8]> = names(listed).collect();
+    let (mut carried, mut left_out) = (Vec::new(), Vec::new());
+    for (n, name) in listed.iter().enumerate() {
+        if name.ends_with(b"/") {
+            // A folder git lists with its files, as `logs/` under `*.log`,
+            // is not ignored whole: its files are, and go as files do.
+            if !listed.get(n + 1).is_some_and(|next| next.starts_with(name)) {
+                left_out.push(said(name, Left::IgnoredFolder));
+            }
+        } else {
+            // A link by its own size; one gone meanwhile is passed over.
+            let Some(file) = crate::rewind::named(top, name) else {
+                left_out.push(said(name, Left::Unreadable));
+                continue;
+            };
+            let readable = |found: &std::fs::Metadata| {
+                found.is_symlink() || std::fs::File::open(&file).is_ok()
+            };
+            match std::fs::symlink_metadata(&file) {
+                Ok(found) if found.len() > TOO_BIG => {
+                    left_out.push(said(name, Left::TooBig));
+                }
+                Ok(found) if readable(&found) => {
+                    carried.extend_from_slice(name);
+                    carried.push(0);
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                _ => left_out.push(said(name, Left::Unreadable)),
+            }
+        }
+    }
+    (carried, left_out)
+}
+
+/// Adds `names`, each ended with a NUL, to `index`: each by its name as it
+/// is, no glob nor ignore rule, and one gone meanwhile passed over.
+async fn carry(repo: &Repo, index: &Path, names: Vec<u8>) -> Result<(), Refusal> {
+    if names.is_empty() {
+        return Ok(());
+    }
+    let carry = ["update-index", "--add", "--remove", "-z", "--stdin"];
+    let carry = [&crate::index::INDEX[..], &carry].concat();
+    repo.run(carry, whole(Some(index), Some(names))).await?;
+    Ok(())
+}
+
+/// The repository's stashes, the newest first, by commit and what each
+/// says.
+async fn stashes(repo: &Repo) -> Result<Vec<(String, String)>, Refusal> {
+    let listed = repo
+        .run(["stash", "list", "--format=%H%x09%gs"], Opts::default())
+        .await?
+        .text();
+    Ok((listed.lines())
+        .filter_map(|line| line.split_once('\t'))
+        .map(|(commit, said)| (commit.to_owned(), said.to_owned()))
+        .collect())
+}
+
+/// Takes away the refs under [`BACKUP`] a backup that died left: those of
+/// a snapshot made longer ago than a bundle may take, twice over, with
+/// their stashes. Another engine's backup of the same repository, as
+/// Stable's beside Dev's, keeps its own.
+async fn swept(repo: &Repo) -> Result<(), Refusal> {
+    let listed = [
+        "for-each-ref",
+        "--format=%(refname) %(committerdate:unix)",
+        BACKUP,
+    ];
+    let listed = repo.run(listed, Opts::default()).await?.text();
+    let listed: Vec<(&str, i64)> = (listed.lines())
+        .filter_map(|line| line.split_once(' '))
+        .map(|(name, at)| (name, at.parse().unwrap_or(0)))
+        .collect();
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |now| now.as_secs() as i64)
+        - 2 * WHOLE.as_secs() as i64;
+    let own = |name: &str| {
+        name.rsplit_once('/')
+            .map_or(name, |(own, _)| own)
+            .to_owned()
+    };
+    let alive: BTreeSet<String> = (listed.iter())
+        .filter(|(name, at)| name.ends_with(&format!("/{SNAPSHOT}")) && *at > since)
+        .map(|(name, _)| own(name))
+        .collect();
+    let gone: String = (listed.iter())
+        .filter(|(name, _)| !alive.contains(&own(name)))
+        .map(|(name, _)| format!("delete {name}\n"))
+        .collect();
+    if !gone.is_empty() {
+        checkpoint::update_refs(repo, gone).await?;
+    }
+    Ok(())
+}
+
+/// The size of the file git names `name` in `top`, as a link has it.
+fn size(top: &Path, name: &[u8]) -> Option<u64> {
+    let file = crate::rewind::named(top, name)?;
+    std::fs::symlink_metadata(file)
+        .ok()
+        .map(|found| found.len())
+}
+
+/// Makes `into`, an empty folder, the one `held` says `from` was bundled
+/// from, as the module says. `environment` is where the Person's acts run
+/// there.
+pub async fn unbundle(
+    from: &Path,
+    into: &Path,
+    environment: Arc<dyn Environment>,
+    held: &Bundled,
+) -> Result<(), Refusal> {
+    let not_whole = || Refusal::invalid("This is not a Project's file from Banda, or not whole.");
+    let stashed = held.stashes.iter().all(|(stash, _)| commit(stash));
+    if !commit(&held.head) || !commit(&held.snapshot) || !stashed {
+        return Err(not_whole());
+    }
+    if let Some(branch) = &held.branch {
+        crate::act::ref_name(branch)?;
+    }
+    let format = match held.head.len() {
+        64 => "--object-format=sha256",
+        _ => "--object-format=sha1",
+    };
+    crate::run::git(into, ["init", "--quiet", format], Opts::default())
+        .await?
+        .checked()?;
+    // The repository just made, and never one around it.
+    let repo = crate::copy::top_at(into, environment)
+        .await
+        .map_err(|_| not_whole())?;
+    // Taken as a Thread's move takes its bundle: by `bundle unbundle`,
+    // then each ref but a backup's own and the stash, which is stored
+    // again entry by entry.
+    let from = from.display().to_string();
+    let taken = repo
+        .run(["bundle", "unbundle", from.as_str()], whole(None, None))
+        .await
+        .map_err(|_| not_whole())?
+        .text();
+    let made: String = (taken.lines())
+        .filter_map(|line| line.split_once(' '))
+        .filter(|(sha, name)| {
+            commit(sha)
+                && name.starts_with("refs/")
+                && !name.starts_with(BACKUP)
+                && *name != "refs/stash"
+        })
+        .map(|(sha, name)| format!("create {name} {sha}\n"))
+        .collect();
+    checkpoint::update_refs(&repo, made).await?;
+    if repo.parent(&held.snapshot).await?.as_deref() != Some(held.head.as_str()) {
+        return Err(not_whole());
+    }
+    for (name, url) in &held.remotes {
+        crate::act::ref_name(name)?;
+        repo.run(
+            ["remote", "add", "--", name.as_str(), url.as_str()],
+            Opts::default(),
+        )
+        .await?;
+    }
+    for (stash, says) in held.stashes.iter().rev() {
+        let store = [
+            "stash",
+            "store",
+            "--quiet",
+            "-m",
+            says.as_str(),
+            stash.as_str(),
+        ];
+        repo.run(store, repo.asked()).await?;
+    }
+    let skip = [("GIT_LFS_SKIP_SMUDGE", OsStr::new("1"))];
+    lay(
+        &repo,
+        held.branch.as_deref(),
+        &held.head,
+        &held.snapshot,
+        &skip,
+    )
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::process::Command;
+
+    fn git(folder: &Path, args: &[&str]) -> String {
+        git_with(folder, args, &[])
+    }
+
+    fn git_with(folder: &Path, args: &[&str], env: &[(&str, &str)]) -> String {
+        let ran = Command::new("git")
+            .current_dir(folder)
+            .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+            .args(args)
+            .envs(env.iter().copied())
+            .env_remove("GIT_DIR")
+            .output()
+            .unwrap();
+        assert!(ran.status.success(), "git {args:?}: {ran:?}");
+        String::from_utf8(ran.stdout).unwrap()
+    }
+
+    fn write(folder: &Path, name: &str, text: &str) {
+        let file = folder.join(name);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+
+    /// A repository with a commit, in a folder of its own in `root`.
+    fn repository(root: &Path) -> PathBuf {
+        let top = root.join("work");
+        std::fs::create_dir_all(&top).unwrap();
+        git(&top, &["init", "--quiet", "--initial-branch=main"]);
+        write(&top, ".gitignore", "*.log\nnode_modules/\n.env\n*.bin\n");
+        write(
+            &top,
+            ".gitattributes",
+            "*.psd filter=lfs\n*.sec filter=crypt\n",
+        );
+        write(&top, "README", "one");
+        write(&top, "kept.psd", "a pointer");
+        write(&top, "edited.psd", "a pointer");
+        git(&top, &["add", "."]);
+        git(&top, &["commit", "--quiet", "-m", "first"]);
+        top
+    }
+
+    fn backup_refs(top: &Path) -> String {
+        git(top, &["for-each-ref", BACKUP])
+    }
+
+    #[tokio::test]
+    async fn a_backup_carries_all_the_work_and_its_stashes_and_names_what_stays_out() {
+        let root = tempfile::tempdir().unwrap();
+        let top = repository(root.path());
+        for n in 1..=3 {
+            write(&top, "README", &format!("stashed {n}"));
+            git(
+                &top,
+                &["stash", "push", "--quiet", "-m", &format!("stash {n}")],
+            );
+        }
+        write(&top, "README", "two");
+        write(&top, "new.psd", "raw psd");
+        write(&top, "edited.psd", "edited psd");
+        let huge = std::fs::File::create(top.join("huge.psd")).unwrap();
+        huge.set_len(TOO_BIG + 1).unwrap();
+        write(&top, "secret.sec", "plain");
+        write(&top, "logs/a.log", "a log");
+        write(&top, "node_modules/m.js", "built");
+        write(&top, ".env", "SECRET=1");
+        let big = std::fs::File::create(top.join("big.bin")).unwrap();
+        big.set_len(TOO_BIG + 1).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("big.bin", top.join("link.bin")).unwrap();
+        std::fs::create_dir_all(top.join("inside")).unwrap();
+        git(&top.join("inside"), &["init", "--quiet"]);
+        // A file Banda cannot read, where it runs as no one who reads all.
+        write(&top, "locked.log", "locked");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let locked = std::fs::Permissions::from_mode(0o000);
+            std::fs::set_permissions(top.join("locked.log"), locked).unwrap();
+        }
+        let unreadable = std::fs::File::open(top.join("locked.log")).is_err();
+        let stashed = git(&top, &["stash", "list", "--format=%H %gs"]);
+        let index = std::fs::read(top.join(".git/index")).unwrap();
+
+        let to = root.path().join("folder.bundle");
+        let repo = Repo::at(top.clone());
+        let held = bundle(&repo, &to).await.unwrap();
+        let mut out: Vec<_> = (held.left_out.iter())
+            .map(|left| (left.path.as_str(), left.why))
+            .collect();
+        out.sort_by_key(|(path, _)| *path);
+        let mut expected = vec![
+            ("big.bin", Left::TooBig),
+            ("huge.psd", Left::TooBig),
+            ("inside", Left::Submodule),
+            ("kept.psd", Left::Lfs),
+        ];
+        if unreadable {
+            expected.push(("locked.log", Left::Unreadable));
+        }
+        expected.push(("node_modules/", Left::IgnoredFolder));
+        assert_eq!(out, expected);
+        assert_eq!(backup_refs(&top), "", "no backup's ref stays");
+        assert_eq!(std::fs::read(top.join(".git/index")).unwrap(), index);
+
+        let into = root.path().join("there");
+        std::fs::create_dir_all(&into).unwrap();
+        let environment = Arc::new(banda_environments::Local);
+        unbundle(&to, &into, environment, &held).await.unwrap();
+        let read = |name: &str| std::fs::read_to_string(into.join(name)).unwrap();
+        assert_eq!(read("README"), "two");
+        assert_eq!(read("new.psd"), "raw psd", "new work under a filter");
+        assert_eq!(read("edited.psd"), "edited psd", "and changed work");
+        assert!(!into.join("huge.psd").exists());
+        assert_eq!(read("secret.sec"), "plain", "under a filter of its own");
+        assert_eq!(read("logs/a.log"), "a log", "a file `*.log` ignores");
+        assert_eq!(read(".env"), "SECRET=1");
+        assert!(!into.join("node_modules").exists() && !into.join("big.bin").exists());
+        #[cfg(unix)]
+        assert_eq!(
+            std::fs::read_link(into.join("link.bin")).unwrap(),
+            Path::new("big.bin"),
+            "a link goes as a link"
+        );
+        assert_eq!(git(&into, &["stash", "list", "--format=%H %gs"]), stashed);
+        assert_eq!(git(&into, &["branch", "--show-current"]).trim(), "main");
+    }
+
+    #[tokio::test]
+    async fn a_backup_that_fails_leaves_no_ref_and_the_next_sweeps_what_one_that_died_left() {
+        let root = tempfile::tempdir().unwrap();
+        let top = repository(root.path());
+        let repo = Repo::at(top.clone());
+        let nowhere = root.path().join("none/folder.bundle");
+        assert!(bundle(&repo, &nowhere).await.is_err());
+        assert_eq!(backup_refs(&top), "");
+
+        // A snapshot made long ago is one a backup that died left, with its
+        // stashes; one made now is another engine's, at work.
+        let tree = git(&top, &["write-tree"]);
+        let long_ago = [("GIT_COMMITTER_DATE", "2000-01-01T00:00:00Z")];
+        let old = git_with(&top, &["commit-tree", tree.trim(), "-m", "old"], &long_ago);
+        let head = git(&top, &["rev-parse", "HEAD"]);
+        git(
+            &top,
+            &["update-ref", "refs/banda/backup/died/snapshot", old.trim()],
+        );
+        git(
+            &top,
+            &["update-ref", "refs/banda/backup/died/stash-0", head.trim()],
+        );
+        git(
+            &top,
+            &[
+                "update-ref",
+                "refs/banda/backup/alive/snapshot",
+                head.trim(),
+            ],
+        );
+        let to = root.path().join("folder.bundle");
+        bundle(&repo, &to).await.unwrap();
+        let left = backup_refs(&top);
+        assert!(!left.contains("died") && left.contains("alive"), "{left}");
+        let heads = git(&top, &["bundle", "list-heads", &to.display().to_string()]);
+        assert!(!heads.contains("refs/banda/backup/died"), "{heads}");
+    }
+
+    #[tokio::test]
+    async fn an_ignored_file_gone_before_it_is_added_is_passed_over() {
+        let root = tempfile::tempdir().unwrap();
+        let top = repository(root.path());
+        write(&top, "here.log", "here");
+        let repo = Repo::at(top.clone());
+        let (_folder, index) = crate::index::own_index(&repo).await.unwrap();
+        carry(&repo, &index, b"gone.log\0here.log\0".to_vec())
+            .await
+            .unwrap();
+        let opts = Opts {
+            index: Some(&index),
+            ..Opts::default()
+        };
+        let listed = repo.run(["ls-files"], opts).await.unwrap().text();
+        assert!(
+            listed.contains("here.log") && !listed.contains("gone.log"),
+            "{listed}"
+        );
+    }
+}

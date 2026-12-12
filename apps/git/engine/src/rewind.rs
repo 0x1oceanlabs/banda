@@ -193,7 +193,7 @@ fn changed(said: &[u8]) -> Vec<(Back, Vec<u8>)> {
 
 /// The file git names `path`, in `top`; none on Windows for a name that
 /// is no UTF-8, which no file there has.
-fn named(top: &Path, path: &[u8]) -> Option<PathBuf> {
+pub(crate) fn named(top: &Path, path: &[u8]) -> Option<PathBuf> {
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt;

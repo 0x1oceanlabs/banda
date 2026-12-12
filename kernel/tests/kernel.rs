@@ -905,7 +905,20 @@ async fn a_person_backs_a_project_up_and_restores_it_by_its_methods() {
     let refused = refused.await.unwrap_err();
     assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
     assert!(refused.message.starts_with("Only a Person"), "{refused:?}");
+    // What a backup the engine died in left goes as the next engine
+    // starts; what one makes goes as it ends.
+    let data = walkdir(here.path()).into_iter();
+    let mut data = data.filter(|path| path.ends_with(project.id.to_string()) && path.is_dir());
+    let bundling = data.next_back().unwrap().join("bundling");
+    let stale = bundling.join("died/folder.bundle");
+    std::fs::create_dir_all(stale.parent().unwrap()).unwrap();
+    std::fs::write(&stale, "half").unwrap();
     backup(person, &file).await.unwrap();
+    assert_eq!(
+        std::fs::read_dir(&bundling).unwrap().count(),
+        1,
+        "its own went"
+    );
     let parts = walkdir(here.path()).into_iter();
     let parts = parts.filter(|path| path.extension() == Some("part".as_ref()));
     assert!(file.exists() && parts.count() == 0, "only the file is left");
@@ -928,6 +941,24 @@ async fn a_person_backs_a_project_up_and_restores_it_by_its_methods() {
     let agent = Participant::Agent(banda_kernel::AgentId::new());
     let refused = other.call(agent, "projects.restore", None, command, ask);
     assert_eq!(refused.await.unwrap_err().code, Code::Forbidden);
+    // Never into a folder with files in it; one it makes for a file that
+    // does not land goes again, and one that was empty is empty again.
+    std::fs::write(folder.join("mine.txt"), "mine").unwrap();
+    let full = restore(&file, "right").await.unwrap_err();
+    assert_eq!(full.code, Code::Conflict, "{full:?}");
+    assert!(full.message.contains("has files in it"), "{full:?}");
+    std::fs::remove_file(folder.join("mine.txt")).unwrap();
+    let missing = there.path().join("Missing");
+    let ask = json!({ "from": file, "phrase": "wrong", "folder": missing });
+    let made = other.call(
+        person,
+        "projects.restore",
+        None,
+        Some(CommandId::new()),
+        ask,
+    );
+    made.await.unwrap_err();
+    assert!(!missing.exists(), "the folder it made went again");
     let cut = restore(&short, "right").await.unwrap_err();
     assert_eq!(cut.code, Code::Invalid, "{cut:?}");
     let wrong = restore(&file, "wrong").await.unwrap_err();
@@ -938,6 +969,11 @@ async fn a_person_backs_a_project_up_and_restores_it_by_its_methods() {
         name.ends_with(".new") || name == project.id.to_string()
     });
     assert_eq!(left, None, "no half of a Project is left");
+    assert_eq!(
+        std::fs::read_dir(&folder).unwrap().count(),
+        0,
+        "empty again"
+    );
 
     let back = restore(&file, "right").await.unwrap();
     assert_eq!(back["id"], json!(project.id));
@@ -948,6 +984,10 @@ async fn a_person_backs_a_project_up_and_restores_it_by_its_methods() {
     assert_eq!(listed["items"], json!(["first"]));
     let twice = restore(&file, "right").await.unwrap_err();
     assert_eq!(twice.code, Code::Conflict, "{twice:?}");
+    drop(other);
+    drop(kernel);
+    let _again = open(here.path(), owner, &notes).await;
+    assert!(!stale.exists(), "swept as the engine starts again");
 }
 
 /// Every path beneath `root`.

@@ -20,6 +20,7 @@
 pub mod model;
 
 mod act;
+mod backup;
 mod checkpoint;
 pub mod copy;
 mod diff;
