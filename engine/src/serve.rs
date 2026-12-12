@@ -330,12 +330,13 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     // says; the system lets the hold go too, should the engine crash.
     let working = Working::new();
     let awake = banda_machines::awake::keep(working.count(), machine.awake());
-    // Its door on the tailnet, served as machine.toml says (ADR 0152).
-    paired.serve_door(machine.serves_door(), crate::places::served_port());
-    // And by its host key, at the relay machine.toml names (ADR 0177): each
-    // stream a device opens there is one more pipe to the door.
+    // By its host key, at the relay machine.toml names (ADR 0177): each
+    // stream a device opens there is one more pipe to the door. First, so
+    // the doors said next say that relay too (ADR 0164, decision 3).
     let (to_door, pipes) = devices::pipes();
     paired.answer_at_key(machine.relay(), to_door);
+    // And its door on the tailnet, served as machine.toml says (ADR 0152).
+    paired.serve_door(machine.serves_door(), crate::places::served_port());
     // Its battery and why it is awake, for other machines' windows: read
     // only while one hears `machine.power`.
     let power = banda_machines::power::Meter::new(awake.why());
