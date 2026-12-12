@@ -73,18 +73,24 @@ const hostOf = (name: string): HostState => ({
   own: { build: null, version: null },
 })
 
+/** A machine a browser reaches: at its door. */
+type Doored = Machine & { door: string }
+
 /** The machines by the key the Window has each under: its name, and a
  * number after it for a second of that name. One handed twice, by its
  * host key, is one. */
-export function keyed(machines: readonly Machine[]): Map<string, Machine> {
-  const by = new Map<string, Machine>()
+export function keyed(machines: readonly Machine[]): Map<string, Doored> {
+  const by = new Map<string, Doored>()
   const seen = new Set<string>()
   for (const machine of machines) {
-    if (seen.has(machine.host_key)) continue
+    // A browser reaches a machine at its door alone: one reached by its
+    // relay alone is none of its rows (ADR 0177, decision 4).
+    const { door } = machine
+    if (door === undefined || seen.has(machine.host_key)) continue
     seen.add(machine.host_key)
     let key = machine.name
     for (let n = 2; by.has(key); n++) key = `${machine.name} ${n}`
-    by.set(key, machine)
+    by.set(key, { ...machine, door })
   }
   return by
 }
@@ -323,9 +329,9 @@ export function browserDevice(
     }
   }
   /** The other machines, as kept: read once, then as they are handed. */
-  let others: Promise<Map<string, Machine>> | undefined
+  let others: Promise<Map<string, Doored>> | undefined
   /** The same, as last read, for what is asked at once: a file's address. */
-  let known = new Map<string, Machine>()
+  let known = new Map<string, Doored>()
   const machines = () =>
     (others ??= kept.get<Machine[]>(MACHINES).then(
       (had) => {
@@ -334,14 +340,14 @@ export function browserDevice(
         return by
       },
       // What does not read is none kept: its machine says them again.
-      () => new Map<string, Machine>()
+      () => new Map<string, Doored>()
     ))
   /** The last taking of handed machines: one at a time, in order. */
   let taking: Promise<unknown> = Promise.resolve()
   /** The pairing was forgotten: nothing handed is kept after it. */
   let forgotten = false
   const following = new Set<(hosts: HostState[]) => void>()
-  const states = (by: Map<string, Machine>) => [...by.keys()].map(hostOf)
+  const states = (by: Map<string, Doored>) => [...by.keys()].map(hostOf)
   return {
     /**
      * The other machines this device was handed, as the Window's hosts

@@ -53,6 +53,7 @@
 pub mod carry;
 mod dialled;
 mod files;
+mod handed;
 mod host;
 mod invited;
 mod log;
@@ -202,8 +203,11 @@ pub struct Machine {
     pub name: String,
     /// Its host key, public: Ed25519, as base64url.
     pub host_key: String,
-    /// Where its door is served: `https://devbox.example.ts.net`.
-    pub door: String,
+    /// Where its door is served: `https://devbox.example.ts.net`; none
+    /// for one reached through its relay alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub door: Option<String>,
     /// The relay it is dialled at by its host key, as it says it: none
     /// where it names none, or said none yet (ADR 0164, decision 3, as
     /// amended 2026-12-12).
@@ -438,7 +442,7 @@ impl Paired {
         };
         // What was handed that does not read is handed again.
         let handed_file = state.join(HANDED);
-        let handed: Vec<(DeviceId, Vec<Machine>)> = read_or_none(&handed_file);
+        let handed = handed::read(&handed_file);
         let machines = |id: DeviceId| {
             (handed.iter().find(|(one, _)| *one == id))
                 .map(|(_, machines)| machines.clone())
@@ -781,7 +785,12 @@ impl Paired {
         let mut machines = machines;
         for machine in &mut machines {
             machine_named(&machine.name, &machine.host_key)?;
-            if door_host(&machine.door).is_none() {
+            if !machine.has_road() {
+                return Err(Refusal::invalid(
+                    "A machine is handed with its door, its relay or both.",
+                ));
+            }
+            if (machine.door.as_deref()).is_some_and(|door| door_host(door).is_none()) {
                 return Err(Refusal::invalid(
                     "A machine's door is an https address with no path: https://name or \
                      https://name:port.",
@@ -789,9 +798,11 @@ impl Paired {
             }
             // Kept as its origin, as the log keeps one.
             if let Some(relay) = &mut machine.relay {
-                *relay = log::relay_said(relay).ok_or_else(|| {
-                    Refusal::invalid("A machine's relay is an http or https address.")
-                })?;
+                *relay = (log::relay_said(relay))
+                    .filter(|origin| origin.len() <= ORIGIN_MOST)
+                    .ok_or_else(|| {
+                        Refusal::invalid("A machine's relay is an http or https address.")
+                    })?;
             }
         }
         let _changing = self.0.changing.lock().unwrap();
@@ -836,75 +847,6 @@ impl Paired {
         let let_go = one.clone();
         self.keep_handed(known)?;
         Ok(let_go)
-    }
-
-    /// The other machines `device` reaches beside this one: those of this
-    /// machine's network that say a door, at the first each says in the
-    /// log, where it is the device it is here; then those it was handed
-    /// that are none of them, as machines from before the network and
-    /// members that say no door. A member it was handed keeps the name
-    /// it was handed by, which the device knows it by. None for one this
-    /// machine lets in no more, and for a caller that is no device.
-    fn reached(&self, device: Option<DeviceId>) -> Vec<Machine> {
-        let known = self.0.known.lock().unwrap();
-        let it = |one: &&PairedDevice| Some(one.id) == device && one.removed_at.is_none();
-        let Some(device) = known.iter().find(it) else {
-            return Vec::new();
-        };
-        let handed = |key: &str| device.machines.iter().find(|one| one.host_key == key);
-        let mut machines: Vec<Machine> = (self.0.members.borrow().iter())
-            .filter(|one| !one.here)
-            .filter_map(|one| {
-                let door = one.doors.first()?;
-                // The network's first has no name another gave it: its
-                // door's, then.
-                let named = || door_name(door);
-                let before = handed(&one.host_key).map(|had| had.name.clone());
-                Some(Machine {
-                    name: before.or_else(|| one.name.clone()).or_else(named)?,
-                    host_key: one.host_key.clone(),
-                    door: door.clone(),
-                    // An engine from before says none: the one handed stands.
-                    relay: (one.relay.clone())
-                        .or_else(|| handed(&one.host_key).and_then(|had| had.relay.clone())),
-                    device: device.id,
-                })
-            })
-            .collect();
-        let more: Vec<Machine> = (device.machines.iter())
-            .filter(|one| {
-                !machines
-                    .iter()
-                    .any(|member| member.host_key == one.host_key)
-            })
-            .cloned()
-            .collect();
-        machines.extend(more);
-        machines
-    }
-
-    /// The doors of the other machines of this machine's network, as
-    /// each says them, and of those its devices were handed, each once,
-    /// as `name` or `name:port`: where a page this machine serves may
-    /// connect besides its own door.
-    pub fn other_doors(&self) -> Vec<String> {
-        let mut doors: Vec<String> = (self.0.members.borrow().iter())
-            .filter(|one| !one.here)
-            .flat_map(|one| &one.doors)
-            .filter_map(|door| door_host(door))
-            .map(str::to_owned)
-            .collect();
-        let known = self.0.known.lock().unwrap();
-        doors.extend(
-            (known.iter())
-                .filter(|one| one.removed_at.is_none())
-                .flat_map(|one| &one.machines)
-                .filter_map(|machine| door_host(&machine.door))
-                .map(str::to_owned),
-        );
-        doors.sort();
-        doors.dedup();
-        doors
     }
 
     /// The machines this one expects now, the oldest first.
@@ -1392,11 +1334,12 @@ impl Paired {
     /// Writes what each device in `known` was handed, whole, and only then
     /// has the door read `known`.
     fn keep_handed(&self, known: Vec<PairedDevice>) -> Result<(), Refusal> {
-        let handed: Vec<(DeviceId, &Vec<Machine>)> = (known.iter())
-            .filter(|one| !one.machines.is_empty())
-            .map(|one| (one.id, &one.machines))
-            .collect();
-        keep_json(&self.0.handed_file, &handed).map_err(internal)?;
+        let handed = (known.iter()).filter(|one| !one.machines.is_empty());
+        handed::keep(
+            &self.0.handed_file,
+            handed.map(|one| (one.id, &one.machines)),
+        )
+        .map_err(internal)?;
         *self.0.known.lock().unwrap() = known;
         self.0.kept.send_modify(|kept| *kept += 1);
         Ok(())
@@ -1572,12 +1515,12 @@ fn begun(
                 let key = one.key.clone();
                 let _ = log.append(host, at, None, log::Does::Remove { key });
             }
-            None if !one.machines.is_empty() => handed.push((one.id, one.machines.clone())),
+            None if !one.machines.is_empty() => handed.push((one.id, &one.machines)),
             None => {}
         }
     }
     if !handed.is_empty() {
-        keep_json(&state.join(HANDED), &handed)?;
+        handed::keep(&state.join(HANDED), handed)?;
     }
     log.keep()?;
     set_aside(&file, "moved")?;
@@ -2734,7 +2677,7 @@ impl Module for NetworkModule {
 mod tests {
     use super::*;
 
-    fn add(key: &str, name: &str) -> Add {
+    pub(crate) fn add(key: &str, name: &str) -> Add {
         Add {
             key: key.to_owned(),
             name: name.to_owned(),
@@ -3384,7 +3327,7 @@ mod tests {
             machines: vec![Machine {
                 name: "devbox".to_owned(),
                 host_key: URL_SAFE_NO_PAD.encode([9u8; 32]),
-                door: "https://devbox.example.ts.net".to_owned(),
+                door: Some("https://devbox.example.ts.net".to_owned()),
                 relay: None,
                 device: DeviceId::new(),
             }],
@@ -3563,14 +3506,14 @@ mod tests {
         let at_mac = Machine {
             name: "m1pro".to_owned(),
             host_key: mac.host_key_text(),
-            door: door("m1pro"),
+            door: Some(door("m1pro")),
             relay: None,
             device: phone.id,
         };
         assert_eq!(arc.reached(Some(phone.id)), std::slice::from_ref(&at_mac));
         let before = Machine {
             name: "Roma's Mac".to_owned(),
-            door: door("old"),
+            door: Some(door("old")),
             ..at_mac
         };
         arc.hand(crate::invited::Owner::machine(), phone.id, vec![before])
@@ -3578,15 +3521,42 @@ mod tests {
         let reaches = arc.reached(Some(phone.id));
         assert_eq!(reaches.len(), 1);
         let by = (reaches[0].name.as_str(), &reaches[0].door);
-        assert_eq!(by, ("Roma's Mac", &door("m1pro")), "by the name it knows");
+        assert_eq!(
+            by,
+            ("Roma's Mac", &Some(door("m1pro"))),
+            "by the name it knows"
+        );
         // The network's first has no name another gave it: its door's.
         mac.take(crate::invited::Owner::machine(), arc.entries())
             .unwrap();
         let at_arc = &mac.reached(Some(phone.id))[0];
-        assert_eq!((at_arc.name.as_str(), &at_arc.door), ("arc", &door("arc")));
+        assert_eq!(
+            (at_arc.name.as_str(), &at_arc.door),
+            ("arc", &Some(door("arc")))
+        );
         assert!(arc.reached(None).is_empty());
+        // Saying its relay and no door, it is reached by its relay, by a
+        // name its host key gives.
+        let (arc_says, said) = watch::channel(Some("https://relay.example.net".to_owned()));
+        let _ = arc.0.relay.set(said);
+        arc.served_at(Vec::new());
+        arc.say_doors().unwrap();
+        mac.take(crate::invited::Owner::machine(), arc.entries())
+            .unwrap();
+        let at_arc = mac.reached(Some(phone.id)).remove(0);
+        assert_eq!(
+            at_arc.name,
+            format!("machine {}", &arc.host_key_text()[..6])
+        );
+        assert_eq!(at_arc.door, None);
+        assert_eq!(at_arc.relay.as_deref(), Some("https://relay.example.net"));
+        arc_says.send_replace(None);
+        arc.served_at(vec![door("b"), door("arc")]);
+        arc.say_doors().unwrap();
+        mac.take(crate::invited::Owner::machine(), arc.entries())
+            .unwrap();
         // Its relay is said beside its doors, and a device reaches it by it.
-        let (_names, relay) = watch::channel(Some("https://relay.example.net".to_owned()));
+        let (says, relay) = watch::channel(Some("https://relay.example.net".to_owned()));
         let _ = mac.0.relay.set(relay);
         mac.say_doors().unwrap();
         arc.take(crate::invited::Owner::machine(), mac.entries())
@@ -3597,7 +3567,7 @@ mod tests {
         // One it names no more is said so, though Tailscale has said
         // nothing this run: the doors said before stand.
         let doors = mac.0.doors.lock().unwrap().take();
-        _names.send_replace(None);
+        says.send_replace(None);
         mac.say_doors().unwrap();
         arc.take(crate::invited::Owner::machine(), mac.entries())
             .unwrap();
@@ -3611,7 +3581,19 @@ mod tests {
         arc.take(crate::invited::Owner::machine(), mac.entries())
             .unwrap();
         assert_eq!(arc.other_doors(), ["old.example.ts.net"], "the handed one");
-        assert_eq!(arc.reached(Some(phone.id))[0].door, door("old"));
+        assert_eq!(arc.reached(Some(phone.id))[0].door, Some(door("old")));
+        // One that says its relay alone is reached by it, beside the door
+        // it was handed by.
+        says.send_replace(relay.clone());
+        mac.say_doors().unwrap();
+        arc.take(crate::invited::Owner::machine(), mac.entries())
+            .unwrap();
+        let by_relay = &arc.reached(Some(phone.id))[0];
+        assert_eq!(
+            (&by_relay.door, &by_relay.relay),
+            (&Some(door("old")), &relay)
+        );
+        says.send_replace(None);
         // A machine removed is no member, and its doors go with it.
         mac.served_at(vec![door("m1pro")]);
         mac.say_doors().unwrap();
@@ -3639,7 +3621,7 @@ mod tests {
         let machine = |name: &str, door: &str| Machine {
             name: name.to_owned(),
             host_key: URL_SAFE_NO_PAD.encode([name.len() as u8; 32]),
-            door: door.to_owned(),
+            door: Some(door.to_owned()),
             relay: None,
             device: DeviceId::new(),
         };
@@ -3701,6 +3683,11 @@ mod tests {
             ..relayed.clone()
         };
         assert!(hand(&bad).unwrap_err().message.contains("relay"));
+        let long = Machine {
+            relay: Some(format!("https://{}.net", "r".repeat(ORIGIN_MOST))),
+            ..relayed.clone()
+        };
+        assert!(hand(&long).unwrap_err().message.contains("relay"));
         assert_eq!(devbox_now().unwrap().relay, origin);
         hand(&Machine {
             relay: None,
@@ -3708,6 +3695,28 @@ mod tests {
         })
         .unwrap();
         assert_eq!(devbox_now().unwrap().relay, None);
+        // Handed by its relay alone, a machine is reached so, and its
+        // door is no road for the page; one with neither is refused.
+        let away = Machine {
+            door: None,
+            relay: Some("https://relay.example.net".to_owned()),
+            ..machine("away", "https://unused.example.ts.net")
+        };
+        hand(&away).unwrap();
+        let reached = paired.reached(Some(phone.id));
+        let found = reached.iter().find(|one| one.name == "away").unwrap();
+        assert_eq!((&found.door, &found.relay), (&None, &away.relay));
+        assert!(
+            !paired
+                .other_doors()
+                .iter()
+                .any(|door| door.contains("unused"))
+        );
+        let neither = Machine {
+            relay: None,
+            ..away
+        };
+        assert!(hand(&neither).unwrap_err().message.contains("relay"));
         // Past the most, the oldest go.
         let many: Vec<Machine> = (0..MACHINES_MOST)
             .map(|at| Machine {
@@ -3719,7 +3728,10 @@ mod tests {
             .hand(crate::invited::Owner::machine(), phone.id, many)
             .unwrap();
         assert_eq!(full.machines.len(), MACHINES_MOST);
-        assert_eq!(full.machines[0].door, "https://m0.example.ts.net");
+        assert_eq!(
+            full.machines[0].door,
+            Some("https://m0.example.ts.net".to_owned())
+        );
         // A door that is no plain https address goes into no policy.
         for door in [
             "http://devbox.example.ts.net",

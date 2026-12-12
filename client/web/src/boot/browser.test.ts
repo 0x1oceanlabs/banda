@@ -290,14 +290,20 @@ test("a browser reads a file's bytes at the door of the machine whose engine gav
   expect(device.bytes("f00d", "media", "M1PRO")).toBeNull()
 })
 
-test("two machines of one name are two hosts, and one handed twice is one", () => {
+test("two machines of one name are two hosts, one handed twice is one, and one by its relay alone is none", () => {
   const machine = (host_key: string) => ({
     name: "arc",
     host_key,
     door: `https://${host_key}.example.ts.net`,
     device: "device",
   })
-  const by = keyedMachines([machine("a"), machine("b"), machine("a")])
+  const relayed = {
+    name: "away",
+    host_key: "c",
+    relay: "https://relay.example.net",
+    device: "device",
+  }
+  const by = keyedMachines([machine("a"), relayed, machine("b"), machine("a")])
   expect([...by].map(([key, one]) => [key, one.host_key])).toEqual([
     ["arc", "a"],
     ["arc 2", "b"],
