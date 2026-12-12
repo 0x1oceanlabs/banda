@@ -104,6 +104,16 @@ test("Ctrl+2 shows Columns, where → goes into a folder and the last column pre
     "aria-selected",
     "true"
   )
+  // Its picture, from the engine that holds the file: by the desktop's
+  // own host, or in a browser at the door (P1-3).
+  const picture = preview.locator("img")
+  await expect(picture).toHaveAttribute(
+    "src",
+    /^(app:\/\/files\/|http:\/\/127\.0\.0\.1:\d+\/b\/)[0-9a-f]+$/
+  )
+  await expect
+    .poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBe(40)
   await page.screenshot({ path: "test-results/files-columns.png" })
 
   // Ctrl+3: the Gallery of the pick's folder, a picture's own small one
