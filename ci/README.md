@@ -343,6 +343,14 @@ within a day; where none ran there, as `macos` runs only when its paths
 change, the newest that finished on an earlier one. Nor can it stop a
 promotion: whether a red run holds is Roma's word (#2663).
 
+`.github/workflows/due.yml` proposes one each day (#3110):
+`scripts/due.mjs` names the newest Dev out a day or more, above the
+Stable, with `ci`, `tests (Windows)` and `macos` green at its commit and
+promote's dry run whole. It keeps one open issue labelled `stable-due`
+(and `waits-roma`), with that Dev, each run's line and the dry run: it
+opens one, writes a newer Dev into it, and closes it once the Stable is
+at its Dev or above. It promotes nothing: Roma's yes does.
+
 `node scripts/withdraw.mjs 1781 "<why>"` takes a bad release back (ADR
 0092, decision 10): it deletes that release and every one above it, on
 Roma's yes, and keeps their tags. It puts Latest on the Stable before,
