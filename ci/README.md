@@ -258,6 +258,10 @@ what GitHub leaves undone (#2563):
 - On Mondays, the lists raised on `main` in the week before, by their
   commits' `List-Raise:` trailers, go to Roma in one issue labelled
   `waits-roma`.
+- While the relay's certificate is under 20 days from its end, one open
+  issue on `track:cloud` says so.
+- While `https://relay.banda.so/healthz` does not answer, one open issue
+  on `track:cloud` says so; it closes once the relay answers.
 
 `ci/watch.sh --dry-run` says what it would do, and does nothing.
 

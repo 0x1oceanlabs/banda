@@ -18,6 +18,8 @@
 #   Roma, labelled `waits-roma`; none in a week, no issue.
 # - The relay's certificate under 20 days from its end has one open issue
 #   on track:cloud, as it should have renewed itself 30 days before.
+# - A relay that does not answer has one open issue on track:cloud, which
+#   closes once it answers.
 #
 #   ci/watch.sh            with GH_TOKEN and GH_REPO, as the workflow runs it
 #   ci/watch.sh --dry-run  says what it would do, and does nothing
@@ -97,6 +99,35 @@ Close this issue once read. It is written by \`ci/watch.sh\`."
 if [[ $(date -u +%u) == 1 ]]; then
   lists_raised || echo "watch: the lists raised last week are not told" >&2
 fi
+
+# The relay itself, asked from outside: one open issue on track:cloud
+# while `/healthz` does not answer, closed once it does. A machine with
+# no tailnet and no ssh is reached through it alone (ADR 0177), and
+# nothing else says it is down. It is asked four times over a minute and
+# a half, as it is away for some 20 s each time it starts again to read
+# its list (#2811).
+relay_answers() {
+  local host=relay.banda.so title issue said
+  title="$host does not answer"
+  issue=$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
+    --jq "[.[] | select(.title == \"$title\")] | first | .number // empty")
+  if said=$(curl -fsS -o /dev/null --max-time 10 --retry 3 --retry-delay 20 --retry-all-errors \
+    "https://$host/healthz" 2>&1); then
+    [[ -z $issue ]] || act gh issue close "$issue" --comment "\`$host\` answers again."
+    return 0
+  fi
+  [[ -z $issue ]] || return 0
+  act gh issue create --title "$title" --label track:cloud --body "\`https://$host/healthz\` did not answer in four tries over a minute and a half:
+
+\`\`\`
+$(tail -1 <<<"$said")
+\`\`\`
+
+While it is down, a machine reached through the relay alone is away, and no invitation at it works. On its server, \`docker compose ps\` and \`docker compose logs relay\` say why, and \`docker compose up -d\` starts it, as \`infra/relay/README.md\` says.
+
+This issue is written by \`ci/watch.sh\` and closed by it once the relay answers."
+}
+relay_answers || echo "watch: the relay was not asked" >&2
 
 # The relay's certificate, read from outside: one open issue on
 # track:cloud once under 20 days are left (#2718). The relay renews it
