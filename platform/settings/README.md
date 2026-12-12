@@ -48,7 +48,10 @@ connection, they are answered as they were and write nothing again, and
 each keeps a fact in the machine's own log (`set`, `reset`, `renamed`)
 with the file, the key and who, never the value, as a setting may hold an
 address or a key. A client of a build from before sends them as calls and
-is refused in the Person's words: update Banda on this device.
+is refused in the Person's words: update Banda on this device. An engine
+stopped between the write and its fact leaves the file changed with no
+receipt, so a resend runs again: a set or a reset to the same end, a
+rename refused, as its key is gone.
 `settings.get` says what a file says now, key by key and from where, as
 `banda settings get` does (ADR 0149). `settings.read` and `settings.changed`
 read a machine's own part of each file, and say as it changes, for a
@@ -61,7 +64,7 @@ them as `settings_set`, `settings_get` and the rest, seldom (ADR 0173).
 They were the keys module's, `keys.settings_set` for `settings.set`, and
 answer by those names too (`was-methods` in `app.toml`), so a window or a
 CLI of another build still finds them. What asks another build than its
-own still asks by them: `banda settings`. The commands by
+own still asks by them: the window and `banda settings`. The commands by
 the tools' names (`banda settings_set`) ask by the new ones, as every
 command of a tool does.
 

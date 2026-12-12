@@ -147,8 +147,8 @@ const write = (
   value: string | boolean | null
 ) =>
   value === null
-    ? engine.command("settings.reset", { file: FILE, key })
-    : engine.command("settings.set", {
+    ? engine.command("keys.settings_reset", { file: FILE, key })
+    : engine.command("keys.settings_set", {
         file: FILE,
         key,
         value: tomlOf(value),

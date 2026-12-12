@@ -114,7 +114,10 @@ test("a section writes a key of the machine's through its engine, which says a r
   expect(await writer.set("look.toml", "tile.border", "2")).toEqual(desktop)
   expect(await writer.set("agents.toml", "enter", '"queue"')).toEqual(desktop)
   expect(calls.map(([method, params]) => [method, params])).toEqual([
-    ["settings.set", { file: "sharing.toml", key: "problems", value: "true" }],
-    ["settings.reset", { file: "agents.toml", key: "start.account" }],
+    [
+      "keys.settings_set",
+      { file: "sharing.toml", key: "problems", value: "true" },
+    ],
+    ["keys.settings_reset", { file: "agents.toml", key: "start.account" }],
   ])
 })
