@@ -76,7 +76,7 @@ fn bundle(project: &ModuleProject, id: &str, carried: bool) -> Result<PathBuf, R
     Ok(project.data().join("moves").join(name))
 }
 
-async fn sha256(path: PathBuf) -> Result<(u64, String), Error> {
+pub(crate) async fn sha256(path: PathBuf) -> Result<(u64, String), Error> {
     let read = tokio::task::spawn_blocking(move || {
         let (mut file, mut hash) = (std::fs::File::open(&path)?, Sha256::new());
         let size = std::io::copy(&mut file, &mut hash)?;
