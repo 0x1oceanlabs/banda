@@ -14,7 +14,7 @@ import { relay } from "./files"
 
 /** The engine's sandbox for a page, as it says it. */
 const SANDBOX =
-  "default-src 'none'; img-src app://files data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; sandbox allow-scripts"
+  "default-src 'none'; img-src 'self' app://files data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; sandbox allow-scripts"
 
 /** What a frame's navigation sends to Electron's handler, which hears no
  * `Sec-Fetch-*`. */

@@ -221,6 +221,11 @@ stay his to change.
      `Sec-Fetch-Dest` comes, it must say a frame.
    - A page's pictures by relative paths do not show yet.
 
+   *Amended 2026-12-12, with P1-3 slice 2 (#2855):* at a door the page
+   at `/p/` shows its pictures from `/b/` of that door: its `img-src`
+   takes `'self'` beside `app://files`. Its sandbox,
+   with no origin of its own and no frame, is unchanged.
+
    *Amended 2026-11-06, with step F6:*
    - **Small pictures ride the RPC.** `files.thumb { path, size }` answers
      a PNG, in base64 with its size, or none, and the window draws the

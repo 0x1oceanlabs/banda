@@ -246,9 +246,12 @@ async fn any_file_is_served_typed_by_its_extension_and_nothing_in_it_runs() {
         ("paper.pdf", "application/pdf"),
         ("face.woff2", "font/woff2"),
         ("shot.PNG", "image/png"),
+        ("logo.svg", "image/svg+xml"),
         ("data.bin", "application/octet-stream"),
         ("Makefile", "application/octet-stream"),
     ];
+    // Opened by its address at a door, Banda's page's own, an HTML file or
+    // an SVG runs no script, in no origin of the page's.
     for (name, kind) in kinds {
         world.write(name, "<script>alert(1)</script>");
         let issued = world.issue(name, "file").await.unwrap();
@@ -562,13 +565,17 @@ async fn a_page_is_served_into_a_frame_sandboxed_with_nothing_from_the_network()
         })
         .collect();
     assert_eq!(rules["default-src"], "'none'");
-    assert_eq!(rules["img-src"], "app://files data:");
+    // Pictures from the byte host: the desktop's, or the door's it came
+    // from, which `'self'` matches though its origin is no one's.
+    assert_eq!(rules["img-src"], "'self' app://files data:");
     assert_eq!(rules["style-src"], "'unsafe-inline'");
     // Scripts run, but only in the sandbox: never on an origin of its own,
     // so the page cannot open the API, which a page of this machine's may.
     assert_eq!(rules["sandbox"], "allow-scripts");
     assert!(!csp.contains("allow-same-origin"));
     assert!(!rules.contains_key("connect-src"));
+    // It frames nothing.
+    assert!(!rules.contains_key("frame-src") && !rules.contains_key("child-src"));
 }
 
 #[tokio::test]
