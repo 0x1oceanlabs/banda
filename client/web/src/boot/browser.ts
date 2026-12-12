@@ -23,10 +23,17 @@ import {
   type Engine,
   type Invited,
   invitedIn,
+  type Params,
 } from "@banda/contract"
 import type { Machine } from "@banda/contract/network"
 import type { Look } from "@banda/contract/look"
-import { type Device, doorSocket, type HostState, sameData } from "@banda/core"
+import {
+  type Device,
+  doorParts,
+  doorSocket,
+  type HostState,
+  sameData,
+} from "@banda/core"
 
 /** What this device keeps of itself: a few values by name. A browser's
  * is IndexedDB, which alone keeps a key WebCrypto does not hand out. */
@@ -317,9 +324,15 @@ export function browserDevice(
   }
   /** The other machines, as kept: read once, then as they are handed. */
   let others: Promise<Map<string, Machine>> | undefined
+  /** The same, as last read, for what is asked at once: a file's address. */
+  let known = new Map<string, Machine>()
   const machines = () =>
     (others ??= kept.get<Machine[]>(MACHINES).then(
-      (had) => keyed(had ?? []),
+      (had) => {
+        const by = keyed(had ?? [])
+        if (!forgotten) known = by
+        return by
+      },
       // What does not read is none kept: its machine says them again.
       () => new Map<string, Machine>()
     ))
@@ -372,6 +385,7 @@ export function browserDevice(
             return false
           }
           others = Promise.resolve(now)
+          known = now
           for (const tell of following) tell(states(now))
           const doors = new Set([...had.values()].map((one) => one.door))
           return [...now.values()].some((one) => !doors.has(one.door))
@@ -383,6 +397,28 @@ export function browserDevice(
     },
     /** The machine this device paired with, if it has. */
     paired,
+    /**
+     * Where a file's bytes are, by the token a machine's engine gave: at
+     * the door that served this page for its own machine's, and at the
+     * door another machine was handed with for that one's (`/b/`, or
+     * `/p/` for a page, ADR 0106, decision 6). None for a machine this
+     * browser was not handed.
+     */
+    bytes: (
+      token: string,
+      use: Params<"bytes.issue">["use"],
+      machine: string | null
+    ): string | null => {
+      const address =
+        machine === null
+          ? door().replace(/^ws/, "http").replace(/\/ws$/, "")
+          : known.get(machine)?.door
+      // A door's address, as its socket's is read: none for what is not.
+      const at = address === undefined ? undefined : doorParts(address)
+      if (!at) return null
+      const base = `${at.local ? "http" : "https"}://${at.host}`
+      return `${base}/${use === "page" ? "p" : "b"}/${token}`
+    },
     /**
      * Where this machine's engine listens, as the page connects to it:
      * the door that served the page, as the device it paired as. Refused
@@ -405,6 +441,7 @@ export function browserDevice(
       forgotten = true
       at = Promise.resolve(undefined)
       others = Promise.resolve(new Map())
+      known = new Map()
       await Promise.all([kept.remove(DOOR), kept.remove(MACHINES)])
     },
   }

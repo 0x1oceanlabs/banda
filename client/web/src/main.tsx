@@ -1,5 +1,5 @@
 import "./renamed"
-import { relayBytesFrom } from "@banda/ui/hooks/use-file-url"
+import { bytesBy, relayBytesFrom } from "@banda/ui/hooks/use-file-url"
 import {
   followNamed,
   followThisNamed,
@@ -25,6 +25,8 @@ import { DIRECTORY } from "./directory"
 // in it: a browser's is at a machine's door.
 const desktop = device.has("webview")
 // The look the desktop reads (ADR 0007), else the system's light or dark.
+// A file's URL is the device's: its own hosts, or a machine's door.
+bytesBy(device.bytes)
 followLook(device.look)
 followFrame(device.frame)
 // What loops forever steps 12 times a second, rather than keep the window
@@ -60,7 +62,7 @@ function open(engine: Engine) {
   // The Person's Quiet, as the engine keeps it for every machine of
   // theirs (ADR 0181), in every window and tab.
   quiet.follow(document.documentElement, engine)
-  // Its files' bytes come through the device, which relays them to it.
+  // Its files' bytes come through the device, which reads them there.
   relayBytesFrom(engine)
   // A Pane in a window of its own draws alone (ADR 0025, decision 9).
   const popped = poppedOf(location.hash)

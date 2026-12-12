@@ -10,6 +10,7 @@ vi.mock("./browser", () => ({
       engine: () =>
         Promise.reject(new Error("This browser was not let in there.")),
     },
+    bytes: (token: string) => `https://arc.example.ts.net/b/${token}`,
   },
 }))
 
@@ -148,4 +149,16 @@ test("the frame comes now and as it changes, and a change told first wins", asyn
   tell(null)
   await Promise.resolve()
   expect(late).toEqual([null])
+})
+
+test("the desktop names a file's bytes on its own hosts, a page's on the sandbox host, another machine's by its name; a browser at its door", () => {
+  vi.stubGlobal("window", { banda: {} })
+  expect(device.bytes("f00d", "page", null)).toBe("app://preview/f00d")
+  expect(device.bytes("f00d", "file", null)).toBe("app://files/f00d")
+  expect(device.bytes("f00d", "media", null)).toBe("app://files/f00d")
+  expect(device.bytes("f00d", "file", "arc")).toBe("app://files/arc/f00d")
+  vi.stubGlobal("window", {})
+  expect(device.bytes("f00d", "file", null)).toBe(
+    "https://arc.example.ts.net/b/f00d"
+  )
 })

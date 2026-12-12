@@ -469,6 +469,19 @@ test("only the device's adapter and hostOf read the desktop's bridge", () => {
 })
 
 /**
+ * A file's URL is the device's (P1-3, #2855): only its desktop adapter
+ * names the desktop's own hosts, `app://files` and `app://preview`; a
+ * browser reads the same bytes at a door. None joins the list.
+ */
+test("only the device's desktop adapter names the desktop's hosts in the page", () => {
+  const naming = pageCode
+    .flatMap((folder) => sources(folder, { tests: false }))
+    .filter((file) => code(file).includes("app://"))
+    .map((file) => relative(root, file))
+  expect(naming).toEqual([DEVICE])
+})
+
+/**
  * Only the Window writes Here (ADR 0087, decision 4): one file gives it to
  * what the Window draws, and nothing else gives one, so a widget or a part
  * reads where the Person is only from the Window's.
