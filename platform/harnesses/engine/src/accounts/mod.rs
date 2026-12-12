@@ -1164,6 +1164,14 @@ fn gateway_url(url: &str) -> Result<String, Refusal> {
     Ok(url.trim().trim_end_matches('/').to_owned())
 }
 
+/// Keeps in `marker` that Omarchy's Accounts were adopted, so a start
+/// adopts them once.
+fn mark_adopted(marker: &Path) {
+    if let Err(error) = std::fs::write(marker, "") {
+        tracing::warn!(%error, "that Omarchy's Accounts are adopted was not kept");
+    }
+}
+
 /// Has Claude Code in `folder`, a gateway account's own, ask for its key
 /// with `banda secret get <id>`: its `apiKeyHelper` (ADR 0078, decision 1).
 /// `banda` is first on the PATH of each Harness process Banda starts.

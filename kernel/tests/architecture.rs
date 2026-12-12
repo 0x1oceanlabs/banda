@@ -946,10 +946,9 @@ const FILE_WRITES: &[(&str, usize)] = &[
     ("platform/git-cli/src/lib.rs", 9),
     // The Harnesses: their accounts' homes, secrets and shadows, and a
     // turn's recording.
-    ("platform/harnesses/engine/src/accounts/mod.rs", 1),
-    // Moved from engine/src/serve.rs: the marker that Omarchy's Accounts
-    // were adopted, which is the accounts module's (ADR 0158, decision 2).
-    ("platform/harnesses/engine/src/accounts/omarchy.rs", 1),
+    // With the marker that Omarchy's Accounts were adopted, moved from
+    // engine/src/serve.rs (ADR 0158, decision 2).
+    ("platform/harnesses/engine/src/accounts/mod.rs", 2),
     ("platform/harnesses/engine/src/accounts/profiles.rs", 8),
     ("platform/harnesses/engine/src/accounts/secrets.rs", 6),
     ("platform/harnesses/engine/src/record.rs", 2),
