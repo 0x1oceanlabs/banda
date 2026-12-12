@@ -1021,7 +1021,9 @@ The bytes behind those URLs are in
   an Agent's ask, tell and wait are made of. `store.rs` and `model.rs`
   call no rule: what the list of Tasks reads is put together with the
   rules in `listing.rs`, above the store (P5-1, #2565). Only `arcs.rs` sets a
-  Task's kind, through `store::set_kind`. And the module's
+  Task's kind, through `store::set_kind`. A context keeps its own
+  rows (P5-2, #3118): a Task's rows for a move are `moving/rows.rs`'s,
+  and no file outside `moving` names them. And the module's
   contexts (a Task's turns, the adapter, Questions, sub-agents and Crews,
   Visuals, moving, between Projects, the Plan, Arcs, standing, waits, Later and
   marks, the live view, search, issues) reach each other only as the list

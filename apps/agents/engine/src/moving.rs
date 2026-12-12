@@ -22,6 +22,8 @@
 //! A move to another Project of this machine is the same job: it waits
 //! for rest the same way, and its carrier takes the one step.
 
+pub(crate) mod rows;
+
 use crate::images::blocking;
 use crate::model::ThreadId;
 use crate::store;

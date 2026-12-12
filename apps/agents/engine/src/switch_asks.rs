@@ -16,7 +16,7 @@
 
 use crate::asks::{self, Ask};
 use crate::model::{Body, Field, FieldValue, Input, OptionChoice, ThreadId, UNTITLED, Values};
-use crate::notes::one_line;
+use crate::rules::message::one_line;
 use crate::{Message, Target, send, store, switching};
 use banda_harnesses::{Harness, Harnesses};
 use banda_kernel::{Error, Fence, Participant, Refusal, Tx};

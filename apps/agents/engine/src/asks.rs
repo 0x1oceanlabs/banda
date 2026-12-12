@@ -26,7 +26,7 @@
 //! under [`HEARD`].
 
 use crate::model::{Body, Choice, Fact, Field, Item, ItemId, QuestionState, ThreadId};
-use crate::notes::one_line;
+use crate::rules::message::one_line;
 use crate::{Message, Target, emit, send, store};
 use banda_kernel::{Error, Event, Fence, Listener, Tx};
 use serde::Deserialize;

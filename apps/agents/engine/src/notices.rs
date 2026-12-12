@@ -12,7 +12,7 @@
 //!   as `pulls`' about a pull request: [`crate::waits`] hears it.
 
 use crate::model::ThreadId;
-use crate::notes::one_line;
+use crate::rules::message::one_line;
 use crate::{store, transcript, waits};
 use banda_kernel::{Error, Listener, Participant, Tx};
 

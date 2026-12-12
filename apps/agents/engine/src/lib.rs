@@ -2853,7 +2853,7 @@ fn agent_item(
     refused: &str,
     body: Body,
 ) -> Result<(ThreadId, Item, TurnId), Error> {
-    let thread = rules::to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
+    let thread = rules::message::own_thread(store::thread_of(tx.sql(), agent)?)?;
     let (turn, by_lane) = match store::running(tx.sql(), thread)? {
         Some(running) => (running.id, false),
         None => {

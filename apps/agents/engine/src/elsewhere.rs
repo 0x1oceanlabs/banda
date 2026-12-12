@@ -164,7 +164,7 @@ pub async fn write_to(
     let (id, entry) = (here.id(), ItemId::new());
     let (from, title, chain) = here
         .read(move |sql| {
-            let from = rules::to_thread::own_thread(store::thread_of(sql, agent)?)?;
+            let from = rules::message::own_thread(store::thread_of(sql, agent)?)?;
             let title = store::title(sql, from)?.unwrap_or_default();
             // What it tells waits for nothing: no chain goes with it.
             let chain = match opener {
@@ -770,7 +770,7 @@ pub async fn watch(
     // dropped as it arrives.
     let own = call
         .command(move |tx| {
-            let own = rules::to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
+            let own = rules::message::own_thread(store::thread_of(tx.sql(), agent)?)?;
             waits::on_task_elsewhere(tx, author, own, thread)?;
             Ok(own)
         })
