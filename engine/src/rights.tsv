@@ -30,6 +30,7 @@ agents.keep	write	act	command	-	-	-	-
 agents.keeps	read	read	call	-	-	yes	-
 agents.later	write	act	command	later	-	-	-
 agents.leave_task	write	act	command	-	-	-	-
+agents.make_arc	trust	act	command	-	-	-	-
 agents.may_move_here	read	read	call	-	-	-	-
 agents.may_rewind	read	read	call	-	-	-	-
 agents.move_task	manage	act	command	-	-	-	-

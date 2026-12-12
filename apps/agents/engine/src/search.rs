@@ -346,6 +346,7 @@ mod tests {
     fn thread(sql: &Connection, title: &str) -> ThreadId {
         let agent = AgentId::new();
         let summary = ThreadSummary {
+            kind: Default::default(),
             id: ThreadId::new(),
             harness: "fake".to_owned(),
             title: title.to_owned(),

@@ -11,6 +11,7 @@ import type { LatestTurn } from "./LatestTurn";
 import type { Shows } from "./Shows";
 import type { Stands } from "./Stands";
 import type { Subagents } from "./Subagents";
+import type { TaskKind } from "./TaskKind";
 import type { TaskStep } from "./TaskStep";
 import type { ThreadId } from "./ThreadId";
 import type { TurnId } from "./TurnId";
@@ -125,6 +126,10 @@ copy?: string,
  * its Agent keeps them with `plan`. Left out while it has none.
  */
 plan?: Array<TaskStep>, 
+/**
+ * Its kind (ADR 0185), left out for an ordinary Task.
+ */
+kind?: TaskKind, 
 /**
  * What its turn does now, and since when.
  */

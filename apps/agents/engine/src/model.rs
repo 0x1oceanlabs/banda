@@ -1021,6 +1021,27 @@ pub struct ThreadSummary {
     #[ts(optional, as = "Option<Vec<TaskStep>>")]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plan: Vec<TaskStep>,
+    /// Its kind (ADR 0185), left out for an ordinary Task.
+    #[ts(optional, as = "Option<TaskKind>")]
+    #[serde(default, skip_serializing_if = "TaskKind::is_task")]
+    pub kind: TaskKind,
+}
+
+/// What kind a Task is (ADR 0185): an ordinary one, or an Arc, which keeps
+/// its Person's work in view. Only `agents.make_arc` changes it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, export_to = "agents/")]
+pub enum TaskKind {
+    #[default]
+    Task,
+    Arc,
+}
+
+impl TaskKind {
+    pub fn is_task(&self) -> bool {
+        *self == TaskKind::Task
+    }
 }
 
 /// A Thread as a window first loads it. It is current at `at`; the window
@@ -1450,6 +1471,10 @@ pub struct TaskCard {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,
+    /// Its kind (ADR 0185), left out for an ordinary Task.
+    #[ts(optional, as = "Option<TaskKind>")]
+    #[serde(default, skip_serializing_if = "TaskKind::is_task")]
+    pub kind: TaskKind,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -2068,6 +2093,10 @@ pub enum Fact {
     ThreadDeleted { thread: ThreadId },
     /// The Person renamed the Thread (ADR 0077): `title` is its title now,
     /// `was` the one before.
+    /// The Person made the Thread an Arc, or an ordinary Task again (ADR
+    /// 0185): `kind` is its kind now.
+    #[serde(rename = "thread.kind")]
+    ThreadKind { thread: ThreadId, kind: TaskKind },
     #[serde(rename = "thread.renamed")]
     ThreadRenamed {
         thread: ThreadId,

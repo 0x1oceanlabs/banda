@@ -26,6 +26,7 @@
 
 mod acp;
 mod agent_pane;
+mod arcs;
 mod aside;
 mod asks;
 mod between;
@@ -879,6 +880,10 @@ banda_kernel::methods! {
         /// back. An Agent renames one where its Person trusts its Project
         /// (ADR 0162, decision 6).
         command rename(Rename) -> (), Manage;
+        /// Makes a Task an Arc, or an ordinary Task again (ADR 0185), in a
+        /// trusted Project. Only its Person does, as only they trust: an
+        /// Arc is woken unasked, which widens what its Agent does.
+        command make_arc(arcs::MakeArc) -> (), Trust;
         /// A title for a Thread, from what it does now, which its Harness's
         /// small model writes in a short run no Thread shows, as `write`
         /// runs. It renames nothing: the window renames the Thread with it.
@@ -1537,21 +1542,7 @@ impl Agents {
             }
             threads.retain(|thread| !listing.waits || counts::for_person(thread.stands));
         }
-        let mut found = cards::everywhere(&call, listing.scope, listing.waits).await;
-        if let Some(limit) = listing.limit.map(usize::from) {
-            threads.truncate(limit);
-            cards.truncate(limit);
-            found.cards.truncate(limit);
-        }
-        Ok(ThreadList {
-            at,
-            threads,
-            went,
-            cards,
-            elsewhere: found.cards,
-            away: found.away,
-            partly: found.partly,
-        })
+        Ok(cards::list(&call, &listing, at, (threads, went, cards)).await)
     }
 
     async fn tell(&self, call: Call, tell: Tell) -> Result<Sent, Refusal> {
@@ -2291,6 +2282,12 @@ impl Agents {
     async fn rename(&self, call: Call, Rename { thread, title }: Rename) -> Result<(), Refusal> {
         let author = call.participant();
         call.command(move |tx| titles::rename(tx, author, thread, title))
+            .await
+    }
+
+    async fn make_arc(&self, call: Call, ask: arcs::MakeArc) -> Result<(), Refusal> {
+        let (author, trusted) = (call.participant(), call.project().trusted());
+        call.command(move |tx| arcs::make(tx, author, trusted, ask))
             .await
     }
 
@@ -3143,6 +3140,7 @@ fn start_thread(
         was: None,
         copy: copy.map(str::to_owned),
         plan: Vec::new(),
+        kind: Default::default(),
     };
     let agent = AgentId::new();
     store::insert_thread(tx.sql(), &summary, agent, author, settings)?;

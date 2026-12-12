@@ -649,6 +649,9 @@ function project(state: ThreadState, event: Event): ThreadState {
     case "thread.stands":
       // Where it stands is the list's to keep (ADR 0169).
       return next
+    case "thread.kind":
+      // Its kind is the list's to keep too (ADR 0185).
+      return next
     case "thread.switched":
       // It runs on another account of its Harness from its next turn.
       return { ...next, harness: fact.payload.harness }

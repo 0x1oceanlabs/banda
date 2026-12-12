@@ -47,6 +47,7 @@ export const THREADS_FILTER = {
     "thread.rewound",
     "thread.deleted",
     "thread.renamed",
+    "thread.kind",
     "thread.planned",
     "thread.stands",
     "question.asked",
@@ -243,6 +244,11 @@ function applied(state: ThreadList, event: Event): ThreadList {
       // A new title moves nothing: nothing happened in the Thread.
       const { title, was } = fact.payload
       return change(state, event, (thread) => ({ ...thread, title, was }))
+    }
+    case "thread.kind": {
+      // An Arc or an ordinary Task again (ADR 0185): the row's kind only.
+      const kind = fact.payload.kind === "arc" ? "arc" : undefined
+      return change(state, event, (thread) => ({ ...thread, kind }))
     }
     case "thread.planned": {
       // Its Plan moves nothing either: the row only says how far it is.

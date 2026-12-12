@@ -4,8 +4,8 @@
 use banda_agents::model::{
     Body, Choice, Crew, CrewState, CrewView, Exit, Failure, Item, ItemId, Mode, Now, Offer,
     OptionValue, QuestionState, SentTo, Settings, StepState, Subagent, SubagentId, SubagentState,
-    SubagentView, ThreadList, ThreadView, ToolContent, ToolKind, ToolStatus, TurnId, TurnState,
-    Wake,
+    SubagentView, TaskKind, ThreadList, ThreadView, ToolContent, ToolKind, ToolStatus, TurnId,
+    TurnState, Wake,
 };
 #[cfg(unix)]
 use banda_agents::model::{Field, Input};
@@ -10394,6 +10394,64 @@ async fn a_person_renames_a_thread_and_a_blank_title_brings_its_first_message_ba
     let nowhere = json!(banda_agents::model::ThreadId::new());
     let refused = world.rename(&nowhere, Some("Hi")).await.unwrap_err();
     assert_eq!(refused.code, Code::NotFound);
+}
+
+#[tokio::test]
+async fn only_the_person_makes_a_task_an_arc_and_only_in_a_project_they_trust() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, _) = world.finish(None, "keep it all in view").await;
+    let person = world.person();
+    let make = |who: Participant, arc: bool| {
+        let params = json!({ "task": thread, "arc": arc });
+        let passed = Caller {
+            only: Some(world.project),
+            ..Caller::from(who)
+        };
+        (world.kernel).call(
+            passed,
+            "agents.make_arc",
+            Some(world.project),
+            Some(CommandId::new()),
+            params,
+        )
+    };
+    let kind = |listed: banda_agents::model::ListedThread| listed.thread.kind;
+    assert_eq!(kind(world.listed(&thread).await), TaskKind::Task);
+
+    // Its Agent may not, even where its Person trusts the Project (ADR
+    // 0185, decision 4): an Arc is woken unasked.
+    let agent = Participant::Agent(world.listed(&thread).await.agent);
+    let refused = make(agent, true).await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+
+    // The Person makes it an Arc; the card and the fact say so.
+    make(person, true).await.unwrap();
+    assert_eq!(kind(world.listed(&thread).await), TaskKind::Arc);
+    assert_eq!(world.thread(&thread).await.thread.kind, TaskKind::Arc);
+    let listing = json!({ "short": true });
+    let listed = world.call(person, "agents.tasks", listing).await.unwrap();
+    assert_eq!(listed["cards"][0]["kind"], "arc");
+    let said = world.facts("thread.kind").await;
+    assert_eq!(said.len(), 1);
+    assert_eq!(said[0].author, person);
+    // An Arc made again writes nothing.
+    make(person, true).await.unwrap();
+    assert_eq!(world.facts("thread.kind").await.len(), 1);
+
+    // In a Project the Person does not trust, none becomes an Arc, and an
+    // Arc may still go back to an ordinary Task.
+    let trust = |trusted: bool| json!({ "project": world.project, "trusted": trusted });
+    let untrusted = world.call_in(None, person, "projects.trust", trust(false));
+    untrusted.await.unwrap();
+    make(person, false).await.unwrap();
+    assert_eq!(kind(world.listed(&thread).await), TaskKind::Task);
+    let refused = make(person, true).await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+    let listed = world
+        .call(person, "agents.tasks", json!({ "short": true }))
+        .await;
+    assert!(listed.unwrap()["cards"][0].get("kind").is_none());
 }
 
 #[tokio::test]
