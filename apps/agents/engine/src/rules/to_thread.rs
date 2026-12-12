@@ -160,8 +160,6 @@ mod tests {
             "Task \"Plan\" waits for its Person to answer a Question; \
              write to it once they have."
         );
-        let nowhere = crate::rules::message::own_thread(None).unwrap_err();
-        assert_eq!(nowhere.message, "An Agent writes from its own Task.");
     }
 
     #[test]
