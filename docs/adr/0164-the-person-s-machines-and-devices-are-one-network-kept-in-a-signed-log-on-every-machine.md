@@ -135,6 +135,8 @@ proposed them.
      ID it gives, in the words "This device was removed from this
      machine. Pair it again.": its door tries the removed devices' keys
      against the `hello`'s signature, so the `hello` does not change.
+     How a machine is removed stays as Roma chose on 2026-12-09 (variant
+     A, below): this note is a device's removal alone.
 
 8. **Routes apart from membership.** A machine says its doors in the log,
    as it knows them. What one device alone knows, as an ssh alias of its
