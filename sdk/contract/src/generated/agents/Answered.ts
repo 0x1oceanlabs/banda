@@ -6,6 +6,7 @@ import type { ThreadId } from "./ThreadId";
  * What `answered` takes: the answer for `thread`, from `answerer`, and
  * whether the Person trusts the Project it comes from, as the engine
  * that carries it says, as it does of a message ([`Asked`]); one from
- * before says nothing, and is taken as of a Project not trusted.
+ * before says nothing, and is taken as of a Project not trusted, with
+ * a Question that says its Banda is older.
  */
 export type Answered = { thread: ThreadId, text: string, answerer: Asker, trusted?: boolean, };

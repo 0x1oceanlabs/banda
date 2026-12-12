@@ -7833,6 +7833,9 @@ struct Road {
     /// While set, the other machine's Banda is older than every command,
     /// and than `waits`, which it reads as nothing.
     older: Arc<AtomicBool>,
+    /// While set, an answer it brings says nothing of its Project's
+    /// trust, as an engine from before `Answered.trusted` carries it.
+    unsaid: Arc<AtomicBool>,
     /// The other machine's name, as the network has it.
     name: &'static str,
 }
@@ -7873,7 +7876,14 @@ impl banda_kernel::Machines for Road {
         }
         let cut = self.cut.swap(false, SeqCst);
         let (to, command) = (Some(bring.to), bring.command);
-        let answer = (self.door(&bring.method, to, command, bring.carried, bring.params)).await;
+        let mut params = bring.params;
+        if self.unsaid.load(SeqCst)
+            && bring.method == "agents.answered"
+            && let Some(said) = params.as_object_mut()
+        {
+            said.remove("trusted");
+        }
+        let answer = (self.door(&bring.method, to, command, bring.carried, params)).await;
         match cut {
             true => Err(banda_kernel::Refusal::may_have_run("The answer was lost.").into()),
             false => answer.map_err(Into::into),
@@ -7901,8 +7911,15 @@ impl banda_kernel::Machines for Road {
 
 /// The switches of the road to the second machine: one takes it away,
 /// one loses the answer of what it brings next, and one makes its Banda
-/// older than every command, which it refuses so (ADR 0183, decision 5).
-type Switches = (Arc<AtomicBool>, Arc<AtomicBool>, Arc<AtomicBool>);
+/// older than every command, which it refuses so (ADR 0183, decision 5),
+/// and one makes its engine say nothing of the trust of an answer.
+#[derive(Clone, Default)]
+struct Switches {
+    away: Arc<AtomicBool>,
+    cut: Arc<AtomicBool>,
+    older: Arc<AtomicBool>,
+    unsaid: Arc<AtomicBool>,
+}
 
 /// Two machines of one Person's network, each with a Project, joined by
 /// a road each way; and the switches of the road to the second one.
@@ -7927,13 +7944,14 @@ async fn two_machines(arc: &Path, mac: &Path) -> (World, World, Switches) {
     let on_mac = World::open_with(mac, owner, on("m1pro")).await;
     let on_mac = World::in_a_project(on_mac, owner, "fake").await;
     let switches: Switches = Default::default();
-    let road = |to: &World, (away, cut, older): Switches, name| Road {
+    let road = |to: &World, switches: Switches, name| Road {
         to: to.kernel.clone(),
         owner,
         as_device: banda_kernel::DeviceId::new(),
-        away,
-        cut,
-        older,
+        away: switches.away,
+        cut: switches.cut,
+        older: switches.older,
+        unsaid: switches.unsaid,
         name,
     };
     let to_mac = road(&on_mac, switches.clone(), "m1pro");
@@ -7983,7 +8001,7 @@ async fn an_agent_asks_a_task_on_another_machine_and_its_answer_comes_back() {
 #[tokio::test]
 async fn a_message_to_a_machine_away_waits_and_goes_as_it_answers() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let (on_arc, on_mac, (away, cut, _)) = two_machines(arc.path(), mac.path()).await;
+    let (on_arc, on_mac, Switches { away, cut, .. }) = two_machines(arc.path(), mac.path()).await;
     let (a, va) = on_arc.finish(None, "hello").await;
     let (b, _) = on_mac.finish(None, "hi there").await;
     let agent_a = agent_of(&va);
@@ -8025,7 +8043,7 @@ static OLDER_MAC: std::sync::LazyLock<banda_kernel::Older> =
 #[tokio::test]
 async fn a_message_to_an_older_machine_is_held_until_it_is_updated_and_goes_once() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let (on_arc, on_mac, (_, _, older)) = two_machines(arc.path(), mac.path()).await;
+    let (on_arc, on_mac, Switches { older, .. }) = two_machines(arc.path(), mac.path()).await;
     let (a, va) = on_arc.finish(None, "hello").await;
     let (b, _) = on_mac.finish(None, "hi there").await;
     let agent_a = agent_of(&va);
@@ -8182,7 +8200,7 @@ async fn what_an_agent_sends_another_project_shows_held_then_refused_or_answered
 #[tokio::test]
 async fn what_an_agent_sends_a_machine_away_waits_and_is_named_as_it_arrives() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let (on_arc, on_mac, (away, _, _)) = two_machines(arc.path(), mac.path()).await;
+    let (on_arc, on_mac, Switches { away, .. }) = two_machines(arc.path(), mac.path()).await;
     let (b, _) = on_mac.finish(None, "hi there").await;
     let (a, agent_a) = on_arc.at_work().await;
 
@@ -8286,7 +8304,7 @@ async fn a_message_held_on_its_own_machine_says_no_machine() {
 #[tokio::test]
 async fn an_agent_finds_the_tasks_of_the_other_machines() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let (on_arc, on_mac, (away, _, _)) = two_machines(arc.path(), mac.path()).await;
+    let (on_arc, on_mac, Switches { away, .. }) = two_machines(arc.path(), mac.path()).await;
     let (_, va) = on_arc.finish(None, "hello").await;
     let (b, _) = on_mac.finish(None, "hi there").await;
     let agent_a = agent_of(&va);
@@ -8317,7 +8335,7 @@ async fn an_agent_finds_the_tasks_of_the_other_machines() {
 #[tokio::test]
 async fn what_waits_is_found_on_every_machine_and_one_that_did_not_answer_whole_is_named() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let (on_arc, on_mac, (away, _, older)) = two_machines(arc.path(), mac.path()).await;
+    let (on_arc, on_mac, Switches { away, older, .. }) = two_machines(arc.path(), mac.path()).await;
     let (a, va) = on_arc.finish(None, "hello").await;
     let agent_a = agent_of(&va);
     let (b, _) = on_mac.finish(None, "hi there").await;
@@ -8744,7 +8762,7 @@ async fn an_answer_from_a_project_this_one_refuses_is_not_let_in_and_its_asker_t
 #[tokio::test]
 async fn an_answer_from_another_machine_not_trusted_is_held_once() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let (on_arc, on_mac, (_, cut, _)) = two_machines(arc.path(), mac.path()).await;
+    let (on_arc, on_mac, Switches { cut, .. }) = two_machines(arc.path(), mac.path()).await;
     let (a, _) = on_arc.finish(None, "hello").await;
     let (b, vb) = on_mac.finish(None, "hi there").await;
     let trust = json!({ "project": on_arc.project, "trusted": false });
@@ -8764,9 +8782,9 @@ async fn an_answer_from_another_machine_not_trusted_is_held_once() {
     let Body::Question { title, .. } = &question.body else {
         panic!("a Question")
     };
-    assert!(
-        title.starts_with("Let in the answer of \"hello\" in Work on arc, a Project"),
-        "{title}"
+    assert_eq!(
+        title,
+        "Let in the answer of \"hello\" in Work on arc, a Project you have not trusted?"
     );
     assert!(
         !cut.load(SeqCst),
@@ -8786,6 +8804,37 @@ async fn an_answer_from_another_machine_not_trusted_is_held_once() {
         .iter()
         .filter(|item| matches!(item.body, Body::Question { .. }));
     assert_eq!(questions.count(), 1);
+}
+
+/// An engine from before says nothing of its Project's trust as it
+/// carries an answer: this machine cannot know it, so the answer is held,
+/// and its Question says the other Banda is older, not that the Project
+/// is not trusted (ADR 0166, decision 3, amended 2026-12-11).
+#[tokio::test]
+async fn an_answer_an_older_engine_carries_is_held_and_its_question_says_so() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, Switches { unsaid, .. }) = two_machines(arc.path(), mac.path()).await;
+    let (a, _) = on_arc.finish(None, "hello").await;
+    let (b, vb) = on_mac.finish(None, "hi there").await;
+
+    // arc's Project is trusted, and its engine does not say so.
+    unsaid.store(true, SeqCst);
+    let ask = json!({ "thread": a, "project": on_arc.project, "text": "count" });
+    on_mac
+        .call(agent_of(&vb), "agents.send", ask)
+        .await
+        .unwrap();
+    on_arc.until(&a, settled(2)).await;
+    let view = on_mac.until(&b, asking).await;
+    let Body::Question { title, .. } = &open_question(&view).unwrap().body else {
+        panic!("a Question")
+    };
+    assert_eq!(
+        title,
+        "Let in the answer of \"hello\" in Work on arc? That machine's Banda is older and does \
+         not say whether its Project is trusted."
+    );
+    assert_eq!(view.turns.len(), 1, "the answer opened no turn");
 }
 
 /// The news of a wait says what the Task replied, its Project's word:

@@ -116,16 +116,17 @@ pub struct Asked {
 /// What `answered` takes: the answer for `thread`, from `answerer`, and
 /// whether the Person trusts the Project it comes from, as the engine
 /// that carries it says, as it does of a message ([`Asked`]); one from
-/// before says nothing, and is taken as of a Project not trusted.
+/// before says nothing, and is taken as of a Project not trusted, with
+/// a Question that says its Banda is older.
 #[derive(Deserialize, Serialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct Answered {
     thread: ThreadId,
     text: String,
     answerer: Asker,
-    #[serde(default)]
-    #[ts(optional, as = "Option<bool>")]
-    trusted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    trusted: Option<bool>,
 }
 
 /// The [`ANSWER`] effect: `text`, the answer of this Project's Task
@@ -443,7 +444,7 @@ pub async fn asked(call: Call, mut asked: Asked, on: Option<String>) -> Result<A
     let on = on.filter(|_| call.delivered_from_machine().is_some());
     call.command(move |tx| {
         let thread = asked.thread;
-        let sent = come_in(tx, author, asked, &here.name())?;
+        let sent = come_in(tx, author, asked, false, &here.name())?;
         sent::arrived(tx, sent, thread, (&here, on))
     })
     .await
@@ -453,12 +454,20 @@ pub async fn asked(call: Call, mut asked: Asked, on: Option<String>) -> Result<A
 /// one, named `here`: `asked`, a message, or the answer of its Task. It
 /// goes into the Task's queue, waits there for the Person's yes, or is
 /// refused, as this Project says of the Project it comes from (ADR
-/// 0166, decision 3).
-fn come_in(tx: &mut Tx<'_>, author: Participant, asked: Asked, here: &str) -> Result<Sent, Error> {
+/// 0166, decision 3). An answer is `unsaid` where the engine that
+/// carried it said nothing of its Project's trust, as one from before:
+/// it goes as one not trusted, and the hold's Question says why.
+fn come_in(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    asked: Asked,
+    unsaid: bool,
+    here: &str,
+) -> Result<Sent, Error> {
     let from = &asked.asker;
     match says(tx.sql(), Some(from.place.project), asked.trusted)? {
         Inbound::Accept => let_in(tx, author, asked),
-        Inbound::Hold => held::hold(tx, author, asked),
+        Inbound::Hold => held::hold(tx, author, asked, unsaid),
         Inbound::Refuse if from.answers.is_some() => Err(Refusal::forbidden(
             "Your Project takes no word from that Task's Project: your Person said so.",
         )
@@ -517,9 +526,10 @@ pub async fn answered(call: Call, mut answered: Answered) -> Result<(), Refusal>
         thread,
         text: answered.text.clone(),
         asker: answerer.clone(),
-        trusted: answered.trusted,
+        trusted: answered.trusted.unwrap_or(false),
         tells: false,
     };
+    let unsaid = answered.trusted.is_none();
     let here = call.project().name();
     let went = call
         .command(move |tx| {
@@ -529,7 +539,7 @@ pub async fn answered(call: Call, mut answered: Answered) -> Result<(), Refusal>
             if !store::keep_answer(tx.sql(), answers, thread)? {
                 return Ok(None);
             }
-            match come_in(tx, author, asked, &here) {
+            match come_in(tx, author, asked, unsaid, &here) {
                 Err(Error::Refused(why)) if why.code.is_final() => {
                     let how = format!("was not let in: {}", why.message);
                     let how = Some(how.trim_end_matches('.'));
@@ -656,7 +666,7 @@ pub async fn carry(project: ModuleProject, effect: &Effect, named: Option<String
             machine: named,
             sent,
         },
-        trusted: project.trusted(),
+        trusted: Some(project.trusted()),
     };
     let Ok(params) = serde_json::to_value(&answered) else {
         return Outcome::Fail("an answer that cannot be written".into());
