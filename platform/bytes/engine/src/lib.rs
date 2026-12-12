@@ -17,7 +17,8 @@
 //! the window's main process, which now relays both hosts here): a token
 //! serves the one file it was given for, by its real path, device and
 //! inode, for an hour. No link is followed as it is served, and another
-//! file put in its place is not served. What a file is served as comes
+//! file put in its place is not served. Bytes go up the other way by a
+//! ticket a module gives (`received`, P4-2): `PUT /u/<token>`. What a file is served as comes
 //! from its extension (`kinds`).
 //!
 //! A token is 256 bits from the system's randomness, so none is guessed,
@@ -29,6 +30,7 @@
 mod file;
 mod kinds;
 mod range;
+mod received;
 mod served;
 
 pub use kinds::{PAGE_CSP, Use};
@@ -157,6 +159,8 @@ pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 #[derive(Clone)]
 pub struct Bytes {
     claims: Arc<Mutex<Claims>>,
+    /// The tickets for bytes sent up (`received`).
+    tickets: Arc<Mutex<received::Tickets>>,
     clock: Clock,
 }
 
@@ -175,6 +179,7 @@ impl Bytes {
     pub fn on_clock(clock: Clock) -> Self {
         Bytes {
             claims: Arc::new(Mutex::new(Claims::new(MOST))),
+            tickets: Arc::default(),
             clock,
         }
     }
@@ -342,7 +347,12 @@ impl api::Bytes for Bytes {
         request: axum::extract::Request,
     ) -> BoxFuture<'static, axum::response::Response> {
         let bytes = self.clone();
-        Box::pin(async move { bytes.answer(served, &token, request).await })
+        Box::pin(async move {
+            match served {
+                Served::Upload => bytes.receive(&token, request).await,
+                _ => bytes.answer(served, &token, request).await,
+            }
+        })
     }
 }
 

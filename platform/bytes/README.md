@@ -79,3 +79,16 @@ A module's own page may be given with a dress (`Bytes::page` and
 `Dress`), as agents gives a Visual's: it is read whole at each serve,
 with no range, the dress put in, and served under the module's policy in
 place of the page's own, so a page kept long ago wears today's dress.
+
+Bytes go up the same way, beside the API rather than through it, so a
+picture or a file is never base64 in a call (P4-2, #3135). The module
+that takes them gives a ticket in its own command, with the right that
+command asks and at most the size it allows (`Bytes::ticket`: a token
+of 256 bits, one use, one Project, one Person, for an hour). The device
+sends the bytes with `PUT /u/<token>`, which any origin may, as the token
+is the whole right; they land in the Project's data, `received/`, under
+a name the module makes, written to a `.part` and renamed once whole, so
+a body cut short or past the size leaves nothing. The module then takes
+them once, `Bytes::take`, by the same Project, Person and use, within
+the hour after they landed, and the file goes. What no one takes goes
+then, and so does a file older than an hour that a restart left.

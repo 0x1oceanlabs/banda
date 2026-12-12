@@ -81,7 +81,7 @@ use axum::extract::State;
 use axum::extract::ws::{Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, put};
 use futures::future::BoxFuture;
 use futures::stream::{SplitSink, SplitStream};
 use futures::{FutureExt, SinkExt, StreamExt};
@@ -376,21 +376,16 @@ pub fn router(kernel: Arc<Kernel>, identity: impl Identity, engine: impl Into<St
         }))
 }
 
-/// Where a file's bytes are beside the API, by a token the bytes module
-/// gave (ADR 0106, step 4a): `/b/<token>`, read in ranges.
-pub const BYTES_PATH: &str = "/b/{token}";
-
-/// Where a page is beside the API, for a frame alone and sandboxed:
-/// `/p/<token>`.
-pub const PAGE_PATH: &str = "/p/{token}";
-
-/// Which of the routes beside the API a request came by.
+/// Which of the routes beside the API a request came by, with a token the
+/// bytes module gave (ADR 0106, step 4a).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Served {
-    /// `/b/<token>`: a file's bytes.
+    /// `/b/<token>`: a file's bytes, read in ranges.
     Bytes,
-    /// `/p/<token>`: a page, into a frame.
+    /// `/p/<token>`: a page, for a frame alone and sandboxed.
     Page,
+    /// `/u/<token>`: bytes sent up by a ticket (P4-2), and its CORS question.
+    Upload,
 }
 
 /// The bytes port (ADR 0082, decision 13; ADR 0106, step 4a): what answers
@@ -409,21 +404,24 @@ pub trait Bytes: Send + Sync + 'static {
 }
 
 /// The routes beside the API, `GET` and `HEAD` of `/b/<token>` and
-/// `/p/<token>`, which `bytes` answers; another method is refused with
-/// 405. The engine serves them with its [`router`].
+/// `/p/<token>`, `PUT` and `OPTIONS` of `/u/<token>`, which `bytes`
+/// answers; another method is refused with 405. The engine serves them
+/// with its [`router`].
 pub fn bytes(bytes: impl Bytes) -> Router {
     let bytes: Arc<dyn Bytes> = Arc::new(bytes);
     let by = |served: Served| {
         let bytes = bytes.clone();
-        get(move |request: axum::extract::Request| {
+        move |request: axum::extract::Request| {
             let path = request.uri().path();
             let token = path.rsplit('/').next().unwrap_or_default().to_owned();
             bytes.serve(served, token, request)
-        })
+        }
     };
+    let up = by(Served::Upload);
     Router::new()
-        .route(BYTES_PATH, by(Served::Bytes))
-        .route(PAGE_PATH, by(Served::Page))
+        .route("/b/{token}", get(by(Served::Bytes)))
+        .route("/p/{token}", get(by(Served::Page)))
+        .route("/u/{token}", put(up.clone()).options(up))
 }
 
 async fn upgrade(
