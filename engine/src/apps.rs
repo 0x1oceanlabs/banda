@@ -2100,10 +2100,4 @@ mod tests {
         .collect();
         assert_eq!(wrong, Vec::<String>::new());
     }
-
-    #[test]
-    fn a_files_tests_are_cut_to_their_end_and_what_follows_is_kept() {
-        let code = "fn a() {}\n#[cfg(test)]\nmod tests {\n    fn t() { let s = \"}\"; }\n}\nfn b() {}\n#[cfg(test)]\nmod more;\nfn c() {}\n";
-        assert_eq!(lines_without_tests(code), 3);
-    }
 }

@@ -148,15 +148,14 @@ fn named(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-/// How often `code` names `app`: its id as a string of its own (`"git"`),
-/// the start of a method's, a fact's, a Pane kind's or a settings file's
-/// name (`"git.diff"`), its crate (`banda_git::`) and its folder
-/// (`apps/git/`). Comment lines and test-only items are left out
-/// ([`without_tests`]).
+/// How often `lines`, code as [`cut::code`] reads it, name `app`: its id
+/// as a string of its own (`"git"`), the start of a method's, a fact's, a
+/// Pane kind's or a settings file's name (`"git.diff"`), its crate
+/// (`banda_git::`) and its folder (`apps/git/`).
 ///
 /// It reads names as written, so it would count a word that only looks
 /// like an App's: `but` holds those of this file, which are not counted.
-fn names(code: &str, app: &str, but: &[&str]) -> usize {
+fn names(lines: &[&str], app: &str, but: &[&str]) -> usize {
     let needles = [
         format!("\"{app}\""),
         format!("\"{app}."),
@@ -167,7 +166,7 @@ fn names(code: &str, app: &str, but: &[&str]) -> usize {
     .filter(|needle| !but.contains(&needle.as_str()))
     .collect::<Vec<_>>();
     let needles: Vec<&str> = needles.iter().map(String::as_str).collect();
-    holds(&without_tests(code), &needles)
+    holds(lines, &needles)
 }
 
 /// Each file of `folders`, but those of a `tests/`, where `count` finds
@@ -205,9 +204,10 @@ fn naming(folders: &[PathBuf]) -> BTreeMap<String, usize> {
             .filter(|(at, _)| *at == name)
             .map(|(_, needle)| *needle)
             .collect();
+        let lines = cut::code(code);
         apps.iter()
             .filter(|app| **app != id(folder))
-            .map(|app| names(code, app, &but))
+            .map(|app| names(&lines, app, &but))
             .sum()
     })
 }
@@ -266,6 +266,7 @@ fn no_app_names_another() {
 
 #[test]
 fn the_count_sees_each_way_code_names_an_app_and_no_comment_nor_test() {
+    let names = |code, app, but: &[&str]| names(&cut::code(code), app, but);
     assert_eq!(names(r#"hear("git", "git.acted")"#, "git", &[]), 2);
     assert_eq!(names("use banda_git::status;", "git", &[]), 1);
     assert_eq!(
@@ -315,7 +316,7 @@ const OWNER_ASKED: &[(&str, usize)] = &[
 fn no_person_is_compared_with_the_owner_but_in_access() {
     let found = counted(&[repository()], |name, _, code| match name {
         "kernel/src/access.rs" => 0,
-        _ => holds(&without_tests(code), &[".owner()"]),
+        _ => holds(&cut::code(code), &[".owner()"]),
     });
     let what = "who asks for the owner (ask `access::Members` instead)";
     falls(found, OWNER_ASKED, what);
@@ -365,7 +366,7 @@ const AGENT_ASKED: &[(&str, usize)] = &[
 
 /// How often `code` asks by hand whether its caller is an Agent.
 fn asks_for_an_agent(code: &str) -> usize {
-    (without_tests(code).iter())
+    (cut::code(code).iter())
         .map(|line| {
             let matched = line.trim_start().starts_with("match ") && line.contains(".agent()");
             let refused = line.contains("Participant::Agent(") && line.contains("Err(");
@@ -539,14 +540,6 @@ fn the_count_sees_a_crate_of_a_family_and_none_that_only_begins_so() {
     assert!(!names_crate(&none, "age"));
 }
 
-/// The lines of a file's code, as the one cutter of tests cuts it
-/// ([`cut::without_tests`]), and without its comment lines.
-fn without_tests(code: &str) -> Vec<&str> {
-    (cut::without_tests(code).into_iter())
-        .filter(|line| !line.trim_start().starts_with("//"))
-        .collect()
-}
-
 /// How often `lines` hold any of `needles`.
 fn holds(lines: &[&str], needles: &[&str]) -> usize {
     lines
@@ -558,7 +551,7 @@ fn holds(lines: &[&str], needles: &[&str]) -> usize {
 #[test]
 fn a_test_item_is_cut_to_its_end_and_what_follows_it_is_kept() {
     let code = "fn a() {}\n// fn b() {}\n#[cfg(test)]\nfn c() {\n    let s = \"}\";\n}\nfn d() {}\n#[cfg(test)]\nmod tests;\nfn e() {}";
-    assert_eq!(without_tests(code), ["fn a() {}", "fn d() {}", "fn e() {}"]);
+    assert_eq!(cut::code(code), ["fn a() {}", "fn d() {}", "fn e() {}"]);
     assert_eq!(braces(r#"let a = '{'; let b = "{"; fn f<'a>() {"#), (1, 0));
     // The one cutter keeps comments, and a comment's `;` ends no item;
     // `all(test, …)` is a test's too.
@@ -570,6 +563,9 @@ fn a_test_item_is_cut_to_its_end_and_what_follows_it_is_kept() {
     // A brace in a string, or in a raw string with `"` in it, is none.
     let text = "#[cfg(test)]\nmod t {\n    const J: &str = \"{\";\n    const R: &str = r#\"\"{\"\"#;\n}\nfn j() {}";
     assert_eq!(cut::without_tests(text), ["fn j() {}"]);
+    // A wide character is one, and the brace after it is none.
+    let wide = "#[cfg(test)]\nfn w() {\n    let _ = ['é', '}'];\n}\nfn l() {}";
+    assert_eq!(cut::without_tests(wide), ["fn l() {}"]);
     // A last field with no comma ends at the brace around it, kept.
     let field = "S {\n    a: 1,\n    #[cfg(test)]\n    b: 2\n}\nfn k() {}";
     assert_eq!(
@@ -582,10 +578,7 @@ fn a_test_item_is_cut_to_its_end_and_what_follows_it_is_kept() {
 /// `unbounded_channel(` and std's `mpsc::channel()`, which takes no
 /// capacity. A bounded one, `mpsc::channel(16)`, is not counted.
 fn unbounded(code: &str) -> usize {
-    holds(
-        &without_tests(code),
-        &["unbounded_channel(", "mpsc::channel()"],
-    )
+    holds(&cut::code(code), &["unbounded_channel(", "mpsc::channel()"])
 }
 
 /// Where Rust outside a `tests/` makes a channel with no bound, by file
@@ -655,7 +648,7 @@ fn connects(code: &str) -> usize {
         "ureq::",
         "Endpoint::builder",
     ];
-    let lines = without_tests(code);
+    let lines = cut::code(code);
     let kernels = lines
         .iter()
         .filter(|line| line.contains("https::") && line.contains("client"))
@@ -723,7 +716,7 @@ fn the_count_sees_a_connection_out_and_no_comment_nor_test() {
 /// body holds is left out, as are comments and tests. None when no line
 /// starts so, so a block renamed fails the count.
 fn block<'a>(code: &'a str, header: &str) -> Option<Vec<&'a str>> {
-    let mut lines = without_tests(code).into_iter();
+    let mut lines = cut::code(code).into_iter();
     let first = lines.find(|line| line.trim_start().starts_with(header))?;
     let (opens, closes) = braces(first);
     let mut depth = opens as isize - closes as isize;
@@ -874,7 +867,7 @@ fn writes(code: &str) -> usize {
         "symlink_file(",
         "symlink_dir(",
     ];
-    let lines = without_tests(code);
+    let lines = cut::code(code);
     holds(&lines, &needles) - holds(&lines, &["is_symlink("])
 }
 
@@ -1027,7 +1020,7 @@ fn reads_home(code: &str) -> usize {
         "var_os(\"HOME\")",
         "\"USERPROFILE\"",
     ];
-    without_tests(code)
+    cut::code(code)
         .into_iter()
         .filter(|line| holds(&[line], &needles) > 0)
         .count()
@@ -1107,7 +1100,7 @@ const HARNESS_ROWS: &str = "platform/harnesses/engine/src/kinds.rs";
 /// The IDs of the rows `code` holds: each `Row`'s field `id: "<id>",` on
 /// a line of its own, read as text, its tests cut.
 fn row_ids(code: &str) -> Vec<&str> {
-    without_tests(code)
+    cut::code(code)
         .into_iter()
         .filter_map(|line| line.trim().strip_prefix("id: \"")?.strip_suffix("\","))
         .collect()
@@ -1126,7 +1119,7 @@ fn harness_ids() -> Vec<String> {
 fn names_a_harness(code: &str, ids: &[String]) -> usize {
     let needles: Vec<String> = ids.iter().map(|id| format!("\"{id}\"")).collect();
     let needles: Vec<&str> = needles.iter().map(String::as_str).collect();
-    holds(&without_tests(code), &needles)
+    holds(&cut::code(code), &needles)
 }
 
 /// Where a Harness may be named: the Harnesses' registry, the module

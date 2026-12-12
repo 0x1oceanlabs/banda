@@ -1,7 +1,9 @@
 //! Code without its tests, as every check of the shape reads Rust: the
 //! one cutter, which each crate's check takes in by `#[path]` (card 5 of
 //! the server-side review, 2026-12-12). Its own cases are in
-//! `kernel/tests/architecture.rs`.
+//! `kernel/tests/architecture.rs`. Each crate takes what it reads with,
+//! so what one leaves is no dead code.
+#![allow(dead_code)]
 
 /// The lines of `code` without its tests: each item under `#[cfg(test)]`
 /// or `#[cfg(all(test, …))]`, a test module or a function, method, field
@@ -46,10 +48,16 @@ pub fn without_tests(code: &str) -> Vec<&str> {
     kept
 }
 
+/// The lines of `code` as it runs: without its tests, as
+/// [`without_tests`] cuts them, nor its comments' lines.
+pub fn code(code: &str) -> Vec<&str> {
+    (without_tests(code).into_iter())
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect()
+}
+
 /// How many braces `line` opens and closes, but those in a string, a
 /// character or a comment: `"{"` and `'}'` are none.
-// Only the kernel's check counts braces; the other crates take the cutter.
-#[allow(dead_code)]
 pub fn braces(line: &str) -> (usize, usize) {
     let said = scan(line);
     (said.opens, said.closes)
@@ -57,7 +65,6 @@ pub fn braces(line: &str) -> (usize, usize) {
 
 /// Where a line of Rust is: in code, in a string, or in a raw string
 /// closed by `"` and that many `#`.
-#[derive(Clone, Copy, PartialEq, Eq)]
 enum Inside {
     Code,
     Text,
@@ -72,61 +79,67 @@ struct Said {
     brackets: isize,
 }
 
-/// Reads `line` from code.
+/// Reads `line` from code. Each mark it looks for is ASCII, so it reads
+/// bytes: a byte of a wider character is never one.
 fn scan(line: &str) -> Said {
-    let inside = &mut Inside::Code;
+    let mut inside = Inside::Code;
     let mut said = Said {
         opens: 0,
         closes: 0,
         brackets: 0,
     };
-    let chars: Vec<char> = line.chars().collect();
-    let word = |at: usize| chars[at].is_alphanumeric() || chars[at] == '_';
+    let bytes = line.as_bytes();
+    let word =
+        |at: usize| bytes[at].is_ascii_alphanumeric() || bytes[at] == b'_' || bytes[at] >= 0x80;
     let mut at = 0;
-    while at < chars.len() {
-        let c = chars[at];
-        match *inside {
-            Inside::Text => match c {
-                '\\' => at += 1,
-                '"' => *inside = Inside::Code,
+    while at < bytes.len() {
+        let b = bytes[at];
+        match inside {
+            Inside::Text => match b {
+                b'\\' => at += 1,
+                b'"' => inside = Inside::Code,
                 _ => {}
             },
             Inside::Raw(hashes) => {
-                let closes = c == '"' && (1..=hashes).all(|n| chars.get(at + n) == Some(&'#'));
+                let closes = b == b'"' && (1..=hashes).all(|n| bytes.get(at + n) == Some(&b'#'));
                 if closes {
                     at += hashes;
-                    *inside = Inside::Code;
+                    inside = Inside::Code;
                 }
             }
-            Inside::Code => match c {
-                '"' => *inside = Inside::Text,
+            Inside::Code => match b {
+                b'"' => inside = Inside::Text,
                 // `r"…"`, `r#"…"#`, `br"…"`: a raw string, not a name's
                 // last letter.
-                'r' if at == 0
+                b'r' if at == 0
                     || !word(at - 1)
-                    || (chars[at - 1] == 'b' && (at < 2 || !word(at - 2))) =>
+                    || (bytes[at - 1] == b'b' && (at < 2 || !word(at - 2))) =>
                 {
-                    let hashes = chars[at + 1..].iter().take_while(|c| **c == '#').count();
-                    if chars.get(at + 1 + hashes) == Some(&'"') {
+                    let hashes = bytes[at + 1..].iter().take_while(|b| **b == b'#').count();
+                    if bytes.get(at + 1 + hashes) == Some(&b'"') {
                         at += 1 + hashes;
-                        *inside = Inside::Raw(hashes);
+                        inside = Inside::Raw(hashes);
                     }
                 }
-                // A character, `'{'` or `'\n'`; a lifetime, `'a`, is left.
-                '\'' => {
-                    if chars.get(at + 1) == Some(&'\\') {
-                        if let Some(end) = chars[at + 2..].iter().position(|c| *c == '\'') {
+                // A character, `'{'`, `'\\n'` or `'é'`; a lifetime, `'a`, is
+                // left.
+                b'\'' => {
+                    let rest = &line[at + 1..];
+                    if let Some(escaped) = rest.strip_prefix('\\') {
+                        if let Some(end) = escaped.find('\'') {
                             at += 2 + end;
                         }
-                    } else if chars.get(at + 2) == Some(&'\'') {
-                        at += 2;
+                    } else if let Some(c) = rest.chars().next()
+                        && rest[c.len_utf8()..].starts_with('\'')
+                    {
+                        at += c.len_utf8() + 1;
                     }
                 }
-                '/' if chars.get(at + 1) == Some(&'/') => break,
-                '{' => said.opens += 1,
-                '}' => said.closes += 1,
-                '(' | '[' => said.brackets += 1,
-                ')' | ']' => said.brackets -= 1,
+                b'/' if bytes.get(at + 1) == Some(&b'/') => break,
+                b'{' => said.opens += 1,
+                b'}' => said.closes += 1,
+                b'(' | b'[' => said.brackets += 1,
+                b')' | b']' => said.brackets -= 1,
                 _ => {}
             },
         }
