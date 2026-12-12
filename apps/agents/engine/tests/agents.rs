@@ -2234,6 +2234,14 @@ async fn an_app_asks_in_a_task_and_its_agent_hears_the_answer_once_the_app_acted
         world.call(world.person(), "browser.heard", heard)
     };
     heard("too early").await.unwrap();
+    // The App's facts are read by one listener, in order, apart from the
+    // call: a Question asked in another Task after the early word shows
+    // once the listener is past it, so the answer comes after it (#3047).
+    let (other, _) = world.finish(None, "hi there").await;
+    asks(json!(ItemId::new()), other.clone(), choices.clone())
+        .await
+        .unwrap();
+    world.until(&other, |v| asked(v).is_some()).await;
 
     world.answer(ask, "once").await;
     assert_eq!(
