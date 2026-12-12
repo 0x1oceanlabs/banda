@@ -262,11 +262,21 @@ export function lacks(release, version, feeds) {
  * knowing what they said (#2663). */
 export const ASIDE_RUNS = ["windows.yml", "macos.yml"]
 
-/** What `workflow` said on main at `sha`, in words: its run there, or,
- * where none finished there (none ran, or a newer push cancelled it), the
- * first one that finished on a commit after it, within a day, named as
- * such. Each with its URL. */
+/** What `workflow` said on main at `sha`, in words, with the run's
+ * address. Where its run there was cancelled by a newer push, the first
+ * that finished on a later commit, within a day of it; where none ran
+ * there, as `macos.yml` runs only when its paths change, the newest that
+ * finished on an earlier one, which tested the same code. Each named as
+ * such. It throws nothing: what it cannot read, it says. */
 export async function saidAt(github, repo, sha, workflow) {
+  try {
+    return await runAt(github, repo, sha, workflow)
+  } catch (error) {
+    return `could not be read: ${error.message}`
+  }
+}
+
+async function runAt(github, repo, sha, workflow) {
   const runs = `/repos/${repo}/actions/workflows/${workflow}/runs`
   // A scratch repository's trial may have no such workflow.
   const asked = await orNone(
@@ -281,30 +291,44 @@ export async function saidAt(github, repo, sha, workflow) {
   if (at) return `${at.conclusion} at it, ${at.html_url}`
   const running = here.find((run) => run.status !== "completed")
   if (running) return `still running at it, ${running.html_url}`
-  const { commit } = await github("GET", `/repos/${repo}/commits/${sha}`)
-  const from = new Date(commit.committer.date)
-  const until = new Date(from.getTime() + 24 * 3600 * 1000)
-  const later = []
-  for (let page = 1; ; page++) {
+  // GitHub reads a date with no fraction of a second.
+  const day = (time) => new Date(time).toISOString().replace(/\.\d+Z$/, "Z")
+  const cancelled = here[0]
+  let created
+  if (cancelled) {
+    const from = Date.parse(cancelled.created_at)
+    created = `${day(from)}..${day(from + 24 * 3600 * 1000)}`
+  } else {
+    const { commit } = await github("GET", `/repos/${repo}/commits/${sha}`)
+    created = `<=${day(commit.committer.date)}`
+  }
+  // Newest first, as GitHub lists them; a cancelled run looks forward.
+  const near = []
+  for (let page = 1; page <= 3; page++) {
     const { workflow_runs: some } = await github(
       "GET",
-      `${runs}?branch=main&event=push&status=completed&per_page=100&page=${page}` +
-        `&created=${from.toISOString()}..${until.toISOString()}`
+      `${runs}?branch=main&event=push&status=completed&per_page=100&page=${page}&created=${created}`
     )
-    later.push(...some.filter(ended))
-    if (some.length < 100) break
+    near.push(...some.filter(ended))
+    if (some.length < 100 || !cancelled) break
   }
-  later.sort((a, b) => a.created_at.localeCompare(b.created_at))
-  for (const run of later) {
-    const { status, ahead_by } = await github(
+  if (cancelled) near.reverse()
+  const way = cancelled ? "ahead" : "behind"
+  for (const run of near.slice(0, 10)) {
+    const { status, ahead_by, behind_by } = await github(
       "GET",
       `/repos/${repo}/compare/${sha}...${run.head_sha}`
     )
-    if (status === "ahead") {
-      return `${run.conclusion} at ${run.head_sha.slice(0, 9)}, ${ahead_by} commit${ahead_by === 1 ? "" : "s"} later, as none finished at it: ${run.html_url}`
-    }
+    if (status !== way) continue
+    const count = cancelled ? ahead_by : behind_by
+    const commits = `${count} commit${count === 1 ? "" : "s"}`
+    return cancelled
+      ? `${run.conclusion} at ${run.head_sha.slice(0, 9)}, ${commits} later, as a newer push cancelled its run at it: ${run.html_url}`
+      : `${run.conclusion} at ${run.head_sha.slice(0, 9)}, ${commits} before, as it did not run at it: ${run.html_url}`
   }
-  return "no run finished at it, nor within a day after it"
+  return cancelled
+    ? "its run at it was cancelled, and none finished within a day after"
+    : "no run at it, nor before it"
 }
 
 /** What a script is told, of the `options` it has, as `parseArgs` reads

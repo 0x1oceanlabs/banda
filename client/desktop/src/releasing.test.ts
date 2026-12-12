@@ -353,3 +353,83 @@ test("a call GitHub answers 5xx or the network drops goes once more, and a relea
     vi.unstubAllGlobals()
   }
 })
+
+test("promote says what a workflow said at the Dev: at it, after a cancelled run, or before where none ran (#2663)", async () => {
+  const { saidAt } = (await import(resolve(root, "scripts/releases.mjs"))) as {
+    saidAt: (
+      github: (method: string, path: string) => Promise<unknown>,
+      repo: string,
+      sha: string,
+      workflow: string
+    ) => Promise<string>
+  }
+  type Run = { head_sha: string; status: string; conclusion: string | null }
+  const run = (head_sha: string, conclusion: string | null, at: string) => ({
+    head_sha,
+    status: conclusion ? "completed" : "in_progress",
+    conclusion,
+    created_at: at,
+    html_url: `https://runs/${head_sha}`,
+  })
+  // main: a ← dev ← b ← c, each a push; GitHub lists runs newest first.
+  const order = ["a", "dev", "b", "c"]
+  const said = (runs: Run[]) => {
+    const asked: string[] = []
+    const github = async (_: string, path: string) => {
+      asked.push(path)
+      const url = new URL(path, "https://api")
+      if (url.pathname.endsWith("/nope.yml/runs")) throw new Error("403")
+      const sha = url.searchParams.get("head_sha")
+      if (sha) return { workflow_runs: runs.filter((r) => r.head_sha === sha) }
+      if (url.pathname.endsWith("/runs")) {
+        return {
+          workflow_runs: runs
+            .filter((r) => r.status === "completed")
+            .toReversed(),
+        }
+      }
+      if (url.pathname.includes("/compare/")) {
+        const [from, to] = url.pathname.split("/compare/")[1]!.split("...")
+        const by = order.indexOf(to!) - order.indexOf(from!)
+        return {
+          status: by > 0 ? "ahead" : by < 0 ? "behind" : "identical",
+          ahead_by: Math.max(by, 0),
+          behind_by: Math.max(-by, 0),
+        }
+      }
+      return { commit: { committer: { date: "2026-12-12T10:00:00.123Z" } } }
+    }
+    return { github, asked }
+  }
+  const at = (...runs: Run[]) => {
+    const { github } = said(runs)
+    return saidAt(github, "o/r", "dev", "windows.yml")
+  }
+
+  expect(await at(run("a", "success", "1"), run("dev", "failure", "2"))).toBe(
+    "failure at it, https://runs/dev"
+  )
+  expect(await at(run("dev", null, "2"))).toBe(
+    "still running at it, https://runs/dev"
+  )
+  expect(
+    await at(
+      run("dev", "cancelled", "2"),
+      run("b", "cancelled", "3"),
+      run("c", "success", "4")
+    )
+  ).toBe(
+    "success at c, 2 commits later, as a newer push cancelled its run at it: https://runs/c"
+  )
+  const { github, asked } = said([run("a", "failure", "1")])
+  expect(await saidAt(github, "o/r", "dev", "macos.yml")).toBe(
+    "failure at a, 1 commit before, as it did not run at it: https://runs/a"
+  )
+  // GitHub reads a date with no fraction of a second.
+  expect(asked).toContainEqual(
+    expect.stringContaining("created=<=2026-12-12T10:00:00Z")
+  )
+  expect(await saidAt(github, "o/r", "dev", "nope.yml")).toBe(
+    "could not be read: 403"
+  )
+})
