@@ -80,6 +80,7 @@ mod tests {
         let sql = migrated();
         let thread = |author: Participant, agent: AgentId| {
             let summary = ThreadSummary {
+                kind: Default::default(),
                 id: ThreadId::new(),
                 harness: "fake".to_owned(),
                 title: "Work".to_owned(),

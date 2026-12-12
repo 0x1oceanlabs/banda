@@ -87,6 +87,30 @@ fn agents_talk_through_one_door() {
     }
 }
 
+/// A Task's kind has one writer (ADR 0185): the store writes it in
+/// `set_kind` alone, and only `arcs.rs`, behind `agents.make_arc`, calls it.
+#[test]
+fn only_make_arc_writes_a_tasks_kind() {
+    for (path, code) in code() {
+        let name = path.file_name().unwrap().to_string_lossy();
+        let code = shipped(&code);
+        if name != "store.rs" {
+            assert!(
+                !code.contains("SET kind"),
+                "{} writes a Task's kind; only store::set_kind does",
+                path.display()
+            );
+        }
+        if name != "arcs.rs" && name != "store.rs" {
+            assert!(
+                !code.contains("set_kind("),
+                "{} sets a Task's kind; only agents.make_arc does, in arcs.rs",
+                path.display()
+            );
+        }
+    }
+}
+
 /// The code of a file before its tests, without its comments.
 fn shipped(code: &str) -> String {
     let code = code
@@ -254,6 +278,7 @@ const CONTEXTS: &[(&str, &[&str])] = &[
         ],
     ),
     ("plan", &["plans"]),
+    ("arc", &["arcs"]),
     ("standing", &["standing", "counts"]),
     ("waits", &["waits"]),
     (

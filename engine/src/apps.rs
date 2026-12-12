@@ -1341,6 +1341,11 @@ mod tests {
                 &["projects.trust"],
             ),
             (
+                Persons,
+                "only a Person makes a Task an Arc, which is woken unasked (ADR 0185)",
+                &["agents.make_arc"],
+            ),
+            (
                 Called,
                 "an Agent of a Project its Person trusts manages Projects as they do, and seldom (ADR 0162): `banda project add`, `banda call`",
                 &[

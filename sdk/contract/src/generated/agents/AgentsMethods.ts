@@ -37,6 +37,7 @@ import type { LaterAsk } from "./LaterAsk";
 import type { Leave } from "./Leave";
 import type { LinkVisual } from "./LinkVisual";
 import type { Listing } from "./Listing";
+import type { MakeArc } from "./MakeArc";
 import type { MoveThread } from "./MoveThread";
 import type { MoveTo } from "./MoveTo";
 import type { MovedOn } from "./MovedOn";
@@ -511,6 +512,12 @@ import_marks: CommandMethod<ImportMarks, Imported>,
  * (ADR 0162, decision 6).
  */
 rename: CommandMethod<Rename, null>, 
+/**
+ * Makes a Task an Arc, or an ordinary Task again (ADR 0185), in a
+ * trusted Project. Only its Person does, as only they trust: an
+ * Arc is woken unasked, which widens what its Agent does.
+ */
+make_arc: CommandMethod<MakeArc, null>, 
 /**
  * A title for a Thread, from what it does now, which its Harness's
  * small model writes in a short run no Thread shows, as `write`

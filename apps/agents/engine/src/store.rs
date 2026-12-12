@@ -6,9 +6,9 @@ use crate::full_access::Chosen;
 use crate::model::{
     AccountUse, Archived, Asking, Body, ChangedLines, Crew, CrewEnded, CrewId, CrewState, Failure,
     Image, ImageId, Item, ItemId, LISTED_MESSAGE, Lanes, Later, LatestTurn, Offer, Opener,
-    PlanStep, QuestionState, SessionTold, Settings, Subagent, SubagentId, SubagentState, TaskStep,
-    ThreadId, ThreadSummary, ToolContent, ToolStatus, TurnId, TurnState, TurnView, Usage, VisualId,
-    WaitsOn, Went, WrittenFrom,
+    PlanStep, QuestionState, SessionTold, Settings, Subagent, SubagentId, SubagentState, TaskKind,
+    TaskStep, ThreadId, ThreadSummary, ToolContent, ToolStatus, TurnId, TurnState, TurnView, Usage,
+    VisualId, WaitsOn, Went, WrittenFrom,
 };
 use crate::search;
 use banda_kernel::{AgentId, Error, Participant, ProjectId, Refusal};
@@ -500,6 +500,8 @@ CREATE TABLE agents_answers (turn TEXT PRIMARY KEY, thread TEXT NOT NULL);
 INSERT INTO agents_answers SELECT a.answers, t.thread FROM agents_askers a
     JOIN agents_turns t ON t.id = a.turn WHERE a.answers IS NOT NULL;
 "#,
+    // A Task's kind (ADR 0185): an ordinary one, or an Arc.
+    "ALTER TABLE agents_threads ADD COLUMN kind TEXT NOT NULL DEFAULT 'task';",
 ];
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -994,7 +996,7 @@ pub fn evidence<T: DeserializeOwned>(
 
 /// A Thread's summary, then its Agent.
 const THREAD: &str = "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent,
-    copy, plan FROM agents_threads";
+    copy, plan, kind FROM agents_threads";
 
 fn read_thread(row: &Row<'_>) -> rusqlite::Result<ThreadSummary> {
     Ok(ThreadSummary {
@@ -1006,6 +1008,11 @@ fn read_thread(row: &Row<'_>) -> rusqlite::Result<ThreadSummary> {
         // By its name: the list's query has it elsewhere than `THREAD`.
         copy: row.get("copy")?,
         plan: read_plan(row)?,
+        // One a newer engine named otherwise is an ordinary Task.
+        kind: match row.get::<_, String>("kind")?.as_str() {
+            "arc" => TaskKind::Arc,
+            _ => TaskKind::Task,
+        },
     })
 }
 
@@ -1204,7 +1211,7 @@ pub fn thread_rows(
     // The Person's marks come with each row, not by a query of their own.
     let mut statement = sql.prepare(
         "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent, later,
-                seen, archived, parent, copy, plan
+                seen, archived, parent, copy, plan, kind
          FROM agents_threads WHERE ?1 IS NULL OR id = ?1
          ORDER BY updated_at DESC, id DESC LIMIT ?2",
     )?;
@@ -2606,6 +2613,16 @@ pub fn switch(sql: &Connection, thread: ThreadId, harness: &str) -> Result<(), E
     sql.execute(
         "UPDATE agents_threads SET harness = ?2 WHERE id = ?1",
         params![thread, harness],
+    )?;
+    Ok(())
+}
+
+/// Makes a Thread of `kind` (ADR 0185).
+pub fn set_kind(sql: &Connection, thread: ThreadId, kind: TaskKind) -> Result<(), Error> {
+    let kind = if kind.is_task() { "task" } else { "arc" };
+    sql.execute(
+        "UPDATE agents_threads SET kind = ?2 WHERE id = ?1",
+        params![thread, kind],
     )?;
     Ok(())
 }
@@ -4053,6 +4070,7 @@ mod tests {
         let agent = AgentId::new();
         let thread = ThreadId::new();
         let summary = ThreadSummary {
+            kind: Default::default(),
             id: thread,
             harness: "fake".to_owned(),
             title: "Hello".to_owned(),
@@ -4108,6 +4126,7 @@ mod tests {
         }
         let agent = AgentId::new();
         let summary = ThreadSummary {
+            kind: Default::default(),
             id: ThreadId::new(),
             harness: "fake".to_owned(),
             title: "Hello".to_owned(),
@@ -4163,6 +4182,7 @@ mod tests {
         let sql = migrated();
         let agent = AgentId::new();
         let thread = ThreadSummary {
+            kind: Default::default(),
             id: ThreadId::new(),
             harness: "fake".to_owned(),
             title: "Hello".to_owned(),
@@ -4223,6 +4243,7 @@ mod tests {
         let agent = AgentId::new();
         let author = Participant::Agent(agent);
         let summary = ThreadSummary {
+            kind: Default::default(),
             id: ThreadId::new(),
             harness: "fake".to_owned(),
             title: "Hello".to_owned(),
@@ -4343,6 +4364,7 @@ mod tests {
         let author = Participant::Agent(agent);
         let settings = Settings::default();
         let summary = |title: &str| ThreadSummary {
+            kind: Default::default(),
             id: ThreadId::new(),
             harness: "fake".to_owned(),
             title: title.to_owned(),
@@ -4467,6 +4489,7 @@ mod tests {
         let person = Participant::Person(banda_kernel::PersonId::new());
         let started = |title: &str, author: Participant, updated_at: i64| {
             let summary = ThreadSummary {
+                kind: Default::default(),
                 id: ThreadId::new(),
                 harness: "fake".to_owned(),
                 title: title.to_owned(),
@@ -4509,6 +4532,7 @@ mod tests {
         let agent = AgentId::new();
         let author = Participant::Agent(agent);
         let summary = ThreadSummary {
+            kind: Default::default(),
             id: ThreadId::new(),
             harness: "fake".into(),
             title: "Fork".into(),
@@ -4569,6 +4593,7 @@ mod tests {
         let agent = AgentId::new();
         let author = Participant::Agent(agent);
         let summary = ThreadSummary {
+            kind: Default::default(),
             id: ThreadId::new(),
             harness: "fake".into(),
             title: "Shot".into(),
@@ -4681,6 +4706,7 @@ mod tests {
     impl Kept {
         fn thread_of(&self, thread: ThreadId, agent: AgentId) {
             let summary = ThreadSummary {
+                kind: Default::default(),
                 id: thread,
                 harness: "fake".into(),
                 title: "Move the settings".into(),
@@ -4792,6 +4818,7 @@ mod tests {
         }
         let agent = AgentId::new();
         let summary = ThreadSummary {
+            kind: Default::default(),
             id: ThreadId::new(),
             harness: "fake".to_owned(),
             title: "Hello".to_owned(),
@@ -5348,6 +5375,7 @@ mod tests {
         let author = Participant::Agent(agent);
         let started = |title: &str| {
             let summary = ThreadSummary {
+                kind: Default::default(),
                 id: ThreadId::new(),
                 harness: "fake".into(),
                 title: title.into(),
@@ -5470,6 +5498,7 @@ mod tests {
     fn a_whole_thread(sql: &Connection) -> ThreadId {
         let agent = AgentId::new();
         let summary = ThreadSummary {
+            kind: Default::default(),
             id: ThreadId::new(),
             harness: "fake".to_owned(),
             title: "Hello".to_owned(),
@@ -5641,6 +5670,7 @@ mod tests {
     fn a_fork(sql: &Connection, source: ThreadId) -> ThreadId {
         let agent = AgentId::new();
         let fork = ThreadSummary {
+            kind: Default::default(),
             id: ThreadId::new(),
             harness: "fake".to_owned(),
             title: "Hello again".to_owned(),

@@ -288,6 +288,7 @@ mod tests {
     fn thread(title: &str, updated_at: i64) -> ListedThread {
         ListedThread {
             thread: ThreadSummary {
+                kind: Default::default(),
                 id: ThreadId::new(),
                 harness: "fake".into(),
                 title: title.into(),

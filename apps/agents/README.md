@@ -24,6 +24,15 @@ PR.
   of a New Task, and its Pane opens. Nothing is sent: the Person reads and
   sends, as for pulls' "Fix with the Agent" (ADR 0154, decision 5).
 
+- **A Task is of a kind** (ADR 0185): an ordinary one, or an Arc, which
+  keeps its Person's work in view (`TaskKind`, `agents_threads.kind`, on
+  `ThreadSummary` and `TaskCard`, said by `thread.kind`). Only
+  `agents.make_arc` writes it (`arcs.rs`), in a trusted Project, and it
+  needs `Trust`, as `projects.trust` does: only the Person makes an Arc,
+  since an Arc is woken unasked, which widens what its Agent does. What
+  wakes an Arc, the first run's Arc and how the window shows one are
+  later slices (#2748).
+
 - **It says who started a Task** (ADR 0179, decision 21): `Starters`,
   the kernel's port, which the engine wires as it wires git's `Copier`.
   A Task's row keeps its author from its first step; one an Agent started
@@ -1011,9 +1020,10 @@ The bytes behind those URLs are in
   `acp.rs` and `acp/` name the ACP crate, and only `talk.rs` calls what
   an Agent's ask, tell and wait are made of. `store.rs` and `model.rs`
   call no rule: what the list of Tasks reads is put together with the
-  rules in `listing.rs`, above the store (P5-1, #2565). And the module's
+  rules in `listing.rs`, above the store (P5-1, #2565). Only `arcs.rs` sets a
+  Task's kind, through `store::set_kind`. And the module's
   contexts (a Task's turns, the adapter, Questions, sub-agents and Crews,
-  Visuals, moving, between Projects, the Plan, standing, waits, Later and
+  Visuals, moving, between Projects, the Plan, Arcs, standing, waits, Later and
   marks, the live view, search, issues) reach each other only as the list
   `agents-context-edges` says, which only falls.
 - **Adapter tests** run the real engine. Only the Harness's transport is
