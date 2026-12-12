@@ -75,6 +75,10 @@ mod children;
 mod client;
 mod command;
 mod control;
+// The one cutter of tests the checks of the shape read Rust with.
+#[cfg(test)]
+#[path = "../../kernel/tests/cut/mod.rs"]
+mod cut;
 mod devices;
 mod export;
 mod fence;

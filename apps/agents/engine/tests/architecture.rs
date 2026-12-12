@@ -2,6 +2,9 @@
 //! stop in `acp.rs` (docs/architecture.md, "Harnesses"). And Agents talk
 //! through one door, `talk.rs` (ADR 0166).
 
+#[path = "../../../../kernel/tests/cut/mod.rs"]
+mod cut;
+
 use std::path::{Path, PathBuf};
 
 /// Every file of the engine's code, with what it says.
@@ -140,13 +143,10 @@ fn only_moving_names_a_tasks_rows() {
     }
 }
 
-/// The code of a file before its tests, without its comments.
+/// The code of a file without its tests, as the one cutter cuts them,
+/// nor its comments.
 fn shipped(code: &str) -> String {
-    let code = code
-        .split("#[cfg(test)]\nmod tests")
-        .next()
-        .unwrap_or_default();
-    (code.lines())
+    (cut::without_tests(code).into_iter())
         .map(|line| match line.find("//") {
             // A comment's, not a string's as "https://": after a space or
             // at the start.
