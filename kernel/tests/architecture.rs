@@ -928,7 +928,7 @@ const FILE_WRITES: &[(&str, usize)] = &[
     ("platform/machines/engine/src/lib.rs", 1),
     // The network module: its log's copy as a network is left, a push
     // not read, and the file that says where its door is served.
-    ("platform/network/engine/src/lib.rs", 2),
+    ("platform/network/engine/src/lib.rs", 1),
     ("platform/network/engine/src/push.rs", 1),
     ("platform/network/engine/src/served.rs", 1),
     // The problems module: the engine's last panics.
