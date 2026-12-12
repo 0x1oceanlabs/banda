@@ -43,7 +43,6 @@ import {
   saidOf,
 } from "../sdk/contract/src/version.ts"
 import {
-  ASIDE_RUNS,
   FIRST_STABLE,
   REPO,
   STABLE_FEEDS,
@@ -250,10 +249,15 @@ console.log(
 console.log(
   `  cask: ${CASK} in ${tap} at ${version}${line.cask ? `; it is at ${line.cask}` : "; there is none yet"}`
 )
-const { sha } = await github("GET", `/repos/${repo}/commits/${tag}`)
-for (const workflow of ASIDE_RUNS) {
-  console.log(`  ${workflow}: ${await saidAt(github, repo, sha, workflow)}`)
-}
+// No merge gate, yet a Stable is promoted knowing what they said.
+const { sha, commit } = await github("GET", `/repos/${repo}/commits/${tag}`)
+const aside = ["windows.yml", "macos.yml"]
+const saids = await Promise.all(
+  aside.map((workflow) =>
+    saidAt(github, repo, { sha, date: commit.committer.date }, workflow)
+  )
+)
+aside.forEach((workflow, at) => console.log(`  ${workflow}: ${saids[at]}`))
 if (dry) {
   console.log("A dry run: nothing was changed.")
   process.exit(0)

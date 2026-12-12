@@ -359,7 +359,7 @@ test("promote says what a workflow said at the Dev: at it, after a cancelled run
     saidAt: (
       github: (method: string, path: string) => Promise<unknown>,
       repo: string,
-      sha: string,
+      commit: { sha: string; date: string },
       workflow: string
     ) => Promise<string>
   }
@@ -397,13 +397,14 @@ test("promote says what a workflow said at the Dev: at it, after a cancelled run
           behind_by: Math.max(-by, 0),
         }
       }
-      return { commit: { committer: { date: "2026-12-12T10:00:00.123Z" } } }
+      throw new Error(`no ${path}`)
     }
     return { github, asked }
   }
+  const dev = { sha: "dev", date: "2026-12-12T10:00:00.123Z" }
   const at = (...runs: Run[]) => {
     const { github } = said(runs)
-    return saidAt(github, "o/r", "dev", "windows.yml")
+    return saidAt(github, "o/r", dev, "windows.yml")
   }
 
   expect(await at(run("a", "success", "1"), run("dev", "failure", "2"))).toBe(
@@ -422,14 +423,14 @@ test("promote says what a workflow said at the Dev: at it, after a cancelled run
     "success at c, 2 commits later, as a newer push cancelled its run at it: https://runs/c"
   )
   const { github, asked } = said([run("a", "failure", "1")])
-  expect(await saidAt(github, "o/r", "dev", "macos.yml")).toBe(
+  expect(await saidAt(github, "o/r", dev, "macos.yml")).toBe(
     "failure at a, 1 commit before, as it did not run at it: https://runs/a"
   )
   // GitHub reads a date with no fraction of a second.
   expect(asked).toContainEqual(
     expect.stringContaining("created=<=2026-12-12T10:00:00Z")
   )
-  expect(await saidAt(github, "o/r", "dev", "nope.yml")).toBe(
+  expect(await saidAt(github, "o/r", dev, "nope.yml")).toBe(
     "could not be read: 403"
   )
 })
