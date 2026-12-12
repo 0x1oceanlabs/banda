@@ -921,8 +921,12 @@ fn the_width_counts_a_blocks_own_members_and_no_comment_nor_test() {
 /// How often `code` writes to the file system: it writes, makes, removes,
 /// renames or copies a file or a folder, by std's `fs::` or tokio's, opens
 /// one to write (`File::create`, `OpenOptions`, `File::options`), or
-/// links one (`symlink`, but not `is_symlink`). Each needle is a call, so
-/// each place counts once.
+/// links one (`symlink`, but not `is_symlink`); or by a crate that does
+/// so: tar unpacks (not a type's own `unpack`), SQLite opens a database
+/// to write or backs one up, rustix makes, renames, links or unlinks by a
+/// folder's handle, tempfile makes a file or a folder or keeps one, trash
+/// moves, restores or empties. Each needle is a call, so each place
+/// counts once.
 fn writes(code: &str) -> usize {
     let needles = [
         "fs::write(",
@@ -941,9 +945,30 @@ fn writes(code: &str) -> usize {
         "symlink(",
         "symlink_file(",
         "symlink_dir(",
+        ".unpack(",
+        ".unpack_in(",
+        "Connection::open(",
+        ".backup(",
+        "VACUUM INTO",
+        "mkdirat(",
+        "renameat(",
+        "renameat_with(",
+        "fs::linkat(",
+        "unlinkat(",
+        "tempdir(",
+        "tempdir_in(",
+        "tempfile(",
+        "tempfile_in(",
+        "NamedTempFile::new(",
+        "NamedTempFile::new_in(",
+        ".persist(",
+        "trash::delete(",
+        "trash::delete_all(",
+        "restore_all(",
+        "purge_all(",
     ];
     let lines = cut::code(code);
-    holds(&lines, &needles) - holds(&lines, &["is_symlink("])
+    holds(&lines, &needles) - holds(&lines, &["is_symlink(", "self.unpack("])
 }
 
 /// Where Rust outside a `tests/` writes files, by file and how often (the
@@ -963,17 +988,21 @@ const FILE_WRITES: &[(&str, usize)] = &[
     ("apps/agents/engine/src/to_machine.rs", 22),
     // The browser module: the Chromium it downloads and unpacks.
     ("apps/browser/engine/src/chromium.rs", 10),
-    // The files module: the Person's own files, as they ask, what is
-    // carried from another machine, and its small pictures.
+    // The files module: the Person's own files, as they ask, written whole
+    // or not at all, and to the Trash and back, what is carried from
+    // another machine, and its small pictures.
     ("apps/files/engine/src/carried.rs", 5),
     ("apps/files/engine/src/lib.rs", 1),
-    ("apps/files/engine/src/ops.rs", 10),
-    ("apps/files/engine/src/thumb.rs", 3),
+    ("apps/files/engine/src/ops.rs", 11),
+    ("apps/files/engine/src/thumb.rs", 4),
+    ("apps/files/engine/src/trashcan.rs", 3),
+    ("apps/files/engine/src/write.rs", 6),
     // The git module: a Project's work tree, its Copies and its index, as
-    // git would.
+    // git would, and a message's file for git to read.
     ("apps/git/engine/src/copy.rs", 5),
     ("apps/git/engine/src/folder.rs", 2),
     ("apps/git/engine/src/index.rs", 2),
+    ("apps/git/engine/src/repo.rs", 1),
     ("apps/git/engine/src/rewind.rs", 3),
     ("apps/git/engine/src/stage.rs", 1),
     // The terminal module: its shell integration's files.
@@ -994,17 +1023,19 @@ const FILE_WRITES: &[(&str, usize)] = &[
     ("engine/src/service/launchd.rs", 7),
     ("engine/src/service/unit_file.rs", 4),
     ("engine/src/window/windows.rs", 1),
-    // The kernel: the folders it gives each Project and module, the
-    // passes, older engines' data moved once, and the host's writes the
-    // rest take.
-    ("kernel/src/host.rs", 8),
-    ("kernel/src/host/beneath.rs", 2),
+    // The kernel: the folders it gives each Project and module, a
+    // Project's database, its file unpacked, the passes, older engines'
+    // data moved once, and the host's writes the rest take.
+    ("kernel/src/backup.rs", 2),
+    ("kernel/src/host.rs", 9),
+    ("kernel/src/host/beneath.rs", 5),
     ("kernel/src/old.rs", 9),
-    ("kernel/src/passes.rs", 3),
+    ("kernel/src/passes.rs", 4),
     ("kernel/src/project.rs", 10),
     ("kernel/src/projects.rs", 5),
     ("kernel/src/scopes.rs", 4),
     ("kernel/src/sign.rs", 1),
+    ("kernel/src/store.rs", 2),
     // The apps module: the Apps installed from a folder or a repository,
     // and a new App's folder.
     ("platform/apps/engine/src/installed.rs", 9),
@@ -1019,7 +1050,7 @@ const FILE_WRITES: &[(&str, usize)] = &[
     // The fence: the folders and files it mounts over.
     ("platform/fence/src/linux/launch.rs", 4),
     // git's own: a shadow repository and the files it is run with.
-    ("platform/git-cli/src/lib.rs", 9),
+    ("platform/git-cli/src/lib.rs", 10),
     // The Harnesses: their accounts' homes, secrets and shadows, and a
     // turn's recording.
     // With the marker that Omarchy's Accounts were adopted, moved from
@@ -1055,7 +1086,7 @@ const FILE_WRITES: &[(&str, usize)] = &[
     // beside the engine's copies.
     ("platform/updates/engine/src/guard.rs", 9),
     ("platform/updates/engine/src/lib.rs", 6),
-    ("platform/updates/engine/src/take.rs", 10),
+    ("platform/updates/engine/src/take.rs", 11),
     // The fake agent's files: a test's tool.
     ("tools/fake-agent/src/crew.rs", 2),
     ("tools/fake-agent/src/main.rs", 13),
@@ -1083,6 +1114,19 @@ fn the_count_sees_a_write_and_no_comment_nor_test() {
     assert_eq!(writes("std::os::unix::fs::symlink(&a, &b)?;"), 1);
     assert_eq!(writes("if path.is_symlink() {}"), 0);
     assert_eq!(writes("let text = std::fs::read_to_string(&path)?;"), 0);
+    // A crate's writes: tar's, SQLite's, rustix's, tempfile's and trash's.
+    assert_eq!(writes("entry.unpack(&to)?; self.unpack(file).await?;"), 1);
+    assert_eq!(writes("let sql = Connection::open(path)?;"), 1);
+    assert_eq!(writes("renameat_with(CWD, a, CWD, b, flags)?;"), 1);
+    assert_eq!(
+        writes("fs::linkat(&d, &a, &d, b, f)?; fs::unlinkat(&d, &a, f)?;"),
+        2
+    );
+    assert_eq!(
+        writes("let new = NamedTempFile::new_in(dir)?; new.persist(p)?;"),
+        2
+    );
+    assert_eq!(writes("trash::delete(path)?;"), 1);
     let code = "// fs::write(p, t)\n#[cfg(test)]\nmod tests {\n    fn t() { fs::write(p, t); }\n}\nfs::remove_file(p);";
     assert_eq!(writes(code), 1);
 }
