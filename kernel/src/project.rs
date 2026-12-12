@@ -449,11 +449,11 @@ impl Project {
             lock: Some(lock),
         });
         outbox::recover(&project).await?;
-        // Each module picks up its work before any effect runs, so what it
-        // finds is what the last boot left.
+        // Each module picks up what the last boot left before any effect runs.
         for module in project.modules().iter() {
             module.opened(project.module(module.name())).await?;
         }
+        project.store.fence_as_logged().await?;
         tokio::spawn(outbox::work(Arc::downgrade(&project)));
         Ok(project)
     }

@@ -89,9 +89,21 @@ The kernel holds only what every module needs, and it names no module.
   in the data's `bundling/`, gone as it ends; one an engine that died
   left goes as the next starts. A restore makes the folder it names, empty or not made yet, and
   takes it away again where the file does not land whole. The format is
-  2 since a file holds its folder. Not yet: a Copy's folder, a folder that is no repository,
-  the window's screens that restore a file (step 5), and a team member's
-  file (#2949, #3049).
+  2 since a file holds its folder. A Project handed to another machine
+  (`Kernel::hand_off`, `kernel/src/handed.rs`) says so as the last event
+  of its log, `project.handed_off {to, name, epoch}`; from then on its
+  store refuses every module's write in words ("This Project moved to
+  devbox"), again as the engine starts, until `take_back`, and its
+  outbox takes no effect to run; it is refused while an effect runs, and
+  to the machine itself. Its file is made only of a log so fenced, sealed
+  to the target machine alone (`SealedFor::Machine`), opened there by
+  `Opening::Machine`, and lands only on the machine it names. A Person's
+  own backup of it lands anywhere. Either writes `project.arrived` into
+  the landed log before the Project opens, which lifts the fence. Not
+  yet: the move that
+  carries it (`projects.move`, step 4b), a Copy's folder, a folder that
+  is no repository, the window's screens that restore a file (step 5),
+  and a team member's file (#2949, #3049, #3064).
 - **Trust** (ADR 0083, decision 5). A Project is trusted or not, `trusted`
   in its summary; its `project.json` says `untrusted` only when it is not,
   so one that does not say is trusted. Only the Person changes it,

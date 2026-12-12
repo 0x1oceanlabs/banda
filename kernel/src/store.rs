@@ -28,6 +28,7 @@ use std::time::Duration;
 use tokio::sync::{Notify, broadcast, oneshot, watch};
 
 mod closed;
+mod fence;
 mod off;
 use closed::Closed;
 pub(crate) use off::Off;
@@ -195,6 +196,9 @@ pub(crate) struct Store {
     /// The modules turned off here, as it opened or as each was added: see
     /// [`Off`].
     off: std::sync::RwLock<Vec<Arc<Off>>>,
+    /// Where the Project was handed, which refuses every module's write
+    /// ([`crate::handed`]); read and set on the writer alone.
+    fence: Arc<Mutex<Option<crate::handed::Handed>>>,
 }
 
 /// The reader connection, and who runs SQL on it. Its connection closes
@@ -382,6 +386,7 @@ impl Store {
             outbox: Arc::new(Notify::new()),
             running: Runs::default(),
             off: std::sync::RwLock::new(off.into_iter().map(Arc::new).collect()),
+            fence: Arc::default(),
         })
     }
 
@@ -439,15 +444,8 @@ impl Store {
         module: &'static str,
         change: impl FnOnce(&mut Tx<'_>) -> Result<T, Error> + Send + 'static,
     ) -> Result<T, Error> {
-        let published = self.published.clone();
-        let outbox = self.outbox.clone();
-        let authorizer = self.writer_authorizer.clone();
-        self.on_writer(move |sql| {
-            let (value, emitted, enqueued) = transact(sql, &authorizer, module, change)?;
-            publish(&published, &outbox, emitted, enqueued);
-            Ok(value)
-        })
-        .await
+        let written = self.fenced(module, fence::holds, change, |_| None).await?;
+        Ok(written.expect("the fence refuses a write, and passes none over"))
     }
 
     /// Looks at a command's receipt as it arrives, as

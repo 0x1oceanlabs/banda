@@ -517,15 +517,21 @@ impl Module for Hears {
 async fn open(root: &Path, owner: PersonId, notes: &Notes) -> Arc<Kernel> {
     Kernel::builder(root, root.join(".data"), owner)
         .module(notes.clone())
-        .sealer(Phrased)
+        .sealer(Phrased(host_of(root)))
         .open()
         .await
         .unwrap()
 }
 
 /// Seals a Project's file to the phrase "right" alone, in the clear behind
-/// a line that says so: the kernel's part of a file, with no cipher.
-struct Phrased;
+/// a line that says so: the kernel's part of a file, with no cipher. Its
+/// machine's host key is its own.
+struct Phrased(String);
+
+/// The host key of the machine whose engine's folder is `root`.
+fn host_of(root: &Path) -> String {
+    format!("host-{}", root.file_name().unwrap().to_string_lossy())
+}
 
 const SEALED: &[u8] = b"sealed to right\n";
 
@@ -558,7 +564,7 @@ impl Sealer for Phrased {
     }
 
     fn host_key(&self) -> String {
-        "host-key".to_owned()
+        self.0.clone()
     }
 
     fn open(
@@ -574,6 +580,7 @@ impl Sealer for Phrased {
             Opening::Phrase(_) => Err(Refusal::forbidden("This phrase does not open this file.")),
             Opening::Key(key) if key.as_str() == "BwcHBwcHBwcHBwcHBwcHBw" => Ok(from),
             Opening::Key(_) => Err(Refusal::forbidden("This key does not open this file.")),
+            Opening::Machine => Ok(from),
         }
     }
 
@@ -589,6 +596,19 @@ impl Sealer for Phrased {
             key: "wrapped".to_owned(),
         };
         Ok(vec![wrapped])
+    }
+
+    fn machine_key(&self) -> Result<String, Refusal> {
+        Ok("machine-key".to_owned())
+    }
+
+    fn seal_to(
+        &self,
+        machine: &str,
+        to: Box<dyn std::io::Write + Send>,
+    ) -> Result<Box<dyn Sealing>, Refusal> {
+        assert_eq!(machine, "machine-key");
+        self.seal(banda_kernel::PersonId::new(), to)
     }
 }
 
@@ -804,9 +824,10 @@ async fn a_project_s_file_brings_it_back_on_another_machine_with_its_store_and_d
 
     let file = here.path().join("research.banda");
     let made = std::fs::File::create(&file).unwrap();
-    let contents = kernel.pack(project.id, kernel.owner(), made).await.unwrap();
+    let whose = banda_kernel::SealedFor::Person(kernel.owner());
+    let contents = kernel.pack(project.id, whose, made).await.unwrap();
     assert_eq!(contents.format, banda_kernel::FORMAT);
-    assert_eq!(contents.host, "host-key");
+    assert_eq!(contents.host, host_of(here.path()));
     let [held] = &contents.projects[..] else {
         panic!("one Project: {contents:?}")
     };
@@ -822,6 +843,7 @@ async fn a_project_s_file_brings_it_back_on_another_machine_with_its_store_and_d
         folder: folder.clone(),
         copy,
         trusted: true,
+        by: Participant::Person(owner),
     };
     let phrase = |words: &str| Opening::Phrase(words.to_owned());
     let opened = std::fs::File::open(&file).unwrap();
@@ -873,6 +895,7 @@ async fn a_project_s_file_brings_it_back_on_another_machine_with_its_store_and_d
         folder: elsewhere.clone(),
         copy: true,
         trusted: false,
+        by: Participant::Person(owner),
     };
     let opened = std::fs::File::open(&file).unwrap();
     let (_, copied) = kernel
@@ -1040,6 +1063,150 @@ async fn a_person_backs_a_project_up_and_restores_it_by_its_methods() {
     drop(kernel);
     let _again = open(here.path(), owner, &notes).await;
     assert!(!stale.exists(), "swept as the engine starts again");
+}
+
+/// A Project handed to another machine refuses every write and says where
+/// it went, by its log, again as the engine starts; it lands only on the
+/// machine it was handed to, which takes writes again (ADR 0184,
+/// decision 7).
+#[tokio::test]
+async fn a_project_handed_on_is_read_here_and_lands_only_where_it_went() {
+    let (here, there) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let owner = PersonId::new();
+    let notes = Notes::default();
+    let person = Participant::Person(owner);
+    let kernel = open(here.path(), owner, &notes).await;
+    let project = create(&kernel, owner, "Atlas").await;
+    add(&kernel, person, &project, "first").await.unwrap();
+
+    // Handed elsewhere and taken back: written to again, the next epoch on.
+    let away = kernel.hand_off(
+        project.id,
+        "elsewhere".to_owned(),
+        "devbox".to_owned(),
+        person,
+    );
+    assert_eq!(away.await.unwrap(), 1);
+    let refused = add(&kernel, person, &project, "late").await.unwrap_err();
+    assert_eq!(refused.code, Code::Conflict, "{refused:?}");
+    assert!(refused.message.contains("moved to devbox"), "{refused:?}");
+    let twice = kernel.hand_off(project.id, "x".to_owned(), "x".to_owned(), person);
+    assert_eq!(twice.await.unwrap_err().code, Code::Conflict, "handed once");
+    let wrong = kernel.take_back(project.id, 7, person).await.unwrap_err();
+    assert_eq!(wrong.code, Code::Conflict, "not that move");
+    kernel.take_back(project.id, 1, person).await.unwrap();
+    add(&kernel, person, &project, "second").await.unwrap();
+    let mine = (kernel.hand_off(project.id, host_of(here.path()), "arc".into(), person)).await;
+    assert_eq!(mine.unwrap_err().code, Code::Invalid, "not to itself");
+    let unhanded = std::fs::File::create(here.path().join("unhanded.banda")).unwrap();
+    let sealed = banda_kernel::SealedFor::Machine("machine-key".to_owned());
+    let unhanded = kernel.pack(project.id, sealed, unhanded).await.unwrap_err();
+    assert_eq!(
+        unhanded.code,
+        Code::Conflict,
+        "a move's file of a Project handed nowhere"
+    );
+
+    // Handed to a machine: fenced as the engine starts again too.
+    let to = kernel.hand_off(project.id, host_of(there.path()), "there".into(), person);
+    assert_eq!(to.await.unwrap(), 2);
+    drop(kernel);
+    let kernel = reopen(here.path(), owner, &notes, 1).await;
+    let again = add(&kernel, person, &project, "late").await.unwrap_err();
+    assert_eq!(again.code, Code::Conflict, "fenced by its log: {again:?}");
+    let listed = (kernel.call(person, "notes.list", Some(project.id), None, Value::Null))
+        .await
+        .unwrap();
+    assert_eq!(
+        listed["items"],
+        json!(["first", "second"]),
+        "read as it was"
+    );
+
+    let file = here.path().join("atlas.banda");
+    let made = std::fs::File::create(&file).unwrap();
+    let sealed = banda_kernel::SealedFor::Machine("machine-key".to_owned());
+    let contents = kernel.pack(project.id, sealed, made).await.unwrap();
+    assert_eq!(contents.projects[0].epoch, 2);
+
+    // Its target opens it by its own key, and it is written to there.
+    let other = open(there.path(), owner, &notes).await;
+    let folder = there.path().join("Atlas");
+    let landing = Landing {
+        folder: folder.clone(),
+        copy: false,
+        trusted: false,
+        by: person,
+    };
+    let opened = std::fs::File::open(&file).unwrap();
+    let (_, landed) = other
+        .unpack(opened, Opening::Machine, landing)
+        .await
+        .unwrap();
+    assert_eq!(landed.id, project.id);
+    let summary = |id| ProjectSummary {
+        id,
+        ..landed.clone()
+    };
+    add(&other, person, &summary(project.id), "third")
+        .await
+        .unwrap();
+    drop(other);
+    let other = reopen(there.path(), owner, &notes, 1).await;
+    add(&other, person, &summary(project.id), "after a start")
+        .await
+        .unwrap();
+
+    // Handed on from there to a machine that is not this one: refused
+    // here, and nothing of it left.
+    let on = other.hand_off(
+        project.id,
+        "elsewhere".to_owned(),
+        "devbox".to_owned(),
+        person,
+    );
+    assert_eq!(on.await.unwrap(), 3);
+    let file = there.path().join("on.banda");
+    let made = std::fs::File::create(&file).unwrap();
+    let sealed = banda_kernel::SealedFor::Machine("machine-key".to_owned());
+    other.pack(project.id, sealed, made).await.unwrap();
+    let backup = there.path().join("backup.banda");
+    let made = std::fs::File::create(&backup).unwrap();
+    let whose = banda_kernel::SealedFor::Person(owner);
+    other.pack(project.id, whose, made).await.unwrap();
+    let third = tempfile::tempdir().unwrap();
+    let kernel = open(third.path(), owner, &notes).await;
+    let folder = third.path().join("Atlas");
+    let landing = Landing {
+        folder: folder.clone(),
+        copy: false,
+        trusted: false,
+        by: person,
+    };
+    let opened = std::fs::File::open(&file).unwrap();
+    let refused = kernel
+        .unpack(opened, Opening::Machine, landing)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+    assert!(
+        refused.message.contains("to devbox, not to this machine"),
+        "{refused:?}"
+    );
+    assert!(!folder.exists() && kernel.projects().await.is_empty());
+
+    // The Person's own backup of it lands anywhere, as they restore it,
+    // and is written to there: where its move never arrived, a way back.
+    let landing = Landing {
+        folder: folder.clone(),
+        copy: false,
+        trusted: false,
+        by: person,
+    };
+    let opened = std::fs::File::open(&backup).unwrap();
+    let restored = kernel.unpack(opened, Opening::Phrase("right".to_owned()), landing);
+    let (_, restored) = restored.await.unwrap();
+    add(&kernel, person, &restored, "restored").await.unwrap();
 }
 
 /// Every path beneath `root`.

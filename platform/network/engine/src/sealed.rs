@@ -71,15 +71,42 @@ pub struct Phrase {
 
 /// The age key the words of a phrase give.
 fn identity(phrase: &Mnemonic) -> x25519::Identity {
-    let mut secret = Zeroizing::new([0u8; 32]);
     let entropy = Zeroizing::new(phrase.to_entropy());
-    let key = hkdf::Salt::new(hkdf::HKDF_SHA256, SALT).extract(&entropy);
-    (key.expand(&[FOR], hkdf::HKDF_SHA256))
-        .and_then(|okm| okm.fill(&mut *secret))
+    derived(&entropy, SALT, FOR)
+}
+
+/// The salt and the label of this machine's own seal key, made from its
+/// host key's seed (ADR 0184, decision 7): no other key is made from the
+/// seed by them. A new host key makes a new seal key; a move's file,
+/// sealed to it, lives for minutes and is kept nowhere.
+const MACHINE_SALT: &[u8] = b"banda/machine-seal/1";
+const MACHINE_FOR: &[u8] = b"banda machine seal key";
+
+/// The age key HKDF-SHA256 makes of `secret` by `salt` and `info`.
+fn derived(secret: &[u8], salt: &[u8], info: &[u8]) -> x25519::Identity {
+    let mut made = Zeroizing::new([0u8; 32]);
+    let key = hkdf::Salt::new(hkdf::HKDF_SHA256, salt).extract(secret);
+    (key.expand(&[info], hkdf::HKDF_SHA256))
+        .and_then(|okm| okm.fill(&mut *made))
         .expect("32 bytes is SHA-256's length");
     let hrp = bech32::Hrp::parse("AGE-SECRET-KEY-").expect("age's prefix");
-    let text = bech32::encode_upper::<bech32::Bech32>(hrp, &*secret).expect("a short key");
+    let text = bech32::encode_upper::<bech32::Bech32>(hrp, &*made).expect("a short key");
     Zeroizing::new(text).parse().expect("age reads its own key")
+}
+
+/// What is written to `to` sealed to `recipients`.
+fn sealed_to<'a>(
+    recipients: impl Iterator<Item = &'a dyn age::Recipient>,
+    to: Box<dyn Write + Send>,
+) -> Result<Box<dyn Sealing>, Refusal> {
+    let sealing = age::Encryptor::with_recipients(recipients).map_err(internal)?;
+    Ok(Box::new(Sealed(sealing.wrap_output(to).map_err(internal)?)))
+}
+
+/// An age recipient's 32 bytes, as base64url, as Banda writes every key.
+fn said(recipient: &x25519::Recipient) -> String {
+    let (_, bytes) = bech32::decode(&recipient.to_string()).expect("age writes bech32");
+    URL_SAFE_NO_PAD.encode(bytes)
 }
 
 /// The age recipient of a device's seal key, 32 bytes as base64url;
@@ -253,6 +280,16 @@ impl Paired {
             });
         Ok(std::iter::once(phrase).chain(devices).collect())
     }
+
+    /// This machine's own seal key, made from its host key's seed.
+    fn machine_seal(&self) -> Result<x25519::Identity, Refusal> {
+        let seed = (self.0.seed.as_ref()).ok_or_else(|| {
+            Refusal::invalid(
+                "This machine's host key is in a layout Banda did not make: it has no seal key of its own.",
+            )
+        })?;
+        Ok(derived(seed, MACHINE_SALT, MACHINE_FOR))
+    }
 }
 
 impl Sealer for Paired {
@@ -270,13 +307,25 @@ impl Sealer for Paired {
             ));
         }
         let recipients = self.recipients()?;
-        let recipients = recipients.iter().map(|one| one as &dyn age::Recipient);
-        let sealing = age::Encryptor::with_recipients(recipients).map_err(internal)?;
-        Ok(Box::new(Sealed(sealing.wrap_output(to).map_err(internal)?)))
+        sealed_to(recipients.iter().map(|one| one as &dyn age::Recipient), to)
     }
 
     fn host_key(&self) -> String {
         self.host_key_text()
+    }
+
+    fn machine_key(&self) -> Result<String, Refusal> {
+        Ok(said(&self.machine_seal()?.to_public()))
+    }
+
+    fn seal_to(
+        &self,
+        machine: &str,
+        to: Box<dyn Write + Send>,
+    ) -> Result<Box<dyn Sealing>, Refusal> {
+        let recipient = recipient_of(machine)
+            .ok_or_else(|| Refusal::invalid("That is no machine's seal key Banda reads."))?;
+        sealed_to([&recipient as &dyn age::Recipient].into_iter(), to)
     }
 
     fn open(
@@ -287,6 +336,7 @@ impl Sealer for Paired {
         let key: Box<dyn age::Identity> = match by {
             Opening::Phrase(words) => Box::new(identity(&phrase_of(words)?)),
             Opening::Key(key) => Box::new(Handed(file_key(key)?)),
+            Opening::Machine => Box::new(self.machine_seal()?),
         };
         let opening =
             age::Decryptor::new_buffered(BufReader::new(from)).map_err(|_| not_whole())?;
@@ -302,7 +352,10 @@ impl Sealer for Paired {
                     "This phrase does not open this file: it was sealed to another.",
                 ))
             }
-            (Err(_), Opening::Phrase(_)) => Err(not_whole()),
+            (Err(age::DecryptError::NoMatchingKeys), Opening::Machine) => Err(Refusal::forbidden(
+                "This file was sealed to another machine: it was not moved here.",
+            )),
+            (Err(_), Opening::Phrase(_) | Opening::Machine) => Err(not_whole()),
         }
     }
 
@@ -464,9 +517,7 @@ mod tests {
 
     /// The public half of `key` as a device says it: 32 bytes, base64url.
     fn raw(key: &x25519::Identity) -> String {
-        use base64::Engine as _;
-        let (_, bytes) = bech32::decode(&key.to_public().to_string()).unwrap();
-        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+        said(&key.to_public())
     }
 
     /// Whether the file `paired` seals opens by `key` alone, as a device
@@ -648,6 +699,34 @@ mod tests {
         assert!(opened(&paired, short, &key).is_err(), "a file cut short");
         let not = paired.wrapped(Box::new(io::Cursor::new(b"not age".to_vec())));
         assert_eq!(not.unwrap_err().code, Code::Invalid);
+    }
+
+    /// A machine's own seal key is made of its host key's seed by a label
+    /// of its own, the same each time: a file a move seals to it opens by
+    /// it alone, never by another machine's.
+    #[test]
+    fn a_move_s_file_opens_on_the_machine_it_was_sealed_to_alone() {
+        let made = derived(&[7; 32], MACHINE_SALT, MACHINE_FOR).to_public();
+        // Node's crypto (hkdfSync and X25519) makes the same of these.
+        assert_eq!(said(&made), "gWpC0-uDJDc5BIZWRpWQfvRqmh5cEvbtpKWs4iSNmnY");
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let arc = Paired::open(a.path(), PersonId::new()).unwrap();
+        let devbox = Paired::open(b.path(), PersonId::new()).unwrap();
+        let key = devbox.machine_key().unwrap();
+        assert_eq!(URL_SAFE_NO_PAD.decode(&key).unwrap().len(), 32);
+        assert_ne!(key, arc.machine_key().unwrap(), "each machine's own");
+        let again = Paired::open(b.path(), PersonId::new()).unwrap();
+        assert_eq!(again.machine_key().unwrap(), key, "the same each time");
+        let file = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut sealing = arc.seal_to(&key, Box::new(To(file.clone()))).unwrap();
+        sealing.write_all(b"moved").unwrap();
+        sealing.finish().unwrap();
+        let file = file.lock().unwrap().clone();
+        assert_eq!(opened(&devbox, &file, &Opening::Machine).unwrap(), b"moved");
+        let refused = opened(&arc, &file, &Opening::Machine).unwrap_err();
+        assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+        let refused = arc.seal_to("not a key", Box::new(To(Default::default())));
+        assert_eq!(refused.err().map(|r| r.code), Some(Code::Invalid));
     }
 
     /// The window's test of its half (`client/web/src/devices/seal.ts`)

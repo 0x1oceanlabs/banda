@@ -62,6 +62,7 @@ mod export;
 mod fence;
 mod foreign;
 pub mod gh;
+mod handed;
 mod hands;
 mod held;
 pub mod host;
@@ -96,7 +97,7 @@ mod working;
 
 pub use access::{Caller, Carried, Right};
 pub use apps::{App, AppMethods};
-pub use backup::{Contents, FORMAT, Held, Landing, Opening, Sealer, Sealing, Wrapped};
+pub use backup::{Contents, FORMAT, Held, Landing, Opening, SealedFor, Sealer, Sealing, Wrapped};
 pub use banda_base::{decode, decode_strictly, id};
 pub use copies::{
     Bundled, Copier, Left, LeftOut, Lost, Made, ProjectCopy, copy_at, named as copy_named,
