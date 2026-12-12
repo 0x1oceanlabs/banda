@@ -113,7 +113,7 @@ pub(super) fn answer(
             id: one.harness.clone(),
             title,
             next: NewAccount {
-                id: free_id(&one.harness, &accounts),
+                id: free_id(&one.harness, |id| accounts.iter().any(|one| one.id == id)),
                 name,
                 colour,
             },
@@ -162,11 +162,10 @@ pub(super) fn title(accounts: &[HarnessView], harness: &str) -> String {
 }
 
 /// The first of `base`, `base-2`, `base-3`… that none of `accounts` has.
-pub(super) fn free_id(base: &str, accounts: &[HarnessView]) -> String {
-    let free = |id: &str| accounts.iter().all(|one| one.id != id);
+pub(super) fn free_id(base: &str, taken: impl Fn(&str) -> bool) -> String {
     (std::iter::once(base.to_owned()))
         .chain((2..).map(|n| format!("{base}-{n}")))
-        .find(|id| free(id))
+        .find(|id| !taken(id))
         .expect("the numbers do not run out")
 }
 
