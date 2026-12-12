@@ -38,6 +38,10 @@ function machine(value: () => string) {
   let told: ((piece: { file: string; rev: string }) => void) | undefined
   const calls: unknown[][] = []
   const engine = {
+    command: vi.fn(async (method: string, params: unknown) => {
+      calls.push([method, params])
+      throw new Unreachable("arc", "arc is away")
+    }),
     call: vi.fn(async (method: string, params: { file: string }) => {
       calls.push([method, params])
       if (method !== "keys.settings_read")
@@ -110,10 +114,7 @@ test("a section writes a key of the machine's through its engine, which says a r
   expect(await writer.set("look.toml", "tile.border", "2")).toEqual(desktop)
   expect(await writer.set("agents.toml", "enter", '"queue"')).toEqual(desktop)
   expect(calls.map(([method, params]) => [method, params])).toEqual([
-    [
-      "keys.settings_set",
-      { file: "sharing.toml", key: "problems", value: "true" },
-    ],
-    ["keys.settings_reset", { file: "agents.toml", key: "start.account" }],
+    ["settings.set", { file: "sharing.toml", key: "problems", value: "true" }],
+    ["settings.reset", { file: "agents.toml", key: "start.account" }],
   ])
 })

@@ -4,7 +4,7 @@
 //! machine file's `rev`, then each again as its part changes, by a set or
 //! by hand, and nothing for a change of what is not the machine's.
 
-use banda_kernel::{AgentId, Code, Kernel, Participant, PersonId, Stream};
+use banda_kernel::{AgentId, Code, CommandId, Kernel, Participant, PersonId, Stream};
 use banda_settings::SettingsModule;
 use banda_settings::read::SettingChanged;
 use serde_json::{Value, json};
@@ -51,8 +51,10 @@ async fn a_machine_s_settings_are_read_and_followed_through_its_engine() {
     let owner = PersonId::new();
     let kernel = open(root.path(), owner).await;
     let person = Participant::Person(owner);
-    let call =
-        async |method: &str, params: Value| kernel.call(person, method, None, None, params).await;
+    let call = async |method: &str, params: Value| {
+        let command = Some(CommandId::new());
+        kernel.call(person, method, None, command, params).await
+    };
 
     let mut changed = (kernel.stream(person, "settings.changed", None, json!({})))
         .await
@@ -161,7 +163,8 @@ async fn the_person_s_changes_are_told_and_an_agent_s_are_refused_or_not_told() 
     .await
     .unwrap();
     let call = async |by: Participant, method: &str, params: Value| {
-        kernel.call(by, method, None, None, params).await
+        let command = Some(CommandId::new());
+        kernel.call(by, method, None, command, params).await
     };
     let person = Participant::Person(owner);
     let agent = Participant::Agent(AgentId::new());
@@ -207,4 +210,109 @@ async fn the_person_s_changes_are_told_and_an_agent_s_are_refused_or_not_told() 
         let refused = call(agent, method, refused).await.unwrap_err();
         assert!(refused.message.contains("Only your Person"), "{refused:?}");
     }
+}
+
+/// A set, a reset and a rename are commands (P1-4, #3093): each sent again
+/// with its ID, as a client does after its connection broke, is answered
+/// as it was and writes nothing again; the machine's log keeps one fact
+/// of each, with the file and the key and never the value. Sent with no
+/// ID, as a window of an older build calls them, each is refused in the
+/// Person's words.
+#[tokio::test]
+async fn a_change_sent_again_is_written_once_and_kept_as_one_fact_with_no_value() {
+    let root = tempfile::tempdir().unwrap();
+    let config = root.path().join("config");
+    let owner = PersonId::new();
+    let kernel = open(root.path(), owner).await;
+    let person = Participant::Person(owner);
+    let file = config.join("machine.toml");
+    // A name and an icon both, so it may be renamed from one to the other.
+    let written_value = "server";
+    let has = |key: &str| {
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        text.lines()
+            .any(|line| line.starts_with(&format!("{key} = \"{written_value}\"")))
+    };
+
+    for (method, params, written) in [
+        (
+            "settings.set",
+            json!({ "file": "machine.toml", "key": "name", "value": format!("\"{written_value}\"") }),
+            (true, false),
+        ),
+        (
+            "settings.rename",
+            json!({ "file": "machine.toml", "key": "name", "to": "icon" }),
+            (false, true),
+        ),
+        (
+            "settings.reset",
+            json!({ "file": "machine.toml", "key": "icon" }),
+            (false, false),
+        ),
+    ] {
+        let command = Some(CommandId::new());
+        let first = (kernel.call(person, method, None, command, params.clone()))
+            .await
+            .unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert_eq!((has("name"), has("icon")), written, "{method}: {text}");
+        // Changed by hand between, so a second write would show.
+        std::fs::write(&file, &text).unwrap();
+        let again = (kernel.call(person, method, None, command, params.clone()))
+            .await
+            .unwrap();
+        assert_eq!(again, first, "{method}: answered as it was");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text, "{method}");
+
+        let refused = (kernel.call(person, method, None, None, params))
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, Code::Invalid);
+        assert!(
+            refused.message.contains("update Banda on this device"),
+            "{refused:?}"
+        );
+    }
+
+    let machine = kernel.machine().unwrap();
+    let log = kernel.follow(person, machine).await.unwrap();
+    let said = log.events_after(0, Default::default(), 50).await.unwrap();
+    let said: Vec<_> = (said.into_iter())
+        .filter(|event| event.module == "settings")
+        .collect();
+    let kinds: Vec<_> = said.iter().map(|event| &*event.kind).collect();
+    assert_eq!(kinds, ["set", "renamed", "reset"]);
+    let facts: Vec<_> = said
+        .iter()
+        .map(|event| {
+            (
+                event.subject.as_deref(),
+                event.payload.clone(),
+                event.author,
+            )
+        })
+        .collect();
+    assert_eq!(
+        facts,
+        [
+            (
+                Some("machine.toml"),
+                json!({ "file": "machine.toml", "key": "name" }),
+                person
+            ),
+            (
+                Some("machine.toml"),
+                json!({ "file": "machine.toml", "key": "name", "to": "icon" }),
+                person
+            ),
+            (
+                Some("machine.toml"),
+                json!({ "file": "machine.toml", "key": "icon" }),
+                person
+            ),
+        ]
+    );
+    let text = serde_json::to_string(&facts).unwrap();
+    assert!(!text.contains(written_value), "no value in the log: {text}");
 }

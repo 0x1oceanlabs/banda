@@ -780,9 +780,15 @@ mod tests {
                         .open()
                         .await
                         .unwrap();
-                (kernel.call(person, "settings.set", None, None, set))
-                    .await
-                    .unwrap();
+                (kernel.call(
+                    person,
+                    "settings.set",
+                    None,
+                    Some(banda_kernel::CommandId::new()),
+                    set,
+                ))
+                .await
+                .unwrap();
             });
             let kept = chosen(&host.places.modes_chosen(), "claude");
             assert_eq!(kept, Some(Mode::FullAccess));
