@@ -145,10 +145,10 @@ impl Accounts {
                 return Err(Refusal::conflict("That Account ID is already registered."));
             }
             Some(id) => id,
-            None => answer::free_id(
-                &id_of(args.name.as_deref().unwrap_or_default()),
-                &self.harnesses.views(),
-            ),
+            // Not one a removed account keeps either: `find` sees it still.
+            None => answer::free_id(&id_of(args.name.as_deref().unwrap_or_default()), |id| {
+                self.harnesses.find(id).is_some()
+            }),
         };
         if !Kind::named(&args.harness).is_some_and(|kind| kind.row().gateways) {
             return Err(Refusal::invalid("A gateway serves Claude Code or Codex."));
@@ -1026,7 +1026,6 @@ async fn told(held: &mut Option<tokio::sync::watch::Receiver<Vec<MachineLogins>>
     }
 }
 
-/// Says that `harness`'s sign-in changed: every process of it goes.
 /// An Account ID made of `name`: its letters and digits, lowercase, the
 /// rest a hyphen; `gateway` for a name with none.
 fn id_of(name: &str) -> String {
@@ -1044,6 +1043,7 @@ fn id_of(name: &str) -> String {
     }
 }
 
+/// Says that `harness`'s sign-in changed: every process of it goes.
 fn tell_changed(
     tx: &mut banda_kernel::Tx<'_>,
     by: Participant,

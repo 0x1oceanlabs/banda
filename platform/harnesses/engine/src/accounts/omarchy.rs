@@ -252,7 +252,7 @@ impl super::Accounts {
                     colour: None,
                     enabled: None,
                 };
-                if let Err(refusal) = profiles.update(change) {
+                if let Err(refusal) = profiles.adopt(&change) {
                     // Used in place still: the next start tries again.
                     tracing::warn!(account = %entry.id, why = %refusal.message, "an Omarchy Account was not adopted");
                     return;

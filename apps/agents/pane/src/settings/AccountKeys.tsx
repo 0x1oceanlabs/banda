@@ -124,7 +124,7 @@ export function GatewayForm({
           It goes in this computer’s keyring (on a server with no screen, a file
           only you can read), never in a file {harness} reads. This window never
           shows it again: {harness} asks for it with{" "}
-          <code>banda secret get</code>.
+          <code>banda secret get</code> and its Account’s ID.
         </FieldDescription>
       </Field>
       <Button type="submit" className="self-end" disabled={!ready}>

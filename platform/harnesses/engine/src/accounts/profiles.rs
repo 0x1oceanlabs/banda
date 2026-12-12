@@ -42,6 +42,14 @@ impl Profiles {
         self.listed(&change.harness)
     }
 
+    /// Writes `change` into the list as it is and named at no time: an
+    /// Omarchy Account adopted as it was (ADR 0174, decision 5), with none
+    /// of `update`'s checks, which a name it had already may fail.
+    pub(super) fn adopt(&self, change: &UpdateAccount) -> Result<(), Refusal> {
+        let _writing = self.lock()?;
+        self.store.update(change, None)
+    }
+
     /// Gives `harness` the name and icon another machine gave its login
     /// at `named_at` (ADR 0174, decision 5): whether it took them. Not
     /// when it was named later here since the caller looked, and not a

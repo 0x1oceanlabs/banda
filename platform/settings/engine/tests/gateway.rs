@@ -275,4 +275,13 @@ async fn a_gateway_with_no_id_takes_its_name_s_first_free_one() {
     assert_eq!(first["account"]["id"], "z-ai");
     let second = add().await.unwrap();
     assert_eq!(second["account"]["id"], "z-ai-2");
+
+    // A removed one keeps its ID, and its key is not touched again.
+    world
+        .person("harnesses.remove_account", json!({ "harness": "z-ai" }))
+        .await
+        .unwrap();
+    let third = add().await.unwrap();
+    assert_eq!(third["account"]["id"], "z-ai-3");
+    assert!(world.secrets.has("z-ai-3").await);
 }
