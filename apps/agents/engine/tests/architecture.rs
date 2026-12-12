@@ -117,23 +117,24 @@ fn only_make_arc_writes_a_tasks_kind() {
 fn only_moving_names_a_tasks_rows() {
     // list: agents-moving-rows
     const MOVING: [&str; 3] = [
-        "src/moving/rows.rs", // they are written here
-        "src/to_project.rs",  // a move to another Project reads and writes them
-        "src/to_machine.rs",  // a move to another machine carries them
+        "moving/rows.rs", // they are written here
+        "to_project.rs",  // a move to another Project reads and writes them
+        "to_machine.rs",  // a move to another machine carries them
     ];
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     for (path, code) in code() {
-        let path = path.to_string_lossy().replace('\\', "/");
-        if MOVING
-            .iter()
-            .any(|file| path.ends_with(&format!("/{file}")))
-        {
+        if MOVING.iter().any(|file| path == src.join(file)) {
             continue;
         }
         let code = shipped(&code);
+        let words: Vec<&str> = code
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .collect();
         for name in ["ThreadRows", "ImageRow", "thread_images", "keep_images"] {
             assert!(
-                !code.contains(name),
-                "{path} names {name}, a Task's rows that only moving reads and writes"
+                !words.contains(&name),
+                "{} names {name}, a Task's rows that only moving reads and writes",
+                path.display()
             );
         }
     }
@@ -292,13 +293,7 @@ const CONTEXTS: &[(&str, &[&str])] = &[
     ("visuals", &["visuals", "visual_page", "laying"]),
     (
         "moving",
-        &[
-            "to_project",
-            "to_machine",
-            "moving",
-            "moving/rows",
-            "rules/to_project",
-        ],
+        &["to_project", "to_machine", "moving", "rules/to_project"],
     ),
     (
         "between",

@@ -12,7 +12,7 @@
 //!   as `pulls`' about a pull request: [`crate::waits`] hears it.
 
 use crate::model::ThreadId;
-use crate::rules::message::one_line;
+use crate::rules::title::a_line;
 use crate::{store, transcript, waits};
 use banda_kernel::{Error, Listener, Participant, Tx};
 
@@ -66,7 +66,7 @@ pub async fn follow(mut heard: Listener, waits: bool) {
 /// Posts `text` in `thread`, for its Agent's next prompt; nothing in a
 /// Thread that is not there.
 pub fn post(tx: &mut Tx<'_>, by: Participant, thread: ThreadId, text: &str) -> Result<(), Error> {
-    let text = one_line(text, NOTICE, "notice")?;
+    let text = a_line(text, NOTICE, "notice")?;
     if store::thread(tx.sql(), thread)?.is_none() {
         return Ok(());
     }

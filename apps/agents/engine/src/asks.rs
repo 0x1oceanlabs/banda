@@ -26,7 +26,7 @@
 //! under [`HEARD`].
 
 use crate::model::{Body, Choice, Fact, Field, Item, ItemId, QuestionState, ThreadId};
-use crate::rules::message::one_line;
+use crate::rules::title::a_line;
 use crate::{Message, Target, emit, send, store};
 use banda_kernel::{Error, Event, Fence, Listener, Tx};
 use serde::Deserialize;
@@ -113,15 +113,15 @@ fn ask(tx: &mut Tx<'_>, event: &Event) -> Result<Option<&'static str>, Error> {
     let Ok(asked) = serde_json::from_value::<Asked>(event.payload.clone()) else {
         return Ok(Some("it does not read"));
     };
-    let Ok(title) = one_line(&asked.title, TITLE, "title") else {
+    let Ok(title) = a_line(&asked.title, TITLE, "title") else {
         return Ok(Some("its title is not one short line"));
     };
-    let note = match asked.note.as_deref().map(|n| one_line(n, NOTE, "note")) {
+    let note = match asked.note.as_deref().map(|n| a_line(n, NOTE, "note")) {
         Some(Ok(note)) => Some(note.to_owned()),
         Some(Err(_)) => return Ok(Some("its note is not one short line")),
         None => None,
     };
-    let named = |choice: &Choice| one_line(&choice.name, NAME, "answer").is_ok();
+    let named = |choice: &Choice| a_line(&choice.name, NAME, "answer").is_ok();
     let own = |(at, choice): (usize, &Choice)| {
         !choice.id.is_empty() && asked.choices[..at].iter().all(|c| c.id != choice.id)
     };
@@ -278,7 +278,7 @@ fn tell(tx: &mut Tx<'_>, event: &Event, fence: &Fence) -> Result<Option<&'static
     let Ok(heard) = serde_json::from_value::<Heard>(event.payload.clone()) else {
         return Ok(Some("it does not read"));
     };
-    let Ok(says) = one_line(&heard.says, SAYS, "message") else {
+    let Ok(says) = a_line(&heard.says, SAYS, "message") else {
         return Ok(Some("what it says is not one short line"));
     };
     let answered = match store::item(tx.sql(), heard.ask)? {

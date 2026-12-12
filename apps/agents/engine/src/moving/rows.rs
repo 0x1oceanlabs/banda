@@ -10,6 +10,7 @@ use banda_kernel::{Error, Participant};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+
 /// A Thread whole, as the module's tables hold it: each table's rows of
 /// it, in the order they were written, with the columns' names. Every
 /// Project's store has the same columns, as each ran the same migrations,
