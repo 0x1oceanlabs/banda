@@ -715,27 +715,28 @@ fn the_count_sees_a_connection_out_and_no_comment_nor_test() {
     assert_eq!(connects(code), 1);
 }
 
-/// The lines of the block `header` opens in `code`, the trait, `impl` or
-/// struct whose first line starts so, at its own depth: what a nested
+/// The lines of each block `header` opens in `code`, the trait, `impl`
+/// or struct whose first line starts so, at its own depth: what a nested
 /// body holds is left out, as are comments and tests. None when no line
 /// starts so, so a block renamed fails the count.
-fn block<'a>(code: &'a str, header: &str) -> Option<Vec<&'a str>> {
+fn blocks<'a>(code: &'a str, header: &str) -> Vec<Vec<&'a str>> {
     let mut lines = cut::code(code).into_iter();
-    let first = lines.find(|line| line.trim_start().starts_with(header))?;
-    let (opens, closes) = braces(first);
-    let mut depth = opens as isize - closes as isize;
-    let mut kept = Vec::new();
-    for line in lines {
-        if depth <= 0 {
-            break;
+    let mut found = Vec::new();
+    while let Some(first) = lines.find(|line| line.trim_start().starts_with(header)) {
+        let (opens, closes) = braces(first);
+        let mut depth = opens as isize - closes as isize;
+        let mut kept = Vec::new();
+        while depth > 0 {
+            let Some(line) = lines.next() else { break };
+            if depth == 1 {
+                kept.push(line.trim());
+            }
+            let (opens, closes) = braces(line);
+            depth += opens as isize - closes as isize;
         }
-        if depth == 1 {
-            kept.push(line.trim());
-        }
-        let (opens, closes) = braces(line);
-        depth += opens as isize - closes as isize;
+        found.push(kept);
     }
-    Some(kept)
+    found
 }
 
 /// The text of a member with its visibility taken off: `pub fn a` is
@@ -749,12 +750,11 @@ fn unveiled(line: &str) -> (bool, &str) {
     (false, line)
 }
 
-/// How many methods the block `header` opens in `code` has: every `fn`
-/// of a trait, or the public ones of an `impl` when `public` says so.
+/// How many methods the blocks `header` opens in `code` have, each
+/// `impl` of a type counted: every `fn` of a trait, or the public ones of
+/// an `impl` when `public` says so. Naught when none opens.
 fn methods(code: &str, header: &str, public: bool) -> usize {
-    let lines = block(code, header).unwrap_or_else(|| panic!("no `{header}`"));
-    lines
-        .iter()
+    (blocks(code, header).concat().iter())
         .map(|line| unveiled(line))
         .filter(|(open, _)| *open || !public)
         .filter(|(_, rest)| {
@@ -766,9 +766,7 @@ fn methods(code: &str, header: &str, public: bool) -> usize {
 
 /// How many fields the struct `header` opens in `code` has.
 fn fields(code: &str, header: &str) -> usize {
-    let lines = block(code, header).unwrap_or_else(|| panic!("no `{header}`"));
-    lines
-        .iter()
+    (blocks(code, header).concat().iter())
         .filter(|line| {
             let (_, rest) = unveiled(line);
             let name = rest.split(':').next().unwrap_or_default();
@@ -781,6 +779,7 @@ fn fields(code: &str, header: &str) -> usize {
 
 /// What a module's author faces (the deep refactor plan's §7, row 6): the
 /// methods of the trait `Module` and the public ones of `ModuleProject`,
+/// in each of its `impl`s in the kernel,
 /// and the fields of `Call` and `Caller`. Each is held at its ceiling, so
 /// a fall fails too and lowers it. A widening rises only by a commit's
 /// trailer `List-Raise: <name>, <Roma's word>`. Where a standing ADR Roma
@@ -791,7 +790,7 @@ fn fields(code: &str, header: &str) -> usize {
 // list: kernel-module-methods
 const MODULE_METHODS: usize = 26;
 // list: kernel-module-project-methods
-const MODULE_PROJECT_METHODS: usize = 47;
+const MODULE_PROJECT_METHODS: usize = 48;
 // list: kernel-call-fields
 const CALL_FIELDS: usize = 12;
 // list: kernel-caller-fields
@@ -800,11 +799,16 @@ const CALLER_FIELDS: usize = 10;
 #[test]
 fn what_a_modules_author_faces_does_not_widen() {
     let source = |file: &str| std::fs::read_to_string(repository().join(file)).unwrap();
-    let (module, project, access) = (
+    let (module, access) = (
         source("kernel/src/module.rs"),
-        source("kernel/src/project.rs"),
         source("kernel/src/access.rs"),
     );
+    let mut kernel = Vec::new();
+    sources(&repository().join("kernel/src"), &mut kernel);
+    let project: usize = (kernel.iter())
+        .map(|file| std::fs::read_to_string(file).unwrap())
+        .map(|code| methods(&code, "impl ModuleProject {", true))
+        .sum();
     for (name, counted, ceiling) in [
         (
             "kernel-module-methods",
@@ -813,7 +817,7 @@ fn what_a_modules_author_faces_does_not_widen() {
         ),
         (
             "kernel-module-project-methods",
-            methods(&project, "impl ModuleProject {", true),
+            project,
             MODULE_PROJECT_METHODS,
         ),
         (
@@ -845,6 +849,9 @@ fn the_width_counts_a_blocks_own_members_and_no_comment_nor_test() {
     assert_eq!(methods(code, "pub trait Module:", false), 2);
     assert_eq!(methods(code, "impl Module {", true), 1);
     assert_eq!(fields(code, "pub struct Call {"), 2);
+    // A second `impl` of the type widens it too.
+    let more = format!("{code}\nimpl Module {{\n    pub fn more(&self) {{}}\n}}");
+    assert_eq!(methods(&more, "impl Module {", true), 2);
 }
 
 /// How often `code` writes to the file system: it writes, makes, removes,
