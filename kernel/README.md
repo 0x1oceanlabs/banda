@@ -832,12 +832,13 @@ command (with its ID)
   0162, decision 8), and the list falls as each becomes one.
   Only the network module's engine crate depends on iroh, by any name
   (ADR 0177, decision 2), and on age (ADR 0184, decision 5).
-  Three more lists only fall (R4-02, R4-03): the crates the kernel builds
-  with (`kernel-dependencies`, here); the lines of `kernel/src` and of
-  `engine/src` without their tests, each under a ceiling that follows it
-  down (`kernel-lines`, `engine-lines`); and the methods that act as a
-  call, with no command ID and so no receipt (`acting-calls`), the last
-  two in `engine/src/apps.rs`.
+  Three more lists only fall (R4-02, R4-03): the crates the kernel and
+  `kernel/base` build with (`kernel-dependencies`, here); the lines of the
+  kernel, with `kernel/base`, and of `engine/src` without their tests, each
+  under a ceiling that follows it down (`kernel-lines`, `engine-lines`);
+  and the methods that act and are no command, so they have no command ID
+  and leave no receipt (`acting-without-receipt`), the last two in
+  `engine/src/apps.rs`.
 - **The fence's tests** make real namespaces. Where the system refuses
   them, as devbox's CI containers do, each says why and skips;
   `scripts/check.sh` outside CI sets `BANDA_FENCE_TESTS=require`, so there

@@ -2005,12 +2005,14 @@ mod tests {
         );
     }
 
-    /// The methods that act as a call, not a command (R4-02): they have
-    /// no command ID, so they leave no receipt and no record, and a phone
-    /// sending one again acts twice. Those are these alone; a new method
-    /// that acts is a command, and one made a command leaves the list.
-    // list: acting-calls
-    const ACTING_CALLS: &[&str] = &[
+    /// The methods that act and are no command (R4-02), calls and streams:
+    /// they have no command ID, so they leave no receipt and no record, and
+    /// a phone sending one again acts twice. Those are these alone; a new
+    /// method that acts is a command, and one made a command leaves the
+    /// list.
+    // list: acting-without-receipt
+    const ACTING_WITHOUT_RECEIPT: &[&str] = &[
+        "agents.write",
         "browser.act",
         "browser.close",
         "browser.hand_back",
@@ -2023,6 +2025,11 @@ mod tests {
         "browser.setup_cancel",
         "browser.setup_start",
         "browser.stop",
+        "files.bring",
+        "files.copy",
+        "files.move",
+        "files.place",
+        "git.act",
         "git.branch",
         "git.init",
         "git.pack_folder",
@@ -2071,40 +2078,54 @@ mod tests {
     fn a_method_that_acts_is_a_command_but_those_listed() {
         let acting: BTreeSet<String> = every_method()
             .into_iter()
-            .filter(|(_, method)| method.does == Does::Act && method.kind == Kind::Call)
+            .filter(|(_, method)| method.does == Does::Act && method.kind != Kind::Command)
             .map(|(name, _)| name)
             .collect();
-        let listed: BTreeSet<String> = ACTING_CALLS.iter().map(|name| name.to_string()).collect();
+        let listed: BTreeSet<String> = ACTING_WITHOUT_RECEIPT
+            .iter()
+            .map(|name| name.to_string())
+            .collect();
         let new: Vec<_> = acting.difference(&listed).collect();
         assert!(
             new.is_empty(),
-            "{new:?} act as calls: make each a command, which leaves a receipt (R4-02)"
+            "{new:?} act and are no command: make each a command, which leaves a receipt (R4-02)"
         );
         let gone: Vec<_> = listed.difference(&acting).collect();
         assert!(
             gone.is_empty(),
-            "{gone:?} act as calls no more: take them out of ACTING_CALLS"
+            "{gone:?} are commands now, or act no more: take them out of ACTING_WITHOUT_RECEIPT"
         );
     }
 
     /// The kernel and the engine's crate stay narrow (R4-03): the lines
-    /// of each folder's sources without their tests have a ceiling, today's
-    /// lines rounded up to the next 100. One over its ceiling fails, and so
-    /// does one more than `NARROW_SLACK` lines under it, whose ceiling
-    /// falls to it. What either gains belongs in a module, or a part of
-    /// its own.
-    const NARROW_SLACK: usize = 300;
+    /// of their sources without their tests, the kernel's with
+    /// `kernel/base`'s, have a ceiling, today's lines rounded up to the
+    /// next 100. One over its ceiling fails, and so does one more than
+    /// `NARROW_SLACK` lines under it, whose ceiling falls to it: wide, so
+    /// two PRs that each cut some do not redden `main` together. What
+    /// either gains belongs in a module, or a part of its own.
+    const NARROW_SLACK: usize = 1000;
     // list: kernel-lines
-    const KERNEL_LINES: usize = 21_400;
+    const KERNEL_LINES: usize = 21_800;
     // list: engine-lines
     const ENGINE_LINES: usize = 15_400;
 
     #[test]
     fn the_kernel_and_the_engine_crate_grow_by_no_more_than_their_ceilings() {
         let mut wrong = Vec::new();
-        for (folder, ceiling) in [("kernel/src", KERNEL_LINES), ("engine/src", ENGINE_LINES)] {
+        let parts = [
+            (
+                "the kernel",
+                &["kernel/src", "kernel/base/src"][..],
+                KERNEL_LINES,
+            ),
+            ("engine/src", &["engine/src"][..], ENGINE_LINES),
+        ];
+        for (folder, sources, ceiling) in parts {
             let mut files = Vec::new();
-            rust_sources(&repository().join(folder), &mut files);
+            for source in sources {
+                rust_sources(&repository().join(source), &mut files);
+            }
             let lines: usize = (files.iter())
                 .map(|file| lines_without_tests(&std::fs::read_to_string(file).unwrap()))
                 .sum();
