@@ -7,9 +7,11 @@
  */
 import { existsSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { Refused as Refusal } from "@banda/contract"
 import { tomlOf } from "@banda/contract/settings"
 import {
   type Answers,
+  Broke,
   Engine,
   Look,
   Refused,
@@ -32,15 +34,17 @@ export const settingsLayer = Layer.effect(Settings)(
         Effect.flatMap(engine.client, (client) =>
           Effect.tryPromise({
             try: () =>
-              client.command("settings.set", {
+              client.command("keys.settings_set", {
                 file,
                 key,
                 value: tomlOf(value),
               }),
+            // The engine's refusal is the Person's to read; anything
+            // else, as a connection lost, broke.
             catch: (error) =>
-              new Refused({
-                message: error instanceof Error ? error.message : String(error),
-              }),
+              error instanceof Refusal
+                ? new Refused({ message: error.message })
+                : new Broke({ message: String(error) }),
           })
         ).pipe(Effect.asVoid),
       reveal: (config, file) =>

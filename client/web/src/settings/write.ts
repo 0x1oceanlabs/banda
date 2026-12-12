@@ -3,6 +3,7 @@ import type { Listed } from "@banda/contract/look"
 import { problem } from "@banda/ui/lib/words"
 import type { SettingsWriter } from "@banda/ui/settings"
 import type { WindowApi } from "@banda/ui/module"
+import { device } from "../boot"
 
 /** What a write of a settings file came to, to the console where it went
  * wrong: the look brings a change back, so nothing else waits on it. */
@@ -60,22 +61,36 @@ export function settingsThrough(engine: Engine) {
 }
 
 const NOT_YET = ["Banda has not reached this machine's engine yet."]
+const ONLY_THE_APP = ["Only Banda's app writes the settings."]
+
+/** A writer that writes nothing, and says `why`. */
+const refusing = (why: string[]): SettingsRenamer => ({
+  set: () => Promise.resolve(why),
+  reset: () => Promise.resolve(why),
+  rename: () => Promise.resolve(why),
+})
+
+/** Where this device's settings go now: through the engine its window
+ * opened, where the device writes them at all; a browser writes no
+ * machine's files (`device.settings.writes`). */
+const here = (): SettingsRenamer =>
+  !device.settings.writes()
+    ? refusing(ONLY_THE_APP)
+    : opened
+      ? throughEngine(opened)
+      : refusing(NOT_YET)
 
 /** This device's files, through the engine the window opened. */
 export const onThisDevice: SettingsRenamer = {
-  set: (file, key, value) =>
-    opened
-      ? throughEngine(opened).set(file, key, value)
-      : Promise.resolve(NOT_YET),
-  reset: (file, key) =>
-    opened ? throughEngine(opened).reset(file, key) : Promise.resolve(NOT_YET),
-  rename: (file, key, to) =>
-    opened
-      ? throughEngine(opened).rename(file, key, to)
-      : Promise.resolve(NOT_YET),
+  set: (file, key, value) => here().set(file, key, value),
+  reset: (file, key) => here().reset(file, key),
+  rename: (file, key, to) => here().rename(file, key, to),
 }
 
 /** The themes this machine has, as `banda look themes` lists them (ADR
- * 0007); none before the window opened its engine. */
+ * 0007); none where the device writes no settings, or before the window
+ * opened its engine. */
 export const themesHere = (): Promise<Listed[]> =>
-  opened ? opened.call("look.themes", {}) : Promise.resolve([])
+  device.settings.writes() && opened
+    ? opened.call("look.themes", {})
+    : Promise.resolve([])
