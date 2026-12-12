@@ -8,7 +8,7 @@
  * satisfies it, and stays with its desktop adapter in
  * `client/web/src/boot/` (decision 4).
  */
-import type { Address, Named, ProjectId } from "@banda/contract"
+import type { Address, Named, Params, ProjectId } from "@banda/contract"
 import type { Machine } from "@banda/contract/network"
 import type { Listed, Look } from "@banda/contract/look"
 import type { HostsDevice } from "./hosts"
@@ -238,6 +238,17 @@ type Stop = (() => void) | undefined
 export interface Device extends Pick<PaneDevice, "has"> {
   /** Where this machine's engine listens now (ADR 0124, decision 5). */
   engine: () => Promise<Address>
+  /** Where this device reads a file's bytes, or a page for a frame, by
+   * the token `token` an engine gave for `use` (`bytes.issue`): this
+   * machine's engine's with `machine` null, else that machine's, by this
+   * device's name for it. The desktop relays its own hosts to each
+   * engine; a browser reads them at each machine's door. None where this
+   * device reaches no such machine. Never kept (ADR 0106, law 2). */
+  bytes: (
+    token: string,
+    use: Params<"bytes.issue">["use"],
+    machine: string | null
+  ) => string | null
   /** Where a file another app dropped is on this computer's disk, as the
    * desktop reads it; none in a browser, which never says. A Pane holds
    * it stamped (`PaneDevice.pathOf`). */

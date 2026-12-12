@@ -2,7 +2,8 @@
  * A file's URL (ADR 0073, decision 5; ADR 0106, decision 6), kept fresh.
  * The engine of the Pane's session gives a token for a file
  * (`bytes.issue`), which serves it for an hour, or until that engine
- * restarts; the desktop relays the URL that names it to that engine. So
+ * restarts; the device reads it there, the desktop by relaying the URL
+ * to that engine, a browser at its door (`bytesBy`). So
  * a Pane keeps its file's path, never the URL, and asks again before the
  * hour ends, and once its engine restarted.
  */
@@ -21,16 +22,29 @@ export type Use = Params<"bytes.issue">["use"]
 /** How long after one URL the next is asked for: within its hour. */
 const RENEW = 50 * 60 * 1000
 
-/** The sessions whose tokens the desktop relays (`relayBytesFrom`), each
- * with its machine's name in `hosts.toml`, or null for this machine. */
+/** The sessions whose tokens this device reads, each with its machine's
+ * name, or null for this machine (`relayBytesFrom`). */
 const relayed = new WeakMap<Engine, string | null>()
 
+/** How this device names a token's URL: the device port's `bytes`, given
+ * once as the page starts (`bytesBy`). None before, as in tests. */
+let address: (
+  token: string,
+  use: Use,
+  machine: string | null
+) => string | null = () => null
+
+/** Takes how this device names a file's URL (the device port's `bytes`):
+ * the desktop on its own hosts, a browser at each machine's door. */
+export function bytesBy(made: typeof address): void {
+  address = made
+}
+
 /**
- * The desktop relays the tokens of `engine` (ADR 0106, steps 4b and 4c):
- * this window's own engine, or, with `machine`, that machine's by its name
- * in `hosts.toml`, which the URL names so the desktop takes it to that
- * machine's engine. A session not given here gets no URL, so no token of
- * another machine's goes to this one's engine.
+ * This device reads the tokens of `engine` (ADR 0106, steps 4b and 4c):
+ * this window's own engine, or, with `machine`, that machine's by this
+ * device's name for it. A session not given here gets no URL, so no
+ * token of another machine's goes to this one's engine.
  */
 export function relayBytesFrom(
   engine: Engine,
@@ -40,24 +54,22 @@ export function relayBytesFrom(
 }
 
 /**
- * The URL that names the token `token` for `use`, which machine `machine`'s
- * engine gave, or this machine's with none: `app://preview/…` for a page,
- * `app://files/…` for the rest. It is the one place a URL is made, so a
- * client with no desktop differs only here. It is never kept (ADR 0106,
- * law 2): the machine's name means nothing past this device.
+ * The URL that names the token `token` for `use`, which machine
+ * `machine`'s engine gave, or this machine's with none, as this device
+ * reads it (`bytesBy`); none where it reaches no such machine. It is the
+ * one place a URL is made. It is never kept (ADR 0106, law 2).
  */
 export function bytesUrl(
   token: string,
   use: Use,
   machine: string | null = null
-): string {
-  const host = use === "page" ? "preview" : "files"
-  return `app://${host}/${machine === null ? "" : `${machine}/`}${token}`
+): string | null {
+  return address(token, use, machine)
 }
 
 /** The URL of the page `engine`, a Pane's session, gave the token `token`
  * for, as a frame loads it, as a Visual's (`agents.visual_link`); none
- * for a session the desktop does not relay (`relayBytesFrom`). */
+ * for a session this device does not read (`relayBytesFrom`). */
 export function pageUrl(engine: Engine, token: string): string | null {
   const machine = relayed.get(engine)
   return machine === undefined ? null : bytesUrl(token, "page", machine)
@@ -67,8 +79,7 @@ export function pageUrl(engine: Engine, token: string): string | null {
  * How a Pane on `engine`, its session, asks for a URL of a file in
  * Project `project`, for `use`: the path relative to the Project's folder
  * or whole, as the Person reads it; null when the engine refuses it. None
- * for a session the desktop does not relay (`relayBytesFrom`): with no
- * desktop, as in the browser build and in tests.
+ * for a session this device does not read (`relayBytesFrom`).
  */
 export function fileMint(
   engine: Engine,

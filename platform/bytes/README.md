@@ -12,8 +12,12 @@ The bytes behind those URLs are the engine's (`platform/bytes`; ADR
 0106, decision 6). A Pane asks the engine of its session for a token,
 `bytes.issue {path, use}`, with the right and the reach `files.read`
 asks, and one function in `@banda/ui/hooks/use-file-url` makes the URL
-that names it: `app://files/<token>`, or `app://preview/<token>` for a
-page. Main relays those two hosts to the engine's `GET /b/<token>` and
+that names it, as the device port says (`Device.bytes`, P1-3): on the
+desktop `app://files/<token>`, or `app://preview/<token>` for a page; in
+a browser `<door>/b/<token>` and `<door>/p/<token>` at the door of the
+machine whose engine gave it, the one that served the page or one it was
+handed. Only the device's desktop adapter names `app://` in the page
+(`client/web/src/architecture.test.ts`). Main relays those two hosts to the engine's `GET /b/<token>` and
 `GET /p/<token>` (`relay` in `@banda/desktop-kit`), passing on only the
 range and what tells a frame's navigation from a page's fetch, and
 gives back the engine's answer as it came: main reads no file and finds
@@ -38,7 +42,7 @@ request waits while its machine is away, as a read may, and goes once
 it is back; it never has a refused machine tried again, which only the
 Person opening it does. The page knows which machine each session is:
 `KeptHosts` hands each host's engine to `relayBytesFrom` with its name
-as it makes it, and `bytesUrl` puts that name in the URL, which is never
+as it makes it, and the device puts that name in the URL, which is never
 kept (ADR 0106, law 2). So Files' previewers, Quick Look and a Thread's
 media draw another machine's files from that machine. "Save a copy to
 this Mac" is the window's `file.save-copy`, on a row of another

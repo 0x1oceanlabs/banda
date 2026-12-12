@@ -254,6 +254,42 @@ test("a browser keeps the machines it was handed, and reaches each at its own do
   await expect(device.hosts.engine("M1PRO")).rejects.toThrow("not let in")
 })
 
+test("a browser reads a file's bytes at the door of the machine whose engine gave the token, and of a machine it was not handed nowhere", async () => {
+  const mine = kept()
+  const device = browserDevice(mine, () => "wss://arc.example.ts.net/ws")
+  expect(device.bytes("f00d", "file", null)).toBe(
+    "https://arc.example.ts.net/b/f00d"
+  )
+  expect(device.bytes("f00d", "page", null)).toBe(
+    "https://arc.example.ts.net/p/f00d"
+  )
+  expect(device.bytes("f00d", "media", "M1PRO")).toBeNull()
+  const mac = {
+    name: "M1PRO",
+    host_key: "host-mac",
+    door: "https://m1pro.example.ts.net:8443",
+    device: "device-on-mac",
+  }
+  await device.hosts.hand([mac])
+  expect(device.bytes("f00d", "media", "M1PRO")).toBe(
+    "https://m1pro.example.ts.net:8443/b/f00d"
+  )
+  // Kept, the next start reads them once it reads its machines.
+  const again = browserDevice(mine, () => "wss://arc.example.ts.net/ws")
+  await again.hosts.engine("M1PRO")
+  expect(again.bytes("f00d", "page", "M1PRO")).toBe(
+    "https://m1pro.example.ts.net:8443/p/f00d"
+  )
+  // A page served by the loopback's door reads it there.
+  const local = browserDevice(kept(), () => "ws://127.0.0.1:7777/ws")
+  expect(local.bytes("f00d", "file", null)).toBe("http://127.0.0.1:7777/b/f00d")
+  // What is no door's address gives none, as it gives no socket.
+  await device.hosts.hand([{ ...mac, door: "https://m1pro.example.ts.net/x" }])
+  expect(device.bytes("f00d", "media", "M1PRO")).toBeNull()
+  await device.forget()
+  expect(device.bytes("f00d", "media", "M1PRO")).toBeNull()
+})
+
 test("two machines of one name are two hosts, and one handed twice is one", () => {
   const machine = (host_key: string) => ({
     name: "arc",

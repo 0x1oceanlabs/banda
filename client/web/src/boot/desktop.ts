@@ -9,7 +9,7 @@
  * machine's door, each part does nothing, and what answers says so, but
  * the engine: a browser's is the door that served it (`browser.ts`).
  */
-import type { Address } from "@banda/contract"
+import type { Address, Params } from "@banda/contract"
 import type { Machine } from "@banda/contract/network"
 import type { Listed, Look } from "@banda/contract/look"
 import {
@@ -64,6 +64,19 @@ export const device = {
     const host = desktop()
     if (!host) return browser.engine()
     return signedBy(host, await host.engine())
+  },
+  /** Where a file's bytes are: on the desktop, its byte host
+   * `app://files` or, for a page, its sandbox host `app://preview`, which
+   * main relays to the engine of the machine the URL names, or this
+   * one's (ADR 0106, steps 4b and 4c); in a browser, at the door. */
+  bytes: (
+    token: string,
+    use: Params<"bytes.issue">["use"],
+    machine: string | null
+  ): string | null => {
+    if (!desktop()) return browser.bytes(token, use, machine)
+    const host = use === "page" ? "preview" : "files"
+    return `app://${host}/${machine === null ? "" : `${machine}/`}${token}`
   },
   /** The other machines of `hosts.toml`, as the desktop reaches them over
    * ssh (ADR 0081, decision 4). A browser has those the machine at its
