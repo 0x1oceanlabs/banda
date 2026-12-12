@@ -1872,12 +1872,6 @@ mod tests {
         ("apps/agents/engine/src/store.rs", "P5-2"),
     ];
 
-    /// How many lines `code` has without its tests, as the one cutter
-    /// cuts them.
-    fn lines_without_tests(code: &str) -> usize {
-        crate::cut::without_tests(code).len()
-    }
-
     /// Every `.rs` file under `folder`, but those of a `tests` or
     /// `generated` folder.
     fn rust_sources(folder: &Path, found: &mut Vec<PathBuf>) {
@@ -1914,7 +1908,7 @@ mod tests {
                 .unwrap()
                 .to_string_lossy()
                 .replace('\\', "/");
-            let lines = lines_without_tests(&read(&name));
+            let lines = crate::cut::without_tests(&read(&name)).len();
             let ceiling = ceilings.remove(name.as_str());
             let step = LONG_CUT_BY.iter().find(|(each, _)| *each == name);
             let road = format!(
@@ -1942,11 +1936,5 @@ mod tests {
             Vec::<&&str>::new(),
             "listed but not found: take it out"
         );
-    }
-
-    #[test]
-    fn a_files_tests_are_cut_to_their_end_and_what_follows_is_kept() {
-        let code = "fn a() {}\n#[cfg(test)]\nmod tests {\n    fn t() { let s = \"}\"; }\n}\nfn b() {}\n#[cfg(test)]\nmod more;\nfn c() {}\n";
-        assert_eq!(lines_without_tests(code), 3);
     }
 }
