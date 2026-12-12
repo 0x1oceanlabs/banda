@@ -485,13 +485,12 @@ fn the_kernel_builds_with_the_crates_listed_alone() {
     let mut found = Vec::new();
     for crate_ in ["kernel", "kernel/base"] {
         let manifest = repository().join(crate_).join("Cargo.toml");
-        let manifest: toml::Table = std::fs::read_to_string(manifest).unwrap().parse().unwrap();
-        let targets = (manifest
-            .get("target")
-            .and_then(toml::Value::as_table)
-            .into_iter())
-        .flat_map(|targets| targets.values());
-        for table in std::iter::once(&toml::Value::Table(manifest.clone())).chain(targets) {
+        let manifest =
+            toml::Value::Table(std::fs::read_to_string(manifest).unwrap().parse().unwrap());
+        let targets = (manifest.get("target").and_then(toml::Value::as_table))
+            .into_iter()
+            .flat_map(|targets| targets.values());
+        for table in std::iter::once(&manifest).chain(targets) {
             for kind in ["dependencies", "build-dependencies"] {
                 found.extend(names(table.get(kind)));
             }

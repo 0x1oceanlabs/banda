@@ -1928,6 +1928,30 @@ mod tests {
         kept
     }
 
+    /// What is wrong with `name`'s `lines` against its `ceiling`: over it,
+    /// with the `road` out, or more than `slack` under it, whose ceiling
+    /// then falls to it.
+    fn against_ceiling(
+        name: &str,
+        lines: usize,
+        ceiling: usize,
+        slack: usize,
+        road: &str,
+    ) -> Option<String> {
+        if lines > ceiling {
+            Some(format!(
+                "{name} has {lines} lines without its tests, over its ceiling {ceiling}: {road}"
+            ))
+        } else if ceiling - lines > slack {
+            Some(format!(
+                "{name} has {lines} lines without its tests, {} under its ceiling {ceiling}: lower it",
+                ceiling - lines
+            ))
+        } else {
+            None
+        }
+    }
+
     /// Every `.rs` file under `folder`, but those of a `tests` or
     /// `generated` folder.
     fn rust_sources(folder: &Path, found: &mut Vec<PathBuf>) {
@@ -1973,17 +1997,13 @@ mod tests {
                     .unwrap_or_default()
             );
             match ceiling {
-                None if lines > LONG => {
-                    wrong.push(format!("{name} has {lines} lines without its tests, over {LONG}: {road}"))
+                None if lines > LONG => wrong.push(format!(
+                    "{name} has {lines} lines without its tests, over {LONG}: {road}"
+                )),
+                Some(ceiling) => {
+                    wrong.extend(against_ceiling(&name, lines, ceiling, LONG_SLACK, &road))
                 }
-                Some(ceiling) if lines > ceiling => wrong.push(format!(
-                    "{name} has {lines} lines without its tests, over its ceiling {ceiling}: {road}"
-                )),
-                Some(ceiling) if ceiling - lines > LONG_SLACK => wrong.push(format!(
-                    "{name} has {lines} lines without its tests, {} under its ceiling {ceiling}: lower it",
-                    ceiling - lines
-                )),
-                _ => {}
+                None => {}
             }
         }
         assert_eq!(wrong, Vec::<String>::new());
@@ -2101,35 +2121,32 @@ mod tests {
 
     #[test]
     fn the_kernel_and_the_engine_crate_grow_by_no_more_than_their_ceilings() {
-        let mut wrong = Vec::new();
-        let parts = [
-            (
-                "the kernel",
-                &["kernel/src", "kernel/base/src"][..],
-                KERNEL_LINES,
-            ),
-            ("engine/src", &["engine/src"][..], ENGINE_LINES),
-        ];
-        for (folder, sources, ceiling) in parts {
+        let lines = |sources: &[&str]| -> usize {
             let mut files = Vec::new();
             for source in sources {
                 rust_sources(&repository().join(source), &mut files);
             }
-            let lines: usize = (files.iter())
-                .map(|file| lines_without_tests(&std::fs::read_to_string(file).unwrap()))
-                .sum();
-            if lines > ceiling {
-                wrong.push(format!(
-                    "{folder} has {lines} lines without its tests, over its ceiling {ceiling}: \
-                     move a part into a module of its own, or ask Roma (R4-03)"
-                ));
-            } else if ceiling - lines > NARROW_SLACK {
-                wrong.push(format!(
-                    "{folder} has {lines} lines without its tests, {} under its ceiling {ceiling}: lower it",
-                    ceiling - lines
-                ));
-            }
-        }
+            (files.iter())
+                .map(|file| {
+                    let name = file.strip_prefix(repository()).unwrap().to_string_lossy();
+                    lines_without_tests(&read(&name))
+                })
+                .sum()
+        };
+        let road = "move a part into a module of its own, or ask Roma (R4-03)";
+        let wrong: Vec<String> = [
+            (
+                "the kernel",
+                lines(&["kernel/src", "kernel/base/src"]),
+                KERNEL_LINES,
+            ),
+            ("engine/src", lines(&["engine/src"]), ENGINE_LINES),
+        ]
+        .into_iter()
+        .filter_map(|(part, lines, ceiling)| {
+            against_ceiling(part, lines, ceiling, NARROW_SLACK, road)
+        })
+        .collect();
         assert_eq!(wrong, Vec::<String>::new());
     }
 
