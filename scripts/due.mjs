@@ -6,14 +6,15 @@
 // day ago or more, with `ci`, `tests (Windows)` and `macos` green at its
 // commit (`saidAt`), and promote's own dry run whole. It keeps one open
 // issue, labelled `stable-due`: it opens one, writes a newer Dev into the
-// one open, and closes it once the Stable is at its Dev or above. It
-// promotes nothing: Roma's yes does, by `scripts/promote.mjs` (ADR 0141,
+// one open, or one in place of a Dev withdrawn, and closes it once the
+// Stable is at its Dev or above. A Dev in an issue Roma closed is not
+// proposed again, nor one below it. It promotes nothing: Roma's yes does, by `scripts/promote.mjs` (ADR 0141,
 // decision 2). It calls GitHub with GH_TOKEN, or the token `gh` holds.
 import { execFileSync } from "node:child_process"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { above, numberOf } from "../sdk/contract/src/version.ts"
+import { above, isVersion, numberOf } from "../sdk/contract/src/version.ts"
 import {
   REPO,
   everyRelease,
@@ -36,23 +37,30 @@ const LABEL = "stable-due"
 /** Where the issue keeps the version it proposes. */
 const MARK = /<!-- stable-due (\S+) -->/
 
-/** The newest Dev of `releases` that held at `now`, with each run's line
- * and promote's dry run, which `tried(number)` gives as `{ ok, text }`. */
-async function held(github, repo, releases, now, tried) {
-  const stable = stablesIn(releases)[0]
-  const devs = outIn(releases).filter(
-    (release) => !stable || above(versionOf(release), versionOf(stable))
+/** The newest Dev of `out` above `floor` that held at `now`, with each
+ * run's line and promote's dry run, which `tried(number)` gives as
+ * `{ ok, text }`. A Dev whose runs cannot be read is passed over. */
+async function held(github, repo, out, floor, now, tried) {
+  const devs = out.filter(
+    (release) =>
+      (!floor || above(versionOf(release), floor)) &&
+      now - Date.parse(release.published_at) >= HELD
   )
   for (const release of devs.slice(0, LOOKED)) {
-    if (now - Date.parse(release.published_at) < HELD) continue
-    const { sha, commit } = await github(
-      "GET",
-      `/repos/${repo}/commits/${release.tag_name}`
-    )
-    const at = { sha, date: commit.committer.date }
-    const runs = await Promise.all(
-      RUNS.map((workflow) => saidAt(github, repo, at, workflow))
-    )
+    let runs
+    try {
+      const { sha, commit } = await github(
+        "GET",
+        `/repos/${repo}/commits/${release.tag_name}`
+      )
+      const at = { sha, date: commit.committer.date }
+      runs = await Promise.all(
+        RUNS.map((workflow) => saidAt(github, repo, at, workflow))
+      )
+    } catch (error) {
+      console.error(`${release.tag_name}: ${error.message}`)
+      continue
+    }
     if (runs.some((run) => run.conclusion !== "success")) continue
     const dry = tried(numberOf(versionOf(release)))
     if (!dry.ok) continue
@@ -84,28 +92,51 @@ function bodyOf({ release, runs, dry }) {
   ].join("\n")
 }
 
+/** The version an issue proposes, as its mark keeps it. */
+function markOf(issue) {
+  const version = MARK.exec(issue.body ?? "")?.[1]
+  return version && isVersion(version) ? version : undefined
+}
+
 /** One day's run: what it did, in a line. */
 export async function due(github, repo, now, tried) {
   const releases = await everyRelease(github, repo)
+  const out = outIn(releases)
   const stable = stablesIn(releases)[0]
-  const open = await github(
+  const issues = await github(
     "GET",
-    `/repos/${repo}/issues?labels=${LABEL}&state=open&per_page=10`
+    `/repos/${repo}/issues?labels=${LABEL}&state=all&per_page=30`
   )
-  const issue = open[0]
-  const proposed = issue && MARK.exec(issue.body ?? "")?.[1]
-  if (issue && proposed && stable && !above(proposed, versionOf(stable))) {
+  const issue = issues.find((one) => one.state === "open")
+  const proposed = issue && markOf(issue)
+  // Not above the Stable, nor above a Dev an issue was closed on: one
+  // Roma closed is not proposed again.
+  const floor = [
+    stable && versionOf(stable),
+    ...issues.filter((one) => one.state === "closed").map(markOf),
+  ]
+    .filter(Boolean)
+    .reduce((high, one) => (!high || above(one, high) ? one : high), undefined)
+  const close = async (why, reason) => {
     await github("POST", `/repos/${repo}/issues/${issue.number}/comments`, {
-      body: `${stable.name} is out: done.\n\nMade in [Banda](https://banda.so)`,
+      body: `${why}\n\nMade in [Banda](https://banda.so)`,
     })
     await github("PATCH", `/repos/${repo}/issues/${issue.number}`, {
       state: "closed",
-      state_reason: "completed",
+      state_reason: reason,
     })
-    return `closed #${issue.number}: ${stable.name} is out`
+    return `closed #${issue.number}: ${why}`
   }
-  const found = await held(github, repo, releases, now, tried)
-  if (!found) return "no Dev held"
+  if (proposed && stable && !above(proposed, versionOf(stable))) {
+    return close(`${stable.name} is out: done.`, "completed")
+  }
+  const there = proposed && out.some((one) => versionOf(one) === proposed)
+  const found = await held(github, repo, out, floor, now, tried)
+  if (!found) {
+    return issue && !there
+      ? close("Its Dev is not out any more, and no other held.", "not_planned")
+      : "no Dev held"
+  }
   const version = versionOf(found.release)
   const title = `A Stable is due: ${found.release.name}`
   if (!issue) {
@@ -116,7 +147,7 @@ export async function due(github, repo, now, tried) {
     })
     return `opened #${made.number} for ${version}`
   }
-  if (proposed && !above(version, proposed)) {
+  if (there && !above(version, proposed)) {
     return `#${issue.number} has ${proposed} already`
   }
   await github("PATCH", `/repos/${repo}/issues/${issue.number}`, {
