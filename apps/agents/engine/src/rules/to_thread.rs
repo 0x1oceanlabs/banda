@@ -4,12 +4,6 @@
 use crate::model::{Opener, ThreadId, TurnState};
 use banda_kernel::{ProjectId, Refusal};
 
-/// The Thread an Agent writes from: its own. An Agent of no Thread, as
-/// one a test makes up, writes nowhere.
-pub fn own_thread(thread: Option<ThreadId>) -> Result<ThreadId, Refusal> {
-    thread.ok_or_else(|| Refusal::forbidden("An Agent writes from its own Task."))
-}
-
 /// Whether the Agent of Thread `from` may write to Thread `to`, titled
 /// `title` (ADR 0019, decision 4). `asks`: its Agent waits for its Person
 /// to answer a Question. `waiting`: the Threads that wait for `from`'s
@@ -166,7 +160,7 @@ mod tests {
             "Task \"Plan\" waits for its Person to answer a Question; \
              write to it once they have."
         );
-        let nowhere = own_thread(None).unwrap_err();
+        let nowhere = crate::rules::message::own_thread(None).unwrap_err();
         assert_eq!(nowhere.message, "An Agent writes from its own Task.");
     }
 

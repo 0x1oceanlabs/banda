@@ -43,10 +43,11 @@ use crate::images::{Images, blocking};
 use crate::kept;
 use crate::live::{Hold, Live};
 use crate::model::{Fact, ImageId, ThreadId, VisualId};
+use crate::moving::rows::{self, ImageRow, ThreadRows};
 use crate::notices::{self, NOTICE};
 use crate::rules::to_project::{Stands, may_go_to, may_move, moves_here, notice};
 use crate::search;
-use crate::store::{self, ImageRow, ThreadRows};
+use crate::store;
 use crate::visuals::Visuals;
 use crate::writer;
 use banda_harnesses::claude_sessions;
@@ -175,7 +176,7 @@ pub(crate) fn leaving(sql: &Connection, thread: ThreadId, across: bool) -> Resul
     if !across {
         moves_here(rows.own("copy"))?;
     }
-    let images = store::thread_images(sql, thread)?;
+    let images = rows::thread_images(sql, thread)?;
     let now = store::evidence::<Evidence>(sql, thread)?;
     let mut before = store::sessions::<Evidence>(sql, thread)?;
     // A session of a Harness it ran on before that forks, as a fork's
@@ -300,7 +301,7 @@ pub(crate) fn arrive(
     // Its messages are found here now, and no more there (ADR 0098,
     // decision 17).
     search::index_thread(tx.sql(), thread)?;
-    store::keep_images(tx.sql(), images)?;
+    rows::keep_images(tx.sql(), images)?;
     let arrived = Fact::ThreadArrived {
         thread,
         from,

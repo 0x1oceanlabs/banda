@@ -1,0 +1,510 @@
+//! A Task whole, as the module's tables hold it, for its move to another
+//! Project or machine (ADR 0098, decision 14; ADR 0116): its rows, read,
+//! carried and written again, and its images' rows apart. The context
+//! `moving`'s own (P5-2, #3118); which tables hold a Task is the store's
+//! [`THREAD_TABLES`], which deleting reads too.
+
+use crate::model::{Body, Image, ItemId, ThreadId, TurnState};
+use crate::store::{THREAD_TABLES, json, word};
+use banda_kernel::{Error, Participant};
+use rusqlite::{Connection, params};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+/// A Thread whole, as the module's tables hold it: each table's rows of
+/// it, in the order they were written, with the columns' names. Every
+/// Project's store has the same columns, as each ran the same migrations,
+/// so a Thread moves to another Project as these rows (ADR 0098,
+/// decision 14).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ThreadRows(Vec<TableRows>);
+
+#[derive(Clone, Debug, PartialEq)]
+struct TableRows {
+    table: &'static str,
+    columns: Vec<String>,
+    rows: Vec<Vec<rusqlite::types::Value>>,
+}
+
+/// A Thread's rows as another machine's engine reads them (ADR 0116,
+/// decision 4): each table by its name, its columns, and each value by
+/// its kind, a blob in base64.
+#[derive(Serialize, Deserialize)]
+struct CarriedTable {
+    table: String,
+    columns: Vec<String>,
+    rows: Vec<Vec<CarriedValue>>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum CarriedValue {
+    Null,
+    Integer(i64),
+    Real(f64),
+    Text(String),
+    Blob(String),
+}
+
+impl Serialize for ThreadRows {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        use base64::Engine as _;
+        use rusqlite::types::Value;
+        let carried = |value: &Value| match value {
+            Value::Null => CarriedValue::Null,
+            Value::Integer(n) => CarriedValue::Integer(*n),
+            Value::Real(n) => CarriedValue::Real(*n),
+            Value::Text(text) => CarriedValue::Text(text.clone()),
+            Value::Blob(bytes) => {
+                CarriedValue::Blob(base64::engine::general_purpose::STANDARD.encode(bytes))
+            }
+        };
+        let tables: Vec<CarriedTable> = (self.0.iter())
+            .map(|table| CarriedTable {
+                table: table.table.to_owned(),
+                columns: table.columns.clone(),
+                rows: (table.rows.iter())
+                    .map(|row| row.iter().map(carried).collect())
+                    .collect(),
+            })
+            .collect();
+        tables.serialize(to)
+    }
+}
+
+impl<'de> Deserialize<'de> for ThreadRows {
+    /// Only the tables a Thread has here, in their order: rows of any
+    /// other shape are no Thread this engine keeps.
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        use base64::Engine as _;
+        use rusqlite::types::Value;
+        use serde::de::Error as _;
+        let carried = Vec::<CarriedTable>::deserialize(from)?;
+        if carried.len() != THREAD_TABLES.len() {
+            return Err(D::Error::custom("not a Task's tables"));
+        }
+        let mut tables = Vec::with_capacity(carried.len());
+        for (carried, (table, _)) in carried.into_iter().zip(THREAD_TABLES) {
+            if carried.table != table {
+                return Err(D::Error::custom("not a Task's tables"));
+            }
+            let width = carried.columns.len();
+            let mut rows = Vec::with_capacity(carried.rows.len());
+            for row in carried.rows {
+                if row.len() != width {
+                    return Err(D::Error::custom("a row of another width"));
+                }
+                let row = row.into_iter().map(|value| {
+                    Ok(match value {
+                        CarriedValue::Null => Value::Null,
+                        CarriedValue::Integer(n) => Value::Integer(n),
+                        CarriedValue::Real(n) => Value::Real(n),
+                        CarriedValue::Text(text) => Value::Text(text),
+                        CarriedValue::Blob(text) => Value::Blob(
+                            (base64::engine::general_purpose::STANDARD.decode(text))
+                                .map_err(D::Error::custom)?,
+                        ),
+                    })
+                });
+                rows.push(row.collect::<Result<Vec<_>, D::Error>>()?);
+            }
+            tables.push(TableRows {
+                table,
+                columns: carried.columns,
+                rows,
+            });
+        }
+        Ok(ThreadRows(tables))
+    }
+}
+
+impl ThreadRows {
+    /// The tables a Thread's rows are in here and each one's columns, in
+    /// their order: two engines that say the same keep a Thread the same
+    /// way, so one's rows go into the other's store (ADR 0116, decision
+    /// 3).
+    pub fn shape(sql: &Connection) -> Result<Vec<(String, Vec<String>)>, Error> {
+        let mut shape = Vec::with_capacity(THREAD_TABLES.len());
+        for (table, _) in THREAD_TABLES {
+            let statement = sql.prepare(&format!("SELECT * FROM {table} LIMIT 0"))?;
+            let columns = statement.column_names().map(str::to_owned).collect();
+            shape.push((table.to_owned(), columns));
+        }
+        Ok(shape)
+    }
+
+    /// `thread`'s rows, or none for a Thread there is not.
+    pub fn read(sql: &Connection, thread: ThreadId) -> Result<Option<ThreadRows>, Error> {
+        let mut tables = Vec::with_capacity(THREAD_TABLES.len());
+        for (table, whose) in THREAD_TABLES {
+            let mut statement = sql.prepare(&format!(
+                "SELECT * FROM {table} WHERE {whose} ORDER BY rowid"
+            ))?;
+            let columns: Vec<String> = statement.column_names().map(str::to_owned).collect();
+            let width = columns.len();
+            let rows = statement.query_map(params![thread], |row| {
+                (0..width).map(|at| row.get(at)).collect()
+            })?;
+            let rows = rows.collect::<rusqlite::Result<Vec<Vec<_>>>>()?;
+            tables.push(TableRows {
+                table,
+                columns,
+                rows,
+            });
+        }
+        let found = tables.first().is_some_and(|own| !own.rows.is_empty());
+        // Where it stands, and what a Person may do in it, is said again
+        // where it comes (ADR 0169, ADR 0170): what was said of it here is
+        // no row of its own to carry.
+        Ok(found.then(|| {
+            ThreadRows(tables)
+                .with_own_or_none("stands", None)
+                .with_own_or_none("said", None)
+        }))
+    }
+
+    /// Writes the rows in another Project's store, in the order they were
+    /// written, so each list reads as it did.
+    pub fn insert(&self, sql: &Connection) -> Result<(), Error> {
+        for TableRows {
+            table,
+            columns,
+            rows,
+        } in &self.0
+        {
+            let marks = vec!["?"; columns.len()].join(", ");
+            let mut statement = sql.prepare(&format!(
+                "INSERT INTO {table} ({}) VALUES ({marks})",
+                columns.join(", ")
+            ))?;
+            for row in rows {
+                statement.execute(rusqlite::params_from_iter(row))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether these rows, a Thread's in the Project it moved to, are
+    /// `came`, the rows it moved with, and the one notice that says it
+    /// came, kept for its Agent: nothing of it went on there since.
+    pub fn came_with(&self, came: &ThreadRows) -> bool {
+        const SAID: [&str; 2] = ["agents_items", "agents_notices"];
+        self.0.len() == came.0.len()
+            && self.0.iter().zip(&came.0).all(|(here, came)| {
+                let said = usize::from(SAID.contains(&here.table));
+                here.table == came.table
+                    && here.rows.len() == came.rows.len() + said
+                    && here.rows.starts_with(&came.rows)
+            })
+    }
+
+    /// The folders of kept files beneath `kept`, a Project's
+    /// ([`crate::kept::folder`]), its Person's messages in these rows name:
+    /// each by its name, a UUID, as a message names a file in one by its
+    /// absolute path. Only a Person keeps a file for a message
+    /// (`agents.keep`), so what an Agent wrote names none that goes.
+    pub fn kept_in(&self, kept: &Path) -> Vec<String> {
+        let [_, way] = beneath(kept);
+        let mut named = std::collections::BTreeSet::new();
+        for text in self.persons_messages() {
+            for (at, _) in text.match_indices(&way) {
+                let id = text.get(at + way.len()..at + way.len() + 36);
+                // Named as the folder is, which is how it is named there.
+                let named_so =
+                    |id: &&str| uuid::Uuid::try_parse(id).is_ok_and(|u| u.to_string() == *id);
+                if let Some(id) = id.filter(named_so) {
+                    named.insert(id.to_owned());
+                }
+            }
+        }
+        named.into_iter().collect()
+    }
+
+    /// These rows, each path they name in one of `kept`, folders of kept
+    /// files beneath `from`, the Project's they leave, named beneath `to`
+    /// instead, the one's they move to.
+    pub fn kept_moved(&self, from: &Path, to: &Path, kept: &[String]) -> ThreadRows {
+        let ways: Vec<(String, String)> = (beneath(from).into_iter().zip(beneath(to)))
+            .flat_map(|(from, to)| {
+                let named = |name: &String| (format!("{from}{name}"), format!("{to}{name}"));
+                kept.iter().map(named).collect::<Vec<_>>()
+            })
+            .collect();
+        let mut moved = self.clone();
+        let values = moved.0.iter_mut().flat_map(|table| &mut table.rows);
+        for value in values.flatten() {
+            if let rusqlite::types::Value::Text(text) = value {
+                for (from, to) in &ways {
+                    if text.contains(from.as_str()) {
+                        *text = text.replace(from.as_str(), to);
+                    }
+                }
+            }
+        }
+        moved
+    }
+
+    /// These rows, the Thread's own row's `column` `text` instead.
+    pub fn with_own(self, column: &str, text: String) -> ThreadRows {
+        self.with_own_or_none(column, Some(text))
+    }
+
+    /// These rows, the Thread's own row's `column` `text` instead, or
+    /// nothing.
+    pub fn with_own_or_none(mut self, column: &str, text: Option<String>) -> ThreadRows {
+        use rusqlite::types::Value;
+        if let Some(own) = self.0.first_mut()
+            && let Some(at) = own.columns.iter().position(|named| named == column)
+            && let Some(row) = own.rows.first_mut()
+        {
+            row[at] = text.map_or(Value::Null, Value::Text);
+        }
+        self
+    }
+
+    /// These rows with the Thread's queue held, when a turn waits in it
+    /// and nothing held it, and whether they changed so. A Thread arrives
+    /// so where it moves: the turns that wait start only once it left
+    /// where it was, as its queue is let go there, and a Person lets it
+    /// go when that word never came.
+    pub fn held_while_carried(mut self) -> (ThreadRows, bool) {
+        use rusqlite::types::Value;
+        let queued = Value::Text(word(TurnState::Queued));
+        let waits = self.0.iter().any(|table| {
+            let state = table.columns.iter().position(|named| named == "state");
+            table.table == "agents_turns"
+                && state.is_some_and(|at| table.rows.iter().any(|row| row[at] == queued))
+        });
+        let mut changed = false;
+        if waits
+            && let Some(own) = self.0.first_mut()
+            && let Some(at) = own.columns.iter().position(|named| named == "held")
+            && let Some(row) = own.rows.first_mut()
+            && row[at] == Value::Integer(0)
+        {
+            row[at] = Value::Integer(1);
+            changed = true;
+        }
+        (self, changed)
+    }
+
+    /// The text of the Thread's own row's `column`, if it has one.
+    pub fn own(&self, column: &str) -> Option<&str> {
+        let own = self.0.first()?;
+        let at = own.columns.iter().position(|named| named == column)?;
+        match own.rows.first()?.get(at)? {
+            rusqlite::types::Value::Text(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// These rows, all a Person wrote or asked in them `person`'s
+    /// instead: each machine is its own Person, so a Thread that comes
+    /// from another is this one's here (ADR 0116, decision 5). What an
+    /// Agent wrote stays its own.
+    pub fn persons_as(mut self, person: Participant) -> Result<ThreadRows, Error> {
+        use rusqlite::types::Value;
+        let here = json(&person)?;
+        for table in &mut self.0 {
+            let Some(at) = table.columns.iter().position(|named| named == "author") else {
+                continue;
+            };
+            for row in &mut table.rows {
+                if let Some(Value::Text(author)) = row.get_mut(at)
+                    && matches!(serde_json::from_str(author), Ok(Participant::Person(_)))
+                {
+                    author.clone_from(&here);
+                }
+            }
+        }
+        Ok(self)
+    }
+
+    /// The text of each message its Person wrote in these rows.
+    fn persons_messages(&self) -> impl Iterator<Item = String> + '_ {
+        use rusqlite::types::Value;
+        let items = self.0.iter().filter(|table| table.table == "agents_items");
+        items.flat_map(|table| {
+            let at = |name: &str| table.columns.iter().position(|named| named == name);
+            let (author, body) = (at("author"), at("body"));
+            table.rows.iter().filter_map(move |row| {
+                let text = |at: Option<usize>| match row.get(at?)? {
+                    Value::Text(text) => Some(text.as_str()),
+                    _ => None,
+                };
+                let by: Participant = serde_json::from_str(text(author)?).ok()?;
+                if by.agent().is_some() {
+                    return None;
+                }
+                match serde_json::from_str(text(body)?).ok()? {
+                    Body::Message { text, .. } => Some(text),
+                    _ => None,
+                }
+            })
+        })
+    }
+}
+
+/// How a row's text names a path beneath `folder`: as a JSON string
+/// writes it, as an item's body does, then as it is.
+fn beneath(folder: &Path) -> [String; 2] {
+    let plain = folder.join("").display().to_string();
+    let json = serde_json::Value::from(plain.as_str()).to_string();
+    [json[1..json.len() - 1].to_owned(), plain]
+}
+
+/// An image a Thread's items name, as the store keeps it, for another
+/// Project's store as the Thread moves there: with the item that carries
+/// it when that is one of the Thread's. A fork's items name their
+/// source's images, whose items stay the source's (ADR 0027).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ImageRow {
+    pub image: Image,
+    author: String,
+    added_at: i64,
+    pub(crate) item: Option<ItemId>,
+}
+
+impl ImageRow {
+    /// This image, a Person's `person`'s instead, as
+    /// [`ThreadRows::persons_as`] has a Thread's rows.
+    pub fn persons_as(mut self, person: Participant) -> Result<ImageRow, Error> {
+        if matches!(
+            serde_json::from_str(&self.author),
+            Ok(Participant::Person(_))
+        ) {
+            self.author = json(&person)?;
+        }
+        Ok(self)
+    }
+}
+
+/// The images `thread`'s items name, as [`drop_unsent_images`] reads
+/// what an item names, and those its items carry.
+pub fn thread_images(sql: &Connection, thread: ThreadId) -> Result<Vec<ImageRow>, Error> {
+    const ITEMS: &str = "SELECT id FROM agents_items WHERE thread = ?1";
+    let mut named = sql.prepare(&format!(
+        "SELECT id, mime, name, size, author, added_at,
+           CASE WHEN item IN ({ITEMS}) THEN item END
+         FROM agents_images WHERE item IN ({ITEMS}) OR id IN (
+           SELECT json_extract(image.value, '$.id')
+           FROM agents_items, json_each(agents_items.body, '$.images') AS image
+           WHERE agents_items.thread = ?1
+           UNION
+           SELECT json_extract(part.value, '$.image.id')
+           FROM agents_items, json_each(agents_items.body, '$.content') AS part
+           WHERE agents_items.thread = ?1 AND json_extract(part.value, '$.kind') = 'image'
+         ) ORDER BY rowid"
+    ))?;
+    let rows = named.query_map(params![thread], |row| {
+        Ok(ImageRow {
+            image: Image {
+                id: row.get(0)?,
+                mime: row.get(1)?,
+                name: row.get(2)?,
+                size: row.get(3)?,
+            },
+            author: row.get(4)?,
+            added_at: row.get(5)?,
+            item: row.get(6)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Keeps `images`, a Thread's that came here whole, after its items. One
+/// kept here already stays, given its item if it had none.
+pub fn keep_images(sql: &Connection, images: &[ImageRow]) -> Result<(), Error> {
+    let mut keep = sql.prepare(
+        "INSERT INTO agents_images (id, mime, name, size, author, added_at, item)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT (id) DO UPDATE SET item = COALESCE(agents_images.item, excluded.item)",
+    )?;
+    for ImageRow {
+        image,
+        author,
+        added_at,
+        item,
+    } in images
+    {
+        keep.execute(params![
+            image.id, image.mime, image.name, image.size, author, added_at, item
+        ])?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use banda_kernel::AgentId;
+
+    #[test]
+    fn a_thread_takes_the_files_kept_for_its_persons_messages_named_as_json_writes_them() {
+        use rusqlite::types::Value;
+        // A folder whose name JSON writes otherwise, as Windows' are.
+        let (from, to) = (Path::new(r"/data\one/files"), Path::new(r"/data\two/files"));
+        let (ours, theirs) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+        let path = |folder: &Path, id: uuid::Uuid| {
+            let path = folder.join(id.to_string()).join("notes.md");
+            path.display().to_string()
+        };
+        let said = |text: String| {
+            let body = Body::Message {
+                text,
+                images: Vec::new(),
+                answers: false,
+                tells: false,
+                from: None,
+            };
+            Value::Text(json(&body).unwrap())
+        };
+        let tool = |title: String| {
+            Value::Text(serde_json::json!({ "kind": "tool", "title": title }).to_string())
+        };
+        let by = |who: Participant| Value::Text(json(&who).unwrap());
+        let person = by(Participant::Person(banda_kernel::PersonId::new()));
+        let agent = by(Participant::Agent(AgentId::new()));
+        // Its title, plain text, names a kept file; its Person's message
+        // names it, which its Agent's tool reads; its Agent's message names
+        // another Thread's.
+        let rows = |folder: &Path| {
+            let title = Value::Text(format!("About {}", path(folder, ours)));
+            ThreadRows(vec![
+                TableRows {
+                    table: "agents_threads",
+                    columns: vec!["title".to_owned(), "sessions".to_owned()],
+                    rows: vec![vec![title, Value::Text("{}".to_owned())]],
+                },
+                TableRows {
+                    table: "agents_items",
+                    columns: vec!["author".to_owned(), "body".to_owned()],
+                    rows: vec![
+                        vec![
+                            person.clone(),
+                            said(format!("read @{}", path(folder, ours))),
+                        ],
+                        vec![agent.clone(), tool(format!("Read {}", path(folder, ours)))],
+                        vec![agent.clone(), said(format!("see @{}", path(from, theirs)))],
+                    ],
+                },
+            ])
+        };
+        let here = rows(from);
+        let kept = here.kept_in(from);
+        assert_eq!(kept, [ours.to_string()]);
+        assert!(here.kept_in(to).is_empty());
+        // There they name its copy, as JSON writes it and as plain text;
+        // another Thread's stays named where it is, as it is not copied.
+        let there = here.kept_moved(from, to, &kept);
+        assert_eq!(there, rows(to));
+        // The Thread's own row takes what it has there instead.
+        let there = there.with_own("sessions", "[]".to_owned());
+        assert_eq!(
+            there.0[0].rows,
+            [[
+                Value::Text(format!("About {}", path(to, ours))),
+                Value::Text("[]".to_owned())
+            ]]
+        );
+    }
+}

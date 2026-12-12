@@ -8,8 +8,8 @@
 //! it gets, once, until it keeps the Plan again ([`reminder`]).
 
 use crate::model::{Fact, ItemId, TaskStep, TaskStepState, ThreadId, TurnId};
-use crate::notes::one_line;
-use crate::rules::to_thread::own_thread;
+use crate::rules::message::one_line;
+use crate::rules::message::own_thread;
 use crate::{emit, store};
 use banda_kernel::{AgentId, Error, Participant, Refusal, Tx};
 use rusqlite::{Connection, params};

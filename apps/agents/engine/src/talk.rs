@@ -28,7 +28,7 @@ pub struct By {
 impl By {
     /// From `agent`'s own Task, of this Project.
     pub fn of(tx: &Tx<'_>, agent: AgentId, opener: Opener) -> Result<By, Error> {
-        let own = to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
+        let own = crate::rules::message::own_thread(store::thread_of(tx.sql(), agent)?)?;
         Ok(By::here(opener, own))
     }
 
@@ -124,7 +124,7 @@ pub async fn wait(
     }
     let author = call.participant();
     call.command(move |tx| {
-        let own = to_thread::own_thread(store::thread_of(tx.sql(), agent)?)?;
+        let own = crate::rules::message::own_thread(store::thread_of(tx.sql(), agent)?)?;
         let goes_on = waits::on_task(tx, author, own, thread)?;
         Ok(Waiting { goes_on })
     })

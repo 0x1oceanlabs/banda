@@ -111,6 +111,26 @@ fn only_make_arc_writes_a_tasks_kind() {
     }
 }
 
+/// A Task's rows, read and written again for a move, are the context
+/// `moving`'s own (P5-2, #3118): no file outside it names them.
+#[test]
+fn only_moving_names_a_tasks_rows() {
+    const MOVING: [&str; 3] = ["moving/rows.rs", "to_project.rs", "to_machine.rs"];
+    for (path, code) in code() {
+        let path = path.to_string_lossy().replace('\\', "/");
+        if MOVING.iter().any(|file| path.ends_with(file)) {
+            continue;
+        }
+        let code = shipped(&code);
+        for name in ["ThreadRows", "ImageRow", "thread_images", "keep_images"] {
+            assert!(
+                !code.contains(name),
+                "{path} names {name}, a Task's rows that only moving reads and writes"
+            );
+        }
+    }
+}
+
 /// The code of a file before its tests, without its comments.
 fn shipped(code: &str) -> String {
     let code = code
@@ -264,7 +284,13 @@ const CONTEXTS: &[(&str, &[&str])] = &[
     ("visuals", &["visuals", "visual_page", "laying"]),
     (
         "moving",
-        &["to_project", "to_machine", "moving", "rules/to_project"],
+        &[
+            "to_project",
+            "to_machine",
+            "moving",
+            "moving/rows",
+            "rules/to_project",
+        ],
     ),
     (
         "between",
@@ -307,7 +333,6 @@ const EDGES: &[(&str, &str)] = &[
     ("between", "questions"), // a message held for a Person is a Question withdrawn or written
     ("between", "standing"),  // what another Project reads of a Task is where it stands
     ("between", "waits"),     // an ask waits on the Task it asked: one wait, the waits'
-    ("issues", "between"),    // a note goes to the Task's own Thread, as to_thread says
     ("lanes", "acp"),         // sub-agents and Crews are read from what the Harness said
     ("lanes", "live"),        // a sub-agent's calls touch places as the Agent's do
     ("lanes", "questions"),   // a sub-agent's or a Crew's agent's Question is a Question
@@ -319,9 +344,6 @@ const EDGES: &[(&str, &str)] = &[
     ("moving", "search"),     // a moved Task is indexed where it lands
     ("moving", "visuals"),    // a moved Task takes its Visuals
     ("moving", "waits"),      // a moved Task's waits end with it
-    ("plan", "between"),      // a Plan's step is told to the Task's own Thread
-    ("plan", "issues"),       // a Plan's step is said in one line, as a note is
-    ("questions", "issues"),  // a Question's words are said in one line, as a note is
     ("questions", "lanes"),   // a Crew's Question moves with its Crew
     ("standing", "later"),    // a Task put off sleeps: Later outranks where it stands
     ("standing", "live"),     // a Task at work stands by what it does now
