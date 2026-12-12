@@ -23,4 +23,10 @@ doors: Array<string>,
  * The port of its door on its own loopback, which an ssh to this
  * machine reaches; none before the engine opened it.
  */
-port?: number, };
+port?: number, 
+/**
+ * This machine's own seal key, its public half, which a Project moved
+ * here is sealed to (ADR 0184, decision 7): said here alone, over the
+ * door its host key proves. None where its host key has no seed.
+ */
+seal?: string, };

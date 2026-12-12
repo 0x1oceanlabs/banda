@@ -512,9 +512,13 @@ async fn start_ready(project: &Arc<Project>) -> Result<Duration, Error> {
     let (id, here) = (boot.id.clone(), run_here.clone());
     let claimed = project
         .store()
-        .write(KERNEL, move |tx| claim(tx, &id, &here))
+        .unless_fenced(move |tx| claim(tx, &id, &here))
         .await?;
-    for claimed in claimed {
+    // A Project handed on runs none of its effects, and waits for none.
+    let run_here = claimed
+        .as_ref()
+        .map_or_else(|| "[]".to_owned(), |_| run_here);
+    for claimed in claimed.unwrap_or_default() {
         start(project, claimed);
     }
     let id = boot.id.clone();
@@ -617,7 +621,7 @@ pub(crate) async fn lease(
     let (worker, kinds) = (worker.to_owned(), serde_json::to_string(kinds)?);
     let taken = project
         .store()
-        .write(KERNEL, move |tx| {
+        .unless_fenced(move |tx| {
             let ready = tx
                 .kernel()
                 .query_row(
@@ -647,7 +651,8 @@ pub(crate) async fn lease(
                 claim,
             }))
         })
-        .await?;
+        .await?
+        .flatten();
     if taken.is_some() {
         // Its loop now waits for this lease to run out, too.
         project.store().outbox_signal().notify_one();

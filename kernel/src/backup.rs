@@ -96,7 +96,7 @@ pub struct Contents {
 pub struct Held {
     pub id: ProjectId,
     pub name: String,
-    /// How many times it was handed to another machine: none yet.
+    /// How many times it was handed to another machine, as its log says.
     pub epoch: u64,
     /// The head of its log in the file.
     pub head: i64,
@@ -120,6 +120,9 @@ pub struct Landing {
     /// The Person says, as they restore it here, that they trust it: as
     /// `projects.add` takes it. A file says nothing of trust here.
     pub trusted: bool,
+    /// Who lands it: what its log says arrived it, where it was handed
+    /// here.
+    pub by: Participant,
 }
 
 /// What seals a Project's file to the Person's keys, and opens it again
@@ -149,6 +152,26 @@ pub trait Sealer: Send + Sync + 'static {
     /// is wrapped to, as a device unwraps one with its seal key; refused
     /// in words for what is no such file.
     fn wrapped(&self, from: Box<dyn Read + Send>) -> Result<Vec<Wrapped>, Refusal>;
+
+    /// This machine's own seal key, its public half, as the sealer writes
+    /// it: what another machine seals a Project it moves here to.
+    fn machine_key(&self) -> Result<String, Refusal>;
+
+    /// As [`Sealer::seal`], to the machine whose seal key is `machine`
+    /// alone, which opens it by [`Opening::Machine`]: a move's file.
+    fn seal_to(
+        &self,
+        machine: &str,
+        to: Box<dyn Write + Send>,
+    ) -> Result<Box<dyn Sealing>, Refusal>;
+}
+
+/// Whom a Project's file is sealed to.
+pub enum SealedFor {
+    /// The keys of the Person whose file it is: a backup.
+    Person(PersonId),
+    /// The machine whose seal key this is, alone: a move.
+    Machine(String),
 }
 
 /// A file's own key as one key it was sealed to wraps it: what a device
@@ -178,16 +201,18 @@ pub enum Opening {
     /// The file's own key, as a device of the Person's unwrapped it from
     /// one of its [`Wrapped`] keys, in the sealer's text.
     Key(zeroize::Zeroizing<String>),
+    /// This machine's own seal key: a file moved here.
+    Machine,
 }
 
 impl Kernel {
-    /// Writes the file of the Project `id` to `to`, sealed to the keys of
-    /// `whose`, and answers what it holds. Writes to the Project go on as
-    /// it is made: its store is one moment's.
+    /// Writes the file of the Project `id` to `to`, sealed `sealed`, and
+    /// answers what it holds. Writes to the Project go on as it is made:
+    /// its store is one moment's.
     pub async fn pack(
         &self,
         id: ProjectId,
-        whose: PersonId,
+        sealed: SealedFor,
         to: impl Write + Send + 'static,
     ) -> Result<Contents, Refusal> {
         let project = self.project(id).await?;
@@ -211,9 +236,18 @@ impl Kernel {
         let bundled = folder.is_some().then(|| bundle.clone());
         let packed = tokio::task::spawn_blocking(move || {
             // Refused before the store is copied, where nothing seals it.
-            let mut sealing = sealer.seal(whose, Box::new(to))?;
+            let mut sealing = match &sealed {
+                SealedFor::Person(whose) => sealer.seal(*whose, Box::new(to))?,
+                SealedFor::Machine(machine) => sealer.seal_to(machine, Box::new(to))?,
+            };
             fits(&data.join(DATABASE))?;
             let (head, store) = copy(&data.join(DATABASE))?;
+            // A move's file holds a log that handed the Project on.
+            if matches!(sealed, SealedFor::Machine(_)) && crate::handed::fence_of(&store)?.is_none()
+            {
+                return Err(Refusal::conflict(crate::handed::NOT_HANDED).into());
+            }
+            let epoch = crate::handed::epoch_of(&store)?;
             let contents = Contents {
                 format: FORMAT,
                 made_at: now_ms(),
@@ -222,7 +256,7 @@ impl Kernel {
                 projects: vec![Held {
                     id,
                     name: manifest.name.clone(),
-                    epoch: 0,
+                    epoch,
                     head,
                     data: data.clone(),
                     folder,
@@ -247,7 +281,7 @@ impl Kernel {
     }
 
     /// What seals the Projects' files, or why none is made here.
-    fn sealer(&self) -> Result<Arc<dyn Sealer>, Refusal> {
+    pub(crate) fn sealer(&self) -> Result<Arc<dyn Sealer>, Refusal> {
         (self.sealer.clone())
             .ok_or_else(|| Refusal::invalid("This machine seals and opens no Project's file."))
     }
@@ -324,9 +358,11 @@ impl Kernel {
         let held: Vec<ProjectId> = self.projects.read().await.keys().copied().collect();
         let stays = self.stays()?;
         let into = folder.clone();
+        let (here, by_whom) = (sealer.host_key(), landing.by);
+        let moved = matches!(by, Opening::Machine);
         let read = tokio::task::spawn_blocking(move || {
             let from = sealer.open(Box::new(from), &by)?;
-            read(from, &projects, &stays, |manifest| {
+            let read = read(from, &projects, &stays, |manifest| {
                 if landing.copy {
                     manifest.id = ProjectId::new();
                     manifest.command = CommandId::new();
@@ -347,7 +383,18 @@ impl Kernel {
                 say_trust(manifest, landing.trusted);
                 manifest.version = crate::project::VERSION;
                 Ok(())
-            })
+            })?;
+            // A move's file lands only where it was handed (ADR 0184,
+            // decision 7); it, or a Person's backup, says there it arrived.
+            let (_, manifest, data) = &read;
+            let landed = Connection::open(data.join(DATABASE))
+                .map_err(|error| Refusal::from(Error::from(error)))
+                .and_then(|sql| crate::handed::landed(&sql, &here, moved, by_whom, &manifest.name));
+            if let Err(refused) = landed {
+                let _ = crate::host::remove_all(data);
+                return Err(refused);
+            }
+            Ok(read)
         })
         .await
         .map_err(|_| Error::Closed)??;
@@ -481,7 +528,9 @@ impl Kernel {
         };
         let new = crate::host::NewFile::at(&to).map_err(unwritten)?;
         let file = new.writer().map_err(unwritten)?;
-        let contents = self.pack(backup.project, whose, file).await?;
+        let contents = self
+            .pack(backup.project, SealedFor::Person(whose), file)
+            .await?;
         tokio::task::spawn_blocking(move || new.keep())
             .await
             .map_err(|_| Error::Closed)?
@@ -512,6 +561,7 @@ impl Kernel {
         restore: RestoreProject,
     ) -> Result<ProjectSummary, Refusal> {
         self.persons(&ask, "restores")?;
+        let by_whom = ask.participant;
         let by = match (restore.phrase, restore.key) {
             (Some(words), None) => Opening::Phrase(words),
             (None, Some(key)) => Opening::Key(zeroize::Zeroizing::new(key)),
@@ -526,6 +576,7 @@ impl Kernel {
             folder: from_home(&restore.folder)?,
             copy: restore.copy == Some(true),
             trusted: restore.trusted == Some(true),
+            by: by_whom,
         };
         let (_, summary) = self.unpack(io::BufReader::new(file), by, landing).await?;
         self.find_sign_now(summary).await
