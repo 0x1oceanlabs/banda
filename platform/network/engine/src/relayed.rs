@@ -577,7 +577,8 @@ impl Drop for Holding {
 mod tests {
     use super::*;
     use crate::DeviceKind;
-    use crate::{Add, HOST_KEY, host_key};
+    use crate::host::key as host_key;
+    use crate::{Add, HOST_KEY};
     use banda_kernel::PersonId;
     use banda_kernel::devices;
     use banda_kernel::devices::Devices;
