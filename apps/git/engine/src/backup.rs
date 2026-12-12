@@ -788,12 +788,14 @@ mod tests {
         assert_eq!(lfs, ["edited.psd", "kept.psd", "same.psd"]);
         let snapshot = |name: &str| git(&top, &["show", &format!("{}:{name}", held.snapshot)]);
         assert_eq!(snapshot("same.psd"), pointer, "as its pointer");
-        let listed = git(&top, &["ls-tree", &held.snapshot, "same.psd"]);
         #[cfg(unix)]
-        assert!(
-            listed.starts_with("100755 "),
-            "in the work's mode: {listed}"
-        );
+        {
+            let listed = git(&top, &["ls-tree", &held.snapshot, "same.psd"]);
+            assert!(
+                listed.starts_with("100755 "),
+                "in the work's mode: {listed}"
+            );
+        }
         assert_eq!(
             snapshot("other.psd"),
             "the picture, drawn on",
