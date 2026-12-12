@@ -145,10 +145,13 @@ impl Accounts {
                 return Err(Refusal::conflict("That Account ID is already registered."));
             }
             Some(id) => id,
-            // Not one a removed account keeps either: `find` sees it still.
-            None => answer::free_id(&id_of(args.name.as_deref().unwrap_or_default()), |id| {
-                self.harnesses.find(id).is_some()
-            }),
+            // Not one a removed account keeps either: the list holds it still.
+            None => {
+                let listed = self.harnesses.now();
+                answer::free_id(&id_of(args.name.as_deref().unwrap_or_default()), |id| {
+                    listed.iter().any(|one| one.id == id)
+                })
+            }
         };
         if !Kind::named(&args.harness).is_some_and(|kind| kind.row().gateways) {
             return Err(Refusal::invalid("A gateway serves Claude Code or Codex."));

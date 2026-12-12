@@ -161,7 +161,7 @@ pub(super) fn title(accounts: &[HarnessView], harness: &str) -> String {
         .unwrap_or_else(|| harness.to_owned())
 }
 
-/// The first of `base`, `base-2`, `base-3`… that none of `accounts` has.
+/// The first of `base`, `base-2`, `base-3`… that is not `taken`.
 pub(super) fn free_id(base: &str, taken: impl Fn(&str) -> bool) -> String {
     (std::iter::once(base.to_owned()))
         .chain((2..).map(|n| format!("{base}-{n}")))
