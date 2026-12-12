@@ -61,7 +61,9 @@ proposed them.
    - _Amended 2026-12-12 (#3045; Roma, "A. Сначала одно место" ("A. One place first"), 2026-12-11):_ a
      machine's `doors` entry says its relay too, an optional `relay`
      beside its doors, from its `machine.toml`. An entry from before has
-     none, and an engine from before skips it. The machines a device
+     none, read as no relay named, and an engine from before skips it. A
+     relay is an address, no secret: every machine and device of the
+     network reads it, as it reads the doors. The machines a device
      reaches are the log's members with their roads, and beside them the
      machines handed to it at a door outside the network (`handed.json`,
      ADR 0152): the engine keeps both, and `network.machines` says them.
