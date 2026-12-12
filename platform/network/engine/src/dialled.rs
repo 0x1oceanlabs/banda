@@ -30,8 +30,9 @@
 //! by the same writer, with that door beside its relay. Only those main
 //! said in this run are.
 
+use crate::going::{Reach, Reaches};
 use crate::key_bytes;
-use crate::relayed::{ALPN, endpoint, piped};
+use crate::relayed::{ALPN, GONE, endpoint, piped};
 use banda_kernel::devices::Pipe;
 use banda_kernel::{DeviceId, Refusal};
 use base64::Engine as _;
@@ -111,7 +112,20 @@ pub struct Dialled {
 /// The seed of a device's key, Ed25519's 32 bytes, as main hands it with
 /// a dial: base64url on the wire, and nothing of it in any print.
 #[derive(Clone)]
-pub struct Seed([u8; 32]);
+pub struct Seed(pub(crate) [u8; 32]);
+
+impl Seed {
+    /// The device's key, of this seed.
+    pub(crate) fn secret(&self) -> SecretKey {
+        SecretKey::from_bytes(&self.0)
+    }
+
+    /// What signs as the device of this seed's key.
+    pub(crate) fn signer(&self) -> Signer {
+        let key = self.secret();
+        Box::new(move |said| key.sign(said).to_bytes().to_vec())
+    }
+}
 
 impl fmt::Debug for Seed {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -154,6 +168,10 @@ pub(crate) struct Dialler {
     teams: std::sync::Mutex<HashMap<PublicKey, (Seed, Option<Line>)>>,
     /// The same, as this engine's carrier of the Quiet reads them.
     team_doors: watch::Sender<Vec<TeamDoor>>,
+    /// Where each device of this engine stands at each machine, as its
+    /// last go there found it (#3045): a line refused, or away and
+    /// waiting, opens no connection.
+    pub(crate) reaches: Reaches,
     /// A test's: the addresses the machine is found at besides its relay.
     #[cfg(test)]
     near: std::sync::Mutex<Vec<SocketAddr>>,
@@ -234,7 +252,7 @@ fn refused(relay: &RelayUrl, reason: &str) -> Refusal {
 }
 
 /// The machine `host_key` (base64url) names.
-fn host_of(host_key: &str) -> Result<PublicKey, Refusal> {
+pub(crate) fn host_of(host_key: &str) -> Result<PublicKey, Refusal> {
     key_bytes(host_key)
         .and_then(|bytes| PublicKey::from_bytes(&bytes).ok())
         .ok_or_else(|| Refusal::invalid("`host_key` is not an Ed25519 key in base64url."))
@@ -251,6 +269,16 @@ const STATUS_WITHIN: Duration = Duration::from_secs(5);
 /// How long a dial waits for the machine to answer through the relay.
 const ANSWERS_WITHIN: Duration = Duration::from_secs(15);
 
+/// The line `seed`'s key dials the machine of `host_key` (base64url) on,
+/// at `relay`.
+fn line(seed: &Seed, host_key: &str, relay: &str) -> Result<Line, Refusal> {
+    let host = host_of(host_key)?;
+    let relay: RelayUrl = relay
+        .parse()
+        .map_err(|_| Refusal::invalid("`relay` is not a relay's address."))?;
+    Ok((seed.secret().public(), host, relay))
+}
+
 impl Dialler {
     /// The loopback port that carries each connection to the door of the
     /// machine of `host_key` (base64url), at `relay`, dialled by `seed`'s
@@ -263,11 +291,7 @@ impl Dialler {
         relay: &str,
         team: Option<DialledTeam>,
     ) -> Result<u16, Refusal> {
-        let host = host_of(host_key)?;
-        let relay: RelayUrl = relay
-            .parse()
-            .map_err(|_| Refusal::invalid("`relay` is not a relay's address."))?;
-        let line = (SecretKey::from_bytes(&seed.0).public(), host, relay);
+        let line = line(&seed, host_key, relay)?;
         if let Some(team) = team {
             self.team(&line, &seed, host_key, team);
         }
@@ -283,18 +307,30 @@ impl Dialler {
         } else {
             self.status_within.unwrap_or(STATUS_WITHIN)
         };
-        // A relay asked again that says nothing in time refuses as before.
-        match (said(word, within).await, before) {
-            (Some(Err(reason)), _) | (None, Some(reason)) => {
-                return Err(refused(&line.2, &reason));
-            }
-            _ => {}
-        }
+        self.relay_word(&line, word, before, within).await?;
         // A dial is the window's next go at the machine, made once the
         // last one ended: the connection kept for it, which may carry
         // nothing more yet not have closed (a road that died, until QUIC's
         // idle timeout), is closed, and the next stream dials anew.
         self.forget(&line, b"dialled again").await;
+        self.bind(seed, line).await
+    }
+
+    /// The loopback port of the machine of `host_key` at `relay`, dialled
+    /// by `seed`'s key, keeping the connection a go just made there.
+    pub(crate) async fn port_kept(
+        self: &Arc<Self>,
+        seed: Seed,
+        host_key: &str,
+        relay: &str,
+    ) -> Result<u16, Refusal> {
+        let line = line(&seed, host_key, relay)?;
+        self.bind(seed, line).await
+    }
+
+    /// The port that carries `line`'s connections: the one it had, or a
+    /// new one.
+    async fn bind(self: &Arc<Self>, seed: Seed, line: Line) -> Result<u16, Refusal> {
         let mut ports = self.ports.lock().await;
         if let Some(port) = ports.get(&line) {
             return Ok(*port);
@@ -307,6 +343,43 @@ impl Dialler {
         tracing::info!(machine = %line.1.fmt_short(), relay = %line.2, port, "a machine is dialled by its host key from this port");
         tokio::spawn(self.clone().carry(listener, seed, line));
         Ok(port)
+    }
+
+    /// What `line`'s relay said of this key, `word`, within `within`: a
+    /// relay asked again that says nothing in time refuses as `before`.
+    async fn relay_word(
+        &self,
+        line: &Line,
+        word: watch::Receiver<Word>,
+        before: Option<String>,
+        within: Duration,
+    ) -> Result<(), Refusal> {
+        match (said(word, within).await, before) {
+            (Some(Err(reason)), _) | (None, Some(reason)) => Err(refused(&line.2, &reason)),
+            _ => Ok(()),
+        }
+    }
+
+    /// A pipe to the door of the machine of `host_key` through `relay`,
+    /// dialled by `seed`'s key, for a go; else why not, in the relay's
+    /// words where it refuses this device.
+    pub(crate) async fn relay_pipe(
+        &self,
+        seed: &Seed,
+        host_key: &str,
+        relay: &str,
+    ) -> Result<Box<dyn Pipe>, String> {
+        let line = line(seed, host_key, relay).map_err(|refusal| refusal.message)?;
+        let (_, word, before) = self.endpoint(seed, &line, true).await?;
+        let within = self.status_within.unwrap_or(STATUS_WITHIN);
+        (self.relay_word(&line, word, before, within).await).map_err(|refusal| refusal.message)?;
+        let within = self.answers_within.unwrap_or(ANSWERS_WITHIN);
+        let stream = tokio::time::timeout(within, self.stream(seed, &line));
+        match stream.await {
+            Ok(Ok((send, recv))) => Ok(Box::new(piped(send, recv))),
+            Ok(Err(why)) => Err(format!("its relay carried nothing to it: {why}")),
+            Err(_) => Err("it did not answer through its relay in time".to_owned()),
+        }
     }
 
     /// Carries each connection `listener` takes to the door of `line`'s
@@ -409,8 +482,7 @@ impl Dialler {
     pub(crate) fn team_signer(&self, host_key: &str) -> Option<Signer> {
         let host = host_of(host_key).ok()?;
         let (seed, _) = self.teams.lock().unwrap().get(&host).cloned()?;
-        let key = SecretKey::from_bytes(&seed.0);
-        Some(Box::new(move |said| key.sign(said).to_bytes().to_vec()))
+        Some(seed.signer())
     }
 
     /// One pipe to the door of the [`TeamDoor`] of `host_key` through its
@@ -439,6 +511,12 @@ impl Dialler {
             match kept.as_ref().filter(|one| one.close_reason().is_none()) {
                 Some(live) => live.clone(),
                 None => {
+                    // A door that refused this device is not dialled. One
+                    // away is: a go waits out its wait, a connection the
+                    // page or the Quiet asks for does not.
+                    if let Some(Reach::Refused { why, .. }) = self.reaches.of(&(line.0, line.1)) {
+                        return Err(why);
+                    }
                     let made = self.connect(seed, line).await?;
                     *kept = Some(made.clone());
                     made
@@ -516,6 +594,7 @@ impl Dialler {
             .map_err(|error| error.to_string())?;
         let machine = host.fmt_short();
         tracing::info!(%machine, "a connection to a machine by its host key is open");
+        self.reaches.opened(&(line.0, line.1));
         if self.teams.lock().unwrap().contains_key(host) {
             let key = URL_SAFE_NO_PAD.encode(host.as_bytes());
             self.team_doors.send_modify(|doors| {
@@ -527,9 +606,17 @@ impl Dialler {
         // Said as it ends, with why and how long it lived: the next
         // stream dials again.
         let (ending, since) = (connection.clone(), std::time::Instant::now());
+        let (reaches, at) = (self.reaches.clone(), (line.0, line.1));
         tokio::spawn(async move {
             let why = ending.closed().await;
             tracing::info!(%machine, lived = ?since.elapsed(), %why, "a connection to a machine by its host key ended");
+            // Closed as gone: away, and only a go's hello says more.
+            if let iroh::endpoint::ConnectionError::ApplicationClosed(closed) = &why
+                && closed.error_code == GONE
+            {
+                let said = String::from_utf8_lossy(&closed.reason);
+                reaches.gone(at, &format!("it closed the connection: {said}"));
+            }
         });
         Ok(connection)
     }
@@ -694,6 +781,16 @@ mod tests {
             got.is_ok_and(|answer| answer.ends_with("the door")),
             "a new connection answers after one that did not"
         );
+        // Its door refused this device: no connection is made there
+        // again, for the page or the Quiet, until a go says otherwise.
+        let refused = Reach::Refused {
+            code: banda_kernel::Code::Revoked,
+            why: "This device was removed from this machine.".to_owned(),
+        };
+        dialler.reaches.set((line.0, line.1), refused);
+        dialler.forget(&line, b"refused").await;
+        let not = dialler.stream(&Seed([9; 32]), &line).await.unwrap_err();
+        assert!(not.contains("removed"), "{not}");
     }
 
     /// #2867: a machine dialled as a team's is a team door, which this

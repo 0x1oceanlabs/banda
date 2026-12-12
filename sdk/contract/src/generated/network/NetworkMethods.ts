@@ -13,12 +13,12 @@ import type { Entries } from "./Entries";
 import type { Entry } from "./Entry";
 import type { Expect } from "./Expect";
 import type { Expected } from "./Expected";
+import type { Go } from "./Go";
 import type { Hand } from "./Hand";
 import type { Invitation } from "./Invitation";
 import type { Inviting } from "./Inviting";
 import type { Joining } from "./Joining";
 import type { Listed } from "./Listed";
-import type { Machine } from "./Machine";
 import type { Member } from "./Member";
 import type { Near } from "./Near";
 import type { PairedDevice } from "./PairedDevice";
@@ -26,6 +26,7 @@ import type { Phrase } from "./Phrase";
 import type { PushTo } from "./PushTo";
 import type { Quieted } from "./Quieted";
 import type { Quieting } from "./Quieting";
+import type { Reached } from "./Reached";
 import type { Reaching } from "./Reaching";
 import type { Remove } from "./Remove";
 import type { RemoveMachine } from "./RemoveMachine";
@@ -36,6 +37,7 @@ import type { TeamAt } from "./TeamAt";
 import type { Unhand } from "./Unhand";
 import type { Uninviting } from "./Uninviting";
 import type { Unmet } from "./Unmet";
+import type { Went } from "./Went";
 
 export type NetworkMethods = { 
 /**
@@ -207,7 +209,17 @@ unhand: CommandMethod<Unhand, PairedDevice>,
  * window's own, names the device it asks for, and hears none
  * where it names none; a device asks for itself alone.
  */
-machines: StreamMethod<Reaching, Array<Machine>>, 
+machines: StreamMethod<Reaching, Array<Reached>>, 
+/**
+ * Goes to a machine the device reaches, as that device, by its
+ * key (#3045): its door on the tailnet first, then its relay,
+ * with the app's origin, and keeps where it stands there. A
+ * machine that refused it, or one away and waiting, is not
+ * dialled again unless the Person asks (`retry`). By the
+ * machine's host key alone: the device's record gives its
+ * roads. Only a program on the machine goes, as main does.
+ */
+go: CallMethod<Go, Went>, 
 /**
  * The machines of this machine's network (ADR 0164), now and as
  * the network changes: each by its host key, with the name it was

@@ -1058,6 +1058,7 @@ mod tests {
             ("network.expect", Administer),
             ("network.leave", Read),
             ("network.dial", Administer),
+            ("network.go", Administer),
             ("network.team_door", Administer),
             ("updates.restart", Administer),
             ("updates.app", Administer),
@@ -1593,8 +1594,8 @@ mod tests {
             ),
             (
                 Windows,
-                "the window's main dials another of the Person's machines by its host key, through its own engine, with this device's key, and says it where it reached a team's machine at its door on the tailnet",
-                &["network.dial", "network.team_door"],
+                "the window's main dials another of the Person's machines by its host key, through its own engine, with this device's key, goes there as this device, and says it where it reached a team's machine at its door on the tailnet",
+                &["network.dial", "network.go", "network.team_door"],
             ),
             (
                 Windows,
@@ -1857,7 +1858,7 @@ mod tests {
         ("platform/harnesses/engine/src/list.rs", 1300),
         ("platform/look/engine/src/keys.rs", 1100),
         ("platform/look/engine/src/lib.rs", 1450),
-        ("platform/network/engine/src/lib.rs", 2675),
+        ("platform/network/engine/src/lib.rs", 2622),
         ("platform/tiling/src/model.rs", 1450),
         ("platform/updates/engine/src/lib.rs", 1500),
         ("platform/workspaces/engine/src/lib.rs", 1950),

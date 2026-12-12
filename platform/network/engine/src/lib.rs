@@ -53,7 +53,9 @@
 pub mod carry;
 mod dialled;
 mod files;
+mod going;
 mod handed;
+pub use handed::{Hand, Machine, Reaching, Unhand};
 mod host;
 mod invited;
 mod log;
@@ -68,6 +70,8 @@ mod shown;
 
 pub use dialled::{Dial, Dialled, DialledTeam, Seed, Signer, TeamAt, TeamDoor};
 use files::{keep_json, read_or_none, read_or_set_aside, set_aside};
+pub use going::{Go, Reach, Reached, Road, WAITS_FIRST, WAITS_MOST, Went};
+use handed::reaching;
 use invited::{Invited, Owner, live, person};
 pub use invited::{Inviting, NEEDS, Uninviting};
 pub use log::{Entry, SaidLogin};
@@ -189,33 +193,6 @@ pub enum DeviceKind {
     Phone,
     /// The `banda` CLI on another machine.
     Cli,
-}
-
-/// Another machine a device was let in on, as the window that let it in
-/// hands it over (ADR 0124, decision 6): where its door is served, the
-/// host key it proves there, and the device it is there. This machine
-/// vouches for none of it: the Person's window said so, and the device
-/// checks the host key at that door itself.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema, TS)]
-#[ts(export, export_to = "network/")]
-pub struct Machine {
-    /// What it says it is called: "devbox".
-    pub name: String,
-    /// Its host key, public: Ed25519, as base64url.
-    pub host_key: String,
-    /// Where its door is served: `https://devbox.example.ts.net`; none
-    /// for one reached through its relay alone.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub door: Option<String>,
-    /// The relay it is dialled at by its host key, as it says it: none
-    /// where it names none, or said none yet (ADR 0164, decision 3, as
-    /// amended 2026-12-12).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub relay: Option<String>,
-    /// The device this one is on that machine.
-    pub device: DeviceId,
 }
 
 /// A device as this machine keeps it, and as `network.list` says it.
@@ -350,6 +327,9 @@ struct Kept {
     /// The relay machine.toml names, as `answer_at_key` follows it: an
     /// invitation carries it (ADR 0177, decision 5).
     relay: OnceLock<watch::Receiver<Option<String>>>,
+    /// The doors of other machines the engine says hello at, which a go
+    /// (`network.go`) and the Quiet's carry take, once the engine lent them.
+    hello: OnceLock<Arc<dyn carry::TeamDoors>>,
     /// The endpoint by the host key while it is bound: it dials the
     /// network's other machines too ([`Paired::by_key`]).
     endpoint: watch::Sender<Option<iroh::Endpoint>>,
@@ -465,6 +445,7 @@ impl Paired {
             seed,
             door: OnceLock::new(),
             relay: OnceLock::new(),
+            hello: OnceLock::new(),
             endpoint: watch::channel(None).0,
             dialled: Mutex::default(),
             dialler: Arc::default(),
@@ -510,6 +491,15 @@ impl Paired {
         let serving = told.subscribe();
         tokio::spawn(served::keep(door, file, wanted, https, told));
         tokio::spawn(self.clone().say_where(door, serving));
+    }
+
+    /// Takes the hello the engine lends at other machines' doors, which
+    /// `network.go` goes by, and carries the Person's Quiet by it to the
+    /// team machines, for the engine's run.
+    pub fn goes_by(&self, doors: Arc<dyn carry::TeamDoors>) {
+        if self.0.hello.set(doors.clone()).is_ok() {
+            carry::keep(self.clone(), doors);
+        }
     }
 
     /// Keeps this machine dialled by its host key at the relay `relay`
@@ -1966,7 +1956,15 @@ banda_kernel::methods! {
         /// each, and as which device. A program on the machine, as the
         /// window's own, names the device it asks for, and hears none
         /// where it names none; a device asks for itself alone.
-        stream machines(Reaching) -> Vec<Machine>, Read;
+        stream machines(Reaching) -> Vec<Reached>, Read;
+        /// Goes to a machine the device reaches, as that device, by its
+        /// key (#3045): its door on the tailnet first, then its relay,
+        /// with the app's origin, and keeps where it stands there. A
+        /// machine that refused it, or one away and waiting, is not
+        /// dialled again unless the Person asks (`retry`). By the
+        /// machine's host key alone: the device's record gives its
+        /// roads. Only a program on the machine goes, as main does.
+        call go(Go) -> Went, Administer, here;
         /// The machines of this machine's network (ADR 0164), now and as
         /// the network changes: each by its host key, with the name it was
         /// admitted by and where it says its door is served, the first
@@ -2268,61 +2266,6 @@ pub struct Joining {
     pub entries: Vec<Entry>,
 }
 
-/// Whose machines `machines` is asked.
-#[derive(Debug, Default, JsonSchema, TS)]
-#[ts(export, export_to = "network/")]
-pub struct Reaching {
-    /// The device a program on the machine asks for. A device leaves it
-    /// out, or names itself.
-    #[ts(optional)]
-    device: Option<DeviceId>,
-}
-
-/// With no params at all it reads as with none named, as it took none
-/// before it took a device.
-impl<'de> Deserialize<'de> for Reaching {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        struct Said {
-            #[serde(default)]
-            device: Option<DeviceId>,
-        }
-        let said = Option::<Said>::deserialize(deserializer)?;
-        Ok(Self {
-            device: said.and_then(|said| said.device),
-        })
-    }
-}
-
-/// The device `machines` answers for: the one that asks, or the one a
-/// program on the machine names. A device that names another is refused:
-/// it reads no other's roads.
-fn reaching(asks: Option<DeviceId>, named: Option<DeviceId>) -> Result<Option<DeviceId>, Refusal> {
-    match (asks, named) {
-        (Some(own), Some(other)) if own != other => Err(Refusal::forbidden(
-            "A device hears the machines it reaches itself, not another's.",
-        )),
-        (own, named) => Ok(own.or(named)),
-    }
-}
-
-#[derive(Debug, Deserialize, JsonSchema, TS)]
-#[ts(export, export_to = "network/")]
-pub struct Hand {
-    device: DeviceId,
-    /// The other machines it was let in on.
-    machines: Vec<Machine>,
-}
-
-/// What `network.unhand` is asked: the device, and the machine it lets go of.
-#[derive(Debug, Deserialize, JsonSchema, TS)]
-#[ts(export, export_to = "network/")]
-pub struct Unhand {
-    device: DeviceId,
-    /// The machine's host key.
-    host_key: String,
-}
-
 impl NetworkModule {
     /// Where this machine's door is served beyond loopback now.
     async fn doors(&self) -> Vec<String> {
@@ -2485,10 +2428,14 @@ impl NetworkModule {
     }
 
     async fn machines(&self, call: Call, whose: Reaching) -> Result<Stream, Refusal> {
-        let (paired, device) = (self.paired.clone(), reaching(call.device(), whose.device)?);
-        Ok(watching_as(self.paired.0.kept.subscribe(), move |_| {
-            serde_json::to_value(paired.reached(device)).ok()
-        }))
+        let device = reaching(call.device(), whose.device)?;
+        Ok(self.paired.machines_of(device))
+    }
+
+    async fn go(&self, call: Call, go: Go) -> Result<Went, Refusal> {
+        let device = reaching(call.device(), go.device)?
+            .ok_or_else(|| Refusal::invalid("Name the device it goes as."))?;
+        self.paired.go(device, go).await
     }
 
     async fn shown(&self, _: Call, _: Nothing) -> Result<Shown, Refusal> {
