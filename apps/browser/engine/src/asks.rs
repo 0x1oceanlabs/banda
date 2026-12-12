@@ -27,14 +27,17 @@
 //!   the engine took them there (ADR 0029, decision 7, B, as amended on
 //!   2026-12-09), and it says where each is.
 //! - `browser.unasked`, about the Task, its author the Agent that asked:
-//!   every tab the Question was asked on closed, and the Tasks' App
-//!   closes it unanswered (#1949).
+//!   every tab the Question was asked on closed, or the engine started
+//!   again and what it was asked on ended with the run before
+//!   (`take_back_before`), and the Tasks' App closes it unanswered
+//!   (#1949).
 
 use crate::acting::Question;
 use crate::settings::{SiteRule, site_key};
 use crate::setup::Setups;
 use banda_kernel::{
-    AgentId, Call, EventFilter, Listener, ModuleProject, Named, Participant, ProjectId, Refusal,
+    AgentId, Call, Event, EventFilter, Listener, ModuleProject, Named, Participant, ProjectId,
+    Refusal,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -422,17 +425,11 @@ impl Asks {
             return;
         }
         self.changed();
-        let unasked = project.write(move |tx| {
-            // Its Agent's, who asked it.
-            for (agent, unasked) in &gone {
-                let by = Participant::Agent(*agent);
-                tx.emit("browser.unasked", 1, Some(&unasked.thread), by, unasked)?;
-            }
-            Ok(())
-        });
-        if let Err(error) = unasked.await {
-            tracing::warn!(%error, "a Question on a site whose tabs went stays open");
-        }
+        let gone = gone
+            .into_iter()
+            .map(|(agent, unasked)| (Participant::Agent(agent), unasked));
+        let why = "a Question on a site whose tabs went stays open";
+        say_unasked(project, gone.collect(), why).await;
     }
 
     /// Asks the Person, in the Thread `thread` of `call`'s pass, to set
@@ -504,6 +501,60 @@ impl Asks {
         }
     }
 
+    /// Takes back each Question `project` still asked the Person as the
+    /// engine started (#1949): what it was asked on ended with the run
+    /// before, the machine's tabs and what was kept of the Person's lent
+    /// ones, and so did the Once answers. Its Task waits for the Person no
+    /// more, and the Agent's next call asks again, once. One answered or
+    /// closed meanwhile is let be, and so is one this run asked, which it
+    /// keeps.
+    async fn take_back_before(&self, project: &ModuleProject) {
+        let own = ["browser.asked", "browser.heard", "browser.unasked"];
+        let Some(own) = every(project, "browser", &own, None, 0).await else {
+            return;
+        };
+        let mut open = BTreeMap::new();
+        for event in own {
+            let ask = event.payload["ask"].as_str().unwrap_or_default().to_owned();
+            match (event.kind.as_str(), event.subject) {
+                ("browser.asked", Some(thread)) => {
+                    open.insert(ask, (event.seq, thread, event.author));
+                }
+                _ => {
+                    open.remove(&ask);
+                }
+            }
+        }
+        // An answer or a close comes in its Task, after its Question.
+        let mut threads = BTreeMap::new();
+        for (seq, thread, _) in open.values() {
+            let first = threads.entry(thread.clone()).or_insert(*seq);
+            *first = (*first).min(*seq);
+        }
+        let kinds = ["question.answered", "question.closed"];
+        for (thread, first) in threads {
+            let Some(closes) = every(project, "agents", &kinds, Some(thread), first).await else {
+                return;
+            };
+            for event in closes {
+                open.remove(event.payload["item"].as_str().unwrap_or_default());
+            }
+        }
+        // Read last: a Question asked meanwhile is kept before its fact.
+        {
+            let state = self.state();
+            open.retain(|ask, _| !state.open.contains_key(ask));
+        }
+        if open.is_empty() {
+            return;
+        }
+        let gone = open
+            .into_iter()
+            .map(|(ask, (_, thread, by))| (by, Unasked { thread, ask }));
+        let why = "the browser did not take back what it asked before";
+        say_unasked(project, gone.collect(), why).await;
+    }
+
     /// Takes each answer to a Question of its own, one at a time, until
     /// the Project is gone: keeps it, writes Always and Deny with `write`,
     /// and then says `browser.heard`; "Set up" runs the setup with
@@ -517,6 +568,9 @@ impl Asks {
         setups: Option<Arc<Setups>>,
         go: Go,
     ) {
+        if let Some(project) = heard.project() {
+            self.take_back_before(&project).await;
+        }
         loop {
             let event = match heard.next().await {
                 Ok(Some(event)) => event,
@@ -775,4 +829,42 @@ async fn asked_before(
         before = event.seq;
     }
     None
+}
+
+/// Says `browser.unasked` of each Question `gone` names, its author the
+/// Agent that asked it; `why` what stays open when the log refuses.
+async fn say_unasked(project: &ModuleProject, gone: Vec<(Participant, Unasked)>, why: &str) {
+    let unasked = project.write(move |tx| {
+        for (by, unasked) in &gone {
+            tx.emit("browser.unasked", 1, Some(&unasked.thread), *by, unasked)?;
+        }
+        Ok(())
+    });
+    if let Err(error) = unasked.await {
+        tracing::warn!(%error, "{why}");
+    }
+}
+
+/// Every fact of `project`'s log of `module` and `kinds`, about `subject`
+/// when it names one, after the position `after`, oldest first; none when
+/// the log refuses, which is said.
+async fn every(
+    project: &ModuleProject,
+    module: &str,
+    kinds: &[&str],
+    subject: Option<String>,
+    after: i64,
+) -> Option<Vec<Event>> {
+    let filter = EventFilter {
+        module: Some(module.to_owned()),
+        subject,
+        kinds: Some(kinds.iter().map(|&kind| kind.to_owned()).collect()),
+    };
+    match project.events_after(after, filter, usize::MAX).await {
+        Ok(all) => Some(all),
+        Err(error) => {
+            tracing::warn!(%error, "the browser did not read what it asked before");
+            None
+        }
+    }
 }
