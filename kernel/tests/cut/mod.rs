@@ -11,25 +11,28 @@
 /// that closes its first, or, when it opens none, its `;` or `,` outside
 /// any bracket, or the brace of the block around it, which it leaves.
 /// What follows a test-only item is kept, and so are comments. A string
-/// is read on its line, raw ones too, so a brace in one is none.
+/// is read across lines, raw ones too, so a brace or a `#[cfg(test)]`
+/// in one is none.
 pub fn without_tests(code: &str) -> Vec<&str> {
     let mut kept = Vec::new();
+    let mut inside = Inside::Code;
     let mut lines = code.lines();
     while let Some(line) = lines.next() {
         let attribute = line.trim_start();
         let gated =
             attribute.starts_with("#[cfg(test)]") || attribute.starts_with("#[cfg(all(test,");
-        if !gated {
+        if inside != Inside::Code || !gated {
+            scan(line, &mut inside);
             kept.push(line);
             continue;
         }
         let (mut depth, mut brackets, mut opened) = (0isize, 0isize, false);
         for line in std::iter::once(line).chain(lines.by_ref()) {
             // A comment's `;` or `,` ends nothing.
-            if line.trim_start().starts_with("//") {
+            if inside == Inside::Code && line.trim_start().starts_with("//") {
                 continue;
             }
-            let said = scan(line);
+            let said = scan(line, &mut inside);
             depth += said.opens as isize - said.closes as isize;
             brackets += said.brackets;
             opened |= said.opens > 0;
@@ -40,7 +43,9 @@ pub fn without_tests(code: &str) -> Vec<&str> {
             }
             let end = line.trim_end();
             let ends = end.ends_with(';') || end.ends_with(',');
-            if (opened && depth <= 0) || (!opened && brackets <= 0 && ends) {
+            if inside == Inside::Code
+                && ((opened && depth <= 0) || (!opened && brackets <= 0 && ends))
+            {
                 break;
             }
         }
@@ -59,12 +64,13 @@ pub fn code(code: &str) -> Vec<&str> {
 /// How many braces `line` opens and closes, but those in a string, a
 /// character or a comment: `"{"` and `'}'` are none.
 pub fn braces(line: &str) -> (usize, usize) {
-    let said = scan(line);
+    let said = scan(line, &mut Inside::Code);
     (said.opens, said.closes)
 }
 
-/// Where a line of Rust is: in code, in a string, or in a raw string
-/// closed by `"` and that many `#`.
+/// Where a line of Rust leaves off: in code, in a string, or in a raw
+/// string closed by `"` and that many `#`.
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Inside {
     Code,
     Text,
@@ -79,10 +85,10 @@ struct Said {
     brackets: isize,
 }
 
-/// Reads `line` from code. Each mark it looks for is ASCII, so it reads
+/// Reads `line` from where the line before left `inside`, and leaves it
+/// where this one ends. Each mark it looks for is ASCII, so it reads
 /// bytes: a byte of a wider character is never one.
-fn scan(line: &str) -> Said {
-    let mut inside = Inside::Code;
+fn scan(line: &str, inside: &mut Inside) -> Said {
     let mut said = Said {
         opens: 0,
         closes: 0,
@@ -94,21 +100,21 @@ fn scan(line: &str) -> Said {
     let mut at = 0;
     while at < bytes.len() {
         let b = bytes[at];
-        match inside {
+        match *inside {
             Inside::Text => match b {
                 b'\\' => at += 1,
-                b'"' => inside = Inside::Code,
+                b'"' => *inside = Inside::Code,
                 _ => {}
             },
             Inside::Raw(hashes) => {
                 let closes = b == b'"' && (1..=hashes).all(|n| bytes.get(at + n) == Some(&b'#'));
                 if closes {
                     at += hashes;
-                    inside = Inside::Code;
+                    *inside = Inside::Code;
                 }
             }
             Inside::Code => match b {
-                b'"' => inside = Inside::Text,
+                b'"' => *inside = Inside::Text,
                 // `r"…"`, `r#"…"#`, `br"…"`: a raw string, not a name's
                 // last letter.
                 b'r' if at == 0
@@ -118,7 +124,7 @@ fn scan(line: &str) -> Said {
                     let hashes = bytes[at + 1..].iter().take_while(|b| **b == b'#').count();
                     if bytes.get(at + 1 + hashes) == Some(&b'"') {
                         at += 1 + hashes;
-                        inside = Inside::Raw(hashes);
+                        *inside = Inside::Raw(hashes);
                     }
                 }
                 // A character, `'{'`, `'\\n'` or `'é'`; a lifetime, `'a`, is
