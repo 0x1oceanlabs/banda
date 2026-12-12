@@ -336,6 +336,10 @@ const AGENT_ASKED: &[(&str, usize)] = &[
     // their words to every Agent, a switch of account.
     ("apps/agents/engine/src/elsewhere.rs", 2),
     ("apps/agents/engine/src/laters.rs", 2),
+    // What only a Task's Agent does: it tells a Task, writes across
+    // Projects, drafts an issue, tells its Person, keeps its Plan, waits
+    // for a Task and shows a Visual; a Visual's token is a window's.
+    ("apps/agents/engine/src/lib.rs", 8),
     ("apps/agents/engine/src/marks.rs", 1),
     ("apps/agents/engine/src/moving.rs", 1),
     ("apps/agents/engine/src/moving/rows.rs", 1),
@@ -346,17 +350,28 @@ const AGENT_ASKED: &[(&str, usize)] = &[
     ("apps/agents/engine/src/to_machine.rs", 1),
     // The Person's own gestures in their tabs, beside the Agent's tools.
     ("apps/browser/engine/src/lib.rs", 1),
-    ("apps/browser/engine/src/machine.rs", 6),
+    ("apps/browser/engine/src/machine.rs", 7),
     ("apps/browser/engine/src/machine/gate.rs", 3),
     // Carrying a file and a Task's folder between machines.
     ("apps/files/engine/src/carried.rs", 1),
     ("apps/git/engine/src/folder.rs", 1),
-    // The kernel's own: whose Quiet an Agent's call is, what a Project's
-    // Agents see, its trust, and its members.
+    // A pull request linked to the Task of the Agent that asks.
+    ("apps/pulls/engine/src/lib.rs", 1),
+    // The kernel's own: whose Quiet an Agent's call is, an Agent's ask of
+    // another Project, what a Project's Agents see, its trust, and its
+    // members.
     ("kernel/src/module.rs", 1),
+    ("kernel/src/peers.rs", 1),
     ("kernel/src/project.rs", 1),
-    ("kernel/src/projects.rs", 3),
+    ("kernel/src/projects.rs", 4),
     ("kernel/src/router.rs", 1),
+    // A window's token for a file's bytes, an account's key for its own
+    // Harness alone, a key that acts as the Person, and a setting only the
+    // Person changes.
+    ("platform/bytes/engine/src/lib.rs", 1),
+    ("platform/harnesses/engine/src/accounts/mod.rs", 1),
+    ("platform/keys/engine/src/lib.rs", 1),
+    ("platform/settings/engine/src/module.rs", 1),
     // A Person's Quiet, the screen an Agent looks at, and a Pane of its
     // own.
     ("platform/network/engine/src/lib.rs", 1),
@@ -364,16 +379,55 @@ const AGENT_ASKED: &[(&str, usize)] = &[
     ("platform/workspaces/engine/src/lib.rs", 1),
 ];
 
-/// How often `code` asks by hand whether its caller is an Agent.
+/// How often `code` asks by hand whether its caller is an Agent, read by
+/// statement: a chain rustfmt broke before a `.` or a `?` is joined
+/// again, and a refusal is read to the end of its arm or its `let … else`,
+/// so a break counts as no line does.
 fn asks_for_an_agent(code: &str) -> usize {
-    (cut::code(code).iter())
-        .map(|line| {
-            let matched = line.trim_start().starts_with("match ") && line.contains(".agent()");
-            let refused = line.contains("Participant::Agent(") && line.contains("Err(");
-            let asked = [".agent().is_some()", ".agent().is_none()", ".agent() else"];
-            holds(&[line], &asked) + usize::from(matched) + usize::from(refused)
+    let mut text = String::new();
+    for line in cut::code(code) {
+        let line = line.trim();
+        if !line.starts_with('.') && !line.starts_with('?') {
+            text.push('\n');
+        }
+        text.push_str(line);
+    }
+    let asked: usize = [".agent().is_some()", ".agent().is_none()", ".agent() else"]
+        .iter()
+        .map(|needle| text.matches(needle).count())
+        .sum();
+    let matched = (text.match_indices("match "))
+        .filter(|(at, _)| {
+            let rest = &text[at + "match ".len()..];
+            rest[..rest.find('{').unwrap_or(rest.len())].contains(".agent()")
         })
-        .sum()
+        .count();
+    let refused = (text.match_indices("Participant::Agent("))
+        .filter(|(at, _)| refuses(&text[text[..*at].rfind('\n').unwrap_or(0)..]))
+        .count();
+    asked + matched + refused
+}
+
+/// Whether the arm or the `let … else` on the line `text` starts with
+/// refuses: an `Err(` but a `let`'s, before the `,` or `;` that ends it,
+/// or the bracket it is in.
+fn refuses(text: &str) -> bool {
+    let mut depth = 0isize;
+    for (at, c) in text.char_indices() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            ',' | ';' if depth <= 0 => return false,
+            _ => {}
+        }
+        if depth < 0 {
+            return false;
+        }
+        if text[at..].starts_with("Err(") && !text[..at].ends_with("let ") {
+            return true;
+        }
+    }
+    false
 }
 
 #[test]
@@ -393,6 +447,16 @@ fn the_count_sees_an_agent_asked_for_and_no_comment_nor_test() {
         Participant::Agent(_) => Err(no()),\n    // x.agent().is_none()\n}\n\
         #[cfg(test)]\nmod tests {\n    fn b() { y.agent().is_some(); }\n}\n";
     assert_eq!(asks_for_an_agent(code), 4);
+    // As rustfmt breaks them: a `let … else` whose refusal is on the next
+    // line, an arm's, a chain broken before its `.`; an arm that refuses
+    // nothing, and a `matches!`, are none.
+    let broken = "fn b(call: &Call) {\n    let Participant::Agent(agent) = call.participant() else {\n        \
+        return Err(Refusal::forbidden(\"An Agent's.\"));\n    };\n    \
+        match who {\n        Participant::Agent(_) => {\n            return Err(no());\n        }\n        \
+        Participant::Agent(a) => a,\n        _ => return Err(no()),\n    }\n    \
+        if call\n        .participant()\n        .agent()\n        .is_none()\n    {}\n    \
+        let a = matches!(who, Participant::Agent(_));\n    Err(no())\n}";
+    assert_eq!(asks_for_an_agent(broken), 3);
 }
 
 /// Whether `value`, a part of a Cargo.toml, names a crate of `family`
