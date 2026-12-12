@@ -65,6 +65,10 @@ what is not built now and what waits for Roma, and where each plan is.
   sub-issue of that plan; its PR has the track's label and closes it
   (`Closes #n`). The issue says where a slice stands: no second list is
   kept, in a document or in a session's notes.
+- A slice is designed before its code, in a note on its sub-issue: where
+  the behaviour lives today, its one owner, what is merged and what is
+  removed, which check holds the border, and what is not touched. Its PR
+  names the note, `Design: #n`.
 - What you notice outside your slice becomes an issue, not a PR: a bug, a
   rule held only in words, a part worth rewriting. Two things you fix at
   once, in a PR of their own: a red `main`, and a few lines in the files
@@ -148,7 +152,16 @@ One change, one branch, one PR. Nothing is pushed straight to `main`.
    `/simplify`. After the review, so nothing is polished that will change.
 6. **Check what you touched** ([below](#checks-before-a-pr)).
 7. **Open the PR and arm the merge:** `gh pr merge --auto --rebase`, and
-   go on. The PR merges itself once `ci` is green.
+   go on. The PR merges itself once `ci` is green. Its description says
+   steps 4 and 5 in a line each, `Review: high, 7 found, 7 fixed` and
+   `Simplify: done`, and a slice's PR its design, `Design: #n`
+   ([above](#what-is-in-play)). Without them `ci`'s part `reviewed`
+   refuses a change to what Banda does, one whose review was below its
+   level, and a slice with no design
+   ([`scripts/reviewed.mjs`](scripts/reviewed.mjs) says which files ask
+   for which). In Claude Code a hook of the repository's goes before:
+   it refuses `gh pr create`, and `gh pr merge` of your branch's PR, until
+   `/code-review` at its level and `/simplify` after it ran on the branch.
 8. **Remove the worktree you made** once its PR is merged. A Copy goes
    when its Task is deleted, by Banda.
 

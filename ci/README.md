@@ -36,6 +36,28 @@ specs that need the machine's browser are skipped where none is named.
 packs and publishes Banda Dev on the same runners, so nothing runs on
 devbox any more (below).
 
+`reviewed` reads a PR's description and its files
+(`scripts/reviewed.mjs`): one that changes what Banda does, all but
+documents, mocks and tests, says `Review: <level>, …` and
+`Simplify: done` (AGENTS.md, "Workflow"), at the level the script asks
+of its files; and a slice's PR, a `track:` label and `Closes #n`, says
+`Design: #n`, the issue its design note is in. In Claude Code the
+repository's `.claude/settings.json` holds more, by the same script and
+its list of paths (Roma's choice, #3022): after `/code-review` or
+`/simplify` ran as a Skill call, a hook writes the record itself, in the
+checkout's git folder (`banda/reviewed.jsonl`); before `gh pr create`,
+or `gh pr merge` of the branch's own PR, a hook refuses the call with no
+record of a review at its level and of a simplify after it. The script's
+head says the hook's limits: a Harness with no such hook, as Codex, is
+held by the lines alone, and a record says the skill ran, not that what
+it found was fixed. It holds that the
+steps are claimed, not that they ran. It reads the description as it is
+when it runs: a description put right takes `gh run rerun <run>
+--failed` once the run has ended, which runs it and `ci` again, and
+nothing else. The skill's topics, `skill/*.md` and `SKILL.md`, are no
+documents: Agents are told them. Renovate's
+PRs and a fork's skip it.
+
 How long it took, on devbox and here, is in
 `docs/research/2026-11-11-ci-devbox-to-github.md`.
 
