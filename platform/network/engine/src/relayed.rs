@@ -577,7 +577,7 @@ impl Drop for Holding {
 mod tests {
     use super::*;
     use crate::DeviceKind;
-    use crate::host::key as host_key;
+    use crate::host;
     use crate::{Add, HOST_KEY};
     use banda_kernel::PersonId;
     use banda_kernel::devices;
@@ -592,9 +592,9 @@ mod tests {
     fn the_endpoint_is_the_host_key() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join(HOST_KEY);
-        let (made, seed) = host_key(&file).unwrap();
+        let (made, seed) = host::key(&file).unwrap();
         let seed = seed.expect("ring's own layout has a seed");
-        let (read, again) = host_key(&file).unwrap();
+        let (read, again) = host::key(&file).unwrap();
         let again = again.unwrap();
         assert_eq!(seed, again, "the seed is the file's");
         assert_eq!(made.public_key().as_ref(), read.public_key().as_ref());
@@ -774,7 +774,7 @@ mod tests {
         tokio::spawn(async move { axum::serve(listener, page).await });
         let (relay, follows) = watch::channel(Some("http://127.0.0.1:9".to_owned()));
         let (bound, mut listens) = watch::channel(Vec::new());
-        let (_, seed) = host_key(&dir.path().join(HOST_KEY)).unwrap();
+        let (_, seed) = host::key(&dir.path().join(HOST_KEY)).unwrap();
         let door = Door {
             pipes,
             paired: paired.clone(),
