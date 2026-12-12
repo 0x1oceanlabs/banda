@@ -82,8 +82,9 @@ struct Changed<'a> {
 }
 
 /// Commits the fact `kind` of `key` in `file` changed, with `call`'s
-/// receipt: a resend of the command is answered from it and writes
-/// nothing again.
+/// receipt, as soon as the file is written, so a change on disk has its
+/// fact whatever follows: a resend of the command is answered from it and
+/// writes nothing again.
 async fn record(
     call: &Call,
     kind: &'static str,
@@ -201,8 +202,8 @@ impl SettingsModule {
             .set(&self.config, &file, &key, &value)
             .map_err(refused)?;
         self.heard.send_replace(());
-        self.tell(call.participant(), |chose| chose(&file, &key, Some(&value)))?;
         record(&call, "set", &file, &key, None).await?;
+        self.tell(call.participant(), |chose| chose(&file, &key, Some(&value)))?;
         Ok(format!("{key} is {value} in {file} now"))
     }
 
@@ -215,8 +216,8 @@ impl SettingsModule {
             .reset(&self.config, &file, &key)
             .map_err(refused)?;
         self.heard.send_replace(());
-        self.tell(call.participant(), |chose| chose(&file, &key, None))?;
         record(&call, "reset", &file, &key, None).await?;
+        self.tell(call.participant(), |chose| chose(&file, &key, None))?;
         Ok(format!("{key} is as Banda has it in {file} now"))
     }
 
@@ -229,10 +230,10 @@ impl SettingsModule {
             .rename(&self.config, &file, &key, &to)
             .map_err(refused)?;
         self.heard.send_replace(());
+        record(&call, "renamed", &file, &key, Some(&to)).await?;
         self.tell(call.participant(), |chose| {
             crate::chose_renamed(chose.as_ref(), &file, &key, &to)
         })?;
-        record(&call, "renamed", &file, &key, Some(&to)).await?;
         Ok(format!("{key} is {to} in {file} now"))
     }
 

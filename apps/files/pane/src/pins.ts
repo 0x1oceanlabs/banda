@@ -55,7 +55,7 @@ export function pinThere(
   pin: boolean
 ): Promise<unknown> {
   const next = [...now.filter((one) => one !== dir), ...(pin ? [dir] : [])]
-  return engine.command("settings.set", {
+  return engine.command("keys.settings_set", {
     file: FILE,
     key: "pinned",
     value: tomlOf(next),
