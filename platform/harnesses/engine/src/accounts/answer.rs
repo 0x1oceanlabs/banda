@@ -150,7 +150,7 @@ pub(super) fn title(accounts: &[HarnessView], harness: &str) -> String {
 }
 
 /// The first of `base`, `base-2`, `base-3`… that none of `accounts` has.
-fn free_id(base: &str, accounts: &[HarnessView]) -> String {
+pub(super) fn free_id(base: &str, accounts: &[HarnessView]) -> String {
     let free = |id: &str| accounts.iter().all(|one| one.id != id);
     (std::iter::once(base.to_owned()))
         .chain((2..).map(|n| format!("{base}-{n}")))

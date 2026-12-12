@@ -215,7 +215,7 @@ impl Harnesses {
     /// The Accounts Omarchy keeps that this machine uses in place, not yet
     /// in its list: what the engine adopts once, each keeping its ID and
     /// folder, before Omarchy's are only offered (ADR 0158, decision 2).
-    pub fn omarchy_entries(&self) -> Vec<Harness> {
+    pub(crate) fn omarchy_entries(&self) -> Vec<Harness> {
         self.followed();
         let list = self.0.lock().unwrap();
         let listed = |id: &str| list.listed.iter().any(|h| h.id == id);
@@ -256,7 +256,7 @@ impl Harnesses {
 
     /// Takes Omarchy's Accounts off the list from now on: its programs and
     /// its primary folder stay (ADR 0158, decision 2).
-    pub fn offer_omarchy(&self) {
+    pub(crate) fn offer_omarchy(&self) {
         let mut list = self.0.lock().unwrap();
         list.omarchy_offered = true;
         let listed = list.listed.clone();

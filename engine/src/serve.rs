@@ -98,41 +98,6 @@ async fn lock_soon(lock: &File) -> Result<(), TryLockError> {
 /// Runs until a signal, or until stdin closes when `with_parent` is set: a
 /// window that starts the engine holds its stdin, and reads where the
 /// engine listens from its first line of output.
-/// Omarchy's Accounts this machine used in place are written into its
-/// list once, each keeping its ID and folder, so no Task loses its
-/// Account; from then on Omarchy's are only offered (ADR 0158, decision
-/// 2). What is written once is marked in the engine's own state, not in
-/// the list Banda and Banda Dev share, which an older Banda must read.
-fn adopt_omarchy(places: &Places, harnesses: &Harnesses) {
-    use banda_harnesses::accounts::{AccountStore, UpdateAccount};
-    let adopted = places.state.join("omarchy-adopted");
-    if !adopted.exists() {
-        let store =
-            banda_settings::accounts::Store::new(crate::apps::SETTINGS, places.config.clone());
-        for entry in harnesses.omarchy_entries() {
-            let change = UpdateAccount {
-                harness: entry.id.clone(),
-                name: Some(entry.name.clone()),
-                icon: None,
-                colour: None,
-                enabled: None,
-            };
-            // Adopted as it was, not named: it takes no time (ADR 0174,
-            // decision 5).
-            if let Err(refusal) = store.update(&change, None) {
-                // Used in place still: the next start tries again.
-                tracing::warn!(account = %entry.id, why = %refusal.message, "an Omarchy Account was not adopted");
-                return;
-            }
-            tracing::info!(account = %entry.id, "an Omarchy Account is in this machine's list now");
-        }
-        if let Err(error) = std::fs::write(&adopted, "") {
-            tracing::warn!(%error, "that Omarchy's Accounts are adopted was not kept");
-        }
-    }
-    harnesses.offer_omarchy();
-}
-
 pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     let Serving {
         port,
@@ -233,7 +198,6 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         }
     }
     let harnesses = Harnesses::load(&places.harnesses()).map_err(Failure::broken)?;
-    adopt_omarchy(&places, &harnesses);
     let listener = listen(port, last_port).await?;
     let port = listener.local_addr().map_err(Failure::broken)?.port();
     // This machine's host key and the devices it paired, and the door

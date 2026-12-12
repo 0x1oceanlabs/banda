@@ -1,5 +1,7 @@
 //! Omarchy's display-safe Account registry and installed ACP programs.
 //! No credential file is opened and no command is run during discovery.
+//! Here too: its Accounts adopted into this machine's list once, then
+//! offered by the login each holds (ADR 0158, decision 2).
 use crate::Harness;
 use banda_kernel::host;
 use serde::Deserialize;
@@ -223,6 +225,76 @@ impl Omarchy {
         }
         list
     }
+}
+
+impl super::Accounts {
+    /// Writes Omarchy's Accounts this machine used in place into its list
+    /// once, each keeping its ID and folder, so no Task loses its Account;
+    /// from then on Omarchy's are only offered (ADR 0158, decision 2).
+    /// `marker`, in the engine's own state, says it was done: not the list
+    /// Banda and Banda Dev share, which an older Banda must read.
+    pub fn adopt_omarchy(&self, marker: &Path) {
+        if !marker.exists() {
+            // With nowhere to write them, they stay used in place.
+            let Ok(profiles) = self.owning() else {
+                return;
+            };
+            for entry in self.harnesses.omarchy_entries() {
+                // Adopted as it was, not named: it takes no time (ADR 0174,
+                // decision 5).
+                let change = super::UpdateAccount {
+                    harness: entry.id.clone(),
+                    name: Some(entry.name.clone()),
+                    icon: None,
+                    colour: None,
+                    enabled: None,
+                };
+                if let Err(refusal) = profiles.update(change) {
+                    // Used in place still: the next start tries again.
+                    tracing::warn!(account = %entry.id, why = %refusal.message, "an Omarchy Account was not adopted");
+                    return;
+                }
+                tracing::info!(account = %entry.id, "an Omarchy Account is in this machine's list now");
+            }
+            if let Err(error) = std::fs::write(marker, "") {
+                tracing::warn!(%error, "that Omarchy's Accounts are adopted was not kept");
+            }
+        }
+        self.harnesses.offer_omarchy();
+    }
+}
+
+/// The logins Omarchy's Accounts hold that no entry of `harnesses` holds,
+/// each once, to sign in to an Account of Banda's (ADR 0158, decision 2).
+/// A folder signed in to none is not offered.
+pub(super) fn offers(harnesses: &crate::Harnesses) -> Vec<super::LoginElsewhere> {
+    let offers = harnesses.omarchy_offers();
+    if offers.is_empty() {
+        return vec![];
+    }
+    let mut held: Vec<String> = (harnesses.now().iter())
+        .filter_map(|own| own.login.clone().or_else(|| super::sign_ins::named(own)))
+        .map(|login| login.id)
+        .collect();
+    let mut found = Vec::new();
+    for (harness, view) in offers {
+        let Some(login) =
+            super::sign_ins::named(&harness).filter(|login| !held.contains(&login.id))
+        else {
+            continue;
+        };
+        held.push(login.id.clone());
+        found.push(super::LoginElsewhere {
+            harness: view.harness,
+            login,
+            name: view.name,
+            mark: view.mark,
+            icon: view.icon,
+            colour: view.colour,
+            on: vec!["Omarchy".into()],
+        });
+    }
+    found
 }
 
 fn same_folder(a: &Path, b: &Path) -> bool {

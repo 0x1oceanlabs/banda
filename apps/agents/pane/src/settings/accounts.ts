@@ -92,15 +92,6 @@ export function groupsOf(
   }))
 }
 
-/** The first of `id`, `id-2`, `id-3`… that no entry has. */
-export function freeId(id: string, taken: readonly HarnessView[]): string {
-  const free = (one: string) => taken.every((entry) => entry.id !== one)
-  if (free(id)) return id
-  let n = 2
-  while (!free(`${id}-${n}`)) n++
-  return `${id}-${n}`
-}
-
 /** A gateway the Add account step knows (ADR 0078, decision 1): its
  * address for each Harness that speaks to it, Anthropic's API for Claude
  * Code and OpenAI's Responses API for Codex. */
