@@ -258,6 +258,55 @@ export function lacks(release, version, feeds) {
   return lacking
 }
 
+/** The runs on main that are no merge gate, yet a Stable is promoted
+ * knowing what they said (#2663). */
+export const ASIDE_RUNS = ["windows.yml", "macos.yml"]
+
+/** What `workflow` said on main at `sha`, in words: its run there, or,
+ * where none finished there (none ran, or a newer push cancelled it), the
+ * first one that finished on a commit after it, within a day, named as
+ * such. Each with its URL. */
+export async function saidAt(github, repo, sha, workflow) {
+  const runs = `/repos/${repo}/actions/workflows/${workflow}/runs`
+  // A scratch repository's trial may have no such workflow.
+  const asked = await orNone(
+    github("GET", `${runs}?head_sha=${sha}&event=push&per_page=100`)
+  )
+  if (!asked) return `${repo} has no such workflow`
+  const here = asked.workflow_runs
+  const ended = (run) =>
+    run.status === "completed" &&
+    !["cancelled", "skipped"].includes(run.conclusion)
+  const at = here.find(ended)
+  if (at) return `${at.conclusion} at it, ${at.html_url}`
+  const running = here.find((run) => run.status !== "completed")
+  if (running) return `still running at it, ${running.html_url}`
+  const { commit } = await github("GET", `/repos/${repo}/commits/${sha}`)
+  const from = new Date(commit.committer.date)
+  const until = new Date(from.getTime() + 24 * 3600 * 1000)
+  const later = []
+  for (let page = 1; ; page++) {
+    const { workflow_runs: some } = await github(
+      "GET",
+      `${runs}?branch=main&event=push&status=completed&per_page=100&page=${page}` +
+        `&created=${from.toISOString()}..${until.toISOString()}`
+    )
+    later.push(...some.filter(ended))
+    if (some.length < 100) break
+  }
+  later.sort((a, b) => a.created_at.localeCompare(b.created_at))
+  for (const run of later) {
+    const { status, ahead_by } = await github(
+      "GET",
+      `/repos/${repo}/compare/${sha}...${run.head_sha}`
+    )
+    if (status === "ahead") {
+      return `${run.conclusion} at ${run.head_sha.slice(0, 9)}, ${ahead_by} commit${ahead_by === 1 ? "" : "s"} later, as none finished at it: ${run.html_url}`
+    }
+  }
+  return "no run finished at it, nor within a day after it"
+}
+
 /** What a script is told, of the `options` it has, as `parseArgs` reads
  * them, with the `words` that are none; it throws for an option the
  * script has not. `--repo`, and `--tap`, name a scratch repository's in
