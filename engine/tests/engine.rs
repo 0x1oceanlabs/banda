@@ -2274,6 +2274,12 @@ fn a_project_the_person_does_not_trust_loads_only_their_own_settings() {
     let usage = ["call", "keys.settings_set", "--params", &usage];
     let set = places.as_agent(session, &usage);
     assert!(set.status.success(), "{set:?}");
+    // It pings another machine of the network as its Person does
+    // (#3043): the right lets it in, and the ping finds no window that
+    // went anywhere yet.
+    let ping = ["call", "network.ping", r#"{"machine":"devbox"}"#];
+    let pinged = places.as_agent(session, &ping);
+    assert_eq!(refusal(&pinged), "conflict", "{pinged:?}");
 
     // The Person takes it back: the Thread's next turn runs in a process,
     // and a session, that read only the Person's own settings.
@@ -2298,6 +2304,12 @@ fn a_project_the_person_does_not_trust_loads_only_their_own_settings() {
     assert_eq!(refusal(&answer), "forbidden");
     assert_eq!(
         text(&refused(&answer)["error"]["message"]),
+        "Only an admin of this machine changes this in a Project its Person trusts."
+    );
+    let pinged = places.as_agent(&shells["session"], &ping);
+    assert_eq!(refusal(&pinged), "forbidden");
+    assert_eq!(
+        text(&refused(&pinged)["error"]["message"]),
         "Only an admin of this machine changes this in a Project its Person trusts."
     );
     // So is its Person's Quiet: it reads it, and sets it no more (ADR

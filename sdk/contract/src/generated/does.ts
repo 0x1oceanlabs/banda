@@ -282,6 +282,8 @@ export const DOES = {
   "devices.meet": "act",
   "network.dial": "act",
   "devices.dial": "act",
+  "network.ping": "read",
+  "devices.ping": "read",
   "network.team_door": "act",
   "devices.team_door": "act",
   "network.remove_machine": "act",

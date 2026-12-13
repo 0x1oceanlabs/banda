@@ -24,6 +24,7 @@ import type { Member } from "./Member";
 import type { Near } from "./Near";
 import type { PairedDevice } from "./PairedDevice";
 import type { Phrase } from "./Phrase";
+import type { Ping } from "./Ping";
 import type { PushTo } from "./PushTo";
 import type { Quieted } from "./Quieted";
 import type { Quieting } from "./Quieting";
@@ -34,6 +35,7 @@ import type { RemoveMachine } from "./RemoveMachine";
 import type { SealKey } from "./SealKey";
 import type { Serving } from "./Serving";
 import type { Shown } from "./Shown";
+import type { Step } from "./Step";
 import type { TeamAt } from "./TeamAt";
 import type { Unhand } from "./Unhand";
 import type { Unmet } from "./Unmet";
@@ -118,6 +120,20 @@ meet: CallMethod<Entries, Array<Entry>>,
  * and waiting, is dialled again only as the Person asks (`retry`).
  */
 dial: CallMethod<Dial, Dialled>, 
+/**
+ * Goes to another machine now, and says each step as it happens:
+ * each road tried, the door on the tailnet first, then the relay;
+ * whether its door said welcome or refused, in its own words, and
+ * in how many milliseconds; then where the go left the one that
+ * went (#3043). It goes as this machine's window, by the key the
+ * window last went by in this engine's run, or `as_machine`, by
+ * this machine's host key to another machine of its network. It
+ * is the window's own go, asked again now, yet it keeps nothing:
+ * where the window stands there is not written, and a relay
+ * connection it opened closes as it ends. An Agent proves the
+ * network as its Person does: `banda ping --machine devbox`.
+ */
+ping: StreamMethod<Ping, Step>, 
 /**
  * Says a team's machine the window reached at its door on the
  * tailnet, where it is that device (#2867, path B): this engine

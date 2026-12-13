@@ -227,6 +227,7 @@ network.meet	administer	act	call	-	-	yes	-
 network.members	read	read	stream	-	-	-	-
 network.nearby	administer	read	call	-	-	-	-
 network.phrase	administer	act	call	-	-	-	-
+network.ping	administer	read	stream	-	yes	-	-
 network.push_to	read	act	command	-	-	-	-
 network.push_try	read	act	command	-	-	-	-
 network.quiet	read	act	command	-	yes	-	-
