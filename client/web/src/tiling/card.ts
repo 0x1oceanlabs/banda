@@ -34,11 +34,11 @@ type InCard = {
    * Person hid the side panel, and a Pane an Agent opens since stays
    * behind it (#2742, row 38); `panel`: it has the whole card. */
   whole?: "agent" | "panel"
-  /** The two sides' columns: the Thread's, and the one of the Pane in
-   * front. None where the two share a column, as the Person may have
-   * stacked them in the old window: one column cannot say which side has
-   * the card, and has no width of the Agent's alone. */
-  columns?: { thread: string; panel: string }
+  /** The Thread's column, where the two sides are two columns. None
+   * where they share one, as the Person may have stacked them in the old
+   * window: one column cannot say which side has the card, and has no
+   * width of the Agent's alone. */
+  columns?: { thread: string }
   /** The share of the card the Agent's column has, as the Person sized
    * the Thread's column (`workspaces.size`); none for the look's own, as
    * where the two sides are not two columns. */
@@ -88,7 +88,7 @@ export function cardOf(
     focus: focus?.id,
     ...(two && {
       ...(at.whole && { whole: focus === thread ? "agent" : "panel" }),
-      columns: { thread: agent.id, panel: panel.id },
+      columns: { thread: agent.id },
       // The Agent's column alone is as wide as it says: one that holds
       // the two sides says how wide the two are.
       ...(agent.width !== undefined && { width: share(agent.width) }),

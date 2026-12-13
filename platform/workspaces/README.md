@@ -70,7 +70,8 @@ Group, and for the Project a Task left as its Group follows it.
   `columns.rs`), and what a device looks at with what a change does to
   it (`view.rs`: the focus, the screen, where the focus goes back to
   after a close, and a Group's side that has the new window's card whole
-  while the focus stays in it; ADR 0135, decisions 7 and 9; ADR 0188). It is a leaf, with no store, file or clock, so it also
+  while the focus stays in it; ADR 0135, decisions 7 and 9; ADR 0188).
+  It is a leaf, with no store, file or clock, so it also
   builds for a client as WebAssembly (`cargo build -p banda-tiling
   --target wasm32-unknown-unknown`; ADR 0088, decision 11), and its
   `tests/leaf.rs` holds it one. The engine's part keeps the arrangement
