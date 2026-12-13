@@ -148,19 +148,19 @@ export function fullDate(at: number): string {
 /** A file's size: "16 KB", "4.2 MB", "184 MB", "1.3 GB"; one digit after
  * the point below ten. */
 export function bytes(size: number): string {
-  const units = ["bytes", "KB", "MB", "GB", "TB"]
-  // Rounded as it is shown before its unit is picked: 999,950 bytes are
-  // "1.0 MB", never "1000 KB".
-  const said = (value: number, at: number) =>
-    at > 0 && value < 9.95 ? value.toFixed(1) : value.toFixed(0)
   let at = 0
   let shown = size
-  while (Number(said(shown, at)) >= 1000 && at < units.length - 1) {
+  // What rounds to 1000 shows in the next unit: "1.0 MB", never "1000 KB".
+  while (shown >= 999.5 && at < UNITS.length - 1) {
     shown /= 1000
     at += 1
   }
-  return `${said(shown, at)} ${units[at]}`
+  const digits = at > 0 && shown < 9.95 ? 1 : 0
+  return `${shown.toFixed(digits)} ${UNITS[at]}`
 }
+
+/** `bytes`' units, a thousand apart. */
+const UNITS = ["bytes", "KB", "MB", "GB", "TB"]
 
 /** How long `ms` took: "12s", "1m 05s", "2h 03m". */
 export function duration(ms: number): string {
