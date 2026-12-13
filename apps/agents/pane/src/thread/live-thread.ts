@@ -20,15 +20,7 @@ import {
 import { READ_AGAIN, useLive } from "@banda/ui/hooks/use-live"
 import { useFound } from "@banda/ui/hooks/use-projects"
 import { changedBy, ends, namedBy, startedBy, subOf } from "./facts"
-import {
-  apply,
-  fromView,
-  isCut,
-  type ThreadState,
-  withAllWhole,
-  withPage,
-  withWhole,
-} from "./state"
+import { apply, fromView, type ThreadState, withPage, withWhole } from "./state"
 
 /** Why Banda kept a Thread Supervised, and when, in ms since the epoch. */
 export type Supervised = WhySupervised & { at: number }
@@ -248,7 +240,6 @@ export function useThread(
   const before = live.state === "ready" ? live.view.earlier : undefined
   const change = live.state === "ready" ? live.change : undefined
   const first = live.state === "ready" ? live.view.items[0]?.id : undefined
-  const cut = live.state === "ready" && live.view.items.some(isCut)
   useEffect(() => {
     if (thread !== null) heldOf(thread).first = first
   }, [heldOf, thread, first])
@@ -264,18 +255,14 @@ export function useThread(
   const readEarlier = useCallback(
     (all = false): Promise<boolean> => {
       // With all held, a find still reads whole the calls a page cut.
-      const none = before === undefined && !(all && cut)
+      const none = before === undefined && !all
       if (none || thread === null || !change) return Promise.resolve(true)
       const running = reading.current
       if (running && running.before === before) return running.done
       const done = (async () => {
         try {
           const page = await pageOf(engine, project, thread, before, all)
-          const took = change((view) =>
-            before === undefined
-              ? withAllWhole(view, page)
-              : withPage(view, page, before)
-          )
+          const took = change((view) => withPage(view, page, before))
           if (took) heldOf(thread).pages += all ? Infinity : 1
           return took
         } catch (error) {
@@ -288,7 +275,7 @@ export function useThread(
       reading.current = { before, done }
       return done
     },
-    [engine, project, thread, before, cut, change, heldOf]
+    [engine, project, thread, before, change, heldOf]
   )
   /** Reads whole `was`, an entry a page cut, one read at a time each
    * (P4-1a-2), and says whether it came. */

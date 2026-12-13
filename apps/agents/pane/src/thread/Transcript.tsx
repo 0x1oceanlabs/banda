@@ -116,10 +116,11 @@ export function Transcript({
   // before the entries held is read, in one read (P4-1), and with it the
   // calls a page cut (P4-1a-2).
   const { readEarlier } = acts
-  const unread = state.earlier !== undefined || state.items.some(isCut)
+  const unread =
+    finding !== "" && (state.earlier !== undefined || state.items.some(isCut))
   useEffect(() => {
-    if (finding !== "" && unread) void readEarlier?.(true)
-  }, [finding, unread, readEarlier])
+    if (unread) void readEarlier?.(true)
+  }, [unread, readEarlier])
   // Its Later, to put it off until a usage limit's reset (ADR 0074).
   const later = writers.own?.later
   const turn = working(state)

@@ -21,6 +21,7 @@ latest?: number,
  */
 before?: ItemId, 
 /**
- * This one entry, whole, as a page that cut it said with `more`.
+ * This one entry, whole, as a page that cut it said with `more`; with
+ * no `latest` or `before`.
  */
 entry?: ItemId, };

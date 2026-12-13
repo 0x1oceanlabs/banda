@@ -95,9 +95,15 @@ export type ThreadState = {
 export function withPage<S extends ThreadState>(
   state: S,
   page: ThreadView,
-  before: ItemId
+  before: ItemId | undefined
 ): S {
   if (state.earlier !== before) return state
+  // All held already: a read of all gives whole those a page cut.
+  if (before === undefined)
+    return {
+      ...state,
+      items: unCut(state.items, new Map(page.items.map((i) => [i.id, i]))),
+    }
   const at = page.items.findIndex((item) => item.id === before)
   const items = (at < 0 ? page.items : page.items.slice(0, at)).filter(
     knownItem
@@ -129,19 +135,11 @@ export function withWhole<S extends ThreadState>(
   whole: Item,
   was: Item
 ): S {
-  if (!state.items.includes(was)) return state
-  const items = state.items.map((item) => (item === was ? whole : item))
+  const at = state.items.indexOf(was)
+  if (at < 0) return state
+  const items = state.items.slice()
+  items[at] = whole
   return { ...state, items }
-}
-
-/** `state` with the entries a page cut put whole, as `all`, a read of the
- * whole Thread, has them (P4-1a-2). */
-export function withAllWhole<S extends ThreadState>(
-  state: S,
-  all: ThreadView
-): S {
-  const whole = new Map(all.items.map((item) => [item.id, item]))
-  return { ...state, items: unCut(state.items, whole) }
 }
 
 /** A page carried only its head (P4-1a-2). */
