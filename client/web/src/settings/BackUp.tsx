@@ -4,10 +4,12 @@
  * names it on the machine the Project is on, and what stayed out of it,
  * by why. The engine makes the file and says what it left out; this asks
  * and shows. A first backup, while the network has no recovery phrase,
- * shows the phrase once before the file is made.
+ * shows one before the file is made; it holds once the Person ticked that
+ * they kept it (`network.keep_phrase`), and a Cancel leaves none (#3272).
  */
 import { useCallback, useRef, useState } from "react"
 import type { Answer, Engine, ProjectSummary } from "@banda/contract"
+import type { Phrase } from "@banda/contract/network"
 import { Button } from "@banda/ui/components/button"
 import { CopyButton } from "@banda/ui/components/copy-button"
 import { Input } from "@banda/ui/components/input"
@@ -33,12 +35,6 @@ type Made = {
   left: { why: Left; paths: string[] }[]
 }
 
-/** The recovery phrase's words, made here and not kept yet: the dialog
- * shows them again at each Back up until its box is ticked. The page holds
- * them while it is open, past these settings and the Project they were
- * made in; Banda keeps them nowhere else. */
-let unkept: readonly string[] | undefined
-
 /** Whether the network has a recovery phrase, once a read or a keeping
  * here said so: what the page need not ask again, Project by Project. */
 let phraseMade = false
@@ -53,8 +49,8 @@ export function BackUpGroup({
 }) {
   const [to, setTo] = useState(() => fileFor(project.name, Date.now()))
   const [answer, setAnswer] = useState<Made>()
-  const [showing, setShowing] = useState(false)
-  const words = unkept
+  // The phrase shown, while its dialog is open: a Cancel drops it.
+  const [shown, setShown] = useState<Phrase>()
   const { busy, problem, act } = useAct()
   // Where the keys go back as the dialog closes: its button is off while
   // the phrase is made, and keys that fell out of the Sheet take it away.
@@ -67,9 +63,7 @@ export function BackUpGroup({
     return phraseMade
   }, [engine])
   const recovery = useRead(read)
-  const first =
-    words !== undefined ||
-    (!phraseMade && recovery.state === "ready" && !recovery.value)
+  const first = !phraseMade && recovery.state === "ready" && !recovery.value
 
   const backUp = async () => {
     setAnswer(undefined)
@@ -84,7 +78,6 @@ export function BackUpGroup({
     setAnswer({ to: file, size: backed.size, took, left })
   }
   const start = async () => {
-    if (words) return setShowing(true)
     if (!first) return backUp()
     // Asked again, in one act with the phrase: one made elsewhere since
     // is the one, never replaced by a second.
@@ -94,9 +87,17 @@ export function BackUpGroup({
       return phraseMade ? null : await engine.call("network.phrase", {})
     })
     if (phrase === null) return backUp()
-    if (!phrase) return
-    unkept = phrase.words
-    setShowing(true)
+    if (phrase) setShown(phrase)
+  }
+  const keep = async (recipient: string) => {
+    setShown(undefined)
+    const kept = await act(async () => {
+      await engine.call("network.keep_phrase", { recipient })
+      return true
+    })
+    if (!kept) return
+    phraseMade = true
+    await backUp()
   }
 
   return (
@@ -150,16 +151,11 @@ export function BackUpGroup({
         </div>
       </RowFrame>
       <PhraseDialog
-        words={showing ? words : undefined}
+        words={shown?.words}
         then="Back up"
         back={field}
-        onClose={() => setShowing(false)}
-        onKept={() => {
-          unkept = undefined
-          phraseMade = true
-          setShowing(false)
-          void backUp()
-        }}
+        onClose={() => setShown(undefined)}
+        onKept={() => shown && void keep(shown.recipient)}
       />
     </Group>
   )
