@@ -643,7 +643,9 @@ impl Kernel {
                 command,
                 strict,
             };
-            return self.own_call(ask, own, params).await.map(plain);
+            // Boxed: inline, the kernel's own methods grew every call's
+            // future past the stack of Windows' threads (#3302).
+            return Box::pin(self.own_call(ask, own, params)).await.map(plain);
         }
         let (module, rest, right) = self.method(method)?;
         let method = &*named(&*module, method, rest);
