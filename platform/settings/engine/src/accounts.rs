@@ -1,9 +1,12 @@
 //! The settings writer's door for Accounts. Their keys, policy and folder
 //! lifetimes belong to banda_harnesses::accounts; this only writes text.
 use banda_harnesses::accounts::{AccountFile, AccountStore};
-
-use std::path::{Path, PathBuf};
-use toml_edit::{DocumentMut, Item};
+use std::path::PathBuf;
+#[cfg(unix)]
+use {
+    std::path::Path,
+    toml_edit::{DocumentMut, Item},
+};
 
 /// What sharing the machine's `harnesses.toml` did (ADR 0158, decision 4).
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -141,6 +144,32 @@ mod tests {
         },
     };
     use std::sync::Arc;
+
+    /// The border of ADR 0186, decision 3: the writer's door names no key
+    /// of an Account; `keys.rs` in the harnesses module does.
+    #[test]
+    fn the_writer_names_no_key_of_an_account() {
+        let source = include_str!("accounts.rs");
+        let code = &source[..source.find("#[cfg(test)]\nmod tests").unwrap()];
+        for key in [
+            "\"name\"",
+            "\"colour\"",
+            "\"icon\"",
+            "\"of\"",
+            "\"kind\"",
+            "\"url\"",
+            "\"env\"",
+            "\"login\"",
+            "\"named_at\"",
+            "\"enabled\"",
+            "\"retired\"",
+            "start.",
+            "models.",
+            "harness.{",
+        ] {
+            assert!(!code.contains(key), "accounts.rs names {key}");
+        }
+    }
 
     #[test]
     fn connecting_uses_the_writer_and_preserves_existing_settings() {
