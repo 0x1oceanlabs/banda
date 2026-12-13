@@ -1,10 +1,9 @@
-//! Persistence adapter for Accounts. Account policy and folder lifetimes
-//! belong to banda_harnesses::accounts; this only preserves settings text.
-use banda_harnesses::accounts::{AccountStore, ConnectedAccount, Login, StartRole, UpdateAccount};
-use banda_kernel::Refusal;
-use std::collections::BTreeMap;
+//! The settings writer's door for Accounts. Their keys, policy and folder
+//! lifetimes belong to banda_harnesses::accounts; this only writes text.
+use banda_harnesses::accounts::{AccountStore, SettingsFile};
+
 use std::path::{Path, PathBuf};
-use toml_edit::{DocumentMut, InlineTable, Item, Value};
+use toml_edit::{DocumentMut, Item};
 
 /// What sharing the machine's `harnesses.toml` did (ADR 0158, decision 4).
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -91,6 +90,9 @@ fn ids(document: &DocumentMut) -> Vec<String> {
         .collect()
 }
 
+/// The settings writer's door for the harnesses module's keys (ADR 0186,
+/// decision 3): it reads and writes a key of `harnesses.toml` or
+/// `agents.toml` as it writes every file, and names no key of an Account.
 pub struct Store {
     settings: crate::Settings,
     config: PathBuf,
@@ -99,222 +101,27 @@ impl Store {
     pub fn new(settings: crate::Settings, config: PathBuf) -> Self {
         Self { settings, config }
     }
-
-    /// `agents.toml` as it reads, empty when it is not there; none when
-    /// it does not read, as its own check says.
-    fn agents(&self) -> Option<DocumentMut> {
-        let path = self.config.join("agents.toml");
-        if !path.exists() {
-            return Some(DocumentMut::new());
-        }
-        let text = std::fs::read_to_string(&path).ok()?;
-        if !self.settings.check_text(&path, &text).is_empty() {
-            return None;
-        }
-        text.parse().ok()
-    }
 }
 impl AccountStore for Store {
-    fn selection(&self) -> Result<(Option<String>, Option<String>), Refusal> {
-        let agents = self
-            .agents()
-            .ok_or_else(|| Refusal::invalid("Fix agents.toml before removing an Account."))?;
-        let start = agents.get("start").and_then(Item::as_table_like);
-        let said = |key| Some(start?.get(key)?.as_str()?.to_owned());
-        Ok((said("account"), said("fallback")))
+    fn read(&self, file: SettingsFile) -> Option<String> {
+        let path = self.config.join(file.name());
+        if !path.exists() {
+            return Some(String::new());
+        }
+        let text = std::fs::read_to_string(&path).ok()?;
+        self.settings
+            .check_text(&path, &text)
+            .is_empty()
+            .then_some(text)
     }
-    fn models(&self) -> BTreeMap<String, Vec<String>> {
-        let Some(agents) = self.agents() else {
-            return BTreeMap::new();
-        };
-        let models = agents.get("models").and_then(Item::as_table_like);
-        (models.iter().flat_map(|models| models.iter()))
-            .filter_map(|(harness, menu)| {
-                let menu = menu.as_array()?.iter();
-                let menu = menu.filter_map(|model| Some(model.as_str()?.to_owned()));
-                Some((harness.to_owned(), menu.collect()))
-            })
-            .collect()
+    fn set(&self, file: SettingsFile, key: &str, value: &str) -> Result<(), String> {
+        (self.settings.set(&self.config, file.name(), key, value))
+            .map_err(|problems| format!("{problems:?}"))
     }
-    fn set_models(&self, harness: &str, models: &[String]) -> Result<(), Refusal> {
-        let key = format!("models.{}", Value::from(harness));
-        let what = "The menu of models could not be saved";
-        if models.is_empty() {
-            return written(self.settings.reset(&self.config, "agents.toml", &key), what);
-        }
-        let list: toml_edit::Array = models.iter().map(String::as_str).collect();
-        written(
-            self.settings.set(
-                &self.config,
-                "agents.toml",
-                &key,
-                &Value::Array(list).to_string(),
-            ),
-            what,
-        )
+    fn reset(&self, file: SettingsFile, key: &str) -> Result<(), String> {
+        (self.settings.reset(&self.config, file.name(), key))
+            .map_err(|problems| format!("{problems:?}"))
     }
-    fn retire(
-        &self,
-        retirement: &banda_harnesses::accounts::PreparedRetirement,
-    ) -> Result<(), Refusal> {
-        let (id, to, by, clear_fallback) = retirement.entry();
-        // Clear the fallback before retirement. A failed second write leaves
-        // the Account usable and reports the problem; repeating is safe.
-        if clear_fallback {
-            written(
-                self.settings
-                    .reset(&self.config, "agents.toml", "start.fallback"),
-                "Could not clear the fallback",
-            )?;
-        }
-        let mut author = InlineTable::new();
-        let (kind, id_of_author) = (by.kind(), by.id());
-        author.insert("kind", Value::from(kind));
-        author.insert("id", Value::from(id_of_author));
-        let mut retired = InlineTable::new();
-        retired.insert("to", Value::from(to));
-        retired.insert("by", Value::InlineTable(author));
-        let value = Value::InlineTable(retired);
-        written(
-            self.settings.set(
-                &self.config,
-                "harnesses.toml",
-                &format!("harness.{}.retired", Value::from(id)),
-                &value.to_string(),
-            ),
-            "Could not remove the Account",
-        )
-    }
-
-    fn save(&self, account: &ConnectedAccount) -> Result<(), Refusal> {
-        let (variable, folder) = account.profile();
-        let mut env = InlineTable::new();
-        env.insert(variable, Value::from(folder.to_string_lossy().into_owned()));
-        let mut entry = InlineTable::new();
-        entry.insert("name", Value::from(account.name()));
-        entry.insert("colour", Value::from(i64::from(account.colour())));
-        if let Some(icon) = account.icon() {
-            entry.insert("icon", Value::from(icon.word()));
-        }
-        entry.insert("of", Value::from(account.harness()));
-        if account.kind() != banda_harnesses::model::AccountKind::Subscription {
-            entry.insert("kind", Value::from(account.kind().as_str()));
-        }
-        if let Some(url) = account.url() {
-            entry.insert("url", Value::from(url));
-        }
-        entry.insert("env", Value::InlineTable(env));
-        written(
-            self.settings.set(
-                &self.config,
-                "harnesses.toml",
-                &format!("harness.{}", account.id()),
-                &Value::InlineTable(entry).to_string(),
-            ),
-            "The Account could not be saved",
-        )
-    }
-
-    fn update(&self, change: &UpdateAccount, named_at: Option<i64>) -> Result<(), Refusal> {
-        let what = "The Account could not be changed";
-        let entry = format!("harness.{}", Value::from(change.harness.as_str()));
-        // What it names in one write, so that lands whole or not at all.
-        let mut named = InlineTable::new();
-        if let Some(name) = &change.name {
-            named.insert("name", Value::from(name.trim()));
-        }
-        if let Some(icon) = change.icon {
-            named.insert("icon", Value::from(icon.word()));
-        }
-        if let Some(colour) = change.colour {
-            named.insert("colour", Value::from(i64::from(colour)));
-        }
-        if let Some(at) = named_at {
-            named.insert("named_at", Value::from(at));
-        }
-        if change.enabled == Some(false) {
-            named.insert("enabled", Value::from(false));
-        }
-        if !named.is_empty() {
-            let value = Value::InlineTable(named).to_string();
-            written(
-                self.settings
-                    .set(&self.config, "harnesses.toml", &entry, &value),
-                what,
-            )?;
-        }
-        // On is how an entry is when it says nothing.
-        if change.enabled == Some(true) {
-            let enabled = format!("{entry}.enabled");
-            written(
-                self.settings
-                    .reset(&self.config, "harnesses.toml", &enabled),
-                what,
-            )?;
-        }
-        Ok(())
-    }
-
-    fn set_home(&self, harness: &str, variable: &str, folder: &Path) -> Result<(), Refusal> {
-        let entry = format!("harness.{}.env", Value::from(harness));
-        let mut env = InlineTable::new();
-        env.insert(variable, Value::from(folder.to_string_lossy().as_ref()));
-        let value = Value::InlineTable(env).to_string();
-        written(
-            self.settings
-                .set(&self.config, "harnesses.toml", &entry, &value),
-            "The Account's folder could not be changed",
-        )
-    }
-
-    fn keep_login(&self, harness: &str, login: &Login) -> Result<(), Refusal> {
-        let mut kept = InlineTable::new();
-        kept.insert("id", Value::from(login.id.as_str()));
-        if let Some(email) = &login.email {
-            kept.insert("email", Value::from(email.as_str()));
-        }
-        // Whole, not key by key: a login with no email leaves none of the
-        // one before.
-        let key = format!("harness.{}.login", Value::from(harness));
-        let what = "The Account's login could not be kept";
-        written(
-            self.settings.reset(&self.config, "harnesses.toml", &key),
-            what,
-        )?;
-        written(
-            self.settings.set(
-                &self.config,
-                "harnesses.toml",
-                &key,
-                &Value::InlineTable(kept).to_string(),
-            ),
-            what,
-        )
-    }
-
-    fn set_start(&self, role: StartRole, harness: Option<&str>) -> Result<(), Refusal> {
-        let key = match role {
-            StartRole::Account => "start.account",
-            StartRole::Fallback => "start.fallback",
-        };
-        written(
-            match harness {
-                Some(id) => self.settings.set(
-                    &self.config,
-                    "agents.toml",
-                    key,
-                    &Value::from(id).to_string(),
-                ),
-                None => self.settings.reset(&self.config, "agents.toml", key),
-            },
-            "The account could not be chosen",
-        )
-    }
-}
-
-/// `result`, a refusal that says `what` went wrong and why.
-fn written<E: std::fmt::Debug>(result: Result<(), E>, what: &str) -> Result<(), Refusal> {
-    result.map_err(|problems| Refusal::invalid(format!("{what}: {problems:?}")))
 }
 
 #[cfg(test)]
@@ -322,7 +129,9 @@ mod tests {
     use super::*;
     use banda_harnesses::{
         Harnesses,
-        accounts::{Accounts, ConnectAccount, SetModels, SetStart},
+        accounts::{
+            Accounts, ConnectAccount, Login, SetModels, SetStart, StartRole, UpdateAccount,
+        },
     };
     use std::sync::Arc;
 

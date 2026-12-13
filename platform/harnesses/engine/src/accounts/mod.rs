@@ -4,6 +4,7 @@
 pub(crate) mod ahead;
 mod answer;
 pub(crate) mod entries;
+mod keys;
 mod logins;
 mod model;
 mod network;
@@ -281,8 +282,11 @@ impl Accounts {
         let network = self.network.clone();
         let mine = self.mine.subscribe();
         move |at| {
-            let start = store.as_ref().map_or((None, None), |store| store.start());
-            let models = (store.as_ref()).map_or_else(Default::default, |store| store.models());
+            let start = store
+                .as_ref()
+                .map_or((None, None), |store| keys::start(&**store));
+            let models =
+                (store.as_ref()).map_or_else(Default::default, |store| keys::models(&**store));
             let mut list = answer::answer(at, harnesses.views(), start, models);
             if let Some(network) = &network {
                 let held = network.logins();
@@ -1362,8 +1366,8 @@ mod tests {
     /// A store that keeps nothing.
     struct Refuses;
     impl AccountStore for Refuses {
-        fn save(&self, _: &ConnectedAccount) -> Result<(), Refusal> {
-            Err(Refusal::invalid("no"))
+        fn set(&self, _: SettingsFile, _: &str, _: &str) -> Result<(), String> {
+            Err("no".into())
         }
     }
 

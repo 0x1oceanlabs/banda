@@ -38,7 +38,7 @@ impl Profiles {
             || change.icon.is_some_and(|icon| Some(icon) != was.icon);
         let named_at = renamed
             .then(|| banda_kernel::now_ms().max(self.harnesses.named_at(&change.harness) + 1));
-        self.store.update(&change, named_at)?;
+        super::keys::update(&*self.store, &change, named_at)?;
         self.listed(&change.harness)
     }
 
@@ -47,7 +47,7 @@ impl Profiles {
     /// of `update`'s checks, which a name it had already may fail.
     pub(super) fn adopt(&self, change: &UpdateAccount) -> Result<(), Refusal> {
         let _writing = self.lock()?;
-        self.store.update(change, None)
+        super::keys::update(&*self.store, change, None)
     }
 
     /// Gives `harness` the name and icon another machine gave its login
@@ -77,7 +77,7 @@ impl Profiles {
             colour: None,
             enabled: None,
         };
-        self.store.update(&change, Some(named_at))?;
+        super::keys::update(&*self.store, &change, Some(named_at))?;
         Ok(true)
     }
 
@@ -85,7 +85,7 @@ impl Profiles {
     pub fn keep_login(&self, harness: &str, login: &super::Login) -> Result<(), Refusal> {
         let _writing = self.lock()?;
         self.listed(harness)?;
-        self.store.keep_login(harness, login)
+        super::keys::keep_login(&*self.store, harness, login)
     }
 
     /// Chooses the account of `start.role`, or takes it back. An account
@@ -107,7 +107,7 @@ impl Profiles {
                 )));
             }
         }
-        self.store.set_start(start.role, start.harness.as_deref())
+        super::keys::set_start(&*self.store, start.role, start.harness.as_deref())
     }
 
     /// Sets the menu of models of a Harness some account here is of: each
@@ -131,13 +131,13 @@ impl Profiles {
                 models.push(model.to_owned());
             }
         }
-        self.store.set_models(&set.harness, &models)
+        super::keys::set_models(&*self.store, &set.harness, &models)
     }
 
     /// The account a new Thread starts on, by the answer's rule: the one
     /// `[start]` names while it is on, else the first one on.
     fn default(&self) -> Option<String> {
-        let (account, fallback) = self.store.start();
+        let (account, fallback) = super::keys::start(&*self.store);
         roles(
             &self.harnesses.views(),
             account.as_deref(),
@@ -183,7 +183,7 @@ impl Profiles {
                 .map(|(to, _)| to)
                 .ok_or_else(|| Refusal::conflict("The Account's removal destination is missing."));
         }
-        let (default, fallback) = self.store.selection()?;
+        let (default, fallback) = super::keys::selection(&*self.store)?;
         let to = roles(&self.harnesses.views(), default.as_deref(), None)
             .0
             .ok_or_else(|| Refusal::conflict("Choose a default Account first."))?;
@@ -207,12 +207,15 @@ impl Profiles {
                 "Other Accounts inherit this Harness. Remove those Accounts first.",
             ));
         }
-        self.store.retire(&super::PreparedRetirement {
-            id: id.into(),
-            to: to.clone(),
-            by,
-            clear_fallback: fallback.as_deref() == Some(id),
-        })?;
+        super::keys::retire(
+            &*self.store,
+            &super::PreparedRetirement {
+                id: id.into(),
+                to: to.clone(),
+                by,
+                clear_fallback: fallback.as_deref() == Some(id),
+            },
+        )?;
         Ok(to)
     }
 
@@ -262,7 +265,7 @@ impl Profiles {
             }
         }
         let folder = dunce::canonicalize(&folder).map_err(|e| Refusal::invalid(e.to_string()))?;
-        self.store.set_home(&harness.id, variable, &folder)?;
+        super::keys::set_home(&*self.store, &harness.id, variable, &folder)?;
         Ok(true)
     }
 
@@ -493,17 +496,20 @@ impl Profiles {
                 "The gateway's Claude Code settings could not be written: {error}."
             )));
         }
-        let result = self.store.save(&ConnectedAccount {
-            id: account.id.clone(),
-            name: name.trim().into(),
-            colour,
-            icon: account.icon,
-            harness: account.harness,
-            variable,
-            folder: folder.clone(),
-            kind: account.kind.unwrap_or_default(),
-            url,
-        });
+        let result = super::keys::save(
+            &*self.store,
+            &ConnectedAccount {
+                id: account.id.clone(),
+                name: name.trim().into(),
+                colour,
+                icon: account.icon,
+                harness: account.harness,
+                variable,
+                folder: folder.clone(),
+                kind: account.kind.unwrap_or_default(),
+                url,
+            },
+        );
         if let Err(error) = result {
             undo();
             return Err(error);
@@ -523,66 +529,74 @@ impl Profiles {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::accounts::SettingsFile;
 
+    /// The settings writer, as far as these tests need it: `harnesses.toml`
+    /// key by key, an entry by its id, a table set on one merged into it.
     struct Store(PathBuf);
-    impl AccountStore for Store {
-        fn set_home(&self, harness: &str, variable: &str, folder: &Path) -> Result<(), Refusal> {
-            let path = self.0.join("harnesses.toml");
-            let mut document: toml::Value =
-                toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-            let entries = document["harness"].as_array_mut().unwrap();
-            let entry = (entries.iter_mut())
-                .find(|entry| entry["id"].as_str() == Some(harness))
-                .unwrap();
-            entry["env"] =
-                toml::Value::try_from(serde_json::json!({ variable: folder.to_string_lossy() }))
-                    .unwrap();
-            std::fs::write(path, toml::to_string(&document).unwrap())
-                .map_err(|e| Refusal::invalid(e.to_string()))
-        }
-
-        fn save(&self, account: &ConnectedAccount) -> Result<(), Refusal> {
-            let path = self.0.join("harnesses.toml");
-            let text = std::fs::read_to_string(&path)
-                .unwrap_or_else(|_| "[omarchy]\nenabled = false\n[[harness]]\nid = \"claude\"\n[[harness]]\nid = \"codex\"\n".into());
-            let mut document: toml::Value = toml::from_str(&text).unwrap();
-            let mut entry = serde_json::json!({"id":account.id, "name":account.name, "colour":account.colour,
-                "of":account.harness, "kind":account.kind,
-                "env":{account.variable:account.folder.to_string_lossy()}});
-            if let Some(url) = &account.url {
-                entry["url"] = url.as_str().into();
+    impl Store {
+        fn edit(
+            &self,
+            file: SettingsFile,
+            key: &str,
+            change: impl FnOnce(&mut toml::Table, Option<&str>),
+        ) -> Result<(), String> {
+            if file != SettingsFile::Harnesses {
+                return Err(format!("{} is not kept here", file.name()));
             }
-            document
-                .as_table_mut()
-                .unwrap()
-                .entry("harness")
+            let path = self.0.join(file.name());
+            let text = std::fs::read_to_string(&path).unwrap_or_else(|_| {
+                "[omarchy]\nenabled = false\n[[harness]]\nid = \"claude\"\n[[harness]]\nid = \"codex\"\n".into()
+            });
+            let mut document: toml::Table = text.parse().unwrap();
+            let rest = key.strip_prefix("harness.").unwrap();
+            let (id, sub) = match rest.strip_prefix('"') {
+                Some(quoted) => {
+                    let (id, after) = quoted.split_once('"').unwrap();
+                    (id, after.strip_prefix('.'))
+                }
+                None => match rest.split_once('.') {
+                    Some((id, sub)) => (id, Some(sub)),
+                    None => (rest, None),
+                },
+            };
+            let entries = (document.entry("harness"))
                 .or_insert_with(|| toml::Value::Array(vec![]))
                 .as_array_mut()
-                .unwrap()
-                .push(toml::Value::try_from(entry).unwrap());
-            std::fs::write(path, toml::to_string(&document).unwrap())
-                .map_err(|e| Refusal::invalid(e.to_string()))
-        }
-        fn update(&self, change: &UpdateAccount, named_at: Option<i64>) -> Result<(), Refusal> {
-            let path = self.0.join("harnesses.toml");
-            let text = std::fs::read_to_string(&path).unwrap();
-            let mut document: toml::Value = toml::from_str(&text).unwrap();
-            let entries = document["harness"].as_array_mut().unwrap();
+                .unwrap();
+            if !entries.iter().any(|one| one["id"].as_str() == Some(id)) {
+                entries.push(toml::Value::Table(toml::Table::from_iter([(
+                    "id".into(),
+                    id.into(),
+                )])));
+            }
             let entry = (entries.iter_mut())
-                .find(|one| one["id"].as_str() == Some(&change.harness))
+                .find(|one| one["id"].as_str() == Some(id))
                 .and_then(toml::Value::as_table_mut)
                 .unwrap();
-            if let Some(name) = &change.name {
-                entry.insert("name".into(), name.as_str().into());
-            }
-            if let Some(icon) = change.icon {
-                entry.insert("icon".into(), icon.word().into());
-            }
-            if let Some(at) = named_at {
-                entry.insert("named_at".into(), at.into());
-            }
-            std::fs::write(path, toml::to_string(&document).unwrap())
-                .map_err(|e| Refusal::invalid(e.to_string()))
+            change(entry, sub);
+            std::fs::write(path, toml::to_string(&document).unwrap()).map_err(|e| e.to_string())
+        }
+    }
+    impl AccountStore for Store {
+        fn read(&self, file: SettingsFile) -> Option<String> {
+            Some(std::fs::read_to_string(self.0.join(file.name())).unwrap_or_default())
+        }
+        fn set(&self, file: SettingsFile, key: &str, value: &str) -> Result<(), String> {
+            let mut held: toml::Table = format!("v = {value}").parse().unwrap();
+            let value = held.remove("v").unwrap();
+            self.edit(file, key, |entry, sub| match (sub, value) {
+                (Some(sub), value) => {
+                    entry.insert(sub.into(), value);
+                }
+                (None, toml::Value::Table(named)) => entry.extend(named),
+                (None, _) => panic!("an entry is a table"),
+            })
+        }
+        fn reset(&self, file: SettingsFile, key: &str) -> Result<(), String> {
+            self.edit(file, key, |entry, sub| {
+                entry.remove(sub.unwrap());
+            })
         }
     }
 
@@ -838,8 +852,8 @@ mod tests {
     }
     struct Refusing;
     impl AccountStore for Refusing {
-        fn save(&self, _: &ConnectedAccount) -> Result<(), Refusal> {
-            Err(Refusal::conflict("Settings changed while connecting."))
+        fn set(&self, _: SettingsFile, _: &str, _: &str) -> Result<(), String> {
+            Err("Settings changed while connecting.".into())
         }
     }
     #[test]
@@ -849,7 +863,10 @@ mod tests {
         let store = accounts.store.clone();
         accounts.store = Arc::new(Refusing);
         let error = accounts.connect(add("work", None)).err().unwrap();
-        assert_eq!(error.message, "Settings changed while connecting.");
+        assert_eq!(
+            error.message,
+            "The Account could not be saved: Settings changed while connecting."
+        );
         assert!(!accounts.owned.join("work").exists());
         let adopted = root.path().join("adopted");
         std::fs::create_dir(&adopted).unwrap();
@@ -865,16 +882,17 @@ mod tests {
 
     #[test]
     fn a_failed_save_does_not_remove_data_written_by_the_provider() {
-        struct Writing;
+        /// The provider writes in the Account's folder as the save fails.
+        struct Writing(PathBuf);
         impl AccountStore for Writing {
-            fn save(&self, account: &ConnectedAccount) -> Result<(), Refusal> {
-                std::fs::write(account.folder.join("keep"), "provider data").unwrap();
-                Err(Refusal::conflict("Cannot save."))
+            fn set(&self, _: SettingsFile, _: &str, _: &str) -> Result<(), String> {
+                std::fs::write(self.0.join("keep"), "provider data").unwrap();
+                Err("Cannot save.".into())
             }
         }
         let root = tempfile::tempdir().unwrap();
         let mut accounts = accounts(root.path());
-        accounts.store = Arc::new(Writing);
+        accounts.store = Arc::new(Writing(accounts.owned.join("work")));
         assert!(accounts.connect(add("work", None)).is_err());
         assert_eq!(
             std::fs::read_to_string(accounts.owned.join("work/keep")).unwrap(),
