@@ -232,3 +232,20 @@ test("a Thread and a Pane the Person stacked in one column have no side to make 
     expect(stacked?.left).toEqual(["c1"])
   }
 })
+
+test("the Agent's column is as wide as the Person sized the Thread's column, a share of the card; left alone, the look's", () => {
+  const sized = (width?: string) =>
+    cardOf(
+      workspace([
+        column("c1", [entry("t", "agents.thread")], {
+          group: "g",
+          ...(width !== undefined && { width }),
+        }),
+        column("c2", [entry("a")], { group: "g", width: "1/3" }),
+      ]),
+      isThread
+    )?.width
+  expect(sized()).toBeUndefined()
+  expect(sized("1/2")).toBe(0.5)
+  expect(sized("0.417")).toBe(0.417)
+})

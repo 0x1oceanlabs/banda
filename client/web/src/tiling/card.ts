@@ -8,7 +8,7 @@
  */
 import type { Plan } from "./arrange"
 import type { Entry, Workspace } from "./model"
-import { runOf } from "./model"
+import { runOf, share } from "./model"
 
 type InCard = {
   /** The Group's Thread, its Agent's column: the Pane that leads it.
@@ -42,6 +42,9 @@ type InCard = {
    * (`sided`), so going back finds the two beside each other, and a Pane
    * that comes beside an Agent is not hidden by a width nobody saw. */
   left: readonly string[]
+  /** The share of the card the Agent's column has, as the Person sized
+   * the Thread's column (`workspaces.size`); none for the look's own. */
+  width?: number
 }
 
 /**
@@ -96,6 +99,7 @@ export function cardOf(
           .filter((column) => column.full && !(two && column === at))
           .map((column) => column.id)
       : [],
+    width: agent?.width === undefined ? undefined : share(agent.width),
   }
 }
 

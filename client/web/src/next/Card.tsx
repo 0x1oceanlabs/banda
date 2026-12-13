@@ -23,24 +23,42 @@ import {
 } from "@banda/ui/components/empty"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
-import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react"
+import {
+  type CSSProperties,
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react"
 import { leads } from "../registry"
 import { cardOf, sided } from "../tiling/card"
 import { useTiled } from "../tiling/kept"
-import { current, entries, type Entry, type Workspaces } from "../tiling/model"
+import {
+  current,
+  entries,
+  type Entry,
+  free,
+  type Workspaces,
+} from "../tiling/model"
 import { type Frame, PaneFrame } from "../tiling/PaneFrame"
 import { type Shows, useShows } from "../tiling/shows"
 import { drawnCard } from "../tiling/tiles"
 import { useNarrow } from "../window/narrow"
+import { AGENT_WIDTH, Border, widthOf } from "./Border"
 import { Opens, Side, Whole } from "./Panel"
 import { CardTabs } from "./Tabs"
 
 /** The Agent's column at its least, in rem, as `--agent-width` has it
  * (`Card.test.ts` holds the two together). */
 export const AGENT_LEAST = 21.25
-/** The least room two sides need: that, a Pane 20 rem wide beside it (row
- * 52), and the card's own padding and borders, 1.5 rem at the most. */
-const TWO_SIDES = AGENT_LEAST + 20 + 1.5
+/** The side panel at its least beside the Agent, in rem (row 52). */
+const PANEL_LEAST = 20
+/** The least room two sides need: the two leasts, and the card's own
+ * padding and borders, 1.5 rem at the most. */
+const TWO_SIDES = AGENT_LEAST + PANEL_LEAST + 1.5
+/** A share of the card as the Agent's column is drawn at it. */
+const drawAt = (share: number) => widthOf(share, AGENT_LEAST, PANEL_LEAST)
 
 const asIs = (workspaces: Workspaces) => workspaces
 
@@ -112,6 +130,7 @@ export const Card = memo(function Card({
     whole,
     columns,
     left = [],
+    width,
   } = shown ?? {}
   // Two columns with a Thread and a Pane beside it, else one. The Thread
   // takes the left whole, under its own head; the right is the side
@@ -143,6 +162,18 @@ export const Card = memo(function Card({
     for (const column of gone ? gone.split(" ") : [])
       void own.arrange(sided(column, false))
   }, [gone, own])
+  // The Agent's column as wide as the Person dragged it, which is its
+  // column's width, the engine's to keep; none asks for the look's.
+  const size = (share: number | undefined) => {
+    const column = columns?.thread
+    if (column === undefined) return
+    void own.arrange({
+      command: {
+        method: "workspaces.size",
+        params: { column, ...(share !== undefined && { width: free(share) }) },
+      },
+    })
+  }
   // What + opens joins the Group, from its Thread, else the Pane in front.
   const from = lead ?? panes[front]
   const plus = useMemo(
@@ -176,8 +207,14 @@ export const Card = memo(function Card({
         "absolute inset-x-2 top-0 bottom-2 grid grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile",
         beside ? "grid-cols-[var(--agent-width)_minmax(0,1fr)]" : "grid-cols-1"
       )}
+      style={
+        width === undefined
+          ? undefined
+          : ({ [AGENT_WIDTH]: drawAt(width) } as CSSProperties)
+      }
     >
       {shown === undefined && <Nothing />}
+      {beside && <Border card={card} draw={drawAt} onWidth={size} />}
       {tabs && (
         <div className={cn("flex min-w-0 items-center pr-2", side)}>
           <CardTabs
