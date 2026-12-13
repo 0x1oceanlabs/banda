@@ -500,9 +500,10 @@ impl Kernel {
         }
     }
 
-    /// `projects.backup`: writes the Project's file at `to`, beside it
-    /// until it is whole and on the disk, so a file cut short is never one
-    /// that looks whole, and never over a file there.
+    /// `projects.backup`: writes the Project's file at `to`, its folder
+    /// made where it is not, beside it until it is whole and on the disk,
+    /// so a file cut short is never one that looks whole, and never over a
+    /// file there.
     pub(crate) async fn backup(
         &self,
         ask: Own<'_>,

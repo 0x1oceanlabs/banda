@@ -927,7 +927,8 @@ async fn a_person_backs_a_project_up_and_restores_it_by_its_methods() {
     let person = Participant::Person(owner);
     let project = create(&kernel, owner, "Research").await;
     add(&kernel, person, &project, "first").await.unwrap();
-    let file = here.path().join("research.banda");
+    // Into a folder not made yet, which it makes.
+    let file = here.path().join("Backups").join("research.banda");
     let backup = |caller: Participant, to: &Path| {
         let ask = json!({ "project": project.id, "to": to });
         kernel.call(caller, "projects.backup", None, None, ask)

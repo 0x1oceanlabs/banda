@@ -72,7 +72,7 @@ The kernel holds only what every module needs, and it names no module.
   new one, trusted only as the Person says there and with no Copies; it
   lands only files and folders inside the Project's data, and refuses a
   newer format. `projects.backup {project, to}` writes the file on this
-  machine, beside it until it is whole and on the disk
+  machine, its folder made where it is not, beside it until it is whole and on the disk
   (`host::NewFile`) and never over a file there, for a Person the
   machine lets manage Projects (`Manage`), the owner alone while a
   member's keys wait (#3049); `projects.sealed_to {from}` says the
