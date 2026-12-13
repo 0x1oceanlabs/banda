@@ -42,6 +42,7 @@ agents.moving	read	read	stream	-	-	-	-
 agents.notify	write	act	command	notify	-	-	-
 agents.pack_task	write	act	command	-	-	-	-
 agents.packed	read	read	call	-	-	-	-
+agents.pin	manage	act	command	-	-	-	-
 agents.plan	write	act	command	plan	-	-	-
 agents.preview_visual	read	read	call	preview_visual	-	-	-
 agents.read	write	act	command	-	-	-	-

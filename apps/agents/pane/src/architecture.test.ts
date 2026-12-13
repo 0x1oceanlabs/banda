@@ -55,7 +55,7 @@ test("entries/ and lines/ import no Pane API, ThreadPane or thread/Thread, and r
  */
 test("only list/sent.ts sends a Thread's marks to its host", () => {
   const folder = import.meta.dirname
-  const marking = /["'`]agents\.(?:read|unread|archive|unarchive)["'`]/
+  const marking = /["'`]agents\.(?:read|unread|archive|unarchive|pin)["'`]/
   const sending = sources(folder, { tests: false })
     .filter((file) => marking.test(readFileSync(file, "utf8")))
     .map((file) => relative(folder, file))

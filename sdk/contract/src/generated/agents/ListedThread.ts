@@ -76,6 +76,12 @@ unread?: number,
  */
 archived?: Archived, 
 /**
+ * When its Person pinned it (#3205), in the host's milliseconds: the
+ * window keeps Pinned in this order. Archive takes the pin off; a
+ * Later keeps it. Left out when it is not pinned.
+ */
+pinned?: number, 
+/**
  * How many lines its latest turn that ended changed, with its
  * sub-agents' edits, kept as it ended: the card's "+38 −9" (ADR 0098,
  * decision 8). None when that turn changed no line, or ended before

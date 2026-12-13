@@ -151,6 +151,7 @@ const KINDS: ReadonlySet<string> = new Set(
     "thread.unseen": true,
     "thread.archived": true,
     "thread.unarchived": true,
+    "thread.pinned": true,
     "marks.moved": true,
     "thread.rewound": true,
     "thread.deleted": true,

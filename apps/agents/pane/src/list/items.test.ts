@@ -425,6 +425,22 @@ test("Archive goes to the Thread's host with what the sidebar list asks, and put
   expect(ran).toHaveLength(1)
 })
 
+test("Pin goes to the Thread's host with what the card's menu asks, draws no row, and puts nothing away (#3205)", async () => {
+  const pin = action("agents.pin-task")
+  expect(pin.row(listed(), AT)).toBeNull()
+  const at = { project: "s1", item: "t1" }
+  const { window, sent, ran } = fake(listed())
+  pin.run(window, { ...at, pinned: true })
+  expect(sent).toEqual([["agents.pin", { thread: "t1", pinned: true }]])
+  pin.run(window, { ...at, pinned: false })
+  expect(sent.at(-1)).toEqual(["agents.pin", { thread: "t1", pinned: false }])
+  // Asked for neither, it does nothing.
+  pin.run(window, at)
+  expect(sent).toHaveLength(2)
+  await Promise.resolve()
+  expect(ran).toEqual([])
+})
+
 test("Archive puts the Thread away on the press, and its answer, however late, closes nothing (#974)", async () => {
   const archive = action("agents.archive-task")
   const at = { project: "s1", item: "t1" }

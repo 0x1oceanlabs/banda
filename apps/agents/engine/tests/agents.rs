@@ -12027,6 +12027,100 @@ async fn a_person_archives_a_thread_and_brings_it_back_and_nothing_moves_in_the_
     assert_eq!(order(world.threads().await), before);
 }
 
+#[tokio::test]
+async fn a_person_pins_a_task_archive_takes_the_pin_off_and_a_later_keeps_it() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, view) = world.finish(None, "hello").await;
+    let person = world.person();
+    let changed = world.changed(&thread).await;
+    let pin = |who: Participant, pinned: bool| {
+        world.call(
+            who,
+            "agents.pin",
+            json!({ "thread": thread, "pinned": pinned }),
+        )
+    };
+
+    pin(person, true).await.unwrap();
+    let at = world
+        .listed(&thread)
+        .await
+        .pinned
+        .expect("the list says it");
+    assert_eq!(
+        world.changed(&thread).await,
+        changed,
+        "a mark moves nothing"
+    );
+    let pins = world.facts("thread.pinned").await;
+    assert_eq!(pins.len(), 1);
+    assert_eq!(pins[0].payload, json!({ "thread": thread, "pinned": true }));
+    assert_eq!((pins[0].at, pins[0].author), (at, person));
+    // Its card says it too, as the cards of every Project and machine do.
+    let short = world.call(person, "agents.tasks", json!({ "short": true }));
+    let short = short.await.unwrap();
+    let card = short["cards"].as_array().unwrap();
+    let card = card.iter().find(|c| c["task"] == thread).unwrap();
+    assert_eq!(card["pinned"], json!(at));
+
+    // Pinned again, it keeps its moment, and nothing is written.
+    a_moment().await;
+    pin(person, true).await.unwrap();
+    assert_eq!(world.listed(&thread).await.pinned, Some(at));
+    assert_eq!(world.facts("thread.pinned").await.len(), 1);
+
+    // A Later keeps it.
+    world
+        .later(person, &thread, Some(in_an_hour()))
+        .await
+        .unwrap();
+    assert_eq!(world.listed(&thread).await.pinned, Some(at));
+
+    // An Agent of a Project its Person trusts pins as they do (ADR 0162);
+    // of one they do not, it is refused.
+    let agent = agent_of(&view);
+    let as_agent = |pinned: bool| {
+        let passed = Caller {
+            only: Some(world.project),
+            ..Caller::from(agent)
+        };
+        let params = json!({ "thread": thread, "pinned": pinned });
+        let command = Some(CommandId::new());
+        let project = Some(world.project);
+        world
+            .kernel
+            .call(passed, "agents.pin", project, command, params)
+    };
+    let trust = |trusted: bool| json!({ "project": world.project, "trusted": trusted });
+    let untrusted = world.call_in(None, person, "projects.trust", trust(false));
+    untrusted.await.unwrap();
+    let refused = as_agent(false).await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+    assert_eq!(world.listed(&thread).await.pinned, Some(at));
+    let trusted = world.call_in(None, person, "projects.trust", trust(true));
+    trusted.await.unwrap();
+    as_agent(false).await.unwrap();
+    assert_eq!(world.listed(&thread).await.pinned, None);
+    as_agent(true).await.unwrap();
+    let theirs = world.facts("thread.pinned").await;
+    assert_eq!((theirs.len(), theirs[2].author), (3, agent));
+    let nowhere = json!(banda_agents::model::ThreadId::new());
+    let params = json!({ "thread": nowhere, "pinned": true });
+    let refused = world.call(person, "agents.pin", params).await.unwrap_err();
+    assert_eq!(refused.code, Code::NotFound);
+
+    // Archive takes it off: what is put away is not kept at hand.
+    world.archive(person, &thread, true).await.unwrap();
+    assert_eq!(world.listed(&thread).await.pinned, None);
+    let pins = world.facts("thread.pinned").await;
+    assert_eq!(pins.len(), 4);
+    assert_eq!(
+        pins[3].payload,
+        json!({ "thread": thread, "pinned": false })
+    );
+}
+
 /// What makes a Project's Copies in these tests (ADR 0145): a folder,
 /// with a note of where it came from. A file `made.txt` in it, as the
 /// fake agent's shell makes one, is work that is nowhere else.

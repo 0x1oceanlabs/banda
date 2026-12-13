@@ -709,6 +709,17 @@ PR.
   again for what its latest turn tells (`tells`); its waking seen, it
   waits for that word. A Task its engine says nothing of,
   as one older than the word, rests and is open.
+- **A pin.** The Person pins a Task, or an Agent of a Project they
+  trust does (`agents.pin`, the right `Manage`; #3205): its row and its
+  card say since when (`pinned`, the host's time), and the new window
+  keeps it in Pinned in that order. It moves no Task and is no stand:
+  a pinned Task stands where it stands. Pinned again, it keeps its
+  moment; archived, it loses its pin, as what is put away is not kept
+  at hand; put off, it keeps it. Only `marks.rs` pins
+  (`store::set_pinned`, held by the architecture test), says
+  `thread.pinned`, and the pin moves with the Task's rows. The window
+  sends it as it sends a mark (`sent.ts`, `agents.pin-task`), and draws
+  no row of it in the old window's frame (ADR 0188, decision 7).
 - **What a Task at work shows.** A usage limit that holds it, that it
   said nothing for three minutes, that its Harness compacts, or what
   its turn does: the first that holds, said once, in `doing.rs`

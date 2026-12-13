@@ -508,6 +508,7 @@ INSERT INTO agents_answers SELECT a.answers, t.thread FROM agents_askers a
     // `seen` (ADR 0187, decision 8).
     "CREATE INDEX agents_items_by_turn ON agents_items (turn);",
     "ALTER TABLE agents_threads ADD COLUMN main INTEGER NOT NULL DEFAULT 0;", // the Person's main Arc (ADR 0187; `arcs.rs`)
+    "ALTER TABLE agents_threads ADD COLUMN pinned INTEGER;", // when its Person pinned the Task (#3205; `marks.rs`)
 ];
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -698,6 +699,14 @@ pub fn set_archived(
         params![thread, archived.as_ref().map(json).transpose()?],
     )?;
     Ok(())
+}
+
+/// Pins the Thread from `at`, or with none, takes its pin off (#3205);
+/// one pinned already keeps its moment. Whether it changed. Its
+/// `updated_at` stays: a mark moves it nowhere in a list.
+pub fn set_pinned(sql: &Connection, thread: ThreadId, at: Option<i64>) -> Result<bool, Error> {
+    let sets = "UPDATE agents_threads SET pinned = ?2 WHERE id = ?1 AND (pinned IS NULL) = (?2 IS NOT NULL)";
+    Ok(sql.execute(sets, params![thread, at])? == 1)
 }
 
 /// The latest ended turn of the Thread its Person saw (ADR 0096).
@@ -1218,12 +1227,13 @@ pub fn idle_on(sql: &Connection, harness: &str) -> Result<Vec<ThreadId>, Error> 
 pub type ThreadRow = (
     ThreadSummary,
     (AgentId, Option<ThreadId>),
-    (Option<Later>, Option<TurnId>, Option<Archived>),
+    (Option<Later>, Option<TurnId>, Option<Archived>, Option<i64>),
 );
 
 /// The Project's Threads' rows, the latest first, or `only` that one;
 /// the latest `limit` of them, reading no more than those: each with its
-/// Agent and parent, and the Person's marks (`later`, `seen`, `archived`).
+/// Agent and parent, and the Person's marks (`later`, `seen`, `archived`,
+/// `pinned`).
 /// What the list says of each is `listing`'s.
 pub fn thread_rows(
     sql: &Connection,
@@ -1233,14 +1243,19 @@ pub fn thread_rows(
     // The Person's marks come with each row, not by a query of their own.
     let mut statement = sql.prepare(
         "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent, later,
-                seen, archived, parent, copy, plan, kind, main
+                seen, archived, parent, copy, plan, kind, main, pinned
          FROM agents_threads WHERE ?1 IS NULL OR id = ?1
          ORDER BY updated_at DESC, id DESC LIMIT ?2",
     )?;
     // SQLite reads a limit below zero as none.
     let limit = limit.map_or(-1, i64::from);
     let rows = statement.query_map(params![only, limit], |row| {
-        let marks = (maybe_column(row, 6)?, row.get(7)?, maybe_column(row, 8)?);
+        let marks = (
+            maybe_column(row, 6)?,
+            row.get(7)?,
+            maybe_column(row, 8)?,
+            row.get(14)?,
+        );
         Ok((read_thread(row)?, (row.get(5)?, row.get(9)?), marks))
     })?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)

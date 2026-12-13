@@ -50,4 +50,8 @@ main?: boolean,
  * Of an Arc, its messages its Person has not read, as its row says
  * (`ListedThread::unread`).
  */
-unread?: number, };
+unread?: number, 
+/**
+ * When its Person pinned it, as its row says (`ListedThread::pinned`).
+ */
+pinned?: number, };
