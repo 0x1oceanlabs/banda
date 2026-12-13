@@ -196,11 +196,13 @@ impl Peers {
     /// end: the Projects it had not tried yet when it did not.
     pub(crate) async fn whole(&self) -> Vec<ProjectId> {
         let ended = |opening: &Opening| opening.tried == opening.found.len();
+        if ended(&self.opening.borrow()) {
+            return Vec::new();
+        }
         let mut opening = self.opening.subscribe();
-        if ended(&opening.borrow_and_update())
-            || tokio::time::timeout(OPENING, opening.wait_for(ended))
-                .await
-                .is_ok()
+        if tokio::time::timeout(OPENING, opening.wait_for(ended))
+            .await
+            .is_ok()
         {
             return Vec::new();
         }

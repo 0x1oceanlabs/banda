@@ -1770,7 +1770,7 @@ pub(crate) async fn open_projects(
 
 /// The open Projects of `projects` but `except`, handed on to none.
 fn answering(
-    projects: &BTreeMap<ProjectId, crate::kernel::Entry>,
+    projects: &BTreeMap<ProjectId, Entry>,
     except: Option<ProjectId>,
 ) -> impl Iterator<Item = &Arc<Project>> {
     projects.values().filter_map(move |entry| match entry {
@@ -1826,10 +1826,10 @@ where
         (open, gone.collect::<Vec<_>>())
     };
     let answers = read_each(open.iter().map(|&to| (to, read(to)))).await;
-    let answers = answers.into_iter().chain(gone.iter().map(|_| None));
     let mut unanswered = Vec::new();
-    let here = (open.iter().chain(&gone).zip(answers))
-        .map(|(&id, answer)| {
+    let here = (open.into_iter().zip(answers))
+        .chain(gone.into_iter().map(|id| (id, None)))
+        .map(|(id, answer)| {
             answer.unwrap_or_else(|| {
                 unanswered.push(id);
                 Value::Null

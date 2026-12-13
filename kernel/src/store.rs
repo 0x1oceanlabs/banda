@@ -198,7 +198,7 @@ pub(crate) struct Store {
     /// [`Off`].
     off: std::sync::RwLock<Vec<Arc<Off>>>,
     /// Where the Project was handed, which refuses every module's write
-    /// ([`crate::handed`]); read and set on the writer alone.
+    /// ([`crate::handed`]); set on the writer alone, read anywhere.
     fence: Arc<Mutex<Option<crate::handed::Handed>>>,
 }
 
