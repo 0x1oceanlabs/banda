@@ -282,17 +282,21 @@ by the engine's go alone (1c PR 4).
 it, which ends as the last of them goes. It goes as the window's
 device, by the seed its caller names, and streams where it holds
 (`Held`): the reach, the engine's address on this machine while live
-(the door's, or the relay's port), and why it last went anew. A live
-road is watched by its own session's ping every 5 s, some 1.2 KB a
-minute, and by its close: a session that closes, or two pings
-unanswered, makes it go again, with the waits `Reaches` keeps. Over the
-relay it asks the door again, after 10 s doubling to 5 minutes, and
-moves there once the door says welcome; a door that held less than a
-minute before it dropped waits twice as long the next time, so a door
-that comes and goes does not flap. A machine that refused it is asked
-no more until the Person asks again. It keeps no machine awake: a
-ping goes only while a session is open. Its right is Administer, and
-only this machine's window asks it (`here`).
+(the door's, or the relay's port), and why it last went anew, said
+with the road it holds after. A live road is watched by its own
+session's ping every 5 s, some 1.2 KB a minute, and by its close: a
+session that closes, or two pings unanswered, ends it, and the hold
+goes again. The rule against flapping: a door that held less than a
+minute is asked again only after a wait, 10 s doubling to 5 minutes,
+and one that held longer at once; over the relay the door is asked
+again after that wait, and the hold moves there once it says welcome;
+a relay road that ended has its connection closed, so the next go dials
+anew, and a go that finds no road waits as `Reaches` waits, 1 s
+doubling to a minute. A machine that refused it is asked no more until
+the Person asks again. It keeps no machine awake: a ping goes only
+while a session is open. Its right is Administer, and only this
+machine's window asks it (`here`).
+
 `kernel/tests/architecture.rs` holds that the engine implements no other
 trait of this crate but the lists' (`network-traits-in-engine`), and that
 only the relay's adapter, `dialled.rs` and `relayed.rs`, names iroh here
