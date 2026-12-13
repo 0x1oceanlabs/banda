@@ -116,7 +116,7 @@ PR.
   label (`Label.ends`, a terminal's program while it runs), and the
   tab's ×, the key and the sidebar's row all close through
   `window/closing.ts`, which closes at once where nothing ends and else
-  has the card ask in a bar under its head (`next/Asks.tsx`: Keep, Esc;
+  has the card ask under the Pane's tab (`next/Asks.tsx`: Keep, Esc;
   Close, Enter). It is a courtesy to the hand and no right: an Agent's
   close and the CLI's are not asked, and the engine checks nothing. Only the root
   takes `next/`, through its door, and `next/` takes of the Tiling the
