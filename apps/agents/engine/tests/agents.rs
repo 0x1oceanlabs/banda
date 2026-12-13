@@ -12162,16 +12162,24 @@ async fn a_limit_keeps_every_pinned_task_besides_the_latest() {
         let params = json!({ "thread": old, "pinned": pinned });
         world.call(person, "agents.pin", params)
     };
-    let listed = |params: Value| world.call(person, "agents.tasks", params);
-    let ids = |list: &Value, key: &str, id: &str| -> Vec<Value> {
-        let list = list[key].as_array().unwrap();
-        list.iter().map(|one| one[id].clone()).collect()
-    };
     let (one, both) = (vec![latest.clone()], vec![latest, old.clone()]);
-    let long = || async { ids(&listed(json!({ "limit": 1 })).await.unwrap(), "tasks", "id") };
+    let long = || async {
+        let params = json!({ "limit": 1 });
+        let listed = world.call(person, "agents.tasks", params).await.unwrap();
+        let tasks = listed["tasks"].as_array().unwrap();
+        tasks
+            .iter()
+            .map(|task| task["id"].clone())
+            .collect::<Vec<_>>()
+    };
     let short = || async {
         let params = json!({ "limit": 1, "short": true });
-        ids(&listed(params).await.unwrap(), "cards", "task")
+        let listed = world.call(person, "agents.tasks", params).await.unwrap();
+        let cards = listed["cards"].as_array().unwrap();
+        cards
+            .iter()
+            .map(|card| card["task"].clone())
+            .collect::<Vec<_>>()
     };
 
     assert_eq!(long().await, one);
