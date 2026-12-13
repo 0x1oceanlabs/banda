@@ -18,7 +18,7 @@
  *         `sayRefused`, the words of a move the engine refused
  */
 import type { JsonValue, ProjectId, ProjectSummary } from "@banda/contract"
-import type { Closed, Flow, Via } from "@banda/contract/workspaces"
+import type { Flow, Via } from "@banda/contract/workspaces"
 import { toast } from "@banda/ui/components/sonner"
 import type { Args } from "@banda/ui/module"
 import type { PaneState, Place } from "@banda/ui/pane"
@@ -31,6 +31,7 @@ import {
   refusable,
   type Step,
 } from "./arrange"
+import { closedIn } from "./card"
 import type { RowRefusal } from "./engine"
 import {
   bring,
@@ -308,32 +309,10 @@ export function closingShown(
   return entry && closing(entry.id)
 }
 
-/**
- * What the Group in focus closed last, while one call brings it back
- * (`workspaces.reopen`; #2742, row 56): none while it kept nothing, and
- * none while a Pane that is the same one by its kind (`identityOf`)
- * stands on any workspace. The engine knows a Pane by all its args, and
- * would open a second beside the one the window takes for it.
- */
-export function closedIn(workspaces: Workspaces): Closed | undefined {
-  const workspace = current(workspaces)
-  const group = workspace.columns[workspace.focus]?.group
-  const kept = workspace.closed?.find((one) => one.group === group)
-  if (!kept) return undefined
-  const was = {
-    project: kept.project,
-    pane: { kind: kept.kind, args: kept.args as Args },
-  }
-  const stands = entries(workspaces).some((entry) =>
-    samePane(entry, was, identityOf)
-  )
-  return stands ? undefined : kept
-}
-
 /** Brings back what the Group in focus closed last, as a new Pane of
  * it, which takes the focus; nothing while there is none (`closedIn`). */
 export function reopening(workspaces: Workspaces): Plan | undefined {
-  const kept = closedIn(workspaces)
+  const kept = closedIn(workspaces, identityOf)
   return (
     kept && {
       command: { method: "workspaces.reopen", params: { group: kept.group } },

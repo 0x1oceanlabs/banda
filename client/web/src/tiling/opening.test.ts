@@ -2,8 +2,13 @@ import type { ProjectId } from "@banda/contract"
 import type { Closed } from "@banda/contract/workspaces"
 import type { PaneState } from "@banda/ui/pane"
 import { expect, test } from "vitest"
+import { identityOf } from "../registry"
+import { closedIn as closedBy } from "./card"
 import type { Column, Entry, Workspaces } from "./model"
-import { closedIn, reopening } from "./opening"
+import { reopening } from "./opening"
+
+/** As the card reads it, by the registry's identity. */
+const closedIn = (state: Workspaces) => closedBy(state, identityOf)
 
 const project = "p" as ProjectId
 
