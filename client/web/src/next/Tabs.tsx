@@ -3,7 +3,7 @@
  * one for each Pane beside the Agent, its icon and its name, the one in
  * front filled, fuller while its Pane has the focus, each with its ×. A
  * click shows the Pane, which is the frame's focus; × and a middle click
- * close it, the frame's close, but the Group's Thread where it is a tab:
+ * close it, as the key does, but the Group's Thread where it is a tab:
  * a Task has no close. A tab whose Thread calls the Person carries its
  * mark in its icon's place, so no call hides behind another tab, and one
  * an Agent opened its dot. More tabs than the row holds scroll in it.
@@ -63,6 +63,9 @@ export function CardTabs({
         const call = called(entry)
         const shown = e === active
         const closes = entry.id !== lead
+        // The hand's close, the action the key runs: it asks first
+        // where the Pane says what closing it ends (`closing.ts`).
+        const close = () => frame.run("pane.close", { entry: entry.id })
         return (
           <div
             key={entry.id}
@@ -81,8 +84,7 @@ export function CardTabs({
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => frame.focus(entry.id)}
               onAuxClick={(event) => {
-                if (event.button === 1 && closes)
-                  (frame.closeByHand ?? frame.close)(entry.id)
+                if (event.button === 1 && closes) close()
               }}
             >
               {call ? (
@@ -107,7 +109,7 @@ export function CardTabs({
                 title="Close"
                 className="mr-1 size-5 shrink-0 text-muted-foreground/70"
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => (frame.closeByHand ?? frame.close)(entry.id)}
+                onClick={() => close()}
               >
                 <XIcon />
               </Button>

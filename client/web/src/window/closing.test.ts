@@ -19,34 +19,27 @@ afterEach(() => {
   for (const stop of stops.splice(0)) stop()
 })
 
-test("a close closes at once, but where the Pane says what closing it ends: then it comes in front and waits for the Person's word", () => {
+test("a Pane says what closing it ends, and the question about it closes on the Person's word, once", () => {
   stops.push(drawn("shell"), drawn("dev", "pnpm dev"))
   expect(endsOf("shell")).toBeUndefined()
   expect(endsOf("dev")).toBe("pnpm dev")
-  // A Pane that said nothing here closes at once too.
+  // A Pane that said nothing here ends nothing.
   expect(endsOf("files")).toBeUndefined()
   const closing = new Closing()
   const close = vi.fn()
-  const show = vi.fn()
-  closing.by("shell", close, show)
-  closing.by("files", close, show)
-  expect(close).toHaveBeenCalledTimes(2)
-  expect(show).not.toHaveBeenCalled()
-  closing.by("dev", close, show)
-  expect(close).toHaveBeenCalledTimes(2)
-  expect(show).toHaveBeenCalledOnce()
+  closing.ask("dev", close)
   expect(closing.get()?.entry).toBe("dev")
   // Keep leaves it, and the question goes: a second answer closes nothing.
   closing.answer(false)
   closing.answer(true)
-  expect(close).toHaveBeenCalledTimes(2)
+  expect(close).not.toHaveBeenCalled()
   // Close closes it, once.
-  closing.by("dev", close, show)
+  closing.ask("dev", close)
   closing.answer(true)
   closing.answer(true)
-  expect(close).toHaveBeenCalledTimes(3)
+  expect(close).toHaveBeenCalledOnce()
   // A Window's question is its own.
-  closing.by("dev", close, show)
+  closing.ask("dev", close)
   expect(new Closing().get()).toBeUndefined()
 })
 
@@ -70,15 +63,16 @@ const state: Workspaces = {
 }
 
 /** The window's close, as the new window wraps it: what it ran with. */
-const wrapped = (over = false) => {
+const wrapped = (over = false, tiled = state) => {
   const run = vi.fn()
   const change = vi.fn()
   const closing = new Closing()
-  const on = { uncover: () => over, drawn: () => state, change, closing }
+  const on = { uncover: () => over, drawn: () => tiled, change, closing }
   const action = asking({ id: "pane.close", run } as unknown as Action<
     typeof on
   >)
   return {
+    on,
     run,
     change,
     closing,
@@ -86,7 +80,7 @@ const wrapped = (over = false) => {
   }
 }
 
-test("the key and the sidebar's row close through the same place: a Pane that ends nothing as the close ever ran, one that does asked about first, in front", () => {
+test("the key, a × and the sidebar's row close through the same place: a Pane that ends nothing as the close ever ran, one that does asked about first, in front", () => {
   stops.push(drawn("shell"), drawn("dev", "pnpm dev"))
   // The sidebar's row names an idle shell: the close as it is, with what
   // it was given.
@@ -120,18 +114,11 @@ test("what lies over the Panes goes first, as ever, and no Pane is asked about",
 
 test("a key on a Pane that ends nothing is the close itself, with nothing read for it", () => {
   stops.push(drawn("shell"))
-  const idle: Workspaces = {
+  const key = wrapped(true, {
     ...state,
     list: [{ ...state.list[0]!, focus: 0 }],
-  }
-  const run = vi.fn()
-  const on = {
-    uncover: () => true,
-    drawn: () => idle,
-    change: vi.fn(),
-    closing: new Closing(),
-  }
-  asking({ id: "pane.close", run } as unknown as Action<typeof on>).run(on)
+  })
+  key.close()
   // What lies over the Panes is the close's own to take off.
-  expect(run).toHaveBeenCalledWith(on, undefined)
+  expect(key.run).toHaveBeenCalledWith(key.on, undefined)
 })
