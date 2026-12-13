@@ -919,8 +919,8 @@ PR.
   which reads as not trusted), and an answer from a Project not trusted
   is held by the same Question, "Let in the answer of …", counted with
   the messages held. Where the engine said nothing, the Question says
-  that, "That machine's Banda is older and does not say whether its
-  Project is trusted.", with shorter names so it fits a title
+  that and what to do, "That machine's Banda is older: updated, its next
+  answers say if you trust its Project.", with shorter names so it fits a title
   (`held::asks`). Let in, it opens its turn as an answer; refused, by
   the Person, the rule, the day or the count, the asking Task's Agent is
   told once, as Banda's word, which names that Task by its ID and not

@@ -52,7 +52,7 @@ pub(crate) const FROM: usize = 58;
 const TEXT: usize = 299;
 /// And how much of each where the Question says the answer's machine has
 /// an older Banda, which takes more words.
-const FROM_OLDER: usize = 35;
+const FROM_OLDER: usize = 30;
 
 /// How much of the sender's Project's name the "always" answer says, so
 /// its name fits what an App's answer may be (`asks.rs`).
@@ -89,8 +89,8 @@ fn asks(from: &Asker, unsaid: bool) -> String {
     };
     if unsaid {
         return format!(
-            "Let in the answer of {}? {} machine's Banda is older and does not say whether \
-             its Project is trusted.",
+            "Let in the answer of {}? {} machine's Banda is older: updated, its next answers \
+             say if you trust its Project.",
             named(FROM_OLDER),
             from.machine.as_ref().map_or("Its", |_| "That")
         );
@@ -441,7 +441,7 @@ mod tests {
         }
         let older = asks(&from(answer), true);
         assert!(older.ends_with(
-            "? That machine's Banda is older and does not say whether its Project is trusted."
+            "? That machine's Banda is older: updated, its next answers say if you trust its Project."
         ));
         assert!(!older.contains("not trusted"), "{older}");
         let moved = Asker {

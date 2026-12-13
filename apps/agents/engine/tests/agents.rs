@@ -9044,8 +9044,8 @@ async fn an_answer_an_older_engine_carries_is_held_and_its_question_says_so() {
     };
     assert_eq!(
         title,
-        "Let in the answer of \"hello\" in Work on arc? That machine's Banda is older and does \
-         not say whether its Project is trusted."
+        "Let in the answer of \"hello\" in Work on arc? That machine's Banda is older: updated, its \
+         next answers say if you trust its Project."
     );
     assert_eq!(view.turns.len(), 1, "the answer opened no turn");
 }
