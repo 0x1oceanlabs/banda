@@ -571,9 +571,9 @@ banda_kernel::methods! {
         /// The Tasks of this Project, the latest first: each one's ID, title,
         /// Harness, last ask, how its latest turn stands and the Questions
         /// it waits on. With `scope: person`, your Person's other Projects'
-        /// too, on any machine, as short cards to `send` to. In a Project your
-        /// Person has not trusted you get no cards, and `withheld` says so: ask
-        /// them for a Task's ID, or to trust it.
+        /// too, on any machine, as short cards to `send` to. In a Project
+        /// your Person has not trusted you get no cards: ask them for a
+        /// Task's ID, or to trust it.
         call tasks(Listing) -> ThreadList, Read, tool "tasks", was "threads";
         /// This Project's Tasks as short cards, the latest 50 not archived, or all
         /// that wait: what another of its Person's Projects finds (ADR 0166 d4).
