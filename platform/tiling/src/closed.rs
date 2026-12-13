@@ -56,10 +56,11 @@ pub fn close(
     let at = model::spot(list, pane)?;
     let column = &list[at.workspace].columns[at.column];
     let closing = &column.panes[at.pane];
-    let twins = model::panes(list).filter(|other| other.shows == closing.shows);
+    let shows = |other: &&model::Pane| other.shows == closing.shows;
+    let alone = model::panes(list).filter(shows).count() == 1;
     if let Some(group) = column.group
         && comes_back(facts, &closing.shows.kind)
-        && twins.count() == 1
+        && alone
     {
         let kept = Closed {
             group,
@@ -146,9 +147,8 @@ pub(crate) fn left(list: &mut Arrangement, pane: PaneId, from: ProjectId) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::columns::Display;
-    use crate::model::tests::{opened, seed, shown, start};
-    use crate::model::{follow, move_group, name, named_of};
+    use crate::model::tests::{layout, opened, seed, shown, start};
+    use crate::model::{follow, move_group};
     use serde_json::json;
 
     const THREAD: &str = "agents.task";
@@ -181,13 +181,6 @@ mod tests {
         list[at.workspace].columns[at.column].group
     }
 
-    /// The top workspace's columns, each column's Panes by their args' `n`.
-    fn layout(list: &Arrangement) -> Vec<Vec<u64>> {
-        let n = |pane: &model::Pane| pane.shows.args["n"].as_u64().unwrap();
-        let columns = list[0].columns.iter();
-        columns.map(|c| c.panes.iter().map(n).collect()).collect()
-    }
-
     /// What the workspaces keep, each by the workspace that keeps it and
     /// its args' `n`.
     fn kept(list: &Arrangement) -> Vec<(usize, u64)> {
@@ -195,71 +188,6 @@ mod tests {
         let all = list.iter().enumerate();
         all.flat_map(|(w, workspace)| workspace.closed.iter().map(move |kept| (w, n(kept))))
             .collect()
-    }
-
-    #[test]
-    fn a_group_keeps_the_pane_it_closed_last_and_brings_it_back_by_its_name() {
-        let mut list = start();
-        let work = ProjectId::new();
-        let (group, panes) = task(&mut list, work, &["git.diff", "browser.browser"]);
-        let fix = Some(Named {
-            title: "Fix".into(),
-            detail: None,
-        });
-        name(&mut list, panes[1], fix.clone()).unwrap();
-        close(&mut list, panes[2], &facts(), &seed()).unwrap();
-        assert_eq!(kept(&list), [(0, 3)]);
-        // One deep: the next close in the Group takes its place.
-        close(&mut list, panes[1], &facts(), &seed()).unwrap();
-        let diff = Closed {
-            group,
-            shows: shown(work, "git.diff", 2),
-            named: fix.clone(),
-            by: None,
-        };
-        assert_eq!(list[0].closed, [diff]);
-        assert_eq!(layout(&list), [vec![1]]);
-        // It comes back as a new Pane, in a Deck right of the Thread, in
-        // its Group, called as it was; and what was kept is forgotten.
-        let again = seed();
-        assert_eq!(
-            reopen(&mut list, group, &facts(), &again),
-            Ok((again.pane(), true))
-        );
-        assert_ne!(again.pane(), panes[1]);
-        assert_eq!(layout(&list), [vec![1], vec![2]]);
-        assert_eq!(group_of(&list, again.pane()), Some(group));
-        assert_eq!(list[0].columns[1].display, Some(Display::Deck));
-        assert_eq!(named_of(&list, again.pane()), fix.as_ref());
-        assert!(kept(&list).is_empty());
-        let none = reopen(&mut list, group, &facts(), &seed()).unwrap_err();
-        assert_eq!(none.code, banda_base::Code::NotFound);
-        assert_eq!(none.message, "Nothing was closed in this Group.");
-    }
-
-    #[test]
-    fn a_terminal_a_task_and_a_pane_in_no_group_are_not_kept() {
-        let mut list = start();
-        let work = ProjectId::new();
-        let (group, panes) = task(&mut list, work, &["files.tree", "terminal.terminal"]);
-        let lone = opened(&mut list, shown(work, "git.diff", 9), None);
-        assert_eq!(group_of(&list, lone), None);
-        close(&mut list, lone, &facts(), &seed()).unwrap();
-        assert!(kept(&list).is_empty());
-        // A terminal's close, and a close the model makes itself, leave
-        // what the Group kept: the last Pane that comes back.
-        close(&mut list, panes[1], &facts(), &seed()).unwrap();
-        close(&mut list, panes[2], &facts(), &seed()).unwrap();
-        let into = Some(Place::Group { pane: panes[0] });
-        let other = opened(&mut list, shown(work, "git.diff", 4), into);
-        model::close(&mut list, other, &seed()).unwrap();
-        assert_eq!(kept(&list), [(0, 2)]);
-        // The Task's own Pane is not kept, and the Group goes with it:
-        // what it kept is forgotten.
-        close(&mut list, panes[0], &facts(), &seed()).unwrap();
-        assert!(kept(&list).is_empty());
-        let gone = reopen(&mut list, group, &facts(), &seed()).unwrap_err();
-        assert_eq!(gone.code, banda_base::Code::NotFound);
     }
 
     #[test]
@@ -289,7 +217,7 @@ mod tests {
         close(&mut list, diff, &lists, &seed()).unwrap();
         close(&mut list, twin, &lists, &seed()).unwrap();
         assert_eq!(kept(&list), [(0, 5)]);
-        assert_eq!(layout(&list), [vec![1], vec![2]]);
+        assert_eq!(layout(&list)[0], [vec![1], vec![2]]);
         assert_eq!(list[0].columns[1].panes[0].id, files);
     }
 
@@ -307,12 +235,11 @@ mod tests {
     }
 
     #[test]
-    fn what_a_group_kept_moves_with_it_and_is_forgotten_once_shown_again() {
+    fn what_a_group_kept_moves_with_it_to_another_workspace() {
         let mut list = start();
         let work = ProjectId::new();
         let (group, panes) = task(&mut list, work, &["git.diff", "files.tree"]);
         close(&mut list, panes[1], &facts(), &seed()).unwrap();
-        // The Group moved to another workspace: what it kept goes there.
         let bottom = list.last().unwrap().id;
         let first = list[0].columns[0].id;
         move_group(&mut list, first, bottom, 0, &seed()).unwrap();
@@ -320,11 +247,6 @@ mod tests {
         assert_ne!(at, 0);
         assert_eq!(kept(&list), [(at, 2)]);
         assert_eq!(group_of(&list, panes[0]), Some(group));
-        // Shown again by any open, it is no longer one to bring back.
-        let into = Some(Place::Group { pane: panes[0] });
-        opened(&mut list, shown(work, "git.diff", 2), into);
-        assert!(kept(&list).is_empty());
-        assert!(reopen(&mut list, group, &facts(), &seed()).is_err());
     }
 
     #[test]

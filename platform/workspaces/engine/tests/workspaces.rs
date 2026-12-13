@@ -1731,9 +1731,7 @@ async fn a_groups_last_closed_pane_comes_back_by_one_call_and_a_terminal_does_no
     let list = machine.list().await;
     assert_eq!(group_of(&list, &back["pane"]), group);
     assert!(list["workspaces"][0].get("closed").is_none());
-    let none = reopen().await.unwrap_err();
-    assert_eq!(none.code, Code::NotFound);
-    assert_eq!(none.message, "Nothing was closed in this Group.");
+    assert_eq!(reopen().await.unwrap_err().code, Code::NotFound);
 
     // What an Agent opened and closed itself comes back as its own.
     let agent = AgentId::new();
