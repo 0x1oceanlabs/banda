@@ -3,7 +3,7 @@
 //! checkpoint is made through.
 
 use crate::repo::{Repo, scratch};
-use crate::run::{Failure, Opts, Reason, git};
+use crate::run::{Failure, Opts, Ran, Reason, git};
 use banda_kernel::{Code, Refusal};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -126,14 +126,15 @@ pub const INDEX: [&str; 4] = [
 /// a git given it writes in place of the Person's (`GIT_INDEX_FILE`). The
 /// copy keeps what the index knows of each file, so git reads again only
 /// those changed. It goes with the folder. A copy that fails says its
-/// step, its path and the system's error; a `git update-index` on it that
-/// fails for no reason the App words, git's stderr whole.
+/// step, its path and the system's error; a git that fails for no reason
+/// the App words, git's stderr whole, and one that did not start, the
+/// system's error.
 pub async fn own_index(repo: &Repo) -> Result<(tempfile::TempDir, PathBuf), Refusal> {
     let folder = scratch("banda-git-index-")?;
     let index = folder.path().join("index");
-    let own = repo
-        .run(["rev-parse", "--git-path", "index"], Opts::default())
-        .await?;
+    let finding = ["rev-parse", "--git-path", "index"];
+    let own = git(&repo.top, finding, Opts::default()).await;
+    let own = ran(own, || format!("git rev-parse in {}", repo.top.display()))?;
     let persons = repo.top.join(own.text());
     copy_index(&persons, &index)?;
     if !index.exists() {
@@ -144,21 +145,34 @@ pub async fn own_index(repo: &Repo) -> Result<(tempfile::TempDir, PathBuf), Refu
         index: Some(&index),
         ..Opts::default()
     };
-    let ran = git(&repo.top, args, opts).await?;
-    if !ran.success {
-        return Err(match ran.failure() {
-            Failure(Reason::Other) => unmade(
-                Code::Conflict,
-                format!(
-                    "git update-index on a copy of {} failed: {}",
-                    persons.display(),
-                    ran.said()
-                ),
-            ),
-            failure => failure.into(),
-        });
-    }
+    let updated = git(&repo.top, args, opts).await;
+    ran(updated, || {
+        format!("git update-index on a copy of {}", persons.display())
+    })?;
     Ok((folder, index))
+}
+
+/// A git of `own_index`'s that ran well, `what` it was in words; or why
+/// not: git's stderr whole for no reason the App words, and the system's
+/// error for one that did not start.
+fn ran(ran: Result<Ran, Failure>, what: impl Fn() -> String) -> Result<Ran, Refusal> {
+    let ran = match ran {
+        Ok(ran) if ran.success => return Ok(ran),
+        Ok(ran) => ran,
+        Err(Failure(Reason::DidNotStart(error))) => {
+            return Err(unmade(
+                Code::Internal,
+                format!("{} did not start: {error}", what()),
+            ));
+        }
+        Err(failure) => return Err(failure.into()),
+    };
+    Err(match ran.failure() {
+        Failure(Reason::Other) => {
+            unmade(Code::Conflict, format!("{} failed: {}", what(), ran.said()))
+        }
+        failure => failure.into(),
+    })
 }
 
 /// Why the engine's own index was not made, `why` in words.
@@ -196,5 +210,29 @@ fn failed<'a>(step: &'static str, path: &'a Path) -> impl FnOnce(std::io::Error)
         let path = path.display();
         tracing::warn!(%error, step, %path, "an index of the engine's own could not be copied");
         unmade(Code::Internal, format!("{step} {path} failed ({error})"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A git that did not start says the system's error in `own_index`'s
+    /// refusal, and only the App's own words to any other caller.
+    #[test]
+    fn a_git_that_did_not_start_says_the_system_s_error_where_it_is_read() {
+        let failure = || Failure(Reason::DidNotStart("os error 1455".to_owned()));
+        let Err(refused) = ran(Err(failure()), || "git rev-parse in /x".to_owned()) else {
+            panic!("it did not start")
+        };
+        assert!(
+            refused
+                .message
+                .ends_with("git rev-parse in /x did not start: os error 1455"),
+            "{}",
+            refused.message
+        );
+        let said = Refusal::from(failure()).message;
+        assert_eq!(said, "Git could not read this; the engine's log says why.");
     }
 }
