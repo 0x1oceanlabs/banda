@@ -990,14 +990,16 @@ pub fn evidence<T: DeserializeOwned>(
 
 /// How many messages `?1`'s own Agent wrote its Person in the turns
 /// after the one they saw, in the order `seen` moves by (`rowid`), or in
-/// its latest turn if none is seen (ADR 0187, decision 8). A turn another
-/// Task asked writes there, not to the Person: none of it counts.
+/// its latest turn that began if none is seen (ADR 0187, decision 8). A
+/// turn another Task asked writes there, not to the Person: none of it
+/// counts.
 const UNREAD: &str = "SELECT COUNT(*) FROM agents_threads a
     JOIN agents_turns t ON t.thread = a.id
     JOIN agents_items i ON i.turn = t.id
     WHERE a.id = ?1 AND t.opener <> 'asked'
       AND CASE WHEN a.seen IS NULL
-          THEN t.rowid = (SELECT MAX(rowid) FROM agents_turns WHERE thread = a.id)
+          THEN t.rowid = (SELECT MAX(rowid) FROM agents_turns WHERE thread = a.id
+              AND state NOT IN ('queued', 'withdrawn') AND opener <> 'asked')
           ELSE t.rowid > (SELECT rowid FROM agents_turns WHERE id = a.seen)
       END
       AND i.sub IS NULL
@@ -3784,10 +3786,18 @@ mod tests {
         item(told, by_agent, true);
         item(told, by_agent, true);
         assert_eq!(unread(), 2);
-        // Marked unread, none seen: its latest turn's.
+        // Marked unread, none seen: its latest turn's that began, of its
+        // Person's, not one asked or still queued.
         let latest = turn(5, Opener::Person);
         item(latest, by_agent, true);
         set_seen(&sql, arc, None).unwrap();
+        assert_eq!(unread(), 1);
+        turn(6, Opener::Asked);
+        sql.execute(
+            "UPDATE agents_turns SET state = 'queued' WHERE id = ?1",
+            params![turn(7, Opener::Tell)],
+        )
+        .unwrap();
         assert_eq!(unread(), 1);
     }
 

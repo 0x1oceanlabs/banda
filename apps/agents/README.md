@@ -32,6 +32,10 @@ PR.
   since an Arc is woken unasked, which widens what its Agent does. An
   Arc hears every Project, or those `hears` names (none named is every
   one).
+  An Arc's row and card count its `unread` (ADR 0187, decision 8): the
+  messages its own Agent wrote its Person in the turns after `seen`, or
+  in its latest turn that began when none is seen, but a turn another
+  Task asked (`store::unread`, for Arcs alone in `listing::listed`).
 
 - **A Task at its Person's turn wakes their Arcs** (ADR 0185, decisions
   6 and 7; `wakes.rs`). The listener `arc-wakes` hears `thread.stands`;

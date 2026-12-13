@@ -8369,15 +8369,6 @@ async fn an_arc_counts_what_its_agent_wrote_its_person_until_they_read_it() {
         card.unwrap_or_else(|| panic!("{listed}"))["unread"].clone()
     };
     let unread = async |world: &World, task: &Value| world.listed(task).await.unread;
-    let comes_to = async |count: u32| {
-        for _ in 0..500 {
-            if unread(&home, &arc).await == count {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        panic!("it never came to {count}");
-    };
 
     // Its Agent's reply is counted, on its card too; a Task's, never.
     let replied = unread(&home, &arc).await;
@@ -8389,8 +8380,8 @@ async fn an_arc_counts_what_its_agent_wrote_its_person_until_they_read_it() {
     assert_eq!(unread(&home, &arc).await, 0);
     assert_eq!(card().await, Value::Null);
     for (turn, text) in [(1, "and now"), (2, "and then")] {
-        home.send(Some(&arc), text).await;
-        comes_to(turn * replied).await;
+        home.finish(Some(&arc), text).await;
+        assert_eq!(unread(&home, &arc).await, turn * replied);
     }
     assert_eq!(card().await, json!(2 * replied));
     home.read(person, &arc, None).await.unwrap();
