@@ -323,7 +323,7 @@ impl KernelBuilder {
                     }
                     Err(error) => {
                         tracing::error!(data = %data.display(), %error, "a Project did not open");
-                        Some(crate::kernel::said(&error))
+                        Some(crate::kernel::said(&error).into())
                     }
                 }
             };

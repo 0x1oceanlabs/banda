@@ -21,9 +21,9 @@ The kernel holds only what every module needs, and it names no module.
   engine starts is still listed, `closed` with why: a refusal's own words
   (a lock another Banda holds), or a sentence of what is wrong and what
   to do (a full disk, no right to its data), never a raw error, which
-  stays in the engine's log; it is refused in those words, and tried again every 30 s; one whose folder
-  is gone is `missing` till located (`Entry::Closed`, #2820). Projects from
-  before ADR 0026 move their `.banda/` there the first time an engine
+  stays in the engine's log. It is refused in those words, and tried
+  again every 30 s; one whose folder is gone is `missing` till located
+  (`Entry::Closed`, #2820). Projects from before ADR 0026 move their `.banda/` there the first time an engine
   starts, each as a foreign Project, not trusted, and only to a folder no
   Project names (ADR 0083, F0-3): what a folder holds is anyone's to
   write. The kernel's own methods manage them: `projects.create` makes a

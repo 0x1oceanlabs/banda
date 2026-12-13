@@ -146,35 +146,34 @@ pub(crate) enum Entry {
     },
 }
 
+const FULL: &str = "Its disk is full: free some space, and Banda opens it by itself.";
+const NO_RIGHT: &str = "Banda may not read or write its data: give your user back its rights.";
+const DAMAGED: &str = "Its data is damaged: restore it from a backup.";
+const STORE: &str = "Its store did not open: Banda may not reach it. The engine's log says why.";
+const ELSE: &str = "Its data could not be read. The engine's log says why.";
+
 /// What `error` says, as a closed Project's why (#2820): a refusal's own
 /// words, or a sentence of what is wrong and what to do, never a raw error.
-pub(crate) fn said(error: &crate::Error) -> String {
+pub(crate) fn said(error: &crate::Error) -> &str {
     use rusqlite::ErrorCode as Sql;
     use std::io::ErrorKind as Io;
-    const FULL: &str = "Its disk is full: free some space, and Banda opens it by itself.";
-    const NO_RIGHT: &str = "Banda may not read or write its data: give your user back the right to Banda's data folder.";
-    const DAMAGED: &str = "Its data is damaged: restore it from a backup.";
-    const STORE: &str =
-        "Its store did not open: Banda may not reach its file. The engine's log says why.";
-    const ELSE: &str = "Its data could not be read. The engine's log says why.";
     match error {
-        crate::Error::Refused(refused) => return refused.message.clone(),
+        crate::Error::Refused(refused) => &refused.message,
         crate::Error::Io(io) => match io.kind() {
             Io::StorageFull | Io::QuotaExceeded => FULL,
             Io::PermissionDenied => NO_RIGHT,
             Io::InvalidData => DAMAGED,
             _ => ELSE,
         },
-        crate::Error::Database(rusqlite::Error::SqliteFailure(failed, _)) => match failed.code {
-            Sql::DiskFull => FULL,
-            Sql::PermissionDenied | Sql::ReadOnly => NO_RIGHT,
-            Sql::CannotOpen => STORE,
-            Sql::DatabaseCorrupt | Sql::NotADatabase => DAMAGED,
+        crate::Error::Database(sql) => match sql.sqlite_error_code() {
+            Some(Sql::DiskFull) => FULL,
+            Some(Sql::PermissionDenied | Sql::ReadOnly) => NO_RIGHT,
+            Some(Sql::CannotOpen) => STORE,
+            Some(Sql::DatabaseCorrupt | Sql::NotADatabase) => DAMAGED,
             _ => ELSE,
         },
         _ => ELSE,
     }
-    .to_owned()
 }
 
 impl Entry {
@@ -493,47 +492,43 @@ mod tests {
 
     #[test]
     fn a_closed_project_s_why_is_a_sentence_and_never_a_raw_error() {
+        use rusqlite::ffi;
+        use std::io::ErrorKind as Io;
         let sql = |code| {
             let failed = rusqlite::ffi::Error::new(code);
             crate::Error::Database(rusqlite::Error::SqliteFailure(failed, Some("raw".into())))
         };
         let io = |kind| crate::Error::Io(std::io::Error::new(kind, "raw"));
-        let (full, damaged) = ("Its disk is full: free", "Its data is damaged: restore");
-        let (store, rest) = ("Its store did not open: ", "Its data could not be read. ");
-        let no_right = "Banda may not read or write its data: ";
+        let refused = Refusal::conflict("This Project is open in another Banda.");
         let cases = [
-            (io(std::io::ErrorKind::StorageFull), full),
-            (io(std::io::ErrorKind::PermissionDenied), no_right),
-            (io(std::io::ErrorKind::ReadOnlyFilesystem), rest),
-            (io(std::io::ErrorKind::NotFound), rest),
-            (io(std::io::ErrorKind::Other), rest),
-            (sql(rusqlite::ffi::SQLITE_FULL), full),
-            (sql(rusqlite::ffi::SQLITE_PERM), no_right),
-            (sql(rusqlite::ffi::SQLITE_CANTOPEN), store),
-            (sql(rusqlite::ffi::SQLITE_CORRUPT), damaged),
-            (sql(rusqlite::ffi::SQLITE_NOTADB), damaged),
-            (sql(rusqlite::ffi::SQLITE_BUSY), rest),
-            (sql(rusqlite::ffi::SQLITE_ERROR), rest),
+            (io(Io::StorageFull), FULL),
+            (io(Io::QuotaExceeded), FULL),
+            (io(Io::PermissionDenied), NO_RIGHT),
+            (io(Io::InvalidData), DAMAGED),
+            // A read-only disk is no right to give back.
+            (io(Io::ReadOnlyFilesystem), ELSE),
+            (sql(ffi::SQLITE_FULL), FULL),
+            (sql(ffi::SQLITE_PERM), NO_RIGHT),
+            (sql(ffi::SQLITE_READONLY), NO_RIGHT),
+            (sql(ffi::SQLITE_CANTOPEN), STORE),
+            (sql(ffi::SQLITE_CORRUPT), DAMAGED),
+            (sql(ffi::SQLITE_NOTADB), DAMAGED),
+            (sql(ffi::SQLITE_BUSY), ELSE),
+            (crate::Error::Closed, ELSE),
             (
-                crate::Error::Json(serde_json::from_str::<u8>("x").unwrap_err()),
-                rest,
+                crate::Error::Refused(refused),
+                "This Project is open in another Banda.",
             ),
-            (crate::Error::Closed, rest),
-            (crate::Error::Panicked, rest),
         ];
-        for (error, starts) in &cases {
-            let why = said(error);
+        for (error, why) in &cases {
+            assert_eq!(said(error), *why, "{error}");
+        }
+        // Each is a sentence of its own, with none of the raw error.
+        for why in [FULL, NO_RIGHT, DAMAGED, STORE, ELSE] {
             assert!(
-                why.starts_with(starts) && why.ends_with('.'),
-                "{error}: {why}"
-            );
-            assert!(
-                !why.contains("raw") && !why.contains(&error.to_string()),
+                why.starts_with(char::is_uppercase) && why.ends_with('.'),
                 "{why}"
             );
         }
-        let refused = Refusal::conflict("This Project is open in another Banda.");
-        let why = said(&crate::Error::Refused(refused));
-        assert_eq!(why, "This Project is open in another Banda.");
     }
 }
