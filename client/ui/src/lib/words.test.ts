@@ -101,6 +101,7 @@ test("a wake time is on 24 hours and in English, whatever the system's: 18:30, F
 })
 
 test("a file's size reads in the unit it fills", () => {
+  expect(bytes(1)).toBe("1 byte")
   expect(bytes(512)).toBe("512 bytes")
   expect(bytes(16_400)).toBe("16 KB")
   expect(bytes(4_230_000)).toBe("4.2 MB")

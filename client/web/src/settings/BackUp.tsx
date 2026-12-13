@@ -33,6 +33,12 @@ type Made = {
   left: { why: Left; paths: string[] }[]
 }
 
+/** The recovery phrase's words, made here and not kept yet: the dialog
+ * shows them again at each Back up until its box is ticked. The page holds
+ * them while it is open, past these settings and the Project they were
+ * made in; Banda keeps them nowhere else. */
+let unkept: readonly string[] | undefined
+
 /** The Backup group of `project`'s settings, on `engine`, its machine's. */
 export function BackUpGroup({
   engine,
@@ -43,10 +49,11 @@ export function BackUpGroup({
 }) {
   const [to, setTo] = useState(() => fileFor(project.name, Date.now()))
   const [made, setMade] = useState<Made>()
-  // The recovery phrase's words, made here and not kept yet: the dialog
-  // shows them again until a backup after the box ticked; Banda keeps
-  // them nowhere else, and they go with these settings.
-  const [words, setWords] = useState<readonly string[]>()
+  const [words, setShown] = useState(() => unkept)
+  const setWords = (made: readonly string[] | undefined) => {
+    unkept = made
+    setShown(made)
+  }
   const [showing, setShowing] = useState(false)
   const { busy, problem, act } = useAct()
   // Where the keys go back as the dialog closes: its button is off while
@@ -62,18 +69,29 @@ export function BackUpGroup({
   // A phrase kept here, or found made since the read.
   const [known, setKnown] = useState(false)
   const first =
-    !known && recovery.state === "ready" && recovery.value === undefined
+    words !== undefined ||
+    (!known && recovery.state === "ready" && recovery.value === undefined)
+  // A second press while the first is asked waits for none of it: a
+  // second phrase would replace the first.
+  const starting = useRef(false)
 
   const backUp = async () => {
     setMade(undefined)
     const started = Date.now()
-    const ask = { project: project.id, to }
+    const file = to.trim()
+    const ask = { project: project.id, to: file }
     const backed = await act(() => engine.call("projects.backup", ask))
     if (!backed) return
     const took = Date.now() - started
-    setMade({ to, size: backed.size, took, left: leftByWhy(backed.left_out) })
+    const left = leftByWhy(backed.left_out)
+    setMade({ to: file, size: backed.size, took, left })
   }
   const start = async () => {
+    if (starting.current) return
+    starting.current = true
+    await ask().finally(() => (starting.current = false))
+  }
+  const ask = async () => {
     if (words) return setShowing(true)
     if (!first) return backUp()
     // Asked again: a phrase made elsewhere since is the one, never
