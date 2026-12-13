@@ -193,8 +193,9 @@ pub async fn elect(project: ModuleProject, effect: &Effect) -> Outcome {
         Ok(true) if effect.attempts + 1 < ELECT_TRIES => {
             Outcome::Retry("a machine of the Person's did not answer".into())
         }
-        Err(error) if effect.attempts + 1 < ELECT_TRIES => Outcome::Retry(error.to_string()),
-        _ => Outcome::Done,
+        // The kernel fails it after its last try.
+        Err(error) => Outcome::Retry(error.to_string()),
+        Ok(_) => Outcome::Done,
     }
 }
 
