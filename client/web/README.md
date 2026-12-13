@@ -91,8 +91,8 @@ PR.
   the column's `whole` in the page's model; #3254): another window on
   the same machine keeps its own. `cardOf` reads it for the side the
   focus is in, and Mod+F in the new window does what the buttons do,
-  one change of the view (`sideWhole`; `column.maximize` as
-  `window/keys.ts` runs it there). A side is whole only while the focus
+  one change of the view (`sideWhole`, which `column.maximize` runs
+  there in place of the engine's call, so `banda act` does the same). A side is whole only while the focus
   stays in it, and that rule is the model's (`look`,
   `platform/tiling/src/view.rs`), so the card watches nothing: a Pane
   the Person goes to shows, one closed that sends the focus back shows

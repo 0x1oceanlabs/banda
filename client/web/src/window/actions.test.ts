@@ -167,16 +167,22 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
   const close = (list: typeof ACTIONS) =>
     list.find((action) => action.id === "pane.close")
   expect(close(IN_NEXT)?.run).not.toBe(close(ACTIONS)?.run)
-  // The key of a column the whole screen wide gives the card's side in
-  // focus the card: a change of what this device looks at, where the
-  // window the Person knows asks the engine (#3254).
   expect(
     IN_NEXT.filter((action) => !ACTIONS.includes(action)).map(({ id }) => id)
-  ).toEqual(["column.maximize", "pane.close"])
-  const change = vi.fn()
-  const whole = IN_NEXT.find((action) => action.id === "column.maximize")
-  void whole?.run({ change } as unknown as Parameters<typeof whole.run>[0])
-  expect(change).toHaveBeenCalledWith(sideWhole)
+  ).toEqual(["pane.close"])
+  // The key of a column the whole screen wide gives the card's side in
+  // focus the card: a change of what this device looks at, where the
+  // window the Person knows asks the engine (#3254). The action itself
+  // chooses, so `banda act`, which is no hand, does what the key does.
+  const whole = ACTIONS.find((action) => action.id === "column.maximize")
+  const ran = (next: boolean) => {
+    const change = vi.fn()
+    const on = { change, here: { get: () => ({ next }) } }
+    void whole?.run(on as unknown as Parameters<typeof whole.run>[0])
+    return change.mock.calls[0]?.[0]
+  }
+  expect(ran(true)).toBe(sideWhole)
+  expect(ran(false)).not.toBe(sideWhole)
   // And what the window draws runs it as the key does: a row's × asks
   // too. An action the card has no key for runs by its id, as it did.
   expect(byHand("pane.close", true)).toBe(close(IN_NEXT))
