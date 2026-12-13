@@ -24,6 +24,16 @@ type InCard = {
   front: number
   /** The Pane that has the focus. */
   focus: string | undefined
+  /** The side that has the card whole, where it has two: the column of
+   * the Pane in focus is `full`, the engine's fact (`workspaces.maximize`,
+   * the old window's Mod+F). `agent`: the Person hid the side panel, and
+   * a Pane an Agent opens since stays behind it (#2742, row 38);
+   * `panel`: it has the whole card. A Pane the Person goes to shows,
+   * whatever the other side keeps. */
+  whole?: "agent" | "panel"
+  /** The columns the two sides are maximized by: the Thread's, and the
+   * one of the Pane in front. */
+  columns: { thread?: string; panel?: string }
 }
 
 /**
@@ -55,11 +65,19 @@ export function cardOf(
     column.entries.some((entry) => entry !== thread)
   )
   const shows = focus !== thread ? focus : first?.entries[first.active]
+  const front = Math.max(0, panes.indexOf(shows as Entry))
+  const columnOf = (entry: Entry | undefined) =>
+    entry && run.find((column) => column.entries.includes(entry))
+  const agent = columnOf(thread)
+  const panel = columnOf(panes[front])
+  const full = agent && panel && (focus === thread ? agent : panel).full
   return {
     thread,
     lead,
     panes,
-    front: Math.max(0, panes.indexOf(shows as Entry)),
+    front,
     focus: focus?.id,
+    ...(full && { whole: focus === thread ? "agent" : "panel" }),
+    columns: { thread: agent?.id, panel: panel?.id },
   }
 }

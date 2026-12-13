@@ -83,7 +83,15 @@ PR.
   `PaneHeader` draws by, a Pane's own header too): the Agent's head with
   no close, or under the card's tabs (`next/Tabs.tsx`: icon, name, ×) the
   quiet line of the Pane in front, its caption and its own buttons (#2742,
-  rows 36, 37, 42 and 84). A Pane alone keeps a tile's header. Every Pane of every workspace stays
+  rows 36, 37, 42 and 84). A Pane alone keeps a tile's header. The
+  side panel's buttons end the tabs' row (`next/Panel.tsx`, row 38): +
+  opens one of the Panes New's start offers as "or open" (`choicesOf`),
+  into the Group; ⤢ gives the panel the whole card, ◨ hides it. Neither
+  is kept by the window: a side whole is its column `full`, the engine's
+  fact (`workspaces.maximize`), read by `cardOf` for the side the focus
+  is in, so Mod+F asks what the buttons ask, a Pane the Person goes to
+  shows, and a Pane an Agent opens behind a hidden panel is a dot on ◨,
+  which then stands in the Agent's head. Every Pane of every workspace stays
   drawn, hidden but the ones the card shows, as the Strips keep theirs,
   so a Task left and come back to is built once. With no room for two
   sides every Pane is a tab, the Thread first. Under the drawer or the
