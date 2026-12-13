@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react"
+import { Fragment, useEffect, useMemo, useState } from "react"
 import type {
   Exit,
   Output,
@@ -79,6 +79,13 @@ export function ToolCall({
   found?: boolean
 }) {
   const [open, setOpen] = useState(false)
+  // Shown, as opened or found, while a page cut it: its rest is read,
+  // and again if a read again cut it once more.
+  const shows = open || found
+  const more = tool.more === true
+  useEffect(() => {
+    if (shows && more) onOpen?.()
+  }, [shows, more, onOpen])
   const screen = looks(tool)
   const Icon = screen ? EyeIcon : TOOL_ICONS[tool.tool]
   const now = outcome(tool, turn, asks)
@@ -106,6 +113,7 @@ export function ToolCall({
     <Printed
       output={tool.output ?? { text: "", cut: false }}
       running={running}
+      more={more}
     />
   )
   const line = (
@@ -153,13 +161,7 @@ export function ToolCall({
     )
   return (
     <Trace>
-      <TraceCollapsible
-        open={open || found}
-        onOpenChange={(opens) => {
-          setOpen(opens)
-          if (opens) onOpen?.()
-        }}
-      >
+      <TraceCollapsible open={shows} onOpenChange={setOpen}>
         <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
         <TraceCollapsibleContent inset className="flex flex-col gap-2">
           {ran}
@@ -203,9 +205,12 @@ export function ToolCall({
 function Printed({
   output: { text, exit, cut },
   running,
+  more,
 }: {
   output: Output
   running: boolean
+  /** Only its start is here yet (P4-1a-2). */
+  more: boolean
 }) {
   // A signal stopped it: that is no failure of its own.
   const failed = exit?.code !== undefined && exit.code !== 0
@@ -221,7 +226,7 @@ function Printed({
             : "It printed nothing."}
       </ConsoleText>
       {text !== "" && <ConsoleCopy text={text} />}
-      {(exit !== undefined || cut) && (
+      {(exit !== undefined || cut || more) && (
         <ConsoleFooter>
           {exit !== undefined && (
             <span className={failed ? "text-destructive" : undefined}>
@@ -229,6 +234,7 @@ function Printed({
             </span>
           )}
           {cut && <span>It printed more than the Task keeps.</span>}
+          {more && <span>Its start only: the rest is being read.</span>}
         </ConsoleFooter>
       )}
     </Console>

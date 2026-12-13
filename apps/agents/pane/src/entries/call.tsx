@@ -1,4 +1,5 @@
 /** A tool call, and its changes when it made any. */
+import { useCallback } from "react"
 import { ToolCall } from "./parts/ToolCall"
 import { useThreadAround } from "../thread/context"
 import type { EntryProps } from "./types"
@@ -7,6 +8,8 @@ export function CallEntry({ item, turn, asks, found }: EntryProps<"tool">) {
   const { reader, acts } = useThreadAround()
   // A call that failed changed nothing the turn's changes show.
   const changed = item.body.status !== "failed" ? item.turn : undefined
+  const id = item.id
+  const readWhole = useCallback(() => acts.readWhole?.(id), [acts, id])
   return (
     <ToolCall
       tool={item.body}
@@ -14,11 +17,7 @@ export function CallEntry({ item, turn, asks, found }: EntryProps<"tool">) {
       turn={turn}
       asks={asks}
       found={found}
-      onOpen={
-        item.body.more && acts.readWhole
-          ? () => acts.readWhole?.(item.id)
-          : undefined
-      }
+      onOpen={readWhole}
       onOpenDiff={
         changed === undefined
           ? undefined
