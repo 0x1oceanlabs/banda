@@ -51,9 +51,9 @@ const fail = (words) => {
 const slug = options.trial ?? basename(dirname(scripts))
 // Where try.sh and drive.mjs look for trials, as they do.
 const trials =
-  process.env.BANDA_TRIALS ??
+  process.env.BANDA_TRIALS ||
   join(
-    process.env.XDG_STATE_HOME ?? join(homedir(), ".local/state"),
+    process.env.XDG_STATE_HOME || join(homedir(), ".local/state"),
     "banda-trial"
   )
 const trial = join(trials, slug)
@@ -145,6 +145,7 @@ for (const task of tasks)
     args: { thread: task, harness: "fake" },
   })
 const entries = call("agents.task", { task: tasks[0] }, project).items.length
+drive("wait", "nav[aria-label=Workspaces]")
 // A fresh trial asks its first run's question over the window, and the
 // page under its blurred backdrop is another page to draw: answered as a
 // Person does who ticks neither box.
@@ -163,12 +164,13 @@ drive(
 )
 // The workspace they opened on, which the window may not show: the
 // one shown had only the Panes closed above.
-const shown = call("workspaces.list").workspaces.findIndex((workspace) =>
+const shown = call("workspaces.list").workspaces.find((workspace) =>
   workspace.columns.some((column) =>
     column.panes.some((pane) => pane.args?.thread === tasks[0])
   )
 )
-drive("click", `role=button[name="Workspace ${shown + 1}"]`)
+if (!shown) fail("the Tasks' Panes stand on no workspace of this window")
+drive("click", `[data-workspace="${shown.id}"]`)
 drive("wait", "[data-slot=message-scroller-item]")
 await pause(3000)
 
