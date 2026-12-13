@@ -106,7 +106,7 @@ export function AccountLogin({
           Signed in · {[who.label, who.email].filter(Boolean).join(" · ")}
         </p>
       )}
-      {notice && !who?.signed_in && (
+      {notice && (needed || !who?.signed_in) && (
         <p role="status" className="text-ui text-muted-foreground">
           {notice}
         </p>
@@ -170,6 +170,13 @@ export function AccountLogin({
         </>
       ) : (
         <>
+          {read.state === "ready" &&
+            (needed || !who?.signed_in) &&
+            read.value.ways.length === 0 && (
+              <p className="text-ui text-muted-foreground">
+                It has no sign-in to run here: its key is changed in Settings.
+              </p>
+            )}
           {read.state === "ready" && (needed || !who?.signed_in) && (
             <div className="flex flex-wrap gap-2">
               {read.value.ways.map((way) => (

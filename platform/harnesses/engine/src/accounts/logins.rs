@@ -15,6 +15,8 @@ struct Login {
         Option<std::sync::Arc<tokio::sync::Mutex<Box<dyn tokio::io::AsyncWrite + Send + Unpin>>>>,
     cancel: Option<tokio::sync::oneshot::Sender<()>>,
     born: std::time::Instant,
+    /// The way it signs in by; none for an install, which runs here too.
+    way: Option<String>,
 }
 /// The sign-in of `harness` that has not ended, of `all`: one at a time.
 fn running_in<'a>(
@@ -32,11 +34,14 @@ impl Default for Logins {
     }
 }
 impl Logins {
-    /// The sign-in that runs for `harness`, if one does: a window that
-    /// comes back to it finds it, rather than being refused.
-    pub fn running(&self, harness: &str) -> Option<LoginStatus> {
+    /// The sign-in that runs for `harness`, by `way` when one is asked,
+    /// if one does: a window that comes back to it finds it, rather than
+    /// being refused. An install is no sign-in.
+    pub fn running(&self, harness: &str, way: Option<&str>) -> Option<LoginStatus> {
         let all = self.0.lock().unwrap();
-        running_in(&all, harness).map(|job| job.status.borrow().clone())
+        (running_in(&all, harness))
+            .filter(|job| job.way.is_some() && (way.is_none() || job.way.as_deref() == way))
+            .map(|job| job.status.borrow().clone())
     }
 
     /// Reserves a slot before starting anything; no two logins can race
@@ -44,6 +49,7 @@ impl Logins {
     pub fn reserve(
         &self,
         harness: &str,
+        way: Option<&str>,
     ) -> Result<(LoginStatus, tokio::sync::oneshot::Receiver<()>), Refusal> {
         let mut all = self.0.lock().unwrap();
         all.retain(|_, job| {
@@ -77,6 +83,7 @@ impl Logins {
                 input: None,
                 cancel: Some(cancel),
                 born: std::time::Instant::now(),
+                way: way.map(str::to_owned),
             },
         );
         Ok((status, receiver))
@@ -298,10 +305,18 @@ mod tests {
     #[tokio::test]
     async fn sign_ins_are_exclusive_bounded_and_cancellable() {
         let logins = Logins::default();
-        let (first, cancel) = logins.reserve("claude-work").unwrap();
-        assert!(logins.reserve("claude-work").is_err());
-        assert_eq!(logins.running("claude-work").unwrap().login, first.login);
-        assert!(logins.running("claude-home").is_none());
+        let (first, cancel) = logins.reserve("claude-work", Some("web")).unwrap();
+        assert!(logins.reserve("claude-work", Some("web")).is_err());
+        assert_eq!(
+            logins.running("claude-work", None).unwrap().login,
+            first.login
+        );
+        assert_eq!(
+            logins.running("claude-work", Some("web")).unwrap().login,
+            first.login
+        );
+        assert!(logins.running("claude-work", Some("device-code")).is_none());
+        assert!(logins.running("claude-home", None).is_none());
         logins.agent(&first.login, std::future::pending(), cancel, async {});
         assert!(logins.input(&first.login, "code").await.is_err());
         logins.cancel(&first.login).unwrap();
@@ -314,15 +329,15 @@ mod tests {
         .unwrap();
         assert_eq!(logins.status(&first.login).unwrap().succeeded, Some(false));
         assert!(
-            logins.running("claude-work").is_none(),
+            logins.running("claude-work", None).is_none(),
             "one that ended runs no more"
         );
         logins.forget(&first.login);
         assert!(logins.status(&first.login).is_err());
         for i in 0..8 {
-            logins.reserve(&format!("claude-{i}")).unwrap();
+            logins.reserve(&format!("claude-{i}"), Some("web")).unwrap();
         }
-        assert!(logins.reserve("claude-nine").is_err());
+        assert!(logins.reserve("claude-nine", Some("web")).is_err());
     }
 
     #[cfg(unix)]
@@ -330,7 +345,7 @@ mod tests {
     async fn terminal_sign_in_keeps_output_accepts_input_and_stops() {
         use banda_kernel::{Environment, Program, PtySize};
         let logins = Logins::default();
-        let (first, cancel) = logins.reserve("claude-work").unwrap();
+        let (first, cancel) = logins.reserve("claude-work", Some("web")).unwrap();
         let program = Program::terminal(
             "sh",
             vec![
@@ -378,7 +393,7 @@ mod tests {
     async fn a_sign_in_on_pipes_keeps_output_and_accepts_input() {
         use banda_kernel::{Environment, Input, Program};
         let logins = Logins::default();
-        let (first, cancel) = logins.reserve("claude-work").unwrap();
+        let (first, cancel) = logins.reserve("claude-work", Some("web")).unwrap();
         #[cfg(unix)]
         let (shell, line) = (
             "sh",
@@ -417,7 +432,7 @@ mod tests {
 
     #[test]
     fn terminal_output_is_bounded_on_a_character_boundary() {
-        let (mut state, _) = Logins::default().reserve("c").unwrap();
+        let (mut state, _) = Logins::default().reserve("c", None).unwrap();
         append(&mut state, &"я".repeat(40_000));
         assert!(state.output.len() <= 65_536);
         append(&mut state, "last");
