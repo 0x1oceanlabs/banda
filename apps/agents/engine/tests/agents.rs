@@ -16812,6 +16812,8 @@ async fn with_two_crews_at_work_a_question_is_the_agents_own() {
         .until(thread, |v| v.crews.iter().any(|crew| !crew.state.works()))
         .await;
     tokio::time::sleep(Duration::from_millis(500)).await;
+    let turn = json!(item.turn);
+    (world.until(thread, |v| ongoing(v, &turn) && asked(v).is_some())).await;
     world.answer(question, "allow-once").await;
     world.until(thread, |v| crews_ended(v, 2)).await;
 }

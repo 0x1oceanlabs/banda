@@ -10,7 +10,8 @@
 //!
 //! While it asks a Person, the turn does not end by what it cost either:
 //! one Crew may end while another's agent asks, and the Question closes
-//! with its turn. It ends once answered, at its next cost.
+//! with its turn (#3221). Answered, it ends at its next cost, or after a
+//! quiet minute; a turn's prompt takes it over all the same.
 //!
 //! While a command the session started still goes on in the background,
 //! the Agent has more to go on with, so its turn does not end by what it
