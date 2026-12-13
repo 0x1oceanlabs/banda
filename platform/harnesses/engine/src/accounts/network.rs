@@ -210,6 +210,7 @@ mod tests {
             icon: Some(Icon::Work),
             colour: 2,
             sessions: harness.into(),
+            signs_in: false,
         }
     }
 

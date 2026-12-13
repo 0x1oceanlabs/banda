@@ -420,26 +420,26 @@ PR.
 - **A Person signs in to a Harness in a way it offers** (ACP's auth
   methods; `harnesses.account`; ADR 0004), and the Harness keeps the
   credentials: Banda holds none and reads none of its files.
-  - The engine declares that it runs terminals, so Claude Code's adapter
-    offers ways in a terminal: the Harness entry's program with the way's
-    arguments and environment, so an entry's own config folder gets the
-    account. The Thread runs it in a terminal Pane in a tile below. Once
-    its program ended with code 0, that Pane sends the sign-in on the
-    machine (`harnesses.sign_in {harness, way}`), then tries the turn that
-    needed it again in its Project (`agents.retry`). The workspace keeps that Pane, so the
-    sign-in lands after a reload or with the Thread closed. The line stays
-    to run by hand, after which the Person says so.
-  - Codex's adapter signs in by itself in the browser when the engine asks
-    (`harnesses.sign_in`).
-  - On another machine that browser is one no one sees, so the machine
-    adds ways for another machine's window (`SignInWay.elsewhere`), each
-    Codex's own CLI in a terminal there: `codex login`, whose page opens
-    in this device's browser, and `codex login --device-auth`. The card
-    shows them on another machine alone (`waysShown`). That page answers
-    to the machine's `localhost:1455`: a click on a public address whose
-    `redirect_uri` names the machine's own port opens that port here
-    first, the same one, and says "Port 1455 is taken on this Mac: sign
-    in with a code instead." where it cannot (ADR 0120, decision 3).
+  - A Harness whose sign-in the engine runs, Claude Code's, Codex's or
+    Antigravity's (the entry's `signs_in`), signs in by one door
+    (ADR 0186, decision 1): the Task's card and Settings both show
+    `AccountLogin`, which runs the way by `harnesses.login_account` and
+    streams its output, link and reply. Once it ended well, the Task
+    tries the turn that needed it again (`agents.retry`). A second ask
+    for the same way answers the sign-in that runs.
+  - On another machine's window only the ways that work from this
+    computer show, as `account_status` marks them (`anywhere`): each of
+    Claude's and Antigravity's, which run in a terminal there whose
+    link opens here and whose code is typed back, and Codex's device
+    code alone, since its page answers to the machine's own port
+    (ADR 0120, decision 3). `harnesses.sign_in` refuses a terminal's
+    way of such a Harness, an older window's.
+  - Another Harness, as OpenCode's, offers ways in a terminal: the
+    entry's program with the way's arguments and environment, run in a
+    terminal Pane in a tile below. Once its program ended with code 0,
+    that Pane sends the sign-in on the machine (`harnesses.sign_in
+    {harness, way}`), then tries the turn again. A way it does by
+    itself, over ACP, signs in at a click (`harnesses.sign_in`).
   - A sign-in writes nothing to the Project, and its receipt keeps the
     answer. Every process of that Harness entry is let go, so each reads
     the account when it next starts.

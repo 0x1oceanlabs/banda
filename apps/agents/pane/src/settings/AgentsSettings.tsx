@@ -144,7 +144,7 @@ export function AgentsSettings({
         {...props}
         harness={shown}
         of={of(shown)}
-        signsIn={harnessOf(shown.harness)?.signs_in}
+        signsIn={shown.signs_in}
         limits={limitsOf(shown.id)}
         now={now}
         use={uses?.get(shown.id)}

@@ -15,6 +15,7 @@ const entry = (id: string, harness: string): HarnessView => ({
   mark: id[0].toUpperCase(),
   colour: 0,
   sessions: harness,
+  signs_in: false,
 })
 
 const move = (id: string, harness: string, more: Partial<Move> = {}): Move => ({

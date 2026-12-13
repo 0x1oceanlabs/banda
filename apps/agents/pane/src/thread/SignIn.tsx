@@ -30,9 +30,10 @@ export type Open = PaneProps<unknown>["open"]
 
 /**
  * Signing in to a Thread's Harness, from a turn that failed because its
- * Person must: the ways the Harness offers, as the machine's module
- * `harnesses` says. One it does by itself, as Codex does in the browser,
- * signs in at a click; one in a terminal runs in a terminal Pane, and its
+ * Person must. One whose sign-in the engine runs signs in by the one
+ * door, as in Settings (ADR 0186, decision 1). Another offers its ways,
+ * as the machine's module `harnesses` says: one it does by itself signs
+ * in at a click; one in a terminal runs in a terminal Pane, and its
  * program ending well says it worked. Then `turn` goes again: a sign-in
  * on the machine, a retry in the Project (ADR 0040, decision 5). Banda
  * holds none of the account's credentials.
@@ -58,16 +59,14 @@ export function SignIn({
   // A Harness whose sign-in the engine runs, Claude's or Codex's, signs
   // in here as in Settings, by the one door, on its own machine as on
   // another, where only its ways that work from this computer show (ADR
-  // 0186, decision 1). Another, or a gateway, which signs in by its key,
-  // by its ways.
+  // 0186, decision 1), as the engine says of the entry. Another, a
+  // gateway, which signs in by its key, or one an older engine runs, by
+  // its ways.
   const list = useAccountList(engine)
   if (list.state === "loading") return <Spinner />
   const accounts = list.state === "ready" ? list.view : undefined
   const entry = accounts?.accounts.find((one) => one.id === harness)
-  const runs =
-    entry?.kind !== "gateway" &&
-    accounts?.harnesses.find((one) => one.id === entry?.harness)?.signs_in
-  if (runs)
+  if (entry?.signs_in)
     return (
       <AccountLogin
         engine={engine}
@@ -133,9 +132,8 @@ export type Elsewhere = { on: string; name: string }
  * in one in `project`; with no Project, its line shows, to run by hand.
  * `elsewhere`, the Harness is on another machine, whose terminal this
  * device draws: a way that opens a browser would open it there, where no
- * one sees it, so the machine's ways for another's window stand for it,
- * each in a terminal there (ADR 0120, decision 3); a Harness with none
- * says so, and not a button.
+ * one sees it, so only its ways in a terminal show (ADR 0120, decision
+ * 3); a Harness with none says so, and not a button.
  */
 export function Ways({
   engine,

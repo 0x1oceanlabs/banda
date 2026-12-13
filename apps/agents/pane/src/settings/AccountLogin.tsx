@@ -99,10 +99,14 @@ export function AccountLogin({
   const who = read.state === "ready" ? read.value.signed_in_as : undefined
   // Its ways, where a sign-in is wanted: not signed in, or a turn needs it.
   const offer = needed || !who?.signed_in
+  // An older engine does not say which work from another computer.
   const ways =
     read.state === "ready" && offer
-      ? read.value.ways.filter((way) => on === undefined || way.anywhere)
+      ? read.value.ways.filter(
+          (way) => on === undefined || way.anywhere !== false
+        )
       : undefined
+  const none = read.state === "ready" && read.value.ways.length === 0
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {read.state === "loading" && (
@@ -182,7 +186,7 @@ export function AccountLogin({
         <>
           {ways?.length === 0 ? (
             <p className="text-ui text-muted-foreground">
-              {on === undefined
+              {none || on === undefined
                 ? "It has no sign-in to run here: its key is changed in Settings."
                 : `Its sign-in works on ${on} alone: sign in there.`}
             </p>

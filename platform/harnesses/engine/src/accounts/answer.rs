@@ -212,6 +212,7 @@ mod tests {
             icon: None,
             colour,
             sessions: harness.into(),
+            signs_in: false,
         }
     }
 
