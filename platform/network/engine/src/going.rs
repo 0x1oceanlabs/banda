@@ -1,6 +1,10 @@
-//! The engine's go to another machine as a device (#3045, PR 3b): its
-//! door on the tailnet first, then the relay it says, proving the device
-//! by its key as the window's page would, with the app's origin. One state
+//! The engine's one go to another machine (#3045): its doors on the
+//! tailnet first, then its relay, over the hello the engine lends
+//! ([`Hello`]), as this crate speaks no client.
+//!
+//! A device goes by its key, as the window's page would, with the app's
+//! origin (PR 3b). This machine goes by its host key, to the machines of
+//! its network or a Task's move, and keeps no state (PR 3b-2). One state
 //! is kept for each device at each machine, by the device's key and the
 //! machine's host key: whoever asks for that device reads the same.
 //!
@@ -17,7 +21,7 @@
 //! away is dialled again only after a wait that doubles from one second
 //! to a minute, however often it is asked.
 
-use crate::dialled::{Dial, Dialled, Seed};
+use crate::dialled::{Dial, Dialled, Seed, Signer};
 use crate::{Machine, Paired};
 use async_trait::async_trait;
 use banda_kernel::devices::{Devices, Pipe};
@@ -28,6 +32,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use iroh::PublicKey;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -212,6 +217,47 @@ impl Reaches {
     }
 }
 
+/// The doors of other machines, which the engine says hello at: the one
+/// hello this crate is lent, as it speaks no client.
+#[async_trait]
+pub trait Hello: Send + Sync {
+    /// A pipe to the door on the tailnet at `door`'s address, by TLS;
+    /// none where it does not take a connection.
+    async fn tailnet(&self, door: &str) -> Option<Box<dyn Pipe>>;
+
+    /// The door of the machine of `host_key`, over `pipe`, after it said
+    /// welcome to `coming`'s hello: or the door's own refusal, said after
+    /// it proved `host_key` and signed by it; or none where no such answer
+    /// came, as from a door that did not prove that key.
+    async fn hello(
+        &self,
+        pipe: Box<dyn Pipe>,
+        host_key: &str,
+        coming: Coming,
+    ) -> Result<Box<dyn Welcomed>, Option<Refusal>>;
+}
+
+/// Who comes to a door, and how its hello says it.
+pub struct Coming {
+    /// The device it comes as there.
+    pub device: DeviceId,
+    /// Signs its hello by that device's key.
+    pub sign: Signer,
+    /// As the window's page: with the app's origin, which the door holds
+    /// a device paired from a page to, and a parameter a method does not
+    /// take refused. Else as this machine: with no origin.
+    pub page: bool,
+}
+
+/// A door that said welcome: what its methods answer there. The engine
+/// that lent the hello takes its own session back from it, as `Any`.
+#[async_trait]
+pub trait Welcomed: std::any::Any + Send {
+    /// What `method` answers there, or its refusal, or none where it did
+    /// not answer.
+    async fn ask(&mut self, method: &str, params: Value) -> Result<Value, Option<Refusal>>;
+}
+
 /// A machine a device reaches, and where its last go left it there: none
 /// before a go of its own (`network.machines`).
 #[derive(Clone, Debug, PartialEq, Serialize, JsonSchema, TS)]
@@ -362,6 +408,46 @@ impl Paired {
             reach: Some(reach),
         })
     }
+
+    /// This machine goes to the machine of `host_key` as `device`, the
+    /// one its host key makes it or the one a move's `network.expect`
+    /// named, signed by its host key: by `doors` on the tailnet, then its
+    /// key at this machine's relay. It keeps no state: the session the
+    /// engine lent, or why none, where an away's `last` is the last
+    /// refusal any road said, as no road after it answered.
+    pub async fn as_machine(
+        &self,
+        host_key: &str,
+        device: DeviceId,
+        doors: &[String],
+    ) -> Result<Box<dyn Welcomed>, Gone> {
+        let Some(lent) = self.0.hello.get() else {
+            let why = "this engine goes to no machine yet".to_owned();
+            return Err(Gone::Away { why, last: None });
+        };
+        let roads: Vec<(Road, &str)> = (doors.iter())
+            .map(|door| (Road::Door, door.as_str()))
+            .chain([(Road::Relay, "this machine's relay")])
+            .collect();
+        let mut by = AsMachine {
+            paired: self,
+            hello: lent.as_ref(),
+            host_key,
+            device,
+            said: None,
+        };
+        match first_road(&roads, &mut by).await {
+            Ok((_, welcomed)) => Ok(welcomed),
+            Err(Gone::Away { why, .. }) => Err(Gone::Away { why, last: by.said }),
+            Err(refused) => Err(refused),
+        }
+    }
+
+    /// Signs by this machine's host key, as its hello at another's door.
+    pub fn signer(&self) -> Signer {
+        let paired = self.clone();
+        Box::new(move |said| paired.sign(said).to_vec())
+    }
 }
 
 /// A machine to go to, as the device's record has it.
@@ -413,13 +499,28 @@ pub(crate) async fn go(
 
 /// Why the one go to a machine reached it by no road.
 #[derive(Debug)]
-pub(crate) enum Gone {
+pub enum Gone {
     /// Its door refused the caller in a goodbye `revoked`, which a hello
     /// takes only signed by the machine's host key.
     Refused(Refusal),
     /// No road ended in a welcome: why, road by road, and the last road's
     /// own refusal, where it said one.
     Away { why: String, last: Option<Refusal> },
+}
+
+impl Gone {
+    /// The refusal it ends in, the door's or the last road's; else why
+    /// no road answered.
+    pub fn refusal(self) -> Result<Refusal, String> {
+        match self {
+            Gone::Refused(refusal)
+            | Gone::Away {
+                last: Some(refusal),
+                ..
+            } => Ok(refusal),
+            Gone::Away { why, last: None } => Err(why),
+        }
+    }
 }
 
 /// The roads of one go, as its caller makes them: a pipe on each, and
@@ -440,7 +541,7 @@ pub(crate) trait Ways: Send {
 /// A device's go, by its key of `seed`: the door on the tailnet and the
 /// hello by `doors`, the relay by `dialler`.
 struct AsDevice<'a> {
-    doors: &'a dyn crate::carry::TeamDoors,
+    doors: &'a dyn Hello,
     dialler: &'a crate::dialled::Dialler,
     host_key: &'a str,
     device: DeviceId,
@@ -459,18 +560,58 @@ impl Ways for AsDevice<'_> {
     }
 
     async fn hello(&mut self, pipe: Box<dyn Pipe>) -> Result<(), Option<Refusal>> {
-        let sign = self.seed.signer();
-        let welcomed = self.doors.hello(self.host_key, self.device, pipe, sign);
-        welcomed.await.map(drop)
+        let coming = Coming {
+            device: self.device,
+            sign: self.seed.signer(),
+            page: true,
+        };
+        self.doors
+            .hello(pipe, self.host_key, coming)
+            .await
+            .map(drop)
+    }
+}
+
+/// This machine's go, by its host key, as `device`: the door on the
+/// tailnet and the hello by `doors`, its relay by its key.
+struct AsMachine<'a> {
+    paired: &'a Paired,
+    hello: &'a dyn Hello,
+    host_key: &'a str,
+    device: DeviceId,
+    /// The last refusal a road said.
+    said: Option<Refusal>,
+}
+
+#[async_trait]
+impl Ways for AsMachine<'_> {
+    type Welcome = Box<dyn Welcomed>;
+
+    async fn pipe(&mut self, road: Road, by: &str) -> Result<Box<dyn Pipe>, String> {
+        match road {
+            Road::Door => door_pipe(self.hello, by).await,
+            Road::Relay => (self.paired.by_key(self.host_key).await)
+                .ok_or_else(|| "it does not answer through this machine's relay".to_owned()),
+        }
+    }
+
+    async fn hello(&mut self, pipe: Box<dyn Pipe>) -> Result<Self::Welcome, Option<Refusal>> {
+        let coming = Coming {
+            device: self.device,
+            sign: self.paired.signer(),
+            page: false,
+        };
+        let welcomed = self.hello.hello(pipe, self.host_key, coming).await;
+        if let Err(Some(refusal)) = &welcomed {
+            self.said = Some(refusal.clone());
+        }
+        welcomed
     }
 }
 
 /// A pipe to the door on the tailnet at `by`, as `doors` connects there;
 /// else why not.
-pub(crate) async fn door_pipe(
-    doors: &dyn crate::carry::TeamDoors,
-    by: &str,
-) -> Result<Box<dyn Pipe>, String> {
+pub(crate) async fn door_pipe(doors: &dyn Hello, by: &str) -> Result<Box<dyn Pipe>, String> {
     (doors.tailnet(by).await)
         .ok_or_else(|| format!("its door on the tailnet, {by}, does not answer"))
 }
@@ -567,7 +708,6 @@ impl Drop for Going<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Signer;
     use iroh::SecretKey;
 
     /// Roads that answer as set, and count the dials.
@@ -883,7 +1023,7 @@ mod tests {
     struct Doors(Mutex<Vec<String>>);
 
     #[async_trait]
-    impl crate::carry::TeamDoors for Doors {
+    impl super::Hello for Doors {
         async fn tailnet(&self, door: &str) -> Option<Box<dyn Pipe>> {
             self.0.lock().unwrap().push(door.to_owned());
             Some(pipe())
@@ -891,25 +1031,21 @@ mod tests {
 
         async fn hello(
             &self,
-            _: &str,
-            _: DeviceId,
             _: Box<dyn Pipe>,
-            _: Signer,
-        ) -> Result<Box<dyn crate::carry::Welcomed>, Option<Refusal>> {
-            Ok(Box::new(Welcome))
+            _: &str,
+            coming: Coming,
+        ) -> Result<Box<dyn Welcomed>, Option<Refusal>> {
+            Ok(Box::new(Welcome(coming.page)))
         }
     }
 
-    /// A door that said welcome, which a go asks nothing.
-    struct Welcome;
+    /// A door that said welcome, which a go asks nothing; whether it came
+    /// as a page.
+    struct Welcome(bool);
 
     #[async_trait]
-    impl crate::carry::Welcomed for Welcome {
-        async fn ask(
-            &mut self,
-            _: &str,
-            _: serde_json::Value,
-        ) -> Result<serde_json::Value, Option<Refusal>> {
+    impl Welcomed for Welcome {
+        async fn ask(&mut self, _: &str, _: Value) -> Result<Value, Option<Refusal>> {
             unreachable!("a go asks nothing")
         }
     }
@@ -964,5 +1100,88 @@ mod tests {
         // A removed device's seed proves no one any more.
         (paired.remove(crate::invited::Owner::machine(), tab, None)).unwrap();
         assert_eq!(go(3, host()).await.unwrap_err().code, Code::Forbidden);
+    }
+
+    /// Doors that answer each hello in turn as set, and the doors asked.
+    #[derive(Default)]
+    struct Answers {
+        said: Mutex<Vec<Result<(), Option<Refusal>>>>,
+        asked: Mutex<Vec<String>>,
+    }
+
+    #[async_trait]
+    impl super::Hello for Answers {
+        async fn tailnet(&self, door: &str) -> Option<Box<dyn Pipe>> {
+            self.asked.lock().unwrap().push(door.to_owned());
+            Some(pipe())
+        }
+
+        async fn hello(
+            &self,
+            _: Box<dyn Pipe>,
+            _: &str,
+            coming: Coming,
+        ) -> Result<Box<dyn Welcomed>, Option<Refusal>> {
+            // This machine signs by its host key, as no page.
+            assert!(!coming.page && (coming.sign)(b"hello").len() == 64);
+            self.said.lock().unwrap().remove(0)?;
+            Ok(Box::new(Welcome(coming.page)))
+        }
+    }
+
+    #[tokio::test]
+    async fn this_machine_goes_by_the_one_rule_and_a_door_s_refusal_hides_no_road_after_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let paired = Paired::open(dir.path(), banda_kernel::PersonId::new()).unwrap();
+        let device = DeviceId::of_machine(&paired.host_key_text());
+        let doors = |doors: &[&str]| {
+            doors
+                .iter()
+                .map(|door| door.to_string())
+                .collect::<Vec<_>>()
+        };
+        let go = |doors: Vec<String>| {
+            let paired = paired.clone();
+            async move { paired.as_machine(&host(), device, &doors).await }
+        };
+        // No hello lent yet: away, and nothing dialled.
+        let Err(Gone::Away { why, .. }) = go(doors(&["https://arc"])).await else {
+            panic!("not away")
+        };
+        assert_eq!(why, "this engine goes to no machine yet");
+        let answers = Arc::new(Answers::default());
+        paired.goes_by(answers.clone());
+        // A stale name's door refuses, unsigned or `forbidden`: the next
+        // door is asked, and its welcome is the go's.
+        let forbidden = Refusal::forbidden("Not a member here.");
+        *answers.said.lock().unwrap() = vec![Err(Some(forbidden.clone())), Err(None), Ok(())];
+        let welcomed = go(doors(&["https://stale", "https://old", "https://arc"])).await;
+        let welcomed: Box<dyn std::any::Any> = welcomed.unwrap();
+        let welcomed = welcomed.downcast::<Welcome>().unwrap();
+        assert!(!welcomed.0, "this machine comes as no page");
+        let asked = std::mem::take(&mut *answers.asked.lock().unwrap());
+        assert_eq!(asked, ["https://stale", "https://old", "https://arc"]);
+        // A `revoked` the host key signed ends it: no road after it.
+        let revoked = Refusal::new(Code::Revoked, "This device was removed from this machine.");
+        *answers.said.lock().unwrap() = vec![Err(Some(revoked))];
+        let gone = go(doors(&["https://arc", "https://arc2"])).await;
+        assert!(matches!(gone, Err(Gone::Refused(refused)) if refused.code == Code::Revoked));
+        assert_eq!(answers.asked.lock().unwrap().len(), 1);
+        // A door's `forbidden` goes on to the relay, which this machine
+        // has none of here: away, with every road's word.
+        *answers.said.lock().unwrap() = vec![Err(Some(forbidden))];
+        let Err(Gone::Away { why, last }) = go(doors(&["https://arc"])).await else {
+            panic!("not away")
+        };
+        assert_eq!(
+            why,
+            "Not a member here.; it does not answer through this machine's relay"
+        );
+        let last = last.map(|last| last.message);
+        assert_eq!(
+            last.as_deref(),
+            Some("Not a member here."),
+            "the door's word stands"
+        );
     }
 }

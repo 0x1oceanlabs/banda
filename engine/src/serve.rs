@@ -377,6 +377,12 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     #[cfg(unix)]
     crate::hold::stop(handover.leftovers());
 
+    // The Person's Quiet goes to the machines of a team where they are
+    // a member, as the window dialled them (#2867); and every go to
+    // another machine, a device's or this machine's, the same hello (#3045).
+    // Lent before anything below goes to one.
+    paired.goes_by(std::sync::Arc::new(crate::hello::Lent));
+
     // What a Project delivers to a Project of another machine of the
     // network goes by their doors (ADR 0166, decision 6).
     kernel.reaches(std::sync::Arc::new(crate::peers::Peers::new(
@@ -393,11 +399,6 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         config: places.config.clone(),
         named: machine.named(),
     }));
-
-    // The Person's Quiet goes to the machines of a team where they are
-    // a member, as the window dialled them (#2867); and a device's go to
-    // another machine takes the same roads (#3045).
-    paired.goes_by(std::sync::Arc::new(crate::team::TeamDoors));
 
     // And the network's log goes between its machines themselves (ADR
     // 0164, decision 6).

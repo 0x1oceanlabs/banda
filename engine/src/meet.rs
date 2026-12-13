@@ -1,14 +1,13 @@
 //! The road by which this machine meets the other machines of its
-//! network (ADR 0164, decision 6; `banda_network::meeting`): the doors
-//! each says in the network's log, on the tailnet, with TLS by the
-//! system's certificates, as a Task's move goes (`reach.rs`). It comes
+//! network (ADR 0164, decision 6; `banda_network::meeting`): the network
+//! module's one go, as this machine ([`Paired::as_machine`]), to the doors
+//! each says in the network's log, then its key at the relay. It comes
 //! in by this machine's host key, as the device that key makes it, and
 //! the door must prove the host key the log names, or nothing is said
 //! to it.
 
 use crate::Failure;
 use crate::client::Client;
-use crate::there::Kept;
 use banda_kernel::{CommandId, DeviceId, Kernel, Refusal};
 use banda_network::{Member, Paired};
 use serde_json::Value;
@@ -31,12 +30,9 @@ pub async fn at_member(
     kernel: &Kernel,
     other: &Member,
 ) -> Result<Client, Option<Refusal>> {
-    let kept = Kept {
-        host_key: other.host_key.clone(),
-        device: DeviceId::of_machine(&paired.host_key_text()),
-        door: 0,
-    };
-    let client = crate::reach::at_doors(paired, &other.doors, &kept).await?;
+    let device = DeviceId::of_machine(&paired.host_key_text());
+    let client = (crate::hello::at(paired, &other.host_key, device, &other.doors).await)
+        .map_err(|gone| gone.refusal().ok())?;
     if let Some(version) = client.version() {
         kernel.machine_said(&other.host_key, version).await;
     }

@@ -244,10 +244,22 @@ machine's key at its relay. Its caller makes the pipe and says the hello
 (`Ways`). Only a goodbye `revoked`, which the hello takes only signed by
 the machine's host key, ends the go as refused. Any other answer goes on
 to the next road: no answer, `forbidden`, an unsigned goodbye, or another
-machine's word at a stale name. A device's go and the Quiet's carry both
-go by it. The engine lends the hello once, `TeamDoors::hello`, which hands
-back the door that said welcome (`Welcomed`). The engine's own go as this
-machine (`engine/src/reach.rs`, `at_doors`) moves onto it next (3b-2).
+machine's word at a stale name. Every go goes by it: a device's, the
+Quiet's carry, and this machine's own (`Paired::as_machine`, 3b-2), by its
+host key, to the machines of its network (`engine/src/meet.rs`,
+`peers.rs`) and to a Task's move (`reach.rs`, before its ssh). This
+machine's go keeps no state; where no road after a door's refusal
+answered, that door's word stands, as a move and the meeting read it. A
+machine's hello takes an unsigned goodbye as the door's word, as engines
+to Stable 0.2697 sign none; a device's takes only a signed one. The
+engine lends the hello once, `going::Hello`: who comes
+(`Coming`) says it as the window's page or as this machine, and the door
+that said welcome comes back (`Welcomed`), whose session the engine takes
+back as its own client (`engine/src/hello.rs`).
+`kernel/tests/architecture.rs` holds that the engine implements no other
+trait of this crate but the lists' (`network-traits-in-engine`), and that
+only the relay's adapter, `dialled.rs` and `relayed.rs`, names iroh here
+(`iroh-outside-adapter`).
 
 `network.dial` with no relay is a device's go to a machine it reaches,
 by that machine's host key alone (#3045; `engine/src/going.rs`): the
@@ -327,7 +339,7 @@ first, and through the relay line where that door did not take the
 Quiet or there is none, by the one go (`first_road`). This module
 (`engine/src/carry.rs`) follows the Person's Quiet and sets it at each
 team door as that device, by the key whose seed main handed; the engine
-says the door's hello (`engine/src/team.rs` of the `banda` crate,
+says the door's hello (`engine/src/hello.rs` of the `banda` crate,
 `Client::at_door` with the app's origin, as the device was paired from
 the window's page). It carries the `at` the Quiet was set at:
 `network.quiet` takes an optional `at`, up to a day past the machine's
