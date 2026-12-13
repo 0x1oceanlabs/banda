@@ -14,6 +14,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@banda/ui/components/dropdown-menu"
+import { cn } from "@banda/ui/lib/utils"
 import { paneHost } from "@banda/ui/pane"
 import {
   Maximize2Icon,
@@ -21,19 +22,17 @@ import {
   PanelRightIcon,
   PlusIcon,
 } from "lucide-react"
-import type { MouseEvent } from "react"
-import { choicesOf, firstOf } from "../launcher"
+import { memo, type ReactNode, useMemo } from "react"
+import { othersOf } from "../launcher"
 import { KINDS } from "../registry"
 import type { Entry } from "../tiling/model"
 import { type Frame, handleOf } from "../tiling/PaneFrame"
 
-const stay = (event: MouseEvent) => event.preventDefault()
-
 /** +: a menu of the Panes a Person can start, but a new Task, which is
- * New's; the list New's start offers as "or open" (`choicesOf`). What
+ * New's; the list New's start offers as "or open" (`othersOf`). What
  * is picked opens as `from` opens a Pane of its own: into its Group, on
  * its Project's machine. */
-export function Opens({
+export const Opens = memo(function Opens({
   modules,
   from,
   frame,
@@ -44,19 +43,8 @@ export function Opens({
 }) {
   const { host } = useReach(from.project, paneHost(from.pane))
   const paneOn = usePaneOn()
-  const first = firstOf(KINDS)?.kind
-  const choices = choicesOf(KINDS, modules).filter(
-    (one) => one.pane.kind !== first
-  )
+  const choices = useMemo(() => othersOf(KINDS, modules), [modules])
   if (choices.length === 0) return null
-  const { open } = handleOf(
-    frame,
-    from.id,
-    from.project,
-    from.pane.kind,
-    host ?? undefined,
-    paneOn
-  )
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -78,7 +66,16 @@ export function Opens({
           return (
             <DropdownMenuItem
               key={pane.kind}
-              onClick={() => open(pane, "group")}
+              onClick={() =>
+                handleOf(
+                  frame,
+                  from.id,
+                  from.project,
+                  from.pane.kind,
+                  host ?? undefined,
+                  paneOn
+                ).open(pane, "group")
+              }
             >
               <Icon />
               {kind.title(pane.args)}
@@ -88,24 +85,49 @@ export function Opens({
       </DropdownMenuContent>
     </DropdownMenu>
   )
-}
+})
 
-/** ⤢: the side panel over the whole card, and back beside the Agent. */
-export function Whole({ on, onClick }: { on: boolean; onClick: () => void }) {
-  const says = on ? "Back beside the Agent" : "The side panel over the card"
+/** A button of the two that act on the panel as it stands: pressed or
+ * not, named by what a click does, and taking no focus from the tile. */
+function Tool({
+  says,
+  pressed,
+  className,
+  onClick,
+  children,
+}: {
+  says: string
+  pressed: boolean
+  className?: string
+  onClick: () => void
+  children: ReactNode
+}) {
   return (
     <Button
       variant="ghost"
       size="icon-xs"
       aria-label={says}
-      aria-pressed={on}
+      aria-pressed={pressed}
       title={says}
-      className="shrink-0 text-muted-foreground"
-      onMouseDown={stay}
+      className={cn("shrink-0 text-muted-foreground", className)}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onClick}
+    >
+      {children}
+    </Button>
+  )
+}
+
+/** ⤢: the side panel over the whole card, and back beside the Agent. */
+export function Whole({ on, onClick }: { on: boolean; onClick: () => void }) {
+  return (
+    <Tool
+      says={on ? "Back beside the Agent" : "The side panel over the card"}
+      pressed={on}
       onClick={onClick}
     >
       {on ? <Minimize2Icon /> : <Maximize2Icon />}
-    </Button>
+    </Tool>
   )
 }
 
@@ -120,16 +142,11 @@ export function Side({
   marked?: boolean
   onClick: () => void
 }) {
-  const says = hidden ? "Show the side panel" : "Hide the side panel"
   return (
-    <Button
-      variant="ghost"
-      size="icon-xs"
-      aria-label={says}
-      aria-pressed={!hidden}
-      title={says}
-      className="relative shrink-0 text-muted-foreground"
-      onMouseDown={stay}
+    <Tool
+      says={hidden ? "Show the side panel" : "Hide the side panel"}
+      pressed={!hidden}
+      className="relative"
       onClick={onClick}
     >
       <PanelRightIcon />
@@ -139,6 +156,6 @@ export function Side({
           className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-muted-foreground data-marked:bg-attention"
         />
       )}
-    </Button>
+    </Tool>
   )
 }

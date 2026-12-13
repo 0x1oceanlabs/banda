@@ -36,10 +36,11 @@ type InCard = {
    * a column, as the Person may have stacked them in the old window:
    * one column's fact cannot say which side has the card. */
   columns?: { thread: string; panel: string }
-  /** The columns of a side the Person left that are `full` still: a side
-   * is whole only while the focus stays in it, so going back finds the
-   * two beside each other. The card asks the engine to take each back
-   * (`sided`). */
+  /** The columns `full` still that the card shows as no side whole: a
+   * side is whole only while the focus stays in it, and an Agent alone
+   * has no side to hide. The card asks the engine to take each back
+   * (`sided`), so going back finds the two beside each other, and a Pane
+   * that comes beside an Agent is not hidden by a width nobody saw. */
   left: readonly string[]
 }
 
@@ -88,11 +89,11 @@ export function cardOf(
       ...(at.full && { whole: focus === thread ? "agent" : "panel" }),
       columns: { thread: agent.id, panel: panel.id },
     }),
-    // With no Agent's column the card has one side, and no column of it
-    // is whole: what is `full` there is the old window's to read.
+    // With no Agent's column, as with room for one side only, a column's
+    // width is the old window's to read: the card leaves it as it is.
     left: agent
       ? run
-          .filter((column) => column !== at && column.full)
+          .filter((column) => column.full && !(two && column === at))
           .map((column) => column.id)
       : [],
   }
