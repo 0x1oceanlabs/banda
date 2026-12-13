@@ -12,13 +12,18 @@
 //! - `project.arrived {epoch}`: written into the landed log before the
 //!   Project opens, on the target of a move's file or wherever a Person
 //!   restores their backup, which lifts the fence the file brought.
+//! - `project.doubled {epoch}`: a file of it met the Project here, the two
+//!   changed apart since a move ([`meets`]): fenced here till the Person
+//!   keeps this copy by [`Kernel::take_back`], or removes it to keep the
+//!   other.
 //!
-//! The last of the three says whether the store is fenced, as it opens and
+//! The last of the four says whether the store is fenced, as it opens and
 //! as each is written; the epoch is the highest any of them says, one more
 //! with each move.
 
 use crate::error::Error;
 use crate::events::Event;
+use crate::project::Project;
 use crate::store::KERNEL;
 use crate::{EventId, Kernel, Participant, ProjectId, Refusal};
 use rusqlite::{Connection, OptionalExtension};
@@ -27,17 +32,24 @@ use serde::{Deserialize, Serialize};
 const HANDED_OFF: &str = "project.handed_off";
 const TAKEN_BACK: &str = "project.taken_back";
 const ARRIVED: &str = "project.arrived";
+const DOUBLED: &str = "project.doubled";
+const KINDS: [&str; 5] = [KERNEL, HANDED_OFF, TAKEN_BACK, ARRIVED, DOUBLED];
+const LAST: &str = "SELECT id, kind, payload FROM kernel_events WHERE module = ?1 AND kind IN (?2, ?3, ?4, ?5) ORDER BY seq DESC LIMIT 1";
 
 /// Where a Project was handed: what `project.handed_off` says.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Handed {
-    /// The public host key of the machine it went to.
+    /// The public host key of the machine it went to; none where it was
+    /// doubled here.
     pub to: String,
     /// That machine's name, as this one knows it: what a refused write
     /// says.
     pub name: String,
     /// Its epoch: one more than the last.
     pub epoch: u64,
+    /// Whether it was doubled here rather than handed on: its event's kind.
+    #[serde(skip)]
+    pub(crate) doubled: bool,
 }
 
 /// What `project.taken_back` says of a Project fenced by `handed`, back
@@ -59,8 +71,15 @@ struct Epoch {
 pub(crate) const NOT_HANDED: &str =
     "This Project was not handed on: a move's file holds one that was.";
 
+/// What a Project doubled here says, and its file that met it.
+pub(crate) const APART: &str =
+    "This Project changed here and on another machine since a move: keep one copy.";
+
 /// The refusal of a write to a Project handed to `handed`'s machine.
 pub(crate) fn fenced(handed: &Handed) -> Refusal {
+    if handed.doubled {
+        return Refusal::conflict(APART);
+    }
     Refusal::conflict(format!(
         "This Project moved to {}: it is read here, not changed.",
         handed.name
@@ -70,26 +89,46 @@ pub(crate) fn fenced(handed: &Handed) -> Refusal {
 /// Where the Project of `sql`'s log was handed, if the last of its handing
 /// events says it went; none where it is here.
 pub(crate) fn fence_of(sql: &Connection) -> Result<Option<Handed>, Error> {
-    let last: Option<(String, String)> = sql
-        .query_row(
-            "SELECT kind, payload FROM kernel_events
-             WHERE module = ?1 AND kind IN (?2, ?3, ?4) ORDER BY seq DESC LIMIT 1",
-            (KERNEL, HANDED_OFF, TAKEN_BACK, ARRIVED),
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?;
-    match last {
-        Some((kind, payload)) if kind == HANDED_OFF => Ok(Some(serde_json::from_str(&payload)?)),
+    match last(sql)? {
+        Some((_, kind, said)) if kind != TAKEN_BACK && kind != ARRIVED => {
+            let mut handed: Handed = serde_json::from_str(&said)?;
+            handed.doubled = kind == DOUBLED;
+            Ok(Some(handed))
+        }
         _ => Ok(None),
+    }
+}
+
+/// The last handing event of `sql`'s log: its id, kind and payload.
+pub(crate) fn last(sql: &Connection) -> Result<Option<(String, String, String)>, Error> {
+    let row = |row: &rusqlite::Row| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
+    Ok(sql.query_row(LAST, KINDS, row).optional()?)
+}
+
+/// Whether the landed file whose log is `file` replaces the copy here whose
+/// log is `at`, by their lineage, not their epochs alone (#3064): refused
+/// as the older where its last handing event as it came, `was`, is here or
+/// none; it replaces a copy handed on by a move its log holds, which it
+/// went past as it landed; else the two changed apart.
+pub(crate) fn meets(at: &Connection, file: &Connection, was: Option<&str>) -> Result<bool, Error> {
+    let holds = |sql: &Connection, id: &str| -> Result<bool, Error> {
+        let held = "SELECT EXISTS (SELECT 1 FROM kernel_events WHERE id = ?1)";
+        Ok(sql.query_row(held, [id], |row| row.get(0))?)
+    };
+    if was.map_or(Ok(true), |id| holds(at, id))? {
+        return Err(Refusal::conflict("This Project is on this machine already.").into());
+    }
+    match last(at)? {
+        Some((id, kind, _)) if kind == HANDED_OFF => holds(file, &id),
+        _ => Ok(false),
     }
 }
 
 /// The Project's epoch, as its log says: how many times it was handed on.
 pub(crate) fn epoch_of(sql: &Connection) -> Result<u64, Error> {
     let epoch: Option<i64> = sql.query_row(
-        "SELECT MAX(json_extract(payload, '$.epoch')) FROM kernel_events
-         WHERE module = ?1 AND kind IN (?2, ?3, ?4)",
-        (KERNEL, HANDED_OFF, TAKEN_BACK, ARRIVED),
+        "SELECT MAX(json_extract(payload, '$.epoch')) FROM kernel_events WHERE module = ?1 AND kind IN (?2, ?3, ?4, ?5)",
+        KINDS,
         |row| row.get(0),
     )?;
     Ok(epoch.unwrap_or(0).try_into().unwrap_or(0))
@@ -125,8 +164,8 @@ impl Kernel {
                     )
                     .into());
                 }
-                let epoch = epoch_of(&tx.kernel())? + 1;
-                let handed = Handed { to, name, epoch };
+                let mut handed = Handed::default();
+                (handed.to, handed.name, handed.epoch) = (to, name, epoch_of(&tx.kernel())? + 1);
                 tx.emit(HANDED_OFF, 1, None, by, &handed)?;
                 Ok(Some(handed))
             })
@@ -161,6 +200,22 @@ impl Kernel {
             .await?;
         Ok(())
     }
+}
+
+/// Fences `project` here, as a file of it at the epoch `at` met it changed
+/// apart since a move, past both their epochs. A fence up already stays,
+/// as it says where the Project is.
+pub(crate) async fn doubled(project: &Project, at: u64, by: Participant) -> Result<(), Error> {
+    let doubled = move |tx: &mut crate::store::Tx<'_>| {
+        if let Some(fence) = fence_of(&tx.kernel())? {
+            return Ok(Some(fence));
+        }
+        let mut doubled = Handed::default();
+        (doubled.epoch, doubled.doubled) = (epoch_of(&tx.kernel())?.max(at), true);
+        tx.emit(DOUBLED, 1, None, by, &doubled)?;
+        Ok(Some(doubled))
+    };
+    project.store().hand(doubled).await.map(drop)
 }
 
 /// Lands the log `sql` of a Project's file opened on the machine `here`,

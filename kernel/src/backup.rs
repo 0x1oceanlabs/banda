@@ -243,8 +243,8 @@ impl Kernel {
             fits(&data.join(DATABASE))?;
             let (head, store) = copy(&data.join(DATABASE))?;
             // A move's file holds a log that handed the Project on.
-            if matches!(sealed, SealedFor::Machine(_)) && crate::handed::fence_of(&store)?.is_none()
-            {
+            let fence = crate::handed::fence_of(&store)?;
+            if matches!(sealed, SealedFor::Machine(_)) && fence.is_none_or(|fence| fence.doubled) {
                 return Err(Refusal::conflict(crate::handed::NOT_HANDED).into());
             }
             let epoch = crate::handed::epoch_of(&store)?;
@@ -355,22 +355,25 @@ impl Kernel {
             )));
         }
         let projects = self.projects_data.clone();
-        let held: Vec<ProjectId> = self.projects.read().await.keys().copied().collect();
+        let held: Vec<(ProjectId, PathBuf)> = (self.projects.read().await.iter())
+            .map(|(id, entry)| (*id, entry.data()))
+            .collect();
         let stays = self.stays()?;
         let into = folder.clone();
         let (here, by_whom) = (sealer.host_key(), landing.by);
         let moved = matches!(by, Opening::Machine);
         let read = tokio::task::spawn_blocking(move || {
             let from = sealer.open(Box::new(from), &by)?;
+            // A file of a Project here lands beside it first, under an id of
+            // its own, till their logs say which is whose (#3064).
+            let mut meets = None;
             let read = read(from, &projects, &stays, |manifest| {
                 if landing.copy {
                     manifest.id = ProjectId::new();
                     manifest.command = CommandId::new();
-                } else if held.contains(&manifest.id) {
-                    return Err(Refusal::conflict(format!(
-                        "The Project {} is on this machine already.",
-                        manifest.name
-                    )));
+                } else if let Some((id, there)) = held.iter().find(|(id, _)| *id == manifest.id) {
+                    meets = Some((*id, there.join(DATABASE)));
+                    manifest.id = ProjectId::new();
                 }
                 manifest.folder = into;
                 // Its Copies come with its folder, which is not in it yet.
@@ -387,18 +390,31 @@ impl Kernel {
             // A move's file lands only where it was handed (ADR 0184,
             // decision 7); it, or a Person's backup, says there it arrived.
             let (_, manifest, data) = &read;
-            let landed = Connection::open(data.join(DATABASE))
-                .map_err(|error| Refusal::from(Error::from(error)))
-                .and_then(|sql| crate::handed::landed(&sql, &here, moved, by_whom, &manifest.name));
-            if let Err(refused) = landed {
-                let _ = crate::host::remove_all(data);
-                return Err(refused);
-            }
-            Ok(read)
+            let landed = Connection::open(data.join(DATABASE)).map_err(Error::from);
+            let met = landed.and_then(|sql| {
+                let before = crate::handed::last(&sql)?.map(|(id, ..)| id);
+                crate::handed::landed(&sql, &here, moved, by_whom, &manifest.name)?;
+                let Some((id, there)) = &meets else {
+                    return Ok(None);
+                };
+                let there = Connection::open_with_flags(there, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+                Ok(Some((
+                    *id,
+                    crate::handed::meets(&there, &sql, before.as_deref())?,
+                )))
+            });
+            let met = met.inspect_err(|_| _ = crate::host::remove_all(data));
+            met.map(|met| (read, met)).map_err(Refusal::from)
         })
         .await
         .map_err(|_| Error::Closed)??;
-        let (contents, manifest, data) = read;
+        let ((contents, mut manifest, data), met) = read;
+        if let Some((id, false)) = met {
+            let _ = crate::host::remove_all(&data);
+            let file = contents.projects.first().map_or(0, |held| held.epoch);
+            crate::handed::doubled(&*self.project(id).await?, file, by_whom).await?;
+            return Err(Refusal::conflict(crate::handed::APART));
+        }
         let held = contents
             .projects
             .first()
@@ -417,6 +433,19 @@ impl Kernel {
                 return Err(refused);
             }
             let _ = crate::host::remove_left(&data.join(BUNDLE));
+        }
+        // The older copy here goes as a removal takes it, and the file takes
+        // the Project's own id, its data staying where it landed.
+        if let Some((id, _)) = met {
+            manifest.id = id;
+            let forgot = self
+                .forget(id)
+                .await
+                .and_then(|()| Ok(manifest.write(&data)?));
+            if let Err(refused) = forgot {
+                let _ = crate::host::remove_all(&data);
+                return Err(refused);
+            }
         }
         let summary = self.open_placed(data, manifest).await?;
         Ok((contents, summary))
