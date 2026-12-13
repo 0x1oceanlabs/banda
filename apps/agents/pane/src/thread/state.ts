@@ -87,58 +87,27 @@ export type ThreadState = {
   earlier?: ItemId
 }
 
-/** The pages of a Thread read before its latest (P4-1): `from` is the
- * `earlier` of the latest page they go on from, and `earlier` theirs. */
-export type Earlier = {
-  from: ItemId
-  items: Item[]
-  edits: Item[]
-  earlier?: ItemId
-}
-
-/** What was read before `latest`, with `page` added before it: `page` is
- * what `agents.task` read before the first entry `latest` and `was` hold
- * together. */
-export function earlierWith(
-  was: Earlier | null,
-  latest: ThreadState,
-  page: ThreadView
-): Earlier | null {
-  const from = latest.earlier
-  if (from === undefined) return null
-  // Pages read before a view read again from later on go no more.
-  const kept = was?.from === from ? was : null
-  const items = page.items.filter(knownItem)
-  const edits = (page.edits ?? []).filter(knownItem)
-  return {
-    from,
-    items: [...items, ...(kept?.items ?? [])],
-    edits: [...edits, ...(kept?.edits ?? [])],
-    ...(page.earlier !== undefined && { earlier: page.earlier }),
-  }
-}
-
-/** `latest` with the pages read before it, while it goes on from where
- * they end: a view read again from later on starts over. An entry in both
- * is the latest's. */
-export function joined<S extends ThreadState>(
-  latest: S,
-  earlier: Earlier | null
+/** `state` with `page`, the entries `agents.task` read before its first
+ * (P4-1), put ahead, while `state` still begins where the page was asked
+ * from (`before`): a view read again since starts elsewhere. */
+export function withPage<S extends ThreadState>(
+  state: S,
+  page: ThreadView,
+  before: ItemId
 ): S {
-  if (!earlier || earlier.from !== latest.earlier) return latest
-  const ids = new Set(latest.items.map((item) => item.id))
-  const editIds = new Set(latest.edits.map((item) => item.id))
-  const whole: S = {
-    ...latest,
-    items: [...earlier.items.filter((i) => !ids.has(i.id)), ...latest.items],
-    edits: [
-      ...earlier.edits.filter((i) => !editIds.has(i.id)),
-      ...latest.edits,
-    ],
+  if (state.earlier !== before) return state
+  const held = new Set(state.items.map((item) => item.id))
+  const heldEdits = new Set(state.edits.map((item) => item.id))
+  const known = (ids: Set<string>) => (item: Item) =>
+    knownItem(item) && !ids.has(item.id)
+  const next: S = {
+    ...state,
+    items: [...page.items.filter(known(held)), ...state.items],
+    edits: [...(page.edits ?? []).filter(known(heldEdits)), ...state.edits],
   }
-  delete whole.earlier
-  if (earlier.earlier !== undefined) whole.earlier = earlier.earlier
-  return whole
+  delete next.earlier
+  if (page.earlier !== undefined) next.earlier = page.earlier
+  return next
 }
 
 /** What a Thread runs with until the engine says (`agents.defaults`), and

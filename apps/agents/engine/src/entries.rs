@@ -6,8 +6,9 @@
 //! and its end. `before` reads the page before ([`page`]), and `entry`
 //! one entry whole, its long texts shortened the same way ([`whole`]).
 //!
-//! `agents.task` answers the whole Task, as the window draws it; this is
-//! the same Task for a reader that pays for every character.
+//! `agents.task` answers the Task as the window draws it, whole or in
+//! pages of all each entry holds (`pages.rs`); this is the same Task for
+//! a reader that pays for every character.
 
 use crate::model::{
     Body, Crew, CrewId, CrewState, FromTask, IssueState, Item, ItemId, PlanStep, QuestionState,

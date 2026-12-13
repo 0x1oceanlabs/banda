@@ -4935,7 +4935,9 @@ mod tests {
             let (turn, message) = kept.turn(&format!("Turn {at}"));
             written.push(message);
             for reply_at in 0..9 {
-                written.push(kept.put(Some(turn), reply(&format!("{at}.{reply_at}")), None));
+                // An entry of no turn in the middle of one, as a notice.
+                let of = (reply_at != 4).then_some(turn);
+                written.push(kept.put(of, reply(&format!("{at}.{reply_at}")), None));
             }
         }
         let ask = |latest, before| TaskAsk {

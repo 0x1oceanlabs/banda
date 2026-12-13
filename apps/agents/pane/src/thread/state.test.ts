@@ -15,9 +15,8 @@ import {
   atWork,
   declined,
   declineOnce,
-  earlierWith,
   fromView,
-  joined,
+  withPage,
   NOTHING,
   planOf,
   proposedPlan,
@@ -1213,7 +1212,7 @@ test("a Crew's facts keep it beside its row, each agent in its place, and it goe
   expect(rewound.crews).toEqual([])
 })
 
-test("a Thread read in pages has the pages before its latest put ahead, while its latest goes on from them (P4-1)", () => {
+test("a Thread read in pages has the page before put ahead while it still begins where that was asked from (P4-1)", () => {
   const said = (id: string): Item => ({
     id,
     author: agent,
@@ -1229,21 +1228,14 @@ test("a Thread read in pages has the pages before its latest put ahead, while it
   const latest = { ...EMPTY, items: [said("e"), said("f")], earlier: "e" }
   const ids = (state: ThreadState) => state.items.map((item) => item.id)
 
-  const one = earlierWith(null, latest, pageOf(["c", "d"], "c"))
-  const two = earlierWith(one, latest, pageOf(["a", "b"]))
-  expect(ids(joined(latest, one))).toEqual(["c", "d", "e", "f"])
-  expect(joined(latest, one).earlier).toBe("c")
-  const whole = joined(latest, two)
+  const one = withPage(latest, pageOf(["c", "d"], "c"), "e")
+  expect(ids(one)).toEqual(["c", "d", "e", "f"])
+  expect(one.earlier).toBe("c")
+  const whole = withPage(one, pageOf(["a", "b", "c"]), "c")
   expect(ids(whole)).toEqual(["a", "b", "c", "d", "e", "f"])
   expect(whole.earlier).toBeUndefined()
 
-  // An entry the latest gained as it was followed is put once.
-  const grown = { ...latest, items: [...latest.items, said("g")] }
-  expect(ids(joined(grown, two))).toEqual(["a", "b", "c", "d", "e", "f", "g"])
-
-  // Read again from later on, it starts over: the pages before go.
+  // Read again since, it begins elsewhere: the page goes nowhere.
   const again = { ...latest, items: [said("h")], earlier: "h" }
-  expect(ids(joined(again, two))).toEqual(["h"])
-  const restarted = earlierWith(two, again, pageOf(["g"], "g"))
-  expect(ids(joined(again, restarted))).toEqual(["g", "h"])
+  expect(withPage(again, pageOf(["c", "d"], "c"), "e")).toBe(again)
 })
