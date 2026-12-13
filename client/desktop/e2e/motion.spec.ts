@@ -422,7 +422,7 @@ async function start() {
 
 test.describe("how the Tiling moves, against motion-budget.json", () => {
   test("printing, and quiet", async () => {
-    test.setTimeout(440_000)
+    test.setTimeout(40_000)
     const { lines, measureStill, phases, quiet, report, shownLines } =
       await start()
     const printedBefore = lines()
@@ -446,7 +446,7 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
   })
 
   test("the moves", async () => {
-    test.setTimeout(440_000)
+    test.setTimeout(90_000)
     const { inWindow, moves, page, phases, presses, quiet, report, terminal } =
       await start()
     await quiet()
@@ -512,7 +512,7 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
   })
 
   test("the sidebar, and the window settled", async () => {
-    test.setTimeout(440_000)
+    test.setTimeout(50_000)
     const { inWindow, measure, measureStill, page, phases, quiet, report } =
       await start()
     await quiet()
@@ -614,7 +614,7 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
   })
 
   test("the Marks, and Agents at work", async () => {
-    test.setTimeout(440_000)
+    test.setTimeout(180_000)
     const { measureStill, page, phases, quiet, report } = await start()
     await quiet()
     const sidebar = sidebarOf(page)
