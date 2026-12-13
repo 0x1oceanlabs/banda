@@ -32,7 +32,7 @@ import {
   useRef,
 } from "react"
 import { leads } from "../registry"
-import { cardOf, sided } from "../tiling/card"
+import { cardOf, givenBack, sided } from "../tiling/card"
 import { useTiled } from "../tiling/kept"
 import {
   current,
@@ -157,10 +157,16 @@ export const Card = memo(function Card({
   // is given back, whatever took the focus from it: a tab, a key, the
   // sidebar. So the panel hidden stays shown once a Pane of it was gone
   // to, and one whole is beside the Agent again.
+  // It asks once for each change of that set, and no more for a column
+  // the engine refused (#3254).
   const gone = left.join(" ")
+  const refused = useRef<Set<string>>(new Set())
   useEffect(() => {
     for (const column of gone ? gone.split(" ") : [])
-      void own.arrange(sided(column, false))
+      if (!refused.current.has(column))
+        void own.arrange(
+          givenBack(column, () => void refused.current.add(column))
+        )
   }, [gone, own])
   // The Agent's column as wide as the Person dragged it, which is its
   // column's width, the engine's to keep; none asks for the look's.

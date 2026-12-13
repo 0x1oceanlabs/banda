@@ -1,8 +1,8 @@
 import type { ProjectId } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
-import { expect, test } from "vitest"
+import { expect, test, vi } from "vitest"
 import { resized } from "./arrange"
-import { cardOf, sided } from "./card"
+import { cardOf, givenBack, sided } from "./card"
 import { type Column, type Entry, maximize, type Workspace } from "./model"
 
 const entry = (id: string, kind = "a.a"): Entry => ({
@@ -248,4 +248,16 @@ test("the Agent's column is as wide as the Person sized the Thread's column, a s
   expect(sized()).toBeUndefined()
   expect(sized("1/2")).toBe(0.5)
   expect(sized("0.417")).toBe(0.417)
+})
+
+test("a column the card gives back by itself is asked as the buttons ask, and one the engine refuses is said, so it is asked no more", () => {
+  const stop = vi.fn()
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+  const plan = givenBack("c1", stop)
+  expect(plan.command).toEqual(sided("c1", false).command)
+  expect(stop).not.toHaveBeenCalled()
+  plan.refused?.(new Error("no such column"))
+  expect(stop).toHaveBeenCalledOnce()
+  expect(warn).toHaveBeenCalledOnce()
+  warn.mockRestore()
 })
