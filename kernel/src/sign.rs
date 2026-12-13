@@ -536,12 +536,7 @@ pub(crate) fn keep(
 
 /// Lets go of the sign's picture in `data`, if one is kept.
 pub(crate) fn forget(data: &Path) {
-    for kind in [
-        PictureKind::Svg,
-        PictureKind::Png,
-        PictureKind::Webp,
-        PictureKind::Ico,
-    ] {
+    for kind in PictureKind::ALL {
         let _ = std::fs::remove_file(data.join(format!("{KEPT}.{}", kind.extension())));
     }
 }

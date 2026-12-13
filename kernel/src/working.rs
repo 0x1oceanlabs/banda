@@ -15,7 +15,7 @@ use tokio::sync::watch;
 
 /// The count of what is at work, and whether new work waits. A clone
 /// counts the same.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Working {
     count: Arc<watch::Sender<usize>>,
     drains: Arc<watch::Sender<usize>>,
@@ -24,10 +24,7 @@ pub struct Working {
 impl Working {
     /// A count of nothing at work, with nothing draining.
     pub fn new() -> Working {
-        Working {
-            count: Arc::new(watch::Sender::new(0)),
-            drains: Arc::new(watch::Sender::new(0)),
-        }
+        Working::default()
     }
 
     /// One more at work, until the returned guard drops.
@@ -44,7 +41,7 @@ impl Working {
     /// New work waits until the returned guard drops, and every other.
     pub fn drain(&self) -> Drains {
         self.drains.send_modify(|count| *count += 1);
-        Drains(self.drains.clone())
+        Drains(AtWork(self.drains.clone()))
     }
 
     /// Once no drain holds new work: at once where none does.
@@ -65,21 +62,9 @@ impl Working {
     }
 }
 
-impl Default for Working {
-    fn default() -> Working {
-        Working::new()
-    }
-}
-
-/// A drain, held until it drops.
+/// A drain, held until it drops: counted down as [`AtWork`] is.
 #[derive(Debug)]
-pub struct Drains(Arc<watch::Sender<usize>>);
-
-impl Drop for Drains {
-    fn drop(&mut self) {
-        self.0.send_modify(|count| *count = count.saturating_sub(1));
-    }
-}
+pub struct Drains(AtWork);
 
 /// One at work, counted until it drops.
 #[derive(Debug)]
