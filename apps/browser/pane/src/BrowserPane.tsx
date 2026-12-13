@@ -180,6 +180,10 @@ function closing(args: BrowserArgs, at: number): BrowserArgs | null {
   return withoutTab(args, at)
 }
 
+/** A machine's listed tab's words: its title, else its site. */
+const listedWords = (tab: SeenTab) =>
+  tab.title || (tab.url ? siteOf(tab.url) : "New Tab")
+
 /** A tab's words: its page's title, else its site. */
 function titleOf(tab: Tab): string {
   return tab.title || (tab.url ? siteOf(tab.url) : "New Tab")
@@ -317,27 +321,23 @@ function BrowserPane({
     onClose: (at) => {
       const closed = args.tabs[at]
       if (closed?.machine === undefined) return change(closing(args, at))
+      tabs.onCloseThere(closed.machine)
+    },
+    onCloseThere: (id) =>
       void said(
         engine
-          .call("browser.close", { tab: closed.machine }, { project })
+          .call("browser.close", { tab: id }, { project })
           .catch((error: unknown) => {
             if ((error as { code?: string }).code !== "not_found") throw error
           })
           .then(() => {
-            gone(closed.id)
+            const here = now.current.args.tabs.find(
+              (each) => each.machine === id
+            )
+            if (here) gone(here.id)
             void readMachineTabs(engine, project)
           })
-      )
-    },
-    onCloseThere: (id) => {
-      const here = args.tabs.findIndex((each) => each.machine === id)
-      if (here >= 0) return tabs.onClose(here)
-      void said(
-        engine
-          .call("browser.close", { tab: id }, { project })
-          .then(() => readMachineTabs(engine, project))
-      )
-    },
+      ),
     onGone: (at) => change(withoutTab(args, at)),
     onNew: () => change(afterTabKey(args, "tab-new", newId())),
     // A blank tab on the Project's machine, in the Project's profile
@@ -1886,8 +1886,7 @@ function NewTab({
                 <DropdownMenuGroup>
                   <DropdownMenuLabel>Tabs on {name}</DropdownMenuLabel>
                   {there.map((each) => {
-                    const words =
-                      each.title || (each.url ? siteOf(each.url) : "New Tab")
+                    const words = listedWords(each)
                     return (
                       <div key={each.id} className="flex items-center">
                         <DropdownMenuItem
@@ -1897,15 +1896,17 @@ function NewTab({
                           <GlobeIcon />
                           <span className="truncate">{words}</span>
                         </DropdownMenuItem>
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          aria-label={`Close ${words} on ${name}`}
-                          title={`Close tab on ${name}`}
-                          onClick={() => onCloseThere(each.id)}
-                        >
-                          <XIcon />
-                        </Button>
+                        {!each.driven && (
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label={`Close ${words} on ${name}`}
+                            title={`Close tab on ${name}`}
+                            onClick={() => onCloseThere(each.id)}
+                          >
+                            <XIcon />
+                          </Button>
+                        )}
                       </div>
                     )
                   })}
@@ -1985,8 +1986,7 @@ function MachineSheet({
         </DialogDescription>
         <ul className="flex max-h-60 flex-col gap-0.5 overflow-y-auto">
           {there.map((each) => {
-            const words =
-              each.title || (each.url ? siteOf(each.url) : "New Tab")
+            const words = listedWords(each)
             return (
               <li
                 key={each.id}
@@ -2003,14 +2003,16 @@ function MachineSheet({
                   <GlobeIcon className="size-4 shrink-0" />
                   <span className="min-w-0 flex-1 truncate">{words}</span>
                 </button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Close ${words} on ${name}`}
-                  onClick={() => onClose(each.id)}
-                >
-                  <XIcon />
-                </Button>
+                {!each.driven && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Close ${words} on ${name}`}
+                    onClick={() => onClose(each.id)}
+                  >
+                    <XIcon />
+                  </Button>
+                )}
               </li>
             )
           })}

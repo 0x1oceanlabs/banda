@@ -367,6 +367,17 @@ test("the Person acts in arc's tab from the Pane and from the Task's card: a cli
   ).toBeVisible()
   await agentSays(agent, "browser_snapshot", { tab })
 
+  // The new-tab button's menu lists arc's tab of the Project (#2739),
+  // and offers no tab of the Mac's in a Pane of arc's Project.
+  await browser.getByRole("button", { name: "Where to open a tab" }).click()
+  const listed = shown.getByRole("group", { name: "Tabs on arc" })
+  await expect(listed.getByRole("menuitem")).toHaveCount(1)
+  await expect(
+    shown.getByRole("menuitem", { name: "New tab", exact: true })
+  ).toHaveCount(0)
+  await shown.keyboard.press("Escape")
+  await expect(listed).toHaveCount(0)
+
   // A new tab on arc, from a Pane that holds no tab of the Mac's: the
   // Person types its address, and its close button closes it on arc.
   await browser.getByRole("button", { name: "New tab on arc" }).click()
