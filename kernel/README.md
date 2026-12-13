@@ -896,7 +896,10 @@ command (with its ID)
   under a ceiling that follows it down (`kernel-lines`, `engine-lines`);
   and the methods that act and are no command, so they have no command ID
   and leave no receipt (`acting-without-receipt`), the last two in
-  `engine/src/apps.rs`.
+  `engine/src/apps.rs`. One more holds each kernel module's surface, the
+  `pub` items, fields and re-exports of each file of `kernel/src` and
+  `kernel/base/src` (`kernel-pub-items`, #3168): a module grows deeper
+  behind what it shows, and a split that widens what it shows rises it.
   Each check that reads Rust reads it without its tests by one cutter,
   `kernel/tests/cut/mod.rs`, which every crate's check takes in by
   `#[path]`: an item under `#[cfg(test)]` or `#[cfg(all(test, …))]` is cut
