@@ -54,7 +54,7 @@ export type Around = {
   /** The Sidebar shows. */
   sidebar: boolean
   /** This device draws the new window (`which.ts`). */
-  next?: boolean
+  next: boolean
   /** The Window is in front. */
   front: boolean
   /** The Project where a Pane of no Project starts. */
@@ -89,8 +89,7 @@ export function hereOf(
   const host = entry && hostOf(entry.project, paneHost(entry.pane))
   return {
     front: around.front,
-    // The new window draws no list yet, so the Bar keeps the counts.
-    sidebar: around.sidebar && !around.next,
+    sidebar: around.sidebar,
     workspace: workspace.id
       ? {
           id: workspace.id,

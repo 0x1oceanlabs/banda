@@ -23,6 +23,7 @@ import { FenceRow } from "./Fence"
 import type { SectionProps } from "@banda/ui/settings"
 import { Whose } from "@banda/ui/components/setting-row"
 import { device } from "../boot"
+import { cn } from "@banda/ui/lib/utils"
 import { Switch } from "@banda/ui/components/switch"
 import { useHere } from "@banda/core/react"
 import type { Here } from "@banda/core"
@@ -86,7 +87,13 @@ export function General({ engine, there, lit, run }: SectionProps) {
           </ItemDescription>
         </ItemContent>
       </Item>
-      <Item className="rounded-none px-4" data-key="window-next">
+      <Item
+        data-key="window-next"
+        className={cn(
+          "rounded-none px-4 transition-colors",
+          lit === "window-next" && "bg-accent/60"
+        )}
+      >
         <ItemContent>
           <ItemTitle>The new window {ours}</ItemTitle>
           <ItemDescription className="text-meta">

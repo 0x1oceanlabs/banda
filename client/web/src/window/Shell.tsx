@@ -152,7 +152,9 @@ export function Shell({
   const { peek, setPeek, peekNow, closePeek, fillPeek } = usePeek()
   // The Pane zoomed over the whole window (zoom.ts).
   const { zoomed, toggleZoom } = useZoom(workspaces, overview, drawnNow)
-  const sidebarShown = (narrow ? over || bare(workspaces) : sidebar) && !zoomed
+  // The new window draws no list yet (ADR 0188): its own comes with 1b.
+  const docks = narrow ? over || bare(workspaces) : sidebar
+  const sidebarShown = docks && !zoomed && !next
   // Where the Person is (ADR 0087, decision 4), and what the Apps list,
   // as the Apps' code reads them.
   const around = { sidebar: sidebarShown, next, home, machine, flow, projects }
@@ -197,7 +199,6 @@ export function Shell({
     own,
     glance,
     pickFlow,
-    next,
     switchWindow,
     setReveal,
     setQuitting,
@@ -250,15 +251,11 @@ export function Shell({
               />
               <div
                 className="relative flex min-h-0 flex-1"
-                data-sidebar-shown={
-                  (sidebarShown && !narrow && !next) || undefined
-                }
+                data-sidebar-shown={(sidebarShown && !narrow) || undefined}
               >
-                {next ? (
-                  <Side narrow={narrow} />
-                ) : (
+                {next && <Side narrow={narrow} />}
+                {sidebarShown && (
                   <DockedList
-                    shown={sidebarShown}
                     docked={docked}
                     engine={engine}
                     projects={projects}

@@ -8,19 +8,15 @@ import { List } from "../phone"
 import type { useDocked } from "./docked"
 
 export function DockedList({
-  shown,
   docked,
   ...list
 }: {
-  /** Whether it shows now: hidden, or under a zoomed Pane, it does not. */
-  shown: boolean
   docked: ReturnType<typeof useDocked>
 } & Pick<
   ComponentProps<typeof List>,
   "engine" | "projects" | "strayed" | "isCurrent"
 >) {
   const { narrow, hiding, hideOver } = docked
-  if (!shown) return null
   return (
     <>
       <List

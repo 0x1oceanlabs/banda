@@ -150,11 +150,9 @@ test("window.next draws the new window on this device and back, and writes no fi
   expect(command).not.toHaveBeenCalled()
 })
 
-test("in the new window the Tiling's actions have no key in force, and the switch and Settings keep theirs (ADR 0188)", () => {
+test("in the new window the Tiling's actions have no key in force, and every other keeps its own (ADR 0188)", () => {
   const left = new Set(NOT_TILING.map((action) => action.id))
   expect(TILING_ACTIONS.filter((action) => left.has(action.id))).toEqual([])
-  expect(left.has("window.next")).toBe(true)
-  expect(left.has("settings.open")).toBe(true)
   expect(NOT_TILING.length).toBe(ACTIONS.length - TILING_ACTIONS.length)
 })
 

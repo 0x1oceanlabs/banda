@@ -53,6 +53,7 @@ const shows = (pane: PaneState) =>
   pane.kind === "agents.task" ? String(pane.args.thread) : null
 const around: Around = {
   sidebar: true,
+  next: false,
   front: true,
   home: HOME,
   machine: MACHINE,
