@@ -61,12 +61,18 @@ of this ADR; nothing below waits for it.
    makes their own; an Arc speaks for one Person, sees what their role
    lets them see (ADR 0179) and spends their account.
 
+   _Amended 2026-12-13 by [ADR 0187](0187-a-person-has-one-main-arc-and-the-arcs-under-it-are-one-folder-of-chats.md): one Arc is the Person's main
+   Arc, and the others are under it, one level deep._
+
 3. **One is made at once, with the Person's first machine.** The first
    run (ADR 0059) makes a Project "Arc" on that machine, trusted, and an
    Arc in it, with the Harness the first run made ready. Setting up one's
    own machine is the Person's gesture, and the trust is part of it: no
    Agent trusts a Project (ADR 0162, decision 3). The Person untrusts it,
    or deletes it, as any Project.
+
+   _Amended 2026-12-13 by [ADR 0187](0187-a-person-has-one-main-arc-and-the-arcs-under-it-are-one-folder-of-chats.md): this Arc is the main one, and
+   it is never deleted._
 
 4. **More are the Person's gesture.** "New Arc" in any Project starts an
    Arc there. "Make this Arc" turns any Task of a trusted Project into
@@ -77,6 +83,9 @@ of this ADR; nothing below waits for it.
    an Arc back into an ordinary Task. An Arc lives in the Project it was
    made in, and keeps its memory as files in that Project's folder (ADR
    0156); this ADR gives Arcs no memory they share.
+
+   _Amended 2026-12-13 by [ADR 0187](0187-a-person-has-one-main-arc-and-the-arcs-under-it-are-one-folder-of-chats.md): the main Arc may make an Arc
+   under it, by the same method (fork 1b)._
 
 5. **It may do whatever an Agent of its Project may,** and has no list of
    its own. In a trusted Project that is all an Agent of one may (ADR 0162,
@@ -139,6 +148,9 @@ of this ADR; nothing below waits for it.
 - **Channels** are no kind of their own: several Arcs take their place.
   A Task led by an Arc (`led_by`, #2748) comes only if a hierarchy is
   needed.
+
+_Amended 2026-12-13 by [ADR 0187](0187-a-person-has-one-main-arc-and-the-arcs-under-it-are-one-folder-of-chats.md): fork 8 (the window and the
+phone) and fork 1b are decided there, and `led_by` comes._
 
 ## Slices
 
