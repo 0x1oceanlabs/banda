@@ -698,6 +698,8 @@ banda_kernel::methods! {
         command wake_arc(wakes::ArcWake) -> (), Write;
         /// This Project's Arcs, for the engine that picks whom a fact wakes.
         call arcs(Nothing) -> Vec<wakes::ArcOf>, Read;
+        /// This Project's Tasks at their Person's turn, for an Arc that catches up.
+        call at_turn(Nothing) -> Vec<wakes::AtTurn>, Read;
         /// A waiting message's new text.
         command edit(Edit) -> (), Write;
         /// Takes a waiting message back.
@@ -2301,10 +2303,18 @@ impl Agents {
         wakes::answer(&call).await
     }
 
+    async fn at_turn(&self, call: Call, _: Nothing) -> Result<Vec<wakes::AtTurn>, Refusal> {
+        wakes::at_turn(&call).await
+    }
+
     async fn make_arc(&self, call: Call, ask: arcs::MakeArc) -> Result<(), Refusal> {
-        let (author, trusted) = (call.participant(), call.project().trusted());
-        call.command(move |tx| arcs::make(tx, author, trusted, ask))
-            .await?;
+        let (author, trusted, task) = (call.participant(), call.project().trusted(), ask.task);
+        // An Arc made now is not told of what stood before it.
+        let make = move |tx: &mut Tx<'_>| match arcs::make(tx, author, trusted, ask)? {
+            true => wakes::made(tx, task),
+            false => Ok(()),
+        };
+        call.command(make).await?;
         // What a fact wakes is read again for the next.
         self.arcs.forget();
         Ok(())
@@ -2599,9 +2609,8 @@ impl Module for Agents {
 
     fn arrives(&self, method: &str) -> banda_kernel::Arrives {
         match method {
-            "asked" | "answered" | "cards" | "watched" | "ended" | "said" | "wake_arc" | "arcs" => {
-                banda_kernel::Arrives::FromProjects
-            }
+            "asked" | "answered" | "cards" | "watched" | "ended" | "said" | "wake_arc" | "arcs"
+            | "at_turn" => banda_kernel::Arrives::FromProjects,
             _ => banda_kernel::Arrives::Not,
         }
     }
@@ -2640,6 +2649,7 @@ impl Module for Agents {
             elsewhere::ENDED => elsewhere::carry_end(project, &effect).await,
             sent::SAID => sent::carry_said(project, &effect).await,
             wakes::WAKE => wakes::carry(project, &effect, &self.arcs).await,
+            wakes::CATCH_UP => wakes::catch_up(project, &effect, &self.arcs).await,
             elsewhere::ASK => elsewhere::carry_ask(project, &effect).await,
             other => Outcome::Fail(format!("agents runs no effect of kind {other}")),
         }
@@ -2704,6 +2714,10 @@ impl Module for Agents {
         tokio::spawn(standing::watch(heard.await?, self.config.clone()));
         let heard = project.listen(wakes::LISTENER, wakes::heard());
         tokio::spawn(wakes::watch(heard.await?, self.arcs.clone()));
+        // Each Arc reads once what came while this engine was off (ADR 0185).
+        if project.trusted() {
+            project.write(wakes::catch_ups).await?;
+        }
         let filter = project.hears(Live::ACCOUNTS)?;
         if let Some(heard) = project.listen_to_machine(Live::ACCOUNTS, filter).await? {
             let live = self.live.clone();
@@ -2764,6 +2778,7 @@ impl Module for Agents {
         match kind {
             kind if elsewhere::CARRIED.contains(&kind) => Retry::within(elsewhere::WAITS_FOR)
                 .waiting(Duration::from_secs(1), Duration::from_secs(60)),
+            wakes::CATCH_UP => wakes::CATCH_UP_WAITS,
             _ => Retry::default(),
         }
     }

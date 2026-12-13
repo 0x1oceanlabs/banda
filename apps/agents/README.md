@@ -48,8 +48,18 @@ PR.
   no words of the Task's, once for the same Arc, Task, cause and turn
   (`agents_woken`, a week), in a trusted Project, for an Arc of the same
   Person. An Arc's own facts wake no Arc; an engine that knows no
-  `wake_arc` is let be. The first run's Arc and how the window shows one
-  are later slices (#2748).
+  `wake_arc` is let be. As its engine opens its Project, each Arc catches
+  up once (decision 9, effect `arc-catch-up`): after a second for the
+  network to join, it reads `agents.at_turn` (the caller's Person's Tasks
+  at their turn, why and which turn, no words) on this machine and the
+  others, again while a machine does not answer, some thirty seconds,
+  and is told in one turn of those `agents_woken` does not hold yet, of
+  the Projects a wake would pick it for. What it was told is kept by
+  Task, cause and turn, never by a time of another machine, and while
+  the Task stands so: a week after it stands so no more. An Arc made now
+  keeps what stands then as told. The network coming back under a running engine
+  is not caught up (#3170). The first run's Arc and how the window shows
+  one are later slices (#2748).
 
 - **It says who started a Task** (ADR 0179, decision 21): `Starters`,
   the kernel's port, which the engine wires as it wires git's `Copier`.
