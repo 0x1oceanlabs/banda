@@ -164,8 +164,9 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
           ).toHaveLength(lines)
   })
 
+  const SECTIONS: CardView = { group: "none", lines: 3, sections: true }
+
   test("in sections its place says its lines, whatever `card` says: two in Your turn, line 2 ending with its Project's sign; one anywhere else, with its machine's icon, its Plan's count, the sign and the time, and no Pane's icon; its time is grey", () => {
-    const SECTIONS: CardView = { group: "none", lines: 3, sections: true }
     const at = (place: Stand, more: Partial<Listed> = {}) =>
       card(row(place, more, "arc"), {
         machine: arc,
@@ -200,7 +201,6 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
   })
 
   test("in sections line 3 goes: who started a card and since when its machine is away are heard, not drawn; a held message is heard as Held on a card of one line; at work in Your turn line 2 says what it does; one that waits on a fact says it in its time's place", () => {
-    const SECTIONS: CardView = { group: "none", lines: 3, sections: true }
     const away = NOW - 12 * MINUTE
     const started = card(row("turn", { parent: "t0", away: true }, "arc"), {
       child: { parent: "Ship the inbox" },
