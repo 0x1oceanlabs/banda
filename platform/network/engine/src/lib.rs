@@ -77,7 +77,7 @@ pub use going::{
     Coming, Gone, Hello, Ping, Reach, Reached, Road, Step, WAITS_FIRST, WAITS_MOST, Welcomed,
 };
 use handed::reaching;
-pub use holding::{DOOR_FIRST, DOOR_HELD, DOOR_MOST, Held, Hold, PINGS_EVERY};
+pub use holding::{DOOR_FIRST, DOOR_MOST, Held, Hold, PINGS_EVERY};
 pub use invited::{Invitation, InvitationId, Inviting, Link, NEEDS};
 use invited::{Invited, Owner, live, person};
 pub use log::{Entry, SaidLogin};
@@ -336,6 +336,9 @@ struct Kept {
     /// The doors of other machines the engine says hello at, which each
     /// go and the Quiet's carry take, once the engine lent them.
     hello: OnceLock<Arc<dyn going::Hello>>,
+    /// The holds of devices at machines, one each, by the device's key
+    /// and the machine's host key (`network.hold`).
+    holds: Mutex<HashMap<going::At, watch::Sender<Held>>>,
     /// The endpoint by the host key while it is bound: it dials the
     /// network's other machines too ([`Paired::by_key`]).
     endpoint: watch::Sender<Option<iroh::Endpoint>>,
@@ -456,6 +459,7 @@ impl Paired {
             door: OnceLock::new(),
             relay: OnceLock::new(),
             hello: OnceLock::new(),
+            holds: Mutex::default(),
             endpoint: watch::channel(None).0,
             dialled: Mutex::default(),
             dialler: Arc::default(),
