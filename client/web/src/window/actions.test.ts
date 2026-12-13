@@ -20,6 +20,7 @@ import { writeFlow } from "./placing"
 import { Which } from "./which"
 import { byHand, IN_NEXT, IN_OLD } from "./keys"
 import { TILING_ACTIONS } from "../tiling/actions"
+import { sideWhole } from "../tiling/model"
 
 // What the toasts were told, as Sonner still shows them.
 const toasted = vi.hoisted(() => vi.fn())
@@ -166,9 +167,16 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
   const close = (list: typeof ACTIONS) =>
     list.find((action) => action.id === "pane.close")
   expect(close(IN_NEXT)?.run).not.toBe(close(ACTIONS)?.run)
+  // The key of a column the whole screen wide gives the card's side in
+  // focus the card: a change of what this device looks at, where the
+  // window the Person knows asks the engine (#3254).
   expect(
     IN_NEXT.filter((action) => !ACTIONS.includes(action)).map(({ id }) => id)
-  ).toEqual(["pane.close"])
+  ).toEqual(["column.maximize", "pane.close"])
+  const change = vi.fn()
+  const whole = IN_NEXT.find((action) => action.id === "column.maximize")
+  void whole?.run({ change } as unknown as Parameters<typeof whole.run>[0])
+  expect(change).toHaveBeenCalledWith(sideWhole)
   // And what the window draws runs it as the key does: a row's × asks
   // too. An action the card has no key for runs by its id, as it did.
   expect(byHand("pane.close", true)).toBe(close(IN_NEXT))
