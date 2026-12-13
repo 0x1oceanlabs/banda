@@ -1654,9 +1654,9 @@ pub struct ListedThread {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived: Option<Archived>,
-    /// When its Person pinned it (#3205), in the host's milliseconds: the
-    /// window keeps Pinned in this order. Archive takes the pin off; a
-    /// Later keeps it. Left out when it is not pinned.
+    /// When its Person pinned it, in the host's milliseconds (#3205,
+    /// `marks::pin`): the window keeps Pinned in this order. Left out
+    /// when it is not pinned.
     #[ts(optional, type = "number")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pinned: Option<i64>,
@@ -2004,16 +2004,16 @@ pub enum Fact {
     #[serde(rename = "thread.unseen")]
     ThreadUnseen { thread: ThreadId },
     /// The Person archived the Thread (ADR 0096): it is put away until
-    /// something new happens in it. Its `archived.at` is the event's own
-    /// `at`.
+    /// something new happens in it, and loses its pin (#3205). Its
+    /// `archived.at` is the event's own `at`.
     #[serde(rename = "thread.archived")]
     ThreadArchived { thread: ThreadId },
     /// The Thread left Archive: its Person brought it back, or a Later
     /// took it out (ADR 0074, decision 4).
     #[serde(rename = "thread.unarchived")]
     ThreadUnarchived { thread: ThreadId },
-    /// The Person pinned the Thread, or took its pin off (#3205): archive
-    /// takes it off too. A pin's moment is the event's own `at`.
+    /// The Person pinned the Thread, or took its pin off (#3205,
+    /// `marks::pin`). A pin's moment is the event's own `at`.
     #[serde(rename = "thread.pinned")]
     ThreadPinned { thread: ThreadId, pinned: bool },
     /// A window moved the marks it kept of the Project's Threads to their

@@ -873,11 +873,9 @@ banda_kernel::methods! {
         /// trusted Project (ADR 0162).
         command unarchive(OneThread) -> (), Manage;
         /// Pins a Thread for its Person, or takes its pin off (#3205): the
-        /// list says since when, as `pinned`, and the window keeps it in
-        /// Pinned in that order. Pinned again, it keeps its moment.
-        /// Archive takes the pin off; a Later keeps it. A Person pins a
-        /// Thread, and an Agent of a trusted Project does as they do (ADR
-        /// 0162).
+        /// list says since when, as `pinned`. One in Archive is refused. A
+        /// Person pins a Thread, and an Agent of a trusted Project does as
+        /// they do (ADR 0162).
         command pin(PinAsk) -> (), Manage;
         /// Deletes a Thread for good, as its Person asks from Archive (ADR
         /// 0098, decision 14): its messages, turns and marks leave the

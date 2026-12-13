@@ -341,8 +341,9 @@ function applied(state: ThreadList, event: Event): ThreadList {
     case "thread.archived": {
       // In the host's time, the event's own, as its `updated_at` is.
       const archived = { at: event.at }
+      // An archive takes the pin off (#3205).
       return change(state, event, (thread) =>
-        ahead({ ...thread, archived }, "archived")
+        ahead(without({ ...thread, archived }, "pinned"), "archived")
       )
     }
     case "thread.unarchived":

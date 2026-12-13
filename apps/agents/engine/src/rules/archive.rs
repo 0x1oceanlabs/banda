@@ -37,6 +37,22 @@ pub fn may_delete(
     Ok(())
 }
 
+/// Whether a Thread may be pinned (#3205): not one in Archive, as an
+/// archive takes its pin off, and Pinned is what is kept at hand.
+pub fn may_pin(
+    archived: Option<Archived>,
+    changed: i64,
+    works: bool,
+    asks: bool,
+) -> Result<(), Refusal> {
+    if holds(archived, changed, works, asks) {
+        return Err(Refusal::conflict(
+            "This Task is in Archive: bring it back before pinning it.",
+        ));
+    }
+    Ok(())
+}
+
 /// Whether a Thread is idle, so it may be put away: not at work, and not
 /// one that asks, which comes first. `doing` and `act` name what is
 /// asked, in the refusal's words.
@@ -77,6 +93,20 @@ mod tests {
     use super::*;
 
     const AT: i64 = 1_000;
+
+    #[test]
+    fn a_thread_in_archive_is_never_pinned() {
+        let archived = Some(Archived { at: AT });
+        assert!(may_pin(None, AT, false, false).is_ok());
+        assert!(
+            may_pin(archived, AT + 1, false, false).is_ok(),
+            "it came back"
+        );
+        assert_eq!(
+            may_pin(archived, AT, false, false).unwrap_err().message,
+            "This Task is in Archive: bring it back before pinning it."
+        );
+    }
 
     #[test]
     fn a_thread_at_work_or_that_asks_is_never_archived() {

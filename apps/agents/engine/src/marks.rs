@@ -7,7 +7,7 @@
 //! kernel holds by the right `Manage`.
 
 use crate::model::{Archived, Fact, ThreadId, TurnId};
-use crate::rules::archive::{holds, may_archive};
+use crate::rules::archive::{holds, may_archive, may_pin};
 use crate::rules::later::asleep;
 use crate::{emit, emit_in_project, laters, store};
 use banda_kernel::{Call, Error, Participant, Refusal, Tx};
@@ -134,9 +134,7 @@ pub fn archive(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result
     }
     laters::wake(tx, author, Some(thread))?;
     store::set_archived(tx.sql(), thread, Some(Archived { at: tx.now() }))?;
-    emit(tx, author, thread, &Fact::ThreadArchived { thread })?;
-    // What is put away is no longer kept at hand (#3205).
-    pin(tx, author, thread, false)
+    emit(tx, author, thread, &Fact::ThreadArchived { thread })
 }
 
 /// What `agents.pin` is asked: the Thread, and whether it is pinned.
@@ -151,8 +149,10 @@ pub struct PinAsk {
 
 /// Pins `thread` for its Person from now, or takes its pin off (#3205).
 /// One pinned already keeps its moment, so Pinned keeps its order; one
-/// not pinned stays so. Neither writes anything. One in Archive is
-/// refused a pin, as archive takes it off.
+/// not pinned stays so. Neither writes anything. The pin is no stand and
+/// moves no Task; a Later keeps it, and an archive takes it off
+/// (`store::set_archived`), so one in Archive is refused a pin
+/// ([`may_pin`]).
 pub fn pin(
     tx: &mut Tx<'_>,
     author: Participant,
@@ -160,17 +160,10 @@ pub fn pin(
     pinned: bool,
 ) -> Result<(), Error> {
     let summary = store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
-    if pinned {
+    let archived = store::archived(tx.sql(), thread)?;
+    if pinned && archived.is_some() {
         let (works, asks) = state(tx.sql(), thread)?;
-        if holds(
-            store::archived(tx.sql(), thread)?,
-            summary.updated_at,
-            works,
-            asks,
-        ) {
-            let archived = "This Task is in Archive: bring it back before pinning it.";
-            return Err(Refusal::conflict(archived).into());
-        }
+        may_pin(archived, summary.updated_at, works, asks)?;
     }
     if !store::set_pinned(tx.sql(), thread, pinned.then(|| tx.now()))? {
         return Ok(());
@@ -228,8 +221,6 @@ pub fn import(
     for thread in archived {
         if takes(tx.sql(), thread, at)? {
             store::set_archived(tx.sql(), thread, Some(Archived { at }))?;
-            // What is put away is no longer kept at hand (#3205).
-            store::set_pinned(tx.sql(), thread, None)?;
             count += 1;
         }
     }
