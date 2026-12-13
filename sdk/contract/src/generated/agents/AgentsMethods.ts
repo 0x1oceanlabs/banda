@@ -129,9 +129,9 @@ inbound: CallMethod<Nothing, Inbounds>,
  */
 set_inbound: CommandMethod<SetInbound, null>, 
 /**
- * One Task of this Project whole, as the window draws it: every
- * entry with all it holds, its turns and what each may do now,
- * and its settings. An Agent reads it with `entries`.
+ * One Task of this Project as the window draws it: every entry,
+ * or a page of its latest with `latest`, with all each holds, its
+ * turns and what each may do now. An Agent reads it with `entries`.
  */
 task: CallMethod<TaskAsk, ThreadView>, 
 /**
