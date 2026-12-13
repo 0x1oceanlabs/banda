@@ -8,9 +8,10 @@
  */
 import type { Closed } from "@banda/contract/workspaces"
 import type { Args } from "@banda/ui/module"
+import type { PaneState } from "@banda/ui/pane"
 import { logged, type Plan } from "./arrange"
 import type { Entry, Identity, Workspace, Workspaces } from "./model"
-import { current, entries, free, runOf, samePane, share } from "./model"
+import { entries, focusedColumn, free, runOf, samePane, share } from "./model"
 
 type InCard = {
   /** The Group's Thread, its Agent's column: the Pane that leads it.
@@ -120,18 +121,19 @@ export function closedIn(
   workspaces: Workspaces,
   identity: Identity
 ): Closed | undefined {
-  const workspace = current(workspaces)
-  const group = workspace.columns[workspace.focus]?.group
-  const kept = workspace.closed?.find((one) => one.group === group)
+  const { workspace, column } = focusedColumn(workspaces)
+  const kept = workspace.closed?.find((one) => one.group === column?.group)
   if (!kept) return undefined
-  const was = {
-    project: kept.project,
-    pane: { kind: kept.kind, args: kept.args as Args },
-  }
+  const was = { project: kept.project, pane: paneOf(kept) }
   const stands = entries(workspaces).some((entry) =>
     samePane(entry, was, identity)
   )
   return stands ? undefined : kept
+}
+
+/** The Pane a Group closed, as the engine kept it. */
+export function paneOf({ kind, args }: Closed): PaneState {
+  return { kind, args: args as Args }
 }
 
 /**
