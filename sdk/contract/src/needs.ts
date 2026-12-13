@@ -4,6 +4,10 @@
  * - A call the engine refuses as one it does not take, a method or a
  *   parameter, is said in the newer side's words where the engine is
  *   older: which Banda to update (decision 4).
+ * - An engine refuses a method it has not, and a parameter it does not
+ *   take, `invalid`, never `not_found`: a caller that falls back for an
+ *   older engine asks `lacks`, or the `invalid` of that one call (0.2697,
+ *   #3267).
  * - The client asks every engine strictly, so a parameter a method does
  *   not take is refused, never dropped; but an engine from before that
  *   drops the parameters it does not read, at a door, where it reads no
