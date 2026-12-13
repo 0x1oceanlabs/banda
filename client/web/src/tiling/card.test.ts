@@ -1,8 +1,9 @@
 import type { ProjectId } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
 import { expect, test } from "vitest"
-import { cardOf } from "./card"
-import type { Column, Entry, Workspace } from "./model"
+import { resized } from "./arrange"
+import { cardOf, sided } from "./card"
+import { type Column, type Entry, maximize, type Workspace } from "./model"
 
 const entry = (id: string, kind = "a.a"): Entry => ({
   id,
@@ -183,4 +184,34 @@ test("with one side only, no side is whole: an Agent alone, a Pane alone, and a 
   expect(cardOf(workspace([alone, beside]), isThread, true)?.whole).toBe(
     undefined
   )
+})
+
+test("the side panel's buttons and the key end in one call: the column of the side in focus the whole screen wide, or back", () => {
+  const group = (focus: number, full?: "c1" | "c2") =>
+    workspace(
+      [
+        column("c1", [entry("t", "agents.thread")], {
+          group: "g",
+          ...(full === "c1" && { full: true }),
+        }),
+        column("c2", [entry("a")], {
+          group: "g",
+          ...(full === "c2" && { full: true }),
+        }),
+      ],
+      focus
+    )
+  // The key, as `column.maximize` runs it on the column in focus.
+  const key = (w: Workspace) => {
+    const all = { list: [w], current: 0 }
+    return resized(all, maximize(all))?.command
+  }
+  // ◨ hides the panel, and shows it: the Thread's column.
+  expect(sided("c1", true).command).toEqual(key(group(0)))
+  expect(sided("c1", false).command).toEqual(key(group(0, "c1")))
+  // ⤢ gives the panel the card, and back: the column of the Pane in front.
+  expect(sided("c2", true).command).toEqual(key(group(1)))
+  expect(sided("c2", false).command).toEqual(key(group(1, "c2")))
+  // The side asked for takes the focus.
+  expect(sided("c1", true, entry("t")).want).toBe("t")
 })
