@@ -295,7 +295,9 @@ there, the door on the tailnet is asked again after 10 s, doubling to 5
 minutes, and after one that held less than a minute, by the one go's
 door road (`Paired::door_as`): the hold moves there once it says
 welcome, and ends refused where it refuses the device. A machine that
-refused it is asked no more until the Person asks again. It keeps no
+refused it is asked no more until the Person asks again. A change of
+this device's record about that machine ends its road with no wait: the
+next go goes at once, as the Person asking again does. It keeps no
 machine awake: a ping goes only while a session is open. Its right is
 Administer, and only this machine's window asks it (`here`).
 
