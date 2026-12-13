@@ -6745,3 +6745,23 @@ async fn only_an_admin_names_a_path_outside_a_project_s_folder() {
         assert_eq!(inside, json!(file), "inside the Project's folder");
     }
 }
+
+/// A kernel call's future stays small enough for Windows' test threads: at
+/// 6,056 bytes their stack overflowed (#3302). The kernel's own methods,
+/// `projects.*`, are boxed where `Kernel::call` sends them, so their growth
+/// stays out of it; a branch that grows it past this is boxed the same way.
+#[tokio::test]
+async fn a_kernel_calls_future_fits_the_stack_of_windows() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, notes) = (PersonId::new(), Notes::default());
+    let kernel = open(root.path(), owner, &notes).await;
+    let call = kernel.call(
+        Participant::Person(owner),
+        "projects.list",
+        None,
+        None,
+        Value::Null,
+    );
+    let size = std::mem::size_of_val(&call);
+    assert!(size <= 6_000, "a call's future holds {size} bytes");
+}
