@@ -146,13 +146,42 @@ pub(crate) enum Entry {
     },
 }
 
-/// What `error` says, as a closed Project's why: a refusal's own words.
+/// What `error` says, as a closed Project's why (#2820): a refusal's own
+/// words, or a whole sentence of what is wrong and what to do, never the
+/// raw error, which the engine's log keeps.
 pub(crate) fn said(error: &crate::Error) -> String {
-    match error {
-        crate::Error::Refused(refused) => refused.message.clone(),
-        other => other.to_string(),
+    use rusqlite::ErrorCode as Sql;
+    use std::io::ErrorKind as Io;
+    const FULL: &str = "Its disk is full: free some space, and Banda opens it by itself.";
+    const NO_RIGHT: &str = "Banda may not read or write its data: give your user back the right to Banda's data folder.";
+    const DAMAGED: &str = "Its data is damaged: restore it from a backup.";
+    const HELD: &str = "Another program holds its data: close it, and Banda opens it by itself.";
+    let said = match error {
+        crate::Error::Refused(refused) => return refused.message.clone(),
+        crate::Error::Io(io) => match io.kind() {
+            Io::StorageFull | Io::QuotaExceeded => FULL,
+            Io::PermissionDenied | Io::ReadOnlyFilesystem => NO_RIGHT,
+            Io::NotFound => "A file of its data is missing: restore it from a backup.",
+            Io::InvalidData => DAMAGED,
+            _ => "",
+        },
+        crate::Error::Database(rusqlite::Error::SqliteFailure(failed, _)) => match failed.code {
+            Sql::DiskFull => FULL,
+            Sql::PermissionDenied | Sql::ReadOnly => NO_RIGHT,
+            Sql::CannotOpen => "Banda could not open its store: its file is missing, or Banda may not read it.",
+            Sql::DatabaseCorrupt | Sql::NotADatabase => DAMAGED,
+            Sql::DatabaseBusy | Sql::DatabaseLocked => HELD,
+            _ => "",
+        },
+        crate::Error::Json(_) => DAMAGED,
+        _ => "",
+    };
+    match said {
+        "" => "Its data could not be read. The engine's log says why.".to_owned(),
+        said => said.to_owned(),
     }
 }
+
 
 impl Entry {
     pub(crate) fn summary(&self) -> ProjectSummary {
@@ -462,4 +491,42 @@ pub fn machine_away() -> Refusal {
     Refusal::app_unavailable(
         "A machine of your Person's network does not answer now: the Project may be there.",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_closed_project_s_why_is_a_sentence_and_never_a_raw_error() {
+        let sql = |code| {
+            let failed = rusqlite::ffi::Error::new(code);
+            crate::Error::Database(rusqlite::Error::SqliteFailure(failed, Some("raw".into())))
+        };
+        let io = |kind| crate::Error::Io(std::io::Error::new(kind, "raw"));
+        let errors = [
+            io(std::io::ErrorKind::StorageFull),
+            io(std::io::ErrorKind::PermissionDenied),
+            io(std::io::ErrorKind::NotFound),
+            io(std::io::ErrorKind::Other),
+            sql(rusqlite::ffi::SQLITE_CANTOPEN),
+            sql(rusqlite::ffi::SQLITE_CORRUPT),
+            sql(rusqlite::ffi::SQLITE_NOTADB),
+            sql(rusqlite::ffi::SQLITE_FULL),
+            sql(rusqlite::ffi::SQLITE_BUSY),
+            sql(rusqlite::ffi::SQLITE_ERROR),
+            crate::Error::Json(serde_json::from_str::<u8>("x").unwrap_err()),
+            crate::Error::Closed,
+            crate::Error::Panicked,
+        ];
+        for error in &errors {
+            let why = said(error);
+            assert!(why.ends_with('.') && why.starts_with(char::is_uppercase), "{why}");
+            assert!(!why.contains("raw") && !why.contains(&error.to_string()), "{why}");
+        }
+        assert!(said(&errors[4]).starts_with("Banda could not open its store"));
+        assert_eq!(said(&errors[3]), "Its data could not be read. The engine's log says why.");
+        let refused = crate::Error::Refused(Refusal::conflict("This Project is open in another Banda."));
+        assert_eq!(said(&refused), "This Project is open in another Banda.");
+    }
 }
