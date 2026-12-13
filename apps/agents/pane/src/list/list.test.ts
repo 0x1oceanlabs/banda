@@ -298,7 +298,6 @@ test("an Arc's count and which Arc is main are read again, as only the engine sa
   expect(readsAgain(one, on("thread.kind", { kind: "arc" }, "t9"))).toBe(false)
   // What may move an Arc's unread messages, or its place in the sum.
   for (const kind of [
-    "turn.started",
     "turn.ended",
     "thread.seen",
     "thread.unseen",
@@ -310,9 +309,13 @@ test("an Arc's count and which Arc is main are read again, as only the engine sa
     expect([kind, readsAgain(one, on(kind))]).toEqual([kind, false])
     expect([kind, readsAgain(arcs, on(kind, {}, "t9"))]).toEqual([kind, false])
   }
-  // The Person's own message moves no count: the list follows it by
-  // itself.
-  expect(readsAgain(arcs, on("message.posted", { turn: "u1" }))).toBe(false)
+  // The Person's own message and a turn's start are followed by the list
+  // itself: the turn's end reads the count.
+  for (const kind of ["message.posted", "turn.started"])
+    expect([kind, readsAgain(arcs, on(kind, { turn: "u1" }))]).toEqual([
+      kind,
+      false,
+    ])
 })
 
 test("a Thread that waits on a fact, or no longer, has the list read again, and a turn's end says it went into a wait (ADR 0168)", () => {

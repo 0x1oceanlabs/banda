@@ -13,7 +13,7 @@ import { type CardView, LATER_BY_AGENT } from "../cards/model"
 import { type CardAct, SignMenu } from "../cards/ThreadCard"
 import { ChildArrow } from "../cards/parts"
 import { EmptyPlace } from "./Empty"
-import { closes, gapAbove, type Item } from "../model/flat"
+import { closes, gapAbove, inArcs, type Item } from "../model/flat"
 import { itemActionOf } from "../../window/items"
 import { keyId } from "../model/keys"
 import { EDGE } from "./MachineCard"
@@ -132,10 +132,6 @@ const CardRow = memo(function CardRow({
  * card of its own first in Your turn, and this machine's Project's header
  * and sign have its menu (decision 16).
  */
-/** Whether an item is a line of the Arcs' folder. */
-const arcLine = (item: Item | undefined): boolean =>
-  item?.kind === "piece" && item.piece.kind === "arc"
-
 export function SectionView({
   items,
   settings,
@@ -361,10 +357,10 @@ export function SectionView({
               // The Arcs' folder is one card, drawn by its lines: each
               // its part of the fill and the edge, the first and the last
               // its corners (#2742, row 77).
-              arcLine(item) && [
+              inArcs(item) && [
                 "border-x border-foreground/10 bg-foreground/5 px-1",
-                !arcLine(items[i - 1]) && "rounded-t-card border-t pt-1",
-                !arcLine(items[i + 1]) && "rounded-b-card border-b pb-1",
+                !inArcs(items[i - 1]) && "rounded-t-card border-t pt-1",
+                !inArcs(items[i + 1]) && "rounded-b-card border-b pb-1",
               ]
             )}
           >

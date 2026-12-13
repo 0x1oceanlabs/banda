@@ -1,4 +1,5 @@
 import { ArcOrb } from "@banda/ui/components/arc-orb"
+import { Badge } from "@banda/ui/components/badge"
 import { Button } from "@banda/ui/components/button"
 import { FadeText } from "@banda/ui/components/fade-text"
 import { cn } from "@banda/ui/lib/utils"
@@ -72,14 +73,14 @@ export function ArcRow({
           {listed.title}
         </FadeText>
         {said && (
-          <span
+          <Badge
             data-arc-count=""
             aria-label={`${count ?? 0}${partial ? " or more" : ""} unread`}
-            className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-foreground/85 px-1 text-meta font-semibold text-background tabular-nums"
+            className="h-4 min-w-4 bg-foreground/85 px-1 text-meta font-semibold text-background tabular-nums"
           >
             {count ?? 0}
             {partial && "+"}
-          </span>
+          </Badge>
         )}
       </button>
       {folds === undefined ? (

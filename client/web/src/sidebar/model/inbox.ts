@@ -472,14 +472,14 @@ function folderOf(
     ? [main, ...arcs.filter((row) => row !== main)]
     : arcs
   if (!head) return []
-  const line = (row: Row, more: { count?: number } = {}) => ({
+  const line = (row: Row, count?: number) => ({
     kind: "arc" as const,
     key: itemKey(row),
     row,
-    ...(more.count ? { count: more.count } : {}),
+    ...(count ? { count } : {}),
   })
   const own = (row: Row) =>
-    line(row, row.listed.away ? {} : { count: row.listed.arc?.unread })
+    line(row, row.listed.away ? undefined : row.listed.arc?.unread)
   // One Arc alone is no folder to fold: its line says its own count.
   const folds = under.length > 0
   if (!folds) return [own(head)]
@@ -487,7 +487,7 @@ function folderOf(
     return [{ ...own(head), folds: false }, ...under.map(own)]
   return [
     {
-      ...line(head, { count: sum?.unread }),
+      ...line(head, sum?.unread),
       ...(sum?.partial && { partial: true as const }),
       folds: true,
     },
