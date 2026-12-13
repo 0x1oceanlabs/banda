@@ -362,15 +362,29 @@ impl Dialler {
     }
 
     /// The loopback port of the machine of `host_key` at `relay`, dialled
-    /// by `seed`'s key, keeping the connection a go just made there.
+    /// by `seed`'s key, keeping the connection a go just made there: with
+    /// `team`, kept as a [`TeamDoor`] too, as [`Dialler::port`] keeps it.
     pub(crate) async fn port_kept(
         self: &Arc<Self>,
         seed: Seed,
         host_key: &str,
         relay: &str,
+        team: Option<DialledTeam>,
     ) -> Result<u16, Refusal> {
         let line = line(&seed, host_key, relay)?;
+        if let Some(team) = team {
+            self.team(&line, &seed, host_key, team);
+        }
         self.bind(seed, line).await
+    }
+
+    /// Closes the connection kept to the machine of `host_key` at `relay`
+    /// for `seed`'s key, as a road held there ended: one that carries
+    /// nothing more may not have closed yet, until QUIC's idle timeout.
+    pub(crate) async fn forget_kept(&self, seed: &Seed, host_key: &str, relay: &str) {
+        if let Ok(line) = line(seed, host_key, relay) {
+            self.forget(&line, b"held no more").await;
+        }
     }
 
     /// The port that carries `line`'s connections: the one it had, or a
