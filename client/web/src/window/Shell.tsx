@@ -19,6 +19,7 @@ import { RemovingProject } from "../settings/RemoveProject"
 import { QuitDialog } from "./Quit"
 import { useWokeNote } from "../calls/woke"
 import { focusedOn } from "./attach"
+import { Closing } from "./closing"
 import { Kept, useKeptHere } from "./here"
 import { tilingShows } from "./shows"
 import { useDocked } from "./docked"
@@ -107,6 +108,7 @@ export function Shell({
   const { sidebar, sidebarWidth, narrow, over, hideOver } = docked
   // The new window's layout, where this device switched to it (ADR 0188).
   const { next, switchWindow } = useWhich()
+  const [closing] = useState(() => new Closing())
   const shown = useOverviewShown()
   const { overviewState, overview } = shown
   const { toggleOverview, closeOverview, leftOverview } = shown
@@ -202,6 +204,7 @@ export function Shell({
     glance,
     pickFlow,
     switchWindow,
+    closing,
     setReveal,
     setQuitting,
   })
@@ -277,7 +280,12 @@ export function Shell({
                   onPointerDown={narrow && sidebarShown ? hideOver : undefined}
                 >
                   {ready && next && (
-                    <Card {...tiles} covered={covered} inset={sideWidth} />
+                    <Card
+                      {...tiles}
+                      closing={closing}
+                      covered={covered}
+                      inset={sideWidth}
+                    />
                   )}
                   {ready && !next && (
                     <Workspaces

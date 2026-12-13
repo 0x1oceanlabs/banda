@@ -9,9 +9,9 @@ import { Button } from "@banda/ui/components/button"
 import { Kbd } from "@banda/ui/components/kbd"
 import { Popover, PopoverContent } from "@banda/ui/components/popover"
 import { tileInFront } from "@banda/ui/pane"
-import { useEffect, useRef } from "react"
+import { useEffect, useEffectEvent, useRef } from "react"
 import { useLabel } from "../registry"
-import { answer, type Asked } from "../window/closing"
+import type { Asked, Closing } from "../window/closing"
 
 /** Where the question stands: under the Pane's tab, or with none, as
  * for a Pane alone, under its head's buttons, where its × is. */
@@ -23,18 +23,18 @@ const anchorOf = (entry: string) => () =>
     `[data-tile="${CSS.escape(entry)}"] [data-slot="pane-buttons"]`
   )
 
-/** The Pane stays, and the keys are its tile's again. */
-const keep = () => {
-  answer(false)
-  tileInFront()?.focus({ preventScroll: true })
-}
-
-export function Asks({ asked }: { asked: Asked }) {
+export function Asks({ asked, closing }: { asked: Asked; closing: Closing }) {
+  // The Pane stays, and the keys are its tile's again.
+  const keep = () => {
+    closing.answer(false)
+    tileInFront()?.focus({ preventScroll: true })
+  }
   // What it ends now: a program that ended while the question stood
   // takes the question with it.
   const ends = useLabel(asked.entry)?.ends
+  const gone = useEffectEvent(keep)
   useEffect(() => {
-    if (ends === undefined) keep()
+    if (ends === undefined) gone()
   }, [ends])
   const close = useRef<HTMLButtonElement>(null)
   if (ends === undefined) return null
@@ -43,13 +43,15 @@ export function Asks({ asked }: { asked: Asked }) {
       open
       onOpenChange={(open, details) => {
         if (open) return
-        // A press elsewhere put the focus where it went.
-        if (details.reason === "outside-press") answer(false)
-        else keep()
+        // Esc keeps it. Whatever else took the question away, a press
+        // elsewhere or a key that moved the focus, put the focus where
+        // it went.
+        if (details.reason === "escape-key") keep()
+        else closing.answer(false)
       }}
     >
+      {/* A dialog, so the window's keys rest while it stands. */}
       <PopoverContent
-        role="alertdialog"
         aria-label="Close this Pane?"
         anchor={anchorOf(asked.entry)}
         align="start"
@@ -64,7 +66,7 @@ export function Asks({ asked }: { asked: Asked }) {
           <Button variant="outline" size="sm" onClick={keep}>
             Keep <Kbd>Esc</Kbd>
           </Button>
-          <Button ref={close} size="sm" onClick={() => answer(true)}>
+          <Button ref={close} size="sm" onClick={() => closing.answer(true)}>
             Close <Kbd>⏎</Kbd>
           </Button>
         </div>

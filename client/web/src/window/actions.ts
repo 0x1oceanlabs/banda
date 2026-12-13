@@ -41,6 +41,7 @@ import { INTENTS, VERB, type Verb } from "@banda/ui/intents"
 import { IN_PROGRAM, type PaneState } from "@banda/ui/pane"
 import { RESET_KEY } from "../actions/actions"
 import { chipOf } from "./attach"
+import type { Closing } from "./closing"
 import { device } from "../boot"
 import { quiet } from "../calls/quiet"
 import { actAs, refused, type Routing } from "../tiling/mount"
@@ -75,6 +76,8 @@ export type Shell = Omit<WindowApi, "open" | "run"> & {
   toggleSidebar: () => void
   /** To the new window on this device, or back (`which.ts`). */
   switchWindow: () => void
+  /** The question before a hand's close, this Window's (`closing.ts`). */
+  closing: Closing
   /** Shows the sidebar, as a notice of many calls asks (ADR 0011). */
   showSidebar: () => void
   /** Drops the drawer, or lifts it (ADR 0025, decision 8). */

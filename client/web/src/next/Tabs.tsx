@@ -81,7 +81,8 @@ export function CardTabs({
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => frame.focus(entry.id)}
               onAuxClick={(event) => {
-                if (event.button === 1 && closes) frame.close(entry.id)
+                if (event.button === 1 && closes)
+                  (frame.closeByHand ?? frame.close)(entry.id)
               }}
             >
               {call ? (
@@ -106,7 +107,7 @@ export function CardTabs({
                 title="Close"
                 className="mr-1 size-5 shrink-0 text-muted-foreground/70"
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => frame.close(entry.id)}
+                onClick={() => (frame.closeByHand ?? frame.close)(entry.id)}
               >
                 <XIcon />
               </Button>
