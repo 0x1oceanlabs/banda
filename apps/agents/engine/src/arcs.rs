@@ -259,9 +259,8 @@ enum Pass {
 
 impl Pass {
     /// Whether it elects, and whether it heals, from a read `whole` or not:
-    /// an election heals only where a machine did not answer, as a read
-    /// waits for every Project here to open (#3186, where the machine has
-    /// its scope, as an engine's has).
+    /// an election heals only where a machine did not answer, at a start
+    /// too, as a read waits for every Project here to open (#3186).
     fn may(&self, whole: bool) -> (bool, bool) {
         match self {
             Pass::Elects { partly } => (whole || *partly, !whole),
