@@ -36,7 +36,7 @@ import { TILING_ACTIONS } from "../tiling/actions"
  * for what names them (ADR 0068, decision 4), and `own` what the reset
  * chord does. In the new window (`next`) the Tiling's are left out.
  */
-export function useKeys(next: boolean) {
+export function useKeys(next = false) {
   const lookKeys = useLookKeys()
   const said = JSON.stringify([lookKeys.mod, lookKeys.binds])
   const [shipped, setShipped] = useState<string>()
