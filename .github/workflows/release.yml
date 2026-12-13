@@ -322,6 +322,13 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    # Read by electron-builder.config.mjs and the check below; empty outside
+    # the environment `release`, so nothing is signed.
+    env:
+      AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+      AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+      AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+      AZURE_SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
     strategy:
       fail-fast: false
       matrix:
@@ -360,7 +367,7 @@ jobs:
           restore-keys: electron-windows-
       # Azure's CLI signed in for the hour of the pack, which Artifact
       # Signing's PowerShell module signs by.
-      - if: vars.AZURE_SIGNING_ENDPOINT != ''
+      - if: env.AZURE_SIGNING_ENDPOINT != ''
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
@@ -369,12 +376,6 @@ jobs:
       - name: pack
         env:
           BANDA_VERSION: ${{ needs.which.outputs.version }}
-          # Read by electron-builder.config.mjs; empty outside the
-          # environment `release`, so nothing is signed.
-          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
-          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
-          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
-          AZURE_SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
         run: scripts/package.sh ${{ matrix.app }}
       # Each app is packed into a folder of its own (scripts/package.sh). A
       # Dev runs main's copy of this file on the commit whose `ci` passed,
@@ -391,23 +392,20 @@ jobs:
       - name: signed
         if: needs.which.outputs.publish == 'true'
         shell: pwsh
-        env:
-          ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
-          PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
         run: |
-          if (-not $env:ENDPOINT -or -not (Select-String -Quiet azureSignOptions client/desktop/electron-builder.config.mjs)) {
+          if (-not $env:AZURE_SIGNING_ENDPOINT -or -not (Select-String -Quiet azureSignOptions client/desktop/electron-builder.config.mjs)) {
             Write-Output "::warning::Windows' files are not signed: no Artifact Signing account in the environment release, or a commit from before signing"
             exit 0
           }
-          if (-not $env:PUBLISHER) { Write-Output "::error::AZURE_SIGNING_PUBLISHER is not set"; exit 1 }
+          if (-not $env:AZURE_SIGNING_PUBLISHER) { Write-Output "::error::AZURE_SIGNING_PUBLISHER is not set"; exit 1 }
           $files = @(Get-ChildItem "$env:DIST/*-x64.exe") + @(Get-ChildItem -Recurse "$env:DIST/win-unpacked" -Filter *.exe)
           $wrong = $files | Where-Object {
             $signature = Get-AuthenticodeSignature $_.FullName
-            $signature.Status -ne 'Valid' -or $signature.SignerCertificate.GetNameInfo('SimpleName', $false) -ne $env:PUBLISHER
+            $signature.Status -ne 'Valid' -or $signature.SignerCertificate.GetNameInfo('SimpleName', $false) -ne $env:AZURE_SIGNING_PUBLISHER
           }
-          foreach ($file in $wrong) { Write-Output "::error::$($file.FullName) is not signed by $env:PUBLISHER" }
+          foreach ($file in $wrong) { Write-Output "::error::$($file.FullName) is not signed by $env:AZURE_SIGNING_PUBLISHER" }
           if ($wrong) { exit 1 }
-          Write-Output "$($files.Count) files signed by $env:PUBLISHER"
+          Write-Output "$($files.Count) files signed by $env:AZURE_SIGNING_PUBLISHER"
       # Banda Dev's is dev.yml, Banda's latest.yml (ADR 0092, decision 12),
       # named, as the folder holds electron-builder's builder-debug.yml too.
       - name: the update file is there
