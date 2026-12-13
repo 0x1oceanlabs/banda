@@ -9,12 +9,13 @@
  * machine's door, each part does nothing, and what answers says so, but
  * the engine: a browser's is the door that served it (`browser.ts`).
  */
-import type { Address, Params } from "@banda/contract"
+import type { Address } from "@banda/contract"
 import type { Machine } from "@banda/contract/network"
 import type { Look } from "@banda/contract/look"
 import {
   type ActAnswer,
   type ActAsk,
+  type BytesUse,
   type Cap,
   type Device,
   type EngineAt,
@@ -29,6 +30,14 @@ import {
 import type { Host } from "@banda/desktop/bridge"
 import { servedAgain } from "../safe/starts"
 import { browser } from "./browser"
+
+/** The host of `app://` main relays each byte URL by (`relay`). */
+const HOST: Readonly<Record<BytesUse, string>> = {
+  file: "files",
+  media: "files",
+  page: "preview",
+  upload: "upload",
+}
 
 /** The desktop's bridge as each part is used; none without the desktop. */
 const desktop = (): Host | undefined => window.banda
@@ -69,13 +78,11 @@ export const device = {
    * 4b and 4c); in a browser, at the door. */
   bytes: (
     token: string,
-    use: Params<"bytes.issue">["use"] | "upload",
+    use: BytesUse,
     machine: string | null
   ): string | null => {
     if (!desktop()) return browser.bytes(token, use, machine)
-    const host =
-      use === "page" ? "preview" : use === "upload" ? "upload" : "files"
-    return `app://${host}/${machine === null ? "" : `${machine}/`}${token}`
+    return `app://${HOST[use]}/${machine === null ? "" : `${machine}/`}${token}`
   },
   /** The other machines of `hosts.toml`, as the desktop reaches them over
    * ssh (ADR 0081, decision 4). A browser has those the machine at its

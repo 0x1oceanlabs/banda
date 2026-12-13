@@ -9,6 +9,7 @@
  */
 import { useEffect, useMemo, useState } from "react"
 import type { Engine, Params, ProjectId } from "@banda/contract"
+import type { BytesUse } from "@banda/core"
 
 /** How a URL is asked for: the engine gives a token for a path, or
  * refuses it. A Mint may answer more than a URL, as a Visual's says when
@@ -19,9 +20,8 @@ export type Mint<T = string> = (path: string) => Promise<T | null>
  * sound's alone, or a page for a frame (`bytes.issue`). */
 export type Use = Params<"bytes.issue">["use"]
 
-/** What a token's URL is for: a `Use`, or bytes going up by a token a
- * module's command gave (`upload`, P4-2). */
-export type Route = Use | "upload"
+/** What a token's URL is for, as the device names it (`BytesUse`). */
+export type Route = BytesUse
 
 /** How long after one URL the next is asked for: within its hour. */
 const RENEW = 50 * 60 * 1000

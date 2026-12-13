@@ -16,6 +16,10 @@ import type { PaneState, Place } from "./pane"
 import type { PaneDevice } from "./route"
 import type { Args } from "./run"
 
+/** What a byte URL is for: a token's use (`bytes.issue`), or bytes going
+ * up by a token a module's command gave (`upload`, P4-2). */
+export type BytesUse = Params<"bytes.issue">["use"] | "upload"
+
 /**
  * Where the window's page finds this machine's engine, as the desktop
  * tells it (ADR 0124, decision 5): at its door, as the device this
@@ -245,11 +249,7 @@ export interface Device extends Pick<PaneDevice, "has"> {
    * device's name for it. The desktop relays its own hosts to each
    * engine; a browser reads them at each machine's door. None where this
    * device reaches no such machine. Never kept (ADR 0106, law 2). */
-  bytes: (
-    token: string,
-    use: Params<"bytes.issue">["use"] | "upload",
-    machine: string | null
-  ) => string | null
+  bytes: (token: string, use: BytesUse, machine: string | null) => string | null
   /** Where a file another app dropped is on this computer's disk, as the
    * desktop reads it; none in a browser, which never says. A Pane holds
    * it stamped (`PaneDevice.pathOf`). */

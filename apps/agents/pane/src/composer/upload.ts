@@ -29,16 +29,17 @@ export async function bytesOf(
   file: Blob
 ): Promise<Bytes> {
   const base64 = async () => ({ data: base64Of(await dataUrl(file)) })
-  if (!readsTokensOf(engine)) return base64()
+  if (!readsTokensOf(engine) || older.has(engine)) return base64()
   const asked = { use: used, size: file.size }
   const given = await engine
     // A read before an act, so it fails at once while the machine is
     // away, as the act does (ADR 0106, law 4).
     .call("agents.upload", asked, { project, once: true })
     .catch((error: unknown) => {
-      if (error instanceof Refused && lacks(error.refusal, "agents.upload"))
-        return null
-      throw error
+      if (!(error instanceof Refused) || !lacks(error.refusal, "agents.upload"))
+        throw error
+      older.add(engine)
+      return null
     })
   const at = given && tokenUrl(engine, given.token, "upload")
   if (!given || !at) return base64()
@@ -50,6 +51,9 @@ export async function bytesOf(
   if (!sent.ok) throw new Error(`The bytes did not go up: ${sent.status}`)
   return { bytes: given.token }
 }
+
+/** The sessions whose engine has no `agents.upload`, asked no more. */
+const older = new WeakSet<Engine>()
 
 /** How long the bytes may take to go up: a machine gone away on the way
  * leaves the request without an end. */

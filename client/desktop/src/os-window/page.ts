@@ -17,7 +17,7 @@
 import { join, resolve, sep } from "node:path"
 import { pathToFileURL } from "node:url"
 import { type Look as LookValue, WALLPAPER_URL } from "@banda/contract/look"
-import { type Engine, Look } from "@banda/desktop-kit"
+import { type Engine, HOSTS, Look } from "@banda/desktop-kit"
 import { Effect, FiberSet, Layer } from "effect"
 import { app, net, protocol, session } from "electron"
 import { relayed } from "../bytes"
@@ -166,16 +166,14 @@ export const pageLayer = (folder: string) =>
     Effect.gen(function* () {
       const look = yield* Look
       const run = yield* FiberSet.makeRuntimePromise<Engine | Hosts>()
-      // The byte host, the sandbox host and the host bytes go up by
-      // (P4-2), which ask main for no page.
-      const relaying = new Set(["files", "preview", "upload"])
       // The host a frame shows: the sandbox host's. The byte host serves
       // any file, so no frame shows one.
       const framedHosts = ["preview"]
       const csp = cspOf(framedHosts.map((host) => `app://${host}`))
       const doors = (yield* Hosts).doors
       const answer = (request: Request) => {
-        if (relaying.has(new URL(request.url).host))
+        // The hosts main relays to an engine ask it for no page.
+        if (Object.hasOwn(HOSTS, new URL(request.url).host))
           return Effect.promise(() => run(relayed(request)))
         if (request.url.split("?")[0] === WALLPAPER_URL)
           return Effect.flatMap(look.current, (now) =>
