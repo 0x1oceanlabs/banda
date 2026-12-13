@@ -19,7 +19,7 @@
 //! A refused device is dialled there no more until the Person asks again
 //! (`retry`): no timer here knocks at a door that refused the key. One
 //! away is dialled again only after a wait that doubles from one second
-//! to a minute, however often it is asked.
+//! to ten, however often it is asked.
 
 use crate::dialled::{Dial, Dialled, Seed, Signer};
 pub(crate) use crate::reaches::{At, Reaches};

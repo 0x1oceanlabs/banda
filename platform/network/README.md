@@ -287,10 +287,9 @@ relay's port), and why it last went anew, said with the road it holds
 after. A live road is watched by its own session's ping every 5 s, some
 1.2 KB a minute, and by its close: a session that closes, or two pings
 unanswered, ends it. The rule against flapping: a road that ended is an
-away there, and the next go waits as `Reaches` waits, 1 s doubling to a
-minute, counted on across a road that held less than a minute
-(`HELD_LONG`), for every go to that machine; a hold goes again within
-10 s however long that is, as asking is cheap; a relay road that ended
+away there, and the next go waits as `Reaches` waits, 1 s doubling to
+10 s, counted on across a road that held less than a minute
+(`HELD_LONG`), for every go to that machine; a relay road that ended
 has its connection closed, so the next go dials anew. Where a relay is
 there, the door on the tailnet is asked again after 10 s, doubling to 5
 minutes, and after one that held less than a minute, by the one go's
@@ -329,7 +328,7 @@ carries it), which a receipt would replay stale.
   a go says `retry` for a Person's gesture.
 - **Away.** A relay's refusal, a connection closed with `GONE`, or no
   answer is `away`. A go dials it again only after a wait that doubles
-  from one second to a minute; a connection the page or the Quiet asks
+  from one second to ten; a connection the page or the Quiet asks
   for is not held by that wait. Two goes to one machine at once are one:
   the second hears `connecting`.
 
