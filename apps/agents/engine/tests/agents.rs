@@ -7846,8 +7846,8 @@ struct Road {
     /// While set, the other machine's Banda is older than every command,
     /// and than `waits`, which it reads as nothing.
     older: Arc<AtomicBool>,
-    /// While set, an answer it brings says nothing of its Project's
-    /// trust, as an engine from before `Answered.trusted` carries it.
+    /// While set, an answer or a wait's end it brings says nothing of its
+    /// Project's trust, as an engine from before carries it.
     unsaid: Arc<AtomicBool>,
     /// The other machine's name, as the network has it.
     name: &'static str,
@@ -7892,7 +7892,7 @@ impl banda_kernel::Machines for Road {
         let (to, command) = (Some(bring.to), bring.command);
         let mut params = bring.params;
         if self.unsaid.load(SeqCst)
-            && bring.method == "agents.answered"
+            && ["agents.answered", "agents.ended"].contains(&bring.method.as_str())
             && let Some(said) = params.as_object_mut()
         {
             said.remove("trusted");
@@ -9046,8 +9046,8 @@ async fn an_answer_an_older_engine_carries_is_held_and_its_question_says_so() {
     };
     assert_eq!(
         title,
-        "Let in the answer of \"hello\" in Work on arc? That machine's Banda is older and does \
-         not say whether its Project is trusted."
+        "Let in the answer of \"hello\" in Work on arc? Banda on arc is older and does not say \
+         whether its Project is trusted: update it."
     );
     assert_eq!(view.turns.len(), 1, "the answer opened no turn");
 }
@@ -9118,6 +9118,48 @@ async fn a_task_that_holds_a_message_takes_it_along_to_another_machine() {
     assert_eq!(from.unwrap().machine.as_deref(), Some("m1pro"));
     let answered = |view: &ThreadView| sent(view) == ["sent to hi there: count (Answered)"];
     on_mac.until(&a, answered).await;
+}
+
+/// The news of a wait an older engine carries says nothing of its
+/// Project's trust: Banda leaves out what that Task replied, and says its
+/// Banda is older and to update it, not that the Person did not trust it.
+#[tokio::test]
+async fn the_news_of_a_wait_an_older_engine_carries_says_to_update_it() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, Switches { unsaid, .. }) = two_machines(arc.path(), mac.path()).await;
+    let (a, _) = on_arc.finish(None, "hello").await;
+    let (b, vb) = on_mac.finish(None, "hi there").await;
+
+    unsaid.store(true, SeqCst);
+    let wait = json!({ "task": a, "project": on_arc.project });
+    (on_mac.call(agent_of(&vb), "agents.wait", wait))
+        .await
+        .unwrap();
+    on_arc.finish(Some(&a), "count").await;
+    let view = on_mac.until(&b, settled(2)).await;
+    let news = notices(&view);
+    assert_eq!(news.len(), 1, "{:?}", texts(&view));
+    assert!(
+        news[0].ends_with(
+            "Banda leaves out what it replied: Banda on that Task's machine is older and does \
+             not say whether its Project is trusted: update it there."
+        ),
+        "{news:?}"
+    );
+
+    // Where the Person holds that one Project, theirs is the reason.
+    let hold = json!({ "project": on_arc.project, "says": "hold" });
+    (on_mac.call(on_mac.person(), "agents.set_inbound", hold))
+        .await
+        .unwrap();
+    let wait = json!({ "task": a, "project": on_arc.project });
+    (on_mac.call(agent_of(&vb), "agents.wait", wait))
+        .await
+        .unwrap();
+    on_arc.finish(Some(&a), "count").await;
+    let view = on_mac.until(&b, settled(3)).await;
+    let news = notices(&view);
+    assert!(news[1].contains("is your Person's to let in"), "{news:?}");
 }
 
 /// The news of a wait says what the Task replied, its Project's word:

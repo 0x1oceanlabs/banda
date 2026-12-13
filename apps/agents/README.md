@@ -923,8 +923,9 @@ PR.
   which reads as not trusted), and an answer from a Project not trusted
   is held by the same Question, "Let in the answer of …", counted with
   the messages held. Where the engine said nothing, the Question says
-  that, "That machine's Banda is older and does not say whether its
-  Project is trusted.", with shorter names so it fits a title
+  that, and what to update (ADR 0183, decision 3): "Banda on arc is
+  older and does not say whether its Project is trusted: update it.",
+  the title cut first so it fits a title, never the machine
   (`held::asks`). Let in, it opens its turn as an answer; refused, by
   the Person, the rule, the day or the count, the asking Task's Agent is
   told once, as Banda's word, which names that Task by its ID and not
@@ -987,7 +988,10 @@ PR.
   only ends the wait of a Project trusted no longer. The news says what
   that Task replied, so it meets the same rule (`Ended.trusted`): from
   a Project this one does not accept, Banda says only that the watch
-  ended, and asks no one. A watched Project
+  ended, and asks no one. One whose engine said nothing of its trust
+  reads as not trusted, and where it would be held, Banda says that
+  Task's machine has an older Banda to update, not what the Person
+  said: the engine has no name for that machine. A watched Project
   removed tells no one (#2374).
 - **A turn says what a Person may do with it** (`can`, ADR 0014): stop
   it, try it again, change, take back or send its message now, or send a
