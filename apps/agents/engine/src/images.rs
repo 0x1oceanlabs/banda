@@ -8,7 +8,9 @@
 //! The sweep lets such files go once they are a day old.
 
 use crate::model::{Image, ImageId};
+use crate::store;
 use banda_kernel::Refusal;
+use banda_kernel::{Error, ModuleProject};
 use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -136,6 +138,25 @@ pub(crate) async fn blocking<T: Send + 'static>(
     tokio::task::spawn_blocking(work)
         .await
         .map_err(io::Error::other)?
+}
+
+/// Lets go of the images no message took within a day: their rows, then
+/// their files. A file whose row went first is swept the next time.
+pub async fn sweep(project: ModuleProject, images: Images) {
+    let found = project
+        .write(|tx| {
+            let last = UNSENT_LAST.as_millis() as i64;
+            let gone = store::drop_unsent_images(tx.sql(), tx.now() - last)?;
+            Ok((gone, store::image_ids(tx.sql())?))
+        })
+        .await;
+    let swept = match found {
+        Ok((gone, known)) => images.sweep(gone, known).await.map_err(Error::from),
+        Err(error) => Err(error),
+    };
+    if let Err(error) = swept {
+        tracing::warn!(%error, "could not sweep the images no message took");
+    }
 }
 
 #[cfg(test)]

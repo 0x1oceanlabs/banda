@@ -19,7 +19,7 @@ use crate::model::{Fact, ThreadId, TurnState};
 use crate::rules::Event;
 use crate::rules::archive::may_delete;
 use crate::visuals::Visuals;
-use crate::{emit, marks, store, sweep, sweep_visuals, writer};
+use crate::{emit, images, marks, store, visuals, writer};
 use banda_kernel::{Error, ModuleProject, Participant, Refusal, Tx};
 use std::sync::Arc;
 
@@ -147,6 +147,6 @@ pub fn let_go(live: &Arc<Live>, project: &ModuleProject, thread: ThreadId, copy:
             .await;
     });
     let data = project.data();
-    tokio::spawn(sweep(project.clone(), Images::of(data)));
-    tokio::spawn(sweep_visuals(project.clone(), Visuals::of(data)));
+    tokio::spawn(images::sweep(project.clone(), Images::of(data)));
+    tokio::spawn(visuals::sweep_unnamed(project.clone(), Visuals::of(data)));
 }
