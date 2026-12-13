@@ -233,7 +233,7 @@ pub async fn start(
             if let Some(why) = crate::full_access::runs_supervised(settings.mode, chosen, &fence) {
                 settings.mode = crate::model::Mode::Supervised;
                 store::set_turn_settings(tx.sql(), turn.id, &settings)?;
-                crate::supervised(tx, banda, turn.thread, &fence, why)?;
+                crate::full_access::supervised(tx, banda, turn.thread, &fence, why)?;
             }
             Ok(Some((turn, message, settings)))
         })
