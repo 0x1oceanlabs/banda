@@ -37,6 +37,9 @@ PR.
   messages its own Agent wrote its Person in the turns after `seen`, or
   in its latest turn that began when none is seen, but a turn another
   Task asked (`store::unread`, for Arcs alone in `listing::listed`).
+  `tasks` says the sum of the Project's Arcs not archived, whatever its
+  limit, as `arcs` `{unread, of}` (`model::ArcsUnread`): the Arcs' folder
+  adds every list's, of each Project and machine, and counts nothing.
 
 - **A Person has one main Arc** (ADR 0187; `arcs.rs`), the others under
   it: `agents_threads.main`, `main` on the card and `agents.arcs`. It is
