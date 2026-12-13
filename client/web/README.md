@@ -97,7 +97,11 @@ PR.
   the card asks the engine to take back (`left` of `cardOf`), so the two
   stand beside each other once more. A Thread and a Pane stacked in one
   column have no ⤢ and no ◨: one column's fact cannot say which side
-  has the card. Every Pane of every workspace stays
+  has the card. The border between the two
+  sides is dragged (`next/Border.tsx`, row 52): the Agent's column is as
+  wide as the Thread's column says, the engine's `width` as a share of
+  the card (`workspaces.size`), drawn between the two sides' leasts; a
+  double-click gives the look's back. Every Pane of every workspace stays
   drawn, hidden but the ones the card shows, as the Strips keep theirs,
   so a Task left and come back to is built once. With no room for two
   sides every Pane is a tab, the Thread first. Under the drawer or the
