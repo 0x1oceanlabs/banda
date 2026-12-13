@@ -834,8 +834,9 @@ html[data-still] :is([data-slot="satellite"], [data-sat-motion]) {
  * measures it, and it plays nothing as time goes.
  */
 [data-slot="fade-text"] {
-  /* Said once: whole, then fading over its last 1.75rem. */
-  --fade: linear-gradient(to right, #000 calc(100% - 1.75rem), transparent);
+  /* Said once: whole, then fading over its last 1.75rem; in degrees, as
+     the browser says it once computed. */
+  --fade: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent);
   animation: fade-text 1ms both;
   animation-timeline: scroll(self inline);
 }
