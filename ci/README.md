@@ -15,27 +15,6 @@ One status, `ci`, sums them up. A PR that changes only Markdown or
 `docs/` passes it without running them. The ruleset requires `ci` and
 `not waiting for Roma` (`waits.yml`, which says why).
 
-## The merge queue
-
-Main has a merge queue since 2026-12-13 (#2797). Before it, two PRs green
-apart could merge red together.
-
-- **A session does as before.** It runs `gh pr merge --auto --rebase`.
-  Once the PR is green, GitHub puts it in the queue.
-- **The queue tests a group.** It makes the group's commit: main with the
-  PRs ahead and this one on top. `ci` runs on that commit as on a push:
-  every part, whatever the PR changed. `not waiting for Roma` reads the
-  PR again there, as its group's run starts: one labelled `waits-roma`
-  before that fails its group. One labelled later is taken out of the
-  queue by hand, on its page.
-- **While it waits,** `gh pr view` says the PR is queued, and
-  `gh run list --event merge_group` shows the groups' runs.
-- **If the group fails,** the queue takes the PR out, and it is its
-  author's: read the group's run, fix it or wait out a flake, and arm it
-  again.
-- **The queue's rule is in the ruleset.** The central session turns it
-  off again if flakes stall it.
-
 `site`, `scripts/check.sh site`, checks banda.so (ADR 0128): the format
 and lints of `site/`, its types, and its build, with no Rust and no
 Electron. It runs when a PR changes the site or what it is built of
@@ -82,6 +61,27 @@ PRs and a fork's skip it.
 
 How long it took, on devbox and here, is in
 `docs/research/2026-11-11-ci-devbox-to-github.md`.
+
+## The merge queue
+
+Main has a merge queue since 2026-12-13 (#2797). Before it, two PRs green
+apart could merge red together.
+
+- **The queue tests a group.** A PR armed as before
+  (`gh pr merge --auto --rebase`) joins it once green. The queue makes
+  the group's commit: main with the PRs ahead and this one on top. `ci`
+  runs there the parts that what the group changed asks for, as a PR's
+  run does. `not waiting for Roma` reads the PR again there, as its
+  group's run starts: one labelled `waits-roma` before that fails its
+  group. One labelled later is taken out of the queue by hand, on its
+  page.
+- **While it waits,** `gh pr view` says the PR is queued, and
+  `gh run list --event merge_group` shows the groups' runs.
+- **If the group fails,** the queue takes the PR out, and it is its
+  author's: read the group's run, fix it or wait out a flake, and arm it
+  again.
+- **The queue's rule is in the ruleset.** The central session turns it
+  off again if flakes stall it.
 
 ## Windows
 
