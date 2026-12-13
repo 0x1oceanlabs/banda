@@ -155,17 +155,15 @@ pub trait Machines: Send + Sync + 'static {
     async fn gather(&self, gather: Gather) -> Vec<Gathered>;
 }
 
-/// The road, once the engine gave it, and the Projects this machine
-/// found as it started and has not opened yet, which a read of every
-/// Project waits for (#3186).
+/// The road, once the engine gave it, and the Projects this machine found
+/// as it started and has not opened yet, which a read waits for (#3186).
 #[derive(Default)]
 pub(crate) struct Peers {
     road: OnceLock<Arc<dyn Machines>>,
     untried: watch::Sender<Vec<ProjectId>>,
 }
 
-/// How long a read waits for the first opening: with [`EACH_READS`],
-/// within what another machine waits ([`GATHERING`]).
+/// How long a read waits for the first opening: with [`EACH_READS`], within [`GATHERING`].
 const OPENING: Duration = Duration::from_secs(1);
 
 impl Peers {
@@ -174,8 +172,7 @@ impl Peers {
         self.untried.send_replace(untried);
     }
 
-    /// Waits, within [`OPENING`], for this machine's first opening to
-    /// end: the Projects it had not opened yet when it did not.
+    /// Waits, within [`OPENING`], for the first opening: what it had not opened.
     pub(crate) async fn whole(&self) -> Vec<ProjectId> {
         let mut untried = self.untried.subscribe();
         let _ = tokio::time::timeout(OPENING, untried.wait_for(Vec::is_empty)).await;
