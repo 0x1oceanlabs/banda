@@ -394,16 +394,25 @@ impl Client {
     }
 
     /// Asks whether the engine still answers (`ping`), and waits for its
-    /// `pong`: a failure where the connection broke or closed first.
-    pub async fn ping(&mut self) -> Result<(), Failure> {
+    /// `pong` within `within`: false where none came in time, a failure
+    /// where the connection broke or closed first.
+    pub async fn ping(&mut self, within: std::time::Duration) -> Result<bool, Failure> {
         let id = self.next_id();
+        // Sent whole, then only its answer is waited for in time: a read
+        // let go of leaves the socket whole.
         self.send(&ClientFrame::Ping { id }).await?;
-        loop {
-            if let EngineFrame::Pong { id: said, .. } = self.receive().await?
-                && said == id
-            {
-                return Ok(());
+        let pong = async {
+            loop {
+                if let EngineFrame::Pong { id: said, .. } = self.receive().await?
+                    && said == id
+                {
+                    return Ok(());
+                }
             }
+        };
+        match tokio::time::timeout(within, pong).await {
+            Ok(said) => said.map(|()| true),
+            Err(_) => Ok(false),
         }
     }
 

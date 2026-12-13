@@ -75,7 +75,8 @@ mod shown;
 pub use dialled::{Dial, Dialled, DialledTeam, Seed, Signer, TeamAt, TeamDoor};
 use files::{keep_json, read_or_none, read_or_set_aside, set_aside};
 pub use going::{
-    Coming, Gone, Hello, Ping, Reach, Reached, Road, Step, WAITS_FIRST, WAITS_MOST, Welcomed,
+    Coming, Gone, Hello, Ping, Pinged, Reach, Reached, Road, Step, WAITS_FIRST, WAITS_MOST,
+    Welcomed,
 };
 use handed::reaching;
 pub use holding::{DOOR_FIRST, DOOR_MOST, Held, Hold, PINGS_EVERY};

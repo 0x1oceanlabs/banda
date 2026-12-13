@@ -145,8 +145,19 @@ pub trait Welcomed: std::any::Any + Send {
     async fn ask(&mut self, method: &str, params: Value) -> Result<Value, Option<Refusal>>;
 
     /// Whether the door still answers on this session: its `pong` to a
-    /// `ping`. False where the session ended.
-    async fn ping(&mut self) -> bool;
+    /// `ping` within `within`. The ping is sent whole first, so one
+    /// answered late leaves the session whole.
+    async fn ping(&mut self, within: Duration) -> Pinged;
+}
+
+/// How a session answered a ping.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pinged {
+    Answered,
+    /// No `pong` came in time.
+    Silent,
+    /// The session ended.
+    Closed,
 }
 
 /// A machine a device reaches, and where its last go left it there: none
@@ -1119,6 +1130,50 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_road_ended_writes_over_no_newer_word_and_one_that_held_short_waits_longer() {
+        let reaches = Reaches::default();
+        let at = (
+            SecretKey::from_bytes(&[1; 32]).public(),
+            SecretKey::from_bytes(&[2; 32]).public(),
+        );
+        let away = || Reach::Away {
+            why: "it stopped answering".to_owned(),
+        };
+        let waits = |secs| Some(Instant::now() + Duration::from_secs(secs));
+        let (relay, door) = (
+            Reach::Live { road: Road::Relay },
+            Reach::Live { road: Road::Door },
+        );
+        reaches.set(at, relay.clone());
+        tokio::time::advance(Duration::from_secs(5)).await;
+        assert_eq!(reaches.ended(at, away()), Some(away()));
+        assert_eq!(reaches.waits_until(&at), waits(1));
+        // A connection made there ends the wait, and its count stands.
+        reaches.opened(&at);
+        assert_eq!(reaches.waits_until(&at), None);
+        reaches.set(at, relay.clone());
+        tokio::time::advance(Duration::from_secs(5)).await;
+        reaches.ended(at, away());
+        assert_eq!(reaches.waits_until(&at), waits(2), "held short twice");
+        // A move to another road holds anew: the door that drops soon
+        // after a relay that held a minute still counts on.
+        reaches.set(at, relay);
+        tokio::time::advance(HELD_LONG).await;
+        reaches.set(at, door.clone());
+        tokio::time::advance(Duration::from_secs(5)).await;
+        reaches.ended(at, away());
+        assert_eq!(reaches.waits_until(&at), waits(4));
+        // A refusal said meanwhile stands over a road's end.
+        reaches.set(at, door);
+        let refused = Reach::Refused {
+            code: Code::Revoked,
+            why: "This device was removed from this machine.".to_owned(),
+        };
+        reaches.set(at, refused.clone());
+        assert_eq!(reaches.ended(at, away()), Some(refused));
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_machine_away_is_dialled_again_after_a_wait_that_doubles_to_a_minute() {
         let (roads, reaches, host) = (Fake::default(), Reaches::default(), host());
         let seed = Seed([1; 32]);
@@ -1251,8 +1306,8 @@ mod tests {
         async fn ask(&mut self, _: &str, _: Value) -> Result<Value, Option<Refusal>> {
             unreachable!("a go asks nothing")
         }
-        async fn ping(&mut self) -> bool {
-            true
+        async fn ping(&mut self, _: Duration) -> Pinged {
+            Pinged::Answered
         }
     }
 

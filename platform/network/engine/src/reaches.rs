@@ -82,7 +82,13 @@ impl Reaches {
                 let aways = if held_long { 1 } else { aways + 1 };
                 (aways, Some(Instant::now() + wait(aways)), None)
             }
-            Reach::Live { .. } => (aways, None, live_since.or_else(|| Some(Instant::now()))),
+            // Since the road it is live on now: a move to another road
+            // holds anew.
+            Reach::Live { .. } => {
+                let same = was.as_ref().is_some_and(|was| was.reach == reach);
+                let since = live_since.filter(|_| same);
+                (aways, None, since.or_else(|| Some(Instant::now())))
+            }
             _ => (0, None, None),
         };
         let now = Held {
@@ -114,13 +120,26 @@ impl Reaches {
         }
     }
 
+    /// A road live on `at` ended so, `reach`: kept only while it is still
+    /// live there, as another go, a refusal or a connection closed as
+    /// gone may have said more since. What `at` holds now.
+    pub(crate) fn ended(&self, at: At, reach: Reach) -> Option<Reach> {
+        match self.of(&at) {
+            Some(Reach::Live { .. }) => Some(self.set(at, reach)),
+            now => now,
+        }
+    }
+
     /// A connection to `at` was made: the road is there again, and a
-    /// dial waits no more.
+    /// dial waits no more. Its count of aways stands, so a road that
+    /// comes and goes still waits longer each time it ends.
     pub(crate) fn opened(&self, at: &At) {
-        if let Some(held) = self.0.held.lock().unwrap().get_mut(at)
+        let mut held = self.0.held.lock().unwrap();
+        if let Some(held) = held.get_mut(at)
             && matches!(held.reach, Reach::Away { .. })
+            && held.until.take().is_some()
         {
-            (held.aways, held.until) = (0, None);
+            self.0.changed.send_modify(|count| *count += 1);
         }
     }
 

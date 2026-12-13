@@ -306,8 +306,8 @@ mod tests {
             };
             Ok(json!({ "quiet": quiet, "here_only": false }))
         }
-        async fn ping(&mut self) -> bool {
-            true
+        async fn ping(&mut self, _: std::time::Duration) -> crate::going::Pinged {
+            crate::going::Pinged::Answered
         }
     }
 

@@ -23,7 +23,7 @@
 //! wait that doubles from [`DOOR_FIRST`] to [`DOOR_MOST`].
 
 use crate::dialled::{DialledTeam, Seed, TeamAt};
-use crate::going::{At, Gone, HELD_LONG, Hello, Reach, Road, Welcomed, reach_of};
+use crate::going::{At, Gone, HELD_LONG, Hello, Pinged, Reach, Road, Welcomed, reach_of};
 use crate::{Machine, Paired};
 use banda_kernel::{Call, DeviceId, Refusal, Stream, watching_as};
 use schemars::JsonSchema;
@@ -206,11 +206,13 @@ impl Holding {
             Err(why) => Reach::Away { why },
         };
         // A road that ended is where the device stands there, and the
-        // next go waits as that says.
+        // next go waits as that says: unless another go, a refusal or a
+        // connection closed as gone said more meanwhile.
         if let Reach::Away { why: dropped } = &ended {
             *why = Some(dropped.clone());
         }
-        let reach = self.paired.0.dialler.reaches.set(self.at, ended);
+        let reaches = &self.paired.0.dialler.reaches;
+        let reach = reaches.ended(self.at, ended.clone()).unwrap_or(ended);
         self.say(Held::of(reach.clone()));
         self.wait(Some(&machine), Some(&reach)).await;
     }
@@ -238,8 +240,9 @@ impl Holding {
     }
 
     /// Waits until the record or the state there is no longer the
-    /// `machine` and `reach` its go ended at, or the wait of an away
-    /// ends: another machine's state does not wake it.
+    /// `machine` and `reach` its go ended at, or the wait of the away it
+    /// ended at ends, or no longer stands, as a connection was made there:
+    /// another machine's state does not wake it.
     async fn wait(&self, machine: Option<&Machine>, reach: Option<&Reach>) {
         let paired = &self.paired.0;
         let reaches = &paired.dialler.reaches;
@@ -251,7 +254,10 @@ impl Holding {
             if moved || self.machine().as_ref() != machine {
                 return;
             }
-            let until = reaches.waits_until(&self.at);
+            let until = reach.and(reaches.waits_until(&self.at));
+            if matches!(reach, Some(Reach::Away { .. })) && until.is_none() {
+                return;
+            }
             tokio::select! {
                 Ok(()) = kept.changed() => {}
                 Ok(()) = members.changed() => {}
@@ -287,7 +293,8 @@ impl Holding {
     /// Live there on `road`, at `address`, by `session`, until that road
     /// ends; through the relay, moving to the door on the tailnet once it
     /// says welcome. `why` it went anew is said with it. Where the device
-    /// stands there as it ends: away, or refused by its door.
+    /// stands there as it ends: away, or refused by its door. The relay's
+    /// connection kept for it is closed as it ends, or as it is let go of.
     async fn live(
         &mut self,
         mut road: Road,
@@ -296,31 +303,49 @@ impl Holding {
         machine: &Machine,
         why: Option<String>,
     ) -> Reach {
+        let mut carried = Carried {
+            paired: self.paired.clone(),
+            seed: self.seed.clone(),
+            host_key: self.host_key.clone(),
+            relay: machine.relay.clone().filter(|_| road == Road::Relay),
+        };
+        let paired = &self.paired.0;
+        let (mut kept, mut members) = (paired.kept.subscribe(), paired.members.subscribe());
         self.held_at(road, address, why, machine);
         let mut since = Instant::now();
         let mut pings = tokio::time::interval(PINGS_EVERY);
         pings.set_missed_tick_behavior(MissedTickBehavior::Delay);
         pings.tick().await;
         let mut missed = 0;
-        loop {
+        let ended = loop {
             let door = (machine.door.as_deref().filter(|_| road == Road::Relay)).map(|door| {
-                (
-                    door,
-                    *self
-                        .door_after
-                        .get_or_insert_with(|| Instant::now() + self.door_wait),
-                )
+                let at = self
+                    .door_after
+                    .get_or_insert_with(|| Instant::now() + self.door_wait);
+                (door, *at)
             });
             tokio::select! {
-                _ = pings.tick() => match tokio::time::timeout(PINGS_EVERY, session.ping()).await {
-                    Ok(true) => missed = 0,
-                    Ok(false) => return self.ended(road, since, "it closed the session", machine).await,
-                    Err(_) => {
-                        missed += 1;
-                        if missed >= 2 {
-                            return self.ended(road, since, "it answered no ping twice", machine).await;
+                _ = pings.tick() => {
+                    // A ping whose frame is not even sent in time: its
+                    // session is let go of whole.
+                    let pinged = tokio::time::timeout(PINGS_EVERY * 2, session.ping(PINGS_EVERY));
+                    match pinged.await {
+                        Ok(Pinged::Answered) => missed = 0,
+                        Ok(Pinged::Closed) => break self.ended(road, since, "it closed the session"),
+                        Ok(Pinged::Silent) => {
+                            missed += 1;
+                            if missed >= 2 {
+                                break self.ended(road, since, "it answered no ping twice");
+                            }
                         }
+                        Err(_) => break self.ended(road, since, "it took no ping"),
                     }
+                }
+                Ok(()) = kept.changed() => if self.machine().as_ref() != Some(machine) {
+                    break Reach::Away { why: "its record here changed".to_owned() };
+                },
+                Ok(()) = members.changed() => if self.machine().as_ref() != Some(machine) {
+                    break Reach::Away { why: "its record here changed".to_owned() };
                 },
                 () = tokio::time::sleep_until(door.map_or_else(Instant::now, |(_, at)| at)), if door.is_some() => {
                     let Some((door, _)) = door else { continue };
@@ -328,6 +353,7 @@ impl Holding {
                     let again = (self.paired).door_as(doors.as_ref(), self.device, machine, &self.seed);
                     match (again.await, socket(door)) {
                         (Ok(welcomed), Some(address)) => {
+                            carried.release().await;
                             (road, session, since, missed) = (Road::Door, welcomed, Instant::now(), 0);
                             (self.door_wait, self.door_after) = (DOOR_FIRST, None);
                             pings.reset();
@@ -336,12 +362,14 @@ impl Holding {
                             self.held_at(road, address, Some(why), machine);
                         }
                         // Removed there: the relay says no more than its door.
-                        (Err(refused @ Gone::Refused(_)), _) => return reach_of(Err(refused)),
+                        (Err(refused @ Gone::Refused(_)), _) => break reach_of(Err(refused)),
                         _ => self.door_later(),
                     }
                 }
             }
-        }
+        };
+        carried.release().await;
+        ended
     }
 
     /// Says the device live there on `road`, at `address`; at the door on
@@ -367,10 +395,8 @@ impl Holding {
 
     /// `road` ended, held since `since`, for `why`: away. A door that held
     /// less than [`HELD_LONG`] is asked again later, and not until then;
-    /// one that held is asked again first. The relay's connection kept
-    /// for it, which may carry nothing more yet not have closed, is
-    /// closed, so the next go dials anew.
-    async fn ended(&mut self, road: Road, since: Instant, why: &str, machine: &Machine) -> Reach {
+    /// one that held is asked again first.
+    fn ended(&mut self, road: Road, since: Instant, why: &str) -> Reach {
         let why = match road {
             Road::Door => {
                 match since.elapsed() < HELD_LONG {
@@ -379,13 +405,7 @@ impl Holding {
                 }
                 format!("its door on the tailnet stopped answering: {why}")
             }
-            Road::Relay => {
-                if let Some(relay) = &machine.relay {
-                    let dialler = &self.paired.0.dialler;
-                    dialler.forget_kept(&self.seed, &self.host_key, relay).await;
-                }
-                format!("it stopped answering through its relay: {why}")
-            }
+            Road::Relay => format!("it stopped answering through its relay: {why}"),
         };
         Reach::Away { why }
     }
@@ -395,6 +415,48 @@ impl Holding {
     fn door_later(&mut self) {
         self.door_wait = (self.door_wait * 2).min(DOOR_MOST);
         self.door_after = Some(Instant::now() + self.door_wait);
+    }
+}
+
+/// The relay's connection a road held keeps, closed as the road ends,
+/// moves to the door, or is let go of: one that carries nothing more may
+/// not have closed yet, until QUIC's idle timeout, and the next go dials
+/// anew.
+struct Carried {
+    paired: Paired,
+    seed: Seed,
+    host_key: String,
+    relay: Option<String>,
+}
+
+impl Carried {
+    async fn release(&mut self) {
+        if let Some(relay) = self.relay.take() {
+            let dialler = &self.paired.0.dialler;
+            dialler
+                .forget_kept(&self.seed, &self.host_key, &relay)
+                .await;
+        }
+    }
+}
+
+impl Drop for Carried {
+    fn drop(&mut self) {
+        // Let go of mid-road, as nobody hears the hold any more.
+        if let Some(relay) = self.relay.take()
+            && let Ok(runtime) = tokio::runtime::Handle::try_current()
+        {
+            let (paired, seed, host_key) = (
+                self.paired.clone(),
+                self.seed.clone(),
+                self.host_key.clone(),
+            );
+            runtime.spawn(async move {
+                (paired.0.dialler)
+                    .forget_kept(&seed, &host_key, &relay)
+                    .await;
+            });
+        }
     }
 }
 
@@ -448,11 +510,14 @@ mod tests {
             unreachable!("a hold asks nothing")
         }
 
-        async fn ping(&mut self) -> bool {
+        async fn ping(&mut self, within: Duration) -> Pinged {
             match self.0.pop_front().unwrap_or(Pong::Answers) {
-                Pong::Answers => true,
-                Pong::Closed => false,
-                Pong::Silent => std::future::pending().await,
+                Pong::Answers => Pinged::Answered,
+                Pong::Closed => Pinged::Closed,
+                Pong::Silent => {
+                    tokio::time::sleep(within).await;
+                    Pinged::Silent
+                }
             }
         }
     }
@@ -660,23 +725,23 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_door_that_held_less_than_a_minute_waits_twice_as_long_and_one_that_held_starts_anew()
     {
-        let (_dir, paired, device, machine) = here(Arc::default(), None);
+        let (_dir, paired, device, _) = here(Arc::default(), None);
         let mut held = unheard(&paired, device);
         let now = Instant::now();
-        held.ended(Road::Door, now, "gone", &machine).await;
+        held.ended(Road::Door, now, "gone");
         assert_eq!(held.door_wait, DOOR_FIRST * 2);
         assert_eq!(held.door_after, Some(now + DOOR_FIRST * 2));
-        held.ended(Road::Door, now, "gone", &machine).await;
+        held.ended(Road::Door, now, "gone");
         assert_eq!(held.door_wait, DOOR_FIRST * 4);
         for _ in 0..10 {
-            held.ended(Road::Door, now, "gone", &machine).await;
+            held.ended(Road::Door, now, "gone");
         }
         assert_eq!(held.door_wait, DOOR_MOST, "at most five minutes");
         // The relay's end leaves the door's wait as it is.
-        held.ended(Road::Relay, now, "gone", &machine).await;
+        held.ended(Road::Relay, now, "gone");
         assert_eq!(held.door_wait, DOOR_MOST);
         tokio::time::advance(HELD_LONG).await;
-        held.ended(Road::Door, now, "gone", &machine).await;
+        held.ended(Road::Door, now, "gone");
         assert_eq!((held.door_wait, held.door_after), (DOOR_FIRST, None));
     }
 
