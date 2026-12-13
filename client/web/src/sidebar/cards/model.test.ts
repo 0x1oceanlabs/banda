@@ -22,7 +22,7 @@ import {
   workSaid,
   worksWords,
 } from "./model"
-import { atOf } from "../model/inbox"
+import { atOf } from "@banda/ui/status"
 import { timeWords } from "./Time"
 
 /** Tuesday, 10 November 2026, 15:00 by the local clock. */

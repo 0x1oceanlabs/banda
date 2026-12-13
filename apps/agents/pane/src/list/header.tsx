@@ -4,15 +4,18 @@
  * at work what its Agent does, in its Pane's header in the icon's place,
  * faint while it rests; and on its tile in the Overview, at a size to
  * read, with what it asks while it calls, unless it rests and does not
- * call. The Slot gives the Pane alone: Threads finds the Thread its Pane
- * shows in what it lists itself (#943).
+ * call; and at the end of its head in the new window's card, how it
+ * stands and since when, in quiet words, "Done 9m" (#2742, row 36). The
+ * Slot gives the Pane alone: Threads finds the Thread its Pane shows in
+ * what it lists itself (#943).
  */
-import { ThreadMark, works } from "@banda/ui/components/banda-mark"
+import { MARK_WORDS, ThreadMark, works } from "@banda/ui/components/banda-mark"
 import { useItem } from "@banda/ui/hooks/use-item"
 import { useNow } from "@banda/ui/hooks/use-now"
 import type { Listed, PaneState } from "@banda/ui/pane"
 import type { Filler, HeaderProps } from "@banda/ui/slots"
-import { headerLookOf } from "@banda/ui/status"
+import { short } from "@banda/ui/lib/words"
+import { headerLookOf, headSinceOf, lookOf } from "@banda/ui/status"
 import type { ThreadArgs } from "../thread/session"
 import { threadPane } from "../ThreadPane"
 
@@ -34,11 +37,13 @@ function ThreadHeader(props: HeaderProps) {
   const thread = isThread(listed) ? listed : undefined
   const later = thread?.later
   // It looks again as a Later's time may come, and at work, as its Agent
-  // may say nothing for long enough to show it stuck.
+  // may say nothing for long enough to show it stuck; and while it says
+  // since when it stands so, which grows.
   const now = useNow(
     30_000,
     (later?.until !== undefined && !later.woke) ||
-      (thread !== undefined && works(thread.mark))
+      (thread !== undefined && works(thread.mark)) ||
+      props.at === "end"
   )
   if (!thread) return null
   const look = headerLookOf(thread, now)
@@ -62,6 +67,15 @@ function ThreadHeader(props: HeaderProps) {
           )}
         </>
       )
+    case "end": {
+      const since = headSinceOf(thread, now)
+      if (since === undefined) return null
+      return (
+        <span className="shrink-0 text-meta text-muted-foreground">
+          {MARK_WORDS[lookOf(thread, now).look]} {short(since, now)}
+        </span>
+      )
+    }
     default:
       return null
   }
