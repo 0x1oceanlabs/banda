@@ -72,7 +72,7 @@ mod shown;
 
 pub use dialled::{Dial, Dialled, DialledTeam, Seed, Signer, TeamAt, TeamDoor};
 use files::{keep_json, read_or_none, read_or_set_aside, set_aside};
-pub use going::{Go, Reach, Reached, Road, WAITS_FIRST, WAITS_MOST, Went};
+pub use going::{Reach, Reached, Road, WAITS_FIRST, WAITS_MOST};
 use handed::reaching;
 pub use invited::{Invitation, InvitationId, Inviting, Link, NEEDS};
 use invited::{Invited, Owner, live, person};
@@ -330,7 +330,7 @@ struct Kept {
     /// invitation carries it (ADR 0177, decision 5).
     relay: OnceLock<watch::Receiver<Option<String>>>,
     /// The doors of other machines the engine says hello at, which a go
-    /// (`network.go`) and the Quiet's carry take, once the engine lent them.
+    /// (`network.dial` with no relay) and the Quiet's carry take, once the engine lent them.
     hello: OnceLock<Arc<dyn carry::TeamDoors>>,
     /// The endpoint by the host key while it is bound: it dials the
     /// network's other machines too ([`Paired::by_key`]).
@@ -496,7 +496,7 @@ impl Paired {
     }
 
     /// Takes the hello the engine lends at other machines' doors, which
-    /// `network.go` goes by, and carries the Person's Quiet by it to the
+    /// a dial with no relay goes by, and carries the Person's Quiet by it to the
     /// team machines, for the engine's run.
     pub fn goes_by(&self, doors: Arc<dyn carry::TeamDoors>) {
         if self.0.hello.set(doors.clone()).is_ok() {
@@ -1882,11 +1882,15 @@ banda_kernel::methods! {
         /// key whose seed it is handed, never this machine's host key:
         /// main hands it with each dial, and the engine holds it in
         /// memory alone, never written or logged. Only a program on the
-        /// machine dials, as main's own client does (`here`). A `call`, so no
-        /// receipt keeps what it was handed. An admin's, with the
-        /// network's methods (ADR 0179, decision 14). With `team`, the
-        /// machine is a team's where the window is that device: this
-        /// engine carries the Person's Quiet there (#2867).
+        /// machine dials, as main's own client does (`here`). A `call`: it
+        /// answers the run's live state, which a receipt would replay
+        /// stale. An admin's, with the network's methods (ADR 0179,
+        /// decision 14). With `team`, the machine is a team's where the
+        /// window is that device: this engine carries the Person's Quiet
+        /// there (#2867). With no relay it is the device's go (#3045), by
+        /// the roads its record gives, door first, and keeps where it
+        /// stands there (`reach`): a machine that refused it, or one away
+        /// and waiting, is dialled again only as the Person asks (`retry`).
         call dial(Dial) -> Dialled, Administer, here;
         /// Says a team's machine the window reached at its door on the
         /// tailnet, where it is that device (#2867, path B): this engine
@@ -1967,14 +1971,6 @@ banda_kernel::methods! {
         /// window's own, names the device it asks for, and hears none
         /// where it names none; a device asks for itself alone.
         stream machines(Reaching) -> Vec<Reached>, Read;
-        /// Goes to a machine the device reaches, as that device, by its
-        /// key (#3045): its door on the tailnet first, then its relay,
-        /// with the app's origin, and keeps where it stands there. A
-        /// machine that refused it, or one away and waiting, is not
-        /// dialled again unless the Person asks (`retry`). By the
-        /// machine's host key alone: the device's record gives its
-        /// roads. Only a program on the machine goes, as main does.
-        call go(Go) -> Went, Administer, here;
         /// The machines of this machine's network (ADR 0164), now and as
         /// the network changes: each by its host key, with the name it was
         /// admitted by and where it says its door is served, the first
@@ -2337,18 +2333,6 @@ impl NetworkModule {
         written(move || paired.take(Owner::machine(), entries)).await
     }
 
-    async fn dial(&self, _: Call, dial: Dial) -> Result<Dialled, Refusal> {
-        let Dial {
-            host_key,
-            relay,
-            seed,
-            team,
-        } = dial;
-        let dialler = &self.paired.0.dialler;
-        let port = dialler.port(seed, &host_key, &relay, team).await?;
-        Ok(Dialled { port })
-    }
-
     async fn team_door(&self, _: Call, at: TeamAt) -> Result<(), Refusal> {
         self.paired.0.dialler.team_at(at)
     }
@@ -2409,12 +2393,6 @@ impl NetworkModule {
     async fn machines(&self, call: Call, whose: Reaching) -> Result<Stream, Refusal> {
         let device = reaching(call.device(), whose.device)?;
         Ok(self.paired.machines_of(device))
-    }
-
-    async fn go(&self, call: Call, go: Go) -> Result<Went, Refusal> {
-        let device = reaching(call.device(), go.device)?
-            .ok_or_else(|| Refusal::invalid("Name the device it goes as."))?;
-        self.paired.go(device, go).await
     }
 
     async fn shown(&self, _: Call, _: Nothing) -> Result<Shown, Refusal> {

@@ -13,7 +13,6 @@ import type { Entries } from "./Entries";
 import type { Entry } from "./Entry";
 import type { Expect } from "./Expect";
 import type { Expected } from "./Expected";
-import type { Go } from "./Go";
 import type { Hand } from "./Hand";
 import type { Invitation } from "./Invitation";
 import type { InvitationId } from "./InvitationId";
@@ -38,7 +37,6 @@ import type { Shown } from "./Shown";
 import type { TeamAt } from "./TeamAt";
 import type { Unhand } from "./Unhand";
 import type { Unmet } from "./Unmet";
-import type { Went } from "./Went";
 
 export type NetworkMethods = { 
 /**
@@ -109,11 +107,15 @@ meet: CallMethod<Entries, Array<Entry>>,
  * key whose seed it is handed, never this machine's host key:
  * main hands it with each dial, and the engine holds it in
  * memory alone, never written or logged. Only a program on the
- * machine dials, as main's own client does (`here`). A `call`, so no
- * receipt keeps what it was handed. An admin's, with the
- * network's methods (ADR 0179, decision 14). With `team`, the
- * machine is a team's where the window is that device: this
- * engine carries the Person's Quiet there (#2867).
+ * machine dials, as main's own client does (`here`). A `call`: it
+ * answers the run's live state, which a receipt would replay
+ * stale. An admin's, with the network's methods (ADR 0179,
+ * decision 14). With `team`, the machine is a team's where the
+ * window is that device: this engine carries the Person's Quiet
+ * there (#2867). With no relay it is the device's go (#3045), by
+ * the roads its record gives, door first, and keeps where it
+ * stands there (`reach`): a machine that refused it, or one away
+ * and waiting, is dialled again only as the Person asks (`retry`).
  */
 dial: CallMethod<Dial, Dialled>, 
 /**
@@ -221,16 +223,6 @@ unhand: CommandMethod<Unhand, PairedDevice>,
  * where it names none; a device asks for itself alone.
  */
 machines: StreamMethod<Reaching, Array<Reached>>, 
-/**
- * Goes to a machine the device reaches, as that device, by its
- * key (#3045): its door on the tailnet first, then its relay,
- * with the app's origin, and keeps where it stands there. A
- * machine that refused it, or one away and waiting, is not
- * dialled again unless the Person asks (`retry`). By the
- * machine's host key alone: the device's record gives its
- * roads. Only a program on the machine goes, as main does.
- */
-go: CallMethod<Go, Went>, 
 /**
  * The machines of this machine's network (ADR 0164), now and as
  * the network changes: each by its host key, with the name it was

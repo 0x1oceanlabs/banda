@@ -1059,7 +1059,6 @@ mod tests {
             ("network.expect", Administer),
             ("network.leave", Read),
             ("network.dial", Administer),
-            ("network.go", Administer),
             ("network.team_door", Administer),
             ("updates.restart", Administer),
             ("updates.app", Administer),
@@ -1597,7 +1596,7 @@ mod tests {
             (
                 Windows,
                 "the window's main dials another of the Person's machines by its host key, through its own engine, with this device's key, goes there as this device, and says it where it reached a team's machine at its door on the tailnet",
-                &["network.dial", "network.go", "network.team_door"],
+                &["network.dial", "network.team_door"],
             ),
             (
                 Windows,
@@ -2006,7 +2005,6 @@ mod tests {
         "keys.reset",
         "keys.set_mod",
         "network.dial",
-        "network.go",
         "network.meet",
         "network.phrase",
         "network.team_door",

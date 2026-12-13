@@ -1401,13 +1401,20 @@ async fn only_a_program_on_the_machine_dials_another_by_its_host_key() {
     let refused = called(&mut socket, asked).await;
     assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
     assert!(!refused.to_string().contains(&seed), "{refused}");
-    // And a go as a device (#3045): no page has the engine say a hello
-    // for it.
+    // And a dial with no relay, a device's go (#3045): no page has the
+    // engine say a hello for it.
     let go = json!({ "host_key": dial["host_key"], "seed": seed });
-    let asked = json!({ "type": "call", "id": 3, "method": "network.go", "params": go });
+    let asked = json!({ "type": "call", "id": 3, "method": "network.dial", "params": go });
     let refused = called(&mut socket, asked).await;
     assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
     assert!(!refused.to_string().contains(&seed), "{refused}");
+    // A program's go is by a seed of a device paired here: [5; 32] is
+    // none's, so it proves no one.
+    let none = engine.refused(&["call", "network.dial", "--params", &go.to_string()]);
+    assert_eq!(none["error"]["code"], "forbidden", "{none}");
+    let said = "That seed is not the key of a device paired here.";
+    assert_eq!(none["error"]["message"], said, "{none}");
+    assert!(!none.to_string().contains(&seed), "{none}");
 }
 
 /// A machine that names a relay invites through it first, from any

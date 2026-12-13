@@ -17,12 +17,14 @@
 //! away is dialled again only after a wait that doubles from one second
 //! to a minute, however often it is asked.
 
-use crate::dialled::Seed;
+use crate::dialled::{Dial, Dialled, Seed};
 use crate::{Machine, Paired};
 use async_trait::async_trait;
 use banda_kernel::devices::{Devices, Pipe};
-use banda_kernel::{Code, DeviceId, Refusal};
+use banda_kernel::{Call, Code, DeviceId, Refusal};
 use banda_kernel::{Stream, watching_as};
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use iroh::PublicKey;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -210,43 +212,6 @@ impl Reaches {
     }
 }
 
-/// A go of a device to another machine it reaches (`network.go`): by the
-/// machine's host key alone, never an address, which the device's record
-/// gives.
-#[derive(Debug, Deserialize, JsonSchema, TS)]
-#[ts(export, export_to = "network/")]
-pub struct Go {
-    /// The machine's host key, public: Ed25519, as base64url.
-    host_key: String,
-    /// The seed of the device's key, as with a dial: held in memory
-    /// alone, for this run.
-    #[schemars(with = "String")]
-    #[ts(type = "string")]
-    seed: Seed,
-    /// The device a program on the machine goes as. A device leaves it
-    /// out, or names itself.
-    #[serde(default)]
-    #[ts(optional)]
-    pub(crate) device: Option<DeviceId>,
-    /// The Person asks again: a machine that refused this device, or one
-    /// away and waiting, is dialled now. Only a Person's gesture says it.
-    #[serde(default)]
-    #[ts(as = "Option<bool>", optional)]
-    retry: bool,
-}
-
-/// Where a go left the device at that machine.
-#[derive(Debug, Serialize, JsonSchema, TS)]
-#[ts(export, export_to = "network/")]
-pub struct Went {
-    pub reach: Reach,
-    /// The port of this machine's loopback that carries each connection
-    /// to its door, where it was reached through its relay.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub port: Option<u16>,
-}
-
 /// A machine a device reaches, and where its last go left it there: none
 /// before a go of its own (`network.machines`).
 #[derive(Clone, Debug, PartialEq, Serialize, JsonSchema, TS)]
@@ -258,6 +223,37 @@ pub struct Reached {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub reach: Option<Reach>,
+}
+
+impl crate::NetworkModule {
+    /// Dials the machine of `host_key` (`network.dial`): through a relay
+    /// it names, the port as before; with none, the device of the seed's
+    /// key goes there by its record's roads. A device that calls goes as
+    /// itself alone.
+    pub(crate) async fn dial(&self, call: Call, dial: Dial) -> Result<Dialled, Refusal> {
+        let Dial {
+            host_key,
+            relay,
+            seed,
+            team,
+            retry,
+        } = dial;
+        let Some(relay) = relay else {
+            if team.is_some() {
+                return Err(Refusal::invalid("`team` is for a dial through a relay."));
+            }
+            return self.paired.go(call.device(), host_key, seed, retry).await;
+        };
+        if retry {
+            return Err(Refusal::invalid("`retry` is for a go, with no relay."));
+        }
+        let dialler = &self.paired.0.dialler;
+        let port = dialler.port(seed, &host_key, &relay, team).await?;
+        Ok(Dialled {
+            port: Some(port),
+            reach: None,
+        })
+    }
 }
 
 impl Paired {
@@ -302,23 +298,26 @@ impl Paired {
             .collect()
     }
 
-    /// `device` goes as `go` says (`network.go`), by the roads the engine
-    /// gave: refused for a seed that is not that device's key, and for a
-    /// machine it does not reach.
-    pub(crate) async fn go(&self, device: DeviceId, asked: Go) -> Result<Went, Refusal> {
-        let Go {
-            host_key,
-            seed,
-            retry,
-            ..
-        } = asked;
-        // The seed is that device's key, or it proves no one there.
+    /// The device of `seed`'s key goes to the machine of `host_key`, by
+    /// the roads its record gives (a dial with no relay, `network.dial`):
+    /// refused for a seed that is no paired device's key, or not the
+    /// calling device's own, and for a
+    /// machine that device does not reach. `retry` dials one that refused
+    /// it, or one away and waiting, now.
+    pub(crate) async fn go(
+        &self,
+        caller: Option<DeviceId>,
+        host_key: String,
+        seed: Seed,
+        retry: bool,
+    ) -> Result<Dialled, Refusal> {
         let own = seed.secret().public();
-        if (self.device(device)).is_none_or(|one| one.removed || one.key != *own.as_bytes()) {
-            return Err(Refusal::forbidden(
-                "That seed is not the key of a device paired here.",
-            ));
-        }
+        let key = URL_SAFE_NO_PAD.encode(own.as_bytes());
+        let device = (self.paired_as(&key, None))
+            .filter(|device| caller.is_none_or(|caller| caller == *device))
+            .ok_or_else(|| {
+                Refusal::forbidden("That seed is not the key of a device paired here.")
+            })?;
         let machine = (self.reached(Some(device)).into_iter())
             .find(|one| one.host_key == host_key)
             .ok_or_else(|| Refusal::not_found("This device reaches no such machine."))?;
@@ -349,13 +348,19 @@ impl Paired {
                         };
                         let reach =
                             (dialler.reaches).set((own, crate::dialled::host_of(&host_key)?), away);
-                        return Ok(Went { reach, port: None });
+                        return Ok(Dialled {
+                            port: None,
+                            reach: Some(reach),
+                        });
                     }
                 }
             }
             _ => None,
         };
-        Ok(Went { reach, port })
+        Ok(Dialled {
+            port,
+            reach: Some(reach),
+        })
     }
 }
 
@@ -563,8 +568,6 @@ impl Drop for Going<'_> {
 mod tests {
     use super::*;
     use crate::Signer;
-    use base64::Engine as _;
-    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use iroh::SecretKey;
 
     /// Roads that answer as set, and count the dials.
@@ -936,36 +939,21 @@ mod tests {
         for one in [window, tab] {
             (paired.hand(crate::invited::Owner::machine(), one, vec![machine.clone()])).unwrap();
         }
-        let asked = |seed: u8, extra: serde_json::Value| {
-            let mut go = serde_json::json!({
-                "host_key": host(),
-                "seed": URL_SAFE_NO_PAD.encode([seed; 32]),
-            });
-            go.as_object_mut()
-                .unwrap()
-                .extend(extra.as_object().unwrap().clone());
-            serde_json::from_value::<Go>(go).unwrap()
-        };
-        // An address or an origin the caller gives is read past: the
-        // record's door is the one dialled.
-        let extra = serde_json::json!({ "door": "https://elsewhere.example", "origin": "https://elsewhere.example" });
-        let went = paired.go(window, asked(1, extra)).await.unwrap();
-        assert_eq!(went.reach, Reach::Live { road: Road::Door });
+        // A dial with no relay is the go of the device of its seed's key,
+        // by its record's roads: the door here, so no port.
+        let go = |seed: u8, host_key: String| paired.go(None, host_key, Seed([seed; 32]), false);
+        let went = go(1, host()).await.unwrap();
+        assert_eq!(went.reach, Some(Reach::Live { road: Road::Door }));
+        assert_eq!(went.port, None);
         assert_eq!(*doors.0.lock().unwrap(), ["https://arc.example.ts.net"]);
-        // A seed that is not the device's key proves no one.
-        let refused = paired
-            .go(window, asked(3, serde_json::json!({})))
-            .await
-            .unwrap_err();
-        assert_eq!(refused.code, Code::Forbidden);
+        // A seed that is no paired device's key proves no one.
+        assert_eq!(go(5, host()).await.unwrap_err().code, Code::Forbidden);
+        // A device that calls goes as itself alone.
+        let as_tab = paired.go(Some(tab), host(), Seed([1; 32]), false).await;
+        assert_eq!(as_tab.unwrap_err().code, Code::Forbidden);
         // A machine it does not reach is no go's.
-        let mut other = asked(1, serde_json::json!({}));
-        other.host_key =
-            URL_SAFE_NO_PAD.encode(SecretKey::from_bytes(&[9; 32]).public().as_bytes());
-        assert_eq!(
-            paired.go(window, other).await.unwrap_err().code,
-            Code::NotFound
-        );
+        let other = URL_SAFE_NO_PAD.encode(SecretKey::from_bytes(&[9; 32]).public().as_bytes());
+        assert_eq!(go(1, other).await.unwrap_err().code, Code::NotFound);
         // Each device reads its own state there, and none before a go.
         let reach = |device| paired.reached_with_reach(Some(device))[0].reach.clone();
         assert_eq!(reach(window), Some(Reach::Live { road: Road::Door }));
@@ -973,5 +961,8 @@ mod tests {
         let read = serde_json::to_value(paired.reached_with_reach(Some(tab))).unwrap();
         assert!(read[0].get("reach").is_none(), "{read}");
         assert_eq!(read[0]["door"], "https://arc.example.ts.net");
+        // A removed device's seed proves no one any more.
+        (paired.remove(crate::invited::Owner::machine(), tab, None)).unwrap();
+        assert_eq!(go(3, host()).await.unwrap_err().code, Code::Forbidden);
     }
 }
