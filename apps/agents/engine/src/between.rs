@@ -166,7 +166,8 @@ impl Listener {
         let mut wrote = transcript.written();
         // Whether it still has a command to go on with, which a Person's
         // stop does not wait for.
-        let waits = || session.waits() && !run.stopped();
+        let stopped = || run.stopped();
+        let waits = || session.waits() && !stopped();
         let forward = async move {
             // How many quiets in a row it waited.
             let mut waited = 0;
@@ -213,7 +214,7 @@ impl Listener {
                             waited += 1;
                             pending = true;
                             doings.waits(project, thread, turn.id);
-                        } else if pending && !session.waits() && !run.stopped() {
+                        } else if pending && !session.waits() && !stopped() {
                             // Its command ended since: one whole quiet
                             // more for what it says of it (#3263).
                             pending = false;
