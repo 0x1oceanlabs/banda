@@ -108,17 +108,22 @@ pub enum Step {
 pub const WAITS_FIRST: Duration = Duration::from_secs(1);
 /// The longest wait: a machine away is dialled once a minute at most.
 pub const WAITS_MOST: Duration = Duration::from_secs(60);
+/// How long a road holds before its end counts as the first away again:
+/// one that ends sooner waits longer than the last, so a road that comes
+/// and goes is dialled ever more slowly.
+pub const HELD_LONG: Duration = Duration::from_secs(60);
 
 /// A device's key and a machine's host key: whose state, and where.
 pub(crate) type At = (PublicKey, PublicKey);
 
 /// A state kept, and for one away, how many aways in a row and until
-/// when it is not dialled.
+/// when it is not dialled; for one live, since when.
 #[derive(Clone, Debug)]
 struct Held {
     reach: Reach,
     aways: u32,
     until: Option<Instant>,
+    live_since: Option<Instant>,
 }
 
 /// The states of this engine's devices at other machines, and a count
@@ -157,19 +162,27 @@ impl Reaches {
     }
 
     /// Keeps `reach` for `at`, and says so where it changed. An away
-    /// waits longer than the last; a welcome or a refusal ends the wait.
+    /// waits longer than the last, unless a road held [`HELD_LONG`]
+    /// between them; a welcome or a refusal ends the wait.
     pub(crate) fn set(&self, at: At, reach: Reach) -> Reach {
         let mut held = self.0.held.lock().unwrap();
         let was = held.get(&at).cloned();
         let aways = was.as_ref().map_or(0, |was| was.aways);
-        let (aways, until) = match reach {
-            Reach::Away { .. } => (aways + 1, Some(Instant::now() + wait(aways + 1))),
-            _ => (0, None),
+        let live_since = was.as_ref().and_then(|was| was.live_since);
+        let (aways, until, live_since) = match reach {
+            Reach::Away { .. } => {
+                let held_long = live_since.is_some_and(|since| since.elapsed() >= HELD_LONG);
+                let aways = if held_long { 1 } else { aways + 1 };
+                (aways, Some(Instant::now() + wait(aways)), None)
+            }
+            Reach::Live { .. } => (aways, None, live_since.or_else(|| Some(Instant::now()))),
+            _ => (0, None, None),
         };
         let now = Held {
             reach: reach.clone(),
             aways,
             until,
+            live_since,
         };
         held.insert(at, now);
         drop(held);
@@ -229,6 +242,7 @@ impl Reaches {
             reach: Reach::Connecting,
             aways,
             until: None,
+            live_since: None,
         };
         held.insert(at, connecting);
         drop(held);
@@ -414,9 +428,7 @@ impl crate::NetworkModule {
             .ok_or_else(|| {
                 Refusal::not_found("This machine's window reaches no machine called so.")
             })?;
-        let doors = (paired.0.hello.get())
-            .ok_or_else(|| Refusal::app_unavailable("This engine goes to no machine yet."))?
-            .clone();
+        let doors = paired.doors()?;
         let pinged = Some(told.clone());
         heard(told, async move {
             // Kept by nothing: its relay connection is its own, and where
@@ -429,12 +441,7 @@ impl crate::NetworkModule {
                 seed: &seed,
                 told: pinged,
             };
-            let there = Where {
-                host_key: &machine.host_key,
-                door: machine.door.as_deref(),
-                relay: machine.relay.as_deref(),
-            };
-            let went = first_road(&there.roads(), &mut by).await;
+            let went = first_road(&Where::of(&machine).roads(), &mut by).await;
             went.map(|(road, _)| road)
         });
         Ok(steps)
@@ -494,6 +501,85 @@ impl Paired {
             .collect()
     }
 
+    /// The doors of other machines this engine says hello at, once lent.
+    pub(crate) fn doors(&self) -> Result<Arc<dyn Hello>, Refusal> {
+        (self.0.hello.get().cloned())
+            .ok_or_else(|| Refusal::app_unavailable("This engine goes to no machine yet."))
+    }
+
+    /// The device of `seed`'s key, the calling one where a device calls,
+    /// and the machine of `host_key` it reaches: what its go starts
+    /// from, or why it may not go.
+    pub(crate) fn going_as(
+        &self,
+        caller: Option<DeviceId>,
+        host_key: &str,
+        seed: &Seed,
+    ) -> Result<(DeviceId, Machine), Refusal> {
+        let key = URL_SAFE_NO_PAD.encode(seed.secret().public().as_bytes());
+        let device = (self.paired_as(&key, None))
+            .filter(|device| caller.is_none_or(|caller| caller == *device))
+            .ok_or_else(|| {
+                Refusal::forbidden("That seed is not the key of a device paired here.")
+            })?;
+        let machine = (self.reached(Some(device)).into_iter())
+            .find(|one| one.host_key == host_key)
+            .ok_or_else(|| Refusal::not_found("This device reaches no such machine."))?;
+        Ok((device, machine))
+    }
+
+    /// The go of `device`, by `seed`'s key, to `machine` by the roads its
+    /// record gives, but its door on the tailnet where `door` is false:
+    /// where it left the device, and the session its hello made.
+    pub(crate) async fn go_as(
+        &self,
+        doors: &dyn Hello,
+        device: DeviceId,
+        machine: &Machine,
+        seed: &Seed,
+        door: bool,
+        retry: bool,
+    ) -> Result<(Reach, Option<Box<dyn Welcomed>>), Refusal> {
+        let dialler = &self.0.dialler;
+        let mut there = Where::of(machine);
+        there.door = there.door.filter(|_| door);
+        let by = AsDevice {
+            doors,
+            dialler,
+            host_key: &machine.host_key,
+            device,
+            seed,
+            told: None,
+        };
+        self::go(by, &dialler.reaches, there, seed, retry).await
+    }
+
+    /// A session at `machine`'s door on the tailnet, as `device` by
+    /// `seed`'s key, by the one go's door road: or why none, its door's
+    /// refusal among them.
+    pub(crate) async fn door_as(
+        &self,
+        doors: &dyn Hello,
+        device: DeviceId,
+        machine: &Machine,
+        seed: &Seed,
+    ) -> Result<Box<dyn Welcomed>, Gone> {
+        let door = (machine.door.as_deref()).ok_or_else(|| Gone::Away {
+            why: "it has no door on the tailnet".to_owned(),
+            last: None,
+        })?;
+        let mut by = AsDevice {
+            doors,
+            dialler: &self.0.dialler,
+            host_key: &machine.host_key,
+            device,
+            seed,
+            told: None,
+        };
+        let (_, welcomed) = first_road(&[(Road::Door, door)], &mut by).await?;
+        Ok(welcomed)
+    }
+
     /// The device of `seed`'s key goes to the machine of `host_key`, by
     /// the roads its record gives (a dial with no relay, `network.dial`):
     /// refused for a seed that is no paired device's key, or not the
@@ -507,45 +593,26 @@ impl Paired {
         seed: Seed,
         retry: bool,
     ) -> Result<Dialled, Refusal> {
-        let own = seed.secret().public();
-        let key = URL_SAFE_NO_PAD.encode(own.as_bytes());
-        let device = (self.paired_as(&key, None))
-            .filter(|device| caller.is_none_or(|caller| caller == *device))
-            .ok_or_else(|| {
-                Refusal::forbidden("That seed is not the key of a device paired here.")
-            })?;
-        let machine = (self.reached(Some(device)).into_iter())
-            .find(|one| one.host_key == host_key)
-            .ok_or_else(|| Refusal::not_found("This device reaches no such machine."))?;
-        let doors = (self.0.hello.get())
-            .ok_or_else(|| Refusal::app_unavailable("This engine goes to no machine yet."))?;
-        let dialler = &self.0.dialler;
-        let there = Where {
-            host_key: &machine.host_key,
-            door: machine.door.as_deref(),
-            relay: machine.relay.as_deref(),
-        };
-        let by = AsDevice {
-            doors: doors.as_ref(),
-            dialler,
-            host_key: &machine.host_key,
-            device,
-            seed: &seed,
-            told: None,
-        };
+        let (device, machine) = self.going_as(caller, &host_key, &seed)?;
+        let doors = self.doors()?;
         // The session its hello made is no one's here: it closes.
-        let (reach, _) = self::go(by, &dialler.reaches, there, &seed, retry).await?;
+        let went = self.go_as(doors.as_ref(), device, &machine, &seed, true, retry);
+        let (reach, _) = went.await?;
+        let dialler = &self.0.dialler;
         let port = match (&reach, machine.relay) {
             // The connection the go made is the page's: it is kept.
             (Reach::Live { road: Road::Relay }, Some(relay)) => {
-                match dialler.port_kept(seed, &host_key, &relay, None).await {
+                match dialler
+                    .port_kept(seed.clone(), &host_key, &relay, None)
+                    .await
+                {
                     Ok(port) => Some(port),
                     Err(refusal) => {
                         let away = Reach::Away {
                             why: refusal.message,
                         };
-                        let reach =
-                            (dialler.reaches).set((own, crate::dialled::host_of(&host_key)?), away);
+                        let at = (seed.secret().public(), crate::dialled::host_of(&host_key)?);
+                        let reach = (dialler.reaches).set(at, away);
                         return Ok(Dialled {
                             port: None,
                             reach: Some(reach),
@@ -628,9 +695,18 @@ pub(crate) struct Where<'a> {
 }
 
 impl<'a> Where<'a> {
+    /// Where `machine` is, by the roads its record gives.
+    fn of(machine: &'a Machine) -> Where<'a> {
+        Where {
+            host_key: &machine.host_key,
+            door: machine.door.as_deref(),
+            relay: machine.relay.as_deref(),
+        }
+    }
+
     /// The roads to it in order, those it has: its door on the tailnet,
     /// then its key at its relay.
-    pub(crate) fn roads(&self) -> Vec<(Road, &'a str)> {
+    fn roads(&self) -> Vec<(Road, &'a str)> {
         let roads = [(Road::Door, self.door), (Road::Relay, self.relay)];
         (roads.into_iter())
             .filter_map(|(road, by)| Some((road, by?)))
@@ -670,7 +746,7 @@ pub(crate) async fn go<W: Ways>(
 }
 
 /// Where a go that ended so leaves the one that went.
-fn reach_of(went: Result<Road, Gone>) -> Reach {
+pub(crate) fn reach_of(went: Result<Road, Gone>) -> Reach {
     match went {
         Ok(road) => Reach::Live { road },
         // Removed there: for good, until the Person asks again.
@@ -729,14 +805,14 @@ pub(crate) trait Ways: Send {
 
 /// A device's go, by its key of `seed`: the door on the tailnet and the
 /// hello by `doors`, the relay by `dialler`.
-pub(crate) struct AsDevice<'a> {
-    pub(crate) doors: &'a dyn Hello,
-    pub(crate) dialler: &'a crate::dialled::Dialler,
-    pub(crate) host_key: &'a str,
-    pub(crate) device: DeviceId,
-    pub(crate) seed: &'a Seed,
+struct AsDevice<'a> {
+    doors: &'a dyn Hello,
+    dialler: &'a crate::dialled::Dialler,
+    host_key: &'a str,
+    device: DeviceId,
+    seed: &'a Seed,
     /// Where a ping hears its steps: its go keeps nothing.
-    pub(crate) told: Option<Told>,
+    told: Option<Told>,
 }
 
 /// Where a go says its steps, as a ping streams them.

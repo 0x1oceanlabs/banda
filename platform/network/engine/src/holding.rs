@@ -5,32 +5,33 @@
 //! two windows of one machine are one device, and share one hold and its
 //! checks. It ends as the last one stops hearing it.
 //!
-//! It goes by the one go (`going::go`, under 3b's waits), and keeps the
-//! session the go's hello made there. That session is the road's sign: a
-//! session that closes ends the road at once; one that answers no `ping`
-//! twice, every [`PINGS_EVERY`], ends it too, as a road may die and say
-//! nothing. At rest that is two small frames each way a ping, on the
-//! session there is: no connection, handshake or stream more.
+//! It goes by the one go (`Paired::go_as`, under `Reaches`' waits), and
+//! keeps the session the go's hello made there. That session is the
+//! road's sign: one that closes, or answers no `ping` twice, every
+//! [`PINGS_EVERY`], ends the road, as a road may die and say nothing. At
+//! rest that is two small frames each way a ping, on the session there
+//! is: no connection, handshake or stream more.
 //!
-//! The roads move by the hold alone, each move said with its why. Through
-//! the relay, the door on the tailnet is asked again, and taken once it
-//! says welcome to a whole hello. A door's session that ends makes a go
-//! anew, door first, then the relay. A door asked in vain, or one that
-//! held less than [`DOOR_HELD`], is asked again only after a wait that
-//! doubles from [`DOOR_FIRST`] to [`DOOR_MOST`]: a road that comes and
-//! goes moves no more than that.
+//! The roads move by the hold alone, each move said with its why. A road
+//! that ends is an away there, and the next go waits as `Reaches` waits:
+//! 1 s doubling to a minute, counted on across a road that held less than
+//! [`HELD_LONG`], so a road that comes and goes is dialled ever more
+//! slowly. Through the relay, the door on the tailnet is asked again by
+//! the one go's door road, and taken once it says welcome; its refusal
+//! ends the hold there. A door asked in vain, or one that held less than
+//! [`HELD_LONG`], is asked again, where a relay is there, only after a
+//! wait that doubles from [`DOOR_FIRST`] to [`DOOR_MOST`].
 
-use crate::Paired;
 use crate::dialled::{DialledTeam, Seed, TeamAt};
-use crate::going::{self, AsDevice, At, Coming, DOOR_WITHIN, Reach, Road, Welcomed, Where};
+use crate::going::{At, Gone, HELD_LONG, Hello, Reach, Road, Welcomed, reach_of};
+use crate::{Machine, Paired};
 use banda_kernel::{Call, DeviceId, Refusal, Stream, watching_as};
-use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
-use tokio::time::Instant;
+use tokio::time::{Instant, MissedTickBehavior};
 use ts_rs::TS;
 
 /// How often a held session is asked whether its door still answers.
@@ -40,8 +41,6 @@ pub const PINGS_EVERY: Duration = Duration::from_secs(5);
 pub const DOOR_FIRST: Duration = Duration::from_secs(10);
 /// The longest such wait.
 pub const DOOR_MOST: Duration = Duration::from_secs(300);
-/// How long a door's session holds before its wait starts anew.
-pub const DOOR_HELD: Duration = Duration::from_secs(60);
 
 /// What a hold asks: the machine, and the device's key it goes by.
 #[derive(Deserialize, JsonSchema, TS)]
@@ -95,23 +94,15 @@ impl crate::NetworkModule {
     /// reach.
     pub(crate) async fn hold(&self, call: Call, hold: Hold) -> Result<Stream, Refusal> {
         let paired = &self.paired;
-        let own = hold.seed.secret().public();
-        let device = (paired.paired_as(&URL_SAFE_NO_PAD.encode(own.as_bytes()), None))
-            .filter(|device| call.device().is_none_or(|caller| caller == *device))
-            .ok_or_else(|| {
-                Refusal::forbidden("That seed is not the key of a device paired here.")
-            })?;
-        if !(paired.reached(Some(device)).iter()).any(|one| one.host_key == hold.host_key) {
-            return Err(Refusal::not_found("This device reaches no such machine."));
-        }
-        if paired.0.hello.get().is_none() {
-            return Err(Refusal::app_unavailable(
-                "This engine goes to no machine yet.",
-            ));
-        }
-        let at = (own, crate::dialled::host_of(&hold.host_key)?);
+        let (device, _) = paired.going_as(call.device(), &hold.host_key, &hold.seed)?;
+        let doors = paired.doors()?;
+        let at = (
+            hold.seed.secret().public(),
+            crate::dialled::host_of(&hold.host_key)?,
+        );
         let hears = paired.held(at, |said| Holding {
             paired: paired.clone(),
+            doors,
             at,
             host_key: hold.host_key,
             seed: hold.seed,
@@ -132,7 +123,7 @@ impl Paired {
         at: At,
         holding: impl FnOnce(watch::Sender<Held>) -> Holding,
     ) -> watch::Receiver<Held> {
-        let mut holds = self.0.dialler.holds.lock().unwrap();
+        let mut holds = self.0.holds.lock().unwrap();
         if let Some(said) = holds.get(&at) {
             return said.subscribe();
         }
@@ -146,88 +137,86 @@ impl Paired {
 /// One device held at one machine.
 struct Holding {
     paired: Paired,
+    doors: Arc<dyn Hello>,
     at: At,
     host_key: String,
     seed: Seed,
     device: DeviceId,
     said: watch::Sender<Held>,
-    /// How long the door on the tailnet waits before it is asked again.
+    /// How long the door on the tailnet waits before it is asked again,
+    /// where a relay is there.
     door_wait: Duration,
-    /// Until when the door on the tailnet is not asked: after it was
-    /// asked in vain, or held a short while.
+    /// Until when the door on the tailnet is not asked, where a relay is
+    /// there: after it was asked in vain, or held a short while.
     door_after: Option<Instant>,
-}
-
-/// How a road held ended.
-enum Ended {
-    /// Nobody hears the hold any more.
-    Unheard,
-    /// The road ended, for this reason: a go anew is made.
-    Dropped(String),
-    /// Welcomed, the road has no address the page opens, for this reason.
-    Unaddressed(String),
 }
 
 impl Holding {
     async fn run(mut self) {
+        let said = self.said.clone();
         let mut why = None;
         loop {
             if self.said.is_closed() && self.let_go() {
                 return;
             }
-            let Some(machine) = self.machine() else {
-                let why = "This device reaches that machine no more.".to_owned();
-                self.say(Held::of(Reach::Away { why }));
-                self.wait(None, None).await;
-                continue;
-            };
-            self.say(Held {
-                why: why.clone(),
-                ..Held::of(Reach::Connecting)
-            });
-            // A door that ended soon, the one road there, waits its turn.
-            if machine.relay.is_none()
-                && let Some(after) = self.door_after.take()
-            {
-                tokio::select! {
-                    () = self.said.closed() => continue,
-                    () = tokio::time::sleep_until(after) => {}
-                }
-            }
-            let (reach, session) = match self.go(&machine).await {
-                Ok(went) => went,
-                Err(refusal) => {
-                    // No state there is kept for it: the record's change,
-                    // or another's go, is what it waits for.
-                    self.say(Held::of(Reach::Away {
-                        why: refusal.message,
-                    }));
-                    self.wait(Some(&machine), None).await;
-                    continue;
-                }
-            };
-            let (Reach::Live { road }, Some(session)) = (&reach, session) else {
-                self.say(Held::of(reach.clone()));
-                self.wait(Some(&machine), Some(&reach)).await;
-                continue;
-            };
-            match self.live(*road, session, &machine, why.take()).await {
-                Ended::Unheard => continue,
-                Ended::Dropped(dropped) => why = Some(dropped),
-                Ended::Unaddressed(unaddressed) => {
-                    // As a go that found no road: it waits as an away does.
-                    let reaches = &self.paired.0.dialler.reaches;
-                    let away = Reach::Away { why: unaddressed };
-                    let reach = reaches.set(self.at, away);
-                    self.say(Held::of(reach.clone()));
-                    self.wait(Some(&machine), Some(&reach)).await;
-                }
+            // Nobody hearing it ends whatever it does.
+            tokio::select! {
+                () = said.closed() => {}
+                () = self.once(&mut why) => {}
             }
         }
     }
 
+    /// One go there, and the road it holds until that ends; then the
+    /// wait before the next. `why` it went anew is said with the next
+    /// road, and kept anew as this one ends.
+    async fn once(&mut self, why: &mut Option<String>) {
+        let Some(machine) = self.machine() else {
+            let why = "This device reaches that machine no more.".to_owned();
+            self.say(Held::of(Reach::Away { why }));
+            return self.wait(None, None).await;
+        };
+        self.say(Held {
+            why: why.clone(),
+            ..Held::of(Reach::Connecting)
+        });
+        let door = machine.relay.is_none() || self.door_after.is_none_or(|at| at <= Instant::now());
+        let (doors, seed) = (self.doors.clone(), self.seed.clone());
+        let went = (self.paired).go_as(doors.as_ref(), self.device, &machine, &seed, door, false);
+        let (reach, session) = match went.await {
+            Ok(went) => went,
+            Err(refusal) => {
+                // No state there is kept for it: the record's change is
+                // what it waits for.
+                self.say(Held::of(Reach::Away {
+                    why: refusal.message,
+                }));
+                return self.wait(Some(&machine), None).await;
+            }
+        };
+        let (Reach::Live { road }, Some(session)) = (&reach, session) else {
+            self.say(Held::of(reach.clone()));
+            return self.wait(Some(&machine), Some(&reach)).await;
+        };
+        let ended = match self.address(*road, &machine).await {
+            Ok(address) => {
+                self.live(*road, session, address, &machine, why.take())
+                    .await
+            }
+            Err(why) => Reach::Away { why },
+        };
+        // A road that ended is where the device stands there, and the
+        // next go waits as that says.
+        if let Reach::Away { why: dropped } = &ended {
+            *why = Some(dropped.clone());
+        }
+        let reach = self.paired.0.dialler.reaches.set(self.at, ended);
+        self.say(Held::of(reach.clone()));
+        self.wait(Some(&machine), Some(&reach)).await;
+    }
+
     /// The machine as this device's record has it now.
-    fn machine(&self) -> Option<crate::Machine> {
+    fn machine(&self) -> Option<Machine> {
         (self.paired.reached(Some(self.device)).into_iter())
             .find(|one| one.host_key == self.host_key)
     }
@@ -235,7 +224,7 @@ impl Holding {
     /// Ends the hold where nobody hears it any more; else, as one came to
     /// hear it meanwhile, goes on.
     fn let_go(&self) -> bool {
-        let mut holds = self.paired.0.dialler.holds.lock().unwrap();
+        let mut holds = self.paired.0.holds.lock().unwrap();
         if self.said.receiver_count() > 0 {
             return false;
         }
@@ -245,63 +234,36 @@ impl Holding {
 
     /// Says `held` where it changed.
     fn say(&self, held: Held) {
-        self.said
-            .send_if_modified(|was| (*was != held).then(|| *was = held).is_some());
+        crate::tell_changed(&self.said, held);
     }
 
-    /// One go there, keeping the session its hello made: by the relay
-    /// alone while the door on the tailnet waits its turn.
-    async fn go(
-        &self,
-        machine: &crate::Machine,
-    ) -> Result<(Reach, Option<Box<dyn Welcomed>>), Refusal> {
-        let doors = (self.paired.0.hello.get())
-            .ok_or_else(|| Refusal::app_unavailable("This engine goes to no machine yet."))?;
-        let dialler = &self.paired.0.dialler;
-        let door_waits = self.door_after.is_some_and(|after| after > Instant::now());
-        let there = Where {
-            host_key: &machine.host_key,
-            door: machine.door.as_deref().filter(|_| !door_waits),
-            relay: machine.relay.as_deref(),
-        };
-        let by = AsDevice {
-            doors: doors.as_ref(),
-            dialler,
-            host_key: &machine.host_key,
-            device: self.device,
-            seed: &self.seed,
-            told: None,
-        };
-        going::go(by, &dialler.reaches, there, &self.seed, false).await
-    }
-
-    /// Waits for what may change a go's end: the record of this device or
-    /// the network, a state there, the wait of an away, or nobody hearing
-    /// it. Where the record or the state is no longer the `machine` and
-    /// `reach` this go ended at, it changed already: none is waited.
-    async fn wait(&self, machine: Option<&crate::Machine>, reach: Option<&Reach>) {
+    /// Waits until the record or the state there is no longer the
+    /// `machine` and `reach` its go ended at, or the wait of an away
+    /// ends: another machine's state does not wake it.
+    async fn wait(&self, machine: Option<&Machine>, reach: Option<&Reach>) {
         let paired = &self.paired.0;
         let reaches = &paired.dialler.reaches;
         let (mut kept, mut members) = (paired.kept.subscribe(), paired.members.subscribe());
         let mut changes = reaches.changes();
-        let reached = reaches.of(&self.at);
-        if self.machine().as_ref() != machine
-            || reach.is_some_and(|reach| Some(reach) != reached.as_ref())
-        {
-            return;
-        }
-        let until = reaches.waits_until(&self.at);
-        tokio::select! {
-            () = self.said.closed() => {}
-            Ok(()) = kept.changed() => {}
-            Ok(()) = members.changed() => {}
-            Ok(()) = changes.changed() => {}
-            () = tokio::time::sleep_until(until.unwrap_or_else(Instant::now)), if until.is_some() => {}
+        loop {
+            let now = reaches.of(&self.at);
+            let moved = reach.is_some_and(|reach| Some(reach) != now.as_ref());
+            if moved || self.machine().as_ref() != machine {
+                return;
+            }
+            let until = reaches.waits_until(&self.at);
+            tokio::select! {
+                Ok(()) = kept.changed() => {}
+                Ok(()) = members.changed() => {}
+                Ok(()) = changes.changed() => {}
+                () = tokio::time::sleep_until(until.unwrap_or_else(Instant::now)), if until.is_some() => return,
+                else => return,
+            }
         }
     }
 
     /// Where the page opens its session on `road`, or why it has none.
-    async fn address(&self, road: Road, machine: &crate::Machine) -> Result<String, String> {
+    async fn address(&self, road: Road, machine: &Machine) -> Result<String, String> {
         match road {
             Road::Door => (machine.door.as_deref())
                 .and_then(socket)
@@ -309,81 +271,73 @@ impl Holding {
             Road::Relay => {
                 let none = || "its relay carries no port here".to_owned();
                 let relay = machine.relay.as_deref().ok_or_else(none)?;
-                let team = Some(DialledTeam {
-                    device: machine.device,
-                    name: machine.name.clone(),
-                });
                 let dialler = &self.paired.0.dialler;
-                let port = (dialler.port_kept(self.seed.clone(), &self.host_key, relay, team))
-                    .await
-                    .map_err(|_| none())?;
+                let port = dialler.port_kept(
+                    self.seed.clone(),
+                    &self.host_key,
+                    relay,
+                    Some(team(machine)),
+                );
+                let port = port.await.map_err(|_| none())?;
                 Ok(format!("ws://127.0.0.1:{port}/ws"))
             }
         }
     }
 
-    /// Live there on `road`, by `session`, until that road ends; through
-    /// the relay, moving to the door on the tailnet once it says welcome.
-    /// `why` it went anew is said with it.
+    /// Live there on `road`, at `address`, by `session`, until that road
+    /// ends; through the relay, moving to the door on the tailnet once it
+    /// says welcome. `why` it went anew is said with it. Where the device
+    /// stands there as it ends: away, or refused by its door.
     async fn live(
         &mut self,
         mut road: Road,
         mut session: Box<dyn Welcomed>,
-        machine: &crate::Machine,
+        address: String,
+        machine: &Machine,
         why: Option<String>,
-    ) -> Ended {
-        let address = match self.address(road, machine).await {
-            Ok(address) => address,
-            Err(why) => return Ended::Unaddressed(why),
-        };
+    ) -> Reach {
         self.held_at(road, address, why, machine);
         let mut since = Instant::now();
         let mut pings = tokio::time::interval(PINGS_EVERY);
+        pings.set_missed_tick_behavior(MissedTickBehavior::Delay);
         pings.tick().await;
         let mut missed = 0;
         loop {
-            let door = machine.door.as_deref().filter(|_| road == Road::Relay);
-            if door.is_some() && self.door_after.is_none() {
-                self.door_after = Some(Instant::now() + self.door_wait);
-            }
-            let next_door = self.door_after.unwrap_or_else(Instant::now);
+            let door = (machine.door.as_deref().filter(|_| road == Road::Relay)).map(|door| {
+                (
+                    door,
+                    *self
+                        .door_after
+                        .get_or_insert_with(|| Instant::now() + self.door_wait),
+                )
+            });
             tokio::select! {
-                () = self.said.closed() => return Ended::Unheard,
-                _ = pings.tick() => {
-                    let pong = tokio::time::timeout(PINGS_EVERY, session.ping());
-                    let pong = tokio::select! {
-                        () = self.said.closed() => return Ended::Unheard,
-                        pong = pong => pong,
-                    };
-                    match pong {
-                        Ok(true) => missed = 0,
-                        Ok(false) => return self.ended(road, since, "it closed the session", machine).await,
-                        Err(_) => {
-                            missed += 1;
-                            if missed >= 2 {
-                                return self.ended(road, since, "it answered no ping twice", machine).await;
-                            }
+                _ = pings.tick() => match tokio::time::timeout(PINGS_EVERY, session.ping()).await {
+                    Ok(true) => missed = 0,
+                    Ok(false) => return self.ended(road, since, "it closed the session", machine).await,
+                    Err(_) => {
+                        missed += 1;
+                        if missed >= 2 {
+                            return self.ended(road, since, "it answered no ping twice", machine).await;
                         }
                     }
-                }
-                () = tokio::time::sleep_until(next_door), if door.is_some() => {
-                    let door = door.unwrap_or_default();
-                    let again = tokio::select! {
-                        () = self.said.closed() => return Ended::Unheard,
-                        again = self.door_again(door) => again,
-                    };
-                    match (again, socket(door)) {
-                        (Some(welcomed), Some(address)) => {
+                },
+                () = tokio::time::sleep_until(door.map_or_else(Instant::now, |(_, at)| at)), if door.is_some() => {
+                    let Some((door, _)) = door else { continue };
+                    let doors = self.doors.clone();
+                    let again = (self.paired).door_as(doors.as_ref(), self.device, machine, &self.seed);
+                    match (again.await, socket(door)) {
+                        (Ok(welcomed), Some(address)) => {
                             (road, session, since, missed) = (Road::Door, welcomed, Instant::now(), 0);
-                            self.door_after = None;
+                            (self.door_wait, self.door_after) = (DOOR_FIRST, None);
+                            pings.reset();
                             self.paired.0.dialler.reaches.set(self.at, Reach::Live { road });
                             let why = "its door on the tailnet answers again".to_owned();
                             self.held_at(road, address, Some(why), machine);
                         }
-                        _ => {
-                            self.door_wait = (self.door_wait * 2).min(DOOR_MOST);
-                            self.door_after = Some(Instant::now() + self.door_wait);
-                        }
+                        // Removed there: the relay says no more than its door.
+                        (Err(refused @ Gone::Refused(_)), _) => return reach_of(Err(refused)),
+                        _ => self.door_later(),
                     }
                 }
             }
@@ -392,17 +346,13 @@ impl Holding {
 
     /// Says the device live there on `road`, at `address`; at the door on
     /// the tailnet, this engine carries the Person's Quiet there too.
-    fn held_at(&self, road: Road, address: String, why: Option<String>, machine: &crate::Machine) {
+    fn held_at(&self, road: Road, address: String, why: Option<String>, machine: &Machine) {
         if let (Road::Door, Some(door)) = (road, &machine.door) {
-            let team = DialledTeam {
-                device: machine.device,
-                name: machine.name.clone(),
-            };
             let at = TeamAt {
                 host_key: self.host_key.clone(),
                 door: door.clone(),
                 seed: self.seed.clone(),
-                team,
+                team: team(machine),
             };
             if let Err(refusal) = self.paired.0.dialler.team_at(at) {
                 tracing::debug!(%refusal, "a machine held at its door carries no Quiet there");
@@ -415,87 +365,65 @@ impl Holding {
         });
     }
 
-    /// `road` ended, held since `since`, for `why`: the relay's connection
-    /// kept for it, which may carry nothing more yet not have closed, is
+    /// `road` ended, held since `since`, for `why`: away. A door that held
+    /// less than [`HELD_LONG`] is asked again later, and not until then;
+    /// one that held is asked again first. The relay's connection kept
+    /// for it, which may carry nothing more yet not have closed, is
     /// closed, so the next go dials anew.
-    async fn ended(
-        &mut self,
-        road: Road,
-        since: Instant,
-        why: &str,
-        machine: &crate::Machine,
-    ) -> Ended {
-        if let (Road::Relay, Some(relay)) = (road, &machine.relay) {
-            let dialler = &self.paired.0.dialler;
-            dialler.forget_kept(&self.seed, &self.host_key, relay).await;
-        }
-        self.dropped(road, since, why)
-    }
-
-    /// `road` ended, held since `since`, for `why`: a door that held less
-    /// than [`DOOR_HELD`] waits longer before it is asked again, and is
-    /// not asked until then; one that held is asked again at once.
-    fn dropped(&mut self, road: Road, since: Instant, why: &str) -> Ended {
+    async fn ended(&mut self, road: Road, since: Instant, why: &str, machine: &Machine) -> Reach {
         let why = match road {
             Road::Door => {
-                (self.door_wait, self.door_after) = match since.elapsed() < DOOR_HELD {
-                    true => {
-                        let wait = (self.door_wait * 2).min(DOOR_MOST);
-                        (wait, Some(Instant::now() + wait))
-                    }
-                    false => (DOOR_FIRST, None),
-                };
+                match since.elapsed() < HELD_LONG {
+                    true => self.door_later(),
+                    false => (self.door_wait, self.door_after) = (DOOR_FIRST, None),
+                }
                 format!("its door on the tailnet stopped answering: {why}")
             }
-            Road::Relay => format!("it stopped answering through its relay: {why}"),
+            Road::Relay => {
+                if let Some(relay) = &machine.relay {
+                    let dialler = &self.paired.0.dialler;
+                    dialler.forget_kept(&self.seed, &self.host_key, relay).await;
+                }
+                format!("it stopped answering through its relay: {why}")
+            }
         };
-        Ended::Dropped(why)
+        Reach::Away { why }
     }
 
-    /// A session at the door on the tailnet at `door`, where it says
-    /// welcome to this device's hello in time.
-    async fn door_again(&self, door: &str) -> Option<Box<dyn Welcomed>> {
-        let doors = self.paired.0.hello.get()?;
-        let coming = Coming {
-            device: self.device,
-            sign: self.seed.signer(),
-            page: true,
-        };
-        let welcomed = async {
-            let pipe = going::door_pipe(doors.as_ref(), door).await.ok()?;
-            doors.hello(pipe, &self.host_key, coming).await.ok()
-        };
-        tokio::time::timeout(DOOR_WITHIN, welcomed)
-            .await
-            .ok()
-            .flatten()
+    /// The door on the tailnet waits twice as long as the last time, to
+    /// [`DOOR_MOST`], before it is asked again.
+    fn door_later(&mut self) {
+        self.door_wait = (self.door_wait * 2).min(DOOR_MOST);
+        self.door_after = Some(Instant::now() + self.door_wait);
     }
 }
 
-/// The page's session at the door of `door`: `wss://<host>/ws`, or
-/// `ws://` for this machine's own loopback, as a test serves one.
+/// The team `machine` is reached as, by the device it is there.
+fn team(machine: &Machine) -> DialledTeam {
+    DialledTeam {
+        device: machine.device,
+        name: machine.name.clone(),
+    }
+}
+
+/// The page's session at the door of `door`: `wss://<host>/ws`.
 fn socket(door: &str) -> Option<String> {
-    let host = crate::door_host(door)?;
-    let scheme = if door.starts_with("http://") {
-        "ws"
-    } else {
-        "wss"
-    };
-    Some(format!("{scheme}://{host}/ws"))
+    Some(format!("wss://{}/ws", crate::door_host(door)?))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Machine;
-    use crate::going::Hello;
+    use crate::going::{Coming, WAITS_FIRST};
     use async_trait::async_trait;
     use banda_kernel::Code;
     use banda_kernel::devices::Pipe;
+    use base64::Engine as _;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use iroh::SecretKey;
     use serde_json::Value;
     use std::collections::VecDeque;
-    use std::sync::{Arc, Mutex};
+    use std::sync::Mutex;
 
     /// How a held session answers a ping.
     #[derive(Clone, Copy)]
@@ -506,7 +434,13 @@ mod tests {
     }
 
     /// A session that answers its pings as set, then answers each.
-    struct Session(Arc<Mutex<VecDeque<Pong>>>);
+    struct Session(VecDeque<Pong>);
+
+    impl Session {
+        fn of(pongs: impl IntoIterator<Item = Pong>) -> Box<dyn Welcomed> {
+            Box::new(Session(pongs.into_iter().collect()))
+        }
+    }
 
     #[async_trait]
     impl Welcomed for Session {
@@ -515,8 +449,7 @@ mod tests {
         }
 
         async fn ping(&mut self) -> bool {
-            let next = self.0.lock().unwrap().pop_front();
-            match next.unwrap_or(Pong::Answers) {
+            match self.0.pop_front().unwrap_or(Pong::Answers) {
                 Pong::Answers => true,
                 Pong::Closed => false,
                 Pong::Silent => std::future::pending().await,
@@ -526,12 +459,12 @@ mod tests {
 
     /// The doors on the tailnet as a test has them: whether each ask
     /// takes a connection, then always; each hello's answer, then a
-    /// welcome; the doors asked.
+    /// welcome; how each session welcomed answers its pings; the doors
+    /// asked.
     #[derive(Default)]
     struct Roads {
         up: Mutex<VecDeque<bool>>,
         hellos: Mutex<VecDeque<Result<(), Option<Refusal>>>>,
-        /// How each session welcomed answers its pings, in turn.
         sessions: Mutex<VecDeque<Vec<Pong>>>,
         asked: Mutex<Vec<String>>,
     }
@@ -552,13 +485,8 @@ mod tests {
         ) -> Result<Box<dyn Welcomed>, Option<Refusal>> {
             assert!(coming.page, "a device comes as the page");
             self.hellos.lock().unwrap().pop_front().unwrap_or(Ok(()))?;
-            let pongs = self
-                .sessions
-                .lock()
-                .unwrap()
-                .pop_front()
-                .unwrap_or_default();
-            Ok(Box::new(Session(Arc::new(Mutex::new(pongs.into())))))
+            let pongs = self.sessions.lock().unwrap().pop_front();
+            Ok(Session::of(pongs.unwrap_or_default()))
         }
     }
 
@@ -600,6 +528,7 @@ mod tests {
     fn holding(paired: &Paired, device: DeviceId, said: watch::Sender<Held>) -> Holding {
         Holding {
             paired: paired.clone(),
+            doors: paired.doors().unwrap(),
             at: at(),
             host_key: host(),
             seed: Seed([1; 32]),
@@ -610,6 +539,22 @@ mod tests {
         }
     }
 
+    /// A hold of `device` that nobody hears, to drive by hand.
+    fn unheard(paired: &Paired, device: DeviceId) -> Holding {
+        holding(
+            paired,
+            device,
+            watch::channel(Held::of(Reach::Connecting)).0,
+        )
+    }
+
+    /// What `hears` says once `said` holds, failing where no hold says it
+    /// in [`WAITS_LONG`], rather than waiting on.
+    async fn heard(hears: &mut watch::Receiver<Held>, said: impl FnMut(&Held) -> bool) -> Held {
+        let heard = tokio::time::timeout(WAITS_LONG, hears.wait_for(said));
+        heard.await.expect("said in time").unwrap().clone()
+    }
+
     #[tokio::test(start_paused = true)]
     async fn through_the_relay_a_hold_moves_to_the_door_once_it_says_welcome_and_says_why() {
         let roads = Arc::new(Roads::default());
@@ -618,109 +563,121 @@ mod tests {
         let (said, mut hears) = watch::channel(Held::of(Reach::Connecting));
         let mut held = holding(&paired, device, said);
         let started = Instant::now();
-        let session = Box::new(Session(Arc::default()));
-        let live =
-            tokio::spawn(async move { held.live(Road::Relay, session, &machine, None).await });
-
         // Live through the relay, at this machine's port on its connection.
-        tokio::time::timeout(WAITS_LONG, hears.changed())
-            .await
-            .expect("said in time")
-            .unwrap();
-        let now = hears.borrow_and_update().clone();
-        assert_eq!(now.reach, Reach::Live { road: Road::Relay });
-        assert!(
-            now.address
-                .as_deref()
-                .unwrap()
-                .starts_with("ws://127.0.0.1:"),
-            "{now:?}"
-        );
+        let address = held.address(Road::Relay, &machine).await.unwrap();
+        assert!(address.starts_with("ws://127.0.0.1:"), "{address}");
+        let live = tokio::spawn(async move {
+            held.live(Road::Relay, Session::of([]), address, &machine, None)
+                .await
+        });
+        let now = heard(&mut hears, |held| {
+            held.reach == Reach::Live { road: Road::Relay }
+        })
+        .await;
         assert_eq!(now.why, None);
         // The door is asked after 10 s and does not answer, then 20 s
         // after that it says welcome: the hold moves there, and says why.
-        tokio::time::timeout(WAITS_LONG, hears.changed())
-            .await
-            .expect("said in time")
-            .unwrap();
-        let now = hears.borrow_and_update().clone();
-        assert_eq!(now.reach, Reach::Live { road: Road::Door });
+        let now = heard(&mut hears, |held| {
+            held.reach == Reach::Live { road: Road::Door }
+        })
+        .await;
         assert_eq!(now.address.as_deref(), Some("wss://arc.example.ts.net/ws"));
-        assert_eq!(
-            now.why.as_deref(),
-            Some("its door on the tailnet answers again")
-        );
+        let why = "its door on the tailnet answers again";
+        assert_eq!(now.why.as_deref(), Some(why));
         assert_eq!(*roads.asked.lock().unwrap(), [DOOR, DOOR]);
-        assert!(
-            started.elapsed() >= DOOR_FIRST * 3,
-            "{:?}",
-            started.elapsed()
-        );
+        let waited = started.elapsed();
+        assert!(waited >= DOOR_FIRST * 3, "{waited:?}");
         // It is this device's state there for whoever reads it.
         let reach = paired.0.dialler.reaches.of(&at());
         assert_eq!(reach, Some(Reach::Live { road: Road::Door }));
         // At the door, the engine carries the Person's Quiet there too.
         let doors = paired.0.dialler.team_doors().borrow().clone();
-        assert_eq!(doors[0].door.as_deref(), Some(DOOR));
-        drop(hears);
-        assert!(matches!(live.await.unwrap(), Ended::Unheard));
+        assert!(
+            doors.iter().any(|one| one.door.as_deref() == Some(DOOR)),
+            "{doors:?}"
+        );
+        live.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_door_that_refuses_the_device_through_the_relay_ends_the_hold_there() {
+        let roads = Arc::new(Roads::default());
+        let removed = Refusal::new(Code::Revoked, "This device was removed from this machine.");
+        roads.hellos.lock().unwrap().push_back(Err(Some(removed)));
+        let (_dir, paired, device, machine) = here(roads.clone(), Some("http://127.0.0.1:9"));
+        let mut held = unheard(&paired, device);
+        let address = "ws://127.0.0.1:1/ws".to_owned();
+        let ended = held
+            .live(Road::Relay, Session::of([]), address, &machine, None)
+            .await;
+        assert!(
+            matches!(
+                ended,
+                Reach::Refused {
+                    code: Code::Revoked,
+                    ..
+                }
+            ),
+            "{ended:?}"
+        );
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_road_ends_as_its_session_closes_or_answers_no_ping_twice_never_on_one() {
-        let roads = Arc::new(Roads::default());
-        let (_dir, paired, device, machine) = here(roads, None);
-        let (said, _hears) = watch::channel(Held::of(Reach::Connecting));
-        let mut held = holding(&paired, device, said);
-
+        let (_dir, paired, device, machine) = here(Arc::default(), None);
+        let mut held = unheard(&paired, device);
+        let address = || "wss://arc.example.ts.net/ws".to_owned();
         // One ping unanswered, then answered, then two: it ends at the
         // second of those, some four pings on.
         let pongs = [Pong::Silent, Pong::Answers, Pong::Silent, Pong::Silent];
-        let session = Box::new(Session(Arc::new(Mutex::new(pongs.into()))));
         let started = Instant::now();
-        let Ended::Dropped(why) = held.live(Road::Door, session, &machine, None).await else {
-            panic!("it is heard")
-        };
+        let ended = held
+            .live(Road::Door, Session::of(pongs), address(), &machine, None)
+            .await;
+        let why = "its door on the tailnet stopped answering: it answered no ping twice";
         assert_eq!(
-            why,
-            "its door on the tailnet stopped answering: it answered no ping twice"
+            ended,
+            Reach::Away {
+                why: why.to_owned()
+            }
         );
-        assert!(
-            started.elapsed() >= PINGS_EVERY * 4,
-            "{:?}",
-            started.elapsed()
-        );
+        let waited = started.elapsed();
+        assert!(waited >= PINGS_EVERY * 4, "{waited:?}");
         // A session that closes ends it at the next ping.
-        let session = Box::new(Session(Arc::new(Mutex::new([Pong::Closed].into()))));
         let started = Instant::now();
-        let Ended::Dropped(why) = held.live(Road::Door, session, &machine, None).await else {
-            panic!("it is heard")
-        };
-        assert!(why.ends_with("it closed the session"), "{why}");
+        let ended = held.live(
+            Road::Door,
+            Session::of([Pong::Closed]),
+            address(),
+            &machine,
+            None,
+        );
+        let ended = ended.await;
+        assert!(matches!(&ended, Reach::Away { why } if why.ends_with("it closed the session")));
         assert!(started.elapsed() <= PINGS_EVERY, "{:?}", started.elapsed());
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_door_that_held_less_than_a_minute_waits_twice_as_long_and_one_that_held_starts_anew()
     {
-        let (_dir, paired, device, _) = here(Arc::default(), None);
-        let (said, _hears) = watch::channel(Held::of(Reach::Connecting));
-        let mut held = holding(&paired, device, said);
+        let (_dir, paired, device, machine) = here(Arc::default(), None);
+        let mut held = unheard(&paired, device);
         let now = Instant::now();
-        held.dropped(Road::Door, now, "gone");
+        held.ended(Road::Door, now, "gone", &machine).await;
         assert_eq!(held.door_wait, DOOR_FIRST * 2);
-        held.dropped(Road::Door, now, "gone");
+        assert_eq!(held.door_after, Some(now + DOOR_FIRST * 2));
+        held.ended(Road::Door, now, "gone", &machine).await;
         assert_eq!(held.door_wait, DOOR_FIRST * 4);
         for _ in 0..10 {
-            held.dropped(Road::Door, now, "gone");
+            held.ended(Road::Door, now, "gone", &machine).await;
         }
         assert_eq!(held.door_wait, DOOR_MOST, "at most five minutes");
         // The relay's end leaves the door's wait as it is.
-        held.dropped(Road::Relay, now, "gone");
+        held.ended(Road::Relay, now, "gone", &machine).await;
         assert_eq!(held.door_wait, DOOR_MOST);
-        tokio::time::advance(DOOR_HELD).await;
-        held.dropped(Road::Door, now, "gone");
-        assert_eq!(held.door_wait, DOOR_FIRST);
+        tokio::time::advance(HELD_LONG).await;
+        held.ended(Road::Door, now, "gone", &machine).await;
+        assert_eq!((held.door_wait, held.door_after), (DOOR_FIRST, None));
     }
 
     #[tokio::test(start_paused = true)]
@@ -730,27 +687,25 @@ mod tests {
         let start = |said| holding(&paired, device, said);
         let mut one = paired.held(at(), start);
         let two = paired.held(at(), |_| unreachable!("one hold for a device at a machine"));
-        assert_eq!(paired.0.dialler.holds.lock().unwrap().len(), 1);
+        assert_eq!(paired.0.holds.lock().unwrap().len(), 1);
         heard(&mut one, |held| {
             held.reach == Reach::Live { road: Road::Door }
         })
         .await;
-        assert_eq!(
-            two.borrow().address.as_deref(),
-            Some("wss://arc.example.ts.net/ws")
-        );
+        let address = two.borrow().address.clone();
+        assert_eq!(address.as_deref(), Some("wss://arc.example.ts.net/ws"));
         assert_eq!(roads.asked.lock().unwrap().len(), 1, "one go for both");
         drop(one);
         tokio::time::sleep(PINGS_EVERY * 2).await;
         assert_eq!(
-            paired.0.dialler.holds.lock().unwrap().len(),
+            paired.0.holds.lock().unwrap().len(),
             1,
             "one still hears it"
         );
         drop(two);
         tokio::time::sleep(PINGS_EVERY).await;
         assert!(
-            paired.0.dialler.holds.lock().unwrap().is_empty(),
+            paired.0.holds.lock().unwrap().is_empty(),
             "nothing left held"
         );
     }
@@ -788,43 +743,43 @@ mod tests {
         let live = heard(&mut hears, |held| held.address.is_some()).await;
         assert_eq!(live.why, None);
         let started = Instant::now();
-        // Its session closes: the hold goes again, and the road it holds
-        // after says why, as a listener may read only that.
-        let again = heard(&mut hears, |held| {
-            held.why.is_some() && held.address.is_some()
-        })
-        .await;
-        assert_eq!(again.reach, Reach::Live { road: Road::Door });
+        // Its session closes: it is away there, waits as an away does,
+        // goes again, and the road it holds after says why, as a
+        // listener may read only that.
+        let away = heard(&mut hears, |held| matches!(held.reach, Reach::Away { .. })).await;
         let why = "its door on the tailnet stopped answering: it closed the session";
+        assert_eq!(
+            away.reach,
+            Reach::Away {
+                why: why.to_owned()
+            }
+        );
+        let again = heard(&mut hears, |held| held.address.is_some()).await;
+        assert_eq!(again.reach, Reach::Live { road: Road::Door });
         assert_eq!(again.why.as_deref(), Some(why));
         assert_eq!(roads.asked.lock().unwrap().len(), 2);
-        // It held less than a minute: the door, its one road, waited
-        // twice the first wait before it was asked again.
         let waited = started.elapsed();
-        assert!(waited >= DOOR_FIRST * 2, "{waited:?}");
+        assert!(waited >= PINGS_EVERY + WAITS_FIRST, "{waited:?}");
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_door_that_comes_and_goes_is_asked_again_ever_more_slowly() {
+    async fn a_road_that_comes_and_goes_is_dialled_ever_more_slowly() {
         let roads = Arc::new(Roads::default());
         for _ in 0..4 {
             roads.sessions.lock().unwrap().push_back(vec![Pong::Closed]);
         }
         let (_dir, paired, device, _) = here(roads.clone(), None);
         let _hears = paired.held(at(), |said| holding(&paired, device, said));
-        // Each session closes at its first ping: the waits between the
-        // goes double, 20 s, 40 s, 80 s, never a go each ping.
-        tokio::time::sleep(PINGS_EVERY * 4 + DOOR_FIRST * 14 + Duration::from_secs(1)).await;
+        // Each session closes at its first ping, 5 s on: the waits after
+        // double, 1 s, 2 s, 4 s, 8 s, as it never held a minute. Goes at
+        // 0 s, 6 s, 13 s, 22 s and 35 s, never one each ping.
+        tokio::time::sleep(Duration::from_secs(34)).await;
         assert_eq!(roads.asked.lock().unwrap().len(), 4);
-        tokio::time::sleep(DOOR_FIRST * 16).await;
+        tokio::time::sleep(Duration::from_secs(2)).await;
         assert_eq!(roads.asked.lock().unwrap().len(), 5);
-    }
-
-    /// What `hears` says once `said` holds, failing where no hold says it
-    /// in [`WAITS_LONG`], rather than waiting on.
-    async fn heard(hears: &mut watch::Receiver<Held>, said: impl FnMut(&Held) -> bool) -> Held {
-        let heard = tokio::time::timeout(WAITS_LONG, hears.wait_for(said));
-        heard.await.expect("said in time").unwrap().clone()
+        // It holds now: a minute on, no go more.
+        tokio::time::sleep(HELD_LONG).await;
+        assert_eq!(roads.asked.lock().unwrap().len(), 5);
     }
 
     /// Longer than any wait a hold keeps of its own.
