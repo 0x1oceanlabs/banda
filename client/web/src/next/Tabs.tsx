@@ -17,7 +17,7 @@
  */
 import { BandaMark, MARK_WORDS } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
-import { CARD_HEAD } from "@banda/ui/components/pane-header"
+import { type AsidePlace, CARD_HEAD } from "@banda/ui/components/pane-header"
 import { cn } from "@banda/ui/lib/utils"
 import type { Chime } from "@banda/ui/sound"
 import { SquareMenuIcon, XIcon } from "lucide-react"
@@ -48,7 +48,7 @@ export function CardTabs({
   /** The Task details' place in the panel: whether it is in front, and
    * the way to ask for it or to put it back. None where the panel has no
    * such place. */
-  details?: { front: boolean; ask: (front: boolean) => void } | undefined
+  details: AsidePlace | null
   /** The Pane in front has the focus: the card's one sign of where it
    * is, as it draws no ring. */
   focused: boolean

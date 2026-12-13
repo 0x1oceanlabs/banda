@@ -250,10 +250,6 @@ export const Card = memo(function Card({
         : null,
     [sides, beside, place, details, askDetails]
   )
-  const pinned = useMemo(
-    () => (beside ? { front: details, ask: askDetails } : undefined),
-    [beside, details, askDetails]
-  )
   // The Agent alone across the card ends its head with the way to what
   // stands beside it: the panel it hides, or + while it has none.
   const unseen = hides && panes.some(marked)
@@ -294,7 +290,7 @@ export const Card = memo(function Card({
           <CardTabs
             entries={panes}
             active={details ? -1 : front}
-            details={pinned}
+            details={beside ? aside : null}
             focused={!covered && focus === panes[front]?.id}
             lead={lead?.id}
             called={called}

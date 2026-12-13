@@ -107,9 +107,11 @@ PR.
   a Pane's buttons one (`InHeader`). The Thread draws its details there
   and its ☰ asks the place; which is in front is the card's to say, and
   derived (`detailsFront`): the details while they are asked for and the
-  focus is in the Agent, else the Pane in front. A Task opens on its
-  Pane, and ☰ with the panel hidden and no room beside the messages
-  shows the panel first. The border between the two
+  focus is in the Agent, else the Pane in front. The focus gone to a
+  Pane or to another Task puts them back, so coming back shows the Pane.
+  A Task opens on its Pane, and ☰ with the panel hidden and no room
+  beside the messages shows the panel first. A Thread with no card to
+  draw takes no place. The border between the two
   sides is dragged (`next/Border.tsx`, row 52): the Agent's column is as
   wide as the Thread's column says, the engine's `width` as a share of
   the card (`workspaces.size`), drawn between the two sides' leasts; a

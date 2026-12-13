@@ -510,8 +510,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         {
           "--thread-zoom": zoom.zoom,
           // The card beside the messages: they keep clear of it.
-          ...(wide &&
-            !details.placed &&
+          ...(details.where === "beside" &&
             detailsShown &&
             !unplaced && { "--chat-left": DETAILS_CHAT_LEFT }),
         } as React.CSSProperties
@@ -614,7 +613,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               open={open}
               opening={opening}
               opened={() => setOpening(null)}
-              wide={wide}
               at={details}
               scope={scope}
             />

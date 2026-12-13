@@ -91,17 +91,22 @@ export function useDetailsSwitch(
   const rows = useSlot("thread.details")
   const drawn = of !== null && hasCard(rows.length, of.plan, of.told)
   const aside = placeOf(drawn ? given : null, wide)
-  if (aside) return { rows, placed: true, shown: aside.front, show: aside.ask }
+  const some = { rows, drawn }
+  if (aside)
+    return { ...some, where: "aside", shown: aside.front, show: aside.ask }
   return wide
-    ? { rows, placed: false, shown: kept, show: keep }
-    : { rows, placed: false, shown: popped, show: setPopped }
+    ? { ...some, where: "beside", shown: kept, show: keep }
+    : { ...some, where: "popover", shown: popped, show: setPopped }
 }
 
 export type DetailsSwitch = {
   /** The modules' rows, the Slot `thread.details`, read here alone. */
   rows: readonly Filler<"thread.details">[]
-  /** The Thread took its frame's place for the card (`placeOf`). */
-  placed: boolean
+  /** Whether there is a card to draw (`hasCard`, and a Project). */
+  drawn: boolean
+  /** Where the card is: in the place the Thread took of its frame
+   * (`placeOf`), beside the messages, or in a popover. */
+  where: "aside" | "beside" | "popover"
   shown: boolean
   show: (shown: boolean) => void
 }
@@ -111,13 +116,13 @@ export type DetailsSwitch = {
 const hasCard = (rows: number, plan: TaskStep[], told?: SessionTold) =>
   rows > 0 || progress(plan) !== null || told !== undefined
 
-/** The card and its button: in the frame's place when `placed`, else at
- * the top right when `wide`, else in a popover; `shown` as the Thread
- * says it, the place's or its own. None when the Task has no Plan, no
- * module gives it rows and no session of its read Banda's words yet. */
+/** The card and its button, where the switch says (`at.where`): in the
+ * frame's place, at the Thread's top right, or in a popover; `shown` as
+ * the Thread says it, the place's or its own. None when the Task has no
+ * Plan, no module gives it rows and no session of its read Banda's words
+ * yet. */
 export function ThreadDetails({
-  wide,
-  at: { rows: details, placed, shown, show: onShown },
+  at: { rows: details, drawn, where, shown, show: onShown },
   scope,
   plan,
   working,
@@ -136,7 +141,6 @@ export function ThreadDetails({
   run?: (action: string, args?: { [key: string]: JsonValue }) => void
   /** Goes to the item of the Task's a step last changed at. */
   onGo: (at: string) => void
-  wide: boolean
   /** The card's switch, the Thread's (`useDetailsSwitch`). */
   at: DetailsSwitch
   /** Makes an element the Thread's scope (`useScope`'s ref): the card in
@@ -144,8 +148,8 @@ export function ThreadDetails({
    * pressed in its rows is the Thread's still. */
   scope: (element: HTMLElement | null) => (() => void) | undefined
 }) {
+  if (!drawn) return null
   const far = progress(plan)
-  if (!hasCard(details.length, plan, told)) return null
 
   const sections =
     "flex flex-col gap-0.5 border-t pt-1 first:border-t-0 first:pt-0 empty:hidden [&+section]:mt-1"
@@ -175,7 +179,7 @@ export function ThreadDetails({
     </div>
   )
   // The count, where the card does not show to say it.
-  const count = far && !((wide || placed) && shown) ? far : null
+  const count = far && !(where !== "popover" && shown) ? far : null
   const button = (
     <Button
       variant="ghost"
@@ -188,7 +192,7 @@ export function ThreadDetails({
           : "Task details (Ctrl+Shift+B)"
       }
       className={cn("shrink-0 aria-pressed:bg-muted", count && "px-1.5")}
-      onClick={wide || placed ? () => onShown(!shown) : undefined}
+      onClick={where !== "popover" ? () => onShown(!shown) : undefined}
     >
       <SquareMenuIcon />
       {count && (
@@ -205,7 +209,7 @@ export function ThreadDetails({
   )
   // The one card, in the frame's place alone: the frame says whether it
   // is in front.
-  if (placed)
+  if (where === "aside")
     return (
       <>
         <InHeader>{button}</InHeader>
@@ -214,7 +218,7 @@ export function ThreadDetails({
         </InAside>
       </>
     )
-  if (wide)
+  if (where === "beside")
     return (
       <>
         <InHeader>{button}</InHeader>
