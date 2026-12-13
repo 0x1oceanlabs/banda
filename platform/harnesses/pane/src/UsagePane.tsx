@@ -11,7 +11,7 @@ import type {
   LimitWindow,
   UsageNow,
 } from "@banda/contract/harnesses"
-import { PaneHeader } from "@banda/ui/components/pane-header"
+import { PaneHeader, useNamedByTab } from "@banda/ui/components/pane-header"
 import {
   READ_AGAIN,
   useMachineLive,
@@ -82,6 +82,8 @@ export type Counted = UsageNow & { before?: UsageNow }
 
 function UsagePane({ engine, args, update, close }: PaneProps<UsageArgs>) {
   const { tab, period } = { ...START, ...args }
+  // In a card its tab says "Usage" (#3208).
+  const named = useNamedByTab()
   const now = useNow(MINUTE)
   const list = useAccounts(engine)
   const limits = useLimits(engine, now)
@@ -112,11 +114,11 @@ function UsagePane({ engine, args, update, close }: PaneProps<UsageArgs>) {
   return (
     <div className="@container/usage flex h-full min-h-0 flex-col">
       <PaneHeader title="Usage" icon={usagePane.icon} onClose={close}>
-        <span className="shrink-0 font-medium">Usage</span>
+        {!named && <span className="shrink-0 font-medium">Usage</span>}
         <div
           role="tablist"
           aria-label="Usage"
-          className="ml-3 flex gap-4 self-stretch"
+          className={cn("flex gap-4 self-stretch", !named && "ml-3")}
         >
           {TABS.map(([id, words]) => (
             <button

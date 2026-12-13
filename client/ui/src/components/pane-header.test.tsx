@@ -1,7 +1,7 @@
 import { TerminalIcon } from "lucide-react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test } from "vitest"
-import { PaneHeader, TileHeader } from "./pane-header"
+import { PaneHeader, TileHeader, useNamedByTab } from "./pane-header"
 
 const drawn = (form?: "lead" | "tab") =>
   renderToStaticMarkup(
@@ -30,4 +30,21 @@ test("in a card the header has no close and no line under it: its Agent's head k
   expect(tab).toContain('data-form="tab"')
   expect(tab).not.toContain("Close bash")
   expect(tab).not.toContain("lucide-terminal")
+})
+
+test("a Pane that draws its own header leaves its name out under its tab, and says it anywhere else", () => {
+  function Name() {
+    return useNamedByTab() ? null : <h2>Usage</h2>
+  }
+  const named = (form?: "lead" | "tab") =>
+    renderToStaticMarkup(
+      <TileHeader value={form ? { form } : {}}>
+        <PaneHeader title="Usage" onClose={() => {}}>
+          <Name />
+        </PaneHeader>
+      </TileHeader>
+    )
+  expect(named()).toContain("<h2>Usage</h2>")
+  expect(named("lead")).toContain("<h2>Usage</h2>")
+  expect(named("tab")).not.toContain("<h2>")
 })

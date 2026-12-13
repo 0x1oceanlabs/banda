@@ -45,6 +45,11 @@ type Tile = {
 }
 const TileHeader = createContext<Tile>({})
 
+/** Whether the Pane's tab names it: its header is a card's quiet line
+ * under that tab (`form: "tab"`), so a Pane that draws its own header
+ * leaves its name out there, and says it once. */
+const useNamedByTab = () => useContext(TileHeader).form === "tab"
+
 /** How high the head's row of that one card is: its Agent's head and the
  * tabs beside it stand on one line. */
 const CARD_HEAD = "h-11"
@@ -191,4 +196,11 @@ function PaneHeader({
   )
 }
 
-export { CARD_HEAD, HeaderSlot, InHeader, PaneHeader, TileHeader }
+export {
+  CARD_HEAD,
+  HeaderSlot,
+  InHeader,
+  PaneHeader,
+  TileHeader,
+  useNamedByTab,
+}

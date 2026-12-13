@@ -39,6 +39,7 @@ import {
   HeaderSlot,
   InHeader,
   PaneHeader,
+  useNamedByTab,
 } from "@banda/ui/components/pane-header"
 import { Satellite } from "@banda/ui/components/satellite"
 import { Spinner } from "@banda/ui/components/spinner"
@@ -361,18 +362,22 @@ function CrewHead({
   from: string | undefined
   onFrom?: () => void
 }) {
+  // In a card its tab names the Crew (#3208).
+  const named = useNamedByTab()
   return (
     <>
       {crew && <CrewGlyph state={crew.state} />}
-      <h2
-        className={cn(
-          "max-w-[60%] min-w-0 shrink-0 text-muted-foreground",
-          FADES
-        )}
-      >
-        Crew ·{" "}
-        <span className="font-medium text-foreground">{crew?.title}</span>
-      </h2>
+      {!named && (
+        <h2
+          className={cn(
+            "max-w-[60%] min-w-0 shrink-0 text-muted-foreground",
+            FADES
+          )}
+        >
+          Crew ·{" "}
+          <span className="font-medium text-foreground">{crew?.title}</span>
+        </h2>
+      )}
       {from && (
         <button
           type="button"
