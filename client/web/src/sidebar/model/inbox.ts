@@ -54,24 +54,26 @@ export type Zero = {
   first?: true
 }
 
-/** What a Project waits for the Person to do (decision 16): trust it, or
- * find the folder it was in. */
-export type ProjectAsks = "trust" | "missing"
+/** What a Project waits for the Person to do (decision 16): trust it,
+ * find the folder it was in, or read why it did not open (#2820). */
+export type ProjectAsks = "trust" | "missing" | "closed"
 
 /** A Project of this machine that waits for the Person: a card of its
  * own in Your turn, with what it asks. */
 export type ProjectCall = { project: ProjectSummary; asks: ProjectAsks }
 
 /** The look a Project's card shows: one to trust asks, as a question
- * does; one whose folder is gone stops all its work, as a failure does. */
+ * does; one whose folder is gone, or that did not open, stops all its
+ * work, as a failure does. */
 export const PROJECT_LOOK: Readonly<Record<ProjectAsks, MarkState>> = {
   trust: "asking",
   missing: "failed",
+  closed: "failed",
 }
 
 /**
  * This machine's Projects that wait for the Person, in their order: one
- * whose folder is missing, or else one not trusted whose trust the Person
+ * whose folder is missing or that did not open, or else one not trusted whose trust the Person
  * did not put off (`putOff`, ADR 0083, decision 5). A Thread's own No
  * Project asks nothing.
  */
@@ -81,7 +83,8 @@ export function projectCallsOf(
 ): ProjectCall[] {
   return projects.flatMap((project): ProjectCall[] => {
     if (project.scratch || project.archived) return []
-    if (project.missing) return [{ project, asks: "missing" }]
+    if (project.missing)
+      return [{ project, asks: project.closed ? "closed" : "missing" }]
     return project.trusted || putOff.has(project.id)
       ? []
       : [{ project, asks: "trust" }]

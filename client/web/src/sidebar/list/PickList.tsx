@@ -125,7 +125,15 @@ export function useSidebarKeys(
       if (does === "menu") openCardMenu(at)
       else if (does !== "open") return
       else if (asks)
-        firstAct(run, openIt, at.getAttribute(PROJECT_CARD) as ProjectId, asks)
+        firstAct(
+          run,
+          openIt,
+          {
+            id: at.getAttribute(PROJECT_CARD) as ProjectId,
+            folder: at.getAttribute("data-folder") ?? "",
+          },
+          asks
+        )
       else picking.enter(at)
       return
     }

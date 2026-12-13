@@ -38,6 +38,7 @@ export function sameProjects(
         one.pinned === b[n].pinned &&
         one.archived === b[n].archived &&
         one.missing === b[n].missing &&
+        one.closed === b[n].closed &&
         one.scratch === b[n].scratch &&
         one.trusted === b[n].trusted &&
         one.trust_said === b[n].trust_said &&

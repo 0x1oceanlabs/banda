@@ -112,18 +112,19 @@ const LOOK: Record<ProjectEntry, { icon: LucideIcon; title: string }> = {
 /**
  * A Project's menu in groups a line apart (ADR 0098, decision 16): on its
  * own card that `asks` for trust, Trust… and Not now first; then Locate
- * folder where its folder is `missing`, Open folder and Project
+ * folder where its folder is `missing` and not there, Open folder and Project
  * settings…; then Archive its Threads and Remove from Banda…. No New
  * Thread here: the sidebar starts no Thread (Roma, 2026-11-12). Pure, so
  * plain tests cover it.
  */
 export function entriesOf(
-  { missing }: Pick<ProjectSummary, "missing">,
+  { missing, closed }: Pick<ProjectSummary, "missing" | "closed">,
   asks?: ProjectAsks
 ): ProjectEntry[][] {
+  const gone = missing && !closed
   return [
     ...(asks === "trust" ? [["trust", "not-now"] as ProjectEntry[]] : []),
-    [...(missing ? ["locate" as const] : []), "folder", "settings"],
+    [...(gone ? ["locate" as const] : []), "folder", "settings"],
     ["archive", "remove"],
   ]
 }
@@ -147,7 +148,7 @@ function Entries({
   const later = useAfterMenu()
   const actOn = useActs()
   const archivable = archivableIn(useContext(ProjectRows), project)
-  const { id, missing } = project
+  const { id, missing, closed } = project
   const runs: Record<ProjectEntry, () => void> = {
     // The trust card and the question take the focus once the menu has
     // gone.
@@ -164,7 +165,7 @@ function Entries({
     remove: () => later(() => run("projects.remove", { project: id })),
   }
   const off = (entry: ProjectEntry) =>
-    (entry === "folder" && missing) ||
+    (entry === "folder" && missing && !closed) ||
     (entry === "archive" && archivable.length === 0)
   return entriesOf(project, asks).map((group, at) => (
     <Fragment key={group.join()}>
