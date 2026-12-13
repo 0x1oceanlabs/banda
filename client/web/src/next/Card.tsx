@@ -30,9 +30,9 @@ import { useTiled } from "../tiling/kept"
 import { current, entries, type Entry, type Workspaces } from "../tiling/model"
 import { type Frame, PaneFrame } from "../tiling/PaneFrame"
 import { type Shows, useShows } from "../tiling/shows"
-import { Tabs } from "../tiling/Tabs"
 import { drawnCard } from "../tiling/tiles"
 import { useNarrow } from "../window/narrow"
+import { CardTabs } from "./Tabs"
 
 /** The Agent's column at its least, in rem, as `--agent-width` has it
  * (`Card.test.ts` holds the two together). */
@@ -92,70 +92,79 @@ export const Card = memo(function Card({
   })
   const { thread, panes = [], front = 0, focus } = shown ?? {}
   // Two columns with a Thread and a Pane beside it, else one. The Thread
-  // takes the left whole; at the right the tabs stand over the Pane in
-  // front, and a single Pane has no tab row (row 8).
+  // takes the left whole, under its own head; the right is the side
+  // panel, its tabs in the head's row over the Pane in front (rows 36 to
+  // 38), a line between the two. A Pane alone has no tab: its header
+  // names it.
   const beside = thread !== undefined && panes.length > 0
-  const tabs = panes.length > 1
-  const side = beside ? "col-start-2" : undefined
+  const tabs = beside || panes.length > 1
+  const side = beside ? "col-start-2 border-l" : undefined
   const places = new Map([
     [thread?.id, "col-start-1 row-span-2 row-start-1"],
     [panes[front]?.id, cn(side, tabs ? "row-start-2" : "row-span-2")],
   ])
   return (
     <div
-      ref={card}
       data-next-card=""
       inert={covered}
-      className={cn(
-        "absolute inset-0 grid grid-rows-[auto_minmax(0,1fr)] gap-x-(--gap-inner) gap-y-1 px-2 pb-2",
-        beside ? "grid-cols-[var(--agent-width)_minmax(0,1fr)]" : "grid-cols-1"
-      )}
+      className="absolute inset-0 flex px-2 pb-2"
     >
-      {shown === undefined && <Nothing />}
-      {tabs && (
-        <div className={side}>
-          <Tabs
-            entries={panes}
-            active={front}
-            focused={focus !== thread?.id}
-            called={called}
-            marked={marked}
-            frame={own}
-          />
-        </div>
-      )}
-      {every.map((entry) => {
-        const place = places.get(entry.id)
-        return (
-          <div
-            key={entry.id}
-            className={cn(
-              "min-h-0 min-w-0 flex-col",
-              place ? "flex" : "hidden",
-              place
-            )}
-          >
-            <PaneFrame
-              entry={entry}
-              modules={modules}
-              focused={!covered && focus === entry.id}
-              // Covered, it keeps the frame of the one the focus comes
-              // back to, as a Strip's.
-              selected={focus === entry.id}
-              marked={marked(entry)}
-              away={away.has(entry.id)}
-              item={item(entry)}
-              project={projectOf(entry.project)}
-              // The card names its Project always: nothing stands
-              // beside it.
-              mixed
+      {/* The one surface: its tiles draw none of their own. */}
+      <div
+        ref={card}
+        className={cn(
+          "grid min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile",
+          beside
+            ? "grid-cols-[var(--agent-width)_minmax(0,1fr)]"
+            : "grid-cols-1"
+        )}
+      >
+        {shown === undefined && <Nothing />}
+        {tabs && (
+          <div className={cn("min-w-0", side)}>
+            <CardTabs
+              entries={panes}
+              active={front}
+              called={called}
+              marked={marked}
               frame={own}
-              hidden={!place}
-              noRoom={one}
             />
           </div>
-        )
-      })}
+        )}
+        {every.map((entry) => {
+          const place = places.get(entry.id)
+          return (
+            <div
+              key={entry.id}
+              className={cn(
+                "min-h-0 min-w-0 flex-col",
+                place ? "flex" : "hidden",
+                place
+              )}
+            >
+              <PaneFrame
+                entry={entry}
+                modules={modules}
+                focused={!covered && focus === entry.id}
+                // Covered, it keeps the frame of the one the focus comes
+                // back to, as a Strip's.
+                selected={focus === entry.id}
+                marked={marked(entry)}
+                away={away.has(entry.id)}
+                item={item(entry)}
+                project={projectOf(entry.project)}
+                // A Pane alone names its Project: nothing stands beside
+                // it. A tab's is its Task's.
+                mixed={!tabs}
+                frame={own}
+                hidden={!place}
+                noRoom={one}
+                card={leads(entry) ? "lead" : tabs ? "tab" : "whole"}
+              />
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 })
@@ -166,7 +175,7 @@ function Nothing() {
   const run = useRun()
   const key = useKeyLabel()("pane.new")
   return (
-    <section className="row-span-2 flex min-w-0 rounded-tile bg-tile shadow-tile">
+    <section className="row-span-2 flex min-w-0">
       <Empty>
         <EmptyHeader>
           <EmptyTitle>Nothing open</EmptyTitle>

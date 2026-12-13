@@ -1,0 +1,33 @@
+import { TerminalIcon } from "lucide-react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { expect, test } from "vitest"
+import { PaneHeader, TileHeader } from "./pane-header"
+
+const drawn = (form?: "lead" | "tab") =>
+  renderToStaticMarkup(
+    <TileHeader value={form ? { form } : {}}>
+      <PaneHeader title="bash" icon={TerminalIcon} onClose={() => {}}>
+        <h2>bash</h2>
+      </PaneHeader>
+    </TileHeader>
+  )
+
+test("a tile's own header has its icon, a line under it and its close", () => {
+  const html = drawn()
+  expect(html).toContain('aria-label="Close bash"')
+  expect(html).toContain("<svg")
+  expect(html).toContain("border-b ")
+  expect(html).not.toContain("data-form")
+})
+
+test("in a card the header has no close and no line under it: its Agent's head keeps its icon, a tab's quiet line has none", () => {
+  const lead = drawn("lead")
+  expect(lead).toContain('data-form="lead"')
+  expect(lead).not.toContain("Close bash")
+  expect(lead).toContain("border-b-0")
+  expect(lead).toContain("lucide-terminal")
+  const tab = drawn("tab")
+  expect(tab).toContain('data-form="tab"')
+  expect(tab).not.toContain("Close bash")
+  expect(tab).not.toContain("lucide-terminal")
+})

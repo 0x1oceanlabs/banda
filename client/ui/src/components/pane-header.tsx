@@ -36,6 +36,12 @@ type Tile = {
   /** A row of the window's under the header, as the Sheet's switch
    * between machines. */
   under?: ReactNode
+  /** How the header is drawn where its tile is a part of one card (ADR
+   * 0188), which has the surface, the tabs and their close: a `lead`,
+   * its Agent's head, has no close, as a Task has none; a `tab`'s is a
+   * quiet line of the Pane in front, with no icon and no close, which
+   * are its tab's. Neither has a line under it. Left out, a tile's own. */
+  form?: "lead" | "tab"
 }
 const TileHeader = createContext<Tile>({})
 
@@ -102,12 +108,17 @@ function PaneHeader({
   const keyFor = useKeyLabel()
   const tile = useContext(TileHeader)
   const slot = useContext(Slot)
+  const { form } = tile
   const header = (
     <header
       data-handle=""
+      data-form={form}
       className={cn(
         "flex h-9 shrink-0 items-center gap-2 border-b px-2.5 text-ui",
-        className
+        className,
+        form && "border-b-0",
+        form === "lead" && "h-11 px-3",
+        form === "tab" && "h-8 pl-3"
       )}
       onDoubleClick={(event) => {
         if (tile.onWide && !onControl(event)) tile.onWide()
@@ -117,12 +128,14 @@ function PaneHeader({
         if (event.button === 1 && !onControl(event)) event.preventDefault()
       }}
       onAuxClick={(event) => {
-        if (event.button !== 1 || onControl(event)) return
+        if (event.button !== 1 || onControl(event) || form) return
         event.preventDefault()
         onClose()
       }}
     >
-      {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />}
+      {Icon && form !== "tab" && (
+        <Icon className="size-4 shrink-0 text-muted-foreground" />
+      )}
       {tile.start}
       {children}
       <div
@@ -136,19 +149,21 @@ function PaneHeader({
         />
         <span
           aria-hidden
-          className="mx-0.5 h-3.5 w-px shrink-0 bg-foreground/10 [[data-own]:empty+&]:hidden"
+          className="mx-0.5 h-3.5 w-px shrink-0 bg-foreground/10 last:hidden [[data-own]:empty+&]:hidden"
         />
         {tile.actions}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={`Close ${title}`}
-          title={closeTitle ?? keyFor("pane.close", "Close")}
-          className="shrink-0"
-          onClick={onClose}
-        >
-          <XIcon />
-        </Button>
+        {!form && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Close ${title}`}
+            title={closeTitle ?? keyFor("pane.close", "Close")}
+            className="shrink-0"
+            onClick={onClose}
+          >
+            <XIcon />
+          </Button>
+        )}
       </div>
     </header>
   )

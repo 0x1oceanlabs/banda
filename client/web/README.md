@@ -76,8 +76,14 @@ PR.
   Agent's column, at the left, and every other Pane of the Group as a tab
   at the right, one in front; a Pane in no Group alone. It keeps nothing
   and places nothing: a tab's click is the frame's focus, and the tiles
-  are the Tiling's own (`PaneFrame`, `Tabs`), told whether they show by
-  `drawnCard` (`tiling/tiles.ts`). Every Pane of every workspace stays
+  are the Tiling's own (`PaneFrame`), told whether they show by
+  `drawnCard` (`tiling/tiles.ts`). The card is the one surface: a tile
+  told it is a part of it (`card`) draws no border, shadow nor ring, and
+  its header in the card's form (`TileHeader`'s `form`, which
+  `PaneHeader` draws by, a Pane's own header too): the Agent's head with
+  no close, or under the card's tabs (`next/Tabs.tsx`: icon, name, ×) the
+  quiet line of the Pane in front, its caption and its own buttons (#2742,
+  rows 36, 37, 42 and 84). A Pane alone keeps a tile's header. Every Pane of every workspace stays
   drawn, hidden but the ones the card shows, as the Strips keep theirs,
   so a Task left and come back to is built once. With no room for two
   sides every Pane is a tab, the Thread first. Under the drawer or the
