@@ -968,7 +968,7 @@ PR.
   Task with `tasks(scope: person)`: the other Projects' Tasks as short
   cards (title, Project, Harness, where it stands as the bar counts it (`stands`), the Plan's
   line), the latest 50 and every pinned one, those archived left out
-  (no count cuts a pinned Task, #3279): each Project makes its
+  (#3279; `waits` keeps its own cut): each Project makes its
   own (`agents.cards`), read there at once, those of the Person's other
   machines too (`read_everywhere`), whose cards say their machine
   (`TaskCard.machine`); a machine away, or a Project slow to answer,

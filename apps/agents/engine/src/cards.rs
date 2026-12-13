@@ -33,7 +33,8 @@ fn machine_named(name: String) -> String {
 pub const CARDS: usize = 50;
 
 /// The latest `n` of `list`, the latest first, and every pinned one
-/// besides, in its place: no count cuts a Task its Person pinned (#3279).
+/// besides, in its place: the latest and a `limit` cut no Task its Person
+/// pinned (#3279); what waits keeps its own cut, which says so.
 fn cut<T>(list: &mut Vec<T>, n: usize, pinned: impl Fn(&T) -> bool) {
     let mut at = 0;
     list.retain(|one| {
