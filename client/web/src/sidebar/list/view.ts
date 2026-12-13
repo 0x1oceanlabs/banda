@@ -10,7 +10,7 @@
  */
 import { createContext, useContext, useLayoutEffect, useState } from "react"
 import { type Readable, Store, useStore } from "@banda/core/react"
-import type { Tab } from "../model/inbox"
+import { sectionFolded, sectionKey, type Tab } from "../model/inbox"
 import type { Picks } from "../model/pick"
 import type { Row } from "../model/rows"
 
@@ -62,6 +62,9 @@ export type ViewState = {
 }
 
 const NONE: ReadonlySet<string> = new Set()
+
+/** The Archive's section's key. */
+const ARCHIVE = sectionKey("archive")
 
 /** The view a list starts with. */
 const FIRST: ViewState = {
@@ -151,9 +154,20 @@ export class SidebarView implements Readable<ViewState> {
       document.getElementById(tabId(next))?.focus()
   }
 
-  /** Folds or unfolds the group of that key. */
+  /** Folds or unfolds the group of that key. The Archive's section,
+   * shown whole, is cut again as it is folded or unfolded: it has no
+   * bound. */
   readonly toggle = (key: string) => {
-    if (!this.small) this.#change({ folded: flip(this.get().folded, key) })
+    if (this.small) return
+    const folded = flip(this.get().folded, key)
+    this.#change(key === ARCHIVE ? { folded, more: false } : { folded })
+  }
+
+  /** In sections, unfolds the section of the place a tab names, where it
+   * is folded; the Inbox's are its three, left as they are. */
+  readonly unfold = (tab: Tab) => {
+    if (tab !== "inbox" && sectionFolded(tab, this.get().folded))
+      this.toggle(sectionKey(tab))
   }
 
   /** Shows a cut list whole, or cut again. */

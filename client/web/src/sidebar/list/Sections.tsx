@@ -55,7 +55,6 @@ export function Sections({
   return (
     <ViewContext value={view}>
       <section
-        aria-label="Tasks"
         ref={aside}
         onKeyDown={keys.onKeyDown}
         className="flex min-h-0 flex-1 flex-col [contain:layout_paint_style]"
@@ -69,7 +68,7 @@ export function Sections({
             className="min-h-0 flex-1"
           >
             <div className="flex flex-col gap-1 px-1.5 pb-2">
-              <PickList tab="inbox" picking={keys.picking}>
+              <PickList picking={keys.picking}>
                 <SectionView
                   items={ordering.ordered.items}
                   settings={settings}

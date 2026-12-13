@@ -101,6 +101,30 @@ test("in sections the Panes that are no Task's stand after Working and before La
   expect(section(stillOf(items(), items()))).toEqual(drawn())
 })
 
+test("in sections a Task in Later has its Group's Panes at its card, not among the Panes that are no Task's", () => {
+  const sleeps = { ...task1, mark: "rest", changed: 0, later: { at: 0 } }
+  const { items } = sidebarOf({
+    ...input,
+    lists: { [P]: [sleeps] as Listed[] },
+    open: [{ ...open("term"), task: `${P}:t1` }, open("loose")],
+    view: {
+      tab: "inbox",
+      sections: true,
+      folded: new Set(["section:later"]),
+    },
+  })
+  // Later's own head, of its day, follows its section's.
+  expect(section(items).slice(0, 3)).toEqual([
+    "## Panes · 1",
+    "loose",
+    "## Later · 1",
+  ])
+  const card = items.find((item) => item.kind === "card")
+  expect(card?.kind === "card" && card.panes?.map((pane) => pane.id)).toEqual([
+    "term",
+  ])
+})
+
 test("under the pointer the Panes come and go at once, as no card runs from a click by them", () => {
   const items = (...ids: string[]) =>
     sidebarOf({
