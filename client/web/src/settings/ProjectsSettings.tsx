@@ -314,7 +314,10 @@ function Project({ engine, lit, run, runs }: Props) {
           </Button>
         </RowFrame>
       </Rows>
-      {!project.scratch && <BackUpGroup engine={engine} project={project} />}
+      {!project.scratch && (
+        // One of its own per Project: what it said of another goes.
+        <BackUpGroup key={project.id} engine={engine} project={project} />
+      )}
       <Group title="Danger">
         <RowFrame
           dataKey="remove"

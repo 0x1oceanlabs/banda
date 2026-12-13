@@ -49,23 +49,27 @@ export function BackUpGroup({
 }) {
   const [to, setTo] = useState(() => fileFor(project.name, Date.now()))
   const [made, setMade] = useState<Made>()
-  // The recovery phrase's words while the dialog shows them, once.
+  // The recovery phrase's words, made here and not kept yet: the dialog
+  // shows them again until a backup after the box ticked; Banda keeps
+  // them nowhere else, and they go with these settings.
   const [words, setWords] = useState<readonly string[]>()
+  const [showing, setShowing] = useState(false)
   const { busy, problem, act } = useAct()
   // Where the keys go back as the dialog closes: its button is off while
   // the phrase is made, and keys that fell out of the Sheet take it away.
   const field = useRef<HTMLInputElement>(null)
   // Whether the network has a recovery phrase yet: only its owner reads
-  // it, and for anyone else the engine says what a backup needs. One made
-  // here is one, though the dialog was closed with no backup.
+  // it, and for anyone else the engine says what a backup needs.
   const read = useCallback(
     () => engine.call("network.list", {}).then((listed) => listed.recovery),
     [engine]
   )
   const recovery = useRead(read)
-  const [phraseMade, setPhraseMade] = useState(false)
+  // A phrase kept here, or found made since the read.
+  const [known, setKnown] = useState(false)
   const first =
-    !phraseMade && recovery.state === "ready" && recovery.value === undefined
+    words !== undefined ||
+    (!known && recovery.state === "ready" && recovery.value === undefined)
 
   const backUp = async () => {
     setMade(undefined)
@@ -77,11 +81,20 @@ export function BackUpGroup({
     setMade({ to, size: backed.size, took, left: backed.left_out })
   }
   const start = async () => {
+    if (words) return setShowing(true)
     if (!first) return backUp()
+    // Asked again: a phrase made elsewhere since is the one, never
+    // replaced by a second.
+    const listed = await act(() => engine.call("network.list", {}))
+    if (!listed) return
+    if (listed.recovery !== undefined) {
+      setKnown(true)
+      return backUp()
+    }
     const phrase = await act(() => engine.call("network.phrase", {}))
     if (!phrase) return
-    setPhraseMade(true)
     setWords(phrase.words)
+    setShowing(true)
   }
 
   return (
@@ -118,7 +131,9 @@ export function BackUpGroup({
               type="submit"
               size="sm"
               variant="outline"
-              disabled={busy || to.trim() === ""}
+              disabled={
+                busy || recovery.state === "loading" || to.trim() === ""
+              }
             >
               {busy ? <Spinner /> : <ArchiveIcon />}
               {busy ? "Backing up…" : first ? "Back up…" : "Back up"}
@@ -133,11 +148,13 @@ export function BackUpGroup({
         </div>
       </RowFrame>
       <PhraseDialog
-        words={words}
+        words={showing ? words : undefined}
         back={field}
-        onClose={() => setWords(undefined)}
+        onClose={() => setShowing(false)}
         onKept={() => {
+          setShowing(false)
           setWords(undefined)
+          setKnown(true)
           void backUp()
         }}
       />
@@ -156,7 +173,8 @@ function Answer({ made }: { made: Made }) {
           {made.to}
         </span>
         <span className="shrink-0 text-muted-foreground">
-          {bytes(made.size)} · {duration(made.took)}
+          {bytes(made.size)}
+          {made.took >= 1000 && ` · ${duration(made.took)}`}
         </span>
         <CopyButton text={made.to} label="Copy path" className="ml-auto" />
       </div>

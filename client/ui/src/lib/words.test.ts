@@ -106,4 +106,6 @@ test("a file's size reads in the unit it fills", () => {
   expect(bytes(4_230_000)).toBe("4.2 MB")
   expect(bytes(184_000_000)).toBe("184 MB")
   expect(bytes(1_300_000_000)).toBe("1.3 GB")
+  expect(bytes(999_950)).toBe("1.0 MB")
+  expect(bytes(9_960_000)).toBe("10 MB")
 })
