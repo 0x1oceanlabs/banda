@@ -1568,7 +1568,7 @@ impl Agents {
         let read = listing.limit.filter(|_| !listing.short && !listing.waits);
         let listed = move |sql: &_| {
             let threads = listing::listed(sql, &doing, None, read)?;
-            Ok((threads, store::left(sql)?, store::arcs_unread(sql)?))
+            Ok((threads, store::left(sql)?, arcs::unread(sql)?))
         };
         let (at, (mut threads, went, arcs)) = call.project().view(listed).await?;
         let mut cards = Vec::new();
