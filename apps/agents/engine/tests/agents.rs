@@ -17300,6 +17300,36 @@ async fn an_arc_is_told_which_news_the_turn_that_woke_it_was_on() {
     );
 }
 
+/// With `[arc] turns-a-day = 1`, the Arc's second wake of the day opens
+/// no turn: its line waits, and the Arc's next turn, its Person's
+/// message, which is never held, reads it (ADR 0185, decision 8; #3300).
+#[tokio::test]
+async fn an_arc_past_its_turns_a_day_opens_none_and_its_persons_message_still_does() {
+    let (root, config) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let bound = "[arc]\nturns-a-day = 1\n";
+    std::fs::write(config.path().join("agents.toml"), bound).unwrap();
+    let agents = Agents::new(harnesses()).config_in(config.path().to_owned());
+    let work = World::new_with(root.path(), agents).await;
+    let (home, _) = work.beside("Home").await;
+    let (arc, _) = home.finish(None, "keep it all in view").await;
+    make_arc(&home, &arc, None).await;
+
+    let (first, _) = work.finish(None, "to its turn").await;
+    home.until(&arc, |v| {
+        woken_for(v, &first) == 1 && v.turns.len() == 2 && !ongoing(v, &json!(v.turns[1].id))
+    })
+    .await;
+    let (second, _) = work.finish(None, "and one more").await;
+    let view = home.until(&arc, |v| woken_for(v, &second) == 1).await;
+    assert_eq!(view.turns.len(), 2, "no turn past the bound");
+    let second = second.as_str().unwrap();
+    let waits = |said: &String| said.contains(second) && said.contains("as its Person lets it (1)");
+    assert!(notices(&view).iter().any(waits));
+
+    let (_, view) = home.finish(Some(&arc), "what came?").await;
+    assert_eq!(view.turns.len(), 3, "its Person's message opens its turn");
+}
+
 /// An Arc moves to another Harness as any Task does (ADR 0078): its log,
 /// the wakes in it, the Task it opened and the files of its memory all
 /// stay, and its next wake runs on the new Harness (#2748, comment

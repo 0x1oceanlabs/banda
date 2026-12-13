@@ -88,6 +88,22 @@ pub struct AgentsSettings {
     // Tasks that run on this machine.
     #[schemars(title = "Banda as a co-author", extend("x-person" = true))]
     pub co_author: Option<bool>,
+    /// What Banda does for the Arcs on this machine (ADR 0185).
+    pub arc: Option<ArcSettings>,
+}
+
+/// `agents.toml`'s `[arc]`: how far Banda goes for an Arc of this machine.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ArcSettings {
+    /// How many turns Banda opens for one Arc a day, from midnight on
+    /// this machine's clock. Past it, a wake or catch-up waits as a line
+    /// its Agent reads in its next turn; news the Arc waits on counts but
+    /// still opens its turn. Your messages are never counted. With none,
+    /// no bound (ADR 0185, decision 8).
+    // Not drawn yet: its row in Settings is the window's (#3300).
+    #[schemars(title = "Turns Banda opens for an Arc a day")]
+    pub turns_a_day: Option<u32>,
 }
 
 /// Whether an Agent signs the pull requests and issues it opens, by
@@ -176,6 +192,8 @@ impl OneFile for AgentsSettings {
             instructions: Some(String::new()),
             signature: Some(SIGNATURE),
             co_author: Some(CO_AUTHOR),
+            // No bound.
+            arc: None,
         }
     }
 
@@ -189,6 +207,7 @@ impl OneFile for AgentsSettings {
             instructions: self.instructions.or(under.instructions),
             signature: self.signature.or(under.signature),
             co_author: self.co_author.or(under.co_author),
+            arc: self.arc.or(under.arc),
         }
     }
 
@@ -306,6 +325,14 @@ pub fn waits_in_inbox(config: &Path) -> bool {
     banda_look::file::read_at::<AgentsSettings>(&config.join(AgentsSettings::NAME))
         .and_then(|settings| settings.waits_in_inbox)
         .unwrap_or(true)
+}
+
+/// How many turns Banda opens for one Arc a day, as `[arc] turns-a-day`
+/// in the `agents.toml` in the folder `config` says: none, no bound, as
+/// with no file or one that does not read.
+pub fn turns_a_day(config: &Path) -> Option<u32> {
+    banda_look::file::read_at::<AgentsSettings>(&config.join(AgentsSettings::NAME))
+        .and_then(|settings| settings.arc?.turns_a_day)
 }
 
 /// What `file` has a session told as it opens: what its Agent signs of

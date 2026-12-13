@@ -51,6 +51,14 @@
 # run on this machine. The Commit button's commits stay yours alone.
 # co-author = true
 
+# [arc]
+# How many turns Banda opens for one Arc a day, from midnight on this
+# machine's clock (ADR 0185). Past it, a wake or catch-up waits as a line
+# its Agent reads in its next turn; news the Arc waits on counts but still
+# opens its turn, as it asked for it, and your messages are never
+# counted. By default no bound.
+# turns-a-day = 20
+
 # What Enter does with a message written while the Agent works: "steer",
 # into the turn, so the Agent reads it as it works, or "queue", so it
 # waits until the turn ends. Ctrl+Enter (⌘+Enter on a Mac) does the other.

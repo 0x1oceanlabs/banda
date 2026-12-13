@@ -340,6 +340,62 @@ pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
     tell(tx, thread, &news)
 }
 
+/// [`tell`], of a wake no one asked for, for an Arc whose Person bounds
+/// the turns Banda opens for it a day (`[arc] turns-a-day`, ADR 0185,
+/// decision 8): once Banda opened `bound` of its turns since this
+/// machine's midnight, those of the Arc's own waits among them, the line
+/// is only posted, for the Agent's next turn. News the Arc waits on
+/// asked for its turn, as its Person's message does: it counts, and is
+/// not held. With no bound, as [`tell`].
+pub(crate) fn tell_within(
+    tx: &mut Tx<'_>,
+    thread: ThreadId,
+    says: &str,
+    bound: Option<u32>,
+) -> Result<(), Error> {
+    let Some(most) = bound else {
+        return tell(tx, thread, says);
+    };
+    // One taken back before it ran opened nothing.
+    let told = "SELECT COUNT(*) FROM agents_turns WHERE thread = ?1 AND opener = ?2
+                AND created_at >= ?3 AND state <> ?4";
+    let (told_by, since) = (store::word(Opener::Told), midnight(tx.now()));
+    let withdrawn = store::word(TurnState::Withdrawn);
+    let today: u32 = (tx.sql()).query_row(
+        told,
+        rusqlite::params![thread, told_by, since, withdrawn],
+        |row| row.get(0),
+    )?;
+    if today < most {
+        return tell(tx, thread, says);
+    }
+    let Some((_, agent)) = store::title_and_agent(tx.sql(), thread)? else {
+        return Ok(());
+    };
+    let held = format!(
+        "{} It waits: Banda opened as many turns of this Arc today as its Person lets it ({most}).",
+        short(says)
+    );
+    post(tx, Participant::Agent(agent), thread, &held)
+}
+
+/// When `now`'s day began on this machine's clock, both in ms: its
+/// midnight, or its first hour where a change of time skipped midnight;
+/// a day before `now` where its clock knows neither.
+fn midnight(now: i64) -> i64 {
+    use chrono::{Local, TimeZone};
+    let day = Local.timestamp_millis_opt(now).single();
+    let began = day.map(|at| at.date_naive()).and_then(|day| {
+        let at = |hour| {
+            day.and_hms_opt(hour, 0, 0)?
+                .and_local_timezone(Local)
+                .earliest()
+        };
+        (0..3).find_map(at)
+    });
+    began.map_or(now - LASTS, |at| at.timestamp_millis())
+}
+
 /// Tells `thread`'s Agent `says`: Banda's line in the Task, and a turn it
 /// opens for it. While a told turn still waits, or once Banda opened
 /// [`IN_A_ROW`], the line is only posted, for the Agent's next prompt.

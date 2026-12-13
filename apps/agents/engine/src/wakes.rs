@@ -372,7 +372,12 @@ fn picked(arcs: &[ArcOf], task: ThreadId, of: ProjectId) -> (Vec<&ArcOf>, Vec<&A
 }
 
 /// Carries a queued wake to the Arcs of the Task's Person it picks.
-pub async fn carry(project: ModuleProject, effect: &Effect, known: &Known) -> Outcome {
+pub async fn carry(
+    project: ModuleProject,
+    effect: &Effect,
+    known: &Known,
+    bound: Option<u32>,
+) -> Outcome {
     let Ok(Woke {
         agent,
         task,
@@ -408,11 +413,11 @@ pub async fn carry(project: ModuleProject, effect: &Effect, known: &Known) -> Ou
     };
     let mut silent = false;
     for arc in first {
-        silent |= !wake_one(&project, agent, person, arc.project, wake(arc)).await;
+        silent |= !wake_one(&project, agent, person, arc.project, wake(arc), bound).await;
     }
     if silent {
         for arc in then {
-            wake_one(&project, agent, person, arc.project, wake(arc)).await;
+            wake_one(&project, agent, person, arc.project, wake(arc), bound).await;
         }
     }
     Outcome::Done
@@ -428,10 +433,11 @@ async fn wake_one(
     person: PersonId,
     to: ProjectId,
     wake: ArcWake,
+    bound: Option<u32>,
 ) -> bool {
     if to == project.id() {
         let (from, trusted) = (project.id(), project.trusted());
-        let woken = project.write(move |tx| woken(tx, from, trusted, person, &wake));
+        let woken = project.write(move |tx| woken(tx, from, trusted, person, &wake, bound));
         if let Err(error) = woken.await {
             tracing::warn!(%error, "an Arc of this Project was not woken");
         }
@@ -450,7 +456,7 @@ async fn wake_one(
 }
 
 /// Takes a wake carried from another Project (ADR 0185, decision 7).
-pub async fn wake(call: Call, wake: ArcWake) -> Result<(), Refusal> {
+pub async fn wake(call: Call, wake: ArcWake, bound: Option<u32>) -> Result<(), Refusal> {
     elsewhere::from_elsewhere(&call, None)?;
     let Some(from) = call.delivered_from() else {
         return Ok(());
@@ -461,21 +467,23 @@ pub async fn wake(call: Call, wake: ArcWake) -> Result<(), Refusal> {
         return Ok(());
     };
     let trusted = call.project().trusted();
-    call.command(move |tx| woken(tx, from, trusted, person, &wake))
+    call.command(move |tx| woken(tx, from, trusted, person, &wake, bound))
         .await
 }
 
 /// Opens a turn of `wake.arc`, an Arc of `person` in this Project, for
 /// their Task of the Project `from`, as news is told: once for the same
 /// cause and turn, and only while this Project is `trusted` and the Arc
-/// not archived (ADR 0185, decision 6). Banda says the line itself:
-/// nothing of that Task's words comes with it.
+/// not archived (ADR 0185, decision 6), as many a day as its Person's
+/// `bound` lets. Banda says the line itself: nothing of that Task's words
+/// comes with it.
 fn woken(
     tx: &mut Tx<'_>,
     from: ProjectId,
     trusted: bool,
     person: PersonId,
     wake: &ArcWake,
+    bound: Option<u32>,
 ) -> Result<(), Error> {
     if !trusted || !live(tx.sql(), wake.arc, person)? {
         return Ok(());
@@ -499,7 +507,7 @@ fn woken(
          shows it.",
         wake.task
     );
-    waits::tell(tx, wake.arc, &says)
+    waits::tell_within(tx, wake.arc, &says, bound)
 }
 
 /// Whether `arc` is an Arc of `person` here, not in the Archive.
@@ -588,7 +596,12 @@ pub fn made(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
 /// in the Projects it hears, of which it was not told, in one turn. While
 /// a machine does not answer it reads again, [`CATCH_UP_TRIES`] times,
 /// then goes on with what it has.
-pub async fn catch_up(project: ModuleProject, effect: &Effect, known: &Known) -> Outcome {
+pub async fn catch_up(
+    project: ModuleProject,
+    effect: &Effect,
+    known: &Known,
+    bound: Option<u32>,
+) -> Outcome {
     let Ok(CatchUp { arc, agent, quiet }) = CatchUp::deserialize(&effect.payload) else {
         return Outcome::Fail("a catch-up of an Arc that reads amiss".into());
     };
@@ -653,7 +666,7 @@ pub async fn catch_up(project: ModuleProject, effect: &Effect, known: &Known) ->
             "While Banda was off here, {new} of your Person's Tasks came to their turn. \
              `tasks` with `scope: person` shows them."
         );
-        waits::tell(tx, arc, &says)
+        waits::tell_within(tx, arc, &says, bound)
     };
     match project.write(caught).await {
         Ok(()) => Outcome::Done,

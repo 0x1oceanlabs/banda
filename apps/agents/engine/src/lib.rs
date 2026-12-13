@@ -161,6 +161,8 @@ const FILE: banda_look::SettingsFile = banda_look::SettingsFile::of::<sending::A
             // A session reads whether it signs where its Harness runs.
             ("signature", banda_look::Class::Machine),
             ("co-author", banda_look::Class::Machine),
+            // An Arc's bound is read where the Arc runs (ADR 0185).
+            ("arc", banda_look::Class::Machine),
             ("enter", banda_look::Class::Shared),
             // The Person's words reach every Agent, wherever it runs.
             ("instructions", banda_look::Class::Shared),
@@ -441,6 +443,12 @@ impl Agents {
             self.agents_file(),
         ));
         self
+    }
+
+    /// How many turns Banda opens for an Arc of this machine a day, as its
+    /// `agents.toml` says now: none, no bound.
+    fn turns_a_day(&self) -> Option<u32> {
+        (self.config.as_deref()).and_then(sending::turns_a_day)
     }
 
     /// This machine's `agents.toml`, for an engine that keeps settings.
@@ -2359,7 +2367,7 @@ impl Agents {
     }
 
     async fn wake_arc(&self, call: Call, wake: wakes::ArcWake) -> Result<(), Refusal> {
-        wakes::wake(call, wake).await
+        wakes::wake(call, wake, self.turns_a_day()).await
     }
 
     async fn arcs(&self, call: Call, _: Nothing) -> Result<Vec<model::ArcOf>, Refusal> {
@@ -2715,8 +2723,10 @@ impl Module for Agents {
             elsewhere::ANSWER => elsewhere::carry(project, &effect, self.machine_named()).await,
             elsewhere::ENDED => elsewhere::carry_end(project, &effect).await,
             sent::SAID => sent::carry_said(project, &effect).await,
-            wakes::WAKE => wakes::carry(project, &effect, &self.arcs).await,
-            wakes::CATCH_UP => wakes::catch_up(project, &effect, &self.arcs).await,
+            wakes::WAKE => wakes::carry(project, &effect, &self.arcs, self.turns_a_day()).await,
+            wakes::CATCH_UP => {
+                wakes::catch_up(project, &effect, &self.arcs, self.turns_a_day()).await
+            }
             arcs::ELECT => arcs::elect(project, &effect).await,
             elsewhere::ASK => elsewhere::carry_ask(project, &effect).await,
             other => Outcome::Fail(format!("agents runs no effect of kind {other}")),
