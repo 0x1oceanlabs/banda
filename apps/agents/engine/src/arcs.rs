@@ -205,24 +205,34 @@ const READ_ON: Duration = Duration::from_secs(600);
 /// Reads on as long as `project` is open: every [`READ_ON`], where it is
 /// trusted and holds a main Arc, it turns its own back, as an election
 /// does, once it reads a lower one elsewhere. Two main ones that machines
-/// elected apart so meet within ten minutes of their machines meeting
-/// (#3206). It elects none.
+/// elected apart so meet within [`READ_ON`] of their machines meeting
+/// (#3206).
 pub async fn read_on(project: WeakModuleProject) {
+    let holds = |sql: &Connection| -> Result<bool, Error> {
+        let holds = "SELECT EXISTS (SELECT 1 FROM agents_threads
+                      WHERE kind = 'arc' AND main AND archived IS NULL)";
+        Ok(sql.query_row(holds, params![], |row| row.get(0))?)
+    };
     loop {
         tokio::time::sleep(READ_ON).await;
         let Some(open) = project.upgrade() else {
             return;
         };
-        if open.trusted()
-            && let Err(error) = pass(&open, Pass::ReadsOn).await
-        {
+        let read = match open.trusted() {
+            true => open.read(holds).await,
+            false => Ok(false),
+        };
+        let passed = match read {
+            Ok(true) => pass(&open, Pass::ReadsOn).await.map(drop),
+            other => other.map(drop),
+        };
+        if let Err(error) = passed {
             tracing::warn!(%error, "a Project did not read on for its main Arc");
         }
     }
 }
 
 /// What a [`pass`] over a Project's Arcs does.
-#[derive(Clone, Copy)]
 enum Pass {
     /// An election's: at a start or not, and whether it is of its last
     /// tries, which elect among those that answered.
@@ -234,7 +244,7 @@ enum Pass {
 
 /// Reads this Project's Arcs and every other's of their Persons, and
 /// writes which here are main as [`decide`] says: whether it reads again.
-async fn pass(project: &ModuleProject, pass: Pass) -> Result<bool, Error> {
+async fn pass(project: &ModuleProject, how: Pass) -> Result<bool, Error> {
     let id = project.id();
     let here = project.read(move |sql| arcs_here(sql, id)).await?;
     let mut waits = false;
@@ -242,14 +252,14 @@ async fn pass(project: &ModuleProject, pass: Pass) -> Result<bool, Error> {
         let Some(&(_, agent)) = arcs.first() else {
             continue;
         };
-        if matches!(pass, Pass::ReadsOn) && mains.is_empty() {
+        if matches!(how, Pass::ReadsOn) && mains.is_empty() {
             continue;
         }
         let author = Participant::Agent(agent);
         let read = project.read_everywhere("arcs", author, serde_json::json!({}));
         let (listed, answered, reached) = gathered::<ArcOf>(read.await);
         let local: Vec<_> = arcs.iter().map(|(arc, _)| *arc).collect();
-        let (elects, started) = match pass {
+        let (elects, started) = match how {
             Pass::Elects { started, last } => (answered && reached || last, started),
             Pass::ReadsOn => (false, false),
         };
