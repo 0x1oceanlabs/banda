@@ -384,7 +384,7 @@ const AGENT_ASKED: &[(&str, usize)] = &[
 /// so a break counts as no line does.
 fn asks_for_an_agent(code: &str) -> usize {
     let mut text = String::new();
-    for line in cut::code(code) {
+    for line in cut::plain(code) {
         let line = line.trim();
         if line.starts_with("else") {
             text.push(' ');
@@ -402,20 +402,19 @@ fn asks_for_an_agent(code: &str) -> usize {
             // A word of its own, not the end of `is_match`.
             let word = !(text[..*at].ends_with(|c: char| c.is_alphanumeric() || c == '_'));
             let rest = &text[at + "match ".len()..];
-            rest.split('{')
+            word && rest
+                .split('{')
                 .next()
                 .unwrap_or_default()
                 .contains(".agent()")
-                && word
         })
         .count();
     let refused = (text.match_indices("Participant::Agent("))
         .filter(|(at, _)| {
-            // From its statement's start: past a block's `}` that ends
+            // From its statement's start: past the `}` of a block that ends
             // before an `else if let`.
             let line = &text[text[..*at].rfind('\n').map_or(0, |n| n + 1)..];
-            let line = line.trim_start_matches(|c: char| c == '}' || c.is_whitespace());
-            refuses(line.strip_prefix("else").unwrap_or(line))
+            refuses(line.trim_start_matches(|c: char| c == '}' || c.is_whitespace()))
         })
         .count();
     asked + matched + refused
@@ -423,32 +422,23 @@ fn asks_for_an_agent(code: &str) -> usize {
 
 /// Whether the arm or the `let … else` on the line `text` starts with
 /// refuses: an `Err(` but a `let`'s, before the `,` or `;` that ends it,
-/// or the bracket it is in. A string's and a comment's say nothing.
+/// or the bracket it is in. `text` is plain code ([`cut::plain`]): no
+/// string's nor comment's `,` is in it.
 fn refuses(text: &str) -> bool {
     let mut depth = 0isize;
-    let (mut string, mut escaped, mut comment) = (false, false, false);
     for (at, c) in text.char_indices() {
-        if comment {
-            comment = c != '\n';
-            continue;
-        }
-        if string {
-            string = escaped || c != '"';
-            escaped = !escaped && c == '\\';
-            continue;
-        }
         match c {
-            '"' => string = true,
-            '/' if text[at..].starts_with("//") => comment = true,
             '(' | '[' | '{' => depth += 1,
-            ')' | ']' | '}' => depth -= 1,
-            ',' | ';' if depth <= 0 => return false,
+            // Out of the bracket it is in, or past the end of its arm's
+            // or its block's body, with no refusal.
+            ')' | ']' | '}' => {
+                depth -= 1;
+                if depth < 0 || (c == '}' && depth == 0) {
+                    return false;
+                }
+            }
+            ',' | ';' if depth == 0 => return false,
             _ => {}
-        }
-        // Out of the bracket it is in, or past the end of its arm's or
-        // its block's body, with no refusal.
-        if depth < 0 || (c == '}' && depth == 0) {
-            return false;
         }
         if text[at..].starts_with("Err(") && !text[..at].ends_with("let ") {
             return true;
@@ -1024,10 +1014,8 @@ fn writes(code: &str) -> usize {
         "os_limited::restore_all(",
         "os_limited::purge_all(",
     ];
-    // Searched once over the whole text: no needle holds a line's end.
-    let joined = cut::code(code).join("\n");
-    let text = [joined.as_str()];
-    holds(&text, &needles) - holds(&text, &["is_symlink(", "self.unpack("])
+    let lines = cut::code(code);
+    holds(&lines, &needles) - holds(&lines, &["is_symlink(", "self.unpack("])
 }
 
 /// Where Rust outside a `tests/` writes files, by file and how often (the
