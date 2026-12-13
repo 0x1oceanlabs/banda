@@ -8,7 +8,8 @@
  * draws the card alone for now. It is the sidebar to what reads the page
  * by `data-sidebar`: with no motion it jumps, its fields keep their keys,
  * and a cut title's tip stands beside it. It is drawn again as its
- * Projects change, not at each change of the Tiling.
+ * Projects change, not at each change of the Tiling. Its edge is dragged
+ * to size it, as the old window's is.
  */
 import type { Engine, ProjectSummary } from "@banda/contract"
 import { useRun } from "@banda/core/react"
@@ -17,10 +18,46 @@ import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { PlusIcon, SearchIcon, SettingsIcon } from "lucide-react"
 import { memo } from "react"
 import { useLookSidebar } from "../look"
-import { Sections } from "../sidebar"
+import { Edge, Sections } from "../sidebar"
 import { AskedTrust } from "../trust/TrustCard"
 
-export const Side = memo(function Side({
+/** What the Window keeps of its sidebar's width, this device's (the
+ * Window's `useDocked`): how wide, and the narrowest column it leaves
+ * room for; a new width, the sidebar hidden, and whether letting go now
+ * would hide it. */
+type Docked = {
+  sidebarWidth: number
+  columnMin: number
+  setSidebarWidth: (rem: number) => void
+  hideSidebar: () => void
+  setHiding: (hiding: boolean) => void
+}
+
+/** The sidebar with the edge that sizes and hides it, the one the old
+ * window's has (`Edge`; #2742, row 52): one part, one width kept. */
+export function Side({
+  docked,
+  ...list
+}: {
+  docked: Docked
+  engine: Engine
+  projects: ProjectSummary[]
+}) {
+  return (
+    <>
+      <List {...list} />
+      <Edge
+        width={docked.sidebarWidth}
+        columnMin={docked.columnMin}
+        onWidth={docked.setSidebarWidth}
+        onHide={docked.hideSidebar}
+        onHiding={docked.setHiding}
+      />
+    </>
+  )
+}
+
+const List = memo(function List({
   engine,
   projects,
 }: {

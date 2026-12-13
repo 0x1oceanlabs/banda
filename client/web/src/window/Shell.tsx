@@ -259,7 +259,9 @@ export function Shell({
                 className="relative flex min-h-0 flex-1"
                 data-sidebar-shown={(sidebarShown && !narrow) || undefined}
               >
-                {sideShown && <Side engine={engine} projects={projects} />}
+                {sideShown && (
+                  <Side docked={docked} engine={engine} projects={projects} />
+                )}
                 {sidebarShown && (
                   <DockedList
                     docked={docked}
