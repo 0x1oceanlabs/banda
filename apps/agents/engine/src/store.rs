@@ -998,7 +998,7 @@ const UNREAD: &str = "SELECT COUNT(*) FROM agents_threads a
     JOIN agents_items i ON i.turn = t.id
     WHERE a.id = ?1 AND t.opener <> 'asked'
       AND CASE WHEN a.seen IS NULL
-          THEN t.rowid = (SELECT MAX(rowid) FROM agents_turns WHERE thread = a.id
+          THEN t.rowid = (SELECT MAX(rowid) FROM agents_turns WHERE thread = ?1
               AND state NOT IN ('queued', 'withdrawn') AND opener <> 'asked')
           ELSE t.rowid > (SELECT rowid FROM agents_turns WHERE id = a.seen)
       END
