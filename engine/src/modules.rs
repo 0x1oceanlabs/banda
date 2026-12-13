@@ -162,6 +162,10 @@ struct PaneKind {
     /// decision 4).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     narrow: bool,
+    /// Its close ends what it shows, as a terminal's ends its program: a
+    /// closed Pane of it does not come back (`PaneKind.gone`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    gone: bool,
     /// This build shows it for a Project of another machine
     /// (`PaneKind.elsewhere`; ADR 0120, decision 6).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -312,6 +316,12 @@ pub fn home_kinds() -> BTreeSet<String> {
 /// parts in the list of Apps say; read as `grouped_kinds` is.
 pub fn narrow_kinds() -> BTreeSet<String> {
     kinds_in(APPS, |pane| pane.narrow)
+}
+
+/// The kinds of Pane whose close ends what they show, as the window parts
+/// in the list of Apps say; read as `grouped_kinds` is.
+pub fn gone_kinds() -> BTreeSet<String> {
+    kinds_in(APPS, |pane| pane.gone)
 }
 
 /// The kinds of Pane this build shows for a Project of another machine,
@@ -699,6 +709,14 @@ mod tests {
     #[test]
     fn files_alone_is_a_list_beside_other_panes() {
         assert_eq!(narrow_kinds(), BTreeSet::from(["files.tree".to_owned()]));
+    }
+
+    /// What does not come back once closed is what the window's code
+    /// says: a terminal alone, whose close ended its program.
+    #[test]
+    fn a_terminal_alone_is_gone_once_closed() {
+        let gone = BTreeSet::from(["terminal.terminal".to_owned()]);
+        assert_eq!(gone_kinds(), gone);
     }
 
     /// A window part that does not read groups nothing, and the engine

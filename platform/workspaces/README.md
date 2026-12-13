@@ -41,6 +41,21 @@ kind. Its icon is its kind's still, which only the page knows. An
 Agent's `panes` says no name: what an Agent sees of a Pane is its kind's
 to say (`AgentPane`), and a terminal's name is what its Person runs.
 
+What a Group closed last comes back (`reopen`, by the Group): the
+arrangement keeps it, one for each Group (`Workspace.closed`: what the
+Pane showed, what it was called and the Agent that opened it), so it is
+the engine's alone, lives as long as the workspaces do, and every client
+hears it with the arrangement. `close` and an Agent's `close_pane` keep
+it, in place of what the Group kept before; a Pane in no Group keeps
+nothing. A Task's own Pane is not kept, which its list brings back, nor
+one of a kind whose close ends what it shows, as a terminal's ends its
+program (`PaneKind.gone`, which the engine reads from its App's
+`window.json` as it reads `narrow`): their close leaves what was kept.
+It comes back as a new Pane, as `pane.left` was said of the old one, in
+the Group's column right of its first, by the name it had. It is
+forgotten once brought back, once a Pane shows the same again, with its
+Group, and for the Project a Task left as its Group follows it.
+
 ## Where things are
 
 - **`engine/`**, its part in the engine. The head of `engine/src/lib.rs`

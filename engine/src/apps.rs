@@ -460,6 +460,7 @@ mod build {
             .grouped_kinds(crate::modules::grouped_kinds())
             .home_kinds(crate::modules::home_kinds())
             .narrow_kinds(crate::modules::narrow_kinds())
+            .gone_kinds(crate::modules::gone_kinds())
             .elsewhere_kinds(crate::modules::elsewhere_kinds())
             .agent_panes(super::agent_panes())
             .tiling(move || banda_workspaces::tiling::read(&config))
@@ -1688,6 +1689,7 @@ mod tests {
                 &[
                     "workspaces.open",
                     "workspaces.close",
+                    "workspaces.reopen",
                     "workspaces.update",
                     "workspaces.name_pane",
                     "workspaces.move_pane",

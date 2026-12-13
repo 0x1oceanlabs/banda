@@ -3,6 +3,7 @@
     {
       "kind": "terminal.terminal",
       "icon": "Terminal",
+      "gone": true,
       "elsewhere": true
     }
   ],

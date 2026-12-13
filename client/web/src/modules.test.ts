@@ -178,20 +178,22 @@ function actionOf(action: Action<never>) {
  * engine reads from it which kinds of Pane open as a Group of their own
  * (ADR 0065, decision 7), which stand on their Project's workspace and
  * which are lists, whose new column is the narrowest, for the workspaces
- * (ADR 0110; ADR 0127, decision 4), and which this build shows for a
+ * (ADR 0110; ADR 0127, decision 4), which do not come back once closed
+ * (`workspaces.reopen`), and which this build shows for a
  * Project of another machine (ADR 0120, decision 6). A kind's icon is
  * its lucide icon's name, for a client that is not the page (ADR 0143,
  * decision 5). */
 function windowOf(module: Module) {
   return {
     panes: module.panes.map(
-      ({ kind, icon, grouped, home, narrow, elsewhere }) => ({
+      ({ kind, icon, grouped, home, narrow, gone, elsewhere }) => ({
         kind,
         icon: iconName(kind, icon),
         grouped,
         // Said, whatever its Flow: the engine asks it only in the row.
         ...(home && { home: true }),
         ...(narrow && { narrow: true }),
+        ...(gone && { gone: true }),
         // Whatever its args: a kind that opens there with some only, as a
         // browser of that machine's tabs, is not asked for from there.
         ...(elsewhere === true && { elsewhere: true }),

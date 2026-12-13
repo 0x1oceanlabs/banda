@@ -14,6 +14,7 @@ import { fileNow, useFile } from "@banda/ui/lib/look"
 import type { PaneState } from "@banda/ui/pane"
 import {
   groupedOf,
+  GONE_KINDS,
   HOME_KINDS,
   LEAD_KINDS,
   NARROW_KINDS,
@@ -67,6 +68,7 @@ export function factsOf(
     leads: [...LEAD_KINDS],
     rules,
     narrow: [...NARROW_KINDS],
+    gone: [...GONE_KINDS],
     narrowest: columns.presets[0],
   }
 }

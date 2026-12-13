@@ -320,6 +320,13 @@ export const NARROW_KINDS: readonly string[] = kinds
   .filter((kind) => kind.narrow === true)
   .map((kind) => kind.kind)
 
+/** The kinds whose close ends what they show (`PaneKind.gone`): as the
+ * engine reads them from the Apps' `window.json`, and keeps no closed
+ * Pane of one to come back. */
+export const GONE_KINDS: readonly string[] = kinds
+  .filter((kind) => kind.gone === true)
+  .map((kind) => kind.kind)
+
 /** The kinds that open as a Group of their own, which lead a Group as it
  * moves: as the engine reads them from the Apps' `window.json`, and
  * refuses a move by (ADR 0110, decision 8). */
