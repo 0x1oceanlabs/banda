@@ -153,7 +153,8 @@ export type CardModel = {
   /** It stands on a free workspace, away from its Project's (ADR 0102,
    * decision 6). */
   strayed?: true
-  /** Its call's word, which a card of one line has nowhere to draw. */
+  /** Its call's word, with its `tone`: a card of one line has nowhere
+   * to draw it. */
   word?: Word
   /** Its Agent put it off, as it stands in Later (ADR 0074, decision
    * 10). */
@@ -286,7 +287,7 @@ export function cardOf(input: CardOf): CardModel {
     place,
     title: listed.title,
     lines: view.sections
-      ? sectionLines(lines, size, row.project)
+      ? sectionLines(lines, size === 2, row.project)
       : linesAt(lines, size),
     ...(tone ? { tone } : {}),
     ...(word ? { word } : {}),
@@ -321,20 +322,21 @@ export function linesAt(
 ): Line[] {
   const [first, second, third] = lines
   if (size === 3) return [first, second, third]
-  const machine = third.right.find((slot) => slot.kind === "machine")
   // Its Group's Panes go up with it: a Pane stands somewhere in the list
   // whatever the card's size (ADR 0143, decision 3).
   const panes = third.right.find((slot) => slot.kind === "panes")
   const top: Line = {
     left: first.left,
-    right: [
-      ...(panes ? [panes] : []),
-      ...(machine ? [{ ...machine, named: false }] : []),
-      ...first.right,
-    ],
+    right: [...(panes ? [panes] : []), ...iconOf(third), ...first.right],
   }
   return size === 2 ? [top, second] : [top]
 }
+
+/** Line 3's machine as it goes up to line 1: by its icon. */
+const iconOf = (third: Line): Slot[] =>
+  third.right
+    .filter((slot) => slot.kind === "machine")
+    .map((slot) => ({ ...slot, named: false }))
 
 /** A card's `lines` in sections (#2742, rows 7 and 8): a card of two,
  * line 2 ending with its Project's sign; or a row of one, which says its
@@ -345,20 +347,19 @@ export function linesAt(
  * (row 8): they are its tabs in the card. */
 function sectionLines(
   [first, second, third]: readonly [Line, Line, Line],
-  size: Card,
+  two: boolean,
   project: ProjectSummary
 ): Line[] {
-  const machine = third.right
-    .filter((slot) => slot.kind === "machine")
-    .map((slot) => ({ ...slot, named: false }))
+  const machine = iconOf(third)
+  // Its own sign, a child's too, whose line 3 names its parent.
   const sign: Slot = { kind: "project", project, alone: true }
   const time = first.right.filter((slot) => slot.kind === "time")
-  return size === 1
-    ? [{ left: first.left, right: [...machine, sign, ...time] }]
-    : [
+  return two
+    ? [
         { left: first.left, right: [...machine, ...first.right] },
         { left: second.left, right: [...second.right, sign] },
       ]
+    : [{ left: first.left, right: [...machine, sign, ...time] }]
 }
 
 /** `machine`'s slot on `row`'s card: by its name too, unless it shows by
@@ -607,11 +608,8 @@ const STAND_SAID: Readonly<Record<Stand, string>> = {
  */
 export function spokenOf(card: CardModel, now: number): Spoken {
   // Its call's word, whatever its lines: Held, for a held message.
-  const word = card.tone
-    ? (card.word ?? WORDS[card.tone])
-    : card.byAgent
-      ? LATER_BY_AGENT
-      : STAND_SAID[card.stand]
+  const word =
+    card.word ?? (card.byAgent ? LATER_BY_AGENT : STAND_SAID[card.stand])
   const at = card.away?.since ?? now
   const name = [card.title, word, timeSaid(timeShown(card), at)].join(", ")
   const said = card.does ? [workSaid(card, at, agoSaid)] : []

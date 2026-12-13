@@ -35,14 +35,18 @@ const TURN_HEAD = "turn:head"
 /** A card's Project sign in its Project's menu, as the list hands it:
  * with its name it fills line 3's left; alone, in sections, it is a
  * line's end. */
-const signMenu =
-  (className: string) => (project: ProjectSummary, sign: ReactElement) => (
-    <ProjectMenu project={project} className={className}>
-      {sign}
-    </ProjectMenu>
-  )
-const SIGN_NAMED = signMenu("flex min-w-0 flex-1")
-const SIGN_ALONE = signMenu("flex shrink-0")
+const signMenu = (
+  project: ProjectSummary,
+  sign: ReactElement,
+  alone?: boolean
+) => (
+  <ProjectMenu
+    project={project}
+    className={alone ? "flex shrink-0" : "flex min-w-0 flex-1"}
+  >
+    {sign}
+  </ProjectMenu>
+)
 
 type CardItem = Extract<Item, { kind: "card" }>
 
@@ -348,7 +352,7 @@ export function SectionView({
     // One tooltip shows any cut text whole, beside the sidebar; a card's
     // Project sign has the Project's menu.
     <CutTips edge={EDGE}>
-      <SignMenu value={sections ? SIGN_ALONE : SIGN_NAMED}>
+      <SignMenu value={signMenu}>
         {label ? <HerePart named={label}>{shown}</HerePart> : shown}
       </SignMenu>
     </CutTips>

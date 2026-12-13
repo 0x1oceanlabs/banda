@@ -75,9 +75,14 @@ export type CardAct = {
 
 /** The Project's menu its sign on a card's line 3 has (ADR 0098, decision
  * 14), this machine's alone; none outside the sidebar's list, which hands
- * it. */
+ * it. The sign `alone` is a line's end, not its left. */
 export const SignMenu = createContext<
-  ((project: ProjectSummary, sign: ReactElement) => ReactElement) | undefined
+  | ((
+      project: ProjectSummary,
+      sign: ReactElement,
+      alone?: boolean
+    ) => ReactElement)
+  | undefined
 >(undefined)
 
 /** Each act's icon and name (ADR 0098, decision 10), on the card and in
@@ -300,7 +305,7 @@ function Piece({
       // This machine's has the Project's menu (ADR 0098, decision 14); a
       // Thread's own No Project has none.
       return withMenu && row.host === undefined && !slot.project.scratch
-        ? withMenu(slot.project, sign)
+        ? withMenu(slot.project, sign, slot.alone)
         : sign
     }
     case "parent":
