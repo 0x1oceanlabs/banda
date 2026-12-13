@@ -526,6 +526,25 @@ test("beside an open window on its own machine an Agent's tab is the machine's: 
   expect(await pages()).toBe(0)
   await shot(shown, "one-road-own-machine")
 
+  // The new-tab button's menu lists the Project's tabs on the machine,
+  // whatever the Pane shows (#2739): from a new tab of the window's, the
+  // list shows the machine's again.
+  const tile = shown.locator(
+    `[data-tile="${await shown
+      .locator("[data-tile]")
+      .filter({ has: watched })
+      .getAttribute("data-tile")}"]`
+  )
+  await tile.getByRole("button", { name: "New tab", exact: true }).click()
+  await expect(watched).toHaveCount(0)
+  await tile.getByRole("button", { name: "Where to open a tab" }).click()
+  await expect(
+    shown.getByRole("menuitem", { name: /^New tab on / })
+  ).toBeVisible()
+  await shown.getByRole("menuitem", { name: "Pull requests" }).click()
+  await expect(watched).toHaveAttribute("data-watched", "live")
+  expect(await pages()).toBe(0)
+
   // The Agent reads it there, and closes it for everyone.
   expect(
     await agentSays(window, "browser_snapshot", { tab: 100001 })

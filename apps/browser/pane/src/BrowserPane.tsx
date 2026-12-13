@@ -17,7 +17,7 @@ import {
 } from "react"
 import { type Engine, newId, type ProjectId } from "@banda/contract"
 import { BROWSER_FILE, type Browser as Settings } from "@banda/contract/browser"
-import type { Question } from "@banda/contract/browser"
+import type { Question, SeenTab } from "@banda/contract/browser"
 import { useMachineOf } from "@banda/core/react"
 import { BandaMark } from "@banda/ui/components/banda-mark"
 import { PageDialogOver } from "./PageDialog"
@@ -31,7 +31,10 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@banda/ui/components/dropdown-menu"
@@ -326,6 +329,15 @@ function BrowserPane({
           })
       )
     },
+    onCloseThere: (id) => {
+      const here = args.tabs.findIndex((each) => each.machine === id)
+      if (here >= 0) return tabs.onClose(here)
+      void said(
+        engine
+          .call("browser.close", { tab: id }, { project })
+          .then(() => readMachineTabs(engine, project))
+      )
+    },
     onGone: (at) => change(withoutTab(args, at)),
     onNew: () => change(afterTabKey(args, "tab-new", newId())),
     // A blank tab on the Project's machine, in the Project's profile
@@ -395,6 +407,8 @@ type TabsProps = {
   onShow: (at: number) => void
   /** Closes the tab: a machine's on its machine, for everyone. */
   onClose: (at: number) => void
+  /** Closes the machine's tab `machine` on its machine, and here. */
+  onCloseThere: (machine: number) => void
   /** Takes a tab its machine has no more out of the Pane. */
   onGone: (at: number) => void
   /** Opens a tab of this device; none where the Pane holds none. */
@@ -406,6 +420,8 @@ type TabsProps = {
   onWatch: (machine: number, url?: string) => void
   /** The machine the Pane's Project is on, which marks its tabs there. */
   machine?: Named | undefined
+  /** The Project's tabs on that machine, which the new-tab menu lists. */
+  there?: readonly SeenTab[]
   /** The shown tab, while it is a machine's: whether its first frame is
    * still to come, and whether an Agent drives it, with what stops that
    * Agent there. */
@@ -476,7 +492,7 @@ function Browser({
   // The machine that has the Pane's Project, as the directory says.
   const at = useMachineOf(project, undefined)?.shown
   const phone = usePhone()
-  const count = useMachineTabs(engine, project).length
+  const listed = useMachineTabs(engine, project)
   // The field over a machine's picture that takes its keys.
   const field = useRef<HTMLTextAreaElement | null>(null)
   const keys = useCallback((element: HTMLTextAreaElement | null) => {
@@ -567,13 +583,10 @@ function Browser({
 
   // Whether the Pane holds tabs of this device: in Banda's desktop window,
   // for a Project of this machine. Where it holds none, as for a Project
-  // of another machine, a new tab is the machine's; where it holds them
-  // and watches a tab of the machine too, one is offered beside its own.
+  // of another machine, a new tab is the machine's; where it holds them,
+  // one on the machine is offered beside its own (#2739).
   const own = device && browserHost() !== undefined && !phone
-  const onThere =
-    at !== undefined &&
-    (!own || tabs.args.tabs.some((each) => each.machine !== undefined)) &&
-    tabs.onThere
+  const onThere = at !== undefined && tabs.onThere
 
   // A tab of the Person's is lent to a Thread of the Pane's Project by
   // their gesture, and taken back the same way (ADR 0083, decision 4):
@@ -653,6 +666,7 @@ function Browser({
   const marked = {
     ...tabs,
     machine: at?.named,
+    there: listed,
     onNew: own && tabs.onNew,
     onThere,
   }
@@ -782,11 +796,11 @@ function Browser({
         {phone && machine !== undefined && (
           <button
             type="button"
-            aria-label={`Tabs on ${at?.named.name ?? "its machine"}: ${count}`}
+            aria-label={`Tabs on ${at?.named.name ?? "its machine"}: ${listed.length}`}
             onClick={() => setSheet(true)}
             className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-small border px-1 text-meta text-muted-foreground tabular-nums"
           >
-            {count}
+            {listed.length}
           </button>
         )}
         {phone && machine !== undefined && (
@@ -800,17 +814,7 @@ function Browser({
             live={live}
             onGo={go}
             onWatch={tabs.onWatch}
-            onClose={(id) => {
-              const here = tabs.args.tabs.findIndex(
-                (each) => each.machine === id
-              )
-              if (here >= 0) return tabs.onClose(here)
-              void said(
-                engine
-                  .call("browser.close", { tab: id }, { project })
-                  .then(() => readMachineTabs(engine, project))
-              )
-            }}
+            onClose={tabs.onCloseThere}
             onThere={onThere}
           />
         )}
@@ -1598,7 +1602,10 @@ function TabStrip({
   onClose,
   onNew,
   onThere,
+  onWatch,
+  onCloseThere,
   machine,
+  there,
   watched,
   side,
 }: TabsProps & { side: "top" | "left" | "titles" }) {
@@ -1639,7 +1646,14 @@ function TabStrip({
           side === "left" && "flex justify-center"
         )}
       >
-        <NewTab onNew={onNew} onThere={onThere} machine={machine} />
+        <NewTab
+          onNew={onNew}
+          onThere={onThere}
+          onWatch={onWatch}
+          onCloseThere={onCloseThere}
+          machine={machine}
+          there={there}
+        />
       </div>
     </div>
   )
@@ -1805,31 +1819,39 @@ function TabIcon({
 
 /**
  * The new-tab button. Where the Pane holds tabs of this device it opens
- * one, and where it may open one on the Project's machine too, a chevron
- * beside it offers both (slice 3, pick 1). Where it holds none of the
- * device's, it opens on the machine.
+ * one, and where it holds none, one on the Project's machine. Where it
+ * may open one on that machine, a chevron beside it offers both (slice 3,
+ * pick 1), and lists the Project's tabs there: each shown by a click, and
+ * closed on its machine by its button (#2739), as a phone's sheet does.
  */
 function NewTab({
   onNew,
   onThere,
+  onWatch,
+  onCloseThere,
   machine,
-}: Pick<TabsProps, "onNew" | "onThere" | "machine">) {
+  there = [],
+}: Pick<
+  TabsProps,
+  "onNew" | "onThere" | "onWatch" | "onCloseThere" | "machine" | "there"
+>) {
   const key = useKeyLabel()
-  const there = `New tab on ${machine?.name ?? "its machine"}`
+  const name = machine?.name ?? "its machine"
+  const newThere = `New tab on ${name}`
   if (!onNew && !onThere) return null
-  const title = onNew ? key(actionOf("tab-new"), "New tab") : there
+  const title = onNew ? key(actionOf("tab-new"), "New tab") : newThere
   return (
     <span className="flex shrink-0 items-center">
       <Button
         variant="ghost"
         size="icon-xs"
-        aria-label={onNew ? "New tab" : there}
+        aria-label={onNew ? "New tab" : newThere}
         title={title}
         onClick={onNew || onThere || undefined}
       >
         <PlusIcon />
       </Button>
-      {onNew && onThere && (
+      {onThere && (onNew || there.length > 0) && (
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -1844,18 +1866,52 @@ function NewTab({
           >
             <ChevronDownIcon />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-56">
-            <DropdownMenuItem onClick={onNew}>
-              <GlobeIcon />
-              New tab
-              <DropdownMenuShortcut>
-                {key(actionOf("tab-new"))}
-              </DropdownMenuShortcut>
-            </DropdownMenuItem>
+          <DropdownMenuContent align="start" className="w-64">
+            {onNew && (
+              <DropdownMenuItem onClick={onNew}>
+                <GlobeIcon />
+                New tab
+                <DropdownMenuShortcut>
+                  {key(actionOf("tab-new"))}
+                </DropdownMenuShortcut>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onClick={onThere}>
               {machine ? <MachineIcon icon={machine.icon} size={14} /> : null}
-              {there}
+              {newThere}
             </DropdownMenuItem>
+            {there.length > 0 && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Tabs on {name}</DropdownMenuLabel>
+                  {there.map((each) => {
+                    const words =
+                      each.title || (each.url ? siteOf(each.url) : "New Tab")
+                    return (
+                      <div key={each.id} className="flex items-center">
+                        <DropdownMenuItem
+                          className="min-w-0 flex-1"
+                          onClick={() => onWatch(each.id, each.url)}
+                        >
+                          <GlobeIcon />
+                          <span className="truncate">{words}</span>
+                        </DropdownMenuItem>
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={`Close ${words} on ${name}`}
+                          title={`Close tab on ${name}`}
+                          onClick={() => onCloseThere(each.id)}
+                        >
+                          <XIcon />
+                        </Button>
+                      </div>
+                    )
+                  })}
+                </DropdownMenuGroup>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
