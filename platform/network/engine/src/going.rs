@@ -374,8 +374,13 @@ impl crate::NetworkModule {
         };
         if ping.as_machine {
             // One with no road known here is pinged too, and is away.
+            // The network's first was admitted by no name: its door says
+            // one, as the network's list shows it.
+            let name = |one: &crate::Member| {
+                (one.name.clone()).or_else(|| crate::door_name(one.doors.first()?))
+            };
             let other = (paired.0.members.borrow().iter())
-                .find(|one| !one.here && named(&one.host_key, one.name.as_deref()))
+                .find(|one| !one.here && named(&one.host_key, name(one).as_deref()))
                 .cloned()
                 .ok_or_else(|| {
                     Refusal::not_found("No other machine of this network is called so.")
@@ -388,7 +393,11 @@ impl crate::NetworkModule {
                     &other.doors,
                     Some(told.clone()),
                 );
-                let went = went.await.map(|(road, _)| road);
+                // A ping nobody hears any more goes no further.
+                let went = tokio::select! {
+                    went = went => went.map(|(road, _)| road),
+                    () = told.closed() => return,
+                };
                 tell(
                     Some(&told),
                     Step::Ended {
@@ -433,7 +442,10 @@ impl crate::NetworkModule {
             let roads: Vec<(Road, &str)> = (roads.into_iter())
                 .filter_map(|(road, by)| Some((road, by?)))
                 .collect();
-            let went = first_road(&roads, &mut by).await.map(|(road, ())| road);
+            let went = tokio::select! {
+                went = first_road(&roads, &mut by) => went.map(|(road, ())| road),
+                () = told.closed() => return,
+            };
             tell(
                 Some(&told),
                 Step::Ended {
@@ -581,9 +593,12 @@ impl Paired {
             let why = "this engine goes to no machine yet".to_owned();
             return Err(Gone::Away { why, last: None });
         };
+        // Its relay is said by its address, where it has one.
+        let relay = (self.0.relay.get()).and_then(|relay| relay.borrow().clone());
+        let relay = relay.as_deref().unwrap_or("this machine's relay");
         let roads: Vec<(Road, &str)> = (doors.iter())
             .map(|door| (Road::Door, door.as_str()))
-            .chain([(Road::Relay, "this machine's relay")])
+            .chain([(Road::Relay, relay)])
             .collect();
         let mut by = AsMachine {
             paired: self,
@@ -721,7 +736,9 @@ pub(crate) type Told = tokio::sync::mpsc::Sender<Value>;
 
 /// Says `step` to `told`, where a ping hears it.
 fn tell(told: Option<&Told>, step: Step) {
-    if let (Some(told), Ok(step)) = (told, serde_json::to_value(step)) {
+    if let Some(told) = told
+        && let Ok(step) = serde_json::to_value(step)
+    {
         // A ping no longer heard loses its step, never the go.
         let _ = told.try_send(step);
     }

@@ -480,14 +480,15 @@ impl Dialler {
     /// A pipe to the door of the machine of `host_key` through `relay`,
     /// dialled by `seed`'s key for a ping, which keeps nothing: on a
     /// connection of its own, closed as the pipe drops, from the endpoint
-    /// kept for that key, as its relay says of it now, or else one of its
-    /// own, closed with it. No connection, endpoint, reach or count kept
-    /// here changes; else why not, as [`Self::relay_pipe`] says it.
+    /// kept for that key where its relay lets it in now, else from one of
+    /// its own, asked anew and closed with it. No connection, endpoint,
+    /// reach or count kept here changes; else why not, as
+    /// [`Self::relay_pipe`] says it.
     ///
-    /// One of its own is made only where none is kept, as the relay holds
-    /// one client a key: a dial of the window's while the ping goes makes
-    /// another, which the relay takes in its place, and the ping ends
-    /// unanswered, never the window's.
+    /// The relay carries for the newest client of a key, and for the one
+    /// before again as that one leaves (iroh-relay's `Clients`): one kept
+    /// that the relay lets in later than the ping's own carries in its
+    /// place, and the ping ends unanswered, never the window's go.
     pub(crate) async fn ping_pipe(
         &self,
         seed: &Seed,
@@ -497,17 +498,17 @@ impl Dialler {
         let line = line(seed, host_key, relay).map_err(|refusal| refusal.message)?;
         let (device, host, relay) = &line;
         let kept = (self.endpoints.lock().await.get(&(*device, relay.clone())))
-            .filter(|(kept, _, _)| !kept.is_closed())
-            .cloned();
-        let (endpoint, word, before, made) = match kept {
-            Some((kept, word, before)) => (kept, word, before, None),
+            .filter(|(kept, word, _)| !kept.is_closed() && *word.borrow() == Some(Ok(())))
+            .map(|(kept, word, _)| (kept.clone(), word.clone()));
+        let (endpoint, word, made) = match kept {
+            Some((kept, word)) => (kept, word, None),
             None => {
                 let made = endpoint(&seed.0, relay.clone(), Vec::new())
                     .await
                     .map_err(|error| error.to_string())?;
                 let (said, word) = watch::channel(None);
                 tokio::spawn(follow(made.clone(), said));
-                (made.clone(), word, None, Some(made))
+                (made.clone(), word, Some(made))
             }
         };
         let at = EndpointAddr::new(*host).with_relay_url(relay.clone());
@@ -515,7 +516,7 @@ impl Dialler {
         let at = (self.near.lock().unwrap().iter()).fold(at, |at, near| at.with_ip_addr(*near));
         let went = async {
             let within = self.status_within.unwrap_or(STATUS_WITHIN);
-            (self.relay_word(&line, word, before, within).await)
+            (self.relay_word(&line, word, None, within).await)
                 .map_err(|refusal| refusal.message)?;
             let within = self.answers_within.unwrap_or(ANSWERS_WITHIN);
             let opened = async {
