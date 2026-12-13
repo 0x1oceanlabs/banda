@@ -4,6 +4,7 @@
  * shows. Every change here is a new args; the pages follow them.
  */
 import { newId } from "@banda/contract"
+import { siteOf } from "./address"
 
 /**
  * One page of the browser, by the ID its page is kept under: the
@@ -185,4 +186,10 @@ export function browserWatching(machine: number, url?: string): BrowserArgs {
 /** A browser that opens `url` in its one tab, `id`. */
 export function browserAt(url: string, id = newId()): BrowserArgs {
   return { tabs: [{ ...blankTab(id), url }], shown: 0 }
+}
+
+/** A tab's words, of the Pane's or as its machine lists it: its page's
+ * title, else its site. */
+export function titleOf(tab: Pick<Tab, "title" | "url">): string {
+  return tab.title || (tab.url ? siteOf(tab.url) : "New Tab")
 }
