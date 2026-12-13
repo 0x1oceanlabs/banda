@@ -16,7 +16,7 @@ import { Group, RowFrame } from "@banda/ui/components/setting-row"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { useRead } from "@banda/ui/hooks/use-read"
-import { bytes, duration } from "@banda/ui/lib/words"
+import { bytes, duration, problem as words } from "@banda/ui/lib/words"
 import { ArchiveIcon, CircleCheckIcon } from "lucide-react"
 import { PhraseDialog } from "../devices/PhraseDialog"
 import { CutPath } from "./FileLine"
@@ -48,6 +48,8 @@ export function BackUpGroup({
   const [shown, setShown] = useState<Answer<"network.phrase">>()
   // Whether a phrase was kept here since the network was read.
   const [kept, setKept] = useState(false)
+  // The dialog's own keeping: busy, or why the engine did not keep it.
+  const [keeping, setKeeping] = useState<{ busy?: true; problem?: string }>({})
   const { busy, problem, act } = useAct()
   // Where the keys go back as the dialog closes, read-only while busy so
   // they can: keys that fell out of the Sheet take it away.
@@ -87,14 +89,19 @@ export function BackUpGroup({
     if (phrase === null) return backUp()
     if (phrase) setShown(phrase)
   }
+  const close = () => {
+    setShown(undefined)
+    setKeeping({})
+  }
   // The dialog stays until the engine kept the phrase, and says why not.
   const keep = async (recipient: string) => {
-    const done = await act(async () => {
+    setKeeping({ busy: true })
+    try {
       await engine.command("network.keep_phrase", { recipient })
-      return true
-    })
-    if (!done) return
-    setShown(undefined)
+    } catch (error) {
+      return setKeeping({ problem: words(error) })
+    }
+    close()
     setKept(true)
     await backUp()
   }
@@ -153,10 +160,10 @@ export function BackUpGroup({
         words={shown?.words}
         then="Back up"
         back={field}
-        onClose={() => setShown(undefined)}
+        onClose={close}
         onKept={() => shown && void keep(shown.recipient)}
-        busy={busy}
-        problem={problem}
+        busy={keeping.busy === true}
+        problem={keeping.problem}
       />
     </Group>
   )
