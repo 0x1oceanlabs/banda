@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react"
-import type { Params } from "@banda/contract"
 import type { Image } from "@banda/contract/agents"
 import { DialogTrigger } from "@banda/ui/components/dialog"
 import { Spinner } from "@banda/ui/components/spinner"
@@ -13,7 +12,6 @@ import { cn } from "@banda/ui/lib/utils"
 import { problem as words } from "@banda/ui/lib/words"
 import { ImageOffIcon } from "lucide-react"
 import {
-  base64Of,
   dataUrl,
   fitted,
   kindProblem,
@@ -25,8 +23,9 @@ import { type ImageReader, useUrl } from "../entries/parts/MessageImages"
 import { ImagePreview } from "@banda/ui/components/image-preview"
 import { imageGone, useDraftImages } from "./drafts"
 
-/** What `agents.attach` takes for one image. */
-export type Attaching = Params<"agents.attach">
+/** One image a Person added, for `agents.attach`: its kind, its name and
+ * its bytes, which go up beside the API or in base64 (`bytesOf`). */
+export type Attaching = { mime: string; name?: string; file: Blob }
 
 /** An image a Person added, shown at once: `image` once the engine keeps
  * it, `url` while it is on its way. */
@@ -98,7 +97,7 @@ export function useAttachments({
     changeOne(key, (one) => ({ ...one, url }))
     const done = await attach({
       mime: image.type,
-      data: base64Of(url),
+      file: image,
       ...(file.name && { name: file.name }),
     })
     reader.remember(done.id, url)

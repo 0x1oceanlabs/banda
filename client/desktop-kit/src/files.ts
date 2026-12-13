@@ -8,7 +8,9 @@
  * back as it came. Main reads no file for it, and finds no Project's
  * folder: the engine serves the one file the token was given for, and
  * says how, its type, its ranges and a page's sandbox. The page's rules
- * for the two hosts stay as they were.
+ * for the two hosts stay as they were. Bytes going up take a third host,
+ * `app://upload`, to the engine's `/u/<token>` by a PUT (P4-2), streamed
+ * on as they come.
  */
 import { type IncomingMessage, request as asking } from "node:http"
 import { request as askingSafely } from "node:https"
@@ -19,8 +21,22 @@ import { Effect } from "effect"
 import { writeWholeFrom } from "./whole"
 
 /** The hosts of `app://` main relays, each by its route on the engine: a
- * file's bytes, in ranges, and a page, into a frame alone. */
-const ROUTES: Readonly<Record<string, string>> = { files: "b", preview: "p" }
+ * file's bytes, in ranges, a page, into a frame alone, and bytes going up
+ * by a token a module's command gave (P4-2). */
+const ROUTES: Readonly<Record<string, string>> = {
+  files: "b",
+  preview: "p",
+  upload: "u",
+}
+
+/** What each route takes: bytes and a page are read, and bytes go up by
+ * a PUT, its CORS preflight before it, as the page's origin is not the
+ * upload host's. */
+const METHODS: Readonly<Record<string, readonly string[]>> = {
+  b: ["GET", "HEAD"],
+  p: ["GET", "HEAD"],
+  u: ["PUT", "OPTIONS"],
+}
 
 /**
  * What main passes on of a request: its range, and what tells a frame's
@@ -30,6 +46,11 @@ const ROUTES: Readonly<Record<string, string>> = { files: "b", preview: "p" }
  */
 const PASSED = [
   "range",
+  // What bytes going up say of themselves, and their preflight asks.
+  "content-length",
+  "content-type",
+  "access-control-request-method",
+  "access-control-request-headers",
   "accept",
   "origin",
   "sec-fetch-dest",
@@ -47,7 +68,7 @@ const NAMED = /^\/(?:([a-z0-9-]+)\/)?([\w-]+)$/
 
 const missing = () => new Response("Not found", { status: 404 })
 
-/** What a URL of the two hosts names. */
+/** What a URL of the hosts main relays names. */
 export type Named = {
   /** This device's name for the machine whose engine gave the token, as
    * `hosts.toml` says it; none for this machine. It means nothing past
@@ -116,7 +137,12 @@ function ask(to: URL, request: Request): Promise<Response> {
       answered(relayed(answer, request.method === "HEAD"))
     )
     going.on("error", failed)
-    going.end()
+    // Bytes going up flow on as they come, never held whole in main.
+    if (request.method === "PUT" && request.body)
+      Readable.fromWeb(request.body as NodeWeb<Uint8Array>)
+        .on("error", (error) => going.destroy(error))
+        .pipe(going)
+    else going.end()
   })
 }
 
@@ -158,10 +184,10 @@ export const relay = <E, R>(
   ) => Effect.Effect<Pick<Address, "url">, E, R>
 ) =>
   Effect.gen(function* () {
-    if (request.method !== "GET" && request.method !== "HEAD")
-      return new Response(null, { status: 405 })
     const named = namedBy(request.url)
     if (!named) return missing()
+    if (!METHODS[named.route]?.includes(request.method))
+      return new Response(null, { status: 405 })
     return yield* addressOf(named.machine).pipe(
       Effect.flatMap((address) =>
         Effect.tryPromise(() => ask(relayedTo(named, address.url), request))

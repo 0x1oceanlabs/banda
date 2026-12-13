@@ -19,6 +19,10 @@ export type Mint<T = string> = (path: string) => Promise<T | null>
  * sound's alone, or a page for a frame (`bytes.issue`). */
 export type Use = Params<"bytes.issue">["use"]
 
+/** What a token's URL is for: a `Use`, or bytes going up by a token a
+ * module's command gave (`upload`, P4-2). */
+export type Route = Use | "upload"
+
 /** How long after one URL the next is asked for: within its hour. */
 const RENEW = 50 * 60 * 1000
 
@@ -30,7 +34,7 @@ const relayed = new WeakMap<Engine, string | null>()
  * once as the page starts (`bytesBy`). None before, as in tests. */
 let address: (
   token: string,
-  use: Use,
+  use: Route,
   machine: string | null
 ) => string | null = () => null
 
@@ -61,7 +65,7 @@ export function relayBytesFrom(
  */
 export function bytesUrl(
   token: string,
-  use: Use,
+  use: Route,
   machine: string | null = null
 ): string | null {
   return address(token, use, machine)
@@ -74,7 +78,7 @@ export function bytesUrl(
 export function tokenUrl(
   engine: Engine,
   token: string,
-  use: Use
+  use: Route
 ): string | null {
   const machine = relayed.get(engine)
   return machine === undefined ? null : bytesUrl(token, use, machine)

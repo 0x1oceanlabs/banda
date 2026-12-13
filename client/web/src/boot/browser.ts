@@ -406,13 +406,13 @@ export function browserDevice(
     /**
      * Where a file's bytes are, by the token a machine's engine gave: at
      * the door that served this page for its own machine's, and at the
-     * door another machine was handed with for that one's (`/b/`, or
-     * `/p/` for a page, ADR 0106, decision 6). None for a machine this
-     * browser was not handed.
+     * door another machine was handed with for that one's (`/b/`, `/p/`
+     * for a page, ADR 0106, decision 6, or `/u/` for bytes going up,
+     * P4-2). None for a machine this browser was not handed.
      */
     bytes: (
       token: string,
-      use: Params<"bytes.issue">["use"],
+      use: Params<"bytes.issue">["use"] | "upload",
       machine: string | null
     ): string | null => {
       const address =
@@ -423,7 +423,8 @@ export function browserDevice(
       const at = address === undefined ? undefined : doorParts(address)
       if (!at) return null
       const base = `${at.local ? "http" : "https"}://${at.host}`
-      return `${base}/${use === "page" ? "p" : "b"}/${token}`
+      const route = use === "page" ? "p" : use === "upload" ? "u" : "b"
+      return `${base}/${route}/${token}`
     },
     /**
      * Where this machine's engine listens, as the page connects to it:
