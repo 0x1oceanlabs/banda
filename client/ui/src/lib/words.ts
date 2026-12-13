@@ -156,6 +156,7 @@ export function bytes(size: number): string {
     at += 1
   }
   const digits = at > 0 && shown < 9.95 ? 1 : 0
+  if (size === 1) return "1 byte"
   return `${shown.toFixed(digits)} ${UNITS[at]}`
 }
 
