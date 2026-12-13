@@ -10,8 +10,8 @@ use toml_edit::{InlineTable, Value};
 
 use super::Login;
 use super::model::{
-    AccountStore, ConnectedAccount, PreparedRetirement, SettingsFile, SettingsFile::Agents,
-    SettingsFile::Harnesses, StartRole, UpdateAccount,
+    AccountFile, AccountFile::Agents, AccountFile::Harnesses, AccountStore, ConnectedAccount,
+    PreparedRetirement, StartRole, UpdateAccount,
 };
 
 /// The accounts `agents.toml`'s `[start]` names, the default's and the
@@ -224,7 +224,7 @@ pub(super) fn set_start(
 }
 
 /// `file` as it reads, empty when it is not there; none when it does not.
-fn read(store: &dyn AccountStore, file: SettingsFile) -> Option<toml::Table> {
+fn read(store: &dyn AccountStore, file: AccountFile) -> Option<toml::Table> {
     store.read(file)?.parse().ok()
 }
 

@@ -529,7 +529,7 @@ impl Profiles {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::accounts::SettingsFile;
+    use crate::accounts::AccountFile;
 
     /// The settings writer, as far as these tests need it: `harnesses.toml`
     /// key by key, an entry by its id, a table set on one merged into it.
@@ -537,14 +537,14 @@ mod tests {
     impl Store {
         fn edit(
             &self,
-            file: SettingsFile,
+            file: AccountFile,
             key: &str,
             change: impl FnOnce(&mut toml::Table, Option<&str>),
         ) -> Result<(), String> {
-            if file != SettingsFile::Harnesses {
-                return Err(format!("{} is not kept here", file.name()));
+            if file != AccountFile::Harnesses {
+                return Err(format!("{file:?} is not kept here"));
             }
-            let path = self.0.join(file.name());
+            let path = self.0.join("harnesses.toml");
             let text = std::fs::read_to_string(&path).unwrap_or_else(|_| {
                 "[omarchy]\nenabled = false\n[[harness]]\nid = \"claude\"\n[[harness]]\nid = \"codex\"\n".into()
             });
@@ -579,13 +579,24 @@ mod tests {
         }
     }
     impl AccountStore for Store {
-        fn read(&self, file: SettingsFile) -> Option<String> {
-            Some(std::fs::read_to_string(self.0.join(file.name())).unwrap_or_default())
+        fn read(&self, file: AccountFile) -> Option<String> {
+            let path = self.0.join(match file {
+                AccountFile::Harnesses => "harnesses.toml",
+                AccountFile::Agents => "agents.toml",
+            });
+            Some(std::fs::read_to_string(path).unwrap_or_default())
         }
-        fn set(&self, file: SettingsFile, key: &str, value: &str) -> Result<(), String> {
+        fn set(&self, file: AccountFile, key: &str, value: &str) -> Result<(), String> {
             let mut held: toml::Table = format!("v = {value}").parse().unwrap();
             let value = held.remove("v").unwrap();
             self.edit(file, key, |entry, sub| match (sub, value) {
+                // A table into the one there, as the writer merges it.
+                (Some(sub), toml::Value::Table(pairs)) => {
+                    let there = entry
+                        .entry(sub)
+                        .or_insert_with(|| toml::Table::new().into());
+                    there.as_table_mut().unwrap().extend(pairs);
+                }
                 (Some(sub), value) => {
                     entry.insert(sub.into(), value);
                 }
@@ -593,7 +604,7 @@ mod tests {
                 (None, _) => panic!("an entry is a table"),
             })
         }
-        fn reset(&self, file: SettingsFile, key: &str) -> Result<(), String> {
+        fn reset(&self, file: AccountFile, key: &str) -> Result<(), String> {
             self.edit(file, key, |entry, sub| {
                 entry.remove(sub.unwrap());
             })
@@ -852,7 +863,7 @@ mod tests {
     }
     struct Refusing;
     impl AccountStore for Refusing {
-        fn set(&self, _: SettingsFile, _: &str, _: &str) -> Result<(), String> {
+        fn set(&self, _: AccountFile, _: &str, _: &str) -> Result<(), String> {
             Err("Settings changed while connecting.".into())
         }
     }
@@ -885,7 +896,7 @@ mod tests {
         /// The provider writes in the Account's folder as the save fails.
         struct Writing(PathBuf);
         impl AccountStore for Writing {
-            fn set(&self, _: SettingsFile, _: &str, _: &str) -> Result<(), String> {
+            fn set(&self, _: AccountFile, _: &str, _: &str) -> Result<(), String> {
                 std::fs::write(self.0.join("keep"), "provider data").unwrap();
                 Err("Cannot save.".into())
             }

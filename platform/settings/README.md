@@ -26,8 +26,10 @@ one list of Apps (ADR 0062), as `Settings`.
 - **`engine/src/person.rs`**, what only the Person changes (ADR 0083). Each file
   says which of its keys (`SettingsFile::only_the_person`), and the writer
   refuses an Agent with the file's reason.
-- **`engine/src/accounts.rs`**, the settings text that Accounts keep. Their policy
-  is `banda_harnesses::accounts`'s.
+- **`engine/src/accounts.rs`**, the writer's door for Accounts: it reads
+  `harnesses.toml` or `agents.toml` and sets or resets a key of it, and
+  names no key of an Account. Which keys an entry holds, and their policy,
+  is `banda_harnesses::accounts`'s (ADR 0186, decision 3).
 
 A file is a `SettingsFile` of `banda_look`: its name, its schema, whose
 copy it is (`x-class`: the device's, the machine's or every device's, ADR
