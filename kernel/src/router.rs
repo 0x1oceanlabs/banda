@@ -425,8 +425,8 @@ impl Kernel {
     /// makes of every open Project of this machine, as one of
     /// this machine reads them (ADR 0166, decision 4; [`ModuleProject::read_everywhere`]):
     /// by the way of [`Kernel::carried`], under no receipt. One that
-    /// refuses, moves now, or does not answer in time gives nothing. A name
-    /// no module has is no method.
+    /// refuses, moves now, does not answer in time or is not open gives
+    /// null. A name no module has is no method.
     ///
     /// [`ModuleProject::read_everywhere`]: crate::ModuleProject::read_everywhere
     async fn carried_read(
@@ -437,19 +437,20 @@ impl Kernel {
         params: Value,
     ) -> Result<Vec<Value>, Refusal> {
         self.method(method)?;
-        // Not the Project it says it comes from, as a command is not.
-        let others = crate::project::open_projects(&self.projects, Some(carried.from)).await;
-        let reads = others.into_iter().map(|(to, _)| {
+        let read = |to| {
             let params = params.clone();
-            let read = async move {
+            async move {
                 let from = (machine, carried);
                 let (arrival, rest) =
                     (self.carried_arrival(from, to, method, &params, None)).await?;
                 arrival.read(rest, params).await
-            };
-            (to, read)
-        });
-        Ok(crate::project::read_each(reads).await)
+            }
+        };
+        let peers = self.machine.as_ref().and_then(|own| own.peers.as_deref());
+        // Not the Project it says it comes from, as a command is not.
+        let except = Some(carried.from);
+        let (answers, _) = crate::project::read_here(&self.projects, peers, except, read).await;
+        Ok(answers)
     }
 
     /// Answers `method`, a call the Project `carried.from` of `machine`

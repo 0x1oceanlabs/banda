@@ -197,7 +197,7 @@ impl Manifest {
     }
 
     /// Changes it with `change`, kept only once it is written to `data`.
-    pub fn change_in(
+    pub(crate) fn change_in(
         &mut self,
         data: &Path,
         change: impl FnOnce(&mut Manifest),
@@ -1243,8 +1243,11 @@ impl ModuleProject {
     /// then those of the Person's other machines, by the road the engine
     /// gave ([`Machines::gather`](crate::Machines::gather)), for an
     /// Agent's reading alone, as what goes between machines is never a
-    /// Person's word. One that refuses, moves now, or does not answer in
-    /// time ([`read_each`]) gives null; a machine away, none (`Gathered`).
+    /// Person's word. This machine's are read once its first opening
+    /// ended, or within [`EACH_READS`](crate::peers::EACH_READS) ([`read_here`]).
+    /// One that refuses, moves now, or does not answer in time
+    /// ([`read_each`]) gives null, as one not open does; each is in
+    /// `unanswered`. A machine away gives none (`Gathered`).
     pub async fn read_everywhere(
         &self,
         method: &str,
@@ -1255,18 +1258,17 @@ impl ModuleProject {
             // A machine's own word reads nothing here (ADR 0182).
             let not_a_machine = |_: &_| !matches!(author, Participant::Machine(_));
             let Some(projects) = self.machine_projects().filter(not_a_machine) else {
-                return Vec::new();
+                return Default::default();
             };
-            let others = open_projects(&projects, Some(self.id())).await;
-            let reads = others.into_iter().map(|(to, _)| {
+            let machine = self.project.machine.as_deref().unwrap_or(&self.project);
+            let read = |to| {
                 let params = params.clone();
-                let read = async move {
+                async move {
                     let arrival = self.arrival(to, method, author, &params, None).await?;
                     arrival.read(method, params).await
-                };
-                (to, read)
-            });
-            read_each(reads).await
+                }
+            };
+            read_here(&projects, machine.peers.as_deref(), Some(self.id()), read).await
         };
         let elsewhere = async {
             let (Participant::Agent(author), Some(road), false) =
@@ -1284,8 +1286,12 @@ impl ModuleProject {
             };
             road.gather(gather).await
         };
-        let (here, elsewhere) = futures::join!(here, elsewhere);
-        ReadEverywhere { here, elsewhere }
+        let ((here, unanswered), elsewhere) = futures::join!(here, elsewhere);
+        ReadEverywhere {
+            here,
+            elsewhere,
+            unanswered,
+        }
     }
 
     /// The way [`ModuleProject::deliver`] and [`ModuleProject::read_everywhere`]
@@ -1747,13 +1753,17 @@ fn beside(other: Arc<Project>, module: &'static str) -> Result<ModuleProject, Re
 /// The open Projects of `projects`, every one the machine's members', by
 /// ID and name, but `except`: those an Agent reads and writes to from
 /// another Project, of this machine or another (ADR 0166, decision 4).
+/// One handed on to another machine is not among them: it is that
+/// machine's now (ADR 0184, decision 7).
 pub(crate) async fn open_projects(
     projects: &crate::kernel::Projects,
     except: Option<ProjectId>,
 ) -> Vec<(ProjectId, String)> {
     let projects = projects.read().await;
     let open = projects.values().filter_map(|entry| match entry {
-        crate::kernel::Entry::Open(project) if Some(project.id) != except => {
+        crate::kernel::Entry::Open(project)
+            if Some(project.id) != except && !project.store.handed_on() =>
+        {
             Some((project.id, project.manifest.lock().unwrap().name.clone()))
         }
         _ => None,
@@ -1767,13 +1777,61 @@ pub(crate) async fn open_projects(
 pub struct ReadEverywhere {
     pub here: Vec<Value>,
     pub elsewhere: Vec<crate::Gathered>,
+    /// The Projects of this machine that gave no answer, each a null in
+    /// `here`: one that refused or was late, one whose folder is missing,
+    /// and one not open yet when this machine's first opening did not end
+    /// in time (#3186).
+    pub unanswered: Vec<ProjectId>,
+}
+
+/// What this machine's Projects but `except` answer `read`, once the
+/// machine's first opening ended ([`Peers::whole`](crate::peers::Peers::whole)),
+/// each by [`read_each`] and handed on to none ([`open_projects`]); and
+/// which it knows gave none, each a null too: one that refused or was
+/// late, one whose folder is missing, and one not open yet when the
+/// opening did not end in time.
+pub(crate) async fn read_here<F>(
+    projects: &crate::kernel::Projects,
+    peers: Option<&crate::peers::Peers>,
+    except: Option<ProjectId>,
+    read: impl Fn(ProjectId) -> F,
+) -> (Vec<Value>, Vec<ProjectId>)
+where
+    F: std::future::Future<Output = Result<Value, Refusal>>,
+{
+    let still = match peers {
+        Some(peers) => peers.whole().await,
+        None => Default::default(),
+    };
+    let open: Vec<ProjectId> = (open_projects(projects, except).await)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    let answers = read_each(open.iter().map(|&to| (to, read(to)))).await;
+    let mut unanswered: Vec<ProjectId> = (open.iter().zip(&answers))
+        .filter(|(_, answer)| answer.is_none())
+        .map(|(&id, _)| id)
+        .collect();
+    let known = projects.read().await;
+    let missing = known.iter().filter_map(|(&id, entry)| match entry {
+        crate::kernel::Entry::Missing { .. } => Some(id),
+        crate::kernel::Entry::Open(_) => None,
+    });
+    let not_yet = still.into_iter().filter(|id| !known.contains_key(id));
+    let others = missing.chain(not_yet).filter(|&id| Some(id) != except);
+    let before = unanswered.len();
+    unanswered.extend(others);
+    let gone = unanswered.len() - before;
+    let here = answers.into_iter().map(Option::unwrap_or_default);
+    let here = here.chain(std::iter::repeat_n(Value::Null, gone)).collect();
+    (here, unanswered)
 }
 
 /// Runs each of `reads`, a Project's ID and its read, all at once, each
 /// within [`EACH_READS`](crate::peers::EACH_READS): what each answered.
-/// One that refuses, or does not answer in time, gives null, so a reader
+/// One that refuses, or does not answer in time, gives none, so a reader
 /// knows one is missing, and the log says which and why.
-pub(crate) async fn read_each<F>(reads: impl IntoIterator<Item = (ProjectId, F)>) -> Vec<Value>
+async fn read_each<F>(reads: impl IntoIterator<Item = (ProjectId, F)>) -> Vec<Option<Value>>
 where
     F: std::future::Future<Output = Result<Value, Refusal>>,
 {
@@ -1782,7 +1840,7 @@ where
         let read = tokio::time::timeout(crate::peers::EACH_READS, read).await;
         (read.unwrap_or_else(|_| Err(late())))
             .inspect_err(|refusal| tracing::info!(%project, %refusal, "a Project gave no answer"))
-            .unwrap_or(Value::Null)
+            .ok()
     });
     futures::future::join_all(reads).await
 }

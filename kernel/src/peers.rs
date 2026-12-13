@@ -9,8 +9,10 @@ use crate::{
     Carried, CommandId, Kind, Module, ModuleProject, Participant, ProjectId, Refusal, Right,
 };
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
+use tokio::sync::watch;
 
 /// One command for a Project of another machine, an Agent's or the
 /// machine's own (ADR 0182); or one call, an Agent's, which reads there
@@ -154,13 +156,39 @@ pub trait Machines: Send + Sync + 'static {
     async fn gather(&self, gather: Gather) -> Vec<Gathered>;
 }
 
-/// The road, once the engine gave it.
+/// What a read of every Project of the Person's waits for (#3186): the
+/// road, once the engine gave it, and this machine's first opening of
+/// its Projects.
 #[derive(Default)]
 pub(crate) struct Peers {
     road: OnceLock<Arc<dyn Machines>>,
+    /// The Projects the engine found as it started and has not yet tried
+    /// to open: empty once it tried them all.
+    opening: watch::Sender<BTreeSet<ProjectId>>,
 }
 
 impl Peers {
+    /// The engine found `found` as it starts, and opens them now.
+    pub(crate) fn opening(&self, found: BTreeSet<ProjectId>) {
+        self.opening.send_replace(found);
+    }
+
+    /// The engine tried to open every Project it found.
+    pub(crate) fn opened(&self) {
+        self.opening.send_replace(BTreeSet::new());
+    }
+
+    /// Waits, within [`EACH_READS`], for this machine's first opening to
+    /// end: which Projects it may not have opened yet when it did not.
+    pub(crate) async fn whole(&self) -> BTreeSet<ProjectId> {
+        let mut opening = self.opening.subscribe();
+        let ended = opening.wait_for(BTreeSet::is_empty);
+        match tokio::time::timeout(EACH_READS, ended).await {
+            Ok(_) => BTreeSet::new(),
+            Err(_) => self.opening.borrow().clone(),
+        }
+    }
+
     pub(crate) fn by(&self, road: Arc<dyn Machines>) {
         let _ = self.road.set(road);
     }

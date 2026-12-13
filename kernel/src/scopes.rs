@@ -188,6 +188,14 @@ impl KernelBuilder {
         tokio::spawn(passes::renewing(Arc::downgrade(&passes)));
         let window = Arc::<Window>::default();
         let projects = Projects::default();
+        let mut found: Vec<PathBuf> = std::fs::read_dir(&projects_data)?
+            .filter_map(|entry| entry.ok().map(|e| e.path()))
+            .collect();
+        found.sort();
+        // What a read of every Project waits for as the machine starts.
+        let peers = Arc::new(crate::peers::Peers::default());
+        let named = |data: &PathBuf| data.file_name()?.to_str()?.parse().ok();
+        peers.opening(found.iter().filter_map(named).collect());
         let members = Arc::new(access::Members::of(self.owner));
         let machine = if of_machine.is_empty() {
             None
@@ -219,7 +227,7 @@ impl KernelBuilder {
                 },
                 machine: None,
                 projects: Some(Arc::downgrade(&projects)),
-                peers: Some(Default::default()),
+                peers: Some(peers.clone()),
             };
             Some(Project::open(data, manifest, modules, engine, &boot).await?)
         };
@@ -257,10 +265,6 @@ impl KernelBuilder {
         if let Some(machine) = &kernel.machine {
             kernel.members.read_from(machine).await?;
         }
-        let mut found: Vec<PathBuf> = std::fs::read_dir(&kernel.projects_data)?
-            .filter_map(|entry| entry.ok().map(|e| e.path()))
-            .collect();
-        found.sort();
         // The Projects here when the fence came: their trust is said once,
         // for the store, and never for one found later.
         let upgrading = crate::old::upgrading(&self.data);
@@ -325,6 +329,7 @@ impl KernelBuilder {
                 }
             }
         }
+        peers.opened();
         if upgrading {
             crate::old::upgraded(&self.data);
         }
