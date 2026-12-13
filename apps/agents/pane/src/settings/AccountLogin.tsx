@@ -15,6 +15,7 @@ export function AccountLogin({
   engine,
   harness,
   needed,
+  on,
   onRunning,
   onSignedIn,
 }: {
@@ -23,6 +24,9 @@ export function AccountLogin({
   /** A turn failed for want of it: its ways show even where the Harness
    * says it is signed in, as with a token it no longer takes. */
   needed?: boolean
+  /** The machine it runs on, when this window is another's: only its
+   * ways that work from this computer show (ADR 0186, decision 1). */
+  on?: string
   onRunning?: (running: boolean) => void
   /** Once a sign-in here ended well: a Task's turn goes again. */
   onSignedIn?: () => void
@@ -95,7 +99,10 @@ export function AccountLogin({
   const who = read.state === "ready" ? read.value.signed_in_as : undefined
   // Its ways, where a sign-in is wanted: not signed in, or a turn needs it.
   const offer = needed || !who?.signed_in
-  const ways = read.state === "ready" && offer ? read.value.ways : undefined
+  const ways =
+    read.state === "ready" && offer
+      ? read.value.ways.filter((way) => on === undefined || way.anywhere)
+      : undefined
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {read.state === "loading" && (
@@ -175,7 +182,9 @@ export function AccountLogin({
         <>
           {ways?.length === 0 ? (
             <p className="text-ui text-muted-foreground">
-              It has no sign-in to run here: its key is changed in Settings.
+              {on === undefined
+                ? "It has no sign-in to run here: its key is changed in Settings."
+                : `Its sign-in works on ${on} alone: sign in there.`}
             </p>
           ) : (
             ways && (

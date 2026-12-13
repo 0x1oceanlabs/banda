@@ -56,11 +56,10 @@ export function SignIn({
   onSignedIn: () => void
 }) {
   // A Harness whose sign-in the engine runs, Claude's or Codex's, signs
-  // in here as in Settings, by the one door (ADR 0186, decision 1).
-  // Another, a gateway, which signs in by its key, or one on another
-  // machine, by its ways: there only those that work from this device,
-  // in a terminal there (ADR 0120, decision 3), until the one door says
-  // which of its ways do.
+  // in here as in Settings, by the one door, on its own machine as on
+  // another, where only its ways that work from this computer show (ADR
+  // 0186, decision 1). Another, or a gateway, which signs in by its key,
+  // by its ways.
   const list = useAccountList(engine)
   if (list.state === "loading") return <Spinner />
   const accounts = list.state === "ready" ? list.view : undefined
@@ -68,12 +67,13 @@ export function SignIn({
   const runs =
     entry?.kind !== "gateway" &&
     accounts?.harnesses.find((one) => one.id === entry?.harness)?.signs_in
-  if (runs && !elsewhere)
+  if (runs)
     return (
       <AccountLogin
         engine={engine}
         harness={harness}
         needed
+        on={elsewhere?.on}
         onSignedIn={onSignedIn}
       />
     )

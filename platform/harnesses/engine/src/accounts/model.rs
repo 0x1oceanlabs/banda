@@ -135,6 +135,10 @@ pub struct AccountStatus {
 pub struct AccountWay {
     pub id: String,
     pub name: String,
+    /// Whether it works from another computer: its link opens and its
+    /// code is typed there, so another machine's window offers it (ADR
+    /// 0186, decision 1).
+    pub anywhere: bool,
 }
 
 #[derive(Deserialize, TS, JsonSchema)]

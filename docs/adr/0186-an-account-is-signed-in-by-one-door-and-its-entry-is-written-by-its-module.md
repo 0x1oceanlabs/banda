@@ -32,19 +32,15 @@ Roma took the three answers below on 2026-12-12, as proposed.
      does in Settings.
    - `sign_in` is left for a way the Harness signs in by itself, over ACP,
      with no terminal. A terminal's way of a Harness whose sign-in the
-     engine runs, Claude's or Codex's, is no longer `sign_in`'s once
-     another machine's window signs in by `login_account` too (#3225);
-     another Harness's, as OpenCode's, keeps it until the engine runs its
-     sign-in.
-   - The ways for another machine's window (ADR 0120, decision 3) are
-     `login_account`'s already, as its device code; that window moves to
-     them once the engine says which ways work from another computer
-     (#3225).
+     engine runs, Claude's or Codex's, is no longer `sign_in`'s; another
+     Harness's, as OpenCode's, keeps it until the engine runs its sign-in.
+   - Another machine's window offers the ways that work from another
+     computer, which `account_status` marks: Claude's each, its link and
+     pasted code; Codex's device code alone (ADR 0120, decision 3).
    - The Task's sign-in is a change Roma sees, so its mock comes first.
-   - _Amended on 2026-12-13, as step 1 was built:_ another machine's
-     window keeps ADR 0120's ways, and `sign_in` keeps taking them, until
-     the engine says which of `login_account`'s ways work from another
-     computer (#3225). Roma's word on it is asked in the step's report.
+   - _Amended on 2026-12-13:_ step 1 left another machine's window on
+     ADR 0120's ways briefly, until `account_status` marked the ways
+     that work from another computer (#3225); Roma agreed.
 
 2. **Two reads of who is signed in stay** (_decided_). `account` answers
    the window, with the Harness's program and its ways. `account_status`
@@ -76,6 +72,5 @@ Each step is one PR.
 - One sign-in behaves alike wherever it is asked, and the engine knows
   when it ended.
 - A new key of an entry is written in one crate.
-- An old window that calls `sign_in` for a terminal's way is refused once
-  another machine's window no longer needs it (#3225). It is told to sign
-  in again in Settings.
+- An old window that calls `sign_in` for a terminal's way of Claude or
+  Codex is refused. It is told to sign in again from the Task or Settings.
