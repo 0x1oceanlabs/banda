@@ -110,6 +110,7 @@ impl crate::NetworkModule {
             said,
             door_wait: DOOR_FIRST,
             door_after: None,
+            anew: false,
         });
         Ok(watching_as(hears, |held| serde_json::to_value(held).ok()))
     }
@@ -149,6 +150,9 @@ struct Holding {
     /// Until when the door on the tailnet is not asked, where a relay is
     /// there: after it was asked in vain, or held a short while.
     door_after: Option<Instant>,
+    /// Whether the next go passes the wait, as the Person asking again
+    /// does: the record changed since the last.
+    anew: bool,
 }
 
 impl Holding {
@@ -183,6 +187,7 @@ impl Holding {
             ..Held::of(Reach::Connecting)
         });
         let door = machine.relay.is_none() || self.door_after.is_none_or(|at| at <= Instant::now());
+        let anew = std::mem::take(&mut self.anew);
         let went = (self.paired)
             .go_as(
                 self.doors.as_ref(),
@@ -190,7 +195,7 @@ impl Holding {
                 &machine,
                 &self.seed,
                 door,
-                false,
+                anew,
             )
             .await;
         let (reach, session) = match went {
@@ -327,6 +332,12 @@ impl Holding {
             host_key: self.host_key.clone(),
             relay: machine.relay.clone().filter(|_| road == Road::Relay),
         };
+        // The record changed while it went: a road it no longer has is
+        // not said.
+        if self.machine().as_ref() != Some(machine) {
+            carried.release().await;
+            return self.changed();
+        }
         self.held_at(road, address, why, machine);
         // A door with no address the page opens is not asked again.
         let door = machine.door.as_deref().and_then(socket);
@@ -359,7 +370,7 @@ impl Holding {
                     }
                 }
                 changed = record.changed() => if !changed || self.machine().as_ref() != Some(machine) {
-                    break Reach::Away { why: "its record here changed".to_owned() };
+                    break self.changed();
                 },
                 () = sleep_until(door.map_or_else(Instant::now, |(_, at)| at)), if door.is_some() => {
                     let again = (self.paired)
@@ -421,6 +432,13 @@ impl Holding {
             }
             Road::Relay => format!("it stopped answering through its relay: {why}"),
         };
+        Reach::Away { why }
+    }
+
+    /// The record here changed: away, and the next go goes at once.
+    fn changed(&mut self) -> Reach {
+        self.anew = true;
+        let why = "its record here changed".to_owned();
         Reach::Away { why }
     }
 
@@ -635,6 +653,7 @@ mod tests {
             said,
             door_wait: DOOR_FIRST,
             door_after: None,
+            anew: false,
         }
     }
 
