@@ -1419,6 +1419,15 @@ async fn only_a_program_on_the_machine_dials_another_by_its_host_key() {
     let refused = called(&mut socket, asked).await;
     assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
     assert!(!refused.to_string().contains(&seed), "{refused}");
+    // Nor does a page hold a machine (#3045, PR 4a): main does.
+    let asked = json!({ "type": "stream", "id": 4, "method": "network.hold", "params": go });
+    let refused = called(&mut socket, asked).await;
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    assert_eq!(
+        refused["error"]["message"],
+        "Only a program on this machine calls network.hold, as its window's main does."
+    );
+    assert!(!refused.to_string().contains(&seed), "{refused}");
     // A program's go is by a seed of a device paired here: [5; 32] is
     // none's, so it proves no one.
     let none = engine.refused(&["call", "network.dial", "--params", &go.to_string()]);

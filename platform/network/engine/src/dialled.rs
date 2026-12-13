@@ -189,6 +189,9 @@ pub(crate) struct Dialler {
     /// last go there found it (#3045): a line refused, or away and
     /// waiting, opens no connection.
     pub(crate) reaches: Reaches,
+    /// The holds of devices at machines, one each, by the device's key
+    /// and the machine's host key (`network.hold`).
+    pub(crate) holds: std::sync::Mutex<HashMap<crate::going::At, watch::Sender<crate::Held>>>,
     /// The seed of the key this machine's window last dialled or went by,
     /// for a ping as that window (`network.ping`): in memory alone.
     window: std::sync::Mutex<Option<Seed>>,

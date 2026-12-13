@@ -99,4 +99,8 @@ impl Welcomed for Door {
             _ => None,
         })
     }
+
+    async fn ping(&mut self) -> bool {
+        self.0.ping().await.is_ok()
+    }
 }

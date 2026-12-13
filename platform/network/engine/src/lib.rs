@@ -57,6 +57,7 @@ mod dialled;
 mod files;
 mod going;
 mod handed;
+mod holding;
 pub use handed::{Hand, Machine, Reaching, Unhand};
 mod host;
 mod invited;
@@ -76,6 +77,7 @@ pub use going::{
     Coming, Gone, Hello, Ping, Reach, Reached, Road, Step, WAITS_FIRST, WAITS_MOST, Welcomed,
 };
 use handed::reaching;
+pub use holding::{DOOR_FIRST, DOOR_HELD, DOOR_MOST, Held, Hold, PINGS_EVERY};
 pub use invited::{Invitation, InvitationId, Inviting, Link, NEEDS};
 use invited::{Invited, Owner, live, person};
 pub use log::{Entry, SaidLogin};
@@ -1916,6 +1918,19 @@ banda_kernel::methods! {
         /// connection it opened closes as it ends. An Agent proves the
         /// network as its Person does, by `banda call`.
         stream ping(Ping) -> Step, Administer, read, pass;
+        /// Holds the device of the seed's key at the machine of `host_key`
+        /// while it is heard, and says where it is there each time that
+        /// changes, with the address the page opens and why it moved
+        /// (#3045, PR 4a): the window's one road to another machine. It
+        /// goes by the one go, door first, then the relay, and keeps the
+        /// session its hello made there, asked by a `ping` every five
+        /// seconds; through the relay it moves to the door on the tailnet
+        /// once that says welcome, and goes again as a road ends. One hold
+        /// is kept for a device at a machine, whoever hears it, and it ends
+        /// as the last stops. Only a program on the machine holds, as
+        /// main's own client does (`here`); the seed is held in memory
+        /// alone.
+        stream hold(Hold) -> Held, Administer, here;
         /// Says a team's machine the window reached at its door on the
         /// tailnet, where it is that device (#2867, path B): this engine
         /// comes to that door too, as that device by the seed main hands,

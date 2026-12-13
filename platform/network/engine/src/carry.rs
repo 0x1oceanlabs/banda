@@ -306,6 +306,9 @@ mod tests {
             };
             Ok(json!({ "quiet": quiet, "here_only": false }))
         }
+        async fn ping(&mut self) -> bool {
+            true
+        }
     }
 
     #[tokio::test]
