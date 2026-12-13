@@ -24,8 +24,13 @@ export const HOVER_FILL =
   "before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:bg-foreground/5 before:opacity-0 before:transition-opacity before:duration-100 before:ease-(--ease-exit)"
 
 /** One line of a card, drawn: what stands at its left, and at its right;
- * none at its right leaves it out. */
-export type CardLine = { left: ReactNode; right?: ReactNode }
+ * none at its right leaves it out. What `stays` stands before its right,
+ * and keeps its place under the pointer. */
+export type CardLine = {
+  left: ReactNode
+  right?: ReactNode
+  stays?: ReactNode
+}
 
 /** What a press on a card runs: an action by its id, with its args, as
  * a key would run it. */
@@ -207,8 +212,18 @@ function Line({
     >
       {first && under && <ChildArrow className="w-2.5" />}
       {line.left}
+      {line.stays && (
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          {line.stays}
+        </span>
+      )}
       {room ? (
-        <span className="ml-auto grid shrink-0 items-center justify-items-end">
+        <span
+          className={cn(
+            !line.stays && "ml-auto",
+            "grid shrink-0 items-center justify-items-end"
+          )}
+        >
           <span
             data-acts-time=""
             className="flex items-center gap-1.5 [grid-area:1/1]"
@@ -223,7 +238,12 @@ function Line({
         </span>
       ) : (
         line.right && (
-          <span className="ml-auto flex shrink-0 items-center justify-end gap-1.5">
+          <span
+            className={cn(
+              !line.stays && "ml-auto",
+              "flex shrink-0 items-center justify-end gap-1.5"
+            )}
+          >
             {line.right}
           </span>
         )

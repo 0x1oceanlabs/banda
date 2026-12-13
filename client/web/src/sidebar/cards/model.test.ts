@@ -94,8 +94,8 @@ const card = (of: Row, more: Partial<Omit<CardOf, "row">> = {}): CardModel =>
 /** What each line of `card` holds, by kind: left | right. */
 const kinds = ({ lines }: CardModel) =>
   lines.map(
-    ({ left, right }) =>
-      `${left.map((slot) => slot.kind).join(" ")} | ${right.map((slot) => slot.kind).join(" ")}`
+    ({ left, stays = [], right }) =>
+      `${left.map((slot) => slot.kind).join(" ")} | ${[...stays, ...right].map((slot) => slot.kind).join(" ")}`
   )
 
 // ADR 0168: what it waits on stands in its time's place on a card of one
@@ -185,11 +185,14 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
         "Plan 2 of 5, a step waits for you"
       )
     }
-    expect(at("open").lines[0]!.right[1]).toEqual({
+    // Under the pointer its acts take its time's place alone: the sign
+    // stays, the last of what does.
+    expect(at("open").lines[0]!.stays?.at(-1)).toEqual({
       kind: "project",
       project: banda,
       alone: true,
     })
+    expect(at("open").lines[0]!.right).toEqual([{ kind: "time" }])
     // The call's colour stays on the card, for its mark; its time has none.
     const asks = at("turn", { mark: "asking" })
     expect(asks.tone).toBe("attention")
