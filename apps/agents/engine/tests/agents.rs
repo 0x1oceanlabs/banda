@@ -17255,6 +17255,58 @@ async fn an_arc_is_woken_once_as_a_task_of_its_person_comes_to_their_turn() {
     assert_eq!(woken_for(&view, &arc), 0);
 }
 
+/// An Arc moves to another Harness as any Task does (ADR 0078): its log,
+/// the wakes in it, the Task it opened and the files of its memory all
+/// stay, and its next wake runs on the new Harness (#2748, comment
+/// 7674737612).
+#[tokio::test]
+async fn an_arc_keeps_all_it_held_across_a_change_of_harness() {
+    let (root, kept) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let recordings = kept.path().join("recordings");
+    let work = World::new_with(root.path(), Agents::new(fake_and_other(&recordings))).await;
+    let (home, folder) = work.beside("Home").await;
+    let (arc, view) = home.finish(None, "keep it all in view").await;
+    make_arc(&home, &arc, None).await;
+    // What it holds: a file of its memory, a Task it opened, and a wake.
+    let memory = folder.join("memory.md");
+    std::fs::write(&memory, "the word is heron").unwrap();
+    let opened = home.write(agent_of(&view), None, "one of the arc's").await;
+    let opened = opened.unwrap()["task"].clone();
+    let woke = |task: &Value| {
+        let task = task.clone();
+        move |v: &ThreadView| {
+            let last = json!(v.turns.last().unwrap().id);
+            woken_for(v, &task) == 1 && !ongoing(v, &last)
+        }
+    };
+    let (first, _) = work.finish(None, "to its turn").await;
+    let before = home.until(&arc, woke(&first)).await;
+
+    let switch = json!({ "thread": arc, "harness": "other" });
+    (home.call(home.person(), "agents.switch", switch).await).unwrap();
+    let after = home.thread(&arc).await;
+    assert_eq!(
+        after.items[..before.items.len()],
+        before.items[..],
+        "its log"
+    );
+    assert_eq!(woken_for(&after, &first), 1, "its wake");
+    assert_eq!(after.thread.kind, TaskKind::Arc);
+    let listed = home.listed(&opened).await;
+    assert!(listed.archived.is_none(), "the Task it opened");
+    assert_eq!(
+        std::fs::read_to_string(&memory).unwrap(),
+        "the word is heron"
+    );
+
+    // Its next wake runs on the Harness it moved to.
+    let (next, _) = work.finish(None, "and the next").await;
+    let woken = home.until(&arc, woke(&next)).await;
+    let last = woken.turns.last().unwrap();
+    assert_eq!(last.harness.as_deref(), Some("other"), "{last:?}");
+    assert_eq!(last.state, TurnState::Done, "{last:?}");
+}
+
 #[tokio::test]
 async fn an_arc_that_names_a_project_hears_it_and_one_that_hears_all_the_rest() {
     let root = tempfile::tempdir().unwrap();
