@@ -48,6 +48,7 @@ import {
 } from "lucide-react"
 import { LOCATE } from "../menu/menu"
 import { AsideRow } from "../safe/AsideRow"
+import { BackUpGroup } from "./BackUp"
 import { RemoveProjectDialog, type Removing, removingOf } from "./RemoveProject"
 import type { SectionProps } from "@banda/ui/settings"
 import { Group, RowFrame, Rows } from "@banda/ui/components/setting-row"
@@ -313,6 +314,7 @@ function Project({ engine, lit, run, runs }: Props) {
           </Button>
         </RowFrame>
       </Rows>
+      {!project.scratch && <BackUpGroup engine={engine} project={project} />}
       <Group title="Danger">
         <RowFrame
           dataKey="remove"
