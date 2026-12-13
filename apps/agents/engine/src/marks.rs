@@ -156,8 +156,7 @@ pub struct PinAsk {
 pub fn pin(
     tx: &mut Tx<'_>,
     author: Participant,
-    thread: ThreadId,
-    pinned: bool,
+    PinAsk { thread, pinned }: PinAsk,
 ) -> Result<(), Error> {
     let summary = store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
     let archived = store::archived(tx.sql(), thread)?;

@@ -2325,11 +2325,8 @@ impl Agents {
     }
 
     async fn pin(&self, call: Call, ask: PinAsk) -> Result<(), Refusal> {
-        // The kernel lets an Agent through only in a trusted Project.
-        let author = call.participant();
-        let PinAsk { thread, pinned } = ask;
-        call.command(move |tx| marks::pin(tx, author, thread, pinned))
-            .await
+        let author = call.participant(); // an Agent's, in a trusted Project only
+        call.command(move |tx| marks::pin(tx, author, ask)).await
     }
 
     async fn delete(&self, call: Call, ask: DeleteThread) -> Result<(), Refusal> {
