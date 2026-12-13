@@ -352,7 +352,9 @@ function Read({
 }
 
 /** Its header's words: the glyph, "Crew · audit-routes", and, muted, "from
- * ‹Thread›", which goes to the Thread. Long words fade, with no "…". */
+ * ‹Thread›", which goes to the Thread. Long words fade, with no "…".
+ * Under its tab in a card the tab names the Crew, once it was read, and
+ * the header leaves the name out (#3208). */
 function CrewHead({
   crew,
   from,
@@ -362,8 +364,9 @@ function CrewHead({
   from: string | undefined
   onFrom?: () => void
 }) {
-  // In a card its tab names the Crew (#3208).
-  const named = useNamedByTab()
+  // The tab says the name the Pane told it, which is this Crew's only
+  // once it was read.
+  const named = useNamedByTab() && crew !== undefined
   return (
     <>
       {crew && <CrewGlyph state={crew.state} />}
