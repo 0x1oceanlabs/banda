@@ -42,17 +42,16 @@ import {
   setOf,
   suggestionsOf,
 } from "./hosts"
+import { foundIn, ownOf, TIMES, type Times } from "./routes"
 import {
   askArgs,
   failedIn,
   forwardArgs,
   forwardsIn,
-  foundIn,
   installCommand,
   installedIn,
   installFor,
   linesOf,
-  ownOf,
   pairCommand,
   probeCommand,
   signInOf,
@@ -60,9 +59,7 @@ import {
   statusCommand,
   stopCommand,
   terminalArgs,
-  TIMES,
-  type Times,
-} from "./routes"
+} from "./ssh"
 import { listenersIn } from "./listening"
 import type { DeviceKey } from "./key"
 import { Program } from "./program"

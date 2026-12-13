@@ -32,7 +32,7 @@ import { command } from "./child"
 import { OwnEngine } from "./engine"
 import { handedLayer } from "./handed"
 import { Hosts } from "./hosts"
-import { forwardArgs, linesOf } from "./routes"
+import { forwardArgs, linesOf } from "./ssh"
 import type { DeviceKey } from "./key"
 
 /** How many ports are tried, from the machine's own on. */

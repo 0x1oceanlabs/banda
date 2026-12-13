@@ -196,6 +196,6 @@ PR.
   puts Banda's there, and only a Stable's: the one GitHub marks Latest,
   or a version named that was promoted, never a Dev's Banda files. Add →
   Connect runs the app's
-  copy over ssh (`routes.ts`, `installCommand`, the script in base64 so
+  copy over ssh (`client/desktop/src/ssh.ts`, `installCommand`, the script in base64 so
   any login shell takes it), `--check` first, then for real, and draws
   its lines as steps.
