@@ -819,9 +819,9 @@ const SIDEBAR_LINES = 200
 
 /**
  * Each frame's ceiling is `longCeiling` of its lines, so PRs in flight that
- * each add a few lines leave it alone (Roma 2026-12-13, #3168). It has no
- * slack above the rule's, as a long file has: a cut past a multiple of 50
- * lowers it, and the frame cannot grow back.
+ * each add a few lines leave it alone (Roma 2026-12-13, #3168). Unlike a
+ * long file's, it has no slack above the rule's: it falls as soon as the
+ * rule's falls, and the frame cannot grow back.
  */
 test("the Window's root and the sidebar's frame keep under their ceilings, which follow them down", () => {
   const frames: [string, number, string][] = [

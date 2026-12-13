@@ -1888,7 +1888,8 @@ mod tests {
     /// What is wrong with `name`'s `lines` against its `ceiling`: over it,
     /// with the `road` out; or more than `slack` above `long_ceiling` of
     /// its lines, or no multiple of 50, whose ceiling then falls to the
-    /// rule's (#2797, #3168).
+    /// rule's (#2797, #3168). `client/ui/src/testing/ceilings.ts`'s
+    /// `againstCeiling` is its twin.
     fn against_ceiling(
         name: &str,
         lines: usize,
