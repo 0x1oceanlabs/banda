@@ -458,8 +458,6 @@ impl Kernel {
         matches!(name, "copy" | "uncopy" | "restore")
     }
 
-    /// The one door of `projects.*`, never [`Kernel::dispatch`] alone: a
-    /// command runs between `note` and `tell`, so what it changed is said.
     pub(crate) async fn own_call(
         &self,
         ask: Own<'_>,

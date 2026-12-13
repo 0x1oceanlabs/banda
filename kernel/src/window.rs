@@ -115,6 +115,24 @@ fn late(within: Duration) -> Refusal {
 }
 
 impl Window {
+    pub(crate) async fn call(
+        &self,
+        by: Participant,
+        name: &str,
+        params: Value,
+    ) -> Result<Value, Refusal> {
+        self.dispatch(by, name, params).await
+    }
+
+    pub(crate) async fn stream(
+        &self,
+        by: Participant,
+        name: &str,
+        params: Value,
+    ) -> Result<Stream, Refusal> {
+        self.dispatch_stream(by, name, params).await
+    }
+
     async fn requests(&self, _: Participant, _: Nothing) -> Result<Stream, Refusal> {
         let (send, hear) = mpsc::channel(QUEUE);
         let waiting = HashMap::new();
@@ -224,10 +242,7 @@ mod tests {
     }
 
     async fn hold(window: &Window) -> Stream {
-        (window
-            .dispatch_stream(person(), "requests", Value::Null)
-            .await)
-            .unwrap()
+        (window.stream(person(), "requests", Value::Null).await).unwrap()
     }
 
     async fn heard(hear: &mut Stream) -> WindowRequest {
@@ -237,7 +252,7 @@ mod tests {
     async fn reply(window: &Window, request: u64, ok: Option<Value>) -> Result<Value, Refusal> {
         let error = None;
         let answer = json!(WindowAnswer { request, ok, error });
-        window.dispatch(person(), "answer", answer).await
+        window.call(person(), "answer", answer).await
     }
 
     #[tokio::test]
@@ -273,7 +288,7 @@ mod tests {
             ok: None,
             error: Some(refusal.clone()),
         };
-        (window.dispatch(person(), "answer", json!(answer)).await).unwrap();
+        (window.call(person(), "answer", json!(answer)).await).unwrap();
         assert_eq!(asking.await.unwrap(), Err(refusal));
     }
 
