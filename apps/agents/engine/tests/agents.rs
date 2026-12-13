@@ -1961,10 +1961,7 @@ async fn the_persons_stop_waiting_ends_every_wait_with_a_line_and_no_turn() {
     assert!(world.listed(&thread).await.waits.is_empty());
     let told = world.events_of(&thread, "notice.posted").await;
     let said = told.last().unwrap()["text"].as_str().unwrap();
-    assert!(
-        said.starts_with("Waiting stopped: Banda waits on "),
-        "{said}"
-    );
+    assert!(said.starts_with("Stopped waiting on "), "{said}");
     assert!(
         said.contains("#7") && said.contains("09:00 every day"),
         "{said}"
