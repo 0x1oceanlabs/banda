@@ -3442,7 +3442,12 @@ fn a_project_backed_up_on_one_machine_goes_on_in_the_same_task_on_another() {
     let send = json!({ "harness": "fake", "text": "hello" });
     let sent = here.ok("agents.send", Some(&project), send);
     replied(&here, &project, &sent["task"], "hello");
+    // The network says when its recovery phrase was made, never its words.
+    let recovery = || here.ok("network.list", None, json!({}))["recovery"].clone();
+    assert_eq!(recovery(), Value::Null, "none made yet");
     let phrase = here.ok("network.phrase", None, json!({}));
+    let made = recovery();
+    assert!(made.is_i64(), "{made}");
     let words: Vec<&str> = phrase["words"]
         .as_array()
         .unwrap()

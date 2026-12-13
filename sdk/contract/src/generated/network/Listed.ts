@@ -41,4 +41,11 @@ relay?: string,
 /**
  * The devices that take pushes from this machine.
  */
-pushed: Array<DeviceId>, };
+pushed: Array<DeviceId>, 
+/**
+ * When the recovery phrase that seals the files made from now on was
+ * made, as milliseconds since the epoch (ADR 0184): its entry's `at`
+ * in the log, which a machine whose clock ran ahead may have put
+ * later. None where none was made yet. Its words are never said again.
+ */
+recovery?: number, };

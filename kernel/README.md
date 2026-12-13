@@ -85,7 +85,7 @@ The kernel holds only what every module needs, and it names no module.
   ref, and the work not committed, new and ignored files as a snapshot
   commit, the folder left as it was; what stays out (an ignored folder,
   a file too big, a submodule, LFS, a Copy for now) is said in
-  `projects.backup`'s answer. Each backup bundles in a folder of its own
+  `projects.backup`'s answer, with the file's `size`. Each backup bundles in a folder of its own
   in the data's `bundling/`, gone as it ends; one an engine that died
   left goes as the next starts. A restore makes the folder it names, empty or not made yet, and
   takes it away again where the file does not land whole. The format is

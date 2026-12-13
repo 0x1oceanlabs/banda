@@ -611,13 +611,14 @@ impl NewFile {
         self.file.try_clone()
     }
 
-    /// Puts it in place once it is on the disk: one there already is
-    /// never replaced, and this fails as `AlreadyExists`.
-    pub fn keep(mut self) -> io::Result<()> {
+    /// Puts it in place once it is on the disk, and answers its size: one
+    /// there already is never replaced, and this fails as `AlreadyExists`.
+    pub fn keep(mut self) -> io::Result<u64> {
         self.file.sync_all()?;
+        let size = self.file.metadata()?.len();
         move_folder(&self.temporary, &self.path)?;
         self.kept = true;
-        Ok(())
+        Ok(size)
     }
 }
 

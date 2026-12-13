@@ -9,4 +9,8 @@ export type Backed = {
  * What stayed out of the file, each by its path and why: said to the
  * Person as the file is made.
  */
-left_out: Array<LeftOut>, };
+left_out: Array<LeftOut>, 
+/**
+ * The file's size, in bytes.
+ */
+size: number, };
