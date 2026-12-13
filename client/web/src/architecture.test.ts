@@ -804,6 +804,10 @@ test("a verb the page asks for is one of Banda's, which no App's word starts (AD
 const linesOf = (file: string) =>
   readFileSync(join(app, file), "utf8").split("\n").length - 1
 
+/** How far a frame's ceiling may stand above the rule's: none, so a cut
+ * past a multiple of 50 lowers it, and the frame cannot grow back. */
+const FRAME_SLACK = 0
+
 /**
  * The ceiling on the Window's root component, in lines: 400 or fewer once
  * the Window holds only its areas (ADR 0087, decision 1). It is
@@ -818,7 +822,7 @@ test("the Window's root keeps under its ceiling, and the ceiling follows it down
   const file = "web/src/window/Shell.tsx"
   const road = "move a part out into an area of its own"
   expect(
-    againstCeiling(file, linesOf(file), WINDOW_LINES, LONG_SLACK, road)
+    againstCeiling(file, linesOf(file), WINDOW_LINES, FRAME_SLACK, road)
   ).toEqual([])
 })
 
@@ -836,7 +840,7 @@ test("the sidebar's frame keeps under its ceiling, and the ceiling follows it do
   const file = "web/src/sidebar/list/Sidebar.tsx"
   const road = "move a part out into a part of its own"
   expect(
-    againstCeiling(file, linesOf(file), SIDEBAR_LINES, LONG_SLACK, road)
+    againstCeiling(file, linesOf(file), SIDEBAR_LINES, FRAME_SLACK, road)
   ).toEqual([])
 })
 
