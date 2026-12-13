@@ -26,7 +26,7 @@ import { cn } from "@banda/ui/lib/utils"
 import type { PaneState } from "@banda/ui/pane"
 import { memo, useLayoutEffect, useMemo, useRef } from "react"
 import { leads } from "../registry"
-import { cardOf } from "../tiling/card"
+import { cardOf, sided } from "../tiling/card"
 import { useTiled } from "../tiling/kept"
 import { current, entries, type Entry, type Workspaces } from "../tiling/model"
 import { type Frame, PaneFrame } from "../tiling/PaneFrame"
@@ -121,14 +121,10 @@ export const Card = memo(function Card({
     ],
   ])
   // A side whole is its column's, the engine's to keep: the buttons ask
-  // what Mod+F asks with the focus there, and the side asked for takes
-  // the focus, so it is the one shown.
+  // what Mod+F asks with the focus there (`sided`), and the side asked
+  // for takes the focus, so it is the one shown.
   const fill = (column: string | undefined, full: boolean, want?: Entry) => {
-    if (column === undefined) return
-    void own.arrange({
-      command: { method: "workspaces.maximize", params: { column, full } },
-      want: want?.id,
-    })
+    if (column !== undefined) void own.arrange(sided(column, full, want))
   }
   // What + opens joins the Group, from its Thread, else the Pane in front.
   const from = lead ?? panes[front]

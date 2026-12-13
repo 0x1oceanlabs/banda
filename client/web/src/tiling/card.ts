@@ -6,6 +6,7 @@
  * the Tiling's workspace: it places nothing, and keeps nothing. The card
  * draws by it (`next/Card.tsx`).
  */
+import type { Plan } from "./arrange"
 import type { Entry, Workspace } from "./model"
 import { runOf } from "./model"
 
@@ -79,5 +80,18 @@ export function cardOf(
     focus: focus?.id,
     ...(full && { whole: focus === thread ? "agent" : "panel" }),
     columns: { thread: agent?.id, panel: panel?.id },
+  }
+}
+
+/**
+ * What gives a side the card whole, or takes it back: its `column` the
+ * whole screen wide, the one call the key ends in too (`column.maximize`,
+ * `resized`). The Pane to show there takes the focus, so that side is
+ * the one the card reads.
+ */
+export function sided(column: string, full: boolean, want?: Entry): Plan {
+  return {
+    command: { method: "workspaces.maximize", params: { column, full } },
+    ...(want && { want: want.id }),
   }
 }
