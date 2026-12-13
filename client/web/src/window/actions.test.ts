@@ -632,6 +632,7 @@ test("the key sheet lists the Threads' and the Panes' rows by owner: the Apps', 
     "Take the Pane into the column on the right, or out of its own",
     "New Pane",
     "Close the Pane",
+    "Reopen the Pane closed last",
     "Move the Pane to a workspace",
     "The Pane in a window of its own, and back",
   ])
