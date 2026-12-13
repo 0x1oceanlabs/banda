@@ -177,8 +177,12 @@ export function drawnStrip(strip: HTMLElement, drawn: Strip): void {
  * Nothing slides there, so none is moving.
  */
 export function drawnCard(card: HTMLElement): void {
-  for (const tile of card.querySelectorAll<HTMLElement>("section[data-tile]"))
-    boxOf(tile)?.configure(tile.hidden ? "hidden" : "shown")
+  // Each Tile is its place's one child: nothing inside a Pane is looked at.
+  for (const place of card.children) {
+    const tile = place.firstElementChild
+    if (tile instanceof HTMLElement && tile.matches("section[data-tile]"))
+      boxOf(tile)?.configure(tile.hidden ? "hidden" : "shown")
+  }
 }
 
 /** The Strip `strip` is no longer drawn. */

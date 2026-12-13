@@ -72,7 +72,7 @@ PR.
   list in sections (`Sections`, `sidebar/README.md`), under "+ New" and
   Search and over the gear, each an action there is. Its card
   (`next/Card.tsx`) draws the Group the focus is in, as the engine
-  arranged it and `next/shown.ts` reads it: the Group's Thread, its
+  arranged it and `tiling/card.ts` reads it: the Group's Thread, its
   Agent's column, at the left, and every other Pane of the Group as a tab
   at the right, one in front; a Pane in no Group alone. It keeps nothing
   and places nothing: a tab's click is the frame's focus, and the tiles

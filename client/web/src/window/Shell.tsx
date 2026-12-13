@@ -231,7 +231,7 @@ export function Shell({
   // What draws the Panes takes, the layout the Person knows and the new.
   const tiles = { modules, projectOf, shows, marked, away, frame }
   const covered = overview || drawer.shown
-  const beside = sideShown ? sidebarWidth : 0
+  const sideWidth = sideShown ? sidebarWidth : 0
   // What is asked from outside the window, it does, as for its own.
   useAsked(parts, frame.open)
   return (
@@ -275,7 +275,7 @@ export function Shell({
                   onPointerDown={narrow && sidebarShown ? hideOver : undefined}
                 >
                   {ready && next && (
-                    <Card {...tiles} covered={covered} inset={beside} />
+                    <Card {...tiles} covered={covered} inset={sideWidth} />
                   )}
                   {ready && !next && (
                     <Workspaces
