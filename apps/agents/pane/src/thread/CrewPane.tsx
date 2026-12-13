@@ -280,6 +280,9 @@ function CrewPane(props: PaneProps<CrewArgs>) {
       tile.focus({ preventScroll: true })
   }, [pick, focused])
 
+  // Under its tab in a card the tab says the name the Pane told it,
+  // which is this Crew's only once it was read (#3208).
+  const named = useNamedByTab() && crew !== undefined
   return (
     <HeaderSlot>
       <div
@@ -288,7 +291,12 @@ function CrewPane(props: PaneProps<CrewArgs>) {
         className="@container/crew flex h-full min-h-0 flex-col"
       >
         <PaneHeader title={title ?? "Crew"} onClose={close}>
-          <CrewHead crew={crew} from={read.title} onFrom={toThread} />
+          <CrewHead
+            crew={crew}
+            from={read.title}
+            onFrom={toThread}
+            named={named}
+          />
           <InHeader>
             {crew && (
               <>
@@ -353,20 +361,19 @@ function Read({
 
 /** Its header's words: the glyph, "Crew · audit-routes", and, muted, "from
  * ‹Thread›", which goes to the Thread. Long words fade, with no "…".
- * Under its tab in a card the tab names the Crew, once it was read, and
- * the header leaves the name out (#3208). */
+ * `named` elsewhere, as by its Pane's tab in a card, it leaves the name
+ * out. */
 function CrewHead({
   crew,
   from,
   onFrom,
+  named = false,
 }: {
   crew: Crew | undefined
   from: string | undefined
   onFrom?: () => void
+  named?: boolean
 }) {
-  // The tab says the name the Pane told it, which is this Crew's only
-  // once it was read.
-  const named = useNamedByTab() && crew !== undefined
   return (
     <>
       {crew && <CrewGlyph state={crew.state} />}
