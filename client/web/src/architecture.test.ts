@@ -800,48 +800,44 @@ test("a verb the page asks for is one of Banda's, which no App's word starts (AD
   expect(firsts.filter((first) => words.includes(first!))).toEqual([])
 })
 
+/** The lines of `file`, under the app's folder. */
+const linesOf = (file: string) =>
+  readFileSync(join(app, file), "utf8").split("\n").length - 1
+
 /**
  * The ceiling on the Window's root component, in lines: 400 or fewer once
- * the Window holds only its areas (ADR 0087, decision 1). The file stays
- * under it, and a PR that cuts the file more than `SLACK` lines below it
- * lowers it; the room lets PRs in flight that each cut a few lines leave
- * it alone.
+ * the Window holds only its areas (ADR 0087, decision 1). It is
+ * `longCeiling` of the file's lines, so PRs in flight that each add or cut
+ * a few lines leave it alone (Roma 2026-12-13, #3168), and it follows the
+ * file down.
  */
 // list: web-window-lines
-const WINDOW_LINES = 379
-const SLACK = 20
+const WINDOW_LINES = 400
 
 test("the Window's root keeps under its ceiling, and the ceiling follows it down", () => {
-  const text = readFileSync(join(app, "web/src/window/Shell.tsx"), "utf8")
-  const lines = text.split("\n").length - 1
-  expect(lines).toBeLessThanOrEqual(WINDOW_LINES)
+  const file = "web/src/window/Shell.tsx"
+  const road = "move a part out into an area of its own"
   expect(
-    WINDOW_LINES - lines,
-    `Shell.tsx has ${lines} lines: lower WINDOW_LINES to it`
-  ).toBeLessThanOrEqual(SLACK)
+    againstCeiling(file, linesOf(file), WINDOW_LINES, LONG_SLACK, road)
+  ).toEqual([])
 })
 
 /**
  * The ceiling on the sidebar's frame, in lines (ADR 0098, plan step 4):
  * its header, foot, sections, rows, Project cards, Project menu and
  * hosts' labels are parts of their own, and what the sidebar gains goes
- * into a part, not the frame. It only falls, as the Window's does: a PR
- * that cuts the file more than `SLACK` lines below it lowers it.
+ * into a part, not the frame. Its ceiling is set and falls as the
+ * Window's does.
  */
 // list: sidebar-lines
-const SIDEBAR_LINES = 161
+const SIDEBAR_LINES = 200
 
 test("the sidebar's frame keeps under its ceiling, and the ceiling follows it down", () => {
-  const text = readFileSync(
-    join(app, "web/src/sidebar/list/Sidebar.tsx"),
-    "utf8"
-  )
-  const lines = text.split("\n").length - 1
-  expect(lines).toBeLessThanOrEqual(SIDEBAR_LINES)
+  const file = "web/src/sidebar/list/Sidebar.tsx"
+  const road = "move a part out into a part of its own"
   expect(
-    SIDEBAR_LINES - lines,
-    `Sidebar.tsx has ${lines} lines: lower SIDEBAR_LINES to it`
-  ).toBeLessThanOrEqual(SLACK)
+    againstCeiling(file, linesOf(file), SIDEBAR_LINES, LONG_SLACK, road)
+  ).toEqual([])
 })
 
 /**
@@ -862,6 +858,25 @@ const LONG_SLACK = 50
  * to a file whose ceiling was just set cannot meet at it.
  * `engine/src/apps.rs`'s `long_ceiling` is its twin. */
 const longCeiling = (lines: number) => Math.ceil((lines + LONG_ROOM) / 50) * 50
+/** What is wrong with `name`'s `lines` against its `ceiling`: over it, with
+ * the `road` out; or more than `slack` above `longCeiling` of its lines, or
+ * no multiple of 50, whose ceiling then falls to the rule's (#2797, #3168).
+ * `engine/src/apps.rs`'s `against_ceiling` is its twin. */
+function againstCeiling(
+  name: string,
+  lines: number,
+  ceiling: number,
+  slack: number,
+  road: string
+): string[] {
+  if (lines > ceiling)
+    return [`${name} has ${lines} lines, over its ceiling ${ceiling}: ${road}`]
+  if (ceiling > longCeiling(lines) + slack || ceiling % 50 > 0)
+    return [
+      `${name} has ${lines} lines: its ceiling is ${longCeiling(lines)}, not ${ceiling} (#2797)`,
+    ]
+  return []
+}
 // list: ts-long-files
 const LONG_FILES: [string, number][] = [
   ["apps/agents/pane/src/thread/CrewPane.tsx", 1450],
@@ -914,15 +929,7 @@ test("no file grows past its size, and a ceiling follows its file down", () => {
       return lines > LONG
         ? [`${name} has ${lines} lines, over ${LONG}: ${road}`]
         : []
-    if (lines > ceiling)
-      return [
-        `${name} has ${lines} lines, over its ceiling ${ceiling}: ${road}`,
-      ]
-    if (ceiling > longCeiling(lines) + LONG_SLACK || ceiling % 50 > 0)
-      return [
-        `${name} has ${lines} lines: its ceiling is ${longCeiling(lines)}, not ${ceiling} (#2797)`,
-      ]
-    return []
+    return againstCeiling(name, lines, ceiling, LONG_SLACK, road)
   })
   expect(wrong).toEqual([])
   expect([...ceilings.keys()], "listed but not found: take it out").toEqual([])

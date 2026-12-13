@@ -1886,8 +1886,9 @@ mod tests {
     ];
 
     /// What is wrong with `name`'s `lines` against its `ceiling`: over it,
-    /// with the `road` out, or more than `slack` under it, whose ceiling
-    /// then falls to it.
+    /// with the `road` out; or more than `slack` above `long_ceiling` of
+    /// its lines, or no multiple of 50, whose ceiling then falls to the
+    /// rule's (#2797, #3168).
     fn against_ceiling(
         name: &str,
         lines: usize,
@@ -1899,10 +1900,10 @@ mod tests {
             Some(format!(
                 "{name} has {lines} lines without its tests, over its ceiling {ceiling}: {road}"
             ))
-        } else if ceiling - lines > slack {
+        } else if ceiling > long_ceiling(lines) + slack || !ceiling.is_multiple_of(50) {
             Some(format!(
-                "{name} has {lines} lines without its tests, {} under its ceiling {ceiling}: lower it",
-                ceiling - lines
+                "{name} has {lines} lines without its tests: its ceiling is {}, not {ceiling} (#2797)",
+                long_ceiling(lines)
             ))
         } else {
             None
@@ -1957,18 +1958,10 @@ mod tests {
                 None if lines > LONG => wrong.push(format!(
                     "{name} has {lines} lines without its tests, over {LONG}: {road}"
                 )),
-                Some(ceiling) if lines > ceiling => wrong.push(format!(
-                    "{name} has {lines} lines without its tests, over its ceiling {ceiling}: {road}"
-                )),
-                Some(ceiling)
-                    if ceiling > long_ceiling(lines) + LONG_SLACK || ceiling % 50 > 0 =>
-                {
-                    wrong.push(format!(
-                        "{name} has {lines} lines without its tests: its ceiling is {}, not {ceiling} (#2797)",
-                        long_ceiling(lines)
-                    ))
+                Some(ceiling) => {
+                    wrong.extend(against_ceiling(&name, lines, ceiling, LONG_SLACK, &road))
                 }
-                _ => {}
+                None => {}
             }
         }
         assert_eq!(wrong, Vec::<String>::new());
@@ -2070,17 +2063,17 @@ mod tests {
 
     /// The kernel and the engine's crate stay narrow (R4-03): the lines
     /// of their sources without their tests, the kernel's with
-    /// `kernel/base`'s, have a ceiling: their lines as the list was born
-    /// (the kernel's set to main's true number, Roma 2026-12-13, #2797).
-    /// One over its ceiling fails, and so does one more than
-    /// `NARROW_SLACK` lines under it, whose ceiling falls to it: wide, so
-    /// two PRs that each cut some do not redden `main` together. What
-    /// either gains belongs in a module, or a part of its own.
+    /// `kernel/base`'s, have a ceiling, `long_ceiling` of their lines, so
+    /// two PRs that each add a few do not meet at it (Roma 2026-12-13,
+    /// #3168). One over its ceiling fails, and so does one more than
+    /// `NARROW_SLACK` lines above the rule's, whose ceiling falls to it:
+    /// wide, so two PRs that each cut some do not redden `main` together.
+    /// What either gains belongs in a module, or a part of its own.
     const NARROW_SLACK: usize = 1000;
     // list: kernel-lines
-    const KERNEL_LINES: usize = 21_820;
+    const KERNEL_LINES: usize = 21_850;
     // list: engine-lines
-    const ENGINE_LINES: usize = 15_400;
+    const ENGINE_LINES: usize = 15_350;
 
     #[test]
     fn the_kernel_and_the_engine_crate_grow_by_no_more_than_their_ceilings() {
