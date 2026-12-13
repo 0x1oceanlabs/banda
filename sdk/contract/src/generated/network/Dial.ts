@@ -31,6 +31,7 @@ team?: DialledTeam,
 /**
  * With no relay, the Person asks again: a machine that refused this
  * device, or one away and waiting, is dialled now. Only a Person's
- * gesture says it.
+ * gesture says it, or a window that paired this device there anew,
+ * as what refused it may have changed.
  */
 retry?: boolean, };

@@ -245,9 +245,15 @@ export const toHold = (host: Listed, run: Run) =>
       ...(door !== undefined && { door }),
       ...(relay !== undefined && { relay }),
     }
+    // One the engine would not take stays on the roads it had, and says
+    // why.
     return yield* run.hand(machine).pipe(
       Effect.as(kept),
-      Effect.catch((refused) => Effect.succeed({ refused: refused.message }))
+      Effect.catch((refused) =>
+        Console.error(
+          `banda: this machine's engine does not hold ${host.name}: ${refused.message}`
+        ).pipe(Effect.as({ refused: refused.message }))
+      )
     )
   })
 
