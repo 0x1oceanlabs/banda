@@ -153,6 +153,8 @@ export type CardModel = {
   /** It stands on a free workspace, away from its Project's (ADR 0102,
    * decision 6). */
   strayed?: true
+  /** Its call's word, which a card of one line has nowhere to draw. */
+  word?: Word
   /** Its Agent put it off, as it stands in Later (ADR 0074, decision
    * 10). */
   byAgent?: true
@@ -223,6 +225,7 @@ export function cardOf(input: CardOf): CardModel {
   const failed = tone === "destructive"
   const pulls = failed ? undefined : listed.pulls
   const changed = does || failed ? undefined : listed.changedLines
+  const word = wordOf(tone, listed.heldMessage)
   const lines: [Line, Line, Line] = [
     {
       left: [{ kind: "mark", look }, { kind: "title" }],
@@ -237,9 +240,7 @@ export function cardOf(input: CardOf): CardModel {
           ? { kind: "works" }
           : saysOf(
               row,
-              stand === "waits_on"
-                ? "Waits on"
-                : wordOf(tone, listed.heldMessage),
+              stand === "waits_on" ? "Waits on" : word,
               // The number its right shows: one pull's alone.
               pulls?.length === 1 ? `#${pulls[0]!.number}` : undefined
             ),
@@ -288,6 +289,7 @@ export function cardOf(input: CardOf): CardModel {
       ? sectionLines(lines, size, row.project)
       : linesAt(lines, size),
     ...(tone ? { tone } : {}),
+    ...(word ? { word } : {}),
     ...(quiet ? { quiet } : {}),
     time: timeOf(row, at, view.sections ? undefined : tone, size > 1),
     ...(does ? { does } : {}),
@@ -336,8 +338,11 @@ export function linesAt(
 
 /** A card's `lines` in sections (#2742, rows 7 and 8): a card of two,
  * line 2 ending with its Project's sign; or a row of one, which says its
- * machine by its icon, its Project's sign and its time, and no more. Its
- * Group's Panes stand on neither: they are the card's tabs. */
+ * machine by its icon, its Project's sign and its time, and no more.
+ * Line 3 goes as it does from the old list's card of two lines: who
+ * started it and since when its machine is away are said to a screen
+ * reader, and seen in the card. Its Group's Panes have no icons on it
+ * (row 8): they are its tabs in the card. */
 function sectionLines(
   [first, second, third]: readonly [Line, Line, Line],
   size: Card,
@@ -601,10 +606,9 @@ const STAND_SAID: Readonly<Record<Stand, string>> = {
  * started it if another Agent did, and that its machine is away.
  */
 export function spokenOf(card: CardModel, now: number): Spoken {
-  // Its call's word as line 2 says it: Held, for a held message.
-  const says = card.lines[1]?.left.find((slot) => slot.kind === "says")
+  // Its call's word, whatever its lines: Held, for a held message.
   const word = card.tone
-    ? (says?.kind === "says" && says.word) || WORDS[card.tone]
+    ? (card.word ?? WORDS[card.tone])
     : card.byAgent
       ? LATER_BY_AGENT
       : STAND_SAID[card.stand]
