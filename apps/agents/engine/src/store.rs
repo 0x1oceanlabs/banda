@@ -1010,12 +1010,16 @@ const UNREAD: &str = "SELECT COUNT(*) FROM agents_threads a
 
 /// Of an Arc, the messages its Person has not read ([`UNREAD`]).
 pub fn unread(sql: &Connection, arc: ThreadId) -> Result<u32, Error> {
-    Ok(sql.query_row(UNREAD, params![arc], |row| row.get(0))?)
+    Ok(sql
+        .prepare_cached(UNREAD)?
+        .query_row(params![arc], |row| row.get(0))?)
 }
 
 /// The Project's Arcs not archived, their unread messages added, and
 /// those that have any, the latest first: what its list says for the
-/// Arcs' folder, whatever the list keeps ([`ArcsUnread`]).
+/// Arcs' folder, whatever the list keeps ([`ArcsUnread`]). Archived is
+/// read as the listing reads it: an Arc that moved after it was archived
+/// is back.
 pub fn arcs_unread(sql: &Connection) -> Result<ArcsUnread, Error> {
     let mut arcs = sql.prepare(
         "SELECT id FROM agents_threads

@@ -233,7 +233,8 @@ pub async fn list(
     listing: &Listing,
     at: i64,
     mut threads: Vec<ListedThread>,
-    (went, arcs): (Vec<Went>, ArcsUnread),
+    went: Vec<Went>,
+    arcs: ArcsUnread,
     mut cards: Vec<TaskCard>,
 ) -> ThreadList {
     let mut found = everywhere(call, listing.scope, listing.waits).await;
