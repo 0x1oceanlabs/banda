@@ -10962,39 +10962,26 @@ fn the_oldest_arc_of_a_person_with_none_main_is_elected_as_the_engine_starts() {
     });
 }
 
-/// ADR 0187: a Person's main Arc is elected only once each machine of
-/// theirs answered, and then on the machine of the oldest alone.
+/// ADR 0187: where each machine of a Person's answers, their main Arc is
+/// elected on the machine of the oldest alone; one away holds nothing
+/// (#3206, `with_the_other_machine_away_an_arc_made_is_main_at_once`).
 #[tokio::test]
-async fn a_main_arc_is_elected_once_every_machine_answered_on_the_oldests() {
+async fn a_main_arc_is_elected_on_the_oldests_machine_where_both_answer() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let owner = PersonId::new();
-    let on_arc = World::open_with(arc.path(), owner, named("arc")).await;
-    let on_arc = World::in_a_project(on_arc, owner, "fake").await;
-    let on_mac = World::open_with(mac.path(), owner, named("m1pro")).await;
-    let on_mac = World::in_a_project(on_mac, owner, "fake").await;
-    let (to_mac, to_arc) = (Switches::default(), Switches::default());
-    joined(&on_arc, &on_mac, to_mac.clone(), to_arc.clone());
-    to_mac.away.store(true, SeqCst);
-    to_arc.away.store(true, SeqCst);
+    let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
 
-    // Each machine holds an Arc, the Mac's the oldest, as neither reaches
-    // the other: neither is main.
+    // The Mac's Arc is the oldest, and main; arc's, made after, reads it
+    // there and is not.
     let (oldest, _) = on_mac.finish(None, "oldest").await;
     let (newer, _) = on_arc.finish(None, "newer").await;
     make_arc(&on_mac, &oldest, None).await;
-    make_arc(&on_arc, &newer, None).await;
-    tokio::time::sleep(Duration::from_millis(1500)).await;
-    assert!(!main_arc(&on_mac, &oldest).await);
-    assert!(!main_arc(&on_arc, &newer).await);
-
-    // Once they answer each other, the Mac's is, and arc's is not.
-    to_mac.away.store(false, SeqCst);
-    to_arc.away.store(false, SeqCst);
     on_mac
         .until_within(Duration::from_secs(30), &oldest, |v| v.thread.main)
         .await;
+    make_arc(&on_arc, &newer, None).await;
     tokio::time::sleep(Duration::from_secs(2)).await;
     assert!(!main_arc(&on_arc, &newer).await);
+    assert!(main_arc(&on_mac, &oldest).await);
 }
 
 #[tokio::test]
