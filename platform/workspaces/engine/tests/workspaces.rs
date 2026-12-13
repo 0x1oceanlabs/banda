@@ -1714,20 +1714,20 @@ async fn a_groups_last_closed_pane_comes_back_by_one_call_and_a_terminal_does_no
     let into = json!({ "place": { "to": "group", "pane": task["pane"] } });
     let open = |kind, n| machine.command("workspaces.open", numbered(work, kind, n, into.clone()));
     let close = |pane: &Value| machine.command("workspaces.close", json!({ "pane": pane }));
-    let files = open("files.tree", 2).await.unwrap();
+    let page = open("browser.browser", 2).await.unwrap();
     let shell = open("terminal.terminal", 3).await.unwrap();
-    close(&files["pane"]).await.unwrap();
+    close(&page["pane"]).await.unwrap();
     close(&shell["pane"]).await.unwrap();
     let list = machine.list().await;
     let group = group_of(&list, &task["pane"]);
     let kept =
-        json!([{ "group": group, "project": work, "kind": "files.tree", "args": { "n": 2 } }]);
+        json!([{ "group": group, "project": work, "kind": "browser.browser", "args": { "n": 2 } }]);
     assert_eq!(list["workspaces"][0]["closed"], kept);
 
     let reopen = || machine.command("workspaces.reopen", json!({ "group": group }));
     let back = reopen().await.unwrap();
     assert_eq!(back["new"], true);
-    assert_ne!(back["pane"], files["pane"], "a new Pane: the old one left");
+    assert_ne!(back["pane"], page["pane"], "a new Pane: the old one left");
     let list = machine.list().await;
     assert_eq!(group_of(&list, &back["pane"]), group);
     assert!(list["workspaces"][0].get("closed").is_none());
