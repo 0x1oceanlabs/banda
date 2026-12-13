@@ -16,24 +16,8 @@
 import type { Machine } from "@banda/contract/network"
 import { Engine, Refused } from "@banda/desktop-kit"
 import { Effect, Layer, Queue, Stream } from "effect"
-import { bootsOf, OwnEngine } from "./engine"
+import { bootsOf, deviceOf, OwnEngine } from "./engine"
 import { Hosts } from "./hosts"
-
-/** The device this window is on its own machine, as `own` paired it;
- * refused where it is not paired there, or its engine stopped. */
-const deviceOf = (own: OwnEngine["Service"]) =>
-  Effect.gen(function* () {
-    const at = yield* Effect.mapError(
-      own.reached,
-      (stopped) => new Refused(stopped)
-    )
-    if (!("door" in at))
-      return yield* new Refused({
-        message:
-          "This window is not paired with its own machine's engine, so it keeps no other machine: start Banda again.",
-      })
-    return at.door.device
-  })
 
 /** Hands this window's device another machine on its own machine's
  * engine (`OwnEngine.hand`), and lets it go of one (`network.unhand`), as
@@ -44,7 +28,7 @@ export const ownHands = Effect.gen(function* () {
   return {
     hand: own.hand,
     unhand: (hostKey: string) =>
-      Effect.flatMap(deviceOf(own), (device) =>
+      Effect.flatMap(deviceOf(own.reached), (device) =>
         Effect.tryPromise({
           try: () =>
             client.command("network.unhand", { device, host_key: hostKey }),
@@ -89,7 +73,7 @@ export const handedLayer = Layer.effectDiscard(
       )
     /** The device the window is at this boot's door, once it is paired;
      * none where it is not, or the engine was stopped meanwhile. */
-    const device = deviceOf(own).pipe(
+    const device = deviceOf(own.reached).pipe(
       Effect.catch(() => Effect.succeed(undefined))
     )
     yield* Effect.forkScoped(

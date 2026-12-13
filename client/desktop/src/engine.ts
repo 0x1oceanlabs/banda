@@ -186,6 +186,22 @@ export class OwnEngine extends Context.Service<
   }
 >()("banda/OwnEngine") {}
 
+/** The device this window is on its own machine, as `reached` says it;
+ * refused where it is not paired there, or its engine stopped. */
+export const deviceOf = (reached: OwnEngine["Service"]["reached"]) =>
+  Effect.gen(function* () {
+    const at = yield* Effect.mapError(
+      reached,
+      (stopped) => new Refusing(stopped)
+    )
+    if (!("door" in at))
+      return yield* new Refusing({
+        message:
+          "This window is not paired with its own machine's engine, so it keeps no other machine: start Banda again.",
+      })
+    return at.door.device
+  })
+
 /** What a dial by host key answers: the engine's, with its port, or the
  * relay's refusal of this device. */
 export type DialAnswer = { port: number } | { refused: string }
@@ -384,24 +400,15 @@ export const engineLayer = (
         words: string,
         ask: (device: string) => Promise<A>
       ) =>
-        Effect.gen(function* () {
-          const at = yield* Effect.mapError(
-            reached,
-            (stopped) => new Refusing(stopped)
-          )
-          if (!("door" in at))
-            return yield* new Refusing({
-              message:
-                "This window is not paired with its own machine's engine, so it keeps no other machine: start Banda again.",
-            })
-          return yield* Effect.tryPromise({
-            try: () => ask(at.door.device),
+        Effect.flatMap(deviceOf(reached), (device) =>
+          Effect.tryPromise({
+            try: () => ask(device),
             catch: (error) =>
               new Refusing({
                 message: `${words}: ${error instanceof Error ? error.message : String(error)}`,
               }),
           })
-        })
+        )
       const own = {
         reached,
         // No longer stopped at once, so the address asked next waits.
@@ -459,7 +466,7 @@ export const engineLayer = (
                       "network.hold",
                       { host_key: hostKey, seed: key.seed },
                       (held) => Queue.offerUnsafe(queue, held),
-                      (refusal) => {
+                      (refusal, error) => {
                         if (refusal)
                           Queue.offerUnsafe(queue, {
                             reach: {
@@ -467,6 +474,10 @@ export const engineLayer = (
                               code: refusal.code,
                               why: refusal.message,
                             },
+                          })
+                        else if (error)
+                          Queue.offerUnsafe(queue, {
+                            reach: { state: "away", why: error.message },
                           })
                         Queue.endUnsafe(queue)
                       }

@@ -289,13 +289,15 @@ after. A live road is watched by its own session's ping every 5 s, some
 unanswered, ends it. The rule against flapping: a road that ended is an
 away there, and the next go waits as `Reaches` waits, 1 s doubling to a
 minute, counted on across a road that held less than a minute
-(`HELD_LONG`), for every go to that machine; a relay road that ended
+(`HELD_LONG`), for every go to that machine; a hold goes again within
+10 s however long that is, as asking is cheap; a relay road that ended
 has its connection closed, so the next go dials anew. Where a relay is
 there, the door on the tailnet is asked again after 10 s, doubling to 5
 minutes, and after one that held less than a minute, by the one go's
 door road (`Paired::door_as`): the hold moves there once it says
 welcome, and ends refused where it refuses the device. A door that ends
-where a relay is there goes to the relay at once, with no away said. A machine that
+where a relay is there, however long it held, goes to the relay at once,
+with no away said. A machine that
 refused it is asked no more until the Person asks again. A change of
 this device's record about that machine ends its road with no wait: the
 next go goes at once, as the Person asking again does. It keeps no
