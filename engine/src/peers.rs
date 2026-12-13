@@ -194,6 +194,11 @@ impl Machines for Peers {
         });
         futures::future::join_all(read).await
     }
+
+    fn name_of(&self, key: &str) -> Option<String> {
+        let others = self.paired.others();
+        others.into_iter().find(|one| one.host_key == key)?.name
+    }
 }
 
 #[cfg(test)]

@@ -412,8 +412,10 @@ impl Kernel {
         if let Some((id, false)) = met {
             let _ = crate::host::remove_all(&data);
             let file = contents.projects.first().map_or(0, |held| held.epoch);
-            crate::handed::doubled(&*self.project(id).await?, file, by_whom).await?;
-            return Err(Refusal::conflict(crate::handed::APART));
+            let peers = self.machine.as_ref().and_then(|own| own.peers.as_ref());
+            let name = peers.and_then(|peers| peers.road()?.name_of(&contents.host));
+            let (project, from) = (self.project(id).await?, (contents.host, name, file));
+            return Err(crate::handed::doubled(&project, from, by_whom).await?);
         }
         let held = contents
             .projects

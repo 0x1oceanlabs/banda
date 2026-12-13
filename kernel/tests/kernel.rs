@@ -1324,7 +1324,10 @@ async fn a_project_moved_back_replaces_its_copy_and_two_changed_apart_are_double
     let moves = (&*there, &*here);
     let apart = move_by_file(moves, project.id, a.path(), (&to_a.0, &to_a.1), person).await;
     let apart = apart.unwrap_err();
-    assert!(apart.message.contains("keep one copy"), "{apart:?}");
+    assert!(
+        apart.message.contains("on another machine since a move"),
+        "no network names it: {apart:?}"
+    );
     assert!(!to_a.1.exists() || std::fs::read_dir(&to_a.1).unwrap().next().is_none());
     let fenced = add(&here, person, &project, "late").await.unwrap_err();
     assert!(fenced.message.contains("keep one copy"), "{fenced:?}");
@@ -1360,6 +1363,18 @@ async fn a_backup_made_where_it_arrived_replaces_the_copy_it_left() {
     let landed = move_by_file(moves, project.id, b.path(), (&to_b.0, &to_b.1), person);
     assert_eq!(landed.await.unwrap().id, project.id);
     add(&there, person, &project, "on b").await.unwrap();
+    // Its source asks whether the move landed: there, at its epoch; not
+    // at the source, whose log holds the move to another machine.
+    for (kernel, epoch, landed) in [(&there, 1, true), (&there, 2, false), (&here, 1, false)] {
+        let ask = json!({ "project": project.id, "epoch": epoch });
+        let said = kernel
+            .call(person, "projects.landed", None, None, ask)
+            .await;
+        assert_eq!(said.unwrap(), json!(landed), "at {epoch}");
+    }
+    let elsewhere = json!({ "project": ProjectId::new(), "epoch": 1 });
+    let said = there.call(person, "projects.landed", None, None, elsewhere);
+    assert_eq!(said.await.unwrap(), json!(false), "never there");
 
     let file = b.path().join("backup.banda");
     let made = std::fs::File::create(&file).unwrap();

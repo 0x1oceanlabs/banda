@@ -8,6 +8,7 @@ import type { CallMethod } from "./CallMethod";
 import type { CommandMethod } from "./CommandMethod";
 import type { CreateProject } from "./CreateProject";
 import type { Foreign } from "./Foreign";
+import type { LandedAsk } from "./LandedAsk";
 import type { LocateProject } from "./LocateProject";
 import type { Lost } from "./Lost";
 import type { MayCopy } from "./MayCopy";
@@ -150,11 +151,11 @@ uncopy: CommandMethod<RemoveCopy, null>,
 backup: CallMethod<BackupProject, Backed>, 
 /**
  * Lands a Project's file here, opened by the recovery phrase or a
- * device's key, its
- * Tasks at rest, its folder in `folder`, which is empty or not
- * made yet. A Project on this machine already is refused, unless
- * it comes as a copy; one cut short or not opened lands nothing.
- * Only a Person restores one.
+ * device's key, its Tasks at rest, its folder in `folder`, which is
+ * empty or not made yet. Of a Project here, it lands as a copy, or
+ * by the two logs: refused as the older, in the place of a copy
+ * it moved on from, or fencing one changed apart. One cut short
+ * or not opened lands nothing. Only a Person restores one.
  */
 restore: CommandMethod<RestoreProject, ProjectSummary>, 
 /**
@@ -163,4 +164,9 @@ restore: CommandMethod<RestoreProject, ProjectSummary>,
  * with its seal key to open it (`restore`'s `key`). Only a Person
  * asks.
  */
-sealed_to: CallMethod<SealedToAsk, SealedTo>, };
+sealed_to: CallMethod<SealedToAsk, SealedTo>, 
+/**
+ * Whether a move of the Project at `epoch` landed here: it is here
+ * at that epoch or past it. Its source asks before taking it back.
+ */
+landed: CallMethod<LandedAsk, boolean>, };
