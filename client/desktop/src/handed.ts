@@ -14,32 +14,17 @@
  * from before it said them does, hands none until its next.
  */
 import type { Machine } from "@banda/contract/network"
-import { Engine, Refused } from "@banda/desktop-kit"
+import { Engine } from "@banda/desktop-kit"
 import { Effect, Layer, Queue, Stream } from "effect"
 import { bootsOf, deviceOf, OwnEngine } from "./engine"
 import { Hosts } from "./hosts"
 
 /** Hands this window's device another machine on its own machine's
- * engine (`OwnEngine.hand`), and lets it go of one (`network.unhand`), as
- * the Person adds and removes it. */
-export const ownHands = Effect.gen(function* () {
-  const client = yield* Engine.use((engine) => engine.client)
-  const own = yield* OwnEngine
-  return {
-    hand: own.hand,
-    unhand: (hostKey: string) =>
-      Effect.flatMap(deviceOf(own.reached), (device) =>
-        Effect.tryPromise({
-          try: () =>
-            client.command("network.unhand", { device, host_key: hostKey }),
-          catch: (error) =>
-            new Refused({
-              message: `This machine's engine did not let it go: ${error instanceof Error ? error.message : String(error)}`,
-            }),
-        })
-      ).pipe(Effect.asVoid),
-  }
-})
+ * engine, and lets it go of one, as the Person adds and removes it. */
+export const ownHands = Effect.map(OwnEngine, (own) => ({
+  hand: own.hand,
+  unhand: own.unhand,
+}))
 
 /** Follows the machines handed, while main runs. */
 export const handedLayer = Layer.effectDiscard(

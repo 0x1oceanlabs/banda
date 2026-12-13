@@ -813,18 +813,20 @@ impl Paired {
             }
         }
         let _changing = self.0.changing.lock().unwrap();
+        let mine = |one: &PairedDevice| one.id == device && one.removed_at.is_none();
+        // Handed as it is already: nothing changes, nor moves in order.
+        if let Some(one) = self.0.known.lock().unwrap().iter().find(|one| mine(one))
+            && machines.iter().all(|now| one.machines.contains(now))
+        {
+            return Ok(one.clone());
+        }
         // One the network removed is handed to none: a window that
         // reaches it still may name it.
         machines.retain(|one| !gone(self.0.log.lock().unwrap().read(), one));
         let mut known = self.0.known.lock().unwrap().clone();
-        let Some(one) = (known.iter_mut()).find(|one| one.id == device && one.removed_at.is_none())
-        else {
+        let Some(one) = known.iter_mut().find(|one| mine(one)) else {
             return Err(Refusal::not_found("This machine has no such device."));
         };
-        // Handed as it is already: nothing changes, nor moves in order.
-        if machines.iter().all(|now| one.machines.contains(now)) {
-            return Ok(one.clone());
-        }
         // A machine handed again is as handed now; one not handed now
         // stays, as a window hands only the machines it reaches; past the
         // most, the oldest go.
@@ -3600,7 +3602,7 @@ mod tests {
                 vec![devbox.clone(), mac.clone()],
             )
             .unwrap();
-        assert_eq!(handed.machines, [devbox.clone(), mac]);
+        assert_eq!(handed.machines, [devbox.clone(), mac.clone()]);
         // The device reads them as its own; a program on the machine has none.
         assert_eq!(paired.reached(Some(phone.id)).len(), 2);
         assert!(paired.reached(None).is_empty());
@@ -3631,7 +3633,6 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(order(), ["M1PRO", "devbox"]);
-        let mac = machine("M1PRO", "https://m1pro.example.ts.net:8443");
         paired
             .hand(crate::invited::Owner::machine(), phone.id, vec![mac])
             .unwrap();

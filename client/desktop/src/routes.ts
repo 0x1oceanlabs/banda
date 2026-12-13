@@ -66,7 +66,7 @@ import {
   type HostState,
   type HostTest,
 } from "@banda/core"
-import { type DialAnswer, REMOVED } from "./engine"
+import type { DialAnswer } from "./engine"
 import { ORIGIN } from "./key"
 import {
   Clock,
@@ -165,9 +165,10 @@ export type Ended = (
 ) & { live?: boolean }
 
 export const away = (why: string): Ended => ({ state: "away", why })
+const refused = (why: string): Ended => ({ state: "refused", why })
 
 /** How the page sees a go's end. */
-export const linkOf = (ended: Ended): Link =>
+const linkOf = (ended: Ended): Link =>
   ended.state === "stopped"
     ? { state: "stopped" }
     : { state: ended.state, why: ended.why }
@@ -219,22 +220,29 @@ export const doorAnswers = (url: string, hostKey: string, within: number) =>
   })
 
 /** What this machine's engine is to hold of `host`, as this device keeps
- * it there: the door to hold it by, and none where it keeps no road
- * there, another machine proved its host key, or this device has no key.
- * Handed to it first, with the roads main keeps of it, a machine of this
- * machine's network too: one an engine from before joined keeps no road
- * there of its own, and the road handed stands (#3045; 4c takes main's
- * `host-doors.json` out). Refused, in the engine's words, where it would
- * not take it. */
-export const toHold = (host: Listed, run: Run) =>
+ * it there: the door to hold it by, or why there is none. Handed to it
+ * first, with the roads main keeps of it, a machine of this machine's
+ * network too: one an engine from before joined keeps no road there of
+ * its own, and the road handed stands (#3045; 4c takes main's
+ * `host-doors.json` out). One the engine would not take stays on the
+ * roads it had, and says why: refused where the network removed it for
+ * good, else away for now. */
+export const toHold = (host: Listed, run: Run): Effect.Effect<Door | Ended> =>
   Effect.gen(function* () {
+    if (run.key === undefined)
+      return refused("a window served for development pairs with no machine")
     const kept = yield* keptNow(host, run)
+    if (kept === undefined)
+      return refused(
+        "this device keeps no pairing with it: remove it and add it again"
+      )
     // The door it learned last, as `learn` keeps it, before the file's.
-    const door = kept?.door ?? host.door
-    const relay = host.relay ?? kept?.relay
-    if (run.key === undefined || kept === undefined) return undefined
-    if (door === undefined && relay === undefined) return undefined
-    if (!(yield* provedBy(host, kept.hostKey, run))) return undefined
+    const door = kept.door ?? host.door
+    const relay = host.relay ?? kept.relay
+    if (door === undefined && relay === undefined)
+      return away("no road to it is kept here: neither its door nor a relay")
+    if (!(yield* provedBy(host, kept.hostKey, run)))
+      return refused("it says the host key that another machine proved")
     const machine: Machine = {
       name: host.name,
       host_key: kept.hostKey,
@@ -242,19 +250,14 @@ export const toHold = (host: Listed, run: Run) =>
       ...(door !== undefined && { door }),
       ...(relay !== undefined && { relay }),
     }
-    // One the engine would not take stays on the roads it had, and says
-    // why: refused only where the network removed it for good, else away
-    // for now.
     return yield* run.hand(machine).pipe(
-      Effect.as(kept),
-      Effect.catch((refused) =>
+      Effect.as<Door | Ended>(kept),
+      Effect.catch((no) =>
         Console.error(
-          `banda: this machine's engine does not hold ${host.name}: ${refused.message}`
+          `banda: this machine's engine does not hold ${host.name}: ${no.message}`
         ).pipe(
-          Effect.as<{ refused: string } | { away: string }>(
-            refused.message === REMOVED
-              ? { refused: refused.message }
-              : { away: refused.message }
+          Effect.as(
+            no.code === "revoked" ? refused(no.message) : away(no.message)
           )
         )
       )
@@ -277,20 +280,20 @@ const hearHold = (run: Run, hostKey: string) =>
   })
 type Hearing = Effect.Success<ReturnType<typeof hearHold>>
 
-/** The first word of `hearing` past its going: where the engine's go
- * left the device; none where the engine ended the hold. */
-const firstWord = (hearing: Hearing) =>
-  Effect.gen(function* () {
-    while (true) {
-      const held = yield* hearing.next
-      if (held?.reach.state !== "connecting") return held
-    }
-  })
-
-/** The first word of `hearing` within `ms`; none past it. */
+/** The first word of `hearing` past its going, within `ms`: where the
+ * engine's go left the device; none where the engine ended the hold, or
+ * past `ms`. */
 const wordWithin = (hearing: Hearing, ms: number) =>
   Effect.map(
-    Effect.timeoutOption(firstWord(hearing), ms),
+    Effect.timeoutOption(
+      Effect.gen(function* () {
+        while (true) {
+          const held = yield* hearing.next
+          if (held?.reach.state !== "connecting") return held
+        }
+      }),
+      ms
+    ),
     Option.getOrUndefined
   )
 
@@ -996,29 +999,8 @@ const keepHeld = (host: Listed, { set, begin }: Tell, run: Run) =>
       yield* begin(next)
       const kept = yield* toHold(host, run)
       let ended: Ended
-      if (kept !== undefined && "away" in kept) {
-        ended = away(kept.away)
-        yield* set(linkOf(ended))
-      } else if (kept === undefined || "refused" in kept) {
-        // What no asking again changes is refused, and waits as long.
-        const pairing = doorKept(host, run)
-        ended =
-          pairing !== undefined &&
-          kept === undefined &&
-          run.key !== undefined &&
-          (pairing.door ?? host.door ?? pairing.relay ?? host.relay) ===
-            undefined
-            ? away("no road to it is kept here: neither its door nor a relay")
-            : {
-                state: "refused",
-                why:
-                  kept?.refused ??
-                  (run.key === undefined
-                    ? "a window served for development pairs with no machine"
-                    : pairing === undefined
-                      ? "this device keeps no pairing with it: remove it and add it again"
-                      : "it says the host key that another machine proved"),
-              }
+      if (!("hostKey" in kept)) {
+        ended = kept
         yield* set(linkOf(ended))
       } else
         ended = yield* Effect.scoped(
@@ -1304,7 +1286,7 @@ const once = (
     // its forward, not the relay. Paired anew, a refusal there is gone to
     // again.
     const there = yield* toHold(host, run)
-    if (there !== undefined && "hostKey" in there) {
+    if ("hostKey" in there) {
       const hearing = yield* hearHold(run, there.hostKey)
       let first = yield* wordWithin(hearing, times.door)
       if (first?.reach.state === "refused") {

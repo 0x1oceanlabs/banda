@@ -354,12 +354,8 @@ impl Holding {
         pings.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut missed = 0;
         let ended = loop {
-            let door = (door.as_deref().filter(|_| road == Road::Relay)).map(|door| {
-                let at = self
-                    .door_after
-                    .get_or_insert_with(|| Instant::now() + self.door_wait);
-                (door, *at)
-            });
+            let door = (door.as_deref().filter(|_| road == Road::Relay))
+                .map(|door| (door, self.door_not_before()));
             tokio::select! {
                 _ = pings.tick() => {
                     // A ping whose frame is not even sent in time: its
@@ -407,8 +403,7 @@ impl Holding {
         // from the relay.
         if road == Road::Door && machine.relay.is_some() && matches!(ended, Reach::Away { .. }) {
             self.anew = true;
-            self.door_after
-                .get_or_insert_with(|| Instant::now() + self.door_wait);
+            self.door_not_before();
         }
         carried.release().await;
         ended
@@ -458,6 +453,12 @@ impl Holding {
         self.anew = true;
         let why = "its record here changed".to_owned();
         Reach::Away { why }
+    }
+
+    /// When the door on the tailnet is asked again, from the relay: after
+    /// its wait from now, unless a time is set already.
+    fn door_not_before(&mut self) -> Instant {
+        *(self.door_after).get_or_insert_with(|| Instant::now() + self.door_wait)
     }
 
     /// The door on the tailnet waits twice as long as the last time, to
