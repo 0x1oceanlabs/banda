@@ -34,10 +34,6 @@ type Made = {
   left: { why: Left; paths: string[] }[]
 }
 
-/** Whether the network has a recovery phrase, once a read or a keeping
- * here said so: what the page need not ask again, Project by Project. */
-let phraseMade = false
-
 /** The Backup group of `project`'s settings, on `engine`, its machine's. */
 export function BackUpGroup({
   engine,
@@ -50,19 +46,20 @@ export function BackUpGroup({
   const [answer, setAnswer] = useState<Made>()
   // The phrase shown, while its dialog is open: a Cancel drops it.
   const [shown, setShown] = useState<Answer<"network.phrase">>()
+  // Whether a phrase was kept here since the network was read.
+  const [kept, setKept] = useState(false)
   const { busy, problem, act } = useAct()
-  // Where the keys go back as the dialog closes: its button is off while
-  // the phrase is made, and keys that fell out of the Sheet take it away.
+  // Where the keys go back as the dialog closes, read-only while busy so
+  // they can: keys that fell out of the Sheet take it away.
   const field = useRef<HTMLInputElement>(null)
   // Whether the network has a recovery phrase: only its owner reads it,
   // and for anyone else the engine says what a backup needs.
   const read = useCallback(async () => {
     const listed = await engine.call("network.list", {})
-    phraseMade ||= listed.recovery !== undefined
-    return phraseMade
+    return listed.recovery !== undefined
   }, [engine])
   const recovery = useRead(read)
-  const first = !phraseMade && recovery.state === "ready" && !recovery.value
+  const first = !kept && recovery.state === "ready" && !recovery.value
 
   const backUp = async () => {
     setAnswer(undefined)
@@ -82,20 +79,23 @@ export function BackUpGroup({
     // is the one, never replaced by a second.
     const phrase = await act(async () => {
       const listed = await engine.call("network.list", {})
-      phraseMade ||= listed.recovery !== undefined
-      return phraseMade ? null : await engine.call("network.phrase", {})
+      if (listed.recovery === undefined)
+        return engine.call("network.phrase", {})
+      setKept(true)
+      return null
     })
     if (phrase === null) return backUp()
     if (phrase) setShown(phrase)
   }
+  // The dialog stays until the engine kept the phrase, and says why not.
   const keep = async (recipient: string) => {
-    setShown(undefined)
-    const kept = await act(async () => {
+    const done = await act(async () => {
       await engine.command("network.keep_phrase", { recipient })
       return true
     })
-    if (!kept) return
-    phraseMade = true
+    if (!done) return
+    setShown(undefined)
+    setKept(true)
     await backUp()
   }
 
@@ -125,7 +125,7 @@ export function BackUpGroup({
               aria-invalid={problem !== undefined}
               className="font-mono"
               value={to}
-              disabled={busy}
+              readOnly={busy}
               spellCheck={false}
               onChange={(event) => setTo(event.currentTarget.value)}
             />
@@ -155,6 +155,8 @@ export function BackUpGroup({
         back={field}
         onClose={() => setShown(undefined)}
         onKept={() => shown && void keep(shown.recipient)}
+        busy={busy}
+        problem={problem}
       />
     </Group>
   )
@@ -228,8 +230,9 @@ function leftByWhy(left: readonly LeftOut[]): { why: Left; paths: string[] }[] {
 /** The file a backup of `name` made on the day `at` goes to, by default:
  * `~/Backups/atlas-2026-12-13.banda`. */
 export function fileFor(name: string, at: number): string {
-  // Canada's English writes a local day as 2026-12-13.
-  const date = new Intl.DateTimeFormat("en-CA").format(at)
+  const day = new Date(at)
+  const two = (part: number) => String(part).padStart(2, "0")
+  const date = `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`
   const safe = name.trim().replace(/[\s/\\:*?"<>|]+/g, "-") || "project"
   return `~/Backups/${safe}-${date}.banda`
 }
