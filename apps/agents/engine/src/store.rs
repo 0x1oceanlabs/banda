@@ -502,6 +502,8 @@ INSERT INTO agents_answers SELECT a.answers, t.thread FROM agents_askers a
     // A Task's kind (ADR 0185): an ordinary one, or an Arc.
     "ALTER TABLE agents_threads ADD COLUMN kind TEXT NOT NULL DEFAULT 'task';",
     "DELETE FROM agents_answers WHERE thread IN (SELECT thread FROM agents_left) AND thread NOT IN (SELECT id FROM agents_threads);", // what Tasks that left took before they took it along (#3142)
+    // What an Arc hears, and what it was woken for once (`arcs.rs`, `wakes.rs`).
+    "ALTER TABLE agents_threads ADD COLUMN hears TEXT; CREATE TABLE agents_woken (arc TEXT NOT NULL, task TEXT NOT NULL, cause TEXT NOT NULL, mark TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (arc, task, cause, mark));",
 ];
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -668,17 +670,6 @@ pub fn set_offer(sql: &Connection, thread: ThreadId, offer: &Offer) -> Result<()
 /// The Thread's latest Later, asleep or woken (ADR 0074).
 pub fn later(sql: &Connection, thread: ThreadId) -> Result<Option<Later>, Error> {
     thread_json(sql, thread, "later")
-}
-
-/// Each put-off Thread with a time that has yet to wake, with its time.
-pub fn timed(sql: &Connection) -> Result<Vec<(ThreadId, i64)>, Error> {
-    let mut statement = sql.prepare(
-        "SELECT id, json_extract(later, '$.until') FROM agents_threads
-         WHERE json_extract(later, '$.until') IS NOT NULL
-           AND json_extract(later, '$.woke') IS NULL",
-    )?;
-    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 pub fn set_later(sql: &Connection, thread: ThreadId, later: &Later) -> Result<(), Error> {
@@ -5375,7 +5366,10 @@ mod tests {
         // And what showed what asked a turn of it: the asking Task's
         // entry stays in this Project, as it stood (ADR 0166, decision 11).
         // And whether the engine drains: the Project's, of no Task.
-        const APART: [&str; 10] = [
+        // And what an Arc was woken for: kept so it is woken once, and a
+        // week at most; one that moves is woken anew where it lands.
+        const APART: [&str; 11] = [
+            "agents_woken",
             "agents_drains",
             "agents_sent",
             "agents_told",

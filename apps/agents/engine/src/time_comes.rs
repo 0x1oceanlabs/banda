@@ -13,6 +13,7 @@ use crate::model::{ThreadId, Wake, Woke};
 use crate::rules::later::asleep;
 use crate::{store, waits};
 use banda_kernel::{Error, EventFilter, Listener, Tx, now_ms};
+use rusqlite::Connection;
 use std::time::Duration;
 
 /// The name of the module's listener of new Laters. It kept its name
@@ -45,7 +46,7 @@ pub async fn watch(mut heard: Listener) {
             return;
         };
         let now = now_ms();
-        let timed = project.read(store::timed).await.unwrap_or_else(|error| {
+        let timed = project.read(timed).await.unwrap_or_else(|error| {
             tracing::warn!(%error, "the Laters with a time were not read");
             Vec::new()
         });
@@ -132,4 +133,15 @@ fn comes(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
         tracing::warn!(%error, "a put-off Task's failed turn did not go again");
     }
     Ok(())
+}
+
+/// Each put-off Thread with a time that has yet to wake, with its time.
+fn timed(sql: &Connection) -> Result<Vec<(ThreadId, i64)>, Error> {
+    let mut statement = sql.prepare(
+        "SELECT id, json_extract(later, '$.until') FROM agents_threads
+         WHERE json_extract(later, '$.until') IS NOT NULL
+           AND json_extract(later, '$.woke') IS NULL",
+    )?;
+    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }

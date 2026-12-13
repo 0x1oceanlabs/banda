@@ -41,7 +41,7 @@ pub enum Stand {
 }
 
 /// Why a Task is its Person's turn, the loudest first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "agents/")]
 pub enum Calls {
