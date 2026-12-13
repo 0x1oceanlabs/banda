@@ -17315,12 +17315,11 @@ async fn an_arc_on_another_machine_is_woken_and_one_that_hears_all_when_it_is_aw
     home.until(&all, |v| woken_for(v, &second) == 1).await;
 }
 
-/// ADR 0187, #3186: an election as the engine started, before the
-/// Project of the oldest Arc was open, made a second main Arc on the same
-/// machine, and a third is main beside the oldest in its Project; once
-/// all are open, the oldest alone stays main.
+/// ADR 0187, #3186: a second main Arc in another Project of the machine,
+/// and a third beside the oldest in its own, as a move or an engine from
+/// before #3229 left them; at the next start, the oldest alone stays main.
 #[test]
-fn a_main_arc_elected_before_every_project_opened_is_turned_back_after() {
+fn of_main_arcs_in_projects_of_one_machine_the_oldest_stays_at_a_start() {
     let root = tempfile::tempdir().unwrap();
     let first = tokio::runtime::Runtime::new().unwrap();
     let (owner, work, home, oldest, newer, third) = first.block_on(async {
@@ -17344,8 +17343,7 @@ fn a_main_arc_elected_before_every_project_opened_is_turned_back_after() {
     });
     first.shutdown_timeout(Duration::from_secs(5));
     let_go(root.path());
-    // As an election at start leaves it: Home's Arc main too, and one
-    // beside the oldest, as a move may bring.
+    // Home's Arc main too, and one beside the oldest, as a move may bring.
     for (project, arcs) in [(home, 1), (work, 2)] {
         let store = root.path().join(".data/projects").join(project.to_string());
         let sql = rusqlite::Connection::open(store.join("project.sqlite3")).unwrap();
