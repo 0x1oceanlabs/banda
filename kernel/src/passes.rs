@@ -312,7 +312,8 @@ impl Passes {
     }
 
     /// The Agent `pass` names and the Project it works in, as
-    /// [`Passes::named`] has them.
+    /// [`Passes::named`] has them: what its tests read.
+    #[cfg(test)]
     pub(crate) fn holder(&self, pass: &str, audience: Audience) -> Option<(AgentId, ProjectId)> {
         self.named(pass, audience)
             .map(|holder| (holder.agent, holder.project))

@@ -12,7 +12,7 @@ use crate::passes::{Audience, Passes};
 use crate::project::{Manifest, Project};
 use crate::sign::{self, Kept, Sign};
 use crate::window::Window;
-use crate::{AgentId, Named, Participant, PersonId, ProjectId, Refusal};
+use crate::{Named, Participant, PersonId, ProjectId, Refusal};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -280,12 +280,6 @@ impl Kernel {
     /// What it runs now.
     pub(crate) fn runs(&self) -> Arc<Runs> {
         self.runs.borrow().clone()
-    }
-
-    /// The Agent a pass names and the Project it works in, when the API
-    /// takes it, or `None`.
-    pub fn holder(&self, pass: &str) -> Option<(AgentId, ProjectId)> {
-        self.passes.holder(pass, Audience::Ws)
     }
 
     /// Who calls with a pass, when the API takes it, or `None`: its Agent,

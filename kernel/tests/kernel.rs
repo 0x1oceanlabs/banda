@@ -4605,7 +4605,7 @@ async fn a_project_that_did_not_open_is_listed_with_why() {
     let held = std::fs::File::open(&lock).unwrap();
     held.lock().unwrap();
 
-    let kernel = reopen(root.path(), owner, &notes, 1).await;
+    let kernel = open(root.path(), owner, &notes).await;
     let listed = &kernel.projects().await[0];
     assert!(!listed.missing, "its folder is there");
     let why = listed.closed.as_deref().unwrap_or_default();
