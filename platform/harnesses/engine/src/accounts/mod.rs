@@ -713,9 +713,12 @@ impl Accounts {
                 "A gateway signs in with its key: set_key gives it a new one.",
             ));
         }
-        // One that runs already is the one: wherever it was started, a
-        // Task, Settings or the CLI, each shows it (ADR 0186, decision 1).
-        if let Some(running) = self.logins.running(&args.harness) {
+        // One that runs already is the one: wherever the Person started
+        // it, a Task, Settings or the CLI, each shows it (ADR 0186,
+        // decision 1). An Agent is not handed the Person's.
+        if let Participant::Person(_) = by
+            && let Some(running) = self.logins.running(&args.harness)
+        {
             return Ok(running);
         }
         // An Account whose folder is Omarchy's signs in to Banda's own
@@ -968,7 +971,7 @@ impl Accounts {
             Some(found) if found.terminal.is_some() => {
                 if harness.row().is_some() && harness.url.is_none() {
                     return Err(Refusal::invalid(format!(
-                        "{} signs in in Settings now: sign in there again.",
+                        "{} signs in from the Task or Settings now: sign in there again.",
                         harness.name
                     )));
                 }

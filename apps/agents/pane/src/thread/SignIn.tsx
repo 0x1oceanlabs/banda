@@ -63,18 +63,24 @@ export function SignIn({
     )
   )
   // A Harness whose sign-in the engine runs, Claude's or Codex's, signs
-  // in here as in Settings, by the one door (ADR 0186, decision 1);
-  // another, a gateway (by its key) or one on another machine, by its ways.
+  // in here as in Settings, by the one door, on its own machine as on
+  // another: its link opens on any computer (ADR 0186, decision 1).
+  // Another, or a gateway, which signs in by its key, by its ways.
   const accounts = useAccounts(engine)
   const entry = accounts?.accounts.find((one) => one.id === harness)
   const runs =
     entry?.kind !== "gateway" &&
     accounts?.harnesses.find((one) => one.id === entry?.harness)?.signs_in
-  if (runs && !elsewhere)
-    return (
-      <AccountLogin engine={engine} harness={harness} onSignedIn={onSignedIn} />
-    )
   if (found.state === "loading") return <Spinner />
+  if (runs)
+    return (
+      <AccountLogin
+        engine={engine}
+        harness={harness}
+        needed
+        onSignedIn={onSignedIn}
+      />
+    )
   if (found.state === "refused")
     return <Problem>{found.refusal.message}</Problem>
   return (
