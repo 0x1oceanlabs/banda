@@ -17039,28 +17039,41 @@ async fn an_arc_on_another_machine_is_woken_and_one_that_hears_all_when_it_is_aw
 
 /// ADR 0187, #3186: an election as the engine started, before the
 /// Project of the oldest Arc was open, made a second main Arc on the same
-/// machine; once both are open, the younger is turned back.
+/// machine, and a third is main beside the oldest in its Project; once
+/// all are open, the oldest alone stays main.
 #[test]
 fn a_main_arc_elected_before_every_project_opened_is_turned_back_after() {
     let root = tempfile::tempdir().unwrap();
     let first = tokio::runtime::Runtime::new().unwrap();
-    let (owner, work, home, oldest, newer) = first.block_on(async {
+    let (owner, work, home, oldest, newer, third) = first.block_on(async {
         let world = World::new(root.path()).await;
         let (home, _) = world.beside("Home").await;
         let (oldest, _) = world.finish(None, "first").await;
         let (newer, _) = home.finish(None, "second").await;
+        let (third, _) = world.finish(None, "third").await;
         make_arc(&world, &oldest, None).await;
         world.until(&oldest, |v| v.thread.main).await;
         make_arc(&home, &newer, None).await;
-        (world.owner, world.project, home.project, oldest, newer)
+        make_arc(&world, &third, None).await;
+        (
+            world.owner,
+            world.project,
+            home.project,
+            oldest,
+            newer,
+            third,
+        )
     });
     first.shutdown_timeout(Duration::from_secs(5));
     let_go(root.path());
-    // As an election at start leaves it: Home's Arc main too.
-    let store = root.path().join(".data/projects").join(home.to_string());
-    let sql = rusqlite::Connection::open(store.join("project.sqlite3")).unwrap();
-    let made = sql.execute("UPDATE agents_threads SET main = 1 WHERE kind = 'arc'", []);
-    assert_eq!(made.unwrap(), 1);
+    // As an election at start leaves it: Home's Arc main too, and one
+    // beside the oldest, as a move may bring.
+    for (project, arcs) in [(home, 1), (work, 2)] {
+        let store = root.path().join(".data/projects").join(project.to_string());
+        let sql = rusqlite::Connection::open(store.join("project.sqlite3")).unwrap();
+        let made = sql.execute("UPDATE agents_threads SET main = 1 WHERE kind = 'arc'", []);
+        assert_eq!(made.unwrap(), arcs);
+    }
     let second = tokio::runtime::Runtime::new().unwrap();
     second.block_on(async {
         let kernel = World::open(root.path(), owner).await;
@@ -17073,6 +17086,9 @@ fn a_main_arc_elected_before_every_project_opened_is_turned_back_after() {
         let (world, home) = (world(work), world(home));
         assert!(main_arc(&home, &newer).await);
         home.until_within(Duration::from_secs(30), &newer, |v| !v.thread.main)
+            .await;
+        world
+            .until_within(Duration::from_secs(30), &third, |v| !v.thread.main)
             .await;
         assert!(main_arc(&world, &oldest).await);
     });

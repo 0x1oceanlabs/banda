@@ -204,7 +204,8 @@ fn takes(sql: &Connection, thread: ThreadId, at: i64) -> Result<bool, Error> {
     let Some(summary) = store::thread(sql, thread)? else {
         return Ok(false);
     };
-    if crate::rules::kept(summary.main, "archived").is_err() {
+    // The main Arc is never archived (ADR 0187, decision 2).
+    if summary.main {
         return Ok(false);
     }
     if store::archived(sql, thread)?.is_some() || store::cleared(sql, thread)? {
