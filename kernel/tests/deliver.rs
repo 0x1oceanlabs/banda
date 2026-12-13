@@ -9,6 +9,7 @@ use banda_kernel::{
     ProjectId, ProjectSummary, Refusal, Right, Scope, decode,
 };
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -119,13 +120,13 @@ impl Module for Mail {
                 match id {
                     Some(id) => Ok(call.project().deliver(to, id, &at, author, params).await?),
                     None if ask => call.project().ask(to, &at, author, params).await,
-                    None if whole => {
-                        let read = call.project().read_everywhere(&at, author, params);
-                        Ok(read_here(read.await))
-                    }
                     None => {
-                        let read = call.project().read_everywhere(&at, author, params);
-                        Ok(json!(read.await.here))
+                        let read = call.project().read_everywhere(&at, author, params).await;
+                        Ok(if whole {
+                            read_here(read)
+                        } else {
+                            json!(read.here)
+                        })
                     }
                 }
             }
@@ -444,15 +445,12 @@ async fn a_read_of_every_project_waits_for_the_first_opening_and_names_who_gave_
     let_go(kernel, root.path()).await;
 
     // One that opens past the bound gave none.
-    start(Duration::from_secs(4));
+    start(Duration::from_secs(2));
     let kernel = open(root.path(), owner, &mail).await;
     let read = read().await;
     assert_eq!(read["here"], json!([null, null]));
-    let mut unanswered: Vec<ProjectId> = decode(read["unanswered"].clone()).unwrap();
-    unanswered.sort_by_key(ProjectId::to_string);
-    let mut want = vec![slow, gone];
-    want.sort_by_key(ProjectId::to_string);
-    assert_eq!(unanswered, want);
+    let unanswered: BTreeSet<ProjectId> = decode(read["unanswered"].clone()).unwrap();
+    assert_eq!(unanswered, BTreeSet::from([slow, gone]));
     drop(kernel);
 }
 

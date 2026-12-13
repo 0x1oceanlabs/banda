@@ -9,7 +9,6 @@ use crate::{
     Carried, CommandId, Kind, Module, ModuleProject, Participant, ProjectId, Refusal, Right,
 };
 use serde_json::Value;
-use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::watch;
@@ -162,31 +161,54 @@ pub trait Machines: Send + Sync + 'static {
 #[derive(Default)]
 pub(crate) struct Peers {
     road: OnceLock<Arc<dyn Machines>>,
-    /// The Projects the engine found as it started and has not yet tried
-    /// to open: empty once it tried them all.
-    opening: watch::Sender<BTreeSet<ProjectId>>,
+    opening: watch::Sender<Opening>,
 }
 
+/// How far the engine's first opening of its Projects came: the
+/// folders it found as it started, in the order it opens them, each by
+/// the Project its name says, and how many it tried.
+#[derive(Default)]
+struct Opening {
+    found: Vec<Option<ProjectId>>,
+    tried: usize,
+}
+
+/// How long a read waits for the first opening: with the reads after it
+/// ([`EACH_READS`]), within what another machine waits ([`GATHERING`]).
+const OPENING: Duration = Duration::from_secs(1);
+
 impl Peers {
-    /// The engine found `found` as it starts, and opens them now.
-    pub(crate) fn opening(&self, found: BTreeSet<ProjectId>) {
-        self.opening.send_replace(found);
+    /// The engine found `found` as it starts, and opens them in turn.
+    pub(crate) fn opening(&self, found: Vec<Option<ProjectId>>) {
+        self.opening.send_replace(Opening { found, tried: 0 });
     }
 
-    /// The engine tried to open every Project it found.
-    pub(crate) fn opened(&self) {
-        self.opening.send_replace(BTreeSet::new());
+    /// The engine tried to open as many as `tried` of what it found: a
+    /// reader hears of it only once it tried them all.
+    pub(crate) fn tried(&self, tried: usize) {
+        self.opening.send_if_modified(|opening| {
+            opening.tried = tried;
+            tried == opening.found.len()
+        });
     }
 
-    /// Waits, within [`EACH_READS`], for this machine's first opening to
-    /// end: which Projects it may not have opened yet when it did not.
-    pub(crate) async fn whole(&self) -> BTreeSet<ProjectId> {
+    /// Waits, within [`OPENING`], for this machine's first opening to
+    /// end: the Projects it had not tried yet when it did not.
+    pub(crate) async fn whole(&self) -> Vec<ProjectId> {
+        let ended = |opening: &Opening| opening.tried == opening.found.len();
         let mut opening = self.opening.subscribe();
-        let ended = opening.wait_for(BTreeSet::is_empty);
-        match tokio::time::timeout(EACH_READS, ended).await {
-            Ok(_) => BTreeSet::new(),
-            Err(_) => self.opening.borrow().clone(),
+        if ended(&opening.borrow_and_update())
+            || tokio::time::timeout(OPENING, opening.wait_for(ended))
+                .await
+                .is_ok()
+        {
+            return Vec::new();
         }
+        let opening = self.opening.borrow();
+        (opening.found[opening.tried..].iter())
+            .flatten()
+            .copied()
+            .collect()
     }
 
     pub(crate) fn by(&self, road: Arc<dyn Machines>) {
