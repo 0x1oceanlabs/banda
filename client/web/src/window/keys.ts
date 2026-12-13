@@ -77,8 +77,9 @@ const IN_CARD: ReadonlySet<string> = new Set([
 /**
  * The Tiling's actions built for the new window, which the one the
  * Person knows, frozen, does not take (ADR 0188, decision 7): there
- * their keys are not in force and its menu lists none. `banda act`
- * still runs one, as it does the old window's in the new.
+ * their keys are not in force and its menu lists none, nor in the
+ * window of a Pane popped out, which shows one Pane and no card.
+ * `banda act` still runs one, as it does the old window's in the new.
  */
 const NEXT_ALONE: ReadonlySet<string> = new Set(["pane.reopen"])
 export const IN_OLD = ACTIONS.filter(({ id }) => !NEXT_ALONE.has(id))

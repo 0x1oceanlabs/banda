@@ -709,12 +709,14 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     // in focus closed last, which the engine kept and brings back
     // (`workspaces.reopen`); nothing while there is none. Its key is in
     // force in the new window alone (`NEXT_ALONE` of `window/keys.ts`),
-    // and a browser Pane keeps the same key for its own tab closed last
-    // while the focus is in it.
+    // and only while there is one to bring back: else it goes on to the
+    // Pane. A browser Pane keeps the same key for its own tab closed
+    // last while the focus is in it.
     id: "pane.reopen",
     section: "Panes",
     title: "Reopen the Pane closed last",
-    keys: [{ code: "KeyT", ctrl: true, shift: true }],
+    keys: [{ code: "KeyT", primary: true, shift: true }],
+    when: (tiling) => reopening(tiling.drawn()) !== undefined,
     run: (tiling) => tiling.change(reopening),
   },
   {
