@@ -206,7 +206,7 @@ const READ_ON: Duration = Duration::from_secs(600);
 /// trusted and holds a main Arc, it turns its own back, as an election
 /// does, once it reads a lower one elsewhere. Two main ones that machines
 /// elected apart so meet within [`READ_ON`] of their machines meeting
-/// (#3206).
+/// (#3206); a turn-back not written is tried at the next.
 pub async fn read_on(project: WeakModuleProject) {
     let holds = |sql: &Connection| -> Result<bool, Error> {
         let holds = "SELECT EXISTS (SELECT 1 FROM agents_threads
