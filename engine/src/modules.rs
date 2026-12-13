@@ -144,7 +144,7 @@ struct Window {
 /// needs of it (ADR 0087, decision 13).
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct PaneKind {
+pub(crate) struct PaneKind {
     kind: String,
     /// Its icon, by the name lucide gives it, as `FileDiff`: what
     /// every client draws it by, not the page alone (ADR 0143, decision 5).
@@ -156,20 +156,20 @@ struct PaneKind {
     /// It stands on its Project's workspace, as a Thread does
     /// (`PaneKind.home`; ADR 0065, decision 9).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    home: bool,
+    pub(crate) home: bool,
     /// It is a list beside other Panes: its new column opens at the
     /// narrowest of the Tiling's widths (`PaneKind.narrow`; ADR 0127,
     /// decision 4).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    narrow: bool,
+    pub(crate) narrow: bool,
     /// Its close ends what it shows, as a terminal's ends its program: a
     /// closed Pane of it does not come back (`PaneKind.gone`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    gone: bool,
+    pub(crate) gone: bool,
     /// This build shows it for a Project of another machine
     /// (`PaneKind.elsewhere`; ADR 0120, decision 6).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    elsewhere: bool,
+    pub(crate) elsewhere: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -306,29 +306,11 @@ pub fn grouped_kinds() -> BTreeSet<String> {
     grouped_in(APPS)
 }
 
-/// The kinds of Pane that stand on their Project's workspace, as the
-/// window parts in the list of Apps say; read as `grouped_kinds` is.
-pub fn home_kinds() -> BTreeSet<String> {
-    kinds_in(APPS, |pane| pane.home)
-}
-
-/// The kinds of Pane that are lists beside other Panes, as the window
-/// parts in the list of Apps say; read as `grouped_kinds` is.
-pub fn narrow_kinds() -> BTreeSet<String> {
-    kinds_in(APPS, |pane| pane.narrow)
-}
-
-/// The kinds of Pane whose close ends what they show, as the window parts
-/// in the list of Apps say; read as `grouped_kinds` is.
-pub fn gone_kinds() -> BTreeSet<String> {
-    kinds_in(APPS, |pane| pane.gone)
-}
-
-/// The kinds of Pane this build shows for a Project of another machine,
-/// as the window parts in the list of Apps say; read as `grouped_kinds`
-/// is.
-pub fn elsewhere_kinds() -> BTreeSet<String> {
-    kinds_in(APPS, |pane| pane.elsewhere)
+/// The kinds of Pane a fact holds for (`home`, `narrow`, `gone`,
+/// `elsewhere`), as the window parts in the list of Apps say; read as
+/// `grouped_kinds` is.
+pub(crate) fn kinds_with(fact: impl Fn(&PaneKind) -> bool) -> BTreeSet<String> {
+    kinds_in(APPS, fact)
 }
 
 /// Every kind of Pane the window parts in the list of Apps have; read as
@@ -654,7 +636,10 @@ mod tests {
     /// says: a Thread's Pane alone (ADR 0065, decision 9).
     #[test]
     fn a_threads_pane_alone_stands_on_its_projects_workspace() {
-        assert_eq!(home_kinds(), BTreeSet::from(["agents.task".to_owned()]));
+        assert_eq!(
+            kinds_with(|pane| pane.home),
+            BTreeSet::from(["agents.task".to_owned()])
+        );
     }
 
     /// What this build shows for a Project of another machine is what the
@@ -663,7 +648,7 @@ mod tests {
     /// (ADR 0120, decision 6).
     #[test]
     fn the_kinds_shown_for_another_machines_project_are_those_the_window_says() {
-        let kinds = elsewhere_kinds();
+        let kinds = kinds_with(|pane| pane.elsewhere);
         for kind in ["agents.task", "git.diff", "files.file", "apps.view"] {
             assert!(kinds.contains(kind), "{kind}");
         }
@@ -708,7 +693,10 @@ mod tests {
     /// window's code says: Files alone.
     #[test]
     fn files_alone_is_a_list_beside_other_panes() {
-        assert_eq!(narrow_kinds(), BTreeSet::from(["files.tree".to_owned()]));
+        assert_eq!(
+            kinds_with(|pane| pane.narrow),
+            BTreeSet::from(["files.tree".to_owned()])
+        );
     }
 
     /// What does not come back once closed is what the window's code
@@ -716,7 +704,7 @@ mod tests {
     #[test]
     fn a_terminal_alone_is_gone_once_closed() {
         let gone = BTreeSet::from(["terminal.terminal".to_owned()]);
-        assert_eq!(gone_kinds(), gone);
+        assert_eq!(kinds_with(|pane| pane.gone), gone);
     }
 
     /// A window part that does not read groups nothing, and the engine
