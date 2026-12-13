@@ -2118,8 +2118,9 @@ mod tests {
 
     /// The kernel and the engine's crate stay narrow (R4-03): the lines
     /// of their sources without their tests, the kernel's with
-    /// `kernel/base`'s, have a ceiling, today's lines rounded up to the
-    /// next 100. One over its ceiling fails, and so does one more than
+    /// `kernel/base`'s, have a ceiling: their lines as the list was born
+    /// (the kernel's set to main's true number, Roma 2026-12-13, #2797).
+    /// One over its ceiling fails, and so does one more than
     /// `NARROW_SLACK` lines under it, whose ceiling falls to it: wide, so
     /// two PRs that each cut some do not redden `main` together. What
     /// either gains belongs in a module, or a part of its own.
