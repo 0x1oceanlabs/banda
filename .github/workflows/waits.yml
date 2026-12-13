@@ -12,9 +12,8 @@
 # PR gets it too), so a run that comes late, or again, judges what the PR
 # says now.
 #
-# In the merge queue it reads the PR whose group it is, as its branch
-# names it (gh-readonly-queue/main/pr-<n>-<sha>): one labelled after it
-# joined the queue fails its group, and leaves it.
+# In the merge queue it reads the PR its group's branch names,
+# gh-readonly-queue/main/pr-<n>-<sha> (ci/README.md, "The merge queue").
 name: waits
 
 on:

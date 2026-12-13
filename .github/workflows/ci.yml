@@ -16,8 +16,7 @@ name: ci
 
 on:
   pull_request:
-  # The merge queue's group: PRs on top of main and of each other, tested
-  # whole before any merges (#2797). Like a push, it runs every part.
+  # Main's merge queue (#2797, ci/README.md).
   merge_group:
   push:
     branches: [main]
@@ -27,8 +26,8 @@ on:
 permissions:
   contents: read
 
-# A new push to a PR cancels the run of the one before. Each commit on main,
-# and each merge group, has a group of its own: a group keeps one run
+# A new push to a PR cancels the run of the one before. Each commit on main
+# or in the merge queue has a group of its own: a group keeps one run
 # waiting, so in one group for main a merge dropped the waiting run of the
 # merge before it (#2564).
 concurrency:
@@ -59,15 +58,24 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 2
-      # A PR's checkout is its merge with main, whose first parent is main.
+      # A PR's checkout is its merge with main, whose first parent is main;
+      # a merge group's is its PRs on main, at the group's base. A push
+      # runs every part.
       # `code` is all but the docs and banda.so's own files (site/, its
       # vercel.json); `reviewed` asks no review of these either, nor of
       # tests (scripts/reviewed.mjs). `rust` is the Rust and what builds
       # it, all `windows` and `fence` check. `site` is what banda.so is
       # built of, as vercel.json's ignoreCommand lists it.
       - id: diff
+        env:
+          GROUP_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
-          changes() { [[ "$GITHUB_EVENT_NAME" != pull_request ]] || ! git diff --quiet HEAD^1 HEAD -- "$@"; }
+          case $GITHUB_EVENT_NAME in
+            pull_request) base=HEAD^1 ;;
+            merge_group) base=$GROUP_BASE && git fetch -q --depth=1 origin "$base" ;;
+            *) base= ;;
+          esac
+          changes() { [[ -z $base ]] || ! git diff --quiet "$base" HEAD -- "$@"; }
           if changes . ':!*.md' ':!docs/' ':!site/' ':!vercel.json'; then code=true; else code=false; fi
           if changes site/ vercel.json client/ui/src/styles/theme.css sdk/contract/src/generated/look/tokens.css docs/design/kit/mark.js \
             pnpm-lock.yaml pnpm-workspace.yaml .github/workflows/ci.yml scripts/check.sh; then site=true; else site=false; fi

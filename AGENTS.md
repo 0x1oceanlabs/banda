@@ -153,8 +153,7 @@ One change, one branch, one PR. Nothing is pushed straight to `main`.
 6. **Check what you touched** ([below](#checks-before-a-pr)).
 7. **Open the PR and arm the merge:** `gh pr merge --auto --rebase`, and
    go on. The PR merges itself once `ci` and `not waiting for Roma` are
-   green, through main's merge queue: there `ci` runs once more on main
-   with the PRs ahead of it, and the PR merges only if that passes
+   green, through main's merge queue
    ([`ci/README.md`](ci/README.md#the-merge-queue)). Its description says
    steps 4 and 5 in a line each, `Review: high, 7 found, 7 fixed` and
    `Simplify: done`, and a slice's PR its design, `Design: #n`
