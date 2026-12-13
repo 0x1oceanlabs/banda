@@ -811,31 +811,39 @@ test("the sidebar's frame keeps under its ceiling, and the ceiling follows it do
 /**
  * No file grows past its size (the deep refactor plan's §7, check 9):
  * each source file over `LONG` lines, but tests and what is generated,
- * has a ceiling, today's lines rounded up to the next 50. A file over its
- * ceiling fails, and so does one more than `LONG_SLACK` lines under it,
- * whose ceiling falls to it; a file not listed fails once it passes
- * `LONG`. What a long file gains goes into a module of its own.
+ * has a ceiling, `longCeiling` of its lines. A file over its ceiling
+ * fails, and so does one whose ceiling is more than `LONG_SLACK` above
+ * that rule's, which then falls to it: a file has 50 lines or more to lose
+ * before then, so two PRs that each cut a few do not meet there. A file
+ * not listed fails once it passes `LONG`. What a long file gains goes into
+ * a module of its own.
  */
 const LONG = 1000
+const LONG_ROOM = 20
 const LONG_SLACK = 50
+/** A long file's ceiling (#2797, Roma 2026-12-12): its lines and at least
+ * `LONG_ROOM` more, rounded up to 50, so two PRs that each add a few lines
+ * to a file whose ceiling was just set cannot meet at it.
+ * `engine/src/apps.rs`'s `long_ceiling` is its twin. */
+const longCeiling = (lines: number) => Math.ceil((lines + LONG_ROOM) / 50) * 50
 // list: ts-long-files
 const LONG_FILES: [string, number][] = [
-  ["apps/agents/pane/src/thread/CrewPane.tsx", 1400],
-  ["apps/browser/pane/src/BrowserPane.tsx", 2150],
+  ["apps/agents/pane/src/thread/CrewPane.tsx", 1450],
+  ["apps/browser/pane/src/BrowserPane.tsx", 2200],
   ["apps/files/pane/src/TreePane.tsx", 1700],
   ["apps/terminal/pane/src/TerminalPane.tsx", 1250],
-  ["client/core/src/hosts.ts", 1450],
-  ["client/desktop/src/hosts.ts", 1450],
-  ["client/desktop/src/routes.ts", 1779],
+  ["client/core/src/hosts.ts", 1500],
+  ["client/desktop/src/hosts.ts", 1500],
+  ["client/desktop/src/routes.ts", 1800],
   ["client/ghostty/src/t3/core.ts", 1600],
-  ["client/ghostty/src/t3/surface.ts", 2500],
-  ["client/ui/src/components/banda-mark.tsx", 2100],
+  ["client/ghostty/src/t3/surface.ts", 2550],
+  ["client/ui/src/components/banda-mark.tsx", 2150],
   ["client/ui/src/testing/architecture.ts", 1500],
   ["client/web/src/menu/BandaMenu.tsx", 1350],
   ["client/web/src/settings/MachinesSettings.tsx", 1950],
   ["client/web/src/tiling/model.ts", 1300],
   ["client/web/src/tiling/Overview.tsx", 1050],
-  ["sdk/contract/src/engine.ts", 1600],
+  ["sdk/contract/src/engine.ts", 1650],
 ]
 
 /** The step of the deep refactor plan that cuts a listed file, where it
@@ -865,7 +873,7 @@ test("no file grows past its size, and a ceiling follows its file down", () => {
     const ceiling = ceilings.get(name)
     ceilings.delete(name)
     const step = LONG_CUT_BY[name]
-    const road = `move a part out into a module of its own${step ? ` (${step} of the deep refactor plan)` : ""}, or lower the ceiling if it shrank`
+    const road = `move a part out into a module of its own${step ? ` (${step} of the deep refactor plan)` : ""}`
     if (ceiling === undefined)
       return lines > LONG
         ? [`${name} has ${lines} lines, over ${LONG}: ${road}`]
@@ -874,9 +882,9 @@ test("no file grows past its size, and a ceiling follows its file down", () => {
       return [
         `${name} has ${lines} lines, over its ceiling ${ceiling}: ${road}`,
       ]
-    if (ceiling - lines > LONG_SLACK)
+    if (ceiling > longCeiling(lines) + LONG_SLACK || ceiling % 50 > 0)
       return [
-        `${name} has ${lines} lines, ${ceiling - lines} under its ceiling ${ceiling}: lower it`,
+        `${name} has ${lines} lines: its ceiling is ${longCeiling(lines)}, not ${ceiling} (#2797)`,
       ]
     return []
   })

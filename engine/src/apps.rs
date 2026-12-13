@@ -1831,40 +1831,51 @@ mod tests {
         }
     }
 
+    /// A long file's ceiling (#2797, Roma 2026-12-12): its `lines` and at
+    /// least `LONG_ROOM` more, rounded up to 50, so two PRs that each add
+    /// a few lines to a file whose ceiling was just set cannot meet at it.
+    /// `client/web/src/architecture.test.ts`'s `longCeiling` is its twin.
+    fn long_ceiling(lines: usize) -> usize {
+        (lines + LONG_ROOM).div_ceil(50) * 50
+    }
+
     /// No file grows past its size (the deep refactor plan's §7, check 9):
     /// each crate's source file over `LONG` lines, its tests cut, has a
-    /// ceiling, today's lines rounded up to the next 50. A file over its
-    /// ceiling fails, and so does one more than `LONG_SLACK` lines under
-    /// it, whose ceiling falls to it; a file not listed fails once it
-    /// passes `LONG`. What a long file gains goes into a module of its own.
+    /// ceiling, `long_ceiling` of its lines. A file over its ceiling
+    /// fails, and so does one whose ceiling is more than `LONG_SLACK`
+    /// above that rule's, which then falls to it: a file has 50 lines or
+    /// more to lose before then, so two PRs that each cut a few do not
+    /// meet there. A file not listed fails once it passes `LONG`. What a
+    /// long file gains goes into a module of its own.
     const LONG: usize = 1000;
+    const LONG_ROOM: usize = 20;
     const LONG_SLACK: usize = 50;
     // list: rust-long-files
     const LONG_FILES: &[(&str, usize)] = &[
-        ("apps/agents/engine/src/lib.rs", 3200),
-        ("apps/agents/engine/src/model.rs", 2550),
-        ("apps/agents/engine/src/store.rs", 3550),
-        ("apps/agents/engine/src/to_machine.rs", 1150),
-        ("apps/agents/engine/src/transcript.rs", 1050),
-        ("apps/browser/engine/src/lib.rs", 1200),
+        ("apps/agents/engine/src/lib.rs", 3250),
+        ("apps/agents/engine/src/model.rs", 2600),
+        ("apps/agents/engine/src/store.rs", 3600),
+        ("apps/agents/engine/src/to_machine.rs", 1200),
+        ("apps/agents/engine/src/transcript.rs", 1100),
+        ("apps/browser/engine/src/lib.rs", 1250),
         ("apps/files/engine/src/lib.rs", 1200),
         ("engine/src/main.rs", 1550),
-        ("kernel/src/project.rs", 1900),
-        ("kernel/src/projects.rs", 1450),
-        ("kernel/src/store.rs", 1200),
+        ("kernel/src/project.rs", 1950),
+        ("kernel/src/projects.rs", 1500),
+        ("kernel/src/store.rs", 1250),
         ("platform/apps/engine/src/folder.rs", 1150),
         ("platform/apps/engine/src/tree.rs", 1200),
         ("platform/fence/src/linux/launch.rs", 1050),
-        ("platform/harnesses/engine/src/accounts/mod.rs", 1250),
-        ("platform/harnesses/engine/src/list.rs", 1300),
+        ("platform/harnesses/engine/src/accounts/mod.rs", 1300),
+        ("platform/harnesses/engine/src/list.rs", 1350),
         ("platform/look/engine/src/keys.rs", 1100),
-        ("platform/look/engine/src/lib.rs", 1450),
-        ("platform/network/engine/src/lib.rs", 2622),
+        ("platform/look/engine/src/lib.rs", 1500),
+        ("platform/network/engine/src/lib.rs", 2650),
         ("platform/tiling/src/model.rs", 1450),
-        ("platform/updates/engine/src/lib.rs", 1500),
+        ("platform/updates/engine/src/lib.rs", 1550),
         ("platform/workspaces/engine/src/lib.rs", 1950),
         ("tools/fake-agent/src/main.rs", 2300),
-        ("tools/fake-agent/src/subagents.rs", 1050),
+        ("tools/fake-agent/src/subagents.rs", 1100),
     ];
 
     /// The step of the deep refactor plan that cuts a listed file, where it
@@ -1938,7 +1949,7 @@ mod tests {
             let ceiling = ceilings.remove(name.as_str());
             let step = LONG_CUT_BY.iter().find(|(each, _)| *each == name);
             let road = format!(
-                "move a part out into a module of its own{}, or lower the ceiling if it shrank",
+                "move a part out into a module of its own{}",
                 step.map(|(_, step)| format!(" ({step} of the deep refactor plan)"))
                     .unwrap_or_default()
             );
@@ -1946,8 +1957,14 @@ mod tests {
                 None if lines > LONG => wrong.push(format!(
                     "{name} has {lines} lines without its tests, over {LONG}: {road}"
                 )),
+                Some(ceiling) if ceiling > long_ceiling(lines) + LONG_SLACK || ceiling % 50 > 0 => {
+                    wrong.push(format!(
+                        "{name} has {lines} lines without its tests: its ceiling is {}, not {ceiling} (#2797)",
+                        long_ceiling(lines)
+                    ))
+                }
                 Some(ceiling) => {
-                    wrong.extend(against_ceiling(&name, lines, ceiling, LONG_SLACK, &road))
+                    wrong.extend(against_ceiling(&name, lines, ceiling, usize::MAX, &road))
                 }
                 None => {}
             }
