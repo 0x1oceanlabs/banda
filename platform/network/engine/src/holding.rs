@@ -24,14 +24,14 @@
 
 use crate::dialled::{DialledTeam, Seed, TeamAt};
 use crate::going::{At, Gone, HELD_LONG, Hello, Pinged, Reach, Road, Welcomed, reach_of};
-use crate::{Machine, Paired};
+use crate::{Machine, Member, Paired};
 use banda_kernel::{Call, DeviceId, Refusal, Stream, watching_as};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
-use tokio::time::{Instant, MissedTickBehavior};
+use tokio::time::{Instant, MissedTickBehavior, interval_at, sleep_until};
 use ts_rs::TS;
 
 /// How often a held session is asked whether its door still answers.
@@ -156,7 +156,7 @@ impl Holding {
         let said = self.said.clone();
         let mut why = None;
         loop {
-            if self.said.is_closed() && self.let_go() {
+            if self.let_go() {
                 return;
             }
             // Nobody hearing it ends whatever it does.
@@ -171,19 +171,29 @@ impl Holding {
     /// wait before the next. `why` it went anew is said with the next
     /// road, and kept anew as this one ends.
     async fn once(&mut self, why: &mut Option<String>) {
+        // Watched before it is read, so no change made meanwhile is missed.
+        let record = &mut self.record();
         let Some(machine) = self.machine() else {
             let why = "This device reaches that machine no more.".to_owned();
             self.say(Held::of(Reach::Away { why }));
-            return self.wait(None, None).await;
+            return self.wait(record, None, None).await;
         };
         self.say(Held {
             why: why.clone(),
             ..Held::of(Reach::Connecting)
         });
         let door = machine.relay.is_none() || self.door_after.is_none_or(|at| at <= Instant::now());
-        let (doors, seed) = (self.doors.clone(), self.seed.clone());
-        let went = (self.paired).go_as(doors.as_ref(), self.device, &machine, &seed, door, false);
-        let (reach, session) = match went.await {
+        let went = (self.paired)
+            .go_as(
+                self.doors.as_ref(),
+                self.device,
+                &machine,
+                &self.seed,
+                door,
+                false,
+            )
+            .await;
+        let (reach, session) = match went {
             Ok(went) => went,
             Err(refusal) => {
                 // No state there is kept for it: the record's change is
@@ -191,16 +201,16 @@ impl Holding {
                 self.say(Held::of(Reach::Away {
                     why: refusal.message,
                 }));
-                return self.wait(Some(&machine), None).await;
+                return self.wait(record, Some(&machine), None).await;
             }
         };
         let (Reach::Live { road }, Some(session)) = (&reach, session) else {
             self.say(Held::of(reach.clone()));
-            return self.wait(Some(&machine), Some(&reach)).await;
+            return self.wait(record, Some(&machine), Some(&reach)).await;
         };
         let ended = match self.address(*road, &machine).await {
             Ok(address) => {
-                self.live(*road, session, address, &machine, why.take())
+                self.live(record, *road, session, address, &machine, why.take())
                     .await
             }
             Err(why) => Reach::Away { why },
@@ -212,9 +222,18 @@ impl Holding {
             *why = Some(dropped.clone());
         }
         let reaches = &self.paired.0.dialler.reaches;
-        let reach = reaches.ended(self.at, ended.clone()).unwrap_or(ended);
+        let reach = reaches.ended(self.at, ended);
         self.say(Held::of(reach.clone()));
-        self.wait(Some(&machine), Some(&reach)).await;
+        self.wait(record, Some(&machine), Some(&reach)).await;
+    }
+
+    /// This device's record here, watched.
+    fn record(&self) -> Record {
+        let paired = &self.paired.0;
+        Record {
+            kept: paired.kept.subscribe(),
+            members: paired.members.subscribe(),
+        }
     }
 
     /// The machine as this device's record has it now.
@@ -241,17 +260,15 @@ impl Holding {
 
     /// Waits until the record or the state there is no longer the
     /// `machine` and `reach` its go ended at, or the wait of the away it
-    /// ended at ends, or no longer stands, as a connection was made there:
-    /// another machine's state does not wake it.
-    async fn wait(&self, machine: Option<&Machine>, reach: Option<&Reach>) {
-        let paired = &self.paired.0;
-        let reaches = &paired.dialler.reaches;
-        let (mut kept, mut members) = (paired.kept.subscribe(), paired.members.subscribe());
+    /// ended at ends, or no longer stands, as a connection was made there.
+    async fn wait(&self, record: &mut Record, machine: Option<&Machine>, reach: Option<&Reach>) {
+        let reaches = &self.paired.0.dialler.reaches;
         let mut changes = reaches.changes();
+        if self.machine().as_ref() != machine {
+            return;
+        }
         loop {
-            let now = reaches.of(&self.at);
-            let moved = reach.is_some_and(|reach| Some(reach) != now.as_ref());
-            if moved || self.machine().as_ref() != machine {
+            if reach.is_some_and(|reach| Some(reach) != reaches.of(&self.at).as_ref()) {
                 return;
             }
             let until = reach.and(reaches.waits_until(&self.at));
@@ -259,11 +276,11 @@ impl Holding {
                 return;
             }
             tokio::select! {
-                Ok(()) = kept.changed() => {}
-                Ok(()) = members.changed() => {}
+                changed = record.changed() => if !changed || self.machine().as_ref() != machine {
+                    return;
+                },
                 Ok(()) = changes.changed() => {}
-                () = tokio::time::sleep_until(until.unwrap_or_else(Instant::now)), if until.is_some() => return,
-                else => return,
+                () = sleep_until(until.unwrap_or_else(Instant::now)), if until.is_some() => return,
             }
         }
     }
@@ -297,6 +314,7 @@ impl Holding {
     /// connection kept for it is closed as it ends, or as it is let go of.
     async fn live(
         &mut self,
+        record: &mut Record,
         mut road: Road,
         mut session: Box<dyn Welcomed>,
         address: String,
@@ -309,16 +327,15 @@ impl Holding {
             host_key: self.host_key.clone(),
             relay: machine.relay.clone().filter(|_| road == Road::Relay),
         };
-        let paired = &self.paired.0;
-        let (mut kept, mut members) = (paired.kept.subscribe(), paired.members.subscribe());
         self.held_at(road, address, why, machine);
+        // A door with no address the page opens is not asked again.
+        let door = machine.door.as_deref().and_then(socket);
         let mut since = Instant::now();
-        let mut pings = tokio::time::interval(PINGS_EVERY);
+        let mut pings = interval_at(Instant::now() + PINGS_EVERY, PINGS_EVERY);
         pings.set_missed_tick_behavior(MissedTickBehavior::Delay);
-        pings.tick().await;
         let mut missed = 0;
         let ended = loop {
-            let door = (machine.door.as_deref().filter(|_| road == Road::Relay)).map(|door| {
+            let door = (door.as_deref().filter(|_| road == Road::Relay)).map(|door| {
                 let at = self
                     .door_after
                     .get_or_insert_with(|| Instant::now() + self.door_wait);
@@ -341,25 +358,22 @@ impl Holding {
                         Err(_) => break self.ended(road, since, "it took no ping"),
                     }
                 }
-                Ok(()) = kept.changed() => if self.machine().as_ref() != Some(machine) {
+                changed = record.changed() => if !changed || self.machine().as_ref() != Some(machine) {
                     break Reach::Away { why: "its record here changed".to_owned() };
                 },
-                Ok(()) = members.changed() => if self.machine().as_ref() != Some(machine) {
-                    break Reach::Away { why: "its record here changed".to_owned() };
-                },
-                () = tokio::time::sleep_until(door.map_or_else(Instant::now, |(_, at)| at)), if door.is_some() => {
-                    let Some((door, _)) = door else { continue };
-                    let doors = self.doors.clone();
-                    let again = (self.paired).door_as(doors.as_ref(), self.device, machine, &self.seed);
-                    match (again.await, socket(door)) {
-                        (Ok(welcomed), Some(address)) => {
+                () = sleep_until(door.map_or_else(Instant::now, |(_, at)| at)), if door.is_some() => {
+                    let again = (self.paired)
+                        .door_as(self.doors.as_ref(), self.device, machine, &self.seed)
+                        .await;
+                    match (again, door) {
+                        (Ok(welcomed), Some((address, _))) => {
                             carried.release().await;
                             (road, session, since, missed) = (Road::Door, welcomed, Instant::now(), 0);
                             (self.door_wait, self.door_after) = (DOOR_FIRST, None);
                             pings.reset();
                             self.paired.0.dialler.reaches.set(self.at, Reach::Live { road });
                             let why = "its door on the tailnet answers again".to_owned();
-                            self.held_at(road, address, Some(why), machine);
+                            self.held_at(road, address.to_owned(), Some(why), machine);
                         }
                         // Removed there: the relay says no more than its door.
                         (Err(refused @ Gone::Refused(_)), _) => break reach_of(Err(refused)),
@@ -457,6 +471,26 @@ impl Drop for Carried {
                     .await;
             });
         }
+    }
+}
+
+/// This device's record here, watched: what it keeps, and its members.
+struct Record {
+    kept: watch::Receiver<u64>,
+    members: watch::Receiver<Vec<Member>>,
+}
+
+impl Record {
+    /// Waits until the record changes; false where it is kept no more.
+    async fn changed(&mut self) -> bool {
+        let changed = tokio::select! {
+            changed = self.kept.changed() => changed.is_ok(),
+            changed = self.members.changed() => changed.is_ok(),
+        };
+        // One write may change both: it is read once.
+        self.kept.mark_unchanged();
+        self.members.mark_unchanged();
+        changed
     }
 }
 
