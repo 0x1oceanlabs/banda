@@ -6,6 +6,7 @@
 export {
   type ActAnswer,
   type ActAsk,
+  type BytesUse,
   type Cap,
   type Device,
   type DoorFound,

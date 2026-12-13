@@ -19,22 +19,17 @@ import type { Address } from "@banda/contract"
 import { Effect } from "effect"
 import { writeWholeFrom } from "./whole"
 
-/** The hosts of `app://` main relays, each by its route on the engine: a
- * file's bytes, in ranges, a page, into a frame alone, and bytes going up
- * by a token a module's command gave (P4-2). */
-const ROUTES: Readonly<Record<string, string>> = {
-  files: "b",
-  preview: "p",
-  upload: "u",
-}
-
-/** What each route takes: bytes and a page are read, and bytes go up by
- * a PUT, its CORS preflight before it, as the page's origin is not the
- * upload host's. */
-const METHODS: Readonly<Record<string, readonly string[]>> = {
-  b: ["GET", "HEAD"],
-  p: ["GET", "HEAD"],
-  u: ["PUT", "OPTIONS"],
+/** The hosts of `app://` main relays, each by its route on the engine
+ * and the methods it takes: a file's bytes, in ranges, and a page, into a
+ * frame alone, are read; bytes go up by a token a module's command gave
+ * (P4-2), by a PUT, its CORS preflight before it, as the page's origin is
+ * not the upload host's. */
+export const HOSTS: Readonly<
+  Record<string, { route: string; methods: readonly string[] }>
+> = {
+  files: { route: "b", methods: ["GET", "HEAD"] },
+  preview: { route: "p", methods: ["GET", "HEAD"] },
+  upload: { route: "u", methods: ["PUT", "OPTIONS"] },
 }
 
 /**
@@ -89,10 +84,10 @@ export type Named = {
 export function namedBy(url: string): Named | null {
   if (!URL.canParse(url)) return null
   const asked = new URL(url)
-  const route = Object.hasOwn(ROUTES, asked.host) ? ROUTES[asked.host] : null
+  const host = Object.hasOwn(HOSTS, asked.host) ? HOSTS[asked.host] : null
   const [, machine = null, token] = NAMED.exec(asked.pathname) ?? []
-  if (!route || !token || asked.search) return null
-  return { machine, route, token }
+  if (!host || !token || asked.search) return null
+  return { machine, route: host.route, token }
 }
 
 /** Where the engine listening at `address` serves `named`: over plain
@@ -169,7 +164,7 @@ export async function copyTo(
  * `app://upload`: the engine's that gave its token, relayed, wherever
  * `addressOf` says it listens now, so a link goes on working when ssh
  * comes back on a new port. A URL that names no token is refused here,
- * and never asked; a method its host does not take too (`METHODS`).
+ * and never asked; a method its host does not take too (`HOSTS`).
  * While `addressOf` waits, as for an engine between runs or a machine
  * that is away, the request waits, and goes once there is an address:
  * Electron does not tell a handler that the page gave up, so one given up
@@ -186,7 +181,7 @@ export const relay = <E, R>(
   Effect.gen(function* () {
     const named = namedBy(request.url)
     if (!named) return missing()
-    if (!METHODS[named.route]?.includes(request.method))
+    if (!HOSTS[new URL(request.url).host]?.methods.includes(request.method))
       return new Response(null, { status: 405 })
     return yield* addressOf(named.machine).pipe(
       Effect.flatMap((address) =>

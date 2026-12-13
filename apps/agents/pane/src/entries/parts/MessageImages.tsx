@@ -52,7 +52,7 @@ export function imageReader(
   // the Thread and the composer may show one image at once.
   const made = new Set<string>()
   let era = 0
-  const tokens = readsTokensOf(engine)
+  let tokens = readsTokensOf(engine)
   const base64 = (image: ImageId) =>
     engine.call("agents.image", { image }, { project }).then(urlOf)
   const ask = async (image: ImageId) => {
@@ -62,11 +62,12 @@ export function imageReader(
       .call("agents.image", { image, token: true }, { project })
       // An engine before `token` (#3213) refuses it as a parameter it
       // does not take, `invalid`: a refusal `agents.image` gives nothing
-      // else.
+      // else. It is not asked for one again.
       .catch((error: unknown) => {
-        if (error instanceof Refused && error.refusal.code === "invalid")
-          return null
-        throw error
+        if (!(error instanceof Refused) || error.refusal.code !== "invalid")
+          throw error
+        tokens = false
+        return null
       })
     if (!answer) return base64(image)
     if (!answer.token) return urlOf(answer)

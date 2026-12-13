@@ -101,12 +101,7 @@ export class Needs {
       // decision 4); a call that never got its answer fails as it is.
       const refusal = (error as { refusal?: Refusal }).refusal
       if (!refusal) throw error
-      const none = refusal.message.startsWith(NONE)
-      if (
-        refusal.code !== "invalid" ||
-        (!none && refusal.unknown !== row.needs)
-      )
-        return
+      if (!lacks(refusal, row.needs)) return
     }
     return {
       code: "invalid",

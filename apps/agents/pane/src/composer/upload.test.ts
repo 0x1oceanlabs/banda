@@ -63,6 +63,9 @@ test("an engine before agents.upload, and a session this device does not read, t
     })
     relayBytesFrom(older.engine)
     expect(await bytesOf(older.engine, "p", "keep", FILE)).toEqual(BASE64)
+    // It is not asked again.
+    expect(await bytesOf(older.engine, "p", "keep", FILE)).toEqual(BASE64)
+    expect(older.call).toHaveBeenCalledTimes(1)
   }
 
   const unread = session(() => ({ token: "t1", until: 1 }))

@@ -23,17 +23,25 @@ import {
   type Engine,
   type Invited,
   invitedIn,
-  type Params,
 } from "@banda/contract"
 import type { Machine } from "@banda/contract/network"
 import type { Look } from "@banda/contract/look"
 import {
+  type BytesUse,
   type Device,
   doorParts,
   doorSocket,
   type HostState,
   sameData,
 } from "@banda/core"
+
+/** The route of a door's engine each byte URL is at. */
+const ROUTE: Readonly<Record<BytesUse, string>> = {
+  file: "b",
+  media: "b",
+  page: "p",
+  upload: "u",
+}
 
 /** What this device keeps of itself: a few values by name. A browser's
  * is IndexedDB, which alone keeps a key WebCrypto does not hand out. */
@@ -412,7 +420,7 @@ export function browserDevice(
      */
     bytes: (
       token: string,
-      use: Params<"bytes.issue">["use"] | "upload",
+      use: BytesUse,
       machine: string | null
     ): string | null => {
       const address =
@@ -423,8 +431,7 @@ export function browserDevice(
       const at = address === undefined ? undefined : doorParts(address)
       if (!at) return null
       const base = `${at.local ? "http" : "https"}://${at.host}`
-      const route = use === "page" ? "p" : use === "upload" ? "u" : "b"
-      return `${base}/${route}/${token}`
+      return `${base}/${ROUTE[use]}/${token}`
     },
     /**
      * Where this machine's engine listens, as the page connects to it:
