@@ -4981,9 +4981,10 @@ mod tests {
         use crate::model::ToolKind;
         use crate::pages::{TaskAsk, read};
         let kept = kept();
-        let mut edits = Vec::new();
+        let (mut edits, mut turns) = (Vec::new(), Vec::new());
         for text in ["First", "Second"] {
             let (turn, _) = kept.turn(text);
+            turns.push(turn);
             let lane = kept.lane(turn, None).id;
             kept.put(Some(turn), reply(text), None);
             edits.push(kept.put(Some(turn), call(ToolKind::Edit), Some(lane)));
@@ -4995,7 +4996,14 @@ mod tests {
             before: None,
         };
         let page = read(&kept.sql, &ask).unwrap();
-        assert_eq!(page.items.len(), 2, "the second turn, whole");
+        assert!(
+            page.items.iter().all(|item| item.turn == Some(turns[1])),
+            "the second turn alone"
+        );
+        assert!(
+            matches!(page.items[0].body, Body::Message { .. }),
+            "from its start"
+        );
         let of = |page: &crate::pages::Paged| page.edits.iter().map(|e| e.id).collect::<Vec<_>>();
         assert_eq!(of(&page), vec![edits[1]]);
         let whole = read(
