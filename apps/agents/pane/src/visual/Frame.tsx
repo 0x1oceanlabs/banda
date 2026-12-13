@@ -16,7 +16,7 @@ import type { Engine, ProjectId } from "@banda/contract"
 import type { Fit, VisualId } from "@banda/contract/agents"
 import {
   type Mint,
-  pageUrl,
+  tokenUrl,
   useMinted,
   useRestarts,
 } from "@banda/ui/hooks/use-file-url"
@@ -107,7 +107,7 @@ function useAddress(
         )
         .then(({ token, dressed }) => {
           if (dressed !== true) return false
-          const url = pageUrl(engine, token)
+          const url = tokenUrl(engine, token, "page")
           return url && lookedAt(url, lookNow())
         }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- made again on purpose

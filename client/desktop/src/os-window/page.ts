@@ -65,8 +65,9 @@ export const cspOf = (framed: readonly string[]) =>
     "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
     // An extension's button shows its icon from crx:// (the browser's
-    // extensions, @banda/browser-desktop).
-    "img-src 'self' data: crx: app://files",
+    // extensions, @banda/browser-desktop); a message's picture, read
+    // whole from the byte host, from its blob: URL (P4-2).
+    "img-src 'self' data: blob: crx: app://files",
     "media-src 'self' app://files",
     "font-src 'self' data:",
     // The engine, and another machine's through this machine's loopback,

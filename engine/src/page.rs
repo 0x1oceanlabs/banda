@@ -47,13 +47,15 @@ const OWN: &str = "channels";
 /// own files, its own door, and WebAssembly shipped with it, which
 /// Ghostty draws terminals with. Styles may be inline, as the page's
 /// components set lengths; scripts may not. A file's bytes and a page of
-/// a Pane come from this door too. Nothing frames it. [`policy`] adds the
+/// a Pane come from this door too, and a picture read whole from it is
+/// shown from its `blob:` URL, as a message's is (P4-2). Nothing frames
+/// it. [`policy`] adds the
 /// doors of the other machines to what it may connect to, and show
 /// pictures, media and frames from.
 const POLICY: &str = "default-src 'self'; \
     script-src 'self' 'wasm-unsafe-eval'; \
     style-src 'self' 'unsafe-inline'; \
-    img-src 'self' data:; \
+    img-src 'self' data: blob:; \
     media-src 'self'; \
     frame-src 'self'; \
     font-src 'self' data:; \
