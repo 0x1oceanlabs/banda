@@ -55,7 +55,7 @@ Here (`useCurrent` in `sources.ts`), and `sidebar.toml`'s look comes in
 as data. The new window's folder only places it.
 
 A card there takes its lines from its place, not from `sidebar.toml`'s
-`lines` (`sectionLines` in `cards/model.ts`): two in Your turn, with what
+`card` (`sectionLines` in `cards/model.ts`): two in Your turn, with what
 it waits for, and one everywhere else. Its Project is its Sign alone, at
 the end of line 2 or before the time of a card of one line; its machine
 is its sign with no name; its Plan's count stays, before the sign; its

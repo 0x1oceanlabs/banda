@@ -153,8 +153,8 @@ export type CardModel = {
   /** It stands on a free workspace, away from its Project's (ADR 0102,
    * decision 6). */
   strayed?: true
-  /** Its call's word, with its `tone`, as line 2 says it: a card of one
-   * line has nowhere to draw it. */
+  /** Line 2's word, its call's or "Waits on": a card of one line has
+   * nowhere to draw it. */
   word?: Word
   /** Its Agent put it off, as it stands in Later (ADR 0074, decision
    * 10). */
@@ -283,18 +283,18 @@ export function cardOf(input: CardOf): CardModel {
   const quiet = stand === "turn" || stand === "open" ? undefined : stand
   // In sections its place says how many lines it has, and its time is
   // grey: the call's colour is its mark's alone.
-  const size = view.sections ? (place === "turn" ? 2 : 1) : view.lines
+  const two = view.sections ? place === "turn" : view.lines > 1
   return {
     stand,
     place,
     title: listed.title,
     lines: view.sections
-      ? sectionLines(lines, size === 2, row.project)
-      : linesAt(lines, size),
+      ? sectionLines(lines, two, row.project)
+      : linesAt(lines, view.lines),
     ...(tone ? { tone } : {}),
-    ...(tone && word ? { word } : {}),
+    ...(word ? { word } : {}),
     ...(quiet ? { quiet } : {}),
-    time: timeOf(row, at, view.sections ? undefined : tone, size > 1),
+    time: timeOf(row, at, view.sections ? undefined : tone, two),
     ...(does ? { does } : {}),
     ...(subagents ? { subagents } : {}),
     ...(away === undefined
@@ -356,16 +356,14 @@ function sectionLines(
   const machine = iconOf(third)
   // Its own sign, a child's too, whose line 3 names its parent.
   const sign: Slot = { kind: "project", project, alone: true }
-  // Line 1's right ends with its time: on a row of one the sign stands
-  // before it.
-  const before = first.right.slice(0, -1)
-  const time = first.right.slice(-1)
+  const top = [...machine, ...first.right]
   return two
     ? [
-        { left: first.left, right: [...machine, ...first.right] },
+        { left: first.left, right: top },
         { left: second.left, right: [...second.right, sign] },
       ]
-    : [{ left: first.left, right: [...machine, ...before, sign, ...time] }]
+    : // Line 1's right ends with its time: the sign stands before it.
+      [{ left: first.left, right: top.toSpliced(-1, 0, sign) }]
 }
 
 /** `machine`'s slot on `row`'s card: by its name too, unless it shows by
