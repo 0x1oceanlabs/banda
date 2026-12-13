@@ -555,9 +555,9 @@ pub fn answer(answer: impl serde::Serialize) -> Result<serde_json::Value, Refusa
 ///
 /// - `pub(crate) fn method_right(name) -> Option<Right>`, for [`Module::right`](crate::Module::right);
 /// - `pub(crate) fn method_kind(name) -> Option<Kind>`, for [`Module::kind`](crate::Module::kind);
-/// - `pub(crate) async fn dispatch(&self, ask, name, params) -> Result<Value, Refusal>`,
+/// - `async fn dispatch(&self, ask, name, params) -> Result<Value, Refusal>`,
 ///   for [`Module::call`](crate::Module::call);
-/// - `pub(crate) async fn dispatch_stream(&self, ask, name, params) -> Result<Stream, Refusal>`,
+/// - `async fn dispatch_stream(&self, ask, name, params) -> Result<Stream, Refusal>`,
 ///   for [`Module::stream`](crate::Module::stream);
 /// - `fn method_tools(module) -> Vec<Tool>`, the lines marked `tool`, for
 ///   [`Module::tools`](crate::Module::tools); every line's params implement
@@ -583,7 +583,6 @@ macro_rules! methods {
         }
     ) => {
         impl $ty {
-            /// The right the method `name`, without its prefix, needs, or `None`.
             pub(crate) fn method_right(name: &str) -> Option<$crate::Right> {
                 $( if name == $crate::methods::bare(stringify!($name)) {
                     return Some($crate::Right::$right);
@@ -591,7 +590,6 @@ macro_rules! methods {
                 None
             }
 
-            /// The kind of the method `name`, without its prefix, or `None`.
             #[allow(dead_code)]
             pub(crate) fn method_kind(name: &str) -> Option<$crate::Kind> {
                 $( if name == $crate::methods::bare(stringify!($name)) {
@@ -600,8 +598,7 @@ macro_rules! methods {
                 None
             }
 
-            /// Answers the method `name`, without its prefix, asked by `ask`.
-            pub(crate) async fn dispatch(
+            async fn dispatch(
                 &self,
                 ask: $ask,
                 name: &str,
@@ -626,9 +623,8 @@ macro_rules! methods {
                 Err($crate::methods::none(name))
             }
 
-            /// The stream of the method `name`, without its prefix.
             #[allow(dead_code, unused_variables)]
-            pub(crate) async fn dispatch_stream(
+            async fn dispatch_stream(
                 &self,
                 ask: $ask,
                 name: &str,

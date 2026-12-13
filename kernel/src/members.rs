@@ -214,6 +214,15 @@ impl Reads for Asked<'_> {
 }
 
 impl Members {
+    pub(crate) async fn call(
+        &self,
+        ask: Asked<'_>,
+        name: &str,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, Refusal> {
+        self.dispatch(ask, name, params).await
+    }
+
     /// Reads the members through from `machine`'s log. A log that says
     /// none has the owner as its one member, an admin, and says so first
     /// (ADR 0179, decision 19): an engine before this one reads past it.

@@ -604,11 +604,7 @@ impl Kernel {
             no_copy(method, copy)?;
             guest_only(guest, false, method)?;
             self.members.allows(&participant, right, false)?;
-            return self
-                .window
-                .dispatch(participant, own, params)
-                .await
-                .map(plain);
+            return self.window.call(participant, own, params).await.map(plain);
         }
         if let Some(name) = method.strip_prefix("members.")
             && let Some(right) = Members::method_right(name)
@@ -630,7 +626,7 @@ impl Kernel {
             };
             let machine = self.machine.as_deref();
             let ask = crate::members::Asked { own, machine };
-            return self.members.dispatch(ask, name, params).await.map(plain);
+            return self.members.call(ask, name, params).await.map(plain);
         }
         if let Some(own) = own_method(method)
             && let Some(right) = Self::method_right(own)
@@ -827,7 +823,7 @@ impl Kernel {
             && let Some(right) = Window::method_right(own)
         {
             self.members.allows(&participant, right, false)?;
-            return self.window.dispatch_stream(participant, own, params).await;
+            return self.window.stream(participant, own, params).await;
         }
         if method == NAMED
             && let Some(named) = &self.named
