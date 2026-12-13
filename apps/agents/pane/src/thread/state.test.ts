@@ -18,6 +18,7 @@ import {
   fromView,
   withPage,
   withWhole,
+  withAllWhole,
   NOTHING,
   planOf,
   proposedPlan,
@@ -1257,13 +1258,19 @@ test("an entry a page cut is put whole in its place, only while it still says it
     },
   })
   const page = { ...EMPTY, items: [ran("head", true)] }
-  const whole = withWhole(page, ran("head and the rest", false))
+  const was = page.items[0]
+  const whole = withWhole(page, ran("head and the rest", false), was)
   expect(whole.items[0]).toEqual(ran("head and the rest", false))
-  expect(withWhole(whole, ran("older", false))).toBe(whole)
+  // An event on it since it was asked: the read goes nowhere.
+  const since = { ...page, items: [ran("head and more", true)] }
+  expect(withWhole(since, ran("older", false), was)).toBe(since)
 
-  // A read of all, as a find asks, gives it whole too.
+  // A read of all, as a find asks, gives it whole too: before the
+  // entries held, or with all of them held.
   const all = { ...EMPTY, items: [ran("head and the rest", false)] }
   const cut = { ...page, earlier: "t" }
   const found = withPage(cut, all as unknown as ThreadView, "t")
   expect(found.items).toEqual([ran("head and the rest", false)])
+  const held = withAllWhole(page, all as unknown as ThreadView)
+  expect(held.items).toEqual([ran("head and the rest", false)])
 })

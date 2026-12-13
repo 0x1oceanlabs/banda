@@ -20,7 +20,6 @@ import type {
   CrewId,
   FromTask,
   Item,
-  ItemId,
   ListedThread,
   SubagentId,
   TurnView,
@@ -67,7 +66,7 @@ export type ThreadActs = {
   readEarlier?: (all?: boolean) => Promise<boolean>
   /** Reads whole an entry a page cut, `more`, as its Person opens it
    * (P4-1a-2); none where the Thread is read whole. */
-  readWhole?: (entry: ItemId) => void
+  readWhole?: (entry: Item) => Promise<boolean>
   /** Opens the accounts, in Settings → Agents; none where it cannot. */
   accounts?: () => void
   /** How its Person signs in again, below a turn that failed for that. */
@@ -219,7 +218,7 @@ export function ThreadAroundProvider({
             latest.current.readEarlier?.(all) ?? Promise.resolve(true)
         : undefined,
       readWhole: canReadWhole
-        ? (entry) => latest.current.readWhole?.(entry)
+        ? (entry) => latest.current.readWhole?.(entry) ?? Promise.resolve(false)
         : undefined,
       signIn: (turn) => latest.current.signIn(turn),
       openLink: (url) => latest.current.openLink(url),

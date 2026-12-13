@@ -1404,6 +1404,11 @@ async fn a_harness_that_takes_no_system_prompt_gets_the_brief_from_banda_mcp() {
     let view = (world.call(world.person(), "agents.task", json!({ "thread": task })))
         .await
         .unwrap();
+    // One entry, or a page: not both (P4-1a-2).
+    let entry = &view["items"][0]["id"];
+    let both = json!({ "thread": task, "entry": entry, "latest": 5 });
+    let refused = world.call(world.person(), "agents.task", both).await;
+    assert!(refused.unwrap_err().message.contains("give one"));
     let given = &view["told"];
     assert_eq!(given["prompted"], false, "{given}");
     assert_eq!(given["words"], "Answer in Russian.".len(), "{given}");

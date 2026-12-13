@@ -38,7 +38,8 @@ pub(crate) struct TaskAsk {
     #[serde(default)]
     #[ts(optional)]
     pub before: Option<ItemId>,
-    /// This one entry, whole, as a page that cut it said with `more`.
+    /// This one entry, whole, as a page that cut it said with `more`; with
+    /// no `latest` or `before`.
     #[serde(default)]
     #[ts(optional)]
     pub entry: Option<ItemId>,

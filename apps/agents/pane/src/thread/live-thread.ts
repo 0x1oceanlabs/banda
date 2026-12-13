@@ -20,7 +20,15 @@ import {
 import { READ_AGAIN, useLive } from "@banda/ui/hooks/use-live"
 import { useFound } from "@banda/ui/hooks/use-projects"
 import { changedBy, ends, namedBy, startedBy, subOf } from "./facts"
-import { apply, fromView, type ThreadState, withPage, withWhole } from "./state"
+import {
+  apply,
+  fromView,
+  isCut,
+  type ThreadState,
+  withAllWhole,
+  withPage,
+  withWhole,
+} from "./state"
 
 /** Why Banda kept a Thread Supervised, and when, in ms since the epoch. */
 export type Supervised = WhySupervised & { at: number }
@@ -240,26 +248,34 @@ export function useThread(
   const before = live.state === "ready" ? live.view.earlier : undefined
   const change = live.state === "ready" ? live.change : undefined
   const first = live.state === "ready" ? live.view.items[0]?.id : undefined
+  const cut = live.state === "ready" && live.view.items.some(isCut)
   useEffect(() => {
     if (thread !== null) heldOf(thread).first = first
   }, [heldOf, thread, first])
   // One page at a time: the top of the Thread shows while it is read.
-  const reading = useRef<{ before: ItemId; done: Promise<boolean> } | null>(
-    null
-  )
+  const reading = useRef<{
+    before: ItemId | undefined
+    done: Promise<boolean>
+  } | null>(null)
   /** Reads the page before the entries held, or with `all` all of them in
    * one read, as a find does, and says whether it took: one that failed,
    * or came as the Thread was read again, is said false, and the top asks
    * again. */
   const readEarlier = useCallback(
     (all = false): Promise<boolean> => {
-      if (before === undefined || thread === null || !change)
-        return Promise.resolve(true)
-      if (reading.current?.before === before) return reading.current.done
+      // With all held, a find still reads whole the calls a page cut.
+      const none = before === undefined && !(all && cut)
+      if (none || thread === null || !change) return Promise.resolve(true)
+      const running = reading.current
+      if (running && running.before === before) return running.done
       const done = (async () => {
         try {
           const page = await pageOf(engine, project, thread, before, all)
-          const took = change((view) => withPage(view, page, before))
+          const took = change((view) =>
+            before === undefined
+              ? withAllWhole(view, page)
+              : withPage(view, page, before)
+          )
           if (took) heldOf(thread).pages += all ? Infinity : 1
           return took
         } catch (error) {
@@ -272,24 +288,30 @@ export function useThread(
       reading.current = { before, done }
       return done
     },
-    [engine, project, thread, before, change, heldOf]
+    [engine, project, thread, before, cut, change, heldOf]
   )
-  /** Reads whole an entry a page cut, once at a time each (P4-1a-2). */
-  const wholes = useRef(new Set<ItemId>())
+  /** Reads whole `was`, an entry a page cut, one read at a time each
+   * (P4-1a-2), and says whether it came. */
+  const wholes = useRef(new Map<ItemId, Promise<boolean>>())
   const readWhole = useCallback(
-    (entry: ItemId) => {
-      if (thread === null || !change || wholes.current.has(entry)) return
-      wholes.current.add(entry)
-      const asked = { thread, entry }
-      void engine
+    (was: Item): Promise<boolean> => {
+      if (thread === null || !change) return Promise.resolve(false)
+      const reading = wholes.current.get(was.id)
+      if (reading) return reading
+      const asked = { thread, entry: was.id }
+      const done = engine
         .call("agents.task", asked, { project })
         .then(({ items: [whole] }) => {
-          if (whole) change((view) => withWhole(view, whole))
+          if (whole) change((view) => withWhole(view, whole, was))
+          return whole !== undefined
         })
-        .catch((error: unknown) =>
+        .catch((error: unknown) => {
           console.warn("agents: the entry could not be read whole", error)
-        )
-        .finally(() => wholes.current.delete(entry))
+          return false
+        })
+        .finally(() => wholes.current.delete(was.id))
+      wholes.current.set(was.id, done)
+      return done
     },
     [engine, project, thread, change]
   )
