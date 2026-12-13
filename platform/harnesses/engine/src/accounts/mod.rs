@@ -282,11 +282,8 @@ impl Accounts {
         let network = self.network.clone();
         let mine = self.mine.subscribe();
         move |at| {
-            let start = store
-                .as_ref()
-                .map_or((None, None), |store| keys::start(&**store));
-            let models =
-                (store.as_ref()).map_or_else(Default::default, |store| keys::models(&**store));
+            let (start, models) =
+                (store.as_ref()).map_or_else(Default::default, |store| store.agents());
             let mut list = answer::answer(at, harnesses.views(), start, models);
             if let Some(network) = &network {
                 let held = network.logins();
