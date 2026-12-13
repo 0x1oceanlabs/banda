@@ -113,8 +113,9 @@ account: CallMethod<OneHarness, Accounted>,
  */
 account_status: CallMethod<OneHarness, AccountStatus>, 
 /**
- * Starts the Harness's own sign-in. The Person completes its
- * browser or terminal step; poll login_status for its output.
+ * Starts the Harness's own sign-in, or answers the one that runs
+ * for the Account already. The Person completes its browser or
+ * terminal step; poll login_status for its output.
  */
 login_account: CallMethod<LoginAccount, LoginStatus>, 
 /**

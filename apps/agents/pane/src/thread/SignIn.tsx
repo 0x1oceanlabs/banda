@@ -12,6 +12,7 @@ import { Button } from "@banda/ui/components/button"
 import { CopyButton } from "@banda/ui/components/copy-button"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useAct } from "@banda/ui/hooks/use-act"
+import { useAccounts } from "@banda/ui/hooks/use-harnesses"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { useModules } from "@banda/ui/hooks/use-status"
 import type { PaneProps } from "@banda/ui/pane"
@@ -21,6 +22,7 @@ import {
   LogInIcon,
   SquareTerminalIcon,
 } from "lucide-react"
+import { AccountLogin } from "../settings/AccountLogin"
 import { commandLine, waysShown } from "./sign-in"
 
 /** How a Pane opens another, as the window gives it. */
@@ -60,6 +62,18 @@ export function SignIn({
       [engine, harness]
     )
   )
+  // A Harness whose sign-in the engine runs, Claude's or Codex's, signs
+  // in here as in Settings, by the one door (ADR 0186, decision 1);
+  // another, a gateway (by its key) or one on another machine, by its ways.
+  const accounts = useAccounts(engine)
+  const entry = accounts?.accounts.find((one) => one.id === harness)
+  const runs =
+    entry?.kind !== "gateway" &&
+    accounts?.harnesses.find((one) => one.id === entry?.harness)?.signs_in
+  if (runs && !elsewhere)
+    return (
+      <AccountLogin engine={engine} harness={harness} onSignedIn={onSignedIn} />
+    )
   if (found.state === "loading") return <Spinner />
   if (found.state === "refused")
     return <Problem>{found.refusal.message}</Problem>

@@ -245,7 +245,7 @@ What an Agent does seldom, each a command by its name, `banda <name> --help`, an
 - `account_profiles`: Profile folders on this machine. A discovered folder is not proof of sign-in; no credentials are returned.
 - `connect_account`: Connects a profile or creates an empty Account folder, without changing what the registered Harness runs.
 - `account_status`: Who is signed in, as the Harness says. No sign-in program, environment or credentials are returned.
-- `login_account`: Starts the Harness's own sign-in. The Person completes its browser or terminal step; poll login_status for its output.
+- `login_account`: Starts the Harness's own sign-in, or answers the one that runs for the Account already. The Person completes its browser or terminal step; poll login_status for its output.
 - `login_status`: Reads a sign-in's bounded terminal output and whether it ended.
 - `login_input`: Sends input to the running sign-in terminal, not to a shell.
 - `login_cancel`: Stops a running sign-in; the engine reads the Account again as it ends.

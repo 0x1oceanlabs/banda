@@ -713,6 +713,11 @@ impl Accounts {
                 "A gateway signs in with its key: set_key gives it a new one.",
             ));
         }
+        // One that runs already is the one: wherever it was started, a
+        // Task, Settings or the CLI, each shows it (ADR 0186, decision 1).
+        if let Some(running) = self.logins.running(&args.harness) {
+            return Ok(running);
+        }
         // An Account whose folder is Omarchy's signs in to Banda's own
         // from now on, as the login it held there, whose address the
         // sign-in starts with; its process starts again there (ADR 0158,
@@ -956,9 +961,18 @@ impl Accounts {
         let (harness, asker, _asking) = self.asker(call.project(), &harness).await?;
         let process = &asker.process;
         // One in a terminal ran there, the Harness's own or one for
-        // another machine's window: only the account changed.
+        // another machine's window: only the account changed. A Harness
+        // whose sign-in the engine runs has one door to it, `login_account`
+        // (ADR 0186, decision 1): an old window's terminal is refused.
         match process.ways().iter().find(|w| w.id == way) {
-            Some(found) if found.terminal.is_some() => {}
+            Some(found) if found.terminal.is_some() => {
+                if harness.row().is_some() && harness.url.is_none() {
+                    return Err(Refusal::invalid(format!(
+                        "{} signs in in Settings now: sign in there again.",
+                        harness.name
+                    )));
+                }
+            }
             Some(_) => process.sign_in(&way).await?,
             None if elsewhere_ways(&harness).iter().any(|w| w.id == way) => {}
             None => {

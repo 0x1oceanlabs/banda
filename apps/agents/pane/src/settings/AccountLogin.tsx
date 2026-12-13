@@ -15,10 +15,13 @@ export function AccountLogin({
   engine,
   harness,
   onRunning,
+  onSignedIn,
 }: {
   engine: Engine
   harness: string
   onRunning?: (running: boolean) => void
+  /** Once a sign-in here ended well: a Task's turn goes again. */
+  onSignedIn?: () => void
 }) {
   const [round, setRound] = useState(0)
   const [job, setJob] = useState<LoginStatus>()
@@ -50,6 +53,7 @@ export function AccountLogin({
       (next) => {
         if (!next.done) return setJob(next)
         setJob(undefined)
+        if (next.succeeded) onSignedIn?.()
         setNotice(
           next.succeeded
             ? "Sign-in finished. Checking the account…"
@@ -65,7 +69,7 @@ export function AccountLogin({
         setRound((n) => n + 1)
       }
     )
-  }, [engine, login])
+  }, [engine, login, onSignedIn])
   const act = async (run: () => Promise<void>) => {
     setBusy(true)
     setRefused(undefined)

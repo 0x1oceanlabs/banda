@@ -162,8 +162,9 @@ banda_kernel::methods! {
         /// environment or credentials are returned.
         // ADR 0104.
         call account_status(OneHarness) -> AccountStatus, Read, tool "account_status", seldom;
-        /// Starts the Harness's own sign-in. The Person completes its
-        /// browser or terminal step; poll login_status for its output.
+        /// Starts the Harness's own sign-in, or answers the one that runs
+        /// for the Account already. The Person completes its browser or
+        /// terminal step; poll login_status for its output.
         call login_account(LoginAccount) -> LoginStatus, Administer, tool "login_account", seldom;
         /// Reads a sign-in's bounded terminal output and whether it ended.
         call login_status(LoginId) -> LoginStatus, Read, tool "login_status", seldom;
