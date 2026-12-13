@@ -22,6 +22,15 @@ impl Default for Logins {
     }
 }
 impl Logins {
+    /// The sign-in that runs for `harness`, if one does: a window that
+    /// comes back to it finds it, rather than being refused.
+    pub fn running(&self, harness: &str) -> Option<LoginStatus> {
+        let all = self.0.lock().unwrap();
+        (all.values())
+            .map(|job| job.status.borrow().clone())
+            .find(|state| state.harness == harness && !state.done)
+    }
+
     /// Reserves a slot before starting anything; no two logins can race
     /// to write the same Account's credentials.
     pub fn reserve(
@@ -286,6 +295,8 @@ mod tests {
         let logins = Logins::default();
         let (first, cancel) = logins.reserve("claude-work").unwrap();
         assert!(logins.reserve("claude-work").is_err());
+        assert_eq!(logins.running("claude-work").unwrap().login, first.login);
+        assert!(logins.running("claude-home").is_none());
         logins.agent(&first.login, std::future::pending(), cancel, async {});
         assert!(logins.input(&first.login, "code").await.is_err());
         logins.cancel(&first.login).unwrap();
@@ -297,6 +308,10 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(logins.status(&first.login).unwrap().succeeded, Some(false));
+        assert!(
+            logins.running("claude-work").is_none(),
+            "one that ended runs no more"
+        );
         logins.forget(&first.login);
         assert!(logins.status(&first.login).is_err());
         for i in 0..8 {

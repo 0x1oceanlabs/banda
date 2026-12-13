@@ -31,7 +31,9 @@ Roma took the three answers below on 2026-12-12, as proposed.
      Settings, the CLI, an Agent. The window shows it in the Task as it
      does in Settings.
    - `sign_in` is left for a way the Harness signs in by itself, over ACP,
-     with no terminal. A terminal's way is no longer `sign_in`'s.
+     with no terminal. A terminal's way of a Harness whose sign-in the
+     engine runs, Claude's or Codex's, is no longer `sign_in`'s; another
+     Harness's, as OpenCode's, keeps it until the engine runs its sign-in.
    - The ways for another machine's window (ADR 0120, decision 3) are
      `login_account`'s already.
    - The Task's sign-in is a change Roma sees, so its mock comes first.
