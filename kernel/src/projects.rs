@@ -953,14 +953,16 @@ impl Kernel {
             Ok(project) => project,
             Err(error) => {
                 // Tried where it was, what it says now is its why (#2820).
+                let said = crate::kernel::said(&error);
                 if moved {
                     let _ = manifest.write(&data);
                 } else if let Some(Entry::Closed { why, .. }) =
                     self.projects.write().await.get_mut(&id)
                 {
-                    *why = Some(crate::kernel::said(&error));
+                    *why = Some(said.into());
                 }
-                return Err(error.into());
+                let refused = format!("\"{}\" did not open. {said}", manifest.name);
+                return Err(Refusal::conflict(refused));
             }
         };
         let summary = project.summary();
