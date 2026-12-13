@@ -7041,8 +7041,7 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
                             "format": "uint16",
                             "minimum": 0,
                             "maximum": 65535,
-                            "description": "At most so many in each list, the latest, and every \
-                                pinned one.",
+                            "description": "Each list's latest so many, and the pinned.",
                             "default": null
                         },
                         "short": {
