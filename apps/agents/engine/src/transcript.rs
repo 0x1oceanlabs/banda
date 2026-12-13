@@ -32,7 +32,7 @@ use output::{Piece, Pieces, Text};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::Instant;
 
 /// How long pieces of a reply gather before they are written together.
@@ -283,6 +283,9 @@ pub struct Transcript {
     /// For a sub-agent, where its words move when the Thread last stepped
     /// (ADR 0103, decision 8).
     stepped: Option<Arc<Doings>>,
+    /// How many things the Harness said it wrote, all once it ends
+    /// ([`Transcript::written`]).
+    written: watch::Sender<usize>,
 }
 
 impl Transcript {
@@ -318,6 +321,7 @@ impl Transcript {
             message: None,
             due: None,
             resets: None,
+            written: watch::Sender::new(0),
         }
     }
 
@@ -358,6 +362,7 @@ impl Transcript {
             message: None,
             due: None,
             resets: None,
+            written: watch::Sender::new(0),
         }
     }
 
@@ -396,6 +401,7 @@ impl Transcript {
             message: None,
             due: None,
             resets: None,
+            written: watch::Sender::new(0),
         }
     }
 
@@ -404,8 +410,24 @@ impl Transcript {
         self.toucher = toucher;
     }
 
+    /// How many things the Harness said it wrote, to wait on, as a cost
+    /// waits for a Question asked just before (#3221): all, once it ends.
+    pub fn written(&self) -> watch::Receiver<usize> {
+        self.written.subscribe()
+    }
+
     /// Writes what the Harness says until it ends the turn.
     pub async fn listen(
+        &mut self,
+        holder: Holder<'_>,
+        hear: &mut mpsc::UnboundedReceiver<Said>,
+    ) -> Result<(), String> {
+        let listened = self.write_all(holder, hear).await;
+        self.written.send_replace(usize::MAX);
+        listened
+    }
+
+    async fn write_all(
         &mut self,
         holder: Holder<'_>,
         hear: &mut mpsc::UnboundedReceiver<Said>,
@@ -420,7 +442,10 @@ impl Transcript {
             tokio::select! {
                 biased;
                 said = hear.recv() => match said {
-                    Some(said) => self.hear(holder, said).await?,
+                    Some(said) => {
+                        self.hear(holder, said).await?;
+                        self.written.send_modify(|written| *written += 1);
+                    }
                     None => break,
                 },
                 () = gathered => self.write_gathered().await?,

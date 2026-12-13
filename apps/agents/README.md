@@ -308,27 +308,29 @@ PR.
   engine is from before and says none (decision 4). In the Pane the queue is
   one module, `thread/queued.ts`: which messages wait, whether one sent
   now reaches the Agent, and the commands on one that waits.
-- **The Agent can go on by itself between turns**, as Claude Code does when
-  a background task it started ends or a wakeup fires. Each session that
-  ran a turn has a listener (`between.rs`): what the session says then
-  opens a turn of the Agent's own, whose message is a notice from Banda.
-  The turn ends when the Harness says what that cost; when a Person's
-  message goes, which the Harness takes into what it does; when a Person
-  stops it; or after a minute with nothing said, no tool call of it
-  running and nothing asked. While a command the session started still
-  goes on in the background (`Routes::waits`: no sub-agent and no Crew,
-  which keep their Thread at work themselves), it ends by neither what it
-  cost nor its silence: the Agent has more to go on with, so the Thread
-  stays at work, calls no one, and says it stepped never, which a window
-  does not read as stuck. A Person's stop ends it all the same, and so
-  does half an hour with nothing said (`PATIENCE`), as with a server left
-  running; a restart interrupts it, and the command with it. A message
-  sent meanwhile gets a turn of its
-  own, which waits while the Agent asks a Person; a turn the Agent started
-  is not tried again. It keeps its Harness process as any turn does, and
-  a restart interrupts it (`opened`). A tool call that changes between
-  turns belongs to the turn that ended, as when a command Claude Code sent
-  to the background ends, and opens none.
+- **The Agent can go on by itself between turns**, as Claude Code does
+  when a background task it started ends or a wakeup fires. Each session
+  that ran a turn has a listener (`between.rs`): what the session says
+  then opens a turn of the Agent's own, whose message is a notice from
+  Banda. The turn ends when the Harness says what that cost, unless it
+  asks a Person (#3221): then at its next cost once answered, or at once
+  if the Harness withdraws the Question after a cost, and a message for
+  the Thread waits for the answer; when a Person's message goes, which the
+  Harness takes into what it does; when a Person stops it; or after a
+  minute with nothing said, no tool call of it running and nothing asked.
+  While a command the session started still goes on in the background
+  (`Routes::waits`: no sub-agent and no Crew, which keep their Thread at
+  work themselves), it ends by neither what it cost nor its silence: the
+  Agent has more to go on with, so the Thread stays at work, calls no one,
+  and says it stepped never, which a window does not read as stuck. A
+  Person's stop ends it all the same, and so does half an hour with
+  nothing said (`PATIENCE`), as with a server left running; a restart
+  interrupts it, and the command with it. A message sent meanwhile gets a
+  turn of its own, which waits while the Agent asks a Person; a turn the
+  Agent started is not tried again. It keeps its Harness process as any
+  turn does, and a restart interrupts it (`opened`). A tool call that
+  changes between turns belongs to the turn that ended, as when a command
+  Claude Code sent to the background ends, and opens none.
 - **A Harness's sub-agents work in lanes of their Thread** (ADR 0103):
   Banda declares sub-agents to each Harness it starts. Each sub-agent
   says what it does on a child session of its own, which the session's
