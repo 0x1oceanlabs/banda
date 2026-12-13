@@ -2120,6 +2120,13 @@ pub struct Listed {
     /// The devices that take pushes from this machine.
     #[serde(default)]
     pub pushed: Vec<DeviceId>,
+    /// When the recovery phrase that seals the files made from now on was
+    /// made, as milliseconds since the epoch (ADR 0184): its entry's `at`
+    /// in the log, which a machine whose clock ran ahead may have put
+    /// later. None where none was made yet. Its words are never said again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub recovery: Option<i64>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema, TS)]
@@ -2267,6 +2274,7 @@ impl NetworkModule {
             doors: self.doors().await,
             relay: self.paired.relay(),
             pushed: self.paired.pushed(),
+            recovery: self.paired.recovery_made(),
         })
     }
 

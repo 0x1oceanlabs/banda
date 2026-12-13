@@ -952,7 +952,9 @@ async fn a_person_backs_a_project_up_and_restores_it_by_its_methods() {
     let stale = bundling.join("died/folder.bundle");
     std::fs::create_dir_all(stale.parent().unwrap()).unwrap();
     std::fs::write(&stale, "half").unwrap();
-    backup(person, &file).await.unwrap();
+    let backed = backup(person, &file).await.unwrap();
+    let size = std::fs::metadata(&file).unwrap().len();
+    assert_eq!(backed["size"], size, "it says the file's size");
     assert_eq!(
         std::fs::read_dir(&bundling).unwrap().count(),
         1,

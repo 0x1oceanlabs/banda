@@ -177,6 +177,12 @@ impl Paired {
         Ok(Phrase { words, recipient })
     }
 
+    /// When the recovery phrase that holds now was made, as its entry's
+    /// `at`; none where none was made.
+    pub(crate) fn recovery_made(&self) -> Option<i64> {
+        (self.0.log.lock().unwrap().read().recovery.as_ref()).map(|held| held.at)
+    }
+
     /// Carries the recovery phrase `from` says into `to`, a log this
     /// machine joins or begins anew, where `to` says none: the files it
     /// seals there still open by the phrase the Person holds.

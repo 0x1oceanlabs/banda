@@ -188,7 +188,8 @@ says, and a machine carries it into a log it joins or begins where that
 one says none.
 `network.phrase` makes a phrase, 24 words (BIP 39) shown once and kept
 nowhere, which give an X25519 key by HKDF-SHA256; a `call`, so no receipt
-keeps them. A file opens by the words it was sealed to, whatever their
+keeps them. `network.list` says when the one held was made (`recovery`,
+its entry's `at`), never its words. A file opens by the words it was sealed to, whatever their
 case and spaces: a new phrase opens the files sealed from then on, and
 those sealed before open by the old one alone, so a Person who changes
 it keeps the old words too while those files matter. The phrase is the

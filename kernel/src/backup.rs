@@ -438,6 +438,9 @@ pub(crate) struct Backed {
     /// What stayed out of the file, each by its path and why: said to the
     /// Person as the file is made.
     left_out: Vec<LeftOut>,
+    /// The file's size, in bytes.
+    #[ts(type = "number")]
+    size: u64,
 }
 
 /// `projects.sealed_to`'s ask.
@@ -531,7 +534,7 @@ impl Kernel {
         let contents = self
             .pack(backup.project, SealedFor::Person(whose), file)
             .await?;
-        tokio::task::spawn_blocking(move || new.keep())
+        let size = tokio::task::spawn_blocking(move || new.keep())
             .await
             .map_err(|_| Error::Closed)?
             .map_err(|error| match error.kind() {
@@ -551,7 +554,7 @@ impl Kernel {
             path: copy.name,
             why: crate::Left::Copy,
         }));
-        Ok(Backed { left_out })
+        Ok(Backed { left_out, size })
     }
 
     /// `projects.restore`: lands the Project of the file `from` here.
