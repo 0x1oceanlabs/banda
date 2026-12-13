@@ -1834,7 +1834,7 @@ mod tests {
     /// A long file's ceiling (#2797, Roma 2026-12-12): its `lines` and at
     /// least `LONG_ROOM` more, rounded up to 50, so two PRs that each add
     /// a few lines to a file whose ceiling was just set cannot meet at it.
-    /// `client/web/src/architecture.test.ts`'s `longCeiling` is its twin.
+    /// `client/ui/src/testing/ceilings.ts`'s `longCeiling` is its twin.
     fn long_ceiling(lines: usize) -> usize {
         (lines + LONG_ROOM).div_ceil(50) * 50
     }
