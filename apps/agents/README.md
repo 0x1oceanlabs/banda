@@ -51,12 +51,13 @@ PR.
   elections made two, at once, apart while a machine was away, or at a
   start before every Project was open (#3186), the next one that sees
   both keeps the lower ID, and the other is turned back to an Arc under
-  it by its own Project: by an election there, at its engine's start or
-  as an Arc is made, till a machine that comes back makes one there too
-  (#3206); so is a second main one a move
-  brought into a Project. A Project reads once more after it elected,
-  and an election at a start reads again its hour long while one is main
-  there: until the kernel says when every Project is open. Of a Project not trusted,
+  it by its own Project; so is a second main one a move brought into a
+  Project. A Project reads once more after it elected, an election at a
+  start reads again its hour long while one is main there, and after
+  that a Project that holds a main reads on every ten minutes while it is
+  open (`arcs::read_on`), electing none: so two main ones meet within ten
+  minutes of their machines meeting, and the higher's Project turns it
+  back (#3206). Of a Project not trusted,
   `agents.arcs` says the main Arc alone, `asleep`: woken by nothing, but
   no other is elected beside it. The main Arc is never turned back,
   archived, by the Person or a window's marks, nor deleted

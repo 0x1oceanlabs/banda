@@ -2734,6 +2734,8 @@ impl Module for Agents {
         }
         // The messages from before the message index join it meanwhile.
         tokio::spawn(search::backfill(project.downgrade()));
+        // A main Arc here meets one another machine elected apart (#3206).
+        tokio::spawn(arcs::read_on(project.downgrade()));
         Ok(())
     }
 

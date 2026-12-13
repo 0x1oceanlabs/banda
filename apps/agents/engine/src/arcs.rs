@@ -15,7 +15,7 @@ use crate::model::{ArcOf, Fact, TaskKind, ThreadId, gathered};
 use crate::{emit, rules, starters, store};
 use banda_kernel::{
     AgentId, Effect, Error, ModuleProject, Outcome, Participant, PersonId, ProjectId, Refusal,
-    Retry, Tx,
+    Retry, Tx, WeakModuleProject,
 };
 use rusqlite::{Connection, params};
 use schemars::JsonSchema;
@@ -171,12 +171,13 @@ type Here = BTreeMap<PersonId, (Vec<(ThreadId, AgentId)>, Vec<ThreadId>)>;
 /// ID, if it is of this Project ([`decide`]). One asleep, in a Project not
 /// trusted, is not elected, but main there counts.
 ///
-/// Two elections may make two main Arcs: at once, or as the engine started
+/// Two elections may make two main Arcs: at once, as the engine started
 /// before every Project was open (#3186, until the kernel says when all
-/// are). Of all main ones read, the lowest ID stays, and each Project turns
-/// back its own others: so a Project reads once more after it elected,
-/// and an election at a start reads again its hour long while one is main
-/// here, for a Project that opened after it.
+/// are), or apart on two machines while one was away (#3206). Of all main
+/// ones read, the lowest ID stays, and each Project turns back its own
+/// others: so a Project reads once more after it elected, an election at a
+/// start reads again its hour long while one is main here, for a Project
+/// that opened after it, and [`read_on`] reads after that.
 pub async fn elect(project: ModuleProject, effect: &Effect) -> Outcome {
     let Ok(Elect { started }) = Elect::deserialize(&effect.payload) else {
         return Outcome::Fail("an election of a main Arc that reads amiss".into());
@@ -187,21 +188,70 @@ pub async fn elect(project: ModuleProject, effect: &Effect) -> Outcome {
     if started && effect.attempts == 0 {
         return Outcome::Retry("the network joins first".into());
     }
+    let last = effect.attempts + 2 >= ELECT_TRIES;
+    match pass(&project, Pass::Elects { started, last }).await {
+        Ok(true) if effect.attempts + 1 < ELECT_TRIES => {
+            Outcome::Retry("a machine of the Person's did not answer".into())
+        }
+        Err(error) if effect.attempts + 1 < ELECT_TRIES => Outcome::Retry(error.to_string()),
+        _ => Outcome::Done,
+    }
+}
+
+/// How often a Project that holds a main Arc reads the others ([`read_on`]).
+const READ_ON: Duration = Duration::from_secs(600);
+
+/// Reads on as long as `project` is open: every [`READ_ON`], where it is
+/// trusted and holds a main Arc, it turns its own back, as an election
+/// does, once it reads a lower one elsewhere. Two main ones that machines
+/// elected apart so meet within ten minutes of their machines meeting
+/// (#3206). It elects none.
+pub async fn read_on(project: WeakModuleProject) {
+    loop {
+        tokio::time::sleep(READ_ON).await;
+        let Some(open) = project.upgrade() else {
+            return;
+        };
+        if open.trusted()
+            && let Err(error) = pass(&open, Pass::ReadsOn).await
+        {
+            tracing::warn!(%error, "a Project did not read on for its main Arc");
+        }
+    }
+}
+
+/// What a [`pass`] over a Project's Arcs does.
+#[derive(Clone, Copy)]
+enum Pass {
+    /// An election's: at a start or not, and whether it is of its last
+    /// tries, which elect among those that answered.
+    Elects { started: bool, last: bool },
+    /// [`read_on`]'s: of the Persons with a main Arc here alone, and it
+    /// elects none.
+    ReadsOn,
+}
+
+/// Reads this Project's Arcs and every other's of their Persons, and
+/// writes which here are main as [`decide`] says: whether it reads again.
+async fn pass(project: &ModuleProject, pass: Pass) -> Result<bool, Error> {
     let id = project.id();
-    let here = match project.read(move |sql| arcs_here(sql, id)).await {
-        Ok(here) => here,
-        Err(error) => return Outcome::Retry(error.to_string()),
-    };
-    let (mut waits, last) = (false, effect.attempts + 2 >= ELECT_TRIES);
+    let here = project.read(move |sql| arcs_here(sql, id)).await?;
+    let mut waits = false;
     for (person, (arcs, mains)) in here {
         let Some(&(_, agent)) = arcs.first() else {
             continue;
         };
+        if matches!(pass, Pass::ReadsOn) && mains.is_empty() {
+            continue;
+        }
         let author = Participant::Agent(agent);
         let read = project.read_everywhere("arcs", author, serde_json::json!({}));
         let (listed, answered, reached) = gathered::<ArcOf>(read.await);
         let local: Vec<_> = arcs.iter().map(|(arc, _)| *arc).collect();
-        let elects = answered && reached || last;
+        let (elects, started) = match pass {
+            Pass::Elects { started, last } => (answered && reached || last, started),
+            Pass::ReadsOn => (false, false),
+        };
         let (writes, reads) = decide(&local, &mains, &listed, elects, started);
         waits |= reads;
         for (arc, main) in writes {
@@ -216,10 +266,7 @@ pub async fn elect(project: ModuleProject, effect: &Effect) -> Outcome {
             }
         }
     }
-    if waits && effect.attempts + 1 < ELECT_TRIES {
-        return Outcome::Retry("a machine of the Person's did not answer".into());
-    }
-    Outcome::Done
+    Ok(waits)
 }
 
 /// What an election decides of one Person, from `arcs`, theirs here,
