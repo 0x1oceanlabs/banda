@@ -153,15 +153,25 @@ export function sidebarOf({
   // In the Inbox, each open Pane that is no Task's: with its Group's Task
   // where the tab draws its card, else in "Panes", which closes the list
   // (ADR 0143, decision 3).
-  const listed = (items: Item[]): Item[] => {
-    if (view.tab !== "inbox" || open.length === 0) return items
-    const placed = withPanes(items, panesOf(open, lists, projects), focus)
+  // In sections, "Panes" stands before the list's foot, Later and the
+  // Archive, whose cards have their Groups' Panes as the others do.
+  const listed = (items: Item[], foot: Item[]): Item[] => {
+    if (view.tab !== "inbox" || open.length === 0) return [...items, ...foot]
+    const placed = withPanes(
+      [...items, ...foot],
+      panesOf(open, lists, projects),
+      focus
+    )
+    const at = foot[0]
+      ? placed.items.findIndex((item) => item.key === foot[0].key)
+      : placed.items.length
     return [
-      ...placed.items,
+      ...placed.items.slice(0, at),
       ...panesSection(
         placed.loose,
         view.sections ? sectionFolded("panes", view.folded ?? NONE) : undefined
       ),
+      ...placed.items.slice(at),
     ]
   }
   const countOf = (count: Count): BarCount => {
@@ -175,7 +185,7 @@ export function sidebarOf({
   }
   return {
     ...inbox,
-    items: [...listed(itemsOf(blocks)), ...itemsOf(tail)],
+    items: listed(itemsOf(blocks), itemsOf(tail)),
     counts: {
       asking: countOf("asking"),
       done: countOf("done"),

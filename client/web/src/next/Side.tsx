@@ -3,8 +3,11 @@
  * Window's left (#2742). Top down: "+ New" across its row and Search at
  * its right, each an action there is (row 31); the list in its sections,
  * which is the sidebar's own (`Sections`) and only placed here; and the
- * gear, Banda's settings. A window too `narrow` for it and the card, as a
- * phone's, draws the card alone for now.
+ * gear, Banda's settings. The Window's root draws it while the sidebar is
+ * kept shown, in a window wide enough for it and the card: a phone's
+ * draws the card alone for now. It is the sidebar to what reads the page
+ * by `data-sidebar`: with no motion it jumps, its fields keep their keys,
+ * and a cut title's tip stands beside it.
  */
 import type { Engine, ProjectSummary } from "@banda/contract"
 import { useRun } from "@banda/core/react"
@@ -16,22 +19,20 @@ import { Sections } from "../sidebar"
 import { AskedTrust } from "../trust/TrustCard"
 
 export function Side({
-  narrow,
   engine,
   projects,
 }: {
-  narrow: boolean
   engine: Engine
   projects: ProjectSummary[]
 }) {
   const look = useLookSidebar()
   const run = useRun()
   const keyFor = useKeyLabel()
-  if (narrow) return null
   const key = keyFor("pane.new")
   return (
     <aside
       data-next-side=""
+      data-sidebar=""
       aria-label="Sidebar"
       className="flex w-(--sidebar-width) shrink-0 flex-col pb-1 pl-1"
     >

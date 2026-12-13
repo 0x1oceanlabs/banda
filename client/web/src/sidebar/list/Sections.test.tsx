@@ -12,6 +12,7 @@ import { newStores, StoresContext } from "../../calls/stores"
 import { NamingContext } from "../../tiling/kept"
 import { ThreadMenus } from "../../titles/ThreadMenu"
 import { Sections } from "./Sections"
+import { askTab } from "./showing"
 
 // The title reads the window's naming store, which a test has none of.
 vi.mock("@banda/ui/lib/naming", () => ({
@@ -67,6 +68,13 @@ const lists: Lists = {
   ],
 }
 
+/** Five archived Tasks, the first the last archived. */
+const archived: Lists = {
+  [WORK]: Array.from({ length: 5 }, (_, i) =>
+    one(`Old ${i}`, { archived: true, archivedAt: NOW - i * MINUTE })
+  ),
+}
+
 /** A Pane shows its Task, as the Window's naming says. */
 function Named({ children }: { children: React.ReactNode }) {
   const naming = useContext(NamingContext)
@@ -76,13 +84,17 @@ function Named({ children }: { children: React.ReactNode }) {
 
 /** The list in sections of `lists` at `NOW`, the Pane in focus showing
  * the Task `open`; what it runs goes to `run`. */
-async function draw(open: string, run: Run = () => undefined) {
+async function draw(
+  open: string,
+  run: Run = () => undefined,
+  held: Lists = lists
+) {
   const flags = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
   flags.IS_REACT_ACT_ENVIRONMENT = true
   vi.useFakeTimers({ toFake: ["Date"] })
   vi.setSystemTime(NOW)
   const stores = newStores(NOW)
-  stores.items.set(lists)
+  stores.items.set(held)
   const here = new Store<Here>({
     front: true,
     sidebar: false,
@@ -167,4 +179,27 @@ test("the open Task's card is the one Here's Pane shows, and a click on another 
     project: WORK,
     pane: { kind: "agents.task", args: { thread: "Asks" } },
   })
+})
+
+test("the Archive shows its last three, then all of them by All in the archive, and is cut again once folded", async () => {
+  await draw("none", undefined, archived)
+  await act(async () => head("archive").click())
+  expect(cards()).toEqual(["Old 0", "Old 1", "Old 2"])
+  const all = document.querySelector<HTMLElement>("[data-more]")!
+  expect(all.textContent).toBe("All in the archive · 5")
+  await act(async () => all.click())
+  expect(cards()).toHaveLength(5)
+  await act(async () => head("archive").click())
+  await act(async () => head("archive").click())
+  expect(cards()).toEqual(["Old 0", "Old 1", "Old 2"])
+})
+
+test("asked for a tab, as by the small inbox's “at work ›”, the list in sections unfolds that place and takes the focus", async () => {
+  await draw("Seen")
+  expect(cards()).not.toContain("Sleeps")
+  await act(async () => askTab("later"))
+  expect(cards()).toContain("Sleeps")
+  expect(document.activeElement?.getAttribute("role")).toBe("listbox")
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Tasks")
+  expect(document.querySelector("[role=tabpanel]")).toBeNull()
 })

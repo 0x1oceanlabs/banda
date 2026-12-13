@@ -18,7 +18,7 @@ import { PROJECT_CARD } from "../../trust/TrustCard"
 import { actsOf } from "../model/acts"
 import { itemKey } from "../model/rows"
 import { openCardMenu } from "./CardMenu"
-import type { ProjectAsks, Tab } from "../model/inbox"
+import { type ProjectAsks, sectionKey, type Tab } from "../model/inbox"
 import { refused } from "../model/refusals"
 import {
   type Does,
@@ -197,8 +197,19 @@ export function useSidebarKeys(
     ])
   )
   const scope = useScope(SIDEBAR, handlers)
-  // `sidebar.show {tab}` shows its tab, with the focus here.
-  useAskedTab(tab, view.show, listbox, !small)
+  // `sidebar.show {tab}` shows its tab, with the focus here. A list in
+  // sections has every place in view: asked for one, it unfolds that
+  // section, brings its head to the top and takes the focus.
+  const reveal = (asked: Tab) => {
+    view.unfold(asked)
+    const own = listbox.current
+    own?.focus({ preventScroll: true })
+    if (asked !== "inbox")
+      own
+        ?.querySelector(`[data-group="${sectionKey(asked)}"]`)
+        ?.scrollIntoView({ block: "start" })
+  }
+  useAskedTab(tab, view.sections ? reveal : view.show, listbox, !small)
   const aside = useRef<HTMLElement>(null)
   useEffect(() => scope(aside.current), [scope])
   useLayoutEffect(() => {
@@ -235,14 +246,15 @@ let hinted = false
  * `listbox` that keeps the focus while the keys move its pick, which its
  * items read (`pickedOf`, `Expand`). As it first takes the focus in a
  * window, it is described by the hint of its keys in force, once (spec
- * §2.8).
+ * §2.8). A list with no tabs, as the one in sections, is no tab's panel:
+ * it is named by what it lists.
  */
 export function PickList({
   tab,
   picking,
   children,
 }: {
-  tab: Tab
+  tab?: Tab
   picking: ReturnType<typeof usePick>
   children: ReactNode
 }) {
@@ -251,9 +263,11 @@ export function PickList({
   const { onBlur, ...list } = picking.list
   return (
     <div
-      role="tabpanel"
-      id={PANEL}
-      aria-labelledby={tabId(tab)}
+      {...(tab && {
+        role: "tabpanel",
+        id: PANEL,
+        "aria-labelledby": tabId(tab),
+      })}
       // The awake Mark of the card under the pointer glances at it (ADR
       // 0099, M4).
       onPointerMove={(event) => glanceAt(event.nativeEvent)}
@@ -266,7 +280,9 @@ export function PickList({
       )}
       <div
         role="listbox"
-        aria-labelledby={tabId(tab)}
+        {...(tab
+          ? { "aria-labelledby": tabId(tab) }
+          : { "aria-label": "Tasks" })}
         aria-describedby={hinting && hint ? HINT : undefined}
         tabIndex={0}
         {...list}
