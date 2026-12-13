@@ -123,11 +123,9 @@ export function CardTabs({
               className={TAB_BUTTON}
               // The focus stays in the tile, as a Deck's names take none.
               onMouseDown={(event) => event.preventDefault()}
-              // Its Pane in front, the details put back.
-              onClick={() => {
-                details?.ask(false)
-                void frame.focus(entry.id)
-              }}
+              // Its Pane in front: the focus gone there puts the details
+              // back, as the card says.
+              onClick={() => void frame.focus(entry.id)}
               onAuxClick={(event) => {
                 if (event.button === 1 && closes) close()
               }}

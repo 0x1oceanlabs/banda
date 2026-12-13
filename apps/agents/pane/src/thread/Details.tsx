@@ -40,7 +40,7 @@ import {
   DETAILS_BESIDE,
   type DetailsProps,
 } from "@banda/ui/components/thread-details"
-import { useSlot } from "@banda/ui/slots"
+import { type Filler, useSlot } from "@banda/ui/slots"
 import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
 import { cn } from "@banda/ui/lib/utils"
 import { SquareMenuIcon } from "lucide-react"
@@ -80,15 +80,36 @@ export function placeOf(
 export function useDetailsSwitch(
   wide: boolean,
   kept: boolean,
-  keep: (shown: boolean) => void
-): { placed: boolean; shown: boolean; show: (shown: boolean) => void } {
+  keep: (shown: boolean) => void,
+  /** What the card is drawn of; none where the Thread draws no card, as
+   * one in no Project. A Thread with no card takes no place, so no key
+   * shows an empty one. */
+  of: { plan: TaskStep[]; told?: SessionTold | undefined } | null
+): DetailsSwitch {
   const [popped, setPopped] = useState(false)
-  const aside = placeOf(useAside(), wide)
-  if (aside) return { placed: true, shown: aside.front, show: aside.ask }
+  const given = useAside()
+  const rows = useSlot("thread.details")
+  const drawn = of !== null && hasCard(rows.length, of.plan, of.told)
+  const aside = placeOf(drawn ? given : null, wide)
+  if (aside) return { rows, placed: true, shown: aside.front, show: aside.ask }
   return wide
-    ? { placed: false, shown: kept, show: keep }
-    : { placed: false, shown: popped, show: setPopped }
+    ? { rows, placed: false, shown: kept, show: keep }
+    : { rows, placed: false, shown: popped, show: setPopped }
 }
+
+export type DetailsSwitch = {
+  /** The modules' rows, the Slot `thread.details`, read here alone. */
+  rows: readonly Filler<"thread.details">[]
+  /** The Thread took its frame's place for the card (`placeOf`). */
+  placed: boolean
+  shown: boolean
+  show: (shown: boolean) => void
+}
+
+/** Whether a Task has a details card to draw: a module's `rows`, a Plan,
+ * or what its session read of Banda. */
+const hasCard = (rows: number, plan: TaskStep[], told?: SessionTold) =>
+  rows > 0 || progress(plan) !== null || told !== undefined
 
 /** The card and its button: in the frame's place when `placed`, else at
  * the top right when `wide`, else in a popover; `shown` as the Thread
@@ -96,9 +117,8 @@ export function useDetailsSwitch(
  * module gives it rows and no session of its read Banda's words yet. */
 export function ThreadDetails({
   wide,
-  placed,
-  shown,
-  onShown,
+  at: { rows: details, placed, shown, show: onShown },
+  scope,
   plan,
   working,
   onGo,
@@ -117,14 +137,15 @@ export function ThreadDetails({
   /** Goes to the item of the Task's a step last changed at. */
   onGo: (at: string) => void
   wide: boolean
-  /** The Thread took its frame's place for the card (`placeOf`). */
-  placed: boolean
-  shown: boolean
-  onShown: (shown: boolean) => void
+  /** The card's switch, the Thread's (`useDetailsSwitch`). */
+  at: DetailsSwitch
+  /** Makes an element the Thread's scope (`useScope`'s ref): the card in
+   * the frame's place is outside the Thread's own element, and a key
+   * pressed in its rows is the Thread's still. */
+  scope: (element: HTMLElement | null) => (() => void) | undefined
 }) {
-  const details = useSlot("thread.details")
   const far = progress(plan)
-  if (details.length === 0 && !far && !told) return null
+  if (!hasCard(details.length, plan, told)) return null
 
   const sections =
     "flex flex-col gap-0.5 border-t pt-1 first:border-t-0 first:pt-0 empty:hidden [&+section]:mt-1"
@@ -188,7 +209,9 @@ export function ThreadDetails({
     return (
       <>
         <InHeader>{button}</InHeader>
-        <InAside>{card}</InAside>
+        <InAside>
+          <div ref={scope}>{card}</div>
+        </InAside>
       </>
     )
   if (wide)

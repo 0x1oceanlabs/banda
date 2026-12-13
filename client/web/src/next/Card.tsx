@@ -168,8 +168,27 @@ export const Card = memo(function Card({
   // there, the card says whether they are in front. They are asked for
   // by the Thread's own button or the tab, for the Task on screen, and a
   // Task opens on its Pane.
-  const [place, setPlace] = useState<HTMLElement | null>(null)
+  // The place is an element of the card's own from its first drawing,
+  // hung where the panel's body is: the Thread never draws its card
+  // elsewhere for a moment first.
+  const [place] = useState(() => {
+    const element = document.createElement("div")
+    element.className = "contents"
+    return element
+  })
+  const hang = useCallback(
+    (host: HTMLElement | null) => void host?.append(place),
+    [place]
+  )
   const [detailed, setDetailed] = useState<string>()
+  // Asked for, they stay while the focus stays in their Agent: gone to
+  // a Pane, by a click or a key, or to another Task, they are put back,
+  // so coming back shows the Pane, never the details by themselves.
+  const [focusWas, setFocusWas] = useState(focus)
+  if (focusWas !== focus) {
+    setFocusWas(focus)
+    if (focus !== detailed) setDetailed(undefined)
+  }
   const agentId = thread?.id
   const details = detailsFront(
     agentId !== undefined && detailed === agentId,
@@ -206,18 +225,30 @@ export const Card = memo(function Card({
     [from, modules, kept, own]
   )
   // Shown, the details leave the focus in the Agent, and a panel hidden
-  // comes back for them; put back, the Pane in front shows again.
+  // comes back for them, once: what brings it back is a toggle, and a
+  // second press before it drew would hide it again. Put back, the Pane
+  // in front shows again.
+  const filling = useRef(false)
   const askDetails = useCallback(
     (shown: boolean) => {
       if (!thread) return
       setDetailed(shown ? thread.id : undefined)
-      if (shown) void (hides ? fill(own, thread) : own.focus(thread.id))
+      if (!shown) return
+      if (!hides) return void own.focus(thread.id)
+      if (filling.current) return
+      filling.current = true
+      void fill(own, thread).finally(() => {
+        filling.current = false
+      })
     },
     [thread, hides, own]
   )
   const aside = useMemo<AsidePlace | null>(
-    () => (sides ? { element: place, front: details, ask: askDetails } : null),
-    [sides, place, details, askDetails]
+    () =>
+      sides
+        ? { element: beside ? place : null, front: details, ask: askDetails }
+        : null,
+    [sides, beside, place, details, askDetails]
   )
   const pinned = useMemo(
     () => (beside ? { front: details, ask: askDetails } : undefined),
@@ -286,8 +317,10 @@ export const Card = memo(function Card({
           in front stands while the details are not. */}
       {beside && (
         <div
-          ref={setPlace}
+          ref={hang}
           data-aside=""
+          role="tabpanel"
+          aria-label="Task details"
           className={cn(
             side,
             "row-start-2 min-h-0 overflow-y-auto p-2",
