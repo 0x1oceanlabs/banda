@@ -345,7 +345,7 @@ impl Kernel {
     ///   A resend comes within seven days of the first send, so each finds
     ///   its receipt. Past them the same ID runs as a new command. Those
     ///   seven days are a convention of Banda's clients, and the most a
-    ///   message waits for this machine ([`Kernel::answer_until`]).
+    ///   message waits for this machine ([`Kernel::answer_in`]).
     ///
     /// A `call` keeps no receipt, whatever it changes, so `banda mcp`
     /// never sends one again ([`Tool::kind`](crate::Tool)). The kernel's own
@@ -359,27 +359,7 @@ impl Kernel {
         command: Option<CommandId>,
         params: Value,
     ) -> Result<Answer, Refusal> {
-        self.answer_until(caller, method, project, command, None, params)
-            .await
-    }
-
-    /// Answers as [`Kernel::answer`] does a command that may run only
-    /// until `not_after`, in ms since the epoch by this machine's clock,
-    /// as one that waited for this machine is sent (ADR 0105). Its receipt
-    /// is looked up first, so a resend of one that ran gets its answer
-    /// however late. One not run yet is refused `expired` past that time,
-    /// before its module sees it, and that is its answer, so a resend gets
-    /// it too. The kernel's own commands keep no receipt, and go by none.
-    pub async fn answer_until(
-        &self,
-        caller: impl Into<Caller>,
-        method: &str,
-        project: Option<ProjectId>,
-        command: Option<CommandId>,
-        not_after: Option<i64>,
-        params: Value,
-    ) -> Result<Answer, Refusal> {
-        self.answer_in(caller, method, project, None, command, not_after, params)
+        self.answer_in(caller, method, project, None, command, None, params)
             .await
     }
 
@@ -527,10 +507,18 @@ impl Kernel {
         Ok((arrive(self.projects.clone(), reached, coming)?, rest))
     }
 
-    /// Answers as [`Kernel::answer_until`] does a call that may name a
-    /// Copy of its Project, `copy`, by its name (ADR 0145, decision 7):
-    /// its module sees the Copy's folder as the Project's. Refused when
-    /// the Project has no Copy of that name.
+    /// Answers as [`Kernel::answer`] does a call that may name a Copy of
+    /// its Project, `copy`, by its name (ADR 0145, decision 7): its module
+    /// sees the Copy's folder as the Project's. Refused when the Project
+    /// has no Copy of that name.
+    ///
+    /// A command may run only until `not_after`, in ms since the epoch by
+    /// this machine's clock, as one that waited for this machine is sent
+    /// (ADR 0105). Its receipt is looked up first, so a resend of one that
+    /// ran gets its answer however late. One not run yet is refused
+    /// `expired` past that time, before its module sees it, and that is
+    /// its answer, so a resend gets it too. The kernel's own commands keep
+    /// no receipt, and go by none.
     ///
     /// A call that says it is carried ([`Caller::carried`]) goes by
     /// [`Kernel::carried`] alone.

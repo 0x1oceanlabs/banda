@@ -1632,10 +1632,11 @@ async fn stamp_until(
     not_after: i64,
 ) -> Result<Value, Refusal> {
     let person = Participant::Person(owner);
-    let stamped = kernel.answer_until(
+    let stamped = kernel.answer_in(
         person,
         "notes.stamp",
         Some(project.id),
+        None,
         Some(command),
         Some(not_after),
         Value::Null,

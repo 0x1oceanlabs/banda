@@ -1202,7 +1202,8 @@ impl ModuleProject {
     ) -> Result<Value, crate::Undelivered> {
         let arrival = match (author, self.machine_projects()) {
             (Participant::Machine(_), Some(here)) if here.read().await.contains_key(&to) => {
-                return Err(crate::access::only_to_another_machine().into());
+                let refused = "A machine's own word goes only to another machine.";
+                return Err(Refusal::invalid(refused).into());
             }
             (Participant::Machine(_), _) => Err(crate::no_project()),
             _ => (self.arrival(to, method, author, &params, Some(command))).await,
