@@ -147,6 +147,11 @@ impl Ran {
         Reason::of(&String::from_utf8_lossy(&self.stderr))
     }
 
+    /// What it wrote on stderr, whole, its credentials taken out.
+    pub fn said(&self) -> String {
+        redact(String::from_utf8_lossy(&self.stderr).trim())
+    }
+
     /// The last line it wrote on stderr that is not a hint, its
     /// credentials taken out: what a hook or a remote said as it failed.
     pub fn last_line(&self) -> Option<String> {

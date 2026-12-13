@@ -725,6 +725,22 @@ mod tests {
         assert!(!heads.contains("refs/banda/backup/died"), "{heads}");
     }
 
+    /// An index of the engine's own that git does not make says why, in
+    /// git's words: what a failed backup tells its caller (#2607).
+    #[tokio::test]
+    async fn an_own_index_git_does_not_make_says_why_in_git_s_words() {
+        let root = tempfile::tempdir().unwrap();
+        let top = repository(root.path());
+        std::fs::write(top.join(".git").join("index"), "no index").unwrap();
+        let refused = crate::index::own_index(&Repo::at(top)).await.unwrap_err();
+        let said = refused.message;
+        assert!(said.contains("git update-index on"), "{said}");
+        assert!(
+            said.contains("fatal:") && said.contains("index file"),
+            "{said}"
+        );
+    }
+
     #[tokio::test]
     async fn an_ignored_file_gone_before_it_is_added_is_passed_over() {
         let root = tempfile::tempdir().unwrap();

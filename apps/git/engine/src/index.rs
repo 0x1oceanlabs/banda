@@ -3,7 +3,7 @@
 //! checkpoint is made through.
 
 use crate::repo::{Repo, scratch};
-use crate::run::{Failure, Opts};
+use crate::run::{Failure, Opts, git};
 use banda_kernel::Refusal;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -125,7 +125,8 @@ pub const INDEX: [&str; 4] = [
 /// A copy of the repository's index in a folder of its own, whole, which
 /// a git given it writes in place of the Person's (`GIT_INDEX_FILE`). The
 /// copy keeps what the index knows of each file, so git reads again only
-/// those changed. It goes with the folder.
+/// those changed. It goes with the folder. One not made says which step
+/// failed, on which path, and the system's error or git's stderr whole.
 pub async fn own_index(repo: &Repo) -> Result<(tempfile::TempDir, PathBuf), Refusal> {
     let folder = scratch("banda-git-index-")?;
     let index = folder.path().join("index");
@@ -139,24 +140,44 @@ pub async fn own_index(repo: &Repo) -> Result<(tempfile::TempDir, PathBuf), Refu
             index: Some(&index),
             ..Opts::default()
         };
-        repo.run(args, opts).await?;
+        let ran = git(&repo.top, args, opts).await?;
+        if !ran.success {
+            ran.failure();
+            let said = ran.said();
+            return Err(unmade(format!(
+                "git update-index on {} failed: {said}",
+                index.display()
+            )));
+        }
     }
     Ok((folder, index))
+}
+
+/// Why the engine's own index was not made, `why` in words.
+fn unmade(why: String) -> Refusal {
+    Refusal::conflict(format!(
+        "Banda could not make its own copy of this repository's index: {why}"
+    ))
 }
 
 /// Copies the repository's index to `to`, with its time cut to the second,
 /// so git's check for files changed in the same second as the index still
 /// holds. No index yet is an empty one, and `to` stays absent.
 fn copy_index(from: &Path, to: &Path) -> Result<(), Refusal> {
-    let failed = |error: std::io::Error| {
-        tracing::warn!(%error, "an index of the engine's own could not be copied");
-        Refusal::internal()
+    let failed = |step: &'static str, path: &Path| {
+        let path = path.display().to_string();
+        move |error: std::io::Error| {
+            tracing::warn!(%error, step, path, "an index of the engine's own could not be copied");
+            unmade(format!("{step} {path} failed ({error})"))
+        }
     };
     let Ok(about) = std::fs::metadata(from) else {
         return Ok(());
     };
-    std::fs::copy(from, to).map_err(failed)?;
-    let time = about.modified().map_err(failed)?;
+    std::fs::copy(from, to).map_err(failed("copying the index to", to))?;
+    let time = about
+        .modified()
+        .map_err(failed("reading the time of", from))?;
     let seconds = time
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| std::time::Duration::from_secs(d.as_secs()))
@@ -164,7 +185,7 @@ fn copy_index(from: &Path, to: &Path) -> Result<(), Refusal> {
     let file = std::fs::File::options()
         .write(true)
         .open(to)
-        .map_err(failed)?;
+        .map_err(failed("opening", to))?;
     file.set_modified(std::time::UNIX_EPOCH + seconds)
-        .map_err(failed)
+        .map_err(failed("setting the time of", to))
 }
