@@ -727,7 +727,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `scopes.rs` | The scopes: the machine's and each Project's, and where a module's method runs |
 | `sign.rs` | A Project's sign: picked, found in its folder, or letters (ADR 0070) |
 | `started.rs` | What an environment hands back for each program it starts, and the handle that stops it; `started/` per system |
-| `store.rs` | A Project's SQLite with one writer; `store/` holds what runs once its connections close, the fence of a Project handed on, and a module turned off in it |
+| `store.rs` | A Project's SQLite with one writer; `store/` holds what runs once its connections close, the fence of a Project handed on, a module turned off in it, and the copy kept before an update's steps |
 | `tables.rs` | Each module reaches only its own tables, by a SQLite authorizer |
 | `watching.rs` | One watcher of folders for the whole engine (ADR 0073) |
 | `window.rs` | The road from a module to the window, for the window's work (ADR 0029) |
@@ -926,6 +926,34 @@ all of them or does not start (ADR 0085, decision 8). Our IDs are UUIDv7, but th
 from another, as UUIDv5: a command's ID from what sent it, and what a
 workspaces command makes from its command's ID (ADR 0088, decision 11). A
 Harness's IDs are stored as references.
+
+### Going back a build
+
+A step changes a store for good, and an older engine refuses a store a
+newer one stepped. So before the first step of an update, a store's or one
+of its modules', the kernel copies the whole store beside it:
+`project.sqlite3.before-update` (`store/before.rs`, #3215). It is one copy
+per store. An engine started again over a step that failed keeps the copy
+it had, while the store took no step of any ledger since; the next
+update with a step writes over it. A backup leaves it out.
+To go back:
+
+1. Stop the engine.
+2. Move the copy to the place of `project.sqlite3`, and delete
+   `project.sqlite3-wal` and `project.sqlite3-shm`. Moved, not copied:
+   a copy left beside a store with its very steps passes for that
+   store's way back at the next update.
+3. Start the older build.
+
+What was written since the update is lost. The copy holds what the store
+held then, rows erased since too. Do not put back the copy of a Project
+handed on to another machine: it has no fence, and the Project would be
+on two machines. Steps an App takes while the engine runs (`Store::add`)
+get no copy: an older App turns itself off in a store it does not know,
+and does not shut the store. The copy is written whole under another name
+and then put in place. No step runs until it is: a store whose copy could
+not be made, or whose disk has no room for one, does not open, and says
+why ("Banda did not update this store: …"), as a newer store does.
 
 The IDs, the `id!` macro and a call's refusal (`Refusal`, `Code`) are
 written in `kernel/base`, a crate of its own (`banda-base`), and
