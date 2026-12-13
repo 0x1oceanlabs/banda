@@ -24,9 +24,10 @@ pub const HELD_LONG: Duration = Duration::from_secs(60);
 pub(crate) type At = (PublicKey, PublicKey);
 
 /// A state kept, and for one away, how many aways in a row and until
-/// when it is not dialled; for one live, since when.
+/// when it is not dialled; for one live, or a connection made while away,
+/// since when the road is there.
 #[derive(Clone, Debug)]
-struct Held {
+struct State {
     reach: Reach,
     aways: u32,
     until: Option<Instant>,
@@ -40,7 +41,7 @@ pub(crate) struct Reaches(Arc<Inner>);
 
 #[derive(Default)]
 struct Inner {
-    held: Mutex<HashMap<At, Held>>,
+    held: Mutex<HashMap<At, State>>,
     changed: watch::Sender<u64>,
 }
 
@@ -48,6 +49,21 @@ struct Inner {
 fn wait(aways: u32) -> Duration {
     let doubled = WAITS_FIRST.saturating_mul(1 << aways.saturating_sub(1).min(16));
     doubled.min(WAITS_MOST)
+}
+
+/// The aways in a row `was` counts on: none after a road that held
+/// [`HELD_LONG`].
+fn aways_after(was: Option<&State>) -> u32 {
+    match was {
+        Some(was)
+            if !was
+                .live_since
+                .is_some_and(|since| since.elapsed() >= HELD_LONG) =>
+        {
+            was.aways
+        }
+        _ => 0,
+    }
 }
 
 impl Reaches {
@@ -74,24 +90,22 @@ impl Reaches {
     pub(crate) fn set(&self, at: At, reach: Reach) -> Reach {
         let mut held = self.0.held.lock().unwrap();
         let was = held.get(&at).cloned();
-        let aways = was.as_ref().map_or(0, |was| was.aways);
-        let live_since = was.as_ref().and_then(|was| was.live_since);
         let (aways, until, live_since) = match reach {
             Reach::Away { .. } => {
-                let held_long = live_since.is_some_and(|since| since.elapsed() >= HELD_LONG);
-                let aways = if held_long { 1 } else { aways + 1 };
+                let aways = aways_after(was.as_ref()) + 1;
                 (aways, Some(Instant::now() + wait(aways)), None)
             }
             // Since the road it is live on now: a move to another road
             // holds anew.
             Reach::Live { .. } => {
-                let same = was.as_ref().is_some_and(|was| was.reach == reach);
-                let since = live_since.filter(|_| same);
+                let aways = was.as_ref().map_or(0, |was| was.aways);
+                let same = was.as_ref().filter(|was| was.reach == reach);
+                let since = same.and_then(|was| was.live_since);
                 (aways, None, since.or_else(|| Some(Instant::now())))
             }
             _ => (0, None, None),
         };
-        let now = Held {
+        let now = State {
             reach: reach.clone(),
             aways,
             until,
@@ -123,66 +137,35 @@ impl Reaches {
     /// A road live on `at` ended so, `reach`: kept only while it is still
     /// live there, as another go, a refusal or a connection closed as
     /// gone may have said more since. What `at` holds now.
-    pub(crate) fn ended(&self, at: At, reach: Reach) -> Option<Reach> {
+    pub(crate) fn ended(&self, at: At, reach: Reach) -> Reach {
         match self.of(&at) {
-            Some(Reach::Live { .. }) => Some(self.set(at, reach)),
-            now => now,
+            Some(Reach::Live { .. }) => self.set(at, reach),
+            now => now.unwrap_or(reach),
         }
     }
 
-    /// A connection to `at` was made: the road is there again, and a
-    /// dial waits no more. Its count of aways stands, so a road that
-    /// comes and goes still waits longer each time it ends.
+    /// A connection to `at` was made: the road is there again, since now,
+    /// and a dial waits no more. Its count of aways stands until the road
+    /// held [`HELD_LONG`], so a road that comes and goes still waits
+    /// longer each time it ends.
     pub(crate) fn opened(&self, at: &At) {
         let mut held = self.0.held.lock().unwrap();
         if let Some(held) = held.get_mut(at)
             && matches!(held.reach, Reach::Away { .. })
             && held.until.take().is_some()
         {
+            held.live_since = Some(Instant::now());
             self.0.changed.send_modify(|count| *count += 1);
         }
     }
 
-    /// Starts a go to `at`, under one lock: `Connecting`, and what it held
-    /// before, to put back where the go ends with no answer. Else the
-    /// state that holds the go back, with no dial: another go on its way
-    /// there, a refusal, or an away still waiting. The Person asking
-    /// again (`retry`) passes the last two, and the wait starts anew.
-    fn start(&self, at: At, retry: bool) -> Result<Option<Held>, Reach> {
-        let mut held = self.0.held.lock().unwrap();
-        let was = held.get(&at).cloned();
-        if let Some(was) = &was {
-            let waits = was.until.is_some_and(|until| until > Instant::now());
-            match was.reach {
-                Reach::Connecting => return Err(Reach::Connecting),
-                Reach::Refused { .. } if !retry => return Err(was.reach.clone()),
-                Reach::Away { .. } if !retry && waits => return Err(was.reach.clone()),
-                _ => {}
-            }
-        }
-        let aways = match retry {
-            true => 0,
-            false => was.as_ref().map_or(0, |was| was.aways),
-        };
-        let connecting = Held {
-            reach: Reach::Connecting,
-            aways,
-            until: None,
-            live_since: None,
-        };
-        held.insert(at, connecting);
-        drop(held);
-        self.0.changed.send_modify(|count| *count += 1);
-        Ok(was)
-    }
-
     /// Puts back what `at` held before a go that ended with no answer,
     /// as its caller let go of it.
-    fn undo(&self, at: At, was: Option<Held>) {
+    fn undo(&self, at: At, was: Option<State>) {
         let mut held = self.0.held.lock().unwrap();
         if !matches!(
             held.get(&at),
-            Some(Held {
+            Some(State {
                 reach: Reach::Connecting,
                 ..
             })
@@ -199,10 +182,32 @@ impl Reaches {
 }
 
 impl Reaches {
-    /// Starts a go to `at` (see `start`), which puts back what was where
-    /// it is let go of before it ends; else the state that holds it back.
+    /// Starts a go to `at`, under one lock: `Connecting`, and what it held
+    /// before, put back where the go is let go of before it ends. Else the
+    /// state that holds the go back, with no dial: another go on its way
+    /// there, a refusal, or an away still waiting. The Person asking
+    /// again (`retry`) passes the last two, and the wait starts anew.
     pub(crate) fn going(&self, at: At, retry: bool) -> Result<Going<'_>, Reach> {
-        let was = self.start(at, retry)?;
+        let mut held = self.0.held.lock().unwrap();
+        let was = held.get(&at).cloned();
+        if let Some(was) = &was {
+            let waits = was.until.is_some_and(|until| until > Instant::now());
+            match was.reach {
+                Reach::Connecting => return Err(Reach::Connecting),
+                Reach::Refused { .. } if !retry => return Err(was.reach.clone()),
+                Reach::Away { .. } if !retry && waits => return Err(was.reach.clone()),
+                _ => {}
+            }
+        }
+        let connecting = State {
+            reach: Reach::Connecting,
+            aways: if retry { 0 } else { aways_after(was.as_ref()) },
+            until: None,
+            live_since: None,
+        };
+        held.insert(at, connecting);
+        drop(held);
+        self.0.changed.send_modify(|count| *count += 1);
         Ok(Going {
             reaches: self,
             at,
@@ -217,7 +222,7 @@ impl Reaches {
 pub(crate) struct Going<'a> {
     reaches: &'a Reaches,
     at: At,
-    was: Option<Held>,
+    was: Option<State>,
     ended: bool,
 }
 

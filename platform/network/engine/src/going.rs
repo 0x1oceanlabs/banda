@@ -1146,7 +1146,7 @@ mod tests {
         );
         reaches.set(at, relay.clone());
         tokio::time::advance(Duration::from_secs(5)).await;
-        assert_eq!(reaches.ended(at, away()), Some(away()));
+        assert_eq!(reaches.ended(at, away()), away());
         assert_eq!(reaches.waits_until(&at), waits(1));
         // A connection made there ends the wait, and its count stands.
         reaches.opened(&at);
@@ -1163,6 +1163,11 @@ mod tests {
         tokio::time::advance(Duration::from_secs(5)).await;
         reaches.ended(at, away());
         assert_eq!(reaches.waits_until(&at), waits(4));
+        // A go from a road that held a minute counts anew.
+        reaches.set(at, Reach::Live { road: Road::Relay });
+        tokio::time::advance(HELD_LONG).await;
+        reaches.going(at, false).unwrap().end(away());
+        assert_eq!(reaches.waits_until(&at), waits(1));
         // A refusal said meanwhile stands over a road's end.
         reaches.set(at, door);
         let refused = Reach::Refused {
@@ -1170,7 +1175,7 @@ mod tests {
             why: "This device was removed from this machine.".to_owned(),
         };
         reaches.set(at, refused.clone());
-        assert_eq!(reaches.ended(at, away()), Some(refused));
+        assert_eq!(reaches.ended(at, away()), refused);
     }
 
     #[tokio::test(start_paused = true)]
