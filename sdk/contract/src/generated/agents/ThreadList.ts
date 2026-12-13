@@ -32,4 +32,10 @@ away?: Array<string>,
  * With `waits`: the machines that answered but did not say they gave
  * every Task that waits, so some may be missing.
  */
-partly?: Array<string>, };
+partly?: Array<string>, 
+/**
+ * With `scope: person`: your Person has not trusted this Project, so
+ * no other Project's Tasks were read. `elsewhere` is empty because you
+ * may not look, not because none waits there.
+ */
+withheld?: boolean, };

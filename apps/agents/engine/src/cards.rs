@@ -9,7 +9,8 @@
 //! list names the machines that gave nothing (`away`), and those that
 //! answered without saying they sorted out what waits (`partly`): an
 //! engine from before `waits`, which sends its 50 latest, or one that had
-//! more waiting than [`WAITING`].
+//! more waiting than [`WAITING`]. An Agent of a Project not trusted reads
+//! none, and is told it may not look (`withheld`): never a silent zero.
 
 use crate::counts;
 use crate::model::{ListedThread, Listing, Scope, TaskCard, ThreadList, Went};
@@ -141,6 +142,8 @@ pub struct Found {
     pub cards: Vec<TaskCard>,
     pub away: Vec<String>,
     pub partly: Vec<String>,
+    /// None was read: its Agent's Project is not trusted.
+    pub withheld: bool,
 }
 
 /// The Tasks of every other open Project, of this machine and the others
@@ -154,8 +157,14 @@ pub struct Found {
 /// Person gave it.
 pub async fn everywhere(call: &Call, scope: Scope, waits: bool) -> Found {
     let (here, author) = (call.project(), call.participant());
-    if scope == Scope::Project || crate::elsewhere::untrusted_agent(call) {
+    if scope == Scope::Project {
         return Found::default();
+    }
+    if crate::elsewhere::untrusted_agent(call) {
+        return Found {
+            withheld: true,
+            ..Found::default()
+        };
     }
     let params = if waits {
         json!({ "waits": true })
@@ -241,6 +250,7 @@ pub async fn list(
         elsewhere: found.cards,
         away: found.away,
         partly: found.partly,
+        withheld: found.withheld,
     }
 }
 
