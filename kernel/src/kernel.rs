@@ -147,9 +147,9 @@ pub(crate) enum Entry {
 }
 
 const FULL: &str = "Its disk is full: free some space, and Banda opens it by itself.";
-const NO_RIGHT: &str = "Banda may not read or write its data: give your user back its rights.";
+const NO_RIGHT: &str = "Banda has no right to its data: give your user that right back.";
 const DAMAGED: &str = "Its data is damaged: restore it from a backup.";
-const STORE: &str = "Its store did not open: Banda may not reach it. The engine's log says why.";
+const STORE: &str = "Banda could not reach its store. The engine's log says why.";
 const ELSE: &str = "Its data could not be read. The engine's log says why.";
 
 /// What `error` says, as a closed Project's why (#2820): a refusal's own
