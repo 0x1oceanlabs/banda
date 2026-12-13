@@ -241,7 +241,7 @@ function Printed({
             <span>
               {more === "reading"
                 ? "Its start only: the rest is being read."
-                : "Its start only: the rest could not be read. Open it again to try."}
+                : "Its start only: the rest could not be read."}
             </span>
           )}
         </ConsoleFooter>

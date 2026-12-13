@@ -18,7 +18,6 @@ import {
   fromView,
   withPage,
   withWhole,
-  withAllWhole,
   NOTHING,
   planOf,
   proposedPlan,
@@ -1271,6 +1270,6 @@ test("an entry a page cut is put whole in its place, only while it still says it
   const cut = { ...page, earlier: "t" }
   const found = withPage(cut, all as unknown as ThreadView, "t")
   expect(found.items).toEqual([ran("head and the rest", false)])
-  const held = withAllWhole(page, all as unknown as ThreadView)
+  const held = withPage(page, all as unknown as ThreadView, undefined)
   expect(held.items).toEqual([ran("head and the rest", false)])
 })
