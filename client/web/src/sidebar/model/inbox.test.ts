@@ -1008,6 +1008,15 @@ test("the Archive's section shows its last three, then All in the archive with h
     "## Archive",
     "archived: a0 a1 a2 a3 a4",
   ])
+  // Shown whole, it draws as many as its tab does, the last archived.
+  const many = {
+    p1: Array.from({ length: ARCHIVE_SHOWN + 1 }, (_, i) =>
+      listed(`a${i}`, "rest", on(-1, 12) - i * MINUTE, { archived: true })
+    ),
+  }
+  const whole = of(many, { ...turned("archive"), more: true })
+  expect(cards(whole)).toHaveLength(ARCHIVE_SHOWN)
+  expect(pieces(whole).map((block) => block.kind)).toEqual(["zero", "section"])
   // Three or fewer leave nothing out.
   const few = { p1: lists.p1.slice(0, ARCHIVE_FIRST) }
   expect(shape(of(few, turned("archive"))).at(-1)).toBe("archived: a0 a1 a2")

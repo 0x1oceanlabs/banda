@@ -119,21 +119,22 @@ export function useOpenPanes(): Opened {
   return useMemo(() => ({ open, ...(task ? { task } : {}) }), [open, task])
 }
 
-const paneHere = (here: Here) => here.pane
+/** The thing the Pane in focus shows, by its `project:thing` key. */
+const shownHere = ({ pane }: Here) =>
+  pane?.subject === undefined ? null : `${pane.project}:${pane.subject}`
 
 /**
  * Whether a Pane is the one in focus, by what it shows, as Here says the
  * Pane in focus (`Here.pane`, ADR 0087, decision 4): for a list the
- * Window hands no such word, as the new window's (ADR 0188).
+ * Window hands no such word, as the new window's (ADR 0188). It follows
+ * the key that moved the focus, and is the same while the focus moves
+ * among Panes that show the same thing, or none.
  */
 export function useCurrent(): (project: ProjectId, pane: PaneState) => boolean {
   const { shows } = useContext(NamingContext)
-  const at = useHere(paneHere, sameData)
+  const at = useDeferredValue(useHere(shownHere))
   return useCallback(
-    (project, pane) =>
-      at?.subject !== undefined &&
-      at.project === project &&
-      at.subject === shows(pane),
+    (project, pane) => at !== null && at === `${project}:${shows(pane)}`,
     [at, shows]
   )
 }

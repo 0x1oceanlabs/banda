@@ -136,7 +136,7 @@ export type Block =
   | {
       kind: "more"
       key: string
-      of: "working" | "archived" | "archive"
+      of: More
       count: number
     }
   /** A parent's children at work past the first three: "↳ + 4 more at
@@ -148,18 +148,21 @@ export type Block =
    * 25). */
   | { kind: "empty"; key: string; tab: EmptyAt }
 
+/** A cut list: Working's shelf, the Archive's tab, the Archive's section. */
+type More = "working" | "archived" | "archive"
+
 /** A group's header, when the list is grouped. */
 export type GroupBlock = Extract<Block, { kind: "group" }>
 
 /** A tab's count, and whether it is the Person's turn there. */
 export type TabCount = { count: number; calls: boolean }
 
-/** The Inbox as `sidebarOf` says it, the list still in its blocks; in
- * sections, Later and the Archive apart, at the list's foot (`tail`),
- * after the open Panes. */
+/** The Inbox as `sidebarOf` says it, the list still in its blocks. In
+ * sections, the Panes' head stands in its place with no count, for
+ * `sidebarOf` to put the open Panes that are no Task's there, or take it
+ * out. */
 export type Inbox = Pick<Drawn, "tabs" | "yours" | "zero" | "keys"> & {
   blocks: Block[]
-  tail?: Block[]
 }
 
 /** How many of Working the Inbox's shelf shows before "+ N more": its
@@ -191,8 +194,12 @@ export const sectionKey = (section: Section): string => `section:${section}`
  * first shows. */
 export const sectionFolded = (
   section: Section,
-  turned: ReadonlySet<string>
-): boolean => turned.has(sectionKey(section)) !== SHUT.has(section)
+  turned?: ReadonlySet<string>
+): boolean => (turned?.has(sectionKey(section)) ?? false) !== SHUT.has(section)
+
+/** The word of the open Panes that are no Task's, a section's or the
+ * list's last part's. */
+export const PANES = "Panes"
 
 /** The Inbox's parts, in their order (decision 3). */
 const PARTS = ["turn", "open", "working"] as const
@@ -299,7 +306,8 @@ export function inboxOf(
   const works = entries("working", oldest)
   const working = [...works, ...entries("waits_on", oldest)]
   const turn = view.order === "newest" ? [...calling].reverse() : calling
-  const shown = view.open === false ? [] : open
+  // In sections every place shows, whatever `[inbox]` says of the Inbox.
+  const shown = view.open === false && !view.sections ? [] : open
   const asks = heard.calls ?? []
   const yours = turn.length + asks.length
   const zeroed = yours + shown.length === 0
@@ -334,57 +342,66 @@ export function inboxOf(
     }
     return root
   }
-  // Every place in one list, each under its head: the Inbox's parts
-  // whole, then, apart, Later and the Archive, its last few unless `more`.
-  const sections = view.sections
-    ? {
-        blocks: [
-          ...(zero ? [{ kind: "zero" as const, key: "zero", ...zero }] : []),
-          ...sectionOf("turn", folded, yours, () =>
-            partsOf({ turn }, "", folded, asks)
-          ),
-          ...sectionOf("open", folded, open.length, () => [
-            cards("open", "open", open),
-          ]),
-          // Working counts what works; where nothing does, its head
-          // says what its Threads wait on, and counts those (ADR 0168).
-          ...sectionOf(
-            "working",
-            folded,
-            works.length || working.length,
-            () => workingOf("working", familiesOf(working), folded),
-            works.length === 0
-          ),
-        ],
-        tail: [
-          ...sectionOf("later", folded, by.later.length, () =>
-            laterOf(later, now)
-          ),
-          ...sectionOf("archive", folded, by.archived.length, () => {
-            const cut = !view.more && archived.length > ARCHIVE_FIRST
-            return [
-              cards(
-                "archive",
-                "archived",
-                cut ? archived.slice(0, ARCHIVE_FIRST) : archived
-              ),
-              ...(cut
-                ? [
-                    {
-                      kind: "more" as const,
-                      key: "archive:more",
-                      of: "archive" as const,
-                      count: archived.length,
-                    },
-                  ]
-                : []),
-            ]
-          }),
-        ],
-      }
-    : undefined
+  // A section of the list with every place in it: none when it holds
+  // nothing; else its head, and, unless it is folded, what it holds.
+  const section = (
+    name: Section,
+    label: string,
+    count: number,
+    held: () => Block[],
+    counted = true
+  ): Block[] => {
+    if (count === 0) return []
+    const shut = sectionFolded(name, folded)
+    const head = { kind: "section" as const, key: sectionKey(name), label }
+    return [
+      { ...head, ...(counted ? { count } : {}), folded: shut },
+      ...(shut ? [] : held()),
+    ]
+  }
   const blocks = ((): Block[] => {
-    if (sections) return sections.blocks
+    // Every place in one list, each under its head, in their order (ADR
+    // 0188): the Inbox's parts whole, the Panes' head for `sidebarOf` to
+    // fill, then Later and the Archive, its last few unless `more`, which
+    // shows as many as its tab does. The Archive's head says no number:
+    // it has no bound.
+    if (view.sections) {
+      const some = view.more ? ARCHIVE_SHOWN : ARCHIVE_FIRST
+      return [
+        ...(zero ? [{ kind: "zero" as const, key: "zero", ...zero }] : []),
+        ...section("turn", STAND_WORDS.turn, yours, () =>
+          partsOf({ turn }, "", folded, asks)
+        ),
+        ...section("open", STAND_WORDS.open, open.length, () => [
+          cards("open", "open", open),
+        ]),
+        ...section("working", ...shelfSays(working), () =>
+          workingOf("working", familiesOf(working), folded)
+        ),
+        {
+          kind: "section",
+          key: sectionKey("panes"),
+          label: PANES,
+          folded: sectionFolded("panes", folded),
+        },
+        ...section("later", STAND_WORDS.later, by.later.length, () =>
+          laterOf(later, now)
+        ),
+        ...section(
+          "archive",
+          STAND_WORDS.archived,
+          by.archived.length,
+          () => [
+            cards("archive", "archived", archived.slice(0, some)),
+            ...more(
+              "archive",
+              view.more || archived.length <= some ? 0 : archived.length
+            ),
+          ],
+          false
+        ),
+      ]
+    }
     switch (view.tab) {
       case "inbox":
         return [
@@ -415,7 +432,6 @@ export function inboxOf(
     },
     yours,
     blocks,
-    ...(sections ? { tail: sections.tail } : {}),
     ...(zero ? { zero } : {}),
     // At work, each child under its parent, not by when it began.
     keys: [
@@ -466,15 +482,12 @@ function inbox(
   const yours = turn.length + asks.length
   // The shelf counts what works; what waits on a fact follows it, and
   // heads the shelf by its own word where nothing works (ADR 0168).
-  const works = atWork(working)
   return [
     ...(yours > 0 ? [head("turn", STAND_WORDS.turn, yours)] : []),
     ...partsOf({ turn, open: parts.open }, "", unfolded, asks),
     ...(working.length > 0
       ? [
-          works > 0
-            ? head("working", STAND_WORDS.working, works)
-            : head("working", STAND_WORDS.waits_on, working.length),
+          head("working", ...shelfSays(working)),
           ...workingOf("working", shelf, unfolded),
         ]
       : []),
@@ -482,38 +495,13 @@ function inbox(
   ]
 }
 
-/** The words of each section's head; Working's where nothing works says
- * what its Threads wait on (ADR 0168). */
-const SECTION_WORDS: Readonly<Record<Exclude<Section, "panes">, string>> = {
-  turn: STAND_WORDS.turn,
-  open: STAND_WORDS.open,
-  working: STAND_WORDS.working,
-  later: STAND_WORDS.later,
-  archive: STAND_WORDS.archived,
-}
-
-/** The section `section` of `count`: none when it holds nothing; else its
- * head, and, unless the Person `turned` it shut, what `held` says it
- * holds. The Archive's head says no number: it has no bound. */
-function sectionOf(
-  section: Exclude<Section, "panes">,
-  turned: ReadonlySet<string>,
-  count: number,
-  held: () => Block[],
-  waits = false
-): Block[] {
-  if (count === 0) return []
-  const folded = sectionFolded(section, turned)
-  return [
-    {
-      kind: "section",
-      key: sectionKey(section),
-      label: waits ? STAND_WORDS.waits_on : SECTION_WORDS[section],
-      ...(section === "archive" ? {} : { count }),
-      folded,
-    },
-    ...(folded ? [] : held()),
-  ]
+/** What Working's head says of `working`: how many work; where nothing
+ * does, what its Threads wait on, and how many (ADR 0168). */
+function shelfSays(working: readonly Entry[]): [label: string, count: number] {
+  const works = atWork(working)
+  return works > 0
+    ? [STAND_WORDS.working, works]
+    : [STAND_WORDS.waits_on, working.length]
 }
 
 /** How many of the Working shelf's `entries` work: the rest wait on a
@@ -757,7 +745,7 @@ function head(key: string, label: string, count?: number): Block {
 }
 
 /** What a cut list of `of` leaves out, when it leaves out any. */
-function more(of: "working" | "archived", count: number): Block[] {
+function more(of: More, count: number): Block[] {
   return count > 0 ? [{ kind: "more", key: `${of}:more`, of, count }] : []
 }
 

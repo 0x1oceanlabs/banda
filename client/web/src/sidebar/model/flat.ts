@@ -12,13 +12,11 @@
  */
 import { NO_PROJECT } from "@banda/ui/lib/projects"
 import { STAND_WORDS, type Stand } from "@banda/ui/status"
-import { type Block, type Entry, sectionKey } from "./inbox"
+import { type Block, type Entry, PANES, sectionKey } from "./inbox"
 import { paneKey, type PaneRow } from "./panes"
 import { itemKey } from "./rows"
 
 /** A block that is not cards. */
-/** The last section's name: the open Panes that are no Task's. */
-const PANES = "Panes"
 const PANES_REGION = `region:${PANES}`
 
 /** Whether `item` is of the section that closes the list, "Panes": it

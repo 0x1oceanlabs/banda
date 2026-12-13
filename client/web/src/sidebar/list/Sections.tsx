@@ -20,8 +20,7 @@ const NONE: ReadonlySet<string> = new Set()
  * with nothing in it. It is the sidebar's list as its tabs show it, the
  * same cards, pick, keys and acts, from the one answer (`sidebarOf`), with
  * no tabs, no groups and no other machine's part: each card ends with its
- * Project's sign. `look` is `sidebar.toml` as the Window resolves it; the
- * list in sections shows Open and Working whatever it says of the Inbox.
+ * Project's sign. `look` is `sidebar.toml` as the Window resolves it.
  * Which card is the open one it reads from Here (`useCurrent`); it is
  * handed no verb.
  */
@@ -34,17 +33,10 @@ export function Sections({
   projects: ProjectSummary[]
   look: Settings
 }) {
-  const settings: Settings = useMemo(
-    () => ({
-      ...look,
-      group: "none",
-      inbox: { ...look.inbox, open: true, working: true },
-    }),
-    [look]
-  )
+  // No groups: each card names its Project.
+  const settings: Settings = useMemo(() => ({ ...look, group: "none" }), [look])
   const { view, state, scrollsIn } = useSidebarView(false, true)
-  const sectioned = useMemo(() => ({ ...state, sections: true }), [state])
-  const ordering = useOrdered(projects, settings, sectioned, useOpenPanes())
+  const ordering = useOrdered(projects, settings, state, useOpenPanes())
   const isCurrent = useCurrent()
   const { aside, ...keys } = useSidebarKeys(
     ordering,

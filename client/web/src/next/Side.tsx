@@ -7,18 +7,20 @@
  * kept shown, in a window wide enough for it and the card: a phone's
  * draws the card alone for now. It is the sidebar to what reads the page
  * by `data-sidebar`: with no motion it jumps, its fields keep their keys,
- * and a cut title's tip stands beside it.
+ * and a cut title's tip stands beside it. It is drawn again as its
+ * Projects change, not at each change of the Tiling.
  */
 import type { Engine, ProjectSummary } from "@banda/contract"
 import { useRun } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { PlusIcon, SearchIcon, SettingsIcon } from "lucide-react"
+import { memo } from "react"
 import { useLookSidebar } from "../look"
 import { Sections } from "../sidebar"
 import { AskedTrust } from "../trust/TrustCard"
 
-export function Side({
+export const Side = memo(function Side({
   engine,
   projects,
 }: {
@@ -77,4 +79,4 @@ export function Side({
       <AskedTrust engine={engine} projects={projects} />
     </aside>
   )
-}
+})
