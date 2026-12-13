@@ -1033,6 +1033,17 @@ async fn a_machine_admitted_to_a_network_lets_its_devices_in_and_a_removal_holds
         };
         assert_eq!(opened["ok"]["stream"], 3, "{opened}");
     }
+    // A ping is this machine's go, asked on it alone: the device goes as
+    // itself, by its own dial (#3043).
+    {
+        let (mut pings, _) = come_in_from(mac.door(), &device, &phone, None).await;
+        let ping = json!({ "type": "stream", "id": 1, "method": "network.ping",
+            "params": { "machine": "arc", "as_machine": true } });
+        let refused = called(&mut pings, ping).await;
+        assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+        let said = &refused["error"]["message"];
+        assert_eq!(said, "A ping is asked on this machine alone.", "{refused}");
+    }
 
     // Removed on arc, it is let in at the Mac no more once the Mac has
     // the entry: its session there ends at once.

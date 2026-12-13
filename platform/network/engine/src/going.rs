@@ -79,16 +79,26 @@ pub enum Step {
     /// key at that relay.
     Trying { road: Road, by: String },
     /// Its door said welcome by it.
-    Welcome { road: Road, ms: u64 },
+    Welcome {
+        road: Road,
+        #[ts(type = "number")]
+        ms: u64,
+    },
     /// Its door refused, in its own words.
     Refused {
         road: Road,
         code: Code,
         why: String,
+        #[ts(type = "number")]
         ms: u64,
     },
     /// No answer of that machine's own came by it, and why.
-    Unanswered { road: Road, why: String, ms: u64 },
+    Unanswered {
+        road: Road,
+        why: String,
+        #[ts(type = "number")]
+        ms: u64,
+    },
     /// The go ended: where it left the one that went.
     Ended { reach: Reach },
 }
@@ -309,11 +319,9 @@ impl crate::NetworkModule {
             team,
             retry,
         } = dial;
-        // The window of this machine's own, not another device's, nor a
-        // team's elsewhere: its key is the one a ping goes by.
-        let own = URL_SAFE_NO_PAD.encode(seed.secret().public().as_bytes());
-        if call.device().is_none() && team.is_none() && self.paired.paired_as(&own, None).is_some()
-        {
+        // This machine's own window, not another device: its key, paired
+        // here from Banda's own origin, is the one a ping goes by.
+        if call.device().is_none() && self.paired.windows(&seed) {
             self.paired.0.dialler.handed(&seed);
         }
         let Some(relay) = relay else {
@@ -354,14 +362,21 @@ impl crate::NetworkModule {
     /// device of the window's key this engine was handed in this run, or
     /// as this machine.
     pub(crate) async fn ping(&self, call: Call, ping: Ping) -> Result<Stream, Refusal> {
+        // Asked on this machine alone, as a go is: another device goes
+        // as itself, by its own dial.
+        if call.device().is_some() {
+            return Err(Refusal::forbidden("A ping is asked on this machine alone."));
+        }
         let (told, steps) = tokio::sync::mpsc::channel(32);
         let paired = self.paired.clone();
         let named = |host_key: &str, name: Option<&str>| {
             ping.machine == host_key || name == Some(ping.machine.as_str())
         };
         if ping.as_machine {
-            let other = (paired.others().into_iter())
-                .find(|other| named(&other.host_key, other.name.as_deref()))
+            // One with no road known here is pinged too, and is away.
+            let other = (paired.0.members.borrow().iter())
+                .find(|one| !one.here && named(&one.host_key, one.name.as_deref()))
+                .cloned()
                 .ok_or_else(|| {
                     Refusal::not_found("No other machine of this network is called so.")
                 })?;
@@ -392,12 +407,6 @@ impl crate::NetworkModule {
         let key = URL_SAFE_NO_PAD.encode(seed.secret().public().as_bytes());
         let device = (paired.paired_as(&key, None))
             .ok_or_else(|| Refusal::conflict("This machine's window is paired here no more."))?;
-        // Another device goes as itself alone, as its dial does.
-        if call.device().is_some_and(|caller| caller != device) {
-            return Err(Refusal::forbidden(
-                "Another device pings as this machine (`as_machine`), not as its window.",
-            ));
-        }
         let machine = (paired.reached(Some(device)).into_iter())
             .find(|machine| named(&machine.host_key, Some(&machine.name)))
             .ok_or_else(|| {
