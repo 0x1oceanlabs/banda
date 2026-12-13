@@ -941,16 +941,15 @@ impl Kernel {
         // Tried again where it was, it reads what another Banda that held
         // it wrote, and writes nothing; located elsewhere, only if free.
         let moved = folder != manifest.folder;
-        let mut found = if moved {
-            manifest.clone()
-        } else {
-            Box::new(Manifest::read(&data)?)
-        };
-        found.folder = folder.to_owned();
-        if moved {
+        let found = if moved {
+            let mut found = (*manifest).clone();
+            found.folder = folder.to_owned();
             free(&data).and_then(|_held| found.write(&data))?;
-        }
-        let project = match self.open_project(data.clone(), *found).await {
+            found
+        } else {
+            Manifest::read(&data)?
+        };
+        let project = match self.open_project(data.clone(), found).await {
             Ok(project) => project,
             Err(error) => {
                 // Tried where it was, what it says now is its why (#2820).
@@ -1320,7 +1319,7 @@ impl Kernel {
             }
         }
         if let Some(Entry::Closed { data, .. }) = self.projects.read().await.get(&project) {
-            drop(free(data)?);
+            free(data)?;
         }
         let Some(entry) = self.projects.write().await.remove(&project) else {
             return Ok(());
