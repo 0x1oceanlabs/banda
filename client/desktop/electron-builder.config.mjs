@@ -10,6 +10,19 @@ if (!channel) throw new Error("BANDA_CHANNEL is stable, dev or local.")
 const version = process.env.BANDA_VERSION
 if (!version) throw new Error("BANDA_VERSION names the version to pack.")
 
+// Windows' files signed by Artifact Signing (#3095, slice 3), where the
+// release environment names its account: every .exe the app carries and
+// the installer, timestamped by the service's own server. The credentials
+// are AZURE_TENANT_ID, AZURE_CLIENT_ID and AZURE_CLIENT_SECRET, which
+// electron-builder reads itself. Elsewhere, as a PR's pack, unsigned.
+const signing = process.env.AZURE_SIGNING_ENDPOINT && {
+  endpoint: process.env.AZURE_SIGNING_ENDPOINT,
+  codeSigningAccountName: process.env.AZURE_SIGNING_ACCOUNT,
+  certificateProfileName: process.env.AZURE_SIGNING_PROFILE,
+  // The certificate's CN, which electron-updater checks an update by.
+  publisherName: process.env.AZURE_SIGNING_PUBLISHER,
+}
+
 /** @type {import("electron-builder").Configuration} */
 export default {
   appId: channel.appId,
@@ -94,13 +107,14 @@ export default {
       { from: "../../scripts/install.sh", to: "install.sh" },
     ],
   },
-  // x64, unsigned until signing comes (ADR 0090, decision 8): a per-user
+  // x64, signed where `signing` is (ADR 0090, decision 8): a per-user
   // installer. The engine comes with its line tables (banda.pdb), and with
   // the Node the adapters run on there (scripts/node.mjs, decision 5): in
   // a folder of its own, as the engine puts its own folder first on every
   // Agent's PATH.
   win: {
     target: [{ target: "nsis", arch: ["x64"] }],
+    ...(signing && { azureSignOptions: signing }),
     extraResources: [
       { from: "../../target/release/banda.exe", to: "banda.exe" },
       // The updater, which looks for the window's app (ADR 0090, step 6).

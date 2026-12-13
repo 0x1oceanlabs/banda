@@ -313,6 +313,10 @@ jobs:
     if: needs.which.outputs.build == 'true'
     runs-on: windows-2025
     timeout-minutes: 60
+    # A pack that publishes signs from the environment `release`, which holds
+    # Artifact Signing's account and only main reaches (#3095): a PR's has
+    # none, and packs unsigned.
+    environment: ${{ needs.which.outputs.publish == 'true' && 'release' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -352,6 +356,15 @@ jobs:
       - name: pack
         env:
           BANDA_VERSION: ${{ needs.which.outputs.version }}
+          # Read by electron-builder.config.mjs and electron-builder; empty
+          # outside the environment `release`, so nothing is signed.
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          AZURE_SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
         run: scripts/package.sh ${{ matrix.app }}
       # Each app is packed into a folder of its own (scripts/package.sh). A
       # Dev runs main's copy of this file on the commit whose `ci` passed,
@@ -361,6 +374,23 @@ jobs:
           dist=client/desktop/dist/${{ matrix.app }}
           [[ -d $dist ]] || dist=client/desktop/dist
           echo "DIST=$dist" >> "$GITHUB_ENV"
+      # Where it signs, the installer and every .exe the app carries are
+      # signed, validly, by the publisher named, or the pack fails: no
+      # unsigned Dev is published (#3095).
+      - name: signed
+        if: vars.AZURE_SIGNING_ENDPOINT != ''
+        shell: pwsh
+        env:
+          PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
+        run: |
+          $files = @(Get-ChildItem "$env:DIST/*-x64.exe") + @(Get-ChildItem -Recurse "$env:DIST/win-unpacked" -Filter *.exe)
+          $wrong = $files | Where-Object {
+            $signature = Get-AuthenticodeSignature $_.FullName
+            $signature.Status -ne 'Valid' -or $signature.SignerCertificate.GetNameInfo('SimpleName', $false) -ne $env:PUBLISHER
+          }
+          foreach ($file in $wrong) { Write-Output "::error::$($file.FullName) is not signed by $env:PUBLISHER" }
+          if ($wrong) { exit 1 }
+          Write-Output "$($files.Count) files signed by $env:PUBLISHER"
       # Banda Dev's is dev.yml, Banda's latest.yml (ADR 0092, decision 12),
       # named, as the folder holds electron-builder's builder-debug.yml too.
       - name: the update file is there
