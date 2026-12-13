@@ -12,6 +12,7 @@ import type { ArcWake } from "./ArcWake";
 import type { Arrived } from "./Arrived";
 import type { AskSwitch } from "./AskSwitch";
 import type { Asked } from "./Asked";
+import type { AtTurn } from "./AtTurn";
 import type { Attach } from "./Attach";
 import type { Cards } from "./Cards";
 import type { CardsOf } from "./CardsOf";
@@ -268,6 +269,10 @@ wake_arc: CommandMethod<ArcWake, null>,
  * This Project's Arcs, for the engine that picks whom a fact wakes.
  */
 arcs: CallMethod<Nothing, Array<ArcOf>>, 
+/**
+ * This Project's Tasks at their Person's turn, for an Arc that catches up.
+ */
+at_turn: CallMethod<Nothing, Array<AtTurn>>, 
 /**
  * A waiting message's new text.
  */

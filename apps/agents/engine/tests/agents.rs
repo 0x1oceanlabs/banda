@@ -7835,7 +7835,9 @@ async fn an_agent_asks_a_task_of_another_project_and_its_answer_comes_back() {
 /// what one brings runs at the other's door, as a machine of the network.
 /// While `away`, no door answers.
 struct Road {
-    to: Arc<Kernel>,
+    /// The other kernel, held weakly, so two machines that reach each
+    /// other let go of their Projects as a test starts them again.
+    to: std::sync::Weak<Kernel>,
     owner: PersonId,
     as_device: banda_kernel::DeviceId,
     away: Arc<AtomicBool>,
@@ -7869,9 +7871,10 @@ impl Road {
                 .on(self.as_device)
                 .as_guest(ProjectId::new())
         };
-        let answer = self
-            .to
-            .answer_in(caller, method, to, None, command, None, params);
+        let Some(kernel) = self.to.upgrade() else {
+            return Err(banda_kernel::machine_away());
+        };
+        let answer = kernel.answer_in(caller, method, to, None, command, None, params);
         answer.await.map(|answer| answer.value)
     }
 }
@@ -7936,28 +7939,37 @@ struct Switches {
 /// a road each way; and the switches of the road to the second one.
 async fn two_machines(arc: &Path, mac: &Path) -> (World, World, Switches) {
     let owner = PersonId::new();
-    // Each names itself, as the engine does, and its messages say it.
-    let on = |name: &str| {
-        let named = banda_kernel::Named {
-            name: name.into(),
-            icon: banda_kernel::MachineIcon::Laptop,
-        };
-        let pipe = Pipe {
-            program: PathBuf::from("/bin/banda"),
-            engine: "ws://127.0.0.1:4000/ws".into(),
-            facts: "# Banda",
-            named: Some(tokio::sync::watch::channel(named).1),
-        };
-        Agents::new(harnesses()).piped(pipe)
-    };
-    let on_arc = World::open_with(arc, owner, on("arc")).await;
+    let on_arc = World::open_with(arc, owner, named("arc")).await;
     let on_arc = World::in_a_project(on_arc, owner, "fake").await;
-    let on_mac = World::open_with(mac, owner, on("m1pro")).await;
+    let on_mac = World::open_with(mac, owner, named("m1pro")).await;
     let on_mac = World::in_a_project(on_mac, owner, "fake").await;
-    let switches: Switches = Default::default();
+    let switches = Switches::default();
+    joined(&on_arc, &on_mac, switches.clone(), Switches::default());
+    (on_arc, on_mac, switches)
+}
+
+/// The agents module of a machine that names itself `name`, as the engine
+/// does, so its messages say it.
+fn named(name: &str) -> Agents {
+    let named = banda_kernel::Named {
+        name: name.into(),
+        icon: banda_kernel::MachineIcon::Laptop,
+    };
+    let pipe = Pipe {
+        program: PathBuf::from("/bin/banda"),
+        engine: "ws://127.0.0.1:4000/ws".into(),
+        facts: "# Banda",
+        named: Some(tokio::sync::watch::channel(named).1),
+    };
+    Agents::new(harnesses()).piped(pipe)
+}
+
+/// Joins `on_arc` and `on_mac` by a road each way, with the switches of
+/// each: `to_mac`'s and `to_arc`'s.
+fn joined(on_arc: &World, on_mac: &World, to_mac: Switches, to_arc: Switches) {
     let road = |to: &World, switches: Switches, name| Road {
-        to: to.kernel.clone(),
-        owner,
+        to: Arc::downgrade(&to.kernel),
+        owner: on_arc.owner,
         as_device: banda_kernel::DeviceId::new(),
         away: switches.away,
         cut: switches.cut,
@@ -7965,11 +7977,10 @@ async fn two_machines(arc: &Path, mac: &Path) -> (World, World, Switches) {
         unsaid: switches.unsaid,
         name,
     };
-    let to_mac = road(&on_mac, switches.clone(), "m1pro");
-    let to_arc = road(&on_arc, Default::default(), "arc");
+    let to_mac = road(on_mac, to_mac, "m1pro");
+    let to_arc = road(on_arc, to_arc, "arc");
     on_arc.kernel.reaches(Arc::new(to_mac));
     on_mac.kernel.reaches(Arc::new(to_arc));
-    (on_arc, on_mac, switches)
 }
 
 #[tokio::test]
@@ -16828,4 +16839,100 @@ async fn an_arc_on_another_machine_is_woken_and_one_that_hears_all_when_it_is_aw
     away.store(true, SeqCst);
     let (second, _) = on_arc.finish(None, "second").await;
     home.until(&all, |v| woken_for(v, &second) == 1).await;
+}
+
+/// What `scope: person` catch-ups told `view`'s Arc.
+fn caught_up(view: &ThreadView) -> Vec<String> {
+    let said = notices(view).into_iter();
+    said.filter(|said| said.contains("While Banda was off here"))
+        .collect()
+}
+
+/// arc and the Mac start again, the road between them away or not, with
+/// `kept`, the owner, arc's Project and the Mac's Home: arc's Project,
+/// for the caller to keep open, and that Home, where its Arc is.
+async fn again(
+    arc: &Path,
+    mac: &Path,
+    kept: &(PersonId, ProjectId, ProjectId),
+    away: bool,
+) -> (World, World) {
+    let (owner, on_arc, home) = *kept;
+    let open = |kernel, project| World {
+        kernel,
+        owner,
+        project,
+        harness: "fake".into(),
+    };
+    let on_arc = open(World::open_with(arc, owner, named("arc")).await, on_arc);
+    let home = open(World::open_with(mac, owner, named("m1pro")).await, home);
+    let (to_mac, to_arc) = (Switches::default(), Switches::default());
+    to_mac.away.store(away, SeqCst);
+    to_arc.away.store(away, SeqCst);
+    joined(&on_arc, &home, to_mac, to_arc);
+    (on_arc, home)
+}
+
+#[test]
+fn an_arc_catches_up_once_as_its_engine_starts_with_what_each_machine_held() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let runtime = || tokio::runtime::Runtime::new().unwrap();
+    let restart = |run: tokio::runtime::Runtime| {
+        run.shutdown_timeout(Duration::from_secs(5));
+        let_go(arc.path());
+        let_go(mac.path());
+    };
+    // The Mac's Arc hears every Project. A Task of the Mac comes to its
+    // turn and wakes it; one of arc's comes to its turn as the road is
+    // away, and no wake reaches it.
+    let first = runtime();
+    let (kept, arc_task, here, there) = first.block_on(async {
+        let (on_arc, on_mac, to_mac) = two_machines(arc.path(), mac.path()).await;
+        let (home, _) = on_mac.beside("Home").await;
+        let (arc_task, _) = home.finish(None, "keep it all in view").await;
+        make_arc(&home, &arc_task, None).await;
+        let (here, _) = on_mac.finish(None, "here").await;
+        home.until(&arc_task, |v| woken_for(v, &here) == 1).await;
+        to_mac.away.store(true, SeqCst);
+        let (there, _) = on_arc.finish(None, "there").await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let told = home.thread(&arc_task).await;
+        assert_eq!(woken_for(&told, &there), 0);
+        let kept = (home.owner, on_arc.project, home.project);
+        (kept, arc_task, here, there)
+    });
+    restart(first);
+    // The Mac starts again while arc is still away: its Arc reads the
+    // Mac's own Projects, and waits on arc, told nothing yet.
+    let second = runtime();
+    second.block_on(async {
+        let (_on_arc, home) = again(arc.path(), mac.path(), &kept, true).await;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        assert!(caught_up(&home.thread(&arc_task).await).is_empty());
+    });
+    restart(second);
+    // It starts again with arc there: the Arc is told once of arc's Task,
+    // and not again of the Mac's, which woke it already.
+    let third = runtime();
+    third.block_on(async {
+        let (_on_arc, home) = again(arc.path(), mac.path(), &kept, false).await;
+        let view = home.until(&arc_task, |v| !caught_up(v).is_empty()).await;
+        let told = caught_up(&view);
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(told[0].contains("1 of your Person's Tasks"), "{told:?}");
+        assert_eq!(woken_for(&view, &here), 1);
+        assert_eq!(
+            woken_for(&view, &there),
+            0,
+            "told by the catch-up, not by a wake"
+        );
+    });
+    restart(third);
+    // A start with nothing new tells it nothing.
+    let fourth = runtime();
+    fourth.block_on(async {
+        let (_on_arc, home) = again(arc.path(), mac.path(), &kept, false).await;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        assert_eq!(caught_up(&home.thread(&arc_task).await).len(), 1);
+    });
 }

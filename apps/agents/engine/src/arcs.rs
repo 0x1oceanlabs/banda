@@ -17,7 +17,7 @@ use ts_rs::TS;
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct MakeArc {
-    task: ThreadId,
+    pub(crate) task: ThreadId,
     arc: bool,
     /// The Projects whose Tasks wake it; none for every Project.
     #[serde(default)]
@@ -27,13 +27,14 @@ pub struct MakeArc {
 
 /// Makes `task` an Arc, or an ordinary Task again, in a Project that is
 /// `trusted` or not: an Arc is made only in a trusted one (ADR 0185,
-/// decision 4). One of that kind already stays as it is.
+/// decision 4). One of that kind already stays as it is. Whether it
+/// became an Arc now.
 pub fn make(
     tx: &mut Tx<'_>,
     author: Participant,
     trusted: bool,
     MakeArc { task, arc, hears }: MakeArc,
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
     if arc && !trusted {
         return Err(Refusal::forbidden(
             "A Task becomes an Arc only in a Project its Person trusts.",
@@ -54,12 +55,13 @@ pub fn make(
         |row| row.get(0),
     )?;
     if kind == was && hears == heard {
-        return Ok(());
+        return Ok(false);
     }
     store::set_kind(tx.sql(), task, kind)?;
     tx.sql().execute(
         "UPDATE agents_threads SET hears = ?2 WHERE id = ?1",
         params![task, hears],
     )?;
-    emit(tx, author, task, &Fact::ThreadKind { thread: task, kind })
+    emit(tx, author, task, &Fact::ThreadKind { thread: task, kind })?;
+    Ok(kind == TaskKind::Arc && was != TaskKind::Arc)
 }

@@ -12,6 +12,13 @@
 //! that hear all would wake each other. No words cross: a wake says the
 //! Task, why and which turn, and the Arc's engine says the line itself.
 //!
+//! As its engine opens its Project, an Arc catches up once (decision 9):
+//! it reads which of its Person's Tasks stand at their turn on each
+//! machine (`agents.at_turn`), and is told in one turn of those it was
+//! not woken for ([`CATCH_UP`]). What it was told of, by a wake or a
+//! catch-up, it keeps by Task, cause and turn (`agents_woken`), so no
+//! Task is told twice and no clock of another machine is read.
+//!
 //! What is read, and when: no card for a fact. Each engine keeps the Arcs
 //! of its Persons ([`Known`]), read again when one is made, archived or
 //! brought back here, and when ten minutes went by since it read them, on
@@ -23,10 +30,12 @@ use crate::model::{Calls, Stands, TaskKind, ThreadId, TurnId};
 use crate::{elsewhere, starters, store, waits};
 use banda_kernel::{
     AgentId, Call, CommandId, Effect, Error, EventFilter, Listener, ModuleProject, Outcome,
-    Participant, PersonId, ProjectId, Refusal, Right, Tx, Undelivered, decode,
+    Participant, PersonId, ProjectId, ReadEverywhere, Refusal, Retry, Right, Tx, Undelivered,
+    decode,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -39,6 +48,19 @@ pub const LISTENER: &str = "arc-wakes";
 /// The effect that carries a fact to the Arcs it wakes.
 pub const WAKE: &str = "wake-arcs";
 
+/// The effect that catches an Arc up as its engine opens its Project.
+pub const CATCH_UP: &str = "arc-catch-up";
+
+/// How often a catch-up runs as its engine starts: it first lets the
+/// network join, then reads again while a machine of the Person's does
+/// not answer, some thirty seconds in all; then it goes on with what it
+/// has, and the rest is told at the next start.
+const CATCH_UP_TRIES: u32 = 6;
+
+/// Its waits between those runs.
+pub const CATCH_UP_WAITS: Retry =
+    Retry::tries(CATCH_UP_TRIES).waiting(Duration::from_secs(1), Duration::from_secs(30));
+
 /// How long the Arcs read stay the ones a fact goes to.
 const FRESH: Duration = Duration::from_secs(10 * 60);
 
@@ -47,7 +69,8 @@ const FRESH: Duration = Duration::from_secs(10 * 60);
 /// those that hear every Project are woken instead.
 const AGAIN: Duration = Duration::from_secs(60);
 
-/// How long an Arc keeps that it was woken for a Task: a week.
+/// How long an Arc keeps that it was told of a Task that stands so no
+/// more: a week.
 const WOKEN_KEPT: i64 = 7 * waits::LASTS;
 
 /// The facts that change which Arcs are here, beside where Tasks stand.
@@ -169,14 +192,7 @@ fn queue(tx: &mut Tx<'_>, thread: ThreadId, cause: Calls) -> Result<(), Error> {
     let Some(agent) = store::agent_of(tx.sql(), thread)? else {
         return Ok(());
     };
-    let mark = tx
-        .sql()
-        .query_row(
-            "SELECT id FROM agents_turns WHERE thread = ?1 ORDER BY rowid DESC LIMIT 1",
-            params![thread],
-            |row| row.get(0),
-        )
-        .optional()?;
+    let mark = latest_turn(tx.sql(), thread)?;
     let woke = Woke {
         agent,
         task: thread,
@@ -186,11 +202,22 @@ fn queue(tx: &mut Tx<'_>, thread: ThreadId, cause: Calls) -> Result<(), Error> {
     tx.enqueue(WAKE, &format!("wake:{thread}"), &woke)
 }
 
+/// `thread`'s latest turn, ended or not: what marks a wake.
+fn latest_turn(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Error> {
+    Ok(sql
+        .query_row(
+            "SELECT id FROM agents_turns WHERE thread = ?1 ORDER BY rowid DESC LIMIT 1",
+            params![thread],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
 /// This Project's Arcs of its caller's Person, as `agents.arcs` answers:
 /// none in a Project not trusted, whose Arcs wake for nothing, so a fact
-/// goes to those that hear all instead, and none to a caller whose
-/// Person this machine does not know. Each machine names its Persons its
-/// own way (ADR 0179, decision 19), so the one that answers sorts them.
+/// goes to those that hear all instead, and none to a caller whose Person
+/// this machine does not know. Each machine names its Persons its own way
+/// (ADR 0179, decision 19), so the one that answers sorts them.
 pub async fn answer(call: &Call) -> Result<Vec<ArcOf>, Refusal> {
     if !call.project().trusted() {
         return Ok(Vec::new());
@@ -199,6 +226,62 @@ pub async fn answer(call: &Call) -> Result<Vec<ArcOf>, Refusal> {
         Ok(person) => arcs(call.project(), person).await,
         Err(_) => Ok(Vec::new()),
     }
+}
+
+/// A Task at its Person's turn, as `agents.at_turn` says it: why it calls
+/// and as which turn, and nothing of its words.
+#[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export_to = "agents/")]
+pub struct AtTurn {
+    pub task: ThreadId,
+    pub project: ProjectId,
+    pub cause: Calls,
+    #[serde(default)]
+    #[ts(optional)]
+    pub mark: Option<TurnId>,
+}
+
+/// This Project's Tasks of its caller's Person at their turn, but Arcs
+/// and those in the Archive, as `agents.at_turn` answers: in a Project
+/// trusted or not, as such a Task wakes an Arc while its engine runs.
+/// None to a caller whose Person this machine does not know.
+pub async fn at_turn(call: &Call) -> Result<Vec<AtTurn>, Refusal> {
+    let Ok(person) = call.own(Right::Read).await else {
+        return Ok(Vec::new());
+    };
+    let here = call.project().id();
+    let read = move |sql: &Connection| at_turn_in(sql, here, person);
+    Ok(call.project().read(read).await?)
+}
+
+/// `person`'s Tasks of `sql`, the Project `here`'s, at their turn.
+fn at_turn_in(sql: &Connection, here: ProjectId, person: PersonId) -> Result<Vec<AtTurn>, Error> {
+    let mut read = sql.prepare(
+        "SELECT id, stands FROM agents_threads
+         WHERE kind != 'arc' AND archived IS NULL AND stands IS NOT NULL",
+    )?;
+    let rows = read.query_map(params![], |row| {
+        Ok((row.get::<_, ThreadId>(0)?, row.get::<_, String>(1)?))
+    })?;
+    let mut found = Vec::new();
+    for row in rows {
+        let (task, stands) = row?;
+        let stands = serde_json::from_str::<Stands>(&stands).ok();
+        let cause = stands.filter(|stands| counts::for_person(Some(*stands)));
+        let Some(cause) = cause.and_then(|stands| stands.calls) else {
+            continue;
+        };
+        if starters::acts_for(sql, task)? == Some(person) {
+            let mark = latest_turn(sql, task)?;
+            found.push(AtTurn {
+                task,
+                project: here,
+                cause,
+                mark,
+            });
+        }
+    }
+    Ok(found)
 }
 
 /// `person`'s Arcs of `project`, but those in the Archive.
@@ -262,22 +345,15 @@ impl Known {
             known.0
         };
         let here = arcs(project, person).await;
-        let mut whole = here.is_ok();
+        let whole = here.is_ok();
         let mut all = here.unwrap_or_default();
         let author = Participant::Agent(agent);
         let read = project
             .read_everywhere("arcs", author, serde_json::json!({}))
             .await;
-        let mut answers = read.here;
-        for one in read.elsewhere {
-            answers.extend(one.read.unwrap_or_default());
-        }
-        for answer in answers {
-            let arcs = decode::<Vec<ArcOf>>(answer);
-            whole &= arcs.is_ok();
-            all.extend(arcs.unwrap_or_default());
-        }
-        let stands = if whole { FRESH } else { AGAIN };
+        let (elsewhere, answered, _) = gathered::<ArcOf>(read);
+        all.extend(elsewhere);
+        let stands = if whole && answered { FRESH } else { AGAIN };
         let mut known = self.0.lock().unwrap();
         if known.0 == began {
             known
@@ -286,6 +362,24 @@ impl Known {
         }
         all
     }
+}
+
+/// What `read` gathered, decoded; whether each Project that was asked
+/// answered, and whether each machine was reached.
+fn gathered<T: DeserializeOwned>(read: ReadEverywhere) -> (Vec<T>, bool, bool) {
+    let reached = read.elsewhere.iter().all(|one| one.read.is_some());
+    let mut answers = read.here;
+    for one in read.elsewhere {
+        answers.extend(one.read.unwrap_or_default());
+    }
+    let (mut all, mut answered) = (Vec::new(), true);
+    for answer in answers {
+        match decode::<Vec<T>>(answer) {
+            Ok(found) => all.extend(found),
+            Err(_) => answered = false,
+        }
+    }
+    (all, answered, reached)
 }
 
 /// The Arcs of `arcs` a fact of `task`, of Project `of`, goes to first:
@@ -407,26 +501,10 @@ fn woken(
     person: PersonId,
     wake: &ArcWake,
 ) -> Result<(), Error> {
-    let arc = store::thread(tx.sql(), wake.arc)?;
-    if !trusted
-        || arc.is_none_or(|arc| arc.kind != TaskKind::Arc)
-        || store::archived(tx.sql(), wake.arc)?.is_some()
-        || starters::acts_for(tx.sql(), wake.arc)? != Some(person)
-    {
+    if !trusted || !live(tx.sql(), wake.arc, person)? {
         return Ok(());
     }
-    let now = tx.now();
-    tx.sql().execute(
-        "DELETE FROM agents_woken WHERE at < ?1",
-        params![now - WOKEN_KEPT],
-    )?;
-    let mark = wake.mark.map(|mark| mark.to_string()).unwrap_or_default();
-    let kept = tx.sql().execute(
-        "INSERT OR IGNORE INTO agents_woken (arc, task, cause, mark, at) \
-         VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![wake.arc, wake.task, store::word(wake.cause), mark, now],
-    )?;
-    if kept == 0 {
+    if !told(tx, wake.arc, wake.task, wake.cause, wake.mark)? {
         return Ok(());
     }
     let why = match wake.cause {
@@ -442,6 +520,165 @@ fn woken(
         wake.task
     );
     waits::tell(tx, wake.arc, &says)
+}
+
+/// Whether `arc` is an Arc of `person` here, not in the Archive.
+fn live(sql: &Connection, arc: ThreadId, person: PersonId) -> Result<bool, Error> {
+    let arc_here = store::thread(sql, arc)?.is_some_and(|task| task.kind == TaskKind::Arc);
+    Ok(arc_here
+        && store::archived(sql, arc)?.is_none()
+        && starters::acts_for(sql, arc)? == Some(person))
+}
+
+/// Keeps that `arc` was told of `task` for `cause` as turn `mark` was its
+/// latest, or that it still stands so: whether it was not told yet.
+fn told(
+    tx: &mut Tx<'_>,
+    arc: ThreadId,
+    task: ThreadId,
+    cause: Calls,
+    mark: Option<TurnId>,
+) -> Result<bool, Error> {
+    let (now, cause) = (tx.now(), store::word(cause));
+    let mark = mark.map(|mark| mark.to_string()).unwrap_or_default();
+    let stands = tx.sql().execute(
+        "UPDATE agents_woken SET at = ?5
+         WHERE arc = ?1 AND task = ?2 AND cause = ?3 AND mark = ?4",
+        params![arc, task, cause, mark, now],
+    )?;
+    if stands > 0 {
+        return Ok(false);
+    }
+    tx.sql().execute(
+        "INSERT INTO agents_woken (arc, task, cause, mark, at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![arc, task, cause, mark, now],
+    )?;
+    Ok(true)
+}
+
+/// The [`CATCH_UP`] effect: `arc`, whose Agent is `agent`, reads what it
+/// was not told; `quiet` keeps it all as told, as an Arc is made, so it
+/// is not told of what stood before it.
+#[derive(Deserialize, Serialize)]
+struct CatchUp {
+    arc: ThreadId,
+    agent: AgentId,
+    quiet: bool,
+}
+
+/// Queues the catch-up of each Arc of this Project, as its engine opens
+/// it.
+pub fn catch_ups(tx: &mut Tx<'_>) -> Result<(), Error> {
+    let mut read = tx
+        .sql()
+        .prepare("SELECT id, agent FROM agents_threads WHERE kind = 'arc' AND archived IS NULL")?;
+    let arcs = read
+        .query_map(params![], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<Vec<(ThreadId, AgentId)>>>()?;
+    drop(read);
+    // A key of this start's own: one a start before left waiting for a
+    // machine holds this one back by nothing.
+    let now = tx.now();
+    for (arc, agent) in arcs {
+        let up = CatchUp {
+            arc,
+            agent,
+            quiet: false,
+        };
+        tx.enqueue(CATCH_UP, &format!("catch-up:{arc}:{now}"), &up)?;
+    }
+    Ok(())
+}
+
+/// Keeps, for `task` made an Arc now, what stands at its Person's turn
+/// as told, by a quiet catch-up.
+pub fn made(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
+    let Some(agent) = store::agent_of(tx.sql(), task)? else {
+        return Ok(());
+    };
+    let up = CatchUp {
+        arc: task,
+        agent,
+        quiet: true,
+    };
+    tx.enqueue(CATCH_UP, &format!("catch-up:{task}"), &up)
+}
+
+/// Catches an Arc up: what stands at its Person's turn on each machine,
+/// in the Projects it hears, of which it was not told, in one turn. While
+/// a machine does not answer it reads again, [`CATCH_UP_TRIES`] times,
+/// then goes on with what it has.
+pub async fn catch_up(project: ModuleProject, effect: &Effect, known: &Known) -> Outcome {
+    let Ok(CatchUp { arc, agent, quiet }) = CatchUp::deserialize(&effect.payload) else {
+        return Outcome::Fail("a catch-up of an Arc that reads amiss".into());
+    };
+    if !project.trusted() {
+        return Outcome::Done;
+    }
+    if !quiet && effect.attempts == 0 {
+        return Outcome::Retry("the network joins first".into());
+    }
+    // The Arc as `agents.arcs` says it, while it is one, not archived.
+    let here = project.id();
+    let whose = project.read(move |sql| {
+        let Some(person) = starters::acts_for(sql, arc)? else {
+            return Ok(None);
+        };
+        let this = arcs_in(sql, here, person)?
+            .into_iter()
+            .find(|one| one.task == arc);
+        Ok(this.map(|this| (person, this)))
+    });
+    let Ok(Some((person, this))) = whose.await else {
+        return Outcome::Done;
+    };
+    let mine = project.read(move |sql| at_turn_in(sql, here, person)).await;
+    let author = Participant::Agent(agent);
+    let read = project.read_everywhere("at_turn", author, serde_json::json!({}));
+    let (mut found, answered, reached) = gathered::<AtTurn>(read.await);
+    let whole = mine.is_ok() && answered && reached;
+    // One made now keeps what stands as it was made: it reads no later.
+    if !whole && !quiet && effect.attempts + 1 < CATCH_UP_TRIES {
+        return Outcome::Retry("a machine of the Person's did not answer".into());
+    }
+    found.extend(mine.unwrap_or_default());
+    // A Task goes to the Arcs a wake of it would pick (decision 7); while
+    // this Arc is not among those read, by what it hears.
+    // A Task goes to the Arcs a wake of it would pick (decision 7), this
+    // one among them though those read are older than it.
+    let mut arcs = known.of(&project, agent, person).await;
+    if !arcs.iter().any(|known| known.task == arc) {
+        arcs.push(this);
+    }
+    found.retain(|one| (picked(&arcs, one.task, one.project).0.iter()).any(|to| to.task == arc));
+    let caught = move |tx: &mut Tx<'_>| {
+        if !live(tx.sql(), arc, person)? {
+            return Ok(());
+        }
+        let mut new = 0;
+        for one in found {
+            new += usize::from(told(tx, arc, one.task, one.cause, one.mark)?);
+        }
+        // What stands no more is let go after a week: a whole read kept
+        // what still stands just now.
+        if whole {
+            let gone = tx.now() - WOKEN_KEPT;
+            let forget = "DELETE FROM agents_woken WHERE arc = ?1 AND at < ?2";
+            tx.sql().execute(forget, params![arc, gone])?;
+        }
+        if quiet || new == 0 {
+            return Ok(());
+        }
+        let says = format!(
+            "While Banda was off here, {new} of your Person's Tasks came to their turn. \
+             `tasks` with `scope: person` shows them."
+        );
+        waits::tell(tx, arc, &says)
+    };
+    match project.write(caught).await {
+        Ok(()) => Outcome::Done,
+        Err(error) => Outcome::Retry(error.to_string()),
+    }
 }
 
 #[cfg(test)]
