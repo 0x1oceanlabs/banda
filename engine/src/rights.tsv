@@ -339,6 +339,7 @@ workspaces.open_pane	write	act	command	open_pane	-	-	-
 workspaces.panes	read	read	call	panes	-	-	-
 workspaces.place_asked	write	act	command	-	-	-	-
 workspaces.regroup	write	act	command	-	-	-	-
+workspaces.reopen	write	act	command	-	-	-	-
 workspaces.set_aside	write	act	command	-	-	-	-
 workspaces.size	write	act	command	-	-	-	-
 workspaces.stood	write	act	command	-	-	-	-

@@ -37,6 +37,12 @@ rules?: { [key in string]: Rule },
  */
 narrow?: Array<string>, 
 /**
+ * The Pane kinds whose close ends what they show, as a terminal's
+ * ends its program (`PaneKind.gone`): a closed Pane of one is not
+ * kept to come back (`closed::Closed`).
+ */
+gone?: Array<string>, 
+/**
  * The narrowest of the Tiling's widths, the first of `tiling.toml`'s
  * `[columns]` `presets` (ADR 0127, decision 4).
  */

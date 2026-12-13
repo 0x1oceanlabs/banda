@@ -41,7 +41,8 @@ kind. Its icon is its kind's still, which only the page knows. An
 Agent's `panes` says no name: what an Agent sees of a Pane is its kind's
 to say (`AgentPane`), and a terminal's name is what its Person runs.
 
-What a Group closed last comes back (`reopen`, by the Group): the
+What a Group closed last comes back (`reopen`, by the Group;
+`platform/tiling/src/closed.rs`): the
 arrangement keeps it, one for each Group (`Workspace.closed`: what the
 Pane showed, what it was called and the Agent that opened it), so it is
 the engine's alone, lives as long as the workspaces do, and every client
@@ -64,7 +65,8 @@ Group, and for the Project a Task left as its Group follows it.
   [`platform/tiling`](../tiling/src/lib.rs) (`banda-tiling`): the
   arrangement and its rules (`model.rs`), where a Pane with no place goes
   (`placing.rs`), the commands as functions of the arrangement
-  (`commands.rs`), the words of `tiling.toml` they read (`rule.rs`,
+  (`commands.rs`), what a Group closed last and how it comes back
+  (`closed.rs`), the words of `tiling.toml` they read (`rule.rs`,
   `columns.rs`), and what a device looks at with what a change does to
   it (`view.rs`: the focus, the screen, and where the focus goes back to
   after a close; ADR 0135, decisions 7 and 9). It is a leaf, with no store, file or clock, so it also
