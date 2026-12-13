@@ -1956,7 +1956,10 @@ mod tests {
                 None if lines > LONG => wrong.push(format!(
                     "{name} has {lines} lines without its tests, over {LONG}: {road}"
                 )),
-                Some(ceiling) if ceiling > long_ceiling(lines) + LONG_SLACK || ceiling % 50 > 0 => {
+                Some(ceiling)
+                    if lines <= ceiling
+                        && (ceiling > long_ceiling(lines) + LONG_SLACK || ceiling % 50 > 0) =>
+                {
                     wrong.push(format!(
                         "{name} has {lines} lines without its tests: its ceiling is {}, not {ceiling} (#2797)",
                         long_ceiling(lines)
