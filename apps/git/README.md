@@ -84,6 +84,11 @@ it.
   before anyone asks for one, as `invalid`, which a new Task's start
   shows (`projects.may_copy`).
 
+A backup, a checkpoint and a diff with the untracked files each write
+with an index of the engine's own, a copy of the Person's
+(`index::own_index`). One that is not made refuses with the step that
+failed, its path, and the system's error or git's stderr whole (#2607).
+
 A Project's file carries its folder as a git bundle (ADR 0184, decision
 2; `backup.rs`, `Copier::bundle` and `unbundle`; its header says the
 whole of it):
