@@ -35,8 +35,8 @@ export function PhraseDialog({
   back: RefObject<HTMLElement | null>
   onClose: () => void
   onKept: () => void
-  busy?: boolean
-  problem?: string
+  busy: boolean
+  problem: string | undefined
 }) {
   return (
     <Dialog
@@ -76,8 +76,8 @@ function Phrase({
   then: string
   onClose: () => void
   onKept: () => void
-  busy?: boolean
-  problem?: string
+  busy: boolean
+  problem: string | undefined
 }) {
   const [kept, setKept] = useState(false)
   return (

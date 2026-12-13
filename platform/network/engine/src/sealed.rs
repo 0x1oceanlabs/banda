@@ -194,14 +194,13 @@ impl Paired {
         let mut phrased = self.0.phrased.lock().unwrap();
         let mut log = self.0.log.lock().unwrap();
         let held = log.read().recovery.as_ref().map(|held| held.at);
-        if *phrased != Some((recipient.clone(), held)) {
+        if !matches!(&*phrased, Some((shown, at)) if *shown == recipient && *at == held) {
             return Err(Refusal::conflict(
                 "Those words were not kept and open nothing: back up again for a new phrase.",
             ));
         }
         let now = now_ms();
-        let at =
-            (log.read().recovery.as_ref()).map_or(now, |held| now.max(held.at.saturating_add(1)));
+        let at = held.map_or(now, |held| now.max(held.saturating_add(1)));
         let does = log::Does::Recovery { recipient };
         log.write(&self.0.host, at, None, does).map_err(internal)?;
         self.settled(&mut log)?;
