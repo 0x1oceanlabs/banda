@@ -1,5 +1,5 @@
 /** The engine owns sign-in, including when Settings has no Project (ADR 0103). */
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useEffectEvent, useState } from "react"
 import type { Engine } from "@banda/contract"
 import type { LoginStatus } from "@banda/contract/harnesses"
 import { Button } from "@banda/ui/components/button"
@@ -28,10 +28,7 @@ export function AccountLogin({
   onSignedIn?: () => void
 }) {
   // The latest, so a Thread drawn again does not open the watch again.
-  const signedIn = useRef(onSignedIn)
-  useEffect(() => {
-    signedIn.current = onSignedIn
-  })
+  const signedIn = useEffectEvent(() => onSignedIn?.())
   const [round, setRound] = useState(0)
   const [job, setJob] = useState<LoginStatus>()
   const [busy, setBusy] = useState(false)
@@ -62,7 +59,7 @@ export function AccountLogin({
       (next) => {
         if (!next.done) return setJob(next)
         setJob(undefined)
-        if (next.succeeded) signedIn.current?.()
+        if (next.succeeded) signedIn()
         setNotice(
           next.succeeded
             ? "Sign-in finished. Checking the account…"

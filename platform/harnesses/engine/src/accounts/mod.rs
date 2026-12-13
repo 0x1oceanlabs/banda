@@ -703,15 +703,12 @@ impl Accounts {
             .harnesses
             .get(&args.harness)
             .map_err(Refusal::invalid)?;
-        if selected.row().is_none() {
-            return Err(Refusal::invalid(
-                "Managed sign-in supports Claude Code and Codex Accounts.",
-            ));
-        }
-        if selected.url.is_some() {
-            return Err(Refusal::invalid(
-                "A gateway signs in with its key: set_key gives it a new one.",
-            ));
+        if !selected.engine_signs_in() {
+            return Err(Refusal::invalid(if selected.url.is_some() {
+                "A gateway signs in with its key: set_key gives it a new one."
+            } else {
+                "Managed sign-in supports Claude Code and Codex Accounts."
+            }));
         }
         // One that runs already is the one: wherever the Person started
         // it, a Task, Settings or the CLI, each shows it (ADR 0186,
@@ -967,17 +964,20 @@ impl Accounts {
         // another machine's window: only the account changed. A Harness
         // whose sign-in the engine runs has one door to it, `login_account`
         // (ADR 0186, decision 1): an old window's terminal is refused.
+        let by_its_door = || {
+            Refusal::invalid(format!(
+                "{} signs in from the Task or Settings now: sign in there again.",
+                harness.name
+            ))
+        };
         match process.ways().iter().find(|w| w.id == way) {
-            Some(found) if found.terminal.is_some() => {
-                if harness.row().is_some() && harness.url.is_none() {
-                    return Err(Refusal::invalid(format!(
-                        "{} signs in from the Task or Settings now: sign in there again.",
-                        harness.name
-                    )));
-                }
+            Some(found) if found.terminal.is_none() => process.sign_in(&way).await?,
+            Some(_) if !harness.engine_signs_in() => {}
+            Some(_) => return Err(by_its_door()),
+            // Only a Harness whose sign-in the engine runs has them.
+            None if elsewhere_ways(&harness).iter().any(|w| w.id == way) => {
+                return Err(by_its_door());
             }
-            Some(_) => process.sign_in(&way).await?,
-            None if elsewhere_ways(&harness).iter().any(|w| w.id == way) => {}
             None => {
                 return Err(Refusal::not_found(format!(
                     "{} offers no such way to sign in.",

@@ -197,6 +197,12 @@ impl Harness {
         Kind::of(self).map(Kind::row)
     }
 
+    /// Whether the engine runs its sign-in, by `login_account`: a Harness
+    /// Banda knows, not a gateway, whose key it keeps (ADR 0186).
+    pub(crate) fn engine_signs_in(&self) -> bool {
+        self.row().is_some() && self.url.is_none()
+    }
+
     /// Whether it has modes of its own, and keeps a Thread's mode itself:
     /// a Harness Banda knows, or an account of one, on the adapter Banda
     /// carries for it. For any other the engine answers what it asks by
