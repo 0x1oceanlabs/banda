@@ -17,6 +17,7 @@ use banda_machines::{Machine, Machines};
 use banda_settings::{Part, Settings, SettingsModule};
 use futures::{SinkExt, StreamExt};
 use serde_json::{Value, json};
+use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -87,8 +88,14 @@ async fn open_with(root: &Path, owner: PersonId, meter: Meter) -> Arc<Kernel> {
         .unwrap()
 }
 
-type Socket =
-    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+/// A window's socket, and the pieces that came before a call's result:
+/// the engine orders neither before the other (#1073).
+struct Socket {
+    frames: tokio_tungstenite::WebSocketStream<
+        tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
+    >,
+    early: VecDeque<Value>,
+}
 
 /// Serves the kernel's API on a free port of this machine.
 async fn serve(kernel: &Arc<Kernel>, owner: PersonId) -> std::net::SocketAddr {
@@ -105,9 +112,13 @@ async fn serve(kernel: &Arc<Kernel>, owner: PersonId) -> std::net::SocketAddr {
 
 /// Says hello as the owner: the socket, and its welcome.
 async fn connect(address: std::net::SocketAddr) -> (Socket, Value) {
-    let (mut socket, _) = tokio_tungstenite::connect_async(format!("ws://{address}/ws"))
+    let (frames, _) = tokio_tungstenite::connect_async(format!("ws://{address}/ws"))
         .await
         .unwrap();
+    let mut socket = Socket {
+        frames,
+        early: VecDeque::new(),
+    };
     let hello = json!({ "type": "hello", "protocol": 1, "token": "secret" });
     send(&mut socket, hello).await;
     let welcome = next(&mut socket).await;
@@ -115,12 +126,12 @@ async fn connect(address: std::net::SocketAddr) -> (Socket, Value) {
 }
 
 async fn send(socket: &mut Socket, frame: Value) {
-    socket.send(Message::text(frame.to_string())).await.unwrap();
+    (socket.frames.send(Message::text(frame.to_string())).await).unwrap();
 }
 
 async fn next(socket: &mut Socket) -> Value {
     loop {
-        let message = tokio::time::timeout(Duration::from_secs(5), socket.next())
+        let message = tokio::time::timeout(Duration::from_secs(5), socket.frames.next())
             .await
             .expect("a frame in time")
             .expect("an open socket")
@@ -147,7 +158,10 @@ async fn piece(socket: &mut Socket) -> Value {
 
 /// The next piece the stream `id` says.
 async fn piece_of(socket: &mut Socket, id: u64) -> Value {
-    let frame = next(socket).await;
+    let frame = match socket.early.pop_front() {
+        Some(frame) => frame,
+        None => next(socket).await,
+    };
     assert_eq!(
         (&frame["type"], &frame["stream"]),
         (&json!("piece"), &json!(id)),
@@ -158,18 +172,26 @@ async fn piece_of(socket: &mut Socket, id: u64) -> Value {
 
 /// No frame within a while.
 async fn no_frame(socket: &mut Socket) {
-    let heard = tokio::time::timeout(Duration::from_millis(300), socket.next()).await;
+    assert_eq!(socket.early, VecDeque::new());
+    let heard = tokio::time::timeout(Duration::from_millis(300), socket.frames.next()).await;
     assert!(heard.is_err(), "{heard:?}");
 }
 
-/// Calls `method` with `params` as the Person: its result.
+/// Calls `method` with `params` as the Person: its result. A piece that
+/// comes before it waits for the next `piece` (#1073).
 async fn call(socket: &mut Socket, id: u64, method: &str, params: Value) -> Value {
     let call = json!({
         "type": "call", "id": id, "method": method,
         "command": CommandId::new(), "params": params,
     });
     send(socket, call).await;
-    let frame = next(socket).await;
+    let frame = loop {
+        let frame = next(socket).await;
+        if frame["type"] != "piece" {
+            break frame;
+        }
+        socket.early.push_back(frame);
+    };
     assert_eq!(
         (&frame["type"], &frame["id"]),
         (&json!("result"), &json!(id)),
