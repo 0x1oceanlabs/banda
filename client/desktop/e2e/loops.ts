@@ -6,9 +6,8 @@
  * a headless screen; a stepped one moves 12 times. A loop inside
  * `[data-paused]`, a Mark out of view, waits, and is left out. So is one
  * that ended in the second, as a Mark's loops do when it moves on to its
- * next look: a working Mark shows the calm series until its Agent's first
- * doing has shown 1.5 s (`HOLD`), and a cancelled loop is idle, neither
- * played nor held (#3319).
+ * next look, if it was held while it played; one that played free and
+ * then ended is not held. A loop is read only while it has a time.
  */
 import type { Locator } from "@playwright/test"
 
@@ -33,15 +32,21 @@ export function steppedOf(where: Locator, ms = 1000): Promise<Stepped[]> {
           )
         })
         const seen = all.map(() => new Set<number>())
+        const last = all.map((): AnimationPlayState => "idle")
         const look = () =>
-          all.forEach((one, i) => seen[i]!.add(Number(one.currentTime)))
+          all.forEach((one, i) => {
+            if (one.currentTime === null) return
+            seen[i]!.add(Number(one.currentTime))
+            last[i] = one.playState
+          })
         look()
         const timer = setInterval(look, 4)
         setTimeout(() => {
           clearInterval(timer)
           const byName = new Map<string, Stepped>()
           all.forEach((one, i) => {
-            if (one.playState === "idle") return
+            const held = last[i] === "paused"
+            if (held && one.playState === "idle") return
             const name = (one as CSSAnimation).animationName
             const stepped = byName.get(name) ?? {
               name,
@@ -50,7 +55,7 @@ export function steppedOf(where: Locator, ms = 1000): Promise<Stepped[]> {
               steps: 0,
             }
             stepped.count += 1
-            stepped.held &&= one.playState === "paused"
+            stepped.held &&= held
             stepped.steps = Math.max(stepped.steps, seen[i]!.size - 1)
             byName.set(name, stepped)
           })
