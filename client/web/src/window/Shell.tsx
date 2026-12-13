@@ -230,6 +230,8 @@ export function Shell({
   const menus = useListedMenus(frame, tiling.change)
   // What draws the Panes takes, the layout the Person knows and the new.
   const tiles = { modules, projectOf, shows, marked, away, frame }
+  const covered = overview || drawer.shown
+  const beside = sideShown ? sidebarWidth : 0
   // What is asked from outside the window, it does, as for its own.
   useAsked(parts, frame.open)
   return (
@@ -272,12 +274,14 @@ export function Shell({
                   // A click beside the sidebar over the Strip hides it.
                   onPointerDown={narrow && sidebarShown ? hideOver : undefined}
                 >
-                  {ready && next && <Card {...tiles} narrow={narrow} />}
+                  {ready && next && (
+                    <Card {...tiles} covered={covered} inset={beside} />
+                  )}
                   {ready && !next && (
                     <Workspaces
                       {...tiles}
                       workspaces={workspaces}
-                      covered={overview || drawer.shown}
+                      covered={covered}
                       overview={overview}
                       strict={strict}
                       gone={gone}
