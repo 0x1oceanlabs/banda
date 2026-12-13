@@ -1,11 +1,13 @@
 //! Arcs (ADR 0185): a Task its Person made an Arc, which keeps their work
-//! in view. This is the one place a Task's kind is written; what wakes an
-//! Arc and how the window shows it are later slices (#2748).
+//! in view. This is the one place a Task's kind is written, and what an
+//! Arc hears: every Project, or those it names (decision 7). What wakes
+//! it is `wakes.rs`'s; how the window shows it is a later slice (#2748).
 
 use crate::emit;
 use crate::model::{Fact, TaskKind, ThreadId};
 use crate::store;
-use banda_kernel::{Error, Participant, Refusal, Tx};
+use banda_kernel::{Error, Participant, ProjectId, Refusal, Tx};
+use rusqlite::params;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use ts_rs::TS;
@@ -17,6 +19,10 @@ use ts_rs::TS;
 pub struct MakeArc {
     task: ThreadId,
     arc: bool,
+    /// The Projects whose Tasks wake it; none for every Project.
+    #[serde(default)]
+    #[ts(optional)]
+    hears: Option<Vec<ProjectId>>,
 }
 
 /// Makes `task` an Arc, or an ordinary Task again, in a Project that is
@@ -26,7 +32,7 @@ pub fn make(
     tx: &mut Tx<'_>,
     author: Participant,
     trusted: bool,
-    MakeArc { task, arc }: MakeArc,
+    MakeArc { task, arc, hears }: MakeArc,
 ) -> Result<(), Error> {
     if arc && !trusted {
         return Err(Refusal::forbidden(
@@ -38,9 +44,22 @@ pub fn make(
     let was = store::thread(tx.sql(), task)?
         .ok_or_else(|| Refusal::not_found("There is no such Task."))?
         .kind;
-    if kind == was {
+    let hears = hears
+        .filter(|hears| arc && !hears.is_empty())
+        .map(|hears| store::json(&hears))
+        .transpose()?;
+    let heard: Option<String> = tx.sql().query_row(
+        "SELECT hears FROM agents_threads WHERE id = ?1",
+        params![task],
+        |row| row.get(0),
+    )?;
+    if kind == was && hears == heard {
         return Ok(());
     }
     store::set_kind(tx.sql(), task, kind)?;
+    tx.sql().execute(
+        "UPDATE agents_threads SET hears = ?2 WHERE id = ?1",
+        params![task, hears],
+    )?;
     emit(tx, author, task, &Fact::ThreadKind { thread: task, kind })
 }

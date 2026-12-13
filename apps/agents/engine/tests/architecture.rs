@@ -304,6 +304,7 @@ const CONTEXTS: &[(&str, &[&str])] = &[
             "rules/to_thread",
             "sent",
             "talk",
+            "wakes",
         ],
     ),
     ("plan", &["plans"]),

@@ -29,9 +29,27 @@ PR.
   `ThreadSummary` and `TaskCard`, said by `thread.kind`). Only
   `agents.make_arc` writes it (`arcs.rs`), in a trusted Project, and it
   needs `Trust`, as `projects.trust` does: only the Person makes an Arc,
-  since an Arc is woken unasked, which widens what its Agent does. What
-  wakes an Arc, the first run's Arc and how the window shows one are
-  later slices (#2748).
+  since an Arc is woken unasked, which widens what its Agent does. An
+  Arc hears every Project, or those `hears` names (none named is every
+  one).
+
+- **A Task at its Person's turn wakes their Arcs** (ADR 0185, decisions
+  6 and 7; `wakes.rs`). The listener `arc-wakes` hears `thread.stands`;
+  where `counts::for_person` holds, it queues the effect `wake-arcs` in
+  the same transaction, marked with the Task's latest turn and why it
+  calls (`Calls`). The effect reads the Arcs of the Task's Person with
+  `agents.arcs`, on this machine and the Person's others, each Project
+  answering for the caller's Person as it names them, none from a
+  Project not trusted or archived; a read stands ten minutes, a minute
+  where a machine was away, and a new Arc here reads again. It carries
+  `agents.wake_arc` to those that name the Task's Project, else to those
+  that hear every one, and to these too where one of the first is away.
+  The Arc's engine (`wakes::woken`) opens a turn with Banda's own line,
+  no words of the Task's, once for the same Arc, Task, cause and turn
+  (`agents_woken`, a week), in a trusted Project, for an Arc of the same
+  Person. An Arc's own facts wake no Arc; an engine that knows no
+  `wake_arc` is let be. The first run's Arc and how the window shows one
+  are later slices (#2748).
 
 - **It says who started a Task** (ADR 0179, decision 21): `Starters`,
   the kernel's port, which the engine wires as it wires git's `Copier`.

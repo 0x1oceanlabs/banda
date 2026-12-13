@@ -83,6 +83,7 @@ mod transcript;
 mod visual_page;
 mod visuals;
 mod waits;
+mod wakes;
 mod writer;
 
 use acp::Connection;
@@ -200,6 +201,8 @@ pub struct Agents {
     /// The Projects whose Copies were looked over as they first opened
     /// ([`deleting::sweep_copies`]).
     swept: Arc<std::sync::Mutex<std::collections::HashSet<banda_kernel::ProjectId>>>,
+    /// The Arcs a fact of this engine's Projects wakes (`wakes.rs`).
+    arcs: Arc<wakes::Known>,
     /// The roads a move's job takes, which the engine gives.
     carries: moving::Carries,
 }
@@ -329,6 +332,7 @@ impl Agents {
             lays: laying::LaysOut::new(),
             moves: Arc::default(),
             swept: Arc::default(),
+            arcs: Arc::default(),
             carries: moving::Carries::new(),
         }
     }
@@ -690,6 +694,10 @@ banda_kernel::methods! {
         /// Project's, as that its message was refused, carried here as
         /// `asked` is.
         command said(sent::Noticed) -> (), Write;
+        /// A fact of another Project's Task that wakes an Arc of this one (ADR 0185).
+        command wake_arc(wakes::ArcWake) -> (), Write;
+        /// This Project's Arcs, for the engine that picks whom a fact wakes.
+        call arcs(Nothing) -> Vec<wakes::ArcOf>, Read;
         /// A waiting message's new text.
         command edit(Edit) -> (), Write;
         /// Takes a waiting message back.
@@ -2285,10 +2293,21 @@ impl Agents {
             .await
     }
 
+    async fn wake_arc(&self, call: Call, wake: wakes::ArcWake) -> Result<(), Refusal> {
+        wakes::wake(call, wake).await
+    }
+
+    async fn arcs(&self, call: Call, _: Nothing) -> Result<Vec<wakes::ArcOf>, Refusal> {
+        wakes::answer(&call).await
+    }
+
     async fn make_arc(&self, call: Call, ask: arcs::MakeArc) -> Result<(), Refusal> {
         let (author, trusted) = (call.participant(), call.project().trusted());
         call.command(move |tx| arcs::make(tx, author, trusted, ask))
-            .await
+            .await?;
+        // What a fact wakes is read again for the next.
+        self.arcs.forget();
+        Ok(())
     }
 
     async fn switch(&self, call: Call, Switch { thread, harness }: Switch) -> Result<(), Refusal> {
@@ -2580,7 +2599,7 @@ impl Module for Agents {
 
     fn arrives(&self, method: &str) -> banda_kernel::Arrives {
         match method {
-            "asked" | "answered" | "cards" | "watched" | "ended" | "said" => {
+            "asked" | "answered" | "cards" | "watched" | "ended" | "said" | "wake_arc" | "arcs" => {
                 banda_kernel::Arrives::FromProjects
             }
             _ => banda_kernel::Arrives::Not,
@@ -2620,6 +2639,7 @@ impl Module for Agents {
             elsewhere::ANSWER => elsewhere::carry(project, &effect, self.machine_named()).await,
             elsewhere::ENDED => elsewhere::carry_end(project, &effect).await,
             sent::SAID => sent::carry_said(project, &effect).await,
+            wakes::WAKE => wakes::carry(project, &effect, &self.arcs).await,
             elsewhere::ASK => elsewhere::carry_ask(project, &effect).await,
             other => Outcome::Fail(format!("agents runs no effect of kind {other}")),
         }
@@ -2682,6 +2702,8 @@ impl Module for Agents {
         // Where each Task stands is said as it moves (ADR 0169).
         let heard = project.listen(standing::LISTENER, standing::moves());
         tokio::spawn(standing::watch(heard.await?, self.config.clone()));
+        let heard = project.listen(wakes::LISTENER, wakes::heard());
+        tokio::spawn(wakes::watch(heard.await?, self.arcs.clone()));
         let filter = project.hears(Live::ACCOUNTS)?;
         if let Some(heard) = project.listen_to_machine(Live::ACCOUNTS, filter).await? {
             let live = self.live.clone();

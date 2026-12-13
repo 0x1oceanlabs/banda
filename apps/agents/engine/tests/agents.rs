@@ -16715,3 +16715,117 @@ async fn a_change_of_agents_toml_moves_a_task_its_plan_holds() {
         assert_eq!(stands_said(&world, &thread).await, stands, "{says}");
     }
 }
+
+/// Makes `task` of `world` an Arc of its Person's, as they do, hearing the
+/// Projects of `hears`, or every Project with none.
+async fn make_arc(world: &World, task: &Value, hears: Option<Vec<ProjectId>>) {
+    let mut params = json!({ "task": task, "arc": true });
+    if let Some(hears) = hears {
+        params["hears"] = json!(hears);
+    }
+    let passed = Caller {
+        only: Some(world.project),
+        ..Caller::from(world.person())
+    };
+    let made = world.kernel.call(
+        passed,
+        "agents.make_arc",
+        Some(world.project),
+        Some(CommandId::new()),
+        params,
+    );
+    made.await.unwrap();
+}
+
+/// Banda's lines in `view` that name `task`.
+fn woken_for(view: &ThreadView, task: &Value) -> usize {
+    let task = task.as_str().unwrap();
+    notices(view)
+        .iter()
+        .filter(|said| said.contains(task))
+        .count()
+}
+
+#[tokio::test]
+async fn an_arc_is_woken_once_as_a_task_of_its_person_comes_to_their_turn() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (arc, _) = home.finish(None, "keep it all in view").await;
+    make_arc(&home, &arc, None).await;
+
+    // A Task of another Project comes to its Person's turn: a turn of the
+    // Arc opens, in Banda's words alone, none of that Task's.
+    let (task, _) = work.finish(None, "the word is heron").await;
+    let view = home.until(&arc, |v| woken_for(v, &task) == 1).await;
+    assert!(notices(&view).iter().all(|said| !said.contains("heron")));
+    let told = home
+        .until(&arc, |v| {
+            v.turns.len() == 2 && !ongoing(v, &json!(v.turns[1].id))
+        })
+        .await;
+    assert_eq!(told.turns.len(), 2);
+
+    // The same standing said again wakes it no more; the Arc's own turn,
+    // which came to its Person's, wakes no Arc either.
+    work.unread(work.person(), &task).await.unwrap();
+    let (control, _) = work.finish(None, "and one more").await;
+    let view = home.until(&arc, |v| woken_for(v, &control) == 1).await;
+    assert_eq!(woken_for(&view, &task), 1);
+    assert_eq!(woken_for(&view, &arc), 0);
+}
+
+#[tokio::test]
+async fn an_arc_that_names_a_project_hears_it_and_one_that_hears_all_the_rest() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (other, _) = work.beside("Other").await;
+    let (third, _) = work.beside("Third").await;
+    let (naming, _) = home.finish(None, "work's").await;
+    make_arc(&home, &naming, Some(vec![work.project])).await;
+    let (all, _) = other.finish(None, "all of it").await;
+    make_arc(&other, &all, None).await;
+
+    // Work's Task goes to the Arc that names Work, and to no other.
+    let (of_work, _) = work.finish(None, "for work").await;
+    home.until(&naming, |v| woken_for(v, &of_work) == 1).await;
+    // Third's goes to the Arc that hears all, as none names Third.
+    let (of_third, _) = third.finish(None, "for third").await;
+    let view = other.until(&all, |v| woken_for(v, &of_third) == 1).await;
+    assert_eq!(woken_for(&view, &of_work), 0);
+    let view = home.thread(&naming).await;
+    assert_eq!(woken_for(&view, &of_third), 0);
+
+    // An Arc of a Project its Person trusts no longer opens no turn.
+    let trust = json!({ "project": home.project, "trusted": false });
+    work.call_in(None, work.person(), "projects.trust", trust)
+        .await
+        .unwrap();
+    let (again, _) = work.finish(None, "once more").await;
+    let (control, _) = third.finish(None, "control").await;
+    other.until(&all, |v| woken_for(v, &control) == 1).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(woken_for(&home.thread(&naming).await, &again), 0);
+}
+
+#[tokio::test]
+async fn an_arc_on_another_machine_is_woken_and_one_that_hears_all_when_it_is_away() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, Switches { away, .. }) = two_machines(arc.path(), mac.path()).await;
+    let (home, _) = on_arc.beside("Home").await;
+    let (naming, _) = on_mac.finish(None, "arc's work").await;
+    make_arc(&on_mac, &naming, Some(vec![on_arc.project])).await;
+    let (all, _) = home.finish(None, "all of it").await;
+    make_arc(&home, &all, None).await;
+
+    // A Task on arc wakes the Arc on the Mac that names its Project.
+    let (first, _) = on_arc.finish(None, "first").await;
+    on_mac.until(&naming, |v| woken_for(v, &first) == 1).await;
+    assert_eq!(woken_for(&home.thread(&all).await, &first), 0);
+
+    // With the Mac away, the Arc that hears all is woken in its place.
+    away.store(true, SeqCst);
+    let (second, _) = on_arc.finish(None, "second").await;
+    home.until(&all, |v| woken_for(v, &second) == 1).await;
+}

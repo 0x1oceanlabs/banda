@@ -1397,6 +1397,7 @@ mod tests {
                     "agents.watched",
                     "agents.ended",
                     "agents.said",
+                    "agents.wake_arc",
                 ],
             ),
             (

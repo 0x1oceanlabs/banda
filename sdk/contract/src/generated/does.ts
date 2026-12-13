@@ -60,6 +60,8 @@ export const DOES = {
   "agents.watched": "act",
   "agents.ended": "act",
   "agents.said": "act",
+  "agents.wake_arc": "act",
+  "agents.arcs": "read",
   "agents.edit": "act",
   "agents.withdraw": "act",
   "agents.steer": "act",

@@ -7,6 +7,8 @@ import type { AccountUse } from "./AccountUse";
 import type { Answer } from "./Answer";
 import type { AnswerIssue } from "./AnswerIssue";
 import type { Answered } from "./Answered";
+import type { ArcOf } from "./ArcOf";
+import type { ArcWake } from "./ArcWake";
 import type { Arrived } from "./Arrived";
 import type { AskSwitch } from "./AskSwitch";
 import type { Asked } from "./Asked";
@@ -258,6 +260,14 @@ ended: CommandMethod<Ended, null>,
  * `asked` is.
  */
 said: CommandMethod<Noticed, null>, 
+/**
+ * A fact of another Project's Task that wakes an Arc of this one (ADR 0185).
+ */
+wake_arc: CommandMethod<ArcWake, null>, 
+/**
+ * This Project's Arcs, for the engine that picks whom a fact wakes.
+ */
+arcs: CallMethod<Nothing, Array<ArcOf>>, 
 /**
  * A waiting message's new text.
  */
