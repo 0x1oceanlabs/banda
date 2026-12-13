@@ -1364,8 +1364,7 @@ fn held_of(read: &log::Read, host_key: &str, here: Option<&[SaidLogin]>) -> Vec<
             let mine = one.key == host_key;
             MachineLogins {
                 here: mine,
-                machine: (one.name.clone())
-                    .or_else(|| one.doors.first().and_then(|door| door_name(door)))
+                machine: machine_name(one.name.clone(), &one.doors)
                     .unwrap_or_else(|| "another machine".to_owned()),
                 logins: here.filter(|_| mine).unwrap_or(&one.logins).to_vec(),
             }
@@ -1409,6 +1408,12 @@ fn fitting(add: &Add) -> Result<(String, Option<String>), Refusal> {
         )));
     }
     Ok((name.to_owned(), origin))
+}
+
+/// A machine's name: its own, else its first door's, as the network's
+/// first machine was admitted by none.
+fn machine_name(name: Option<String>, doors: &[String]) -> Option<String> {
+    name.or_else(|| door_name(doors.first()?))
 }
 
 /// The name a door says its machine is, as `arc` of
@@ -2420,7 +2425,7 @@ impl NetworkModule {
                 ShownMachine {
                     // The network's first was admitted by no name: its
                     // door says one.
-                    name: one.name.or_else(|| door_name(doors.first()?)),
+                    name: machine_name(one.name, &doors),
                     here: one.here,
                     doors,
                     added_at: one.added_at,

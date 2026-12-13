@@ -32,7 +32,7 @@
 
 use crate::going::{Reach, Reaches};
 use crate::key_bytes;
-use crate::relayed::{ALPN, GONE, endpoint, piped};
+use crate::relayed::{ALPN, GONE, Owned, endpoint, piped};
 use banda_kernel::devices::Pipe;
 use banda_kernel::{DeviceId, Refusal};
 use base64::Engine as _;
@@ -44,9 +44,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
 use std::fmt;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
 use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::{Mutex, watch};
@@ -252,6 +250,17 @@ async fn follow(endpoint: Endpoint, word: watch::Sender<Word>) {
     }
 }
 
+/// A new endpoint of `seed`'s key at `relay`, and what its relay says of
+/// it, followed until it closes.
+async fn made(seed: &Seed, relay: &RelayUrl) -> Result<(Endpoint, watch::Receiver<Word>), String> {
+    let made = endpoint(&seed.0, relay.clone(), Vec::new())
+        .await
+        .map_err(|error| error.to_string())?;
+    let (said, word) = watch::channel(None);
+    tokio::spawn(follow(made.clone(), said));
+    Ok((made, word))
+}
+
 /// What the relay says of the endpoint `word` follows: at once where it
 /// said it already, or what it says within `within`; none if nothing by
 /// then.
@@ -299,68 +308,6 @@ fn line(seed: &Seed, host_key: &str, relay: &str) -> Result<Line, Refusal> {
         .parse()
         .map_err(|_| Refusal::invalid("`relay` is not a relay's address."))?;
     Ok((seed.secret().public(), host, relay))
-}
-
-/// A ping's pipe through a relay, which keeps nothing: its stream, on the connection it was
-/// opened on, and the endpoint the ping made where none was kept; both
-/// close as it drops.
-pub(crate) struct Pinged {
-    stream: Box<dyn Pipe>,
-    connection: Connection,
-    endpoint: Option<Endpoint>,
-}
-
-impl Pinged {
-    /// `stream` on `connection`, closed as it drops with `endpoint`.
-    pub(crate) fn new(
-        connection: Connection,
-        stream: impl Pipe,
-        endpoint: Option<Endpoint>,
-    ) -> Self {
-        let stream = Box::new(stream);
-        Self {
-            stream,
-            connection,
-            endpoint,
-        }
-    }
-}
-
-impl Drop for Pinged {
-    fn drop(&mut self) {
-        self.connection.close(AGAIN, b"a ping ended");
-        if let Some(endpoint) = self.endpoint.take() {
-            tokio::spawn(async move { endpoint.close().await });
-        }
-    }
-}
-
-impl tokio::io::AsyncRead for Pinged {
-    fn poll_read(
-        mut self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &mut tokio::io::ReadBuf<'_>,
-    ) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.stream).poll_read(cx, buf)
-    }
-}
-
-impl tokio::io::AsyncWrite for Pinged {
-    fn poll_write(
-        mut self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &[u8],
-    ) -> Poll<std::io::Result<usize>> {
-        Pin::new(&mut self.stream).poll_write(cx, buf)
-    }
-
-    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.stream).poll_flush(cx)
-    }
-
-    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.stream).poll_shutdown(cx)
-    }
 }
 
 impl Dialler {
@@ -468,13 +415,31 @@ impl Dialler {
         let (_, word, before) = self.endpoint(seed, &line, true).await?;
         let within = self.status_within.unwrap_or(STATUS_WITHIN);
         (self.relay_word(&line, word, before, within).await).map_err(|refusal| refusal.message)?;
+        let (send, recv) = self.answered(self.stream(seed, &line)).await?;
+        Ok(Box::new(piped(send, recv)))
+    }
+
+    /// What `opened` gives within the time a stream waits for the machine;
+    /// else why not, in the words a go says it.
+    async fn answered<T>(
+        &self,
+        opened: impl Future<Output = Result<T, String>>,
+    ) -> Result<T, String> {
         let within = self.answers_within.unwrap_or(ANSWERS_WITHIN);
-        let stream = tokio::time::timeout(within, self.stream(seed, &line));
-        match stream.await {
-            Ok(Ok((send, recv))) => Ok(Box::new(piped(send, recv))),
+        match tokio::time::timeout(within, opened).await {
+            Ok(Ok(opened)) => Ok(opened),
             Ok(Err(why)) => Err(format!("its relay carried nothing to it: {why}")),
             Err(_) => Err("it did not answer through its relay in time".to_owned()),
         }
+    }
+
+    /// Where `line`'s machine is found: its relay, and in a test the
+    /// addresses it sets.
+    fn at(&self, line: &Line) -> EndpointAddr {
+        let at = EndpointAddr::new(line.1).with_relay_url(line.2.clone());
+        #[cfg(test)]
+        let at = (self.near.lock().unwrap().iter()).fold(at, |at, near| at.with_ip_addr(*near));
+        at
     }
 
     /// A pipe to the door of the machine of `host_key` through `relay`,
@@ -496,45 +461,32 @@ impl Dialler {
         relay: &str,
     ) -> Result<Box<dyn Pipe>, String> {
         let line = line(seed, host_key, relay).map_err(|refusal| refusal.message)?;
-        let (device, host, relay) = &line;
+        let (device, _, relay) = &line;
         let kept = (self.endpoints.lock().await.get(&(*device, relay.clone())))
             .filter(|(kept, word, _)| !kept.is_closed() && *word.borrow() == Some(Ok(())))
             .map(|(kept, word, _)| (kept.clone(), word.clone()));
         let (endpoint, word, made) = match kept {
             Some((kept, word)) => (kept, word, None),
             None => {
-                let made = endpoint(&seed.0, relay.clone(), Vec::new())
-                    .await
-                    .map_err(|error| error.to_string())?;
-                let (said, word) = watch::channel(None);
-                tokio::spawn(follow(made.clone(), said));
+                let (made, word) = made(seed, relay).await?;
                 (made.clone(), word, Some(made))
             }
         };
-        let at = EndpointAddr::new(*host).with_relay_url(relay.clone());
-        #[cfg(test)]
-        let at = (self.near.lock().unwrap().iter()).fold(at, |at, near| at.with_ip_addr(*near));
         let went = async {
             let within = self.status_within.unwrap_or(STATUS_WITHIN);
             (self.relay_word(&line, word, None, within).await)
                 .map_err(|refusal| refusal.message)?;
-            let within = self.answers_within.unwrap_or(ANSWERS_WITHIN);
-            let opened = async {
-                let connection = endpoint
-                    .connect(at, ALPN)
-                    .await
-                    .map_err(|e| e.to_string())?;
-                let (send, recv) = connection.open_bi().await.map_err(|e| e.to_string())?;
-                Ok::<_, String>((connection, piped(send, recv)))
-            };
-            match tokio::time::timeout(within, opened).await {
-                Ok(Ok(opened)) => Ok(opened),
-                Ok(Err(why)) => Err(format!("its relay carried nothing to it: {why}")),
-                Err(_) => Err("it did not answer through its relay in time".to_owned()),
-            }
+            self.answered(async {
+                let connection = (endpoint.connect(self.at(&line), ALPN).await)
+                    .map_err(|error| error.to_string())?;
+                let (send, recv) =
+                    (connection.open_bi().await).map_err(|error| error.to_string())?;
+                Ok((connection, send, recv))
+            })
+            .await
         };
         match went.await {
-            Ok((connection, stream)) => Ok(Box::new(Pinged::new(connection, stream, made))),
+            Ok((connection, send, recv)) => Ok(Box::new(Owned::new(connection, send, recv, made))),
             Err(why) => {
                 if let Some(made) = made {
                     made.close().await;
@@ -733,11 +685,7 @@ impl Dialler {
             }
             kept.close().await;
         }
-        let made = endpoint(&seed.0, relay.clone(), Vec::new())
-            .await
-            .map_err(|error| error.to_string())?;
-        let (said, word) = watch::channel(None);
-        tokio::spawn(follow(made.clone(), said));
+        let (made, word) = made(seed, relay).await?;
         endpoints.insert(key, (made.clone(), word.clone(), before.clone()));
         Ok((made, word, before))
     }
@@ -745,13 +693,10 @@ impl Dialler {
     /// A connection to `line`'s machine, from the endpoint of `seed`'s key
     /// at its relay.
     async fn connect(&self, seed: &Seed, line: &Line) -> Result<Connection, String> {
-        let (_, host, relay) = line;
+        let host = &line.1;
         let (endpoint, _, _) = self.endpoint(seed, line, false).await?;
-        let at = EndpointAddr::new(*host).with_relay_url(relay.clone());
-        #[cfg(test)]
-        let at = (self.near.lock().unwrap().iter()).fold(at, |at, near| at.with_ip_addr(*near));
         let connection = endpoint
-            .connect(at, ALPN)
+            .connect(self.at(line), ALPN)
             .await
             .map_err(|error| error.to_string())?;
         let machine = host.fmt_short();

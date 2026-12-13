@@ -23,19 +23,22 @@
 //! takes, unless it pairs on it. Handshakes not finished are held apart,
 //! and a key the machine removes loses its connections at once.
 
-use crate::dialled::Pinged;
 use crate::{Paired, key_bytes};
 use banda_kernel::devices::Pipe;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use iroh::endpoint::{
-    Connection, IdleTimeout, Incoming, PortmapperConfig, QuicTransportConfig, VarInt, presets,
+    Connection, IdleTimeout, Incoming, PortmapperConfig, QuicTransportConfig, RecvStream,
+    SendStream, VarInt, presets,
 };
 use iroh::{Endpoint, PublicKey, RelayMap, RelayMode, RelayUrl, SecretKey};
 use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
 use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::{mpsc, watch};
 
 /// The one protocol the door speaks to a device that dials its key.
@@ -219,22 +222,27 @@ const DIALS_WITHIN: Duration = Duration::from_secs(15);
 /// `endpoint` at `relay`: one stream on the connection `held` keeps to
 /// that machine, dialled anew once it ended, so a meeting and the calls
 /// of Tasks beside it hold one connection of the door's pool, not one
-/// each.
+/// each. With none held, a ping's: on a connection of its own, closed as
+/// the pipe drops.
 async fn dial(
     endpoint: &Endpoint,
     relay: &str,
     host: &[u8; 32],
-    held: &Mutex<HashMap<PublicKey, Connection>>,
+    held: Option<&Mutex<HashMap<PublicKey, Connection>>>,
 ) -> Option<Box<dyn Pipe>> {
     let key = PublicKey::from_bytes(host).ok()?;
     let live = |one: &&Connection| one.close_reason().is_none();
-    let kept = held.lock().unwrap().get(&key).filter(live).cloned();
+    let kept = held.and_then(|held| held.lock().unwrap().get(&key).filter(live).cloned());
     let dialled = async {
         let connection = match kept {
             Some(connection) => connection,
             None => {
                 let at = iroh::EndpointAddr::new(key).with_relay_url(relay.parse().ok()?);
                 let dialled = endpoint.connect(at, ALPN).await.ok()?;
+                let Some(held) = held else {
+                    let (send, recv) = dialled.open_bi().await.ok()?;
+                    return Some(Box::new(Owned::new(dialled, send, recv, None)) as Box<dyn Pipe>);
+                };
                 // Dialled beside another call: the one kept first stays.
                 let mut held = held.lock().unwrap();
                 match held.get(&key).filter(live) {
@@ -250,7 +258,7 @@ async fn dial(
             }
         };
         let (send, recv) = connection.open_bi().await.ok()?;
-        Some(piped(send, recv))
+        Some(Box::new(piped(send, recv)) as Box<dyn Pipe>)
     };
     let dialled = tokio::time::timeout(DIALS_WITHIN, dialled)
         .await
@@ -259,7 +267,7 @@ async fn dial(
     if dialled.is_none() {
         tracing::debug!(machine = %key.fmt_short(), "a machine of the network did not answer by its key");
     }
-    Some(Box::new(dialled?))
+    dialled
 }
 
 /// Who the door by the key holds as a device's, and the dial to another
@@ -324,39 +332,90 @@ impl Paired {
     /// machine has no endpoint, or where that machine does not answer in
     /// time, and for a key that is no other machine of the network.
     pub async fn by_key(&self, host_key: &str) -> Option<Box<dyn Pipe>> {
-        if !self.is_other(host_key) {
-            return None;
-        }
-        let endpoint = self.0.endpoint.borrow().clone()?;
-        let relay = self.0.relay.get()?.borrow().clone()?;
-        dial(&endpoint, &relay, &key_bytes(host_key)?, &self.0.dialled).await
+        self.keyed_pipe(host_key, true).await
     }
 
     /// The same for a ping, which keeps nothing: on a connection of its
     /// own, closed as the pipe drops, never the one kept for that machine.
     pub(crate) async fn ping_by_key(&self, host_key: &str) -> Option<Box<dyn Pipe>> {
+        self.keyed_pipe(host_key, false).await
+    }
+
+    async fn keyed_pipe(&self, host_key: &str, kept: bool) -> Option<Box<dyn Pipe>> {
         if !self.is_other(host_key) {
             return None;
         }
         let endpoint = self.0.endpoint.borrow().clone()?;
         let relay = self.0.relay.get()?.borrow().clone()?;
-        let key = PublicKey::from_bytes(&key_bytes(host_key)?).ok()?;
-        let at = iroh::EndpointAddr::new(key).with_relay_url(relay.parse().ok()?);
-        let opened = async {
-            let connection = endpoint.connect(at, ALPN).await.ok()?;
-            let (send, recv) = connection.open_bi().await.ok()?;
-            Some(Pinged::new(connection, piped(send, recv), None))
-        };
-        let pinged = tokio::time::timeout(DIALS_WITHIN, opened).await.ok()??;
-        Some(Box::new(pinged))
+        let held = kept.then_some(&self.0.dialled);
+        dial(&endpoint, &relay, &key_bytes(host_key)?, held).await
+    }
+}
+
+/// One stream, both ways, as one pipe, that owns the connection it is
+/// on and the endpoint that made it where that is its own: both close as
+/// it drops, so nothing is kept of it (a ping's, `network.ping`).
+pub(crate) struct Owned {
+    stream: tokio::io::Join<RecvStream, SendStream>,
+    connection: Connection,
+    endpoint: Option<Endpoint>,
+}
+
+impl Owned {
+    pub(crate) fn new(
+        connection: Connection,
+        send: SendStream,
+        recv: RecvStream,
+        endpoint: Option<Endpoint>,
+    ) -> Self {
+        let stream = tokio::io::join(recv, send);
+        Self {
+            stream,
+            connection,
+            endpoint,
+        }
+    }
+}
+
+impl Drop for Owned {
+    fn drop(&mut self) {
+        self.connection.close(VarInt::from_u32(0), b"a ping ended");
+        if let Some(endpoint) = self.endpoint.take() {
+            tokio::spawn(async move { endpoint.close().await });
+        }
+    }
+}
+
+impl AsyncRead for Owned {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.stream).poll_read(cx, buf)
+    }
+}
+
+impl AsyncWrite for Owned {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.stream).poll_write(cx, buf)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.stream).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.stream).poll_shutdown(cx)
     }
 }
 
 /// One stream, both ways, as one pipe.
-pub(crate) fn piped(
-    send: iroh::endpoint::SendStream,
-    recv: iroh::endpoint::RecvStream,
-) -> impl Pipe {
+pub(crate) fn piped(send: SendStream, recv: RecvStream) -> impl Pipe {
     tokio::io::join(recv, send)
 }
 

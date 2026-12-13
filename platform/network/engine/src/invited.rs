@@ -310,12 +310,12 @@ impl Paired {
         self.paired_as(&key, None).is_some()
     }
 
-    /// Whether `seed`'s key is this machine's window's: a device paired
-    /// now from Banda's own origin.
-    pub(crate) fn windows(&self, seed: &crate::dialled::Seed) -> bool {
+    /// The device of `seed`'s key where it is a window's: paired now
+    /// from Banda's own origin.
+    pub(crate) fn window_device(&self, seed: &crate::dialled::Seed) -> Option<DeviceId> {
         let key = URL_SAFE_NO_PAD.encode(seed.secret().public().as_bytes());
         let origin = Some(banda_kernel::api::APP_ORIGIN.to_owned());
-        self.paired_as(&key, Some(&origin)).is_some()
+        self.paired_as(&key, Some(&origin))
     }
 
     /// The device paired now by `key`, the network's or a member's, from
