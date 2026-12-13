@@ -504,6 +504,9 @@ INSERT INTO agents_answers SELECT a.answers, t.thread FROM agents_askers a
     "DELETE FROM agents_answers WHERE thread IN (SELECT thread FROM agents_left) AND thread NOT IN (SELECT id FROM agents_threads);", // what Tasks that left took before they took it along (#3142)
     // What an Arc hears, and what it was woken for once (`arcs.rs`, `wakes.rs`).
     "ALTER TABLE agents_threads ADD COLUMN hears TEXT; CREATE TABLE agents_woken (arc TEXT NOT NULL, task TEXT NOT NULL, cause TEXT NOT NULL, mark TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (arc, task, cause, mark));",
+    // A turn's items, as an Arc's unread are read by the turns after its
+    // `seen` (ADR 0187, decision 8).
+    "CREATE INDEX agents_items_by_turn ON agents_items (turn);",
 ];
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -985,19 +988,24 @@ pub fn evidence<T: DeserializeOwned>(
     Ok(text.and_then(|text| serde_json::from_str(&text).ok()))
 }
 
-/// Of an Arc, how many messages its own Agent wrote its Person in turns
-/// after the one they saw, all with none seen (ADR 0187, decision 8): a
-/// turn that woke it counts once its Agent writes. 0 for any other Task.
+/// Of an Arc, how many messages its own Agent wrote its Person in the
+/// turns after the one they saw, in the order `seen` moves by (`rowid`),
+/// or in its latest turn if none is seen (ADR 0187, decision 8). A turn
+/// another Task asked writes there, not to the Person: none of it counts.
+/// 0 for any other Task.
 macro_rules! unread {
     () => {
-        "CASE kind WHEN 'arc' THEN (SELECT COUNT(*) FROM agents_items i
-            JOIN agents_turns t ON t.id = i.turn
-            WHERE i.thread = agents_threads.id AND i.sub IS NULL
+        "CASE kind WHEN 'arc' THEN (SELECT COUNT(*) FROM agents_turns t
+            JOIN agents_items i ON i.turn = t.id
+            WHERE t.thread = agents_threads.id AND t.opener <> 'asked'
+              AND CASE WHEN agents_threads.seen IS NULL
+                  THEN t.rowid = (SELECT MAX(rowid) FROM agents_turns WHERE thread = t.thread)
+                  ELSE t.rowid > (SELECT rowid FROM agents_turns WHERE id = agents_threads.seen)
+              END
+              AND i.sub IS NULL
               AND json_extract(i.author, '$.kind') = 'agent'
               AND json_extract(i.author, '$.id') = agents_threads.agent
-              AND json_extract(i.body, '$.kind') = 'message'
-              AND (agents_threads.seen IS NULL OR (t.created_at, t.id) >
-                  (SELECT created_at, id FROM agents_turns WHERE id = agents_threads.seen)))
+              AND json_extract(i.body, '$.kind') = 'message')
         ELSE 0 END AS unread"
     };
 }
@@ -3591,6 +3599,11 @@ mod tests {
         assert!(read.contains("agents_turns_by_thread"), "{read}");
         assert!(read.contains("sqlite_autoindex_agents_items_1"), "{read}");
         assert!(!read.contains("agents_items_by_thread"), "{read}");
+        // An Arc's unread, by its turns, then their items alone.
+        let read = plan(&format!("{THREAD} WHERE id = ?1"), &[&"t"]);
+        assert!(read.contains("agents_turns_by_thread"), "{read}");
+        assert!(read.contains("agents_items_by_turn"), "{read}");
+        assert!(!read.contains("agents_items_by_thread"), "{read}");
     }
 
     /// The list's latest message is the one its latest turn was asked
@@ -3729,14 +3742,14 @@ mod tests {
             summary.id
         };
         let (arc, task) = (thread(TaskKind::Arc), thread(TaskKind::Task));
-        let turn = |thread, at| {
+        let turn = |thread, at, opener| {
             let turn = Turn {
                 id: TurnId::new(),
                 thread,
                 agent,
                 message: ItemId::new(),
                 state: TurnState::Done,
-                opener: Opener::Person,
+                opener,
                 from_thread: None,
                 stopping: false,
             };
@@ -3773,7 +3786,7 @@ mod tests {
         let unread = |id| super::thread(&sql, id).unwrap().unwrap().unread;
 
         // The Person's words and the Agent's tool steps are none.
-        let first = turn(arc, 1);
+        let first = turn(arc, 2, Opener::Person);
         item(arc, first, by_person, true);
         item(arc, first, by_agent, true);
         item(arc, first, by_agent, false);
@@ -3781,17 +3794,27 @@ mod tests {
         set_seen(&sql, arc, Some(first)).unwrap();
         assert_eq!(unread(arc), 0);
         // A turn that wrote the Person nothing, as one that woke it.
-        let woke = turn(arc, 2);
+        let woke = turn(arc, 3, Opener::Told);
         item(arc, woke, by_agent, false);
         assert_eq!(unread(arc), 0);
-        // Another Task's Agent tells it: its own Agent's alone count.
-        let told = turn(arc, 3);
+        // Another Task asks it: its reply goes there.
+        let asked = turn(arc, 4, Opener::Asked);
+        item(arc, asked, by_agent, true);
+        assert_eq!(unread(arc), 0);
+        // Another Task's Agent tells it: its own Agent's alone count, in
+        // the order turns were written, whatever a clock said.
+        let told = turn(arc, 1, Opener::Tell);
         item(arc, told, Participant::Agent(AgentId::new()), true);
         item(arc, told, by_agent, true);
         item(arc, told, by_agent, true);
         assert_eq!(unread(arc), 2);
+        // Marked unread, none seen: its latest turn's.
+        let latest = turn(arc, 5, Opener::Person);
+        item(arc, latest, by_agent, true);
+        set_seen(&sql, arc, None).unwrap();
+        assert_eq!(unread(arc), 1);
         // An ordinary Task counts none.
-        let worked = turn(task, 4);
+        let worked = turn(task, 6, Opener::Person);
         item(task, worked, by_agent, true);
         assert_eq!(unread(task), 0);
     }
