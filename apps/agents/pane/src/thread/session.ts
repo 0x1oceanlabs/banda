@@ -105,6 +105,14 @@ export type ThreadArgs = {
 /** A Thread not yet started, on this computer's first Harness. */
 export const NEW_THREAD: ThreadArgs = { thread: null, harness: "", title: "" }
 
+/** The Pane's `args` whole: a Task opened by its ID alone, as an Agent's
+ * `open_pane` and `workspaces.open` do, names no Harness or title until
+ * it reads its own (#3284). */
+export const threadArgs = (args: ThreadArgs): ThreadArgs => ({
+  ...NEW_THREAD,
+  ...args,
+})
+
 /** What a Thread's text size is kept under (ADR 0063, decision 5): a
  * Thread not yet made has one for all. */
 export const zoomKey = (thread: string | null) => `thread ${thread ?? "new"}`
