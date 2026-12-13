@@ -321,6 +321,7 @@ export function Transcript({
           thread={lane?.id ?? thread}
           viewport={viewport}
           last={last?.id}
+          earlier={state.earlier !== undefined ? readEarlier : undefined}
         />
       </MessageScroller>
     </MessageScrollerProvider>
