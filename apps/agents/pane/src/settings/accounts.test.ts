@@ -27,6 +27,7 @@ const entry = (id: string, harness: string, name = id): HarnessView => ({
   mark: name[0]!,
   colour: 0,
   sessions: harness,
+  signs_in: false,
 })
 
 test("this week starts on Monday at midnight, on this computer's clock", () => {

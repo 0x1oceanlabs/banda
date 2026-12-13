@@ -14,6 +14,7 @@ const entry = (id: string, sessions: string, enabled = true): HarnessView => ({
   mark: id[0].toUpperCase(),
   colour: 0,
   sessions,
+  signs_in: false,
 })
 
 const limits = (harness: string, ...used: number[]): Limits => ({

@@ -56,4 +56,10 @@ colour: number,
  * same and goes on with its session, as every Claude Code account's
  * is `claude` (ADR 0078, decision 3). Else its own ID.
  */
-sessions: string, };
+sessions: string, 
+/**
+ * Whether the engine runs its sign-in, by `login_account`: Claude's
+ * or Codex's, not a gateway (ADR 0186, decision 1). An older engine
+ * says nothing, and its window signs in by its ways.
+ */
+signs_in: boolean, };

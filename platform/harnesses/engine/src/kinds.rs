@@ -31,13 +31,24 @@ pub(crate) enum Kind {
 /// Which ways to sign in to a Harness work from another computer.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Far {
-    /// Each: its link opens anywhere, and its code is pasted back.
+    /// Each: it runs in a terminal, whose link opens anywhere and whose
+    /// code is typed back, as Claude's and Antigravity's do.
     All,
     /// Its CLI's device code alone; its page would call back to the
     /// machine it runs on.
     DeviceCode,
     /// None that was tried.
     None,
+}
+impl Far {
+    /// Whether the way `id` works from another computer.
+    pub(crate) fn takes(self, id: &str) -> bool {
+        match self {
+            Self::All => true,
+            Self::DeviceCode => id == crate::accounts::DEVICE_CODE,
+            Self::None => false,
+        }
+    }
 }
 
 /// What a Harness Banda knows does its own way.
@@ -210,7 +221,7 @@ pub(crate) const ANTIGRAVITY: Row = Row {
     gateways: false,
     key_helper: false,
     device_code: false,
-    far: Far::None,
+    far: Far::All,
     sessions: None,
     shells: None,
     shadows: false,
@@ -324,6 +335,17 @@ impl Kind {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_computer_signs_in_by_a_terminal_s_link_or_codex_s_device_code() {
+        let far = |kind: Kind, way| kind.row().far.takes(way);
+        assert!(far(Kind::Claude, "claude-ai-login"));
+        assert!(far(Kind::Antigravity, "terminal-login"));
+        // Codex's page calls back to the machine it runs on.
+        assert!(!far(Kind::Codex, "chatgpt"));
+        assert!(far(Kind::Codex, crate::accounts::DEVICE_CODE));
+        assert!(!Far::None.takes(crate::accounts::DEVICE_CODE));
+    }
 
     #[test]
     fn a_harness_is_named_by_its_id() {

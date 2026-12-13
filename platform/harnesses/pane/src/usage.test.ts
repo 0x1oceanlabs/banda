@@ -36,6 +36,7 @@ const view = (id: string, name: string, harness = id): HarnessView => ({
   mark: name.slice(0, 1),
   colour: 1,
   sessions: id,
+  signs_in: false,
 })
 
 /** The list as its machine says it, with its Harnesses' titles. */

@@ -635,10 +635,9 @@ impl Accounts {
             return Ok(Accounted { at, account });
         }
         let (harness, asker, _asking) = self.asker(project, &harness).await?;
-        let mut account = asker.process.account(&harness).await?;
-        if let Some(cli) = &account.cli {
-            account.ways.extend(elsewhere(&harness, &cli.path));
-        }
+        // Another machine's window signs in by `login_account` too, by the
+        // ways `status` marks for it (ADR 0186, decision 1).
+        let account = asker.process.account(&harness).await?;
         Ok(Accounted { at, account })
     }
 
@@ -652,8 +651,6 @@ impl Accounts {
             .account
             .ways
             .into_iter()
-            // The window of another machine's, in a terminal of its own.
-            .filter(|way| !way.elsewhere)
             .map(|way| AccountWay {
                 id: way.id,
                 name: way.name,
@@ -679,11 +676,7 @@ impl Accounts {
             ways.retain(|way| fits(entry, &way.id));
             let far = entry.row().map_or(Far::None, |row| row.far);
             for way in &mut ways {
-                way.anywhere = match far {
-                    Far::All => true,
-                    Far::DeviceCode => way.id == DEVICE_CODE,
-                    Far::None => false,
-                };
+                way.anywhere = far.takes(&way.id);
             }
         }
         Ok(AccountStatus {
@@ -1104,7 +1097,7 @@ fn fits(harness: &Harness, way: &str) -> bool {
 }
 
 /// The way that signs in with a code shown on another computer.
-const DEVICE_CODE: &str = "device-code";
+pub(crate) const DEVICE_CODE: &str = "device-code";
 
 /// A way for another machine's window: its CLI's arguments, and its words.
 struct Elsewhere {
@@ -1134,8 +1127,10 @@ fn addressed(harness: &Harness, mut way: crate::model::SignInWay) -> crate::mode
 /// The ways a Person at another machine's window signs in to `harness`,
 /// each its CLI's own `login` in a terminal of this machine (ADR 0120,
 /// decision 3): on the page it prints, which answers to this machine's
-/// own port, and with a code, which needs no port. None for a Harness
-/// whose CLI has neither, or an account that is no subscription.
+/// own port, and with a code, which needs no port. `login_account` runs
+/// the device code (ADR 0186, decision 1); `sign_in` refuses them from an
+/// older window. None for a Harness whose CLI has neither, or an account
+/// that is no subscription.
 fn elsewhere_ways(harness: &Harness) -> &'static [Elsewhere] {
     let signs_in = harness.row().is_some_and(|row| row.device_code);
     if !signs_in || harness.kind != AccountKind::Subscription {
