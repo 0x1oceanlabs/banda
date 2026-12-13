@@ -1,0 +1,12 @@
+/**
+ * The new window's one door (ADR 0188, decision 1): the layout the
+ * Window draws where this device switched to it (`window/which.ts`),
+ * built beside the one it knows until it does what that one does. Only
+ * the Window's root takes it, and nothing here takes the old layout
+ * (`architecture.test.ts`): what both need is the page's shared part.
+ *
+ *   draws   `Side`, the sidebar's place on the glass at the left, and
+ *           `Card`, the one card beside it
+ */
+export { Card } from "./Card"
+export { Side } from "./Side"

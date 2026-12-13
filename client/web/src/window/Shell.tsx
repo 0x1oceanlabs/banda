@@ -9,7 +9,7 @@ import { Bar } from "../bar/Bar"
 import { useArrangeBar, useWidgets } from "../bar/layout/Widgets"
 import { Watches } from "../calls/Watches"
 import { followCalls, newStores, nowOf } from "../calls/stores"
-import { Edge, LaterPicker } from "../sidebar"
+import { LaterPicker } from "../sidebar"
 import { drew } from "../safe/starts"
 import { useProblemNews } from "../problems/news"
 import { BandaMenu } from "../menu/BandaMenu"
@@ -22,6 +22,7 @@ import { focusedOn } from "./attach"
 import { Kept, useKeptHere } from "./here"
 import { tilingShows } from "./shows"
 import { useDocked } from "./docked"
+import { DockedList } from "./DockedList"
 import { useGoes } from "./goes"
 import { useParts } from "./parts"
 import { useLetsGo } from "./let-go"
@@ -51,7 +52,9 @@ import { useFrame } from "./frame"
 import { KeysInForce } from "@banda/ui/hooks/use-key-of"
 import { ThreadMenus } from "../titles/ThreadMenu"
 import { device } from "../boot"
-import { bare, List, PhoneForm } from "../phone"
+import { bare, PhoneForm } from "../phone"
+import { Card, Side } from "../next"
+import { useWhich } from "./which"
 import { PushTap } from "../devices/PushTap"
 import { useKeyRouter, useKeys } from "./keys"
 import { Layered, TopPart, useTopFollows } from "./top"
@@ -101,8 +104,9 @@ export function Shell({
   // The sidebar: whether it shows, how wide, and over the Strip when the
   // window is narrow (sidebar.ts).
   const docked = useDocked()
-  const { sidebar, sidebarWidth, setSidebarWidth, hiding, setHiding } = docked
-  const { columnMin, narrow, over, hideSidebar, hideOver } = docked
+  const { sidebar, sidebarWidth, narrow, over, hideOver } = docked
+  // The new window's layout, where this device switched to it (ADR 0188).
+  const { next, switchWindow } = useWhich()
   const shown = useOverviewShown()
   const { overviewState, overview } = shown
   const { toggleOverview, closeOverview, leftOverview } = shown
@@ -151,7 +155,7 @@ export function Shell({
   const sidebarShown = (narrow ? over || bare(workspaces) : sidebar) && !zoomed
   // Where the Person is (ADR 0087, decision 4), and what the Apps list,
   // as the Apps' code reads them.
-  const around = { sidebar: sidebarShown, home, machine, flow, projects }
+  const around = { sidebar: sidebarShown, next, home, machine, flow, projects }
   const here = useKeptHere(drawnNow, around, showsOf)
   // The Panes in windows of their own (ADR 0025, decision 9): main keeps
   // which, and their places here keep stand-ins.
@@ -193,6 +197,7 @@ export function Shell({
     own,
     glance,
     pickFlow,
+    switchWindow,
     setReveal,
     setQuitting,
   })
@@ -244,26 +249,20 @@ export function Shell({
               />
               <div
                 className="relative flex min-h-0 flex-1"
-                data-sidebar-shown={(sidebarShown && !narrow) || undefined}
+                data-sidebar-shown={
+                  (sidebarShown && !narrow && !next) || undefined
+                }
               >
-                {sidebarShown && (
-                  <List
+                {next ? (
+                  <Side />
+                ) : (
+                  <DockedList
+                    shown={sidebarShown}
+                    docked={docked}
                     engine={engine}
-                    over={narrow}
-                    onDismiss={narrow ? hideOver : undefined}
-                    hiding={hiding}
                     projects={projects}
                     strayed={strayedIn(workspaces, placing)}
                     isCurrent={focusedIn(workspaces)}
-                  />
-                )}
-                {sidebarShown && !narrow && (
-                  <Edge
-                    width={sidebarWidth}
-                    columnMin={columnMin}
-                    onWidth={setSidebarWidth}
-                    onHide={hideSidebar}
-                    onHiding={setHiding}
                   />
                 )}
                 <main
@@ -271,7 +270,8 @@ export function Shell({
                   // A click beside the sidebar over the Strip hides it.
                   onPointerDown={narrow && sidebarShown ? hideOver : undefined}
                 >
-                  {ready && (
+                  {next && <Card />}
+                  {ready && !next && (
                     <Workspaces
                       workspaces={workspaces}
                       covered={overview || drawer.shown}
@@ -348,7 +348,7 @@ export function Shell({
                       sheet: <Sheet state={sheet} shell={parts} />,
                     }}
                   />
-                  {overview && (
+                  {overview && !next && (
                     <Overview
                       open={overviewState === "open"}
                       onExited={leftOverview}

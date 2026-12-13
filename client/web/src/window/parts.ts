@@ -73,6 +73,7 @@ export function useParts({
   own,
   glance,
   pickFlow,
+  switchWindow,
   setReveal,
   setQuitting,
 }: {
@@ -106,6 +107,7 @@ export function useParts({
   own: () => void
   glance: () => boolean
   pickFlow: PickFlow
+  switchWindow: () => void
   /** Alt+C's column to the middle, and a Pane picked to the left. */
   setReveal: (reveal: Reveal) => void
   /** How many Agents work, and terminals where a command runs, for the
@@ -192,6 +194,7 @@ export function useParts({
     fillPeek,
     glance,
     pickFlow: (to) => writeFlow(onThisDevice.set, pickFlow(to)),
+    switchWindow,
     peek: (pane, project) =>
       setPeek((was) =>
         pane

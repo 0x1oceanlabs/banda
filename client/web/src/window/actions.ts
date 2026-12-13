@@ -73,6 +73,8 @@ export type Shell = Omit<WindowApi, "open" | "run"> & {
    * which `TopPart` draws. */
   tops: Store<TopAsked>
   toggleSidebar: () => void
+  /** To the new window on this device, or back (`which.ts`). */
+  switchWindow: () => void
   /** Shows the sidebar, as a notice of many calls asks (ADR 0011). */
   showSidebar: () => void
   /** Drops the drawer, or lifts it (ADR 0025, decision 8). */
@@ -736,6 +738,14 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
     title: "Show or hide the sidebar",
     keys: [{ code: "KeyA", mod: true }],
     run: (shell) => shell.toggleSidebar(),
+  },
+  {
+    // Which window this device draws (ADR 0188, decision 2): its view,
+    // so it writes no file. No key of its own while the new one is built.
+    id: "window.next",
+    section: "Banda",
+    title: "Switch to the new window, or back",
+    run: (shell) => shell.switchWindow(),
   },
   {
     // Quiet (ADR 0098, decision 21): on until turned off, or off at once,

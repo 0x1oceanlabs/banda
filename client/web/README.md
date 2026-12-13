@@ -63,6 +63,15 @@ PR.
   `@banda/core/react`.
   The Window may import the Tiling; what the Tiling still imports of the
   Window, the architecture test lists, and the list only falls.
+- **The new window** (`client/web/src/next/`, ADR 0188) is built beside
+  this one until it does what this one does: one sidebar on the glass and
+  one card. The Window's root draws one layout or the other over the same
+  hooks, Bar and Top layer, by a switch that is this device's view
+  (`window/which.ts`): the action `window.next`, and Settings → General.
+  Here says which is drawn (`next`). Only the root takes `next/`, through
+  its door, and `next/` takes none of the old layout
+  (`architecture.test.ts`). Today's window is frozen: fixes only, and
+  what is new for the window is built in `next/`.
 - **The workspaces** follow niri (`client/web/src/tiling/model.ts`); every
   change to them is a pure function.
   - They sit one under another, and there is always one empty workspace
