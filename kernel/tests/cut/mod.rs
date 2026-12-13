@@ -28,6 +28,22 @@ pub fn code(code: &str) -> Vec<&str> {
         .collect()
 }
 
+/// The lines of [`code`], each with what a string or a character holds
+/// and a comment after its code blanked: what is left is code alone.
+pub fn plain(code: &str) -> Vec<String> {
+    let mut inside = Inside::Code;
+    let mut kept = Vec::new();
+    for (line, at) in walk(code) {
+        inside = at;
+        let mut blanked = Vec::with_capacity(line.len());
+        scan_into(line, &mut inside, Some(&mut blanked));
+        if !(at == Inside::Code && comment(line)) {
+            kept.push(String::from_utf8(blanked).unwrap());
+        }
+    }
+    kept
+}
+
 /// Braces read across lines, each line from where the one before left a
 /// string: what it opens and closes in code, so `"{"` and `'}'` are none.
 #[derive(Default)]
@@ -185,6 +201,12 @@ struct Said {
 /// where this one ends. Each mark it looks for is ASCII, so it reads
 /// bytes: a byte of a wider character is never one.
 fn scan(line: &str, inside: &mut Inside) -> Said {
+    scan_into(line, inside, None)
+}
+
+/// [`scan`], writing into `plain` each byte of `line` in code as it is,
+/// and each of a string or a character as a space, up to its comment.
+fn scan_into(line: &str, inside: &mut Inside, mut plain: Option<&mut Vec<u8>>) -> Said {
     let mut said = Said {
         opens: 0,
         closes: 0,
@@ -197,6 +219,8 @@ fn scan(line: &str, inside: &mut Inside) -> Said {
     let mut at = 0;
     while at < bytes.len() {
         let b = bytes[at];
+        // Where this step starts, and whether it reads a character.
+        let (begin, was, mut character) = (at, *inside, false);
         match *inside {
             Inside::Text => match b {
                 b'\\' => at += 1,
@@ -232,11 +256,13 @@ fn scan(line: &str, inside: &mut Inside) -> Said {
                         // Past the escaped character, which may be `'`.
                         if let Some(end) = escaped.get(1..).and_then(|after| after.find('\'')) {
                             at += 3 + end;
+                            character = true;
                         }
                     } else if let Some(c) = rest.chars().next()
                         && rest[c.len_utf8()..].starts_with('\'')
                     {
                         at += c.len_utf8() + 1;
+                        character = true;
                     }
                 }
                 b'/' if bytes.get(at + 1) == Some(&b'/') => {
@@ -251,6 +277,14 @@ fn scan(line: &str, inside: &mut Inside) -> Said {
             },
         }
         at += 1;
+        if let Some(plain) = plain.as_deref_mut() {
+            let read = &bytes[begin..at.min(bytes.len())];
+            if was == Inside::Code && !character {
+                plain.extend_from_slice(read);
+            } else {
+                plain.extend(std::iter::repeat_n(b' ', read.len()));
+            }
+        }
     }
     said
 }
