@@ -629,6 +629,34 @@
       }
     },
     {
+      "id": "agents.pin-task",
+      "title": "Pin a Task on its host, or take its pin off",
+      "section": "Tasks",
+      "keys": [],
+      "unlisted": true,
+      "args": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "the Project of the Item it acts on"
+          },
+          "item": {
+            "type": "string",
+            "description": "the Item's id in its Project, as a Task's; none for the one in focus"
+          },
+          "pinned": {
+            "type": "boolean",
+            "description": "true pins it, false takes its pin off"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "pinned"
+        ]
+      }
+    },
+    {
       "id": "agents.delete-task",
       "title": "Delete a Task on its host, for good",
       "section": "Tasks",
