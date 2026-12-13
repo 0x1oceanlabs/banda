@@ -19,7 +19,7 @@ import { OwnEngine } from "./engine"
 import { signedHello } from "./forward"
 import { ownHands } from "./handed"
 import { Hosts } from "./hosts"
-import { terminalArgs } from "./routes"
+import { terminalArgs } from "./ssh"
 
 /** The parts of the bridge's table answered here. */
 type Machines = Pick<
