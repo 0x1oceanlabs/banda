@@ -87,26 +87,32 @@ export type ThreadState = {
   earlier?: ItemId
 }
 
-/** `state` with `page`, the entries `agents.task` read before its first
- * (P4-1), put ahead, while `state` still begins where the page was asked
- * from (`before`): a view read again since starts elsewhere. */
+/** `state` with what `agents.task` read before its first entry (P4-1)
+ * put ahead, while `state` still begins where it was asked from
+ * (`before`): a view read again since starts elsewhere. `page` is the
+ * page before `before`, or the whole Thread, of which what comes before
+ * `before` is taken; and of its sub-agents' edits, those of its turns. */
 export function withPage<S extends ThreadState>(
   state: S,
   page: ThreadView,
   before: ItemId
 ): S {
   if (state.earlier !== before) return state
-  const held = new Set(state.items.map((item) => item.id))
-  const heldEdits = new Set(state.edits.map((item) => item.id))
-  const known = (ids: Set<string>) => (item: Item) =>
-    knownItem(item) && !ids.has(item.id)
+  const at = page.items.findIndex((item) => item.id === before)
+  const items = (at < 0 ? page.items : page.items.slice(0, at)).filter(
+    knownItem
+  )
+  const turns = new Set(items.map((item) => item.turn))
+  const edits = (page.edits ?? []).filter(
+    (edit) => knownItem(edit) && turns.has(edit.turn)
+  )
   const next: S = {
     ...state,
-    items: [...page.items.filter(known(held)), ...state.items],
-    edits: [...(page.edits ?? []).filter(known(heldEdits)), ...state.edits],
+    items: [...items, ...state.items],
+    edits: [...edits, ...state.edits],
   }
   delete next.earlier
-  if (page.earlier !== undefined) next.earlier = page.earlier
+  if (at < 0 && page.earlier !== undefined) next.earlier = page.earlier
   return next
 }
 

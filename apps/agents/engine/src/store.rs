@@ -2383,7 +2383,7 @@ pub fn lane_items(sql: &Connection, sub: SubagentId) -> Result<Vec<Item>, Error>
 
 /// A lane's call that edits, deletes or moves files: what of a lane's work
 /// its launch turn's changes count (ADR 0103, decision 8).
-const LANE_EDIT: &str = "sub IS NOT NULL AND json_extract(body, '$.kind') = 'tool'
+pub(crate) const LANE_EDIT: &str = "sub IS NOT NULL AND json_extract(body, '$.kind') = 'tool'
     AND json_extract(body, '$.tool') IN ('edit', 'delete', 'move')";
 
 /// The calls of the Thread's lanes that edit, delete or move files, in the
@@ -4973,6 +4973,40 @@ mod tests {
         // An entry the Task has no more has no page before it.
         let gone = read(&kept.sql, &ask(Some(10), Some(ItemId::new()))).unwrap();
         assert!(gone.items.is_empty() && gone.earlier.is_none());
+    }
+
+    /// A page comes with its sub-agents' edits of its own turns alone.
+    #[test]
+    fn a_page_has_the_edits_of_its_turns() {
+        use crate::model::ToolKind;
+        use crate::pages::{TaskAsk, read};
+        let kept = kept();
+        let mut edits = Vec::new();
+        for text in ["First", "Second"] {
+            let (turn, _) = kept.turn(text);
+            let lane = kept.lane(turn, None).id;
+            kept.put(Some(turn), reply(text), None);
+            edits.push(kept.put(Some(turn), call(ToolKind::Edit), Some(lane)));
+            kept.put(Some(turn), call(ToolKind::Read), Some(lane));
+        }
+        let ask = TaskAsk {
+            thread: kept.thread,
+            latest: Some(1),
+            before: None,
+        };
+        let page = read(&kept.sql, &ask).unwrap();
+        assert_eq!(page.items.len(), 2, "the second turn, whole");
+        let of = |page: &crate::pages::Paged| page.edits.iter().map(|e| e.id).collect::<Vec<_>>();
+        assert_eq!(of(&page), vec![edits[1]]);
+        let whole = read(
+            &kept.sql,
+            &TaskAsk {
+                latest: None,
+                ..ask
+            },
+        )
+        .unwrap();
+        assert_eq!(of(&whole), edits);
     }
 
     #[test]

@@ -4,12 +4,11 @@
 //! answers the whole Task, as an older window asks.
 
 use crate::model::{Item, ItemId, ThreadId};
-use crate::store::{self, ITEM, read_item};
+use crate::store::{self, ITEM, LANE_EDIT, read_item};
 use banda_kernel::Error;
 use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::Deserialize;
-use std::collections::HashSet;
 use ts_rs::TS;
 
 /// The most a page's entries weigh, as the window gets them: well under
@@ -56,9 +55,15 @@ pub(crate) fn read(sql: &Connection, ask: &TaskAsk) -> Result<Paged, Error> {
         });
     };
     let (items, earlier) = page(sql, thread, ask.before, most.max(1))?;
-    let turns: HashSet<_> = items.iter().map(|item| item.turn).collect();
-    let mut edits = store::edits(sql, thread)?;
-    edits.retain(|edit| turns.contains(&edit.turn));
+    // The edits of the page's turns alone, by the turns' index.
+    let turns: Vec<_> = items.iter().filter_map(|item| item.turn).collect();
+    let mut of_turns = sql.prepare(&format!(
+        "{ITEM} WHERE thread = ?1 AND turn IN (SELECT value FROM json_each(?2)) \
+         AND {LANE_EDIT} ORDER BY rowid"
+    ))?;
+    let turns = serde_json::to_string(&turns)?;
+    let rows = of_turns.query_map(params![thread, turns], read_item)?;
+    let edits = rows.collect::<rusqlite::Result<_>>()?;
     Ok(Paged {
         items,
         edits,
@@ -79,11 +84,11 @@ fn page(
     let own = "thread = ?1 AND sub IS NULL";
     // Before `?2`, or before none when it is null: an entry the Task has
     // no more, as a rewind took it, has none before it.
-    let below = "rowid < IIF(?2 IS NULL, ?3, (SELECT rowid FROM agents_items WHERE id = ?2))";
+    let below = "(?2 IS NULL OR rowid < (SELECT rowid FROM agents_items WHERE id = ?2))";
     let mut newest = sql.prepare(&format!(
-        "{ITEM} WHERE {own} AND {below} ORDER BY rowid DESC LIMIT ?4"
+        "{ITEM} WHERE {own} AND {below} ORDER BY rowid DESC LIMIT ?3"
     ))?;
-    let rows = newest.query_map(params![thread, before, i64::MAX, most], read_item)?;
+    let rows = newest.query_map(params![thread, before, most], read_item)?;
     let mut items = rows.collect::<rusqlite::Result<Vec<_>>>()?;
     // Back to the first entry of the oldest turn read, with all that came
     // since, a message queued or a notice between its entries too: its
@@ -92,9 +97,9 @@ fn page(
     if let (Some(oldest), Some(turn)) = (items.last(), oldest_turn) {
         let mut rest = sql.prepare(&format!(
             "{ITEM} WHERE {own} AND {below} AND rowid >= \
-             (SELECT MIN(rowid) FROM agents_items WHERE {own} AND turn = ?4) ORDER BY rowid DESC"
+             (SELECT MIN(rowid) FROM agents_items WHERE {own} AND turn = ?3) ORDER BY rowid DESC"
         ))?;
-        let asked = params![thread, oldest.id, i64::MAX, turn];
+        let asked = params![thread, oldest.id, turn];
         let rows = rest.query_map(asked, read_item)?;
         items.extend(rows.collect::<rusqlite::Result<Vec<_>>>()?);
     }
@@ -104,7 +109,7 @@ fn page(
         Some(first) => {
             let before = sql.query_row(
                 &format!("SELECT EXISTS ({ITEM} WHERE {own} AND {below})"),
-                params![thread, first.id, i64::MAX],
+                params![thread, first.id],
                 |row| row.get::<_, bool>(0),
             )?;
             before.then_some(first.id)
