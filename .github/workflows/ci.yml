@@ -16,6 +16,9 @@ name: ci
 
 on:
   pull_request:
+  # The merge queue's group: PRs on top of main and of each other, tested
+  # whole before any merges (#2797). Like a push, it runs every part.
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
@@ -24,9 +27,10 @@ on:
 permissions:
   contents: read
 
-# A new push to a PR cancels the run of the one before. Each commit on main
-# has a group of its own: a group keeps one run waiting, so in one group for
-# main a merge dropped the waiting run of the merge before it (#2564).
+# A new push to a PR cancels the run of the one before. Each commit on main,
+# and each merge group, has a group of its own: a group keeps one run
+# waiting, so in one group for main a merge dropped the waiting run of the
+# merge before it (#2564).
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -201,9 +205,9 @@ jobs:
     env:
       BANDA_E2E_SPECS: ${{ matrix.specs }}
       BANDA_E2E_SHARD: ${{ matrix.shard }}
-      # What the contract is compared with: the PR's base, or main before
-      # this push (scripts/contract.mjs).
-      BANDA_CONTRACT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      # What the contract is compared with: the PR's base, the merge group's,
+      # or main before this push (scripts/contract.mjs).
+      BANDA_CONTRACT_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
       # As ci/Dockerfile had it: no check reads the debug info.
       CARGO_PROFILE_DEV_DEBUG: 0
       # Where scripts/check.sh writes the tests that failed or were flaky,

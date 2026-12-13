@@ -15,6 +15,26 @@ One status, `ci`, sums them up. A PR that changes only Markdown or
 `docs/` passes it without running them. The ruleset requires `ci` and
 `not waiting for Roma` (`waits.yml`, which says why).
 
+## The merge queue
+
+Main has a merge queue since 2026-12-13 (#2797). Before it, two PRs green
+apart could merge red together.
+
+- **A session does as before.** It runs `gh pr merge --auto --rebase`.
+  Once the PR is green, GitHub puts it in the queue.
+- **The queue tests a group.** It makes the group's commit: main with the
+  PRs ahead and this one on top. `ci` runs on that commit as on a push:
+  every part, whatever the PR changed. `not waiting for Roma` passes there
+  at once, since the label and the first line were read at the PR, and a
+  group has no PR of its own.
+- **While it waits,** `gh pr view` says the PR is queued, and
+  `gh pr checks` shows the group's run.
+- **If the group fails,** the queue takes the PR out, and it is its
+  author's: read the group's run, fix it or wait out a flake, and arm it
+  again.
+- **The queue's rule is in the ruleset.** The central session turns it
+  off again if flakes stall it.
+
 `site`, `scripts/check.sh site`, checks banda.so (ADR 0128): the format
 and lints of `site/`, its types, and its build, with no Rust and no
 Electron. It runs when a PR changes the site or what it is built of
