@@ -111,7 +111,14 @@ PR.
   `inCard` of `tiling/tiles.ts`). Of the Tiling's keys a
   new Pane's, a close's and Mod+F are in force there (`IN_NEXT`); the ones that
   move a column or go to a workspace rest, and Workspaces are not drawn
-  (ADR 0188, decision 5). Only the root
+  (ADR 0188, decision 5). A close by the hand asks once before it ends a
+  program that runs (row 56): a Pane says what its close ends in its
+  label (`Label.ends`, a terminal's program while it runs), and the
+  tab's ×, the key and the sidebar's row all close through
+  `window/closing.ts`, which closes at once where nothing ends and else
+  has the card ask in a bar under its head (`next/Asks.tsx`: Keep, Esc;
+  Close, Enter). It is a courtesy to the hand and no right: an Agent's
+  close and the CLI's are not asked, and the engine checks nothing. Only the root
   takes `next/`, through its door, and `next/` takes of the Tiling the
   tile and what reads the arrangement, by name, and none of the old
   layout (`architecture.test.ts`). Today's window is frozen: fixes only,
