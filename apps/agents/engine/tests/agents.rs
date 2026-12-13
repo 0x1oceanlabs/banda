@@ -7757,6 +7757,14 @@ async fn an_agent_finds_the_tasks_of_its_persons_other_projects() {
     let scope = json!({ "scope": "person" });
     let listed = work.call(agent_a, "agents.tasks", scope).await.unwrap();
     assert!(listed.get("elsewhere").is_none(), "{listed}");
+    // And is told it may not look, not that nothing waits.
+    assert_eq!(listed["withheld"], true, "{listed}");
+    let waits = json!({ "scope": "person", "waits": true });
+    let listed = work.call(agent_a, "agents.tasks", waits).await.unwrap();
+    assert_eq!(listed["withheld"], true, "{listed}");
+    // In its own Project alone it asked for nothing more, and is told none.
+    let own = work.call(agent_a, "agents.tasks", json!({})).await.unwrap();
+    assert!(own.get("withheld").is_none(), "{own}");
 }
 
 #[tokio::test]

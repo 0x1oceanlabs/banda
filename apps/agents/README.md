@@ -885,7 +885,8 @@ PR.
   50, which are sorted here, and `partly` names it, since one that
   waits there may be missing. An Agent of a Project its
   Person has not trusted gets no cards, as it is told of no turn of
-  theirs: it writes to a Task whose ID its Person gave it. With `short`,
+  theirs, and `withheld` says so, so none reads as "nothing waits": it
+  writes to a Task whose ID its Person gave it. With `short`,
   `tasks` says this Project's Tasks as the same cards, in `cards`, and
   none whole; with `limit`, at most so many in each list, read no
   further than those.
