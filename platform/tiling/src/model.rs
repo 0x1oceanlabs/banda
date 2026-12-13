@@ -951,6 +951,7 @@ pub fn loosen_alone(list: &mut Arrangement, pane: PaneId) -> Result<(), Refusal>
             == 1;
     if alone {
         columns[at.column].group = None;
+        closed::settle(list);
     }
     Ok(())
 }
@@ -977,6 +978,7 @@ pub fn regroup(list: &mut Arrangement, column: ColumnId, toward: Toward) -> Resu
             Toward::Right => group.end - 1,
         };
         columns.insert(at, leaving);
+        closed::settle(list);
         return Ok(());
     }
     let beside = match toward {

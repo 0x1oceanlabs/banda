@@ -145,7 +145,10 @@ export function resolved(
     }
     if (workspace.filled !== undefined) next.filled = workspace.filled
     if (workspace.project !== undefined) next.project = workspace.project
-    return same(was.workspaces.get(workspace.id), next)
+    const old = was.workspaces.get(workspace.id)
+    if (workspace.closed !== undefined)
+      next.closed = sameClosed(old?.closed, workspace.closed)
+    return same(old, next)
   })
   const shows = looked.current?.at ?? 0
   const unchanged =
@@ -193,6 +196,15 @@ function known(state: Workspaces | undefined) {
 /** Whether two Panes said they show the same, or both none. */
 export function sameNamed(a: Named | undefined, b: Named | undefined): boolean {
   return a?.title === b?.title && a?.detail === b?.detail
+}
+
+/** `old` when it says what `next` does: what the engine keeps of a
+ * closed Pane comes anew with every arrangement, alike or not. */
+function sameClosed(
+  old: Workspace["closed"],
+  next: NonNullable<Workspace["closed"]>
+): NonNullable<Workspace["closed"]> {
+  return old && JSON.stringify(old) === JSON.stringify(next) ? old : next
 }
 
 /** `old` when it holds what `next` does, so it draws as it was. */
@@ -335,6 +347,7 @@ export function keptOf(state: Workspaces): Kept[] {
     })),
     ...(workspace.filled !== undefined && { filled: workspace.filled }),
     ...(workspace.project !== undefined && { project: workspace.project }),
+    ...(workspace.closed !== undefined && { closed: workspace.closed }),
   }))
 }
 

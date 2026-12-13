@@ -1025,10 +1025,10 @@ impl Workspaces {
     }
 
     async fn reopen(&self, call: Call, one: OneGroup) -> Result<Opened, Refusal> {
-        let group = one.group;
+        let (group, facts) = (one.group, self.facts());
         let (pane, new) = self
             .change(&call, "opened", None, Say::Whole, move |list, _, seed| {
-                Ok(closed::reopen(list, group, seed)?)
+                Ok(closed::reopen(list, group, &facts, seed)?)
             })
             .await?;
         Ok(Opened { pane, new })

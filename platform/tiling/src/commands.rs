@@ -598,7 +598,7 @@ pub fn apply(
         }
         "reopen" => {
             let OneGroup { group } = read(list, seed, params)?;
-            let (pane, new) = closed::reopen(list, group, seed)?;
+            let (pane, new) = closed::reopen(list, group, facts, seed)?;
             return Ok(json!({ "pane": pane, "new": new }));
         }
         "update" => {

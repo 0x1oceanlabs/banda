@@ -24,6 +24,7 @@ import {
   DEFAULT_COLUMNS,
   type Display,
 } from "@banda/contract/look"
+import type { Closed } from "@banda/contract/workspaces"
 import type { PaneState, Place } from "@banda/ui/pane"
 
 /**
@@ -102,6 +103,9 @@ export type Workspace = {
   solo?: true
   /** The Project whose Agents' Threads open here (ADR 0065, decision 9). */
   project?: ProjectId
+  /** What each Group here closed last, which `workspaces.reopen` brings
+   * back: the engine's, kept as it says it. */
+  closed?: Closed[]
 }
 
 export type Workspaces = {
