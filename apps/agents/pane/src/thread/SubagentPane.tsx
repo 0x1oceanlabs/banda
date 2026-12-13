@@ -465,7 +465,9 @@ export function SubagentBody({
 
 /** Its header: its satellite at 12 px, then its label and "sub-agent of
  * ‹Thread›", muted; nested, the breadcrumb before its label and its title
- * after it. Long words fade, with no "…". */
+ * after it. Long words fade, with no "…". Under its tab in a card the
+ * tab says its label, once it was read, and the header leaves it out
+ * (#3208); nested, the breadcrumb leads to it, so it stays. */
 function SubagentHead({
   head,
   onCrumb,
@@ -477,9 +479,7 @@ function SubagentHead({
 }) {
   const title = head?.label ?? "Sub-agent"
   const after = head?.of ?? head?.title
-  // In a card its tab names it (#3208); nested, its breadcrumb leads to
-  // its name, which stays.
-  const named = useNamedByTab() && !head?.crumbs
+  const named = useNamedByTab() && head !== undefined && !head.crumbs
   return (
     <PaneHeader title={title} onClose={onClose} className="border-b-0">
       {head && (
