@@ -304,39 +304,36 @@ impl KernelBuilder {
                 continue;
             }
             folders.insert(manifest.folder.clone(), data.clone());
-            if !manifest.folder.is_dir() {
+            let id = manifest.id;
+            let why = if !manifest.folder.is_dir() {
                 tracing::warn!(
                     folder = %manifest.folder.display(),
                     "a Project's folder is gone; it waits to be located"
                 );
-                let id = manifest.id;
-                let missing = Entry::Closed {
-                    data,
-                    manifest: Box::new(manifest),
-                    why: None,
-                };
-                kernel.projects.write().await.insert(id, missing);
-                continue;
-            }
-            let id = manifest.id;
-            let entry = match kernel.open_project(data.clone(), manifest.clone()).await {
-                Ok(project) => Entry::Open(project),
-                Err(error) => {
-                    // Listed with why, and tried again (#2820).
-                    tracing::error!(data = %data.display(), %error, "a Project did not open");
-                    let why = Some(match error {
-                        crate::Error::Refused(refused) => refused.message,
-                        other => other.to_string(),
-                    });
-                    let manifest = Box::new(manifest);
-                    Entry::Closed {
-                        data,
-                        manifest,
-                        why,
+                None
+            } else {
+                match kernel.open_project(data.clone(), manifest.clone()).await {
+                    Ok(project) => {
+                        kernel
+                            .projects
+                            .write()
+                            .await
+                            .insert(id, Entry::Open(project));
+                        continue;
+                    }
+                    Err(error) => {
+                        tracing::error!(data = %data.display(), %error, "a Project did not open");
+                        Some(crate::kernel::said(&error))
                     }
                 }
             };
-            kernel.projects.write().await.insert(id, entry);
+            let manifest = Box::new(manifest);
+            let closed = Entry::Closed {
+                data,
+                manifest,
+                why,
+            };
+            kernel.projects.write().await.insert(id, closed);
         }
         peers.tried(&ids, ids.len());
         if upgrading {

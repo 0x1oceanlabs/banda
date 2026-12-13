@@ -629,7 +629,7 @@ impl Kernel {
                     return;
                 }
                 for (id, folder, failed) in closed {
-                    if !folder.is_dir() || (failed && looked > 1 && looked % TRY_AGAIN != 0) {
+                    if !folder.is_dir() || (failed && looked % TRY_AGAIN != 1) {
                         continue;
                     }
                     let _adding = kernel.adding.lock().await;
@@ -962,6 +962,10 @@ impl Kernel {
             Err(error) => {
                 if moved {
                     let _ = manifest.write(&data);
+                }
+                // What it says now is its why, until it opens (#2820).
+                if let Some(Entry::Closed { why, .. }) = self.projects.write().await.get_mut(&id) {
+                    *why = Some(crate::kernel::said(&error));
                 }
                 return Err(error.into());
             }

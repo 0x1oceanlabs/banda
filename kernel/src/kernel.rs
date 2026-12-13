@@ -146,15 +146,22 @@ pub(crate) enum Entry {
     },
 }
 
+/// What `error` says, as a closed Project's why: a refusal's own words.
+pub(crate) fn said(error: &crate::Error) -> String {
+    match error {
+        crate::Error::Refused(refused) => refused.message.clone(),
+        other => other.to_string(),
+    }
+}
+
 impl Entry {
     pub(crate) fn summary(&self) -> ProjectSummary {
         match self {
             Entry::Open(project) => project.summary(),
-            Entry::Closed { manifest, why, .. } => {
-                let mut summary = manifest.summary(true);
-                summary.closed = why.clone();
-                summary
-            }
+            Entry::Closed { manifest, why, .. } => ProjectSummary {
+                closed: why.clone(),
+                ..manifest.summary(true)
+            },
         }
     }
 
