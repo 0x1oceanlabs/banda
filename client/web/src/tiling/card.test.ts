@@ -2,7 +2,7 @@ import type { ProjectId } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
 import { expect, test, vi } from "vitest"
 import { resized } from "./arrange"
-import { cardOf, givenBack, sided } from "./card"
+import { cardOf, givenBack, sided, sized } from "./card"
 import { type Column, type Entry, maximize, type Workspace } from "./model"
 
 const entry = (id: string, kind = "a.a"): Entry => ({
@@ -260,6 +260,17 @@ test("the Agent's column is as wide as the Person sized the Thread's column, a s
   expect(sized()).toBeUndefined()
   expect(sized("1/2")).toBe(0.5)
   expect(sized("0.417")).toBe(0.417)
+})
+
+test("the border asks for the Agent's column a share of the card wide, in the engine's words, and with none for the look's own", () => {
+  expect(sized("c1", 0.552).command).toEqual({
+    method: "workspaces.size",
+    params: { column: "c1", width: "0.552" },
+  })
+  expect(sized("c1").command).toEqual({
+    method: "workspaces.size",
+    params: { column: "c1" },
+  })
 })
 
 test("a column the card gives back by itself is asked as the buttons ask, and one the engine refuses is said, so it is asked no more", () => {

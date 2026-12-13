@@ -21,7 +21,7 @@ export function Edge({
   onWidth,
   onHide,
   onHiding,
-  className,
+  flush,
 }: {
   /** As wide as the sidebar is, in rem. */
   width: number
@@ -31,9 +31,9 @@ export function Edge({
   onHide: () => void
   /** Whether letting go now would hide the sidebar. */
   onHiding: (hiding: boolean) => void
-  /** Where the edge is, for a sidebar that is not where the look puts
-   * the docked one. */
-  className?: string
+  /** The sidebar is flush with the Window's left whatever the look's
+   * docked one is, with no gap around it. */
+  flush?: boolean
 }) {
   const [drag, setDrag] = useState<{
     rem: number
@@ -134,8 +134,10 @@ export function Edge({
       tabIndex={0}
       data-dragging={drag ? "" : undefined}
       className={cn(
-        "group/edge absolute inset-y-(--gap-outer) left-[calc(var(--gap-outer)+var(--sidebar-width)-2px)] z-30 w-2 cursor-col-resize touch-none outline-none sidebar-desk:inset-y-0 sidebar-desk:left-[calc(var(--sidebar-width)-2px)]",
-        className
+        "group/edge absolute z-30 w-2 cursor-col-resize touch-none outline-none",
+        flush
+          ? "inset-y-0 left-[calc(var(--sidebar-width)-2px)]"
+          : "inset-y-(--gap-outer) left-[calc(var(--gap-outer)+var(--sidebar-width)-2px)] sidebar-desk:inset-y-0 sidebar-desk:left-[calc(var(--sidebar-width)-2px)]"
       )}
       onPointerDown={onPointerDown}
       onDoubleClick={() => onWidth(WIDTH)}

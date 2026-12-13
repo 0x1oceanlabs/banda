@@ -54,8 +54,7 @@ export function Side({
         onWidth={docked.setSidebarWidth}
         onHide={docked.hideSidebar}
         onHiding={docked.setHiding}
-        // On the glass whatever the look's sidebar is: no gap around it.
-        className="inset-y-0 left-[calc(var(--sidebar-width)-2px)]"
+        flush
       />
     </>
   )

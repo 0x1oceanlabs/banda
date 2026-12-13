@@ -18,6 +18,9 @@ import {
 
 /** The custom property the card's first column is as wide as. */
 export const AGENT_WIDTH = "--agent-width"
+/** And the one a drag draws it with, over that one, while it lasts: the
+ * card's own drawing is never written over. */
+const AGENT_DRAG = "--agent-drag"
 
 /** The Agent's column `share` of the card wide, as the card draws it:
  * never under its own least, nor leaving the side panel under its. */
@@ -26,7 +29,6 @@ export const widthOf = (share: number, least: number, beside: number) =>
 
 /** A step of the keys, of the card's width. */
 const STEP = 0.02
-const within = (share: number) => Math.min(1, Math.max(0, share))
 
 export function Border({
   card,
@@ -65,24 +67,20 @@ export function Border({
     handle.setPointerCapture(event.pointerId)
     const root = document.documentElement
     root.dataset.drag = "width"
-    const was = element.style.getPropertyValue(AGENT_WIDTH)
     const x0 = event.clientX
     const width = element.clientWidth
     let moved = false
-    let done = false
 
     // A move comes once a frame, and draws the card straight: the line
     // goes as far as the pointer went, from where it was.
     const move = (to: PointerEvent) => {
       moved = true
       element.style.setProperty(
-        AGENT_WIDTH,
-        draw(within(from + (to.clientX - x0) / width))
+        AGENT_DRAG,
+        draw(from + (to.clientX - x0) / width)
       )
     }
     const finish = (keep: boolean) => {
-      if (done) return
-      done = true
       stop.current = undefined
       handle.removeEventListener("pointermove", move)
       handle.removeEventListener("pointerup", up)
@@ -94,8 +92,7 @@ export function Border({
       // first: a share the engine keeps already, or refuses, draws
       // nothing anew.
       const kept = keep && moved ? drawn() : undefined
-      if (was) element.style.setProperty(AGENT_WIDTH, was)
-      else element.style.removeProperty(AGENT_WIDTH)
+      element.style.removeProperty(AGENT_DRAG)
       if (kept !== undefined) onWidth(kept)
     }
     const up = () => finish(true)
@@ -124,7 +121,7 @@ export function Border({
     const from = drawn()
     if (by === undefined || from === undefined) return
     event.preventDefault()
-    onWidth(within(from + by))
+    onWidth(from + by)
   }
 
   return (
@@ -139,7 +136,7 @@ export function Border({
       data-dragging={dragging ? "" : undefined}
       // On the panel's side of the line: the Thread's scrollbar is at
       // the other, and stays the pointer's.
-      className="group/border absolute inset-y-0 left-(--agent-width) z-raised w-1.5 cursor-col-resize touch-none outline-none"
+      className="group/border absolute inset-y-0 left-[var(--agent-drag,var(--agent-width))] z-raised w-1.5 cursor-col-resize touch-none outline-none"
       onPointerDown={onPointerDown}
       onDoubleClick={() => onWidth(undefined)}
       onKeyDown={onKeyDown}
