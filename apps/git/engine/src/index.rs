@@ -134,7 +134,7 @@ pub async fn own_index(repo: &Repo) -> Result<(tempfile::TempDir, PathBuf), Refu
     let index = folder.path().join("index");
     let finding = ["rev-parse", "--git-path", "index"];
     let own = git(&repo.top, finding, Opts::default()).await;
-    let own = ran(own, || format!("git rev-parse in {}", repo.top.display()))?;
+    let own = checked(own, || format!("git rev-parse in {}", repo.top.display()))?;
     let persons = repo.top.join(own.text());
     copy_index(&persons, &index)?;
     if !index.exists() {
@@ -146,7 +146,7 @@ pub async fn own_index(repo: &Repo) -> Result<(tempfile::TempDir, PathBuf), Refu
         ..Opts::default()
     };
     let updated = git(&repo.top, args, opts).await;
-    ran(updated, || {
+    checked(updated, || {
         format!("git update-index on a copy of {}", persons.display())
     })?;
     Ok((folder, index))
@@ -155,21 +155,27 @@ pub async fn own_index(repo: &Repo) -> Result<(tempfile::TempDir, PathBuf), Refu
 /// A git of `own_index`'s that ran well, `what` it was in words; or why
 /// not: git's stderr whole for no reason the App words, and the system's
 /// error for one that did not start.
-fn ran(ran: Result<Ran, Failure>, what: impl Fn() -> String) -> Result<Ran, Refusal> {
-    let ran = match ran {
+fn checked(result: Result<Ran, Failure>, what: impl Fn() -> String) -> Result<Ran, Refusal> {
+    let failed = match result {
         Ok(ran) if ran.success => return Ok(ran),
-        Ok(ran) => ran,
+        Ok(failed) => failed,
         Err(Failure(Reason::DidNotStart(error))) => {
             return Err(unmade(
-                Code::Internal,
+                Code::Conflict,
                 format!("{} did not start: {error}", what()),
             ));
         }
         Err(failure) => return Err(failure.into()),
     };
-    Err(match ran.failure() {
+    Err(match failed.failure() {
         Failure(Reason::Other) => {
-            unmade(Code::Conflict, format!("{} failed: {}", what(), ran.said()))
+            let said = failed.said();
+            let said = if said.is_empty() {
+                "it said nothing".to_owned()
+            } else {
+                said
+            };
+            unmade(Code::Conflict, format!("{} failed: {said}", what()))
         }
         failure => failure.into(),
     })
@@ -222,7 +228,7 @@ mod tests {
     #[test]
     fn a_git_that_did_not_start_says_the_system_s_error_where_it_is_read() {
         let failure = || Failure(Reason::DidNotStart("os error 1455".to_owned()));
-        let Err(refused) = ran(Err(failure()), || "git rev-parse in /x".to_owned()) else {
+        let Err(refused) = checked(Err(failure()), || "git rev-parse in /x".to_owned()) else {
             panic!("it did not start")
         };
         assert!(
