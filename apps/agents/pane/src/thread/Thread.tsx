@@ -50,7 +50,7 @@ import {
 import { keyOf, toOpen } from "./crew-pane"
 import { drafted } from "../composer/drafts"
 import { DETAILS_CHAT_LEFT } from "@banda/ui/components/thread-details"
-import { ThreadDetails, useWide } from "./Details"
+import { ThreadDetails, useDetailsSwitch, useWide } from "./Details"
 import { useGoing } from "./place"
 import { drawerOf } from "./claims"
 import { DockedSlot, useClaims } from "./Docked"
@@ -244,9 +244,9 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const moving = useMoving(engine, project, thread)
   const found = useFound(area, find?.query ?? "", find?.at ?? 0, state)
   // The details card: kept open on a wide Thread until hidden, popped
-  // open for a moment on a narrow one.
+  // open for a moment on a narrow one; in its frame's place where it
+  // gives one, which then says whether it shows (`useDetailsSwitch`).
   const wide = useWide(root)
-  const [popped, setPopped] = useState(false)
   // Ctrl or ⌘ with + − 0 sizes its words, kept till the window starts
   // again (ADR 0063, decision 5).
   const zoom = useZoom(zoomKey(thread))
@@ -276,11 +276,13 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     says?.(take)
     return () => says?.(null)
   }, [says, take])
-  const detailsShown = wide ? args.details !== false : popped
-  const setDetailsShown = wide
-    ? (shown: boolean) =>
-        update({ ...args, details: shown ? undefined : false })
-    : setPopped
+  const {
+    placed,
+    shown: detailsShown,
+    show: setDetailsShown,
+  } = useDetailsSwitch(wide, args.details !== false, (shown) =>
+    update({ ...args, details: shown ? undefined : false })
+  )
   // What the key last asked for: a wide Thread's card is in its args, which
   // come back from the engine a moment later, and a second press before
   // then would read the old value and hide the card again.
@@ -509,6 +511,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           "--thread-zoom": zoom.zoom,
           // The card beside the messages: they keep clear of it.
           ...(wide &&
+            !placed &&
             detailsShown &&
             !unplaced && { "--chat-left": DETAILS_CHAT_LEFT }),
         } as React.CSSProperties
@@ -612,6 +615,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               opening={opening}
               opened={() => setOpening(null)}
               wide={wide}
+              placed={placed}
               shown={detailsShown}
               onShown={setDetailsShown}
             />
