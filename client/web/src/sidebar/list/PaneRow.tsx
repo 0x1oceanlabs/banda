@@ -6,12 +6,10 @@ import {
 import { callColor, ThreadMark } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
 import { FadeText } from "@banda/ui/components/fade-text"
-import { ProjectSign } from "@banda/ui/components/project-sign"
 import { useMinute } from "@banda/ui/hooks/use-now"
-import { projectLabel } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
 import type { CSSProperties } from "react"
-import { Meta } from "../cards/parts"
+import { Meta, ProjectEnd } from "../cards/parts"
 import type { Tone } from "../cards/model"
 import { CardTime } from "../cards/Time"
 import { actsWidth } from "../model/acts"
@@ -106,11 +104,7 @@ export function PaneRow({
                   </span>
                 )
               )}
-              {summary && !under && (
-                <span title={projectLabel(summary)}>
-                  <ProjectSign project={summary} size={14} />
-                </span>
-              )}
+              {summary && !under && <ProjectEnd project={summary} />}
             </span>
             <span data-acts-room="" style={ROOM} className="[grid-area:1/1]" />
           </span>
