@@ -5,11 +5,14 @@ import { TileContext } from "@banda/ui/lib/tile"
 
 /** The Threads whose place it remembers, the latest left last. */
 const KEEP = 50
+/** How many messages there were, counted from the first one held then,
+ * `from`: a count, not the last one's id, as a reply's draft gives its
+ * place to the reply under a new id; from an id, as a Thread read in
+ * pages (P4-1) holds more or fewer of its first ones. */
+type Count = { count: number; from: string }
 /** Where a Person left a Thread: the message at the top of its Pane, once
- * they scrolled up; or, left at its end, how many messages they saw. A
- * count, not the last one's id: a reply's draft gives its place to the
- * reply under a new id. */
-type Place = { top: string } | { seen: number }
+ * they scrolled up; or, left at its end, how many messages they saw. */
+type Place = { top: string } | { seen: Count }
 /** Each Thread's place, while the window lives. */
 const places = new Map<string, Place>()
 /** Closer to the end than this, in px, a Thread is at its end: the
@@ -52,8 +55,23 @@ function topOf(view: HTMLElement): string | undefined {
 }
 
 /** How many messages `view` shows; none for an empty Thread. */
-function seenOf(view: HTMLElement): number | undefined {
-  return view.querySelectorAll(MESSAGE).length || undefined
+function seenOf(view: HTMLElement): Count | undefined {
+  const all = view.querySelectorAll<HTMLElement>(MESSAGE)
+  const from = all[0]?.dataset.messageId
+  return from === undefined ? undefined : { count: all.length, from }
+}
+
+/** The `count`th message of `view` from `from`, as an index of all it
+ * holds; none when it does not hold `from`. */
+function indexOf(view: HTMLElement, { count, from }: Count) {
+  const all = [...view.querySelectorAll<HTMLElement>(MESSAGE)]
+  const at = all.findIndex((item) => item.dataset.messageId === from)
+  return at < 0 ? undefined : at + count
+}
+
+/** Whether `view` holds the message `id`. */
+function holds(view: HTMLElement, id: string) {
+  return view.querySelector(`[data-message-id="${CSS.escape(id)}"]`) !== null
 }
 
 /** Where its Person leaves `view`: the message at its top, once they
@@ -118,36 +136,58 @@ function watchHand(view: HTMLElement, heard: (up: boolean) => void) {
 }
 
 type Scroll = ReturnType<typeof useMessageScroller>["scrollToMessage"]
+type Earlier = (() => Promise<boolean>) | undefined
 
 /** What came while a Thread was away, looked for as it comes back: once
  * the scroller settled (two frames), the first message not seen goes
  * near the top, if its start is above the screen. */
 class Coming {
-  private seen: { count: number; until: number } | null = null
+  private seen: (Count & { until: number }) | null = null
   private frame = 0
   private holding: AbortController | undefined
   /** Whether its Person scrolled up by hand, from `watchHand`, and how
    * many messages there were then: what came after they did not see. */
   up = false
-  upAt = 0
+  upAt: Count | undefined
 
   private readonly view: React.RefObject<HTMLDivElement | null>
   private readonly scroll: Scroll
+  /** Reads the page before those it holds, and says whether it did; none
+   * when it holds the Thread's first entry (P4-1). */
+  private readonly earlier: React.RefObject<Earlier>
 
-  constructor(view: React.RefObject<HTMLDivElement | null>, scroll: Scroll) {
+  constructor(
+    view: React.RefObject<HTMLDivElement | null>,
+    scroll: Scroll,
+    earlier: React.RefObject<Earlier>
+  ) {
     this.view = view
     this.scroll = scroll
+    this.earlier = earlier
   }
 
   /** When the Thread last came back, in ms: what lands with it is placed
    * by its start (ADR 0094, decision 3), not followed. */
   backAt = -Infinity
 
-  back(count: number) {
+  back(seen: Count) {
     this.backAt = performance.now()
     this.holding?.abort()
-    this.seen = { count, until: performance.now() + RETURNING }
+    this.seen = { ...seen, until: performance.now() + RETURNING }
     this.again()
+  }
+
+  /** Reads pages before until `view` holds the message `id`, then does
+   * `then`: a place kept further back than the page read at first. */
+  async reach(id: string, then: () => void) {
+    for (;;) {
+      const view = this.view.current
+      if (!view) return
+      if (holds(view, id)) return then()
+      const earlier = this.earlier.current
+      if (!earlier || !(await earlier())) return
+      await new Promise((drawn) => onDraw(() => onDraw(drawn)))
+    }
   }
 
   /** Looks again, if it still looks. */
@@ -178,12 +218,20 @@ class Coming {
       this.seen = null
       return
     }
+    // What was seen begins before the page read: the pages before it
+    // are read, then it looks again.
+    if (!holds(view, its.from) && this.earlier.current) {
+      this.seen = null
+      void this.reach(its.from, () => this.back(its))
+      return
+    }
+    const seen = indexOf(view, its)
     const count = view.querySelectorAll(MESSAGE).length
     // Nothing came yet: what was held may be drawn still.
-    if (count === its.count) return
+    if (count === seen) return
     this.seen = null
-    // Fewer, as a rewind leaves: nothing to place by.
-    if (count > its.count) this.hold(view, its.count)
+    // Fewer, as a rewind leaves, or its first gone: nothing to place by.
+    if (seen !== undefined && count > seen) this.hold(view, seen)
   }
 
   /**
@@ -253,19 +301,29 @@ export function ScrollPlace({
   thread,
   viewport,
   last,
+  earlier,
 }: {
   thread: string
   viewport: React.RefObject<HTMLDivElement | null>
   last: string | undefined
+  /** Reads the page before, while there is one (P4-1). */
+  earlier?: () => Promise<boolean>
 }) {
   const { scrollToMessage, scrollToEnd } = useMessageScroller()
   const tile = useContext(TileContext)
-  const [coming] = useState(() => new Coming(viewport, scrollToMessage))
+  const reads = useRef(earlier)
+  useLayoutEffect(() => {
+    reads.current = earlier
+  }, [earlier])
+  const [coming] = useState(() => new Coming(viewport, scrollToMessage, reads))
 
   // Another Thread in its Pane: the place is kept as it goes.
   useLayoutEffect(() => {
     const kept = places.get(thread)
-    if (kept && "top" in kept) scrollToMessage(kept.top, { align: "start" })
+    if (kept && "top" in kept) {
+      const top = kept.top
+      void coming.reach(top, () => scrollToMessage(top, { align: "start" }))
+    }
     if (kept && "seen" in kept) coming.back(kept.seen)
     // Its ref is gone by the time this cleans up; the element is not.
     const view = viewport.current
@@ -276,7 +334,7 @@ export function ScrollPlace({
     const view = viewport.current
     if (!view) return
     return watchHand(view, (up) => {
-      if (up && !coming.up) coming.upAt = seenOf(view) ?? 0
+      if (up && !coming.up) coming.upAt = seenOf(view)
       coming.up = up
     })
   }, [viewport, coming])
@@ -288,9 +346,12 @@ export function ScrollPlace({
     const view = viewport.current
     if (!view) return
     const go = () => {
-      const first = coming.up
-        ? view.querySelectorAll<HTMLElement>(MESSAGE)[coming.upAt]
-        : undefined
+      const at =
+        coming.up && coming.upAt ? indexOf(view, coming.upAt) : undefined
+      const first =
+        at === undefined
+          ? undefined
+          : view.querySelectorAll<HTMLElement>(MESSAGE)[at]
       if (first)
         scrollToMessage(first.dataset.messageId!, {
           align: "start",
@@ -306,7 +367,7 @@ export function ScrollPlace({
   // showing, unless the Person scrolled up; the scroller keeps that place.
   useEffect(() => {
     let state = tile.now().state
-    let left: number | undefined
+    let left: Count | undefined
     const stop = tile.watch(({ state: now }) => {
       if (now === state) return
       const was = state
