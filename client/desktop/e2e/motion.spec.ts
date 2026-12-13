@@ -80,6 +80,8 @@ import {
 } from "./window"
 
 let window: Window
+/** The window the test running started, until it closes. */
+let current: Window | undefined
 
 /** What the engine keeps of what each Pane said it shows. */
 function named(): unknown[] {
@@ -95,7 +97,18 @@ function named(): unknown[] {
 let site: Server | undefined
 
 test.afterEach(async () => {
-  await window?.close()
+  // A turn still at work holds the window's close some five minutes
+  // (#3173): each is stopped first.
+  if (current) {
+    const { tasks } = call(current, "agents.tasks") as {
+      tasks: { latest?: { turn: string; state: string } }[]
+    }
+    for (const { latest } of tasks)
+      if (latest?.state === "running")
+        call(current, "agents.stop", { turn: latest.turn })
+  }
+  await current?.close()
+  current = undefined
   site?.close()
 })
 
@@ -124,7 +137,7 @@ async function start() {
 
   // In the Flow free each Pane opens right of the one in front, so the
   // terminals and the browser stand in the order they opened.
-  window = await startWindow({
+  window = current = await startWindow({
     deviceScaleFactor: scale,
     files: FREE,
     look: STILL_BAR,
