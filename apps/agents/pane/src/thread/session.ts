@@ -108,7 +108,12 @@ export const NEW_THREAD: ThreadArgs = { thread: null, harness: "", title: "" }
 /** The Pane's `args` whole: a Task opened by its ID alone, as an Agent's
  * `open_pane` and `workspaces.open` do, or with them null, names no
  * Harness or title until it reads its own (#3284). */
-export const threadArgs = (args: Partial<ThreadArgs>): ThreadArgs => ({
+export const threadArgs = (
+  args: Omit<Partial<ThreadArgs>, "harness" | "title"> & {
+    harness?: string | null
+    title?: string | null
+  }
+): ThreadArgs => ({
   ...args,
   thread: args.thread ?? null,
   harness: args.harness ?? "",
