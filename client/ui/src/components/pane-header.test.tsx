@@ -39,9 +39,7 @@ test("a Pane that draws its own header leaves its name out under its tab, and sa
   const named = (form?: "lead" | "tab") =>
     renderToStaticMarkup(
       <TileHeader value={form ? { form } : {}}>
-        <PaneHeader title="Usage" onClose={() => {}}>
-          <Name />
-        </PaneHeader>
+        <Name />
       </TileHeader>
     )
   expect(named()).toContain("<h2>Usage</h2>")
