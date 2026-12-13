@@ -966,86 +966,133 @@ fn the_width_counts_a_blocks_own_members_and_no_comment_nor_test() {
     assert_eq!(methods(&more, "impl Module {", true), 2);
 }
 
-/// How many `pub` declarations `code` holds outside its tests, comments and
-/// strings: an item, a method, a field or a re-export written `pub `, each
-/// once. `pub(crate)`, `pub(super)` and `pub(in …)` stay inside the
-/// crate, and are not counted.
+/// How many names `code` shows outside its tests, comments and strings:
+/// each item, method, field or module written `pub `, wherever on its
+/// line, and each name a `pub use` re-exports, one by one in a group. A
+/// re-export of the file's own child module (`self::`, or a `mod` it
+/// declares) is not counted again, as the child's own items are. A
+/// macro's items count once, where the macro is written, and a `/* */`
+/// comment is not cut. `pub(crate)`, `pub(super)` and `pub(in …)` stay
+/// inside the crate, and are not counted.
 fn pub_items(code: &str) -> usize {
-    (cut::plain(code).iter())
-        .filter(|line| cut::after_attributes(line).starts_with("pub "))
-        .count()
+    let text = cut::plain(code).join("\n");
+    let children: Vec<&str> = (text.lines())
+        .filter_map(|line| {
+            let line = cut::after_attributes(line);
+            let line = ["pub ", "pub(crate) ", "pub(super) "]
+                .iter()
+                .find_map(|vis| line.strip_prefix(vis))
+                .unwrap_or(line);
+            let name = line.strip_prefix("mod ")?;
+            Some(name.trim_end_matches([';', '{', ' ']))
+        })
+        .collect();
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut shown = 0;
+    for (at, _) in text.match_indices("pub") {
+        let before = text[..at].chars().next_back();
+        let after = &text[at + 3..];
+        if before.is_some_and(word) || !after.starts_with(char::is_whitespace) {
+            continue;
+        }
+        let Some(used) = after.trim_start().strip_prefix("use ") else {
+            shown += 1;
+            continue;
+        };
+        let path = used.split(';').next().unwrap_or_default();
+        let first = path.split("::").next().unwrap_or_default().trim();
+        if first == "self" || children.contains(&first) {
+            continue;
+        }
+        shown += (path.split(['{', '}', ',']))
+            .map(str::trim)
+            .filter(|leaf| !leaf.is_empty() && !leaf.ends_with("::"))
+            .count();
+    }
+    shown
 }
 
-/// Each kernel module's surface, by file and its `pub` declarations
+/// Each kernel module's surface, by module and the names it shows
 /// (#3168, Roma 2026-12-13): a module grows deeper, behind what it shows,
-/// not wider. A split into a file of its own that widens what the kernel
-/// shows rises the list; a narrowing lowers it. A list that only falls.
+/// not wider. A module is a file of `kernel/src` or `kernel/base/src` with
+/// the folder of its children, so a split that shows no more leaves it
+/// alone, and one that shows more rises it. A list that only falls.
 // list: kernel-pub-items
 const PUB_ITEMS: &[(&str, usize)] = &[
-    ("kernel/base/src/ids.rs", 4),
-    ("kernel/base/src/lib.rs", 5),
-    ("kernel/base/src/refusal.rs", 19),
-    ("kernel/src/access.rs", 34),
-    ("kernel/src/api.rs", 14),
-    ("kernel/src/apps.rs", 7),
-    ("kernel/src/backup.rs", 28),
-    ("kernel/src/copies.rs", 32),
-    ("kernel/src/cursors.rs", 8),
-    ("kernel/src/devices.rs", 53),
-    ("kernel/src/environment.rs", 25),
-    ("kernel/src/error.rs", 2),
-    ("kernel/src/events.rs", 15),
-    ("kernel/src/export.rs", 1),
-    ("kernel/src/fence.rs", 8),
-    ("kernel/src/foreign.rs", 5),
-    ("kernel/src/gh.rs", 5),
-    ("kernel/src/handed.rs", 6),
-    ("kernel/src/hands.rs", 10),
-    ("kernel/src/held.rs", 1),
-    ("kernel/src/host.rs", 44),
-    ("kernel/src/host/beneath.rs", 15),
-    ("kernel/src/host/windows.rs", 6),
-    ("kernel/src/https.rs", 2),
-    ("kernel/src/ids.rs", 5),
-    ("kernel/src/kernel.rs", 37),
-    ("kernel/src/lib.rs", 74),
-    ("kernel/src/listens.rs", 3),
-    ("kernel/src/members.rs", 17),
-    ("kernel/src/methods.rs", 53),
-    ("kernel/src/module.rs", 30),
-    ("kernel/src/named.rs", 7),
-    ("kernel/src/outbox.rs", 22),
-    ("kernel/src/passes.rs", 4),
-    ("kernel/src/peers.rs", 24),
-    ("kernel/src/processes.rs", 6),
-    ("kernel/src/project.rs", 115),
-    ("kernel/src/projects.rs", 18),
-    ("kernel/src/pty.rs", 16),
-    ("kernel/src/reach.rs", 8),
-    ("kernel/src/registry.rs", 8),
-    ("kernel/src/router.rs", 12),
-    ("kernel/src/scopes.rs", 17),
-    ("kernel/src/sign.rs", 16),
-    ("kernel/src/started.rs", 15),
-    ("kernel/src/store.rs", 12),
-    ("kernel/src/store/off.rs", 3),
-    ("kernel/src/tables.rs", 5),
-    ("kernel/src/watching.rs", 6),
-    ("kernel/src/window.rs", 11),
-    ("kernel/src/working.rs", 10),
+    ("kernel/base/src/ids", 4),
+    ("kernel/base/src/lib", 3),
+    ("kernel/base/src/refusal", 19),
+    ("kernel/src/access", 34),
+    ("kernel/src/api", 14),
+    ("kernel/src/apps", 7),
+    ("kernel/src/backup", 28),
+    ("kernel/src/copies", 32),
+    ("kernel/src/cursors", 8),
+    ("kernel/src/devices", 53),
+    ("kernel/src/environment", 25),
+    ("kernel/src/error", 3),
+    ("kernel/src/events", 15),
+    ("kernel/src/export", 1),
+    ("kernel/src/fence", 8),
+    ("kernel/src/foreign", 5),
+    ("kernel/src/gh", 5),
+    ("kernel/src/handed", 6),
+    ("kernel/src/hands", 10),
+    ("kernel/src/held", 1),
+    ("kernel/src/host", 63),
+    ("kernel/src/https", 2),
+    ("kernel/src/ids", 10),
+    ("kernel/src/kernel", 37),
+    ("kernel/src/lib", 38),
+    ("kernel/src/listens", 3),
+    ("kernel/src/members", 17),
+    ("kernel/src/methods", 53),
+    ("kernel/src/module", 30),
+    ("kernel/src/named", 7),
+    ("kernel/src/outbox", 22),
+    ("kernel/src/passes", 4),
+    ("kernel/src/peers", 24),
+    ("kernel/src/processes", 6),
+    ("kernel/src/project", 115),
+    ("kernel/src/projects", 18),
+    ("kernel/src/pty", 16),
+    ("kernel/src/reach", 8),
+    ("kernel/src/registry", 8),
+    ("kernel/src/router", 12),
+    ("kernel/src/scopes", 17),
+    ("kernel/src/sign", 16),
+    ("kernel/src/started", 15),
+    ("kernel/src/store", 15),
+    ("kernel/src/tables", 5),
+    ("kernel/src/watching", 6),
+    ("kernel/src/window", 11),
+    ("kernel/src/working", 10),
 ];
 
 #[test]
 fn the_kernels_modules_show_no_more_than_the_list_holds() {
     let kernel = ["kernel/src", "kernel/base/src"].map(|folder| repository().join(folder));
-    let found = counted(&kernel, |_, _, code| pub_items(code));
-    falls(found, PUB_ITEMS, "the kernel's pub items");
+    let mut found = BTreeMap::new();
+    for (file, shown) in counted(&kernel, |_, _, code| pub_items(code)) {
+        let (folder, rest) = file.split_at(file.find("/src/").unwrap() + 5);
+        let module = rest.split(['/', '.']).next().unwrap();
+        *found.entry(format!("{folder}{module}")).or_default() += shown;
+    }
+    falls(found, PUB_ITEMS, "the names the kernel's modules show");
 }
 
 #[test]
 fn a_pub_item_counts_once_and_no_narrower_one_nor_test() {
     let code = "pub struct Open {\n    pub name: String,\n    pub(crate) kept: u8,\n    #[serde(default)] pub said: bool,\n}\nimpl Open {\n    pub fn new() -> Self {}\n    pub(super) fn inner() {}\n    fn own() {}\n}\npub use crate::Other;\n// pub fn said() {}\nconst TEXT: &str = \"\n pub fn not() {}\n\";\n#[cfg(test)]\nmod tests {\n    pub fn tried() {}\n}";
     assert_eq!(pub_items(code), 5);
+    // Each name of a group, and each `pub` of a line.
+    let group = "pub use backup::{\n    Contents, FORMAT,\n    held::{Held, Kept},\n};\nstruct Two { pub a: u8, pub b: u8 }";
+    assert_eq!(pub_items(group), 6);
+    // A child's re-export is the child's own count.
+    let split = "mod kept;\npub mod open;\npub use kept::{a, b};\npub use self::open::c;";
+    assert_eq!(pub_items(split), 1);
+    // A word that holds `pub`, and `pub` with no space after it.
+    assert_eq!(pub_items("fn publish() {}\nlet republic = 1;"), 0);
 }
 
 /// How often `code` writes to the file system: it writes, makes, removes,
