@@ -22,6 +22,10 @@ const signing = process.env.AZURE_SIGNING_ENDPOINT && {
   // which older Bandas update by.
   publisherName: process.env.AZURE_SIGNING_PUBLISHER,
 }
+if (signing && !Object.values(signing).every(Boolean))
+  throw new Error(
+    "AZURE_SIGNING_ENDPOINT, _ACCOUNT, _PROFILE and _PUBLISHER are named together."
+  )
 
 /** @type {import("electron-builder").Configuration} */
 export default {
