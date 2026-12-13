@@ -1568,9 +1568,9 @@ impl Agents {
         let read = listing.limit.filter(|_| !listing.short && !listing.waits);
         let listed = move |sql: &_| {
             let threads = listing::listed(sql, &doing, None, read)?;
-            Ok((threads, (store::left(sql)?, store::arcs_unread(sql)?)))
+            Ok((threads, store::left(sql)?, store::arcs_unread(sql)?))
         };
-        let (at, (mut threads, kept)) = call.project().view(listed).await?;
+        let (at, (mut threads, went, arcs)) = call.project().view(listed).await?;
         let mut cards = Vec::new();
         if listing.short {
             let taken = std::mem::take(&mut threads);
@@ -1583,7 +1583,7 @@ impl Agents {
             }
             threads.retain(|thread| !listing.waits || counts::for_person(thread.stands));
         }
-        Ok(cards::list(&call, &listing, at, threads, kept, cards).await)
+        Ok(cards::list(&call, &listing, at, threads, went, arcs, cards).await)
     }
 
     async fn tell(&self, call: Call, tell: Tell) -> Result<Sent, Refusal> {

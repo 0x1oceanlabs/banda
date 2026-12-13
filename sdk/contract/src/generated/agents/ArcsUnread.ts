@@ -2,10 +2,8 @@
 import type { ThreadId } from "./ThreadId";
 
 /**
- * The unread messages of a Project's Arcs together (ADR 0187, decision
- * 8): the Arcs' folder says the sum of every list's, as the window joins
- * the lists of each Project and machine, and is partial where one did
- * not answer or said none. The window counts no message itself.
+ * The unread messages of a Project's Arcs not archived, added (ADR 0187,
+ * decision 8, which says how the Arcs' folder adds every list's).
  */
 export type ArcsUnread = { 
 /**
