@@ -148,6 +148,12 @@ export type Label = {
   progress?: number
   /** What it says of that, in a few words: its row's tooltip. */
   says?: string
+  /** What closing the Pane ends, in a word or two, as the program that
+   * runs in a terminal: "pnpm dev". The new window asks the Person once
+   * before their hand closes it (#2742, row 56). It is a courtesy to the
+   * hand and no right: an Agent's close and the CLI's are not asked, and
+   * the engine checks nothing for it. */
+  ends?: string
 }
 
 export type PaneProps<A> = {

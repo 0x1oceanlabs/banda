@@ -38,7 +38,9 @@ import { current, entries, type Entry, type Workspaces } from "../tiling/model"
 import { type Frame, PaneFrame } from "../tiling/PaneFrame"
 import { type Shows, useShows } from "../tiling/shows"
 import { drawnCard } from "../tiling/tiles"
+import { closeBy, useAsked } from "../window/closing"
 import { useNarrow } from "../window/narrow"
+import { Asks } from "./Asks"
 import { AGENT_WIDTH, Border, widthOf } from "./Border"
 import { Opens, Side, Whole } from "./Panel"
 import { CardTabs } from "./Tabs"
@@ -108,7 +110,17 @@ export const Card = memo(function Card({
   const shown = useMemo(() => cardOf(workspace, leads, one), [workspace, one])
   // The card's Panes stand on no workspace the Person sees: no Pane menu
   // of the Tiling's moves, and no header's double click (`Frame.stand`).
-  const own = useMemo<Frame>(() => ({ ...frame, stand: undefined }), [frame])
+  // A hand's close asks first where the Pane says what closing it ends
+  // (`closing.ts`, row 56): a tab's ×, and a Pane's own.
+  const own = useMemo<Frame>(
+    () => ({
+      ...frame,
+      stand: undefined,
+      close: (entry) => closeBy(entry, () => frame.close(entry)),
+    }),
+    [frame]
+  )
+  const asked = useAsked()
   // Each tile is told whether it shows, as the Strip tells its own (ADR
   // 0088, decision 4): a Pane behind another tab draws nothing.
   const card = useRef<HTMLDivElement>(null)
@@ -212,6 +224,7 @@ export const Card = memo(function Card({
       }
     >
       {shown === undefined && <Nothing />}
+      {asked && places.has(asked.entry) && <Asks asked={asked} />}
       {beside && columns && (
         <Border card={card} share={width} draw={drawAt} onWidth={size} />
       )}

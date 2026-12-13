@@ -73,6 +73,11 @@ test("a terminal's Pane is called by what called while it calls, with its Mark a
   const zsh = { title: "zsh", detail: "~/code" }
   const [failed, working] = calls.terminals
   expect(labelOf(title, undefined, false)).toEqual(zsh)
+  // A program its shell runs in front is what closing the Pane ends.
+  expect(
+    labelOf({ ...title, program: "pnpm dev", runs: true }, undefined, false)
+  ).toEqual({ title: "pnpm dev", detail: "~/code", ends: "pnpm dev" })
+  expect(labelOf({ ...title, runs: false }, undefined, false)).toEqual(zsh)
   // The command that called, not the shell that is back in front.
   expect(labelOf(title, failed, false)).toEqual({
     title: "cargo test",

@@ -26,6 +26,7 @@ import { useLookKeys } from "../look"
 import { modules } from "../modules"
 import { windowModule } from "../registry"
 import { ACTIONS, runAction, type Shell as Parts } from "./actions"
+import { asking } from "./closing"
 import { TILING_ACTIONS } from "../tiling/actions"
 
 /**
@@ -74,7 +75,9 @@ const IN_CARD: ReadonlySet<string> = new Set([
 const TILING = new Set<string>(TILING_ACTIONS.map((action) => action.id))
 export const IN_NEXT = ACTIONS.filter(
   ({ id }) => !TILING.has(id) || IN_CARD.has(id)
-)
+  // A close by the hand asks first where the Pane says what it ends
+  // (`closing.ts`): the key and the sidebar's row, as a tab's ×.
+).map((action) => (action.id === "pane.close" ? asking(action) : action))
 
 /** The scopes whose keys work with the mod still held too, as the
  * launcher's letters after Alt+N, with the mod in force (`pressFor`). */
