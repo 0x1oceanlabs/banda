@@ -194,6 +194,49 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
     })
   })
 
+  test("in sections line 3 goes: who started a card and since when its machine is away are heard, not drawn; a held message is heard as Held on a card of one line; at work in Your turn line 2 says what it does; one that waits on a fact says it in its time's place", () => {
+    const SECTIONS: CardView = { group: "none", lines: 3, sections: true }
+    const away = NOW - 12 * MINUTE
+    const started = card(row("turn", { parent: "t0", away: true }, "arc"), {
+      child: { parent: "Ship the inbox" },
+      machine: arc,
+      away,
+      view: SECTIONS,
+    })
+    expect(kinds(started)).toEqual([
+      "mark title | machine time",
+      "says | project",
+    ])
+    expect(spokenOf(started, NOW).description).toContain(
+      "Started by Ship the inbox"
+    )
+    expect(spokenOf(started, NOW).description).toContain("arc is away")
+    // Its word is on the model, so a card of one line says it too.
+    const held = card(row("turn", { heldMessage: true }), {
+      place: "open",
+      view: SECTIONS,
+    })
+    expect(held.lines).toHaveLength(1)
+    expect(spokenOf(held, NOW).name).toContain(", Held, ")
+    expect(
+      kinds(
+        card(row("working", { mark: "working" }), {
+          place: "turn",
+          view: SECTIONS,
+        })
+      )
+    ).toEqual(["mark title | time", "works | project"])
+    const waits = card(
+      row("waits_on", {
+        mark: "rest",
+        waitsOn: [{ label: "#7", since: NOW - 60_000 }],
+      }),
+      { view: SECTIONS }
+    )
+    expect(kinds(waits)).toEqual(["mark title | project time"])
+    expect(waits.time).toEqual({ kind: "on", label: "#7", more: 0 })
+  })
+
   test("of two lines, line 3 goes; of one, line 2 too; line 3's machine goes to line 1's right by its icon, before the time", () => {
     const at = (lines: 3 | 2 | 1) =>
       card(row("turn", {}, "arc"), {

@@ -32,12 +32,17 @@ import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 /** Your turn's head's key (`inbox.ts`). */
 const TURN_HEAD = "turn:head"
 
-/** A card's Project sign in its Project's menu, as the list hands it. */
-const signMenu = (project: ProjectSummary, sign: ReactElement) => (
-  <ProjectMenu project={project} className="flex min-w-0 flex-1">
-    {sign}
-  </ProjectMenu>
-)
+/** A card's Project sign in its Project's menu, as the list hands it:
+ * with its name it fills line 3's left; alone, in sections, it is a
+ * line's end. */
+const signMenu =
+  (className: string) => (project: ProjectSummary, sign: ReactElement) => (
+    <ProjectMenu project={project} className={className}>
+      {sign}
+    </ProjectMenu>
+  )
+const SIGN_NAMED = signMenu("flex min-w-0 flex-1")
+const SIGN_ALONE = signMenu("flex shrink-0")
 
 type CardItem = Extract<Item, { kind: "card" }>
 
@@ -343,7 +348,7 @@ export function SectionView({
     // One tooltip shows any cut text whole, beside the sidebar; a card's
     // Project sign has the Project's menu.
     <CutTips edge={EDGE}>
-      <SignMenu value={signMenu}>
+      <SignMenu value={sections ? SIGN_ALONE : SIGN_NAMED}>
         {label ? <HerePart named={label}>{shown}</HerePart> : shown}
       </SignMenu>
     </CutTips>
