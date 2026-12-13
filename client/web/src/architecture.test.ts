@@ -246,7 +246,7 @@ test("only the Window's root takes the new window, and the new window none of th
   // Of the Tiling it takes the tile and what reads the arrangement, by
   // name: whatever else is there draws the old layout, or changes it.
   const old =
-    /^(window\/(Shell|DockedList|docked)|tiling\/(?!(PaneFrame|Tabs|card|model|kept|shows|tiles)$).+|sidebar\/.+)$/
+    /^(window\/(Shell|DockedList|docked)|tiling\/(?!(PaneFrame|card|model|kept|shows|tiles)$).+|sidebar\/.+)$/
   const taken = sources(join(root, "next")).flatMap((file) =>
     imports(readFileSync(file, "utf8"))
       .filter((name) => name.startsWith("."))
