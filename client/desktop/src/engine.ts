@@ -41,9 +41,14 @@ import {
   Engine as Client,
   Refused as EngineRefused,
 } from "@banda/contract"
-import type { DialledTeam } from "@banda/contract/network"
+import type {
+  DialledTeam,
+  Held,
+  Machine,
+  PairedDevice,
+} from "@banda/contract/network"
 import { type EngineAt, STOPPED_HERE } from "@banda/core"
-import { Engine } from "@banda/desktop-kit"
+import { Engine, Refused as Refusing } from "@banda/desktop-kit"
 import {
   Console,
   Context,
@@ -158,17 +163,21 @@ export class OwnEngine extends Context.Service<
       relay: string,
       team?: DialledTeam
     ) => Effect.Effect<DialAnswer | undefined>
-    /** Says this engine the window is live at the door on the tailnet
-     * `door` of the machine of `hostKey`, where it is `team`'s device
-     * (`network.team_door`; #2867, path B): this engine carries the
-     * Person's Quiet there too, by this device's key, whose seed goes to
-     * this engine alone, as a dial's. Not said where it has no key; what
-     * goes wrong is said in the log. */
-    readonly teamDoor: (
-      hostKey: string,
-      door: string,
-      team: DialledTeam
-    ) => Effect.Effect<void>
+    /** Where this engine holds this window's device at the machine of
+     * `hostKey`, while it is heard, as that changes (`network.hold`;
+     * #3045): by this device's key, whose seed goes to this engine alone,
+     * as a dial's. The engine's refusal is its last word; it ends with
+     * none where it has no key, or as the engine stops. */
+    readonly hold: (hostKey: string) => Stream.Stream<Held>
+    /** Goes to the machine of `hostKey` again now, as the Person asks,
+     * past a refusal or a wait there (`network.dial` with `retry` and no
+     * relay): a hold there follows. What goes wrong is said in the log. */
+    readonly again: (hostKey: string) => Effect.Effect<void>
+    /** Hands this window's device `machine` on this engine
+     * (`network.hand`; ADR 0164, decision 8), which reaches and holds it
+     * so; refused where the window is not paired here, or the network
+     * removed that machine for good. */
+    readonly hand: (machine: Machine) => Effect.Effect<void, Refusing>
     /** The device this window is at the machine of `hostKey`, where that
      * machine is in this machine's network: the id this engine knows this
      * window's key by, which a network's machines share (ADR 0164); none
@@ -365,11 +374,36 @@ export const engineLayer = (
         )
       )
       yield* Effect.addFinalizer(() => Effect.sync(() => client?.close()))
+      const reached = Effect.raceFirst(
+        known(forPage).pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
+        whenDown
+      )
+      /** Asks `ask` of the engine as this window's device; refused with
+       * `words` and the engine's. */
+      const asDevice = <A>(
+        words: string,
+        ask: (device: string) => Promise<A>
+      ) =>
+        Effect.gen(function* () {
+          const at = yield* Effect.mapError(
+            reached,
+            (stopped) => new Refusing(stopped)
+          )
+          if (!("door" in at))
+            return yield* new Refusing({
+              message:
+                "This window is not paired with its own machine's engine, so it keeps no other machine: start Banda again.",
+            })
+          return yield* Effect.tryPromise({
+            try: () => ask(at.door.device),
+            catch: (error) =>
+              new Refusing({
+                message: `${words}: ${error instanceof Error ? error.message : String(error)}`,
+              }),
+          })
+        })
       const own = {
-        reached: Effect.raceFirst(
-          known(forPage).pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
-          whenDown
-        ),
+        reached,
         // No longer stopped at once, so the address asked next waits.
         start: SubscriptionRef.set(down, false),
         pair: Effect.suspend(() => {
@@ -414,26 +448,71 @@ export const engineLayer = (
                       ).pipe(Effect.as(undefined))
                 )
               ),
-        teamDoor: (hostKey: string, door: string, team: DialledTeam) =>
+        hold: (hostKey: string) =>
+          key === undefined
+            ? Stream.empty
+            : Stream.callback<Held>((queue) =>
+                Effect.acquireRelease(
+                  Effect.sync(() =>
+                    clientNow().stream(
+                      undefined,
+                      "network.hold",
+                      { host_key: hostKey, seed: key.seed },
+                      (held) => Queue.offerUnsafe(queue, held),
+                      (refusal) => {
+                        if (refusal)
+                          Queue.offerUnsafe(queue, {
+                            reach: {
+                              state: "refused",
+                              code: refusal.code,
+                              why: refusal.message,
+                            },
+                          })
+                        Queue.endUnsafe(queue)
+                      }
+                    )
+                  ),
+                  (stop) => Effect.sync(stop)
+                )
+              ),
+        again: (hostKey: string) =>
           key === undefined
             ? Effect.void
-            : Effect.tryPromise({
-                try: () =>
-                  clientNow().call("network.team_door", {
-                    host_key: hostKey,
-                    door,
-                    seed: key.seed,
-                    team,
-                  }),
-                catch: (error) => error,
-              }).pipe(
+            : Effect.tryPromise(() =>
+                clientNow().call("network.dial", {
+                  host_key: hostKey,
+                  seed: key.seed,
+                  retry: true,
+                })
+              ).pipe(
                 Effect.asVoid,
                 Effect.catch((error) =>
                   Console.error(
-                    `banda: this machine's engine did not take a team's door: ${error instanceof Error ? error.message : String(error)}`
+                    `banda: this machine's engine did not go there again: ${error instanceof Error ? error.message : String(error)}`
                   )
                 )
               ),
+        hand: (machine: Machine) =>
+          Effect.flatMap(
+            asDevice(
+              "This machine's engine did not keep it",
+              (device): Promise<PairedDevice> =>
+                clientNow().command("network.hand", {
+                  device,
+                  machines: [machine],
+                })
+            ),
+            (kept) =>
+              // One the network removed is handed to none.
+              kept.machines?.some((one) => one.host_key === machine.host_key)
+                ? Effect.void
+                : Effect.fail(
+                    new Refusing({
+                      message:
+                        "Your network removed this machine for good: it joins again only with a new host key.",
+                    })
+                  )
+          ),
         device: (hostKey: string) =>
           key === undefined
             ? Effect.succeed(undefined)

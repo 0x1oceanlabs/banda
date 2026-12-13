@@ -20,7 +20,9 @@
 //! the one go's door road, and taken once it says welcome; its refusal
 //! ends the hold there. A door asked in vain, or one that held less than
 //! [`HELD_LONG`], is asked again, where a relay is there, only after a
-//! wait that doubles from [`DOOR_FIRST`] to [`DOOR_MOST`].
+//! wait that doubles from [`DOOR_FIRST`] to [`DOOR_MOST`]. A door that
+//! ends where a relay is there goes to the relay at once, with no away
+//! said (#2774).
 
 use crate::dialled::{DialledTeam, Seed, TeamAt};
 use crate::going::{At, Gone, HELD_LONG, Hello, Pinged, Reach, Road, Welcomed, reach_of};
@@ -150,8 +152,9 @@ struct Holding {
     /// Until when the door on the tailnet is not asked, where a relay is
     /// there: after it was asked in vain, or held a short while.
     door_after: Option<Instant>,
-    /// Whether the next go passes the wait, as the Person asking again
-    /// does: the record changed since the last.
+    /// Whether the next go goes at once, past the wait, as the Person
+    /// asking again does: the record changed since the last, or its
+    /// door fell to its relay.
     anew: bool,
 }
 
@@ -228,6 +231,11 @@ impl Holding {
         }
         let reaches = &self.paired.0.dialler.reaches;
         let reach = reaches.ended(self.at, ended);
+        // Gone to again at once: its away is not said, and its why goes
+        // with the next go.
+        if self.anew && matches!(reach, Reach::Away { .. }) {
+            return;
+        }
         self.say(Held::of(reach.clone()));
         self.wait(record, Some(&machine), Some(&reach)).await;
     }
@@ -393,6 +401,11 @@ impl Holding {
                 }
             }
         };
+        // From its door to its relay at once, where one is there: the
+        // device is away there at no time (#2774).
+        if road == Road::Door && machine.relay.is_some() && matches!(ended, Reach::Away { .. }) {
+            self.anew = true;
+        }
         carried.release().await;
         ended
     }
@@ -903,6 +916,29 @@ mod tests {
         assert_eq!(roads.asked.lock().unwrap().len(), 2);
         let waited = started.elapsed();
         assert!(waited >= PINGS_EVERY + WAITS_FIRST, "{waited:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_door_that_ends_where_a_relay_is_there_goes_to_it_at_once_with_no_away_said() {
+        let roads = Arc::new(Roads::default());
+        roads.sessions.lock().unwrap().push_back(vec![Pong::Closed]);
+        let (_dir, paired, device, _) = here(roads.clone(), Some("http://127.0.0.1:9"));
+        let mut hears = paired.held(at(), |said| holding(&paired, device, said));
+        let live = heard(&mut hears, |held| held.address.is_some()).await;
+        assert_eq!(live.reach, Reach::Live { road: Road::Door });
+        // Its door's session closes: the relay is gone to at once, the
+        // door's end its why, and the first away said is the relay's own,
+        // with no wait between (#2774).
+        let started = Instant::now();
+        let away = heard(&mut hears, |held| matches!(held.reach, Reach::Away { .. })).await;
+        let Reach::Away { why } = &away.reach else {
+            unreachable!()
+        };
+        assert!(!why.starts_with("its door on the tailnet"), "{why}");
+        let waited = started.elapsed();
+        assert!(waited < PINGS_EVERY + WAITS_FIRST, "{waited:?}");
+        // The door, which held less than a minute, was not asked again.
+        assert_eq!(roads.asked.lock().unwrap().len(), 1);
     }
 
     #[tokio::test(start_paused = true)]

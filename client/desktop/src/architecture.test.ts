@@ -324,17 +324,13 @@ test("what in the bridge is a function with knowledge only falls", () => {
  * one from there, or names a file or a call only a judge needs.
  */
 const JUDGES: Record<string, readonly string[]> = {
-  "client/desktop/src/doors.ts": [
-    "answersAgain",
+  "client/desktop/src/routes.ts": [
     "doorAnswers",
-    "notAnswered",
-    "roadAgain",
+    "doorKept",
+    "doorsKept",
     "relayKept",
-    "roadAt",
     "silent",
-    "throughRelay",
   ],
-  "client/desktop/src/routes.ts": ["doorKept", "doorsKept", "keepAtDoor"],
   "client/desktop/src/joined.ts": [
     "addedAs",
     "handedFrom",
@@ -347,12 +343,7 @@ const JUDGES: Record<string, readonly string[]> = {
 }
 
 /** The files and calls only a judge of reach names. */
-const JUDGED_BY = [
-  "host-doors.json",
-  "host-keys.json",
-  "network.dial",
-  "network.team_door",
-]
+const JUDGED_BY = ["host-doors.json", "host-keys.json", "network.dial"]
 
 /** Each file of the window, `client/desktop`, `client/core` and the
  * page, that judges reach, with what it judges by. A list that only
@@ -361,19 +352,7 @@ const JUDGED_BY = [
 // list: reach-judged-in-window
 const REACH_JUDGED_IN_WINDOW: Record<string, readonly string[]> = {
   "client/core/src/hosts.ts": ["#judgeHere", "#shownNow", "notAnswered"],
-  "client/desktop/src/doors.ts": [
-    "answersAgain",
-    "doorAnswers",
-    "doorKept",
-    "doorsKept",
-    "notAnswered",
-    "relayKept",
-    "roadAgain",
-    "roadAt",
-    "silent",
-    "throughRelay",
-  ],
-  "client/desktop/src/engine.ts": ["network.dial", "network.team_door"],
+  "client/desktop/src/engine.ts": ["network.dial"],
   "client/desktop/src/forward.ts": ["host-keys.json"],
   "client/desktop/src/hosts.ts": [
     "addedAs",
@@ -397,9 +376,7 @@ const REACH_JUDGED_IN_WINDOW: Record<string, readonly string[]> = {
     "doorKept",
     "doorsKept",
     "host-doors.json",
-    "keepAtDoor",
-    "notAnswered",
-    "roadAgain",
+    "relayKept",
     "silent",
   ],
   "client/web/src/App.tsx": ["keepsRelay"],
@@ -495,7 +472,7 @@ test("the lint finds a judge made, imported or named, and none in a comment or o
   expect(
     judgedBy(
       "export const silent = 1\nconst x = 2",
-      at("client/desktop/src/doors.ts")
+      at("client/desktop/src/routes.ts")
     )
   ).toEqual(["silent"])
   expect(
