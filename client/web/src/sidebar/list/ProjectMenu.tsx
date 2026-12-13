@@ -121,7 +121,7 @@ export function entriesOf(
   { missing, closed }: Pick<ProjectSummary, "missing" | "closed">,
   asks?: ProjectAsks
 ): ProjectEntry[][] {
-  const gone = missing && !closed
+  const gone = missing && closed === undefined
   return [
     ...(asks === "trust" ? [["trust", "not-now"] as ProjectEntry[]] : []),
     [...(gone ? ["locate" as const] : []), "folder", "settings"],
@@ -165,7 +165,7 @@ function Entries({
     remove: () => later(() => run("projects.remove", { project: id })),
   }
   const off = (entry: ProjectEntry) =>
-    (entry === "folder" && missing && !closed) ||
+    (entry === "folder" && missing && closed === undefined) ||
     (entry === "archive" && archivable.length === 0)
   return entriesOf(project, asks).map((group, at) => (
     <Fragment key={group.join()}>

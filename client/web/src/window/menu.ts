@@ -55,12 +55,12 @@ export function useMenuOpening(
     [settings, kept]
   )
   useEffect(() => device.menu.listen(route), [route])
-  // Whether a Project's folder is missing, as the list has it now.
-  const missing = useCallback(
-    (project: ProjectId) =>
-      projectsNow.current.find((one) => one.id === project)?.missing === true,
-    []
-  )
+  // Whether a Project's folder is missing, as the list has it now: one
+  // that did not open has its folder (#2820).
+  const missing = useCallback((project: ProjectId) => {
+    const found = projectsNow.current.find((one) => one.id === project)
+    return found?.missing === true && found.closed === undefined
+  }, [])
   return { menu, toggleMenu, closeMenu, route, missing }
 }
 

@@ -89,10 +89,8 @@ export function Says({
   return (
     <FadeText
       tip={tip}
-      className={cn(
-        "flex-1 text-meta text-muted-foreground",
-        wrap && "line-clamp-2 whitespace-normal"
-      )}
+      data-wrap={wrap ? "" : undefined}
+      className="flex-1 text-meta text-muted-foreground"
     >
       {word && (
         <span
