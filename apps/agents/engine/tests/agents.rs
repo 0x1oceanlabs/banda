@@ -8388,6 +8388,9 @@ async fn an_arc_counts_what_its_agent_wrote_its_person_until_they_read_it() {
     assert_eq!(card().await, json!(2 * replied));
     home.read(person, &arc, None).await.unwrap();
     assert_eq!(unread(&home, &arc).await, 0);
+    // A Task's replies, with an Arc there, are never counted.
+    let (task, _) = work.finish(None, "a task").await;
+    assert_eq!(unread(&work, &task).await, 0);
 }
 
 /// Arc's question, "what waits for me?" (#3071): `tasks` with `waits`
