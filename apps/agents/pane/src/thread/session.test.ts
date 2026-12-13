@@ -235,8 +235,7 @@ test("a Task opened by its ID alone names no Harness or title until it reads its
   const thread = "01a2707a-d74a-771a-a5af-bdb6ca0614dd" as ThreadId
   const whole = { thread, harness: "", title: "" }
   expect(threadArgs({ thread })).toEqual(whole)
-  const nulls = { thread, harness: null, title: null }
-  expect(threadArgs(nulls as unknown as { thread: ThreadId })).toEqual(whole)
+  expect(threadArgs({ thread, harness: null, title: null })).toEqual(whole)
   const given = { thread, harness: "fake", title: "Hi" }
   expect(threadArgs(given)).toEqual(given)
 })
