@@ -18,6 +18,7 @@ use banda_kernel::{
     Bring, Carried, Code, CommandId, ENGINE_VARIABLE, Event, EventFilter, Gather, PROTOCOL,
     ProjectId, Refusal, TOKEN_VARIABLE,
 };
+use banda_network::Pinged;
 use futures::{SinkExt, StreamExt};
 use serde_json::Value;
 use tokio_tungstenite::tungstenite::Message;
@@ -393,27 +394,23 @@ impl Client {
         while self.receive().await.is_ok() {}
     }
 
-    /// Asks whether the engine still answers (`ping`), and waits for its
-    /// `pong` within `within`: false where none came in time, a failure
-    /// where the connection broke or closed first.
-    pub async fn ping(&mut self, within: std::time::Duration) -> Result<bool, Failure> {
+    /// Its `pong` to a `ping`: sent whole, then waited for `within`.
+    pub async fn ping(&mut self, within: std::time::Duration) -> Pinged {
         let id = self.next_id();
-        // Sent whole, then only its answer is waited for in time: a read
-        // let go of leaves the socket whole.
-        self.send(&ClientFrame::Ping { id }).await?;
+        if self.send(&ClientFrame::Ping { id }).await.is_err() {
+            return Pinged::Closed;
+        }
         let pong = async {
-            loop {
-                if let EngineFrame::Pong { id: said, .. } = self.receive().await?
-                    && said == id
-                {
-                    return Ok(());
+            while let Ok(frame) = self.receive().await {
+                if matches!(frame, EngineFrame::Pong { id: said, .. } if said == id) {
+                    return Pinged::Answered;
                 }
             }
+            Pinged::Closed
         };
-        match tokio::time::timeout(within, pong).await {
-            Ok(said) => said.map(|()| true),
-            Err(_) => Ok(false),
-        }
+        tokio::time::timeout(within, pong)
+            .await
+            .unwrap_or(Pinged::Silent)
     }
 
     fn next_id(&mut self) -> u64 {

@@ -101,10 +101,6 @@ impl Welcomed for Door {
     }
 
     async fn ping(&mut self, within: std::time::Duration) -> Pinged {
-        match self.0.ping(within).await {
-            Ok(true) => Pinged::Answered,
-            Ok(false) => Pinged::Silent,
-            Err(_) => Pinged::Closed,
-        }
+        self.0.ping(within).await
     }
 }
