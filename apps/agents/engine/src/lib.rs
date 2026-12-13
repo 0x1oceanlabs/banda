@@ -2068,7 +2068,7 @@ impl Agents {
         call.command(move |tx| {
             store::thread(tx.sql(), thread)?
                 .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
-            configure(tx, author, thread, settings, &fence, None)
+            full_access::configure(tx, author, thread, settings, &fence, None)
         })
         .await
     }
@@ -2757,52 +2757,6 @@ impl Module for Agents {
     }
 }
 
-/// Changes a Thread's settings, if they differ. Its next turn runs with
-/// them. A mode that changes is marked as chosen with `fence` as it is
-/// (ADR 0083); `why` says why Banda changed it, when Banda did.
-fn configure(
-    tx: &mut Tx<'_>,
-    author: Participant,
-    thread: ThreadId,
-    settings: Settings,
-    fence: &Fence,
-    why: Option<model::WhySupervised>,
-) -> Result<(), Error> {
-    let before = store::settings(tx.sql(), thread)?;
-    if before == settings {
-        return Ok(());
-    }
-    if before.mode != settings.mode {
-        let chosen = full_access::chosen(settings.mode, fence);
-        store::set_full_access(tx.sql(), thread, chosen)?;
-    }
-    store::set_settings(tx.sql(), thread, &settings)?;
-    let configured = Fact::ThreadConfigured {
-        thread,
-        settings,
-        supervised: why,
-    };
-    emit(tx, author, thread, &configured)
-}
-
-/// Keeps a Thread in Full access Supervised from its turn that starts
-/// now, as `why` says (ADR 0083): `fence` does not keep its Full access
-/// now. Its `thread.configured` says why, for the window to say.
-fn supervised(
-    tx: &mut Tx<'_>,
-    author: Participant,
-    thread: ThreadId,
-    fence: &Fence,
-    why: model::WhySupervised,
-) -> Result<(), Error> {
-    let mut settings = store::settings(tx.sql(), thread)?;
-    if settings.mode != model::Mode::FullAccess {
-        return Ok(());
-    }
-    settings.mode = model::Mode::Supervised;
-    configure(tx, author, thread, settings, fence, Some(why))
-}
-
 /// The bytes of `data`, which a call sends in base64, of `what`.
 fn decoded(data: &str, what: &str) -> Result<Vec<u8>, Refusal> {
     BASE64
@@ -2985,7 +2939,7 @@ fn send(
                 by.may_write(tx, id, &title)?;
             }
             if let Some(settings) = settings {
-                configure(tx, author, id, settings, fence, None)?;
+                full_access::configure(tx, author, id, settings, fence, None)?;
             }
             (id, agent)
         }

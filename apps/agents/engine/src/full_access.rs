@@ -18,8 +18,9 @@
 //!   ([`WhySupervised`]), and whether its Full access was from before the
 //!   fence.
 
-use crate::model::{Mode, WhySupervised};
-use banda_kernel::Fence;
+use crate::model::{Fact, Mode, Settings, ThreadId, WhySupervised};
+use crate::{emit, store};
+use banda_kernel::{Error, Fence, Participant, Tx};
 use serde::{Deserialize, Serialize};
 
 /// How a Thread's Full access was chosen.
@@ -67,6 +68,52 @@ pub fn runs_supervised(mode: Mode, chosen: Option<Chosen>, fence: &Fence) -> Opt
         before,
         fence: fence.clone(),
     })
+}
+
+/// Changes a Thread's settings, if they differ. Its next turn runs with
+/// them. A mode that changes is marked as chosen with `fence` as it is
+/// (ADR 0083); `why` says why Banda changed it, when Banda did.
+pub(crate) fn configure(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    thread: ThreadId,
+    settings: Settings,
+    fence: &Fence,
+    why: Option<WhySupervised>,
+) -> Result<(), Error> {
+    let before = store::settings(tx.sql(), thread)?;
+    if before == settings {
+        return Ok(());
+    }
+    if before.mode != settings.mode {
+        let chosen = chosen(settings.mode, fence);
+        store::set_full_access(tx.sql(), thread, chosen)?;
+    }
+    store::set_settings(tx.sql(), thread, &settings)?;
+    let configured = Fact::ThreadConfigured {
+        thread,
+        settings,
+        supervised: why,
+    };
+    emit(tx, author, thread, &configured)
+}
+
+/// Keeps a Thread in Full access Supervised from its turn that starts
+/// now, as `why` says (ADR 0083): `fence` does not keep its Full access
+/// now. Its `thread.configured` says why, for the window to say.
+pub(crate) fn supervised(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    thread: ThreadId,
+    fence: &Fence,
+    why: WhySupervised,
+) -> Result<(), Error> {
+    let mut settings = store::settings(tx.sql(), thread)?;
+    if settings.mode != Mode::FullAccess {
+        return Ok(());
+    }
+    settings.mode = Mode::Supervised;
+    configure(tx, author, thread, settings, fence, Some(why))
 }
 
 #[cfg(test)]

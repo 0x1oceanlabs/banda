@@ -61,7 +61,7 @@ impl Arriving {
             options: fresh.options,
             ..before
         };
-        crate::configure(tx, author, thread, settings, &self.fence, None)
+        crate::full_access::configure(tx, author, thread, settings, &self.fence, None)
     }
 }
 
