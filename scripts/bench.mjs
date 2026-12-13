@@ -49,7 +49,14 @@ const fail = (words) => {
   process.exit(1)
 }
 const slug = options.trial ?? basename(dirname(scripts))
-const trial = join(homedir(), ".local/state/banda-trial", slug)
+// Where try.sh and drive.mjs look for trials, as they do.
+const trials =
+  process.env.BANDA_TRIALS ??
+  join(
+    process.env.XDG_STATE_HOME ?? join(homedir(), ".local/state"),
+    "banda-trial"
+  )
+const trial = join(trials, slug)
 const [count, turns, calls] = [options.tasks, options.turns, options.calls].map(
   Number
 )
@@ -129,14 +136,15 @@ console.error("")
 for (const workspace of call("workspaces.list").workspaces)
   for (const column of workspace.columns)
     for (const pane of column.panes) call("workspaces.close", { pane: pane.id })
+// Each with its Harness, as the sidebar opens one: a Task's Pane with its
+// ID alone breaks (#3284).
 for (const task of tasks)
   call("workspaces.open", {
     project,
     kind: "agents.task",
-    args: { thread: task },
+    args: { thread: task, harness: "fake" },
   })
 const entries = call("agents.task", { task: tasks[0] }, project).items.length
-drive("wait", "[data-slot=message-scroller-item]")
 // A fresh trial asks its first run's question over the window, and the
 // page under its blurred backdrop is another page to draw: answered as a
 // Person does who ticks neither box.
@@ -153,6 +161,15 @@ drive(
     return Boolean(button)
   })()`
 )
+// The workspace they opened on, which the window may not show: the
+// one shown had only the Panes closed above.
+const shown = call("workspaces.list").workspaces.findIndex((workspace) =>
+  workspace.columns.some((column) =>
+    column.panes.some((pane) => pane.args?.thread === tasks[0])
+  )
+)
+drive("click", `role=button[name="Workspace ${shown + 1}"]`)
+drive("wait", "[data-slot=message-scroller-item]")
 await pause(3000)
 
 console.log(
