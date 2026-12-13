@@ -666,8 +666,16 @@ mod tests {
         let address = held.address(Road::Relay, &machine).await.unwrap();
         assert!(address.starts_with("ws://127.0.0.1:"), "{address}");
         let live = tokio::spawn(async move {
-            held.live(Road::Relay, Session::of([]), address, &machine, None)
-                .await
+            let record = &mut held.record();
+            held.live(
+                record,
+                Road::Relay,
+                Session::of([]),
+                address,
+                &machine,
+                None,
+            )
+            .await
         });
         let now = heard(&mut hears, |held| {
             held.reach == Reach::Live { road: Road::Relay }
@@ -706,8 +714,16 @@ mod tests {
         let (_dir, paired, device, machine) = here(roads.clone(), Some("http://127.0.0.1:9"));
         let mut held = unheard(&paired, device);
         let address = "ws://127.0.0.1:1/ws".to_owned();
+        let record = &mut held.record();
         let ended = held
-            .live(Road::Relay, Session::of([]), address, &machine, None)
+            .live(
+                record,
+                Road::Relay,
+                Session::of([]),
+                address,
+                &machine,
+                None,
+            )
             .await;
         assert!(
             matches!(
@@ -730,8 +746,16 @@ mod tests {
         // second of those, some four pings on.
         let pongs = [Pong::Silent, Pong::Answers, Pong::Silent, Pong::Silent];
         let started = Instant::now();
+        let record = &mut held.record();
         let ended = held
-            .live(Road::Door, Session::of(pongs), address(), &machine, None)
+            .live(
+                record,
+                Road::Door,
+                Session::of(pongs),
+                address(),
+                &machine,
+                None,
+            )
             .await;
         let why = "its door on the tailnet stopped answering: it answered no ping twice";
         assert_eq!(
@@ -745,6 +769,7 @@ mod tests {
         // A session that closes ends it at the next ping.
         let started = Instant::now();
         let ended = held.live(
+            record,
             Road::Door,
             Session::of([Pong::Closed]),
             address(),
