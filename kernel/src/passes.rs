@@ -311,14 +311,6 @@ impl Passes {
         })
     }
 
-    /// The Agent `pass` names and the Project it works in, as
-    /// [`Passes::named`] has them: what its tests read.
-    #[cfg(test)]
-    pub(crate) fn holder(&self, pass: &str, audience: Audience) -> Option<(AgentId, ProjectId)> {
-        self.named(pass, audience)
-            .map(|holder| (holder.agent, holder.project))
-    }
-
     /// The row of the pass with `hash`.
     fn row(&self, hash: &str) -> Result<Option<Row>, Error> {
         let row = self
@@ -424,6 +416,14 @@ fn hash(pass: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    impl Passes {
+        /// The Agent `pass` names and the Project it works in.
+        fn holder(&self, pass: &str, audience: Audience) -> Option<(AgentId, ProjectId)> {
+            self.named(pass, audience)
+                .map(|holder| (holder.agent, holder.project))
+        }
+    }
 
     fn open(dir: &tempfile::TempDir, term: Duration) -> Arc<Passes> {
         Passes::open(&dir.path().join("passes.sqlite3"), term).unwrap()
