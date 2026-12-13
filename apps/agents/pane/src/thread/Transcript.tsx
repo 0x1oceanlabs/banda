@@ -1,7 +1,7 @@
 /** A Thread's transcript: its entries and lines, in the scroller that
  * follows the live edge (ADR 0058, ADR 0091). A sub-agent's Pane draws its
  * lane with it (ADR 0103, decision 21). */
-import { useCallback, useMemo, useRef } from "react"
+import { useCallback, useEffect, useMemo, useRef } from "react"
 import type { Item, Subagent, SubagentId } from "@banda/contract/agents"
 import {
   MessageScroller,
@@ -39,6 +39,7 @@ import { Queue } from "./Queue"
 import { PEEK, ScrollPlace } from "./ScrollPlace"
 import { Minimap } from "./Minimap"
 import { useThreadAround } from "./context"
+import { Earlier } from "./Earlier"
 import type { Moves } from "./moves"
 
 /** A row a step of the Plan led to (`place.ts`, its `data-marked`): a
@@ -111,6 +112,12 @@ export function Transcript({
   folder?: string | undefined
 }) {
   const { thread, reader, acts } = useThreadAround()
+  // What is looked for is looked for in the whole Thread: its pages
+  // before are read, one after another (P4-1).
+  const { readEarlier } = acts
+  useEffect(() => {
+    if (finding !== "" && state.earlier !== undefined) void readEarlier?.()
+  }, [finding, state.earlier, readEarlier])
   // Its Later, to put it off until a usage limit's reset (ADR 0074).
   const later = writers.own?.later
   const turn = working(state)
@@ -217,12 +224,17 @@ export function Transcript({
             data-chat
             className="mr-auto ml-(--chat-left,auto) w-full max-w-3xl gap-5 px-(--chat-gutter) pt-4 pb-6"
           >
+            {state.earlier !== undefined && (
+              <MessageScrollerItem key="earlier">
+                <Earlier before={state.earlier} />
+              </MessageScrollerItem>
+            )}
             {lane?.brief && (
               <MessageScrollerItem key="brief">
                 {lane.brief}
               </MessageScrollerItem>
             )}
-            {forkedFrom && (
+            {forkedFrom && state.earlier === undefined && (
               <MessageScrollerItem key="forked-from">
                 <Writer
                   thread={forkedFrom}

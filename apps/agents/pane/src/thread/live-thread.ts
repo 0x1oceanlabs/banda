@@ -1,19 +1,33 @@
 /** A Thread as a Pane follows it: loaded once, then each of its events. */
-import { useCallback, useMemo, useState } from "react"
-import type { Engine, Event, ProjectId } from "@banda/contract"
+import { useCallback, useMemo, useRef, useState } from "react"
+import {
+  type Engine,
+  type Event,
+  type ProjectId,
+  Refused,
+} from "@banda/contract"
 import {
   decodeFact,
   type Fact,
   type Item,
+  type ItemId,
   knownItem,
   type SubagentId,
   type ThreadId,
+  type ThreadView,
   type WhySupervised,
 } from "@banda/contract/agents"
 import { useLive } from "@banda/ui/hooks/use-live"
 import { useFound } from "@banda/ui/hooks/use-projects"
 import { changedBy, ends, namedBy, startedBy, subOf } from "./facts"
-import { apply, fromView, type ThreadState } from "./state"
+import {
+  apply,
+  type Earlier,
+  earlierWith,
+  fromView,
+  joined,
+  type ThreadState,
+} from "./state"
 
 /** Why Banda kept a Thread Supervised, and when, in ms since the epoch. */
 export type Supervised = WhySupervised & { at: number }
@@ -114,7 +128,7 @@ export async function readThread(
   project: ProjectId,
   thread: ThreadId
 ): Promise<Followed> {
-  const view = await engine.call("agents.task", { thread }, { project })
+  const view = await pageOf(engine, project, thread)
   const unknown = new Set(
     view.items.filter((item) => !knownItem(item)).map((item) => item.body.kind)
   )
@@ -125,7 +139,38 @@ export async function readThread(
   return fromView(view)
 }
 
-/** The Thread `thread` of `project`, live; none to follow without one. */
+/** How many of a Task's entries a page holds (P4-1): its latest first,
+ * then each page before them as its Person scrolls up. */
+const PAGE = 200
+
+/** The sessions whose engine reads a Task whole only, from before pages. */
+const whole = new WeakSet<Engine>()
+
+/** A page of `thread`'s entries: its latest, or those before `before`.
+ * An engine from before pages refuses `latest` as a parameter it does not
+ * take, `invalid` (#3267): it is read whole, and so from then on. */
+async function pageOf(
+  engine: Engine,
+  project: ProjectId,
+  thread: ThreadId,
+  before?: ItemId
+): Promise<ThreadView> {
+  if (!whole.has(engine)) {
+    const asked = { thread, latest: PAGE, ...(before && { before }) }
+    try {
+      return await engine.call("agents.task", asked, { project })
+    } catch (error) {
+      if (!(error instanceof Refused) || error.refusal.code !== "invalid")
+        throw error
+      whole.add(engine)
+    }
+  }
+  return engine.call("agents.task", { thread }, { project })
+}
+
+/** The Thread `thread` of `project`, live; none to follow without one.
+ * Its latest entries are read first, and `readEarlier` reads the page
+ * before them (P4-1). */
 export function useThread(
   engine: Engine,
   project: ProjectId,
@@ -147,5 +192,35 @@ export function useThread(
   const live = useLive(engine, project, source, round)
   const again = useCallback(() => setRound((count) => count + 1), [])
   useFound(engine, project, live.state === "refused", again)
-  return live
+  // The pages read before the latest, of this Thread alone.
+  const [earlier, setEarlier] = useState<{
+    thread: ThreadId | null
+    pages: Earlier | null
+  }>({ thread, pages: null })
+  const pages = earlier.thread === thread ? earlier.pages : null
+  const latest = live.state === "ready" ? live.view : null
+  const view = latest && joined(latest, pages)
+  const before = view?.earlier
+  // One page at a time: the top of the Thread shows while it is read.
+  const reading = useRef<ItemId | null>(null)
+  const readEarlier = useCallback(async () => {
+    if (!latest || before === undefined || thread === null) return
+    if (reading.current === before) return
+    reading.current = before
+    const page = await pageOf(engine, project, thread, before).finally(() => {
+      reading.current = null
+    })
+    setEarlier((was) => ({
+      thread,
+      pages: earlierWith(
+        was.thread === thread ? was.pages : null,
+        latest,
+        page
+      ),
+    }))
+  }, [engine, project, thread, latest, before])
+  return {
+    ...(view ? { state: "ready" as const, view } : live),
+    readEarlier,
+  }
 }

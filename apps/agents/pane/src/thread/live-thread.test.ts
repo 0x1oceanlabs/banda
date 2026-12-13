@@ -1,4 +1,4 @@
-import type { Engine, ProjectId } from "@banda/contract"
+import { type Engine, type ProjectId, Refused } from "@banda/contract"
 import type { Item, ThreadView } from "@banda/contract/agents"
 import { afterEach, expect, test, vi } from "vitest"
 import { agent, event, person, subagent as lane } from "../testing"
@@ -188,4 +188,34 @@ test("a sub-agent that ends, or changes to an end, is forgotten; its Question is
     event("subagent.changed", { subagent: "b", state: "stopped" })
   )
   expect(stopped.heard?.size).toBe(0)
+})
+
+test("a Task is read by its latest page, and whole from an engine before pages, which is asked whole from then on (P4-1)", async () => {
+  const paged = engineWith({ m: "message" })
+  const asked = vi.spyOn(paged, "call")
+  await readThread(paged, project, "t")
+  expect(asked).toHaveBeenCalledWith(
+    "agents.task",
+    { thread: "t", latest: 200 },
+    { project }
+  )
+
+  const older = engineWith({ m: "message" })
+  const view = await older.call("agents.task", { thread: "t" }, { project })
+  const calls = vi.spyOn(older, "call").mockImplementation((async (
+    _method: string,
+    params: { latest?: number }
+  ) => {
+    if (params.latest !== undefined)
+      throw new Refused({ code: "invalid", message: "It takes no `latest`." })
+    return view
+  }) as Engine["call"])
+  const read = await readThread(older, project, "t")
+  expect(read.items.map((item) => item.id)).toEqual(["m"])
+  await readThread(older, project, "t")
+  expect(calls.mock.calls.map(([, params]) => params)).toEqual([
+    { thread: "t", latest: 200 },
+    { thread: "t" },
+    { thread: "t" },
+  ])
 })

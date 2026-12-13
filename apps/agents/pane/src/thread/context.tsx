@@ -60,6 +60,9 @@ export type ThreadActs = {
   /** Puts the Thread off until a time, and with `resume` tries the turn
    * again then (ADR 0074, decision 8); none where it cannot. */
   putOff?: (until: number, resume: boolean) => void
+  /** Reads the page of entries before those the Thread shows, as its top
+   * comes into view (P4-1); none where it is read whole. */
+  readEarlier?: () => Promise<void>
   /** Opens the accounts, in Settings → Agents; none where it cannot. */
   accounts?: () => void
   /** How its Person signs in again, below a turn that failed for that. */
@@ -180,6 +183,7 @@ export function ThreadAroundProvider({
     latest.current = acts
   })
   const canPutOff = acts.putOff !== undefined
+  const canReadEarlier = acts.readEarlier !== undefined
   const canSet = acts.accounts !== undefined
   const canOpen = acts.openSubagent !== undefined
   const canOpenCrew = acts.openCrew !== undefined
@@ -204,6 +208,9 @@ export function ThreadAroundProvider({
         ? (until, resume) => latest.current.putOff?.(until, resume)
         : undefined,
       accounts: canSet ? () => latest.current.accounts?.() : undefined,
+      readEarlier: canReadEarlier
+        ? () => latest.current.readEarlier?.() ?? Promise.resolve()
+        : undefined,
       signIn: (turn) => latest.current.signIn(turn),
       openLink: (url) => latest.current.openLink(url),
       openSubagent: canOpen
@@ -214,7 +221,15 @@ export function ThreadAroundProvider({
         : undefined,
       draft: canDraft ? (text) => latest.current.draft?.(text) : undefined,
     }),
-    [canPutOff, canSet, canOpen, canOpenCrew, canDraft, canRewindFiles]
+    [
+      canPutOff,
+      canReadEarlier,
+      canSet,
+      canOpen,
+      canOpenCrew,
+      canDraft,
+      canRewindFiles,
+    ]
   )
   // Kept by sub-agent IDs, which no other Thread has.
   const [opened] = useState(openedRows)

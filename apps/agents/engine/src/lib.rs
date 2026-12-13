@@ -59,6 +59,7 @@ mod notes;
 mod notices;
 pub mod offers;
 mod old_agents;
+mod pages;
 mod plans;
 mod questions;
 mod queue;
@@ -597,10 +598,10 @@ banda_kernel::methods! {
         /// what was said is forgotten. It trusts no Project. Messages
         /// held already stay for their answer.
         command set_inbound(elsewhere::SetInbound) -> (), Manage;
-        /// One Task of this Project whole, as the window draws it: every
-        /// entry with all it holds, its turns and what each may do now,
-        /// and its settings. An Agent reads it with `entries`.
-        call task(OneThread) -> ThreadView, Read;
+        /// One Task of this Project as the window draws it: every entry,
+        /// or a page of its latest with `latest`, with all each holds, its
+        /// turns and what each may do now. An Agent reads it with `entries`.
+        call task(pages::TaskAsk) -> ThreadView, Read;
         /// The whole of what a Task's session was told of Banda as it last
         /// opened: Banda's facts, where its Task is and its Person's words
         /// (ADR 0165, decision 6). Refused before one opened with Banda.
@@ -1646,25 +1647,23 @@ impl Agents {
         cards::of(call.project(), threads, at, waits)
     }
 
-    async fn task(
-        &self,
-        call: Call,
-        OneThread { thread }: OneThread,
-    ) -> Result<ThreadView, Refusal> {
+    async fn task(&self, call: Call, ask: pages::TaskAsk) -> Result<ThreadView, Refusal> {
+        let thread = ask.thread;
         let (at, found) = call
             .project()
             .view(move |sql| {
                 let Some(summary) = store::thread(sql, thread)? else {
                     return Ok(None);
                 };
-                let items = store::items(sql, thread)?;
+                let paged = pages::read(sql, &ask)?;
                 let queue::Answer { turns, now, held } = queue::answer(sql, thread)?;
                 let settings = store::settings(sql, thread)?;
                 let unfenced = settings.mode == model::Mode::FullAccess
                     && store::full_access(sql, thread)? == Some(Chosen::Unfenced);
                 Ok(Some(ThreadView {
                     at: 0,
-                    items,
+                    items: paged.items,
+                    earlier: paged.earlier,
                     turns,
                     settings,
                     offer: store::offer(sql, thread)?,
@@ -1675,7 +1674,7 @@ impl Agents {
                     unfenced,
                     subagents: store::subagents(sql, thread)?,
                     crews: store::crews(sql, thread)?,
-                    edits: store::edits(sql, thread)?,
+                    edits: paged.edits,
                     told: store::told(sql, thread)?,
                     thread: summary,
                 }))

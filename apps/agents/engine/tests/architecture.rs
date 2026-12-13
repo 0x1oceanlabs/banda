@@ -356,6 +356,7 @@ const CONTEXTS: &[(&str, &[&str])] = &[
     ("search", &["search"]),
     ("issues", &["issues", "notes"]),
     ("upload", &["upload"]),
+    ("pages", &["pages"]),
 ];
 
 /// The edges between the module's contexts, the core left out: which
