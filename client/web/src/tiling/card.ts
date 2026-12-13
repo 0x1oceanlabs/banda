@@ -9,7 +9,7 @@
 import type { Entry, Workspace } from "./model"
 import { runOf } from "./model"
 
-export type InCard = {
+type InCard = {
   /** The Group's Thread, its Agent's column: the Pane that leads it.
    * None for a Pane in no Group, which stands alone, and where the card
    * has room for one side only: there it is the first tab. */
@@ -52,7 +52,7 @@ export function cardOf(
   )
   const shows = focus !== thread ? focus : first?.entries[first.active]
   return {
-    ...(thread ? { thread } : {}),
+    thread,
     panes,
     front: Math.max(0, panes.indexOf(shows as Entry)),
     focus: focus?.id,
