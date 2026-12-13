@@ -9,13 +9,14 @@
  * Slot gives the Pane alone: Threads finds the Thread its Pane shows in
  * what it lists itself (#943).
  */
-import { MARK_WORDS, ThreadMark, works } from "@banda/ui/components/banda-mark"
+import { ThreadMark, works } from "@banda/ui/components/banda-mark"
 import { useItem } from "@banda/ui/hooks/use-item"
-import { useNow } from "@banda/ui/hooks/use-now"
+import { useMinute, useNow } from "@banda/ui/hooks/use-now"
 import type { Listed, PaneState } from "@banda/ui/pane"
 import type { Filler, HeaderProps } from "@banda/ui/slots"
+import { headOf } from "@banda/ui/lib/stand-words"
 import { short } from "@banda/ui/lib/words"
-import { headerLookOf, headSinceOf, lookOf } from "@banda/ui/status"
+import { headerLookOf } from "@banda/ui/status"
 import type { ThreadArgs } from "../thread/session"
 import { threadPane } from "../ThreadPane"
 
@@ -37,13 +38,11 @@ function ThreadHeader(props: HeaderProps) {
   const thread = isThread(listed) ? listed : undefined
   const later = thread?.later
   // It looks again as a Later's time may come, and at work, as its Agent
-  // may say nothing for long enough to show it stuck; and while it says
-  // since when it stands so, which grows.
+  // may say nothing for long enough to show it stuck.
   const now = useNow(
     30_000,
     (later?.until !== undefined && !later.woke) ||
-      (thread !== undefined && works(thread.mark)) ||
-      props.at === "end"
+      (thread !== undefined && works(thread.mark))
   )
   if (!thread) return null
   const look = headerLookOf(thread, now)
@@ -67,23 +66,34 @@ function ThreadHeader(props: HeaderProps) {
           )}
         </>
       )
-    case "end": {
-      const since = headSinceOf(thread, now)
-      if (since === undefined) return null
-      return (
-        <span className="shrink-0 text-meta text-muted-foreground">
-          {MARK_WORDS[lookOf(thread, now).look]} {short(since, now)}
-        </span>
-      )
-    }
     default:
       return null
   }
+}
+
+/** How a Thread stands and since when, at the end of its head in the
+ * card: its card's word and its card's time (`headOf`), drawn again as
+ * each minute begins, as the card is, so the two never differ. */
+function ThreadStands(props: HeaderProps) {
+  const listed = useItem(props.project, threadOf(props.pane))
+  const now = useMinute()
+  const says = isThread(listed) ? headOf(listed, now) : undefined
+  if (!says) return null
+  return (
+    <span className="shrink-0 text-meta text-muted-foreground">
+      {says.word} {short(says.since, now)}
+    </span>
+  )
 }
 
 /** A Thread's Mark, on its Pane's header and its tile in the Overview. */
 export const threadHeader: Filler<"pane.header"> = {
   id: "agents.mark",
   slot: "pane.header",
-  Fill: ThreadHeader,
+  Fill: (props) =>
+    props.at === "end" ? (
+      <ThreadStands {...props} />
+    ) : (
+      <ThreadHeader {...props} />
+    ),
 }

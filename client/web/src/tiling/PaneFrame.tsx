@@ -477,6 +477,8 @@ export const PaneFrame = memo(function PaneFrame({
                       // The card's head names the Task: its Project is
                       // its sign alone (#2742, row 43).
                       <span
+                        role="img"
+                        aria-label={projectLabel(summary)}
                         title={projectLabel(summary)}
                         className="flex shrink-0"
                       >
@@ -501,7 +503,7 @@ export const PaneFrame = memo(function PaneFrame({
               ) : (
                 // A tab's Pane is named by its tab.
                 card !== "tab" && (
-                  <h2 className="min-w-0 truncate font-medium text-muted-foreground group-data-[selected=true]/tile:text-foreground">
+                  <h2 className="min-w-0 truncate font-medium text-muted-foreground group-data-[selected=true]/tile:text-foreground in-data-[form=lead]:text-foreground">
                     {title}
                   </h2>
                 )
@@ -536,7 +538,7 @@ export const PaneFrame = memo(function PaneFrame({
                   the card: it takes the room the title leaves, so the
                   buttons stand right after it. */}
               {card === "lead" && (
-                <span className="flex shrink-0 grow justify-end">
+                <span className="flex shrink-0 grow justify-end empty:hidden">
                   <PaneSlot {...slot} at="end" />
                 </span>
               )}

@@ -99,7 +99,7 @@ test("at the end of its head in the card a Thread says how it stands and since w
     quiet("Done 9m")
   )
   expect(end({ ...thread("asking"), changed: minutes(2.5) })).toBe(
-    quiet("Asks you 2m")
+    quiet("Asks 2m")
   )
   // Open and seen, it says so, as its card does.
   expect(end({ ...thread("rest"), changed: minutes(61) })).toBe(

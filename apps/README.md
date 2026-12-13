@@ -22,8 +22,9 @@ that acts on the window when the desktop tells it something.
 (ADR 0082, decision 8; `@banda/ui/slots`): Git's rows in Threads'
 `thread.details`, a Thread's details card (ADR 0034), and Threads' Mark of
 a Thread in the Tiling's `pane.header`, a Pane's header and its tile's
-label in the Overview (ADR 0062, decision 17), where the window names
-another machine too. The window gives what the modules that run put in
+label in the Overview (ADR 0062, decision 17), and how it stands at the
+end of its head in the new window's card (`at: "end"`), where the window
+names another machine too. The window gives what the modules that run put in
 each (`Slots`), and each Slot's owner reads its own in one place
 (`useSlot`), in the modules' order. A Pane's header gives what fills it
 the Pane alone: Threads finds the Thread it shows among what the Apps

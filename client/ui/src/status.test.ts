@@ -10,7 +10,6 @@ import {
   type Held,
   heldDoing,
   headerLookOf,
-  headSinceOf,
   hostsAway,
   lookOf,
   markSaid,
@@ -282,31 +281,6 @@ test("a Pane's header takes the look, and one open and seen rests there", () => 
       100
     )
   ).toEqual({ look: "working", doing: "edit" })
-})
-
-test("a Pane's head says since when its Thread stands so only where it calls or is open: the moment its card counts from", () => {
-  // Done, unseen: since it changed.
-  expect(headSinceOf(thing({ mark: "done", changed: 40 }), 100)).toBe(40)
-  // Open and seen: since it changed, or since its Person woke it.
-  expect(headSinceOf(thing({ changed: 40 }), 100)).toBe(40)
-  expect(
-    headSinceOf(
-      thing({ changed: 40, later: { at: 0, woke: { at: 60, by: "woken" } } }),
-      100
-    )
-  ).toBe(60)
-  // Woke by its time: since it woke, the later of the two.
-  expect(
-    headSinceOf(thing({ changed: 5, later: { at: 0, until: 10 } }), 100)
-  ).toBe(10)
-  // At work the chat's end says it; put off or archived, its Mark does.
-  expect(
-    headSinceOf(thing({ mark: "working", began: 40 }), 100)
-  ).toBeUndefined()
-  expect(
-    headSinceOf(thing({ mark: "done", later: { at: 0, until: 1e3 } }), 100)
-  ).toBeUndefined()
-  expect(headSinceOf(thing({ archived: true }), 100)).toBeUndefined()
 })
 
 test("work going on, or a question, cannot be archived", () => {

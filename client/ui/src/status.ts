@@ -123,19 +123,6 @@ export function atOf({
   }
 }
 
-/**
- * Since when `listed` stands as it does at `now`, for its Pane's head
- * to say beside its Mark's word, "Done 9m" (#2742, rows 36 and 43):
- * only where it calls its Person or is open. At work the chat's end
- * says what it does; put off, waiting on a fact or archived, its Mark
- * and its card say until when and on what.
- */
-export function headSinceOf(listed: Listed, now: number): number | undefined {
-  const stand = standOf(listed, now)
-  if (stand !== "turn" && stand !== "open") return undefined
-  return atOf({ listed, stand, woke: wokeAt(listed, now) })
-}
-
 /** A Mark's look, and for one at work what its Agent does. */
 export type Look = { look: MarkState; doing?: MarkDoing }
 
