@@ -135,11 +135,14 @@ pub(crate) type Projects = Arc<RwLock<BTreeMap<ProjectId, Entry>>>;
 #[derive(Clone)]
 pub(crate) enum Entry {
     Open(Arc<Project>),
-    /// Its folder was gone as the engine started (ADR 0026, decision 6):
-    /// listed, `missing`, but not open, until the Person locates it.
-    Missing {
+    /// Not open, but listed. With no `why`, its folder was gone as the
+    /// engine started (ADR 0026, decision 6): `missing` till the Person
+    /// locates it. With one, it did not open, in the refusal's words, and
+    /// is tried again (#2820).
+    Closed {
         data: PathBuf,
         manifest: Box<Manifest>,
+        why: Option<String>,
     },
 }
 
@@ -147,14 +150,18 @@ impl Entry {
     pub(crate) fn summary(&self) -> ProjectSummary {
         match self {
             Entry::Open(project) => project.summary(),
-            Entry::Missing { manifest, .. } => manifest.summary(true),
+            Entry::Closed { manifest, why, .. } => {
+                let mut summary = manifest.summary(why.is_none());
+                summary.closed = why.clone();
+                summary
+            }
         }
     }
 
     pub(crate) fn scratch(&self) -> bool {
         match self {
             Entry::Open(project) => project.scratch(),
-            Entry::Missing { manifest, .. } => manifest.scratch,
+            Entry::Closed { manifest, .. } => manifest.scratch,
         }
     }
 
@@ -162,7 +169,7 @@ impl Entry {
     pub(crate) fn copy_folder(&self, name: &str) -> Option<PathBuf> {
         let copies = match self {
             Entry::Open(project) => project.copies(),
-            Entry::Missing { manifest, .. } => manifest.copies.clone(),
+            Entry::Closed { manifest, .. } => manifest.copies.clone(),
         };
         let found = copies.into_iter().find(|copy| copy.name == name);
         found.map(|copy| copy.folder)
@@ -171,7 +178,7 @@ impl Entry {
     pub(crate) fn folder(&self) -> PathBuf {
         match self {
             Entry::Open(project) => project.folder(),
-            Entry::Missing { manifest, .. } => manifest.folder.clone(),
+            Entry::Closed { manifest, .. } => manifest.folder.clone(),
         }
     }
 
@@ -179,7 +186,7 @@ impl Entry {
     pub(crate) fn data(&self) -> PathBuf {
         match self {
             Entry::Open(project) => project.data().to_owned(),
-            Entry::Missing { data, .. } => data.clone(),
+            Entry::Closed { data, .. } => data.clone(),
         }
     }
 
@@ -187,7 +194,7 @@ impl Entry {
     pub(crate) fn picture(&self) -> Option<Kept> {
         match self {
             Entry::Open(project) => project.picture(),
-            Entry::Missing { manifest, .. } => manifest.picture.clone(),
+            Entry::Closed { manifest, .. } => manifest.picture.clone(),
         }
     }
 
@@ -195,7 +202,7 @@ impl Entry {
     pub(crate) fn instructions(&self) -> String {
         match self {
             Entry::Open(project) => project.instructions(),
-            Entry::Missing { manifest, .. } => manifest.instructions.clone(),
+            Entry::Closed { manifest, .. } => manifest.instructions.clone(),
         }
     }
 }
@@ -226,6 +233,11 @@ pub struct ProjectSummary {
     /// Its folder was gone as the engine started: none of its Threads
     /// open until the Person locates it (`projects.locate`).
     pub missing: bool,
+    /// Why it did not open, in the engine's words; it is tried again
+    /// (#2820).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub closed: Option<String>,
     /// What stands for it beside its name (ADR 0070).
     pub sign: Sign,
     /// Its Harnesses load the settings, hooks and MCP servers its folder
@@ -370,11 +382,14 @@ impl Kernel {
 pub(crate) async fn open_in(projects: &Projects, id: ProjectId) -> Result<Arc<Project>, Refusal> {
     match projects.read().await.get(&id) {
         Some(Entry::Open(project)) => Ok(project.clone()),
-        Some(Entry::Missing { manifest, .. }) => Err(Refusal::not_found(format!(
-            "The folder of the Project \"{}\", {}, is gone: locate it first.",
-            manifest.name,
-            manifest.folder.display()
-        ))),
+        Some(Entry::Closed { manifest, why, .. }) => Err(match why {
+            Some(why) => Refusal::conflict(format!("\"{}\" did not open: {why}", manifest.name)),
+            None => Refusal::not_found(format!(
+                "The folder of the Project \"{}\", {}, is gone: locate it first.",
+                manifest.name,
+                manifest.folder.display()
+            )),
+        }),
         None => Err(no_project()),
     }
 }

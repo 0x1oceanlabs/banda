@@ -310,26 +310,30 @@ impl KernelBuilder {
                     "a Project's folder is gone; it waits to be located"
                 );
                 let id = manifest.id;
-                let missing = Entry::Missing {
+                let missing = Entry::Closed {
                     data,
                     manifest: Box::new(manifest),
+                    why: None,
                 };
                 kernel.projects.write().await.insert(id, missing);
                 continue;
             }
-            match kernel.open_project(data.clone(), manifest).await {
-                Ok(project) => {
-                    let id = project.id();
-                    kernel
-                        .projects
-                        .write()
-                        .await
-                        .insert(id, Entry::Open(project));
-                }
+            let id = manifest.id;
+            let entry = match kernel.open_project(data.clone(), manifest.clone()).await {
+                Ok(project) => Entry::Open(project),
                 Err(error) => {
-                    tracing::error!(data = %data.display(), %error, "a Project did not open")
+                    // Listed with why, and tried again (#2820).
+                    tracing::error!(data = %data.display(), %error, "a Project did not open");
+                    let why = Some(crate::Refusal::from(error).message);
+                    let manifest = Box::new(manifest);
+                    Entry::Closed {
+                        data,
+                        manifest,
+                        why,
+                    }
                 }
-            }
+            };
+            kernel.projects.write().await.insert(id, entry);
         }
         peers.tried(&ids, ids.len());
         if upgrading {

@@ -179,6 +179,7 @@ impl Manifest {
             starts_in_copy: self.starts_in_copy,
             scratch: self.scratch,
             missing,
+            closed: None,
             sign: Sign::of(&self.name, self.sign.as_ref(), self.picture.as_ref()),
             trusted: !self.untrusted,
             trust_said: !self.untrusted && self.trust_said,
@@ -1631,7 +1632,7 @@ impl ModuleProject {
         let open: Vec<Arc<Project>> = (projects.read().await.values())
             .filter_map(|entry| match entry {
                 Entry::Open(project) => Some(project.clone()),
-                Entry::Missing { .. } => None,
+                Entry::Closed { .. } => None,
             })
             .collect();
         // The payload itself is no text: all of it counts as one.
