@@ -208,6 +208,8 @@ const READ_ON: Duration = Duration::from_secs(600);
 /// elected apart so meet within [`READ_ON`] of their machines meeting
 /// (#3206); a turn-back not written is tried at the next.
 pub async fn read_on(project: WeakModuleProject) {
+    // Whether a main Arc is here, as `starters::arcs` reads them: one
+    // cheap read, where a pass reads each Arc's Agent.
     let holds = |sql: &Connection| -> Result<bool, Error> {
         let holds = "SELECT EXISTS (SELECT 1 FROM agents_threads
                       WHERE kind = 'arc' AND main AND archived IS NULL)";
@@ -218,15 +220,13 @@ pub async fn read_on(project: WeakModuleProject) {
         let Some(open) = project.upgrade() else {
             return;
         };
-        let read = match open.trusted() {
-            true => open.read(holds).await,
-            false => Ok(false),
+        let read_on = async {
+            if open.trusted() && open.read(holds).await? {
+                pass(&open, Pass::ReadsOn).await?;
+            }
+            Ok::<_, Error>(())
         };
-        let passed = match read {
-            Ok(true) => pass(&open, Pass::ReadsOn).await.map(drop),
-            other => other.map(drop),
-        };
-        if let Err(error) = passed {
+        if let Err(error) = read_on.await {
             tracing::warn!(%error, "a Project did not read on for its main Arc");
         }
     }
