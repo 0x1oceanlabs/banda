@@ -1201,7 +1201,8 @@ const FILE_WRITES: &[(&str, usize)] = &[
     ("engine/src/window/windows.rs", 1),
     // The kernel: the folders it gives each Project and module, a
     // Project's database, its file unpacked, the passes, older engines'
-    // data moved once, and the host's writes the rest take.
+    // data moved once, a store as it was before an update's steps
+    // (#3215), and the host's writes the rest take.
     ("kernel/src/backup.rs", 2),
     ("kernel/src/host.rs", 9),
     ("kernel/src/host/beneath.rs", 5),
@@ -1211,7 +1212,7 @@ const FILE_WRITES: &[(&str, usize)] = &[
     ("kernel/src/projects.rs", 5),
     ("kernel/src/scopes.rs", 4),
     ("kernel/src/sign.rs", 1),
-    ("kernel/src/store.rs", 2),
+    ("kernel/src/store.rs", 3),
     // The apps module: the Apps installed from a folder or a repository,
     // and a new App's folder.
     ("platform/apps/engine/src/installed.rs", 9),

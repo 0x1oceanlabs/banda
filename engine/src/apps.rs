@@ -2091,7 +2091,7 @@ mod tests {
     /// What either gains belongs in a module, or a part of its own.
     const NARROW_SLACK: usize = 950;
     // list: kernel-lines
-    const KERNEL_LINES: usize = 21_850;
+    const KERNEL_LINES: usize = 22_050;
     // list: engine-lines
     const ENGINE_LINES: usize = 15_350;
 

@@ -27,6 +27,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 use tokio::sync::{Notify, broadcast, oneshot, watch};
 
+mod before;
 mod closed;
 mod fence;
 mod off;
@@ -347,9 +348,11 @@ impl Store {
     /// to date, each module's steps reaching only its own, and starts the
     /// writer. A module whose tables do not come up to date is turned off
     /// here ([`Store::off`]), and the store opens with the rest; the
-    /// kernel's own must, or it does not open.
+    /// kernel's own must, or it does not open. Before a step runs, the
+    /// store as it was is kept beside it, or it does not open (`before.rs`).
     pub(crate) fn open(path: &Path, modules: &[Tables]) -> Result<Store, Error> {
         let mut writer = Connection::open(path)?;
+        before::keep(&writer, path, modules)?;
         let writer_authorizer = ready(&mut writer, modules)?;
         let off: Vec<Off> = (modules.iter())
             .filter_map(|tables| bring_up(&mut writer, &writer_authorizer, tables))
@@ -1077,12 +1080,7 @@ fn seen(sql: &Connection, ledger: &str, known: usize, module: bool) -> Result<us
             PRIMARY KEY (ledger, step)
         )",
     )?;
-    let done: i64 = sql.query_row(
-        "SELECT COUNT(*) FROM kernel_migrations WHERE ledger = ?1",
-        params![ledger],
-        |row| row.get(0),
-    )?;
-    let done = usize::try_from(done).unwrap_or(usize::MAX);
+    let done = steps(sql, ledger)?;
     if done <= known {
         return Ok(done);
     }
@@ -1096,6 +1094,30 @@ fn seen(sql: &Connection, ledger: &str, known: usize, module: bool) -> Result<us
         )
     })
     .into())
+}
+
+/// Writes the database on `sql` whole to `to` in one step of SQLite's
+/// online backup, journalled as a plain file, so reading it later leaves
+/// nothing beside it: the copy kept before an update's steps
+/// (`before.rs`, #3215).
+fn copy_whole(sql: &Connection, to: &Path) -> rusqlite::Result<()> {
+    let mut copy = Connection::open(to)?;
+    rusqlite::backup::Backup::new(sql, &mut copy)?.run_to_completion(
+        i32::MAX,
+        Duration::from_millis(10),
+        None,
+    )?;
+    copy.pragma_update_and_check(None, "journal_mode", "DELETE", |_| Ok(()))
+}
+
+/// How many steps of `ledger` the database on `sql` has seen.
+fn steps(sql: &Connection, ledger: &str) -> Result<usize, Error> {
+    let done: i64 = sql.query_row(
+        "SELECT COUNT(*) FROM kernel_migrations WHERE ledger = ?1",
+        params![ledger],
+        |row| row.get(0),
+    )?;
+    Ok(usize::try_from(done).unwrap_or(usize::MAX))
 }
 
 /// Tries a module's steps on a database of its own, in memory, as a
@@ -1192,12 +1214,30 @@ mod tests {
 
     /// The notes module's tables, with `migrations`.
     fn tables_of_notes(migrations: &'static [&'static str]) -> [Tables; 1] {
-        [Tables {
-            module: "notes",
+        [tables_of("notes", migrations)]
+    }
+
+    fn tables_of(module: &'static str, migrations: &'static [&'static str]) -> Tables {
+        Tables {
+            module,
             legacy: &[],
             was: &[],
             migrations,
-        }]
+        }
+    }
+
+    /// A module's steps, one more with each build, for the copy before a
+    /// step (#3215).
+    const NOTES: &[&str] = &[
+        "CREATE TABLE notes_items (text TEXT)",
+        "CREATE TABLE notes_tags (tag TEXT)",
+        "ALTER TABLE notes_items ADD COLUMN at INTEGER",
+        "CREATE TABLE notes_pins (text TEXT)",
+    ];
+
+    /// How many steps of `ledger` the store at `path` has seen.
+    fn steps_of(path: &Path, ledger: &str) -> usize {
+        steps(&Connection::open(path).unwrap(), ledger).unwrap()
     }
 
     /// A store closes whole before `close` returns, and only then runs
@@ -1893,6 +1933,129 @@ mod tests {
         drop(sql);
         let older = Store::open(&path, &notes_items);
         assert!(matches!(older, Err(Error::Refused(r)) if r.code == Code::Conflict));
+    }
+
+    /// #3215: the way back to the build before an update is the store as
+    /// it was, kept beside it before the update's first step.
+    #[tokio::test]
+    async fn a_store_is_kept_as_it_was_before_its_first_new_step_and_only_then() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("project.sqlite3");
+        let copy = before::beside(&path);
+        let [one, two, three, four] = [1, 2, 3, 4].map(|n| &NOTES[..n]);
+        // A new store has nothing to go back to, nor one with no step.
+        drop(Store::open(&path, &tables_of_notes(one)).unwrap());
+        drop(Store::open(&path, &tables_of_notes(one)).unwrap());
+        assert!(!copy.exists());
+        let sql = Connection::open(&path).unwrap();
+        sql.execute("INSERT INTO notes_items VALUES ('kept')", [])
+            .unwrap();
+        drop(sql);
+        // An update with a step: the store as it was, rows and steps.
+        drop(Store::open(&path, &tables_of_notes(two)).unwrap());
+        let steps = |path: &Path| steps_of(path, "notes");
+        assert_eq!(steps(&copy), 1);
+        assert_eq!(steps(&path), 2);
+        let row: String = Connection::open(&copy)
+            .unwrap()
+            .query_row("SELECT text FROM notes_items", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(row, "kept");
+        // A step that fails is tried at each start, and the way back is
+        // the copy taken before it, not the store since.
+        const FAILING: &[&str] = &[NOTES[0], NOTES[1], "INSERT INTO notes_tagz VALUES ('x')"];
+        drop(Store::open(&path, &tables_of_notes(FAILING)).unwrap());
+        assert_eq!(steps(&copy), 2);
+        let sql = Connection::open(&path).unwrap();
+        sql.execute("INSERT INTO notes_items (text) VALUES ('since')", [])
+            .unwrap();
+        drop(sql);
+        drop(Store::open(&path, &tables_of_notes(FAILING)).unwrap());
+        let rows: i64 = Connection::open(&copy)
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM notes_items", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(rows, 1, "the copy is the one taken before the step");
+        // The build that takes that step at last keeps the same way back;
+        // the next update with a step writes over it.
+        drop(Store::open(&path, &tables_of_notes(three)).unwrap());
+        assert_eq!((steps(&copy), steps(&path)), (2, 3));
+        drop(Store::open(&path, &tables_of_notes(four)).unwrap());
+        assert_eq!((steps(&copy), steps(&path)), (3, 4));
+        // The way back: the build before opens the copy whole, where it
+        // turns itself off in the store the update stepped.
+        let older = Store::open(&path, &tables_of_notes(three)).unwrap();
+        assert_eq!(older.off().len(), 1, "the store is newer than it");
+        drop(older);
+        let back = dir.path().join("back.sqlite3");
+        std::fs::copy(&copy, &back).unwrap();
+        let older = Store::open(&back, &tables_of_notes(three)).unwrap();
+        assert!(older.off().is_empty(), "the copy is its own");
+    }
+
+    /// #3215: the copy is the store as the build before left it, whichever
+    /// ledger an update steps: one taken before an earlier update of
+    /// another ledger is no way back, and the one a store a newer kernel
+    /// stepped had stays. Reading it leaves nothing beside it.
+    #[tokio::test]
+    async fn the_copy_is_the_build_before_whichever_ledger_an_update_steps() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("project.sqlite3");
+        let copy = before::beside(&path);
+        let open = |notes: &'static [&'static str], tags: &'static [&'static str]| {
+            Store::open(&path, &[tables_of("notes", notes), tables_of("tags", tags)])
+        };
+        let steps = |path: &Path| (steps_of(path, "notes"), steps_of(path, "tags"));
+        const TAGS: &[&str] = &[
+            "CREATE TABLE tags_items (tag TEXT)",
+            "CREATE TABLE tags_pins (tag TEXT)",
+        ];
+        let [notes, notes_2, notes_3] = [1, 2, 3].map(|n| &NOTES[..n]);
+        let [tags, tags_2] = [1, 2].map(|n| &TAGS[..n]);
+        drop(open(notes, tags).unwrap());
+        drop(open(notes_2, tags).unwrap());
+        assert_eq!(steps(&copy), (1, 1));
+        drop(open(notes_2, tags_2).unwrap());
+        assert_eq!(steps(&copy), (2, 1), "the build before stepped notes");
+        for beside in ["-wal", "-shm", "-journal"] {
+            assert!(!before::named(&copy, beside).exists(), "{beside}");
+        }
+        // A newer kernel stepped the store: it is refused, and its way back
+        // is not written over.
+        let sql = Connection::open(&path).unwrap();
+        sql.execute(
+            "INSERT INTO kernel_migrations (ledger, step, at) VALUES ('kernel', 100000, 0)",
+            [],
+        )
+        .unwrap();
+        drop(sql);
+        let refused = open(notes_3, tags_2).err().unwrap();
+        assert!(
+            format!("{refused:?}").contains("newer Banda"),
+            "{refused:?}"
+        );
+        assert_eq!(steps(&copy), (2, 1));
+    }
+
+    /// #3215: a copy that cannot be made keeps the store as it was, with
+    /// why in words, and no step runs on it.
+    #[tokio::test]
+    async fn no_step_runs_on_a_store_whose_copy_could_not_be_made() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("project.sqlite3");
+        drop(Store::open(&path, &tables_of_notes(&NOTES[..1])).unwrap());
+        // Where the copy is written, a folder: it cannot be.
+        let writing = before::named(&before::beside(&path), crate::project::UNFINISHED);
+        std::fs::create_dir(&writing).unwrap();
+        let refused = Store::open(&path, &tables_of_notes(&NOTES[..2]));
+        assert!(
+            matches!(&refused, Err(Error::Refused(r)) if r.code == Code::Conflict
+                && r.message.starts_with("Banda did not update this store")),
+            "{:?}",
+            refused.err()
+        );
+        assert_eq!(steps_of(&path, "notes"), 1, "no step ran");
+        assert!(!before::beside(&path).exists());
     }
 
     #[tokio::test]

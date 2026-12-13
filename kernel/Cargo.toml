@@ -40,6 +40,7 @@ zeroize.workspace = true
 zbus.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+sysinfo = { workspace = true, features = ["disk"] }
 process-wrap.workspace = true
 windows.workspace = true
 windows-registry.workspace = true
