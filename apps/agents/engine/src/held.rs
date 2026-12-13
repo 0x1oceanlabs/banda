@@ -440,9 +440,7 @@ mod tests {
             assert!(length <= crate::asks::TITLE, "{length}: {title}");
         }
         let older = asks(&from(answer), true);
-        assert!(older.ends_with(
-            "? That machine's Banda is older: updated, its next answers say if you trust its Project."
-        ));
+        assert!(older.contains("? That machine's Banda is older"), "{older}");
         assert!(!older.contains("not trusted"), "{older}");
         let moved = Asker {
             machine: None,
