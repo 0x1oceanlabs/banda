@@ -35,8 +35,7 @@ use iroh::PublicKey;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
 use tokio::time::Instant;
@@ -825,6 +824,7 @@ pub(crate) async fn first_road<W: Ways>(
 mod tests {
     use super::*;
     use iroh::SecretKey;
+    use std::sync::Mutex;
 
     /// A go's end, its session let go.
     async fn go<W: Ways>(
