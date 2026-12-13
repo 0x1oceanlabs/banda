@@ -6,7 +6,7 @@ import type { Scope } from "./Scope";
  */
 export type Listing = { scope?: Scope, 
 /**
- * At most so many in each list, the latest, and every pinned one.
+ * Each list's latest so many, and the pinned.
  */
 limit?: number, 
 /**
