@@ -56,14 +56,13 @@ export const Opens = memo(function Opens({
   const paneOn = usePaneOn()
   const keyOf = useKeyLabel()
   const choices = useMemo(() => othersOf(KINDS, modules), [modules])
-  if (choices.length === 0 && !closed) return null
+  // A Pane of a module this engine does not run now has no line, as it
+  // has none above.
+  const kept = closed && KINDS.runs(closed.kind, modules) ? closed : undefined
+  if (choices.length === 0 && !kept) return null
   const was =
-    closed &&
-    nameOf(
-      { kind: closed.kind, args: closed.args as Args },
-      undefined,
-      closed.named
-    )
+    kept &&
+    nameOf({ kind: kept.kind, args: kept.args as Args }, undefined, kept.named)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -106,7 +105,9 @@ export const Opens = memo(function Opens({
             {choices.length > 0 && <DropdownMenuSeparator />}
             <DropdownMenuItem onClick={() => frame.run("pane.reopen")}>
               <RotateCcwIcon />
-              Reopen {was.title}
+              <span className="max-w-72 min-w-0 truncate">
+                Reopen {was.title}
+              </span>
               <DropdownMenuShortcut>
                 {keyOf("pane.reopen")}
               </DropdownMenuShortcut>

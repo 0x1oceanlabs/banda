@@ -3,6 +3,7 @@ import type { Closed } from "@banda/contract/workspaces"
 import type { PaneState } from "@banda/ui/pane"
 import { expect, test } from "vitest"
 import { identityOf } from "../registry"
+import { TILING_ACTIONS, type Tiling } from "./actions"
 import { closedIn as closedBy } from "./card"
 import type { Column, Entry, Workspaces } from "./model"
 import { reopening } from "./opening"
@@ -52,6 +53,12 @@ test("what the Group in focus closed last comes back by one call, and another Gr
   expect(reopening(there)).toEqual({
     command: { method: "workspaces.reopen", params: { group: "h" } },
   })
+  // And its key is its own only then: with none to bring back it goes
+  // on to the Pane, as to a terminal's program.
+  const key = TILING_ACTIONS.find(({ id }) => id === "pane.reopen")
+  const drawing = (drawn: Workspaces) => ({ drawn: () => drawn }) as Tiling
+  expect(key?.when?.(drawing(state))).toBe(false)
+  expect(key?.when?.(drawing(there))).toBe(true)
 })
 
 test("a Pane in no Group has none to bring back", () => {

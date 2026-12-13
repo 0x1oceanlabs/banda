@@ -739,7 +739,7 @@
       "keys": [
         {
           "code": "KeyT",
-          "ctrl": true,
+          "primary": true,
           "shift": true
         }
       ]
