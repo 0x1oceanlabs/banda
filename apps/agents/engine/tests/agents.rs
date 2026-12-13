@@ -8387,9 +8387,17 @@ async fn an_arc_counts_what_its_agent_wrote_its_person_until_they_read_it() {
         assert_eq!(unread(&home, &arc).await, turn * replied);
     }
     assert_eq!(card().await, json!(2 * replied));
-    // The list says its Arcs' sum, for the folder (ADR 0187, decision 8).
+    // The list says its Arcs' sum, for the folder (ADR 0187, decision 8),
+    // whatever it keeps: short, or cut.
     let sum = home.threads().await.arcs;
     assert_eq!((sum.unread, json!(sum.of)), (2 * replied, json!([arc])));
+    for kept in [
+        json!({ "short": true }),
+        json!({ "limit": 1, "waits": true }),
+    ] {
+        let listed = home.call(person, "agents.tasks", kept).await.unwrap();
+        assert_eq!(listed["arcs"]["unread"], json!(2 * replied), "{listed}");
+    }
     home.read(person, &arc, None).await.unwrap();
     assert_eq!(unread(&home, &arc).await, 0);
     // A Task's replies, with an Arc there, are never counted; it wakes

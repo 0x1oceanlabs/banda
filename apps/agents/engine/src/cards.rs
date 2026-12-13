@@ -233,11 +233,10 @@ pub async fn list(
     listing: &Listing,
     at: i64,
     mut threads: Vec<ListedThread>,
-    went: Vec<Went>,
+    (went, arcs): (Vec<Went>, ArcsUnread),
     mut cards: Vec<TaskCard>,
 ) -> ThreadList {
     let mut found = everywhere(call, listing.scope, listing.waits).await;
-    let arcs = ArcsUnread::of(&threads);
     if let Some(limit) = listing.limit.map(usize::from) {
         threads.truncate(limit);
         cards.truncate(limit);

@@ -1544,45 +1544,26 @@ pub struct ThreadList {
     #[ts(as = "Option<bool>", optional)]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub withheld: bool,
-    /// This Project's Arcs' unread messages together, whatever the
-    /// listing's limit, those archived left out (ADR 0187, decision 8);
-    /// left out when none waits.
+    /// This Project's Arcs' unread messages together, those archived left
+    /// out, whatever the listing keeps (ADR 0187, decision 8,
+    /// `store::arcs_unread`). Always said: a list without it is of an
+    /// engine from before, whose sum is not known.
     #[ts(as = "Option<ArcsUnread>", optional)]
-    #[serde(default, skip_serializing_if = "ArcsUnread::is_none")]
+    #[serde(default)]
     pub arcs: ArcsUnread,
 }
 
 /// The unread messages of a Project's Arcs together (ADR 0187, decision
 /// 8): the Arcs' folder says the sum of every list's, as the window joins
 /// the lists of each Project and machine, and is partial where one did
-/// not answer. The window counts no message itself.
+/// not answer or said none. The window counts no message itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct ArcsUnread {
     /// Their `unread`, added.
     pub unread: u32,
-    /// The Arcs that have any, in the list's order.
+    /// The Arcs that have any, the latest first.
     pub of: Vec<ThreadId>,
-}
-
-impl ArcsUnread {
-    /// Of `threads`, a Project's whole list.
-    pub fn of(threads: &[ListedThread]) -> ArcsUnread {
-        let unread = threads
-            .iter()
-            .filter(|listed| listed.unread > 0 && listed.archived.is_none());
-        let (mut sum, mut of) = (0, Vec::new());
-        for listed in unread {
-            sum += listed.unread;
-            of.push(listed.thread.id);
-        }
-        ArcsUnread { unread: sum, of }
-    }
-
-    /// Whether none waits, so it is left out.
-    fn is_none(&self) -> bool {
-        self.unread == 0
-    }
 }
 
 /// A Task that left its Project, and where it went.
