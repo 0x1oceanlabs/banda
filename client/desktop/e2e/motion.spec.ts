@@ -70,6 +70,7 @@ import {
   openNew,
   pressInPage,
   send,
+  sidebarOf,
   startAgent,
   startWindow,
   textOf,
@@ -401,7 +402,8 @@ async function start() {
     presses,
     terminal,
     quiet,
-    report: () => report(scale, versions, phases),
+    /** Reports the phases `owned`, those this test measures. */
+    report: (owned: string[]) => report(scale, versions, phases, owned),
   }
 }
 
@@ -427,7 +429,7 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
     // The clock stops while nothing moves (ADR 0088, decision 3): a hard
     // gate, whatever the budget file's mode.
     expect(phases.quiet.counted.callbacks, "quiet: animation frames").toBe(0)
-    report()
+    report(["printing", "quiet"])
   })
 
   test("the moves", async () => {
@@ -493,7 +495,7 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
         await page.waitForTimeout(900)
       }
     })
-    report()
+    report(["width", "focus", "maximize", "workspace", "overview"])
   })
 
   test("the sidebar, and the window settled", async () => {
@@ -507,7 +509,7 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
     // pointer, four done, two archived on another machine and two come,
     // which wait for it to leave. A row that comes fades in, by CSS, and
     // the list has no motion of its own besides.
-    const sidebar = page.getByRole("complementary", { name: "Sidebar" })
+    const sidebar = sidebarOf(page)
     const rows = sidebar.getByRole("tabpanel").locator("[data-row]")
     const row = (title: string) => rows.filter({ hasText: title })
     for (let i = 1; i <= 10; i++) await send(window, `wait ${i}`)
@@ -595,14 +597,14 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
         phases.settled.counted.callbacks,
         `settled: animation frames${phases.settled.counted.stacks.map((stack) => `\n-- asked for at:\n${stack}`).join("")}`
       ).toBe(0)
-    report()
+    report(["sidebar", "settled"])
   })
 
   test("the Marks, and Agents at work", async () => {
     test.setTimeout(440_000)
     const { measureStill, page, phases, quiet, report } = await start()
     await quiet()
-    const sidebar = page.getByRole("complementary", { name: "Sidebar" })
+    const sidebar = sidebarOf(page)
     // The Marks, as their Threads take the Tiling over, on an empty list:
     // 5 Open and 2 Asks cards in the Inbox, 3 on Later's tab, and the bar's
     // Mark asking, all in Work, the Project the terminals opened in. Between
@@ -848,6 +850,6 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
       doings.map(([doing]) => doing),
       { foot: true }
     )
-    report()
+    report(["marks", "agents"])
   })
 })
