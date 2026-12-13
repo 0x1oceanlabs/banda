@@ -28,6 +28,16 @@ type Said = Pick<Extract<EngineFrame, { type: "welcome" }>, "named" | "version">
 const MINE = (import.meta as { env?: { BANDA_VERSION?: string } }).env
   ?.BANDA_VERSION
 
+/** Whether `refusal` says its engine has no method `method`: one older
+ * than it (ADR 0183, decision 4). It names it as `unknown`, or, from
+ * before that, in `none`'s words alone. */
+export function lacks(refusal: Refusal, method: string): boolean {
+  return (
+    refusal.code === "invalid" &&
+    (refusal.unknown === method || refusal.message === `${NONE}${method}".`)
+  )
+}
+
 export class Needs {
   /** What the engine said in its welcome, and whether at a door. */
   #said: Said | undefined

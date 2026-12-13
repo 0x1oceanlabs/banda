@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import type { Engine, ProjectId } from "@banda/contract"
+import { Refused, type Engine, type ProjectId } from "@banda/contract"
 import type { Image, ImageId } from "@banda/contract/agents"
 import { DialogTrigger } from "@banda/ui/components/dialog"
 import { Spinner } from "@banda/ui/components/spinner"
@@ -58,11 +58,17 @@ export function imageReader(
   const ask = async (image: ImageId) => {
     const started = era
     if (!tokens) return base64(image)
-    const answer = await engine.call(
-      "agents.image",
-      { image, token: true },
-      { project }
-    )
+    const answer = await engine
+      .call("agents.image", { image, token: true }, { project })
+      // An engine before `token` (#3213) refuses it as a parameter it
+      // does not take, `invalid`: a refusal `agents.image` gives nothing
+      // else.
+      .catch((error: unknown) => {
+        if (error instanceof Refused && error.refusal.code === "invalid")
+          return null
+        throw error
+      })
+    if (!answer) return base64(image)
     if (!answer.token) return urlOf(answer)
     const at = tokenUrl(engine, answer.token.token, "media")
     const bytes = at ? await blobAt(at) : null

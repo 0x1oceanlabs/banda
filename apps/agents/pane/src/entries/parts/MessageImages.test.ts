@@ -1,4 +1,4 @@
-import type { Engine } from "@banda/contract"
+import { type Engine, Refused } from "@banda/contract"
 import type { ImageId } from "@banda/contract/agents"
 import { bytesBy, relayBytesFrom } from "@banda/ui/hooks/use-file-url"
 import { afterEach, expect, test, vi } from "vitest"
@@ -76,6 +76,14 @@ test("an engine before tokens, a session this device does not read and a machine
   const older = session(() => BASE64)
   relayBytesFrom(older.engine)
   expect(await imageReader(older.engine, "p").read(IMAGE)).toBe(DATA_URL)
+
+  // As 0.2697 refuses the parameter it does not take.
+  const strict = session(({ token }) => {
+    if (!token) return BASE64
+    throw new Refused({ code: "invalid", message: "It takes no `token`." })
+  })
+  relayBytesFrom(strict.engine)
+  expect(await imageReader(strict.engine, "p").read(IMAGE)).toBe(DATA_URL)
 
   const unread = session(() => BASE64)
   expect(await imageReader(unread.engine, "p").read(IMAGE)).toBe(DATA_URL)

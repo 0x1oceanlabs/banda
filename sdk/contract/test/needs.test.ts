@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { Needs } from "../src/needs"
+import { Needs, lacks } from "../src/needs"
 
 const WORDS =
   "Banda on arc is 0.2554.0, older than this window's 0.2700.0: update Banda on arc."
@@ -41,4 +41,22 @@ test("a call an older engine does not take says which Banda to update, by its na
   expect(needs.said(other, "0.2700.0")).toBe(other)
   expect(welcomed("0.2700.0").said(param, "0.2700.0")).toBe(param)
   expect(needs.said(param, "")).toBe(param)
+})
+
+test("an engine without a method says so by its name, or in its words from before `unknown`; a refusal of the method's own is not that", () => {
+  const none = 'There is no method "agents.upload".'
+  expect(lacks({ code: "invalid", message: none }, "agents.upload")).toBe(true)
+  expect(
+    lacks(
+      { code: "invalid", message: "Update Banda.", unknown: "agents.upload" },
+      "agents.upload"
+    )
+  ).toBe(true)
+  expect(lacks({ code: "invalid", message: none }, "agents.keep")).toBe(false)
+  expect(
+    lacks(
+      { code: "invalid", message: "A file can be at most 20 MB." },
+      "agents.upload"
+    )
+  ).toBe(false)
 })

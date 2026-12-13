@@ -9,8 +9,7 @@
  * folder: the engine serves the one file the token was given for, and
  * says how, its type, its ranges and a page's sandbox. The page's rules
  * for the two hosts stay as they were. Bytes going up take a third host,
- * `app://upload`, to the engine's `/u/<token>` by a PUT (P4-2), streamed
- * on as they come.
+ * `app://upload`, to the engine's `/u/<token>` by a PUT (P4-2).
  */
 import { type IncomingMessage, request as asking } from "node:http"
 import { request as askingSafely } from "node:https"
@@ -74,15 +73,16 @@ export type Named = {
    * `hosts.toml` says it; none for this machine. It means nothing past
    * this device, which is why no URL is ever kept (ADR 0106, law 2). */
   machine: string | null
-  /** The engine's route for it: `b`, a file's bytes, or `p`, a page. */
+  /** The engine's route for it: `b`, a file's bytes, `p`, a page, or `u`,
+   * bytes going up. */
   route: string
   token: string
 }
 
 /**
- * What `url` names: `app://files/<token>` and `app://preview/<token>` a
- * token of this machine's engine, and `app://files/<machine>/<token>` and
- * `app://preview/<machine>/<token>` one of that machine's. None for a URL
+ * What `url` names: `app://<host>/<token>` a token of this machine's
+ * engine, and `app://<host>/<machine>/<token>` one of that machine's, for
+ * each host main relays (`files`, `preview`, `upload`). None for a URL
  * of another host, or with no token, more parts or a query. A fragment
  * stays on the device, as a page's first look does (`lookedAt`).
  */
@@ -137,7 +137,7 @@ function ask(to: URL, request: Request): Promise<Response> {
       answered(relayed(answer, request.method === "HEAD"))
     )
     going.on("error", failed)
-    // Bytes going up flow on as they come, never held whole in main.
+    // Bytes going up are passed on as main is given them.
     if (request.method === "PUT" && request.body)
       Readable.fromWeb(request.body as NodeWeb<Uint8Array>)
         .on("error", (error) => going.destroy(error))
@@ -165,15 +165,15 @@ export async function copyTo(
 }
 
 /**
- * The answer to `request`, to `app://files` or `app://preview`: the
- * engine's that gave its token, relayed, wherever `addressOf` says it
- * listens now, so a link goes on working when ssh comes back on a new
- * port. A URL that names no token is refused here, and never asked; a
- * method but `GET` and `HEAD` too. While `addressOf` waits, as for an
- * engine between runs or a machine that is away, the request waits, and
- * goes once there is an address: Electron does not tell a handler that the
- * page gave up, so one given up goes too, and its answer goes unread. One
- * `addressOf` fails for, and an engine that refuses the connection, give
+ * The answer to `request`, to `app://files`, `app://preview` or
+ * `app://upload`: the engine's that gave its token, relayed, wherever
+ * `addressOf` says it listens now, so a link goes on working when ssh
+ * comes back on a new port. A URL that names no token is refused here,
+ * and never asked; a method its host does not take too (`METHODS`).
+ * While `addressOf` waits, as for an engine between runs or a machine
+ * that is away, the request waits, and goes once there is an address:
+ * Electron does not tell a handler that the page gave up, so one given up
+ * goes too, and its answer goes unread. One `addressOf` fails for, and an engine that refuses the connection, give
  * 502, which the page takes for a URL that broke. Main puts no time limit
  * on an answer, since a video's flows as long as it plays.
  */

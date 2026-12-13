@@ -5,7 +5,7 @@
  * `agents.attach` or `agents.keep` takes them by the token. Where the
  * engine or this device takes none, the bytes go in base64 as before.
  */
-import { Refused } from "@banda/contract"
+import { Refused, lacks } from "@banda/contract"
 import type { Engine, Params, ProjectId } from "@banda/contract"
 import { readsTokensOf, tokenUrl } from "@banda/ui/hooks/use-file-url"
 import { base64Of, dataUrl } from "./images"
@@ -19,8 +19,8 @@ export type Bytes = { bytes: string } | { data: string }
  * a Pane's session: sent up, by their token, where this device sends to
  * that engine and it gives one; in base64 where it does not, as an engine
  * before `agents.upload` (#3213) or a session this device does not read.
- * Fails where the engine refuses them, as too large, or the sending
- * breaks.
+ * Fails where the engine refuses them, its machine is away, or the
+ * sending breaks or stalls.
  */
 export async function bytesOf(
   engine: Engine,
@@ -32,19 +32,25 @@ export async function bytesOf(
   if (!readsTokensOf(engine)) return base64()
   const asked = { use: used, size: file.size }
   const given = await engine
-    .call("agents.upload", asked, { project })
+    // A read before an act, so it fails at once while the machine is
+    // away, as the act does (ADR 0106, law 4).
+    .call("agents.upload", asked, { project, once: true })
     .catch((error: unknown) => {
-      if (older(error)) return null
+      if (error instanceof Refused && lacks(error.refusal, "agents.upload"))
+        return null
       throw error
     })
   const at = given && tokenUrl(engine, given.token, "upload")
   if (!given || !at) return base64()
-  const sent = await fetch(at, { method: "PUT", body: file })
+  const sent = await fetch(at, {
+    method: "PUT",
+    body: file,
+    signal: AbortSignal.timeout(STALLED),
+  })
   if (!sent.ok) throw new Error(`The bytes did not go up: ${sent.status}`)
   return { bytes: given.token }
 }
 
-/** Whether `error` says the engine has no such method: one before
- * `agents.upload`. */
-const older = (error: unknown) =>
-  error instanceof Refused && error.refusal.code === "not_found"
+/** How long the bytes may take to go up: a machine gone away on the way
+ * leaves the request without an end. */
+const STALLED = 10 * 60_000

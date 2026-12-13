@@ -65,6 +65,7 @@ export {
   type Read,
   type Status,
 } from "./engine"
+export { lacks } from "./needs"
 export {
   ask as askAtDoor,
   type Asker,

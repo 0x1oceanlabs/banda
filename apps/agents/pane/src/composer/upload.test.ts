@@ -43,21 +43,27 @@ test("bytes go up by a token the engine gives for at most their size, and the co
   expect(call).toHaveBeenCalledWith(
     "agents.upload",
     { use: "keep", size: FILE.size },
-    { project: "p" }
+    { project: "p", once: true }
   )
-  expect(sent).toHaveBeenCalledWith("https://here/u/t1", {
-    method: "PUT",
-    body: FILE,
-  })
+  expect(sent).toHaveBeenCalledWith(
+    "https://here/u/t1",
+    expect.objectContaining({ method: "PUT", body: FILE })
+  )
 })
 
 test("an engine before agents.upload, and a session this device does not read, take base64", async () => {
   const sent = host()
-  const older = session(() => {
-    throw new Refused({ code: "not_found", message: "No such method." })
-  })
-  relayBytesFrom(older.engine)
-  expect(await bytesOf(older.engine, "p", "keep", FILE)).toEqual(BASE64)
+  // As 0.2697 says it, and as a newer window or engine names it.
+  for (const refusal of [
+    { code: "invalid", message: 'There is no method "agents.upload".' },
+    { code: "invalid", message: "Update Banda.", unknown: "agents.upload" },
+  ] as const) {
+    const older = session(() => {
+      throw new Refused(refusal)
+    })
+    relayBytesFrom(older.engine)
+    expect(await bytesOf(older.engine, "p", "keep", FILE)).toEqual(BASE64)
+  }
 
   const unread = session(() => ({ token: "t1", until: 1 }))
   expect(await bytesOf(unread.engine, "p", "keep", FILE)).toEqual(BASE64)
