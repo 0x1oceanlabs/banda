@@ -733,6 +733,18 @@
       ]
     },
     {
+      "id": "pane.reopen",
+      "title": "Reopen the Pane closed last",
+      "section": "Panes",
+      "keys": [
+        {
+          "code": "KeyT",
+          "ctrl": true,
+          "shift": true
+        }
+      ]
+    },
+    {
       "id": "pane.put-away",
       "title": "Close every Pane that shows an Item, on any workspace",
       "section": "Panes",
