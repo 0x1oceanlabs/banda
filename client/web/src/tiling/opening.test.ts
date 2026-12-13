@@ -1,0 +1,75 @@
+import type { ProjectId } from "@banda/contract"
+import type { Closed } from "@banda/contract/workspaces"
+import type { PaneState } from "@banda/ui/pane"
+import { expect, test } from "vitest"
+import type { Column, Entry, Workspaces } from "./model"
+import { closedIn, reopening } from "./opening"
+
+const project = "p" as ProjectId
+
+const entry = (id: string, kind: string, args = {}): Entry => ({
+  id,
+  project,
+  pane: { kind, args } as PaneState,
+})
+
+const column = (id: string, entries: Entry[], group?: string): Column => ({
+  id,
+  entries,
+  active: 0,
+  ...(group !== undefined && { group }),
+})
+
+const kept = (group: string, kind: string, args = {}): Closed =>
+  ({ group, project, kind, args }) as Closed
+
+/** One workspace of `columns`, the focus in the column at `focus`. */
+const workspaces = (
+  columns: Column[],
+  closed: Closed[],
+  focus = 0
+): Workspaces => ({
+  list: [{ id: "w", columns, focus, closed }],
+  current: 0,
+})
+
+const thread = (id: string) => entry(id, "agents.thread", { thread: id })
+
+test("what the Group in focus closed last comes back by one call, and another Group's does not", () => {
+  const state = workspaces(
+    [column("a", [thread("t")], "g"), column("b", [thread("u")], "h")],
+    [kept("h", "browser.browser", { url: "https://banda.so" })]
+  )
+  expect(closedIn(state)).toBeUndefined()
+  expect(reopening(state)).toBeUndefined()
+  const there = { ...state, list: [{ ...state.list[0], focus: 1 }] }
+  expect(closedIn(there)?.kind).toBe("browser.browser")
+  expect(reopening(there)).toEqual({
+    command: { method: "workspaces.reopen", params: { group: "h" } },
+  })
+})
+
+test("a Pane in no Group has none to bring back", () => {
+  const state = workspaces(
+    [column("a", [entry("x", "browser.browser")])],
+    [kept("g", "browser.browser")]
+  )
+  expect(closedIn(state)).toBeUndefined()
+})
+
+test("nothing comes back while a Pane that is the same one by its kind stands, whatever its other args", () => {
+  // Changes is one Pane of a Project by its kind (`identity`), which the
+  // engine does not know: it keeps the one closed by all its args.
+  const closed = [kept("g", "git.diff", { file: "a.ts" })]
+  const alone = workspaces([column("a", [thread("t")], "g")], closed)
+  expect(closedIn(alone)?.kind).toBe("git.diff")
+  const again = workspaces(
+    [
+      column("a", [thread("t")], "g"),
+      column("b", [entry("d", "git.diff", { file: "b.ts" })]),
+    ],
+    closed
+  )
+  expect(closedIn(again)).toBeUndefined()
+  expect(reopening(again)).toBeUndefined()
+})

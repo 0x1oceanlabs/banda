@@ -26,7 +26,7 @@ import { useLookKeys } from "../look"
 import { modules } from "../modules"
 import { windowModule } from "../registry"
 import { ACTIONS, runAction, type Shell as Parts } from "./actions"
-import { asking } from "./closing"
+import { asking, REOPEN } from "./closing"
 import { TILING_ACTIONS } from "../tiling/actions"
 
 /**
@@ -73,11 +73,15 @@ const IN_CARD: ReadonlySet<string> = new Set([
   "column.maximize",
 ])
 const TILING = new Set<string>(TILING_ACTIONS.map((action) => action.id))
-export const IN_NEXT = ACTIONS.filter(
-  ({ id }) => !TILING.has(id) || IN_CARD.has(id)
-  // A close by the hand asks first where the Pane says what it ends
-  // (`closing.ts`): the key and the sidebar's row, as a tab's ×.
-).map((action) => (action.id === "pane.close" ? asking(action) : action))
+export const IN_NEXT: readonly Action<Parts>[] = [
+  ...ACTIONS.filter(
+    ({ id }) => !TILING.has(id) || IN_CARD.has(id)
+    // A close by the hand asks first where the Pane says what it ends
+    // (`closing.ts`): the key and the sidebar's row, as a tab's ×.
+  ).map((action) => (action.id === "pane.close" ? asking(action) : action)),
+  // And what a close took comes back, there alone.
+  REOPEN,
+]
 
 /** The action `id` as the hand runs it from what the window draws, a
  * row's × or a menu's line: the new window's own where it has one, as

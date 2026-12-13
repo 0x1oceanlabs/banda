@@ -121,7 +121,13 @@ PR.
   Enter). What the window draws runs an action as its key does there
   (`byHand`). It is a courtesy to the hand and no right: a Pane that
   closes itself (`PaneProps.close`), an Agent's close and the CLI's are
-  not asked, and the engine checks nothing. Only the root
+  not asked, and the engine checks nothing. What a close took comes
+  back: the engine keeps the Pane a Task's Group closed last
+  (`Workspace.closed`), and one action of the new window's own,
+  `pane.reopen` (Ctrl Shift T; `REOPEN` in `window/closing.ts`), asks it
+  back by `workspaces.reopen`. + ends with "Reopen ‹its name›" while
+  there is one, but while a Pane that is the same by its kind's
+  `identity` stands, which the engine does not know (`closedIn`). Only the root
   takes `next/`, through its door, and `next/` takes of the Tiling the
   tile and what reads the arrangement, by name, and none of the old
   layout (`architecture.test.ts`). Today's window is frozen: fixes only,

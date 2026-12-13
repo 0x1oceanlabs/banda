@@ -13,11 +13,17 @@
  * It keeps nothing but the question while it stands, one for each
  * Window, as a menu its being open. It is here and not in `next/`,
  * which only the Window's root takes: the keys' list reads it too.
+ *
+ * And what a close took comes back by one more action of the new
+ * window's own, `pane.reopen` (`REOPEN`): the engine kept it, and the
+ * engine brings it back (`workspaces.reopen`).
  */
 import { Store } from "@banda/core"
 import type { Action } from "@banda/ui/module"
 import { saidNow } from "../registry"
+import type { Plan } from "../tiling/arrange"
 import { focused, focusEntry, type Workspaces } from "../tiling/model"
+import { reopening } from "../tiling/opening"
 
 /** The Pane the Person is asked about, and what closes it. */
 export type Asked = { entry: string; close: () => void }
@@ -73,4 +79,23 @@ export function asking<
       on.closing.ask(entry, () => action.run(on, { ...args, entry }))
     },
   }
+}
+
+/**
+ * Brings back the Pane the Task in focus closed last (row 56), by the
+ * key and by the last line of the side panel's +: one call of the
+ * engine's, which kept it. Nothing while there is none to bring. The
+ * new window's alone: the one the Person knows stays as it is (ADR
+ * 0188, decision 7), so `banda act` has no such action yet, and the
+ * call itself is `banda call workspaces.reopen`. A browser Pane keeps
+ * the same key for its own tab closed last, while the focus is in it.
+ */
+export const REOPEN: Action<{
+  change: (how: (workspaces: Workspaces) => Plan | undefined) => void
+}> = {
+  id: "pane.reopen",
+  section: "Panes",
+  title: "Reopen the Pane closed last",
+  keys: [{ code: "KeyT", ctrl: true, shift: true }],
+  run: (on) => on.change(reopening),
 }
