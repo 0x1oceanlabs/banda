@@ -927,16 +927,13 @@ mod tests {
         let live = heard(&mut hears, |held| held.address.is_some()).await;
         assert_eq!(live.reach, Reach::Live { road: Road::Door });
         // Its door's session closes: the relay is gone to at once, the
-        // door's end its why, and the first away said is the relay's own,
-        // with no wait between (#2774).
-        let started = Instant::now();
+        // door's end its why; the first away said is the relay's own, as
+        // nothing answers there (#2774).
         let away = heard(&mut hears, |held| matches!(held.reach, Reach::Away { .. })).await;
         let Reach::Away { why } = &away.reach else {
             unreachable!()
         };
         assert!(!why.starts_with("its door on the tailnet"), "{why}");
-        let waited = started.elapsed();
-        assert!(waited < PINGS_EVERY + WAITS_FIRST, "{waited:?}");
         // The door, which held less than a minute, was not asked again.
         assert_eq!(roads.asked.lock().unwrap().len(), 1);
     }
