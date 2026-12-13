@@ -1114,6 +1114,12 @@ mod tests {
         // The recovery phrase opens every Project's file (ADR 0184): the
         // owner's, so an admin's at least.
         let sealing = ["network.phrase"];
+        // A ping is a go to another machine of the network, as `dial`'s
+        // (#3043): an admin's, and their Agent's where they trust its
+        // Project, which proves the network as they do (Roma's word on
+        // #3043, central's ruling of 2026-12-13), by its pass.
+        let pinged = "network.ping";
+        assert!(methods[pinged].pass, "{pinged} is reached by a pass");
         // And no other method needs `Administer`.
         let administered: Vec<&String> = (methods.iter())
             .filter(|(_, method)| method.right == Administer)
@@ -1125,6 +1131,7 @@ mod tests {
             .chain(accounts)
             .chain(members)
             .chain(sealing)
+            .chain([pinged])
             .collect();
         let mut listed = listed;
         listed.sort();
@@ -1218,6 +1225,10 @@ mod tests {
                 "it reads the network's log, for the Person alone to hand to another machine",
             ),
             (
+                "network.ping",
+                "it goes to another machine of the network and says how, keeping nothing",
+            ),
+            (
                 "network.asking",
                 "it says which devices ask to be paired, for the Person alone",
             ),
@@ -1298,6 +1309,10 @@ mod tests {
             (
                 "machines.get",
                 "an Agent reads what this machine is, as its pass hears the name in the welcome and on `machine.named` (#843)",
+            ),
+            (
+                "network.ping",
+                "an Agent proves the network as its Person does, keeping nothing (#3043)",
             ),
             (
                 "network.quiet",

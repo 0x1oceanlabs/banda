@@ -189,6 +189,9 @@ pub(crate) struct Dialler {
     /// last go there found it (#3045): a line refused, or away and
     /// waiting, opens no connection.
     pub(crate) reaches: Reaches,
+    /// The seed of the key this machine's window last dialled or went by,
+    /// for a ping as that window (`network.ping`): in memory alone.
+    window: std::sync::Mutex<Option<Seed>>,
     /// A test's: the addresses the machine is found at besides its relay.
     #[cfg(test)]
     near: std::sync::Mutex<Vec<SocketAddr>>,
@@ -297,6 +300,17 @@ fn line(seed: &Seed, host_key: &str, relay: &str) -> Result<Line, Refusal> {
 }
 
 impl Dialler {
+    /// Keeps `seed` as the key this machine's window goes by.
+    pub(crate) fn handed(&self, seed: &Seed) {
+        *self.window.lock().unwrap() = Some(seed.clone());
+    }
+
+    /// The seed of the key this machine's window last went by in this
+    /// run, if it went.
+    pub(crate) fn window_seed(&self) -> Option<Seed> {
+        self.window.lock().unwrap().clone()
+    }
+
     /// The loopback port that carries each connection to the door of the
     /// machine of `host_key` (base64url), at `relay`, dialled by `seed`'s
     /// key: the one it had, or a new one. Nothing is dialled yet: the
@@ -549,6 +563,27 @@ impl Dialler {
     /// Closes the connection kept for `line`'s machine, for `why`, so the
     /// next stream dials anew. One being made is new already, and is left
     /// to be made.
+    /// Whether `seed`'s key holds a connection to the machine of
+    /// `host_key` at `relay` now, or one is being made.
+    pub(crate) fn connected(&self, seed: &Seed, host_key: &str, relay: &str) -> bool {
+        let Ok(line) = line(seed, host_key, relay) else {
+            return false;
+        };
+        let Ok(connections) = self.connections.try_lock() else {
+            return true;
+        };
+        (connections.get(&line))
+            .is_some_and(|slot| slot.try_lock().map_or(true, |kept| kept.is_some()))
+    }
+
+    /// Closes `seed`'s key's connection to the machine of `host_key` at
+    /// `relay`, which a ping opened and nothing else held.
+    pub(crate) async fn let_go(&self, seed: &Seed, host_key: &str, relay: &str) {
+        if let Ok(line) = line(seed, host_key, relay) {
+            self.forget(&line, b"a ping ended").await;
+        }
+    }
+
     async fn forget(&self, line: &Line, why: &[u8]) {
         let slot = self.connections.lock().await.get(line).cloned();
         if let Some(slot) = slot

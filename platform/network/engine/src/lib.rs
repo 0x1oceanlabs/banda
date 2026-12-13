@@ -72,7 +72,9 @@ mod shown;
 
 pub use dialled::{Dial, Dialled, DialledTeam, Seed, Signer, TeamAt, TeamDoor};
 use files::{keep_json, read_or_none, read_or_set_aside, set_aside};
-pub use going::{Coming, Gone, Hello, Reach, Reached, Road, WAITS_FIRST, WAITS_MOST, Welcomed};
+pub use going::{
+    Coming, Gone, Hello, Ping, Reach, Reached, Road, Step, WAITS_FIRST, WAITS_MOST, Welcomed,
+};
 use handed::reaching;
 pub use invited::{Invitation, InvitationId, Inviting, Link, NEEDS};
 use invited::{Invited, Owner, live, person};
@@ -1892,6 +1894,18 @@ banda_kernel::methods! {
         /// stands there (`reach`): a machine that refused it, or one away
         /// and waiting, is dialled again only as the Person asks (`retry`).
         call dial(Dial) -> Dialled, Administer, here;
+        /// Goes to another machine now, and says each step as it happens:
+        /// each road tried, the door on the tailnet first, then the relay;
+        /// whether its door said welcome or refused, in its own words, and
+        /// in how many milliseconds; then where the go left the one that
+        /// went (#3043). It goes as this machine's window, by the key the
+        /// window last went by in this engine's run, or `as_machine`, by
+        /// this machine's host key to another machine of its network. It
+        /// is the window's own go, asked again now, yet it keeps nothing:
+        /// where the window stands there is not written, and a relay
+        /// connection it opened closes as it ends. An Agent proves the
+        /// network as its Person does, by `banda call`.
+        stream ping(Ping) -> Step, Administer, read, pass;
         /// Says a team's machine the window reached at its door on the
         /// tailnet, where it is that device (#2867, path B): this engine
         /// comes to that door too, as that device by the seed main hands,

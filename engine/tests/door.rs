@@ -1596,6 +1596,11 @@ async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_th
     assert_eq!(mine.expect("her own entry")["person"], ann, "{read}");
     let refused = commanded(&mut session, "network.list", None, json!({})).await;
     assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");
+    // A ping goes to another machine as an admin's go does (#3043).
+    let ping = json!({ "type": "stream", "id": 1, "method": "network.ping",
+        "params": { "machine": "devbox" } });
+    let refused = called(&mut session, ping).await;
+    assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");
     let offered = json!({ "role": "viewer" });
     let refused = commanded(&mut session, "network.invite", None, offered).await;
     assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");

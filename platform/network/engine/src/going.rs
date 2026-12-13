@@ -68,6 +68,31 @@ pub enum Road {
     Relay,
 }
 
+/// One step of a go, said as it happens, as a ping hears it: a road tried,
+/// and how it ended, in the milliseconds since it was tried; then where
+/// the go left this device there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
+#[serde(tag = "step", rename_all = "snake_case")]
+#[ts(export, export_to = "network/")]
+pub enum Step {
+    /// A road is tried: its door on the tailnet at that address, or its
+    /// key at that relay.
+    Trying { road: Road, by: String },
+    /// Its door said welcome by it.
+    Welcome { road: Road, ms: u64 },
+    /// Its door refused, in its own words.
+    Refused {
+        road: Road,
+        code: Code,
+        why: String,
+        ms: u64,
+    },
+    /// No answer of that machine's own came by it, and why.
+    Unanswered { road: Road, why: String, ms: u64 },
+    /// The go ended: where it left the one that went.
+    Ended { reach: Reach },
+}
+
 /// The first wait before a machine away is dialled again; each away after
 /// doubles it, to [`WAITS_MOST`].
 pub const WAITS_FIRST: Duration = Duration::from_secs(1);
@@ -284,6 +309,7 @@ impl crate::NetworkModule {
             team,
             retry,
         } = dial;
+        self.paired.0.dialler.handed(&seed);
         let Some(relay) = relay else {
             if team.is_some() {
                 return Err(Refusal::invalid("`team` is for a dial through a relay."));
@@ -299,6 +325,105 @@ impl crate::NetworkModule {
             port: Some(port),
             reach: None,
         })
+    }
+}
+
+/// What a ping asks: the machine, and whose go.
+#[derive(Deserialize, JsonSchema, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export, export_to = "network/")]
+pub struct Ping {
+    /// The machine, by its host key or its name.
+    pub(crate) machine: String,
+    /// This machine goes there by its host key, as its log and the Quiet
+    /// do, in place of its window's device.
+    #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
+    pub(crate) as_machine: bool,
+}
+
+impl crate::NetworkModule {
+    /// Goes to `ping`'s machine now, saying each step as it happens and
+    /// then where the go left the one that went (`network.ping`): as the
+    /// device of the window's key this engine was handed in this run, or
+    /// as this machine.
+    pub(crate) async fn ping(&self, _: Call, ping: Ping) -> Result<Stream, Refusal> {
+        let (told, steps) = tokio::sync::mpsc::channel(32);
+        let paired = self.paired.clone();
+        let named = |host_key: &str, name: Option<&str>| {
+            ping.machine == host_key || name == Some(ping.machine.as_str())
+        };
+        if ping.as_machine {
+            let other = (paired.others().into_iter())
+                .find(|other| named(&other.host_key, other.name.as_deref()))
+                .ok_or_else(|| {
+                    Refusal::not_found("No other machine of this network is called so.")
+                })?;
+            let device = DeviceId::of_machine(&paired.host_key_text());
+            tokio::spawn(async move {
+                let went = paired.as_machine_told(
+                    &other.host_key,
+                    device,
+                    &other.doors,
+                    Some(told.clone()),
+                );
+                let went = went.await.map(|(road, _)| road);
+                tell(
+                    Some(&told),
+                    Step::Ended {
+                        reach: reach_of(went),
+                    },
+                );
+            });
+            return Ok(steps);
+        }
+        let seed = paired.0.dialler.window_seed().ok_or_else(|| {
+            Refusal::conflict(
+                "This machine's window has gone to no other machine since Banda started: open it, \
+                 or ping as this machine (`as_machine`).",
+            )
+        })?;
+        let key = URL_SAFE_NO_PAD.encode(seed.secret().public().as_bytes());
+        let device = (paired.paired_as(&key, None))
+            .ok_or_else(|| Refusal::conflict("This machine's window is paired here no more."))?;
+        let machine = (paired.reached(Some(device)).into_iter())
+            .find(|machine| named(&machine.host_key, Some(&machine.name)))
+            .ok_or_else(|| {
+                Refusal::not_found("This machine's window reaches no machine called so.")
+            })?;
+        let doors = (paired.0.hello.get())
+            .ok_or_else(|| Refusal::app_unavailable("This engine goes to no machine yet."))?
+            .clone();
+        tokio::spawn(async move {
+            let dialler = &paired.0.dialler;
+            let relay = machine.relay.as_deref();
+            // Kept by nothing: a relay connection the ping opened closes
+            // with it, and where the window stands there is not written.
+            let had = relay.is_some_and(|relay| dialler.connected(&seed, &machine.host_key, relay));
+            let mut by = AsDevice {
+                doors: doors.as_ref(),
+                dialler,
+                host_key: &machine.host_key,
+                device,
+                seed: &seed,
+                told: Some(told.clone()),
+            };
+            let roads = [(Road::Door, machine.door.as_deref()), (Road::Relay, relay)];
+            let roads: Vec<(Road, &str)> = (roads.into_iter())
+                .filter_map(|(road, by)| Some((road, by?)))
+                .collect();
+            let went = first_road(&roads, &mut by).await.map(|(road, ())| road);
+            if let (false, Some(relay)) = (had, relay) {
+                dialler.let_go(&seed, &machine.host_key, relay).await;
+            }
+            tell(
+                Some(&told),
+                Step::Ended {
+                    reach: reach_of(went),
+                },
+            );
+        });
+        Ok(steps)
     }
 }
 
@@ -381,6 +506,7 @@ impl Paired {
             host_key: &machine.host_key,
             device,
             seed: &seed,
+            told: None,
         };
         let reach = self::go(by, &dialler.reaches, there, &seed, retry).await?;
         let port = match (&reach, machine.relay) {
@@ -421,6 +547,18 @@ impl Paired {
         device: DeviceId,
         doors: &[String],
     ) -> Result<Box<dyn Welcomed>, Gone> {
+        let welcomed = self.as_machine_told(host_key, device, doors, None).await;
+        welcomed.map(|(_, welcomed)| welcomed)
+    }
+
+    /// The same, saying each step to `told` as it happens.
+    pub(crate) async fn as_machine_told(
+        &self,
+        host_key: &str,
+        device: DeviceId,
+        doors: &[String],
+        told: Option<Told>,
+    ) -> Result<(Road, Box<dyn Welcomed>), Gone> {
         let Some(lent) = self.0.hello.get() else {
             let why = "this engine goes to no machine yet".to_owned();
             return Err(Gone::Away { why, last: None });
@@ -435,9 +573,10 @@ impl Paired {
             host_key,
             device,
             said: None,
+            told,
         };
         match first_road(&roads, &mut by).await {
-            Ok((_, welcomed)) => Ok(welcomed),
+            Ok(went) => Ok(went),
             Err(Gone::Away { why, .. }) => Err(Gone::Away { why, last: by.said }),
             Err(refused) => Err(refused),
         }
@@ -485,16 +624,21 @@ pub(crate) async fn go(
     let roads: Vec<(Road, &str)> = (roads.into_iter())
         .filter_map(|(road, by)| Some((road, by?)))
         .collect();
-    let reach = match first_road(&roads, &mut ways).await {
-        Ok((road, ())) => Reach::Live { road },
+    let went = first_road(&roads, &mut ways).await;
+    Ok(going.end(reach_of(went.map(|(road, ())| road))))
+}
+
+/// Where a go that ended so leaves the one that went.
+fn reach_of(went: Result<Road, Gone>) -> Reach {
+    match went {
+        Ok(road) => Reach::Live { road },
         // Removed there: for good, until the Person asks again.
         Err(Gone::Refused(refusal)) => Reach::Refused {
             code: refusal.code,
             why: refusal.message,
         },
         Err(Gone::Away { why, .. }) => Reach::Away { why },
-    };
-    Ok(going.end(reach))
+    }
 }
 
 /// Why the one go to a machine reached it by no road.
@@ -536,6 +680,10 @@ pub(crate) trait Ways: Send {
     /// The door's welcome over `pipe`, its own refusal said after it
     /// proved the machine's host key, or none where no such answer came.
     async fn hello(&mut self, pipe: Box<dyn Pipe>) -> Result<Self::Welcome, Option<Refusal>>;
+
+    /// Hears each step of the go as it happens; a go nobody watches says
+    /// them to no one.
+    fn said(&mut self, _step: Step) {}
 }
 
 /// A device's go, by its key of `seed`: the door on the tailnet and the
@@ -546,6 +694,18 @@ struct AsDevice<'a> {
     host_key: &'a str,
     device: DeviceId,
     seed: &'a Seed,
+    told: Option<Told>,
+}
+
+/// Where a go says its steps, as a ping streams them.
+pub(crate) type Told = tokio::sync::mpsc::Sender<Value>;
+
+/// Says `step` to `told`, where a ping hears it.
+fn tell(told: Option<&Told>, step: Step) {
+    if let (Some(told), Ok(step)) = (told, serde_json::to_value(step)) {
+        // A ping no longer heard loses its step, never the go.
+        let _ = told.try_send(step);
+    }
 }
 
 #[async_trait]
@@ -570,6 +730,10 @@ impl Ways for AsDevice<'_> {
             .await
             .map(drop)
     }
+
+    fn said(&mut self, step: Step) {
+        tell(self.told.as_ref(), step);
+    }
 }
 
 /// This machine's go, by its host key, as `device`: the door on the
@@ -581,6 +745,7 @@ struct AsMachine<'a> {
     device: DeviceId,
     /// The last refusal a road said.
     said: Option<Refusal>,
+    told: Option<Told>,
 }
 
 #[async_trait]
@@ -606,6 +771,10 @@ impl Ways for AsMachine<'_> {
             self.said = Some(refusal.clone());
         }
         welcomed
+    }
+
+    fn said(&mut self, step: Step) {
+        tell(self.told.as_ref(), step);
     }
 }
 
@@ -637,6 +806,11 @@ pub(crate) async fn first_road<W: Ways>(
 ) -> Result<(Road, W::Welcome), Gone> {
     let (mut why, mut last) = (Vec::new(), None);
     for &(road, by) in roads {
+        ways.said(Step::Trying {
+            road,
+            by: by.to_owned(),
+        });
+        let began = Instant::now();
         // Its pipe's failure, or the hello's.
         let tried = async {
             match ways.pipe(road, by).await {
@@ -650,28 +824,40 @@ pub(crate) async fn first_road<W: Ways>(
             ))),
             Road::Relay => tried.await,
         };
-        match tried {
-            Ok(welcome) => return Ok((road, welcome)),
-            Err(Ok(Some(refusal))) if refusal.code == Code::Revoked => {
-                return Err(Gone::Refused(refusal));
+        let ms = u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let unanswered = match tried {
+            Ok(welcome) => {
+                ways.said(Step::Welcome { road, ms });
+                return Ok((road, welcome));
             }
             Err(Ok(Some(refusal))) => {
+                ways.said(Step::Refused {
+                    road,
+                    code: refusal.code,
+                    why: refusal.message.clone(),
+                    ms,
+                });
+                if refusal.code == Code::Revoked {
+                    return Err(Gone::Refused(refusal));
+                }
                 why.push(refusal.message.clone());
                 last = Some(refusal);
+                continue;
             }
             // The last road's own word stands, not a door's before it.
-            Err(Ok(None)) => {
-                why.push(match road {
-                    Road::Door => format!("its door on the tailnet, {by}, said nothing"),
-                    Road::Relay => "it said nothing through its relay".to_owned(),
-                });
-                last = None;
-            }
-            Err(Err(not)) => {
-                why.push(not);
-                last = None;
-            }
-        }
+            Err(Ok(None)) => match road {
+                Road::Door => format!("its door on the tailnet, {by}, said nothing"),
+                Road::Relay => "it said nothing through its relay".to_owned(),
+            },
+            Err(Err(not)) => not,
+        };
+        ways.said(Step::Unanswered {
+            road,
+            why: unanswered.clone(),
+            ms,
+        });
+        why.push(unanswered);
+        last = None;
     }
     if why.is_empty() {
         why.push("no road to it is known here".to_owned());
@@ -763,6 +949,8 @@ mod tests {
         /// The door on the tailnet takes its time, for ever.
         slow: bool,
         tried: Vec<Road>,
+        /// The steps the go said, in order.
+        steps: Vec<Step>,
     }
 
     #[async_trait]
@@ -783,6 +971,76 @@ mod tests {
                 _ => self.relay.clone(),
             }
         }
+
+        fn said(&mut self, step: Step) {
+            self.steps.push(step);
+        }
+    }
+
+    /// A ping hears the go road by road, as it happens (#3043): each road
+    /// tried, then its door's welcome, its refusal by code and words, or
+    /// why no answer came, each in the milliseconds it took.
+    #[tokio::test(start_paused = true)]
+    async fn a_go_says_each_road_as_it_is_tried_and_how_it_ended() {
+        let (door, relay) = ("https://arc.example.ts.net", "https://relay.example.net");
+        let roads = [(Road::Door, door), (Road::Relay, relay)];
+        let trying = |road, by: &str| Step::Trying {
+            road,
+            by: by.to_owned(),
+        };
+        let said = |door, slow| Said {
+            door,
+            relay: Ok(()),
+            slow,
+            tried: Vec::new(),
+            steps: Vec::new(),
+        };
+        let forbidden = Refusal::forbidden("You are no member here yet.");
+        let mut by = said(Err(Some(forbidden.clone())), false);
+        first_road(&roads, &mut by).await.unwrap();
+        let refused = Step::Refused {
+            road: Road::Door,
+            code: Code::Forbidden,
+            why: forbidden.message,
+            ms: 0,
+        };
+        let welcome = Step::Welcome {
+            road: Road::Relay,
+            ms: 0,
+        };
+        let steps = [
+            trying(Road::Door, door),
+            refused,
+            trying(Road::Relay, relay),
+            welcome.clone(),
+        ];
+        assert_eq!(by.steps, steps);
+        // A door that takes too long says so, in the time it was given.
+        let mut by = said(Ok(()), true);
+        first_road(&roads, &mut by).await.unwrap();
+        let slow = Step::Unanswered {
+            road: Road::Door,
+            why: format!("its door on the tailnet, {door}, took too long"),
+            ms: u64::try_from(DOOR_WITHIN.as_millis()).unwrap(),
+        };
+        let steps = [
+            trying(Road::Door, door),
+            slow,
+            trying(Road::Relay, relay),
+            welcome,
+        ];
+        assert_eq!(by.steps, steps);
+        // Removed there: its word is the last step, and no relay is tried.
+        let removed = Refusal::new(Code::Revoked, "This device was removed from this machine.");
+        let mut by = said(Err(Some(removed.clone())), false);
+        first_road(&roads, &mut by).await.unwrap_err();
+        let refused = Step::Refused {
+            road: Road::Door,
+            code: Code::Revoked,
+            why: removed.message,
+            ms: 0,
+        };
+        assert_eq!(by.steps, [trying(Road::Door, door), refused]);
     }
 
     /// The one rule of a go (#3045, card 2 of the review of 2026-12-12):
@@ -799,6 +1057,7 @@ mod tests {
             relay: Ok(()),
             slow,
             tried: Vec::new(),
+            steps: Vec::new(),
         };
         let forbidden = Refusal::forbidden("You are no member here yet.");
         // A Person who is no member there yet, a goodbye no host key
