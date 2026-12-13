@@ -1608,6 +1608,31 @@ it.live(
 )
 
 it.live(
+  "a machine ssh is in at is reached by its forward, not its relay, where its door on the tailnet does not answer (#3045)",
+  () =>
+    Effect.gen(function* () {
+      const key = "q".repeat(43)
+      const relayed = yield* doorOf(key)
+      const { port } = relayed.address() as AddressInfo
+      const fake = fakeSsh({ hostKey: key })
+      const proved = join(fake.dir, "host-keys.json")
+      const dial = () => Effect.succeed({ port })
+      const toml = `${DEVBOX_TOML}relay = "https://relay.example"\n`
+      yield* Effect.gen(function* () {
+        const live = yield* reaches((host) => host.state === "live")
+        expect(live).toMatchObject({ route: "ssh" })
+        expect(fake.runs("-N")).toHaveLength(1)
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          hostsOn(fake, { door: 200 }, toml, undefined, KEY, proved, dial)
+        )
+      )
+    }).pipe(Effect.scoped),
+  20_000
+)
+
+it.live(
   "a live machine is one whose door answers: through the forward too, it is away once its door says nothing, and the next go asks how its engine runs",
   () =>
     Effect.gen(function* () {
