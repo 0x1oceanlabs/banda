@@ -69,7 +69,9 @@ pub struct Held {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub address: Option<String>,
-    /// Why it moved or ended, where the hold did so.
+    /// Why it moved or went anew, where the hold did so: said until it
+    /// is live again, and with that, so a listener that reads only the
+    /// last of a quick change still reads it.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub why: Option<String>,
@@ -174,7 +176,7 @@ impl Holding {
                 continue;
             };
             self.say(Held {
-                why: why.take(),
+                why: why.clone(),
                 ..Held::of(Reach::Connecting)
             });
             let (reach, session) = match self.go(&machine).await {
@@ -191,7 +193,7 @@ impl Holding {
                 self.wait().await;
                 continue;
             };
-            match self.live(*road, session, &machine).await {
+            match self.live(*road, session, &machine, why.take()).await {
                 Ended::Unheard => continue,
                 Ended::Dropped(dropped) => why = Some(dropped),
             }
@@ -277,16 +279,18 @@ impl Holding {
 
     /// Live there on `road`, by `session`, until that road ends; through
     /// the relay, moving to the door on the tailnet once it says welcome.
+    /// `why` it went anew is said with it.
     async fn live(
         &mut self,
         mut road: Road,
         mut session: Box<dyn Welcomed>,
         machine: &crate::Machine,
+        why: Option<String>,
     ) -> Ended {
         let Some(address) = self.address(road, machine).await else {
             return Ended::Dropped("its relay carries no port here".to_owned());
         };
-        self.held_at(road, address, None, machine);
+        self.held_at(road, address, why, machine);
         let mut since = Instant::now();
         let mut next_door = since + self.door_wait;
         let mut pings = tokio::time::interval(PINGS_EVERY);
@@ -532,10 +536,14 @@ mod tests {
         let mut held = holding(&paired, device, said);
         let started = Instant::now();
         let session = Box::new(Session(Arc::default()));
-        let live = tokio::spawn(async move { held.live(Road::Relay, session, &machine).await });
+        let live =
+            tokio::spawn(async move { held.live(Road::Relay, session, &machine, None).await });
 
         // Live through the relay, at this machine's port on its connection.
-        hears.changed().await.unwrap();
+        tokio::time::timeout(WAITS_LONG, hears.changed())
+            .await
+            .expect("said in time")
+            .unwrap();
         let now = hears.borrow_and_update().clone();
         assert_eq!(now.reach, Reach::Live { road: Road::Relay });
         assert!(
@@ -548,7 +556,10 @@ mod tests {
         assert_eq!(now.why, None);
         // The door is asked after 10 s and does not answer, then 20 s
         // after that it says welcome: the hold moves there, and says why.
-        hears.changed().await.unwrap();
+        tokio::time::timeout(WAITS_LONG, hears.changed())
+            .await
+            .expect("said in time")
+            .unwrap();
         let now = hears.borrow_and_update().clone();
         assert_eq!(now.reach, Reach::Live { road: Road::Door });
         assert_eq!(now.address.as_deref(), Some("wss://arc.example.ts.net/ws"));
@@ -584,7 +595,7 @@ mod tests {
         let pongs = [Pong::Silent, Pong::Answers, Pong::Silent, Pong::Silent];
         let session = Box::new(Session(Arc::new(Mutex::new(pongs.into()))));
         let started = Instant::now();
-        let Ended::Dropped(why) = held.live(Road::Door, session, &machine).await else {
+        let Ended::Dropped(why) = held.live(Road::Door, session, &machine, None).await else {
             panic!("it is heard")
         };
         assert_eq!(
@@ -599,7 +610,7 @@ mod tests {
         // A session that closes ends it at the next ping.
         let session = Box::new(Session(Arc::new(Mutex::new([Pong::Closed].into()))));
         let started = Instant::now();
-        let Ended::Dropped(why) = held.live(Road::Door, session, &machine).await else {
+        let Ended::Dropped(why) = held.live(Road::Door, session, &machine, None).await else {
             panic!("it is heard")
         };
         assert!(why.ends_with("it closed the session"), "{why}");
@@ -637,9 +648,10 @@ mod tests {
         let mut one = paired.held(at(), start);
         let two = paired.held(at(), |_| unreachable!("one hold for a device at a machine"));
         assert_eq!(paired.0.dialler.holds.lock().unwrap().len(), 1);
-        one.wait_for(|held| held.reach == Reach::Live { road: Road::Door })
-            .await
-            .unwrap();
+        heard(&mut one, |held| {
+            held.reach == Reach::Live { road: Road::Door }
+        })
+        .await;
         assert_eq!(
             two.borrow().address.as_deref(),
             Some("wss://arc.example.ts.net/ws")
@@ -667,10 +679,10 @@ mod tests {
         roads.hellos.lock().unwrap().push_back(Err(Some(removed)));
         let (_dir, paired, device, _) = here(roads.clone(), None);
         let mut hears = paired.held(at(), |said| holding(&paired, device, said));
-        hears
-            .wait_for(|held| matches!(held.reach, Reach::Refused { .. }))
-            .await
-            .unwrap();
+        heard(&mut hears, |held| {
+            matches!(held.reach, Reach::Refused { .. })
+        })
+        .await;
         tokio::time::sleep(WAITS_LONG).await;
         assert_eq!(
             roads.asked.lock().unwrap().len(),
@@ -680,11 +692,7 @@ mod tests {
         // The Person asks again, and the door lets this device in now.
         let retried = paired.go(None, host(), Seed([1; 32]), true).await.unwrap();
         assert_eq!(retried.reach, Some(Reach::Live { road: Road::Door }));
-        let held = hears
-            .wait_for(|held| held.address.is_some())
-            .await
-            .unwrap()
-            .clone();
+        let held = heard(&mut hears, |held| held.address.is_some()).await;
         assert_eq!(held.reach, Reach::Live { road: Road::Door });
     }
 
@@ -694,26 +702,25 @@ mod tests {
         roads.sessions.lock().unwrap().push_back(vec![Pong::Closed]);
         let (_dir, paired, device, _) = here(roads.clone(), None);
         let mut hears = paired.held(at(), |said| holding(&paired, device, said));
-        hears.wait_for(|held| held.address.is_some()).await.unwrap();
-        // Its session closes: the hold says why as it goes again.
-        let again = hears
-            .wait_for(|held| held.why.is_some())
-            .await
-            .unwrap()
-            .clone();
-        assert_eq!(again.reach, Reach::Connecting);
-        let why = again.why.unwrap();
-        assert_eq!(
-            why,
-            "its door on the tailnet stopped answering: it closed the session"
-        );
-        let live = hears
-            .wait_for(|held| held.address.is_some())
-            .await
-            .unwrap()
-            .clone();
-        assert_eq!(live.reach, Reach::Live { road: Road::Door });
+        let live = heard(&mut hears, |held| held.address.is_some()).await;
+        assert_eq!(live.why, None);
+        // Its session closes: the hold goes again, and the road it holds
+        // after says why, as a listener may read only that.
+        let again = heard(&mut hears, |held| {
+            held.why.is_some() && held.address.is_some()
+        })
+        .await;
+        assert_eq!(again.reach, Reach::Live { road: Road::Door });
+        let why = "its door on the tailnet stopped answering: it closed the session";
+        assert_eq!(again.why.as_deref(), Some(why));
         assert_eq!(roads.asked.lock().unwrap().len(), 2);
+    }
+
+    /// What `hears` says once `said` holds, failing where no hold says it
+    /// in [`WAITS_LONG`], rather than waiting on.
+    async fn heard(hears: &mut watch::Receiver<Held>, said: impl FnMut(&Held) -> bool) -> Held {
+        let heard = tokio::time::timeout(WAITS_LONG, hears.wait_for(said));
+        heard.await.expect("said in time").unwrap().clone()
     }
 
     /// Longer than any wait a hold keeps of its own.
