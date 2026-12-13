@@ -219,6 +219,7 @@ network.hand	administer	act	command	-	-	-	-
 network.invitation	read	read	call	-	-	-	-
 network.invite	read	act	command	-	-	-	-
 network.join	administer	act	command	-	-	-	-
+network.keep_phrase	administer	act	command	-	-	-	-
 network.leave	read	act	command	-	-	yes	-
 network.list	administer	read	call	-	-	-	-
 network.log	administer	read	call	-	-	-	-

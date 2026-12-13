@@ -320,6 +320,8 @@ export const DOES = {
   "devices.quieted": "read",
   "network.phrase": "act",
   "devices.phrase": "act",
+  "network.keep_phrase": "act",
+  "devices.keep_phrase": "act",
   "network.seal_key": "act",
   "devices.seal_key": "act",
   "network.shown": "read",
