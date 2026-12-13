@@ -1229,6 +1229,156 @@ async fn a_project_handed_on_is_read_here_and_lands_only_where_it_went() {
     assert_eq!(again.projects[0].epoch, 5, "past the move's 4");
 }
 
+/// Moves `id` from `from` to the machine whose engine's folder is `to_root`
+/// by a file at `file`, which `to` lands in `folder`: what `to` answers.
+async fn move_by_file(
+    (from, to): (&Kernel, &Kernel),
+    id: ProjectId,
+    to_root: &Path,
+    (file, folder): (&Path, &Path),
+    by: Participant,
+) -> Result<ProjectSummary, Refusal> {
+    hand_on(from, id, &host_of(to_root), "there", by).await;
+    let made = std::fs::File::create(file).unwrap();
+    let sealed = banda_kernel::SealedFor::Machine("machine-key".to_owned());
+    from.pack(id, sealed, made).await.unwrap();
+    land_moved(to, file, folder, by).await
+}
+
+/// The notes of the Project `id` on `kernel`, as `by` reads them.
+async fn notes_of(kernel: &Kernel, by: Participant, id: ProjectId) -> Value {
+    let listed = kernel.call(by, "notes.list", Some(id), None, Value::Null);
+    listed.await.unwrap()["items"].clone()
+}
+
+/// Lands the move's file at `file` on `to`, in `folder`.
+async fn land_moved(
+    to: &Kernel,
+    file: &Path,
+    folder: &Path,
+    by: Participant,
+) -> Result<ProjectSummary, Refusal> {
+    let landing = Landing {
+        folder: folder.to_owned(),
+        copy: false,
+        trusted: false,
+        by,
+    };
+    let opened = std::fs::File::open(file).unwrap();
+    let landed = to.unpack(opened, Opening::Machine, landing).await;
+    landed.map(|(_, summary)| summary)
+}
+
+/// A Project moved back takes the place of the copy it left, under its id,
+/// and so on each move; a file of it that is the older is refused; one of
+/// a copy that changed apart from the one here replaces nothing, and fences
+/// the one here till the Person keeps it (#3064).
+#[tokio::test]
+async fn a_project_moved_back_replaces_its_copy_and_two_changed_apart_are_doubled() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let owner = PersonId::new();
+    let notes = Notes::default();
+    let person = Participant::Person(owner);
+    let (here, there) = (
+        open(a.path(), owner, &notes).await,
+        open(b.path(), owner, &notes).await,
+    );
+    let project = create(&here, owner, "Atlas").await;
+    add(&here, person, &project, "first").await.unwrap();
+
+    let to_b = (a.path().join("1.banda"), b.path().join("Atlas"));
+    let moves = (&*here, &*there);
+    let landed = move_by_file(moves, project.id, b.path(), (&to_b.0, &to_b.1), person);
+    assert_eq!(landed.await.unwrap().id, project.id);
+    add(&there, person, &project, "on b").await.unwrap();
+    let to_a = (b.path().join("2.banda"), a.path().join("Back"));
+    let moves = (&*there, &*here);
+    let back = move_by_file(moves, project.id, a.path(), (&to_a.0, &to_a.1), person).await;
+    assert_eq!(back.unwrap().id, project.id, "under its own id");
+    assert_eq!(
+        notes_of(&here, person, project.id).await,
+        json!(["first", "on b"])
+    );
+    add(&here, person, &project, "back").await.unwrap();
+    assert_eq!(
+        here.projects().await.len(),
+        1,
+        "in the place of the one it left"
+    );
+    let older = land_moved(&here, &to_a.0, &a.path().join("Older"), person).await;
+    let older = older.unwrap_err();
+    assert!(
+        older.message.contains("on this machine already"),
+        "{older:?}"
+    );
+    let to_b = (a.path().join("3.banda"), b.path().join("Again"));
+    let moves = (&*here, &*there);
+    let again = move_by_file(moves, project.id, b.path(), (&to_b.0, &to_b.1), person).await;
+    assert_eq!(again.unwrap().id, project.id, "and again there");
+
+    // Taken back here as there it changed too: two copies changed apart.
+    here.take_back(project.id, 3, person).await.unwrap();
+    add(&here, person, &project, "here alone").await.unwrap();
+    add(&there, person, &project, "there alone").await.unwrap();
+    let to_a = (b.path().join("4.banda"), a.path().join("Apart"));
+    let moves = (&*there, &*here);
+    let apart = move_by_file(moves, project.id, a.path(), (&to_a.0, &to_a.1), person).await;
+    let apart = apart.unwrap_err();
+    assert!(apart.message.contains("keep one copy"), "{apart:?}");
+    assert!(!to_a.1.exists() || std::fs::read_dir(&to_a.1).unwrap().next().is_none());
+    let fenced = add(&here, person, &project, "late").await.unwrap_err();
+    assert!(fenced.message.contains("keep one copy"), "{fenced:?}");
+    let twice = land_moved(&here, &to_a.0, &a.path().join("Twice"), person).await;
+    assert!(twice.unwrap_err().message.contains("keep one copy"));
+    let kept = json!(["first", "on b", "back", "here alone"]);
+    assert_eq!(
+        notes_of(&here, person, project.id).await,
+        kept,
+        "read, and nothing replaced"
+    );
+    // Kept here: taken back past both.
+    here.take_back(project.id, 4, person).await.unwrap();
+    add(&here, person, &project, "kept here").await.unwrap();
+}
+
+/// A Person's backup of a Project made where it arrived replaces the copy
+/// it left, fenced since, whatever its epoch: its log holds the move. A
+/// second file of a copy changed apart leaves the fence up as it was.
+#[tokio::test]
+async fn a_backup_made_where_it_arrived_replaces_the_copy_it_left() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let owner = PersonId::new();
+    let notes = Notes::default();
+    let person = Participant::Person(owner);
+    let (here, there) = (
+        open(a.path(), owner, &notes).await,
+        open(b.path(), owner, &notes).await,
+    );
+    let project = create(&here, owner, "Atlas").await;
+    let to_b = (a.path().join("1.banda"), b.path().join("Atlas"));
+    let moves = (&*here, &*there);
+    let landed = move_by_file(moves, project.id, b.path(), (&to_b.0, &to_b.1), person);
+    assert_eq!(landed.await.unwrap().id, project.id);
+    add(&there, person, &project, "on b").await.unwrap();
+
+    let file = b.path().join("backup.banda");
+    let made = std::fs::File::create(&file).unwrap();
+    let whose = banda_kernel::SealedFor::Person(owner);
+    there.pack(project.id, whose, made).await.unwrap();
+    let landing = Landing {
+        folder: a.path().join("Restored"),
+        copy: false,
+        trusted: false,
+        by: person,
+    };
+    let opened = std::fs::File::open(&file).unwrap();
+    let restored = here.unpack(opened, Opening::Phrase("right".to_owned()), landing);
+    let (_, restored) = restored.await.unwrap();
+    assert_eq!(restored.id, project.id, "under its own id");
+    assert_eq!(here.projects().await.len(), 1);
+    assert_eq!(notes_of(&here, person, project.id).await, json!(["on b"]));
+}
+
 /// A Project is not handed on while one of its effects runs, whose end
 /// neither machine would then write; once it settled, it is, and what
 /// still waits goes with it: a worker here leases none of it.

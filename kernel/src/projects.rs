@@ -1304,6 +1304,13 @@ impl Kernel {
         OneProject { project }: OneProject,
     ) -> Result<(), Refusal> {
         access::within(ask.only, Some(project))?;
+        self.forget(project).await
+    }
+
+    /// Takes the Project out of the list and its data out of sight, as
+    /// `projects.remove` does: refused where its Copies or another Banda
+    /// would lose it.
+    pub(crate) async fn forget(&self, project: ProjectId) -> Result<(), Refusal> {
         // Its Copies are folders only its manifest names: forgotten with
         // it, nothing would find them again (ADR 0145, decision 5).
         if let Some(Entry::Open(open)) = self.projects.read().await.get(&project) {

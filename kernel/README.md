@@ -106,8 +106,15 @@ The kernel holds only what every module needs, and it names no module.
   takes it back at the next epoch, as `take_back` does
   (`project.taken_back {epoch + 1}`), so a copy of the move is the older
   wherever the two meet. Either is written into the landed log before the
-  Project opens. Not
-  yet: the move that
+  Project opens. A file of a Project already here meets it by lineage
+  (`handed::meets`, #3064): refused where it is the older (its last
+  handing event is in the log here, or it has none); it takes the copy's
+  place, under the Project's own id, where that copy was handed on by a
+  move the file's log holds (refused where its Copies or another Banda
+  would lose it, as `projects.remove` is); else the two changed apart,
+  and the copy here is fenced by `project.doubled {epoch}` ("keep one
+  copy"), a fence up already staying: `take_back` keeps it, removing it
+  keeps the other. Not yet: the move that
   carries it (`projects.move`, step 4b), a Copy's folder, a folder that
   is no repository, the window's screens that restore a file (step 5),
   and a team member's file (#2949, #3049, #3064).
