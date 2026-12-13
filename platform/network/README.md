@@ -268,6 +268,9 @@ reach is written, and its relay road is a connection of its own
 the one kept for the page or the log. Its right is a go's, Administer,
 and a pass reaches it (`pass`): an admin's Agent, in a Project they
 trust, calls it with `banda call network.ping '{"machine":"devbox"}'`.
+It is asked on this machine alone: a device at the door goes as itself.
+The window's key is the one its last dial here went by, until main goes
+by the engine's go alone (1c PR 4).
 `kernel/tests/architecture.rs` holds that the engine implements no other
 trait of this crate but the lists' (`network-traits-in-engine`), and that
 only the relay's adapter, `dialled.rs` and `relayed.rs`, names iroh here
