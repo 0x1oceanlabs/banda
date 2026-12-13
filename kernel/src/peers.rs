@@ -155,20 +155,13 @@ pub trait Machines: Send + Sync + 'static {
     async fn gather(&self, gather: Gather) -> Vec<Gathered>;
 }
 
-/// The road, once the engine gave it, and this machine's first opening
-/// of its Projects, which a read of every Project waits for (#3186).
+/// The road, once the engine gave it, and the Projects this machine
+/// found as it started and has not opened yet, which a read of every
+/// Project waits for (#3186).
 #[derive(Default)]
 pub(crate) struct Peers {
     road: OnceLock<Arc<dyn Machines>>,
-    opening: watch::Sender<Opening>,
-}
-
-/// The folders the engine found as it started, by the Project each
-/// names, in the order it opens them, and how many it tried.
-#[derive(Default)]
-struct Opening {
-    found: Vec<Option<ProjectId>>,
-    tried: usize,
+    untried: watch::Sender<Vec<ProjectId>>,
 }
 
 /// How long a read waits for the first opening: with [`EACH_READS`],
@@ -176,31 +169,17 @@ struct Opening {
 const OPENING: Duration = Duration::from_secs(1);
 
 impl Peers {
-    /// The engine found `found` as it starts, and opens them in turn.
-    pub(crate) fn opening(&self, found: Vec<Option<ProjectId>>) {
-        self.opening.send_replace(Opening { found, tried: 0 });
-    }
-
-    /// The engine tried `tried` of them: a reader hears once it tried all.
-    pub(crate) fn tried(&self, tried: usize) {
-        self.opening.send_if_modified(|opening| {
-            opening.tried = tried;
-            tried == opening.found.len()
-        });
+    /// The engine has yet to open `untried`, of the Projects it found.
+    pub(crate) fn untried(&self, untried: Vec<ProjectId>) {
+        self.untried.send_replace(untried);
     }
 
     /// Waits, within [`OPENING`], for this machine's first opening to
-    /// end: the Projects it had not tried yet when it did not.
+    /// end: the Projects it had not opened yet when it did not.
     pub(crate) async fn whole(&self) -> Vec<ProjectId> {
-        let ended = |opening: &Opening| opening.tried == opening.found.len();
-        let mut opening = self.opening.subscribe();
-        let waited = tokio::time::timeout(OPENING, opening.wait_for(ended)).await;
-        let opening = self.opening.borrow();
-        let untried = opening
-            .found
-            .get(opening.tried..)
-            .filter(|_| waited.is_err());
-        untried.into_iter().flatten().flatten().copied().collect()
+        let mut untried = self.untried.subscribe();
+        let _ = tokio::time::timeout(OPENING, untried.wait_for(Vec::is_empty)).await;
+        self.untried.borrow().clone()
     }
 
     pub(crate) fn by(&self, road: Arc<dyn Machines>) {

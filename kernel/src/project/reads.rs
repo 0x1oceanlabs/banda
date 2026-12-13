@@ -45,34 +45,26 @@ pub(crate) async fn read_here<F>(
 where
     F: std::future::Future<Output = Result<Value, Refusal>>,
 {
-    let untried = match peers {
-        Some(peers) => peers.whole().await,
-        None => Vec::new(),
-    };
+    let whole = peers.map(crate::peers::Peers::whole);
+    let untried = futures::future::OptionFuture::from(whole).await;
     // What it knows, at once: one that opens as it reads is in neither.
     let (open, gone) = {
         let known = projects.read().await;
-        let open: Vec<_> = answering(&known, except)
-            .map(|project| project.id)
-            .collect();
+        let open: Vec<_> = answering(&known, except).map(|open| open.id).collect();
         let missing = (known.iter())
             .filter_map(|(&id, entry)| matches!(entry, Entry::Missing { .. }).then_some(id));
-        let not_yet = untried.into_iter().filter(|id| !known.contains_key(id));
+        let not_yet = (untried.into_iter().flatten()).filter(|id| !known.contains_key(id));
         let gone = missing.chain(not_yet).filter(|&id| Some(id) != except);
         (open, gone.collect::<Vec<_>>())
     };
     let answers = read_each(open.iter().map(|&to| (to, read(to)))).await;
-    let mut unanswered = Vec::new();
-    let here = (open.into_iter().zip(answers))
+    let all: Vec<_> = (open.into_iter().zip(answers))
         .chain(gone.into_iter().map(|id| (id, None)))
-        .map(|(id, answer)| {
-            answer.unwrap_or_else(|| {
-                unanswered.push(id);
-                Value::Null
-            })
-        })
         .collect();
-    (here, unanswered)
+    let unanswered = all.iter().filter(|(_, answer)| answer.is_none());
+    let unanswered = unanswered.map(|&(id, _)| id).collect();
+    let here = (all.into_iter()).map(|(_, answer)| answer.unwrap_or_default());
+    (here.collect(), unanswered)
 }
 
 /// Runs each of `reads` at once, each within [`EACH_READS`](crate::peers::EACH_READS):
