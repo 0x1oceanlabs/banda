@@ -206,14 +206,23 @@ pub async fn elect(project: ModuleProject, effect: &Effect) -> Outcome {
 }
 
 /// How often a Project that holds a main Arc reads the others ([`read_on`]).
-const READ_ON: Duration = Duration::from_secs(600);
+pub(crate) const READ_ON: Duration = Duration::from_secs(600);
 
-/// Reads on as long as `project` is open: every [`READ_ON`], where it is
-/// trusted and holds a main Arc, it turns its own back, as an election
+impl crate::Agents {
+    /// Reads on for a main Arc every `reads_on`, instead of ten minutes:
+    /// a test's clock.
+    pub fn reads_on_every(self, reads_on: Duration) -> Self {
+        Self { reads_on, ..self }
+    }
+}
+
+/// Reads on as long as `project` is open: `every` ([`READ_ON`]), where it
+/// is trusted and holds a main Arc, it turns its own back, as an election
 /// does, once it reads a lower one elsewhere. Two main ones that machines
-/// elected apart so meet within [`READ_ON`] of their machines meeting
-/// (#3206); a turn-back not written is tried at the next.
-pub async fn read_on(project: WeakModuleProject) {
+/// elected apart so meet within `every` of their machines meeting
+/// (#3206), whichever was main longer; a turn-back not written is tried
+/// at the next.
+pub async fn read_on(project: WeakModuleProject, every: Duration) {
     // Whether a main Arc is here, as `starters::arcs` reads them: one
     // cheap read, where a pass reads each Arc's Agent.
     let holds = |sql: &Connection| -> Result<bool, Error> {
@@ -222,7 +231,7 @@ pub async fn read_on(project: WeakModuleProject) {
         Ok(sql.query_row(holds, params![], |row| row.get(0))?)
     };
     loop {
-        tokio::time::sleep(READ_ON).await;
+        tokio::time::sleep(every).await;
         let Some(open) = project.upgrade() else {
             return;
         };

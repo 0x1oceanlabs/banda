@@ -39,6 +39,12 @@ woken by what is useful, with no bound of its own. Routing stays decision
    CLI and an Agent read it alike. A team member's main Arc is their own,
    as ADR 0185 has it.
 
+   Two machines apart may each elect a main. Once they meet, the Arc with
+   the lower ID stays main on both, whichever was main longer, and the
+   other is an Arc under it with all it held. So a machine that elected
+   alone may bring the main with it: that is chosen, not a bug (central,
+   #3206, for 1.0).
+
 2. **The main Arc is never deleted, nor turned back into a Task.** The
    Person untrusts its Project as any Project; it is then an Arc that does
    nothing until trusted again, and stays main. An Arc under it is deleted,
