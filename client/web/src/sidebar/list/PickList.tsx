@@ -18,7 +18,7 @@ import { PROJECT_CARD } from "../../trust/TrustCard"
 import { actsOf } from "../model/acts"
 import { itemKey } from "../model/rows"
 import { openCardMenu } from "./CardMenu"
-import { type ProjectAsks, sectionKey, type Tab } from "../model/inbox"
+import type { ProjectAsks, Tab } from "../model/inbox"
 import { refused } from "../model/refusals"
 import {
   type Does,
@@ -65,6 +65,7 @@ export function useSidebarKeys(
   onDismiss: (() => void) | undefined
 ) {
   const { small } = view
+  const { sections } = view.get()
   const tab = useStore(view, tabInView)
   // Each card's row, by its key, and the open Thread's, which the pick
   // follows while the list has no focus.
@@ -185,7 +186,7 @@ export function useSidebarKeys(
         if (tab || does === "search") {
           if (target instanceof Element && target.closest(FIELDS)) return false
           // A list in sections has no tab to show.
-          if (small || (tab && view.sections)) return false
+          if (small || (tab && sections)) return false
           if (tab) view.show(tab)
           else openIt("menu.at", {})
           return true
@@ -197,19 +198,13 @@ export function useSidebarKeys(
     ])
   )
   const scope = useScope(SIDEBAR, handlers)
-  // `sidebar.show {tab}` shows its tab, with the focus here. A list in
-  // sections has every place in view: asked for one, it unfolds that
-  // section, brings its head to the top and takes the focus.
-  const reveal = (asked: Tab) => {
-    view.unfold(asked)
-    const own = listbox.current
-    own?.focus({ preventScroll: true })
-    if (asked !== "inbox")
-      own
-        ?.querySelector(`[data-group="${sectionKey(asked)}"]`)
-        ?.scrollIntoView({ block: "start" })
+  // `sidebar.show {tab}` shows its tab, with the focus here; a list in
+  // sections, which changes no tab, takes the focus as it is asked.
+  const show = (asked: Tab) => {
+    view.show(asked)
+    if (sections) listbox.current?.focus({ preventScroll: true })
   }
-  useAskedTab(tab, view.sections ? reveal : view.show, listbox, !small)
+  useAskedTab(tab, show, listbox, !small)
   const aside = useRef<HTMLElement>(null)
   useEffect(() => scope(aside.current), [scope])
   useLayoutEffect(() => {
@@ -263,11 +258,9 @@ export function PickList({
   const { onBlur, ...list } = picking.list
   return (
     <div
-      {...(tab && {
-        role: "tabpanel",
-        id: PANEL,
-        "aria-labelledby": tabId(tab),
-      })}
+      role={tab && "tabpanel"}
+      id={tab && PANEL}
+      aria-labelledby={tab && tabId(tab)}
       // The awake Mark of the card under the pointer glances at it (ADR
       // 0099, M4).
       onPointerMove={(event) => glanceAt(event.nativeEvent)}
@@ -280,9 +273,8 @@ export function PickList({
       )}
       <div
         role="listbox"
-        {...(tab
-          ? { "aria-labelledby": tabId(tab) }
-          : { "aria-label": "Tasks" })}
+        aria-labelledby={tab && tabId(tab)}
+        aria-label={tab ? undefined : "Tasks"}
         aria-describedby={hinting && hint ? HINT : undefined}
         tabIndex={0}
         {...list}

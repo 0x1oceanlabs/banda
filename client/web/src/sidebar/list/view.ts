@@ -59,6 +59,9 @@ export type ViewState = {
   picks: Picks
   /** The card whose Thread Delete asks about: the list's own popup. */
   deleting: Row | undefined
+  /** Every place stands in the one list, each a section (ADR 0188): the
+   * list's own, from when it is made. */
+  sections: boolean
 }
 
 const NONE: ReadonlySet<string> = new Set()
@@ -75,19 +78,20 @@ const FIRST: ViewState = {
   someday: undefined,
   picks: {},
   deleting: undefined,
+  sections: false,
 }
 
 /**
  * One list's view, kept outside React. The small inbox's (`small`, ADR
  * 0098, decision 22) is its Inbox alone: it shows no other tab, folds
  * nothing, shows no cut list whole, and tells nothing of Someday. A list
- * in `sections` (ADR 0188) has every place under one another: it has no
- * tab to show either, and folds its sections as a group is folded.
+ * in `sections` (ADR 0188) has every place under one another: a tab
+ * shown there is its section unfolded, and a section folds as a group
+ * does.
  */
 export class SidebarView implements Readable<ViewState> {
   readonly #held: Store<ViewState>
   readonly small: boolean
-  readonly sections: boolean
   // The element the list scrolls in, once drawn; where each tab was
   // left; the block a tab is shown at, until it is drawn.
   #list: HTMLElement | null = null
@@ -96,9 +100,9 @@ export class SidebarView implements Readable<ViewState> {
 
   constructor(small = false, sections = false) {
     this.small = small
-    this.sections = sections
     this.#held = new Store<ViewState>({
       ...FIRST,
+      sections,
       someday: small ? Date.now() : toldSomeday(),
     })
   }
@@ -130,6 +134,19 @@ export class SidebarView implements Readable<ViewState> {
       : (this.#scrolls.get(this.get().tab) ?? 0)
   }
 
+  /** As a section asked for is drawn (`show`): the block asked for comes
+   * to the list's top, where the list draws it. */
+  readonly scrollTo = () => {
+    const at = this.#at
+    if (!at || !this.get().sections) return
+    this.#at = undefined
+    const scroller = scrollerOf(this.#list)
+    const block = scroller?.querySelector(`[data-block="${at}"]`)
+    if (scroller && block)
+      scroller.scrollTop +=
+        block.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+  }
+
   /**
    * Shows `next`, the tab, as it was left, or with the block keyed
    * `block` at its top; a cut list shows cut again. A switch from the
@@ -139,8 +156,18 @@ export class SidebarView implements Readable<ViewState> {
    * the page.
    */
   readonly show = (next: Tab, block?: string) => {
-    const { tab } = this.get()
-    if (this.small || this.sections || next === tab) return
+    const { tab, sections, folded } = this.get()
+    if (this.small || next === tab) return
+    // In sections the place is in the list already, and the tab stays the
+    // Inbox: its section unfolds, and its head, or `block`, comes to the
+    // top once it is drawn.
+    if (sections) {
+      if (next === "inbox") return
+      this.#at = block ?? sectionKey(next)
+      if (sectionFolded(next, folded)) this.toggle(sectionKey(next))
+      else this.scrollTo()
+      return
+    }
     const list = this.#list
     const scroller = scrollerOf(list)
     if (scroller) this.#scrolls.set(tab, scroller.scrollTop)
@@ -161,13 +188,6 @@ export class SidebarView implements Readable<ViewState> {
     if (this.small) return
     const folded = flip(this.get().folded, key)
     this.#change(key === ARCHIVE ? { folded, more: false } : { folded })
-  }
-
-  /** In sections, unfolds the section of the place a tab names, where it
-   * is folded; the Inbox's are its three, left as they are. */
-  readonly unfold = (tab: Tab) => {
-    if (tab !== "inbox" && sectionFolded(tab, this.get().folded))
-      this.toggle(sectionKey(tab))
   }
 
   /** Shows a cut list whole, or cut again. */
@@ -243,5 +263,6 @@ export function useSidebarView(small = false, sections = false) {
   const [view] = useState(() => new SidebarView(small, sections))
   const state = useStore(view, whole)
   useLayoutEffect(() => view.scrollBack(), [view, state.tab])
+  useLayoutEffect(() => view.scrollTo(), [view, state.folded])
   return { view, state, scrollsIn: view.scrollsIn }
 }

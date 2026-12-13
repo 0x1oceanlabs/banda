@@ -32,6 +32,7 @@ export function SectionHead({
       type="button"
       aria-expanded={!folded}
       data-group={key}
+      data-block={key}
       {...pickProps(stop, picked)}
       tabIndex={-1}
       className="group/section mt-2 flex h-6 w-full items-center gap-1 rounded-control px-1 text-left text-meta text-muted-foreground outline-none hover:text-foreground"

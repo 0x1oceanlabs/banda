@@ -146,10 +146,10 @@ export function usePick({
     flushSync(() =>
       group !== null ? toggle(group) : unfold !== null ? toggle(unfold) : more()
     )
-    // A head's first stop may be an open Pane's row, as under "Panes".
+    // After a head, its first stop, which may be an open Pane's row.
     const first = stopsIn(own).find(
       (card) =>
-        (isCard(card) || (group !== null && card.hasAttribute("data-pane"))) &&
+        (group !== null || isCard(card)) &&
         (!after ||
           after.compareDocumentPosition(card) &
             Node.DOCUMENT_POSITION_FOLLOWING)

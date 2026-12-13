@@ -46,7 +46,10 @@ inbox's: the same cards, pick, keys and acts. What is folded is kept
 where a group's fold is, in the list's view, as what the Person turned
 from how it first shows: Later and the Archive first show folded, and
 are put in order only while unfolded. The Archive's section shows its
-last three, then "All in the archive", which shows the rest in place.
+last three, then "All in the archive", which shows in place as many as
+its tab does, and is cut again once folded. A tab asked for
+(`sidebar.show {tab}`, inbox zero's "N someday ›") is its section
+unfolded, its head at the list's top (`SidebarView.show`).
 The frame is handed no verb: which card is the open one it reads from
 Here (`useCurrent` in `sources.ts`), and `sidebar.toml`'s look comes in
 as data. The new window's folder only places it.

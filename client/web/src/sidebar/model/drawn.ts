@@ -23,6 +23,7 @@ import {
   inboxOf,
   projectCallsOf,
   sectionFolded,
+  sectionKey,
   type Tab,
   type TabCount,
   type Zero,
@@ -31,7 +32,8 @@ import { type Open, panesOf, withPanes } from "./panes"
 import { type Elsewhere, type Row, rowsOf } from "./rows"
 import type { Settings } from "./settings"
 
-const NONE: ReadonlySet<string> = new Set()
+/** The key of the Panes' head, where the list is in sections. */
+const PANES_HEAD = sectionKey("panes")
 
 /** What the sidebar is given. */
 export type SidebarInput = {
@@ -133,11 +135,7 @@ export function sidebarOf({
       rowsOf(lists, host.projects, now, host.name)
     ),
   ]
-  const {
-    blocks,
-    tail = [],
-    ...inbox
-  } = inboxOf(
+  const { blocks, ...inbox } = inboxOf(
     rows,
     { ...view, group: settings.group, ...settings.inbox },
     now,
@@ -153,25 +151,20 @@ export function sidebarOf({
   // In the Inbox, each open Pane that is no Task's: with its Group's Task
   // where the tab draws its card, else in "Panes", which closes the list
   // (ADR 0143, decision 3).
-  // In sections, "Panes" stands before the list's foot, Later and the
-  // Archive, whose cards have their Groups' Panes as the others do.
-  const listed = (items: Item[], foot: Item[]): Item[] => {
-    if (view.tab !== "inbox" || open.length === 0) return [...items, ...foot]
-    const placed = withPanes(
-      [...items, ...foot],
-      panesOf(open, lists, projects),
-      focus
-    )
-    const at = foot[0]
-      ? placed.items.findIndex((item) => item.key === foot[0].key)
-      : placed.items.length
+  // In sections, "Panes" stands where the Inbox left its head, before
+  // Later and the Archive, whose cards have their Groups' Panes too.
+  const listed = (items: Item[]): Item[] => {
+    const panes = view.tab === "inbox" && open.length > 0
+    const placed = panes
+      ? withPanes(items, panesOf(open, lists, projects), focus)
+      : { items, loose: [] }
+    if (!view.sections)
+      return panes ? [...placed.items, ...panesSection(placed.loose)] : items
+    const at = placed.items.findIndex((item) => item.key === PANES_HEAD)
     return [
       ...placed.items.slice(0, at),
-      ...panesSection(
-        placed.loose,
-        view.sections ? sectionFolded("panes", view.folded ?? NONE) : undefined
-      ),
-      ...placed.items.slice(at),
+      ...panesSection(placed.loose, sectionFolded("panes", view.folded)),
+      ...placed.items.slice(at + 1),
     ]
   }
   const countOf = (count: Count): BarCount => {
@@ -185,7 +178,7 @@ export function sidebarOf({
   }
   return {
     ...inbox,
-    items: listed(itemsOf(blocks), itemsOf(tail)),
+    items: listed(itemsOf(blocks)),
     counts: {
       asking: countOf("asking"),
       done: countOf("done"),
