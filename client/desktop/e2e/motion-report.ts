@@ -4,7 +4,9 @@
  *
  * Each phase's numbers go to test-results/motion.json, keyed by the
  * screen's scale, and as tables to test-results/motion.md, the test's
- * output and the CI job's summary.
+ * output and the CI job's summary. Each of motion.spec.ts's tests reports
+ * its own phases, against the measures of those phases alone: a scale's
+ * numbers gather there as its tests run.
  *
  * motion-budget.json names the measures the budgets hold, each as
  * `phase.path` into a phase's numbers, with its gate (hard for counts, soft
@@ -332,6 +334,7 @@ function steppedOf(rows: [string, Numbers][]): string[] {
 
 function summary(
   scale: number,
+  title: string,
   versions: { electron: string; chrome: string },
   numbers: Record<string, Numbers>,
   mode: string,
@@ -339,7 +342,7 @@ function summary(
 ): string {
   const rows = Object.entries(numbers)
   return [
-    `## Motion at ${scale}×`,
+    `## Motion at ${scale}×: ${title}`,
     "",
     `Electron ${versions.electron}, Chromium ${versions.chrome}` +
       (process.env.BANDA_E2E_SHOW ? ". " : ", headless. ") +
@@ -514,9 +517,13 @@ export function report(
   const budget = JSON.parse(readFileSync(BUDGET, "utf8")) as Budget
   if (budget.mode !== "record")
     throw new Error(`motion-budget.json: no "${budget.mode}" mode yet`)
+  // The measures of the phases this test measured.
+  const measures = budget.measures.filter(
+    ({ measure }) => measure.split(".")[0] in numbers
+  )
   const recorded = budget.recorded[key] ?? {}
   const warnings: string[] = []
-  const budgets = budget.measures.map(
+  const budgets = measures.map(
     ({ measure, gate, budget: most, tolerance, note }) => {
       const now = valueOf(numbers, measure)
       const was = recorded[measure]
@@ -540,20 +547,36 @@ export function report(
       ]
     }
   )
-  const text = summary(scale, versions, numbers, budget.mode, budgets)
+  const text = summary(
+    scale,
+    info.title,
+    versions,
+    numbers,
+    budget.mode,
+    budgets
+  )
 
-  // Every scale this run measured, once each however often its test ran.
-  type Measured = { versions: object; summary: string; phases: object }
+  // Every scale this run measured, each test's phases once however often
+  // it ran.
+  type Measured = {
+    versions: object
+    summaries: Record<string, string>
+    phases: object
+  }
   const json = join(out, "motion.json")
   const all: Record<string, Measured> = existsSync(json)
     ? JSON.parse(readFileSync(json, "utf8"))
     : {}
-  all[key] = { versions, summary: text, phases: numbers }
+  all[key] = {
+    versions,
+    summaries: { ...all[key]?.summaries, [info.title]: text },
+    phases: { ...all[key]?.phases, ...numbers },
+  }
   writeFileSync(json, `${JSON.stringify(all, null, 2)}\n`)
   writeFileSync(
     join(out, "motion.md"),
     Object.values(all)
-      .map((measured) => measured.summary)
+      .flatMap((measured) => Object.values(measured.summaries))
       .join("\n")
   )
   if (process.env.GITHUB_STEP_SUMMARY)
@@ -572,7 +595,7 @@ export function report(
       ? JSON.parse(readFileSync(file, "utf8"))
       : {}
     const mine = (runs[key] ??= {})
-    for (const { measure, gate } of budget.measures) {
+    for (const { measure, gate } of measures) {
       const now = valueOf(numbers, measure)
       if (now !== undefined && !unread(numbers, measure, gate))
         (mine[measure] ??= []).push(now)
@@ -592,7 +615,7 @@ export function report(
     writeFileSync(BUDGET, `${JSON.stringify(budget, null, 2)}\n`)
   }
 
-  const over = budget.measures.flatMap(({ measure, budget: most, blocks }) => {
+  const over = measures.flatMap(({ measure, budget: most, blocks }) => {
     const now = valueOf(numbers, measure)
     return blocks && !(now !== undefined && now <= most)
       ? [`${measure} at ${scale}×: ${now ?? "none"}, budget ${most}`]
