@@ -4616,6 +4616,11 @@ async fn a_project_that_did_not_open_is_listed_with_why() {
             .message
             .contains("did not open: This Project is open in another Banda")
     );
+    // What another Banda holds is not this one's to write or remove.
+    let renamed = json!({ "project": project.id, "name": "Other" });
+    assert!(projects(&kernel, owner, "update", renamed).await.is_err());
+    let removed = projects(&kernel, owner, "remove", json!({ "project": project.id })).await;
+    assert!(removed.is_err() && lock.exists(), "its data stays");
     drop(held);
 }
 

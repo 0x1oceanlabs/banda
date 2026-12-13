@@ -32,13 +32,14 @@ starts_in_copy?: boolean,
  */
 scratch: boolean, 
 /**
- * Its folder was gone as the engine started: none of its Threads
- * open until the Person locates it (`projects.locate`).
+ * It is not open: its folder was gone as the engine started, and none
+ * of its Threads open until the Person locates it (`projects.locate`);
+ * or, with `closed`, it did not open.
  */
 missing: boolean, 
 /**
- * Why it did not open, in the engine's words; it is tried again
- * (#2820).
+ * Why it did not open, in the engine's words, its folder there: it is
+ * tried again (#2820).
  */
 closed?: string, 
 /**
