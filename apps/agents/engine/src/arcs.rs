@@ -158,14 +158,19 @@ pub fn elect_later(tx: &mut Tx<'_>, started: bool) -> Result<(), Error> {
     Ok(())
 }
 
-/// This Project's Arcs, by Person: each with its Agent, and whether one of
-/// them is main.
-type Here = BTreeMap<PersonId, (Vec<(ThreadId, AgentId)>, bool)>;
+/// This Project's Arcs, by Person: each with its Agent, and the one of
+/// them that is main.
+type Here = BTreeMap<PersonId, (Vec<(ThreadId, AgentId)>, Option<ThreadId>)>;
 
 /// Elects the main Arc of each Person with Arcs here and none main: where
 /// every machine of theirs answered `agents.arcs` and no Arc there is
 /// main, the oldest of all, the lowest ID, if it is of this Project. One
 /// asleep, in a Project not trusted, is not elected, but main there counts.
+/// Where two elections made two main Arcs, at once or as the engine
+/// started before every Project was open (#3186), the read that sees both
+/// keeps the lower ID: the other is turned back by its own Project. One
+/// elected as the engine starts reads once more, so it is turned back
+/// soon if a Project that opened after holds the older.
 pub async fn elect(project: ModuleProject, effect: &Effect) -> Outcome {
     let Ok(Elect { started }) = Elect::deserialize(&effect.payload) else {
         return Outcome::Fail("an election of a main Arc that reads amiss".into());
@@ -183,31 +188,41 @@ pub async fn elect(project: ModuleProject, effect: &Effect) -> Outcome {
     };
     let mut waits = false;
     for (person, (arcs, main)) in here {
-        let Some(&(_, agent)) = arcs.first().filter(|_| !main) else {
+        let Some(&(_, agent)) = arcs.first() else {
             continue;
         };
         let author = Participant::Agent(agent);
         let read = project.read_everywhere("arcs", author, serde_json::json!({}));
         let (listed, answered, reached) = gathered::<ArcOf>(read.await);
-        if listed.iter().any(|arc| arc.main) {
-            continue;
-        }
-        if !(answered && reached) {
-            waits = true;
-            continue;
-        }
-        let awake = listed.iter().filter(|arc| !arc.asleep).map(|arc| arc.task);
-        let Some(oldest) = arcs.iter().map(|(arc, _)| *arc).chain(awake).min() else {
-            continue;
+        let theirs = (listed.iter())
+            .filter(|arc| arc.main)
+            .map(|arc| arc.task)
+            .min();
+        let (arc, main) = match (main, theirs) {
+            (Some(mine), Some(theirs)) if theirs < mine => (mine, false),
+            (Some(_), _) | (None, Some(_)) => continue,
+            (None, None) if !(answered && reached) => {
+                waits = true;
+                continue;
+            }
+            (None, None) => {
+                let awake = listed.iter().filter(|arc| !arc.asleep).map(|arc| arc.task);
+                match arcs.iter().map(|(arc, _)| *arc).chain(awake).min() {
+                    Some(oldest) => (oldest, true),
+                    None => continue,
+                }
+            }
         };
         // Its own Project elects it; until a main is read here, this reads
         // again, as that election may have ended.
-        if !arcs.iter().any(|(arc, _)| *arc == oldest) {
+        if !arcs.iter().any(|(one, _)| *one == arc) {
             waits = true;
             continue;
         }
         // Not written, it reads again: the Arc may be archived since.
-        let set = move |tx: &mut Tx<'_>| set_main(tx, id, person, oldest);
+        // Elected as the engine starts, it reads once more.
+        waits |= started && main;
+        let set = move |tx: &mut Tx<'_>| set_main(tx, id, person, arc, main);
         match project.write(set).await {
             Ok(written) => waits |= !written,
             Err(error) => {
@@ -228,30 +243,39 @@ fn arcs_here(sql: &Connection, id: ProjectId) -> Result<Here, Error> {
     for (person, agent, arc) in starters::arcs(sql, id)? {
         let theirs = here.entry(person).or_default();
         theirs.0.push((arc.task, agent));
-        theirs.1 |= arc.main;
+        if arc.main {
+            theirs.1 = Some(arc.task);
+        }
     }
     Ok(here)
 }
 
 /// Makes `arc` its `person`'s main Arc, while it is an Arc of theirs here
 /// and none of theirs here is main since: the oldest of all may be another
-/// Project's, which elects it itself. False when `arc` is no longer
-/// here to elect: the election reads again.
+/// Project's, which elects it itself. Or, not `main`, turns `arc`, their
+/// main Arc here, back to one under it, as an older one is main
+/// elsewhere. False when `arc` is no longer here: the election reads
+/// again.
 fn set_main(
     tx: &mut Tx<'_>,
     id: ProjectId,
     person: PersonId,
     arc: ThreadId,
+    main: bool,
 ) -> Result<bool, Error> {
-    let Some((arcs, false)) = arcs_here(tx.sql(), id)?.remove(&person) else {
-        return Ok(true);
+    let Some((arcs, now)) = arcs_here(tx.sql(), id)?.remove(&person) else {
+        return Ok(false);
     };
     let Some(&(_, agent)) = arcs.iter().find(|(one, _)| *one == arc) else {
         return Ok(false);
     };
-    // The main Arc hears every Project (ADR 0187, decision 3).
-    store::set_kind(tx.sql(), arc, TaskKind::Arc, true, None)?;
-    // No one asked it: the fact is the elected Arc's own.
+    if now != (!main).then_some(arc) {
+        return Ok(true);
+    }
+    // The main Arc hears every Project (ADR 0187, decision 3), and so does
+    // one turned back from it.
+    store::set_kind(tx.sql(), arc, TaskKind::Arc, main, None)?;
+    // No one asked it: the fact is the Arc's own.
     let (author, kind) = (Participant::Agent(agent), TaskKind::Arc);
     emit(tx, author, arc, &Fact::ThreadKind { thread: arc, kind })?;
     Ok(true)

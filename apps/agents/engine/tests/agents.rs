@@ -17037,6 +17037,89 @@ async fn an_arc_on_another_machine_is_woken_and_one_that_hears_all_when_it_is_aw
     home.until(&all, |v| woken_for(v, &second) == 1).await;
 }
 
+/// ADR 0187, #3186: an election as the engine started, before the
+/// Project of the oldest Arc was open, made a second main Arc on the same
+/// machine; once both are open, the younger is turned back.
+#[test]
+fn a_main_arc_elected_before_every_project_opened_is_turned_back_after() {
+    let root = tempfile::tempdir().unwrap();
+    let first = tokio::runtime::Runtime::new().unwrap();
+    let (owner, work, home, oldest, newer) = first.block_on(async {
+        let world = World::new(root.path()).await;
+        let (home, _) = world.beside("Home").await;
+        let (oldest, _) = world.finish(None, "first").await;
+        let (newer, _) = home.finish(None, "second").await;
+        make_arc(&world, &oldest, None).await;
+        world.until(&oldest, |v| v.thread.main).await;
+        make_arc(&home, &newer, None).await;
+        (world.owner, world.project, home.project, oldest, newer)
+    });
+    first.shutdown_timeout(Duration::from_secs(5));
+    let_go(root.path());
+    // As an election at start leaves it: Home's Arc main too.
+    let store = root.path().join(".data/projects").join(home.to_string());
+    let sql = rusqlite::Connection::open(store.join("project.sqlite3")).unwrap();
+    let made = sql.execute("UPDATE agents_threads SET main = 1 WHERE kind = 'arc'", []);
+    assert_eq!(made.unwrap(), 1);
+    let second = tokio::runtime::Runtime::new().unwrap();
+    second.block_on(async {
+        let kernel = World::open(root.path(), owner).await;
+        let world = |project| World {
+            kernel: kernel.clone(),
+            owner,
+            project,
+            harness: "fake".into(),
+        };
+        let (world, home) = (world(work), world(home));
+        assert!(main_arc(&home, &newer).await);
+        home.until_within(Duration::from_secs(30), &newer, |v| !v.thread.main)
+            .await;
+        assert!(main_arc(&world, &oldest).await);
+    });
+}
+
+/// ADR 0187, #3186: where two elections made two main Arcs, at once or
+/// as an engine started before every Project was open, the next read that
+/// sees both keeps the lower ID, and the other machine turns its own back.
+#[test]
+fn of_two_main_arcs_the_lower_id_stays_and_the_other_machine_turns_its_back() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let first = tokio::runtime::Runtime::new().unwrap();
+    let (kept, oldest, newer) = first.block_on(async {
+        let (on_arc, on_mac, to_mac) = two_machines(arc.path(), mac.path()).await;
+        to_mac.away.store(true, SeqCst);
+        let (oldest, _) = on_mac.finish(None, "oldest").await;
+        let (newer, _) = on_arc.finish(None, "newer").await;
+        make_arc(&on_mac, &oldest, None).await;
+        make_arc(&on_arc, &newer, None).await;
+        (
+            (on_mac.owner, on_arc.project, on_mac.project),
+            oldest,
+            newer,
+        )
+    });
+    first.shutdown_timeout(Duration::from_secs(5));
+    let_go(arc.path());
+    let_go(mac.path());
+    // As two elections at once leave them: each machine's Arc is main.
+    for (root, project) in [(arc.path(), kept.1), (mac.path(), kept.2)] {
+        let store = root.join(".data/projects").join(project.to_string());
+        let sql = rusqlite::Connection::open(store.join("project.sqlite3")).unwrap();
+        sql.execute("UPDATE agents_threads SET main = 1 WHERE kind = 'arc'", [])
+            .unwrap();
+    }
+    let second = tokio::runtime::Runtime::new().unwrap();
+    second.block_on(async {
+        let (on_arc, on_mac) = again(arc.path(), mac.path(), &kept, false).await;
+        on_arc
+            .until_within(Duration::from_secs(30), &newer, |v| !v.thread.main)
+            .await;
+        assert_eq!(on_arc.thread(&newer).await.thread.kind, TaskKind::Arc);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(main_arc(&on_mac, &oldest).await);
+    });
+}
+
 /// What `scope: person` catch-ups told `view`'s Arc.
 fn caught_up(view: &ThreadView) -> Vec<String> {
     let said = notices(view).into_iter();
