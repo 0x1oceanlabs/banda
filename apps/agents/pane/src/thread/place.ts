@@ -5,6 +5,8 @@
  * row is marked for a moment, so the eye finds it.
  */
 
+import { type RefObject, useEffect, useRef } from "react"
+import type { ItemId } from "@banda/contract/agents"
 import { PEEK, rowOf } from "./ScrollPlace"
 
 /** The box the Task's messages scroll in. */
@@ -42,4 +44,28 @@ export function goTo(
     return true
   }
   return false
+}
+
+/** How a step of the Plan goes to `at` in `area`, which shows `state`'s
+ * entries. Before the page read (P4-1), the rest is read with `readAll`,
+ * and it goes once the rest is drawn. */
+export function useGoing(
+  area: RefObject<HTMLElement | null>,
+  state: { items: readonly { id: string }[]; earlier?: ItemId } | undefined,
+  readAll: (all: boolean) => Promise<boolean>
+) {
+  const going = useRef<string | null>(null)
+  const items = state?.items
+  useEffect(() => {
+    const at = going.current
+    if (at !== null && area.current && goTo(area.current, items ?? [], at))
+      going.current = null
+  }, [area, items])
+  const earlier = state?.earlier
+  return (at: string) => {
+    if (!area.current || goTo(area.current, items ?? [], at)) return
+    if (earlier === undefined) return
+    going.current = at
+    void readAll(true)
+  }
 }
