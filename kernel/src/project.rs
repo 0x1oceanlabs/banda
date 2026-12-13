@@ -1761,10 +1761,8 @@ fn beside(other: Arc<Project>, module: &'static str) -> Result<ModuleProject, Re
 pub struct ReadEverywhere {
     pub here: Vec<Value>,
     pub elsewhere: Vec<crate::Gathered>,
-    /// The Projects of this machine that gave no answer, each a null in
-    /// `here`: one that refused or was late, one whose folder is missing,
-    /// and one this machine's first opening had not tried yet when a read
-    /// stopped waiting for it (#3186).
+    /// The Projects here that gave no answer, each a null in `here`:
+    /// refused, late, missing, or not opened yet (#3186).
     pub unanswered: Vec<ProjectId>,
 }
 

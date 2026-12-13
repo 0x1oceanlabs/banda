@@ -195,8 +195,9 @@ impl KernelBuilder {
         // What a read of every Project waits for as the machine starts.
         let peers = Arc::new(crate::peers::Peers::default());
         let named = |data: &PathBuf| data.file_name()?.to_str()?.parse().ok();
-        peers.opening(found.iter().map(named).collect());
-        let all = found.len();
+        let ids: Vec<Option<crate::ProjectId>> = found.iter().map(named).collect();
+        let untried = |from: usize| ids[from..].iter().flatten().copied().collect::<Vec<_>>();
+        peers.untried(untried(0));
         let members = Arc::new(access::Members::of(self.owner));
         let machine = if of_machine.is_empty() {
             None
@@ -271,7 +272,7 @@ impl KernelBuilder {
         let upgrading = crate::old::upgrading(&self.data);
         let mut folders: HashMap<PathBuf, PathBuf> = Default::default();
         for (tried, data) in found.into_iter().enumerate() {
-            peers.tried(tried);
+            peers.untried(untried(tried));
             let name = data.file_name().unwrap_or_default().to_string_lossy();
             if name.ends_with(UNFINISHED) || name.ends_with(GONE) {
                 // Cut short while it was written, it never was a Project; or
@@ -331,7 +332,7 @@ impl KernelBuilder {
                 }
             }
         }
-        peers.tried(all);
+        peers.untried(Vec::new());
         if upgrading {
             crate::old::upgraded(&self.data);
         }
