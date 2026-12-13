@@ -1313,7 +1313,8 @@ async fn an_agents_shell_gets_a_pass_walled_to_its_project() {
     let walled = |variables: &Value| {
         assert_eq!(variables["BANDA_ENGINE"], engine);
         let pass = variables["BANDA_TOKEN"].as_str().expect("a pass");
-        let (_, project) = world.kernel.holder(pass).expect("the engine knows it");
+        let known = world.kernel.caller(pass).and_then(|caller| caller.only);
+        let project = known.expect("the engine knows it");
         assert_eq!(project, world.project, "its Project's");
         pass.to_owned()
     };
