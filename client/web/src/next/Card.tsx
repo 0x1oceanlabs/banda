@@ -38,8 +38,7 @@ import { CardTabs } from "./Tabs"
  * (`Card.test.ts` holds the two together). */
 export const AGENT_LEAST = 21.25
 /** The least room two sides need: that, a Pane 20 rem wide beside it (row
- * 52), and the card's own padding and the gap between them, 1.5 rem at
- * the most. */
+ * 52), and the card's own padding and borders, 1.5 rem at the most. */
 const TWO_SIDES = AGENT_LEAST + 20 + 1.5
 
 const whole = (workspaces: Workspaces) => workspaces
@@ -90,7 +89,7 @@ export const Card = memo(function Card({
   useLayoutEffect(() => {
     if (card.current) drawnCard(card.current)
   })
-  const { thread, panes = [], front = 0, focus } = shown ?? {}
+  const { thread, lead, panes = [], front = 0, focus } = shown ?? {}
   // Two columns with a Thread and a Pane beside it, else one. The Thread
   // takes the left whole, under its own head; the right is the side
   // panel, its tabs in the head's row over the Pane in front (rows 36 to
@@ -125,6 +124,8 @@ export const Card = memo(function Card({
             <CardTabs
               entries={panes}
               active={front}
+              focused={!covered && focus === panes[front]?.id}
+              lead={lead?.id}
               called={called}
               marked={marked}
               frame={own}
@@ -159,7 +160,7 @@ export const Card = memo(function Card({
                 frame={own}
                 hidden={!place}
                 noRoom={one}
-                card={leads(entry) ? "lead" : tabs ? "tab" : "whole"}
+                card={entry === lead ? "lead" : tabs ? "tab" : "whole"}
               />
             </div>
           )

@@ -14,6 +14,9 @@ type InCard = {
    * None for a Pane in no Group, which stands alone, and where the card
    * has room for one side only: there it is the first tab. */
   thread?: Entry
+  /** The Group's Thread wherever it stands, at the left or as the first
+   * tab: its Agent's head, which has no close, as a Task has none. */
+  lead?: Entry
   /** The other Panes, in the columns' order: the card's tabs. */
   panes: readonly Entry[]
   /** Which of `panes` is in front: the one in focus, else the one its
@@ -41,7 +44,8 @@ export function cardOf(
   const { start, end } = runOf(columns, workspace.focus)
   const run = columns.slice(start, end)
   const entries = run.flatMap((column) => column.entries)
-  const thread = one || at.group === undefined ? undefined : entries.find(leads)
+  const lead = at.group === undefined ? undefined : entries.find(leads)
+  const thread = one ? undefined : lead
   const panes = entries.filter((entry) => entry !== thread)
   const focus = at.entries[at.active]
   // In focus at the right, it is in front; with the focus on the Thread,
@@ -53,6 +57,7 @@ export function cardOf(
   const shows = focus !== thread ? focus : first?.entries[first.active]
   return {
     thread,
+    lead,
     panes,
     front: Math.max(0, panes.indexOf(shows as Entry)),
     focus: focus?.id,

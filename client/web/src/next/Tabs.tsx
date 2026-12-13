@@ -1,10 +1,12 @@
 /**
  * The tabs of the card's side panel (#2742, rows 37 and 38; ADR 0188):
  * one for each Pane beside the Agent, its icon and its name, the one in
- * front filled, each with its ×. A click shows the Pane, which is the
- * frame's focus; × and a middle click close it, the frame's close. A tab
- * whose Thread calls the Person carries its mark in its icon's place, so
- * no call hides behind another tab, and one an Agent opened its dot.
+ * front filled, fuller while its Pane has the focus, each with its ×. A
+ * click shows the Pane, which is the frame's focus; × and a middle click
+ * close it, the frame's close, but the Group's Thread where it is a tab:
+ * a Task has no close. A tab whose Thread calls the Person carries its
+ * mark in its icon's place, so no call hides behind another tab, and one
+ * an Agent opened its dot. More tabs than the row holds scroll in it.
  */
 import { BandaMark, MARK_WORDS } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
@@ -18,12 +20,19 @@ import { AgentMark, type Frame } from "../tiling/PaneFrame"
 export function CardTabs({
   entries,
   active,
+  focused,
+  lead,
   called,
   marked,
   frame,
 }: {
   entries: readonly Entry[]
   active: number
+  /** The Pane in front has the focus: the card's one sign of where it
+   * is, as it draws no ring. */
+  focused: boolean
+  /** The Group's Thread, by its id, where it is a tab. */
+  lead: string | undefined
   called: (entry: Entry) => Chime | undefined
   /** An Agent opened it, and the Person has not looked at it yet. */
   marked: (entry: Entry) => boolean
@@ -34,7 +43,8 @@ export function CardTabs({
   return (
     <div
       role="tablist"
-      className="flex h-11 min-w-0 items-center gap-1 px-2 text-ui"
+      data-focused={focused}
+      className="group/tabs flex h-11 min-w-0 items-center gap-1 overflow-x-auto px-2 text-ui [scrollbar-width:none]"
     >
       {entries.map((entry, e) => {
         const { title, Icon } = nameOf(
@@ -44,11 +54,13 @@ export function CardTabs({
         )
         const call = called(entry)
         const shown = e === active
+        const closes = entry.id !== lead
         return (
           <div
             key={entry.id}
+            role="presentation"
             data-shown={shown}
-            className="group/tab flex h-7 min-w-0 items-center rounded-control text-muted-foreground hover:text-foreground data-[shown=true]:bg-muted data-[shown=true]:text-foreground"
+            className="flex h-7 min-w-0 items-center rounded-control text-muted-foreground hover:text-foreground data-[shown=true]:bg-muted/60 data-[shown=true]:text-foreground group-data-[focused=true]/tabs:data-[shown=true]:bg-muted"
           >
             <button
               type="button"
@@ -56,12 +68,12 @@ export function CardTabs({
               aria-selected={shown}
               data-pane={entry.id}
               title={call ? `${title} · ${MARK_WORDS[call]}` : title}
-              className="flex h-full min-w-0 items-center gap-1.5 pr-1 pl-2 outline-none focus-visible:underline"
+              className="flex h-full min-w-0 items-center gap-1.5 pr-1 pl-2 outline-none last:pr-2 focus-visible:underline"
               // The focus stays in the tile, as a Deck's names take none.
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => frame.focus(entry.id)}
               onAuxClick={(event) => {
-                if (event.button === 1) frame.close(entry.id)
+                if (event.button === 1 && closes) frame.close(entry.id)
               }}
             >
               {call ? (
@@ -77,18 +89,20 @@ export function CardTabs({
               <span className="min-w-0 truncate">{title}</span>
               {marked(entry) && <AgentMark />}
             </button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              tabIndex={-1}
-              aria-label={`Close ${title}`}
-              title="Close"
-              className="mr-1 size-5 shrink-0 text-muted-foreground/70"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => frame.close(entry.id)}
-            >
-              <XIcon />
-            </Button>
+            {closes && (
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                tabIndex={-1}
+                aria-label={`Close ${title}`}
+                title="Close"
+                className="mr-1 size-5 shrink-0 text-muted-foreground/70"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => frame.close(entry.id)}
+              >
+                <XIcon />
+              </Button>
+            )}
           </div>
         )
       })}
