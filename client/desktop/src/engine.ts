@@ -202,6 +202,10 @@ export const deviceOf = (reached: OwnEngine["Service"]["reached"]) =>
     return at.door.device
   })
 
+/** Why a machine is handed to none: the network removed it for good. */
+export const REMOVED =
+  "Your network removed this machine for good: it joins again only with a new host key."
+
 /** What a dial by host key answers: the engine's, with its port, or the
  * relay's refusal of this device. */
 export type DialAnswer = { port: number } | { refused: string }
@@ -467,17 +471,12 @@ export const engineLayer = (
                       { host_key: hostKey, seed: key.seed },
                       (held) => Queue.offerUnsafe(queue, held),
                       (refusal, error) => {
-                        if (refusal)
+                        // The engine would not hold it, or its client
+                        // broke: away, as no word of the machine's.
+                        const why = refusal?.message ?? error?.message
+                        if (why !== undefined)
                           Queue.offerUnsafe(queue, {
-                            reach: {
-                              state: "refused",
-                              code: refusal.code,
-                              why: refusal.message,
-                            },
-                          })
-                        else if (error)
-                          Queue.offerUnsafe(queue, {
-                            reach: { state: "away", why: error.message },
+                            reach: { state: "away", why },
                           })
                         Queue.endUnsafe(queue)
                       }
@@ -517,12 +516,7 @@ export const engineLayer = (
               // One the network removed is handed to none.
               kept.machines?.some((one) => one.host_key === machine.host_key)
                 ? Effect.void
-                : Effect.fail(
-                    new Refusing({
-                      message:
-                        "Your network removed this machine for good: it joins again only with a new host key.",
-                    })
-                  )
+                : Effect.fail(new Refusing({ message: REMOVED }))
           ),
         device: (hostKey: string) =>
           key === undefined

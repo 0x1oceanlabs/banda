@@ -66,7 +66,7 @@ import {
   type HostState,
   type HostTest,
 } from "@banda/core"
-import type { DialAnswer } from "./engine"
+import { type DialAnswer, REMOVED } from "./engine"
 import { ORIGIN } from "./key"
 import {
   Clock,
@@ -121,7 +121,6 @@ export const doorKept = (host: Listed, run: Run): Door | undefined => {
     : door
 }
 
-/** What this device keeps of `host`'s door, as the roads to it ask. */
 /** Keeps the relay `host`'s machine says (C2), under its name beside its
  * pairing, or forgets it for `""`; none for one reached by ssh, or one
  * that is no relay's address. */
@@ -244,13 +243,20 @@ export const toHold = (host: Listed, run: Run) =>
       ...(relay !== undefined && { relay }),
     }
     // One the engine would not take stays on the roads it had, and says
-    // why.
+    // why: refused only where the network removed it for good, else away
+    // for now.
     return yield* run.hand(machine).pipe(
       Effect.as(kept),
       Effect.catch((refused) =>
         Console.error(
           `banda: this machine's engine does not hold ${host.name}: ${refused.message}`
-        ).pipe(Effect.as({ refused: refused.message }))
+        ).pipe(
+          Effect.as<{ refused: string } | { away: string }>(
+            refused.message === REMOVED
+              ? { refused: refused.message }
+              : { away: refused.message }
+          )
+        )
       )
     )
   })
@@ -280,6 +286,13 @@ const firstWord = (hearing: Hearing) =>
       if (held?.reach.state !== "connecting") return held
     }
   })
+
+/** The first word of `hearing` within `ms`; none past it. */
+const wordWithin = (hearing: Hearing, ms: number) =>
+  Effect.map(
+    Effect.timeoutOption(firstWord(hearing), ms),
+    Option.getOrUndefined
+  )
 
 /** The first live of `hearing` before ssh is in (`inBy`); once ssh is
  * in, the hold is let go of, and none comes. */
@@ -975,12 +988,18 @@ export const keep = (
 const keepHeld = (host: Listed, { set, begin }: Tell, run: Run) =>
   Effect.gen(function* () {
     const { times } = run
+    /** Whether the page asked, as the last hold ended: the engine goes
+     * there again past its wait. */
+    let asked = false
     while (true) {
       let next = yield* Deferred.make<void>()
       yield* begin(next)
       const kept = yield* toHold(host, run)
       let ended: Ended
-      if (kept === undefined || "refused" in kept) {
+      if (kept !== undefined && "away" in kept) {
+        ended = away(kept.away)
+        yield* set(linkOf(ended))
+      } else if (kept === undefined || "refused" in kept) {
         // What no asking again changes is refused, and waits as long.
         const pairing = doorKept(host, run)
         ended =
@@ -1004,10 +1023,11 @@ const keepHeld = (host: Listed, { set, begin }: Tell, run: Run) =>
       } else
         ended = yield* Effect.scoped(
           Effect.gen(function* () {
+            if (asked) yield* run.again(kept.hostKey)
             const hearing = yield* hearHold(run, kept.hostKey)
             // The page's Try again: the engine goes there again now, past
             // its wait.
-            const asked = Effect.forever(
+            const again = Effect.forever(
               Effect.gen(function* () {
                 yield* Deferred.await(next)
                 next = yield* Deferred.make<void>()
@@ -1017,7 +1037,7 @@ const keepHeld = (host: Listed, { set, begin }: Tell, run: Run) =>
             )
             return yield* Effect.raceFirst(
               follow(host, set, run, kept, hearing, false),
-              asked
+              again
             )
           })
         )
@@ -1027,7 +1047,10 @@ const keepHeld = (host: Listed, { set, begin }: Tell, run: Run) =>
       yield* Console.error(
         `banda: ${host.name} is ${ended.state}${"why" in ended ? ` (${ended.why})` : ""}; Banda holds it again in ${pause} ms, or when asked`
       )
-      yield* Effect.raceFirst(Effect.sleep(pause), Deferred.await(next))
+      asked = yield* Effect.raceFirst(
+        Effect.as(Effect.sleep(pause), false),
+        Effect.as(Deferred.await(next), true)
+      )
     }
   })
 
@@ -1123,11 +1146,12 @@ const once = (
   return Effect.gen(function* () {
     const { times } = run
     const ahead = quick ? yield* toHold(host, run) : undefined
-    if (ahead !== undefined && !("refused" in ahead)) {
+    if (ahead !== undefined && "hostKey" in ahead) {
       // Where the engine holds it, its door on the tailnet, then its
-      // relay, before ssh, which the tailnet often carries too.
+      // relay, before ssh, which the tailnet often carries too: for as
+      // long as a door answers, and then beside ssh.
       const hearing = yield* hearHold(run, ahead.hostKey)
-      const first = yield* firstWord(hearing)
+      const first = yield* wordWithin(hearing, times.door)
       if (first?.reach.state === "live")
         return yield* follow(host, set, run, ahead, hearing, true, first)
       if (first?.reach.state === "refused") relayRefused = first.reach.why
@@ -1280,16 +1304,12 @@ const once = (
     // its forward, not the relay. Paired anew, a refusal there is gone to
     // again.
     const there = yield* toHold(host, run)
-    if (there !== undefined && !("refused" in there)) {
+    if (there !== undefined && "hostKey" in there) {
       const hearing = yield* hearHold(run, there.hostKey)
-      const word = Effect.map(
-        Effect.timeoutOption(firstWord(hearing), times.door),
-        Option.getOrUndefined
-      )
-      let first = yield* word
+      let first = yield* wordWithin(hearing, times.door)
       if (first?.reach.state === "refused") {
         yield* run.again(there.hostKey)
-        first = yield* word
+        first = yield* wordWithin(hearing, times.door)
       }
       if (first?.reach.state === "live" && first.reach.road === "door")
         return yield* follow(host, set, run, there, hearing, true, first)

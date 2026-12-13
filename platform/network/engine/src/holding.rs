@@ -437,7 +437,8 @@ impl Holding {
 
     /// `road` ended, held since `since`, for `why`: away. A door that held
     /// less than [`HELD_LONG`] is asked again later, and not until then;
-    /// one that held is asked again first.
+    /// one that held is asked again first, where no relay is there to go
+    /// to before it (`live`).
     fn ended(&mut self, road: Road, since: Instant, why: &str) -> Reach {
         let why = match road {
             Road::Door => {
