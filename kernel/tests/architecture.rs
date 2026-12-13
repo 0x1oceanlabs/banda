@@ -242,7 +242,8 @@ const NOT_AN_APP: [(&str, &str); 5] = [
 const PLATFORM_NAMES: &[(&str, usize)] = &[
     // Two widgets of the Bar by their ids.
     ("platform/look/engine/src/settings.rs", 2),
-    // agents.toml, for the account a new Thread starts with.
+    // agents.toml, the file of the account a new Thread starts with, by
+    // its name: the writer names each file it writes (ADR 0186, decision 3).
     ("platform/settings/engine/src/accounts.rs", 1),
     // A Thread's Pane kind, for the words an Agent's Pane never keeps.
     ("platform/workspaces/engine/src/lib.rs", 1),
