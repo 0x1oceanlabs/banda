@@ -76,8 +76,9 @@ const MOVE_ARCS: [&str; 3] = ["thread.archived", "thread.unarchived", "thread.de
 
 /// What `agents.wake_arc` takes: `task`, of the Project it is carried from,
 /// came to its Person's turn for `cause`, as its turn `mark` was the
-/// latest, and wakes `arc`; nothing else of it, so a Project not trusted
-/// puts no words into an Arc's turn.
+/// latest, which Banda opened on news of the App's wait called `told`,
+/// if it did, and wakes `arc`; nothing else of it, so a Project not
+/// trusted puts no words of its Tasks into an Arc's turn.
 #[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct ArcWake {
@@ -87,6 +88,10 @@ pub struct ArcWake {
     #[serde(default)]
     #[ts(optional)]
     pub mark: Option<TurnId>,
+    /// An older engine carries none (#3300).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub told: Option<String>,
 }
 
 /// The [`WAKE`] effect: `task`, whose Agent is `agent`, wakes Arcs.
@@ -96,6 +101,7 @@ struct Woke {
     task: ThreadId,
     cause: Calls,
     mark: Option<TurnId>,
+    told: Option<String>,
 }
 
 /// What `thread.stands` says.
@@ -178,23 +184,29 @@ fn queue(tx: &mut Tx<'_>, thread: ThreadId, cause: Calls) -> Result<(), Error> {
     let Some(agent) = store::agent_of(tx.sql(), thread)? else {
         return Ok(());
     };
-    let mark = latest_turn(tx.sql(), thread)?;
+    let (mark, told) = latest_turn(tx.sql(), thread)?.unzip();
+    // A Task woken from Later stands on no turn: none names its news.
+    let told = told.flatten().filter(|_| cause != Calls::Woke);
     let woke = Woke {
         agent,
         task: thread,
         cause,
         mark,
+        told,
     };
     tx.enqueue(WAKE, &format!("wake:{thread}"), &woke)
 }
 
 /// `thread`'s latest turn, ended or not: what marks a wake.
-fn latest_turn(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Error> {
+fn latest_turn(
+    sql: &Connection,
+    thread: ThreadId,
+) -> Result<Option<(TurnId, Option<String>)>, Error> {
     Ok(sql
         .query_row(
-            "SELECT id FROM agents_turns WHERE thread = ?1 ORDER BY rowid DESC LIMIT 1",
+            "SELECT id, news FROM agents_turns WHERE thread = ?1 ORDER BY rowid DESC LIMIT 1",
             params![thread],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?)
 }
@@ -256,7 +268,7 @@ fn at_turn_in(sql: &Connection, here: ProjectId, person: PersonId) -> Result<Vec
             continue;
         };
         if starters::acts_for(sql, task)? == Some(person) {
-            let mark = latest_turn(sql, task)?;
+            let mark = latest_turn(sql, task)?.map(|(mark, _)| mark);
             found.push(AtTurn {
                 task,
                 project: here,
@@ -366,6 +378,7 @@ pub async fn carry(project: ModuleProject, effect: &Effect, known: &Known) -> Ou
         task,
         cause,
         mark,
+        told,
     }) = Woke::deserialize(&effect.payload)
     else {
         return Outcome::Fail("a wake of Arcs that reads amiss".into());
@@ -389,6 +402,9 @@ pub async fn carry(project: ModuleProject, effect: &Effect, known: &Known) -> Ou
         task,
         cause,
         mark,
+        // A Project not trusted says nothing of its own, its Apps' words
+        // too.
+        told: told.clone().filter(|_| project.trusted()),
     };
     let mut silent = false;
     for arc in first {
@@ -474,8 +490,12 @@ fn woken(
         Calls::Woke => "woke from Later by itself",
         Calls::Held => "waits for your Person on a step of its Plan",
     };
+    // The App's word, cut here too, as another engine carries it.
+    let on = (wake.told.as_deref())
+        .map(|news| format!(", on Banda's news of {}", waits::label_of(news)))
+        .unwrap_or_default();
     let says = format!(
-        "The Task {} of your Person's Project {from} {why}. `tasks` with `scope: person` \
+        "The Task {} of your Person's Project {from} {why}{on}. `tasks` with `scope: person` \
          shows it.",
         wake.task
     );
@@ -670,5 +690,18 @@ mod tests {
         let (first, then) = picked(&arcs, arcs[3].task, ProjectId::new());
         assert_eq!(tasks(&first), [arcs[0].task]);
         assert!(then.is_empty());
+    }
+
+    #[test]
+    fn a_wake_of_an_older_engine_reads_with_no_news_and_one_with_none_says_none() {
+        let (arc, task) = (ThreadId::new(), ThreadId::new());
+        let older = serde_json::json!({ "arc": arc, "task": task, "cause": "done", "mark": null });
+        let wake = ArcWake::deserialize(&older).unwrap();
+        assert_eq!(wake.told, None);
+        assert_eq!(
+            serde_json::json!(wake),
+            older,
+            "what it carries is as before"
+        );
     }
 }

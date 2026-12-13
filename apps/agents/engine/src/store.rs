@@ -509,6 +509,7 @@ INSERT INTO agents_answers SELECT a.answers, t.thread FROM agents_askers a
     "CREATE INDEX agents_items_by_turn ON agents_items (turn);",
     "ALTER TABLE agents_threads ADD COLUMN main INTEGER NOT NULL DEFAULT 0;", // the Person's main Arc (ADR 0187; `arcs.rs`)
     "ALTER TABLE agents_threads ADD COLUMN pinned INTEGER;", // when its Person pinned the Task (#3205; `marks.rs`)
+    "ALTER TABLE agents_turns ADD COLUMN news TEXT;", // the App's wait whose news opened the turn, by its label (#3300; `waits.rs`)
 ];
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -2090,9 +2091,9 @@ pub fn copy_turns(
     let mut insert = sql.prepare(
         "INSERT INTO agents_turns (id, thread, agent, author, message, state, reason,
              created_at, failure, settings, started_at, ended_at, opener, from_thread,
-             changed_lines)
+             changed_lines, news)
          SELECT ?2, ?3, ?4, ?5, ?6, state, reason, created_at, failure, settings,
-             started_at, ended_at, opener, from_thread, changed_lines
+             started_at, ended_at, opener, from_thread, changed_lines, news
          FROM agents_turns WHERE id = ?1",
     )?;
     for (id, author, message) in turns {
@@ -3463,13 +3464,14 @@ pub fn waits_up(
     Ok(waits.collect::<Result<_, _>>()?)
 }
 
+pub type Waiter = (ThreadId, Option<String>);
 /// The Tasks that wait on `subject` of `source`'s facts, the first to
-/// wait first.
-pub fn waiting(sql: &Connection, source: &str, subject: &str) -> Result<Vec<ThreadId>, Error> {
+/// wait first, each with its wait's label, if its App gave one.
+pub fn waiting(sql: &Connection, source: &str, subject: &str) -> Result<Vec<Waiter>, Error> {
     let mut statement = sql.prepare(
-        "SELECT thread FROM agents_waits WHERE source = ?1 AND subject = ?2 ORDER BY set_at, rowid",
+        "SELECT thread, label FROM agents_waits WHERE source = ?1 AND subject = ?2 ORDER BY set_at, rowid",
     )?;
-    let threads = statement.query_map(params![source, subject], |row| row.get(0))?;
+    let threads = statement.query_map(params![source, subject], |row| row.try_into())?;
     Ok(threads.collect::<Result<_, _>>()?)
 }
 
@@ -3651,6 +3653,39 @@ mod tests {
             sql.execute_batch(migration).unwrap();
         }
         sql
+    }
+
+    /// A turn kept before a turn kept the news that opened it has none,
+    /// and one opened after keeps it (#3300).
+    #[test]
+    fn a_turn_kept_from_before_news_was_kept_has_none_and_one_after_keeps_it() {
+        let sql = Connection::open_in_memory().unwrap();
+        let news = |m: &&str| m.contains("ADD COLUMN news");
+        let (before, from) = MIGRATIONS.split_at(MIGRATIONS.iter().position(news).unwrap());
+        for migration in before {
+            sql.execute_batch(migration).unwrap();
+        }
+        let (thread, old, new) = (ThreadId::new(), TurnId::new(), TurnId::new());
+        sql.pragma_update(None, "foreign_keys", false).unwrap();
+        let turn = |turn| {
+            sql.execute(
+                "INSERT INTO agents_turns (id, thread, agent, author, message, state, created_at)
+                 VALUES (?1, ?2, '', '', '', 'done', 0)",
+                params![turn, thread],
+            )
+            .unwrap()
+        };
+        turn(old);
+        sql.execute_batch(from[0]).unwrap();
+        turn(new);
+        let set = "UPDATE agents_turns SET news = '#7' WHERE id = ?1";
+        sql.execute(set, params![new]).unwrap();
+        let news = |turn: TurnId| -> Option<String> {
+            let read = "SELECT news FROM agents_turns WHERE id = ?1";
+            sql.query_row(read, params![turn], |row| row.get(0))
+                .unwrap()
+        };
+        assert_eq!((news(old), news(new).as_deref()), (None, Some("#7")));
     }
 
     /// An answer a turn of this Project has from before answers were

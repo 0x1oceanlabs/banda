@@ -17255,6 +17255,44 @@ async fn an_arc_is_woken_once_as_a_task_of_its_person_comes_to_their_turn() {
     assert_eq!(woken_for(&view, &arc), 0);
 }
 
+/// A turn Banda opened on a pull request's news, which ends with the
+/// wait and so comes to its Person's turn, wakes the Arc with the App's
+/// label of that news, and none of the Task's words (#3300). The fake
+/// agent replies slowly at the news's words, so the wait ends first.
+#[tokio::test]
+async fn an_arc_is_told_which_news_the_turn_that_woke_it_was_on() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (arc, _) = home.finish(None, "keep it all in view").await;
+    make_arc(&home, &arc, None).await;
+    let (task, _) = work.finish(None, "the word is heron").await;
+    home.until(&arc, |v| woken_for(v, &task) == 1).await;
+
+    let pull = "https://github.com/acme/app/pull/7";
+    let say = |told: Value| work.call(work.person(), "pulls.say", told);
+    say(json!({ "subject": pull, "thread": task, "waits": true, "label": "#7" }))
+        .await
+        .unwrap();
+    say(json!({ "subject": pull, "notice": "Update on #7: merged, slow." }))
+        .await
+        .unwrap();
+    work.until(&task, |v| v.turns.len() == 2).await;
+    say(json!({ "subject": pull, "thread": task, "waits": false }))
+        .await
+        .unwrap();
+    let view = home.until(&arc, |v| woken_for(v, &task) == 2).await;
+    let said: Vec<_> = (notices(&view).into_iter())
+        .filter(|said| said.contains(task.as_str().unwrap()))
+        .collect();
+    assert!(!said[0].contains("news of"), "{}", said[0]);
+    assert!(said[1].contains("on Banda's news of #7."), "{}", said[1]);
+    assert!(
+        said.iter()
+            .all(|said| !said.contains("heron") && !said.contains("merged"))
+    );
+}
+
 /// An Arc moves to another Harness as any Task does (ADR 0078): its log,
 /// the wakes in it, the Task it opened and the files of its memory all
 /// stay, and its next wake runs on the new Harness (#2748, comment
