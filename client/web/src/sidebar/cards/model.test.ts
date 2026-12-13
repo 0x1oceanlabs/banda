@@ -164,6 +164,36 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
           ).toHaveLength(lines)
   })
 
+  test("in sections its place says its lines, whatever `card` says: two in Your turn, line 2 ending with its Project's sign; one anywhere else, with its machine's icon, the sign and the time, and no Pane's icon; its time is grey", () => {
+    const SECTIONS: CardView = { group: "none", lines: 3, sections: true }
+    const at = (place: Stand, more: Partial<Listed> = {}) =>
+      card(row(place, more, "arc"), {
+        machine: arc,
+        panes: [{ id: "p", project: banda.id, pane: { kind: "k", args: {} } }],
+        view: SECTIONS,
+      })
+    expect(
+      kinds(at("turn", { plan: { done: 2, of: 5, waits: false } }))
+    ).toEqual(["mark title | machine plan time", "says | project"])
+    for (const place of ["open", "working", "later", "archived"] as const)
+      expect(
+        kinds(at(place, { plan: { done: 2, of: 5, waits: false } }))
+      ).toEqual(["mark title | machine project time"])
+    expect(at("open").lines[0]!.right[1]).toEqual({
+      kind: "project",
+      project: banda,
+      alone: true,
+    })
+    // The call's colour stays on the card, for its mark; its time has none.
+    const asks = at("turn", { mark: "asking" })
+    expect(asks.tone).toBe("attention")
+    expect(asks.time).not.toHaveProperty("tone")
+    // The old list's cards keep the colour on their time.
+    expect(card(row("turn", { mark: "asking" })).time).toMatchObject({
+      tone: "attention",
+    })
+  })
+
   test("of two lines, line 3 goes; of one, line 2 too; line 3's machine goes to line 1's right by its icon, before the time", () => {
     const at = (lines: 3 | 2 | 1) =>
       card(row("turn", {}, "arc"), {

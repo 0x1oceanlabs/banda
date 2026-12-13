@@ -245,6 +245,9 @@ export function useView<S>(select: (view: ViewState) => S): S {
   return useStore(useContext(ViewContext) ?? STILL, select)
 }
 
+/** Whether the list has every place in it, each a section. */
+export const inSections = (view: ViewState) => view.sections
+
 /** The tab in view. */
 export const tabInView = (view: ViewState) => view.tab
 

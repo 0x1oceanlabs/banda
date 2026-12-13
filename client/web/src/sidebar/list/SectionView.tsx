@@ -26,7 +26,7 @@ import type { Settings } from "../model/settings"
 import { ThreadRow } from "./ThreadRow"
 import { useActs, useArchiveAll } from "./useActs"
 import { Expand, pickProps, pieceKey } from "./usePick"
-import { pickedOf, useView, ViewContext } from "./view"
+import { inSections, pickedOf, useView, ViewContext } from "./view"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 
 /** Your turn's head's key (`inbox.ts`). */
@@ -150,9 +150,10 @@ export function SectionView({
   const host = items[0]?.host
   // Grouped, a header names what each card then leaves out; each card
   // has as many lines as the Person picked.
+  const sections = useView(inSections)
   const view = useMemo<CardView>(
-    () => ({ group: settings.group, lines: settings.card }),
-    [settings.group, settings.card]
+    () => ({ group: settings.group, lines: settings.card, sections }),
+    [settings.group, settings.card, sections]
   )
   // Grouped by Project, this machine's groups stand under its own label,
   // as another's do, where the Person asked it named too (ADR 0095,
