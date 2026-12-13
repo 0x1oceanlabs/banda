@@ -8,6 +8,10 @@
 //! into what it does; when a Person stops it; or after a minute in which it
 //! says nothing and asks nothing.
 //!
+//! While it asks a Person, the turn does not end by what it cost either:
+//! one Crew may end while another's agent asks, and the Question closes
+//! with its turn. It ends once answered, at its next cost.
+//!
 //! While a command the session started still goes on in the background,
 //! the Agent has more to go on with, so its turn does not end by what it
 //! cost or by its silence: it waits, and the Thread stays at work and
@@ -173,10 +177,10 @@ impl Listener {
                                 went_on_with.lock().unwrap().push(run.clone());
                             }
                             // Each time it goes on, it ends with what that
-                            // cost, unless it has more to go on with.
+                            // cost, unless it has more to go on with or asks.
                             let done = matches!(&said, Said::Used { usage, .. } if usage.cost.is_some());
                             let _ = to_writer.send(said);
-                            if done && !waits() {
+                            if done && !waits() && !asking() {
                                 break Ending::new(TurnState::Done, None);
                             }
                         }
