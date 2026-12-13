@@ -123,9 +123,9 @@ PR.
   closes itself (`PaneProps.close`), an Agent's close and the CLI's are
   not asked, and the engine checks nothing. What a close took comes
   back: the engine keeps the Pane a Task's Group closed last
-  (`Workspace.closed`), and one action of the new window's own,
-  `pane.reopen` (Ctrl Shift T; `REOPEN` in `window/closing.ts`), asks it
-  back by `workspaces.reopen`. + ends with "Reopen ‹its name›" while
+  (`Workspace.closed`), and one action of the Tiling's, `pane.reopen`
+  (Ctrl Shift T), asks it back by `workspaces.reopen`; its key is in
+  force in the new window alone (`NEXT_ALONE` of `window/keys.ts`). + ends with "Reopen ‹its name›" while
   there is one, but while a Pane that is the same by its kind's
   `identity` stands, which the engine does not know (`closedIn` of
   `tiling/card.ts`). Only the root

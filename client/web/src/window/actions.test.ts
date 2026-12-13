@@ -18,7 +18,7 @@ import { ACTIONS, ROUTING, runAction, type Shell, windowApiOf } from "./actions"
 import { itemActionsOf } from "./items"
 import { writeFlow } from "./placing"
 import { Which } from "./which"
-import { byHand, IN_NEXT } from "./keys"
+import { byHand, IN_NEXT, IN_OLD } from "./keys"
 import { TILING_ACTIONS } from "../tiling/actions"
 
 // What the toasts were told, as Sonner still shows them.
@@ -154,9 +154,13 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
   const left = new Set(IN_NEXT.map((action) => action.id))
   expect(
     TILING_ACTIONS.filter((action) => left.has(action.id)).map(({ id }) => id)
-  ).toEqual(["column.maximize", "pane.new", "pane.close"])
-  // And one of its own: what a close took comes back (`pane.reopen`).
+  ).toEqual(["column.maximize", "pane.new", "pane.close", "pane.reopen"])
   expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 4)
+  // What brings back the Pane closed last is the new window's alone: the
+  // one the Person knows, frozen, has no key for it (decision 7).
+  expect(ACTIONS.filter((action) => !IN_OLD.includes(action))).toEqual([
+    ACTIONS.find((action) => action.id === "pane.reopen"),
+  ])
   // A close there asks first where the Pane says what it ends
   // (`closing.ts`); the window the Person knows closes as it did.
   const close = (list: typeof ACTIONS) =>
@@ -164,8 +168,7 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
   expect(close(IN_NEXT)?.run).not.toBe(close(ACTIONS)?.run)
   expect(
     IN_NEXT.filter((action) => !ACTIONS.includes(action)).map(({ id }) => id)
-  ).toEqual(["pane.close", "pane.reopen"])
-  expect(ACTIONS.some((action) => action.id === "pane.reopen")).toBe(false)
+  ).toEqual(["pane.close"])
   // And what the window draws runs it as the key does: a row's × asks
   // too. An action the card has no key for runs by its id, as it did.
   expect(byHand("pane.close", true)).toBe(close(IN_NEXT))

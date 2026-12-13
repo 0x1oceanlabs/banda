@@ -26,7 +26,7 @@ import { useLookKeys } from "../look"
 import { modules } from "../modules"
 import { windowModule } from "../registry"
 import { ACTIONS, runAction, type Shell as Parts } from "./actions"
-import { asking, REOPEN } from "./closing"
+import { asking } from "./closing"
 import { TILING_ACTIONS } from "../tiling/actions"
 
 /**
@@ -44,7 +44,7 @@ export function useKeys(next = false) {
   const inForce = shipped === said ? DEFAULT_KEYS : lookKeys
   const { mod } = inForce
   const keyed = useMemo(
-    () => withKeys(next ? IN_NEXT : ACTIONS, inForce.actions),
+    () => withKeys(next ? IN_NEXT : IN_OLD, inForce.actions),
     [next, inForce]
   )
   const keys = useMemo(() => keysInForce(mod, keyed), [mod, keyed])
@@ -63,25 +63,31 @@ export function useKeys(next = false) {
  * moves a column, sizes it or goes to a workspace is not in force and
  * its menu lists none: a press moves nothing the Person does not see.
  * `banda act` still runs one. What the card draws has its keys: a new
- * Pane and the close of the one in focus. The others come back with
- * what they move. A column the whole screen wide is the card's side
- * whole (`cardOf`): the key does what the side panel's buttons do.
+ * Pane, the close of the one in focus and what brings the one closed
+ * last back. The others come back with what they move. A column the
+ * whole screen wide is the card's side whole (`cardOf`): the key does
+ * what the side panel's buttons do.
  */
 const IN_CARD: ReadonlySet<string> = new Set([
   "pane.new",
   "pane.close",
+  "pane.reopen",
   "column.maximize",
 ])
+/**
+ * The Tiling's actions built for the new window, which the one the
+ * Person knows, frozen, does not take (ADR 0188, decision 7): there
+ * their keys are not in force and its menu lists none. `banda act`
+ * still runs one, as it does the old window's in the new.
+ */
+const NEXT_ALONE: ReadonlySet<string> = new Set(["pane.reopen"])
+export const IN_OLD = ACTIONS.filter(({ id }) => !NEXT_ALONE.has(id))
 const TILING = new Set<string>(TILING_ACTIONS.map((action) => action.id))
-export const IN_NEXT: readonly Action<Parts>[] = [
-  ...ACTIONS.filter(
-    ({ id }) => !TILING.has(id) || IN_CARD.has(id)
-    // A close by the hand asks first where the Pane says what it ends
-    // (`closing.ts`): the key and the sidebar's row, as a tab's ×.
-  ).map((action) => (action.id === "pane.close" ? asking(action) : action)),
-  // And what a close took comes back, there alone.
-  REOPEN,
-]
+export const IN_NEXT = ACTIONS.filter(
+  ({ id }) => !TILING.has(id) || IN_CARD.has(id)
+  // A close by the hand asks first where the Pane says what it ends
+  // (`closing.ts`): the key and the sidebar's row, as a tab's ×.
+).map((action) => (action.id === "pane.close" ? asking(action) : action))
 
 /** The action `id` as the hand runs it from what the window draws, a
  * row's × or a menu's line: the new window's own where it has one, as
