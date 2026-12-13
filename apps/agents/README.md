@@ -1071,6 +1071,13 @@ PR.
   Stop of their own turn, nor of one other news opened. In Archive one that comes once ends with no
   turn, and a deleted Task's waits go with it. `later` puts a Task off
   its Person's list and starts no turn; `wait` with a time starts one.
+- **Stop waiting** (#3323): its Person ends every wait of a Task at once,
+  of a fact and of a time (`agents.stop_waiting`, `waits::stop_waiting`,
+  right Manage, so an Agent of a trusted Project does as they do). Banda's
+  line tells its Agent, with no turn, and the card leaves Waits on; a Task
+  that waits on nothing is refused in words. The window has one item
+  action, "Stop waiting", whose row shows only while the Task waits: the
+  Task's menu, the card's menu after Later…, the Pane menu and Banda's.
 - **A turn says what a Person may do with it** (`can`, ADR 0014): stop
   it, try it again, change, take back or send its message now, or send a
   message into it. `rules::can` asks `next` what it accepts, and the

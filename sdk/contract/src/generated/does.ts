@@ -95,6 +95,7 @@ export const DOES = {
   "agents.unread": "act",
   "agents.archive": "act",
   "agents.unarchive": "act",
+  "agents.stop_waiting": "act",
   "agents.pin": "act",
   "agents.delete": "act",
   "agents.import_marks": "act",

@@ -601,6 +601,26 @@
       }
     },
     {
+      "id": "agents.task.stop-waiting",
+      "title": "Stop the Task you look at waiting",
+      "section": "Tasks",
+      "keys": [],
+      "args": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "the Project of the Item it acts on"
+          },
+          "item": {
+            "type": "string",
+            "description": "the Item's id in its Project, as a Task's; none for the one in focus"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
       "id": "agents.archive-task",
       "title": "Archive a Task on its host, or bring it back",
       "section": "Tasks",

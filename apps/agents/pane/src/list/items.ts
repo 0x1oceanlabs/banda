@@ -3,8 +3,9 @@
  * 0087, decision 12): rename it, have its Harness's small model suggest a
  * title, give back the title it had before, mark it unread or read (ADR
  * 0077), go to where its unseen begins (ADR 0094), make a Project of the
- * No Project it is in (ADR 0046), put it off and wake it (ADR 0074),
- * archive it as the sidebar list asks (ADR 0096), delete it for good, move
+ * No Project it is in (ADR 0046), put it off and wake it (ADR 0074), stop
+ * it waiting (#3323), archive it as the sidebar list asks (ADR 0096),
+ * delete it for good, move
  * it to another Project, stop it, fork it and copy it as Markdown (ADR
  * 0098, decision 14). The Window draws their rows in the Thread menu, the
  * card's menu, the Pane menu and the Banda menu, and runs them by id, as
@@ -45,6 +46,7 @@ import {
   FolderPlusIcon,
   PencilIcon,
   SparklesIcon,
+  TimerOffIcon,
   Undo2Icon,
 } from "lucide-react"
 import { THREAD } from "../scopes"
@@ -406,6 +408,29 @@ const wake: ItemAction = {
   },
 }
 
+/** Stop waiting (#3323): every wait of the Thread ends on its host, of
+ * a fact and of a time, and its Agent reads so; the row is there only
+ * while it waits on something. What the engine refuses, a toast says. */
+const stopWaiting: ItemAction = {
+  id: "agents.task.stop-waiting",
+  section: "Tasks",
+  title: "Stop the Task you look at waiting",
+  args: itemArgs(),
+  group: "other",
+  does: "stop-waiting",
+  offered: ["pane", "menu"],
+  row: (item) =>
+    item.waitsOn?.length ? { title: "Stop waiting", icon: TimerOffIcon } : null,
+  run: (window, args) => {
+    const at = threadAt(window, args)
+    if (!at) return
+    const thread = at.listed.id as ThreadId
+    reached(window, at, "Stop waiting")
+      ?.command("agents.stop_waiting", { thread }, at.project)
+      .catch((error: unknown) => toast.error(problem(error, "Stop waiting")))
+  },
+}
+
 /**
  * Archives the Thread, or brings it back, on its host, which keeps the
  * mark (ADR 0096): the sidebar list's Archive asks it so, with
@@ -711,6 +736,7 @@ export const threadItems: readonly ItemAction[] = [
   makeProject,
   later,
   wake,
+  stopWaiting,
   archive,
   pin,
   remove,

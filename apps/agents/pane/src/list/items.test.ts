@@ -356,6 +356,20 @@ test("Wake now wakes it; what the engine refuses, a toast says", async () => {
   await vi.waitFor(() => expect(said.errors).toHaveLength(1))
 })
 
+test("Stop waiting is there only while the Task waits, and stops it on its engine; a refusal is a toast (#3323)", async () => {
+  const stop = action("agents.task.stop-waiting")
+  const waiting = listed({ waitsOn: [{ label: "#7", since: 0 }] })
+  expect(stop.row(waiting, AT)?.title).toBe("Stop waiting")
+  expect(stop.row(listed(), AT)).toBeNull()
+  expect(stop.row(listed({ waitsOn: [] }), AT)).toBeNull()
+  const { window, sent } = fake(waiting)
+  stop.run(window, { project: "s1", item: "t1" })
+  expect(sent).toEqual([["agents.stop_waiting", { thread: "t1" }]])
+  const refused = fake(waiting, new Error("This Task waits on nothing."))
+  stop.run(refused.window, { project: "s1", item: "t1" })
+  await vi.waitFor(() => expect(said.errors).toHaveLength(1))
+})
+
 test("another host's Thread is put off and woken on its own engine", async () => {
   const item = listed({
     pane: { kind: "agents.task", args: { host: "arc" } },

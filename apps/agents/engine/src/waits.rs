@@ -246,7 +246,7 @@ fn on_time(
 ) -> Result<Option<String>, Error> {
     let thread = own_thread(store::thread_of(tx.sql(), agent)?)?;
     let Some(time) = time else {
-        off_time(tx, by, thread, |_| true)?;
+        off(tx, by, thread, |on| on.source == TIME)?;
         return Ok(None);
     };
     let on = (TIME, time.subject.as_str(), Some(time.label.as_str()));
@@ -260,20 +260,44 @@ fn on_time(
     Ok(Some(times::whole(time.next)))
 }
 
-/// `thread` waits on none of its times that `named` says: its Agent
-/// said so of them all (`off`), or its Person stopped a turn one opened.
-fn off_time(
+/// `thread` waits on none of those `named` says, which it gives back:
+/// its Agent's `off` of its times, its Person's Stop of a turn one opened
+/// ([`stopped`]), or their Stop waiting ([`stop_waiting`]).
+fn off(
     tx: &mut Tx<'_>,
     by: Participant,
     thread: ThreadId,
     named: impl Fn(&WaitsOn) -> bool,
-) -> Result<(), Error> {
-    for on in store::waits(tx.sql(), thread)? {
-        if on.source == TIME && named(&on) {
-            wait(tx, by, thread, (TIME, &on.subject, None), None)?;
-        }
+) -> Result<Vec<WaitsOn>, Error> {
+    let ended: Vec<WaitsOn> = store::waits(tx.sql(), thread)?
+        .into_iter()
+        .filter(named)
+        .collect();
+    for on in &ended {
+        wait(tx, by, thread, (&on.source, &on.subject, None), None)?;
     }
-    Ok(())
+    Ok(ended)
+}
+
+/// Its Person stops `thread` waiting (#3323), or an Agent of a trusted
+/// Project as they do: each wait ends, of a fact and of a time, and its
+/// Agent reads it in Banda's line, with no turn.
+/// A Task that waits on nothing is refused, so the Person never thinks
+/// something ended that was not there.
+pub fn stop_waiting(tx: &mut Tx<'_>, by: Participant, thread: ThreadId) -> Result<(), Error> {
+    let Some(agent) = store::agent_of(tx.sql(), thread)? else {
+        return Err(Refusal::not_found("There is no such Task.").into());
+    };
+    let ended = off(tx, by, thread, |_| true)?;
+    if ended.is_empty() {
+        return Err(Refusal::invalid("This Task waits on nothing.").into());
+    }
+    let labels: Vec<&str> = ended.iter().map(|on| on.label.as_str()).collect();
+    let says = format!(
+        "Waiting stopped: Banda waits on {} no more.",
+        labels.join(", ")
+    );
+    post(tx, Participant::Agent(agent), thread, &short(&says))
 }
 
 /// `by` stopped `turn`: the Person's Stop of a turn a time opened ends
@@ -292,8 +316,8 @@ pub fn stopped(tx: &mut Tx<'_>, by: Participant, turn: &store::Turn) -> Result<(
     let Some(news) = news else {
         return Ok(());
     };
-    let named = |on: &WaitsOn| news.split(", ").any(|label| label == on.label);
-    off_time(tx, by, turn.thread, named)
+    let named = |on: &WaitsOn| on.source == TIME && news.split(", ").any(|l| l == on.label);
+    off(tx, by, turn.thread, named).map(drop)
 }
 
 /// A turn of `on`, a Task of another Project, ended, or it went from
