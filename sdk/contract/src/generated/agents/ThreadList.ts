@@ -41,8 +41,9 @@ partly?: Array<string>,
  */
 withheld?: boolean, 
 /**
- * This Project's Arcs' unread messages together, whatever the
- * listing's limit, those archived left out (ADR 0187, decision 8);
- * left out when none waits.
+ * This Project's Arcs' unread messages together, those archived left
+ * out, whatever the listing keeps (ADR 0187, decision 8,
+ * `store::arcs_unread`). Always said: a list without it is of an
+ * engine from before, whose sum is not known.
  */
 arcs?: ArcsUnread, };

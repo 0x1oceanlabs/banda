@@ -5,7 +5,7 @@ import type { ThreadId } from "./ThreadId";
  * The unread messages of a Project's Arcs together (ADR 0187, decision
  * 8): the Arcs' folder says the sum of every list's, as the window joins
  * the lists of each Project and machine, and is partial where one did
- * not answer. The window counts no message itself.
+ * not answer or said none. The window counts no message itself.
  */
 export type ArcsUnread = { 
 /**
@@ -13,6 +13,6 @@ export type ArcsUnread = {
  */
 unread: number, 
 /**
- * The Arcs that have any, in the list's order.
+ * The Arcs that have any, the latest first.
  */
 of: Array<ThreadId>, };
