@@ -293,10 +293,7 @@ pub fn stop_waiting(tx: &mut Tx<'_>, by: Participant, thread: ThreadId) -> Resul
         return Err(Refusal::invalid("This Task waits on nothing.").into());
     }
     let labels: Vec<&str> = ended.iter().map(|on| on.label.as_str()).collect();
-    let says = format!(
-        "Waiting stopped: Banda waits on {} no more.",
-        labels.join(", ")
-    );
+    let says = format!("Stopped waiting on {}.", labels.join(", "));
     post(tx, Participant::Agent(agent), thread, &short(&says))
 }
 
