@@ -1265,7 +1265,6 @@ async fn turn(
                 }
                 crew::command(&after, &its, false);
                 if pause {
-                    // A gap shorter than a test's quiet of 600 ms.
                     tokio::time::sleep(Duration::from_millis(300)).await;
                 }
             }

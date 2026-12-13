@@ -171,7 +171,8 @@ impl Listener {
         let forward = async move {
             // How many quiets in a row it waited.
             let mut waited = 0;
-            // Whether a command went on as it last said or was quiet.
+            // Whether its command still ran when it last said something or
+            // was quiet.
             let mut pending = session.waits();
             loop {
                 tokio::select! {
@@ -215,8 +216,7 @@ impl Listener {
                             pending = true;
                             doings.waits(project, thread, turn.id);
                         } else if pending && !session.waits() && !stopped() {
-                            // Its command ended since: one whole quiet
-                            // more for what it says of it (#3263).
+                            // Its command ended since (#3263).
                             pending = false;
                         } else {
                             break Ending::new(TurnState::Done, None);
