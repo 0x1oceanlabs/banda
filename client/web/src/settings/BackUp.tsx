@@ -9,7 +9,6 @@
  */
 import { useCallback, useRef, useState } from "react"
 import type { Answer, Engine, ProjectSummary } from "@banda/contract"
-import type { Phrase } from "@banda/contract/network"
 import { Button } from "@banda/ui/components/button"
 import { CopyButton } from "@banda/ui/components/copy-button"
 import { Input } from "@banda/ui/components/input"
@@ -50,7 +49,7 @@ export function BackUpGroup({
   const [to, setTo] = useState(() => fileFor(project.name, Date.now()))
   const [answer, setAnswer] = useState<Made>()
   // The phrase shown, while its dialog is open: a Cancel drops it.
-  const [shown, setShown] = useState<Phrase>()
+  const [shown, setShown] = useState<Answer<"network.phrase">>()
   const { busy, problem, act } = useAct()
   // Where the keys go back as the dialog closes: its button is off while
   // the phrase is made, and keys that fell out of the Sheet take it away.
@@ -92,7 +91,7 @@ export function BackUpGroup({
   const keep = async (recipient: string) => {
     setShown(undefined)
     const kept = await act(async () => {
-      await engine.call("network.keep_phrase", { recipient })
+      await engine.command("network.keep_phrase", { recipient })
       return true
     })
     if (!kept) return

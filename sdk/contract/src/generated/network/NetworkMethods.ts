@@ -18,6 +18,7 @@ import type { Invitation } from "./Invitation";
 import type { InvitationId } from "./InvitationId";
 import type { Inviting } from "./Inviting";
 import type { Joining } from "./Joining";
+import type { KeepPhrase } from "./KeepPhrase";
 import type { Link } from "./Link";
 import type { Listed } from "./Listed";
 import type { Member } from "./Member";
@@ -267,10 +268,17 @@ quiet: CommandMethod<Quieting, Quieted>,
  */
 quieted: StreamMethod<Nothing, Quieted>, 
 /**
- * A new recovery phrase (ADR 0184): files sealed from now on open by it,
- * those before by the old one alone. A `call`, so no receipt keeps it.
+ * A new recovery phrase (ADR 0184), to show the Person: it holds
+ * once they say they kept it, `keep_phrase`. A `call`, so no
+ * receipt keeps it.
  */
 phrase: CallMethod<Nothing, Phrase>, 
+/**
+ * The phrase `phrase` showed last, kept by the Person: files
+ * sealed from now on open by it, those before by the old one
+ * alone.
+ */
+keep_phrase: CommandMethod<KeepPhrase, null>, 
 /**
  * Says the X25519 key the device that asks seals a Project's file
  * with, made for that alone (ADR 0184): each time it comes in.
