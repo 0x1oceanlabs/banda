@@ -67,12 +67,24 @@ export function bytesUrl(
   return address(token, use, machine)
 }
 
-/** The URL of the page `engine`, a Pane's session, gave the token `token`
- * for, as a frame loads it, as a Visual's (`agents.visual_link`); none
- * for a session this device does not read (`relayBytesFrom`). */
-export function pageUrl(engine: Engine, token: string): string | null {
+/** The URL of what `engine`, a Pane's session, gave the token `token`
+ * for, for `use`: a page as a frame loads it, as a Visual's
+ * (`agents.visual_link`), or a picture, as a message's (`agents.image`);
+ * none for a session this device does not read (`relayBytesFrom`). */
+export function tokenUrl(
+  engine: Engine,
+  token: string,
+  use: Use
+): string | null {
   const machine = relayed.get(engine)
-  return machine === undefined ? null : bytesUrl(token, "page", machine)
+  return machine === undefined ? null : bytesUrl(token, use, machine)
+}
+
+/** Whether this device reads the tokens of `engine` (`relayBytesFrom`)
+ * and names a URL for its machine: where it does not, a Pane asks for
+ * bytes in base64. */
+export function readsTokensOf(engine: Engine): boolean {
+  return tokenUrl(engine, "", "media") !== null
 }
 
 /**
