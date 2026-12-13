@@ -178,6 +178,9 @@ export class OwnEngine extends Context.Service<
      * so; refused where the window is not paired here, or the network
      * removed that machine for good. */
     readonly hand: (machine: Machine) => Effect.Effect<void, Refusing>
+    /** Lets this window's device go of the machine of `hostKey` on this
+     * engine (`network.unhand`), as the Person removes it. */
+    readonly unhand: (hostKey: string) => Effect.Effect<void, Refusing>
     /** The device this window is at the machine of `hostKey`, where that
      * machine is in this machine's network: the id this engine knows this
      * window's key by, which a network's machines share (ADR 0164); none
@@ -201,10 +204,6 @@ export const deviceOf = (reached: OwnEngine["Service"]["reached"]) =>
       })
     return at.door.device
   })
-
-/** Why a machine is handed to none: the network removed it for good. */
-export const REMOVED =
-  "Your network removed this machine for good: it joins again only with a new host key."
 
 /** What a dial by host key answers: the engine's, with its port, or the
  * relay's refusal of this device. */
@@ -516,8 +515,21 @@ export const engineLayer = (
               // One the network removed is handed to none.
               kept.machines?.some((one) => one.host_key === machine.host_key)
                 ? Effect.void
-                : Effect.fail(new Refusing({ message: REMOVED }))
+                : Effect.fail(
+                    new Refusing({
+                      message:
+                        "Your network removed this machine for good: it joins again only with a new host key.",
+                      code: "revoked",
+                    })
+                  )
           ),
+        unhand: (hostKey: string) =>
+          asDevice("This machine's engine did not let it go", (device) =>
+            clientNow().command("network.unhand", {
+              device,
+              host_key: hostKey,
+            })
+          ).pipe(Effect.asVoid),
         device: (hostKey: string) =>
           key === undefined
             ? Effect.succeed(undefined)
