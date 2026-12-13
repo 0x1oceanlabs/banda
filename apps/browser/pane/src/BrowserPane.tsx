@@ -180,12 +180,9 @@ function closing(args: BrowserArgs, at: number): BrowserArgs | null {
   return withoutTab(args, at)
 }
 
-/** A machine's listed tab's words: its title, else its site. */
-const listedWords = (tab: SeenTab) =>
-  tab.title || (tab.url ? siteOf(tab.url) : "New Tab")
-
-/** A tab's words: its page's title, else its site. */
-function titleOf(tab: Tab): string {
+/** A tab's words, of the Pane's or as its machine lists it: its page's
+ * title, else its site. */
+function titleOf(tab: Pick<Tab, "title" | "url">): string {
   return tab.title || (tab.url ? siteOf(tab.url) : "New Tab")
 }
 
@@ -807,7 +804,7 @@ function Browser({
           <MachineSheet
             open={sheet}
             onOpen={setSheet}
-            engine={engine}
+            there={listed}
             project={project}
             machine={at?.named}
             shown={machine}
@@ -1886,7 +1883,7 @@ function NewTab({
                 <DropdownMenuGroup>
                   <DropdownMenuLabel>Tabs on {name}</DropdownMenuLabel>
                   {there.map((each) => {
-                    const words = listedWords(each)
+                    const words = titleOf(each)
                     return (
                       <div key={each.id} className="flex items-center">
                         <DropdownMenuItem
@@ -1929,7 +1926,7 @@ function NewTab({
 function MachineSheet({
   open,
   onOpen,
-  engine,
+  there,
   project,
   machine,
   shown,
@@ -1941,7 +1938,8 @@ function MachineSheet({
 }: {
   open: boolean
   onOpen: (open: boolean) => void
-  engine: Engine
+  /** The Project's tabs on its machine. */
+  there: readonly SeenTab[]
   project: ProjectId
   machine: Named | undefined
   /** The machine's tab the Pane shows. */
@@ -1952,7 +1950,6 @@ function MachineSheet({
   onClose: (machine: number) => void
   onThere: (() => void) | false
 }) {
-  const there = useMachineTabs(engine, project)
   const name = machine?.name ?? "its machine"
   const projectName = useProjectName(project)
   const then = (run: () => void) => () => {
@@ -1986,7 +1983,7 @@ function MachineSheet({
         </DialogDescription>
         <ul className="flex max-h-60 flex-col gap-0.5 overflow-y-auto">
           {there.map((each) => {
-            const words = listedWords(each)
+            const words = titleOf(each)
             return (
               <li
                 key={each.id}
