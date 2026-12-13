@@ -5,8 +5,8 @@
  * ends (`Label.ends`, as the program a shell runs in a terminal): then
  * the card asks once, under its tab (`next/Asks.tsx`), and the Pane
  * closes on the Person's word. It asks from the label alone and looks
- * into no Pane. Only the hand's closes come here: a tab's ×, a head's
- * ×, the key and the sidebar's row. A Pane that closes itself, an
+ * into no Pane. Only the hand's closes come here, each as the action
+ * `pane.close`: a tab's ×, a head's ×, the key and the sidebar's row. A Pane that closes itself, an
  * Agent's close and the CLI's are not asked, and the engine refuses
  * nothing for it.
  *
@@ -15,9 +15,7 @@
  * which only the Window's root takes: the keys' list reads it too.
  */
 import { Store } from "@banda/core"
-import { useSelected } from "@banda/core/react"
 import type { Action } from "@banda/ui/module"
-import type { Label } from "@banda/ui/pane"
 import { saidNow } from "../registry"
 import { focused, focusEntry, type Workspaces } from "../tiling/model"
 
@@ -26,12 +24,8 @@ export type Asked = { entry: string; close: () => void }
 
 /** What closing the Pane of `entry` ends, as it says now; none where it
  * closes at once. */
-export function endsOf(
-  entry: string,
-  said: ReadonlyMap<string, Label | null> = saidNow()
-): string | undefined {
-  return said.get(entry)?.ends
-}
+export const endsOf = (entry: string): string | undefined =>
+  saidNow().get(entry)?.ends
 
 /** One per Window: the question, while it stands. */
 export class Closing {
@@ -39,14 +33,9 @@ export class Closing {
   readonly get = this.#asked.get
   readonly subscribe = this.#asked.subscribe
 
-  /** Closes the Pane of `entry` with `close`, or asks first where it
-   * says what closing it ends: `show` brings it in front then, where
-   * its question stands. */
-  readonly by = (entry: string, close: () => void, show: () => void): void => {
-    if (endsOf(entry) === undefined) return close()
-    show()
+  /** Asks about the Pane of `entry`, which `close` closes. */
+  readonly ask = (entry: string, close: () => void): void =>
     this.#asked.set({ entry, close })
-  }
 
   /** The Person's answer: Close closes the Pane asked about, Keep
    * leaves it. Either way the question goes. */
@@ -55,11 +44,6 @@ export class Closing {
     this.#asked.set(undefined)
     if (closes) was?.close()
   }
-}
-
-/** The Pane the Person is asked about now, if any. */
-export function useAsked(closing: Closing): Asked | undefined {
-  return useSelected(closing.subscribe, closing.get)
 }
 
 /**
@@ -85,11 +69,8 @@ export function asking<
       if (entry === undefined || endsOf(entry) === undefined)
         return action.run(on, args)
       if (typeof named !== "string" && on.uncover()) return
-      on.closing.by(
-        entry,
-        () => action.run(on, { ...args, entry }),
-        () => on.change((workspaces) => focusEntry(workspaces, entry))
-      )
+      on.change((workspaces) => focusEntry(workspaces, entry))
+      on.closing.ask(entry, () => action.run(on, { ...args, entry }))
     },
   }
 }

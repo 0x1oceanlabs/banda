@@ -9,7 +9,7 @@ import { Button } from "@banda/ui/components/button"
 import { Kbd } from "@banda/ui/components/kbd"
 import { Popover, PopoverContent } from "@banda/ui/components/popover"
 import { tileInFront } from "@banda/ui/pane"
-import { useEffect, useEffectEvent, useRef } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef } from "react"
 import { useLabel } from "../registry"
 import type { Asked, Closing } from "../window/closing"
 
@@ -37,6 +37,7 @@ export function Asks({ asked, closing }: { asked: Asked; closing: Closing }) {
     if (ends === undefined) gone()
   }, [ends])
   const close = useRef<HTMLButtonElement>(null)
+  const anchor = useMemo(() => anchorOf(asked.entry), [asked.entry])
   if (ends === undefined) return null
   return (
     <Popover
@@ -53,7 +54,7 @@ export function Asks({ asked, closing }: { asked: Asked; closing: Closing }) {
       {/* A dialog, so the window's keys rest while it stands. */}
       <PopoverContent
         aria-label="Close this Pane?"
-        anchor={anchorOf(asked.entry)}
+        anchor={anchor}
         align="start"
         className="w-auto max-w-80 gap-2"
         initialFocus={close}

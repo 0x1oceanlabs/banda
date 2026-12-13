@@ -12,7 +12,7 @@
  * and back builds no Pane anew.
  */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
-import { useRun } from "@banda/core/react"
+import { useRun, useSelected } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
 import {
   Empty,
@@ -38,7 +38,7 @@ import { current, entries, type Entry, type Workspaces } from "../tiling/model"
 import { type Frame, PaneFrame } from "../tiling/PaneFrame"
 import { type Shows, useShows } from "../tiling/shows"
 import { drawnCard } from "../tiling/tiles"
-import { type Closing, useAsked } from "../window/closing"
+import type { Closing } from "../window/closing"
 import { useNarrow } from "../window/narrow"
 import { Asks } from "./Asks"
 import { AGENT_WIDTH, Border, widthOf } from "./Border"
@@ -114,21 +114,17 @@ export const Card = memo(function Card({
   // The card's Panes stand on no workspace the Person sees: no Pane menu
   // of the Tiling's moves, and no header's double click (`Frame.stand`).
   // A hand's close asks first where the Pane says what closing it ends
-  // (`closing.ts`, row 56): a tab's ×, and a head's.
+  // (`closing.ts`, row 56): a head's × is the action the key runs, as
+  // a tab's is.
   const own = useMemo<Frame>(
     () => ({
       ...frame,
       stand: undefined,
-      closeByHand: (entry) =>
-        closing.by(
-          entry,
-          () => frame.close(entry),
-          () => void frame.focus(entry)
-        ),
+      closeByHand: (entry) => frame.run("pane.close", { entry }),
     }),
-    [frame, closing]
+    [frame]
   )
-  const asked = useAsked(closing)
+  const asked = useSelected(closing.subscribe, closing.get)
   // Each tile is told whether it shows, as the Strip tells its own (ADR
   // 0088, decision 4): a Pane behind another tab draws nothing.
   const card = useRef<HTMLDivElement>(null)
