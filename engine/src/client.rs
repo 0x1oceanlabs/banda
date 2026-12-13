@@ -338,7 +338,7 @@ impl Client {
         proved: Option<&Proves<'_>>,
     ) -> Result<Option<banda_kernel::devices::Proved>, Failure> {
         let client = self;
-        match client.receive().await? {
+        match client.read::<EngineFrame>().await? {
             EngineFrame::Welcome {
                 fence,
                 named,
@@ -391,7 +391,7 @@ impl Client {
 
     /// Returns once the engine closed the connection, or it broke.
     pub async fn closed(mut self) {
-        while self.receive().await.is_ok() {}
+        while self.read::<EngineFrame>().await.is_ok() {}
     }
 
     /// Its `pong` to a `ping`: sent whole, then waited for `within`.
@@ -400,9 +400,11 @@ impl Client {
         if self.write(&ClientFrame::Ping { id }).await.is_err() {
             return Pinged::Closed;
         }
+        // Any frame, as one this engine does not know may come; an engine
+        // from before `ping` answers `result`.
         let pong = async {
-            while let Ok(frame) = self.receive().await {
-                if matches!(frame, EngineFrame::Pong { id: said, .. } if said == id) {
+            while let Ok(frame) = self.read::<Value>().await {
+                if frame["id"] == id && matches!(frame["type"].as_str(), Some("pong" | "result")) {
                     return Pinged::Answered;
                 }
             }
@@ -423,10 +425,6 @@ impl Client {
             .send(Message::text(text))
             .await
             .map_err(Failure::broken)
-    }
-
-    async fn receive(&mut self) -> Result<EngineFrame, Failure> {
-        self.read().await
     }
 
     async fn read<T: serde::de::DeserializeOwned>(&mut self) -> Result<T, Failure> {
@@ -509,7 +507,7 @@ impl Client {
                 ok,
                 error,
                 ..
-            } = self.receive().await?
+            } = self.read::<EngineFrame>().await?
                 && answered == id
             {
                 return match error {
@@ -708,7 +706,7 @@ impl Client {
     /// The next frame the engine sends; an error once it closed the
     /// connection. One a caller stops waiting for is not lost.
     pub async fn heard(&mut self) -> Result<EngineFrame, Failure> {
-        self.receive().await
+        self.read::<EngineFrame>().await
     }
 
     /// The next frame, or none once `until` says the wait is over.
@@ -717,9 +715,9 @@ impl Client {
             return Ok(None);
         }
         let Some(by) = until.by else {
-            return self.receive().await.map(Some);
+            return self.read::<EngineFrame>().await.map(Some);
         };
-        match tokio::time::timeout_at(by, self.receive()).await {
+        match tokio::time::timeout_at(by, self.read::<EngineFrame>()).await {
             Ok(frame) => frame.map(Some),
             Err(_) => Ok(None),
         }

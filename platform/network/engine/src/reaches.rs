@@ -24,8 +24,7 @@ pub const HELD_LONG: Duration = Duration::from_secs(60);
 pub(crate) type At = (PublicKey, PublicKey);
 
 /// A state kept, and for one away, how many aways in a row and until
-/// when it is not dialled; for one live, or a connection made while away,
-/// since when the road is there.
+/// when it is not dialled; for one live, since when.
 #[derive(Clone, Debug)]
 struct State {
     reach: Reach,
@@ -144,17 +143,15 @@ impl Reaches {
         }
     }
 
-    /// A connection to `at` was made: the road is there again, since now,
-    /// and a dial waits no more. Its count of aways stands until the road
-    /// held [`HELD_LONG`], so a road that comes and goes still waits
-    /// longer each time it ends.
+    /// A connection to `at` was made: the road is there again, and a
+    /// dial waits no more. Its count of aways stands, so a road that
+    /// comes and goes still waits longer each time it ends.
     pub(crate) fn opened(&self, at: &At) {
         let mut held = self.0.held.lock().unwrap();
         if let Some(held) = held.get_mut(at)
             && matches!(held.reach, Reach::Away { .. })
             && held.until.take().is_some()
         {
-            held.live_since = Some(Instant::now());
             self.0.changed.send_modify(|count| *count += 1);
         }
     }
