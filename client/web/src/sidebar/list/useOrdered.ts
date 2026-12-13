@@ -48,7 +48,10 @@ export function useDrawn(
   // What every module lists; the Later clock, by which each Thread's
   // standing is read (ADR 0074); the other machines of `hosts.toml` the
   // order places, as Alt+U places them (ADR 0081); the trust put off.
-  const { lists, now, elsewhere, putOff } = useSources()
+  const { lists, now, elsewhere, putOff, arcs: sum } = useSources()
+  // The Arcs' folder is the list in sections' alone: no other reads the
+  // sum, nor is drawn again as it changes.
+  const arcs = sections ? sum : undefined
   const drawn = useMemo(
     () =>
       sidebarOf({
@@ -60,10 +63,12 @@ export function useDrawn(
         putOff,
         ...(opened ? { open: opened.open } : {}),
         ...(opened?.task ? { focus: opened.task } : {}),
+        ...(arcs ? { arcs } : {}),
         view: { tab, more, folded, someday, sections },
       }),
     [
       lists,
+      arcs,
       now,
       projects,
       elsewhere,

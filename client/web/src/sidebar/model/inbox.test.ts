@@ -162,6 +162,11 @@ function line(block: Piece): string {
       return `[${block.key}] ${block.waiting} wait, ${block.working} work${block.folded ? ", folded" : ""}`
     case "divider":
       return "---"
+    case "arc": {
+      const { row, count, partial, folds } = block
+      const fold = folds === undefined ? "" : folds ? " ▸" : " ▾"
+      return `arc: ${row.listed.id}${row.listed.arc?.main ? "*" : ""}${count === undefined ? "" : ` ${count}`}${partial ? "+" : ""}${fold}`
+    }
     case "pane":
       return `pane: ${block.pane.id}`
     case "more":
@@ -1052,4 +1057,100 @@ test("in sections Working is whole, each child under its parent, and where nothi
     "## Waits on · 1",
     "working: wait",
   ])
+})
+
+/** Three Arcs among the Tasks: the main one on this machine, one under
+ * it, and the Mac's, each with what its engine counted. */
+const arc = (id: string, unread?: number, more: Partial<Listed> = {}) =>
+  listed(id, unread ? "done" : "rest", ago(HOUR), {
+    arc: { ...(unread ? { unread } : {}) },
+    ...more,
+  })
+const WITH_ARCS: Lists = {
+  p1: [
+    listed("asks", "asking", ago(14 * MINUTE)),
+    arc("ops", 2),
+    arc("chief", 1, { arc: { main: true, unread: 1 } }),
+    arc("gone", 4, { archived: true }),
+  ],
+  p9: [arc("away", 3, { host: "mac", away: true })],
+}
+const folder = (
+  view: InboxView,
+  more: Pick<Parameters<typeof sidebarOf>[0], "arcs" | "focus"> = {}
+) =>
+  sidebarOf({
+    lists: WITH_ARCS,
+    now: NOW,
+    projects: HERE,
+    elsewhere: [MAC],
+    settings: {
+      group: "none",
+      inbox: { order: "oldest", open: true, working: true },
+    },
+    putOff: new Set(),
+    view,
+    ...more,
+  })
+
+test("in sections the Arcs are a folder above every place, a line each, and stand in no section; folded, its head says the lists' sum and never the cards' (ADR 0187, decision 8; #2742, rows 78, 90 and 91)", () => {
+  // Folded, as it first shows: the main Arc stands for the folder. The
+  // cards' counts add to 6, and the lists said 9: the head says 9.
+  const sum = { unread: 9, partial: false }
+  expect(shape(folder(SECTIONS, { arcs: sum }))).toEqual([
+    "arc: chief* 9 ▸",
+    "## Your turn · 1",
+    "turn: asks",
+    "## Archive, folded",
+  ])
+  // Where a sum is not known, it is at least so many; none known yet
+  // says so too, and is no 0 that reads as nothing missed.
+  expect(
+    shape(folder(SECTIONS, { arcs: { unread: 9, partial: true } }))[0]
+  ).toBe("arc: chief* 9+ ▸")
+  expect(
+    shape(folder(SECTIONS, { arcs: { unread: 0, partial: true } }))[0]
+  ).toBe("arc: chief*+ ▸")
+  expect(
+    shape(folder(SECTIONS, { arcs: { unread: 0, partial: false } }))[0]
+  ).toBe("arc: chief* ▸")
+  // Folded, the Arc under it that is open stands too, with no count: the
+  // head's holds it.
+  expect(
+    shape(folder(SECTIONS, { arcs: sum, focus: "p1:ops" })).slice(0, 2)
+  ).toEqual(["arc: chief* 9 ▸", "arc: ops"])
+  // Unfolded, each says its own card's count: the main one first, the
+  // others as the lists have them, and one on a machine away none.
+  const open = folder(turned("arcs"), { arcs: sum })
+  expect(shape(open).slice(0, 3)).toEqual([
+    "arc: chief* 1 ▾",
+    "arc: ops 2",
+    "arc: away",
+  ])
+  // No Arc is a card of a section, calls in Your turn, or is walked by
+  // Alt+U; one archived is put away as a Task is.
+  expect(cards(open).map(({ row }) => row.listed.id)).toEqual(["asks"])
+  expect(open.yours).toBe(1)
+  expect(open.keys).toEqual(["p1:asks"])
+  expect(open.tabs.archive.count).toBe(1)
+})
+
+test("the list of tabs, the window the Person knows, has no folder: an Arc stands there as the Task it is, whatever the sum", () => {
+  const plain: Lists = Object.fromEntries(
+    Object.entries(WITH_ARCS).map(([project, all]) => [
+      project,
+      all.map((task) => {
+        const plain = { ...task }
+        delete plain.arc
+        return plain
+      }),
+    ])
+  )
+  const tabs = { tab: "inbox" } as const
+  const was = of(plain, tabs)
+  const now = folder(tabs, { arcs: { unread: 9, partial: true } })
+  expect(shape(now)).toEqual(shape(was))
+  expect(now.tabs).toEqual(was.tabs)
+  expect(now.keys).toEqual(was.keys)
+  expect(pieces(now).some((piece) => piece.kind === "arc")).toBe(false)
 })

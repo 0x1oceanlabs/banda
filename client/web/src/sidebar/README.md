@@ -54,6 +54,21 @@ The frame is handed no verb: which card is the open one it reads from
 Here (`useCurrent` in `sources.ts`), and `sidebar.toml`'s look comes in
 as data. The new window's folder only places it.
 
+The Arcs' folder stands above every place there (ADR 0187, decision 6;
+#2742, rows 78, 90 and 91): a line an Arc, an `arc` block each, the main
+one first and bold, with its orb, its name and its count of unread
+messages (`list/ArcRow.tsx`), and the lines together one card, each
+drawing its part of the fill and the edge (`SectionView.tsx`). It first
+shows folded, as the main Arc's line with the whole folder's count, and
+under it only the Arc that is open; its chevron unfolds it, kept where a
+section's fold is. An Arc is
+in the folder and in no section: Your turn's count, the pick's order and
+Alt+U hold Tasks alone, and an Arc archived is put away as a Task is.
+The sidebar counts no message: a line says its card's `arc.unread`, its
+engine's count, and the folded head the lists' sums as the stores added
+them (`useArcs`), with a plus, "5+", where a sum is not known. The list
+of tabs has no folder, and an Arc stands there as the Task it is.
+
 A card there takes its lines from its place, not from `sidebar.toml`'s
 `card` (`sectionLines` in `cards/model.ts`): two in Your turn, with what
 it waits for, and one everywhere else. Its Project is its Sign alone, at

@@ -103,6 +103,21 @@ export type ProjectsHeard = {
 export type Block =
   /** A part's or a bucket's heading, with how many it holds. */
   | { kind: "head"; key: string; label: string; count?: number }
+  /** An Arc's line in the Arcs' folder, the list's first part where
+   * every place stands in one list (ADR 0187, decision 6; #2742, rows 77,
+   * 78 and 91): its `count` of unread messages, its card's, as its engine
+   * counted them. The folder's first line, the main Arc's, says whether
+   * it `folds` where Arcs stand under it; folded, its count is the whole
+   * folder's, the lists' sums added, `partial` where that is at least so
+   * many. */
+  | {
+      kind: "arc"
+      key: string
+      row: Row
+      count?: number
+      partial?: true
+      folds?: boolean
+    }
   /** A section's head, where every place stands in one list (ADR 0188):
    * its word, how many it holds where it says so, and whether it is
    * folded; unless it is, what it holds follows it. */
@@ -185,11 +200,20 @@ export const ARCHIVE_SHOWN = 200
 export const ARCHIVE_FIRST = 3
 
 /** The sections of the list with every place in it, in their order (ADR
- * 0188): the Inbox's parts, the open Panes that are no Task's, then
- * Later and the Archive, which first show folded. */
+ * 0188): the Arcs' folder, the Inbox's parts, the open Panes that are no
+ * Task's, then Later and the Archive. The folder and the last two first
+ * show folded. */
 export type Section =
-  "turn" | "open" | "working" | "panes" | "later" | "archive"
-const SHUT: ReadonlySet<Section> = new Set(["later", "archive"])
+  "arcs" | "turn" | "open" | "working" | "panes" | "later" | "archive"
+const SHUT: ReadonlySet<Section> = new Set(["arcs", "later", "archive"])
+
+/** The Arcs' folder as the sidebar is given it: its sum, the lists'
+ * added where they are joined (`ArcsSum` of the stores), and the Task in
+ * focus by its `project:thing` key. */
+export type ArcsHeard = {
+  sum?: { unread: number; partial: boolean }
+  focus?: string
+}
 
 /** A section's key, its head's and its fold's. */
 export const sectionKey = (section: Section): string => `section:${section}`
@@ -245,13 +269,15 @@ const newest = (a: Entry, b: Entry) => b.at - a.at
  * which each row stands where it does, and of what it `heard` of this
  * machine's Projects: those that wait for the Person go first in Your
  * turn, and with no Project and no Thread at all, inbox zero is the first
- * run.
+ * run. In sections, the Arcs are the folder's lines, as `arcs` has it,
+ * and stand in no section.
  */
 export function inboxOf(
   rows: readonly Row[],
   view: InboxView,
   now: number,
-  heard: ProjectsHeard = {}
+  heard: ProjectsHeard = {},
+  arcs: ArcsHeard = {}
 ): Inbox {
   const by: Record<Stand, Row[]> = {
     turn: [],
@@ -261,7 +287,14 @@ export function inboxOf(
     later: [],
     archived: [],
   }
-  for (const row of rows) by[row.stand].push(row)
+  // In sections an Arc is a line of the Arcs' folder, and the sections
+  // hold Tasks alone (#2742, row 91); one archived is put away as any
+  // Task. The list of tabs has no folder: there it stands as a Task.
+  const inFolder = (row: Row) =>
+    view.sections === true &&
+    row.listed.arc !== undefined &&
+    row.stand !== "archived"
+  for (const row of rows) if (!inFolder(row)) by[row.stand].push(row)
   const keyed = new Map(rows.map((row) => [itemKey(row), row]))
   const parentOf = (row: Row) => keyed.get(parentKey(row) ?? "")
   const entries = (stand: Stand, order: typeof oldest) =>
@@ -344,6 +377,7 @@ export function inboxOf(
     if (view.sections) {
       const some = view.more ? ARCHIVE_SHOWN : ARCHIVE_FIRST
       return [
+        ...folderOf(rows.filter(inFolder), folded, arcs),
         ...(zero ? [{ kind: "zero" as const, key: "zero", ...zero }] : []),
         ...section("turn", STAND_WORDS.turn, yours, () =>
           partsOf({ turn }, "", folded, asks)
@@ -419,6 +453,44 @@ export function inboxOf(
       ]),
     ].map(({ row }) => rowKey(row)),
   }
+}
+
+/**
+ * The Arcs' folder: a line an Arc, the main one first, the others as the
+ * lists have them. Each says its own card's count, and none while its
+ * machine is out of reach. Folded, the first line stands for the folder,
+ * with the sum the lists said, and under it only the Arc that is open.
+ * It counts no message: a count is a card's, the sum the stores'.
+ */
+function folderOf(
+  arcs: readonly Row[],
+  turned: ReadonlySet<string>,
+  { sum, focus }: ArcsHeard
+): Block[] {
+  const main = arcs.find((row) => row.listed.arc?.main)
+  const [head, ...under] = main
+    ? [main, ...arcs.filter((row) => row !== main)]
+    : arcs
+  if (!head) return []
+  const line = (row: Row, more: { count?: number } = {}) => ({
+    kind: "arc" as const,
+    key: itemKey(row),
+    row,
+    ...(more.count ? { count: more.count } : {}),
+  })
+  const own = (row: Row) =>
+    line(row, row.listed.away ? {} : { count: row.listed.arc?.unread })
+  const folds = under.length > 0
+  if (!sectionFolded("arcs", turned))
+    return [{ ...own(head), ...(folds && { folds: false }) }, ...under.map(own)]
+  return [
+    {
+      ...line(head, { count: sum?.unread }),
+      ...(sum?.partial && { partial: true as const }),
+      ...(folds && { folds: true }),
+    },
+    ...under.filter((row) => rowKey(row) === focus).map((row) => line(row)),
+  ]
 }
 
 /** Inbox zero's words: how many work, the first wake by its time, and,

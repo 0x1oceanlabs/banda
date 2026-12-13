@@ -19,6 +19,10 @@ import { itemKey } from "./rows"
 /** A block that is not cards. */
 const PANES_REGION = `region:${PANES}`
 
+/** What the Arcs' folder's region is called. */
+const ARCS = "Arcs"
+const ARCS_REGION = `region:${ARCS}`
+
 /** Whether `item` is of the section that closes the list, "Panes": it
  * stands under every machine's part, and is no machine's. */
 export const closes = (item: Item): boolean => item.region === PANES_REGION
@@ -91,6 +95,12 @@ export function itemsOf(blocks: readonly Block[]): Item[] {
       case "zero":
       case "empty":
         at = { region: block.key }
+        grouped = false
+        put(block)
+        break
+      case "arc":
+        // The Arcs' folder is a region of its own, above every place.
+        at = { region: ARCS_REGION, place: ARCS }
         grouped = false
         put(block)
         break
