@@ -3,12 +3,14 @@
  * the Group the focus is in, as the engine arranged it (ADR 0065, ADR
  * 0134). Its Thread stands at the left, the Agent's column; every other
  * Pane of the Group is a tab at the right, one in front. A pure reader of
- * the Tiling's workspace: it places nothing, and keeps nothing.
+ * the Tiling's workspace: it places nothing, and keeps nothing. The card
+ * draws by it (`next/Card.tsx`), and the Window says by it what is in
+ * sight there (`sightNow`).
  */
-import type { Entry, Workspace } from "../tiling/model"
-import { runOf } from "../tiling/model"
+import type { Entry, Workspace } from "./model"
+import { runOf } from "./model"
 
-export type Shown = {
+export type InCard = {
   /** The Group's Thread, its Agent's column: the Pane that leads it.
    * None for a Pane in no Group, which stands alone, and where the card
    * has room for one side only: there it is the first tab. */
@@ -29,23 +31,19 @@ export type Shown = {
  * for what an App lists. With room for `one` side only, every Pane is a
  * tab, the Thread first.
  */
-export function shownOf(
+export function cardOf(
   workspace: Workspace,
   leads: (entry: Entry) => boolean,
   one = false
-): Shown | undefined {
+): InCard | undefined {
   const { columns } = workspace
   const at = columns[workspace.focus]
   if (at === undefined) return undefined
   const { start, end } = runOf(columns, workspace.focus)
   const run = columns.slice(start, end)
-  const thread =
-    one || at.group === undefined
-      ? undefined
-      : run.flatMap((column) => column.entries).find(leads)
-  const panes = run.flatMap((column) =>
-    column.entries.filter((entry) => entry !== thread)
-  )
+  const entries = run.flatMap((column) => column.entries)
+  const thread = one || at.group === undefined ? undefined : entries.find(leads)
+  const panes = entries.filter((entry) => entry !== thread)
   const focus = at.entries[at.active]
   // In focus at the right, it is in front; with the focus on the Thread,
   // the first column of the right shows the one it showed last. A Group
@@ -57,7 +55,23 @@ export function shownOf(
   return {
     ...(thread ? { thread } : {}),
     panes,
-    front: Math.max(0, shows ? panes.indexOf(shows) : 0),
+    front: Math.max(0, panes.indexOf(shows as Entry)),
     focus: focus?.id,
   }
+}
+
+/** How much of each column of `workspace` the card shows, by its id: the
+ * Thread's and the front tab's whole, any other nothing. */
+export function inCard(
+  workspace: Workspace,
+  leads: (entry: Entry) => boolean
+): ReadonlyMap<string, number> {
+  const card = cardOf(workspace, leads)
+  const shown = new Set([card?.thread, card?.panes[card.front]])
+  return new Map(
+    workspace.columns.map((column) => [
+      column.id,
+      column.entries.some((entry) => shown.has(entry)) ? 1 : 0,
+    ])
+  )
 }

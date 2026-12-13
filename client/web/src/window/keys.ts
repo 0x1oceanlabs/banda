@@ -66,10 +66,10 @@ export function useKeys(next = false) {
  * what they move.
  */
 const IN_CARD: ReadonlySet<string> = new Set(["pane.new", "pane.close"])
-const TILING = new Set<string>(
-  TILING_ACTIONS.map((action) => action.id).filter((id) => !IN_CARD.has(id))
+const TILING = new Set<string>(TILING_ACTIONS.map((action) => action.id))
+export const IN_NEXT = ACTIONS.filter(
+  ({ id }) => !TILING.has(id) || IN_CARD.has(id)
 )
-export const IN_NEXT = ACTIONS.filter((action) => !TILING.has(action.id))
 
 /** The scopes whose keys work with the mod still held too, as the
  * launcher's letters after Alt+N, with the mod in force (`pressFor`). */

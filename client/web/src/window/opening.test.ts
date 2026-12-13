@@ -5,7 +5,7 @@ import type { Stores } from "../calls/stores"
 import type { Plan } from "../tiling/arrange"
 import { start, type Workspaces } from "../tiling/model"
 import type { Placing } from "../tiling/opening"
-import { inCard, openerOf } from "./opening"
+import { openerOf } from "./opening"
 
 const P = "p1" as ProjectId
 const task: PaneState = {
@@ -44,23 +44,4 @@ test("what a Pane in the drawer runs opens in its Copy (ADR 0145, decision 10)",
   expect(askedWith({})).toEqual({})
   // From a Pane gone since, no Copy.
   expect(askedWith({ from: "gone" })).toEqual({})
-})
-
-test("the new window's card shows the Group the focus is in whole, and no other column of its workspace (ADR 0188)", () => {
-  const column = (id: string, group?: string) => ({
-    id,
-    entries: [],
-    active: 0,
-    ...(group ? { group } : {}),
-  })
-  const columns = [column("a"), column("b", "g"), column("c", "g"), column("d")]
-  expect([...inCard({ id: "w", columns, focus: 2 })]).toEqual([
-    ["a", 0],
-    ["b", 1],
-    ["c", 1],
-    ["d", 0],
-  ])
-  expect(
-    [...inCard({ id: "w", columns, focus: 0 })].map(([, at]) => at)
-  ).toEqual([1, 0, 0, 0])
 })

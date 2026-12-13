@@ -92,7 +92,7 @@ export function groupsIn(
  */
 export function useShows(
   shows: Shows,
-  workspace: Workspace
+  workspace: Pick<Workspace, "columns">
 ): Pick<Shows, "item" | "called"> {
   const entries = useMemo(
     () => workspace.columns.flatMap((column) => column.entries),

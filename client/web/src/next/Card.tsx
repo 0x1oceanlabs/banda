@@ -2,7 +2,7 @@
  * The new window's one card, beside the sidebar (#2742, rows 35 and 37):
  * the Group the focus is in, its Thread, the Agent's column, at the left
  * and its other Panes tabs at the right, one in front; a Pane in no Group
- * alone across it. What it shows the engine arranged (`shown.ts`); it
+ * alone across it. What it shows the engine arranged (`cardOf`); it
  * draws with the tile whoever draws a Pane uses (`PaneFrame`), so a
  * Thread and its composer are the agents App's, found by the registry.
  * It keeps nothing: a tab's click is the frame's focus, as a Deck's.
@@ -23,29 +23,26 @@ import {
 } from "@banda/ui/components/empty"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
-import { useLayoutEffect, useMemo, useRef } from "react"
+import { memo, useLayoutEffect, useMemo, useRef } from "react"
 import { leads } from "../registry"
+import { cardOf } from "../tiling/card"
 import { useTiled } from "../tiling/kept"
-import {
-  current,
-  type Entry,
-  type Workspace,
-  type Workspaces,
-} from "../tiling/model"
+import { current, entries, type Entry, type Workspaces } from "../tiling/model"
 import { type Frame, PaneFrame } from "../tiling/PaneFrame"
 import { type Shows, useShows } from "../tiling/shows"
 import { Tabs } from "../tiling/Tabs"
 import { drawnCard } from "../tiling/tiles"
 import { useNarrow } from "../window/narrow"
-import { shownOf } from "./shown"
 
-/** The least room two sides need, in rem: the Agent's column at its
- * least (`--agent-width`) and a Pane 20 rem wide beside it (row 52). */
-const TWO_SIDES = 41.25
+/** The Agent's column at its least, in rem, as `--agent-width` has it. */
+const AGENT_LEAST = 21.25
+/** The least room two sides need: that, and a Pane 20 rem wide beside it
+ * (row 52). */
+const TWO_SIDES = AGENT_LEAST + 20
 
 const whole = (workspaces: Workspaces) => workspaces
 
-export function Card({
+export const Card = memo(function Card({
   modules,
   projectOf,
   shows,
@@ -72,19 +69,16 @@ export function Card({
 }) {
   const workspaces = useTiled(whole)
   const workspace = current(workspaces)
-  // Every Pane there is, for what an App lists of each.
-  const all = useMemo<Workspace>(
-    () => ({
-      id: "",
-      columns: workspaces.list.flatMap((one) => one.columns),
-      focus: 0,
-    }),
+  // Every Pane there is: each stays drawn, and an App lists what it shows.
+  const all = useMemo(
+    () => ({ columns: workspaces.list.flatMap((one) => one.columns) }),
     [workspaces]
   )
+  const every = useMemo(() => entries(workspaces), [workspaces])
   const { item, called } = useShows(shows, all)
   // With no room for two sides, every Pane is a tab, the Thread first.
   const one = useNarrow(TWO_SIDES, inset)
-  const shown = useMemo(() => shownOf(workspace, leads, one), [workspace, one])
+  const shown = useMemo(() => cardOf(workspace, leads, one), [workspace, one])
   // The card's Panes stand on no workspace the Person sees: no Pane menu
   // of the Tiling's moves, and no header's double click (`Frame.stand`).
   const own = useMemo<Frame>(() => ({ ...frame, stand: undefined }), [frame])
@@ -95,13 +89,16 @@ export function Card({
     if (card.current) drawnCard(card.current)
   })
   const { thread, panes = [], front = 0, focus } = shown ?? {}
+  // Two columns with a Thread and a Pane beside it, else one. The Thread
+  // takes the left whole; at the right the tabs stand over the Pane in
+  // front, and a single Pane has no tab row (row 8).
   const beside = thread !== undefined && panes.length > 0
-  // A single Pane has no tab row (row 8).
   const tabs = panes.length > 1
-  const right = cn(
-    beside ? "col-start-2" : "col-start-1",
-    tabs ? "row-start-2" : "row-span-2 row-start-1"
-  )
+  const side = beside ? "col-start-2" : undefined
+  const places = new Map([
+    [thread?.id, "col-start-1 row-span-2 row-start-1"],
+    [panes[front]?.id, cn(side, tabs ? "row-start-2" : "row-span-2")],
+  ])
   return (
     <div
       ref={card}
@@ -114,7 +111,7 @@ export function Card({
     >
       {shown === undefined && <Nothing />}
       {tabs && (
-        <div className={beside ? "col-start-2" : "col-start-1"}>
+        <div className={side}>
           <Tabs
             entries={panes}
             active={front}
@@ -125,43 +122,38 @@ export function Card({
           />
         </div>
       )}
-      {all.columns.flatMap((column) =>
-        column.entries.map((entry) => {
-          const left = entry.id === thread?.id
-          const here = left || entry.id === panes[front]?.id
-          return (
-            <div
-              key={entry.id}
-              data-next-thread={left ? "" : undefined}
-              className={cn(
-                "min-h-0 min-w-0 flex-col",
-                here ? "flex" : "hidden",
-                left && "col-start-1 row-span-2 row-start-1",
-                here && !left && right
-              )}
-            >
-              <PaneFrame
-                entry={entry}
-                modules={modules}
-                focused={!covered && focus === entry.id}
-                marked={marked(entry)}
-                away={away.has(entry.id)}
-                item={item(entry)}
-                project={projectOf(entry.project)}
-                // The card names its Project always: nothing stands
-                // beside it.
-                mixed
-                frame={own}
-                hidden={!here}
-                noRoom={one}
-              />
-            </div>
-          )
-        })
-      )}
+      {every.map((entry) => {
+        const place = places.get(entry.id)
+        return (
+          <div
+            key={entry.id}
+            className={cn(
+              "min-h-0 min-w-0 flex-col",
+              place ? "flex" : "hidden",
+              place
+            )}
+          >
+            <PaneFrame
+              entry={entry}
+              modules={modules}
+              focused={!covered && focus === entry.id}
+              marked={marked(entry)}
+              away={away.has(entry.id)}
+              item={item(entry)}
+              project={projectOf(entry.project)}
+              // The card names its Project always: nothing stands
+              // beside it.
+              mixed
+              frame={own}
+              hidden={!place}
+              noRoom={one}
+            />
+          </div>
+        )
+      })}
     </div>
   )
-}
+})
 
 /** The card with no Pane in focus: what starts one, and the way back to
  * the window the Person knows, while this one is built beside it. */
