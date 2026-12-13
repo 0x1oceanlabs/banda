@@ -194,8 +194,8 @@ pub async fn elect(project: ModuleProject, effect: &Effect) -> Outcome {
     if started && effect.attempts == 0 {
         return Outcome::Retry("the network joins first".into());
     }
-    let early = !started || effect.attempts >= ELECT_EARLY;
-    match pass(&project, Pass::Elects { started, early }).await {
+    let partly = !started || effect.attempts >= ELECT_EARLY;
+    match pass(&project, Pass::Elects { started, partly }).await {
         Ok(true) if effect.attempts + 1 < ELECT_TRIES => {
             Outcome::Retry("a machine of the Person's did not answer".into())
         }
@@ -240,9 +240,9 @@ pub async fn read_on(project: WeakModuleProject) {
 
 /// What a [`pass`] over a Project's Arcs does.
 enum Pass {
-    /// An election's: at a start or not, and whether it elects among
+    /// An election's: at a start or not, and whether it may elect among
     /// those that answered ([`ELECT_EARLY`]).
-    Elects { started: bool, early: bool },
+    Elects { started: bool, partly: bool },
     /// [`read_on`]'s: of the Persons with a main Arc here alone, and it
     /// elects none.
     ReadsOn,
@@ -265,11 +265,9 @@ async fn pass(project: &ModuleProject, how: Pass) -> Result<bool, Error> {
         let read = project.read_everywhere("arcs", author, serde_json::json!({}));
         let (listed, answered, reached) = gathered::<ArcOf>(read.await);
         let local: Vec<_> = arcs.iter().map(|(arc, _)| *arc).collect();
-        // It reads on, while a main is here, at a start, or where it may
-        // have elected beside a main it did not read.
         let whole = answered && reached;
         let (elects, heals) = match how {
-            Pass::Elects { started, early } => (whole || early, started || !whole),
+            Pass::Elects { started, partly } => (whole || partly, started || !whole),
             Pass::ReadsOn => (false, false),
         };
         let (writes, reads) = decide(&local, &mains, &listed, elects, heals);
@@ -292,11 +290,9 @@ async fn pass(project: &ModuleProject, how: Pass) -> Result<bool, Error> {
 /// What an election decides of one Person, from `arcs`, theirs here,
 /// those of them `mains`, and those `listed` elsewhere: which Arcs here to
 /// write main or not, and whether it reads again. Of the mains read, the
-/// lowest stays. With none, once it `elects`, as every Project and
-/// machine answered or it is early enough ([`ELECT_EARLY`]), the oldest
-/// awake is elected by its own Project, so a machine away holds no
-/// election (#3206); until a main is read here, it reads again, as that
-/// election may have ended, and one written reads once more. Where it
+/// lowest stays. With none, once it `elects`, the oldest awake is
+/// elected by its own Project; until a main is read here, it reads again,
+/// as that election may have ended, and one written reads once more. Where it
 /// `heals`, it reads on while a main is here, to turn it back once a
 /// lower one is read.
 fn decide(

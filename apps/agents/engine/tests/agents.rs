@@ -17248,18 +17248,9 @@ async fn with_the_other_machine_away_an_arc_made_is_main_at_once() {
 #[tokio::test]
 async fn an_arc_made_under_a_main_that_loses_stays_under_the_one_that_remains() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let owner = PersonId::new();
-    let on_arc = World::open_with(arc.path(), owner, named("arc")).await;
-    let on_arc = World::in_a_project(on_arc, owner, "fake").await;
-    let on_mac = World::open_with(mac.path(), owner, named("m1pro")).await;
-    let on_mac = World::in_a_project(on_mac, owner, "fake").await;
-    let (to_mac, to_arc) = (Switches::default(), Switches::default());
-    let apart = |away: bool| {
-        to_mac.away.store(away, SeqCst);
-        to_arc.away.store(away, SeqCst);
-    };
-    apart(true);
-    joined(&on_arc, &on_mac, to_mac.clone(), to_arc.clone());
+    let (on_arc, on_mac, to_mac) = two_machines(arc.path(), mac.path()).await;
+    // arc does not reach the Mac: the Mac's oldest Arc wins whatever it reads.
+    to_mac.away.store(true, SeqCst);
     let within = Duration::from_secs(30);
 
     let (oldest, _) = on_mac.finish(None, "oldest").await;
@@ -17278,7 +17269,7 @@ async fn an_arc_made_under_a_main_that_loses_stays_under_the_one_that_remains() 
 
     // Met again, an election on arc reads the Mac's lower main: as the
     // Person makes another Arc there.
-    apart(false);
+    to_mac.away.store(false, SeqCst);
     let (another, _) = on_arc.finish(None, "another").await;
     make_arc(&on_arc, &another, None).await;
     on_arc
