@@ -23,6 +23,11 @@ const PANES_REGION = `region:${PANES}`
 const ARCS = "Arcs"
 const ARCS_REGION = `region:${ARCS}`
 
+/** Whether `item` is a line of the Arcs' folder, which is drawn as one
+ * card. */
+export const inArcs = (item: Item | undefined): boolean =>
+  item?.region === ARCS_REGION
+
 /** Whether `item` is of the section that closes the list, "Panes": it
  * stands under every machine's part, and is no machine's. */
 export const closes = (item: Item): boolean => item.region === PANES_REGION

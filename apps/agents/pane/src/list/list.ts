@@ -98,11 +98,11 @@ export function threadsSource(
 
 /** The facts that may move how many messages an Arc's Person has not
  * read, or whether it counts in its list's sum (the engine's `UNREAD`):
- * a turn that began or ended, as what its Agent wrote in it reaches the
- * list with its end (a reply as it grows never does), and the Person's
- * marks. */
+ * a turn's end, as what its Agent wrote in it reaches the list then (a
+ * reply as it grows never does), and the Person's marks. A turn's start
+ * is not one: it moves the count only of an Arc never seen, and its end
+ * reads it. */
 const MOVES_UNREAD: ReadonlySet<Fact["kind"]> = new Set([
-  "turn.started",
   "turn.ended",
   "thread.seen",
   "thread.unseen",
@@ -132,7 +132,7 @@ export function readsAgain(state: ThreadList, event: Event): boolean {
   const fact = decodeFact(event)
   if (fact?.kind === "marks.moved" || fact?.kind === "thread.arrived")
     return true
-  if (fact?.kind === "thread.kind" || (fact && MOVES_UNREAD.has(fact.kind)))
+  if (fact && (fact.kind === "thread.kind" || MOVES_UNREAD.has(fact.kind)))
     return state.tasks.some(
       (thread) =>
         thread.id === event.subject &&

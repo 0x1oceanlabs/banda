@@ -160,14 +160,25 @@ function inOrder(hosts: ReadonlyMap<string, Lists>): [string, Lists][] {
   ]
 }
 
-/** Every host's lists as one: a Project's of the first host that lists
- * it, this machine's before any other. */
-function mergedLists(hosts: ReadonlyMap<string, Lists>): Lists {
-  const all: Record<ProjectId, readonly Listed[]> = {}
-  for (const [, lists] of inOrder(hosts))
+/** A Project's list as the first host that lists it has it. */
+type First = [host: string, project: ProjectId, listed: readonly Listed[]]
+
+/** Each Project's list as the first host that lists it has it, this
+ * machine's before any other, with that host's name. */
+function firstLists(hosts: ReadonlyMap<string, Lists>): First[] {
+  const first = new Map<string, First>()
+  for (const [host, lists] of inOrder(hosts))
     for (const [project, listed] of Object.entries(lists))
-      all[project as ProjectId] ??= listed
-  return all
+      if (!first.has(project))
+        first.set(project, [host, project as ProjectId, listed])
+  return [...first.values()]
+}
+
+/** Every host's lists as one (`firstLists`). */
+function mergedLists(hosts: ReadonlyMap<string, Lists>): Lists {
+  return Object.fromEntries(
+    firstLists(hosts).map(([, project, listed]) => [project, listed])
+  )
 }
 
 /**
@@ -179,19 +190,15 @@ function mergedLists(hosts: ReadonlyMap<string, Lists>): Lists {
  * of reach whose list holds an Arc, which may have been written to since.
  */
 function arcsIn({ hosts, sums, away }: Stores): ArcsSum {
-  const taken = new Set<string>()
   let unread = 0
   let partial = false
-  for (const [host, lists] of inOrder(hosts))
-    for (const [project, listed] of Object.entries(lists)) {
-      if (taken.has(project)) continue
-      taken.add(project)
-      const said = sums.get(host)?.[project as ProjectId]
-      unread += said ?? 0
-      partial ||= away.has(host)
-        ? listed.some((one) => one.arc !== undefined)
-        : said === undefined && listed.some((one) => one.task !== false)
-    }
+  for (const [host, project, listed] of firstLists(hosts)) {
+    const said = sums.get(host)?.[project]
+    unread += said ?? 0
+    partial ||= away.has(host)
+      ? listed.some((one) => one.arc !== undefined)
+      : said === undefined && listed.some((one) => one.task !== false)
+  }
   return { unread, partial }
 }
 
