@@ -97,6 +97,9 @@ struct Claim {
     used: Use,
     /// What a module's page is served dressed in, as a Visual's is.
     dress: Option<Dress>,
+    /// What it is served as, read as the token is given: by its
+    /// extension, or as the module says for a file it keeps with none.
+    kind: &'static str,
 }
 
 /// What a module puts in its page as it is served, and the policy it is
@@ -206,10 +209,7 @@ impl Bytes {
         let claim = tokio::task::spawn_blocking(move || claim_of(&folder, &ask, now))
             .await
             .map_err(|_| Refusal::internal())??;
-        let token = banda_kernel::secret().map_err(|_| Refusal::internal())?;
-        let until = claim.until;
-        self.claims.lock().unwrap().keep(token.clone(), claim, now);
-        Ok(Issued { token, until })
+        self.give(claim, now)
     }
 }
 
@@ -221,28 +221,76 @@ impl Bytes {
     /// asks it: no Agent is given one.
     pub async fn page(&self, path: PathBuf, dress: Option<Dress>) -> Result<Issued, Refusal> {
         let now = (self.clock)();
-        let claim = tokio::task::spawn_blocking(move || {
-            let gone = || Refusal::not_found("That page is not there.");
-            let path = dunce::canonicalize(&path).map_err(|_| gone())?;
-            if Use::Page.kind_of(&path).is_none() {
-                return Err(gone());
-            }
-            let pinned = pin(&path).map_err(|_| gone())?;
-            Ok(Claim {
-                path,
-                id: pinned.id,
-                until: now + HOUR,
-                used: Use::Page,
-                dress,
-            })
-        })
-        .await
-        .map_err(|_| Refusal::internal())??;
+        let gone = || Refusal::not_found("That page is not there.");
+        let claim = pinned(
+            path,
+            now,
+            Use::Page,
+            dress,
+            |path| Use::Page.kind_of(path),
+            gone,
+        );
+        self.give(claim.await?, now)
+    }
+
+    /// A token for the file a module keeps at `path`, served at `/b/` as
+    /// `kind`, a picture, a video or a sound the module says it is, for an
+    /// hour, as `bytes.issue`'s: for a file it keeps with no extension, as
+    /// agents keeps a message's image. A token is for a window, so no
+    /// Agent is given one.
+    pub async fn file(
+        &self,
+        call: &Call,
+        path: PathBuf,
+        kind: &'static str,
+    ) -> Result<Issued, Refusal> {
+        for_a_window(
+            call,
+            "A token for a file's bytes is for a window to draw it: an Agent reads it in base64.",
+        )?;
+        if !kinds::is_media(kind) {
+            return Err(Refusal::internal());
+        }
+        let now = (self.clock)();
+        let gone = || Refusal::not_found("That file is not there.");
+        let claim = pinned(path, now, Use::Media, None, move |_| Some(kind), gone);
+        self.give(claim.await?, now)
+    }
+
+    /// Keeps `claim` under a new token, the token given.
+    fn give(&self, claim: Claim, now: i64) -> Result<Issued, Refusal> {
         let token = banda_kernel::secret().map_err(|_| Refusal::internal())?;
         let until = claim.until;
         self.claims.lock().unwrap().keep(token.clone(), claim, now);
         Ok(Issued { token, until })
     }
+}
+
+/// The claim on a module's file at `path` for `used`, for an hour, served
+/// as `kind` says of it, made whole and pinned; `gone` where it is not
+/// there, or `kind` says nothing of it.
+async fn pinned(
+    path: PathBuf,
+    now: i64,
+    used: Use,
+    dress: Option<Dress>,
+    kind: impl FnOnce(&Path) -> Option<&'static str> + Send + 'static,
+    gone: fn() -> Refusal,
+) -> Result<Claim, Refusal> {
+    let claim = tokio::task::spawn_blocking(move || {
+        let path = dunce::canonicalize(&path).map_err(|_| gone())?;
+        let kind = kind(&path).ok_or_else(gone)?;
+        let pinned = pin(&path).map_err(|_| gone())?;
+        Ok(Claim {
+            path,
+            id: pinned.id,
+            until: now + HOUR,
+            used,
+            dress,
+            kind,
+        })
+    });
+    claim.await.map_err(|_| Refusal::internal())?
 }
 
 /// The claim on `ask.path` of the Person's call in the Project at
@@ -275,8 +323,10 @@ fn claim_of(folder: &Path, ask: &Issue, now: i64) -> Result<Claim, Refusal> {
     }
     // A link may not make a picture of a file of another kind, nor serve
     // one its use does not.
-    let real = used.kind_of(&path);
-    if real.is_none() || (used == Use::Media && real != Some(kind)) {
+    let Some(real) = used.kind_of(&path) else {
+        return Err(not_served(asked, used));
+    };
+    if used == Use::Media && real != kind {
         return Err(not_served(asked, used));
     }
     let pinned = pin(&path).map_err(|why| unpinned(asked, why))?;
@@ -286,6 +336,7 @@ fn claim_of(folder: &Path, ask: &Issue, now: i64) -> Result<Claim, Refusal> {
         until: now + HOUR,
         used,
         dress: None,
+        kind: real,
     })
 }
 
@@ -375,6 +426,7 @@ mod tests {
             until,
             used,
             dress: None,
+            kind: "image/png",
         }
     }
 

@@ -3,11 +3,15 @@
 //! the taking command allows, the window sends the bytes to
 //! `PUT /u/<token>`, and the command takes them by the token in place of
 //! base64. The bytes module keeps the tickets and the bytes until then.
+//! Down, `agents.image` gives a window a token for an image's bytes at
+//! `GET /b/<token>`.
 
+use crate::ImageData;
 use banda_bytes::{Bytes, Issued};
 use banda_kernel::{Call, Refusal};
 use schemars::JsonSchema;
 use serde::Deserialize;
+use std::path::PathBuf;
 use ts_rs::TS;
 
 /// What `agents.upload` is asked: the command that takes the bytes, and
@@ -72,4 +76,20 @@ pub(crate) async fn sent(
             "The bytes come in base64 as `data`, or sent up as `bytes`: one of them.",
         )),
     }
+}
+
+/// The image of `kind` at `path`, as a token for a window to read its
+/// bytes by at `/b/` for an hour, its kind said as the file has no
+/// extension. An Agent is refused one: it reads them in base64.
+pub(crate) async fn down(
+    bytes: &Bytes,
+    call: &Call,
+    path: PathBuf,
+    kind: &'static str,
+) -> Result<ImageData, Refusal> {
+    Ok(ImageData {
+        mime: kind.to_owned(),
+        data: None,
+        token: Some(bytes.file(call, path, kind).await?),
+    })
 }

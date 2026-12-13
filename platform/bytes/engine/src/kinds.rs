@@ -93,7 +93,7 @@ fn page_as(extension: &str) -> Option<&'static str> {
 }
 
 /// Whether a file served as `kind` is a picture, a video or a sound.
-fn is_media(kind: &str) -> bool {
+pub(crate) fn is_media(kind: &str) -> bool {
     ["image/", "video/", "audio/"]
         .iter()
         .any(|media| kind.starts_with(media))

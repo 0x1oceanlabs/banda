@@ -79,6 +79,10 @@ A module's own page may be given with a dress (`Bytes::page` and
 `Dress`), as agents gives a Visual's: it is read whole at each serve,
 with no range, the dress put in, and served under the module's policy in
 place of the page's own, so a page kept long ago wears today's dress.
+A module's own file it keeps with no extension, as agents keeps a
+message's image, is given with the kind the module says it is
+(`Bytes::file`: a picture, a video or a sound, at `/b/` for an hour, and
+never to an Agent).
 
 Bytes go up the same way, beside the API rather than through it, so a
 picture or a file is never base64 in a call (P4-2, #3135). The module

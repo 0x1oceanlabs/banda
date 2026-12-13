@@ -75,8 +75,10 @@ export async function fitted(file: File): Promise<File> {
 
 export { base64Of, dataUrl } from "@banda/ui/lib/files"
 
-/** An image as a `data:` URL, which the window's pages may show. */
+/** An image as a `data:` URL, which the window's pages may show: asked
+ * with no `token`, the engine answers its bytes in base64. */
 export function urlOf({ mime, data }: ImageData): string {
+  if (data === undefined) throw new Error("agents.image answered no bytes")
   return `data:${mime};base64,${data}`
 }
 

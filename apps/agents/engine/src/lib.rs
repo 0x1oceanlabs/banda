@@ -1393,14 +1393,23 @@ const SHOWN: &str = "Shown to your Person above your reply. Don't mention or des
 #[ts(export_to = "agents/")]
 struct OneImage {
     image: ImageId,
+    /// A token for its bytes in place of base64 (`upload::down`).
+    #[serde(default)]
+    #[ts(optional)]
+    token: Option<bool>,
 }
 
-/// What `agents.image` answers: an image's kind and its bytes in base64.
+/// What `agents.image` answers: an image's kind, its bytes or a token.
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct ImageData {
     pub mime: String,
-    pub data: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub data: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub token: Option<Issued>,
 }
 
 /// What `agents.rename` is asked: a Thread, and its new title; none, or a
@@ -2198,20 +2207,20 @@ impl Agents {
         Ok(Kept { path })
     }
 
-    async fn image(&self, call: Call, OneImage { image }: OneImage) -> Result<ImageData, Refusal> {
-        let project = call.project();
-        let kind = project
-            .read(move |sql| store::image_kind(sql, image))
-            .await?;
+    async fn image(&self, call: Call, asked: OneImage) -> Result<ImageData, Refusal> {
+        let (OneImage { image, token }, project) = (asked, call.project());
         let gone = || Refusal::not_found("There is no such image.");
-        let mime = kind.ok_or_else(gone)?;
-        let bytes = Images::of(project.data())
-            .read(image)
-            .await
-            .map_err(|_| gone())?;
+        let mime = project.read(move |sql| store::image_kind(sql, image));
+        let mime = mime.await?.ok_or_else(gone)?;
+        let images = Images::of(project.data());
+        if let Some(kind) = rules::message::image_kind_of(&mime).filter(|_| token == Some(true)) {
+            return upload::down(&self.bytes, &call, images.path(image), kind).await;
+        }
+        let bytes = images.read(image).await.map_err(|_| gone())?;
         Ok(ImageData {
             mime,
-            data: BASE64.encode(bytes),
+            data: Some(BASE64.encode(bytes)),
+            token: None,
         })
     }
 

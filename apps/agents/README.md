@@ -746,7 +746,9 @@ PR.
   (`platform/bytes`), and `attach` or `keep` takes them by `bytes` in
   place of base64 `data` (P4-2). An Agent sends base64, as the route is
   outside the fence. The engine keeps the bytes as a file in
-  the Project, and the window reads them back with `agents.image`. An image
+  the Project, and the window reads them back with `agents.image`, in
+  base64 or, with `token`, by a token for `GET /b/<token>` for an hour
+  (`Bytes::file`); an Agent reads them in base64. An image
   no message took within a day goes when the next one is added. A Harness
   that takes no images (ACP's `promptCapabilities.image`) says so in what
   it offers, and the window offers no images; a message with images gets
