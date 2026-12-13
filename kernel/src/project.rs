@@ -783,7 +783,6 @@ impl Project {
         let copy = self.copy_named(name)?;
         if copy.folder.is_dir() {
             let copier = self.copier()?;
-            // With `all`, what would be lost is not asked: it goes.
             if !all {
                 let lost = copier.lost(&copy, self.environment.clone()).await?;
                 if !lost.nothing() {
