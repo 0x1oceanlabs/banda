@@ -80,11 +80,19 @@ function ThreadsWatch({ engine, project, host, report }: WatchProps) {
       ),
     [threads, harnesses, project]
   )
-  // It reports once it read its list: what calls then already was.
+  // It reports once it read its list: what calls then already was. Its
+  // Arcs' sum goes as its engine said it (ADR 0187, decision 8); one
+  // from before says none.
   const left = list && leftOf(list)
+  const arcs = list?.arcs?.unread
   useEffect(() => {
-    if (listed) report({ listed, ...(left && { left }) })
-  }, [report, listed, left])
+    if (listed)
+      report({
+        listed,
+        ...(left && { left }),
+        ...(arcs !== undefined && { arcs }),
+      })
+  }, [report, listed, left, arcs])
   return null
 }
 
