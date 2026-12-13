@@ -6,8 +6,8 @@
 //! A Person has one main Arc, and the others are under it (ADR 0187). The
 //! Person makes an Arc, and so does the Agent of their main Arc, of a Task
 //! of its own Project; no other Agent does. Which Arc is main is elected
-//! here, never asked: where a Person has none, once each machine of theirs
-//! answered, or after an hour those that did, the oldest of their Arcs,
+//! here, never asked: where a Person has none, the oldest of their Arcs
+//! on the machines that answered, soon after a start, at once otherwise,
 //! written by its own Project alone, so two machines that see each other
 //! come to the same one without talking ([`elect`]).
 
@@ -30,10 +30,16 @@ pub const ELECT: &str = "arc-main";
 /// How often an election runs: as an engine starts it first lets the
 /// network join, then reads again while a machine of the Person's does
 /// not answer, or its write failed, some hour in all, ten minutes apart
-/// at the end. The try before the last elects among those that answered,
-/// and the last reads what it wrote (#3206); a write that failed waits for
+/// at the end, to heal two mains (#3206); a write that failed waits for
 /// the next start.
 const ELECT_TRIES: u32 = 16;
+
+/// The try from which an election at a start elects among the machines
+/// that answered: its fifth, some 15 s on as the waits double from a
+/// second, when the roads that are up have opened. A machine that does not
+/// answer is the usual day, as a laptop closed, so none holds it longer
+/// (#3206). An election that is not at a start elects on its first read.
+const ELECT_EARLY: u32 = 4;
 
 /// Its waits between those runs.
 pub const ELECT_WAITS: Retry =
@@ -166,9 +172,9 @@ pub fn elect_later(tx: &mut Tx<'_>, started: bool) -> Result<(), Error> {
 type Here = BTreeMap<PersonId, (Vec<(ThreadId, AgentId)>, Vec<ThreadId>)>;
 
 /// Elects the main Arc of each Person with Arcs here and none main: where
-/// every machine of theirs answered `agents.arcs`, or near its last try
-/// those that did, and no Arc there is main, the oldest of all, the lowest
-/// ID, if it is of this Project ([`decide`]). One asleep, in a Project not
+/// every machine of theirs answered `agents.arcs`, or from its early try
+/// ([`ELECT_EARLY`]) those that did, and no Arc there is main, the oldest
+/// of all, the lowest ID, if it is of this Project ([`decide`]). One asleep, in a Project not
 /// trusted, is not elected, but main there counts.
 ///
 /// Two elections may make two main Arcs: at once, as the engine started
@@ -188,8 +194,8 @@ pub async fn elect(project: ModuleProject, effect: &Effect) -> Outcome {
     if started && effect.attempts == 0 {
         return Outcome::Retry("the network joins first".into());
     }
-    let last = effect.attempts + 2 >= ELECT_TRIES;
-    match pass(&project, Pass::Elects { started, last }).await {
+    let early = !started || effect.attempts >= ELECT_EARLY;
+    match pass(&project, Pass::Elects { started, early }).await {
         Ok(true) if effect.attempts + 1 < ELECT_TRIES => {
             Outcome::Retry("a machine of the Person's did not answer".into())
         }
@@ -234,9 +240,9 @@ pub async fn read_on(project: WeakModuleProject) {
 
 /// What a [`pass`] over a Project's Arcs does.
 enum Pass {
-    /// An election's: at a start or not, and whether it is of its last
-    /// tries, which elect among those that answered.
-    Elects { started: bool, last: bool },
+    /// An election's: at a start or not, and whether it elects among
+    /// those that answered ([`ELECT_EARLY`]).
+    Elects { started: bool, early: bool },
     /// [`read_on`]'s: of the Persons with a main Arc here alone, and it
     /// elects none.
     ReadsOn,
@@ -260,7 +266,7 @@ async fn pass(project: &ModuleProject, how: Pass) -> Result<bool, Error> {
         let (listed, answered, reached) = gathered::<ArcOf>(read.await);
         let local: Vec<_> = arcs.iter().map(|(arc, _)| *arc).collect();
         let (elects, started) = match how {
-            Pass::Elects { started, last } => (answered && reached || last, started),
+            Pass::Elects { started, early } => (answered && reached || early, started),
             Pass::ReadsOn => (false, false),
         };
         let (writes, reads) = decide(&local, &mains, &listed, elects, started);
@@ -284,10 +290,10 @@ async fn pass(project: &ModuleProject, how: Pass) -> Result<bool, Error> {
 /// those of them `mains`, and those `listed` elsewhere: which Arcs here to
 /// write main or not, and whether it reads again. Of the mains read, the
 /// lowest stays. With none, once it `elects`, as every Project and
-/// machine answered or the hour is over, the oldest awake is elected by
-/// its own Project, so a machine lost for good holds no election
-/// (#3206); until a main is read here, it reads again, as that election
-/// may have ended, and one written reads once more.
+/// machine answered or it is early enough ([`ELECT_EARLY`]), the oldest
+/// awake is elected by its own Project, so a machine away holds no
+/// election (#3206); until a main is read here, it reads again, as that
+/// election may have ended, and one written reads once more.
 fn decide(
     arcs: &[ThreadId],
     mains: &[ThreadId],
@@ -394,19 +400,19 @@ mod tests {
     }
 
     #[test]
-    fn a_machine_that_does_not_answer_holds_the_election_until_its_last_try() {
+    fn a_machine_that_does_not_answer_holds_the_election_until_it_may_elect() {
         let (older, newer) = (ThreadId::new(), ThreadId::new());
         let elsewhere = [listed(newer, false)];
         // Some machine did not answer: it reads again, and writes nothing.
         let decided = decide(&[older], &[], &elsewhere, false, false);
         assert_eq!(decided, (vec![], true));
-        // The hour over, those that answered elect the oldest.
+        // Once it may, those that answered elect the oldest.
         let decided = decide(&[older], &[], &elsewhere, true, false);
         assert_eq!(decided, (vec![(older, true)], true));
         // The oldest is another Project's: it writes it, not this one.
         let decided = decide(&[newer], &[], &[listed(older, false)], true, false);
         assert_eq!(decided, (vec![], true));
-        // A main read anywhere stays, the hour over or not: the lower ID, and
+        // A main read anywhere stays, whether it may elect or not: the lower ID, and
         // this Project turns its own other back.
         let decided = decide(&[newer], &[newer], &[listed(older, true)], true, false);
         assert_eq!(decided, (vec![(newer, false)], false));

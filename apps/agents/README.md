@@ -45,8 +45,9 @@ PR.
   each machine of the Person's answered `agents.arcs` and no Arc there is
   main, the oldest of theirs, its ID the lowest, becomes main, written by
   its own Project alone, so two machines elect the same one. While one
-  does not answer it reads again some hour, then elects among those that
-  did, so a machine lost for good holds nothing (#3206); a write that
+  does not answer, an election at a start elects among those that did
+  from its fifth read, some 15 s on, and any other at its first: a
+  machine away, as a laptop closed, holds nothing (#3206). A write that
   failed reads again that hour, then at the next start. Where two
   elections made two, at once, apart while a machine was away, or at a
   start before every Project was open (#3186), the next one that sees
