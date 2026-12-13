@@ -16,7 +16,7 @@ mod starts;
 
 use crate::acp::Process;
 use crate::hosts::{Activity, Held, Host, Hosts};
-use crate::kinds::{Far, Kind};
+use crate::kinds::Kind;
 use crate::model::{Account, AccountKind, HarnessView, SignedInAs};
 use crate::{Failed, Harness, Harnesses};
 use agent_client_protocol::Client;
@@ -674,9 +674,8 @@ impl Accounts {
         }
         if let Some(entry) = &entry {
             ways.retain(|way| fits(entry, &way.id));
-            let far = entry.row().map_or(Far::None, |row| row.far);
             for way in &mut ways {
-                way.anywhere = far.takes(&way.id);
+                way.anywhere = entry.row().is_some_and(|row| row.takes_far(&way.id));
             }
         }
         Ok(AccountStatus {
@@ -740,13 +739,12 @@ impl Accounts {
         }
         let (harness, asker, held) = self.asker(project, &args.harness).await?;
         let ways = asker.process.ways();
-        let codes = elsewhere_ways(&harness).iter().any(|w| w.id == DEVICE_CODE);
+        let codes = harness.row().is_some_and(|row| row.device_code)
+            && harness.kind == AccountKind::Subscription;
         let way = if args.way.as_deref() == Some(DEVICE_CODE) && codes {
             let (_, cli) = crate::cli::find(&*project.environment(), &harness).await?;
             let cli = cli.ok_or_else(|| Refusal::conflict("This Account names no Codex CLI."))?;
-            elsewhere(&harness, &cli.path)
-                .into_iter()
-                .find(|way| way.id == DEVICE_CODE)
+            device_code(&harness, &cli.path)
                 .ok_or_else(|| Refusal::conflict("This Account signs in with no device code."))?
         } else {
             match args.way {
@@ -978,10 +976,8 @@ impl Accounts {
             Some(found) if found.terminal.is_none() => process.sign_in(&way).await?,
             Some(_) if !harness.engine_signs_in() => {}
             Some(_) => return Err(by_its_door()),
-            // Only a Harness whose sign-in the engine runs has them.
-            None if elsewhere_ways(&harness).iter().any(|w| w.id == way) => {
-                return Err(by_its_door());
-            }
+            // An older window's way for another machine's, Codex's CLI.
+            None if harness.engine_signs_in() => return Err(by_its_door()),
             None => {
                 return Err(Refusal::not_found(format!(
                     "{} offers no such way to sign in.",
@@ -1099,14 +1095,6 @@ fn fits(harness: &Harness, way: &str) -> bool {
 /// The way that signs in with a code shown on another computer.
 pub(crate) const DEVICE_CODE: &str = "device-code";
 
-/// A way for another machine's window: its CLI's arguments, and its words.
-struct Elsewhere {
-    id: &'static str,
-    name: &'static str,
-    description: &'static str,
-    args: &'static [&'static str],
-}
-
 /// `way` with the address `harness` was signed in as filled in, where its
 /// Harness's own way takes one: the Person signs in as it, not another
 /// (ADR 0158, decision 2).
@@ -1124,51 +1112,25 @@ fn addressed(harness: &Harness, mut way: crate::model::SignInWay) -> crate::mode
     way
 }
 
-/// The ways a Person at another machine's window signs in to `harness`,
-/// each its CLI's own `login` in a terminal of this machine (ADR 0120,
-/// decision 3): on the page it prints, which answers to this machine's
-/// own port, and with a code, which needs no port. `login_account` runs
-/// the device code (ADR 0186, decision 1); `sign_in` refuses them from an
-/// older window. None for a Harness whose CLI has neither, or an account
-/// that is no subscription.
-fn elsewhere_ways(harness: &Harness) -> &'static [Elsewhere] {
-    let signs_in = harness.row().is_some_and(|row| row.device_code);
-    if !signs_in || harness.kind != AccountKind::Subscription {
-        return &[];
+/// The way `harness` signs in with a code shown on another computer, its
+/// CLI's `login --device-auth` at `cli`, which needs no port of this
+/// machine's (ADR 0120, decision 3; ADR 0186, decision 1). None for a
+/// Harness whose CLI has none, or an account that is no subscription.
+fn device_code(harness: &Harness, cli: &str) -> Option<crate::model::SignInWay> {
+    let codes = harness.row().is_some_and(|row| row.device_code);
+    if !codes || harness.kind != AccountKind::Subscription {
+        return None;
     }
-    &[
-        Elsewhere {
-            id: "page",
-            name: "ChatGPT",
-            description: "Its page opens in this device's browser.",
-            args: &["login"],
-        },
-        Elsewhere {
-            id: DEVICE_CODE,
-            name: "ChatGPT (device code)",
-            description: "For an account with device codes turned on.",
-            args: &["login", "--device-auth"],
-        },
-    ]
-}
-
-/// [`elsewhere_ways`] as `harness` runs them, with its CLI at `cli`.
-fn elsewhere(harness: &Harness, cli: &str) -> Vec<crate::model::SignInWay> {
-    elsewhere_ways(harness)
-        .iter()
-        .map(|way| {
-            let args = way.args.iter().map(|arg| (*arg).to_owned()).collect();
-            let mut program = banda_kernel::Program::terminal(cli, args);
-            program.env = harness.env.clone();
-            crate::model::SignInWay {
-                id: way.id.into(),
-                name: way.name.into(),
-                description: Some(way.description.into()),
-                terminal: Some(program),
-                elsewhere: true,
-            }
-        })
-        .collect()
+    let args = vec!["login".to_owned(), "--device-auth".to_owned()];
+    let mut program = banda_kernel::Program::terminal(cli, args);
+    program.env = harness.env.clone();
+    Some(crate::model::SignInWay {
+        id: DEVICE_CODE.into(),
+        name: "ChatGPT (device code)".into(),
+        description: Some("For an account with device codes turned on.".into()),
+        terminal: Some(program),
+        elsewhere: false,
+    })
 }
 
 /// `url` as a gateway's address: an absolute http(s) URL with no
@@ -1338,7 +1300,7 @@ mod tests {
     }
 
     #[test]
-    fn another_machines_window_signs_codex_in_by_its_cli_in_a_terminal() {
+    fn another_computer_signs_codex_in_with_its_cli_s_device_code() {
         let root = tempfile::tempdir().unwrap();
         let file = root.path().join("harnesses.toml");
         let text = concat!(
@@ -1348,26 +1310,15 @@ mod tests {
         );
         std::fs::write(&file, text).unwrap();
         let list = Harnesses::load(&file).unwrap();
-        let ways = elsewhere(&list.find("codex").unwrap(), "/bin/codex");
-        let said: Vec<_> = (ways.iter())
-            .map(|way| {
-                let program = way.terminal.as_ref().unwrap();
-                assert!(way.elsewhere);
-                (way.id.as_str(), program.args.join(" "))
-            })
-            .collect();
-        assert_eq!(
-            said,
-            [
-                ("page", "login".to_owned()),
-                ("device-code", "login --device-auth".to_owned())
-            ]
-        );
-        assert_eq!(ways[0].terminal.as_ref().unwrap().program, "/bin/codex");
-        // Claude Code's own ways are in a terminal already; a key is no
-        // subscription.
-        assert!(elsewhere(&list.find("claude").unwrap(), "/bin/claude").is_empty());
-        assert!(elsewhere(&list.find("xa").unwrap(), "/bin/codex").is_empty());
+        let way = device_code(&list.find("codex").unwrap(), "/bin/codex").unwrap();
+        let program = way.terminal.unwrap();
+        assert_eq!(way.id, DEVICE_CODE);
+        assert_eq!(program.program, "/bin/codex");
+        assert_eq!(program.args.join(" "), "login --device-auth");
+        // Claude Code's own ways work from another computer already; a
+        // key is no subscription.
+        assert!(device_code(&list.find("claude").unwrap(), "/bin/claude").is_none());
+        assert!(device_code(&list.find("xa").unwrap(), "/bin/codex").is_none());
     }
 
     /// Codex reads a key only from its input, on pipes: the Person's

@@ -556,7 +556,7 @@ mod tests {
                 name: (*id).to_owned(),
                 description: None,
                 terminal: None,
-                elsewhere: *id == "device-code",
+                elsewhere: false,
             });
             own_way(&list.find(harness).unwrap(), ways.collect()).map(|way| way.id)
         };

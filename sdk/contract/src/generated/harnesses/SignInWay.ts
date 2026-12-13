@@ -15,6 +15,8 @@ terminal?: Program,
 /**
  * Whether it is for a Person at another machine's window alone (ADR
  * 0120, decision 3): on its own machine a way the Harness does by
- * itself signs in the same account, in the browser there.
+ * itself signs in the same account, in the browser there. An engine
+ * before ADR 0186's decision 1 sends them; this one signs in another
+ * machine's window by `login_account` instead, and sends none.
  */
 elsewhere: boolean, };

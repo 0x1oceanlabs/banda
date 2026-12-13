@@ -16,6 +16,8 @@ export function commandLine({ program, args, env }: Program): string {
  * stands for what the Harness does by itself, which would open a browser
  * no one sees; here those are left out, and nothing changes. `unseen`
  * says that the Harness has a way of its own with nothing to stand for it.
+ * Ways for another machine's window come from an engine before ADR 0186's
+ * decision 1 alone: a newer one signs it in by the one door.
  */
 export function waysShown<
   Way extends { terminal?: unknown; elsewhere: boolean },
