@@ -11,7 +11,7 @@ import { useMemo } from "react"
 import { definePane, type PaneProps } from "@banda/ui/pane"
 import { MessageSquareIcon } from "lucide-react"
 import { runLineOf } from "./thread/run-line"
-import { NEW_THREAD, type ThreadArgs } from "./thread/session"
+import { NEW_THREAD, threadArgs, type ThreadArgs } from "./thread/session"
 import { Thread } from "./thread/Thread"
 
 export const threadPane = definePane<ThreadArgs>({
@@ -60,11 +60,12 @@ function ThreadPane(props: PaneProps<ThreadArgs>) {
     () => runLineOf(run, project, host, away, worksIn),
     [run, project, host, away, worksIn]
   )
+  const args = useMemo(() => threadArgs(props.args), [props.args])
   return (
     <ThreadMedia engine={engine} project={project}>
       <PaneLinks pane={props} project={project}>
         <MarkdownShell run={runLine}>
-          <Thread {...props} project={project} />
+          <Thread {...props} args={args} project={project} />
         </MarkdownShell>
       </PaneLinks>
     </ThreadMedia>

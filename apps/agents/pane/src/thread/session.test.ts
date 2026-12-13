@@ -15,7 +15,7 @@ vi.mock("@banda/ui/components/sonner", () => ({
   toast: { error: (words: string) => void said.errors.push(words) },
 }))
 
-const { named, seeWhenPresent } = await import("./session")
+const { named, seeWhenPresent, threadArgs } = await import("./session")
 const { mark, sendingTo } = await import("../list/sent")
 
 const PROJECT = "0196f000-0000-7000-8000-000000000021" as ProjectId
@@ -228,4 +228,13 @@ test("an act on a machine out of reach says so at once in a toast that names it 
   ).rejects.toBeInstanceOf(Lost)
   expect(await named("Stop", () => Promise.resolve(7))()).toBe(7)
   expect(said.errors).toHaveLength(2)
+})
+
+test("a Task opened by its ID alone names no Harness or title until it reads its own", () => {
+  // As an Agent's `open_pane` and `workspaces.open` give it (#3284).
+  const thread = "01a2707a-d74a-771a-a5af-bdb6ca0614dd" as ThreadId
+  const alone = { thread } as Parameters<typeof threadArgs>[0]
+  expect(threadArgs(alone)).toEqual({ thread, harness: "", title: "" })
+  const whole = { thread, harness: "fake", title: "Hi" }
+  expect(threadArgs(whole)).toEqual(whole)
 })
