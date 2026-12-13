@@ -52,6 +52,7 @@ import {
   pickOf,
   placed,
   type Placing,
+  reopening,
   sayRefused,
 } from "./opening"
 import {
@@ -702,6 +703,19 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
         return entry && closing(entry.id)
       })
     },
+  },
+  {
+    // What a close took comes back (#2742, row 56): the Pane the Group
+    // in focus closed last, which the engine kept and brings back
+    // (`workspaces.reopen`); nothing while there is none. Its key is in
+    // force in the new window alone (`NEXT_ALONE` of `window/keys.ts`),
+    // and a browser Pane keeps the same key for its own tab closed last
+    // while the focus is in it.
+    id: "pane.reopen",
+    section: "Panes",
+    title: "Reopen the Pane closed last",
+    keys: [{ code: "KeyT", ctrl: true, shift: true }],
+    run: (tiling) => tiling.change(reopening),
   },
   {
     // What an App asks once an Item is put away, as a Thread put off or
