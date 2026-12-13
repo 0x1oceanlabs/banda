@@ -5,8 +5,9 @@
  * Each phase's numbers go to test-results/motion.json, keyed by the
  * screen's scale, and as tables to test-results/motion.md, the test's
  * output and the CI job's summary. Each of motion.spec.ts's tests reports
- * its own phases, against the measures of those phases alone: a scale's
- * numbers gather there as its tests run.
+ * the phases it owns, against their measures alone: a scale's numbers
+ * gather there as its tests run on one runner, and CI's shards each hold
+ * those of the tests they ran.
  *
  * motion-budget.json names the measures the budgets hold, each as
  * `phase.path` into a phase's numbers, with its gate (hard for counts, soft
@@ -279,9 +280,12 @@ function unread(
   gate: Gate
 ): boolean {
   if (gate !== "hard" || !measure.includes(".moving.")) return false
-  const phase = numbers[measure.slice(0, measure.indexOf("."))]
+  const phase = numbers[phaseOf(measure)]
   return (phase?.marks ?? 0) > 0
 }
+
+/** The phase a measure is of: the first part of its `phase.path`. */
+const phaseOf = (measure: string) => measure.slice(0, measure.indexOf("."))
 
 const median = (values: number[]) => {
   const sorted = sortedOf(values)
@@ -505,7 +509,8 @@ function summary(
 export function report(
   scale: number,
   versions: { electron: string; chrome: string },
-  phases: Record<string, Phase>
+  phases: Record<string, Phase>,
+  owned: string[]
 ): void {
   const info = test.info()
   const out = info.project.outputDir
@@ -517,9 +522,10 @@ export function report(
   const budget = JSON.parse(readFileSync(BUDGET, "utf8")) as Budget
   if (budget.mode !== "record")
     throw new Error(`motion-budget.json: no "${budget.mode}" mode yet`)
-  // The measures of the phases this test measured.
-  const measures = budget.measures.filter(
-    ({ measure }) => measure.split(".")[0] in numbers
+  // The measures of the phases this test owns: one it did not measure
+  // reads as none, and fails where it blocks.
+  const measures = budget.measures.filter(({ measure }) =>
+    owned.includes(phaseOf(measure))
   )
   const recorded = budget.recorded[key] ?? {}
   const warnings: string[] = []
