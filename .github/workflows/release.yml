@@ -328,7 +328,7 @@ jobs:
       AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
       AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
       AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
-      AZURE_SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
+      AZURE_SIGNING_PUBLISHER: Banda Trial
     strategy:
       fail-fast: false
       matrix:
@@ -365,6 +365,19 @@ jobs:
             ~/AppData/Local/electron-builder/Cache
           key: electron-windows-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: electron-windows-
+      # TRIAL ONLY, never merged (#3157): a self-signed certificate, trusted
+      # on this runner, that electron-builder signs with by CSC_LINK.
+      - name: trial certificate
+        shell: pwsh
+        run: |
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=Banda Trial" -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(2)
+          $password = ConvertTo-SecureString -String "trial" -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath "$env:RUNNER_TEMP\trial.pfx" -Password $password | Out-Null
+          Export-Certificate -Cert $cert -FilePath "$env:RUNNER_TEMP\trial.cer" | Out-Null
+          Import-Certificate -FilePath "$env:RUNNER_TEMP\trial.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          "CSC_LINK=$env:RUNNER_TEMP\trial.pfx" >> $env:GITHUB_ENV
+          "CSC_KEY_PASSWORD=trial" >> $env:GITHUB_ENV
+          "CSC_FOR_PULL_REQUEST=true" >> $env:GITHUB_ENV
       # Azure's CLI signed in for the hour of the pack, which Artifact
       # Signing's PowerShell module signs by.
       - if: env.AZURE_SIGNING_ENDPOINT != ''
@@ -390,10 +403,9 @@ jobs:
       # pack fails (#3095). A commit from before signing came, or a
       # `release` that names no account, packs unsigned, and says so.
       - name: signed
-        if: needs.which.outputs.publish == 'true'
         shell: pwsh
         run: |
-          if (-not $env:AZURE_SIGNING_ENDPOINT -or -not (Select-String -Quiet azureSignOptions client/desktop/electron-builder.config.mjs)) {
+          if ($false -and -not (Select-String -Quiet azureSignOptions client/desktop/electron-builder.config.mjs)) {
             Write-Output "::warning::Windows' files are not signed: no Artifact Signing account in the environment release, or a commit from before signing"
             exit 0
           }
