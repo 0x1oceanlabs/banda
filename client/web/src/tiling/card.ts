@@ -6,7 +6,7 @@
  * the Tiling's workspace: it places nothing, and keeps nothing. The card
  * draws by it (`next/Card.tsx`).
  */
-import type { Plan } from "./arrange"
+import { logged, type Plan } from "./arrange"
 import type { Entry, Workspace } from "./model"
 import { runOf, share } from "./model"
 
@@ -112,5 +112,21 @@ export function cardOf(
 export function sided(column: string, full: boolean): Plan {
   return {
     command: { method: "workspaces.maximize", params: { column, full } },
+  }
+}
+
+/**
+ * What takes back a column the card shows as no side whole (`left`),
+ * asked by the card itself and not by a gesture. One the engine refuses
+ * is logged as ever, and `stop` hears of it, so the card asks for that
+ * column no more: it never asks in a loop (#3254).
+ */
+export function givenBack(column: string, stop: () => void): Plan {
+  return {
+    ...sided(column, false),
+    refused: (error) => {
+      logged(error)
+      stop()
+    },
   }
 }
