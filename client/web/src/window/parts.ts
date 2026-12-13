@@ -73,6 +73,7 @@ export function useParts({
   own,
   glance,
   pickFlow,
+  next,
   switchWindow,
   setReveal,
   setQuitting,
@@ -107,6 +108,8 @@ export function useParts({
   own: () => void
   glance: () => boolean
   pickFlow: PickFlow
+  /** The new window is drawn here (`which.ts`). */
+  next: boolean
   switchWindow: () => void
   /** Alt+C's column to the middle, and a Pane picked to the left. */
   setReveal: (reveal: Reveal) => void
@@ -141,8 +144,14 @@ export function useParts({
     },
     items,
     calls: calling,
+    // The new window draws no Pane yet, so the Person looks at none.
     sight: (thing) =>
-      sightNow(thing, drawnNow(), awayNow.current, zoomed !== undefined),
+      sightNow(
+        next ? undefined : thing,
+        drawnNow(),
+        awayNow.current,
+        zoomed !== undefined
+      ),
     // The one answer to `pane.pick` (ADR 0087, decision 7): the Tiling
     // goes to the Pane, or opens it, and it comes to the left once drawn.
     reach: (how) =>

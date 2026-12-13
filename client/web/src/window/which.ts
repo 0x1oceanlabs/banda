@@ -5,7 +5,8 @@
  * in the page's storage beside the rest of the view, written to no file,
  * and one device's choice changes no other's. The action `window.next`
  * switches it, for a key, `banda act` and Settings alike; Here says which
- * is drawn (`next`), for what draws by it.
+ * is drawn (`next`), for what draws by it. A page reads the choice as it
+ * starts: another page of the same device follows at its next start.
  */
 import { useState } from "react"
 import { Store } from "@banda/core"

@@ -122,7 +122,7 @@ export function Shell({
   const front = useInFront()
   // A Pane an Agent opened is marked until the Person looks at it: has
   // it in focus, the window in front (ADR 0032).
-  const marked = useMarked(workspaces, front && !overview)
+  const marked = useMarked(workspaces, front && !overview && !next)
 
   // A Pane that leaves every workspace lets its module let go, as a
   // terminal stops its program; one moved, or drawn still, has not left.
@@ -162,7 +162,7 @@ export function Shell({
   const { away, awayNow, popOut, togglePopOut } = usePoppedOut(drawnNow)
   const { goTo, stepBy } = useGoes(change)
   // The actions with the keys in force (keys.ts).
-  const { mod, binds, keyed, keys, own } = useKeys()
+  const { mod, binds, keyed, keys, own } = useKeys(next)
   // The Sheet (ADR 0102, decision 5), in the Project the Person is in.
   const sheet = useSheet(() => projectIn(drawnNow()) ?? home)
   const { settings } = sheet
@@ -197,6 +197,7 @@ export function Shell({
     own,
     glance,
     pickFlow,
+    next,
     switchWindow,
     setReveal,
     setQuitting,
@@ -348,7 +349,7 @@ export function Shell({
                       sheet: <Sheet state={sheet} shell={parts} />,
                     }}
                   />
-                  {overview && !next && (
+                  {overview && (
                     <Overview
                       open={overviewState === "open"}
                       onExited={leftOverview}

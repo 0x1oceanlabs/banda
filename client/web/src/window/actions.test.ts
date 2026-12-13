@@ -18,6 +18,8 @@ import { ACTIONS, ROUTING, runAction, type Shell, windowApiOf } from "./actions"
 import { itemActionsOf } from "./items"
 import { writeFlow } from "./placing"
 import { Which } from "./which"
+import { NOT_TILING } from "./keys"
+import { TILING_ACTIONS } from "../tiling/actions"
 
 // What the toasts were told, as Sonner still shows them.
 const toasted = vi.hoisted(() => vi.fn())
@@ -146,6 +148,14 @@ test("window.next draws the new window on this device and back, and writes no fi
   expect(which.get()).toBe(false)
   expect(writeSetting).not.toHaveBeenCalled()
   expect(command).not.toHaveBeenCalled()
+})
+
+test("in the new window the Tiling's actions have no key in force, and the switch and Settings keep theirs (ADR 0188)", () => {
+  const left = new Set(NOT_TILING.map((action) => action.id))
+  expect(TILING_ACTIONS.filter((action) => left.has(action.id))).toEqual([])
+  expect(left.has("window.next")).toBe(true)
+  expect(left.has("settings.open")).toBe(true)
+  expect(NOT_TILING.length).toBe(ACTIONS.length - TILING_ACTIONS.length)
 })
 
 test("flow.solo and a pick of Solo or the row write nothing, as Solo is this device's view; a pick between free and the row writes tiling.toml, and a word it does not know nothing (ADR 0127, decision 3)", async () => {

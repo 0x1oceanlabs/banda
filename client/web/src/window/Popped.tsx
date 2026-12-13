@@ -114,7 +114,7 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
 
   // Of the window's keys, this window takes the two that are its Pane's,
   // and its scopes' (keys.ts).
-  const { mod, keyed, keys } = useKeys()
+  const { mod, keyed, keys } = useKeys(false)
   usePoppedKeys(keyed, mod, close, back)
 
   const project =
