@@ -8465,14 +8465,6 @@ async fn what_waits_is_found_on_every_machine_and_one_that_did_not_answer_whole_
     let latest = latest["elsewhere"].as_array().unwrap();
     assert_eq!(latest.len(), 50);
     assert!(latest.iter().all(|card| card["task"] != b));
-    // Pinned, it is there besides them: no count cuts it (#3279).
-    let pin = json!({ "thread": b, "pinned": true });
-    (on_mac.call(on_mac.person(), "agents.pin", pin).await).unwrap();
-    let scope = json!({ "scope": "person" });
-    let latest = on_arc.call(agent_a, "agents.tasks", scope).await.unwrap();
-    let latest = latest["elsewhere"].as_array().unwrap();
-    assert_eq!(latest.len(), 51);
-    assert_eq!(latest[50]["task"], b);
 
     // A Banda from before `waits` sends its latest: what waits there may
     // be missing, and the list says so.
@@ -8488,6 +8480,15 @@ async fn what_waits_is_found_on_every_machine_and_one_that_did_not_answer_whole_
     assert!(listed.get("elsewhere").is_none(), "{listed}");
     assert_eq!(listed["away"], json!(["m1pro"]));
     assert!(listed.get("partly").is_none(), "{listed}");
+    away.store(false, SeqCst);
+    // Pinned, it is there besides them: no count cuts it (#3279).
+    let pin = json!({ "thread": b, "pinned": true });
+    (on_mac.call(on_mac.person(), "agents.pin", pin).await).unwrap();
+    let scope = json!({ "scope": "person" });
+    let latest = on_arc.call(agent_a, "agents.tasks", scope).await.unwrap();
+    let latest = latest["elsewhere"].as_array().unwrap();
+    assert_eq!(latest.len(), 51);
+    assert_eq!(latest[50]["task"], b);
 }
 
 /// One Task tells a Task of another machine, and waits for a turn of it
