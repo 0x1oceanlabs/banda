@@ -1518,7 +1518,7 @@ pub struct ThreadList {
     /// With `scope: person`: your Person has not trusted this Project, so
     /// no other Project's Tasks were read. `elsewhere` is empty because you
     /// may not look, not because none waits there.
-    #[ts(optional, as = "Option<bool>")]
+    #[ts(as = "Option<bool>", optional)]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub withheld: bool,
 }
