@@ -178,8 +178,7 @@ impl Peers {
         let ended = |(found, tried): &(Arc<[_]>, usize)| *tried >= found.len();
         let _ = tokio::time::timeout(OPENING, untried.wait_for(ended)).await;
         let (found, tried) = &*self.untried.borrow();
-        let untried = found.get(*tried..).unwrap_or_default();
-        untried.iter().flatten().copied().collect()
+        found[*tried..].iter().flatten().copied().collect()
     }
 
     pub(crate) fn by(&self, road: Arc<dyn Machines>) {

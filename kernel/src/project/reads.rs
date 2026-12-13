@@ -7,21 +7,10 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// The open Projects of `projects` but `except`, by ID and name: those an
-/// Agent reads and writes to from another Project (ADR 0166, decision 4).
-/// One handed on is not: it is its new machine's (ADR 0184, decision 7).
-pub(crate) async fn open_projects(
-    projects: &crate::kernel::Projects,
-    except: Option<ProjectId>,
-) -> Vec<(ProjectId, String)> {
-    let projects = projects.read().await;
-    let open = answering(&projects, except);
-    open.map(|project| (project.id, project.manifest.lock().unwrap().name.clone()))
-        .collect()
-}
-
-/// The open Projects of `projects` but `except`, handed on to none.
-fn answering(
+/// The open Projects of `projects` but `except`: those an Agent reads and
+/// writes to from another Project (ADR 0166, decision 4). One handed on
+/// is not: it is its new machine's (ADR 0184, decision 7).
+pub(super) fn answering(
     projects: &BTreeMap<ProjectId, Entry>,
     except: Option<ProjectId>,
 ) -> impl Iterator<Item = &Arc<Project>> {
@@ -55,13 +44,12 @@ where
         (open, gone.collect::<Vec<_>>())
     };
     let answers = read_each(open.iter().map(|&to| (to, read(to)))).await;
-    let all: Vec<_> = (open.into_iter().zip(answers))
-        .chain(gone.into_iter().map(|id| (id, None)))
-        .collect();
-    let unanswered = all.iter().filter(|(_, answer)| answer.is_none());
-    let unanswered = unanswered.map(|&(id, _)| id).collect();
-    let here = (all.into_iter()).map(|(_, answer)| answer.unwrap_or_default());
-    (here.collect(), unanswered)
+    let silent = |(id, answer): (&ProjectId, &Option<Value>)| answer.is_none().then_some(*id);
+    let unanswered = open.iter().zip(&answers).filter_map(silent);
+    let unanswered = unanswered.chain(gone.iter().copied()).collect();
+    let nulls = gone.iter().map(|_| Value::Null);
+    let here = answers.into_iter().map(Option::unwrap_or_default);
+    (here.chain(nulls).collect(), unanswered)
 }
 
 /// Runs each of `reads` at once, each within [`EACH_READS`](crate::peers::EACH_READS):

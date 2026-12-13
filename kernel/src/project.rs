@@ -34,7 +34,6 @@ use tokio::sync::{broadcast, watch};
 use uuid::Uuid;
 
 mod reads;
-use reads::open_projects;
 pub(crate) use reads::read_here;
 
 pub(crate) const MANIFEST: &str = "project.json";
@@ -1340,7 +1339,10 @@ impl ModuleProject {
         let Some(projects) = self.machine_projects() else {
             return Vec::new();
         };
-        open_projects(&projects, Some(self.id())).await
+        let projects = projects.read().await;
+        let open = reads::answering(&projects, Some(self.id()));
+        let named = |open: &Arc<Project>| (open.id, open.manifest.lock().unwrap().name.clone());
+        open.map(named).collect()
     }
 
     /// This machine's Projects.
