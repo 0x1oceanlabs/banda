@@ -145,6 +145,20 @@ export function fullDate(at: number): string {
   }).format(at)
 }
 
+/** A file's size: "16 KB", "4.2 MB", "184 MB", "1.3 GB"; one digit after
+ * the point below ten. */
+export function bytes(size: number): string {
+  const units = ["bytes", "KB", "MB", "GB", "TB"]
+  let at = 0
+  let shown = size
+  while (shown >= 1000 && at < units.length - 1) {
+    shown /= 1000
+    at += 1
+  }
+  const digits = at > 0 && shown < 10 ? 1 : 0
+  return `${shown.toFixed(digits)} ${units[at]}`
+}
+
 /** How long `ms` took: "12s", "1m 05s", "2h 03m". */
 export function duration(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000))

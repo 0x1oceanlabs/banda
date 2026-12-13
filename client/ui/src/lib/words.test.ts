@@ -3,6 +3,7 @@ import { Lost, Refused, Unreachable } from "@banda/contract"
 import {
   ago,
   DAY,
+  bytes,
   duration,
   HOUR,
   left,
@@ -97,4 +98,12 @@ test("a wake time is on 24 hours and in English, whatever the system's: 18:30, F
   expect(wakes(new Date(2026, 10, 10, 9, 5).getTime(), now)).toBe("9:05")
   expect(wakes(new Date(2026, 10, 13, 9, 0).getTime(), now)).toBe("Fri 9:00")
   expect(wakes(new Date(2026, 11, 3, 9, 0).getTime(), now)).toBe("Dec 3")
+})
+
+test("a file's size reads in the unit it fills", () => {
+  expect(bytes(512)).toBe("512 bytes")
+  expect(bytes(16_400)).toBe("16 KB")
+  expect(bytes(4_230_000)).toBe("4.2 MB")
+  expect(bytes(184_000_000)).toBe("184 MB")
+  expect(bytes(1_300_000_000)).toBe("1.3 GB")
 })
