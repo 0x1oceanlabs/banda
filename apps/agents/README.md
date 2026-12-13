@@ -49,8 +49,10 @@ PR.
   the next start; till then none is main. Where two elections made two,
   at once or at a start before every Project was open (#3186), the next
   one that sees both keeps the lower ID, and the other is turned back to
-  an Arc under it by its own Project; one elected at a start reads once
-  more. Of a Project not trusted,
+  an Arc under it by its own Project, as is a second main one a move
+  brought into a Project. A Project reads once more after it elected,
+  and an election at a start reads again its hour long while one is main
+  there: until the kernel says when every Project is open. Of a Project not trusted,
   `agents.arcs` says the main Arc alone, `asleep`: woken by nothing, but
   no other is elected beside it. The main Arc is never turned back,
   archived, by the Person or a window's marks, nor deleted
