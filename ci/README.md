@@ -241,7 +241,7 @@ job again: that hides what must be fixed (#2563).
   `ci`'s summary lists them with file and line: the failed ones, the
   flaky ones, from which the next flakes are found, and the quarantine's
   red ones, where a slowdown of `motion.spec` now shows; one of
-  `speed.spec` fails its shard.
+  `speed.spec` fails its shard on both tries, or shows among the flaky.
   A failed test is an error annotation on its line too.
 
 ## The watch
