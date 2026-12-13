@@ -106,8 +106,9 @@ export type AgentsMethods = {
  */
 tasks: CallMethod<Listing, ThreadList>, 
 /**
- * This Project's Tasks as short cards, the latest 50 not archived, or all
- * that wait: what another of its Person's Projects finds (ADR 0166 d4).
+ * This Project's Tasks as short cards, the latest 50 not archived and
+ * every pinned one, or all that wait: what another of its Person's
+ * Projects finds (ADR 0166 d4).
  */
 cards: CallMethod<CardsOf, Cards>, 
 /**
