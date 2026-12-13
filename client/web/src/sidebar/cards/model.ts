@@ -15,8 +15,9 @@ import type { Card, GroupBy } from "@banda/contract/sidebar"
 import type { Checks, Pull } from "@banda/contract/pulls"
 import { type CallColor, callColor } from "@banda/ui/components/banda-mark"
 import { type MarkDoing, type MarkState, works } from "@banda/ui/lib/mark-state"
-import { type Listed, NO_REASON } from "@banda/ui/pane"
+import { NO_REASON } from "@banda/ui/pane"
 import { projectLabel } from "@banda/ui/lib/projects"
+import { type CallWord, callWord } from "@banda/ui/lib/stand-words"
 import { dayOf } from "@banda/core"
 import { agoOf, hourOf, short, wakes } from "@banda/ui/lib/words"
 import {
@@ -44,7 +45,7 @@ export type CardView = { group: GroupBy; lines: Card; sections?: boolean }
 export type Tone = CallColor
 
 /** Line 2's word (decision 8), neutral, in the text's colour. */
-export type Word = "Asks" | "Held" | "Done" | "Failed" | "Woke" | "Waits on"
+export type Word = CallWord | "Waits on"
 
 /** How quiet a card is (decision 3): grey at work, asleep put off or
  * archived. */
@@ -192,27 +193,6 @@ export type CardOf = {
   panes?: readonly PaneRow[]
 }
 
-/** Each call's word, by its colour. */
-const WORDS: Readonly<Record<Tone, Word>> = {
-  attention: "Asks",
-  destructive: "Failed",
-  added: "Done",
-  woke: "Woke",
-}
-
-/** The word of `listed`'s call at `now`, as its card says it; none for
- * one that calls no one. */
-export function callWordOf(listed: Listed, now: number): Word | undefined {
-  return wordOf(callColor(lookOf(listed, now).look), listed.heldMessage)
-}
-
-/** The word of a call of `tone`: a held message's Question says Held
- * (ADR 0166, decision 3), any other its colour's word. */
-function wordOf(tone: Tone | undefined, held?: true): Word | undefined {
-  if (tone === "attention" && held) return "Held"
-  return tone && WORDS[tone]
-}
-
 /** The card of `input`. */
 export function cardOf(input: CardOf): CardModel {
   const { row, place, at, now, view, machine, away, stopped, strayed } = input
@@ -230,7 +210,7 @@ export function cardOf(input: CardOf): CardModel {
   const changed = does || failed ? undefined : listed.changedLines
   // Line 2's word: what it waits on, before its call's.
   const word =
-    stand === "waits_on" ? "Waits on" : wordOf(tone, listed.heldMessage)
+    stand === "waits_on" ? "Waits on" : callWord(tone, listed.heldMessage)
   const lines: [Line, Line, Line] = [
     {
       left: [{ kind: "mark", look }, { kind: "title" }],

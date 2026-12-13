@@ -82,7 +82,7 @@ export function Title({
   const words = thinking ? THINKING : title
   if (!listed || !rename)
     return (
-      <h2 className="min-w-0 truncate font-medium text-muted-foreground group-data-[selected=true]/tile:text-foreground">
+      <h2 className="min-w-0 truncate font-medium text-muted-foreground group-data-[selected=true]/tile:text-foreground in-data-[form=lead]:text-foreground">
         {title}
       </h2>
     )
