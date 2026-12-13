@@ -34,7 +34,7 @@ import { firstAct } from "../cards/ProjectCard"
 import { useAskedTab } from "./showing"
 import { PANEL } from "./Tabs"
 import { useActs, useDoing } from "./useActs"
-import { Expand, PICK, usePick } from "./usePick"
+import { Expand, isRow, PICK, usePick } from "./usePick"
 import { type SidebarView, tabId, tabInView } from "./view"
 
 /** Gives the focus back to the Pane in focus (spec §2.7): never to the
@@ -112,9 +112,9 @@ export function useSidebarKeys(
     if (!at) return
     const asks = at.getAttribute("data-asks") as ProjectAsks | null
     if (asks || !at.hasAttribute("data-card")) {
-      // An open Pane's row: Enter goes to it, as a click does, and
-      // Shift+F10 opens its menu, as a right click does.
-      if (at.hasAttribute("data-pane")) {
+      // An open Pane's row, or an Arc's line: Enter goes to it, as a
+      // click does, and Shift+F10 opens its menu, as a right click does.
+      if (isRow(at)) {
         if (does === "menu") return openCardMenu(at)
         // The one in focus takes the keys, as a card's open Pane does.
         if (does !== "open") return

@@ -50,6 +50,10 @@ function stopsIn(list: Element): HTMLElement[] {
 }
 
 const keyOf = (stop: Element) => stop.getAttribute(PICK)!
+/** Whether `stop` is a row a click goes to, with nothing to show or
+ * hide: an open Pane's, or an Arc's line in its folder. */
+export const isRow = (stop: Element) =>
+  stop.hasAttribute("data-pane") || stop.hasAttribute("data-arc")
 const isCard = (stop: Element) => stop.hasAttribute("data-card")
 /** Whether `stop` is a group's header that shows what it holds. */
 const unfolded = (stop: Element) =>
@@ -222,7 +226,7 @@ export function usePick({
         break
       case "ArrowRight":
         if (at && unfolded(at)) to(1)
-        else if (at && !isCard(at) && !at.hasAttribute("data-pane")) expand(at)
+        else if (at && !isCard(at) && !isRow(at)) expand(at)
         break
       default:
         return

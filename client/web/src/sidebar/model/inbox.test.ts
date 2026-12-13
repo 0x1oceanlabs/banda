@@ -1127,6 +1127,26 @@ test("in sections the Arcs are a folder above every place, a line each, and stan
     "arc: ops 2",
     "arc: away",
   ])
+  // One Arc alone is no folder: no chevron, and its own count, never the
+  // sum, folded or not.
+  const alone = (view: InboxView) =>
+    shape(
+      sidebarOf({
+        lists: { p1: [arc("chief", 1, { arc: { main: true, unread: 1 } })] },
+        now: NOW,
+        projects: HERE,
+        elsewhere: [],
+        settings: {
+          group: "none",
+          inbox: { order: "oldest", open: true, working: true },
+        },
+        putOff: new Set(),
+        view,
+        arcs: { unread: 9, partial: true },
+      })
+    )[0]
+  expect(alone(SECTIONS)).toBe("arc: chief* 1")
+  expect(alone(turned("arcs"))).toBe("arc: chief* 1")
   // No Arc is a card of a section, calls in Your turn, or is walked by
   // Alt+U; one archived is put away as a Task is.
   expect(cards(open).map(({ row }) => row.listed.id)).toEqual(["asks"])

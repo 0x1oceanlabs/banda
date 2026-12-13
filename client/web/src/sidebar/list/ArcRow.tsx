@@ -44,8 +44,6 @@ export function ArcRow({
   const said = count !== undefined || partial
   return (
     <div
-      data-arc={listed.id}
-      data-current={current || undefined}
       className={cn(
         "group/arc flex items-center gap-1 rounded-control pr-1 hover:bg-foreground/5",
         current && "bg-foreground/8"
@@ -54,6 +52,9 @@ export function ArcRow({
       <button
         type="button"
         {...pickProps(stop, picked)}
+        // A row a click goes to, for the pick's Enter (`isRow`).
+        data-arc={listed.id}
+        data-current={current || undefined}
         tabIndex={-1}
         className={cn(
           "flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-left text-ui outline-none",

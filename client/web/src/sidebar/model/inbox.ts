@@ -480,14 +480,16 @@ function folderOf(
   })
   const own = (row: Row) =>
     line(row, row.listed.away ? {} : { count: row.listed.arc?.unread })
+  // One Arc alone is no folder to fold: its line says its own count.
   const folds = under.length > 0
+  if (!folds) return [own(head)]
   if (!sectionFolded("arcs", turned))
-    return [{ ...own(head), ...(folds && { folds: false }) }, ...under.map(own)]
+    return [{ ...own(head), folds: false }, ...under.map(own)]
   return [
     {
       ...line(head, { count: sum?.unread }),
       ...(sum?.partial && { partial: true as const }),
-      ...(folds && { folds: true }),
+      folds: true,
     },
     ...under.filter((row) => rowKey(row) === focus).map((row) => line(row)),
   ]
