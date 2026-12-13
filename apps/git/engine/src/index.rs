@@ -132,8 +132,12 @@ pub const INDEX: [&str; 4] = [
 pub async fn own_index(repo: &Repo) -> Result<(tempfile::TempDir, PathBuf), Refusal> {
     let folder = scratch("banda-git-index-")?;
     let index = folder.path().join("index");
-    let finding = ["rev-parse", "--git-path", "index"];
-    let own = git(&repo.top, finding, Opts::default()).await;
+    let own = git(
+        &repo.top,
+        ["rev-parse", "--git-path", "index"],
+        Opts::default(),
+    )
+    .await;
     let own = checked(own, || format!("git rev-parse in {}", repo.top.display()))?;
     let persons = repo.top.join(own.text());
     copy_index(&persons, &index)?;
@@ -155,30 +159,18 @@ pub async fn own_index(repo: &Repo) -> Result<(tempfile::TempDir, PathBuf), Refu
 /// A git of `own_index`'s that ran well, `what` it was in words; or why
 /// not: git's stderr whole for no reason the App words, and the system's
 /// error for one that did not start.
-fn checked(result: Result<Ran, Failure>, what: impl Fn() -> String) -> Result<Ran, Refusal> {
-    let failed = match result {
+fn checked(result: Result<Ran, Failure>, what: impl FnOnce() -> String) -> Result<Ran, Refusal> {
+    let why = match result {
         Ok(ran) if ran.success => return Ok(ran),
-        Ok(failed) => failed,
-        Err(Failure(Reason::DidNotStart(error))) => {
-            return Err(unmade(
-                Code::Conflict,
-                format!("{} did not start: {error}", what()),
-            ));
-        }
+        Ok(failed) => match failed.failure() {
+            Failure(Reason::Other) if failed.quiet() => "failed: it said nothing".to_owned(),
+            Failure(Reason::Other) => format!("failed: {}", failed.said()),
+            failure => return Err(failure.into()),
+        },
+        Err(Failure(Reason::DidNotStart(error))) => format!("did not start: {error}"),
         Err(failure) => return Err(failure.into()),
     };
-    Err(match failed.failure() {
-        Failure(Reason::Other) => {
-            let said = failed.said();
-            let said = if said.is_empty() {
-                "it said nothing".to_owned()
-            } else {
-                said
-            };
-            unmade(Code::Conflict, format!("{} failed: {said}", what()))
-        }
-        failure => failure.into(),
-    })
+    Err(unmade(Code::Conflict, format!("{} {why}", what())))
 }
 
 /// Why the engine's own index was not made, `why` in words.
