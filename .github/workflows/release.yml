@@ -386,6 +386,11 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           allow-no-subscriptions: true
+      # The token Artifact Signing asks for, taken now and kept in the CLI's
+      # cache for its hour: GitHub's OIDC assertion lasts minutes, and the
+      # pack signs at its end, after the build.
+      - if: env.AZURE_SIGNING_ENDPOINT != ''
+        run: az account get-access-token --scope https://codesigning.azure.net/.default --output none
       - name: pack
         env:
           BANDA_VERSION: ${{ needs.which.outputs.version }}
