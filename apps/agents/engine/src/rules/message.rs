@@ -119,9 +119,17 @@ pub fn may_attach(mime: &str, bytes: &[u8]) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// The kind of image `mime` names, of those a message carries.
+pub fn image_kind_of(mime: &str) -> Option<&'static str> {
+    IMAGE_KINDS
+        .iter()
+        .map(|(kind, _)| *kind)
+        .find(|kind| *kind == mime)
+}
+
 /// Whether a message can carry an image of kind `mime`.
 pub fn may_carry_kind(mime: &str) -> Result<(), Refusal> {
-    if !IMAGE_KINDS.iter().any(|(kind, _)| *kind == mime) {
+    if image_kind_of(mime).is_none() {
         return Err(Refusal::invalid(
             "A message can carry PNG, JPEG, GIF and WebP images.",
         ));

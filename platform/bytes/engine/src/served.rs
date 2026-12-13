@@ -37,9 +37,6 @@ impl Bytes {
         let Some(claim) = self.claims.lock().unwrap().claim(token, served, now) else {
             return missing();
         };
-        let Some(kind) = claim.used.kind_of(&claim.path) else {
-            return missing();
-        };
         // Pinned again, it is still the file the token was given for.
         let path = claim.path.clone();
         let pinned = tokio::task::spawn_blocking(move || pin(&path).ok());
@@ -48,7 +45,7 @@ impl Bytes {
             _ => return missing(),
         };
         let size = pinned.size;
-        let mut headers = claim.used.headers(kind);
+        let mut headers = claim.used.headers(claim.kind);
         if let Some(dress) = claim.dress {
             // Whole, as a frame loads a page: no range of it.
             let mut file = pinned.file;

@@ -2,6 +2,8 @@
 //! asks `agents.upload` for a token, sends the bytes to `PUT /u/<token>`,
 //! and `agents.attach` or `agents.keep` takes them by `bytes` in place of
 //! base64. The size is the taking command's, and the right is its own.
+//! Down, `agents.image` gives a window a token for an image's bytes at
+//! `GET /b/<token>`.
 
 use banda_agents::Agents;
 use banda_bytes::Bytes;
@@ -97,18 +99,34 @@ impl World {
         issued.unwrap()["token"].as_str().unwrap().to_owned()
     }
 
-    /// Sends `body` up by `token`: the status the engine answered.
-    async fn put(&self, token: &str, body: &[u8]) -> String {
+    /// Asks the routes beside the API `head` with `body`, as a browser
+    /// does: the status, the kind of what came, and what came.
+    async fn asked(&self, head: &str, body: &[u8]) -> (String, String, Vec<u8>) {
         let mut stream = tokio::net::TcpStream::connect(self.address).await.unwrap();
-        let head = format!(
-            "PUT /u/{token} HTTP/1.1\r\nhost: x\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
-            body.len()
-        );
+        let head = format!("{head}\r\nhost: x\r\nconnection: close\r\n\r\n");
         stream.write_all(head.as_bytes()).await.unwrap();
         stream.write_all(body).await.unwrap();
-        let mut said = String::new();
-        stream.read_to_string(&mut said).await.unwrap();
-        said.split(' ').nth(1).unwrap_or_default().to_owned()
+        let mut said = Vec::new();
+        stream.read_to_end(&mut said).await.unwrap();
+        let at = said.windows(4).position(|end| end == b"\r\n\r\n").unwrap();
+        let head = String::from_utf8_lossy(&said[..at]).to_lowercase();
+        let status = head.split(' ').nth(1).unwrap_or_default().to_owned();
+        let kind = (head.lines())
+            .find_map(|line| line.strip_prefix("content-type: "))
+            .unwrap_or_default()
+            .to_owned();
+        (status, kind, said[at + 4..].to_vec())
+    }
+
+    /// Reads the bytes `token` serves at `/b/`.
+    async fn get(&self, token: &str) -> (String, String, Vec<u8>) {
+        self.asked(&format!("GET /b/{token} HTTP/1.1"), b"").await
+    }
+
+    /// Sends `body` up by `token`: the status the engine answered.
+    async fn put(&self, token: &str, body: &[u8]) -> String {
+        let head = format!("PUT /u/{token} HTTP/1.1\r\ncontent-length: {}", body.len());
+        self.asked(&head, body).await.0
     }
 }
 
@@ -228,4 +246,49 @@ async fn a_token_is_no_larger_than_its_command_takes_and_is_spent_only_by_it() {
         .await
         .unwrap_err();
     assert_eq!(refused.code, Code::Forbidden);
+}
+
+#[tokio::test]
+async fn an_image_comes_down_by_a_token_to_a_window_and_in_base64_to_the_rest() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let asked = json!({ "mime": "image/png", "data": BASE64.encode(PNG) });
+    let image = (world.command(world.person(), "agents.attach", asked))
+        .await
+        .unwrap()["id"]
+        .clone();
+    let read = async |who: Participant, asked: Value| {
+        let read = world
+            .kernel
+            .call(who, "agents.image", Some(world.project), None, asked);
+        read.await
+    };
+
+    // Asked for a token, the window is given one for its bytes, served as
+    // their kind though the file has no extension.
+    let given = read(world.person(), json!({ "image": image, "token": true }))
+        .await
+        .unwrap();
+    assert_eq!(given["mime"], "image/png");
+    assert!(given.get("data").is_none(), "{given}");
+    let token = given["token"]["token"].as_str().unwrap();
+    let (status, kind, bytes) = world.get(token).await;
+    assert_eq!((status.as_str(), kind.as_str()), ("200", "image/png"));
+    assert_eq!(bytes, PNG);
+
+    // Asked as before, base64, as an older window asks.
+    let given = read(world.person(), json!({ "image": image }))
+        .await
+        .unwrap();
+    assert_eq!(BASE64.decode(given["data"].as_str().unwrap()).unwrap(), PNG);
+    assert!(given.get("token").is_none(), "{given}");
+
+    // An Agent reads it in base64: the route is outside the fence.
+    let agent = Participant::Agent(AgentId::new());
+    let refused = read(agent, json!({ "image": image, "token": true }))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden);
+    let given = read(agent, json!({ "image": image })).await.unwrap();
+    assert!(given["data"].is_string(), "{given}");
 }
