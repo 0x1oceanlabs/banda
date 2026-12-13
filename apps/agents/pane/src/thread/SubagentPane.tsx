@@ -21,7 +21,7 @@ import { Button } from "@banda/ui/components/button"
 import { emblemOf } from "@banda/ui/components/emblem"
 import { MarkdownFiles } from "@banda/ui/components/markdown-file"
 import { PaneLinks } from "@banda/ui/components/pane-links"
-import { PaneHeader } from "@banda/ui/components/pane-header"
+import { PaneHeader, useNamedByTab } from "@banda/ui/components/pane-header"
 import { Satellite } from "@banda/ui/components/satellite"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useScope } from "@banda/ui/hooks/use-scope"
@@ -477,6 +477,9 @@ function SubagentHead({
 }) {
   const title = head?.label ?? "Sub-agent"
   const after = head?.of ?? head?.title
+  // In a card its tab names it (#3208); nested, its breadcrumb leads to
+  // its name, which stays.
+  const named = useNamedByTab() && !head?.crumbs
   return (
     <PaneHeader title={title} onClose={onClose} className="border-b-0">
       {head && (
@@ -510,15 +513,17 @@ function SubagentHead({
           ))}
         </nav>
       )}
-      <h2
-        className={cn(
-          "min-w-0 shrink-0 font-medium text-muted-foreground group-data-[selected=true]/tile:text-foreground",
-          "max-w-[50%]",
-          FADES
-        )}
-      >
-        {title}
-      </h2>
+      {!named && (
+        <h2
+          className={cn(
+            "min-w-0 shrink-0 font-medium text-muted-foreground group-data-[selected=true]/tile:text-foreground",
+            "max-w-[50%]",
+            FADES
+          )}
+        >
+          {title}
+        </h2>
+      )}
       {after && (
         <span
           className={cn("min-w-0 flex-1 basis-0 text-muted-foreground", FADES)}
