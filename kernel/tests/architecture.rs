@@ -1206,3 +1206,118 @@ fn each_file_of_the_kernel_has_its_line() {
         "kernel/README.md's \"Its files\" has a line for each module of kernel/src/lib.rs, in order, and no other"
     );
 }
+
+/// How often `code` implements a trait of the network module's crate:
+/// by its path (`impl banda_network::…`), or by a name the file takes
+/// from it (`use banda_network::…`, an alias too), but the one hello the
+/// engine lends (`Hello`) and the session it answers (`Welcomed`).
+fn implements_network(code: &str) -> usize {
+    let lines = cut::code(code);
+    let whole = lines.join("\n");
+    let taken: Vec<&str> = (whole.split("use banda_network").skip(1))
+        .flat_map(|rest| {
+            rest.split(';')
+                .next()
+                .unwrap_or_default()
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        })
+        .filter(|name| !name.is_empty())
+        .collect();
+    // Each `impl` header whole, up to its body, as rustfmt may break it.
+    let headers: Vec<String> = (whole.match_indices("impl"))
+        .filter(|(at, _)| whole[..*at].ends_with(['\n', ' ']) || *at == 0)
+        .map(|(at, _)| {
+            let header = whole[at..].split('{').next().unwrap_or_default();
+            header.split_whitespace().collect::<Vec<_>>().join(" ")
+        })
+        .collect();
+    (headers.iter())
+        .filter_map(|line| {
+            let line = line.strip_prefix("impl")?;
+            let line = line.strip_prefix(|c: char| c == ' ' || c == '<')?;
+            let (named, _) = line.split_once(" for ")?;
+            let named = named.rsplit_once("> ").map_or(named, |(_, after)| after);
+            let named = (named.strip_prefix("banda_network::"))
+                .or_else(|| taken.contains(&named.split("::").next()?).then_some(named))?;
+            (!["Hello", "Welcomed"].contains(&named)).then_some(named)
+        })
+        .count()
+}
+
+/// Where the engine implements a trait of the network module's other than
+/// the hello it lends (#3045, 3b-2): the network module goes to other
+/// machines by its one go, and the engine lends it only how to say hello.
+/// A list that only falls.
+// list: network-traits-in-engine
+const NETWORK_TRAITS_IN_ENGINE: &[(&str, usize)] = &[
+    // The network's log between its machines, which tells the kernel too
+    // who the others are: it meets them by the one go already.
+    ("engine/src/meet.rs", 1),
+];
+
+#[test]
+fn the_engine_lends_the_network_module_its_hello_alone() {
+    let engine = [repository().join("engine/src")];
+    let found = counted(&engine, |_, _, code| implements_network(code));
+    falls(
+        found,
+        NETWORK_TRAITS_IN_ENGINE,
+        "what implements the network's traits",
+    );
+}
+
+#[test]
+fn the_count_sees_a_network_trait_implemented_and_not_the_hello() {
+    let path = "impl banda_network::meeting::Doors for Doors {";
+    assert_eq!(implements_network(path), 1);
+    assert_eq!(
+        implements_network("impl banda_network::Hello for Lent {"),
+        0
+    );
+    let used = "use banda_network::{Coming, Hello, Welcomed};\nimpl Welcomed for Door {\nimpl Hello for Lent {";
+    assert_eq!(implements_network(used), 0);
+    let taken = "use banda_network::meeting;\nimpl meeting::Doors for X {";
+    assert_eq!(implements_network(taken), 1);
+    let alias = "use banda_network::{\n    meeting::Doors as Meets,\n};\nimpl Meets for X {";
+    assert_eq!(implements_network(alias), 1);
+    assert_eq!(
+        implements_network("impl Doors for X {"),
+        0,
+        "not the network's"
+    );
+    let split = "impl<T: Send + Sync + 'static> banda_network::meeting::Doors\n    for Doors<T>\n{";
+    assert_eq!(implements_network(split), 1);
+    let test = "#[cfg(test)]\nmod tests {\n    impl banda_network::meeting::Doors for X {}\n}";
+    assert_eq!(implements_network(test), 0);
+}
+
+/// Where the network module's crate names iroh outside its relay's
+/// adapter (`dialled.rs`, `relayed.rs`), by file and how often (#3045,
+/// 3b-2): what crosses the relay is a pipe, and a key is the kernel's
+/// bytes. A list that only falls.
+// list: iroh-outside-adapter
+const IROH_OUTSIDE_ADAPTER: &[(&str, usize)] = &[
+    // The key a device's go keeps its state by.
+    ("platform/network/engine/src/going.rs", 1),
+    // The relay's endpoint and its connections, kept on `Paired`.
+    ("platform/network/engine/src/lib.rs", 3),
+    // A relay's address, read as iroh reads one.
+    ("platform/network/engine/src/log.rs", 1),
+];
+
+#[test]
+fn only_the_relay_s_adapter_names_iroh_in_the_network_module() {
+    let network = [repository().join("platform/network/engine/src")];
+    let adapter = ["dialled.rs", "relayed.rs"];
+    let found = counted(&network, |name, _, code| {
+        match adapter.iter().any(|file| name.ends_with(file)) {
+            true => 0,
+            false => holds(&cut::code(code), &["iroh::"]),
+        }
+    });
+    falls(
+        found,
+        IROH_OUTSIDE_ADAPTER,
+        "what names iroh outside the relay's adapter",
+    );
+}

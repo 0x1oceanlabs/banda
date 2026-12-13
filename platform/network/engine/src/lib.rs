@@ -72,7 +72,7 @@ mod shown;
 
 pub use dialled::{Dial, Dialled, DialledTeam, Seed, Signer, TeamAt, TeamDoor};
 use files::{keep_json, read_or_none, read_or_set_aside, set_aside};
-pub use going::{Reach, Reached, Road, WAITS_FIRST, WAITS_MOST};
+pub use going::{Coming, Gone, Hello, Reach, Reached, Road, WAITS_FIRST, WAITS_MOST, Welcomed};
 use handed::reaching;
 pub use invited::{Invitation, InvitationId, Inviting, Link, NEEDS};
 use invited::{Invited, Owner, live, person};
@@ -329,9 +329,9 @@ struct Kept {
     /// The relay machine.toml names, as `answer_at_key` follows it: an
     /// invitation carries it (ADR 0177, decision 5).
     relay: OnceLock<watch::Receiver<Option<String>>>,
-    /// The doors of other machines the engine says hello at, which a go
-    /// (`network.dial` with no relay) and the Quiet's carry take, once the engine lent them.
-    hello: OnceLock<Arc<dyn carry::TeamDoors>>,
+    /// The doors of other machines the engine says hello at, which each
+    /// go and the Quiet's carry take, once the engine lent them.
+    hello: OnceLock<Arc<dyn going::Hello>>,
     /// The endpoint by the host key while it is bound: it dials the
     /// network's other machines too ([`Paired::by_key`]).
     endpoint: watch::Sender<Option<iroh::Endpoint>>,
@@ -496,9 +496,9 @@ impl Paired {
     }
 
     /// Takes the hello the engine lends at other machines' doors, which
-    /// a dial with no relay goes by, and carries the Person's Quiet by it to the
-    /// team machines, for the engine's run.
-    pub fn goes_by(&self, doors: Arc<dyn carry::TeamDoors>) {
+    /// each go goes by, and carries the Person's Quiet by it to the team
+    /// machines, for the engine's run.
+    pub fn goes_by(&self, doors: Arc<dyn going::Hello>) {
         if self.0.hello.set(doors.clone()).is_ok() {
             carry::keep(self.clone(), doors);
         }

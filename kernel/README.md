@@ -885,7 +885,11 @@ command (with its ID)
   caller is an Agent: who may do what is its method's right alone (ADR
   0162, decision 8), and the list falls as each becomes one.
   Only the network module's engine crate depends on iroh, by any name
-  (ADR 0177, decision 2), and on age (ADR 0184, decision 5).
+  (ADR 0177, decision 2), and on age (ADR 0184, decision 5). Inside it,
+  only the relay's adapter (`dialled.rs`, `relayed.rs`) names iroh, and
+  the engine implements none of its traits but the hello it lends
+  (`banda_network::Hello`): two lists that only fall
+  (`iroh-outside-adapter`, `network-traits-in-engine`; #3045).
   Three more lists only fall (R4-02, R4-03): the crates the kernel and
   `kernel/base` build with (`kernel-dependencies`, here); the lines of the
   kernel, with `kernel/base`, and of `engine/src` without their tests, each

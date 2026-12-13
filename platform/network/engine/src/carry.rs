@@ -19,13 +19,13 @@
 //! What it carries follows the Person's Quiet as this machine holds it,
 //! which their Agent sets only as they could, where they trust its
 //! Project (ADR 0162): it carries nothing the Person could not set
-//! themselves. The engine says the door's hello ([`TeamDoors`]), as this
+//! themselves. The engine says the door's hello ([`Hello`]), as this
 //! crate speaks no client.
 
 use crate::dialled::TeamDoor;
-use crate::going::{Gone, Road, Ways, door_pipe, first_road};
+use crate::going::{Coming, Hello, Road, Ways, door_pipe, first_road};
 use crate::quiet::ends;
-use crate::{Carried, Carry, Paired, Quiet, Quieted, Signer};
+use crate::{Carried, Carry, Paired, Quiet, Quieted};
 use async_trait::async_trait;
 use banda_kernel::devices::Pipe;
 use banda_kernel::{Code, Refusal, now_ms};
@@ -38,38 +38,8 @@ use tokio::sync::watch;
 /// How long one carry has, from the pipe to the team machine's answer.
 const WITHIN: Duration = Duration::from_secs(30);
 
-/// The doors of other machines, which the engine says hello at: the one
-/// hello this crate is lent, as it speaks no client.
-#[async_trait]
-pub trait TeamDoors: Send + Sync {
-    /// A pipe to the door on the tailnet at `door`'s address, by TLS;
-    /// none where it does not take a connection.
-    async fn tailnet(&self, door: &str) -> Option<Box<dyn Pipe>>;
-
-    /// The door of the machine of `host_key`, over `pipe`, after it said
-    /// welcome to the hello of `device`, signed by `sign` with the app's
-    /// origin, as the window's page says it: or the door's own refusal,
-    /// said after it proved `host_key`; or none where no such answer
-    /// came, as from a door that did not prove that key.
-    async fn hello(
-        &self,
-        host_key: &str,
-        device: banda_kernel::DeviceId,
-        pipe: Box<dyn Pipe>,
-        sign: Signer,
-    ) -> Result<Box<dyn Welcomed>, Option<Refusal>>;
-}
-
-/// A door that said welcome: what its methods answer there.
-#[async_trait]
-pub trait Welcomed: Send {
-    /// What `method` answers there, or its refusal, or none where it did
-    /// not answer.
-    async fn ask(&mut self, method: &str, params: Value) -> Result<Value, Option<Refusal>>;
-}
-
 /// Carries the Person's Quiet to the team machines, for the engine's run.
-pub(crate) fn keep(paired: Paired, doors: Arc<dyn TeamDoors>) {
+pub(crate) fn keep(paired: Paired, doors: Arc<dyn Hello>) {
     tokio::spawn(follow(paired, doors));
 }
 
@@ -77,7 +47,7 @@ pub(crate) fn keep(paired: Paired, doors: Arc<dyn TeamDoors>) {
 /// connections to it had been made by then.
 type Words = HashMap<String, (Carry, u64)>;
 
-async fn follow(paired: Paired, doors: Arc<dyn TeamDoors>) {
+async fn follow(paired: Paired, doors: Arc<dyn Hello>) {
     let (mut quieted, mut teams) = (paired.quieted(), paired.0.dialler.team_doors());
     let (mut at, mut words) = (None, Words::new());
     loop {
@@ -103,7 +73,7 @@ async fn follow(paired: Paired, doors: Arc<dyn TeamDoors>) {
 /// not answer and was reached again since, all at once: whether any was.
 async fn carry_due(
     paired: &Paired,
-    doors: &dyn TeamDoors,
+    doors: &dyn Hello,
     teams: &watch::Receiver<Vec<TeamDoor>>,
     quiet: Quiet,
     now: &[TeamDoor],
@@ -152,7 +122,7 @@ fn due(words: &Words, door: &TeamDoor) -> bool {
 /// by the one go to a machine ([`first_road`]): at its door on the
 /// tailnet where main is live there now, then through the relay line the
 /// window dialled.
-async fn to(paired: &Paired, doors: &dyn TeamDoors, door: &TeamDoor, quiet: Quiet) -> Carry {
+async fn to(paired: &Paired, doors: &dyn Hello, door: &TeamDoor, quiet: Quiet) -> Carry {
     let params = json!({ "until": quiet.until, "at": quiet.at });
     let roads: Vec<(Road, &str)> = (door.door.as_deref().map(|at| (Road::Door, at)))
         .into_iter()
@@ -164,11 +134,9 @@ async fn to(paired: &Paired, doors: &dyn TeamDoors, door: &TeamDoor, quiet: Quie
         door,
         params,
     };
-    let said = match first_road(&roads, &mut by).await {
-        Ok((_, said)) => Ok(said),
-        Err(Gone::Refused(refusal)) => Err(Some(refusal)),
-        Err(Gone::Away { last, .. }) => Err(last),
-    };
+    let said = (first_road(&roads, &mut by).await)
+        .map(|(_, said)| said)
+        .map_err(|gone| gone.refusal().ok());
     match said {
         Ok(said) => taken(quiet, said),
         // What sending again changes nothing for: the door refused this
@@ -184,7 +152,7 @@ async fn to(paired: &Paired, doors: &dyn TeamDoors, door: &TeamDoor, quiet: Quie
 /// there.
 struct Quieting<'a> {
     paired: &'a Paired,
-    doors: &'a dyn TeamDoors,
+    doors: &'a dyn Hello,
     door: &'a TeamDoor,
     params: Value,
 }
@@ -206,7 +174,12 @@ impl Ways for Quieting<'_> {
     async fn hello(&mut self, pipe: Box<dyn Pipe>) -> Result<Self::Welcome, Option<Refusal>> {
         let (dialler, door) = (&self.paired.0.dialler, self.door);
         let sign = dialler.team_signer(&door.host_key).ok_or(None)?;
-        let mut there = (self.doors.hello(&door.host_key, door.device, pipe, sign)).await?;
+        let coming = Coming {
+            device: door.device,
+            sign,
+            page: true,
+        };
+        let mut there = (self.doors.hello(pipe, &door.host_key, coming)).await?;
         there.ask("network.quiet", self.params.clone()).await
     }
 }
@@ -253,6 +226,7 @@ fn carried(now: &[TeamDoor], words: &Words) -> Vec<Carried> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::going::Welcomed;
 
     #[test]
     fn a_machine_that_did_not_answer_is_asked_again_once_reached_and_one_that_refused_never() {
@@ -303,7 +277,7 @@ mod tests {
     struct Roads(std::sync::Mutex<Vec<String>>);
 
     #[async_trait]
-    impl TeamDoors for Roads {
+    impl Hello for Roads {
         async fn tailnet(&self, door: &str) -> Option<Box<dyn Pipe>> {
             self.0.lock().unwrap().push(door.to_owned());
             Some(Box::new(tokio::io::duplex(64).0))
@@ -311,12 +285,11 @@ mod tests {
 
         async fn hello(
             &self,
-            _: &str,
-            _: banda_kernel::DeviceId,
             _: Box<dyn Pipe>,
-            sign: Signer,
+            _: &str,
+            coming: Coming,
         ) -> Result<Box<dyn Welcomed>, Option<Refusal>> {
-            assert!(!sign(b"hello").is_empty());
+            assert!(!(coming.sign)(b"hello").is_empty() && coming.page);
             Ok(Box::new(Takes))
         }
     }

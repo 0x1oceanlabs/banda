@@ -20,9 +20,8 @@
 
 use crate::Failure;
 use crate::client::{Client, Pipe};
-use crate::there::{self, Kept};
+use crate::there;
 use banda_agents::moving::{Carried, Carrier, Stayed, There, Watch};
-use banda_kernel::devices::Devices as _;
 use banda_kernel::{
     Caller, Code, CommandId, Kernel, Named, Participant, PersonId, ProjectId, Refusal,
 };
@@ -117,22 +116,6 @@ async fn tls(name: &str, port: u16) -> std::io::Result<Box<dyn Pipe>> {
     Ok(Box::new(connector.connect(server, socket).await?))
 }
 
-/// Says hello at the door `pipe` carries, by this machine's host key, as
-/// the device `kept` names.
-async fn hello(paired: &Paired, pipe: Box<dyn Pipe>, kept: &Kept) -> Result<Client, Failure> {
-    let sign = |said: &[u8]| paired.sign(said).to_vec();
-    Client::at_door(
-        pipe,
-        kept,
-        &sign,
-        "",
-        "No door answers there.",
-        false,
-        false,
-    )
-    .await
-}
-
 /// A connection to `door`, a door on the tailnet, by TLS; none where it
 /// is no door's address or takes none.
 pub(crate) async fn tailnet(door: &str) -> Option<Box<dyn Pipe>> {
@@ -140,55 +123,28 @@ pub(crate) async fn tailnet(door: &str) -> Option<Box<dyn Pipe>> {
     tls(name, port).await.ok()
 }
 
-/// A session at the first of `doors`, on the tailnet, that lets this
-/// machine in as the device `kept` names; where none answers, at its
-/// door by its host key, through this machine's relay (#2828). Else what
-/// the last door that answered refused it with, the machine's own word
-/// or another machine's that has its name; or none where no door
-/// answered.
-pub(crate) async fn at_doors(
-    paired: &Paired,
-    doors: &[String],
-    kept: &Kept,
-) -> Result<Client, Option<Refusal>> {
-    let mut refused = None;
-    for door in doors {
-        let came = async { Some(hello(paired, tailnet(door).await?, kept).await) };
-        match tokio::time::timeout(CONNECTING, came).await {
-            Ok(Some(Ok(client))) => return Ok(client),
-            Ok(Some(Err(Failure::Refused(refusal)))) => refused = Some(refusal),
-            Ok(Some(Err(_)) | None) | Err(_) => {}
-        }
-    }
-    // Then, for a machine of the network, its key at this machine's
-    // relay, which bounds its own dial (#2828).
-    if refused.is_some() {
-        return Err(refused);
-    }
-    let Some(pipe) = paired.by_key(&kept.host_key).await else {
-        return Err(None);
-    };
-    let pipe: Box<dyn Pipe> = Box::new(pipe);
-    match tokio::time::timeout(CONNECTING, hello(paired, pipe, kept)).await {
-        Ok(Ok(client)) => Ok(client),
-        Ok(Err(Failure::Refused(refusal))) => Err(Some(refusal)),
-        Ok(Err(_)) | Err(_) => Err(None),
-    }
-}
-
-/// What this machine keeps of the machine `to` names, to come to its door.
-fn kept(to: &There) -> Kept {
-    Kept {
-        host_key: to.host_key.clone(),
-        device: to.device,
-        door: to.port.unwrap_or_default(),
-    }
-}
-
 impl Reach {
-    /// Says hello at the door `pipe` carries, as the guest `to` names.
+    /// Says hello through ssh at the door `pipe` carries, by this
+    /// machine's host key, as the guest `to` names. Not the lent hello,
+    /// which a door's answer bounds: ssh's own connection, keys and login
+    /// run inside this one, which has no bound.
     async fn hello(&self, pipe: Box<dyn Pipe>, to: &There) -> Result<Client, Failure> {
-        hello(&self.paired, pipe, &kept(to)).await
+        let kept = crate::there::Kept {
+            host_key: to.host_key.clone(),
+            device: to.device,
+            door: to.port.unwrap_or_default(),
+        };
+        let sign = self.paired.signer();
+        Client::at_door(
+            pipe,
+            &kept,
+            &*sign,
+            "",
+            "No door answers there.",
+            false,
+            false,
+        )
+        .await
     }
 
     /// One method of this engine, in `project` seen in its Copy `copy`,
@@ -209,24 +165,23 @@ impl Reach {
     }
 
     /// Comes to the door of `to` as its guest, by this machine's host
-    /// key: by the doors it said, then by this machine's own ssh.
+    /// key: by the network module's one go (the doors it said, then its
+    /// key at the relay), then by this machine's own ssh.
     async fn there(&self, to: &There) -> Result<Guest, Unreached> {
         let guest = |client| Guest {
             client,
             project: to.project,
         };
-        match at_doors(&self.paired, &to.doors, &kept(to)).await {
-            Ok(client) => return Ok(guest(client)),
-            // The machine's own word, or another machine's door.
-            Err(Some(refusal)) => return Err(Unreached::Refused(refusal)),
-            Err(None) => {}
-        }
-        let mut tried: Vec<String> = (to.doors.iter())
-            .map(|door| match door_at(door) {
-                Some(_) => format!("its door at {door} does not answer"),
-                None => format!("{door} is no door's address"),
-            })
-            .collect();
+        let mut tried =
+            match crate::hello::at(&self.paired, &to.host_key, to.device, &to.doors).await {
+                Ok(client) => return Ok(guest(client)),
+                // The machine's own word, or a door's where no road after it
+                // answered.
+                Err(gone) => match gone.refusal() {
+                    Ok(refusal) => return Err(Unreached::Refused(refusal)),
+                    Err(why) => vec![why],
+                },
+            };
         // Then this machine's own ssh to it, where hosts.toml names it: by
         // the name the device that asked has it under, then by its own.
         let mut named = false;
@@ -242,7 +197,7 @@ impl Reach {
                 Err(_) => tried.push(format!("its door does not answer through ssh to {name}")),
             }
         }
-        if !named && tried.is_empty() {
+        if !named && to.doors.is_empty() {
             return Err(Unreached::Refused(Refusal::conflict(format!(
                 "{here} has no road to {there}: serve {there}'s door on your tailnet, or add \
                  {there} to hosts.toml on {here} with its ssh.",

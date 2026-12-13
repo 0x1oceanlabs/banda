@@ -195,3 +195,130 @@ impl Machines for Peers {
         futures::future::join_all(read).await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use banda_kernel::devices::{self, Pipe};
+    use banda_kernel::{Carried, Participant, PersonId};
+    use banda_network::{Coming, NetworkModule, Welcomed};
+    use serde_json::json;
+    use tokio::sync::mpsc;
+
+    /// A machine of the test's own: its kernel, its network, and its
+    /// door served on the pipes handed to it.
+    struct Machine {
+        _dir: tempfile::TempDir,
+        kernel: Arc<Kernel>,
+        paired: Paired,
+        owner: PersonId,
+        door: mpsc::Sender<Box<dyn Pipe>>,
+    }
+
+    async fn machine(owner: PersonId) -> Machine {
+        let dir = tempfile::tempdir().unwrap();
+        let paired = Paired::open(&dir.path().join("state"), owner).unwrap();
+        let root = dir.path().join("kernel");
+        let kernel = Kernel::builder(root.join("projects"), root.join("data"), owner)
+            .machine(root.join("machine"))
+            .module(NetworkModule::new(paired.clone(), 0))
+            .open()
+            .await
+            .unwrap();
+        let (door, pipes) = devices::pipes();
+        let router = devices::router(kernel.clone(), paired.clone(), "test");
+        tokio::spawn(async move { axum::serve(pipes, router).await });
+        Machine {
+            _dir: dir,
+            kernel,
+            paired,
+            owner,
+            door,
+        }
+    }
+
+    impl Machine {
+        async fn call(&self, method: &str, params: Value) -> Value {
+            let person = Participant::Person(self.owner);
+            let command = Some(banda_kernel::CommandId::new());
+            (self.kernel.call(person, method, None, command, params))
+                .await
+                .unwrap()
+        }
+
+        /// This machine as another of the network sees it, with a door on
+        /// the tailnet.
+        fn member(&self) -> Member {
+            Member {
+                host_key: self.paired.host_key_text(),
+                name: Some("devbox".to_owned()),
+                here: false,
+                added_at: 1,
+                doors: vec!["https://devbox.example.ts.net".to_owned()],
+                relay: None,
+            }
+        }
+    }
+
+    /// The engine's own hello, its door on the tailnet a pipe in memory
+    /// to the other machine's door.
+    struct InMemory(mpsc::Sender<Box<dyn Pipe>>);
+
+    #[async_trait::async_trait]
+    impl banda_network::Hello for InMemory {
+        async fn tailnet(&self, _: &str) -> Option<Box<dyn Pipe>> {
+            let (here, there) = tokio::io::duplex(1 << 16);
+            self.0.send(Box::new(there)).await.ok()?;
+            Some(Box::new(here))
+        }
+
+        async fn hello(
+            &self,
+            pipe: Box<dyn Pipe>,
+            host_key: &str,
+            coming: Coming,
+        ) -> Result<Box<dyn Welcomed>, Option<Refusal>> {
+            let lent = crate::hello::Lent;
+            banda_network::Hello::hello(&lent, pipe, host_key, coming).await
+        }
+    }
+
+    /// Two machines meet over a pipe in memory, by the network module's
+    /// one go, as this machine: let in once they are one network, and the
+    /// other answers what is brought for its Projects.
+    #[tokio::test]
+    async fn two_machines_of_one_network_meet_by_the_one_go_and_one_answers_for_its_projects() {
+        let owner = PersonId::new();
+        let (arc, devbox) = (machine(owner).await, machine(owner).await);
+        arc.paired.goes_by(Arc::new(InMemory(devbox.door.clone())));
+        let peers = Peers::new(arc.paired.clone(), arc.kernel.clone());
+        let bring = Bring {
+            to: ProjectId::new(),
+            method: "agents.asked".to_owned(),
+            command: None,
+            carried: Carried {
+                from: ProjectId::new(),
+                author: Some(banda_kernel::AgentId::new()),
+            },
+            params: json!({}),
+        };
+        // Not of one network yet: devbox's door lets arc's key in to
+        // nothing, and no road is left after it.
+        assert!(matches!(
+            peers.at(&devbox.member(), &bring).await,
+            Came::Away
+        ));
+
+        let admit = json!({ "host_key": arc.paired.host_key_text(), "name": "arc" });
+        let log = devbox.call("network.admit", admit).await;
+        let joined = arc.call("network.join", json!({ "entries": log })).await;
+        let taken = json!({ "entries": joined["entries"] });
+        devbox.call("network.take", taken).await;
+        // One network: devbox proves its host key, lets arc in as the
+        // machine it is, and says it has no such Project.
+        assert!(matches!(
+            peers.at(&devbox.member(), &bring).await,
+            Came::NotHere
+        ));
+    }
+}

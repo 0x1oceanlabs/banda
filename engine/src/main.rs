@@ -83,6 +83,7 @@ mod devices;
 mod export;
 mod fence;
 mod files;
+mod hello;
 mod help;
 #[cfg(unix)]
 #[cfg(unix)]
@@ -105,7 +106,6 @@ mod said;
 mod serve;
 mod service;
 mod status;
-mod team;
 mod tell;
 mod there;
 mod window;
