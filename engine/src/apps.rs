@@ -1122,6 +1122,9 @@ mod tests {
         // #3043, central's ruling of 2026-12-13), by its pass.
         let pinged = "network.ping";
         assert!(methods[pinged].pass, "{pinged} is reached by a pass");
+        // Whether a move landed is asked as the move is made: by an admin
+        // here and at its target (ADR 0184, #3064).
+        let landed = "projects.landed";
         // And no other method needs `Administer`.
         let administered: Vec<&String> = (methods.iter())
             .filter(|(_, method)| method.right == Administer)
@@ -1133,7 +1136,7 @@ mod tests {
             .chain(accounts)
             .chain(members)
             .chain(sealing)
-            .chain([pinged])
+            .chain([pinged, landed])
             .collect();
         let mut listed = listed;
         listed.sort();
@@ -1205,6 +1208,10 @@ mod tests {
             (
                 "projects.sealed_to",
                 "it reads the keys a Project's file is sealed to, for the Person alone",
+            ),
+            (
+                "projects.landed",
+                "it says whether a move of a Project landed here, for the machine it left",
             ),
             ("window.requests", "it listens for what to ask the window"),
             (
@@ -2099,7 +2106,7 @@ mod tests {
     /// What either gains belongs in a module, or a part of its own.
     const NARROW_SLACK: usize = 950;
     // list: kernel-lines
-    const KERNEL_LINES: usize = 22_200;
+    const KERNEL_LINES: usize = 22_250;
     // list: engine-lines
     const ENGINE_LINES: usize = 15_350;
 

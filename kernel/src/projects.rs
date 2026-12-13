@@ -102,17 +102,20 @@ crate::methods! {
         /// already.
         call backup(crate::backup::BackupProject) -> crate::backup::Backed, Manage;
         /// Lands a Project's file here, opened by the recovery phrase or a
-        /// device's key, its
-        /// Tasks at rest, its folder in `folder`, which is empty or not
-        /// made yet. A Project on this machine already is refused, unless
-        /// it comes as a copy; one cut short or not opened lands nothing.
-        /// Only a Person restores one.
+        /// device's key, its Tasks at rest, its folder in `folder`, which is
+        /// empty or not made yet. Of a Project here, it lands as a copy, or
+        /// by the two logs: refused as the older, in the place of a copy
+        /// it moved on from, or fencing one changed apart. One cut short
+        /// or not opened lands nothing. Only a Person restores one.
         command restore(crate::backup::RestoreProject) -> ProjectSummary, Manage;
         /// The keys a Project's file on this machine is sealed to, each
         /// wrapping its own key, as a device of the Person's unwraps one
         /// with its seal key to open it (`restore`'s `key`). Only a Person
         /// asks.
         call sealed_to(crate::backup::SealedToAsk) -> crate::backup::SealedTo, Manage, read;
+        /// Whether a move of the Project at `epoch` landed here: it is here
+        /// at that epoch or past it. Its source asks before taking it back.
+        call landed(crate::handed::LandedAsk) -> bool, Administer, read;
     }
 }
 

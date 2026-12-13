@@ -153,6 +153,11 @@ pub trait Machines: Send + Sync + 'static {
     /// Reads at every other machine: what each of its Projects answered,
     /// by machine. A machine away, or one that refuses, says it gave none.
     async fn gather(&self, gather: Gather) -> Vec<Gathered>;
+
+    /// The name the network gives the machine whose host key is `key`.
+    fn name_of(&self, _key: &str) -> Option<String> {
+        None
+    }
 }
 
 /// The road, once the engine gave it, and the Projects this machine found

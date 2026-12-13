@@ -113,9 +113,13 @@ The kernel holds only what every module needs, and it names no module.
   place, under the Project's own id, where that copy was handed on by a
   move the file's log holds (refused where its Copies or another Banda
   would lose it, as `projects.remove` is); else the two changed apart,
-  and the copy here is fenced by `project.doubled {epoch}` ("keep one
-  copy"), a fence up already staying: `take_back` keeps it, removing it
-  keeps the other. Not yet: the move that
+  and the copy here is fenced by `project.doubled {to, name, epoch}`,
+  naming the machine of the file as the network does ("…changed here
+  and on devbox since a move: keep one copy"), a fence up already
+  staying: `take_back` keeps it, removing it keeps the other. A move's
+  source asks its target `projects.landed {project, epoch}` (`Administer`):
+  true where the Project is here at that epoch or past it, no answer
+  where it is here and did not open. Not yet: the move that
   carries it (`projects.move`, step 4b), a Copy's folder, a folder that
   is no repository, the window's screens that restore a file (step 5),
   and a team member's file (#2949, #3049, #3064).
