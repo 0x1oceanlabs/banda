@@ -66,7 +66,7 @@ impl Working {
 #[derive(Debug)]
 pub struct Drains(#[expect(dead_code, reason = "held for its drop")] AtWork);
 
-/// One at work, counted until it drops.
+/// One counted until it drops: at work, or a drain within [`Drains`].
 #[derive(Debug)]
 pub struct AtWork(Arc<watch::Sender<usize>>);
 
