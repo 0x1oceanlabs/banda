@@ -892,7 +892,13 @@ PR.
   `agents.inbound`, set by `agents.set_inbound`, which only who manages
   the Project calls): `hold`, as when nothing is set, `accept` or
   `refuse`, for every Project not trusted, or for one, whose word goes
-  first and holds once that Project is trusted too. A Project's page in
+  first and holds once that Project is trusted too. A `send` to a
+  Project this one refuses by name is refused as it is sent
+  (`elsewhere::write_to`): its answer could not come back, so the Task
+  there is not put to work; a `tell` goes. Only the word by name is
+  read there: whether a Project is trusted, its own engine says with
+  the answer, and one that waited for a machine away is not asked of
+  again as it goes. A Project's page in
   Settings shows and sets both (`pane/src/settings/Inbound.tsx`, in the
   Window's `project.settings` Slot). The Question's
   third answer, "Let it in, and always from …", sets `accept` for the

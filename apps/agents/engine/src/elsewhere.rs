@@ -166,6 +166,19 @@ pub async fn write_to(
     let (from, title, chain) = here
         .read(move |sql| {
             let from = rules::message::own_thread(store::thread_of(sql, agent)?)?;
+            // Its answer would be refused at the door (`come_in`): the
+            // Task there is not put to work for nothing. Only the word
+            // said of that Project by name: whether it is trusted, its
+            // own engine says, with the answer.
+            if opener != Opener::Tell
+                && store::inbound(sql, Some(project))? == Some(Inbound::Refuse)
+            {
+                return Err(Refusal::forbidden(
+                    "Your Project takes no word from that one, as your Person said, so its \
+                     answer could not come back. `tell` asks for none.",
+                )
+                .into());
+            }
             let title = store::title(sql, from)?.unwrap_or_default();
             // What it tells waits for nothing: no chain goes with it.
             let chain = match opener {
