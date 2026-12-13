@@ -14,6 +14,11 @@ export function CallEntry({ item, turn, asks, found }: EntryProps<"tool">) {
       turn={turn}
       asks={asks}
       found={found}
+      onOpen={
+        item.body.more && acts.readWhole
+          ? () => acts.readWhole?.(item.id)
+          : undefined
+      }
       onOpenDiff={
         changed === undefined
           ? undefined

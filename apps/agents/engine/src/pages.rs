@@ -3,8 +3,9 @@
 //! long Task opens at once on a weak link. Asked for none, `agents.task`
 //! answers the whole Task, as an older window asks.
 
-use crate::model::{Item, ItemId, ThreadId};
+use crate::model::{Body, Item, ItemId, ThreadId, ToolContent, ToolStatus};
 use crate::store::{self, ITEM, LANE_EDIT, read_item};
+use crate::transcript::fit;
 use banda_kernel::Error;
 use rusqlite::{Connection, params};
 use schemars::JsonSchema;
@@ -14,6 +15,10 @@ use ts_rs::TS;
 /// The most a page's entries weigh, as the window gets them: well under
 /// the largest message a session takes (P2-4).
 const MOST_BYTES: usize = 4 * 1024 * 1024;
+
+/// The most of an ended tool's output, or of one of its texts, a page
+/// carries: the rest only once the Person opens it (P4-1a-2).
+const HEAD: usize = 32 * 1024;
 
 /// What `agents.task` is asked: a Task, whole, or a page of its entries.
 #[derive(Deserialize, TS, JsonSchema)]
@@ -33,6 +38,10 @@ pub(crate) struct TaskAsk {
     #[serde(default)]
     #[ts(optional)]
     pub before: Option<ItemId>,
+    /// This one entry, whole, as a page that cut it said with `more`.
+    #[serde(default)]
+    #[ts(optional)]
+    pub entry: Option<ItemId>,
 }
 
 /// A Task's entries as `agents.task` was asked for them, and the edits of
@@ -47,6 +56,14 @@ pub(crate) struct Paged {
 /// The entries `ask` asks for.
 pub(crate) fn read(sql: &Connection, ask: &TaskAsk) -> Result<Paged, Error> {
     let thread = ask.thread;
+    if let Some(entry) = ask.entry {
+        let found = store::item(sql, entry)?.filter(|(of, _)| *of == thread);
+        return Ok(Paged {
+            items: found.map(|(_, item)| item).into_iter().collect(),
+            edits: Vec::new(),
+            earlier: None,
+        });
+    }
     let Some(most) = ask.latest else {
         let (items, edits) = (store::items(sql, thread)?, store::edits(sql, thread)?);
         return Ok(Paged {
@@ -55,7 +72,8 @@ pub(crate) fn read(sql: &Connection, ask: &TaskAsk) -> Result<Paged, Error> {
             earlier: None,
         });
     };
-    let (items, earlier) = page(sql, thread, ask.before, most.max(1))?;
+    let (mut items, earlier) = page(sql, thread, ask.before, most.max(1))?;
+    items.iter_mut().for_each(by_reference);
     // The edits of the page's turns alone, by the turns' index.
     let turns: Vec<_> = items.iter().filter_map(|item| item.turn).collect();
     let mut of_turns = sql.prepare(&format!(
@@ -120,6 +138,34 @@ fn page(
         None => None,
     };
     Ok((items, earlier))
+}
+
+/// Cuts an ended tool's long output and texts to their [`HEAD`], and
+/// says `more`. A running one stays whole: what it prints next is added
+/// to its end.
+fn by_reference(item: &mut Item) {
+    let Body::Tool {
+        status: ToolStatus::Done | ToolStatus::Failed,
+        content,
+        output,
+        more,
+        ..
+    } = &mut item.body
+    else {
+        return;
+    };
+    let mut cut = |text: &mut String| {
+        if text.len() > HEAD {
+            text.truncate(fit(text, HEAD).len());
+            *more = true;
+        }
+    };
+    output.iter_mut().for_each(|output| cut(&mut output.text));
+    for shown in content {
+        if let ToolContent::Text { text } = shown {
+            cut(text);
+        }
+    }
 }
 
 /// Keeps of `newest`, newest first, the turns that fit in [`MOST_BYTES`],

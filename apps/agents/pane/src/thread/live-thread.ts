@@ -20,7 +20,7 @@ import {
 import { READ_AGAIN, useLive } from "@banda/ui/hooks/use-live"
 import { useFound } from "@banda/ui/hooks/use-projects"
 import { changedBy, ends, namedBy, startedBy, subOf } from "./facts"
-import { apply, fromView, type ThreadState, withPage } from "./state"
+import { apply, fromView, type ThreadState, withPage, withWhole } from "./state"
 
 /** Why Banda kept a Thread Supervised, and when, in ms since the epoch. */
 export type Supervised = WhySupervised & { at: number }
@@ -274,5 +274,24 @@ export function useThread(
     },
     [engine, project, thread, before, change, heldOf]
   )
-  return { ...live, readEarlier }
+  /** Reads whole an entry a page cut, once at a time each (P4-1a-2). */
+  const wholes = useRef(new Set<ItemId>())
+  const readWhole = useCallback(
+    (entry: ItemId) => {
+      if (thread === null || !change || wholes.current.has(entry)) return
+      wholes.current.add(entry)
+      const asked = { thread, entry }
+      void engine
+        .call("agents.task", asked, { project })
+        .then(({ items: [whole] }) => {
+          if (whole) change((view) => withWhole(view, whole))
+        })
+        .catch((error: unknown) =>
+          console.warn("agents: the entry could not be read whole", error)
+        )
+        .finally(() => wholes.current.delete(entry))
+    },
+    [engine, project, thread, change]
+  )
+  return { ...live, readEarlier, readWhole }
 }

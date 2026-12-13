@@ -607,6 +607,7 @@ mod tests {
             status: ToolStatus::Done,
             content: (0..30).map(diff).collect(),
             output: None,
+            more: false,
         };
         shorten(&mut body);
         let Body::Tool { content, .. } = &body else {

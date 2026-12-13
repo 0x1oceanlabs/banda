@@ -60,6 +60,7 @@ export function ToolCall({
   tool,
   reader,
   onOpenDiff,
+  onOpen,
   turn,
   asks = false,
   found = false,
@@ -68,6 +69,8 @@ export function ToolCall({
   reader: ImageReader
   /** Opens a file this call changed in a Diff Pane. */
   onOpenDiff?: (path: string) => void
+  /** Opened, it reads what a page left out of it (P4-1a-2). */
+  onOpen?: () => void
   /** How its turn stands, if known. */
   turn?: TurnState
   /** A Question of its turn is open, and this call waits on it. */
@@ -150,7 +153,13 @@ export function ToolCall({
     )
   return (
     <Trace>
-      <TraceCollapsible open={open || found} onOpenChange={setOpen}>
+      <TraceCollapsible
+        open={open || found}
+        onOpenChange={(opens) => {
+          setOpen(opens)
+          if (opens) onOpen?.()
+        }}
+      >
         <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
         <TraceCollapsibleContent inset className="flex flex-col gap-2">
           {ran}

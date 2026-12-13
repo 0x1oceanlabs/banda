@@ -10,7 +10,7 @@ const KEPT: usize = 4 * 1024 * 1024;
 
 /// The start of `text` that fits in `room` bytes, ending where a character
 /// ends.
-fn fit(text: &str, room: usize) -> &str {
+pub(crate) fn fit(text: &str, room: usize) -> &str {
     if text.len() <= room {
         return text;
     }

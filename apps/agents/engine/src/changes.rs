@@ -322,6 +322,7 @@ mod tests {
                     new: new.into(),
                 }],
                 output: None,
+                more: false,
             },
         )
     }

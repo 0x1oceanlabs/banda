@@ -116,6 +116,16 @@ export function withPage<S extends ThreadState>(
   return next
 }
 
+/** `state` with `whole` in the place of the entry a page cut (P4-1a-2):
+ * only while that entry still says `more`, so nothing newer is undone. */
+export function withWhole<S extends ThreadState>(state: S, whole: Item): S {
+  const at = state.items.findIndex((item) => item.id === whole.id)
+  const held = state.items[at]
+  if (!held || held.body.kind !== "tool" || !held.body.more) return state
+  const items = state.items.map((item, i) => (i === at ? whole : item))
+  return { ...state, items }
+}
+
 /** What a Thread runs with until the engine says (`agents.defaults`), and
  * what a No Space draft keeps but its mode: Supervised, which asks. Where
  * the fence holds whole, the engine starts a new Thread in Full access

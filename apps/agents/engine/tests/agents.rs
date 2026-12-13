@@ -3628,6 +3628,7 @@ async fn a_threads_lanes_are_read_with_it_and_fork_and_rewind_wait_for_them() {
             new: "two\n".into(),
         }],
         output: None,
+        more: false,
     };
     item(edit, &changed, Some(lane));
     item(inner, &Body::Subagent { subagent: nested }, Some(lane));
@@ -16059,6 +16060,7 @@ async fn a_moved_thread_takes_its_lanes_and_changed_lines_and_is_found_only_ther
         status: ToolStatus::Done,
         content: Vec::new(),
         output: None,
+        more: false,
     };
     item(read, &looked, Some(lane));
     sql.execute(

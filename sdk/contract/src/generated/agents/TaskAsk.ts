@@ -19,4 +19,8 @@ latest?: number,
 /**
  * With `latest`, the page before this entry, as `earlier` named it.
  */
-before?: ItemId, };
+before?: ItemId, 
+/**
+ * This one entry, whole, as a page that cut it said with `more`.
+ */
+entry?: ItemId, };
