@@ -439,6 +439,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     ...(rewindable && { rewindable }),
     retry,
     retryOn,
+    readEarlier: live.readEarlier,
     putOff:
       run &&
       ((until, resume) =>

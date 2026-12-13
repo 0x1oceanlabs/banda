@@ -1846,7 +1846,7 @@ pub fn set_told_from(
     Ok(())
 }
 
-const ITEM: &str = "SELECT id, turn, author, at, body, thread FROM agents_items";
+pub(crate) const ITEM: &str = "SELECT id, turn, author, at, body, thread FROM agents_items";
 
 /// Keeps `item`, a notice of `thread`, for the next message its Agent
 /// gets.
@@ -1895,7 +1895,7 @@ pub fn notices_of(
         .collect())
 }
 
-fn read_item(row: &Row<'_>) -> rusqlite::Result<Item> {
+pub(crate) fn read_item(row: &Row<'_>) -> rusqlite::Result<Item> {
     Ok(Item {
         id: row.get(0)?,
         turn: row.get(1)?,
@@ -4920,6 +4920,57 @@ mod tests {
             [("fake".to_owned(), Some(own))],
             "a handoff reads to the Agent's own last item"
         );
+    }
+
+    /// A Task of 10,000 entries is read in pages (P4-1, #3273): each from a
+    /// turn's first entry, back to its start with none lost or repeated,
+    /// and whole when asked for no page, as an older window asks.
+    #[test]
+    fn a_long_task_is_read_in_pages_each_from_a_turns_start() {
+        use crate::pages::{TaskAsk, read};
+        let kept = kept();
+        let mut written = Vec::new();
+        // 1,000 turns of a message and 9 replies: 10,000 entries.
+        for at in 0..1_000 {
+            let (turn, message) = kept.turn(&format!("Turn {at}"));
+            written.push(message);
+            for reply_at in 0..9 {
+                written.push(kept.put(Some(turn), reply(&format!("{at}.{reply_at}")), None));
+            }
+        }
+        let ask = |latest, before| TaskAsk {
+            thread: kept.thread,
+            latest,
+            before,
+        };
+        let whole = read(&kept.sql, &ask(None, None)).unwrap();
+        assert_eq!(whole.items.len(), 10_000);
+        assert_eq!(whole.earlier, None);
+
+        // 25 asked: the last 25, and the rest of the oldest one's turn.
+        let last = read(&kept.sql, &ask(Some(25), None)).unwrap();
+        assert_eq!(last.items.len(), 30, "three turns, whole");
+        assert!(matches!(last.items[0].body, Body::Message { ref text, .. } if text == "Turn 997"));
+        assert_eq!(last.earlier, Some(last.items[0].id));
+
+        let mut read_back = last.items.iter().map(|item| item.id).collect::<Vec<_>>();
+        let mut earlier = last.earlier;
+        while let Some(before) = earlier {
+            let page = read(&kept.sql, &ask(Some(200), Some(before))).unwrap();
+            assert!(page.items.len() <= 210 && !page.items.is_empty());
+            assert!(
+                matches!(page.items[0].body, Body::Message { .. }),
+                "a turn's start"
+            );
+            let ids = page.items.iter().map(|item| item.id);
+            read_back = ids.chain(read_back).collect();
+            earlier = page.earlier;
+        }
+        assert_eq!(read_back, written, "each entry once, in the order it came");
+
+        // An entry the Task has no more has no page before it.
+        let gone = read(&kept.sql, &ask(Some(10), Some(ItemId::new()))).unwrap();
+        assert!(gone.items.is_empty() && gone.earlier.is_none());
     }
 
     #[test]

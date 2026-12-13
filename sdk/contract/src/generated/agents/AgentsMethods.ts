@@ -75,6 +75,7 @@ import type { Since } from "./Since";
 import type { SubagentView } from "./SubagentView";
 import type { Switch } from "./Switch";
 import type { TakePiece } from "./TakePiece";
+import type { TaskAsk } from "./TaskAsk";
 import type { TaskEntries } from "./TaskEntries";
 import type { TaskStep } from "./TaskStep";
 import type { Tell } from "./Tell";
@@ -132,7 +133,7 @@ set_inbound: CommandMethod<SetInbound, null>,
  * entry with all it holds, its turns and what each may do now,
  * and its settings. An Agent reads it with `entries`.
  */
-task: CallMethod<OneThread, ThreadView>, 
+task: CallMethod<TaskAsk, ThreadView>, 
 /**
  * The whole of what a Task's session was told of Banda as it last
  * opened: Banda's facts, where its Task is and its Person's words

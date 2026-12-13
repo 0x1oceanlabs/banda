@@ -1065,6 +1065,11 @@ pub struct ThreadView {
     #[serde(rename = "task", alias = "thread")]
     pub thread: ThreadSummary,
     pub items: Vec<Item>,
+    /// Asked for a page (`latest`), the entry the page before it ends
+    /// before; none at the Task's start, or read whole (P4-1).
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<ItemId>,
     pub turns: Vec<TurnView>,
     pub settings: Settings,
     /// What the Harness last offered in this Thread.
