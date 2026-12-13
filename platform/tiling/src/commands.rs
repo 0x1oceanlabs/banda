@@ -22,6 +22,7 @@
 //! decisions 5, 8 and 9). So a move runs here, behind that rule, for the
 //! window, an Agent and `banda` alike.
 
+use crate::closed;
 use crate::columns::Display;
 use crate::model::{
     self, Arrangement, ColumnId, GroupId, Named, Opening, PaneId, Place, Seed, Shown, Toward,
@@ -471,18 +472,6 @@ pub fn open(
     Ok((pane, new))
 }
 
-/// Closes a Pane as `workspaces.close` says, for the window, an Agent and
-/// `banda` alike: what it showed is kept for its Group to bring back
-/// (`model::reopen`) where its kind comes back, by `facts`.
-pub fn close(
-    list: &mut Arrangement,
-    pane: PaneId,
-    facts: &Facts,
-    seed: &Seed,
-) -> Result<(), Refusal> {
-    model::close_kept(list, pane, |kind| facts.comes_back(kind), seed)
-}
-
 /// The refusal the row gives the command `method`, by `facts`, with what
 /// it is of: for a Pane, a column or a Group moved, and a Pane brought to
 /// a place. None for a command the row lets go, for one that moves nothing
@@ -605,11 +594,11 @@ pub fn apply(
         }
         "close" => {
             let OnePane { pane } = read(list, seed, params)?;
-            close(list, pane, facts, seed)?;
+            closed::close(list, pane, facts, seed)?;
         }
         "reopen" => {
             let OneGroup { group } = read(list, seed, params)?;
-            let (pane, new) = model::reopen(list, group, seed)?;
+            let (pane, new) = closed::reopen(list, group, seed)?;
             return Ok(json!({ "pane": pane, "new": new }));
         }
         "update" => {

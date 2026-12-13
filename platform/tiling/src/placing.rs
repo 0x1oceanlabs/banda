@@ -61,7 +61,7 @@ pub struct Facts {
     pub narrow: BTreeSet<String>,
     /// The Pane kinds whose close ends what they show, as a terminal's
     /// ends its program (`PaneKind.gone`): a closed Pane of one is not
-    /// kept to come back (`model::Closed`).
+    /// kept to come back (`closed::Closed`).
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     #[ts(as = "Option<Vec<String>>", optional)]
     pub gone: BTreeSet<String>,
@@ -73,13 +73,6 @@ pub struct Facts {
 }
 
 impl Facts {
-    /// Whether a closed Pane of `kind` is kept to come back: not one that
-    /// leads a Group, a Thread's, which its own list brings back, nor one
-    /// whose close ended what it showed.
-    pub fn comes_back(&self, kind: &str) -> bool {
-        !self.leads.contains(kind) && !self.gone.contains(kind)
-    }
-
     /// Whether a Pane of `kind` stands on its Project's workspace: as its
     /// rule says where it opens, else as its kind does.
     pub fn at_home(&self, kind: &str) -> bool {

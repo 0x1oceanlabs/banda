@@ -21,6 +21,7 @@
 //! command's `Seed`, so the client that sends it knows the IDs before the
 //! answer.
 
+use crate::closed::{self, Closed};
 use crate::columns::{Display, share};
 use banda_base::{AgentId, ProjectId, Refusal};
 use schemars::JsonSchema;
@@ -160,26 +161,6 @@ pub struct Workspace {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<Closed>>", optional)]
     pub closed: Vec<Closed>,
-}
-
-/// The Pane a Group closed last, as `reopen` opens it again: what it
-/// showed, what it was called and the Agent that opened it. Its ID is not
-/// kept: `pane.left` was said of it, so it comes back as a new Pane. It is
-/// forgotten with its Group, and once a Pane shows the same again.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(export_to = "workspaces/")]
-pub struct Closed {
-    /// The Group it was in, which it comes back to.
-    pub group: GroupId,
-    #[serde(flatten)]
-    #[ts(flatten)]
-    pub shows: Shown,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub named: Option<Named>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub by: Option<AgentId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
@@ -670,76 +651,10 @@ fn showing_project(list: &Arrangement, project: ProjectId) -> usize {
 
 /// Closes a Pane. Its column goes when it was the last there.
 pub fn close(list: &mut Arrangement, pane: PaneId, seed: &Seed) -> Result<(), Refusal> {
-    close_kept(list, pane, |_| false, seed)
-}
-
-/// Closes a Pane as `close` does, and keeps what it showed for `reopen`
-/// when it is in a Group and `comes_back` says so of its kind: in place
-/// of what that Group kept before. A close that keeps nothing leaves it.
-pub fn close_kept(
-    list: &mut Arrangement,
-    pane: PaneId,
-    comes_back: impl Fn(&str) -> bool,
-    seed: &Seed,
-) -> Result<(), Refusal> {
     let at = spot(list, pane)?;
-    let workspace = &mut list[at.workspace];
-    let column = &mut workspace.columns[at.column];
-    let closed = column.panes.remove(at.pane);
-    if let Some(group) = column.group
-        && comes_back(&closed.shows.kind)
-    {
-        workspace.closed.retain(|kept| kept.group != group);
-        workspace.closed.push(Closed {
-            group,
-            shows: closed.shows,
-            named: closed.named,
-            by: closed.by,
-        });
-    }
+    list[at.workspace].columns[at.column].panes.remove(at.pane);
     normalize(list, seed);
     Ok(())
-}
-
-/// Brings back the Pane `group` closed last (`close_kept`), as a new Pane
-/// with the name it had: last into the Group's column right of its first,
-/// or into a new one there, as `Place::Group` puts one. What it kept is
-/// forgotten. Answers the Pane, and whether it is new: one that shows the
-/// same already is answered as it stands.
-pub fn reopen(
-    list: &mut Arrangement,
-    group: GroupId,
-    seed: &Seed,
-) -> Result<(PaneId, bool), Refusal> {
-    let kept = list.iter_mut().find_map(|workspace| {
-        let at = workspace
-            .closed
-            .iter()
-            .position(|kept| kept.group == group)?;
-        Some(workspace.closed.remove(at))
-    });
-    let Some(Closed {
-        shows, named, by, ..
-    }) = kept
-    else {
-        return Err(Refusal::not_found("Nothing was closed in this Group."));
-    };
-    if let Some(shown) = showing(list, &shows) {
-        return Ok((shown.id, false));
-    }
-    let first = (list.iter().flat_map(|workspace| &workspace.columns))
-        .find(|column| column.group == Some(group))
-        .and_then(|column| column.panes.first())
-        .ok_or_else(|| Refusal::not_found("The Group is gone."))?;
-    let opening = Opening {
-        place: Some(Place::Group { pane: first.id }),
-        by,
-        ..Opening::of(shows)
-    };
-    let pane = open(list, opening, seed)?;
-    let at = spot(list, pane)?;
-    list[at.workspace].columns[at.column].panes[at.pane].named = named;
-    Ok((pane, true))
 }
 
 /// Keeps new args for a Pane, which stays where it is. Another Pane may
@@ -1276,12 +1191,7 @@ pub fn follow(
     for pane in closes {
         close(list, pane, seed)?;
     }
-    // What the Group closed last of the Project it left stays that
-    // Project's: it does not come back beside the Thread here.
-    let at = spot(list, led)?;
-    let workspace = &mut list[at.workspace];
-    let led_in = workspace.columns[at.column].group;
-    (workspace.closed).retain(|kept| Some(kept.group) != led_in || kept.shows.project != from);
+    closed::left(list, led, from)?;
     // Any other Pane that shows the Thread shows it there too, where it
     // stands: the Group is its first Pane's.
     for pane in panes_mut(list) {
@@ -1437,6 +1347,7 @@ fn above_empty(list: &Arrangement, index: usize) -> usize {
 /// Keeps the rules: a column with no Pane goes, the last workspace is an
 /// empty one, and a Group's columns stand side by side on one workspace:
 /// a column of a Group that stands apart from the rest of it leaves it.
+/// What a Group closed last (`Closed`) is kept where its Group stands.
 fn normalize(list: &mut Arrangement, seed: &Seed) {
     let mut groups = std::collections::HashSet::new();
     for workspace in list.iter_mut() {
@@ -1456,19 +1367,7 @@ fn normalize(list: &mut Arrangement, seed: &Seed) {
             workspace.filled = None;
         }
     }
-    // What a Group closed last stays with it, on the workspace it stands
-    // on now; it goes with its Group, and once a Pane shows the same.
-    let closed: Vec<Closed> = (list.iter_mut())
-        .flat_map(|workspace| std::mem::take(&mut workspace.closed))
-        .collect();
-    for kept in closed {
-        if showing(list, &kept.shows).is_some() {
-            continue;
-        }
-        if let Some(workspace) = list.iter_mut().find(|w| holds(w, kept.group)) {
-            workspace.closed.push(kept);
-        }
-    }
+    closed::settle(list);
     // A Project's, emptied, is never the empty one at the bottom (ADR 0102,
     // decision 2).
     if list
@@ -1480,7 +1379,7 @@ fn normalize(list: &mut Arrangement, seed: &Seed) {
 }
 
 /// Whether a column of the workspace is in `group`.
-fn holds(workspace: &Workspace, group: GroupId) -> bool {
+pub(crate) fn holds(workspace: &Workspace, group: GroupId) -> bool {
     (workspace.columns.iter()).any(|column| column.group == Some(group))
 }
 
@@ -2632,145 +2531,6 @@ pub(crate) mod tests {
         assert_eq!(agents_place(&list, &leading(), work, thread), None);
     }
 
-    /// The Group a Pane's column is in.
-    fn group_of(list: &Arrangement, pane: PaneId) -> Option<GroupId> {
-        let at = spot(list, pane).unwrap();
-        list[at.workspace].columns[at.column].group
-    }
-
-    /// As `Facts::comes_back` says of the kinds the window parts name.
-    fn comes_back(kind: &str) -> bool {
-        kind != "agents.task" && kind != "terminal.terminal"
-    }
-
-    /// A Thread with a Deck of `kinds` right of it, in one Group: the
-    /// Group, the Thread's Pane and the Deck's, numbered from 2.
-    fn task(list: &mut Arrangement, work: ProjectId, kinds: &[&str]) -> (GroupId, Vec<PaneId>) {
-        let thread = opened(list, shown(work, "agents.task", 1), None);
-        let group = Place::Group { pane: thread };
-        let mut panes = vec![thread];
-        for (n, kind) in (2..).zip(kinds) {
-            panes.push(opened(list, shown(work, kind, n), Some(group.clone())));
-        }
-        (group_of(list, thread).unwrap(), panes)
-    }
-
-    #[test]
-    fn a_group_keeps_the_pane_it_closed_last_and_brings_it_back_by_its_name() {
-        let mut list = start();
-        let work = ProjectId::new();
-        let (group, panes) = task(&mut list, work, &["git.diff", "browser.browser"]);
-        let fix = Some(Named {
-            title: "Fix".into(),
-            detail: None,
-        });
-        name(&mut list, panes[1], fix.clone()).unwrap();
-        close_kept(&mut list, panes[2], comes_back, &seed()).unwrap();
-        assert_eq!(list[0].closed[0].shows, shown(work, "browser.browser", 3));
-        // One deep: the next close in the Group takes its place.
-        close_kept(&mut list, panes[1], comes_back, &seed()).unwrap();
-        let kept = Closed {
-            group,
-            shows: shown(work, "git.diff", 2),
-            named: fix.clone(),
-            by: None,
-        };
-        assert_eq!(list[0].closed, [kept]);
-        assert_eq!(layout(&list)[0], [vec![1]]);
-        // It comes back as a new Pane, in a Deck right of the Thread, in
-        // its Group, called as it was; and what was kept is forgotten.
-        let again = seed();
-        assert_eq!(reopen(&mut list, group, &again), Ok((again.pane(), true)));
-        assert_ne!(again.pane(), panes[1]);
-        assert_eq!(layout(&list)[0], [vec![1], vec![2]]);
-        assert_eq!(group_of(&list, again.pane()), Some(group));
-        assert_eq!(list[0].columns[1].display, Some(Display::Deck));
-        assert_eq!(named_of(&list, again.pane()), fix.as_ref());
-        assert!(list[0].closed.is_empty());
-        let none = reopen(&mut list, group, &seed()).unwrap_err();
-        assert_eq!(none.code, banda_base::Code::NotFound);
-        assert_eq!(none.message, "Nothing was closed in this Group.");
-    }
-
-    #[test]
-    fn a_terminal_a_task_and_a_pane_in_no_group_are_not_kept() {
-        let mut list = start();
-        let work = ProjectId::new();
-        let (group, panes) = task(&mut list, work, &["files.tree", "terminal.terminal"]);
-        let lone = opened(&mut list, shown(work, "git.diff", 9), None);
-        assert_eq!(group_of(&list, lone), None);
-        close_kept(&mut list, lone, comes_back, &seed()).unwrap();
-        assert!(list[0].closed.is_empty());
-        close_kept(&mut list, panes[1], comes_back, &seed()).unwrap();
-        // A terminal's close, and a close that keeps nothing, leave what
-        // the Group kept: the last Pane that comes back.
-        close_kept(&mut list, panes[2], comes_back, &seed()).unwrap();
-        let other = opened(
-            &mut list,
-            shown(work, "git.diff", 4),
-            Some(Place::Group { pane: panes[0] }),
-        );
-        close(&mut list, other, &seed()).unwrap();
-        assert_eq!(list[0].closed.len(), 1);
-        assert_eq!(list[0].closed[0].shows, shown(work, "files.tree", 2));
-        // The Task's own Pane is not kept, and the Group goes with it:
-        // what it kept is forgotten.
-        close_kept(&mut list, panes[0], comes_back, &seed()).unwrap();
-        assert!(list.iter().all(|workspace| workspace.closed.is_empty()));
-        let gone = reopen(&mut list, group, &seed()).unwrap_err();
-        assert_eq!(gone.code, banda_base::Code::NotFound);
-    }
-
-    #[test]
-    fn what_a_group_kept_moves_with_it_and_is_forgotten_once_shown_again() {
-        let mut list = start();
-        let work = ProjectId::new();
-        let (group, panes) = task(&mut list, work, &["git.diff", "files.tree"]);
-        close_kept(&mut list, panes[1], comes_back, &seed()).unwrap();
-        // The Group moved to another workspace: what it kept goes there.
-        let bottom = list.last().unwrap().id;
-        let first = list[0].columns[0].id;
-        move_group(&mut list, first, bottom, 0, &seed()).unwrap();
-        let at = spot(&list, panes[0]).unwrap().workspace;
-        let held = |list: &Arrangement| -> Vec<usize> {
-            let held = list
-                .iter()
-                .enumerate()
-                .filter(|(_, w)| !w.closed.is_empty());
-            held.map(|(w, _)| w).collect()
-        };
-        assert_ne!(at, 0);
-        assert_eq!(held(&list), [at]);
-        assert_eq!(group_of(&list, panes[0]), Some(group));
-        // Shown again by any open, it is no longer one to bring back.
-        let into = Some(Place::Group { pane: panes[0] });
-        opened(&mut list, shown(work, "git.diff", 2), into);
-        assert!(held(&list).is_empty());
-        assert!(reopen(&mut list, group, &seed()).is_err());
-    }
-
-    #[test]
-    fn a_group_that_follows_its_thread_forgets_what_it_closed_where_it_was() {
-        let mut list = start();
-        let (work, other) = (ProjectId::new(), ProjectId::new());
-        let (_, panes) = task(&mut list, work, &["git.diff", "files.tree"]);
-        close_kept(&mut list, panes[1], comes_back, &seed()).unwrap();
-        let thread = json!(1);
-        list[0].columns[0].panes[0].shows.args = json!({ "thread": thread });
-        let moved = follow(
-            &mut list,
-            &leads(),
-            &thread,
-            (work, other),
-            None,
-            Vec::new(),
-            None,
-            &seed(),
-        );
-        assert_eq!(moved, Ok(true));
-        assert!(list[0].closed.is_empty());
-    }
-
     #[test]
     fn a_group_fills_the_screen_until_a_width_is_given() {
         let (mut list, c) = row(3);
@@ -2937,6 +2697,10 @@ pub(crate) mod tests {
     #[test]
     fn what_a_command_makes_takes_its_seeds_ids() {
         let work = ProjectId::new();
+        let group_of = |list: &Arrangement, pane| {
+            let at = spot(list, pane).unwrap();
+            list[at.workspace].columns[at.column].group
+        };
         // A Pane opened, its column, and the empty workspace under it.
         let mut list = start();
         let first = seed();
