@@ -478,6 +478,7 @@ fn come_in(
     here: &str,
 ) -> Result<Sent, Error> {
     let from = &asked.asker;
+    let unsaid = unsaid && held::by_trust(tx.sql(), Some(from.place.project))?;
     match says(tx.sql(), Some(from.place.project), asked.trusted)? {
         Inbound::Accept => let_in(tx, author, asked),
         Inbound::Hold => held::hold(tx, author, asked, unsaid),
@@ -753,8 +754,8 @@ pub struct Watched {
 
 /// What `ended` takes: a turn of `on`, which `thread` waits for, ended,
 /// as `news` says; with none, the wait only ends. And whether the Person
-/// trusts the Project of `on`, as [`Answered`] says it: its news says
-/// what that Task replied.
+/// trusts the Project of `on`, as [`Answered`] says it, none from an
+/// engine from before: its news says what that Task replied.
 #[derive(Deserialize, Serialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct Ended {
@@ -763,9 +764,9 @@ pub struct Ended {
     #[serde(default)]
     #[ts(optional)]
     news: Option<String>,
-    #[serde(default)]
-    #[ts(optional, as = "Option<bool>")]
-    trusted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    trusted: Option<bool>,
 }
 
 /// The [`ENDED`] effect: `ended`, for a Task of the Project `to`, by
@@ -870,7 +871,7 @@ pub fn end_watch(
             on: thread,
             news: news.map(str::to_owned),
             // Said as it is carried, as the Project's trust stands then.
-            trusted: false,
+            trusted: None,
         },
     };
     // In a line of its own: behind one that is tried again, no answer to
@@ -889,7 +890,7 @@ pub async fn carry_end(project: ModuleProject, effect: &Effect) -> Outcome {
     else {
         return Outcome::Fail("the end of another Project's watch that reads amiss".into());
     };
-    ended.trusted = project.trusted();
+    ended.trusted = Some(project.trusted());
     let Ok(params) = serde_json::to_value(&ended) else {
         return Outcome::Fail("the end of a watch that cannot be written".into());
     };
@@ -902,7 +903,8 @@ pub async fn carry_end(project: ModuleProject, effect: &Effect) -> Outcome {
 /// Task replied: its wait only ends. What the Task replied is its
 /// Project's word, as an answer is: where this Project's rule does not
 /// take that ([`says`]), Banda says only that the wait ended, and asks
-/// no one, as a wait asked for no answer.
+/// no one, as a wait asked for no answer; from an engine that said nothing
+/// of its trust, held only by that, Banda says that engine is older.
 pub async fn ended(call: Call, ended: Ended) -> Result<(), Refusal> {
     let author = from_elsewhere(&call, None)?;
     let Ended {
@@ -915,11 +917,18 @@ pub async fn ended(call: Call, ended: Ended) -> Result<(), Refusal> {
     let from = call.delivered_from();
     call.command(move |tx| {
         let said = match news {
-            Some(_) => says(tx.sql(), from, trusted)?,
+            Some(_) => says(tx.sql(), from, trusted.unwrap_or(false))?,
             None => Inbound::Accept,
         };
         let news = match said {
             Inbound::Accept => news,
+            Inbound::Hold if trusted.is_none() && held::by_trust(tx.sql(), from)? => {
+                Some(waits::left_out(
+                    on,
+                    "Banda on that Task's machine is older and does not say whether its Project is \
+                 trusted: update it there.",
+                ))
+            }
             Inbound::Hold => Some(waits::left_out(
                 on,
                 "what its Project says is your Person's to let in. `send` asks it, and they \

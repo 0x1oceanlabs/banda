@@ -13,7 +13,7 @@ use crate::elsewhere::{Asked, Asker, Inbound, let_in, says};
 use crate::model::{Body, ItemId, ThreadId};
 use crate::rules::title::{one_line, start};
 use crate::{Sent, sent, store};
-use banda_kernel::{Error, Participant, Refusal, Tx};
+use banda_kernel::{Error, Participant, ProjectId, Refusal, Tx};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
@@ -50,9 +50,10 @@ const REFUSE: &str = "refuse";
 /// App's Question may be (`asks.rs`).
 pub(crate) const FROM: usize = 58;
 const TEXT: usize = 299;
-/// And how much of each where the Question says the answer's machine has
-/// an older Banda, which takes more words.
-const FROM_OLDER: usize = 35;
+/// And how much of the Project's name where the Question says the
+/// answer's machine has an older Banda, which takes more words: its title
+/// takes what is left.
+const FROM_OLDER: usize = 29;
 
 /// How much of the sender's Project's name the "always" answer says, so
 /// its name fits what an App's answer may be (`asks.rs`).
@@ -76,33 +77,48 @@ fn held_line(title: &str, text: &str) -> String {
 /// What the Question of a held message, or of a held answer, asks. An
 /// answer whose engine said nothing of its Project's trust, as one from
 /// before does, is `unsaid`: this machine cannot know it, and says that,
-/// not that the Project is not trusted. One that came on from a Project
-/// its Task left names no machine, and says "its".
+/// not that the Project is not trusted, and names the machine to update
+/// (ADR 0183, decision 3): its title is cut first, never the machine. One
+/// that came on from a Project its Task left names no machine, and says
+/// "its".
 fn asks(from: &Asker, unsaid: bool) -> String {
-    let on = (from.machine.as_deref())
+    let machine = from.machine.as_deref();
+    let on = machine
         .map(|machine| format!(" on {machine}"))
         .unwrap_or_default();
-    let named = |most| {
-        let project = start(&one_line(&from.project_name), most);
-        let title = start(&one_line(&from.title), most);
-        format!("\"{title}\" in {project}{on}")
-    };
     if unsaid {
-        return format!(
-            "Let in the answer of {}? {} machine's Banda is older and does not say whether \
-             its Project is trusted.",
-            named(FROM_OLDER),
-            from.machine.as_ref().map_or("Its", |_| "That")
-        );
+        let project = start(&one_line(&from.project_name), FROM_OLDER);
+        let older = match machine {
+            Some(machine) => format!("Banda on {machine}"),
+            None => "Its machine's Banda".to_owned(),
+        };
+        let asks = |title: &str| {
+            format!(
+                "Let in the answer of \"{title}\" in {project}{on}? {older} is older and does not \
+                 say whether its Project is trusted: update it."
+            )
+        };
+        // The title takes what the rest leaves, "…" too.
+        let room = crate::asks::TITLE.saturating_sub(asks("").chars().count() + 1);
+        return asks(&start(&one_line(&from.title), room));
     }
+    let project = start(&one_line(&from.project_name), FROM);
+    let title = start(&one_line(&from.title), FROM);
     let what = match from.answers {
         Some(_) => "the answer of",
         None => "a message from",
     };
-    format!(
-        "Let in {what} {}, a Project you have not trusted?",
-        named(FROM)
-    )
+    format!("Let in {what} \"{title}\" in {project}{on}, a Project you have not trusted?")
+}
+
+/// Whether trust alone decides what comes from `sender`: no word of the
+/// Person's names that one Project. Only then is an older engine's silence
+/// on its trust the reason a word is held.
+pub(crate) fn by_trust(sql: &Connection, sender: Option<ProjectId>) -> Result<bool, Error> {
+    Ok(match sender {
+        Some(sender) => store::inbound(sql, Some(sender))?.is_none(),
+        None => true,
+    })
 }
 
 /// Holds what `author`, an Agent of a Project its Person has not trusted,
@@ -439,10 +455,13 @@ mod tests {
             let length = title.chars().count();
             assert!(length <= crate::asks::TITLE, "{length}: {title}");
         }
+        // The machine it names to update is whole, at its longest.
         let older = asks(&from(answer), true);
-        assert!(older.ends_with(
-            "? That machine's Banda is older and does not say whether its Project is trusted."
-        ));
+        let machine = long(NAME_MOST);
+        assert!(older.ends_with(&format!(
+            " on {machine}? Banda on {machine} is older and does not say whether its Project is \
+             trusted: update it."
+        )));
         assert!(!older.contains("not trusted"), "{older}");
         let moved = Asker {
             machine: None,
