@@ -37,7 +37,8 @@
  * worse only warns (motion-report.ts).
  *
  * - `MOTION_RECORD=1` writes this run's numbers into motion-budget.json:
- *   with `--repeat-each=3`, the median of three.
+ *   with `--repeat-each=3`, the median of three. Each test writes its own
+ *   phases, so a recording runs all four on one machine, not in shards.
  * - `MOTION_TRACE=off` takes no trace; `MOTION_TRACE=keep` keeps them in
  *   the test's output folder.
  * - `MOTION_PROFILE=width,overview` writes those phases' CPU profiles to
@@ -98,18 +99,22 @@ let site: Server | undefined
 
 test.afterEach(async () => {
   // A turn still at work holds the window's close some five minutes
-  // (#3173): each is stopped first.
-  if (current) {
-    const { tasks } = call(current, "agents.tasks") as {
-      tasks: { latest?: { turn: string; state: string } }[]
+  // (#3173): each is stopped first, and the window closes even when an
+  // engine gone wrong refuses that.
+  try {
+    if (current) {
+      const { tasks } = call(current, "agents.tasks") as {
+        tasks: { latest?: { turn: string; state: string } }[]
+      }
+      for (const { latest } of tasks)
+        if (latest?.state === "running")
+          call(current, "agents.stop", { turn: latest.turn })
     }
-    for (const { latest } of tasks)
-      if (latest?.state === "running")
-        call(current, "agents.stop", { turn: latest.turn })
+  } finally {
+    await current?.close()
+    current = undefined
+    site?.close()
   }
-  await current?.close()
-  current = undefined
-  site?.close()
 })
 
 /** How long use-live.ts holds what the engine says of a Thread whose Tile
