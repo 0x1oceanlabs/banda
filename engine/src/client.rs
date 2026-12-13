@@ -393,6 +393,20 @@ impl Client {
         while self.receive().await.is_ok() {}
     }
 
+    /// Asks whether the engine still answers (`ping`), and waits for its
+    /// `pong`: a failure where the connection broke or closed first.
+    pub async fn ping(&mut self) -> Result<(), Failure> {
+        let id = self.next_id();
+        self.send(&ClientFrame::Ping { id }).await?;
+        loop {
+            if let EngineFrame::Pong { id: said, .. } = self.receive().await?
+                && said == id
+            {
+                return Ok(());
+            }
+        }
+    }
+
     fn next_id(&mut self) -> u64 {
         let id = self.next_id;
         self.next_id += 1;

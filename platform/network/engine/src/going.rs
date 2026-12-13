@@ -145,6 +145,12 @@ impl Reaches {
         (self.0.held.lock().unwrap().get(at)).map(|held| held.reach.clone())
     }
 
+    /// Until when the machine of `at` waits, away, before it is dialled
+    /// again; none where it does not wait.
+    pub(crate) fn waits_until(&self, at: &At) -> Option<Instant> {
+        (self.0.held.lock().unwrap().get(at)).and_then(|held| held.until)
+    }
+
     /// Counts up as a state changes.
     pub(crate) fn changes(&self) -> watch::Receiver<u64> {
         self.0.changed.subscribe()
@@ -291,6 +297,10 @@ pub trait Welcomed: std::any::Any + Send {
     /// What `method` answers there, or its refusal, or none where it did
     /// not answer.
     async fn ask(&mut self, method: &str, params: Value) -> Result<Value, Option<Refusal>>;
+
+    /// Whether the door still answers on this session: its `pong` to a
+    /// `ping`. False where the session ended.
+    async fn ping(&mut self) -> bool;
 }
 
 /// A machine a device reaches, and where its last go left it there: none
@@ -394,7 +404,7 @@ impl crate::NetworkModule {
         let seed = paired.0.dialler.window_seed().ok_or_else(|| {
             Refusal::conflict(
                 "This machine's window has gone to no other machine since Banda started: open it, \
-                 or ping as this machine (`as_machine`).",
+                 or ping as this machine with `\"as_machine\": true`.",
             )
         })?;
         let device = (paired.window_device(&seed))
@@ -425,7 +435,7 @@ impl crate::NetworkModule {
                 relay: machine.relay.as_deref(),
             };
             let went = first_road(&there.roads(), &mut by).await;
-            went.map(|(road, ())| road)
+            went.map(|(road, _)| road)
         });
         Ok(steps)
     }
@@ -523,7 +533,8 @@ impl Paired {
             seed: &seed,
             told: None,
         };
-        let reach = self::go(by, &dialler.reaches, there, &seed, retry).await?;
+        // The session its hello made is no one's here: it closes.
+        let (reach, _) = self::go(by, &dialler.reaches, there, &seed, retry).await?;
         let port = match (&reach, machine.relay) {
             // The connection the go made is the page's: it is kept.
             (Reach::Live { road: Road::Relay }, Some(relay)) => {
@@ -619,7 +630,7 @@ pub(crate) struct Where<'a> {
 impl<'a> Where<'a> {
     /// The roads to it in order, those it has: its door on the tailnet,
     /// then its key at its relay.
-    fn roads(&self) -> Vec<(Road, &'a str)> {
+    pub(crate) fn roads(&self) -> Vec<(Road, &'a str)> {
         let roads = [(Road::Door, self.door), (Road::Relay, self.relay)];
         (roads.into_iter())
             .filter_map(|(road, by)| Some((road, by?)))
@@ -631,13 +642,13 @@ impl<'a> Where<'a> {
 /// its state there is kept in `reaches`; the state kept is answered with
 /// no dial where it is refused, or away and waiting, unless the Person
 /// asks again (`retry`).
-pub(crate) async fn go(
-    mut ways: impl Ways<Welcome = ()>,
+pub(crate) async fn go<W: Ways>(
+    mut ways: W,
     reaches: &Reaches,
     there: Where<'_>,
     seed: &Seed,
     retry: bool,
-) -> Result<Reach, Refusal> {
+) -> Result<(Reach, Option<W::Welcome>), Refusal> {
     let host = crate::dialled::host_of(there.host_key)?;
     let at = (seed.secret().public(), host);
     // A go its caller lets go of puts back what was, and leaves no
@@ -649,10 +660,13 @@ pub(crate) async fn go(
             was,
             ended: false,
         },
-        Err(kept) => return Ok(kept),
+        Err(kept) => return Ok((kept, None)),
     };
-    let went = first_road(&there.roads(), &mut ways).await;
-    Ok(going.end(reach_of(went.map(|(road, ())| road))))
+    let (went, welcome) = match first_road(&there.roads(), &mut ways).await {
+        Ok((road, welcome)) => (Ok(road), Some(welcome)),
+        Err(gone) => (Err(gone), None),
+    };
+    Ok((going.end(reach_of(went)), welcome))
 }
 
 /// Where a go that ended so leaves the one that went.
@@ -715,14 +729,14 @@ pub(crate) trait Ways: Send {
 
 /// A device's go, by its key of `seed`: the door on the tailnet and the
 /// hello by `doors`, the relay by `dialler`.
-struct AsDevice<'a> {
-    doors: &'a dyn Hello,
-    dialler: &'a crate::dialled::Dialler,
-    host_key: &'a str,
-    device: DeviceId,
-    seed: &'a Seed,
+pub(crate) struct AsDevice<'a> {
+    pub(crate) doors: &'a dyn Hello,
+    pub(crate) dialler: &'a crate::dialled::Dialler,
+    pub(crate) host_key: &'a str,
+    pub(crate) device: DeviceId,
+    pub(crate) seed: &'a Seed,
     /// Where a ping hears its steps: its go keeps nothing.
-    told: Option<Told>,
+    pub(crate) told: Option<Told>,
 }
 
 /// Where a go says its steps, as a ping streams them.
@@ -740,7 +754,7 @@ fn tell(told: Option<&Told>, step: impl FnOnce() -> Step) {
 
 #[async_trait]
 impl Ways for AsDevice<'_> {
-    type Welcome = ();
+    type Welcome = Box<dyn Welcomed>;
 
     async fn pipe(&mut self, road: Road, by: &str) -> Result<Box<dyn Pipe>, String> {
         match road {
@@ -753,16 +767,13 @@ impl Ways for AsDevice<'_> {
         }
     }
 
-    async fn hello(&mut self, pipe: Box<dyn Pipe>) -> Result<(), Option<Refusal>> {
+    async fn hello(&mut self, pipe: Box<dyn Pipe>) -> Result<Self::Welcome, Option<Refusal>> {
         let coming = Coming {
             device: self.device,
             sign: self.seed.signer(),
             page: true,
         };
-        self.doors
-            .hello(pipe, self.host_key, coming)
-            .await
-            .map(drop)
+        self.doors.hello(pipe, self.host_key, coming).await
     }
 
     fn said(&mut self, step: impl FnOnce() -> Step) {
@@ -935,6 +946,18 @@ impl Drop for Going<'_> {
 mod tests {
     use super::*;
     use iroh::SecretKey;
+
+    /// A go's end, its session let go.
+    async fn go<W: Ways>(
+        ways: W,
+        reaches: &Reaches,
+        there: Where<'_>,
+        seed: &Seed,
+        retry: bool,
+    ) -> Result<Reach, Refusal> {
+        let went = super::go(ways, reaches, there, seed, retry).await;
+        went.map(|(reach, _)| reach)
+    }
 
     /// Roads that answer as set, and count the dials.
     #[derive(Default)]
@@ -1348,6 +1371,9 @@ mod tests {
     impl Welcomed for Welcome {
         async fn ask(&mut self, _: &str, _: Value) -> Result<Value, Option<Refusal>> {
             unreachable!("a go asks nothing")
+        }
+        async fn ping(&mut self) -> bool {
+            true
         }
     }
 

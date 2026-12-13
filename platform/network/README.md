@@ -276,6 +276,23 @@ trust, calls it with `banda call network.ping '{"machine":"devbox"}'`.
 It is asked on this machine alone: a device at the door goes as itself.
 The window's key is the one its last dial here went by, until main goes
 by the engine's go alone (1c PR 4).
+
+`network.hold` keeps a machine reached for whoever hears it (1c PR 4,
+`holding.rs`): one hold for each machine held, shared by all who hear
+it, which ends as the last of them goes. It goes as the window's
+device, by the seed its caller names, and streams where it holds
+(`Held`): the reach, the engine's address on this machine while live
+(the door's, or the relay's port), and why it last went anew. A live
+road is watched by its own session's ping every 5 s, some 1.2 KB a
+minute, and by its close: a session that closes, or two pings
+unanswered, makes it go again, with the waits `Reaches` keeps. Over the
+relay it asks the door again, after 10 s doubling to 5 minutes, and
+moves there once the door says welcome; a door that held less than a
+minute before it dropped waits twice as long the next time, so a door
+that comes and goes does not flap. A machine that refused it is asked
+no more until the Person asks again. It keeps no machine awake: a
+ping goes only while a session is open. Its right is Administer, and
+only this machine's window asks it (`here`).
 `kernel/tests/architecture.rs` holds that the engine implements no other
 trait of this crate but the lists' (`network-traits-in-engine`), and that
 only the relay's adapter, `dialled.rs` and `relayed.rs`, names iroh here
