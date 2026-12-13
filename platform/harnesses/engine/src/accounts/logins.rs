@@ -16,6 +16,16 @@ struct Login {
     cancel: Option<tokio::sync::oneshot::Sender<()>>,
     born: std::time::Instant,
 }
+/// The sign-in of `harness` that has not ended, of `all`: one at a time.
+fn running_in<'a>(
+    all: &'a std::collections::HashMap<String, Login>,
+    harness: &str,
+) -> Option<&'a Login> {
+    (all.values()).find(|job| {
+        let state = job.status.borrow();
+        state.harness == harness && !state.done
+    })
+}
 impl Default for Logins {
     fn default() -> Self {
         Self(std::sync::Mutex::new(Default::default()))
@@ -26,9 +36,7 @@ impl Logins {
     /// comes back to it finds it, rather than being refused.
     pub fn running(&self, harness: &str) -> Option<LoginStatus> {
         let all = self.0.lock().unwrap();
-        (all.values())
-            .map(|job| job.status.borrow().clone())
-            .find(|state| state.harness == harness && !state.done)
+        running_in(&all, harness).map(|job| job.status.borrow().clone())
     }
 
     /// Reserves a slot before starting anything; no two logins can race
@@ -42,10 +50,7 @@ impl Logins {
             !(job.status.borrow().done
                 && job.born.elapsed() > std::time::Duration::from_secs(15 * 60))
         });
-        if all.values().any(|job| {
-            let state = job.status.borrow();
-            state.harness == harness && !state.done
-        }) {
+        if running_in(&all, harness).is_some() {
             return Err(Refusal::conflict(
                 "This Account already has a sign-in running.",
             ));

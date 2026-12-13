@@ -12,7 +12,7 @@ import { Button } from "@banda/ui/components/button"
 import { CopyButton } from "@banda/ui/components/copy-button"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useAct } from "@banda/ui/hooks/use-act"
-import { useAccounts } from "@banda/ui/hooks/use-harnesses"
+import { useAccountList } from "@banda/ui/hooks/use-harnesses"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { useModules } from "@banda/ui/hooks/use-status"
 import type { PaneProps } from "@banda/ui/pane"
@@ -55,23 +55,17 @@ export function SignIn({
   elsewhere?: Elsewhere
   onSignedIn: () => void
 }) {
-  // Read once: a sign-in changes who, not the ways.
-  const found = useRead(
-    useCallback(
-      () => engine.call("harnesses.account", { harness }),
-      [engine, harness]
-    )
-  )
   // A Harness whose sign-in the engine runs, Claude's or Codex's, signs
   // in here as in Settings, by the one door, on its own machine as on
   // another: its link opens on any computer (ADR 0186, decision 1).
   // Another, or a gateway, which signs in by its key, by its ways.
-  const accounts = useAccounts(engine)
+  const list = useAccountList(engine)
+  if (list.state === "loading") return <Spinner />
+  const accounts = list.state === "ready" ? list.view : undefined
   const entry = accounts?.accounts.find((one) => one.id === harness)
   const runs =
     entry?.kind !== "gateway" &&
     accounts?.harnesses.find((one) => one.id === entry?.harness)?.signs_in
-  if (found.state === "loading") return <Spinner />
   if (runs)
     return (
       <AccountLogin
@@ -81,6 +75,37 @@ export function SignIn({
         onSignedIn={onSignedIn}
       />
     )
+  return (
+    <HarnessWays
+      engine={engine}
+      project={project}
+      harness={harness}
+      turn={turn}
+      open={open}
+      elsewhere={elsewhere}
+      onSignedIn={onSignedIn}
+    />
+  )
+}
+
+/** The ways the Harness's process offers, as it says when asked. */
+function HarnessWays({
+  engine,
+  project,
+  harness,
+  turn,
+  open,
+  elsewhere,
+  onSignedIn,
+}: Parameters<typeof SignIn>[0]) {
+  // Read once: a sign-in changes who, not the ways.
+  const found = useRead(
+    useCallback(
+      () => engine.call("harnesses.account", { harness }),
+      [engine, harness]
+    )
+  )
+  if (found.state === "loading") return <Spinner />
   if (found.state === "refused")
     return <Problem>{found.refusal.message}</Problem>
   return (
