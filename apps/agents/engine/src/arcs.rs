@@ -30,7 +30,9 @@ pub const ELECT: &str = "arc-main";
 /// How often an election runs: as an engine starts it first lets the
 /// network join, then reads again while a machine of the Person's does
 /// not answer, or its write failed, some hour in all, ten minutes apart
-/// at the end; the next start goes on.
+/// at the end. The try before the last elects among those that answered,
+/// and the last reads what it wrote (#3206); a write that failed waits for
+/// the next start.
 const ELECT_TRIES: u32 = 16;
 
 /// Its waits between those runs.
@@ -164,7 +166,7 @@ pub fn elect_later(tx: &mut Tx<'_>, started: bool) -> Result<(), Error> {
 type Here = BTreeMap<PersonId, (Vec<(ThreadId, AgentId)>, Vec<ThreadId>)>;
 
 /// Elects the main Arc of each Person with Arcs here and none main: where
-/// every machine of theirs answered `agents.arcs`, or on its last try
+/// every machine of theirs answered `agents.arcs`, or near its last try
 /// those that did, and no Arc there is main, the oldest of all, the lowest
 /// ID, if it is of this Project ([`decide`]). One asleep, in a Project not
 /// trusted, is not elected, but main there counts.
@@ -199,7 +201,8 @@ pub async fn elect(project: ModuleProject, effect: &Effect) -> Outcome {
         let read = project.read_everywhere("arcs", author, serde_json::json!({}));
         let (listed, answered, reached) = gathered::<ArcOf>(read.await);
         let local: Vec<_> = arcs.iter().map(|(arc, _)| *arc).collect();
-        let last = effect.attempts + 1 >= ELECT_TRIES;
+        // The try before the last, so the last reads what it wrote.
+        let last = effect.attempts + 2 >= ELECT_TRIES;
         let (writes, reads) = decide(&local, &mains, &listed, answered && reached, started, last);
         waits |= reads;
         for (arc, main) in writes {
@@ -224,8 +227,8 @@ pub async fn elect(project: ModuleProject, effect: &Effect) -> Outcome {
 /// those of them `mains`, and those `listed` elsewhere, `whole` if every
 /// Project and machine answered: which Arcs here to write main or not, and
 /// whether it reads again. Of the mains read, the lowest stays. With none,
-/// the oldest awake is elected by its own Project, once all answered or
-/// on the `last` try with those that did, so a machine lost for good holds
+/// the oldest awake is elected by its own Project, once all answered or,
+/// `last`, with those that did, so a machine lost for good holds
 /// no election (#3206); until a main is read here, it reads again, as that
 /// election may have ended, and one written reads once more.
 fn decide(
