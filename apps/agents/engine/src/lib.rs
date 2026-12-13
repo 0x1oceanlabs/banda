@@ -1563,8 +1563,7 @@ fn write_fact(
 impl Agents {
     async fn tasks(&self, call: Call, listing: Listing) -> Result<ThreadList, Refusal> {
         let doing = self.live.doings().now(call.project().id());
-        // The cards leave the archived out first, and `waits` all but those
-        // that wait, so they are cut after.
+        // Cut after: the cards leave the archived out first, `waits` all but those that wait.
         let read = listing.limit.filter(|_| !listing.short && !listing.waits);
         let listed = move |sql: &_| {
             let threads = listing::listed(sql, &doing, None, read)?;
