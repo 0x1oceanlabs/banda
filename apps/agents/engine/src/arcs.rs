@@ -201,7 +201,7 @@ pub async fn elect(project: ModuleProject, effect: &Effect) -> Outcome {
         let others = mains.iter().filter(|main| Some(**main) != lowest);
         let mut writes: Vec<_> = others.map(|main| (*main, false)).collect();
         match lowest {
-            Some(_) => waits |= started,
+            Some(_) => waits |= started && !mains.is_empty(),
             None if !(answered && reached) => waits = true,
             None => {
                 let awake = listed.iter().filter(|arc| !arc.asleep).map(|arc| arc.task);
