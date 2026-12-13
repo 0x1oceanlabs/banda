@@ -28,10 +28,10 @@ use ts_rs::TS;
 pub const ELECT: &str = "arc-main";
 
 /// How often an election runs: as an engine starts it first lets the
-/// network join. At a start, or where a machine of the Person's did not
-/// answer, it reads on while a main is here, and while its write failed,
-/// some hour in all, ten minutes apart at the end, to heal two mains
-/// (#3206); a write that failed waits for the next start.
+/// network join. Where a machine of the Person's did not answer, it reads
+/// on while a main is here, and while its write failed, some hour in all,
+/// ten minutes apart at the end, to heal two mains (#3206); a write that
+/// failed waits for the next start.
 const ELECT_TRIES: u32 = 16;
 
 /// The try from which an election at a start elects among the machines
@@ -177,13 +177,13 @@ type Here = BTreeMap<PersonId, (Vec<(ThreadId, AgentId)>, Vec<ThreadId>)>;
 /// of all, the lowest ID, if it is of this Project ([`decide`]). One asleep, in a Project not
 /// trusted, is not elected, but main there counts.
 ///
-/// Two elections may make two main Arcs: at once, as the engine started
-/// before every Project was open (#3186, until the kernel says when all
-/// are), or apart on two machines while one was away (#3206). Of all main
-/// ones read, the lowest ID stays, and each Project turns back its own
-/// others: so a Project reads once more after it elected, an election at a
-/// start reads again its hour long while one is main here, for a Project
-/// that opened after it, and [`read_on`] reads after that.
+/// Two elections may make two main Arcs: at once, or apart on two
+/// machines while one was away (#3206); a read waits for every Project
+/// here to open first (#3186). Of all main ones read, the lowest ID stays,
+/// and each Project turns back its own others: so a Project reads once
+/// more after it elected, an election that did not hear every machine
+/// reads again its hour long while one is main here, and [`read_on`]
+/// reads after that.
 pub async fn elect(project: ModuleProject, effect: &Effect) -> Outcome {
     let Ok(Elect { started }) = Elect::deserialize(&effect.payload) else {
         return Outcome::Fail("an election of a main Arc that reads amiss".into());
@@ -195,7 +195,7 @@ pub async fn elect(project: ModuleProject, effect: &Effect) -> Outcome {
         return Outcome::Retry("the network joins first".into());
     }
     let partly = !started || effect.attempts >= ELECT_EARLY;
-    match pass(&project, Pass::Elects { started, partly }).await {
+    match pass(&project, Pass::Elects { partly }).await {
         Ok(true) if effect.attempts + 1 < ELECT_TRIES => {
             Outcome::Retry("a machine of the Person's did not answer".into())
         }
@@ -249,9 +249,9 @@ pub async fn read_on(project: WeakModuleProject, every: Duration) {
 
 /// What a [`pass`] over a Project's Arcs does.
 enum Pass {
-    /// An election's: at a start or not, and whether it may elect among
-    /// those that answered ([`ELECT_EARLY`]).
-    Elects { started: bool, partly: bool },
+    /// An election's: whether it may elect among those that answered
+    /// ([`ELECT_EARLY`]).
+    Elects { partly: bool },
     /// [`read_on`]'s: of the Persons with a main Arc here alone, and it
     /// elects none.
     ReadsOn,
@@ -276,7 +276,7 @@ async fn pass(project: &ModuleProject, how: Pass) -> Result<bool, Error> {
         let local: Vec<_> = arcs.iter().map(|(arc, _)| *arc).collect();
         let whole = answered && reached;
         let (elects, heals) = match how {
-            Pass::Elects { started, partly } => (whole || partly, started || !whole),
+            Pass::Elects { partly } => (whole || partly, !whole),
             Pass::ReadsOn => (false, false),
         };
         let (writes, reads) = decide(&local, &mains, &listed, elects, heals);
@@ -451,6 +451,12 @@ mod tests {
         // this Project turns its own other back.
         let decided = decide(&[newer], &[newer], &[listed(older, true)], true, false);
         assert_eq!(decided, (vec![(newer, false)], false));
+        // Its own main alone read: it reads on only where it heals, as a
+        // machine did not answer, not for being at a start (#3186).
+        let decided = decide(&[newer], &[newer], &[listed(older, false)], true, true);
+        assert_eq!(decided, (vec![], true));
+        let decided = decide(&[newer], &[newer], &[listed(older, false)], true, false);
+        assert_eq!(decided, (vec![], false));
     }
 
     #[test]

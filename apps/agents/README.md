@@ -51,14 +51,14 @@ PR.
   does not answer, an election elects among those that did, within
   seconds of a start and at once otherwise (`arcs::ELECT_EARLY`): a
   machine away, as a laptop closed, holds nothing (#3206). A write that
-  failed reads again that hour, then at the next start. Where two
-  elections made two, at once, apart while a machine was away, or at a
-  start before every Project was open (#3186), the next one that sees
-  both keeps the lower ID, and the other is turned back to an Arc under
-  it by its own Project; so is a second main one a move brought into a
-  Project. A Project reads once more after it elected, an election at a
-  start reads again its hour long while one is main there, and after
-  that a trusted Project that holds a main reads on every ten minutes
+  failed reads again that hour, then at the next start. A read waits
+  for every Project of its machine to open first (#3186). Where two
+  elections made two, at once or apart while a machine was away, the
+  next one that sees both keeps the lower ID, and the other is turned
+  back to an Arc under it by its own Project; so is a second main one a
+  move brought into a Project. A Project reads once more after it
+  elected, an election that did not hear every machine reads again its
+  hour long while one is main there, and after that a trusted Project that holds a main reads on every ten minutes
   while it is open (`arcs::read_on`), electing none: so two main ones
   meet within ten minutes of their machines meeting, and the higher's
   Project turns it back (#3206). Of a Project not trusted,
