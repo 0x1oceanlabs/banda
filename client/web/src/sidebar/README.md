@@ -61,9 +61,11 @@ messages (`list/ArcRow.tsx`), and the lines together one card, each
 drawing its part of the fill and the edge (`SectionView.tsx`). It first
 shows folded, as the main Arc's line with the whole folder's count, and
 under it only the Arc that is open; its chevron unfolds it, kept where a
-section's fold is. An Arc is
-in the folder and in no section: Your turn's count, the pick's order and
-Alt+U hold Tasks alone, and an Arc archived is put away as a Task is.
+section's fold is. One Arc alone is no folder: its line says its own
+count. A line is a stop of the pick, and Enter opens it as a click does.
+An Arc is in the folder and in no section: Your turn's count and Alt+U
+hold Tasks alone, an Arc archived is put away as a Task is, and an
+Arc's open Panes stand in "Panes", as the lines hold no row under them.
 The sidebar counts no message: a line says its card's `arc.unread`, its
 engine's count, and the folded head the lists' sums as the stores added
 them (`useArcs`), with a plus, "5+", where a sum is not known. The list

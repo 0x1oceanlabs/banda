@@ -50,7 +50,7 @@ export function useDrawn(
   // order places, as Alt+U places them (ADR 0081); the trust put off.
   const { lists, now, elsewhere, putOff, arcs: sum } = useSources()
   // The Arcs' folder is the list in sections' alone: no other reads the
-  // sum, nor is drawn again as it changes.
+  // sum, nor makes its order again as it changes.
   const arcs = sections ? sum : undefined
   const drawn = useMemo(
     () =>

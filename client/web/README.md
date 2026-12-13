@@ -291,9 +291,9 @@ PR.
     8): a card carries its own (`Listed.arc`), and each list its
     Project's sum (`Report.arcs`). The stores add the sums of the lists
     they hold as they join them (`arcs`, beside `items`), and say where
-    the whole is only at least so many (`partial`): a list of an engine
-    from before says no sum, and a machine out of reach whose list holds
-    an Arc may have more by now. The window counts no message.
+    the whole is only at least so many (`partial`): a list of Tasks of an
+    engine from before says no sum, and a machine out of reach whose list
+    holds an Arc may have more by now. The window counts no message.
   - A Pane that calls and is no Task, as a terminal whose command ended
     (ADR 0161, decision 1), is listed with `task: false`. The stores keep
     it apart from the Tasks (`panes`, beside `items`), so no list of

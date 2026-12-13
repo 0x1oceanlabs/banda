@@ -451,4 +451,9 @@ test("a list of an engine from before says no Arcs' sum, which is not known and 
   // Beside a machine that says its sum, the whole is at least that.
   takeLists(stores, { [q]: [thread("b")] }, "arc", { [q]: 3 })
   expect(stores.arcs.get()).toEqual({ unread: 3, partial: true })
+  // A Project with no Task listed yet, as before its Tasks are read or
+  // where only a Pane is listed, has no Arc to miss: the sum is whole.
+  const early = newStores(0)
+  takeLists(early, { [p]: [], [q]: [{ ...thread("t"), task: false }] })
+  expect(early.arcs.get()).toEqual({ unread: 0, partial: false })
 })

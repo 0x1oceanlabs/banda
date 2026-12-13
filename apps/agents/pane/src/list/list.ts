@@ -97,10 +97,13 @@ export function threadsSource(
 }
 
 /** The facts that may move how many messages an Arc's Person has not
- * read, or whether it counts in its list's sum (the engine's `UNREAD`). */
+ * read, or whether it counts in its list's sum (the engine's `UNREAD`):
+ * a turn that began or ended, as what its Agent wrote in it reaches the
+ * list with its end (a reply as it grows never does), and the Person's
+ * marks. */
 const MOVES_UNREAD: ReadonlySet<Fact["kind"]> = new Set([
-  "message.posted",
   "turn.started",
+  "turn.ended",
   "thread.seen",
   "thread.unseen",
   "thread.archived",

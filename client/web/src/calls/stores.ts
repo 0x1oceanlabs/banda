@@ -173,9 +173,10 @@ function mergedLists(hosts: ReadonlyMap<string, Lists>): Lists {
 /**
  * The Arcs' sum of the lists the items hold (`mergedLists`): each
  * Project's as the host whose list is drawn said it, added. The engines
- * counted; this adds, and says where the whole is not known: a list that
- * said no sum, as an engine's from before, and a host out of reach whose
- * list holds an Arc, which may have been written to since.
+ * counted; this adds, and says where the whole is not known: a list of
+ * Tasks that said no sum, as an engine's from before (one with no Task
+ * yet, as before its Tasks are read, has no Arc to miss), and a host out
+ * of reach whose list holds an Arc, which may have been written to since.
  */
 function arcsIn({ hosts, sums, away }: Stores): ArcsSum {
   const taken = new Set<string>()
@@ -189,7 +190,7 @@ function arcsIn({ hosts, sums, away }: Stores): ArcsSum {
       unread += said ?? 0
       partial ||= away.has(host)
         ? listed.some((one) => one.arc !== undefined)
-        : said === undefined
+        : said === undefined && listed.some((one) => one.task !== false)
     }
   return { unread, partial }
 }
