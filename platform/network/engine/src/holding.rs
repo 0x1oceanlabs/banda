@@ -14,9 +14,9 @@
 //!
 //! The roads move by the hold alone, each move said with its why. A road
 //! that ends is an away there, and the next go waits as `Reaches` waits:
-//! 1 s doubling to a minute, counted on across a road that held less than
+//! 1 s doubling, counted on across a road that held less than
 //! [`HELD_LONG`], so a road that comes and goes is dialled ever more
-//! slowly. Through the relay, the door on the tailnet is asked again by
+//! slowly; to [`DOOR_FIRST`] at most, as asking is cheap. Through the relay, the door on the tailnet is asked again by
 //! the one go's door road, and taken once it says welcome; its refusal
 //! ends the hold there. A door asked in vain, or one that held less than
 //! [`HELD_LONG`], is asked again, where a relay is there, only after a
@@ -273,13 +273,22 @@ impl Holding {
 
     /// Waits until the record or the state there is no longer the
     /// `machine` and `reach` its go ended at, or the wait of the away it
-    /// ended at ends, or no longer stands, as a connection was made there.
-    async fn wait(&self, record: &mut Record, machine: Option<&Machine>, reach: Option<&Reach>) {
+    /// ended at ends, or no longer stands, as a connection was made there;
+    /// or [`DOOR_FIRST`] passed, and the next go goes anew.
+    async fn wait(
+        &mut self,
+        record: &mut Record,
+        machine: Option<&Machine>,
+        reach: Option<&Reach>,
+    ) {
         let reaches = &self.paired.0.dialler.reaches;
         let mut changes = reaches.changes();
         if self.machine().as_ref() != machine {
             return;
         }
+        // Asking is cheap: an away a hold waits out is gone to again
+        // within [`DOOR_FIRST`], past the longer wait a dial keeps.
+        let soon = Instant::now() + DOOR_FIRST;
         loop {
             if reach.is_some_and(|reach| Some(reach) != reaches.of(&self.at).as_ref()) {
                 return;
@@ -293,7 +302,10 @@ impl Holding {
                     return;
                 },
                 Ok(()) = changes.changed() => {}
-                () = sleep_until(until.unwrap_or_else(Instant::now)), if until.is_some() => return,
+                () = sleep_until(until.unwrap_or(soon).min(soon)), if until.is_some() => {
+                    self.anew |= until.is_some_and(|until| soon < until);
+                    return;
+                }
             }
         }
     }
@@ -403,8 +415,12 @@ impl Holding {
         };
         // From its door to its relay at once, where one is there: the
         // device is away there at no time (#2774).
+        // The door, even one that held long, is asked again only later,
+        // from the relay.
         if road == Road::Door && machine.relay.is_some() && matches!(ended, Reach::Away { .. }) {
             self.anew = true;
+            self.door_after
+                .get_or_insert_with(|| Instant::now() + self.door_wait);
         }
         carried.release().await;
         ended
@@ -956,6 +972,41 @@ mod tests {
         // It holds now: a minute on, no go more.
         tokio::time::sleep(HELD_LONG).await;
         assert_eq!(roads.asked.lock().unwrap().len(), 5);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_door_that_held_long_and_ends_where_a_relay_is_there_goes_to_it_first() {
+        let roads = Arc::new(Roads::default());
+        let pongs = (0..13).map(|_| Pong::Answers).chain([Pong::Closed]);
+        roads.sessions.lock().unwrap().push_back(pongs.collect());
+        let (_dir, paired, device, _) = here(roads.clone(), Some("http://127.0.0.1:9"));
+        let mut hears = paired.held(at(), |said| holding(&paired, device, said));
+        let live = heard(&mut hears, |held| held.address.is_some()).await;
+        assert_eq!(live.reach, Reach::Live { road: Road::Door });
+        // It held more than a minute, then its session closes: the relay
+        // is gone to before its door is asked again.
+        let away = heard(&mut hears, |held| matches!(held.reach, Reach::Away { .. })).await;
+        let Reach::Away { why } = &away.reach else {
+            unreachable!()
+        };
+        assert!(!why.starts_with("its door on the tailnet"), "{why}");
+        assert_eq!(roads.asked.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_hold_goes_again_within_ten_seconds_however_long_its_away_waits() {
+        let roads = Arc::new(Roads::default());
+        for _ in 0..6 {
+            roads.sessions.lock().unwrap().push_back(vec![Pong::Closed]);
+        }
+        let (_dir, paired, device, _) = here(roads.clone(), None);
+        let _hears = paired.held(at(), |said| holding(&paired, device, said));
+        // Goes at 0 s, 6 s, 13 s, 22 s and 35 s, as the waits double; the
+        // sixth, whose wait is 16 s, 10 s after the fifth ended: at 50 s.
+        tokio::time::sleep(Duration::from_secs(49)).await;
+        assert_eq!(roads.asked.lock().unwrap().len(), 5);
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert_eq!(roads.asked.lock().unwrap().len(), 6);
     }
 
     /// Longer than any wait a hold keeps of its own.

@@ -231,7 +231,8 @@ export const doorAnswers = (url: string, hostKey: string, within: number) =>
 export const toHold = (host: Listed, run: Run) =>
   Effect.gen(function* () {
     const { kept, member } = yield* keptNow(host, run)
-    const door = host.door ?? kept?.door
+    // The door it learned last, as `learn` keeps it, before the file's.
+    const door = kept?.door ?? host.door
     const relay = host.relay ?? kept?.relay
     if (run.key === undefined || kept === undefined) return undefined
     if (door === undefined && relay === undefined) return undefined
@@ -341,6 +342,9 @@ const follow = (
       )
       if (live && whileLive) break
     }
+    // The engine ended its hold with no word of where: the page reaches
+    // that address no more.
+    if (held === undefined) yield* set(linkOf(ended))
     return { ...ended, live }
   })
 
@@ -974,16 +978,24 @@ const keepHeld = (host: Listed, { set, begin }: Tell, run: Run) =>
       let ended: Ended
       if (kept === undefined || "refused" in kept) {
         // What no asking again changes is refused, and waits as long.
-        ended = {
-          state: "refused",
-          why:
-            kept?.refused ??
-            (run.key === undefined
-              ? "a window served for development pairs with no machine"
-              : doorKept(host, run) === undefined
-                ? "this device keeps no pairing with it: remove it and add it again"
-                : "it says the host key that another machine proved"),
-        }
+        const pairing = doorKept(host, run)
+        ended =
+          pairing !== undefined &&
+          kept === undefined &&
+          run.key !== undefined &&
+          (pairing.door ?? host.door ?? pairing.relay ?? host.relay) ===
+            undefined
+            ? away("no road to it is kept here: neither its door nor a relay")
+            : {
+                state: "refused",
+                why:
+                  kept?.refused ??
+                  (run.key === undefined
+                    ? "a window served for development pairs with no machine"
+                    : pairing === undefined
+                      ? "this device keeps no pairing with it: remove it and add it again"
+                      : "it says the host key that another machine proved"),
+              }
         yield* set(linkOf(ended))
       } else
         ended = yield* Effect.scoped(
@@ -1260,17 +1272,22 @@ const once = (
     })
     // Where its door is served is asked beside the go, for the next.
     yield* Effect.forkScoped(servedAt(host, run))
-    // ssh is in: where the engine holds it, else its forward. Paired
-    // anew, a refusal there is gone to again.
+    // ssh is in: its door on the tailnet, as the engine holds it, else
+    // its forward, not the relay. Paired anew, a refusal there is gone to
+    // again.
     const there = yield* toHold(host, run)
     if (there !== undefined && !("refused" in there)) {
       const hearing = yield* hearHold(run, there.hostKey)
-      let first = yield* firstWord(hearing)
+      const word = Effect.map(
+        Effect.timeoutOption(firstWord(hearing), times.door),
+        Option.getOrUndefined
+      )
+      let first = yield* word
       if (first?.reach.state === "refused") {
         yield* run.again(there.hostKey)
-        first = yield* firstWord(hearing)
+        first = yield* word
       }
-      if (first?.reach.state === "live")
+      if (first?.reach.state === "live" && first.reach.road === "door")
         return yield* follow(host, set, run, there, hearing, true, first)
       yield* hearing.stop
     }
