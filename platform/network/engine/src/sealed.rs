@@ -3,7 +3,8 @@
 //! network's log, which says the keys.
 //!
 //! The recovery phrase is 24 words (BIP 39, English): 256 bits Banda
-//! draws, shown once by `network.phrase` and kept nowhere. They give an
+//! draws, shown once by `network.phrase` and kept nowhere, which holds
+//! once the Person says they kept it (`network.keep_phrase`). They give an
 //! X25519 key by HKDF-SHA256, an ordinary age recipient, whose public half
 //! is the log's `recovery` entry: the last by `at` is the one every
 //! machine of the network seals to. Words that differ only in case or in
@@ -129,6 +130,14 @@ fn phrase_of(words: &str) -> Result<Mnemonic, Refusal> {
     })
 }
 
+/// The phrase the Person kept (`network.keep_phrase`).
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct KeepPhrase {
+    /// Its public half, as `network.phrase` answered it.
+    pub recipient: String,
+}
+
 /// The seal key a device says it seals with (`network.seal_key`).
 #[derive(Debug, Deserialize, JsonSchema, TS)]
 #[ts(export, export_to = "network/")]
@@ -146,6 +155,13 @@ impl NetworkModule {
         crate::written(move || paired.new_phrase(owner)).await
     }
 
+    /// `network.keep_phrase`: the owner's alone.
+    pub(crate) async fn keep_phrase(&self, call: Call, kept: KeepPhrase) -> Result<(), Refusal> {
+        let owner = self.owners(&call)?;
+        let paired = self.paired.clone();
+        crate::written(move || paired.keep_phrase(owner, kept.recipient)).await
+    }
+
     /// `network.seal_key`: said by a device of the network for itself.
     pub(crate) async fn seal_key(&self, call: Call, said: SealKey) -> Result<(), Refusal> {
         let device = crate::asks(&call)?;
@@ -155,26 +171,38 @@ impl NetworkModule {
 }
 
 impl Paired {
-    /// Makes a new recovery phrase, and says its public half in the
-    /// network's log, `recovery`: the files made from now on are sealed
-    /// to it, those made before to the one they were. Its `at` is past
-    /// the one it follows, so it holds whatever this machine's clock says.
+    /// Makes a new recovery phrase, and holds its public half until the
+    /// Person kept its words: one shown and not kept never seals a file.
     fn new_phrase(&self, _: Owner) -> Result<Phrase, Refusal> {
         let mut entropy = Zeroizing::new([0u8; 32]);
         SystemRandom::new().fill(&mut *entropy).map_err(internal)?;
         let phrase = Mnemonic::from_entropy(&*entropy).map_err(internal)?;
         let recipient = identity(&phrase).to_public().to_string();
+        *self.0.phrased.lock().unwrap() = Some(recipient.clone());
+        let words = phrase.words().map(str::to_owned).collect();
+        Ok(Phrase { words, recipient })
+    }
+
+    /// Says the phrase shown last, `recipient`, in the network's log,
+    /// `recovery`: the files made from now on are sealed to it, those
+    /// made before to the one they were. Its `at` is past the one it
+    /// follows, so it holds whatever this machine's clock says.
+    fn keep_phrase(&self, _: Owner, recipient: String) -> Result<(), Refusal> {
+        let mut phrased = self.0.phrased.lock().unwrap();
+        if phrased.as_deref() != Some(recipient.as_str()) {
+            return Err(Refusal::conflict(
+                "Make the phrase again: Banda has none waiting to be kept.",
+            ));
+        }
         let mut log = self.0.log.lock().unwrap();
         let now = now_ms();
         let at =
             (log.read().recovery.as_ref()).map_or(now, |held| now.max(held.at.saturating_add(1)));
-        let does = log::Does::Recovery {
-            recipient: recipient.clone(),
-        };
+        let does = log::Does::Recovery { recipient };
         log.write(&self.0.host, at, None, does).map_err(internal)?;
         self.settled(&mut log)?;
-        let words = phrase.words().map(str::to_owned).collect();
-        Ok(Phrase { words, recipient })
+        *phrased = None;
+        Ok(())
     }
 
     /// When the recovery phrase that holds now was made, as its entry's
@@ -469,6 +497,34 @@ mod tests {
         opened(paired, &sealed, &Opening::Phrase(words.to_owned()))
     }
 
+    /// A new phrase on `paired`, kept by the Person.
+    fn kept(paired: &Paired) -> Phrase {
+        let phrase = paired.new_phrase(Owner::machine()).unwrap();
+        (paired.keep_phrase(Owner::machine(), phrase.recipient.clone())).unwrap();
+        phrase
+    }
+
+    /// A phrase shown holds once the Person kept it, and only the one
+    /// shown last: one shown and not kept seals nothing (#3272).
+    #[test]
+    fn a_phrase_holds_once_kept_and_only_the_last_shown() {
+        let at = tempfile::tempdir().unwrap();
+        let paired = Paired::open(at.path(), PersonId::new()).unwrap();
+        let held = || paired.0.log.lock().unwrap().read().recovery.clone();
+        let keep = |recipient: &str| paired.keep_phrase(Owner::machine(), recipient.to_owned());
+        let shown = paired.new_phrase(Owner::machine()).unwrap();
+        assert!(held().is_none(), "shown, not kept");
+        let last = paired.new_phrase(Owner::machine()).unwrap();
+        assert_eq!(keep(&shown.recipient).unwrap_err().code, Code::Conflict);
+        keep(&last.recipient).unwrap();
+        assert_eq!(held().unwrap().recipient, last.recipient);
+        assert_eq!(
+            keep(&last.recipient).unwrap_err().code,
+            Code::Conflict,
+            "kept once"
+        );
+    }
+
     /// A phrase made on one machine is in the network's log: another
     /// machine of the Person seals to it, the phrase alone opens the file,
     /// and a new phrase is the one sealed to from then on.
@@ -483,7 +539,7 @@ mod tests {
             host_key: mac.host_key_text(),
             name: "m1pro".to_owned(),
         };
-        let first = mac.new_phrase(Owner::machine()).unwrap();
+        let first = kept(&mac);
         assert_eq!(first.words.len(), 24);
         let admitted = arc.admit(Owner::machine(), admit, None).unwrap();
         let joining = mac.join(Owner::machine(), admitted, None).unwrap();
@@ -499,7 +555,7 @@ mod tests {
         assert_eq!(round(&arc, &mac, &words, inside).unwrap(), inside);
 
         std::thread::sleep(std::time::Duration::from_millis(2));
-        let next = mac.new_phrase(Owner::machine()).unwrap();
+        let next = kept(&mac);
         assert_ne!(next.recipient, first.recipient);
         arc.take(Owner::machine(), mac.entries()).unwrap();
         let old = round(&mac, &arc, &words, inside).unwrap_err();

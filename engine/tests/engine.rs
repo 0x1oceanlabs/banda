@@ -3446,6 +3446,9 @@ fn a_project_backed_up_on_one_machine_goes_on_in_the_same_task_on_another() {
     let recovery = || here.ok("network.list", None, json!({}))["recovery"].clone();
     assert_eq!(recovery(), Value::Null, "none made yet");
     let phrase = here.ok("network.phrase", None, json!({}));
+    assert_eq!(recovery(), Value::Null, "shown, not kept yet");
+    let keep = json!({ "recipient": phrase["recipient"] });
+    here.ok("network.keep_phrase", None, keep);
     let made = recovery();
     assert!(made.is_i64(), "{made}");
     let words: Vec<&str> = phrase["words"]

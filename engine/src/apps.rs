@@ -1113,7 +1113,7 @@ mod tests {
         let members = ["members.name", "members.remove", "members.role"];
         // The recovery phrase opens every Project's file (ADR 0184): the
         // owner's, so an admin's at least.
-        let sealing = ["network.phrase"];
+        let sealing = ["network.phrase", "network.keep_phrase"];
         // A ping is a go to another machine of the network, as `dial`'s
         // (#3043): an admin's, and their Agent's where they trust its
         // Project, which proves the network as they do (Roma's word on
@@ -1593,7 +1593,7 @@ mod tests {
             (
                 Persons,
                 "a recovery phrase opens every Project's file: it is shown to the Person once and kept nowhere, never in a transcript (ADR 0184)",
-                &["network.phrase"],
+                &["network.phrase", "network.keep_phrase"],
             ),
             (
                 Called,
