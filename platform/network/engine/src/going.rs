@@ -538,7 +538,7 @@ impl Paired {
         let port = match (&reach, machine.relay) {
             // The connection the go made is the page's: it is kept.
             (Reach::Live { road: Road::Relay }, Some(relay)) => {
-                match dialler.port_kept(seed, &host_key, &relay).await {
+                match dialler.port_kept(seed, &host_key, &relay, None).await {
                     Ok(port) => Some(port),
                     Err(refusal) => {
                         let away = Reach::Away {
