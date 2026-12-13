@@ -214,6 +214,16 @@ tests. Run it when a change crosses the contract or many crates, or when
 `ci` is red and you cannot see why. Read a check's result before you
 push: never chain the push to it.
 
+**Where a check runs.** On a Person's own machine (arc is Roma's laptop;
+`hostname` says where you are), run only the light ones: a format, a
+lint of TypeScript, a typecheck, `gh`. The heavy ones run on a server:
+a build, `cargo test` or `clippy` of the workspace or a big crate,
+`scripts/check.sh`, the end-to-end tests, a trial's build, a benchmark
+and a loop that chases a flaky test. Run them on devbox
+(`ssh devbox`, in a worktree of your own there), or on GitHub's runners:
+push the branch and `gh workflow run ci.yml --ref <branch>`, or open
+its PR.
+
 ### Dependencies
 
 Renovate opens the dependency PRs on Mondays
@@ -247,7 +257,10 @@ the check is `client/web/src/look.test.ts`).
 ## See what you changed
 
 A change that shows in the window, you try in the window before its PR:
-start a trial of your worktree and drive it yourself over CDP.
+start a trial of your worktree and drive it yourself over CDP. On a
+Person's own machine its build is a heavy check
+([above](#checks-before-a-pr)): start it on devbox, in your worktree
+there, with `source ~/.cache/banda-dev-libs/env.sh` first.
 
 ```sh
 scripts/try.sh --hidden --detach   # builds, starts, waits for a good start
