@@ -1,5 +1,5 @@
 /** The engine owns sign-in, including when Settings has no Project (ADR 0103). */
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import type { Engine } from "@banda/contract"
 import type { LoginStatus } from "@banda/contract/harnesses"
 import { Button } from "@banda/ui/components/button"
@@ -14,15 +14,24 @@ import { Problem } from "../thread/SignIn"
 export function AccountLogin({
   engine,
   harness,
+  needed,
   onRunning,
   onSignedIn,
 }: {
   engine: Engine
   harness: string
+  /** A turn failed for want of it: its ways show even where the Harness
+   * says it is signed in, as with a token it no longer takes. */
+  needed?: boolean
   onRunning?: (running: boolean) => void
   /** Once a sign-in here ended well: a Task's turn goes again. */
   onSignedIn?: () => void
 }) {
+  // The latest, so a Thread drawn again does not open the watch again.
+  const signedIn = useRef(onSignedIn)
+  useEffect(() => {
+    signedIn.current = onSignedIn
+  })
   const [round, setRound] = useState(0)
   const [job, setJob] = useState<LoginStatus>()
   const [busy, setBusy] = useState(false)
@@ -53,7 +62,7 @@ export function AccountLogin({
       (next) => {
         if (!next.done) return setJob(next)
         setJob(undefined)
-        if (next.succeeded) onSignedIn?.()
+        if (next.succeeded) signedIn.current?.()
         setNotice(
           next.succeeded
             ? "Sign-in finished. Checking the account…"
@@ -69,7 +78,7 @@ export function AccountLogin({
         setRound((n) => n + 1)
       }
     )
-  }, [engine, login, onSignedIn])
+  }, [engine, login])
   const act = async (run: () => Promise<void>) => {
     setBusy(true)
     setRefused(undefined)
@@ -164,7 +173,7 @@ export function AccountLogin({
         </>
       ) : (
         <>
-          {read.state === "ready" && !who?.signed_in && (
+          {read.state === "ready" && (needed || !who?.signed_in) && (
             <div className="flex flex-wrap gap-2">
               {read.value.ways.map((way) => (
                 <Button
