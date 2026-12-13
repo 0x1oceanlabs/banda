@@ -967,7 +967,8 @@ PR.
   once. An Agent finds the
   Task with `tasks(scope: person)`: the other Projects' Tasks as short
   cards (title, Project, Harness, where it stands as the bar counts it (`stands`), the Plan's
-  line), the latest 50, those archived left out: each Project makes its
+  line), the latest 50 and every pinned one, those archived left out
+  (no count cuts a pinned Task, #3279): each Project makes its
   own (`agents.cards`), read there at once, those of the Person's other
   machines too (`read_everywhere`), whose cards say their machine
   (`TaskCard.machine`); a machine away, or a Project slow to answer,
@@ -982,8 +983,8 @@ PR.
   theirs, and `withheld` says so, so none reads as "nothing waits": it
   writes to a Task whose ID its Person gave it. With `short`,
   `tasks` says this Project's Tasks as the same cards, in `cards`, and
-  none whole; with `limit`, at most so many in each list, read no
-  further than those.
+  none whole; with `limit`, at most so many in each list and every
+  pinned one, read no further than those.
 - **`tell`: a message with no reply asked** (ADR 0166, decision 5), to a
   Task of this Project or of another, by the same roads as `send`. Its
   turn's opener is `tell`: nothing goes back as it ends, the Task that
