@@ -4764,7 +4764,7 @@ async fn a_project_that_did_not_open_is_listed_with_why() {
     assert!(
         refused
             .message
-            .contains("did not open: This Project is open in another Banda")
+            .contains("did not open. This Project is open in another Banda")
     );
     // What another Banda holds is not this one's to write or remove.
     let renamed = json!({ "project": project.id, "name": "Other" });

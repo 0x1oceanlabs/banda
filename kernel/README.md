@@ -18,9 +18,10 @@ The kernel holds only what every module needs, and it names no module.
   a lock on `projects/<id>/project.lock` while the Project is open, and
   lets it go only once its database's connections closed (on Windows an
   open one locks the next engine out). One that does not open as the
-  engine starts is still listed, `closed` with why in the refusal's words
-  (a lock another Banda holds, a disk too full for the store's update),
-  refused in those words, and tried again every 30 s; one whose folder
+  engine starts is still listed, `closed` with why: a refusal's own words
+  (a lock another Banda holds), or a sentence of what is wrong and what
+  to do (a full disk, no right to its data), never a raw error, which
+  stays in the engine's log; it is refused in those words, and tried again every 30 s; one whose folder
   is gone is `missing` till located (`Entry::Closed`, #2820). Projects from
   before ADR 0026 move their `.banda/` there the first time an engine
   starts, each as a foreign Project, not trusted, and only to a folder no
