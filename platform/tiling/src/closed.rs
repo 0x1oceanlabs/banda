@@ -45,7 +45,8 @@ fn comes_back(facts: &Facts, kind: &str) -> bool {
 /// Closes a Pane as `workspaces.close` says, for the window, an Agent and
 /// `banda` alike. What one in a Group showed is kept first, in place of
 /// what its Group kept before, where its kind comes back by `facts`; a
-/// close that keeps nothing leaves what was kept.
+/// close that keeps nothing leaves what was kept. So does the close of
+/// one of two Panes that show the same: the other still shows it.
 pub fn close(
     list: &mut Arrangement,
     pane: PaneId,
@@ -53,11 +54,12 @@ pub fn close(
     seed: &Seed,
 ) -> Result<(), Refusal> {
     let at = model::spot(list, pane)?;
-    let workspace = &mut list[at.workspace];
-    let column = &workspace.columns[at.column];
+    let column = &list[at.workspace].columns[at.column];
     let closing = &column.panes[at.pane];
+    let twins = model::panes(list).filter(|other| other.shows == closing.shows);
     if let Some(group) = column.group
         && comes_back(facts, &closing.shows.kind)
+        && twins.count() == 1
     {
         let kept = Closed {
             group,
@@ -65,19 +67,22 @@ pub fn close(
             named: closing.named.clone(),
             by: closing.by,
         };
-        workspace.closed.retain(|kept| kept.group != group);
-        workspace.closed.push(kept);
+        let closed = &mut list[at.workspace].closed;
+        closed.retain(|kept| kept.group != group);
+        closed.push(kept);
     }
     model::close(list, pane, seed)
 }
 
 /// Brings back the Pane `group` closed last, as a new Pane with the name
 /// it had: last into the Group's column right of its first, or into a new
-/// one there, as `Place::Group` puts one. Answers the Pane, and whether it
-/// is new: one that shows the same already is answered as it stands.
+/// one there, as `Place::Group` puts one, as wide as `facts` say a new
+/// column of its kind is. Answers the Pane, and whether it is new: one
+/// that shows the same already is answered as it stands.
 pub fn reopen(
     list: &mut Arrangement,
     group: GroupId,
+    facts: &Facts,
     seed: &Seed,
 ) -> Result<(PaneId, bool), Refusal> {
     let kept = list.iter_mut().find_map(|workspace| {
@@ -100,6 +105,7 @@ pub fn reopen(
         .ok_or_else(|| Refusal::not_found("The Group is gone."))?;
     let opening = Opening {
         place: Some(Place::Group { pane: first.id }),
+        width: facts.width(&shows.kind),
         by,
         ..Opening::of(shows)
     };
@@ -216,14 +222,17 @@ mod tests {
         // It comes back as a new Pane, in a Deck right of the Thread, in
         // its Group, called as it was; and what was kept is forgotten.
         let again = seed();
-        assert_eq!(reopen(&mut list, group, &again), Ok((again.pane(), true)));
+        assert_eq!(
+            reopen(&mut list, group, &facts(), &again),
+            Ok((again.pane(), true))
+        );
         assert_ne!(again.pane(), panes[1]);
         assert_eq!(layout(&list), [vec![1], vec![2]]);
         assert_eq!(group_of(&list, again.pane()), Some(group));
         assert_eq!(list[0].columns[1].display, Some(Display::Deck));
         assert_eq!(named_of(&list, again.pane()), fix.as_ref());
         assert!(kept(&list).is_empty());
-        let none = reopen(&mut list, group, &seed()).unwrap_err();
+        let none = reopen(&mut list, group, &facts(), &seed()).unwrap_err();
         assert_eq!(none.code, banda_base::Code::NotFound);
         assert_eq!(none.message, "Nothing was closed in this Group.");
     }
@@ -249,8 +258,52 @@ mod tests {
         // what it kept is forgotten.
         close(&mut list, panes[0], &facts(), &seed()).unwrap();
         assert!(kept(&list).is_empty());
-        let gone = reopen(&mut list, group, &seed()).unwrap_err();
+        let gone = reopen(&mut list, group, &facts(), &seed()).unwrap_err();
         assert_eq!(gone.code, banda_base::Code::NotFound);
+    }
+
+    #[test]
+    fn it_comes_back_as_wide_as_its_kind_opens_and_a_twin_keeps_nothing() {
+        let mut list = start();
+        let work = ProjectId::new();
+        let (group, panes) = task(&mut list, work, &["files.tree"]);
+        let lists = Facts {
+            narrow: ["files.tree".to_owned()].into(),
+            narrowest: Some("1/4".to_owned()),
+            ..facts()
+        };
+        close(&mut list, panes[1], &lists, &seed()).unwrap();
+        reopen(&mut list, group, &lists, &seed()).unwrap();
+        assert_eq!(list[0].columns[1].width.as_deref(), Some("1/4"));
+        // One of two Panes that show the same: the other still shows it,
+        // so nothing is kept, and what was kept stays.
+        let files = list[0].columns[1].panes[0].id;
+        let into = Some(Place::Group { pane: panes[0] });
+        let diff = opened(&mut list, shown(work, "git.diff", 5), into.clone());
+        let twin = Opening {
+            place: into,
+            again: true,
+            ..Opening::of(shown(work, "files.tree", 2))
+        };
+        let twin = model::open(&mut list, twin, &seed()).unwrap();
+        close(&mut list, diff, &lists, &seed()).unwrap();
+        close(&mut list, twin, &lists, &seed()).unwrap();
+        assert_eq!(kept(&list), [(0, 5)]);
+        assert_eq!(layout(&list), [vec![1], vec![2]]);
+        assert_eq!(list[0].columns[1].panes[0].id, files);
+    }
+
+    #[test]
+    fn a_group_that_goes_as_its_column_leaves_it_takes_what_it_kept() {
+        let mut list = start();
+        let work = ProjectId::new();
+        let (_, panes) = task(&mut list, work, &["git.diff"]);
+        close(&mut list, panes[1], &facts(), &seed()).unwrap();
+        assert_eq!(kept(&list), [(0, 2)]);
+        let column = list[0].columns[0].id;
+        model::regroup(&mut list, column, model::Toward::Left).unwrap();
+        assert_eq!(group_of(&list, panes[0]), None);
+        assert!(kept(&list).is_empty());
     }
 
     #[test]
@@ -271,7 +324,7 @@ mod tests {
         let into = Some(Place::Group { pane: panes[0] });
         opened(&mut list, shown(work, "git.diff", 2), into);
         assert!(kept(&list).is_empty());
-        assert!(reopen(&mut list, group, &seed()).is_err());
+        assert!(reopen(&mut list, group, &facts(), &seed()).is_err());
     }
 
     #[test]

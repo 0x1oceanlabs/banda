@@ -60,9 +60,11 @@ force take their actions and scopes (ADR 0071, decision 2), and the
 workspaces, as they start, the Pane kinds that open as a Group of their
 own (`PaneKind.grouped`), so a Thread is a Group from its opening whoever
 opens it (ADR 0065, decision 7), those that stand on their Project's
-workspace (`PaneKind.home`), and those that are lists (`PaneKind.narrow`),
+workspace (`PaneKind.home`), those that are lists (`PaneKind.narrow`),
 whose new column takes the narrowest of `tiling.toml`'s widths whoever
-opens it (ADR 0127, decision 4). For those kinds, a window part it
+opens it (ADR 0127, decision 4), and those whose close ends what they
+show (`PaneKind.gone`), which are not kept to come back
+(`workspaces.reopen`). For those kinds, a window part it
 cannot read it logs and leaves out. A path a module takes that the
 contract lacks is an unstable mark in its `app.toml`, with why; the tests
 hold the count at a ceiling that only falls, and `scripts/check.sh`
