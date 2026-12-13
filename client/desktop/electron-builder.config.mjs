@@ -10,22 +10,29 @@ if (!channel) throw new Error("BANDA_CHANNEL is stable, dev or local.")
 const version = process.env.BANDA_VERSION
 if (!version) throw new Error("BANDA_VERSION names the version to pack.")
 
-// Windows' files signed by Artifact Signing (#3095, slice 3), where the
-// release environment names its account: every .exe the app carries and
-// the installer, timestamped by the service's own server, as Azure's CLI
-// is signed in (release.yml). Elsewhere, as a PR's pack, unsigned.
-const signing = process.env.AZURE_SIGNING_ENDPOINT && {
-  endpoint: process.env.AZURE_SIGNING_ENDPOINT,
-  codeSigningAccountName: process.env.AZURE_SIGNING_ACCOUNT,
-  certificateProfileName: process.env.AZURE_SIGNING_PROFILE,
-  // The certificate's CN, written into app-update.yml for electron-updater,
-  // which older Bandas update by.
-  publisherName: process.env.AZURE_SIGNING_PUBLISHER,
-}
-if (signing && !Object.values(signing).every(Boolean))
+// Windows' files signed where the release environment names their
+// publisher, SIGNING_PUBLISHER, the certificate's CN (#3095): every .exe
+// the app carries and the installer. The road is Artifact Signing's, by
+// its account's three AZURE_SIGNING_* names, with Azure's CLI signed in
+// (release.yml); elsewhere, as a PR's pack, unsigned.
+const publisher = process.env.SIGNING_PUBLISHER
+const azure = [
+  process.env.AZURE_SIGNING_ENDPOINT,
+  process.env.AZURE_SIGNING_ACCOUNT,
+  process.env.AZURE_SIGNING_PROFILE,
+]
+if (publisher && !azure.every(Boolean))
   throw new Error(
-    "AZURE_SIGNING_ENDPOINT, _ACCOUNT, _PROFILE and _PUBLISHER are named together."
+    "SIGNING_PUBLISHER names a publisher, and no road signs for it: AZURE_SIGNING_ENDPOINT, _ACCOUNT and _PROFILE."
   )
+const signing = publisher && {
+  endpoint: azure[0],
+  codeSigningAccountName: azure[1],
+  certificateProfileName: azure[2],
+  // Written into app-update.yml for electron-updater, which older Bandas
+  // update by.
+  publisherName: publisher,
+}
 
 /** @type {import("electron-builder").Configuration} */
 export default {
