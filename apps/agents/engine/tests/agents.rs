@@ -8883,21 +8883,29 @@ async fn a_task_that_holds_a_message_takes_it_along_to_another_project() {
 }
 
 /// A Project that takes no word from another by name takes no answer
-/// from it either: the Agent that asked hears so, once.
+/// from it either: the Agent that asked hears so, once. The word is said
+/// while the Task there works: said before, the ask does not go at all.
 #[tokio::test]
 async fn an_answer_from_a_project_this_one_refuses_is_not_let_in_and_its_asker_told() {
     let root = tempfile::tempdir().unwrap();
     let work = World::new(root.path()).await;
     let (home, _) = work.beside("Home").await;
-    let (b, _) = home.finish(None, "hi there").await;
+    let (b, _) = home.at_work().await;
     let (a, agent_a) = work.at_work().await;
+
+    // The ask waits behind the turn that runs there.
+    let ask = json!({ "thread": b, "project": home.project, "text": "count" });
+    work.call(agent_a, "agents.send", ask).await.unwrap();
     let refuse = json!({ "project": home.project, "says": "refuse" });
     (work.call(work.person(), "agents.set_inbound", refuse))
         .await
         .unwrap();
+    let running = json!(home.thread(&b).await.turns[0].id);
+    home.on_turn("agents.stop", &running).await.unwrap();
+    (home.call(home.person(), "agents.resume", json!({ "thread": b })))
+        .await
+        .unwrap();
 
-    let ask = json!({ "thread": b, "project": home.project, "text": "count" });
-    work.call(agent_a, "agents.send", ask).await.unwrap();
     let view = work.until(&a, |view| !notices(view).is_empty()).await;
     let id = b.as_str().unwrap();
     let refused = format!(
@@ -8906,13 +8914,58 @@ async fn an_answer_from_a_project_this_one_refuses_is_not_let_in_and_its_asker_t
     );
     assert_eq!(notices(&view), [refused]);
     assert!(!asking(&view), "{:?}", texts(&view));
-    assert_eq!(sent(&view), ["sent to hi there: count (Refused)"]);
+    assert_eq!(sent(&view), ["sent to notes: count (Refused)"]);
     assert!(
         work.posted_answers(&a)
             .await
             .iter()
             .all(|a| *a != json!(true))
     );
+}
+
+/// A `send` to a Project this one takes no word from, by name, is refused
+/// as it is sent: its answer could not come back, so the Task there is
+/// not put to work. A `tell` asks for no answer and goes; with the word
+/// taken back, the `send` goes too.
+#[tokio::test]
+async fn a_send_to_a_project_this_one_refuses_by_name_does_not_go() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let (a, agent_a) = work.at_work().await;
+    let says = |says: Value| {
+        let said = json!({ "project": home.project, "says": says });
+        work.call(work.person(), "agents.set_inbound", said)
+    };
+    says(json!("refuse")).await.unwrap();
+
+    let to = |text: &str| json!({ "thread": b, "project": home.project, "text": text });
+    let refused = (work.call(agent_a, "agents.send", to("count")))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, banda_kernel::Code::Forbidden);
+    assert_eq!(
+        refused.message,
+        "Your Project takes no word from that one, as your Person said, so its answer could \
+         not come back. `tell` asks for none."
+    );
+    assert!(sent(&work.thread(&a).await).is_empty(), "nothing went");
+
+    // A tell goes, and the Task there has had no turn for the ask.
+    (work.call(agent_a, "agents.tell", to("it is Monday")))
+        .await
+        .unwrap();
+    let there = home.until(&b, settled(2)).await;
+    assert!(!texts(&there).contains(&"message: count".to_owned()));
+
+    // With the word taken back, the send goes and its answer comes in.
+    says(Value::Null).await.unwrap();
+    (work.call(agent_a, "agents.send", to("count")))
+        .await
+        .unwrap();
+    let answered = |view: &ThreadView| sent(view).iter().any(|sent| sent.ends_with("(Answered)"));
+    work.until(&a, answered).await;
 }
 
 /// Between machines, the answering machine says whether its Project is
