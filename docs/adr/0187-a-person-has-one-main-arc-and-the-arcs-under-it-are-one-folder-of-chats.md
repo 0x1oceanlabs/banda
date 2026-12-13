@@ -111,14 +111,21 @@ woken by what is useful, with no bound of its own. Routing stays decision
 
 ## Slices
 
+Roma chose on 2026-12-13 what is built first and what waits until after
+1.0.
+
 1. **Main and under** (decisions 1–5): the field, `agents.make_arc` from the
-   main Arc, the deletion refused. After ADR 0185's slice 2 (#3161).
-2. **What the window counts** (decisions 8, 9): unread counts, `led_by`,
-   replies, reactions, the away count. A note in a sub-issue of #2748
-   first.
-3. **The window** (decision 6) is built in the new window, beside the old
-   one (#2742, its row 80).
-4. **The phone** (decision 7) with the phone app.
+   main Arc, the deletion refused. ADR 0185's slice 2 (#3161) stands as
+   built: whom a fact wakes does not change.
+2. **What the window counts** (decision 8): each Arc's unread count and its
+   folder's sum, the away count, then `led_by`. A note in a sub-issue of
+   #2748 first.
+3. **The window** (decision 6): the Arcs' folder with its counts comes
+   with the new window's first slice (#2742); the Tasks an Arc leads after
+   `led_by`.
+4. **After 1.0**: a reply with its quote and reactions (decisions 8 and
+   9, and their part of decision 6), and the phone (decision 7) with the
+   phone app.
 
 ## Checks that hold it
 
