@@ -809,9 +809,19 @@ PR.
   could not take, the Agent by itself, or another Thread's Agent that
   asked or answered (`from_thread` names that Thread); "by itself" is read
   from it.
+- **The window reads a Task in pages** (`agents.task`; `pages.rs`; P4-1,
+  #3273). Asked with `latest`, it answers a page of the Task's last
+  entries, from a turn's first and at most 4 MiB, with `earlier`, the
+  entry the page before ends before; with `before` too, that page. Asked
+  with neither, it answers the whole Task, as an older window, Copy as
+  Markdown and the list's acts ask. The window reads its latest 200
+  entries, the page before as the Thread's top comes into view, every
+  page as it finds, and an engine from before pages whole. Each page goes
+  into the view followed (`useLive`'s `change`), so every event reaches
+  it; a rewind reads a paged Thread again.
 - **An Agent reads a Task in few words** (`agents.entries`, its tool
-  `read`; `entries.rs`; #331). `agents.task` answers the whole Task, as
-  the window draws it, and one long Task filled its reader's context. An
+  `read`; `entries.rs`; #331). `agents.task` answers the Task as the
+  window draws it, and one long Task filled its reader's context. An
   Agent gets the latest page of its entries, 24 000 characters at most:
   a message with its text, a long one's start and end, and whose it is
   (its Person's, its own Agent's, another Task's Agent's); a call by its
