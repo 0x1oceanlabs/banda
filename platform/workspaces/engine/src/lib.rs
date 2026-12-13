@@ -66,6 +66,7 @@
 //! crate keeps the arrangement, reads `tiling.toml` and holds the Agents
 //! behind their walls.
 
+mod folder;
 mod kept;
 mod stood;
 pub use stood::Word;
@@ -169,6 +170,13 @@ impl Workspaces {
         };
         (pane.opens)(args)?;
         Ok(pane)
+    }
+
+    /// Each kind that shows a folder, by the arg it names one by.
+    fn folders(&self) -> folder::Folders {
+        self.agents()
+            .filter_map(|kind| Some((kind.kind, kind.folder?.0)))
+            .collect()
     }
 
     /// The args of a Pane a caller behind `wall` sees whole: as its kind
@@ -969,6 +977,7 @@ impl Workspaces {
     }
 
     async fn open(&self, call: Call, mut open: Open) -> Result<Opened, Refusal> {
+        folder::with_folder(&self.folders(), &open.shows.kind, &mut open.shows.args)?;
         if self.grouped.contains(&open.shows.kind) {
             open.grouped.get_or_insert(true);
         }
@@ -996,13 +1005,17 @@ impl Workspaces {
     }
 
     async fn update(&self, call: Call, update: Update) -> Result<Done, Refusal> {
-        let Update { pane, args } = update;
+        let Update { pane, mut args } = update;
+        let folders = self.folders();
         self.done(
             &call,
             "updated",
             pane,
             Say::Args(pane),
-            move |list, _, _| Ok(model::update(list, pane, args)?),
+            move |list, _, _| {
+                folder::of_pane(&folders, list, pane, &mut args)?;
+                Ok(model::update(list, pane, args)?)
+            },
         )
         .await
     }
@@ -1159,7 +1172,13 @@ impl Workspaces {
         if follow.leads.is_none() {
             follow.leads = Some(self.grouped.iter().cloned().collect());
         }
+        let folders = self.folders();
         self.change(&call, "moved", None, Say::Whole, move |list, _, seed| {
+            for moved in &mut follow.panes {
+                if let Some(args) = &mut moved.args {
+                    folder::of_pane(&folders, list, moved.pane, args)?;
+                }
+            }
             commands::follow(list, follow, &facts, seed)?;
             Ok(())
         })
