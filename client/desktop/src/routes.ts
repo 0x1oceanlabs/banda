@@ -138,22 +138,20 @@ export const relayKept = (host: Listed, relay: string, run: Run) => {
  * and a port, no path. */
 export const RELAY = /^https?:\/\/[\w.-]+(:\d{1,5})?\/?$/
 
-/** What this device keeps of `host`'s door now, and whether its machine
- * is of this machine's network: there this window is the device it is
- * here, as the network moved it when one of them joined the other's
- * (#2804). */
+/** What this device keeps of `host`'s door now: where its machine is of
+ * this machine's network, this window is there the device it is here,
+ * as the network moved it when one of them joined the other's (#2804). */
 const keptNow = (host: Listed, run: Run) =>
   Effect.gen(function* () {
     const kept = doorKept(host, run)
-    if (!kept || host.handed) return { kept, member: false }
+    if (!kept || host.handed) return kept
     const device = yield* run.device(kept.hostKey)
-    if (device === undefined) return { kept, member: false }
-    if (device === kept.device) return { kept, member: true }
+    if (device === undefined || device === kept.device) return kept
     const where = [whereOf(host), host.door, host.name].find(
       (one) => one !== undefined && doorsKept(run)[one]
     )
     if (where) doorsKept(run, { [where]: { ...kept, device } })
-    return { kept: { ...kept, device }, member: true }
+    return { ...kept, device }
   })
 
 /** A host's state without its entry, as the page sees it. */
@@ -224,20 +222,20 @@ export const doorAnswers = (url: string, hostKey: string, within: number) =>
 /** What this machine's engine is to hold of `host`, as this device keeps
  * it there: the door to hold it by, and none where it keeps no road
  * there, another machine proved its host key, or this device has no key.
- * A machine of this machine's network the engine knows; any other is
- * handed to it first, with the roads main keeps of it (#3045; 4c takes
- * main's `host-doors.json` out). Refused, in the engine's words,
- * where it would not take it. */
+ * Handed to it first, with the roads main keeps of it, a machine of this
+ * machine's network too: one an engine from before joined keeps no road
+ * there of its own, and the road handed stands (#3045; 4c takes main's
+ * `host-doors.json` out). Refused, in the engine's words, where it would
+ * not take it. */
 export const toHold = (host: Listed, run: Run) =>
   Effect.gen(function* () {
-    const { kept, member } = yield* keptNow(host, run)
+    const kept = yield* keptNow(host, run)
     // The door it learned last, as `learn` keeps it, before the file's.
     const door = kept?.door ?? host.door
     const relay = host.relay ?? kept?.relay
     if (run.key === undefined || kept === undefined) return undefined
     if (door === undefined && relay === undefined) return undefined
     if (!(yield* provedBy(host, kept.hostKey, run))) return undefined
-    if (member) return kept
     const machine: Machine = {
       name: host.name,
       host_key: kept.hostKey,

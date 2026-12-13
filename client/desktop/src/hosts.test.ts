@@ -3325,7 +3325,7 @@ it.live(
 )
 
 it.live(
-  "a machine joined through its relay that then joined this machine's network is reached as the device the network knows this window by, and keeps it (ADR 0164; #2804)",
+  "a machine joined through its relay that then joined this machine's network is reached as the device the network knows this window by, and keeps it, its relay handed to the engine that holds it (ADR 0164; #2804; #3045)",
   () =>
     Effect.gen(function* () {
       const key = "m".repeat(43)
@@ -3336,8 +3336,10 @@ it.live(
       // The network moved this window there to the id it has here.
       const device = (hostKey: string) =>
         Effect.succeed(hostKey === key ? "device-here" : undefined)
-      // Of this machine's network, the engine holds it by its relay.
-      const roads: Roads = new Map([[key, { relay }]])
+      // Of this machine's network, as an engine from before joined it:
+      // it keeps no road there of its own, and is handed the relay main
+      // keeps (#3045).
+      const roads: Roads = new Map()
       const fake = fakeSsh({})
       const proved = join(fake.dir, "host-keys.json")
       yield* Effect.gen(function* () {
@@ -3361,6 +3363,7 @@ it.live(
           readFileSync(join(fake.dir, "host-doors.json"), "utf8")
         )
         expect(kept.arc.device).toBe("device-here")
+        expect(roads.get(key)).toEqual({ relay })
       }).pipe(
         Effect.scoped,
         Effect.provide(
