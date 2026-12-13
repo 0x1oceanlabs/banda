@@ -275,7 +275,13 @@ The kernel holds only what every module needs, and it names no module.
   goes by `ModuleProject::read_everywhere`, the same way with no receipt
   (decision 4), to every other open Project of this machine
   (`ModuleProject::neighbours` names them) and, for an Agent, of the
-  Person's other machines. An Agent's call that reads one other Project at
+  Person's other machines. It waits for this machine's first opening of
+  its Projects to end, within `EACH_READS` (`Peers::whole`), and
+  `ReadEverywhere::unanswered` names the Projects here that gave no
+  answer, each a null: one that refused or was late, one whose folder is
+  missing, and one not open yet when that bound ran out (#3186). A
+  Project handed on to another machine is neither read nor a neighbour
+  here: its new host answers for it. An Agent's call that reads one other Project at
   length, as a file's pieces, goes by `ModuleProject::ask`, the same way
   with no receipt, so what it answers is kept nowhere there. It only
   reads: a call that needs more than `Read` is refused on both ends

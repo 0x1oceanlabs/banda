@@ -5,22 +5,41 @@
 //! with no receipt (`ModuleProject::read_everywhere`, decision 4).
 
 use banda_kernel::{
-    AgentId, Call, CommandId, Kernel, Kind, Module, Participant, PersonId, ProjectId,
-    ProjectSummary, Refusal, Right, Scope, decode,
+    AgentId, Call, CommandId, Kernel, Kind, Module, ModuleProject, Participant, PersonId,
+    ProjectId, ProjectSummary, Refusal, Right, Scope, decode,
 };
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 /// Mail: `send` carries its text to `take` in the Project `to`, under the
 /// command `id`, or with `ask` asks the call `at` of `to` alone; `take` keeps what arrives, with where it came from and
 /// the Project it is walled in; `keep` takes nothing from elsewhere.
 /// `count`, a call, says where it runs, and `who` as whom; `neighbours`, the other Projects;
 /// `gather` reads `at` in every other Project, here and on the other
-/// machines.
+/// machines. As the engine starts, `starting` says which Project reads
+/// `count` everywhere as it opens, and which opens slowly.
 #[derive(Clone, Default)]
 struct Mail {
     taken: Arc<Mutex<Vec<Value>>>,
+    starting: Arc<Mutex<Starting>>,
+}
+
+/// What [`Mail`] does as the engine starts: `reader` reads every Project
+/// once it opened, by an Agent, and keeps what it read in `read`; `slow`
+/// takes its time to open.
+#[derive(Default)]
+struct Starting {
+    reader: Option<ProjectId>,
+    slow: Option<(ProjectId, Duration)>,
+    read: Option<Value>,
+}
+
+/// What `read_everywhere` read here, as JSON: the answers, and which gave
+/// none.
+fn read_here(read: banda_kernel::ReadEverywhere) -> Value {
+    json!({ "here": read.here, "unanswered": read.unanswered })
 }
 
 #[async_trait::async_trait]
@@ -57,6 +76,27 @@ impl Module for Mail {
         }
     }
 
+    async fn opened(&self, project: ModuleProject) -> Result<(), banda_kernel::Error> {
+        let (reader, slow) = {
+            let starting = self.starting.lock().unwrap();
+            (starting.reader, starting.slow)
+        };
+        let id = project.id();
+        if reader == Some(id) {
+            // As an effect does: apart from the opening it waits for.
+            let starting = self.starting.clone();
+            tokio::spawn(async move {
+                let agent = Participant::Agent(AgentId::new());
+                let read = project.read_everywhere("count", agent, Value::Null).await;
+                starting.lock().unwrap().read = Some(read_here(read));
+            });
+        }
+        if let Some((_, took)) = slow.filter(|(slow, _)| *slow == id) {
+            tokio::time::sleep(took).await;
+        }
+        Ok(())
+    }
+
     async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
         match method {
             "send" => {
@@ -73,10 +113,16 @@ impl Module for Mail {
                 // With no ID, it reads every other Project of this machine,
                 // or asks `to` alone.
                 let ask = params["ask"] == json!(true);
+                // Or says which Projects gave no answer too.
+                let whole = params["whole"] == json!(true);
                 let params = json!({ "text": text });
                 match id {
                     Some(id) => Ok(call.project().deliver(to, id, &at, author, params).await?),
                     None if ask => call.project().ask(to, &at, author, params).await,
+                    None if whole => {
+                        let read = call.project().read_everywhere(&at, author, params);
+                        Ok(read_here(read.await))
+                    }
                     None => {
                         let read = call.project().read_everywhere(&at, author, params);
                         Ok(json!(read.await.here))
@@ -165,9 +211,75 @@ async fn open(root: &Path, owner: PersonId, mail: &Mail) -> Arc<Kernel> {
         .module(mail.clone())
         .module(Desk)
         .machine(root.join("machine"))
+        .sealer(NoFiles)
         .open()
         .await
         .unwrap()
+}
+
+/// A sealer that seals and opens no file: a machine that hands its
+/// Projects on by its host key alone.
+struct NoFiles;
+
+impl banda_kernel::Sealer for NoFiles {
+    fn seal(
+        &self,
+        _: PersonId,
+        _: Box<dyn std::io::Write + Send>,
+    ) -> Result<Box<dyn banda_kernel::Sealing>, Refusal> {
+        Err(Refusal::invalid("No files here."))
+    }
+
+    fn host_key(&self) -> String {
+        "host-here".into()
+    }
+
+    fn open(
+        &self,
+        _: Box<dyn std::io::Read + Send>,
+        _: &banda_kernel::Opening,
+    ) -> Result<Box<dyn std::io::Read + Send>, Refusal> {
+        Err(Refusal::invalid("No files here."))
+    }
+
+    fn wrapped(
+        &self,
+        _: Box<dyn std::io::Read + Send>,
+    ) -> Result<Vec<banda_kernel::Wrapped>, Refusal> {
+        Err(Refusal::invalid("No files here."))
+    }
+
+    fn machine_key(&self) -> Result<String, Refusal> {
+        Err(Refusal::invalid("No files here."))
+    }
+
+    fn seal_to(
+        &self,
+        _: &str,
+        _: Box<dyn std::io::Write + Send>,
+    ) -> Result<Box<dyn banda_kernel::Sealing>, Refusal> {
+        Err(Refusal::invalid("No files here."))
+    }
+}
+
+/// Drops `kernel` and waits until nothing holds the Projects under
+/// `root`: an effect still running lets go a moment later.
+async fn let_go(kernel: Arc<Kernel>, root: &Path) {
+    drop(kernel);
+    let data = root.join(".data").join("projects");
+    let locks: Vec<_> = (std::fs::read_dir(data).unwrap().flatten())
+        .map(|entry| entry.path().join("project.lock"))
+        .collect();
+    let free = |lock: &std::path::PathBuf| {
+        std::fs::File::open(lock).is_ok_and(|file| file.try_lock().is_ok()) || !lock.exists()
+    };
+    for _ in 0..500 {
+        if locks.iter().all(free) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("a Project was never let go");
 }
 
 async fn create(kernel: &Kernel, owner: PersonId, name: &str) -> ProjectSummary {
@@ -285,6 +397,85 @@ async fn a_call_reads_in_another_project_of_its_person_with_no_receipt() {
     let amiss = send(&kernel, agent, &here, to("take", None)).await;
     assert_eq!(amiss, Ok(json!([null])));
     assert!(mail.taken.lock().unwrap().is_empty());
+}
+
+/// A read of every Project waits for this machine's first opening to end,
+/// within its bound, and says which Projects gave no answer: one whose
+/// folder is missing, and one not open yet when the bound ran out
+/// (#3186).
+#[tokio::test]
+async fn a_read_of_every_project_waits_for_the_first_opening_and_names_who_gave_none() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, mail) = (PersonId::new(), Mail::default());
+    let kernel = open(root.path(), owner, &mail).await;
+    let mut made = Vec::new();
+    for name in ["one", "two", "three"] {
+        made.push(create(&kernel, owner, name).await);
+    }
+    // The engine opens its Projects in the order of their IDs.
+    made.sort_by_key(|project| project.id.to_string());
+    let [reader, slow, gone] = [0, 1, 2].map(|at| made[at].id);
+    let_go(kernel, root.path()).await;
+    std::fs::remove_dir_all(&made[2].folder).unwrap();
+    let start = |took: Duration| {
+        let mut starting = mail.starting.lock().unwrap();
+        *starting = Starting {
+            reader: Some(reader),
+            slow: Some((slow, took)),
+            read: None,
+        };
+    };
+    let read = || async {
+        for _ in 0..1000 {
+            if let Some(read) = mail.starting.lock().unwrap().read.take() {
+                return read;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the read as the engine started never ended");
+    };
+
+    // A Project slow to open is read once it opened.
+    start(Duration::from_millis(300));
+    let kernel = open(root.path(), owner, &mail).await;
+    let answered = json!({ "here": slow, "from": reader });
+    let want = json!({ "here": [answered, null], "unanswered": [gone] });
+    assert_eq!(read().await, want);
+    let_go(kernel, root.path()).await;
+
+    // One that opens past the bound gave none.
+    start(Duration::from_secs(4));
+    let kernel = open(root.path(), owner, &mail).await;
+    let read = read().await;
+    assert_eq!(read["here"], json!([null, null]));
+    let mut unanswered: Vec<ProjectId> = decode(read["unanswered"].clone()).unwrap();
+    unanswered.sort_by_key(ProjectId::to_string);
+    let mut want = vec![slow, gone];
+    want.sort_by_key(ProjectId::to_string);
+    assert_eq!(unanswered, want);
+    drop(kernel);
+}
+
+/// A Project handed on to another machine is not read here, nor named a
+/// neighbour: its new host answers for it (#3186).
+#[tokio::test]
+async fn a_project_handed_on_is_read_only_where_it_went() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, agent, mail) = (PersonId::new(), AgentId::new(), Mail::default());
+    let kernel = open(root.path(), owner, &mail).await;
+    let (here, there) = (
+        create(&kernel, owner, "here").await,
+        create(&kernel, owner, "there").await,
+    );
+    let person = Participant::Person(owner);
+    let handed = kernel.hand_off(there.id, "host-mac".into(), "mac".into(), person);
+    handed.await.unwrap();
+    let read = json!({ "to": there.id, "at": "count", "whole": true });
+    let read = send(&kernel, agent, &here, read).await;
+    assert_eq!(read, Ok(json!({ "here": [], "unanswered": [] })));
+    let caller = banda_kernel::Caller::agent(agent, here.id);
+    let neighbours = kernel.call(caller, "mail.neighbours", Some(here.id), None, Value::Null);
+    assert_eq!(neighbours.await, Ok(json!([])));
 }
 
 #[tokio::test]

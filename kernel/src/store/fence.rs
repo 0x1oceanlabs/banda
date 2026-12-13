@@ -56,6 +56,11 @@ impl Store {
         self.on_writer(logged).await
     }
 
+    /// Whether the Project was handed on to another machine.
+    pub(crate) fn handed_on(&self) -> bool {
+        self.fence.lock().unwrap().is_some()
+    }
+
     /// Writes `change` as the kernel where no fence is up; where one is,
     /// nothing, and answers none: what the outbox takes to run.
     pub(crate) async fn unless_fenced<T: Send + 'static>(
