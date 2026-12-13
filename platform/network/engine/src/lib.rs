@@ -356,6 +356,9 @@ struct Kept {
     state: PathBuf,
     /// The network's log, as its file has it.
     log: Mutex<log::Log>,
+    /// The public half of the recovery phrase last shown, until the
+    /// Person says they kept its words (`network.keep_phrase`).
+    phrased: Mutex<Option<String>>,
     /// Where what each device was handed is kept.
     handed_file: PathBuf,
     /// The devices as the log has them, with what each was handed: the
@@ -460,6 +463,7 @@ impl Paired {
             quiet: quiet::Held::new(log.read(), owner, state),
             begun: watch::channel(log.read().begun).0,
             log: Mutex::new(log),
+            phrased: Mutex::default(),
             handed_file,
             known: Mutex::new(known),
             guests: Mutex::new(guests),
@@ -2009,9 +2013,14 @@ banda_kernel::methods! {
         command quiet(Quieting) -> Quieted, Read, pass;
         /// The caller's own Quiet here, now and as it changes (ADR 0181).
         stream quieted(Nothing) -> Quieted, Read, pass;
-        /// A new recovery phrase (ADR 0184): files sealed from now on open by it,
-        /// those before by the old one alone. A `call`, so no receipt keeps it.
+        /// A new recovery phrase (ADR 0184), to show the Person: it holds
+        /// once they say they kept it, `keep_phrase`. A `call`, so no
+        /// receipt keeps it.
         call phrase(Nothing) -> sealed::Phrase, Administer;
+        /// The phrase `phrase` showed last, kept by the Person: files
+        /// sealed from now on open by it, those before by the old one
+        /// alone.
+        command keep_phrase(sealed::KeepPhrase) -> (), Administer;
         /// Says the X25519 key the device that asks seals a Project's file
         /// with, made for that alone (ADR 0184): each time it comes in.
         command seal_key(sealed::SealKey) -> (), Read;
