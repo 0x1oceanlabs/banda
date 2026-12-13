@@ -240,8 +240,7 @@ job again: that hides what must be fixed (#2563).
   window's from Playwright's JSON report, `ci/playwright-report.mjs`), and
   `ci`'s summary lists them with file and line: the failed ones, the
   flaky ones, from which the next flakes are found, and the quarantine's
-  red ones, where a slowdown of `motion.spec` now shows; one of
-  `speed.spec` fails its shard on both tries, or shows among the flaky.
+  red ones, which gate no merge.
   A failed test is an error annotation on its line too.
 
 ## The watch
