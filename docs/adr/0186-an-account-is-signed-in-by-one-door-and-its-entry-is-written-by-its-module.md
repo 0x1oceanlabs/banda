@@ -41,6 +41,10 @@ Roma took the three answers below on 2026-12-12, as proposed.
      them once the engine says which ways work from another computer
      (#3225).
    - The Task's sign-in is a change Roma sees, so its mock comes first.
+   - _Amended on 2026-12-13, as step 1 was built:_ another machine's
+     window keeps ADR 0120's ways, and `sign_in` keeps taking them, until
+     the engine says which of `login_account`'s ways work from another
+     computer (#3225). Roma's word on it is asked in the step's report.
 
 2. **Two reads of who is signed in stay** (_decided_). `account` answers
    the window, with the Harness's program and its ways. `account_status`

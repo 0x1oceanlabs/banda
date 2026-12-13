@@ -710,11 +710,11 @@ impl Accounts {
                 "Managed sign-in supports Claude Code and Codex Accounts."
             }));
         }
-        // One that runs already is the one: wherever the Person started
-        // it, a Task, Settings or the CLI, each shows it (ADR 0186,
-        // decision 1). An Agent is not handed the Person's.
+        // One that runs already, by the way asked, is the one: wherever
+        // the Person started it, a Task, Settings or the CLI, each shows it
+        // (ADR 0186, decision 1). An Agent is not handed the Person's.
         if let Participant::Person(_) = by
-            && let Some(running) = self.logins.running(&args.harness)
+            && let Some(running) = self.logins.running(&args.harness, args.way.as_deref())
         {
             return Ok(running);
         }
@@ -753,7 +753,7 @@ impl Accounts {
             .ok_or_else(|| Refusal::invalid("Choose a sign-in way from account_status.ways."))?
             .clone()
         };
-        let (status, cancel) = self.logins.reserve(&harness.id)?;
+        let (status, cancel) = self.logins.reserve(&harness.id, Some(&way.id))?;
         let way = addressed(&harness, way);
         let before = sign_ins::held(&harness)
             .await
@@ -843,7 +843,7 @@ impl Accounts {
         harness: &str,
         line: &str,
     ) -> Result<LoginStatus, Refusal> {
-        let (status, cancel) = self.logins.reserve(harness)?;
+        let (status, cancel) = self.logins.reserve(harness, None)?;
         let program = crate::kinds::installer(line);
         let input = banda_kernel::Input::Null;
         match project.environment().spawn(&program, input) {
