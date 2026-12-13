@@ -12158,33 +12158,21 @@ async fn a_limit_keeps_every_pinned_task_besides_the_latest() {
         let list = list[key].as_array().unwrap();
         list.iter().map(|one| one[id].clone()).collect()
     };
-    let long = json!({ "limit": 1 });
-    let short = json!({ "limit": 1, "short": true });
+    let (one, both) = (vec![latest.clone()], vec![latest, old.clone()]);
+    let long = || async { ids(&listed(json!({ "limit": 1 })).await.unwrap(), "tasks", "id") };
+    let short = || async {
+        let params = json!({ "limit": 1, "short": true });
+        ids(&listed(params).await.unwrap(), "cards", "task")
+    };
 
-    assert_eq!(
-        ids(&listed(long.clone()).await.unwrap(), "tasks", "id"),
-        [latest.clone()]
-    );
+    assert_eq!(long().await, one);
     pin(true).await.unwrap();
-    let both = [latest.clone(), old.clone()];
-    assert_eq!(
-        ids(&listed(long.clone()).await.unwrap(), "tasks", "id"),
-        both
-    );
-    assert_eq!(
-        ids(&listed(short.clone()).await.unwrap(), "cards", "task"),
-        both
-    );
+    assert_eq!(long().await, both);
+    assert_eq!(short().await, both);
     // Its pin off, it is cut again.
     pin(false).await.unwrap();
-    assert_eq!(
-        ids(&listed(long).await.unwrap(), "tasks", "id"),
-        [latest.clone()]
-    );
-    assert_eq!(
-        ids(&listed(short).await.unwrap(), "cards", "task"),
-        [latest]
-    );
+    assert_eq!(long().await, one);
+    assert_eq!(short().await, one);
 }
 
 /// What makes a Project's Copies in these tests (ADR 0145): a folder,
