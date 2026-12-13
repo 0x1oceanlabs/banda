@@ -1956,19 +1956,18 @@ mod tests {
                 None if lines > LONG => wrong.push(format!(
                     "{name} has {lines} lines without its tests, over {LONG}: {road}"
                 )),
+                Some(ceiling) if lines > ceiling => wrong.push(format!(
+                    "{name} has {lines} lines without its tests, over its ceiling {ceiling}: {road}"
+                )),
                 Some(ceiling)
-                    if lines <= ceiling
-                        && (ceiling > long_ceiling(lines) + LONG_SLACK || ceiling % 50 > 0) =>
+                    if ceiling > long_ceiling(lines) + LONG_SLACK || ceiling % 50 > 0 =>
                 {
                     wrong.push(format!(
                         "{name} has {lines} lines without its tests: its ceiling is {}, not {ceiling} (#2797)",
                         long_ceiling(lines)
                     ))
                 }
-                Some(ceiling) => {
-                    wrong.extend(against_ceiling(&name, lines, ceiling, usize::MAX, &road))
-                }
-                None => {}
+                _ => {}
             }
         }
         assert_eq!(wrong, Vec::<String>::new());
