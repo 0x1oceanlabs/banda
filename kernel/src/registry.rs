@@ -124,7 +124,7 @@ impl Kernel {
         (self.projects.read().await.values())
             .filter_map(|entry| match entry {
                 Entry::Open(project) => Some(project.clone()),
-                Entry::Missing { .. } => None,
+                Entry::Closed { .. } => None,
             })
             .collect()
     }

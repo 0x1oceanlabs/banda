@@ -4582,6 +4582,42 @@ async fn a_missing_folder_back_where_it_was_opens_its_project_by_itself() {
     assert!(listed["items"].to_string().contains("kept"));
 }
 
+/// A Project that does not open as the engine starts is listed, closed,
+/// with why in the refusal's words, and a call for it hears them (#2820).
+#[tokio::test]
+async fn a_project_that_did_not_open_is_listed_with_why() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, notes) = (PersonId::new(), Notes::default());
+    let person = Participant::Person(owner);
+    let kernel = open(root.path(), owner, &notes).await;
+    let project = create(&kernel, owner, "Work").await;
+    let data = root.path().join(".data");
+    let_go(kernel, &data, &[]).await;
+    // Another Banda holds it.
+    let lock = data
+        .join("projects")
+        .join(project.id.to_string())
+        .join("project.lock");
+    let held = std::fs::File::open(&lock).unwrap();
+    held.lock().unwrap();
+
+    let kernel = reopen(root.path(), owner, &notes, 1).await;
+    let listed = &kernel.projects().await[0];
+    assert!(!listed.missing, "its folder is there");
+    let why = listed.closed.as_deref().unwrap_or_default();
+    assert!(why.contains("open in another Banda"), "{why}");
+    let refused = kernel
+        .call(person, "notes.list", Some(project.id), None, Value::Null)
+        .await
+        .unwrap_err();
+    assert!(
+        refused
+            .message
+            .contains("did not open: This Project is open in another Banda")
+    );
+    drop(held);
+}
+
 #[tokio::test]
 async fn a_missing_project_is_removed_with_its_data() {
     let root = tempfile::tempdir().unwrap();

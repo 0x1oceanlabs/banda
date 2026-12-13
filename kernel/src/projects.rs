@@ -331,6 +331,10 @@ const PROJECTS: &str = "projects";
 /// How often a missing Project's folder is looked for again.
 const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// How many looks go by before a Project that did not open is tried
+/// again: a whole open, not a folder's `is_dir`, so every 30 s.
+const TRY_AGAIN: u32 = 15;
+
 /// The kernel's one fact of this machine's Projects (ADR 0127): one for
 /// each Project whose line in `projects.list` reads otherwise than the
 /// log last said, written as `projects` in this machine's log, its
@@ -535,7 +539,7 @@ impl Kernel {
         let open: Vec<std::sync::Weak<Project>> = (projects.values())
             .filter_map(|entry| match entry {
                 Entry::Open(project) => Some(Arc::downgrade(project)),
-                Entry::Missing { .. } => None,
+                Entry::Closed { .. } => None,
             })
             .collect();
         drop(projects);
@@ -585,29 +589,30 @@ impl Kernel {
     /// Looks again, every [`LOOK_AGAIN`], for the folder of each Project
     /// missing as the engine started, and opens the Project as `locate`
     /// does once its folder is back where it was: a disk that is
-    /// unlocked or mounted after the engine starts, as at a login. It
-    /// stops once none is missing, or the kernel closes.
+    /// unlocked or mounted after the engine starts, as at a login. One
+    /// that did not open is tried again every [`TRY_AGAIN`] looks (#2820).
+    /// It stops once none is closed, or the kernel closes.
     pub(crate) fn find_missing(self: &Arc<Self>) {
         let kernel = Arc::downgrade(self);
         tokio::spawn(async move {
-            loop {
+            for looked in 1u32.. {
                 tokio::time::sleep(LOOK_AGAIN).await;
                 let Some(kernel) = kernel.upgrade() else {
                     return;
                 };
-                let missing: Vec<(ProjectId, PathBuf)> = (kernel.projects.read().await.values())
+                let closed: Vec<_> = (kernel.projects.read().await.values())
                     .filter_map(|entry| match entry {
-                        Entry::Missing { manifest, .. } => {
-                            Some((manifest.id, manifest.folder.clone()))
+                        Entry::Closed { manifest, why, .. } => {
+                            Some((manifest.id, manifest.folder.clone(), why.is_some()))
                         }
                         Entry::Open(_) => None,
                     })
                     .collect();
-                if missing.is_empty() {
+                if closed.is_empty() {
                     return;
                 }
-                for (id, folder) in missing {
-                    if !folder.is_dir() {
+                for (id, folder, failed) in closed {
+                    if !folder.is_dir() || (failed && looked % TRY_AGAIN != 0) {
                         continue;
                     }
                     let _adding = kernel.adding.lock().await;
@@ -837,7 +842,7 @@ impl Kernel {
                     false => project.summary(),
                 }),
                 // Its missing folder is back: the Project opens there again.
-                Some(Entry::Missing { manifest, .. }) => {
+                Some(Entry::Closed { manifest, .. }) => {
                     Some(self.open_missing(manifest.id, &canonical).await?)
                 }
                 None => None,
@@ -924,7 +929,7 @@ impl Kernel {
     /// `project.json`; as it was if it does not open.
     async fn open_missing(&self, id: ProjectId, folder: &Path) -> Result<ProjectSummary, Refusal> {
         let entry = self.projects.read().await.get(&id).cloned();
-        let Some(Entry::Missing { data, manifest }) = entry else {
+        let Some(Entry::Closed { data, manifest, .. }) = entry else {
             self.project(id).await?;
             return Err(Refusal::conflict("The Project's folder is not missing."));
         };
@@ -941,7 +946,7 @@ impl Kernel {
         let summary = project.summary();
         let mut projects = self.projects.write().await;
         // Removed while it opened: it stays removed.
-        if !matches!(projects.get(&id), Some(Entry::Missing { .. })) {
+        if !matches!(projects.get(&id), Some(Entry::Closed { .. })) {
             return Err(no_project());
         }
         projects.insert(id, Entry::Open(project));
@@ -1010,9 +1015,9 @@ impl Kernel {
                 let summary = open.change(said)?;
                 (summary, changed.then(|| open.clone()))
             }
-            Entry::Missing { data, manifest } => {
+            Entry::Closed { data, manifest, .. } => {
                 manifest.change_in(data, said)?;
-                (manifest.summary(true), None)
+                (entry.summary(), None)
             }
         };
         drop(projects);
@@ -1183,9 +1188,9 @@ impl Kernel {
                 Some(target) => project.move_to(target, change),
                 None => project.change(change),
             },
-            Entry::Missing { data, manifest } => manifest
-                .change_in(data, change)
-                .map(|()| manifest.summary(true)),
+            Entry::Closed { data, manifest, .. } => {
+                manifest.change_in(data, change).map(|()| entry.summary())
+            }
         };
         drop(projects);
         let summary = result?;
@@ -1304,7 +1309,7 @@ impl Kernel {
         let project = match entry {
             Entry::Open(project) => project,
             // Nothing of it is open: its data goes now.
-            Entry::Missing { data, .. } => {
+            Entry::Closed { data, .. } => {
                 let away = put_away(&data, gone);
                 tokio::task::spawn_blocking(move || crate::host::remove_all(&away));
                 return Ok(());
