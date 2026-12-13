@@ -17373,8 +17373,8 @@ fn a_main_arc_elected_before_every_project_opened_is_turned_back_after() {
 }
 
 /// ADR 0187, #3186: where two elections made two main Arcs, at once or
-/// as an engine started before every Project was open, the next read that
-/// sees both keeps the lower ID, and the other machine turns its own back.
+/// apart while a machine was away, the next read that sees both keeps the
+/// lower ID, and the other machine turns its own back.
 #[test]
 fn of_two_main_arcs_the_lower_id_stays_and_the_other_machine_turns_its_back() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
