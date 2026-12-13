@@ -121,7 +121,12 @@ export async function readThread(
   project: ProjectId,
   thread: ThreadId
 ): Promise<Followed> {
-  const view = await pageOf(engine, project, thread)
+  return fromView(await pageOf(engine, project, thread))
+}
+
+/** Names once in `window.log` the kinds of `view`'s entries this window
+ * does not know, which it leaves out (ADR 0103, decision 10). */
+function sayUnknown(view: ThreadView): ThreadView {
   const unknown = new Set(
     view.items.filter((item) => !knownItem(item)).map((item) => item.body.kind)
   )
@@ -129,7 +134,7 @@ export async function readThread(
     console.warn(
       `agents: left out entries of kinds this window does not know: ${[...unknown].join(", ")}`
     )
-  return fromView(view)
+  return view
 }
 
 /** How many of a Task's entries a page holds (P4-1): its latest first,
@@ -137,28 +142,32 @@ export async function readThread(
 const PAGE = 200
 
 /** The sessions whose engine reads a Task whole only, from before pages. */
-const whole = new WeakSet<Engine>()
+const older = new WeakSet<Engine>()
 
-/** A page of `thread`'s entries: its latest, or those before `before`.
- * An engine from before pages refuses `latest` as a parameter it does not
- * take, `invalid` (#3267): its Task is read whole, and so from then on. A
- * page before one is asked only of an engine that gave one. */
+/** A page of `thread`'s entries: its latest, or those before `before`;
+ * or with `all` the whole Thread. An engine from before pages refuses
+ * `latest` as a parameter it does not take, `invalid` (#3267): its Task
+ * is read whole, and so from then on; remove once no machine runs an
+ * engine from before it. A page before one is asked only of an engine
+ * that gave one. */
 async function pageOf(
   engine: Engine,
   project: ProjectId,
   thread: ThreadId,
-  before?: ItemId
+  before?: ItemId,
+  all = false
 ): Promise<ThreadView> {
-  if (before === undefined && whole.has(engine))
-    return engine.call("agents.task", { thread }, { project })
+  const whole = () =>
+    engine.call("agents.task", { thread }, { project }).then(sayUnknown)
+  if (all || (before === undefined && older.has(engine))) return whole()
   const asked = { thread, latest: PAGE, ...(before && { before }) }
   try {
-    return await engine.call("agents.task", asked, { project })
+    return sayUnknown(await engine.call("agents.task", asked, { project }))
   } catch (error) {
-    const older = error instanceof Refused && error.refusal.code === "invalid"
-    if (!older || before !== undefined) throw error
-    whole.add(engine)
-    return engine.call("agents.task", { thread }, { project })
+    const lacks = error instanceof Refused && error.refusal.code === "invalid"
+    if (!lacks || before !== undefined) throw error
+    older.add(engine)
+    return whole()
   }
 }
 
@@ -179,11 +188,17 @@ export function useThread(
         : {
             read: () => readThread(engine, project, thread),
             filter: { module: "agents", subject: thread },
-            apply: (state: Followed, event: Event) =>
-              state.earlier !== undefined &&
-              decodeFact(event)?.kind === "thread.rewound"
-                ? READ_AGAIN
-                : follow(state, event),
+            // A rewind that took the first entry held took the one the
+            // next page is read before: the Thread is read again.
+            apply: (state: Followed, event: Event) => {
+              const next = follow(state, event)
+              const first = state.items[0]?.id
+              const took =
+                state.earlier !== undefined &&
+                next.items[0]?.id !== first &&
+                decodeFact(event)?.kind === "thread.rewound"
+              return took ? READ_AGAIN : next
+            },
           },
     [engine, project, thread]
   )
@@ -196,22 +211,26 @@ export function useThread(
   const change = live.state === "ready" ? live.change : undefined
   // One page at a time: the top of the Thread shows while it is read.
   const reading = useRef<ItemId | null>(null)
-  /** Reads the page before the entries held, and says whether it did: one
-   * that failed is said in the window's log, and the top asks again. */
-  const readEarlier = useCallback(async (): Promise<boolean> => {
-    if (before === undefined || thread === null || !change) return true
-    if (reading.current === before) return true
-    reading.current = before
-    try {
-      const page = await pageOf(engine, project, thread, before)
-      change((view) => withPage(view, page, before))
-      return true
-    } catch (error) {
-      console.warn("agents: the page before could not be read", error)
-      return false
-    } finally {
-      reading.current = null
-    }
-  }, [engine, project, thread, before, change])
+  /** Reads the page before the entries held, or with `all` all of them in
+   * one read, as a find does, and says whether it did: one that failed is
+   * said in the window's log, and the top asks again. */
+  const readEarlier = useCallback(
+    async (all = false): Promise<boolean> => {
+      if (before === undefined || thread === null || !change) return true
+      if (reading.current === before) return true
+      reading.current = before
+      try {
+        const page = await pageOf(engine, project, thread, before, all)
+        change((view) => withPage(view, page, before))
+        return true
+      } catch (error) {
+        console.warn("agents: the page before could not be read", error)
+        return false
+      } finally {
+        reading.current = null
+      }
+    },
+    [engine, project, thread, before, change]
+  )
   return { ...live, readEarlier }
 }

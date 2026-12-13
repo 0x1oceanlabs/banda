@@ -63,7 +63,7 @@ export type ThreadActs = {
   /** Reads the page of entries before those the Thread shows, as its top
    * comes into view (P4-1), and says whether it did; none where it is
    * read whole. */
-  readEarlier?: () => Promise<boolean>
+  readEarlier?: (all?: boolean) => Promise<boolean>
   /** Opens the accounts, in Settings → Agents; none where it cannot. */
   accounts?: () => void
   /** How its Person signs in again, below a turn that failed for that. */
@@ -210,7 +210,8 @@ export function ThreadAroundProvider({
         : undefined,
       accounts: canSet ? () => latest.current.accounts?.() : undefined,
       readEarlier: canReadEarlier
-        ? () => latest.current.readEarlier?.() ?? Promise.resolve(true)
+        ? (all?: boolean) =>
+            latest.current.readEarlier?.(all) ?? Promise.resolve(true)
         : undefined,
       signIn: (turn) => latest.current.signIn(turn),
       openLink: (url) => latest.current.openLink(url),

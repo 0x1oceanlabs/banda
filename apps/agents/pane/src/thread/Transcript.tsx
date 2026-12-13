@@ -112,11 +112,11 @@ export function Transcript({
   folder?: string | undefined
 }) {
   const { thread, reader, acts } = useThreadAround()
-  // What is looked for is looked for in the whole Thread: its pages
-  // before are read, one after another (P4-1).
+  // What is looked for is looked for in the whole Thread: what comes
+  // before the entries held is read, in one read (P4-1).
   const { readEarlier } = acts
   useEffect(() => {
-    if (finding !== "" && state.earlier !== undefined) void readEarlier?.()
+    if (finding !== "" && state.earlier !== undefined) void readEarlier?.(true)
   }, [finding, state.earlier, readEarlier])
   // Its Later, to put it off until a usage limit's reset (ADR 0074).
   const later = writers.own?.later

@@ -154,13 +154,16 @@ export function useLive<S extends { at: number }>(
         return
       }
       if (stale()) return
-      change = (how) => {
-        if (stale()) return
-        const next = how(view)
+      // A view changed, by an event or from outside, is drawn as `pace`
+      // says.
+      const take = (next: S) => {
         if (next === view) return
         view = next
         due = next
         pace()
+      }
+      change = (how) => {
+        if (!stale()) take(how(view))
       }
       hold({ state: "ready", view, change })
       unfollow = engine.follow(
@@ -173,10 +176,7 @@ export function useLive<S extends { at: number }>(
             void start()
             return
           }
-          if (next === view) return
-          view = next
-          due = next
-          pace()
+          take(next)
         },
         (refusal) => {
           if (stale()) return
