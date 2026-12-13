@@ -23,6 +23,7 @@ import {
 } from "@banda/ui/components/empty"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
+import type { PaneState } from "@banda/ui/pane"
 import { memo, useLayoutEffect, useMemo, useRef } from "react"
 import { leads } from "../registry"
 import { cardOf } from "../tiling/card"
@@ -32,6 +33,7 @@ import { type Frame, PaneFrame } from "../tiling/PaneFrame"
 import { type Shows, useShows } from "../tiling/shows"
 import { drawnCard } from "../tiling/tiles"
 import { useNarrow } from "../window/narrow"
+import { Opens, Side, Whole } from "./Panel"
 import { CardTabs } from "./Tabs"
 
 /** The Agent's column at its least, in rem, as `--agent-width` has it
@@ -41,7 +43,7 @@ export const AGENT_LEAST = 21.25
  * 52), and the card's own padding and borders, 1.5 rem at the most. */
 const TWO_SIDES = AGENT_LEAST + 20 + 1.5
 
-const whole = (workspaces: Workspaces) => workspaces
+const asIs = (workspaces: Workspaces) => workspaces
 
 export const Card = memo(function Card({
   modules,
@@ -68,7 +70,7 @@ export const Card = memo(function Card({
   /** How wide the sidebar beside it is, in rem; 0 with none. */
   inset: number
 }) {
-  const workspaces = useTiled(whole)
+  const workspaces = useTiled(asIs)
   const workspace = current(workspaces)
   // Every Pane there is: each stays drawn, and an App lists what it shows.
   const all = useMemo(
@@ -89,19 +91,75 @@ export const Card = memo(function Card({
   useLayoutEffect(() => {
     if (card.current) drawnCard(card.current)
   })
-  const { thread, lead, panes = [], front = 0, focus } = shown ?? {}
+  const {
+    thread,
+    lead,
+    panes = [],
+    front = 0,
+    focus,
+    whole,
+    columns,
+  } = shown ?? {}
   // Two columns with a Thread and a Pane beside it, else one. The Thread
   // takes the left whole, under its own head; the right is the side
   // panel, its tabs in the head's row over the Pane in front (rows 36 to
   // 38), a line between the two. A Pane alone has no tab: its header
-  // names it.
-  const beside = thread !== undefined && panes.length > 0
-  const tabs = beside || panes.length > 1
+  // names it. A side the engine keeps whole has the card to itself: the
+  // Agent's, as the Person hid the panel, or the panel's (row 38).
+  const sides = thread !== undefined && panes.length > 0
+  const beside = sides && whole === undefined
+  const tabs = whole !== "agent" && (sides || panes.length > 1)
   const side = beside ? "col-start-2 border-l" : undefined
   const places = new Map([
-    [thread?.id, "col-start-1 row-span-2 row-start-1"],
-    [panes[front]?.id, cn(side, tabs ? "row-start-2" : "row-span-2")],
+    [
+      whole === "panel" ? undefined : thread?.id,
+      "col-start-1 row-span-2 row-start-1",
+    ],
+    [
+      whole === "agent" ? undefined : panes[front]?.id,
+      cn(side, tabs ? "row-start-2" : "row-span-2"),
+    ],
   ])
+  // A side whole is its column's, the engine's to keep: the buttons ask
+  // what Mod+F asks with the focus there, and the side asked for takes
+  // the focus, so it is the one shown.
+  const fill = (column: string | undefined, full: boolean, want?: Entry) => {
+    if (column === undefined) return
+    void own.arrange({
+      command: { method: "workspaces.maximize", params: { column, full } },
+      want: want?.id,
+    })
+  }
+  // What + opens joins the Group, from its Thread, else the Pane in front.
+  const from = lead ?? panes[front]
+  const plus = from && (
+    <Opens
+      modules={modules}
+      onPick={(pane: PaneState) =>
+        own.open(from.project, pane, from.id, "group")
+      }
+    />
+  )
+  // The Agent alone across the card ends its head with the way to what
+  // stands beside it: the panel it hides, or + while it has none.
+  const hides = whole === "agent"
+  const unseen = hides && panes.some(marked)
+  const agent = columns?.thread
+  const head = useMemo(
+    () =>
+      hides ? (
+        <Side
+          hidden
+          marked={unseen}
+          onClick={() => fill(agent, false, thread)}
+        />
+      ) : (
+        plus
+      ),
+    // `fill` and `plus` change with these alone.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hides, unseen, agent, thread, from, modules, own]
+  )
   return (
     // The one surface: its tiles draw none of their own.
     <div
@@ -115,7 +173,7 @@ export const Card = memo(function Card({
     >
       {shown === undefined && <Nothing />}
       {tabs && (
-        <div className={cn("min-w-0", side)}>
+        <div className={cn("flex min-w-0 items-center pr-2", side)}>
           <CardTabs
             entries={panes}
             active={front}
@@ -125,6 +183,21 @@ export const Card = memo(function Card({
             marked={marked}
             frame={own}
           />
+          {plus}
+          {sides && (
+            <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-2">
+              <Whole
+                on={whole === "panel"}
+                onClick={() =>
+                  fill(columns?.panel, whole !== "panel", panes[front])
+                }
+              />
+              <Side
+                hidden={false}
+                onClick={() => fill(columns?.thread, true, thread)}
+              />
+            </div>
+          )}
         </div>
       )}
       {every.map((entry) => {
@@ -154,6 +227,7 @@ export const Card = memo(function Card({
               // the card shown, so going between Tasks draws it no more.
               mixed={place !== undefined && !tabs}
               frame={own}
+              actions={place && entry === lead && !tabs ? head : undefined}
               hidden={!place}
               noRoom={one}
               card={

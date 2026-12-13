@@ -134,3 +134,53 @@ test("a Group with no Thread in it is its Panes as tabs, with no Agent", () => {
     focus: "y",
   })
 })
+
+test("a side whose column is the whole screen wide has the card while the focus is in it, and the columns to ask are said", () => {
+  const sides = (full: "agent" | "panel" | "both", focus: number) =>
+    cardOf(
+      workspace(
+        [
+          column("c1", [entry("t", "agents.thread")], {
+            group: "g",
+            ...(full !== "panel" && { full: true }),
+          }),
+          column("c2", [entry("a"), entry("b")], {
+            group: "g",
+            active: 1,
+            ...(full !== "agent" && { full: true }),
+          }),
+        ],
+        focus
+      ),
+      isThread
+    )
+  // The Person hid the panel: the Agent has the card, the Panes stay.
+  expect(sides("agent", 0)).toMatchObject({
+    whole: "agent",
+    columns: { thread: "c1", panel: "c2" },
+  })
+  expect(sides("agent", 0)?.panes.map((pane) => pane.id)).toEqual(["a", "b"])
+  // A Pane the Person goes to shows beside the Agent.
+  expect(sides("agent", 1)?.whole).toBeUndefined()
+  // The panel whole, and the Agent beside it again once the focus is its.
+  expect(sides("panel", 1)?.whole).toBe("panel")
+  expect(sides("panel", 0)?.whole).toBeUndefined()
+  expect(sides("both", 0)?.whole).toBe("agent")
+  expect(sides("both", 1)?.whole).toBe("panel")
+})
+
+test("with one side only, no side is whole: an Agent alone, a Pane alone, and a window with room for one", () => {
+  const alone = column("c1", [entry("t", "agents.thread")], {
+    group: "g",
+    full: true,
+  })
+  expect(cardOf(workspace([alone]), isThread)?.whole).toBeUndefined()
+  expect(
+    cardOf(workspace([column("c1", [entry("a")], { full: true })]), isThread)
+      ?.whole
+  ).toBeUndefined()
+  const beside = column("c2", [entry("a")], { group: "g" })
+  expect(cardOf(workspace([alone, beside]), isThread, true)?.whole).toBe(
+    undefined
+  )
+})

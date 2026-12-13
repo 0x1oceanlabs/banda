@@ -63,9 +63,14 @@ export function useKeys(next = false) {
  * its menu lists none: a press moves nothing the Person does not see.
  * `banda act` still runs one. What the card draws has its keys: a new
  * Pane and the close of the one in focus. The others come back with
- * what they move.
+ * what they move. A column the whole screen wide is the card's side
+ * whole (`cardOf`): the key does what the side panel's buttons do.
  */
-const IN_CARD: ReadonlySet<string> = new Set(["pane.new", "pane.close"])
+const IN_CARD: ReadonlySet<string> = new Set([
+  "pane.new",
+  "pane.close",
+  "column.maximize",
+])
 const TILING = new Set<string>(TILING_ACTIONS.map((action) => action.id))
 export const IN_NEXT = ACTIONS.filter(
   ({ id }) => !TILING.has(id) || IN_CARD.has(id)

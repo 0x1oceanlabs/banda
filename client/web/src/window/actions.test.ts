@@ -150,12 +150,12 @@ test("window.next draws the new window on this device and back, and writes no fi
   expect(command).not.toHaveBeenCalled()
 })
 
-test("in the new window the Tiling's actions have no key in force but a new Pane's and a close's, which its card draws, and every other keeps its own (ADR 0188)", () => {
+test("in the new window the Tiling's actions have no key in force but a new Pane's, a close's and a side whole, which its card draws, and every other keeps its own (ADR 0188)", () => {
   const left = new Set(IN_NEXT.map((action) => action.id))
   expect(
     TILING_ACTIONS.filter((action) => left.has(action.id)).map(({ id }) => id)
-  ).toEqual(["pane.new", "pane.close"])
-  expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 2)
+  ).toEqual(["column.maximize", "pane.new", "pane.close"])
+  expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 3)
 })
 
 test("flow.solo and a pick of Solo or the row write nothing, as Solo is this device's view; a pick between free and the row writes tiling.toml, and a word it does not know nothing (ADR 0127, decision 3)", async () => {
