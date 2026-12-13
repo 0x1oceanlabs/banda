@@ -75,11 +75,9 @@ export function sightOf(
   const entry = focused(workspaces)
   if (entry && isIt(entry)) return "looking"
   const tiles = current(workspaces).columns.flatMap((column) =>
-    (drawn
-      ? column.entries.filter(({ id }) => drawn(id) || away?.has(id))
-      : shownIn(column, look)
-    )
+    (drawn ? column.entries : shownIn(column, look))
       .filter(isIt)
+      .filter(({ id }) => !drawn || away?.has(id) || drawn(id))
       .map((entry) => ({ column, entry }))
   )
   if (tiles.length === 0) return "in-window"

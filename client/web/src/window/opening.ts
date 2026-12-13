@@ -118,14 +118,13 @@ export function sightNow(
   card = false
 ): ReturnType<WindowApi["sight"]> {
   if (!thing) return inFront() ? "in-window" : "away"
+  if (card)
+    return sightOf(state, thing, inFront(), showsOf, { drawn: inCard, away })
   const look = columnsOf()
-  return sightOf(
-    state,
-    thing,
-    inFront(),
-    showsOf,
-    card
-      ? { drawn: inCard, away }
-      : { look, shown: () => shownOf(current(state), look), away, zoomed }
-  )
+  return sightOf(state, thing, inFront(), showsOf, {
+    look,
+    shown: () => shownOf(current(state), look),
+    away,
+    zoomed,
+  })
 }
