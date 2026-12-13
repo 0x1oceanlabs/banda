@@ -2193,7 +2193,7 @@ impl Agents {
                 Ok(image)
             })
             .await;
-        tokio::spawn(sweep(project.clone(), images));
+        tokio::spawn(images::sweep(project.clone(), images));
         kept
     }
 
@@ -2575,7 +2575,7 @@ impl Agents {
         if shown.is_err() {
             visuals.forget(visual).await;
         }
-        tokio::spawn(sweep_visuals(project.clone(), visuals));
+        tokio::spawn(visuals::sweep_unnamed(project.clone(), visuals));
         shown.map(|()| SHOWN.to_owned())
     }
 
@@ -2932,37 +2932,6 @@ fn agent_item(
         store::touch_thread(tx.sql(), thread, item.at)?;
     }
     Ok((thread, item, turn))
-}
-
-/// Lets go of the pages a day old that no item names, as after a rewind.
-async fn sweep_visuals(project: ModuleProject, visuals: Visuals) {
-    let named = project.read(store::visual_ids).await;
-    let swept = match named {
-        Ok(named) => visuals.sweep(named).await.map_err(Error::from),
-        Err(error) => Err(error),
-    };
-    if let Err(error) = swept {
-        tracing::warn!(%error, "could not sweep the Visuals no item names");
-    }
-}
-
-/// Lets go of the images no message took within a day: their rows, then
-/// their files. A file whose row went first is swept the next time.
-async fn sweep(project: ModuleProject, images: Images) {
-    let found = project
-        .write(|tx| {
-            let last = images::UNSENT_LAST.as_millis() as i64;
-            let gone = store::drop_unsent_images(tx.sql(), tx.now() - last)?;
-            Ok((gone, store::image_ids(tx.sql())?))
-        })
-        .await;
-    let swept = match found {
-        Ok((gone, known)) => images.sweep(gone, known).await.map_err(Error::from),
-        Err(error) => Err(error),
-    };
-    if let Err(error) = swept {
-        tracing::warn!(%error, "could not sweep the images no message took");
-    }
 }
 
 /// What a Person writes to an Agent: text, images, or both.

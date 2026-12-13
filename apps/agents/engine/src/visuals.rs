@@ -12,8 +12,10 @@
 use crate::images::{blocking, let_go_unnamed, remove, write_whole};
 use crate::model::{Fit, VisualId};
 use crate::rules::message::{LARGEST_IMAGE, MB};
+use crate::store;
 use crate::visual_page::{grows, image_kind, named_images, with_put};
 use banda_kernel::Refusal;
+use banda_kernel::{Error, ModuleProject};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -220,6 +222,18 @@ fn read_image(path: &str) -> Result<(String, usize), String> {
     let mut address = format!("data:{kind};base64,");
     BASE64.encode_string(&read, &mut address);
     Ok((address, read.len()))
+}
+
+/// Lets go of the pages a day old that no item names, as after a rewind.
+pub async fn sweep_unnamed(project: ModuleProject, visuals: Visuals) {
+    let named = project.read(store::visual_ids).await;
+    let swept = match named {
+        Ok(named) => visuals.sweep(named).await.map_err(Error::from),
+        Err(error) => Err(error),
+    };
+    if let Err(error) = swept {
+        tracing::warn!(%error, "could not sweep the Visuals no item names");
+    }
 }
 
 #[cfg(test)]
