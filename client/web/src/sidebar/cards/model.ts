@@ -153,8 +153,8 @@ export type CardModel = {
   /** It stands on a free workspace, away from its Project's (ADR 0102,
    * decision 6). */
   strayed?: true
-  /** Its call's word, with its `tone`: a card of one line has nowhere
-   * to draw it. */
+  /** Its call's word, with its `tone`, as line 2 says it: a card of one
+   * line has nowhere to draw it. */
   word?: Word
   /** Its Agent put it off, as it stands in Later (ADR 0074, decision
    * 10). */
@@ -226,7 +226,9 @@ export function cardOf(input: CardOf): CardModel {
   const failed = tone === "destructive"
   const pulls = failed ? undefined : listed.pulls
   const changed = does || failed ? undefined : listed.changedLines
-  const word = wordOf(tone, listed.heldMessage)
+  // Line 2's word: what it waits on, before its call's.
+  const word =
+    stand === "waits_on" ? "Waits on" : wordOf(tone, listed.heldMessage)
   const lines: [Line, Line, Line] = [
     {
       left: [{ kind: "mark", look }, { kind: "title" }],
@@ -241,7 +243,7 @@ export function cardOf(input: CardOf): CardModel {
           ? { kind: "works" }
           : saysOf(
               row,
-              stand === "waits_on" ? "Waits on" : word,
+              word,
               // The number its right shows: one pull's alone.
               pulls?.length === 1 ? `#${pulls[0]!.number}` : undefined
             ),
@@ -290,7 +292,7 @@ export function cardOf(input: CardOf): CardModel {
       ? sectionLines(lines, size === 2, row.project)
       : linesAt(lines, size),
     ...(tone ? { tone } : {}),
-    ...(word ? { word } : {}),
+    ...(tone && word ? { word } : {}),
     ...(quiet ? { quiet } : {}),
     time: timeOf(row, at, view.sections ? undefined : tone, size > 1),
     ...(does ? { does } : {}),
@@ -340,7 +342,8 @@ const iconOf = (third: Line): Slot[] =>
 
 /** A card's `lines` in sections (#2742, rows 7 and 8): a card of two,
  * line 2 ending with its Project's sign; or a row of one, which says its
- * machine by its icon, its Project's sign and its time, and no more.
+ * machine by its icon, its Plan's count, its Project's sign and its time,
+ * and no more.
  * Line 3 goes as it does from the old list's card of two lines: who
  * started it and since when its machine is away are said to a screen
  * reader, and seen in the card. Its Group's Panes have no icons on it
@@ -353,13 +356,16 @@ function sectionLines(
   const machine = iconOf(third)
   // Its own sign, a child's too, whose line 3 names its parent.
   const sign: Slot = { kind: "project", project, alone: true }
-  const time = first.right.filter((slot) => slot.kind === "time")
+  // Line 1's right ends with its time: on a row of one the sign stands
+  // before it.
+  const before = first.right.slice(0, -1)
+  const time = first.right.slice(-1)
   return two
     ? [
         { left: first.left, right: [...machine, ...first.right] },
         { left: second.left, right: [...second.right, sign] },
       ]
-    : [{ left: first.left, right: [...machine, sign, ...time] }]
+    : [{ left: first.left, right: [...machine, ...before, sign, ...time] }]
 }
 
 /** `machine`'s slot on `row`'s card: by its name too, unless it shows by

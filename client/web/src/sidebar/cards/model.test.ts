@@ -164,7 +164,7 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
           ).toHaveLength(lines)
   })
 
-  test("in sections its place says its lines, whatever `card` says: two in Your turn, line 2 ending with its Project's sign; one anywhere else, with its machine's icon, the sign and the time, and no Pane's icon; its time is grey", () => {
+  test("in sections its place says its lines, whatever `card` says: two in Your turn, line 2 ending with its Project's sign; one anywhere else, with its machine's icon, its Plan's count, the sign and the time, and no Pane's icon; its time is grey", () => {
     const SECTIONS: CardView = { group: "none", lines: 3, sections: true }
     const at = (place: Stand, more: Partial<Listed> = {}) =>
       card(row(place, more, "arc"), {
@@ -175,10 +175,15 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
     expect(
       kinds(at("turn", { plan: { done: 2, of: 5, waits: false } }))
     ).toEqual(["mark title | machine plan time", "says | project"])
-    for (const place of ["open", "working", "later", "archived"] as const)
-      expect(
-        kinds(at(place, { plan: { done: 2, of: 5, waits: false } }))
-      ).toEqual(["mark title | machine project time"])
+    for (const place of ["open", "working", "later", "archived"] as const) {
+      expect(kinds(at(place))).toEqual(["mark title | machine project time"])
+      // A step that waits for the Person is seen, and heard, on a row too.
+      const planned = at(place, { plan: { done: 2, of: 5, waits: true } })
+      expect(kinds(planned)).toEqual(["mark title | machine plan project time"])
+      expect(spokenOf(planned, NOW).description).toContain(
+        "Plan 2 of 5, a step waits for you"
+      )
+    }
     expect(at("open").lines[0]!.right[1]).toEqual({
       kind: "project",
       project: banda,
@@ -235,6 +240,19 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
     )
     expect(kinds(waits)).toEqual(["mark title | project time"])
     expect(waits.time).toEqual({ kind: "on", label: "#7", more: 0 })
+    // One that waits on a fact and calls too is heard by what it waits
+    // on, as line 2 says it, in sections and out.
+    for (const view of [SECTIONS, { group: "none", lines: 3 } as const]) {
+      const both = card(
+        row("waits_on", {
+          mark: "done",
+          waitsOn: [{ label: "#7", since: NOW }],
+        }),
+        { view }
+      )
+      expect(both.tone).toBeDefined()
+      expect(spokenOf(both, NOW).name).toContain(", Waits on, ")
+    }
   })
 
   test("of two lines, line 3 goes; of one, line 2 too; line 3's machine goes to line 1's right by its icon, before the time", () => {
