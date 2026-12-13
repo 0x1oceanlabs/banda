@@ -1060,6 +1060,7 @@ mod tests {
             ("network.leave", Read),
             ("network.dial", Administer),
             ("network.team_door", Administer),
+            ("network.hold", Administer),
             ("updates.restart", Administer),
             ("updates.app", Administer),
             ("updates.later", Administer),
@@ -1227,6 +1228,10 @@ mod tests {
             (
                 "network.ping",
                 "it goes to another machine of the network and says how, keeping nothing",
+            ),
+            (
+                "network.hold",
+                "it keeps this machine's window reached at another machine while it is heard, and says where: one hold for each, idempotent, which keeps no record",
             ),
             (
                 "network.asking",
