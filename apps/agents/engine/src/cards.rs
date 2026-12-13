@@ -106,7 +106,7 @@ pub fn of(
             updated_at: task.thread.updated_at,
             machine: None,
             kind: task.thread.kind,
-            unread: task.thread.unread,
+            unread: task.unread,
         }
     };
     if !waits {

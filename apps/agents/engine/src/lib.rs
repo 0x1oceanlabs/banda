@@ -3132,7 +3132,6 @@ fn start_thread(
         copy: copy.map(str::to_owned),
         plan: Vec::new(),
         kind: Default::default(),
-        unread: 0,
     };
     let agent = AgentId::new();
     store::insert_thread(tx.sql(), &summary, agent, author, settings)?;

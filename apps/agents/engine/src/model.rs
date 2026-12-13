@@ -1025,17 +1025,6 @@ pub struct ThreadSummary {
     #[ts(optional, as = "Option<TaskKind>")]
     #[serde(default, skip_serializing_if = "TaskKind::is_task")]
     pub kind: TaskKind,
-    /// Of an Arc, how many messages its Agent wrote its Person since the
-    /// turn they saw (ADR 0187, decision 8); left out at 0, and for any
-    /// other Task.
-    #[ts(optional, as = "Option<u32>")]
-    #[serde(default, skip_serializing_if = "unread_none")]
-    pub unread: u32,
-}
-
-/// Whether there is nothing unread, so `unread` is left out.
-fn unread_none(unread: &u32) -> bool {
-    *unread == 0
 }
 
 /// What kind a Task is (ADR 0185): an ordinary one, or an Arc, which keeps
@@ -1488,11 +1477,16 @@ pub struct TaskCard {
     #[ts(optional, as = "Option<TaskKind>")]
     #[serde(default, skip_serializing_if = "TaskKind::is_task")]
     pub kind: TaskKind,
-    /// Of an Arc, its messages its Person has not read, as its summary
-    /// says (`ThreadSummary::unread`).
+    /// Of an Arc, its messages its Person has not read, as its row says
+    /// (`ListedThread::unread`).
     #[ts(optional, as = "Option<u32>")]
     #[serde(default, skip_serializing_if = "unread_none")]
     pub unread: u32,
+}
+
+/// Whether there is nothing unread, so `unread` is left out.
+fn unread_none(unread: &u32) -> bool {
+    *unread == 0
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -1612,6 +1606,12 @@ pub struct ListedThread {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<TurnId>,
+    /// Of an Arc, how many messages its Agent wrote its Person in the
+    /// turns after `seen` (ADR 0187, decision 8, `store::unread`); left
+    /// out at 0, and for any other Task.
+    #[ts(optional, as = "Option<u32>")]
+    #[serde(default, skip_serializing_if = "unread_none")]
+    pub unread: u32,
     /// When its Person archived it (ADR 0096), unless they brought it
     /// back or put it off since. It is archived only while it neither
     /// works nor asks and nothing happened in it after: `updated_at <=

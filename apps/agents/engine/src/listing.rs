@@ -6,7 +6,8 @@
 
 use crate::doing::AtWork;
 use crate::model::{
-    Asking, CrewBrief, CrewId, LatestTurn, ListedThread, SubagentId, Subagents, ThreadId, TurnState,
+    Asking, CrewBrief, CrewId, LatestTurn, ListedThread, SubagentId, Subagents, TaskKind, ThreadId,
+    TurnState,
 };
 use crate::store;
 use banda_kernel::Error;
@@ -53,6 +54,10 @@ pub fn listed(
                 waits: store::waits(sql, thread.id)?,
                 later,
                 seen,
+                unread: match thread.kind {
+                    TaskKind::Arc => store::unread(sql, thread.id)?,
+                    TaskKind::Task => 0,
+                },
                 archived,
                 now: now.unwrap_or_default(),
                 changed_lines: store::last_changed_lines(sql, thread.id)?,
