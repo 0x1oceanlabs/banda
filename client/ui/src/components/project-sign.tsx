@@ -127,6 +127,17 @@ export function ProjectName({
   )
 }
 
+/** A Project's sign alone, where its name has no room: the name is its
+ * tooltip and what a screen reader hears. */
+export function ProjectAlone({ project }: { project: ProjectSummary }) {
+  const name = projectLabel(project)
+  return (
+    <span role="img" aria-label={name} title={name} className="flex shrink-0">
+      <ProjectSign project={project} size={14} />
+    </span>
+  )
+}
+
 function Inside({
   project,
   size,

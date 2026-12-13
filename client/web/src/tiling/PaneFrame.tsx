@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react"
-import { ProjectName, ProjectSign } from "@banda/ui/components/project-sign"
+import { ProjectAlone, ProjectName } from "@banda/ui/components/project-sign"
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
 import { MachineIcon } from "@banda/ui/components/machine-icon"
@@ -33,7 +33,6 @@ import {
 } from "@banda/ui/pane"
 import { withHost } from "@banda/core"
 import type { Args } from "@banda/ui/module"
-import { projectLabel } from "@banda/ui/lib/projects"
 import { holdTile, TileBox, TileContext } from "@banda/ui/lib/tile"
 import {
   LayoutPanelLeftIcon,
@@ -68,7 +67,7 @@ import { gateOf, PaneMount, usePaneHandles, useWelcome } from "./mount"
 import { type PaneMenus, useKeptName } from "./kept"
 import { PaneSlot } from "./PaneSlot"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
-import { Title } from "../titles/Title"
+import { PLAIN_TITLE, Title } from "../titles/Title"
 
 /** What a framed Pane asks of the workspaces. */
 export type Frame = {
@@ -476,14 +475,7 @@ export const PaneFrame = memo(function PaneFrame({
                     (card === "lead" ? (
                       // The card's head names the Task: its Project is
                       // its sign alone (#2742, row 43).
-                      <span
-                        role="img"
-                        aria-label={projectLabel(summary)}
-                        title={projectLabel(summary)}
-                        className="flex shrink-0"
-                      >
-                        <ProjectSign project={summary} size={14} />
-                      </span>
+                      <ProjectAlone project={summary} />
                     ) : (
                       <ProjectName
                         project={summary}
@@ -502,11 +494,7 @@ export const PaneFrame = memo(function PaneFrame({
                 />
               ) : (
                 // A tab's Pane is named by its tab.
-                card !== "tab" && (
-                  <h2 className="min-w-0 truncate font-medium text-muted-foreground group-data-[selected=true]/tile:text-foreground in-data-[form=lead]:text-foreground">
-                    {title}
-                  </h2>
-                )
+                card !== "tab" && <h2 className={PLAIN_TITLE}>{title}</h2>
               )}
               <Edits edits={edits} />
               {/* The detail takes what room the title leaves: a long

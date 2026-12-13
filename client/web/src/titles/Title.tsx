@@ -29,6 +29,15 @@ import { ThreadRows } from "./ThreadMenu"
 /** Why a menu closed, as Base UI says it. */
 type Reason = string | undefined
 
+/** A title's colour in a Pane's header: quiet, bright where its tile is
+ * selected, and bright in a card's head, which names its Task. */
+const TITLE_TONE =
+  "text-muted-foreground group-data-[selected=true]/tile:text-foreground in-data-[form=lead]:text-foreground"
+
+/** The plain title's classes: this one's, and a Pane's frame's where its
+ * Pane shows no Item. */
+export const PLAIN_TITLE = `min-w-0 truncate font-medium ${TITLE_TONE}`
+
 /**
  * A listed thing's title in its Pane's header (ADR 0077): on a focused
  * Pane, a click opens the Thread menu under it, and the pointer over it
@@ -80,12 +89,7 @@ export function Title({
   const run = useRun()
   const rename = listed && itemActionOf(listed, "rename")
   const words = thinking ? THINKING : title
-  if (!listed || !rename)
-    return (
-      <h2 className="min-w-0 truncate font-medium text-muted-foreground group-data-[selected=true]/tile:text-foreground in-data-[form=lead]:text-foreground">
-        {title}
-      </h2>
-    )
+  if (!listed || !rename) return <h2 className={PLAIN_TITLE}>{title}</h2>
   // On a focused Pane only: a field that is open in another Pane's header
   // stays that one's.
   if (naming && focused)
@@ -101,7 +105,10 @@ export function Title({
     <>
       <h2
         ref={anchor}
-        className="-ml-1 flex h-6 min-w-0 shrink items-center rounded-control pr-0.5 pl-1 font-medium text-muted-foreground transition-colors group-data-[selected=true]/tile:text-foreground group-data-[focused=true]/tile:hover:bg-foreground/6 in-data-[form=lead]:text-foreground data-open:bg-foreground/6"
+        className={cn(
+          "-ml-1 flex h-6 min-w-0 shrink items-center rounded-control pr-0.5 pl-1 font-medium transition-colors group-data-[focused=true]/tile:hover:bg-foreground/6 data-open:bg-foreground/6",
+          TITLE_TONE
+        )}
         data-open={open || undefined}
       >
         <span
