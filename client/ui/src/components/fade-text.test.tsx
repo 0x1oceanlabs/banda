@@ -35,8 +35,11 @@ test("the mask is only on overflow: in keyframes its own scroll timeline plays, 
   expect(rule).not.toMatch(/mask/)
   const keyframes = /@keyframes fade-text \{([\s\S]*?)\n\}/.exec(css)?.[1]
   expect(keyframes).toMatch(/from,\s*to \{\s*mask-image: linear-gradient\(/)
-  // The mask is said there alone.
-  expect(css.match(/1\.75rem\),\s*transparent/g)).toHaveLength(1)
+  // The mask is said there alone, and where words that wrap fade at the
+  // end of their last line (`data-wrap`), as one line does.
+  const down = /@keyframes fade-text-down \{([\s\S]*?)\n\}/.exec(css)?.[1]
+  expect(down).toMatch(/1\.75rem\),\s*transparent/)
+  expect(css.match(/1\.75rem\),\s*transparent/g)).toHaveLength(2)
   // The sidebar's still rules leave it be: nothing moves in it.
   for (const still of css.matchAll(
     /(?:html\[data-still\] )?:is\(aside\[data-sidebar\], \[data-sonner-toaster\]\)\s*\*([^,{]*)/g
@@ -57,6 +60,19 @@ test("a text is cut when it holds more than it shows", () => {
   const long = document.createElement("span")
   holding(long, 240, 120)
   expect(isCut(long)).toBe(true)
+})
+
+test("words that wrap are cut only down their lines, not along one", () => {
+  const wrapping = (scroll: number) => {
+    const span = document.createElement("span")
+    span.setAttribute("data-wrap", "")
+    Object.defineProperty(span, "scrollHeight", { value: scroll })
+    Object.defineProperty(span, "clientHeight", { value: 32 })
+    holding(span, 240, 120)
+    return span
+  }
+  expect(isCut(wrapping(32))).toBe(false)
+  expect(isCut(wrapping(48))).toBe(true)
 })
 
 test("the pointer at rest on cut text shows it whole after 500 ms; on text that fits, nothing", async () => {
