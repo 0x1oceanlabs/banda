@@ -370,9 +370,9 @@ pub enum ProjectChange {
 }
 
 /// Refuses where another Banda holds the Project's data, as one closed
-/// may be: its data is not this one's to write.
-fn free(data: &Path) -> Result<(), Error> {
-    crate::project::locked(&data.join(crate::project::LOCK)).map(drop)
+/// may be: its data is not this one's to write. Held, none takes it.
+fn free(data: &Path) -> Result<std::fs::File, Error> {
+    crate::project::locked(&data.join(crate::project::LOCK))
 }
 
 /// What the list `now` says otherwise than `was`, a fact for each Project.
@@ -950,21 +950,27 @@ impl Kernel {
             self.project(id).await?;
             return Err(Refusal::conflict("The Project's folder is not missing."));
         };
-        let mut found = manifest.clone();
+        // Tried again where it was, it reads what another Banda that held
+        // it wrote, and writes nothing; located elsewhere, only if free.
+        let moved = folder != manifest.folder;
+        let mut found = if moved {
+            manifest.clone()
+        } else {
+            Box::new(Manifest::read(&data)?)
+        };
         found.folder = folder.to_owned();
-        // Tried again where it was, it writes nothing: another Banda may hold it.
-        let moved = found.folder != manifest.folder;
         if moved {
-            found.write(&data)?;
+            free(&data).and_then(|_held| found.write(&data))?;
         }
         let project = match self.open_project(data.clone(), *found).await {
             Ok(project) => project,
             Err(error) => {
+                // Tried where it was, what it says now is its why (#2820).
                 if moved {
                     let _ = manifest.write(&data);
-                }
-                // What it says now is its why, until it opens (#2820).
-                if let Some(Entry::Closed { why, .. }) = self.projects.write().await.get_mut(&id) {
+                } else if let Some(Entry::Closed { why, .. }) =
+                    self.projects.write().await.get_mut(&id)
+                {
                     *why = Some(crate::kernel::said(&error));
                 }
                 return Err(error.into());
@@ -1043,7 +1049,7 @@ impl Kernel {
                 (summary, changed.then(|| open.clone()))
             }
             Entry::Closed { data, manifest, .. } => {
-                free(data)?;
+                let _held = free(data)?;
                 manifest.change_in(data, said)?;
                 (entry.summary(), None)
             }
@@ -1217,7 +1223,7 @@ impl Kernel {
                 None => project.change(change),
             },
             Entry::Closed { data, manifest, .. } => (free(data))
-                .and_then(|()| manifest.change_in(data, change))
+                .and_then(|_held| manifest.change_in(data, change))
                 .map(|()| entry.summary()),
         };
         drop(projects);
@@ -1326,7 +1332,7 @@ impl Kernel {
             }
         }
         if let Some(Entry::Closed { data, .. }) = self.projects.read().await.get(&project) {
-            free(data)?;
+            drop(free(data)?);
         }
         let Some(entry) = self.projects.write().await.remove(&project) else {
             return Ok(());
