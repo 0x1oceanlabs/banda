@@ -227,6 +227,9 @@ pub enum Reason {
     Untrusted,
     /// Anything else, which only the log tells.
     Other,
+    /// Git did not start, as the system said: the Person hears `Other`'s
+    /// words, and whoever reads the failure, the log and a test, this.
+    DidNotStart(String),
 }
 
 impl Reason {
@@ -352,7 +355,7 @@ impl From<Failure> for Refusal {
                 "The branch {branch} is in this repository already, with what is on it: Banda makes no Copy over it. Rename or delete that branch, then try again."
             )),
             Reason::Untrusted => Refusal::conflict(UNTRUSTED),
-            Reason::Other => {
+            Reason::Other | Reason::DidNotStart(_) => {
                 Refusal::conflict("Git could not read this; the engine's log says why.")
             }
         }
@@ -416,7 +419,7 @@ async fn once(
     };
     let did_not_start = |error: std::io::Error| {
         tracing::warn!(%error, args = %said, "git did not start");
-        Failure(Reason::Other)
+        Failure(Reason::DidNotStart(error.to_string()))
     };
     let feeds = opts.stdin.is_some();
     let left = (cfg!(windows) && opts.asked.is_some() && takes_index(args))
