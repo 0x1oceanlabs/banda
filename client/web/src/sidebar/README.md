@@ -34,6 +34,23 @@ it; `client/web/README.md` says what it shows.
    `menu.open`, an Item's verb through `itemActionOf`): the sidebar does
    nothing itself.
 
+## The list in sections
+
+The new window (ADR 0188) shows the same list with no tabs: every place
+under one another, Your turn, Open, Working, the open Panes, then Later
+and the Archive, each under a head that folds it, and none drawn with
+nothing in it. It is one more field of the view, `sections`, which
+`sidebarOf` answers with a `section` block for each place, and one more
+frame, `list/Sections.tsx`, beside `list/Sidebar.tsx` and the small
+inbox's: the same cards, pick, keys and acts. What is folded is kept
+where a group's fold is, in the list's view, as what the Person turned
+from how it first shows: Later and the Archive first show folded, and
+are put in order only while unfolded. The Archive's section shows its
+last three, then "All in the archive", which shows the rest in place.
+The frame is handed no verb: which card is the open one it reads from
+Here (`useCurrent` in `sources.ts`), and `sidebar.toml`'s look comes in
+as data. The new window's folder only places it.
+
 ## The open Panes
 
 Each thing stands in the list once (ADR 0143, decision 3; `model/panes.ts`).

@@ -7,6 +7,7 @@ import { expect, test } from "vitest"
 import { type Drawn, sidebarOf } from "./drawn"
 import type { Piece } from "./flat"
 import {
+  ARCHIVE_FIRST,
   ARCHIVE_SHOWN,
   CHILDREN,
   type InboxView,
@@ -155,6 +156,8 @@ function line(block: Piece): string {
   switch (block.kind) {
     case "head":
       return `# ${block.label}${block.count === undefined ? "" : ` · ${block.count}`}`
+    case "section":
+      return `## ${block.label}${block.count === undefined ? "" : ` · ${block.count}`}${block.folded ? ", folded" : ""}`
     case "group":
       return `[${block.key}] ${block.waiting} wait, ${block.working} work${block.folded ? ", folded" : ""}`
     case "divider":
@@ -923,5 +926,114 @@ test("grouped, a child goes in its parent's group, under it at work (ADR 0098, S
     "working: plan ↳card",
     "[project:p2] 0 wait, 1 work",
     "working: tests",
+  ])
+})
+
+/** The list in sections (ADR 0188), with what the Person turned from how
+ * it first shows. */
+const SECTIONS = { tab: "inbox", sections: true } as const
+const turned = (...sections: string[]) => ({
+  ...SECTIONS,
+  folded: new Set(sections.map((section) => `section:${section}`)),
+})
+
+test("in sections, every place stands in one list under its head: Your turn, Open and Working, then Later and the Archive, folded as they first show", () => {
+  const drawn = of(LISTS, SECTIONS)
+  expect(shape(drawn)).toEqual([
+    "## Your turn · 6",
+    "turn: jot done ship asks woke invoices",
+    "## Open · 2",
+    "open: font seen",
+    "## Working · 3",
+    "working: lint build tests",
+    "## Later · 5, folded",
+    "## Archive, folded",
+  ])
+  // The counts and Alt+U's order are the Inbox's, as on its tab.
+  const inbox = of(LISTS, { tab: "inbox" })
+  expect(drawn.tabs).toEqual(inbox.tabs)
+  expect(drawn.keys).toEqual(inbox.keys)
+})
+
+test("a section folds and unfolds by its head: one folded keeps its head and its count, Later unfolded shows its days, the Archive its last", () => {
+  expect(shape(of(LISTS, turned("open", "later", "archive")))).toEqual([
+    "## Your turn · 6",
+    "turn: jot done ship asks woke invoices",
+    "## Open · 2, folded",
+    "## Working · 3",
+    "working: lint build tests",
+    "## Later · 5",
+    "# Today",
+    "later: nap",
+    "# Tomorrow",
+    "later: trip",
+    "# Later",
+    "later: letter",
+    "# Someday",
+    "later: dream",
+    "# When done",
+    "later: report",
+    "## Archive",
+    "archived: today old",
+  ])
+})
+
+test("a section with nothing in it is not drawn, and a Project that waits is first in Your turn", () => {
+  const lists = { p1: [listed("old", "rest", on(-2, 9), { archived: true })] }
+  expect(shape(of(lists, SECTIONS))).toEqual([
+    "zero: 0 at work",
+    "## Archive, folded",
+  ])
+  expect(shape(of(lists, SECTIONS, [banda, client]))).toEqual([
+    "## Your turn · 1",
+    "project trust: Client",
+    "## Archive, folded",
+  ])
+})
+
+test("the Archive's section shows its last three, then All in the archive with how many it holds; asked, all of them", () => {
+  const lists = {
+    p1: Array.from({ length: ARCHIVE_FIRST + 2 }, (_, i) =>
+      listed(`a${i}`, "rest", on(-1, 12) - i * MINUTE, { archived: true })
+    ),
+  }
+  expect(shape(of(lists, turned("archive")))).toEqual([
+    "zero: 0 at work",
+    "## Archive",
+    "archived: a0 a1 a2",
+    "+ 5 archive",
+  ])
+  expect(shape(of(lists, { ...turned("archive"), more: true }))).toEqual([
+    "zero: 0 at work",
+    "## Archive",
+    "archived: a0 a1 a2 a3 a4",
+  ])
+  // Three or fewer leave nothing out.
+  const few = { p1: lists.p1.slice(0, ARCHIVE_FIRST) }
+  expect(shape(of(few, turned("archive"))).at(-1)).toBe("archived: a0 a1 a2")
+})
+
+test("in sections Working is whole, each child under its parent, and where nothing works its head says what its Threads wait on", () => {
+  const many = {
+    p1: Array.from({ length: SHELF + 2 }, (_, i) =>
+      listed(`w${i}`, "working", ago(MINUTE), { began: ago((i + 1) * MINUTE) })
+    ),
+  }
+  const working = shape(of(many, SECTIONS))
+  expect(working[1]).toBe(`## Working · ${SHELF + 2}`)
+  expect(working[2].split(" ")).toHaveLength(SHELF + 3)
+  expect(working).toHaveLength(3)
+  const waits = {
+    p1: [
+      listed("wait", "rest", ago(MINUTE), {
+        waitsOn: [{ label: "#7", since: ago(HOUR) }],
+        stands: { stand: "waits_on" },
+      }),
+    ],
+  }
+  expect(shape(of(waits, SECTIONS))).toEqual([
+    "zero: 0 at work",
+    "## Waits on · 1",
+    "working: wait",
   ])
 })

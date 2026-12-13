@@ -21,6 +21,7 @@ import { GroupHeader } from "./GroupHeader"
 import { PaneRow } from "./PaneRow"
 import { ProjectCard } from "../cards/ProjectCard"
 import { ProjectMenu } from "./ProjectMenu"
+import { SectionHead } from "./SectionHead"
 import type { Settings } from "../model/settings"
 import { ThreadRow } from "./ThreadRow"
 import { useActs, useArchiveAll } from "./useActs"
@@ -251,6 +252,8 @@ export function SectionView({
               </>
             ) : block.of === "working" ? (
               `+ ${block.count} more`
+            ) : block.of === "archive" ? (
+              `All in the archive · ${block.count}`
             ) : (
               `Show ${block.count} older`
             )}
@@ -274,6 +277,12 @@ export function SectionView({
       case "project": {
         const stop = pieceKey(host, item.key)
         return <ProjectCard call={block} stop={stop} picked={stop === picked} />
+      }
+      case "section": {
+        const stop = pieceKey(host, item.key)
+        return (
+          <SectionHead section={block} stop={stop} picked={stop === picked} />
+        )
       }
       case "group": {
         const { project } = block
@@ -308,7 +317,9 @@ export function SectionView({
         // it, by a card, never by a head.
         const head =
           item.kind === "piece" &&
-          (item.piece.kind === "head" || item.piece.kind === "group")
+          (item.piece.kind === "head" ||
+            item.piece.kind === "group" ||
+            item.piece.kind === "section")
         return (
           <div
             key={item.key}

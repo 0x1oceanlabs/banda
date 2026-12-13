@@ -26,9 +26,13 @@ const section = (items: readonly Item[]) =>
       ? []
       : item.piece.kind === "head"
         ? [`# ${item.piece.label} · ${item.piece.count}`]
-        : item.piece.kind === "pane"
-          ? [item.piece.pane.id]
-          : []
+        : item.piece.kind === "section"
+          ? [
+              `## ${item.piece.label}${item.piece.count === undefined ? "" : ` · ${item.piece.count}`}${item.piece.folded ? ", folded" : ""}`,
+            ]
+          : item.piece.kind === "pane"
+            ? [item.piece.pane.id]
+            : []
   )
 
 const input = {
@@ -65,6 +69,36 @@ test("the Panes that are no Task's close the Inbox, under a head with their coun
   expect(drawn("working")).toEqual([])
   // Where no Panes are given, as to the bar's small inbox, none are listed.
   expect(drawn("inbox", false)).toEqual([])
+})
+
+test("in sections the Panes that are no Task's stand after Working and before Later, under a head that folds them", () => {
+  const items = (folded: string[] = []) =>
+    sidebarOf({
+      ...input,
+      lists: {
+        [P]: [
+          { ...task1, mark: "working", changed: 0 },
+          { ...task1, id: "t2", mark: "rest", changed: 0, later: { at: 0 } },
+        ] as Listed[],
+      },
+      open: [open("one"), open("two")],
+      view: { tab: "inbox", sections: true, folded: new Set(folded) },
+    }).items
+  const drawn = (folded?: string[]) => section(items(folded))
+  expect(drawn()).toEqual([
+    "## Working · 1",
+    "## Panes · 2",
+    "one",
+    "two",
+    "## Later · 1, folded",
+  ])
+  expect(drawn(["section:panes"])).toEqual([
+    "## Working · 1",
+    "## Panes · 2, folded",
+    "## Later · 1, folded",
+  ])
+  // Under the pointer they keep their place among the sections.
+  expect(section(stillOf(items(), items()))).toEqual(drawn())
 })
 
 test("under the pointer the Panes come and go at once, as no card runs from a click by them", () => {

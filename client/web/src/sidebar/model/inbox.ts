@@ -99,6 +99,16 @@ export type ProjectsHeard = {
 export type Block =
   /** A part's or a bucket's heading, with how many it holds. */
   | { kind: "head"; key: string; label: string; count?: number }
+  /** A section's head, where every place stands in one list (ADR 0188):
+   * its word, how many it holds where it says so, and whether it is
+   * folded; unless it is, what it holds follows it. */
+  | {
+      kind: "section"
+      key: string
+      label: string
+      count?: number
+      folded: boolean
+    }
   /** A group's header (decision 7): its Project (none for the group of
    * no Project) and the other machine it is on, whether it is folded,
    * and its rollup: the loudest look of what calls in it, how many wait
@@ -121,8 +131,14 @@ export type Block =
   /** Cards of one place, in their order. */
   | { kind: "rows"; key: string; stand: Stand; rows: Entry[] }
   /** What a cut list leaves out: the shelf's "+ N more", the Archive's
-   * "Show older". */
-  | { kind: "more"; key: string; of: "working" | "archived"; count: number }
+   * "Show older"; under the Archive's section, "All in the archive", with
+   * how many it holds. */
+  | {
+      kind: "more"
+      key: string
+      of: "working" | "archived" | "archive"
+      count: number
+    }
   /** A parent's children at work past the first three: "↳ + 4 more at
    * work", by its card's key. */
   | { kind: "more"; key: string; of: "children"; parent: string; count: number }
@@ -138,9 +154,12 @@ export type GroupBlock = Extract<Block, { kind: "group" }>
 /** A tab's count, and whether it is the Person's turn there. */
 export type TabCount = { count: number; calls: boolean }
 
-/** The Inbox as `sidebarOf` says it, the list still in its blocks. */
+/** The Inbox as `sidebarOf` says it, the list still in its blocks; in
+ * sections, Later and the Archive apart, at the list's foot (`tail`),
+ * after the open Panes. */
 export type Inbox = Pick<Drawn, "tabs" | "yours" | "zero" | "keys"> & {
   blocks: Block[]
+  tail?: Block[]
 }
 
 /** How many of Working the Inbox's shelf shows before "+ N more": its
@@ -153,6 +172,27 @@ export const CHILDREN = 3
 /** How many archived Threads the Archive draws before "Show older": a
  * list over about 200 rows is not drawn whole (ADR 0088, decision 7). */
 export const ARCHIVE_SHOWN = 200
+
+/** How many archived Threads the Archive's section shows before "All in
+ * the archive". */
+export const ARCHIVE_FIRST = 3
+
+/** The sections of the list with every place in it, in their order (ADR
+ * 0188): the Inbox's parts, the open Panes that are no Task's, then
+ * Later and the Archive, which first show folded. */
+export type Section =
+  "turn" | "open" | "working" | "panes" | "later" | "archive"
+const SHUT: ReadonlySet<Section> = new Set(["later", "archive"])
+
+/** A section's key, its head's and its fold's. */
+export const sectionKey = (section: Section): string => `section:${section}`
+
+/** Whether `section` is folded, by what the Person `turned` from how it
+ * first shows. */
+export const sectionFolded = (
+  section: Section,
+  turned: ReadonlySet<string>
+): boolean => turned.has(sectionKey(section)) !== SHUT.has(section)
 
 /** The Inbox's parts, in their order (decision 3). */
 const PARTS = ["turn", "open", "working"] as const
@@ -266,8 +306,12 @@ export function inboxOf(
   // Later and the Archive are put in order only where they are read: the
   // Archive has no bound (ADR 0088, decision 7), and the tabs count them
   // by how many each holds.
-  const later = zeroed || view.tab === "later" ? entries("later", oldest) : []
-  const archived = view.tab === "archive" ? entries("archived", newest) : []
+  const folded = view.folded ?? new Set<string>()
+  // In sections, a place is read while its section is unfolded.
+  const reads = (tab: "later" | "archive") =>
+    view.sections ? !sectionFolded(tab, folded) : view.tab === tab
+  const later = zeroed || reads("later") ? entries("later", oldest) : []
+  const archived = reads("archive") ? entries("archived", newest) : []
   const zero = zeroed
     ? {
         ...zeroOf(works.length, later, view, now),
@@ -280,7 +324,6 @@ export function inboxOf(
     working: view.working === false ? [] : working,
   }
   const byProject = view.group === "project"
-  const folded = view.folded ?? new Set<string>()
   // A child goes in its parent's group (decision 24).
   const rootOf = (row: Row) => {
     let root = row
@@ -291,7 +334,57 @@ export function inboxOf(
     }
     return root
   }
+  // Every place in one list, each under its head: the Inbox's parts
+  // whole, then, apart, Later and the Archive, its last few unless `more`.
+  const sections = view.sections
+    ? {
+        blocks: [
+          ...(zero ? [{ kind: "zero" as const, key: "zero", ...zero }] : []),
+          ...sectionOf("turn", folded, yours, () =>
+            partsOf({ turn }, "", folded, asks)
+          ),
+          ...sectionOf("open", folded, open.length, () => [
+            cards("open", "open", open),
+          ]),
+          // Working counts what works; where nothing does, its head
+          // says what its Threads wait on, and counts those (ADR 0168).
+          ...sectionOf(
+            "working",
+            folded,
+            works.length || working.length,
+            () => workingOf("working", familiesOf(working), folded),
+            works.length === 0
+          ),
+        ],
+        tail: [
+          ...sectionOf("later", folded, by.later.length, () =>
+            laterOf(later, now)
+          ),
+          ...sectionOf("archive", folded, by.archived.length, () => {
+            const cut = !view.more && archived.length > ARCHIVE_FIRST
+            return [
+              cards(
+                "archive",
+                "archived",
+                cut ? archived.slice(0, ARCHIVE_FIRST) : archived
+              ),
+              ...(cut
+                ? [
+                    {
+                      kind: "more" as const,
+                      key: "archive:more",
+                      of: "archive" as const,
+                      count: archived.length,
+                    },
+                  ]
+                : []),
+            ]
+          }),
+        ],
+      }
+    : undefined
   const blocks = ((): Block[] => {
+    if (sections) return sections.blocks
     switch (view.tab) {
       case "inbox":
         return [
@@ -322,6 +415,7 @@ export function inboxOf(
     },
     yours,
     blocks,
+    ...(sections ? { tail: sections.tail } : {}),
     ...(zero ? { zero } : {}),
     // At work, each child under its parent, not by when it began.
     keys: [
@@ -385,6 +479,40 @@ function inbox(
         ]
       : []),
     ...more("working", working.length - shown),
+  ]
+}
+
+/** The words of each section's head; Working's where nothing works says
+ * what its Threads wait on (ADR 0168). */
+const SECTION_WORDS: Readonly<Record<Exclude<Section, "panes">, string>> = {
+  turn: STAND_WORDS.turn,
+  open: STAND_WORDS.open,
+  working: STAND_WORDS.working,
+  later: STAND_WORDS.later,
+  archive: STAND_WORDS.archived,
+}
+
+/** The section `section` of `count`: none when it holds nothing; else its
+ * head, and, unless the Person `turned` it shut, what `held` says it
+ * holds. The Archive's head says no number: it has no bound. */
+function sectionOf(
+  section: Exclude<Section, "panes">,
+  turned: ReadonlySet<string>,
+  count: number,
+  held: () => Block[],
+  waits = false
+): Block[] {
+  if (count === 0) return []
+  const folded = sectionFolded(section, turned)
+  return [
+    {
+      kind: "section",
+      key: sectionKey(section),
+      label: waits ? STAND_WORDS.waits_on : SECTION_WORDS[section],
+      ...(section === "archive" ? {} : { count }),
+      folded,
+    },
+    ...(folded ? [] : held()),
   ]
 }
 

@@ -68,7 +68,10 @@ PR.
   one card. The Window's root draws one layout or the other over the same
   hooks, Bar and Top layer, by a switch that is this device's view
   (`window/which.ts`): the action `window.next`, and Settings → General.
-  Here says which is drawn (`next`). While it draws no Pane, the Tiling's
+  Here says which is drawn (`next`). Its sidebar is the sidebar's own
+  list in sections (`Sections`, `sidebar/README.md`), under "+ New" and
+  Search and over the gear, each an action there is. While it draws no
+  Pane, the Tiling's
   keys are not in force there and no Pane is looked at, so a call still
   tells. Only the root takes `next/`, through
   its door, and `next/` takes none of the old layout

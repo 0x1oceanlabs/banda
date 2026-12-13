@@ -12,7 +12,7 @@
  */
 import { NO_PROJECT } from "@banda/ui/lib/projects"
 import { STAND_WORDS, type Stand } from "@banda/ui/status"
-import type { Block, Entry } from "./inbox"
+import { type Block, type Entry, sectionKey } from "./inbox"
 import { paneKey, type PaneRow } from "./panes"
 import { itemKey } from "./rows"
 
@@ -105,6 +105,12 @@ export function itemsOf(blocks: readonly Block[]): Item[] {
         grouped = true
         put(block)
         break
+      case "section":
+        // What it holds follows it, as a group's does.
+        at = { region: block.key, place: block.label }
+        grouped = true
+        put(block)
+        break
       case "head":
       case "divider":
         if (grouped) put(block)
@@ -142,19 +148,26 @@ export function itemsOf(blocks: readonly Block[]): Item[] {
 }
 
 /** The section "Panes" of `rows`, which closes the list: its head with
- * their count, and each as a stop. None for no rows. */
-export function panesSection(rows: readonly PaneRow[]): Item[] {
+ * their count, and each as a stop. None for no rows. Where the list is in
+ * sections, it is one of them: its head folds it, and says whether it is
+ * `folded`. */
+export function panesSection(
+  rows: readonly PaneRow[],
+  folded?: boolean
+): Item[] {
   if (rows.length === 0) return []
-  const at = { region: PANES_REGION, place: PANES }
-  const head: Piece = {
-    kind: "head",
-    key: "panes:head",
-    label: PANES,
-    count: rows.length,
-  }
+  const said = { label: PANES, count: rows.length }
+  const head: Piece =
+    folded === undefined
+      ? { kind: "head", key: "panes:head", ...said }
+      : { kind: "section", key: sectionKey("panes"), ...said, folded }
+  // A section among the others closes no list (`closes`): Later and the
+  // Archive follow it, and under the pointer it keeps its place as they do.
+  const region = folded === undefined ? PANES_REGION : head.key
+  const at = { region, place: PANES }
   return [
     { kind: "piece", key: head.key, ...at, piece: head },
-    ...rows.map((pane): Item => ({
+    ...(folded ? [] : rows).map((pane): Item => ({
       kind: "piece",
       key: paneKey(pane.id),
       ...at,

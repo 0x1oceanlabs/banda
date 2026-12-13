@@ -22,6 +22,7 @@ import { type Item, itemsOf, panesSection } from "./flat"
 import {
   inboxOf,
   projectCallsOf,
+  sectionFolded,
   type Tab,
   type TabCount,
   type Zero,
@@ -29,6 +30,8 @@ import {
 import { type Open, panesOf, withPanes } from "./panes"
 import { type Elsewhere, type Row, rowsOf } from "./rows"
 import type { Settings } from "./settings"
+
+const NONE: ReadonlySet<string> = new Set()
 
 /** What the sidebar is given. */
 export type SidebarInput = {
@@ -65,6 +68,10 @@ export type SidebarInput = {
      * groups folded, and the parents whose children at work they
      * unfolded past three. */
     folded?: ReadonlySet<string>
+    /** Every place in one list, each a section under a head that folds
+     * (ADR 0188): Your turn, Open, Working, the open Panes, then Later
+     * and the Archive, folded as they first show. `tab` is the Inbox. */
+    sections?: boolean
     /** When inbox zero last told how many sleep until Someday, as this
      * device keeps it; it tells once a week (decision 12). */
     someday?: number
@@ -126,7 +133,11 @@ export function sidebarOf({
       rowsOf(lists, host.projects, now, host.name)
     ),
   ]
-  const { blocks, ...inbox } = inboxOf(
+  const {
+    blocks,
+    tail = [],
+    ...inbox
+  } = inboxOf(
     rows,
     { ...view, group: settings.group, ...settings.inbox },
     now,
@@ -145,7 +156,13 @@ export function sidebarOf({
   const listed = (items: Item[]): Item[] => {
     if (view.tab !== "inbox" || open.length === 0) return items
     const placed = withPanes(items, panesOf(open, lists, projects), focus)
-    return [...placed.items, ...panesSection(placed.loose)]
+    return [
+      ...placed.items,
+      ...panesSection(
+        placed.loose,
+        view.sections ? sectionFolded("panes", view.folded ?? NONE) : undefined
+      ),
+    ]
   }
   const countOf = (count: Count): BarCount => {
     const taken = present.filter(({ row }) =>
@@ -158,7 +175,7 @@ export function sidebarOf({
   }
   return {
     ...inbox,
-    items: listed(itemsOf(blocks)),
+    items: [...listed(itemsOf(blocks)), ...itemsOf(tail)],
     counts: {
       asking: countOf("asking"),
       done: countOf("done"),

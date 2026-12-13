@@ -77,19 +77,23 @@ const FIRST: ViewState = {
 /**
  * One list's view, kept outside React. The small inbox's (`small`, ADR
  * 0098, decision 22) is its Inbox alone: it shows no other tab, folds
- * nothing, shows no cut list whole, and tells nothing of Someday.
+ * nothing, shows no cut list whole, and tells nothing of Someday. A list
+ * in `sections` (ADR 0188) has every place under one another: it has no
+ * tab to show either, and folds its sections as a group is folded.
  */
 export class SidebarView implements Readable<ViewState> {
   readonly #held: Store<ViewState>
   readonly small: boolean
+  readonly sections: boolean
   // The element the list scrolls in, once drawn; where each tab was
   // left; the block a tab is shown at, until it is drawn.
   #list: HTMLElement | null = null
   readonly #scrolls = new Map<Tab, number>()
   #at: string | undefined
 
-  constructor(small = false) {
+  constructor(small = false, sections = false) {
     this.small = small
+    this.sections = sections
     this.#held = new Store<ViewState>({
       ...FIRST,
       someday: small ? Date.now() : toldSomeday(),
@@ -133,7 +137,7 @@ export class SidebarView implements Readable<ViewState> {
    */
   readonly show = (next: Tab, block?: string) => {
     const { tab } = this.get()
-    if (this.small || next === tab) return
+    if (this.small || this.sections || next === tab) return
     const list = this.#list
     const scroller = scrollerOf(list)
     if (scroller) this.#scrolls.set(tab, scroller.scrollTop)
@@ -217,12 +221,12 @@ const whole = (view: ViewState) => view
 
 /**
  * A list's view, made as the list is first drawn (`small` for the small
- * inbox's), and how it stands now. The list scrolls in the element
+ * inbox's, `sections` for the list in sections), and how it stands now. The list scrolls in the element
  * `scrollsIn` takes, which keeps each tab where it was left: apart from
  * the view, else React's compiler reads the whole view as a ref.
  */
-export function useSidebarView(small = false) {
-  const [view] = useState(() => new SidebarView(small))
+export function useSidebarView(small = false, sections = false) {
+  const [view] = useState(() => new SidebarView(small, sections))
   const state = useStore(view, whole)
   useLayoutEffect(() => view.scrollBack(), [view, state.tab])
   return { view, state, scrollsIn: view.scrollsIn }

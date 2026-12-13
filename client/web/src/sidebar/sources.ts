@@ -19,7 +19,10 @@
  *
  * A new kind of row comes in here (`border.test.ts`).
  */
-import { sameData, sameEach } from "@banda/core"
+import type { ProjectId } from "@banda/contract"
+import { type Here, sameData, sameEach } from "@banda/core"
+import { useHere } from "@banda/core/react"
+import type { PaneState } from "@banda/ui/pane"
 import { useCallback, useContext, useDeferredValue, useMemo } from "react"
 import { useLaterClock, useLists } from "../calls/stores"
 import {
@@ -114,6 +117,25 @@ export function useOpenPanes(): Opened {
   const at = all.find((one) => one.open.id === focus)
   const task = at && (at.own ?? at.open.task)
   return useMemo(() => ({ open, ...(task ? { task } : {}) }), [open, task])
+}
+
+const paneHere = (here: Here) => here.pane
+
+/**
+ * Whether a Pane is the one in focus, by what it shows, as Here says the
+ * Pane in focus (`Here.pane`, ADR 0087, decision 4): for a list the
+ * Window hands no such word, as the new window's (ADR 0188).
+ */
+export function useCurrent(): (project: ProjectId, pane: PaneState) => boolean {
+  const { shows } = useContext(NamingContext)
+  const at = useHere(paneHere, sameData)
+  return useCallback(
+    (project, pane) =>
+      at?.subject !== undefined &&
+      at.project === project &&
+      at.subject === shows(pane),
+    [at, shows]
+  )
 }
 
 /** What the Window calls the Pane of `row` now (`Naming`), drawn again
