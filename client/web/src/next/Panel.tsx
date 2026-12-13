@@ -3,7 +3,7 @@
  * 0188): + opens a Pane beside the Agent, ⤢ gives the panel the whole
  * card and back, ◨ hides the panel and shows it. They keep nothing: a
  * pick is the Pane's own open into the Group (`handleOf`), and a side
- * whole is the engine's own fact of its column (`cardOf`). A click
+ * whole is what this device looks at (`View.whole`, read by `cardOf`). A click
  * leaves the focus in the tile, as a tab's does. + ends with what the
  * Task closed last, while the engine keeps one (row 56): the line runs
  * the action its key runs (`pane.reopen`).

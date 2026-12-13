@@ -18,6 +18,13 @@
 //!   the Pane that takes its place; else to the column on the left.
 //! - **The screen** stays on its workspace; one that goes leaves it on
 //!   the one that takes its place.
+//! - **A side whole** (ADR 0188; #3254). A column the Person gave its
+//!   Group's card whole, as they hid the side panel or spread it, stays
+//!   so while it stands, its Group has another column, and the focus of
+//!   its workspace is in no other column of that Group. The focus gone
+//!   to the other side takes it back, by a gesture or after a close;
+//!   the focus gone to another Group keeps it. What an Agent opens moves
+//!   no focus (law 1), so a panel hidden stays hidden.
 //!
 //! It reads the arrangement by its IDs alone, as text ([`Shape`]), so it
 //! asks nothing of what a Pane shows, and a client hands it no more.
@@ -44,6 +51,10 @@ pub struct ShapeWorkspace {
 #[ts(export, export_to = "workspaces/")]
 pub struct ShapeColumn {
     pub id: String,
+    /// Its Group, by its ID: which columns stand in one. Left out, none.
+    #[serde(default)]
+    #[ts(optional)]
+    pub group: Option<String>,
     pub panes: Vec<ShapePane>,
 }
 
@@ -81,6 +92,12 @@ pub struct View {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[ts(as = "Option<BTreeMap<String, Vec<String>>>", optional)]
     pub trail: BTreeMap<String, Vec<String>>,
+    /// The columns that have their Group's card whole, by ID, in the
+    /// arrangement's order: a side the Person gave all of the card, the
+    /// other one hidden behind it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub whole: Vec<String>,
 }
 
 /// How many Panes a workspace's trail remembers.
@@ -134,6 +151,7 @@ pub fn look(shape: &Shape, view: &View, aim: Option<&str>) -> View {
         if !trail.is_empty() {
             next.trail.insert(workspace.id.clone(), trail);
         }
+        next.whole.extend(whole_in(workspace, view, focus));
     }
     next.current = (shape.0.get(current)).map(|workspace| Held {
         id: workspace.id.clone(),
@@ -192,6 +210,27 @@ fn trail_of(workspace: &ShapeWorkspace, view: &View, focused: Option<&str>) -> V
     trail.split_off(over)
 }
 
+/// The workspace's columns that keep their Group's card whole, with its
+/// focus on column `focus`: of those the view names, each that shares its
+/// Group with another column here, the focus in none of those others.
+fn whole_in<'a>(
+    workspace: &'a ShapeWorkspace,
+    view: &'a View,
+    focus: usize,
+) -> impl Iterator<Item = String> + 'a {
+    let columns = &workspace.columns;
+    let beside = |column: &ShapeColumn, other: &ShapeColumn| {
+        other.id != column.id && other.group.is_some() && other.group == column.group
+    };
+    (columns.iter())
+        .filter(move |column| {
+            view.whole.contains(&column.id)
+                && columns.iter().any(|other| beside(column, other))
+                && !(columns.get(focus)).is_some_and(|at| beside(column, at))
+        })
+        .map(|column| column.id.clone())
+}
+
 /// Where a held ID stands among `len` things, each named by `id`: where
 /// it is now; gone, the place it had, which the one after it took; none
 /// held, the first.
@@ -225,6 +264,7 @@ mod tests {
     fn workspace(id: &str, columns: &[&[&str]]) -> ShapeWorkspace {
         let columns = columns.iter().map(|panes| ShapeColumn {
             id: format!("column of {}", panes[0]),
+            group: None,
             panes: (panes.iter())
                 .map(|pane| ShapePane {
                     id: (*pane).to_owned(),
@@ -240,6 +280,32 @@ mod tests {
     /// One workspace, `w`.
     fn one(columns: &[&[&str]]) -> Shape {
         Shape(vec![workspace("w", columns)])
+    }
+
+    /// One workspace, `w`, of Groups: each a name and its columns, named
+    /// as `workspace` names them.
+    fn grouped(groups: &[(&str, &[&[&str]])]) -> Shape {
+        let columns = groups.iter().flat_map(|(group, columns)| {
+            let mut columns = workspace("w", columns).columns;
+            for column in &mut columns {
+                column.group = Some((*group).to_owned());
+            }
+            columns
+        });
+        Shape(vec![ShapeWorkspace {
+            id: "w".to_owned(),
+            columns: columns.collect(),
+        }])
+    }
+
+    /// `view` with the column of `pane` given its Group's card whole, as
+    /// a client's gesture sets it.
+    fn whole(view: &View, pane: &str) -> View {
+        let whole = vec![format!("column of {pane}")];
+        View {
+            whole,
+            ..view.clone()
+        }
     }
 
     /// The Pane in focus on the workspace on screen.
@@ -396,6 +462,72 @@ mod tests {
         let view = after(&before, &["b"]);
         let apart = one(&[&["a"], &["b"]]);
         assert_eq!(focused(&look(&apart, &view, None)), "b");
+    }
+
+    #[test]
+    fn a_side_whole_stays_until_the_focus_goes_to_its_groups_other_side() {
+        // A Task's Thread and its side panel; beside it, another Task.
+        let shape = grouped(&[("t", &[&["thread"], &["files"]]), ("u", &[&["other"]])]);
+        let hidden = whole(&after(&shape, &["thread"]), "thread");
+        let looked = look(&shape, &hidden, None);
+        assert_eq!(looked.whole, ["column of thread"]);
+        // Its Agent opens a Pane: no focus moves (law 1), the panel
+        // stays hidden.
+        let more = grouped(&[
+            ("t", &[&["thread"], &["files", "diff"]]),
+            ("u", &[&["other"]]),
+        ]);
+        assert_eq!(look(&more, &looked, None).whole, ["column of thread"]);
+        // The Person goes to another Task and comes back: hidden still.
+        let away = look(&shape, &looked, Some("other"));
+        assert_eq!(away.whole, ["column of thread"]);
+        assert_eq!(look(&shape, &away, Some("thread")).whole, looked.whole);
+        // They go to a Pane of the panel: the two stand beside each
+        // other, and going back to the Thread hides nothing again.
+        let beside = look(&shape, &looked, Some("files"));
+        assert_eq!(beside.whole, Vec::<String>::new());
+        assert_eq!(look(&shape, &beside, Some("thread")).whole.len(), 0);
+    }
+
+    #[test]
+    fn a_close_that_sends_the_focus_to_the_other_side_takes_the_side_back() {
+        // The panel whole, a Pane of it in focus after the Thread. That
+        // Pane closes, by anyone, and the focus goes back to the Thread
+        // (decision 7) with no gesture: the panel stands, and is whole no
+        // more.
+        let shape = grouped(&[("t", &[&["thread"], &["files", "diff"]])]);
+        let spread = whole(&after(&shape, &["thread", "diff"]), "files");
+        assert_eq!(look(&shape, &spread, None).whole, ["column of files"]);
+        let closed = grouped(&[("t", &[&["thread"], &["files"]])]);
+        let looked = look(&closed, &spread, None);
+        assert_eq!(focused(&looked), "thread");
+        assert_eq!(looked.whole, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_group_left_with_one_column_has_no_side_whole() {
+        let shape = grouped(&[("t", &[&["thread"], &["files"]])]);
+        let hidden = whole(&after(&shape, &["thread"]), "thread");
+        let alone = grouped(&[("t", &[&["thread"]])]);
+        let looked = look(&alone, &hidden, None);
+        assert_eq!(looked.whole, Vec::<String>::new());
+        // A Pane that comes beside it later is not hidden by a side
+        // nobody saw whole.
+        assert_eq!(look(&shape, &looked, None).whole.len(), 0);
+        // A column in no Group is never a side.
+        let loose = one(&[&["thread"], &["files"]]);
+        assert_eq!(look(&loose, &hidden, None).whole.len(), 0);
+    }
+
+    #[test]
+    fn two_views_over_one_arrangement_keep_each_its_own_side_whole() {
+        // Rule 5 of the window: one device hides the panel, the other
+        // looks at the same Task and sees the two sides.
+        let shape = grouped(&[("t", &[&["thread"], &["files"]])]);
+        let here = whole(&after(&shape, &["thread"]), "thread");
+        let there = after(&shape, &["files"]);
+        assert_eq!(look(&shape, &here, None).whole, ["column of thread"]);
+        assert_eq!(look(&shape, &there, None).whole.len(), 0);
     }
 
     #[test]

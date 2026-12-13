@@ -9,7 +9,7 @@
 import type { Closed } from "@banda/contract/workspaces"
 import type { Args } from "@banda/ui/module"
 import type { PaneState } from "@banda/ui/pane"
-import { logged, type Plan } from "./arrange"
+import type { Plan } from "./arrange"
 import type { Entry, Identity, Workspace, Workspaces } from "./model"
 import { entries, focusedColumn, free, runOf, samePane, share } from "./model"
 
@@ -29,22 +29,16 @@ type InCard = {
   /** The Pane that has the focus. */
   focus: string | undefined
   /** The side that has the card whole, where it has two: the column the
-   * focus is in is `full`, the engine's fact (`workspaces.maximize`, the
-   * old window's Mod+F). `agent`: the Person hid the side panel, and a
-   * Pane an Agent opens since stays behind it (#2742, row 38); `panel`:
-   * it has the whole card. */
+   * focus is in is `whole`, what this device looks at (`View.whole`; the
+   * model's `look` keeps it while the focus stays there). `agent`: the
+   * Person hid the side panel, and a Pane an Agent opens since stays
+   * behind it (#2742, row 38); `panel`: it has the whole card. */
   whole?: "agent" | "panel"
-  /** The two sides' columns, the ones the buttons ask for whole: the
-   * Thread's, and the one of the Pane in front. None where the two share
-   * a column, as the Person may have stacked them in the old window:
-   * one column's fact cannot say which side has the card. */
+  /** The two sides' columns: the Thread's, and the one of the Pane in
+   * front. None where the two share a column, as the Person may have
+   * stacked them in the old window: one column cannot say which side has
+   * the card, and has no width of the Agent's alone. */
   columns?: { thread: string; panel: string }
-  /** The columns `full` still that the card shows as no side whole: a
-   * side is whole only while the focus stays in it, and an Agent alone
-   * has no side to hide. The card asks the engine to take each back
-   * (`sided`), so going back finds the two beside each other, and a Pane
-   * that comes beside an Agent is not hidden by a width nobody saw. */
-  left: readonly string[]
   /** The share of the card the Agent's column has, as the Person sized
    * the Thread's column (`workspaces.size`); none for the look's own, as
    * where the two sides are not two columns. */
@@ -93,19 +87,12 @@ export function cardOf(
     front,
     focus: focus?.id,
     ...(two && {
-      ...(at.full && { whole: focus === thread ? "agent" : "panel" }),
+      ...(at.whole && { whole: focus === thread ? "agent" : "panel" }),
       columns: { thread: agent.id, panel: panel.id },
       // The Agent's column alone is as wide as it says: one that holds
       // the two sides says how wide the two are.
       ...(agent.width !== undefined && { width: share(agent.width) }),
     }),
-    // With no Agent's column, as with room for one side only, a column's
-    // width is the old window's to read: the card leaves it as it is.
-    left: agent
-      ? run
-          .filter((column) => column.full && !(two && column === at))
-          .map((column) => column.id)
-      : [],
   }
 }
 
@@ -136,18 +123,6 @@ export function paneOf({ kind, args }: Closed): PaneState {
   return { kind, args: args as Args }
 }
 
-/**
- * What gives a side the card whole, or takes it back: its `column` the
- * whole screen wide, the one call the key ends in too (`column.maximize`,
- * `resized`). The side asked for has the focus first, so it is the one
- * the card reads.
- */
-export function sided(column: string, full: boolean): Plan {
-  return {
-    command: { method: "workspaces.maximize", params: { column, full } },
-  }
-}
-
 /** What keeps the Agent's `column` a `share` of the card wide, as the
  * Person dragged it (`workspaces.size`); with none, the look's own. */
 export function sized(column: string, share?: number): Plan {
@@ -155,22 +130,6 @@ export function sized(column: string, share?: number): Plan {
     command: {
       method: "workspaces.size",
       params: { column, ...(share !== undefined && { width: free(share) }) },
-    },
-  }
-}
-
-/**
- * What takes back a column the card shows as no side whole (`left`),
- * asked by the card itself and not by a gesture. One the engine refuses
- * is logged as ever, and `stop` hears of it, so the card asks for that
- * column no more: it never asks in a loop (#3254).
- */
-export function givenBack(column: string, stop: () => void): Plan {
-  return {
-    ...sided(column, false),
-    refused: (error) => {
-      logged(error)
-      stop()
     },
   }
 }

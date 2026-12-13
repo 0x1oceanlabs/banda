@@ -22,4 +22,10 @@ active: { [key in string]: Held },
  * last one last and each once: where the focus goes back to after a
  * close.
  */
-trail?: { [key in string]: Array<string> }, };
+trail?: { [key in string]: Array<string> }, 
+/**
+ * The columns that have their Group's card whole, by ID, in the
+ * arrangement's order: a side the Person gave all of the card, the
+ * other one hidden behind it.
+ */
+whole?: Array<string>, };

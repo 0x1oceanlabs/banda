@@ -86,17 +86,20 @@ PR.
   rows 36, 37, 42 and 84). A Pane alone keeps a tile's header. The
   side panel's buttons end the tabs' row (`next/Panel.tsx`, row 38): +
   opens one of the Panes New's start offers as "or open" (`choicesOf`),
-  into the Group; ⤢ gives the panel the whole card, ◨ hides it. Neither
-  is kept by the window: a side whole is its column `full`, the engine's
-  fact (`workspaces.maximize`), read by `cardOf` for the side the focus
-  is in, so Mod+F asks what the buttons ask, a Pane the Person goes to
-  shows, and a Pane an Agent opens behind a hidden panel is a dot on ◨,
-  which then stands in the Agent's head. A side is whole only while the
-  focus stays in it: a column `full` still that the card shows as no
-  side whole, one the Person left or an Agent's with nothing beside it,
-  the card asks the engine to take back (`left` of `cardOf`), so the two
-  stand beside each other once more. A Thread and a Pane stacked in one
-  column have no ⤢ and no ◨: one column's fact cannot say which side
+  into the Group; ⤢ gives the panel the whole card, ◨ hides it. A side
+  whole is what this device looks at, as its focus is (`View.whole`,
+  the column's `whole` in the page's model; #3254): another window on
+  the same machine keeps its own. `cardOf` reads it for the side the
+  focus is in, and Mod+F in the new window does what the buttons do,
+  one change of the view (`sideWhole`; `column.maximize` as
+  `window/keys.ts` runs it there). A side is whole only while the focus
+  stays in it, and that rule is the model's (`look`,
+  `platform/tiling/src/view.rs`), so the card watches nothing: a Pane
+  the Person goes to shows, one closed that sends the focus back shows
+  the two sides, and a Pane an Agent opens behind a hidden panel moves
+  no focus and is a dot on ◨, which then stands in the Agent's head. A
+  column `full` is the old window's alone. A Thread and a Pane stacked
+  in one column have no ⤢ and no ◨: one column cannot say which side
   has the card. The border between the two
   sides is dragged (`next/Border.tsx`, row 52): the Agent's column is as
   wide as the Thread's column says, the engine's `width` as a share of

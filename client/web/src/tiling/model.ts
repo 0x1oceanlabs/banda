@@ -81,6 +81,10 @@ export type Column = {
   width?: Width
   /** It takes the whole screen over its width (`maximize`). */
   full?: true
+  /** It has its Group's card whole, the Group's other side hidden behind
+   * it (ADR 0188): what this device looks at, never the engine's
+   * (`View.whole`, whose rule is the model's `look`). */
+  whole?: true
   /** How it shows its Panes; left out, as the look's `display` says. */
   display?: Display
   /** The Group it is in, with the columns beside it that name it too
@@ -917,6 +921,24 @@ export function maximize(state: Workspaces): Workspaces {
   const column = workspace.columns[workspace.focus]
   if (!column) return state
   return withFocused(state, { ...column, full: column.full ? undefined : true })
+}
+
+/**
+ * Gives the focused column its Group's card whole, or takes it back
+ * beside the Group's other side (the new window's card, ADR 0188): the
+ * view's alone, as the focus is, and the model's rule keeps it only
+ * while the focus stays there (`look`). Nothing where its Group has no
+ * other column: a side alone has none to hide.
+ */
+export function sideWhole(state: Workspaces): Workspaces {
+  const workspace = current(state)
+  const column = workspace.columns[workspace.focus]
+  const { start, end } = runOf(workspace.columns, workspace.focus)
+  if (column?.group === undefined || end - start < 2) return state
+  return withFocused(state, {
+    ...column,
+    whole: column.whole ? undefined : true,
+  })
 }
 
 /**
