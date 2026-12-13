@@ -2069,7 +2069,7 @@ mod tests {
     /// `NARROW_SLACK` lines above the rule's, whose ceiling falls to it:
     /// wide, so two PRs that each cut some do not redden `main` together.
     /// What either gains belongs in a module, or a part of its own.
-    const NARROW_SLACK: usize = 1000;
+    const NARROW_SLACK: usize = 950;
     // list: kernel-lines
     const KERNEL_LINES: usize = 21_850;
     // list: engine-lines
