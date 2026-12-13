@@ -59,6 +59,13 @@ woken by what is useful, with no bound of its own. Routing stays decision
    slice 2): its Project's facts go to those that hear every Project. Only
    what is written to that Arc itself waits for it.
 
+   A wake says which news a Task's turn was on when Banda opened it on an
+   App's news: the turn keeps that wait's label, in the App's word and
+   none of the Task's (`agents_turns.news`), and the wake carries it as
+   `told`: not for a Task woken from Later, nor from a Project not
+   trusted, and an older engine leaves it out (_added_ on 2026-12-13 by
+   central's word on #3300).
+
 4. **What an Arc hands up reaches the main Arc.** An Arc under the main one
    tells it what is the Person's to see, by ADR 0166's one road, as one Task
    tells another. Nothing new is carried; it is a use of the road.

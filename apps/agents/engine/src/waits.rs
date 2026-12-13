@@ -128,7 +128,11 @@ pub fn ended_elsewhere(
 ) -> Result<(), Error> {
     let subject = on.to_string();
     let here = store::thread(tx.sql(), on)?.is_some();
-    if here || !store::waiting(tx.sql(), TASK, &subject)?.contains(&thread) {
+    if here
+        || !store::waiting(tx.sql(), TASK, &subject)?
+            .iter()
+            .any(|(w, _)| *w == thread)
+    {
         return Ok(());
     }
     if let Some(news) = news {
@@ -167,7 +171,7 @@ pub fn turn_ended(
         "{} {ended}",
         watch_ended(tx, turn.thread, "ended its turn")?
     );
-    for waiter in waiting {
+    for (waiter, _) in waiting {
         if turn.answers() != Some(waiter) {
             tell(tx, waiter, &news)?;
         }
@@ -203,7 +207,7 @@ pub fn task_gone(
         return Ok(());
     }
     let news = watch_ended(tx, thread, how)?;
-    for waiter in waiting {
+    for (waiter, _) in waiting {
         if store::archived(tx.sql(), waiter)?.is_none() {
             tell(tx, waiter, &news)?;
         }
@@ -258,8 +262,8 @@ pub fn heard(tx: &mut Tx<'_>, event: &banda_kernel::Event) -> Result<(), Error> 
         }
         (_, None, Some(news)) => {
             store::renew_waits(tx.sql(), source, subject, tx.now())?;
-            for thread in store::waiting(tx.sql(), source, subject)? {
-                tell(tx, thread, news)?;
+            for (thread, label) in store::waiting(tx.sql(), source, subject)? {
+                tell_news(tx, thread, news, label.as_deref())?;
             }
             Ok(())
         }
@@ -342,6 +346,19 @@ pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
 /// Nothing in a Task that is not there. Banda's word of another
 /// Project's Task goes so too (`sent::said`).
 pub(crate) fn tell(tx: &mut Tx<'_>, thread: ThreadId, says: &str) -> Result<(), Error> {
+    tell_news(tx, thread, says, None)
+}
+
+/// [`tell`], of news of the App's wait called `label`: the turn it opens
+/// keeps that label, cut to [`TITLE`], so an Arc it wakes says which news
+/// that turn was on, in the App's word and none of the Task's (#3300).
+/// News joined into a turn that waits leaves that turn's as it was.
+fn tell_news(
+    tx: &mut Tx<'_>,
+    thread: ThreadId,
+    says: &str,
+    label: Option<&str>,
+) -> Result<(), Error> {
     let says = &short(says);
     let Some((_, agent)) = store::title_and_agent(tx.sql(), thread)? else {
         return Ok(());
@@ -394,7 +411,18 @@ pub(crate) fn tell(tx: &mut Tx<'_>, thread: ThreadId, says: &str) -> Result<(), 
     };
     emit(tx, by, thread, &posted)?;
     writer::make(tx, by, &turn, Event::Queue, None)?;
+    if let Some(label) = label {
+        let set = "UPDATE agents_turns SET news = ?2 WHERE id = ?1";
+        tx.sql()
+            .execute(set, rusqlite::params![turn.id, label_of(label)])?;
+    }
     Ok(())
+}
+
+/// What an App's wait is called, as a turn and a wake keep it: one line
+/// of [`TITLE`] characters, and `…` if it was cut.
+pub(crate) fn label_of(news: &str) -> String {
+    start(&one_line(news), TITLE)
 }
 
 /// How many of a Task's `latest` turns, the newest first, Banda opened

@@ -6,7 +6,12 @@ import type { TurnId } from "./TurnId";
 /**
  * What `agents.wake_arc` takes: `task`, of the Project it is carried from,
  * came to its Person's turn for `cause`, as its turn `mark` was the
- * latest, and wakes `arc`; nothing else of it, so a Project not trusted
- * puts no words into an Arc's turn.
+ * latest, which Banda opened on news of the App's wait called `told`,
+ * if it did, and wakes `arc`; nothing else of it, so a Project not
+ * trusted puts no words of its Tasks into an Arc's turn.
  */
-export type ArcWake = { arc: ThreadId, task: ThreadId, cause: Calls, mark?: TurnId, };
+export type ArcWake = { arc: ThreadId, task: ThreadId, cause: Calls, mark?: TurnId, 
+/**
+ * An older engine carries none (#3300).
+ */
+told?: string, };
