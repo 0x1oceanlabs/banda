@@ -12,8 +12,7 @@ const LONG_ROOM = 20
 /** The ceiling of a file of `lines` (Roma 2026-12-12): its lines and at
  * least `LONG_ROOM` more, rounded up to 50, so two PRs that each add a few
  * lines to a file whose ceiling was just set cannot meet at it. */
-export const longCeiling = (lines: number) =>
-  Math.ceil((lines + LONG_ROOM) / 50) * 50
+const longCeiling = (lines: number) => Math.ceil((lines + LONG_ROOM) / 50) * 50
 
 /** The lines of `file`, a path whole. */
 export const linesOf = (file: string) =>

@@ -90,9 +90,8 @@ const MAIN_LINES = 400
 test("main's root keeps under its ceiling, and the ceiling follows it down", () => {
   const file = join(root, "client/desktop/src/main.ts")
   const road = "move a part out into a file of its own"
-  expect(againstCeiling("main.ts", linesOf(file), MAIN_LINES, 0, road)).toEqual(
-    []
-  )
+  const wrong = againstCeiling("main.ts", linesOf(file), MAIN_LINES, 0, road)
+  expect(wrong).toEqual([])
 })
 
 /**
