@@ -37,6 +37,11 @@ scratch: boolean,
  */
 missing: boolean, 
 /**
+ * Why it did not open, in the engine's words; it is tried again
+ * (#2820).
+ */
+closed?: string, 
+/**
  * What stands for it beside its name (ADR 0070).
  */
 sign: Sign, 
