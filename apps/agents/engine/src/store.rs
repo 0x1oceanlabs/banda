@@ -4,11 +4,11 @@
 use crate::elsewhere::{Asker, Inbound, Place};
 use crate::full_access::Chosen;
 use crate::model::{
-    AccountUse, Archived, ArcsUnread, Asking, Body, ChangedLines, Crew, CrewEnded, CrewId,
-    CrewState, Failure, Image, ImageId, Item, ItemId, LISTED_MESSAGE, Lanes, Later, LatestTurn,
-    Offer, Opener, PlanStep, QuestionState, SessionTold, Settings, Subagent, SubagentId,
-    SubagentState, TaskKind, TaskStep, ThreadId, ThreadSummary, ToolContent, ToolStatus, TurnId,
-    TurnState, TurnView, Usage, VisualId, WaitsOn, Went, WrittenFrom,
+    AccountUse, Archived, Asking, Body, ChangedLines, Crew, CrewEnded, CrewId, CrewState, Failure,
+    Image, ImageId, Item, ItemId, LISTED_MESSAGE, Lanes, Later, LatestTurn, Offer, Opener,
+    PlanStep, QuestionState, SessionTold, Settings, Subagent, SubagentId, SubagentState, TaskKind,
+    TaskStep, ThreadId, ThreadSummary, ToolContent, ToolStatus, TurnId, TurnState, TurnView, Usage,
+    VisualId, WaitsOn, Went, WrittenFrom,
 };
 use crate::search;
 use banda_kernel::{AgentId, Error, Participant, ProjectId, Refusal};
@@ -1013,31 +1013,6 @@ pub fn unread(sql: &Connection, arc: ThreadId) -> Result<u32, Error> {
     Ok(sql
         .prepare_cached(UNREAD)?
         .query_row(params![arc], |row| row.get(0))?)
-}
-
-/// The Project's Arcs not archived, their unread messages added, and
-/// those that have any, the latest first: what its list says for the
-/// Arcs' folder, whatever the list keeps ([`ArcsUnread`]). Archived is
-/// read as the listing reads it: an Arc that moved after it was archived
-/// is back.
-pub fn arcs_unread(sql: &Connection) -> Result<ArcsUnread, Error> {
-    let mut arcs = sql.prepare(
-        "SELECT id FROM agents_threads
-         WHERE kind = 'arc'
-           AND (archived IS NULL OR updated_at > json_extract(archived, '$.at'))
-         ORDER BY updated_at DESC",
-    )?;
-    let arcs = arcs.query_map([], |row| row.get::<_, ThreadId>(0))?;
-    let mut sum = ArcsUnread::default();
-    for arc in arcs {
-        let arc = arc?;
-        let unread = unread(sql, arc)?;
-        if unread > 0 {
-            sum.unread = sum.unread.saturating_add(unread);
-            sum.of.push(arc);
-        }
-    }
-    Ok(sum)
 }
 
 /// A Thread's summary, then its Agent.
