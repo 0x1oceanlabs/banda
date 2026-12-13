@@ -54,8 +54,8 @@ PR.
   it by its own Project; so is a second main one a move brought into a
   Project. A Project reads once more after it elected, an election at a
   start reads again its hour long while one is main there, and after
-  that a Project that holds a main reads on every ten minutes while it is
-  open (`arcs::read_on`), electing none: so two main ones meet within ten
+  that a trusted Project that holds a main reads on every ten minutes
+  while it is open (`arcs::read_on`), electing none: so two main ones meet within ten
   minutes of their machines meeting, and the higher's Project turns it
   back (#3206). Of a Project not trusted,
   `agents.arcs` says the main Arc alone, `asleep`: woken by nothing, but
