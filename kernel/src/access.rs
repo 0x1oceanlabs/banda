@@ -113,7 +113,7 @@ fn decide(participant: &Participant, right: Right, standing: Standing) -> Result
         (Role::Viewer, _) => Err(Refusal::forbidden(
             "A viewer of this machine reads, and changes nothing.",
         )),
-        (Role::Member, Right::Administer) => Err(only_an_admin()),
+        (Role::Member, Right::Administer) => Err(Refusal::forbidden(ONLY_AN_ADMIN)),
         (Role::Admin, Right::Administer) if agent && !standing.trusted => {
             Err(Refusal::forbidden(format!(
                 "{} in a Project its Person trusts.",
@@ -141,11 +141,6 @@ fn decide(participant: &Participant, right: Right, standing: Standing) -> Result
 /// What a machine is told of anything its word may not run.
 fn only_marked_for_a_machine() -> Refusal {
     Refusal::forbidden("A machine's word runs only a method marked as coming from a machine.")
-}
-
-/// What a machine's own word to a Project of its own machine is told.
-pub(crate) fn only_to_another_machine() -> Refusal {
-    Refusal::invalid("A machine's own word goes only to another machine.")
 }
 
 /// Whether `author`'s word, carried from elsewhere to `name`, which
@@ -184,10 +179,6 @@ pub(crate) fn at_most_member(capped: bool, right: Right, method: &str) -> Result
         ))),
         false => Ok(()),
     }
-}
-
-fn only_an_admin() -> Refusal {
-    Refusal::forbidden(ONLY_AN_ADMIN)
 }
 
 /// The Persons of this machine and their roles (ADR 0179, decision 1),

@@ -874,7 +874,7 @@ command (with its ID)
   is looked up first, so one that ran gets its answer however late. One
   not run yet is refused `expired` past it, before its module sees it,
   and `expired` is kept as its answer, so a resend gets it too
-  (`Kernel::answer_until`; ADR 0082, decisions 4 and 16).
+  (`Kernel::answer_in`; ADR 0082, decisions 4 and 16).
 - Outbox rows are the kernel's bookkeeping, not records of the work. What a
   Person sees of an effect is the events its module writes.
 - A window loads a snapshot at sequence N, then streams the events after N.
