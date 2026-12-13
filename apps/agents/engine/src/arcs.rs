@@ -7,8 +7,9 @@
 //! Person makes an Arc, and so does the Agent of their main Arc, of a Task
 //! of its own Project; no other Agent does. Which Arc is main is elected
 //! here, never asked: where a Person has none, once each machine of theirs
-//! answered, the oldest of their Arcs, written by its own Project alone,
-//! so two machines come to the same one without talking ([`elect`]).
+//! answered, or after an hour those that did, the oldest of their Arcs,
+//! written by its own Project alone, so two machines that see each other
+//! come to the same one without talking ([`elect`]).
 
 use crate::model::{ArcOf, Fact, TaskKind, ThreadId, gathered};
 use crate::{emit, rules, starters, store};
@@ -163,9 +164,10 @@ pub fn elect_later(tx: &mut Tx<'_>, started: bool) -> Result<(), Error> {
 type Here = BTreeMap<PersonId, (Vec<(ThreadId, AgentId)>, Vec<ThreadId>)>;
 
 /// Elects the main Arc of each Person with Arcs here and none main: where
-/// every machine of theirs answered `agents.arcs` and no Arc there is
-/// main, the oldest of all, the lowest ID, if it is of this Project. One
-/// asleep, in a Project not trusted, is not elected, but main there counts.
+/// every machine of theirs answered `agents.arcs`, or on its last try
+/// those that did, and no Arc there is main, the oldest of all, the lowest
+/// ID, if it is of this Project ([`decide`]). One asleep, in a Project not
+/// trusted, is not elected, but main there counts.
 ///
 /// Two elections may make two main Arcs: at once, or as the engine started
 /// before every Project was open (#3186, until the kernel says when all
@@ -196,27 +198,10 @@ pub async fn elect(project: ModuleProject, effect: &Effect) -> Outcome {
         let author = Participant::Agent(agent);
         let read = project.read_everywhere("arcs", author, serde_json::json!({}));
         let (listed, answered, reached) = gathered::<ArcOf>(read.await);
-        let theirs = listed.iter().filter(|arc| arc.main).map(|arc| arc.task);
-        let lowest = mains.iter().copied().chain(theirs).min();
-        let others = mains.iter().filter(|main| Some(**main) != lowest);
-        let mut writes: Vec<_> = others.map(|main| (*main, false)).collect();
-        match lowest {
-            Some(_) => waits |= started && !mains.is_empty(),
-            None if !(answered && reached) => waits = true,
-            None => {
-                let awake = listed.iter().filter(|arc| !arc.asleep).map(|arc| arc.task);
-                let Some(oldest) = arcs.iter().map(|(arc, _)| *arc).chain(awake).min() else {
-                    continue;
-                };
-                // Its own Project elects it; until a main is read here,
-                // this reads again, as that election may have ended. One
-                // written reads once more.
-                waits = true;
-                if arcs.iter().any(|(arc, _)| *arc == oldest) {
-                    writes.push((oldest, true));
-                }
-            }
-        }
+        let local: Vec<_> = arcs.iter().map(|(arc, _)| *arc).collect();
+        let last = effect.attempts + 1 >= ELECT_TRIES;
+        let (writes, reads) = decide(&local, &mains, &listed, answered && reached, started, last);
+        waits |= reads;
         for (arc, main) in writes {
             // Not written, it reads again: the Arc may be archived since.
             let set = move |tx: &mut Tx<'_>| set_main(tx, id, person, arc, main);
@@ -233,6 +218,42 @@ pub async fn elect(project: ModuleProject, effect: &Effect) -> Outcome {
         return Outcome::Retry("a machine of the Person's did not answer".into());
     }
     Outcome::Done
+}
+
+/// What an election decides of one Person, from `arcs`, theirs here,
+/// those of them `mains`, and those `listed` elsewhere, `whole` if every
+/// Project and machine answered: which Arcs here to write main or not, and
+/// whether it reads again. Of the mains read, the lowest stays. With none,
+/// the oldest awake is elected by its own Project, once all answered or
+/// on the `last` try with those that did, so a machine lost for good holds
+/// no election (#3206); until a main is read here, it reads again, as that
+/// election may have ended, and one written reads once more.
+fn decide(
+    arcs: &[ThreadId],
+    mains: &[ThreadId],
+    listed: &[ArcOf],
+    whole: bool,
+    started: bool,
+    last: bool,
+) -> (Vec<(ThreadId, bool)>, bool) {
+    let theirs = listed.iter().filter(|arc| arc.main).map(|arc| arc.task);
+    let lowest = mains.iter().copied().chain(theirs).min();
+    let others = mains.iter().filter(|main| Some(**main) != lowest);
+    let mut writes: Vec<_> = others.map(|main| (*main, false)).collect();
+    if lowest.is_some() {
+        return (writes, started && !mains.is_empty());
+    }
+    if !whole && !last {
+        return (writes, true);
+    }
+    let awake = listed.iter().filter(|arc| !arc.asleep).map(|arc| arc.task);
+    let Some(oldest) = arcs.iter().copied().chain(awake).min() else {
+        return (writes, false);
+    };
+    if arcs.contains(&oldest) {
+        writes.push((oldest, true));
+    }
+    (writes, true)
 }
 
 /// This Project's Arcs, not archived, by Person.
@@ -303,6 +324,43 @@ mod tests {
         let (agent, started) = (AgentId::new(), Participant::Person(person));
         store::insert_thread(sql, &summary, agent, started, &Settings::default()).unwrap();
         (summary.id, agent)
+    }
+
+    /// An Arc listed elsewhere, main or not.
+    fn listed(task: ThreadId, main: bool) -> ArcOf {
+        ArcOf {
+            task,
+            project: ProjectId::new(),
+            hears: None,
+            main,
+            asleep: false,
+        }
+    }
+
+    #[test]
+    fn a_machine_that_does_not_answer_holds_the_election_until_its_last_try() {
+        let (older, newer) = (ThreadId::new(), ThreadId::new());
+        let elsewhere = [listed(newer, false)];
+        // Some machine did not answer: it reads again, and writes nothing.
+        let decided = decide(&[older], &[], &elsewhere, false, false, false);
+        assert_eq!(decided, (vec![], true));
+        // On the last try, those that answered elect the oldest.
+        let decided = decide(&[older], &[], &elsewhere, false, false, true);
+        assert_eq!(decided, (vec![(older, true)], true));
+        // The oldest is another Project's: it writes it, not this one.
+        let decided = decide(&[newer], &[], &[listed(older, false)], false, false, true);
+        assert_eq!(decided, (vec![], true));
+        // A main read anywhere stays, last try or not: the lower ID, and
+        // this Project turns its own other back.
+        let decided = decide(
+            &[newer],
+            &[newer],
+            &[listed(older, true)],
+            false,
+            false,
+            true,
+        );
+        assert_eq!(decided, (vec![(newer, false)], false));
     }
 
     #[test]
