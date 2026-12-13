@@ -601,7 +601,7 @@ mod tests {
     fn a_file_is_sealed_to_each_device_that_said_its_seal_key() {
         let state = tempfile::tempdir().unwrap();
         let paired = Paired::open(state.path(), PersonId::new()).unwrap();
-        paired.new_phrase(Owner::machine()).unwrap();
+        kept(&paired);
         let ((laptop, laptop_key), (phone, _)) = (pair(&paired, 1), pair(&paired, 2));
         let (laptop_s, phone_s) = (x25519::Identity::generate(), x25519::Identity::generate());
         assert!(!opens_by(&paired, &laptop_s), "said none yet");
@@ -662,7 +662,7 @@ mod tests {
         let mut log = paired.0.log.lock().unwrap();
         log.write(&paired.0.host, ahead, None, does).unwrap();
         drop(log);
-        let made = paired.new_phrase(Owner::machine()).unwrap();
+        let made = kept(&paired);
         let held = paired
             .0
             .log
@@ -741,7 +741,7 @@ mod tests {
     fn a_device_opens_a_file_by_the_key_it_unwraps_and_by_no_other() {
         let state = tempfile::tempdir().unwrap();
         let paired = Paired::open(state.path(), PersonId::new()).unwrap();
-        paired.new_phrase(Owner::machine()).unwrap();
+        kept(&paired);
         let (laptop, _) = pair(&paired, 1);
         let seal = x25519::Identity::generate();
         paired.say_seal(laptop, raw(&seal)).unwrap();
