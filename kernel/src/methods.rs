@@ -553,11 +553,11 @@ pub fn answer(answer: impl serde::Serialize) -> Result<serde_json::Value, Refusa
 /// Call, params: Open) -> Result<(), Refusal>`, and a stream's returns a
 /// [`Stream`](crate::Stream). It makes, on the type:
 ///
-/// - `fn method_right(name) -> Option<Right>`, for [`Module::right`](crate::Module::right);
-/// - `fn method_kind(name) -> Option<Kind>`, for [`Module::kind`](crate::Module::kind);
-/// - `async fn dispatch(&self, ask, name, params) -> Result<Value, Refusal>`,
+/// - `pub(crate) fn method_right(name) -> Option<Right>`, for [`Module::right`](crate::Module::right);
+/// - `pub(crate) fn method_kind(name) -> Option<Kind>`, for [`Module::kind`](crate::Module::kind);
+/// - `pub(crate) async fn dispatch(&self, ask, name, params) -> Result<Value, Refusal>`,
 ///   for [`Module::call`](crate::Module::call);
-/// - `async fn dispatch_stream(&self, ask, name, params) -> Result<Stream, Refusal>`,
+/// - `pub(crate) async fn dispatch_stream(&self, ask, name, params) -> Result<Stream, Refusal>`,
 ///   for [`Module::stream`](crate::Module::stream);
 /// - `fn method_tools(module) -> Vec<Tool>`, the lines marked `tool`, for
 ///   [`Module::tools`](crate::Module::tools); every line's params implement
