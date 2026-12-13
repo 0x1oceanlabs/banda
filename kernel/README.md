@@ -939,10 +939,16 @@ update with a step writes over it. A backup leaves it out.
 To go back:
 
 1. Stop the engine.
-2. Move the copy to the place of `project.sqlite3`, and delete
-   `project.sqlite3-wal` and `project.sqlite3-shm`. Moved, not copied:
-   a copy left beside a store with its very steps passes for that
-   store's way back at the next update.
+2. For each store with a copy beside it, move the copy to the place of
+   its `project.sqlite3`, and delete its `project.sqlite3-wal` and
+   `project.sqlite3-shm`. The stores are each Project's,
+   `projects/<id>/` in Banda's data folder, and the machine's own,
+   `machine/` in its state folder (`~/.local/share/banda` and
+   `~/.local/state/banda` on Linux, `banda-dev` for Banda Dev): an
+   update that steps the kernel steps them all, and the older build
+   refuses any one it left stepped.
+   Moved, not copied: a copy left beside a store with its very steps
+   passes for that store's way back at the next update.
 3. Start the older build.
 
 What was written since the update is lost. The copy holds what the store
