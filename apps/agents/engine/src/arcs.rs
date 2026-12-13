@@ -257,6 +257,19 @@ enum Pass {
     ReadsOn,
 }
 
+impl Pass {
+    /// Whether it elects, and whether it heals, from a read `whole` or not:
+    /// an election heals only where a machine did not answer, as a read
+    /// waits for every Project here to open (#3186, where the machine has
+    /// its scope, as an engine's has).
+    fn may(&self, whole: bool) -> (bool, bool) {
+        match self {
+            Pass::Elects { partly } => (whole || *partly, !whole),
+            Pass::ReadsOn => (false, false),
+        }
+    }
+}
+
 /// Reads this Project's Arcs and every other's of their Persons, and
 /// writes which here are main as [`decide`] says: whether it reads again.
 async fn pass(project: &ModuleProject, how: Pass) -> Result<bool, Error> {
@@ -275,10 +288,7 @@ async fn pass(project: &ModuleProject, how: Pass) -> Result<bool, Error> {
         let (listed, answered, reached) = gathered::<ArcOf>(read.await);
         let local: Vec<_> = arcs.iter().map(|(arc, _)| *arc).collect();
         let whole = answered && reached;
-        let (elects, heals) = match how {
-            Pass::Elects { partly } => (whole || partly, !whole),
-            Pass::ReadsOn => (false, false),
-        };
+        let (elects, heals) = how.may(whole);
         let (writes, reads) = decide(&local, &mains, &listed, elects, heals);
         waits |= reads;
         for (arc, main) in writes {
@@ -451,12 +461,12 @@ mod tests {
         // this Project turns its own other back.
         let decided = decide(&[newer], &[newer], &[listed(older, true)], true, false);
         assert_eq!(decided, (vec![(newer, false)], false));
-        // Its own main alone read: it reads on only where it heals, as a
-        // machine did not answer, not for being at a start (#3186).
-        let decided = decide(&[newer], &[newer], &[listed(older, false)], true, true);
-        assert_eq!(decided, (vec![], true));
-        let decided = decide(&[newer], &[newer], &[listed(older, false)], true, false);
-        assert_eq!(decided, (vec![], false));
+        // It heals only where a machine did not answer, at a start or not
+        // (#3186); reading on, it elects none.
+        assert_eq!(Pass::Elects { partly: false }.may(true), (true, false));
+        assert_eq!(Pass::Elects { partly: false }.may(false), (false, true));
+        assert_eq!(Pass::Elects { partly: true }.may(false), (true, true));
+        assert_eq!(Pass::ReadsOn.may(false), (false, false));
     }
 
     #[test]
