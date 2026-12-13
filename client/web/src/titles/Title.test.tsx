@@ -57,12 +57,12 @@ test("a title whose Item no App lists, or whose App cannot rename it, is the pla
       [p]: [thread("t1", { pane: { kind: "terminal.terminal", args: {} } })],
     })
   ).toBe(plain)
-  // The frame's own is the same.
+  // The frame's own is the same: it takes this one's classes.
   const frame = readFileSync(
     join(import.meta.dirname, "../tiling/PaneFrame.tsx"),
     "utf8"
   )
-  expect(frame).toContain(`<h2 className="${PLAIN}">`)
+  expect(frame).toContain("<h2 className={PLAIN_TITLE}>")
 })
 
 test("a title finds its Thread itself: its words, as the Pane says them, open the Thread menu", () => {
