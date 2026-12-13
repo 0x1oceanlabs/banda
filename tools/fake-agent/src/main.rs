@@ -1218,10 +1218,11 @@ async fn turn(
         let long = words.contains("long");
         let at_once = words.contains("at once");
         let cue = (words.contains("on cue")).then(|| fake.setup(&session).folder.join("cue"));
-        let (asks, quiet, dies) = (
+        let (asks, quiet, dies, pause) = (
             words.contains("asks"),
             words.contains("quiet"),
             words.contains("dies"),
+            words.contains("pause"),
         );
         let waits = (words.contains("pending")).then(|| fake.setup(&session).folder.join("ended"));
         if waits.is_some() {
@@ -1262,6 +1263,10 @@ async fn turn(
                     tokio::time::sleep(Duration::from_millis(20)).await;
                 }
                 crew::command(&after, &its, false);
+                if pause {
+                    // A gap a little shorter than a test's quiet of 300 ms.
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                }
             }
             let found = SessionUpdate::AgentMessageChunk(text("The task finished."));
             let _ = say(&after, &its, found);

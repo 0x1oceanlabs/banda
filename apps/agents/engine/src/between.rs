@@ -21,7 +21,8 @@
 //! Agent checks on a build five times is done once, not five times. A
 //! Person's stop ends it all the same, and so do [`PATIENCE`] quiet
 //! minutes: a command that says nothing that long, as a server left
-//! running, is nothing to wait for.
+//! running, is nothing to wait for. Once the command ends, the turn has
+//! one whole quiet more for what the Agent says of it.
 //!
 //! A Thread runs one turn at a time: what the Agent does by itself opens
 //! its turn once the turn that ran has ended ([`Event::Open`]), and a turn
@@ -204,12 +205,17 @@ impl Listener {
                         ),
                     },
                     () = tokio::time::sleep(quiet) => if !calls.running() && !asking() {
-                        if !waits() || waited >= PATIENCE {
+                        if waits() && waited < PATIENCE {
+                            // It waits: its silence is not an Agent stuck.
+                            waited += 1;
+                            doings.waits(project, thread, turn.id);
+                        } else if waited > 0 && !waits() {
+                            // Its command ended since: one whole quiet
+                            // more for what it says of it (#3263).
+                            waited = 0;
+                        } else {
                             break Ending::new(TurnState::Done, None);
                         }
-                        // It waits: its silence is not an Agent stuck.
-                        waited += 1;
-                        doings.waits(project, thread, turn.id);
                     },
                 }
             }

@@ -4540,7 +4540,9 @@ async fn the_agents_own_turn_waits_while_a_command_of_its_runs_in_the_background
     let agents = Agents::new(harnesses()).quiet_after(Duration::from_millis(300));
     let world = World::new_with(root.path(), agents).await;
     let mut heard = world.doing().await;
-    let sent = world.send(None, "background pending").await;
+    // What it says of the command comes a little less than a quiet after
+    // the command ended: still in its turn (#3263).
+    let sent = world.send(None, "background pending pause").await;
     let view = went_on(&world, &sent, "Still running. ").await;
     let own = json!(view.turns[1].id);
     // It said what that cost, and its quiet passed: it stepped never, as
@@ -4566,7 +4568,7 @@ async fn the_agents_own_turn_waits_while_a_command_of_its_runs_in_the_background
     assert_eq!(
         texts(&view),
         [
-            "message: background pending",
+            "message: background pending pause",
             "message: Started a task.",
             "notice: Fake went on by itself.",
             "message: Still running. The task finished.",
