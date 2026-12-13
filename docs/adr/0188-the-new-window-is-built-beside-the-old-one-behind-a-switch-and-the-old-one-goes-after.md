@@ -19,7 +19,9 @@ in #2742 with the prototype's file that shows it. A pass over the code
 (`docs/research`, 2026-12-13, in #2742) found that the design goes against
 some twenty decisions of standing ADRs (0005, 0024, 0025, 0064, 0065, 0066,
 0098, 0102, 0110, 0127, 0134, 0135, 0143 and others), and that the largest
-change, the side panel, needs a new level in the Tiling's model.
+change, a side panel split in two tiles, needs a new level in the Tiling's
+model. A side panel of tabs needs none: the engine places an Agent's Panes
+in a Deck right of its column already (ADR 0134).
 
 Changing today's window in place would amend those ADRs one by one, while
 the Person works in a window half old and half new. Roma chose otherwise
@@ -76,22 +78,33 @@ window puts aside: "оставить, пока мы его не переосмы
 
 ## What is not decided here
 
-- **How the side panel sits in the Tiling's model** (two tiles with tabs
-  beside the Agent's column): the first slice's note, in the engine.
+- **When the first slice starts.** `docs/now.md` has the redesign's track
+  at "no code"; starting it is Roma's word, and changes that page.
+- **How the Person sees two Agents side by side.** One card shows one
+  Task. While the old window stays behind the switch nothing is lost; it
+  is answered, with its mock, before the old window goes.
 - **What becomes of Workspaces** (decision 5).
-- **The look of an Arc**, the bar's widgets' own settings, voice: their
-  own slices, each after its mock.
+- **How a side panel of two tiles sits in the Tiling's model**: with its
+  slice, after 1.0.
 
 ## Slices
 
-1. **The switch and an empty new shell**: the setting, its action, the
-   second shell drawing the sidebar's list from the cards. A note in a
-   sub-issue of #2742 first.
-2. **The card**: the Agent's column and the side panel, with the Tiling's
-   new level in the engine.
-3. **The sidebar**: sections, Pinned, the Arcs' folder (ADR 0187).
-4. Then the rest of #2742's rows, a slice at a time, and the old window's
-   removal (decision 6).
+Roma chose on 2026-12-13 a narrow first slice, and what waits until after
+1.0. Each step is a PR, its note in a sub-issue of #2742 first.
+
+1. **The first slice, narrow.** The window a Person can work a day in:
+   - the switch, its action, and the second shell;
+   - the sidebar with its sections, drawn from the cards;
+   - one card: the Agent's column, and its Panes as tabs at the right,
+     on the Tiling as it is;
+   - the Arcs' folder, a line each with its count (ADR 0187).
+2. **The rest of #2742's rows**, a slice at a time, by what the Person
+   misses of the old window first.
+3. **The old window's removal** (decision 6).
+4. **After 1.0**, each when it is asked for: dictation, the Agent's voice
+   and its light; the bar's editor, its tray and a widget's own settings;
+   the side panel split in two tiles. Their choices in #2742 stand; none
+   holds the old window's removal, for the old window has none of them.
 
 ## Checks that hold it
 
