@@ -32,12 +32,13 @@ export function steppedOf(where: Locator, ms = 1000): Promise<Stepped[]> {
           )
         })
         const seen = all.map(() => new Set<number>())
-        const last = all.map((): AnimationPlayState => "idle")
+        const held = all.map(() => false)
         const look = () =>
           all.forEach((one, i) => {
-            if (one.currentTime === null) return
-            seen[i]!.add(Number(one.currentTime))
-            last[i] = one.playState
+            const time = one.currentTime
+            if (time === null) return
+            seen[i]!.add(Number(time))
+            held[i] = one.playState === "paused"
           })
         look()
         const timer = setInterval(look, 4)
@@ -45,8 +46,7 @@ export function steppedOf(where: Locator, ms = 1000): Promise<Stepped[]> {
           clearInterval(timer)
           const byName = new Map<string, Stepped>()
           all.forEach((one, i) => {
-            const held = last[i] === "paused"
-            if (held && one.playState === "idle") return
+            if (held[i] && one.playState === "idle") return
             const name = (one as CSSAnimation).animationName
             const stepped = byName.get(name) ?? {
               name,
@@ -55,7 +55,7 @@ export function steppedOf(where: Locator, ms = 1000): Promise<Stepped[]> {
               steps: 0,
             }
             stepped.count += 1
-            stepped.held &&= held
+            stepped.held &&= held[i]!
             stepped.steps = Math.max(stepped.steps, seen[i]!.size - 1)
             byName.set(name, stepped)
           })
