@@ -1,0 +1,170 @@
+// @vitest-environment happy-dom
+import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
+import { DEFAULT_SIDEBAR } from "@banda/contract/sidebar"
+import { type Here, HereContext, type Run, RunContext } from "@banda/core/react"
+import { Store } from "@banda/core/react"
+import { MINUTE } from "@banda/ui/lib/words"
+import type { Listed, Lists, PaneState } from "@banda/ui/pane"
+import { act, useContext } from "react"
+import { createRoot } from "react-dom/client"
+import { afterEach, expect, test, vi } from "vitest"
+import { newStores, StoresContext } from "../../calls/stores"
+import { NamingContext } from "../../tiling/kept"
+import { ThreadMenus } from "../../titles/ThreadMenu"
+import { Sections } from "./Sections"
+
+// The title reads the window's naming store, which a test has none of.
+vi.mock("@banda/ui/lib/naming", () => ({
+  THINKING: "Naming…",
+  useThinking: () => false,
+  useNaming: () => null,
+}))
+
+let unmount: (() => void) | undefined
+
+afterEach(() => {
+  act(() => unmount?.())
+  unmount = undefined
+  vi.useRealTimers()
+  document.body.replaceChildren()
+})
+
+/** Tuesday, 10 November 2026, 15:00 by the local clock. */
+const NOW = new Date(2026, 10, 10, 15, 0).getTime()
+const WORK = "work" as ProjectId
+
+const work: ProjectSummary = {
+  id: WORK,
+  name: "work",
+  folder: "/work",
+  pinned: false,
+  archived: false,
+  sees_others: false,
+  sign: { kind: "letters", text: "W", picked: false },
+  trusted: true,
+  scratch: false,
+  missing: false,
+}
+
+const one = (id: string, more: Partial<Listed> = {}): Listed => ({
+  id,
+  title: id,
+  mark: "done",
+  changed: NOW - 14 * MINUTE,
+  harness: "claude",
+  by: "Claude Code",
+  pane: { kind: "agents.task", args: { thread: id } },
+  ...more,
+})
+
+/** One Task in each place but the Archive, which holds none. */
+const lists: Lists = {
+  [WORK]: [
+    one("Asks", { mark: "asking", calls: "Keep the old keys?" }),
+    one("Seen", { mark: "idle", seen: true }),
+    one("Works", { mark: "working", began: NOW - 2 * MINUTE }),
+    one("Sleeps", { later: { until: NOW + 60 * MINUTE, at: NOW } }),
+  ],
+}
+
+/** A Pane shows its Task, as the Window's naming says. */
+function Named({ children }: { children: React.ReactNode }) {
+  const naming = useContext(NamingContext)
+  const shows = (pane: PaneState) => (pane.args.thread as string) ?? null
+  return <NamingContext value={{ ...naming, shows }}>{children}</NamingContext>
+}
+
+/** The list in sections of `lists` at `NOW`, the Pane in focus showing
+ * the Task `open`; what it runs goes to `run`. */
+async function draw(open: string, run: Run = () => undefined) {
+  const flags = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  flags.IS_REACT_ACT_ENVIRONMENT = true
+  vi.useFakeTimers({ toFake: ["Date"] })
+  vi.setSystemTime(NOW)
+  const stores = newStores(NOW)
+  stores.items.set(lists)
+  const here = new Store<Here>({
+    front: true,
+    sidebar: false,
+    workspace: null,
+    pane: { id: "p1", project: WORK, subject: open },
+    project: WORK,
+    starts: WORK,
+    next: true,
+  })
+  // An engine that never answers: the cards ask it for their Harnesses.
+  const engine = {
+    watch: () => () => undefined,
+    call: () => new Promise(() => undefined),
+  } as unknown as Engine
+  const root = createRoot(
+    document.body.appendChild(document.createElement("div"))
+  )
+  unmount = () => root.unmount()
+  await act(async () =>
+    root.render(
+      <StoresContext value={stores}>
+        <HereContext value={here}>
+          <RunContext value={run}>
+            <ThreadMenus engine={engine} projects={[work]}>
+              <Named>
+                <Sections
+                  engine={engine}
+                  projects={[work]}
+                  look={{
+                    ...DEFAULT_SIDEBAR,
+                    // The list in sections shows them whatever these say.
+                    group: "project",
+                    inbox: { ...DEFAULT_SIDEBAR.inbox, open: false },
+                  }}
+                />
+              </Named>
+            </ThreadMenus>
+          </RunContext>
+        </HereContext>
+      </StoresContext>
+    )
+  )
+}
+
+/** Each section's head, as it reads, with "folded" where it is. */
+const heads = () =>
+  [...document.querySelectorAll("[data-group]")].map(
+    (head) =>
+      `${head.textContent}${head.getAttribute("aria-expanded") === "true" ? "" : ", folded"}`
+  )
+const head = (section: string) =>
+  document.querySelector<HTMLElement>(`[data-group="section:${section}"]`)!
+const cards = () =>
+  [...document.querySelectorAll("[data-card]")].map(
+    (card) => card.getAttribute("aria-label")?.split(",")[0] ?? ""
+  )
+
+test("the list in sections draws every place under its head, with no tabs and no groups, Later folded; a head folds and unfolds its section", async () => {
+  await draw("Seen")
+  expect(document.querySelector("[role=tablist]")).toBeNull()
+  expect(heads()).toEqual(["Your turn1", "Open1", "Working1", "Later1, folded"])
+  expect(cards()).toEqual(["Asks", "Seen", "Works"])
+
+  await act(async () => head("turn").click())
+  await act(async () => head("later").click())
+  expect(heads()).toEqual(["Your turn1, folded", "Open1", "Working1", "Later1"])
+  expect(cards()).toEqual(["Seen", "Works", "Sleeps"])
+})
+
+test("the open Task's card is the one Here's Pane shows, and a click on another runs `pane.pick`", async () => {
+  const run = vi.fn<Run>()
+  await draw("Seen", run)
+  const current = [...document.querySelectorAll('[aria-current="true"]')]
+  expect(current.map((card) => card.textContent)).toEqual([
+    expect.stringContaining("Seen"),
+  ])
+  const asks = [...document.querySelectorAll<HTMLElement>("[data-card]")].find(
+    (card) => card.getAttribute("aria-label")?.startsWith("Asks")
+  )!
+  await act(async () => asks.click())
+  expect(run).toHaveBeenCalledWith("pane.pick", {
+    project: WORK,
+    pane: { kind: "agents.task", args: { thread: "Asks" } },
+  })
+})

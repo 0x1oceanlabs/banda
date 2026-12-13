@@ -184,7 +184,8 @@ export function useSidebarKeys(
         const tab = tabOf(does)
         if (tab || does === "search") {
           if (target instanceof Element && target.closest(FIELDS)) return false
-          if (small) return false
+          // A list in sections has no tab to show.
+          if (small || (tab && view.sections)) return false
           if (tab) view.show(tab)
           else openIt("menu.at", {})
           return true

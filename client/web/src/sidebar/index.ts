@@ -4,7 +4,9 @@
  * inside it (`architecture.test.ts`), so what is not named here is the
  * sidebar's own to change.
  *
- *   draws   `Sidebar` and its `Edge`, at the Window's left; the Later's
+ *   draws   `Sidebar` and its `Edge`, at the Window's left; the same
+ *           list in sections, `Sections`, the new window's (ADR 0188),
+ *           which places it and hands it no verb; the Later's
  *           picker and the region it speaks in, which the Window mounts
  *           once; on the Bar, the counts (`countsWidget`), which open the
  *           small inbox
@@ -29,3 +31,4 @@ export { writeSidebar } from "./list/write-setting"
 export { LaterPicker, pickLater } from "./list/LaterPicker"
 export { Edge } from "./list/Edge"
 export { Sidebar } from "./list/Sidebar"
+export { Sections } from "./list/Sections"

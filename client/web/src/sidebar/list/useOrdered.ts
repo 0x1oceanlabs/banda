@@ -40,7 +40,7 @@ const MOVING_KEYS: ReadonlySet<string> = new Set([
 export function useDrawn(
   projects: readonly ProjectSummary[],
   settings: SidebarInput["settings"],
-  { tab, more, folded, someday }: SidebarInput["view"],
+  { tab, more, folded, someday, sections }: SidebarInput["view"],
   /** The open Panes, where they are listed too: the list at the Window's
    * left lists them, the counts and the small inbox do not. */
   opened?: Opened
@@ -60,7 +60,7 @@ export function useDrawn(
         putOff,
         ...(opened ? { open: opened.open } : {}),
         ...(opened?.task ? { focus: opened.task } : {}),
-        view: { tab, more, folded, someday },
+        view: { tab, more, folded, someday, sections },
       }),
     [
       lists,
@@ -74,6 +74,7 @@ export function useDrawn(
       more,
       folded,
       someday,
+      sections,
     ]
   )
   return { drawn, lists, now, putOff }
