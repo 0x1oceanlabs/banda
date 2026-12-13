@@ -392,8 +392,9 @@ jobs:
           [[ -d $dist ]] || dist=client/desktop/dist
           echo "DIST=$dist" >> "$GITHUB_ENV"
       # A pack that publishes: where it signs, the installer and every .exe
-      # the app carries are signed, validly, by the publisher named, or the
-      # pack fails (#3095). A commit from before signing came, or a
+      # the app carries are signed, validly, by the publisher named, but
+      # Node, by its makers (electron-builder.config.mjs), or the pack fails
+      # (#3095). A commit from before signing came, or a
       # `release` that names no account, packs unsigned, and says so.
       - name: signed
         if: needs.which.outputs.publish == 'true'
@@ -406,7 +407,7 @@ jobs:
           $files = @(Get-ChildItem "$env:DIST/*-x64.exe") + @(Get-ChildItem -Recurse "$env:DIST/win-unpacked" -Filter *.exe)
           $wrong = $files | Where-Object {
             $signature = Get-AuthenticodeSignature $_.FullName
-            $signature.Status -ne 'Valid' -or $signature.SignerCertificate.GetNameInfo('SimpleName', $false) -ne $env:SIGNING_PUBLISHER
+            $signature.Status -ne 'Valid' -or ($_.FullName -notlike '*\resources\node\node.exe' -and $signature.SignerCertificate.GetNameInfo('SimpleName', $false) -ne $env:SIGNING_PUBLISHER)
           }
           foreach ($file in $wrong) { Write-Output "::error::$($file.FullName) is not signed by $env:SIGNING_PUBLISHER" }
           if ($wrong) { exit 1 }

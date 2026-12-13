@@ -127,10 +127,16 @@ export default {
     target: [{ target: "nsis", arch: ["x64"] }],
     ...(signing && { azureSignOptions: signing }),
     extraResources: [
-      { from: "../../target/release/banda.exe", to: "banda.exe" },
-      // The updater, which looks for the window's app (ADR 0090, step 6).
-      { from: "../../target/release/banda-update.exe", to: "banda-update.exe" },
-      { from: "../../target/release/banda.pdb", to: "banda.pdb" },
+      // The engine and the updater, which looks for the window's app (ADR
+      // 0090, step 6). Taken from their folder, not each by its name:
+      // electron-builder signs an .exe it copies from a folder, and copies
+      // a file named alone as it is (#3095).
+      {
+        from: "../../target/release",
+        to: ".",
+        filter: ["banda.exe", "banda-update.exe", "banda.pdb"],
+      },
+      // Node's own, signed by its makers (scripts/node.mjs checks it).
       { from: "../../target/node/win-${arch}/node.exe", to: "node/node.exe" },
     ],
   },
