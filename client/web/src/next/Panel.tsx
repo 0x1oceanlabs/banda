@@ -21,7 +21,6 @@ import {
 } from "@banda/ui/components/dropdown-menu"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
-import type { Args } from "@banda/ui/module"
 import { paneHost } from "@banda/ui/pane"
 import {
   Maximize2Icon,
@@ -33,6 +32,7 @@ import {
 import { memo, type ReactNode, useMemo } from "react"
 import { othersOf } from "../launcher"
 import { KINDS, nameOf } from "../registry"
+import { paneOf } from "../tiling/card"
 import type { Entry } from "../tiling/model"
 import { type Frame, handleOf } from "../tiling/PaneFrame"
 
@@ -56,13 +56,8 @@ export const Opens = memo(function Opens({
   const paneOn = usePaneOn()
   const keyOf = useKeyLabel()
   const choices = useMemo(() => othersOf(KINDS, modules), [modules])
-  // A Pane of a module this engine does not run now has no line, as it
-  // has none above.
-  const kept = closed && KINDS.runs(closed.kind, modules) ? closed : undefined
-  if (choices.length === 0 && !kept) return null
-  const was =
-    kept &&
-    nameOf({ kind: kept.kind, args: kept.args as Args }, undefined, kept.named)
+  if (choices.length === 0 && !closed) return null
+  const was = closed && nameOf(paneOf(closed), undefined, closed.named)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger

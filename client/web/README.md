@@ -124,13 +124,12 @@ PR.
   not asked, and the engine checks nothing. What a close took comes
   back: the engine keeps the Pane a Task's Group closed last
   (`Workspace.closed`), and one action of the Tiling's, `pane.reopen`
-  (Ctrl Shift T, ⌘ on a Mac), asks it back by `workspaces.reopen`; its
+  (Ctrl Shift T, ⌘ on a Mac), asks it back by `workspaces.reopen`. Its
   key is in force in the new window alone (`NEXT_ALONE` of
-  `window/keys.ts`), and only while there is one to bring back. + ends with "Reopen ‹its name›" while
-  there is one, but while a Pane that is the same by its kind's
-  `identity` stands, which the engine does not know (`closedIn` of
-  `tiling/card.ts`). Only the root
-  takes `next/`, through its door, and `next/` takes of the Tiling the
+  `window/keys.ts`), and + ends with "Reopen ‹its name›", both only
+  while there is one to bring back (`closedIn` of `tiling/card.ts`):
+  none once a Pane that is the same one by its kind's `identity`
+  stands, which the engine does not know. Only the root takes `next/`, through its door, and `next/` takes of the Tiling the
   tile and what reads the arrangement, by name, and none of the old
   layout (`architecture.test.ts`). Today's window is frozen: fixes only,
   and what is new for the window is built in `next/`.
