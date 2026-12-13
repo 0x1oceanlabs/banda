@@ -3,8 +3,8 @@
 //! checkpoint is made through.
 
 use crate::repo::{Repo, scratch};
-use crate::run::{Failure, Opts, git};
-use banda_kernel::Refusal;
+use crate::run::{Failure, Opts, Reason, git};
+use banda_kernel::{Code, Refusal};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -125,15 +125,17 @@ pub const INDEX: [&str; 4] = [
 /// A copy of the repository's index in a folder of its own, whole, which
 /// a git given it writes in place of the Person's (`GIT_INDEX_FILE`). The
 /// copy keeps what the index knows of each file, so git reads again only
-/// those changed. It goes with the folder. One not made says which step
-/// failed, on which path, and the system's error or git's stderr whole.
+/// those changed. It goes with the folder. A copy that fails says its
+/// step, its path and the system's error; a `git update-index` on it that
+/// fails for no reason the App words, git's stderr whole.
 pub async fn own_index(repo: &Repo) -> Result<(tempfile::TempDir, PathBuf), Refusal> {
     let folder = scratch("banda-git-index-")?;
     let index = folder.path().join("index");
     let own = repo
         .run(["rev-parse", "--git-path", "index"], Opts::default())
         .await?;
-    copy_index(&repo.top.join(own.text()), &index)?;
+    let persons = repo.top.join(own.text());
+    copy_index(&persons, &index)?;
     if index.exists() {
         let args = [&INDEX[..], &["update-index", "--no-split-index"]].concat();
         let opts = Opts {
@@ -142,22 +144,27 @@ pub async fn own_index(repo: &Repo) -> Result<(tempfile::TempDir, PathBuf), Refu
         };
         let ran = git(&repo.top, args, opts).await?;
         if !ran.success {
-            ran.failure();
-            let said = ran.said();
-            return Err(unmade(format!(
-                "git update-index on {} failed: {said}",
-                index.display()
-            )));
+            let failure = ran.failure();
+            if failure.0 != Reason::Other {
+                return Err(failure.into());
+            }
+            return Err(unmade(
+                Code::Conflict,
+                format!(
+                    "git update-index on a copy of {} failed: {}",
+                    persons.display(),
+                    ran.said()
+                ),
+            ));
         }
     }
     Ok((folder, index))
 }
 
 /// Why the engine's own index was not made, `why` in words.
-fn unmade(why: String) -> Refusal {
-    Refusal::conflict(format!(
-        "Banda could not make its own copy of this repository's index: {why}"
-    ))
+fn unmade(code: Code, why: String) -> Refusal {
+    let said = format!("Banda could not make its own copy of this repository's index: {why}");
+    Refusal::new(code, said)
 }
 
 /// Copies the repository's index to `to`, with its time cut to the second,
@@ -168,7 +175,7 @@ fn copy_index(from: &Path, to: &Path) -> Result<(), Refusal> {
         let path = path.display().to_string();
         move |error: std::io::Error| {
             tracing::warn!(%error, step, path, "an index of the engine's own could not be copied");
-            unmade(format!("{step} {path} failed ({error})"))
+            unmade(Code::Internal, format!("{step} {path} failed ({error})"))
         }
     };
     let Ok(about) = std::fs::metadata(from) else {
