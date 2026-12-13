@@ -34,12 +34,13 @@ test("the mask is only on overflow: in keyframes its own scroll timeline plays, 
   expect(rule).toContain("animation-timeline: scroll(self inline);")
   expect(rule).not.toMatch(/mask/)
   const keyframes = /@keyframes fade-text \{([\s\S]*?)\n\}/.exec(css)?.[1]
-  expect(keyframes).toMatch(/from,\s*to \{\s*mask-image: linear-gradient\(/)
-  // The mask is said there alone, and where words that wrap fade at the
-  // end of their last line (`data-wrap`), as one line does.
+  expect(keyframes).toMatch(/from,\s*to \{\s*mask-image: var\(--fade\);/)
+  // Words that wrap fade at the end of their last line (`data-wrap`), by
+  // the same fade, which is said once, on the text, and is no mask there.
   const down = /@keyframes fade-text-down \{([\s\S]*?)\n\}/.exec(css)?.[1]
-  expect(down).toMatch(/1\.75rem\),\s*transparent/)
-  expect(css.match(/1\.75rem\),\s*transparent/g)).toHaveLength(2)
+  expect(down).toContain("mask-image: var(--fade), var(--fade);")
+  expect(rule).toMatch(/--fade: linear-gradient\(/)
+  expect(css.match(/1\.75rem\),\s*transparent/g)).toHaveLength(1)
   // The sidebar's still rules leave it be: nothing moves in it.
   for (const still of css.matchAll(
     /(?:html\[data-still\] )?:is\(aside\[data-sidebar\], \[data-sonner-toaster\]\)\s*\*([^,{]*)/g

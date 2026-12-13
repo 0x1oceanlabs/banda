@@ -834,17 +834,15 @@ html[data-still] :is([data-slot="satellite"], [data-sat-motion]) {
  * measures it, and it plays nothing as time goes.
  */
 [data-slot="fade-text"] {
+  /* Said once: whole, then fading over its last 1.75rem. */
+  --fade: linear-gradient(to right, #000 calc(100% - 1.75rem), transparent);
   animation: fade-text 1ms both;
   animation-timeline: scroll(self inline);
 }
 @keyframes fade-text {
   from,
   to {
-    mask-image: linear-gradient(
-      to right,
-      #000 calc(100% - 1.75rem),
-      transparent
-    );
+    mask-image: var(--fade);
   }
 }
 
@@ -852,20 +850,24 @@ html[data-still] :is([data-slot="satellite"], [data-sat-motion]) {
    end of their last line, as one line does at its end. */
 [data-slot="fade-text"][data-wrap] {
   white-space: normal;
+  /* A word wider than the line wraps too: it is cut down, never along. */
+  overflow-wrap: anywhere;
   max-height: 2lh;
   animation-name: fade-text-down;
   animation-timeline: scroll(self block);
 }
 @keyframes fade-text-down {
+  /* The last line fades at its end; the lines above it take the same
+     fade wider than they are, so they show whole. */
   from,
   to {
-    mask-image:
-      linear-gradient(to right, #000 calc(100% - 1.75rem), transparent),
-      linear-gradient(#000, #000);
+    mask-image: var(--fade), var(--fade);
     mask-size:
       100% 1lh,
-      100% calc(100% - 1lh);
-    mask-position: bottom, top;
+      calc(100% + 1.75rem) calc(100% - 1lh);
+    mask-position:
+      left bottom,
+      left top;
     mask-repeat: no-repeat;
   }
 }
