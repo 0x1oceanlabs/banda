@@ -160,23 +160,26 @@ pub trait Machines: Send + Sync + 'static {
 #[derive(Default)]
 pub(crate) struct Peers {
     road: OnceLock<Arc<dyn Machines>>,
-    untried: watch::Sender<Vec<ProjectId>>,
+    untried: watch::Sender<(Arc<[Option<ProjectId>]>, usize)>,
 }
 
 /// How long a read waits for the first opening: with [`EACH_READS`], within [`GATHERING`].
 const OPENING: Duration = Duration::from_secs(1);
 
 impl Peers {
-    /// The engine has yet to open `untried`, of the Projects it found.
-    pub(crate) fn untried(&self, untried: Vec<ProjectId>) {
-        self.untried.send_replace(untried);
+    /// The engine found `found` and tried the first `tried` of them.
+    pub(crate) fn tried(&self, found: &Arc<[Option<ProjectId>]>, tried: usize) {
+        self.untried.send_replace((found.clone(), tried));
     }
 
     /// Waits, within [`OPENING`], for the first opening: what it had not opened.
     pub(crate) async fn whole(&self) -> Vec<ProjectId> {
         let mut untried = self.untried.subscribe();
-        let _ = tokio::time::timeout(OPENING, untried.wait_for(Vec::is_empty)).await;
-        self.untried.borrow().clone()
+        let ended = |(found, tried): &(Arc<[_]>, usize)| *tried >= found.len();
+        let _ = tokio::time::timeout(OPENING, untried.wait_for(ended)).await;
+        let (found, tried) = &*self.untried.borrow();
+        let untried = found.get(*tried..).unwrap_or_default();
+        untried.iter().flatten().copied().collect()
     }
 
     pub(crate) fn by(&self, road: Arc<dyn Machines>) {

@@ -425,8 +425,8 @@ impl Kernel {
     /// makes of every open Project of this machine, as one of
     /// this machine reads them (ADR 0166, decision 4; [`ModuleProject::read_everywhere`]):
     /// by the way of [`Kernel::carried`], under no receipt. One that
-    /// refuses, moves now, does not answer in time or is not open gives
-    /// null. A name no module has is no method.
+    /// refuses, does not answer in time or is not open gives null; one
+    /// handed on, none. A name no module has is no method.
     ///
     /// [`ModuleProject::read_everywhere`]: crate::ModuleProject::read_everywhere
     async fn carried_read(
