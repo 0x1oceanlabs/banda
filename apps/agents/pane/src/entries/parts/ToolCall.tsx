@@ -79,13 +79,12 @@ export function ToolCall({
   found?: boolean
 }) {
   const [open, setOpen] = useState(false)
-  // Shown, as opened or found, while a page cut it: its rest is read,
-  // and again if a read again cut it once more.
-  const shows = open || found
+  // Opened while a page cut it, its rest is read, and again if a read
+  // again cut it once more; a find reads the whole Thread itself.
   const more = tool.more === true
   useEffect(() => {
-    if (shows && more) onOpen?.()
-  }, [shows, more, onOpen])
+    if (open && more) onOpen?.()
+  }, [open, more, onOpen])
   const screen = looks(tool)
   const Icon = screen ? EyeIcon : TOOL_ICONS[tool.tool]
   const now = outcome(tool, turn, asks)
@@ -161,7 +160,7 @@ export function ToolCall({
     )
   return (
     <Trace>
-      <TraceCollapsible open={shows} onOpenChange={setOpen}>
+      <TraceCollapsible open={open || found} onOpenChange={setOpen}>
         <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
         <TraceCollapsibleContent inset className="flex flex-col gap-2">
           {ran}

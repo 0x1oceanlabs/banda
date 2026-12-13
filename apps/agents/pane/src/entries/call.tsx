@@ -8,8 +8,10 @@ export function CallEntry({ item, turn, asks, found }: EntryProps<"tool">) {
   const { reader, acts } = useThreadAround()
   // A call that failed changed nothing the turn's changes show.
   const changed = item.body.status !== "failed" ? item.turn : undefined
-  const id = item.id
-  const readWhole = useCallback(() => acts.readWhole?.(id), [acts, id])
+  const readWhole = useCallback(
+    () => acts.readWhole?.(item.id),
+    [acts, item.id]
+  )
   return (
     <ToolCall
       tool={item.body}
