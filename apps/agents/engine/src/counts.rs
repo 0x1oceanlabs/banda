@@ -290,6 +290,7 @@ mod tests {
         ListedThread {
             thread: ThreadSummary {
                 kind: Default::default(),
+                main: false,
                 id: ThreadId::new(),
                 harness: "fake".into(),
                 title: title.into(),

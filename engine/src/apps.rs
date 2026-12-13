@@ -1348,8 +1348,8 @@ mod tests {
                 &["projects.trust"],
             ),
             (
-                Persons,
-                "only a Person makes a Task an Arc, which is woken unasked (ADR 0185)",
+                Called,
+                "a Person makes an Arc with Trust, and of Agents only their main Arc's, seldom, with `banda call` (ADR 0185, 0187)",
                 &["agents.make_arc"],
             ),
             (
@@ -1853,7 +1853,7 @@ mod tests {
     // list: rust-long-files
     const LONG_FILES: &[(&str, usize)] = &[
         ("apps/agents/engine/src/lib.rs", 3250),
-        ("apps/agents/engine/src/model.rs", 2600),
+        ("apps/agents/engine/src/model.rs", 2500),
         ("apps/agents/engine/src/store.rs", 3600),
         ("apps/agents/engine/src/to_machine.rs", 1200),
         ("apps/agents/engine/src/transcript.rs", 1100),

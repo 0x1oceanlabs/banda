@@ -1,10 +1,14 @@
 //! The agents module's published language: its IDs, the facts it publishes
 //! and the views a window reads. TypeScript types come from here.
 
+mod arcs;
+mod later;
 mod list;
 pub use crate::sent::{SentBody, SentState, SentTo};
+pub use arcs::*;
 use banda_kernel::ProjectId;
 use banda_kernel::{AgentId, Participant};
+pub use later::*;
 pub use list::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -1025,10 +1029,15 @@ pub struct ThreadSummary {
     #[ts(optional, as = "Option<TaskKind>")]
     #[serde(default, skip_serializing_if = "TaskKind::is_task")]
     pub kind: TaskKind,
+    /// Whether it is its Person's main Arc (ADR 0187); left out when not.
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub main: bool,
 }
 
 /// What kind a Task is (ADR 0185): an ordinary one, or an Arc, which keeps
-/// its Person's work in view. Only `agents.make_arc` changes it.
+/// its Person's work in view. Only `arcs.rs` changes it: `agents.make_arc`
+/// and the election of the main Arc (ADR 0187).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export, export_to = "agents/")]
@@ -1477,6 +1486,10 @@ pub struct TaskCard {
     #[ts(optional, as = "Option<TaskKind>")]
     #[serde(default, skip_serializing_if = "TaskKind::is_task")]
     pub kind: TaskKind,
+    /// Whether it is its Person's main Arc (ADR 0187); left out when not.
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub main: bool,
     /// Of an Arc, its messages its Person has not read, as its row says
     /// (`ListedThread::unread`).
     #[ts(optional, as = "Option<u32>")]
@@ -1716,134 +1729,6 @@ pub struct Archived {
     /// In milliseconds since the epoch.
     #[ts(type = "number")]
     pub at: i64,
-}
-
-/// A Thread put away by its Person, or by its own Agent, until a time,
-/// until the turn that ran ended, or, its Person's, Someday (ADR 0074;
-/// ADR 0098, decision 12). It sleeps until it ends, unless `woke` says what woke it first: a reader compares `until` with
-/// now, and no fact says that the time came.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct Later {
-    /// When it was put off, in milliseconds since the epoch.
-    #[ts(type = "number")]
-    pub at: i64,
-    pub by: Participant,
-    /// When it wakes, in milliseconds since the epoch; none: when the turn
-    /// that ran ends, or, with `someday`, never by itself.
-    #[ts(optional, type = "number")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub until: Option<i64>,
-    /// Someday (ADR 0098, decision 12): no time, and it never wakes by
-    /// itself, only as something calls its Person or they wake it.
-    #[ts(as = "Option<bool>", optional)]
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub someday: bool,
-    /// What woke it, and when: its time, or what came first.
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub woke: Option<Woke>,
-    /// The failed turn that goes again as its time comes: a usage limit's
-    /// reset (ADR 0074, decision 8). Cleared once it went.
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resume: Option<TurnId>,
-    /// What its Person has seen of it waking by itself (ADR 0074,
-    /// decisions 3 and 7; ADR 0096): kept here, beside the Later, so
-    /// every window and machine reads the same.
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub woke_seen: Option<WokeSeen>,
-}
-
-/// When a [`Later`] ends.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Until {
-    /// At a moment, in milliseconds since the epoch.
-    At(i64),
-    /// When the turn that ran ends.
-    Done,
-    /// Never by itself (ADR 0098, decision 12).
-    Someday,
-}
-
-impl Later {
-    /// When it ends.
-    pub fn ends(&self) -> Until {
-        match (self.until, self.someday) {
-            (Some(at), _) => Until::At(at),
-            (None, true) => Until::Someday,
-            (None, false) => Until::Done,
-        }
-    }
-}
-
-impl Until {
-    /// `Later.until` and `Later.someday`, as kept: the other way of
-    /// [`Later::ends`].
-    pub fn kept(self) -> (Option<i64>, bool) {
-        match self {
-            Until::At(at) => (Some(at), false),
-            Until::Done => (None, false),
-            Until::Someday => (None, true),
-        }
-    }
-}
-
-/// What a Person has seen of a Thread that woke by itself. It moves
-/// forward only: `seen`, then `dismissed`.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Serialize,
-    Deserialize,
-    TS,
-    schemars::JsonSchema,
-)]
-#[serde(rename_all = "snake_case")]
-#[ts(export, export_to = "agents/")]
-pub enum WokeSeen {
-    /// They looked at it: the sidebar's row no longer says it woke.
-    Seen,
-    /// They dismissed its Pane's "Woke at" line too.
-    Dismissed,
-}
-
-/// What woke a put-off Thread, and when.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct Woke {
-    #[ts(type = "number")]
-    pub at: i64,
-    pub by: Wake,
-}
-
-/// Why a put-off Thread woke: its time came, or what came first (ADR
-/// 0074, decision 3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export, export_to = "agents/")]
-pub enum Wake {
-    /// It asks its Person: a Question waits.
-    Question,
-    /// A turn failed.
-    Failure,
-    /// Its Person wrote to it.
-    Message,
-    /// The turn it slept through ended.
-    Done,
-    /// Someone woke it with `agents.wake`.
-    Woken,
-    /// Its time came: the host wrote it, as the one who put it off.
-    Time,
-    /// The last thing it waited on ended, as a pull request merged or
-    /// closed (ADR 0159): only one its Agent put off wakes so.
-    Waited,
 }
 
 /// How much of a message a list keeps.

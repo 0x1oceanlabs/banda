@@ -43,6 +43,10 @@ machine?: string,
  */
 kind?: TaskKind, 
 /**
+ * Whether it is its Person's main Arc (ADR 0187); left out when not.
+ */
+main?: boolean, 
+/**
  * Of an Arc, its messages its Person has not read, as its row says
  * (`ListedThread::unread`).
  */

@@ -347,6 +347,7 @@ mod tests {
         let agent = AgentId::new();
         let summary = ThreadSummary {
             kind: Default::default(),
+            main: false,
             id: ThreadId::new(),
             harness: "fake".to_owned(),
             title: title.to_owned(),

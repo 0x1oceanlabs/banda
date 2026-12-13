@@ -2,15 +2,39 @@
 //! in view. This is the one place a Task's kind is written, and what an
 //! Arc hears: every Project, or those it names (decision 7). What wakes
 //! it is `wakes.rs`'s; how the window shows it is a later slice (#2748).
+//!
+//! A Person has one main Arc, and the others are under it (ADR 0187). The
+//! Person makes an Arc, and so does the Agent of their main Arc, of a Task
+//! of its own Project; no other Agent does. Which Arc is main is elected
+//! here, never asked: where a Person has none, once each machine of theirs
+//! answered, the oldest of their Arcs, written by its own Project alone,
+//! so two machines come to the same one without talking ([`elect`]).
 
-use crate::emit;
-use crate::model::{Fact, TaskKind, ThreadId};
-use crate::store;
-use banda_kernel::{Error, Participant, ProjectId, Refusal, Tx};
-use rusqlite::params;
+use crate::model::{ArcOf, Fact, TaskKind, ThreadId, gathered};
+use crate::{emit, rules, starters, store};
+use banda_kernel::{
+    AgentId, Effect, Error, ModuleProject, Outcome, Participant, PersonId, ProjectId, Refusal,
+    Retry, Tx,
+};
+use rusqlite::{Connection, params};
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::time::Duration;
 use ts_rs::TS;
+
+/// The effect that elects a Person's main Arc where they have none.
+pub const ELECT: &str = "arc-main";
+
+/// How often an election runs: as an engine starts it first lets the
+/// network join, then reads again while a machine of the Person's does
+/// not answer, or its write failed, some hour in all, ten minutes apart
+/// at the end; the next start goes on.
+const ELECT_TRIES: u32 = 16;
+
+/// Its waits between those runs.
+pub const ELECT_WAITS: Retry =
+    Retry::tries(ELECT_TRIES).waiting(Duration::from_secs(1), Duration::from_secs(600));
 
 /// What `agents.make_arc` is asked: a Task, and whether it is an Arc from
 /// now, or an ordinary Task again.
@@ -27,8 +51,11 @@ pub struct MakeArc {
 
 /// Makes `task` an Arc, or an ordinary Task again, in a Project that is
 /// `trusted` or not: an Arc is made only in a trusted one (ADR 0185,
-/// decision 4). One of that kind already stays as it is. Whether it
-/// became an Arc now.
+/// decision 4). `author` is the Person, whose `Trust` the caller checked,
+/// or the Agent of their main Arc ([`by_main_arc`]). Their main Arc is
+/// never turned back. One of that kind already stays as it is. Whether it
+/// became an Arc now: then its Person's main Arc is elected, where they
+/// have none.
 pub fn make(
     tx: &mut Tx<'_>,
     author: Participant,
@@ -41,14 +68,26 @@ pub fn make(
         )
         .into());
     }
-    let kind = if arc { TaskKind::Arc } else { TaskKind::Task };
-    let was = store::thread(tx.sql(), task)?
-        .ok_or_else(|| Refusal::not_found("There is no such Task."))?
-        .kind;
+    let made = store::thread(tx.sql(), task)?
+        .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
+    match author {
+        Participant::Agent(agent) => {
+            let makes = arc && made.kind != TaskKind::Arc;
+            by_main_arc(tx.sql(), agent, task, makes)?
+        }
+        Participant::Machine(_) => return Err(only_the_main_arc().into()),
+        Participant::Person(_) => {}
+    }
     let hears = hears
         .filter(|hears| arc && !hears.is_empty())
         .map(|hears| store::json(&hears))
         .transpose()?;
+    if !arc {
+        rules::kept(made.main, "turned back into a Task")?;
+    } else if hears.is_some() {
+        rules::kept(made.main, "narrowed to some Projects")?;
+    }
+    let (kind, was) = (if arc { TaskKind::Arc } else { TaskKind::Task }, made.kind);
     let heard: Option<String> = tx.sql().query_row(
         "SELECT hears FROM agents_threads WHERE id = ?1",
         params![task],
@@ -57,11 +96,214 @@ pub fn make(
     if kind == was && hears == heard {
         return Ok(false);
     }
-    store::set_kind(tx.sql(), task, kind)?;
-    tx.sql().execute(
-        "UPDATE agents_threads SET hears = ?2 WHERE id = ?1",
-        params![task, hears],
-    )?;
+    store::set_kind(tx.sql(), task, kind, made.main, hears.as_deref())?;
     emit(tx, author, task, &Fact::ThreadKind { thread: task, kind })?;
-    Ok(kind == TaskKind::Arc && was != TaskKind::Arc)
+    let became = kind == TaskKind::Arc && was != TaskKind::Arc;
+    if became {
+        elect_later(tx, false)?;
+    }
+    Ok(became)
+}
+
+/// Refuses `agent` unless it is the Agent of its Person's main Arc here,
+/// in a Project trusted, making `task`, a Task of their own, an Arc (ADR
+/// 0187, decision 5): who it is comes from its call, never from what it
+/// asks. No Agent turns an Arc back, nor changes what one hears: `makes`
+/// is false.
+fn by_main_arc(sql: &Connection, agent: AgentId, task: ThreadId, makes: bool) -> Result<(), Error> {
+    if !makes {
+        return Err(Refusal::forbidden("Only your Person changes an Arc.").into());
+    }
+    let own = match store::thread_of(sql, agent)? {
+        Some(own) => store::thread(sql, own)?,
+        None => None,
+    };
+    let Some(own) = own.filter(|own| own.kind == TaskKind::Arc && own.main) else {
+        return Err(only_the_main_arc().into());
+    };
+    let person = starters::acts_for(sql, own.id)?;
+    if person.is_none() || starters::acts_for(sql, task)? != person {
+        return Err(Refusal::forbidden("That Task is not your Person's.").into());
+    }
+    Ok(())
+}
+
+fn only_the_main_arc() -> Refusal {
+    Refusal::forbidden(
+        "Only your Person, or their main Arc, makes an Arc, and the main Arc only of a Task of its \
+         own Project.",
+    )
+}
+
+/// The [`ELECT`] effect: `started` as the engine opened the Project, so
+/// the network joins first.
+#[derive(Deserialize, Serialize)]
+struct Elect {
+    started: bool,
+}
+
+/// Queues an election of this Project's Arcs' Persons' main Arc, where
+/// it has an Arc. Its key is its time: one still retrying from before a
+/// restart does not hold it back.
+pub fn elect_later(tx: &mut Tx<'_>, started: bool) -> Result<(), Error> {
+    let arcs: bool = tx.sql().query_row(
+        "SELECT EXISTS (SELECT 1 FROM agents_threads WHERE kind = 'arc' AND archived IS NULL)",
+        params![],
+        |row| row.get(0),
+    )?;
+    if arcs {
+        let key = format!("{ELECT}:{}", tx.now());
+        tx.enqueue(ELECT, &key, &Elect { started })?;
+    }
+    Ok(())
+}
+
+/// This Project's Arcs, by Person: each with its Agent, and whether one of
+/// them is main.
+type Here = BTreeMap<PersonId, (Vec<(ThreadId, AgentId)>, bool)>;
+
+/// Elects the main Arc of each Person with Arcs here and none main: where
+/// every machine of theirs answered `agents.arcs` and no Arc there is
+/// main, the oldest of all, the lowest ID, if it is of this Project. One
+/// asleep, in a Project not trusted, is not elected, but main there counts.
+pub async fn elect(project: ModuleProject, effect: &Effect) -> Outcome {
+    let Ok(Elect { started }) = Elect::deserialize(&effect.payload) else {
+        return Outcome::Fail("an election of a main Arc that reads amiss".into());
+    };
+    if !project.trusted() {
+        return Outcome::Done;
+    }
+    if started && effect.attempts == 0 {
+        return Outcome::Retry("the network joins first".into());
+    }
+    let id = project.id();
+    let here = match project.read(move |sql| arcs_here(sql, id)).await {
+        Ok(here) => here,
+        Err(error) => return Outcome::Retry(error.to_string()),
+    };
+    let mut waits = false;
+    for (person, (arcs, main)) in here {
+        let Some(&(_, agent)) = arcs.first().filter(|_| !main) else {
+            continue;
+        };
+        let author = Participant::Agent(agent);
+        let read = project.read_everywhere("arcs", author, serde_json::json!({}));
+        let (listed, answered, reached) = gathered::<ArcOf>(read.await);
+        if listed.iter().any(|arc| arc.main) {
+            continue;
+        }
+        if !(answered && reached) {
+            waits = true;
+            continue;
+        }
+        let awake = listed.iter().filter(|arc| !arc.asleep).map(|arc| arc.task);
+        let Some(oldest) = arcs.iter().map(|(arc, _)| *arc).chain(awake).min() else {
+            continue;
+        };
+        // Its own Project elects it; until a main is read here, this reads
+        // again, as that election may have ended.
+        if !arcs.iter().any(|(arc, _)| *arc == oldest) {
+            waits = true;
+            continue;
+        }
+        // Not written, it reads again: the Arc may be archived since.
+        let set = move |tx: &mut Tx<'_>| set_main(tx, id, person, oldest);
+        match project.write(set).await {
+            Ok(written) => waits |= !written,
+            Err(error) => {
+                tracing::warn!(%error, "a main Arc was not written");
+                waits = true;
+            }
+        }
+    }
+    if waits && effect.attempts + 1 < ELECT_TRIES {
+        return Outcome::Retry("a machine of the Person's did not answer".into());
+    }
+    Outcome::Done
+}
+
+/// This Project's Arcs, not archived, by Person.
+fn arcs_here(sql: &Connection, id: ProjectId) -> Result<Here, Error> {
+    let mut here = Here::new();
+    for (person, agent, arc) in starters::arcs(sql, id)? {
+        let theirs = here.entry(person).or_default();
+        theirs.0.push((arc.task, agent));
+        theirs.1 |= arc.main;
+    }
+    Ok(here)
+}
+
+/// Makes `arc` its `person`'s main Arc, while it is an Arc of theirs here
+/// and none of theirs here is main since: the oldest of all may be another
+/// Project's, which elects it itself. False when `arc` is no longer
+/// here to elect: the election reads again.
+fn set_main(
+    tx: &mut Tx<'_>,
+    id: ProjectId,
+    person: PersonId,
+    arc: ThreadId,
+) -> Result<bool, Error> {
+    let Some((arcs, false)) = arcs_here(tx.sql(), id)?.remove(&person) else {
+        return Ok(true);
+    };
+    let Some(&(_, agent)) = arcs.iter().find(|(one, _)| *one == arc) else {
+        return Ok(false);
+    };
+    // The main Arc hears every Project (ADR 0187, decision 3).
+    store::set_kind(tx.sql(), arc, TaskKind::Arc, true, None)?;
+    // No one asked it: the fact is the elected Arc's own.
+    let (author, kind) = (Participant::Agent(agent), TaskKind::Arc);
+    emit(tx, author, arc, &Fact::ThreadKind { thread: arc, kind })?;
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Settings, ThreadSummary};
+
+    /// A Task started by `person`, with its Agent.
+    fn task(sql: &Connection, person: PersonId) -> (ThreadId, AgentId) {
+        let summary = ThreadSummary {
+            kind: TaskKind::Task,
+            main: false,
+            id: ThreadId::new(),
+            harness: "fake".to_owned(),
+            title: "Work".to_owned(),
+            updated_at: 0,
+            was: None,
+            copy: None,
+            plan: Vec::new(),
+        };
+        let (agent, started) = (AgentId::new(), Participant::Person(person));
+        store::insert_thread(sql, &summary, agent, started, &Settings::default()).unwrap();
+        (summary.id, agent)
+    }
+
+    #[test]
+    fn the_agent_of_a_main_arc_makes_arcs_of_its_persons_tasks_alone() {
+        let sql = Connection::open_in_memory().unwrap();
+        for migration in store::MIGRATIONS {
+            sql.execute_batch(migration).unwrap();
+        }
+        let (person, other) = (PersonId::new(), PersonId::new());
+        let refused = |made: Result<(), Error>| assert!(made.is_err());
+        let (main, by_main) = task(&sql, person);
+        let (under, by_under) = task(&sql, person);
+        let (mine, _) = task(&sql, person);
+        let (theirs, _) = task(&sql, other);
+        let (their_main, by_their_main) = task(&sql, other);
+        store::set_kind(&sql, main, TaskKind::Arc, true, None).unwrap();
+        store::set_kind(&sql, under, TaskKind::Arc, false, None).unwrap();
+        store::set_kind(&sql, their_main, TaskKind::Arc, true, None).unwrap();
+
+        by_main_arc(&sql, by_main, mine, true).unwrap();
+        // Nor turns one back, nor changes what one hears.
+        refused(by_main_arc(&sql, by_main, under, false));
+        // An Arc under it makes none; nor a main Arc another Person's.
+        refused(by_main_arc(&sql, by_under, mine, true));
+        refused(by_main_arc(&sql, by_main, theirs, true));
+        refused(by_main_arc(&sql, by_their_main, mine, true));
+        by_main_arc(&sql, by_their_main, theirs, true).unwrap();
+    }
 }

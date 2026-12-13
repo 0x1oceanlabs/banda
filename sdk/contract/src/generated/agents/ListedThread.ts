@@ -137,6 +137,10 @@ plan?: Array<TaskStep>,
  */
 kind?: TaskKind, 
 /**
+ * Whether it is its Person's main Arc (ADR 0187); left out when not.
+ */
+main?: boolean, 
+/**
  * What its turn does now, and since when.
  */
 doing?: Doing, 

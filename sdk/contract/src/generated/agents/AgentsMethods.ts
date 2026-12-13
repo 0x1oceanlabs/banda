@@ -529,8 +529,10 @@ import_marks: CommandMethod<ImportMarks, Imported>,
 rename: CommandMethod<Rename, null>, 
 /**
  * Makes a Task an Arc, or an ordinary Task again (ADR 0185), in a
- * trusted Project. Only its Person does, as only they trust: an
- * Arc is woken unasked, which widens what its Agent does.
+ * trusted Project. An Arc is woken unasked, which widens what its
+ * Agent does: its Person makes one with `Trust`, and of Agents only
+ * that of their main Arc, of a Task of theirs in its own Project
+ * (ADR 0187). The main Arc is never turned back.
  */
 make_arc: CommandMethod<MakeArc, null>, 
 /**

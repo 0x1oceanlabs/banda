@@ -697,7 +697,7 @@ banda_kernel::methods! {
         /// A fact of another Project's Task that wakes an Arc of this one (ADR 0185).
         command wake_arc(wakes::ArcWake) -> (), Write;
         /// This Project's Arcs, for the engine that picks whom a fact wakes.
-        call arcs(Nothing) -> Vec<wakes::ArcOf>, Read;
+        call arcs(Nothing) -> Vec<model::ArcOf>, Read;
         /// This Project's Tasks at their Person's turn, for an Arc that catches up.
         call at_turn(Nothing) -> Vec<wakes::AtTurn>, Read;
         /// A waiting message's new text.
@@ -891,9 +891,11 @@ banda_kernel::methods! {
         /// (ADR 0162, decision 6).
         command rename(Rename) -> (), Manage;
         /// Makes a Task an Arc, or an ordinary Task again (ADR 0185), in a
-        /// trusted Project. Only its Person does, as only they trust: an
-        /// Arc is woken unasked, which widens what its Agent does.
-        command make_arc(arcs::MakeArc) -> (), Trust;
+        /// trusted Project. An Arc is woken unasked, which widens what its
+        /// Agent does: its Person makes one with `Trust`, and of Agents only
+        /// that of their main Arc, of a Task of theirs in its own Project
+        /// (ADR 0187). The main Arc is never turned back.
+        command make_arc(arcs::MakeArc) -> (), Write;
         /// A title for a Thread, from what it does now, which its Harness's
         /// small model writes in a short run no Thread shows, as `write`
         /// runs. It renames nothing: the window renames the Thread with it.
@@ -2299,7 +2301,7 @@ impl Agents {
         wakes::wake(call, wake).await
     }
 
-    async fn arcs(&self, call: Call, _: Nothing) -> Result<Vec<wakes::ArcOf>, Refusal> {
+    async fn arcs(&self, call: Call, _: Nothing) -> Result<Vec<model::ArcOf>, Refusal> {
         wakes::answer(&call).await
     }
 
@@ -2309,6 +2311,10 @@ impl Agents {
 
     async fn make_arc(&self, call: Call, ask: arcs::MakeArc) -> Result<(), Refusal> {
         let (author, trusted, task) = (call.participant(), call.project().trusted(), ask.task);
+        // A Person makes an Arc with `Trust`; an Agent as `arcs::make` says.
+        if let Participant::Person(_) = author {
+            call.allowed(Right::Trust).await?;
+        }
         // An Arc made now is not told of what stood before it.
         let make = move |tx: &mut Tx<'_>| match arcs::make(tx, author, trusted, ask)? {
             true => wakes::made(tx, task),
@@ -2650,6 +2656,7 @@ impl Module for Agents {
             sent::SAID => sent::carry_said(project, &effect).await,
             wakes::WAKE => wakes::carry(project, &effect, &self.arcs).await,
             wakes::CATCH_UP => wakes::catch_up(project, &effect, &self.arcs).await,
+            arcs::ELECT => arcs::elect(project, &effect).await,
             elsewhere::ASK => elsewhere::carry_ask(project, &effect).await,
             other => Outcome::Fail(format!("agents runs no effect of kind {other}")),
         }
@@ -2714,9 +2721,11 @@ impl Module for Agents {
         tokio::spawn(standing::watch(heard.await?, self.config.clone()));
         let heard = project.listen(wakes::LISTENER, wakes::heard());
         tokio::spawn(wakes::watch(heard.await?, self.arcs.clone()));
-        // Each Arc reads once what came while this engine was off (ADR 0185).
+        // Arcs catch up once (ADR 0185), and their main one is elected (0187).
         if project.trusted() {
-            project.write(wakes::catch_ups).await?;
+            let start =
+                |tx: &mut Tx<'_>| wakes::catch_ups(tx).and_then(|()| arcs::elect_later(tx, true));
+            project.write(start).await?;
         }
         let filter = project.hears(Live::ACCOUNTS)?;
         if let Some(heard) = project.listen_to_machine(Live::ACCOUNTS, filter).await? {
@@ -2779,6 +2788,7 @@ impl Module for Agents {
             kind if elsewhere::CARRIED.contains(&kind) => Retry::within(elsewhere::WAITS_FOR)
                 .waiting(Duration::from_secs(1), Duration::from_secs(60)),
             wakes::CATCH_UP => wakes::CATCH_UP_WAITS,
+            arcs::ELECT => arcs::ELECT_WAITS,
             _ => Retry::default(),
         }
     }
@@ -3132,6 +3142,7 @@ fn start_thread(
         copy: copy.map(str::to_owned),
         plan: Vec::new(),
         kind: Default::default(),
+        main: false,
     };
     let agent = AgentId::new();
     store::insert_thread(tx.sql(), &summary, agent, author, settings)?;

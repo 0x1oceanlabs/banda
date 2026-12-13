@@ -107,6 +107,7 @@ pub fn of(
             machine: None,
             kind: task.thread.kind,
             unread: task.unread,
+            main: task.thread.main,
         }
     };
     if !waits {

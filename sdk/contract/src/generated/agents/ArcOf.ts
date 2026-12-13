@@ -6,4 +6,13 @@ import type { ThreadId } from "./ThreadId";
  * An Arc of a Project, as `agents.arcs` says it to its caller's Person:
  * the Projects it hears, none for all.
  */
-export type ArcOf = { task: ThreadId, project: ProjectId, hears?: Array<ProjectId>, };
+export type ArcOf = { task: ThreadId, project: ProjectId, hears?: Array<ProjectId>, 
+/**
+ * Whether it is its Person's main Arc (ADR 0187).
+ */
+main?: boolean, 
+/**
+ * Whether its Project is not trusted, so nothing wakes it: only the
+ * main Arc is said so, as no other is elected main while it is.
+ */
+asleep?: boolean, };

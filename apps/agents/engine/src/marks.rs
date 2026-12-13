@@ -121,14 +121,14 @@ fn forward(sql: &Connection, thread: ThreadId, turn: TurnId) -> Result<bool, Err
 }
 
 /// Archives `thread` for its Person, now, and wakes it if it sleeps (ADR
-/// 0074, decision 4). A Thread at work, or one that asks, is refused. One
-/// archived already, with nothing new since, writes nothing.
+/// 0074, decision 4). A Thread at work, one that asks, or the Person's
+/// main Arc (ADR 0187), is refused. One archived already, with nothing
+/// new since, writes nothing.
 pub fn archive(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
-    let changed = store::thread(tx.sql(), thread)?
-        .ok_or_else(no_thread)?
-        .updated_at;
+    let summary = store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
+    let changed = summary.updated_at;
     let (works, asks) = state(tx.sql(), thread)?;
-    may_archive(works, asks)?;
+    may_archive(summary.main, works, asks)?;
     if holds(store::archived(tx.sql(), thread)?, changed, works, asks) {
         return Ok(());
     }
@@ -196,13 +196,17 @@ pub fn import(
     Ok(Imported { count })
 }
 
-/// Whether `thread` takes a window's archive from `at`: the host knows it
-/// and has none on it, its Person took none off it, it is not asleep (ADR
-/// 0074, decision 4), and the archive holds, so it neither works nor asks.
+/// Whether `thread` takes a window's archive from `at`: the host knows it,
+/// it is not its Person's main Arc (ADR 0187), it has none on it, its
+/// Person took none off it, it is not asleep (ADR 0074, decision 4), and
+/// the archive holds, so it neither works nor asks.
 fn takes(sql: &Connection, thread: ThreadId, at: i64) -> Result<bool, Error> {
     let Some(summary) = store::thread(sql, thread)? else {
         return Ok(false);
     };
+    if crate::rules::kept(summary.main, "archived").is_err() {
+        return Ok(false);
+    }
     if store::archived(sql, thread)?.is_some() || store::cleared(sql, thread)? {
         return Ok(false);
     }

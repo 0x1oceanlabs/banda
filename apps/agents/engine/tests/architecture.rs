@@ -91,7 +91,8 @@ fn agents_talk_through_one_door() {
 }
 
 /// A Task's kind has one writer (ADR 0185): the store writes it in
-/// `set_kind` alone, and only `arcs.rs`, behind `agents.make_arc`, calls it.
+/// `set_kind` alone, and only `arcs.rs`, behind `agents.make_arc` and the
+/// election of a Person's main Arc (ADR 0187), calls it.
 #[test]
 fn only_make_arc_writes_a_tasks_kind() {
     for (path, code) in code() {
@@ -99,8 +100,11 @@ fn only_make_arc_writes_a_tasks_kind() {
         let code = shipped(&code);
         if name != "store.rs" {
             assert!(
-                !code.contains("SET kind"),
-                "{} writes a Task's kind; only store::set_kind does",
+                !code.contains("SET kind")
+                    && !code.contains("SET main")
+                    && !code.contains("main = ?"),
+                "{} writes a Task's kind or whether it is its Person's main Arc; only \
+                 store::set_kind does",
                 path.display()
             );
         }
@@ -221,6 +225,8 @@ fn the_store_and_the_model_call_no_rule() {
         ("store.rs", &["model", "search"][..]),
         ("model.rs", &[][..]),
         ("model/list.rs", &[][..]),
+        ("model/later.rs", &[][..]),
+        ("model/arcs.rs", &[][..]),
     ] {
         let code = shipped(&std::fs::read_to_string(src.join(file)).unwrap());
         for path in named(&code) {
