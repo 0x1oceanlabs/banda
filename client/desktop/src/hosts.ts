@@ -1320,8 +1320,9 @@ export class Hosts extends Context.Service<
                 if (kept.door !== door)
                   doorsKept(run, { [name]: { ...kept, door } })
               }
-              // What it learned, the engine that holds it learns too.
-              if (entry) yield* toHold(entry, run)
+              // What it learned, the engine that holds it learns too, with
+              // no wait on it.
+              if (entry) yield* Effect.forkIn(toHold(entry, run), scope)
             }),
           remove: (name, unhand) =>
             Effect.gen(function* () {

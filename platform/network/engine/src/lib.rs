@@ -821,6 +821,10 @@ impl Paired {
         else {
             return Err(Refusal::not_found("This machine has no such device."));
         };
+        // Handed as it is already: nothing changes, nor moves in order.
+        if machines.iter().all(|now| one.machines.contains(now)) {
+            return Ok(one.clone());
+        }
         // A machine handed again is as handed now; one not handed now
         // stays, as a window hands only the machines it reaches; past the
         // most, the oldest go.
@@ -3618,6 +3622,20 @@ mod tests {
             paired.other_doors(),
             ["devbox.example.ts.net:8443", "m1pro.example.ts.net:8443"]
         );
+        // Handed again as it is, nothing moves: the oldest stays first.
+        let order = || {
+            paired.listed()[0]
+                .machines
+                .iter()
+                .map(|one| one.name.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(order(), ["M1PRO", "devbox"]);
+        let mac = machine("M1PRO", "https://m1pro.example.ts.net:8443");
+        paired
+            .hand(crate::invited::Owner::machine(), phone.id, vec![mac])
+            .unwrap();
+        assert_eq!(order(), ["M1PRO", "devbox"]);
         // With the relay it says, kept as its origin, which a hand with
         // none forgets; one that is no relay's address is refused.
         let relayed = Machine {
