@@ -171,7 +171,7 @@ impl Client {
             .map_err(|_| nowhere())?;
         let mut client = Client::over(socket);
         client
-            .send(&ClientFrame::Hello {
+            .write(&ClientFrame::Hello {
                 protocol: PROTOCOL,
                 token,
                 // A hand wrote what this sends (ADR 0171, decision 4).
@@ -397,7 +397,7 @@ impl Client {
     /// Its `pong` to a `ping`: sent whole, then waited for `within`.
     pub async fn ping(&mut self, within: std::time::Duration) -> Pinged {
         let id = self.next_id();
-        if self.send(&ClientFrame::Ping { id }).await.is_err() {
+        if self.write(&ClientFrame::Ping { id }).await.is_err() {
             return Pinged::Closed;
         }
         let pong = async {
@@ -417,10 +417,6 @@ impl Client {
         let id = self.next_id;
         self.next_id += 1;
         id
-    }
-
-    async fn send(&mut self, frame: &ClientFrame) -> Result<(), Failure> {
-        self.write(frame).await
     }
 
     async fn write(&mut self, frame: &impl serde::Serialize) -> Result<(), Failure> {
@@ -596,7 +592,7 @@ impl Client {
             carried: None,
             params,
         };
-        self.send(&frame).await.map(|()| id)
+        self.write(&frame).await.map(|()| id)
     }
 
     /// Brings one command to the engine it speaks to, as one a Project of
@@ -641,7 +637,7 @@ impl Client {
             carried: Some(carried),
             params,
         };
-        self.send(&frame).await?;
+        self.write(&frame).await?;
         self.answered(id).await
     }
 
@@ -671,14 +667,14 @@ impl Client {
             after,
             filter,
         };
-        self.send(&frame).await.map(|()| id)
+        self.write(&frame).await.map(|()| id)
     }
 
     /// Stops a subscription or a stream.
     pub async fn unsubscribe(&mut self, subscription: u64) -> Result<(), Failure> {
         let id = self.next_id();
         let frame = ClientFrame::Unsubscribe { id, subscription };
-        self.send(&frame).await
+        self.write(&frame).await
     }
 
     /// Hears one of this machine's streams, such as `machine.named`, beside
@@ -708,7 +704,7 @@ impl Client {
             method: method.to_owned(),
             params,
         };
-        self.send(&frame).await.map(|()| id)
+        self.write(&frame).await.map(|()| id)
     }
 
     /// The next frame the engine sends; an error once it closed the
