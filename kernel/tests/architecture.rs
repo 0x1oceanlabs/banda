@@ -1223,3 +1223,31 @@ fn the_count_sees_a_harness_named_and_no_comment_nor_test() {
     let rows = "const A: Row = Row {\n    id: \"ant\",\n    home: \"ANT_HOME\",\n};";
     assert_eq!(row_ids(rows), ["ant"]);
 }
+
+/// Each module of `kernel/src/` has its line in `kernel/README.md`'s
+/// "Its files", and each line there a module (R4-08): what a file of the
+/// kernel holds is said in one place, so the map stays short.
+#[test]
+fn each_file_of_the_kernel_has_its_line() {
+    let read = |name: &str| std::fs::read_to_string(repository().join(name)).unwrap();
+    let mut modules: Vec<String> = read("kernel/src/lib.rs")
+        .lines()
+        .filter_map(|line| line.strip_prefix("pub mod ").or(line.strip_prefix("mod ")))
+        .filter_map(|rest| rest.strip_suffix(';'))
+        .map(|name| format!("{name}.rs"))
+        .collect();
+    let readme = read("kernel/README.md");
+    let (_, files) = readme.split_once("\n## Its files\n").unwrap();
+    let files = files.split("\n## ").next().unwrap();
+    let lines: Vec<String> = files
+        .lines()
+        .filter_map(|line| line.strip_prefix("| `")?.split_once('`'))
+        .map(|(name, _)| name.to_owned())
+        .collect();
+    assert!(modules.len() > 40, "kernel/src/lib.rs declares its modules");
+    modules.sort();
+    assert_eq!(
+        lines, modules,
+        "kernel/README.md's \"Its files\" has a line for each module of kernel/src/lib.rs, in order, and no other"
+    );
+}

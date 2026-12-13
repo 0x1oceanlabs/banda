@@ -46,8 +46,8 @@ outlives the window and how an Agent reaches Banda are in
 ## Kernel
 
 The kernel holds only what every module needs, and it names no module.
-Each part, with its rules, its methods and its ADRs, is in
-[`kernel/README.md`](../kernel/README.md).
+Each part, with its rules, its methods and its ADRs, and what each file
+holds are in [`kernel/README.md`](../kernel/README.md).
 
 | Part | What it does | Code in `kernel/src/` |
 | --- | --- | --- |
