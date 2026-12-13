@@ -780,11 +780,8 @@ async fn a_project_is_a_folder_and_opens_again_after_a_restart() {
     }
 
     let second = open(root.path(), owner, &notes).await;
-    let closed = second
-        .projects()
-        .await
-        .iter()
-        .all(|one| one.closed.is_some());
+    let listed = second.projects().await;
+    let closed = !listed.is_empty() && listed.iter().all(|one| one.closed.is_some());
     assert!(closed, "a Project opens in one engine at a time");
     drop(second);
     drop(kernel);
@@ -4607,7 +4604,7 @@ async fn a_project_that_did_not_open_is_listed_with_why() {
 
     let kernel = open(root.path(), owner, &notes).await;
     let listed = &kernel.projects().await[0];
-    assert!(!listed.missing, "its folder is there");
+    assert!(listed.missing, "it is not open, though its folder is there");
     let why = listed.closed.as_deref().unwrap_or_default();
     assert!(why.contains("open in another Banda"), "{why}");
     let refused = kernel
