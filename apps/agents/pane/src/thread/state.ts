@@ -106,9 +106,16 @@ export function withPage<S extends ThreadState>(
   const edits = (page.edits ?? []).filter(
     (edit) => knownItem(edit) && turns.has(edit.turn)
   )
+  // A read of all gives whole the entries held a page cut (P4-1a-2).
+  const read = new Map(page.items.slice(at < 0 ? 0 : at).map((i) => [i.id, i]))
+  const held = state.items.map((item) =>
+    item.body.kind === "tool" && item.body.more
+      ? (read.get(item.id) ?? item)
+      : item
+  )
   const next: S = {
     ...state,
-    items: [...items, ...state.items],
+    items: [...items, ...held],
     edits: [...edits, ...state.edits],
   }
   delete next.earlier

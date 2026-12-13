@@ -72,8 +72,7 @@ pub(crate) fn read(sql: &Connection, ask: &TaskAsk) -> Result<Paged, Error> {
             earlier: None,
         });
     };
-    let (mut items, earlier) = page(sql, thread, ask.before, most.max(1))?;
-    items.iter_mut().for_each(by_reference);
+    let (items, earlier) = page(sql, thread, ask.before, most.max(1))?;
     // The edits of the page's turns alone, by the turns' index.
     let turns: Vec<_> = items.iter().filter_map(|item| item.turn).collect();
     let mut of_turns = sql.prepare(&format!(
@@ -124,6 +123,8 @@ fn page(
         let rows = rest.query_map(asked, read_item)?;
         items.extend(rows.collect::<rusqlite::Result<Vec<_>>>()?);
     }
+    // Weighed as it goes out: cut first.
+    items.iter_mut().for_each(by_reference);
     within_bytes(&mut items);
     items.reverse();
     let earlier = match items.first() {
@@ -221,7 +222,9 @@ mod tests {
         notice.turn = None;
         let mut items = vec![said(newest, mb), notice, said(newest, mb), said(middle, mb)];
         items.extend([said(middle, mb), said(oldest, 10)]);
-        within_bytes(&mut items);
+        // Weighed as it goes out: cut first.
+    items.iter_mut().for_each(by_reference);
+    within_bytes(&mut items);
         assert_eq!(items.len(), 3, "the middle turn would pass 4 MiB");
 
         let mut large = vec![said(newest, 3 * mb), said(newest, 3 * mb), said(oldest, 10)];

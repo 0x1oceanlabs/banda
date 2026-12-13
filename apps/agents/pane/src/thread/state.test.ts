@@ -1260,4 +1260,10 @@ test("an entry a page cut is put whole in its place, only while it still says it
   const whole = withWhole(page, ran("head and the rest", false))
   expect(whole.items[0]).toEqual(ran("head and the rest", false))
   expect(withWhole(whole, ran("older", false))).toBe(whole)
+
+  // A read of all, as a find asks, gives it whole too.
+  const all = { ...EMPTY, items: [ran("head and the rest", false)] }
+  const cut = { ...page, earlier: "t" }
+  const found = withPage(cut, all as unknown as ThreadView, "t")
+  expect(found.items).toEqual([ran("head and the rest", false)])
 })

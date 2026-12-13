@@ -818,7 +818,11 @@ PR.
   entries, the page before as the Thread's top comes into view, every
   page as it finds, and an engine from before pages whole. Each page goes
   into the view followed (`useLive`'s `change`), so every event reaches
-  it; a rewind reads a paged Thread again.
+  it; a rewind reads a paged Thread again. A page carries an ended tool's
+  output and texts over 32 KiB by their head, and says `more`; asked with
+  `entry`, `agents.task` answers that entry whole, which the window reads
+  while the call shows (P4-1a-2). A running tool comes whole: what it
+  prints next is added to its end.
 - **An Agent reads a Task in few words** (`agents.entries`, its tool
   `read`; `entries.rs`; #331). `agents.task` answers the Task as the
   window draws it, and one long Task filled its reader's context. An
