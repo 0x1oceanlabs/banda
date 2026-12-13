@@ -31,10 +31,9 @@ pub fn code(code: &str) -> Vec<&str> {
 /// The lines of [`code`], each with what a string or a character holds
 /// and a comment after its code blanked: what is left is code alone.
 pub fn plain(code: &str) -> Vec<String> {
-    let mut inside = Inside::Code;
     let mut kept = Vec::new();
     for (line, at) in walk(code) {
-        inside = at;
+        let mut inside = at;
         let mut blanked = Vec::with_capacity(line.len());
         scan_into(line, &mut inside, Some(&mut blanked));
         if !(at == Inside::Code && comment(line)) {
