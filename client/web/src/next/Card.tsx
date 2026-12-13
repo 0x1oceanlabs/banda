@@ -226,9 +226,13 @@ export const Card = memo(function Card({
   )
   // Shown, the details leave the focus in the Agent, and a panel hidden
   // comes back for them, once: what brings it back is a toggle, and a
-  // second press before it drew would hide it again. Put back, the Pane
-  // in front shows again.
+  // second press before the panel is back, as while another machine's
+  // engine answers, would hide it again. Put back, the Pane in front
+  // shows again.
   const filling = useRef(false)
+  useEffect(() => {
+    filling.current = false
+  }, [hides])
   const askDetails = useCallback(
     (shown: boolean) => {
       if (!thread) return
@@ -237,8 +241,9 @@ export const Card = memo(function Card({
       if (!hides) return void own.focus(thread.id)
       if (filling.current) return
       filling.current = true
-      void fill(own, thread).finally(() => {
+      void fill(own, thread).catch((error: unknown) => {
         filling.current = false
+        throw error
       })
     },
     [thread, hides, own]
