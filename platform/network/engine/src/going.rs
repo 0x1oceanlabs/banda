@@ -371,13 +371,13 @@ impl Paired {
         Ok((device, machine))
     }
 
-    /// The go of `device`, by `seed`'s key, to `machine` by the roads its
-    /// record gives, but its door on the tailnet where `door` is false:
-    /// where it left the device, and the session its hello made.
+    /// The go, by `seed`'s key, to `machine` as the device it knows there
+    /// (`Machine::device`), by the roads its record gives, but its door on
+    /// the tailnet where `door` is false: where it left the device, and the
+    /// session its hello made.
     pub(crate) async fn go_as(
         &self,
         doors: &dyn Hello,
-        device: DeviceId,
         machine: &Machine,
         seed: &Seed,
         door: bool,
@@ -390,20 +390,19 @@ impl Paired {
             doors,
             dialler,
             host_key: &machine.host_key,
-            device,
+            device: machine.device,
             seed,
             told: None,
         };
         self::go(by, &dialler.reaches, there, seed, retry).await
     }
 
-    /// A session at `machine`'s door on the tailnet, as `device` by
-    /// `seed`'s key, by the one go's door road: or why none, its door's
-    /// refusal among them.
+    /// A session at `machine`'s door on the tailnet, as the device it
+    /// knows there, by `seed`'s key, by the one go's door road: or why
+    /// none, its door's refusal among them.
     pub(crate) async fn door_as(
         &self,
         doors: &dyn Hello,
-        device: DeviceId,
         machine: &Machine,
         seed: &Seed,
     ) -> Result<Box<dyn Welcomed>, Gone> {
@@ -415,7 +414,7 @@ impl Paired {
             doors,
             dialler: &self.0.dialler,
             host_key: &machine.host_key,
-            device,
+            device: machine.device,
             seed,
             told: None,
         };
@@ -436,10 +435,10 @@ impl Paired {
         seed: Seed,
         retry: bool,
     ) -> Result<Dialled, Refusal> {
-        let (device, machine) = self.going_as(caller, &host_key, &seed)?;
+        let (_, machine) = self.going_as(caller, &host_key, &seed)?;
         let doors = self.doors()?;
         // The session its hello made is no one's here: it closes.
-        let went = self.go_as(doors.as_ref(), device, &machine, &seed, true, retry);
+        let went = self.go_as(doors.as_ref(), &machine, &seed, true, retry);
         let (reach, _) = went.await?;
         let dialler = &self.0.dialler;
         let port = match (&reach, machine.relay) {
