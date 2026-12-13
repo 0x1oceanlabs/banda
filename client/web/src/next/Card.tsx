@@ -23,8 +23,7 @@ import {
 } from "@banda/ui/components/empty"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
-import type { PaneState } from "@banda/ui/pane"
-import { memo, useLayoutEffect, useMemo, useRef } from "react"
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react"
 import { leads } from "../registry"
 import { cardOf, sided } from "../tiling/card"
 import { useTiled } from "../tiling/kept"
@@ -99,6 +98,7 @@ export const Card = memo(function Card({
     focus,
     whole,
     columns,
+    left = [],
   } = shown ?? {}
   // Two columns with a Thread and a Pane beside it, else one. The Thread
   // takes the left whole, under its own head; the right is the side
@@ -121,21 +121,24 @@ export const Card = memo(function Card({
     ],
   ])
   // A side whole is its column's, the engine's to keep: the buttons ask
-  // what Mod+F asks with the focus there (`sided`), and the side asked
-  // for takes the focus, so it is the one shown.
-  const fill = (column: string | undefined, full: boolean, want?: Entry) => {
-    if (column !== undefined) void own.arrange(sided(column, full, want))
+  // what Mod+F asks with the focus there (`sided`). The side asked for
+  // has the focus first, so it is the one the card reads.
+  const fill = (entry: Entry | undefined, column: string, full: boolean) => {
+    if (entry) void own.focus(entry.id)
+    void own.arrange(sided(column, full))
   }
+  // A side the Person left is whole no more, whatever took the focus
+  // from it: a tab, a key, the sidebar. So the panel hidden stays shown
+  // once a Pane of it was gone to, and one whole is beside the Agent
+  // again.
+  const gone = left.join(" ")
+  useEffect(() => {
+    for (const column of gone ? gone.split(" ") : [])
+      void own.arrange(sided(column, false))
+  }, [gone, own])
   // What + opens joins the Group, from its Thread, else the Pane in front.
   const from = lead ?? panes[front]
-  const plus = from && (
-    <Opens
-      modules={modules}
-      onPick={(pane: PaneState) =>
-        own.open(from.project, pane, from.id, "group")
-      }
-    />
-  )
+  const plus = from && <Opens modules={modules} from={from} frame={own} />
   // The Agent alone across the card ends its head with the way to what
   // stands beside it: the panel it hides, or + while it has none.
   const hides = whole === "agent"
@@ -143,11 +146,11 @@ export const Card = memo(function Card({
   const agent = columns?.thread
   const head = useMemo(
     () =>
-      hides ? (
+      hides && agent !== undefined ? (
         <Side
           hidden
           marked={unseen}
-          onClick={() => fill(agent, false, thread)}
+          onClick={() => fill(thread, agent, false)}
         />
       ) : (
         plus
@@ -180,17 +183,17 @@ export const Card = memo(function Card({
             frame={own}
           />
           {plus}
-          {sides && (
+          {columns && (
             <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-2">
               <Whole
                 on={whole === "panel"}
                 onClick={() =>
-                  fill(columns?.panel, whole !== "panel", panes[front])
+                  fill(panes[front], columns.panel, whole !== "panel")
                 }
               />
               <Side
                 hidden={false}
-                onClick={() => fill(columns?.thread, true, thread)}
+                onClick={() => fill(thread, columns.thread, true)}
               />
             </div>
           )}

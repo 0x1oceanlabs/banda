@@ -25,16 +25,22 @@ type InCard = {
   front: number
   /** The Pane that has the focus. */
   focus: string | undefined
-  /** The side that has the card whole, where it has two: the column of
-   * the Pane in focus is `full`, the engine's fact (`workspaces.maximize`,
-   * the old window's Mod+F). `agent`: the Person hid the side panel, and
-   * a Pane an Agent opens since stays behind it (#2742, row 38);
-   * `panel`: it has the whole card. A Pane the Person goes to shows,
-   * whatever the other side keeps. */
+  /** The side that has the card whole, where it has two: the column the
+   * focus is in is `full`, the engine's fact (`workspaces.maximize`, the
+   * old window's Mod+F). `agent`: the Person hid the side panel, and a
+   * Pane an Agent opens since stays behind it (#2742, row 38); `panel`:
+   * it has the whole card. */
   whole?: "agent" | "panel"
-  /** The columns the two sides are maximized by: the Thread's, and the
-   * one of the Pane in front. */
-  columns: { thread?: string; panel?: string }
+  /** The two sides' columns, the ones the buttons ask for whole: the
+   * Thread's, and the one of the Pane in front. None where the two share
+   * a column, as the Person may have stacked them in the old window:
+   * one column's fact cannot say which side has the card. */
+  columns?: { thread: string; panel: string }
+  /** The columns of a side the Person left that are `full` still: a side
+   * is whole only while the focus stays in it, so going back finds the
+   * two beside each other. The card asks the engine to take each back
+   * (`sided`). */
+  left: readonly string[]
 }
 
 /**
@@ -71,27 +77,35 @@ export function cardOf(
     entry && run.find((column) => column.entries.includes(entry))
   const agent = columnOf(thread)
   const panel = columnOf(panes[front])
-  const full = agent && panel && (focus === thread ? agent : panel).full
+  const two = agent !== undefined && panel !== undefined && agent !== panel
   return {
     thread,
     lead,
     panes,
     front,
     focus: focus?.id,
-    ...(full && { whole: focus === thread ? "agent" : "panel" }),
-    columns: { thread: agent?.id, panel: panel?.id },
+    ...(two && {
+      ...(at.full && { whole: focus === thread ? "agent" : "panel" }),
+      columns: { thread: agent.id, panel: panel.id },
+    }),
+    // With no Agent's column the card has one side, and no column of it
+    // is whole: what is `full` there is the old window's to read.
+    left: agent
+      ? run
+          .filter((column) => column !== at && column.full)
+          .map((column) => column.id)
+      : [],
   }
 }
 
 /**
  * What gives a side the card whole, or takes it back: its `column` the
  * whole screen wide, the one call the key ends in too (`column.maximize`,
- * `resized`). The Pane to show there takes the focus, so that side is
- * the one the card reads.
+ * `resized`). The side asked for has the focus first, so it is the one
+ * the card reads.
  */
-export function sided(column: string, full: boolean, want?: Entry): Plan {
+export function sided(column: string, full: boolean): Plan {
   return {
     command: { method: "workspaces.maximize", params: { column, full } },
-    ...(want && { want: want.id }),
   }
 }
