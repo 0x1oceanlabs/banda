@@ -687,23 +687,24 @@ pub fn archived(sql: &Connection, thread: ThreadId) -> Result<Option<Archived>, 
     thread_json(sql, thread, "archived")
 }
 
-/// Marks the Thread archived, or with none, not. Its `updated_at` stays:
-/// a mark moves it nowhere in a list.
+/// Marks the Thread archived, or with none, not. Archived, it loses its
+/// pin, as what is put away is not kept at hand (#3205). Its `updated_at`
+/// stays: a mark moves it nowhere in a list.
 pub fn set_archived(
     sql: &Connection,
     thread: ThreadId,
     archived: Option<Archived>,
 ) -> Result<(), Error> {
     sql.execute(
-        "UPDATE agents_threads SET archived = ?2 WHERE id = ?1",
+        "UPDATE agents_threads
+         SET archived = ?2, pinned = CASE WHEN ?2 IS NULL THEN pinned END WHERE id = ?1",
         params![thread, archived.as_ref().map(json).transpose()?],
     )?;
     Ok(())
 }
 
-/// Pins the Thread from `at`, or with none, takes its pin off (#3205);
-/// one pinned already keeps its moment. Whether it changed. Its
-/// `updated_at` stays: a mark moves it nowhere in a list.
+/// Pins the Thread from `at`, or with none, takes its pin off; one pinned
+/// already keeps its moment. Whether it changed.
 pub fn set_pinned(sql: &Connection, thread: ThreadId, at: Option<i64>) -> Result<bool, Error> {
     let sets = "UPDATE agents_threads SET pinned = ?2 WHERE id = ?1 AND (pinned IS NULL) = (?2 IS NOT NULL)";
     Ok(sql.execute(sets, params![thread, at])? == 1)

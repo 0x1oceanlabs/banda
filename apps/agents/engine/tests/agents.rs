@@ -12125,11 +12125,7 @@ async fn a_person_pins_a_task_archive_takes_the_pin_off_and_a_later_keeps_it() {
     world.archive(person, &thread, true).await.unwrap();
     assert_eq!(world.listed(&thread).await.pinned, None);
     let pins = world.facts("thread.pinned").await;
-    assert_eq!(pins.len(), 4);
-    assert_eq!(
-        pins[3].payload,
-        json!({ "thread": thread, "pinned": false })
-    );
+    assert_eq!(pins.len(), 3, "the archive's own fact says it");
     // In Archive, it is refused a pin; brought back, it takes one.
     let refused = pin(person, true).await.unwrap_err();
     assert_eq!(refused.code, Code::Conflict, "{refused:?}");

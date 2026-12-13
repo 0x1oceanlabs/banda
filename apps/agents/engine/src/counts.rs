@@ -214,7 +214,7 @@ pub fn wakes_next<'a>(
 
 /// The facts after which a Thread may count as something else, or its row
 /// say something else: a follower reads its Project's list again on them.
-pub const KINDS: [&str; 26] = [
+pub const KINDS: [&str; 25] = [
     "thread.started",
     "message.posted",
     "turn.started",
@@ -237,7 +237,6 @@ pub const KINDS: [&str; 26] = [
     "thread.unseen",
     "thread.archived",
     "thread.unarchived",
-    "thread.pinned",
     "marks.moved",
     "thread.left",
     "thread.arrived",

@@ -353,6 +353,9 @@ test("the Person's marks follow their facts, and move no Thread (ADR 0096)", () 
     mark("thread.pinned", { pinned: false })
   )
   expect(unpinned.tasks[1]).not.toHaveProperty("pinned")
+  // An archive takes it off too.
+  const away = applyThreads(pinned, mark("thread.archived"))
+  expect(away.tasks[1]).not.toHaveProperty("pinned")
 
   // The list hears each of them.
   expect(THREADS_FILTER.kinds).toEqual(
