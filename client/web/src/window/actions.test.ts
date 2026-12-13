@@ -156,6 +156,14 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
     TILING_ACTIONS.filter((action) => left.has(action.id)).map(({ id }) => id)
   ).toEqual(["column.maximize", "pane.new", "pane.close"])
   expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 3)
+  // A close there asks first where the Pane says what it ends
+  // (`closing.ts`); the window the Person knows closes as it did.
+  const close = (list: typeof ACTIONS) =>
+    list.find((action) => action.id === "pane.close")
+  expect(close(IN_NEXT)?.run).not.toBe(close(ACTIONS)?.run)
+  expect(
+    IN_NEXT.filter((action) => !ACTIONS.includes(action)).map(({ id }) => id)
+  ).toEqual(["pane.close"])
 })
 
 test("flow.solo and a pick of Solo or the row write nothing, as Solo is this device's view; a pick between free and the row writes tiling.toml, and a word it does not know nothing (ADR 0127, decision 3)", async () => {

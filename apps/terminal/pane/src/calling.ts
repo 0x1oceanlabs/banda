@@ -121,7 +121,10 @@ export function labelOf(
 ): Label {
   const called = looks ? undefined : calling?.called
   const { works, runs } = calling ?? {}
-  const label = { title: title.program, detail: title.folder }
+  // Closing it ends the program its shell runs in front, which the
+  // window asks about first (`Label.ends`).
+  const ends = title.runs ? { ends: title.program } : undefined
+  const label = { title: title.program, detail: title.folder, ...ends }
   if (called)
     return {
       ...label,
