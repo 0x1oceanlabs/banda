@@ -56,13 +56,12 @@ export function FadeText({
 }
 
 /** Whether `element`, a `FadeText`, is cut: it holds more than it shows,
- * across or, in lines it wraps to, down, as its tooltip asks once the
- * pointer rests on it. */
+ * along its line, or down the lines it wraps to (`data-wrap`), as its
+ * tooltip asks once the pointer rests on it. */
 export function isCut(element: Element): boolean {
-  return (
-    element.scrollWidth > element.clientWidth ||
-    element.scrollHeight > element.clientHeight
-  )
+  return element.hasAttribute("data-wrap")
+    ? element.scrollHeight > element.clientHeight
+    : element.scrollWidth > element.clientWidth
 }
 
 /**

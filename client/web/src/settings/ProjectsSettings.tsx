@@ -139,7 +139,9 @@ function Project({ engine, lit, run, runs }: Props) {
         <span
           className={cn(
             "min-w-0 truncate font-mono text-meta text-muted-foreground",
-            project.missing && !project.closed && "text-attention line-through"
+            project.missing &&
+              project.closed === undefined &&
+              "text-attention line-through"
           )}
           title={project.folder}
         >

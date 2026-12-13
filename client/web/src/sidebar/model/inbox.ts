@@ -84,7 +84,9 @@ export function projectCallsOf(
   return projects.flatMap((project): ProjectCall[] => {
     if (project.scratch || project.archived) return []
     if (project.missing)
-      return [{ project, asks: project.closed ? "closed" : "missing" }]
+      return [
+        { project, asks: project.closed === undefined ? "missing" : "closed" },
+      ]
     return project.trusted || putOff.has(project.id)
       ? []
       : [{ project, asks: "trust" }]
