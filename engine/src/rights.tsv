@@ -58,6 +58,7 @@ agents.set_inbound	manage	act	command	-	-	-	-
 agents.show_visual	write	act	command	show_visual	-	-	-
 agents.steer	write	act	command	-	-	-	-
 agents.stop	write	act	command	-	-	-	-
+agents.stop_waiting	manage	act	command	-	-	-	-
 agents.subagent	read	read	call	-	-	-	-
 agents.suggest_title	write	act	command	-	-	-	-
 agents.switch	write	act	command	-	-	-	-

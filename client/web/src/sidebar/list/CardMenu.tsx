@@ -69,6 +69,7 @@ import {
   PencilIcon,
   SquareArrowOutUpRightIcon,
   SquareIcon,
+  TimerOffIcon,
   Trash2Icon,
 } from "lucide-react"
 import { MenuRow, useMenuProjects } from "../../titles/ThreadMenu"
@@ -90,6 +91,7 @@ export type Entry =
   | "later"
   | "done"
   | "wake"
+  | "stop-waiting"
   | "unread"
   | "read"
   | "stop"
@@ -103,9 +105,9 @@ export type Entry =
 
 /**
  * The card's menu by where its Thread stands (ADR 0098, decision 14), in
- * groups a line apart: Open, Open beside; Archive, Later…, Mark as unread
- * or read; Rename…, Fork, Move to Project; Copy as Markdown, Show folder.
- * In the Archive, Unarchive in Archive's place, and Delete… last; in
+ * groups a line apart: Open, Open beside; Archive, Later…, Stop waiting
+ * while it waits on something (#3323), Mark as unread or read; Rename…,
+ * Fork, Move to Project; Copy as Markdown, Show folder. In the Archive, Unarchive in Archive's place, and Delete… last; in
  * Later, Wake now, then Later… for another time; at work, Later…, Later —
  * when done and Stop. One that asks has no Mark as unread, as `U` leaves a
  * question until it is answered, and one at work or that asks does not
@@ -117,21 +119,23 @@ export type Entry =
  */
 export function entriesOf(
   stand: Stand,
-  listed: Pick<Listed, "mark" | "seen">,
+  listed: Pick<Listed, "mark" | "seen" | "waitsOn">,
   { moves, scratch }: { moves: boolean; scratch?: boolean }
 ): Entry[][] {
   const unread: Entry[] =
     listed.mark === "asking" || listed.seen === undefined
       ? []
       : [listed.seen ? "unread" : "read"]
+  // Stop waiting, after Later…, while it waits on something (#3323).
+  const waits: Entry[] = listed.waitsOn?.length ? ["stop-waiting"] : []
   const acts: Entry[] =
     stand === "archived"
       ? ["unarchive"]
       : stand === "later"
-        ? ["wake", "later"]
+        ? ["wake", "later", ...waits]
         : stand === "working"
-          ? ["later", "done", "stop"]
-          : ["archive", "later", ...unread]
+          ? ["later", "done", ...waits, "stop"]
+          : ["archive", "later", ...waits, ...unread]
   const naming: Entry[] = [
     "rename",
     ...(mayArchive(listed) ? ["fork" as const] : []),
@@ -163,6 +167,7 @@ const LOOK: Readonly<
   later: { title: "Later…", icon: ACT_LOOK.later.icon, key: "later" },
   done: { title: "Later — when done", icon: LoaderIcon },
   wake: { title: "Wake now", icon: ACT_LOOK.wake.icon },
+  "stop-waiting": { title: "Stop waiting", icon: TimerOffIcon },
   unread: { title: "Mark as unread", icon: CircleDotIcon, key: "unread" },
   read: { title: "Mark as read", icon: CircleIcon, key: "unread" },
   stop: { title: "Stop", icon: SquareIcon },
@@ -265,6 +270,7 @@ function Entries({
     later: () => later(() => actOn(row, "later", on())),
     done: () => actOn(row, "later", { ...on(), done: true }),
     wake: () => actOn(row, "wake", on()),
+    "stop-waiting": () => doing(row, "stop-waiting"),
     unread: () => actOn(row, "unread", on()),
     read: () => actOn(row, "unread", on()),
     stop: () => doing(row, "stop"),

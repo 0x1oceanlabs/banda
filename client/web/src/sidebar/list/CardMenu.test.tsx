@@ -61,6 +61,27 @@ test("in Later, Wake now, then Later… for another time", () => {
   ])
 })
 
+test("Stop waiting, after Later…, only while the Task waits on something (#3323)", () => {
+  const waitsOn = [{ label: "#7", since: 0 }]
+  expect(entriesOf("waits_on", { mark: "done", waitsOn }, MOVES)[1]).toEqual([
+    "archive",
+    "later",
+    "stop-waiting",
+  ])
+  expect(entriesOf("working", { mark: "working", waitsOn }, MOVES)[1]).toEqual([
+    "later",
+    "done",
+    "stop-waiting",
+    "stop",
+  ])
+  expect(entriesOf("turn", { mark: "done" }, MOVES).flat()).not.toContain(
+    "stop-waiting"
+  )
+  expect(
+    entriesOf("archived", { mark: "done", waitsOn }, MOVES).flat()
+  ).not.toContain("stop-waiting")
+})
+
 test("in the Archive: Unarchive, and Delete… last, on its own", () => {
   expect(entriesOf("archived", { mark: "done", seen: true }, MOVES)).toEqual([
     ["open", "beside"],

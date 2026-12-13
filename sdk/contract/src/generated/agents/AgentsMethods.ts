@@ -504,6 +504,12 @@ archive: CommandMethod<OneThread, null>,
  */
 unarchive: CommandMethod<OneThread, null>, 
 /**
+ * Stops a Task waiting (#3323): each wait it has ends, of a fact or
+ * a time, and its Agent reads so in Banda's line, with no turn. A
+ * Task that waits on nothing is refused.
+ */
+stop_waiting: CommandMethod<OneThread, null>, 
+/**
  * Pins a Thread for its Person, or not (#3205), as `pinned` says: not
  * one in Archive. An Agent of a trusted Project pins too (ADR 0162).
  */

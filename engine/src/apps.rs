@@ -1474,6 +1474,7 @@ mod tests {
                     "agents.cancel_move",
                     "agents.archive",
                     "agents.unarchive",
+                    "agents.stop_waiting",
                     "agents.pin",
                     "agents.rename",
                 ],

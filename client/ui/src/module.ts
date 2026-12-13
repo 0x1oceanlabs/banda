@@ -382,6 +382,7 @@ export type ItemAction<Context = WindowApi> = Action<Context> & {
     | "suggest"
     | "later"
     | "wake"
+    | "stop-waiting"
     | "archive"
     | "delete"
     | "move"

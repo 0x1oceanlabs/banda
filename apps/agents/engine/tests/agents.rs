@@ -1936,6 +1936,44 @@ async fn a_wait_on_a_time_ends_with_off_and_with_the_persons_stop_of_a_told_turn
     );
 }
 
+/// The Person stops a Task waiting (#3323): each wait ends, of a fact
+/// and of a time, Banda's line says so with no turn, and a Task that
+/// waits on nothing is refused in words.
+#[tokio::test]
+async fn the_persons_stop_waiting_ends_every_wait_with_a_line_and_no_turn() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, view) = world.finish(None, "hello").await;
+    let daily = json!({ "every": "1d", "at": "09:00" });
+    world
+        .call(agent_of(&view), "agents.wait", daily)
+        .await
+        .unwrap();
+    let pull = "https://github.com/acme/app/pull/7";
+    let wait = json!({ "subject": pull, "thread": thread, "waits": true, "label": "#7" });
+    world.call(world.person(), "pulls.say", wait).await.unwrap();
+    assert_eq!(world.listed(&thread).await.waits.len(), 2);
+    let stop = || {
+        let ask = json!({ "thread": thread });
+        world.call(world.person(), "agents.stop_waiting", ask)
+    };
+    stop().await.unwrap();
+    assert!(world.listed(&thread).await.waits.is_empty());
+    let told = world.events_of(&thread, "notice.posted").await;
+    let said = told.last().unwrap()["text"].as_str().unwrap();
+    assert!(
+        said.starts_with("Waiting stopped: Banda waits on "),
+        "{said}"
+    );
+    assert!(
+        said.contains("#7") && said.contains("09:00 every day"),
+        "{said}"
+    );
+    assert_eq!(world.thread(&thread).await.turns.len(), 1, "no turn");
+    let refused = stop().await.unwrap_err();
+    assert_eq!(refused.message, "This Task waits on nothing.");
+}
+
 /// A wait that comes every hour, whose two moments passed while the
 /// engine was off (#3300): as it starts, one turn is opened, never one
 /// for each, its line says it came late, and its next moment is the first
