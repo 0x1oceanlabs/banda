@@ -445,6 +445,47 @@ test("the Mark lives: its loops play as CSS, news plays on the clock and hands t
   }
   await shots(window, "m1b-woke")
 
+  // A loop that ends inside the sample, as a Mark's do when it moves on to
+  // its next look: one held is left out, one the page played is not held
+  // (#3319). The first is CSS's, so the window holds it; the second is
+  // script's, which it never holds.
+  await page.evaluate(() => {
+    const style = document.createElement("style")
+    style.id = "probe-style"
+    style.textContent =
+      "@keyframes probe { to { opacity: 0.5 } } #probe > div { width: 8px; height: 8px } #probe > :first-child { animation: probe 1s infinite }"
+    const probe = document.createElement("div")
+    probe.id = "probe"
+    probe.append(document.createElement("div"), document.createElement("div"))
+    document.body.append(style, probe)
+    probe.lastElementChild!.animate(
+      { opacity: [1, 0.5] },
+      { duration: 1000, iterations: Infinity }
+    )
+  })
+  const probe = page.locator("#probe")
+  await expect
+    .poll(() =>
+      probe.evaluate(
+        (it) => it.firstElementChild!.getAnimations()[0]?.playState
+      )
+    )
+    .toBe("paused")
+  await probe.evaluate((it) =>
+    setTimeout(() => {
+      ;(it.firstElementChild as HTMLElement).style.animationName = "none"
+      it.lastElementChild!.getAnimations()[0]!.cancel()
+    }, 300)
+  )
+  expect(
+    (await steppedOf(probe)).map((loop) => loop.held),
+    "of the two ended, only the one played is read, as not held"
+  ).toEqual([false])
+  await page.evaluate(() => {
+    document.getElementById("probe")?.remove()
+    document.getElementById("probe-style")?.remove()
+  })
+
   // Asks: a triangle that hops on the bar, and on its row, the open
   // Thread's, blinks and does not hop (ADR 0099, decision 5).
   const asks = await startAgent(page, "please ask first")
