@@ -10,15 +10,25 @@
  * the focused Thread's card to show with a part of its rows open
  * (`agents.task.details`).
  *
+ * Where the frame gives the Thread a place beside it (`Aside`, the new
+ * window's card: the side panel's first tab; #2742, row 44), the same
+ * card is drawn there and nowhere else, and its button asks the frame to
+ * show it or to put it back (`placeOf`).
+ *
  * Its first section is the Task's Plan (ADR 0163), Threads' own. Where
  * the card is not beside the messages, its button says how far the Plan
  * is, "2/5", in the attention's colour while a step waits for the Person.
  */
-import type { RefObject } from "react"
+import { type RefObject, useState } from "react"
 import type { JsonValue } from "@banda/contract"
 import type { SessionTold, TaskStep } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
-import { InHeader } from "@banda/ui/components/pane-header"
+import {
+  type AsidePlace,
+  InAside,
+  InHeader,
+  useAside,
+} from "@banda/ui/components/pane-header"
 import {
   Popover,
   PopoverContent,
@@ -44,12 +54,49 @@ export function useWide(pane: RefObject<HTMLElement | null>): boolean {
   return useWiderThan(pane, DETAILS_BESIDE)
 }
 
-/** The card and its button: at the top right when `wide`, else in a
- * popover; `shown` as the Thread keeps it. None when the Task has no
- * Plan, no module gives it rows and no session of its read Banda's
- * words yet. */
+/**
+ * The frame's place for the card, where the Thread takes it: one on
+ * screen always, as the side panel beside the Thread; one not on screen,
+ * as that panel hidden, only where the Thread has no room for the card
+ * beside its messages, so its button asks the frame for the place. Else
+ * none, as where no frame gives one: the Thread then draws the card
+ * itself, beside its messages or in a popover, and keeps whether it
+ * shows.
+ */
+export function placeOf(
+  aside: AsidePlace | null,
+  wide: boolean
+): AsidePlace | null {
+  return aside && (aside.element || !wide) ? aside : null
+}
+
+/**
+ * The card's one switch: whether it shows, and the way to show or hide
+ * it, which its button, Ctrl+Shift+B and an App's key all take. Where the
+ * Thread takes its frame's place (`placeOf`), the place says whether it
+ * is in front, and is asked; else, wide, the Pane keeps it (`kept` and
+ * `keep`, its arg `details`), and narrow, it is popped open for a moment.
+ */
+export function useDetailsSwitch(
+  wide: boolean,
+  kept: boolean,
+  keep: (shown: boolean) => void
+): { placed: boolean; shown: boolean; show: (shown: boolean) => void } {
+  const [popped, setPopped] = useState(false)
+  const aside = placeOf(useAside(), wide)
+  if (aside) return { placed: true, shown: aside.front, show: aside.ask }
+  return wide
+    ? { placed: false, shown: kept, show: keep }
+    : { placed: false, shown: popped, show: setPopped }
+}
+
+/** The card and its button: in the frame's place when `placed`, else at
+ * the top right when `wide`, else in a popover; `shown` as the Thread
+ * says it, the place's or its own. None when the Task has no Plan, no
+ * module gives it rows and no session of its read Banda's words yet. */
 export function ThreadDetails({
   wide,
+  placed,
   shown,
   onShown,
   plan,
@@ -70,6 +117,8 @@ export function ThreadDetails({
   /** Goes to the item of the Task's a step last changed at. */
   onGo: (at: string) => void
   wide: boolean
+  /** The Thread took its frame's place for the card (`placeOf`). */
+  placed: boolean
   shown: boolean
   onShown: (shown: boolean) => void
 }) {
@@ -104,8 +153,8 @@ export function ThreadDetails({
       )}
     </div>
   )
-  // The count, where the card is not beside the messages to say it.
-  const count = far && !(wide && shown) ? far : null
+  // The count, where the card does not show to say it.
+  const count = far && !((wide || placed) && shown) ? far : null
   const button = (
     <Button
       variant="ghost"
@@ -118,7 +167,7 @@ export function ThreadDetails({
           : "Task details (Ctrl+Shift+B)"
       }
       className={cn("shrink-0 aria-pressed:bg-muted", count && "px-1.5")}
-      onClick={wide ? () => onShown(!shown) : undefined}
+      onClick={wide || placed ? () => onShown(!shown) : undefined}
     >
       <SquareMenuIcon />
       {count && (
@@ -133,6 +182,15 @@ export function ThreadDetails({
       )}
     </Button>
   )
+  // The one card, in the frame's place alone: the frame says whether it
+  // is in front.
+  if (placed)
+    return (
+      <>
+        <InHeader>{button}</InHeader>
+        <InAside>{card}</InAside>
+      </>
+    )
   if (wide)
     return (
       <>
