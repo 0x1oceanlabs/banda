@@ -24,11 +24,12 @@ apart could merge red together.
   Once the PR is green, GitHub puts it in the queue.
 - **The queue tests a group.** It makes the group's commit: main with the
   PRs ahead and this one on top. `ci` runs on that commit as on a push:
-  every part, whatever the PR changed. `not waiting for Roma` passes there
-  at once, since the label and the first line were read at the PR, and a
-  group has no PR of its own.
+  every part, whatever the PR changed. `not waiting for Roma` reads the
+  PR again there, as its group's run starts: one labelled `waits-roma`
+  before that fails its group. One labelled later is taken out of the
+  queue by hand, on its page.
 - **While it waits,** `gh pr view` says the PR is queued, and
-  `gh pr checks` shows the group's run.
+  `gh run list --event merge_group` shows the groups' runs.
 - **If the group fails,** the queue takes the PR out, and it is its
   author's: read the group's run, fix it or wait out a flake, and arm it
   again.
