@@ -15,6 +15,7 @@ import type { MovePane } from "./MovePane";
 import type { MoveWorkspace } from "./MoveWorkspace";
 import type { NamePane } from "./NamePane";
 import type { OneColumn } from "./OneColumn";
+import type { OneGroup } from "./OneGroup";
 import type { OnePane } from "./OnePane";
 import type { Open } from "./Open";
 import type { OpenPane } from "./OpenPane";
@@ -46,9 +47,19 @@ list: CallMethod<Nothing, Arranged>,
  */
 open: CommandMethod<Open, Opened>, 
 /**
- * Closes a Pane; its column goes when it was the last there.
+ * Closes a Pane; its column goes when it was the last there. What
+ * one in a Group showed is kept for `reopen`, in place of what its
+ * Group kept before, unless it is a Task's own Pane or of a kind
+ * whose close ends what it shows, as a terminal's.
  */
 close: CommandMethod<OnePane, Done>, 
+/**
+ * Brings back the Pane a Group closed last, as a new Pane in that
+ * Group, with the name it had. What the Group kept is forgotten
+ * then, as it is when the Group goes and once a Pane shows the
+ * same again. Refused where the Group kept none.
+ */
+reopen: CommandMethod<OneGroup, Opened>, 
 /**
  * Keeps new args for a Pane, which stays where it is.
  */
