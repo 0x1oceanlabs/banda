@@ -331,8 +331,7 @@ const PROJECTS: &str = "projects";
 /// How often a missing Project's folder is looked for again.
 const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// How many looks go by before a Project that did not open is tried
-/// again, after the first look: a whole open, not a folder's `is_dir`.
+/// The looks between two tries of a Project that did not open: a whole open.
 const TRY_AGAIN: u32 = 15;
 
 /// The kernel's one fact of this machine's Projects (ADR 0127): one for
