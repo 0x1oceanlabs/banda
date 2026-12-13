@@ -233,8 +233,10 @@ test("an act on a machine out of reach says so at once in a toast that names it 
 test("a Task opened by its ID alone names no Harness or title until it reads its own", () => {
   // As an Agent's `open_pane` and `workspaces.open` give it (#3284).
   const thread = "01a2707a-d74a-771a-a5af-bdb6ca0614dd" as ThreadId
-  const alone = { thread } as Parameters<typeof threadArgs>[0]
-  expect(threadArgs(alone)).toEqual({ thread, harness: "", title: "" })
-  const whole = { thread, harness: "fake", title: "Hi" }
-  expect(threadArgs(whole)).toEqual(whole)
+  const whole = { thread, harness: "", title: "" }
+  expect(threadArgs({ thread })).toEqual(whole)
+  const nulls = { thread, harness: null, title: null }
+  expect(threadArgs(nulls as unknown as { thread: ThreadId })).toEqual(whole)
+  const given = { thread, harness: "fake", title: "Hi" }
+  expect(threadArgs(given)).toEqual(given)
 })

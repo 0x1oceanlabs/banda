@@ -106,11 +106,13 @@ export type ThreadArgs = {
 export const NEW_THREAD: ThreadArgs = { thread: null, harness: "", title: "" }
 
 /** The Pane's `args` whole: a Task opened by its ID alone, as an Agent's
- * `open_pane` and `workspaces.open` do, names no Harness or title until
- * it reads its own (#3284). */
-export const threadArgs = (args: ThreadArgs): ThreadArgs => ({
-  ...NEW_THREAD,
+ * `open_pane` and `workspaces.open` do, or with them null, names no
+ * Harness or title until it reads its own (#3284). */
+export const threadArgs = (args: Partial<ThreadArgs>): ThreadArgs => ({
   ...args,
+  thread: args.thread ?? null,
+  harness: args.harness ?? "",
+  title: args.title ?? "",
 })
 
 /** What a Thread's text size is kept under (ADR 0063, decision 5): a
