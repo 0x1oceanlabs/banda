@@ -325,7 +325,8 @@ PR.
   and says it stepped never, which a window does not read as stuck. A
   Person's stop ends it all the same, and so does half an hour with
   nothing said (`PATIENCE`), as with a server left running; a restart
-  interrupts it, and the command with it. A message sent meanwhile gets a
+  interrupts it, and the command with it. Once the command ends, the turn
+  has one whole quiet more for what the Agent says of it (#3263). A message sent meanwhile gets a
   turn of its own, which waits while the Agent asks a Person; a turn the
   Agent started is not tried again. It keeps its Harness process as any
   turn does, and a restart interrupts it (`opened`). A tool call that
