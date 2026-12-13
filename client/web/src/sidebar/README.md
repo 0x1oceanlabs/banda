@@ -54,6 +54,12 @@ The frame is handed no verb: which card is the open one it reads from
 Here (`useCurrent` in `sources.ts`), and `sidebar.toml`'s look comes in
 as data. The new window's folder only places it.
 
+A card there takes its lines from its place, not from `sidebar.toml`'s
+`lines` (`sectionLines` in `cards/model.ts`): two in Your turn, with what
+it waits for, and one everywhere else. Its Project is its Sign alone, at
+the end of line 2 or before the time of a card of one line; its machine
+is its sign with no name; its time is grey, whatever its Stand.
+
 ## The open Panes
 
 Each thing stands in the list once (ADR 0143, decision 3; `model/panes.ts`).

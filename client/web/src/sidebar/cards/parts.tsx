@@ -191,6 +191,15 @@ export function ProjectName({ project }: { project: ProjectSummary }) {
   )
 }
 
+/** A Project's sign alone, at a card's end, its name in its tooltip. */
+export function ProjectEnd({ project }: { project: ProjectSummary }) {
+  return (
+    <span className="flex shrink-0" title={projectLabel(project)}>
+      <ProjectSign project={project} size={14} />
+    </span>
+  )
+}
+
 /** In the Project's place, a child's parent: ↳ and its title (decision
  * 24). */
 export function Parent({ title }: { title: string }) {

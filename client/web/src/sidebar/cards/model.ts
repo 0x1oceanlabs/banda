@@ -33,8 +33,11 @@ import type { OnRow } from "../model/machine-on-row"
 /** How the list is viewed, as its cards take it: grouped by Project
  * (decision 7), a group's header names the Project its cards then leave
  * out; and how many lines each card has, the same everywhere (`card` in
- * `sidebar.toml`, decision 9 as amended again). */
-export type CardView = { group: GroupBy; lines: Card }
+ * `sidebar.toml`, decision 9 as amended again). In `sections` (ADR 0188;
+ * #2742, rows 7, 8 and 15) its place says a card's lines instead: two in
+ * Your turn, one anywhere else, each ending with its Project's sign, and
+ * the call's colour is on its mark alone. */
+export type CardView = { group: GroupBy; lines: Card; sections?: boolean }
 
 /** A call's colour (decision 8): on its mark and its time, and nowhere
  * else. */
@@ -91,8 +94,9 @@ export type Slot =
    * (decision 8; F2): its number, or how many with `of`, and how the one
    * that most needs the Person stands. */
   | { kind: "pull"; number: number; of: number; state?: PullState }
-  /** Its Project's sign and name, on line 3. */
-  | { kind: "project"; project: ProjectSummary }
+  /** Its Project's sign and name, on line 3; its sign `alone` at the end
+   * of a card in sections. */
+  | { kind: "project"; project: ProjectSummary; alone?: true }
   /** In the Project's place on line 3, a child's parent: ↳ and its
    * title (decision 24). */
   | { kind: "parent"; title: string }
@@ -273,14 +277,19 @@ export function cardOf(input: CardOf): CardModel {
     },
   ]
   const quiet = stand === "turn" || stand === "open" ? undefined : stand
+  // In sections its place says how many lines it has, and its time is
+  // grey: the call's colour is its mark's alone.
+  const size = view.sections ? (place === "turn" ? 2 : 1) : view.lines
   return {
     stand,
     place,
     title: listed.title,
-    lines: linesAt(lines, view.lines),
+    lines: view.sections
+      ? sectionLines(lines, size, row.project)
+      : linesAt(lines, size),
     ...(tone ? { tone } : {}),
     ...(quiet ? { quiet } : {}),
-    time: timeOf(row, at, tone, view.lines > 1),
+    time: timeOf(row, at, view.sections ? undefined : tone, size > 1),
     ...(does ? { does } : {}),
     ...(subagents ? { subagents } : {}),
     ...(away === undefined
@@ -323,6 +332,28 @@ export function linesAt(
     ],
   }
   return size === 2 ? [top, second] : [top]
+}
+
+/** A card's `lines` in sections (#2742, rows 7 and 8): a card of two,
+ * line 2 ending with its Project's sign; or a row of one, which says its
+ * machine by its icon, its Project's sign and its time, and no more. Its
+ * Group's Panes stand on neither: they are the card's tabs. */
+function sectionLines(
+  [first, second, third]: readonly [Line, Line, Line],
+  size: Card,
+  project: ProjectSummary
+): Line[] {
+  const machine = third.right
+    .filter((slot) => slot.kind === "machine")
+    .map((slot) => ({ ...slot, named: false }))
+  const sign: Slot = { kind: "project", project, alone: true }
+  const time = first.right.filter((slot) => slot.kind === "time")
+  return size === 1
+    ? [{ left: first.left, right: [...machine, sign, ...time] }]
+    : [
+        { left: first.left, right: [...machine, ...first.right] },
+        { left: second.left, right: [...second.right, sign] },
+      ]
 }
 
 /** `machine`'s slot on `row`'s card: by its name too, unless it shows by

@@ -49,6 +49,7 @@ import {
   PaneIcons,
   Parent,
   PlanCount,
+  ProjectEnd,
   ProjectName,
   PullChip,
   Says,
@@ -291,7 +292,11 @@ function Piece({
     case "pull":
       return <PullChip pull={slot} />
     case "project": {
-      const sign = <ProjectName project={slot.project} />
+      const sign = slot.alone ? (
+        <ProjectEnd project={slot.project} />
+      ) : (
+        <ProjectName project={slot.project} />
+      )
       // This machine's has the Project's menu (ADR 0098, decision 14); a
       // Thread's own No Project has none.
       return withMenu && row.host === undefined && !slot.project.scratch
