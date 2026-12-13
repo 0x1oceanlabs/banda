@@ -11,9 +11,11 @@ export type Dial = {
 host_key: string, 
 /**
  * The relay it is reached through, as its `hosts.toml` entry names
- * it: `https://relay.banda.so`.
+ * it: `https://relay.banda.so`. None for the device's go (#3045):
+ * by the roads its record gives, the door on the tailnet first, and
+ * with the state it is left in there (`reach`).
  */
-relay: string, 
+relay?: string, 
 /**
  * The seed of the device key this window dials by: Ed25519's 32
  * bytes, as base64url. Held in memory alone, for this run.
@@ -25,4 +27,10 @@ seed: string,
  * it by: this engine comes to its door as that device, to carry the
  * Person's Quiet there (#2867). None where it is not, or not known yet.
  */
-team?: DialledTeam, };
+team?: DialledTeam, 
+/**
+ * With no relay, the Person asks again: a machine that refused this
+ * device, or one away and waiting, is dialled now. Only a Person's
+ * gesture says it.
+ */
+retry?: boolean, };

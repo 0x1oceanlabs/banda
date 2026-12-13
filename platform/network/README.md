@@ -249,9 +249,12 @@ go by it. The engine lends the hello once, `TeamDoors::hello`, which hands
 back the door that said welcome (`Welcomed`). The engine's own go as this
 machine (`engine/src/reach.rs`, `at_doors`) moves onto it next (3b-2).
 
-`network.go` is a device's go to a machine it reaches, by that
-machine's host key alone (#3045; `engine/src/going.rs`). It is local
-only and Administer, as `network.dial` is.
+`network.dial` with no relay is a device's go to a machine it reaches,
+by that machine's host key alone (#3045; `engine/src/going.rs`): the
+device is the one whose key the seed is. One acting call is the window's
+road to another machine, local only and Administer, and a call: it
+answers the run's live state (`reach`, and `port` where the relay
+carries it), which a receipt would replay stale.
 - **Roads.** The device's record gives the roads: the door on the
   tailnet first, then the relay. The engine gives the hello: the app's
   origin, signed by the device's seed, which must be that device's key.

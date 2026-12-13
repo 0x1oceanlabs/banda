@@ -57,8 +57,12 @@ pub struct Dial {
     /// The machine's host key, public: Ed25519, as base64url.
     pub(crate) host_key: String,
     /// The relay it is reached through, as its `hosts.toml` entry names
-    /// it: `https://relay.banda.so`.
-    pub(crate) relay: String,
+    /// it: `https://relay.banda.so`. None for the device's go (#3045):
+    /// by the roads its record gives, the door on the tailnet first, and
+    /// with the state it is left in there (`reach`).
+    #[serde(default)]
+    #[ts(optional)]
+    pub(crate) relay: Option<String>,
     /// The seed of the device key this window dials by: Ed25519's 32
     /// bytes, as base64url. Held in memory alone, for this run.
     #[schemars(with = "String")]
@@ -71,6 +75,12 @@ pub struct Dial {
     #[serde(default)]
     #[ts(optional)]
     pub(crate) team: Option<DialledTeam>,
+    /// With no relay, the Person asks again: a machine that refused this
+    /// device, or one away and waiting, is dialled now. Only a Person's
+    /// gesture says it.
+    #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
+    pub(crate) retry: bool,
 }
 
 /// A machine dialled as a machine of a team (`Dial::team`).
@@ -105,8 +115,15 @@ pub struct TeamAt {
 #[ts(export, export_to = "network/")]
 pub struct Dialled {
     /// The port of this machine's loopback that carries each connection
-    /// to its door.
-    pub(crate) port: u16,
+    /// to its door: always with a relay; with none, where the go reached
+    /// it through its relay.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub(crate) port: Option<u16>,
+    /// With no relay, where the go left the device at that machine.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub(crate) reach: Option<Reach>,
 }
 
 /// The seed of a device's key, Ed25519's 32 bytes, as main hands it with

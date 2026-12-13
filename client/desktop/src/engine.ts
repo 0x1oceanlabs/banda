@@ -41,7 +41,7 @@ import {
   Engine as Client,
   Refused as EngineRefused,
 } from "@banda/contract"
-import type { Dialled, DialledTeam } from "@banda/contract/network"
+import type { DialledTeam } from "@banda/contract/network"
 import { type EngineAt, STOPPED_HERE } from "@banda/core"
 import { Engine } from "@banda/desktop-kit"
 import {
@@ -179,7 +179,7 @@ export class OwnEngine extends Context.Service<
 
 /** What a dial by host key answers: the engine's, with its port, or the
  * relay's refusal of this device. */
-export type DialAnswer = Dialled | { refused: string }
+export type DialAnswer = { port: number } | { refused: string }
 
 /** The engine's first line was not what `start --with-parent` prints. */
 class Unexpected extends Data.TaggedError("Unexpected")<{
@@ -392,13 +392,17 @@ export const engineLayer = (
           key === undefined
             ? Effect.succeed(undefined)
             : Effect.tryPromise<DialAnswer, unknown>({
-                try: () =>
-                  clientNow().call("network.dial", {
+                try: async () => {
+                  const { port } = await clientNow().call("network.dial", {
                     host_key: hostKey,
                     relay,
                     seed: key.seed,
                     team,
-                  }),
+                  })
+                  // A dial through a relay answers its port, always.
+                  if (port === undefined) throw new Error("it answered no port")
+                  return { port }
+                },
                 catch: (error) => error,
               }).pipe(
                 Effect.catch((error) =>
