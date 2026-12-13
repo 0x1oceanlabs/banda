@@ -94,7 +94,7 @@ export function useSidebarKeys(
    * What a key does on the pick. On a group's header, Enter folds or
    * unfolds it, and Shift+F10 opens its Project's menu, as ⋯ does; on "+
    * N more", Enter shows what it holds. On a Project's card (ADR 0098,
-   * decision 16), Enter does its first act, Trust… or Locate…, Shift+F10
+   * decision 16), Enter does its first act, Trust…, Locate… or Open folder, Shift+F10
    * opens its Project's menu, and the rest do nothing. On a card: Enter
    * opens it and its Pane takes the
    * focus, or, on the one already open, goes to where its unseen begins;
@@ -124,17 +124,13 @@ export function useSidebarKeys(
       }
       if (does === "menu") openCardMenu(at)
       else if (does !== "open") return
-      else if (asks)
-        firstAct(
-          run,
-          openIt,
-          {
-            id: at.getAttribute(PROJECT_CARD) as ProjectId,
-            folder: at.getAttribute("data-folder") ?? "",
-          },
-          asks
-        )
-      else picking.enter(at)
+      else if (asks) {
+        const id = at.getAttribute(PROJECT_CARD)
+        for (const item of ordered.items)
+          if (item.kind === "piece" && item.piece.kind === "project")
+            if (item.piece.project.id === id)
+              return firstAct(run, openIt, item.piece.project, item.piece.asks)
+      } else picking.enter(at)
       return
     }
     const key = at.getAttribute(PICK)!

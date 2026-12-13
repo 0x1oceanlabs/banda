@@ -22,6 +22,7 @@ import { writeLook } from "../menu/theme"
 import { sources } from "../registry"
 import { writeSidebar } from "../sidebar"
 import { runAction, type Shell } from "./actions"
+import { folderGone } from "@banda/ui/lib/projects"
 
 /** The modules' sources, as a route names one for the menu to show alone. */
 const menuSources = sources.map(({ source }) => source)
@@ -59,7 +60,7 @@ export function useMenuOpening(
   // that did not open has its folder (#2820).
   const missing = useCallback((project: ProjectId) => {
     const found = projectsNow.current.find((one) => one.id === project)
-    return found?.missing === true && found.closed === undefined
+    return found !== undefined && folderGone(found)
   }, [])
   return { menu, toggleMenu, closeMenu, route, missing }
 }
