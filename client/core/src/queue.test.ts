@@ -242,17 +242,40 @@ test("past its time, a message is not sent: it comes back expired, and one that 
   waiting.close()
 })
 
+test("a message refused busy waits a while before it goes again, and says when it may (P2-4)", async () => {
+  vi.useFakeTimers({ now: at1432 })
+  const waiting = new Waiting(inMemory(), { named: () => "arc" })
+  const { engine, sent, settles } = held()
+  let told = 0
+  waiting.subscribe(() => told++)
+  waiting.add(message("busy"))
+  waiting.send("arc", engine)
+  settles[0]!.fail(
+    new Refused({ code: "busy", message: "This session holds 128 …" })
+  )
+  await vi.advanceTimersByTimeAsync(0)
+  // Sent again at once, it would meet the bound again: it waits.
+  waiting.send("arc", engine)
+  expect(sent).toHaveLength(1)
+  const before = told
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(told).toBeGreaterThan(before)
+  waiting.send("arc", engine)
+  expect(sent).toHaveLength(2)
+  waiting.close()
+})
+
 test("a message its host refuses comes back: expired by the host's clock, as one that may have gone through where its run there was cut short, or in its words; refused unsent it waits as it was, and lost on its way, or the window refused after it went, it may have gone through", async () => {
   vi.useFakeTimers({ now: at1432 })
   const waiting = new Waiting(inMemory(), { named: () => "arc" })
   const back = hearing(waiting)
   const { engine, sent, settles, connection } = held()
-  for (const text of ["expired", "cut short", "gone", "unsent", "lost"])
-    waiting.add(message(text))
+  const texts = ["expired", "cut short", "gone", "unsent", "lost", "busy"]
+  for (const text of texts) waiting.add(message(text))
   waiting.send("arc", engine)
   // In the order queued, each by its time.
   expect(sent.map(({ notAfter }) => notAfter)).toEqual(
-    Array(5).fill(at1432 + KEEP)
+    Array(6).fill(at1432 + KEEP)
   )
   settles[0]!.fail(
     new Refused({ code: "expired", message: "Its time had passed." })
@@ -270,6 +293,10 @@ test("a message its host refuses comes back: expired by the host's clock, as one
   )
   settles[3]!.fail(new Unreachable("arc", "arc is away"))
   settles[4]!.fail(new Lost())
+  // Refused busy, nothing of it ran (P2-4): it waits to go again.
+  settles[5]!.fail(
+    new Refused({ code: "busy", message: "This session holds 128 …" })
+  )
   await vi.advanceTimersByTimeAsync(0)
   expect(back.map(({ wait, why }) => [wait.text, why])).toEqual([
     ["expired", { kind: "expired" }],
@@ -279,7 +306,9 @@ test("a message its host refuses comes back: expired by the host's clock, as one
   expect(waiting.get()).toEqual([
     expect.not.objectContaining({ went: true, going: true }),
     expect.objectContaining({ text: "lost", went: true }),
+    expect.not.objectContaining({ went: true, going: true }),
   ])
+  expect(waiting.get()[2]).toMatchObject({ text: "busy" })
   expect(waiting.get()[0]).toMatchObject({ text: "unsent" })
 
   // Gone again after a break and refused as the window is, as arc updated

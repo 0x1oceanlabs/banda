@@ -348,7 +348,13 @@ const ATTEMPTS = 3
 const FIRST_WAIT = 250
 /** A parameter a method does not take is refused, never dropped (ADR
  * 0183, decision 9). */
-const HELLO = { type: "hello", protocol: PROTOCOL, strict: true } as const
+// It reads all along, so its WebSocket answers the engine's pings (P2-4).
+const HELLO = {
+  type: "hello",
+  protocol: PROTOCOL,
+  strict: true,
+  pongs: true,
+} as const
 const LONGEST_WAIT = 5000
 
 /**

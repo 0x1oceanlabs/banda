@@ -384,6 +384,10 @@ pub enum DeviceFrame {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[ts(optional, as = "Option<bool>")]
         strict: bool,
+        /// As `ClientFrame::Hello`'s.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[ts(optional, as = "Option<bool>")]
+        pongs: bool,
     },
 }
 
@@ -563,7 +567,7 @@ async fn upgrade(
         Some(Err(_)) => return StatusCode::FORBIDDEN.into_response(),
         None => None,
     };
-    ws.on_upgrade(move |socket| serve(door, origin, socket))
+    crate::api::upgraded(ws).on_upgrade(move |socket| serve(door, origin, socket))
 }
 
 async fn serve(door: Arc<Door>, origin: Option<String>, socket: WebSocket) {
@@ -858,6 +862,7 @@ fn admit(
         nonce,
         sig,
         strict,
+        pongs,
     } = hello
     else {
         return Err(forbidden());
@@ -909,6 +914,7 @@ fn admit(
                     .sign(welcome_message(&nonce, device).as_bytes()),
             ),
         }),
+        pongs,
     };
     let caller = Caller::from(Participant::Person(paired.person))
         .on(device)

@@ -47,6 +47,8 @@ windows-registry.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+# A test's clock runs on past a session that says nothing (P2-4).
+tokio = { workspace = true, features = ["test-util"] }
 tokio-tungstenite.workspace = true
 
 # A keyring on a socket of a test's own (kernel/src/gh.rs).

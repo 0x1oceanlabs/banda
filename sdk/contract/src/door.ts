@@ -309,6 +309,9 @@ export class AtDoor {
       // A parameter a method does not take is refused, never dropped
       // (ADR 0183, decision 9).
       strict: true,
+      // It reads all along, so its WebSocket answers the engine's pings
+      // (P2-4).
+      pongs: true,
     }
     this.#said = { doorNonce: nonce, origin, hello }
     return { hello }

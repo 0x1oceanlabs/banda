@@ -173,6 +173,7 @@ fn exit_code(code: Code) -> u8 {
         | Code::AppUnavailable
         | Code::Protocol
         | Code::Revoked
+        | Code::Busy
         | Code::Internal => 1,
     }
 }

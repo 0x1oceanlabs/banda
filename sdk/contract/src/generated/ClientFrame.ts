@@ -12,7 +12,11 @@ export type ClientFrame = { "type": "hello", protocol: number, token: string,
  * CLI, an Agent's tools and the window say so (ADR 0183,
  * decision 9).
  */
-strict?: boolean, } | { "type": "call", id: number, method: string, project?: ProjectId, 
+strict?: boolean, 
+/**
+ * It reads all along, so it answers pings: silent, it ends (P2-4).
+ */
+pongs?: boolean, } | { "type": "call", id: number, method: string, project?: ProjectId, 
 /**
  * A Copy of that Project, by its name (ADR 0145, decision 7):
  * the call acts in the Copy's folder. A method of the kernel's

@@ -794,6 +794,33 @@ command (with its ID)
   `once`, as a Person's mark (ADR 0096), is not sent again, so it keeps
   no place in that order.
 
+- A session holds a bounded share of the engine (P2-4, #3269), each bound a
+  const in `api.rs`. Past one, what comes is refused `busy`, which names
+  the bound and its number, and nothing of it runs: the one code a caller
+  may send again unchanged. Each bound is ten times or more the peak seen
+  on 2026-12-13, on devbox, in a trial of `main` 8a986bac8: a window with
+  324 Tasks in one Project, 12 working at once and open, and 36 Panes.
+
+  | Per session | Peak seen | Bound |
+  |---|---|---|
+  | Calls not answered, queued ones too | 37 | 512 |
+  | Subscriptions and streams | 122 | 2,048 |
+  | Commands in one queue | 7 | 128 |
+  | The largest message, and frame | – | 32 MiB |
+
+  A message past the largest is not refused: its connection ends, as
+  WebSocket's own limit does.
+
+  The engine pings each session every 20 seconds, with WebSocket's own
+  ping. A session whose hello said `pongs`, as the window's does, reads
+  all along, so its WebSocket answers by itself. When one sends nothing
+  for 60 seconds, not even that pong, its socket closes at once and its
+  subscriptions stop: a phone gone with its connection half open frees
+  what it held. A client that slept joins again as after any break, from
+  its `after`. The CLI and an engine's own client read only while they
+  wait for an answer, and say no `pongs`, nor does an older window: they
+  end only as their connection does.
+
 - An effect's end and what its module writes of it, such as how a turn
   ended, commit together. A write that fails is tried again; one that
   keeps failing settles the effect as failed, and a run that panics is
