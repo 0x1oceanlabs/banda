@@ -309,7 +309,13 @@ impl crate::NetworkModule {
             team,
             retry,
         } = dial;
-        self.paired.0.dialler.handed(&seed);
+        // The window of this machine's own, not another device's, nor a
+        // team's elsewhere: its key is the one a ping goes by.
+        let own = URL_SAFE_NO_PAD.encode(seed.secret().public().as_bytes());
+        if call.device().is_none() && team.is_none() && self.paired.paired_as(&own, None).is_some()
+        {
+            self.paired.0.dialler.handed(&seed);
+        }
         let Some(relay) = relay else {
             if team.is_some() {
                 return Err(Refusal::invalid("`team` is for a dial through a relay."));
@@ -347,7 +353,7 @@ impl crate::NetworkModule {
     /// then where the go left the one that went (`network.ping`): as the
     /// device of the window's key this engine was handed in this run, or
     /// as this machine.
-    pub(crate) async fn ping(&self, _: Call, ping: Ping) -> Result<Stream, Refusal> {
+    pub(crate) async fn ping(&self, call: Call, ping: Ping) -> Result<Stream, Refusal> {
         let (told, steps) = tokio::sync::mpsc::channel(32);
         let paired = self.paired.clone();
         let named = |host_key: &str, name: Option<&str>| {
@@ -386,6 +392,12 @@ impl crate::NetworkModule {
         let key = URL_SAFE_NO_PAD.encode(seed.secret().public().as_bytes());
         let device = (paired.paired_as(&key, None))
             .ok_or_else(|| Refusal::conflict("This machine's window is paired here no more."))?;
+        // Another device goes as itself alone, as its dial does.
+        if call.device().is_some_and(|caller| caller != device) {
+            return Err(Refusal::forbidden(
+                "Another device pings as this machine (`as_machine`), not as its window.",
+            ));
+        }
         let machine = (paired.reached(Some(device)).into_iter())
             .find(|machine| named(&machine.host_key, Some(&machine.name)))
             .ok_or_else(|| {
@@ -395,27 +407,24 @@ impl crate::NetworkModule {
             .ok_or_else(|| Refusal::app_unavailable("This engine goes to no machine yet."))?
             .clone();
         tokio::spawn(async move {
-            let dialler = &paired.0.dialler;
-            let relay = machine.relay.as_deref();
-            // Kept by nothing: a relay connection the ping opened closes
-            // with it, and where the window stands there is not written.
-            let had = relay.is_some_and(|relay| dialler.connected(&seed, &machine.host_key, relay));
+            // Kept by nothing: its relay connection is its own, and where
+            // the window stands there is not written.
             let mut by = AsDevice {
                 doors: doors.as_ref(),
-                dialler,
+                dialler: &paired.0.dialler,
                 host_key: &machine.host_key,
                 device,
                 seed: &seed,
                 told: Some(told.clone()),
             };
-            let roads = [(Road::Door, machine.door.as_deref()), (Road::Relay, relay)];
+            let roads = [
+                (Road::Door, machine.door.as_deref()),
+                (Road::Relay, machine.relay.as_deref()),
+            ];
             let roads: Vec<(Road, &str)> = (roads.into_iter())
                 .filter_map(|(road, by)| Some((road, by?)))
                 .collect();
             let went = first_road(&roads, &mut by).await.map(|(road, ())| road);
-            if let (false, Some(relay)) = (had, relay) {
-                dialler.let_go(&seed, &machine.host_key, relay).await;
-            }
             tell(
                 Some(&told),
                 Step::Ended {
@@ -694,6 +703,7 @@ struct AsDevice<'a> {
     host_key: &'a str,
     device: DeviceId,
     seed: &'a Seed,
+    /// Where a ping hears its steps: its go keeps nothing.
     told: Option<Told>,
 }
 
@@ -715,6 +725,10 @@ impl Ways for AsDevice<'_> {
     async fn pipe(&mut self, road: Road, by: &str) -> Result<Box<dyn Pipe>, String> {
         match road {
             Road::Door => door_pipe(self.doors, by).await,
+            // A ping's go keeps nothing: its relay connection is its own.
+            Road::Relay if self.told.is_some() => {
+                (self.dialler.ping_pipe(self.seed, self.host_key, by)).await
+            }
             Road::Relay => (self.dialler.relay_pipe(self.seed, self.host_key, by)).await,
         }
     }
@@ -755,8 +769,14 @@ impl Ways for AsMachine<'_> {
     async fn pipe(&mut self, road: Road, by: &str) -> Result<Box<dyn Pipe>, String> {
         match road {
             Road::Door => door_pipe(self.hello, by).await,
-            Road::Relay => (self.paired.by_key(self.host_key).await)
-                .ok_or_else(|| "it does not answer through this machine's relay".to_owned()),
+            Road::Relay => {
+                // A ping's go keeps nothing: its relay connection is its own.
+                let pipe = match self.told {
+                    Some(_) => self.paired.ping_by_key(self.host_key).await,
+                    None => self.paired.by_key(self.host_key).await,
+                };
+                pipe.ok_or_else(|| "it does not answer through this machine's relay".to_owned())
+            }
         }
     }
 

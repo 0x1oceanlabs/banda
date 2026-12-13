@@ -256,6 +256,18 @@ engine lends the hello once, `going::Hello`: who comes
 (`Coming`) says it as the window's page or as this machine, and the door
 that said welcome comes back (`Welcomed`), whose session the engine takes
 back as its own client (`engine/src/hello.rs`).
+A go says each step to whoever watches it (`Ways::said`, `Step`): a road
+tried, then its welcome, its refusal by code and words, or why no answer
+came, each in the milliseconds it took. `network.ping` is that go asked
+now (#3043, 3c), streamed as those steps and then where it left the one
+that went: as the window's device, by the key it last dialled by here in
+this run, or as this machine (`as_machine`), to a machine named as the
+network names it, never an address of the caller's. It keeps nothing: no
+reach is written, and its relay road is a connection of its own
+(`Dialler::ping_pipe`, `Paired::ping_by_key`), closed as it ends, never
+the one kept for the page or the log. Its right is a go's, Administer,
+and a pass reaches it (`pass`): an admin's Agent, in a Project they
+trust, calls it with `banda call network.ping '{"machine":"devbox"}'`.
 `kernel/tests/architecture.rs` holds that the engine implements no other
 trait of this crate but the lists' (`network-traits-in-engine`), and that
 only the relay's adapter, `dialled.rs` and `relayed.rs`, names iroh here

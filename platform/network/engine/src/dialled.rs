@@ -44,7 +44,9 @@ use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
 use std::fmt;
 use std::net::{Ipv4Addr, SocketAddr};
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
 use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::{Mutex, watch};
@@ -299,6 +301,68 @@ fn line(seed: &Seed, host_key: &str, relay: &str) -> Result<Line, Refusal> {
     Ok((seed.secret().public(), host, relay))
 }
 
+/// A ping's pipe through a relay, which keeps nothing: its stream, on the connection it was
+/// opened on, and the endpoint the ping made where none was kept; both
+/// close as it drops.
+pub(crate) struct Pinged {
+    stream: Box<dyn Pipe>,
+    connection: Connection,
+    endpoint: Option<Endpoint>,
+}
+
+impl Pinged {
+    /// `stream` on `connection`, closed as it drops with `endpoint`.
+    pub(crate) fn new(
+        connection: Connection,
+        stream: impl Pipe,
+        endpoint: Option<Endpoint>,
+    ) -> Self {
+        let stream = Box::new(stream);
+        Self {
+            stream,
+            connection,
+            endpoint,
+        }
+    }
+}
+
+impl Drop for Pinged {
+    fn drop(&mut self) {
+        self.connection.close(AGAIN, b"a ping ended");
+        if let Some(endpoint) = self.endpoint.take() {
+            tokio::spawn(async move { endpoint.close().await });
+        }
+    }
+}
+
+impl tokio::io::AsyncRead for Pinged {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.stream).poll_read(cx, buf)
+    }
+}
+
+impl tokio::io::AsyncWrite for Pinged {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.stream).poll_write(cx, buf)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.stream).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.stream).poll_shutdown(cx)
+    }
+}
+
 impl Dialler {
     /// Keeps `seed` as the key this machine's window goes by.
     pub(crate) fn handed(&self, seed: &Seed) {
@@ -410,6 +474,69 @@ impl Dialler {
             Ok(Ok((send, recv))) => Ok(Box::new(piped(send, recv))),
             Ok(Err(why)) => Err(format!("its relay carried nothing to it: {why}")),
             Err(_) => Err("it did not answer through its relay in time".to_owned()),
+        }
+    }
+
+    /// A pipe to the door of the machine of `host_key` through `relay`,
+    /// dialled by `seed`'s key for a ping, which keeps nothing: on a
+    /// connection of its own, closed as the pipe drops, from the endpoint
+    /// kept for that key, or one of its own closed with it. No connection,
+    /// endpoint, reach or count kept here changes, and a refusal kept is
+    /// asked of the relay again; else why not, as [`Self::relay_pipe`]
+    /// says it.
+    pub(crate) async fn ping_pipe(
+        &self,
+        seed: &Seed,
+        host_key: &str,
+        relay: &str,
+    ) -> Result<Box<dyn Pipe>, String> {
+        let (device, host, relay) =
+            line(seed, host_key, relay).map_err(|refusal| refusal.message)?;
+        let kept = (self.endpoints.lock().await.get(&(device, relay.clone())))
+            .filter(|(kept, word, _)| !kept.is_closed() && !matches!(&*word.borrow(), Some(Err(_))))
+            .map(|(kept, word, _)| (kept.clone(), word.clone()));
+        let (endpoint, word, made) = match kept {
+            Some((kept, word)) => (kept, word, None),
+            None => {
+                let made = endpoint(&seed.0, relay.clone(), Vec::new())
+                    .await
+                    .map_err(|error| error.to_string())?;
+                let (said, word) = watch::channel(None);
+                tokio::spawn(follow(made.clone(), said));
+                (made.clone(), word, Some(made))
+            }
+        };
+        let at = EndpointAddr::new(host).with_relay_url(relay.clone());
+        #[cfg(test)]
+        let at = (self.near.lock().unwrap().iter()).fold(at, |at, near| at.with_ip_addr(*near));
+        let went = async {
+            let within = self.status_within.unwrap_or(STATUS_WITHIN);
+            if let Some(Err(reason)) = said(word, within).await {
+                return Err(refused(&relay, &reason).message);
+            }
+            let within = self.answers_within.unwrap_or(ANSWERS_WITHIN);
+            let opened = async {
+                let connection = endpoint
+                    .connect(at, ALPN)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                let (send, recv) = connection.open_bi().await.map_err(|e| e.to_string())?;
+                Ok::<_, String>((connection, piped(send, recv)))
+            };
+            match tokio::time::timeout(within, opened).await {
+                Ok(Ok(opened)) => Ok(opened),
+                Ok(Err(why)) => Err(format!("its relay carried nothing to it: {why}")),
+                Err(_) => Err("it did not answer through its relay in time".to_owned()),
+            }
+        };
+        match went.await {
+            Ok((connection, stream)) => Ok(Box::new(Pinged::new(connection, stream, made))),
+            Err(why) => {
+                if let Some(made) = made {
+                    made.close().await;
+                }
+                Err(why)
+            }
         }
     }
 
@@ -563,27 +690,6 @@ impl Dialler {
     /// Closes the connection kept for `line`'s machine, for `why`, so the
     /// next stream dials anew. One being made is new already, and is left
     /// to be made.
-    /// Whether `seed`'s key holds a connection to the machine of
-    /// `host_key` at `relay` now, or one is being made.
-    pub(crate) fn connected(&self, seed: &Seed, host_key: &str, relay: &str) -> bool {
-        let Ok(line) = line(seed, host_key, relay) else {
-            return false;
-        };
-        let Ok(connections) = self.connections.try_lock() else {
-            return true;
-        };
-        (connections.get(&line))
-            .is_some_and(|slot| slot.try_lock().map_or(true, |kept| kept.is_some()))
-    }
-
-    /// Closes `seed`'s key's connection to the machine of `host_key` at
-    /// `relay`, which a ping opened and nothing else held.
-    pub(crate) async fn let_go(&self, seed: &Seed, host_key: &str, relay: &str) {
-        if let Ok(line) = line(seed, host_key, relay) {
-            self.forget(&line, b"a ping ended").await;
-        }
-    }
-
     async fn forget(&self, line: &Line, why: &[u8]) {
         let slot = self.connections.lock().await.get(line).cloned();
         if let Some(slot) = slot
@@ -712,8 +818,10 @@ mod tests {
     /// to the other machine's door, by its host key, through a relay; here
     /// a relay out of reach and the machine's address given, as iroh
     /// finds it on one machine.
-    #[tokio::test]
-    async fn a_dial_carries_a_connection_to_the_door() {
+    /// A machine whose door serves "the door" at its key, behind a relay
+    /// out of reach, and a dialler that finds it on this machine, its
+    /// state's folder and relay, the machine and its host key.
+    async fn a_door_near() -> (Held, Paired, Arc<Dialler>, String) {
         let dir = tempfile::tempdir().unwrap();
         let paired = Paired::open(dir.path(), PersonId::new()).unwrap();
         let (to_door, pipes) = devices::pipes();
@@ -743,6 +851,47 @@ mod tests {
             })
             .collect();
         let host_key = URL_SAFE_NO_PAD.encode(paired.host_key());
+        (Held { _dir: dir, _relay }, paired, dialler, host_key)
+    }
+
+    /// What a door near holds while it serves.
+    struct Held {
+        _dir: tempfile::TempDir,
+        _relay: watch::Sender<Option<String>>,
+    }
+
+    /// A ping's pipe through the relay keeps nothing: no connection,
+    /// endpoint or reach is kept for the line it took.
+    #[tokio::test]
+    async fn a_ping_through_the_relay_keeps_nothing() {
+        let (_dir, paired, dialler, host_key) = a_door_near().await;
+        let relay = "http://127.0.0.1:9";
+        let seed = Seed([9; 32]);
+        let mut pipe = (dialler.ping_pipe(&seed, &host_key, relay).await).unwrap();
+        pipe.write_all(b"GET / HTTP/1.1\r\nHost: door\r\nConnection: close\r\n\r\n")
+            .await
+            .unwrap();
+        let mut answered = String::new();
+        let read = pipe.read_to_string(&mut answered);
+        tokio::time::timeout(Duration::from_secs(20), read)
+            .await
+            .expect("the door answers the ping")
+            .unwrap();
+        assert!(answered.ends_with("the door"), "{answered}");
+        drop(pipe);
+        assert!(dialler.connections.lock().await.is_empty(), "no connection");
+        assert!(dialler.endpoints.lock().await.is_empty(), "no endpoint");
+        let at = (
+            seed.secret().public(),
+            PublicKey::from_bytes(&paired.host_key()).unwrap(),
+        );
+        assert_eq!(dialler.reaches.of(&at), None, "no reach");
+    }
+
+    #[tokio::test]
+    async fn a_dial_carries_a_connection_to_the_door() {
+        let (_dir, paired, dialler, host_key) = a_door_near().await;
+        let relay = "http://127.0.0.1:9";
         let port = dialler
             .port(Seed([9; 32]), &host_key, relay, None)
             .await

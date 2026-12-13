@@ -4,7 +4,7 @@ import type { Reach } from "./Reach";
 import type { Road } from "./Road";
 
 /**
- * One step of a go, said as it happens (`network.ping`): a road tried,
+ * One step of a go, said as it happens, as a ping hears it: a road tried,
  * and how it ended, in the milliseconds since it was tried; then where
  * the go left this device there.
  */
