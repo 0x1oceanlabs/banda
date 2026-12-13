@@ -34,11 +34,13 @@ import { Tabs } from "../tiling/Tabs"
 import { drawnCard } from "../tiling/tiles"
 import { useNarrow } from "../window/narrow"
 
-/** The Agent's column at its least, in rem, as `--agent-width` has it. */
-const AGENT_LEAST = 21.25
-/** The least room two sides need: that, and a Pane 20 rem wide beside it
- * (row 52). */
-const TWO_SIDES = AGENT_LEAST + 20
+/** The Agent's column at its least, in rem, as `--agent-width` has it
+ * (`Card.test.ts` holds the two together). */
+export const AGENT_LEAST = 21.25
+/** The least room two sides need: that, a Pane 20 rem wide beside it (row
+ * 52), and the card's own padding and the gap between them, 1.5 rem at
+ * the most. */
+const TWO_SIDES = AGENT_LEAST + 20 + 1.5
 
 const whole = (workspaces: Workspaces) => workspaces
 
@@ -137,6 +139,9 @@ export const Card = memo(function Card({
               entry={entry}
               modules={modules}
               focused={!covered && focus === entry.id}
+              // Covered, it keeps the frame of the one the focus comes
+              // back to, as a Strip's.
+              selected={focus === entry.id}
               marked={marked(entry)}
               away={away.has(entry.id)}
               item={item(entry)}

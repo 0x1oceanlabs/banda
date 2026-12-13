@@ -189,6 +189,22 @@ test("under a zoom only the zoomed Pane shows; a Pane in a window of its own sho
   expect(sight("t1", { zoomed: true, away: new Set([t1]) })).toBe("on-screen")
 })
 
+test("where the window says what it drew, as the new window's card, a Tile it drew is on screen and no other, whatever the columns and a zoom say", () => {
+  const shows: Shows = (pane) => (pane.args.thread as string) ?? null
+  let w = open(start(), "s", call("t1", "done").pane)
+  w = open(w, "s", call("t2", "done").pane, { place: "right" })
+  w = open(w, "s", call("t3", "done").pane, { place: "right" })
+  const [t1, t2] = current(w).columns.map((column) => column.entries[0].id)
+  const sight = (about: string, screen: Parameters<typeof sightOf>[4]) =>
+    sightOf(w, { project: "s", about }, true, shows, screen)
+  const drawn = (id: string) => id === t1
+  expect(sight("t3", { drawn })).toBe("looking")
+  expect(sight("t1", { drawn })).toBe("on-screen")
+  expect(sight("t2", { drawn })).toBe("in-window")
+  // One the card hides behind a tab, in a window of its own, shows there.
+  expect(sight("t2", { drawn, away: new Set([t2]) })).toBe("on-screen")
+})
+
 test("what an Agent opens goes beside the Pane of the Thread it works in", () => {
   const shows: Shows = (pane) => (pane.args.thread as string) ?? null
   const listed = (id: string, agent: string): Listed => ({

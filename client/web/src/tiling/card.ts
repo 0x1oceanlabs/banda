@@ -4,8 +4,7 @@
  * 0134). Its Thread stands at the left, the Agent's column; every other
  * Pane of the Group is a tab at the right, one in front. A pure reader of
  * the Tiling's workspace: it places nothing, and keeps nothing. The card
- * draws by it (`next/Card.tsx`), and the Window says by it what is in
- * sight there (`sightNow`).
+ * draws by it (`next/Card.tsx`).
  */
 import type { Entry, Workspace } from "./model"
 import { runOf } from "./model"
@@ -58,20 +57,4 @@ export function cardOf(
     front: Math.max(0, panes.indexOf(shows as Entry)),
     focus: focus?.id,
   }
-}
-
-/** How much of each column of `workspace` the card shows, by its id: the
- * Thread's and the front tab's whole, any other nothing. */
-export function inCard(
-  workspace: Workspace,
-  leads: (entry: Entry) => boolean
-): ReadonlyMap<string, number> {
-  const card = cardOf(workspace, leads)
-  const shown = new Set([card?.thread, card?.panes[card.front]])
-  return new Map(
-    workspace.columns.map((column) => [
-      column.id,
-      column.entries.some((entry) => shown.has(entry)) ? 1 : 0,
-    ])
-  )
 }

@@ -8,15 +8,7 @@ import type { ProjectId } from "@banda/contract"
 import { besideOf, sightOf } from "../calls/sight"
 import type { Stores } from "../calls/stores"
 import { columnsOf } from "../look"
-import {
-  besideCopy,
-  copyOf,
-  identityOf,
-  leads,
-  sheetsOf,
-  showsOf,
-} from "../registry"
-import { inCard } from "../tiling/card"
+import { besideCopy, copyOf, identityOf, sheetsOf, showsOf } from "../registry"
 import { shownOf } from "../tiling/layout"
 import {
   current,
@@ -26,6 +18,7 @@ import {
   samePane,
   type Workspaces,
 } from "../tiling/model"
+import { inCard } from "../tiling/tiles"
 import { closing, placed, type Placing } from "../tiling/opening"
 import type { useTiling } from "../tiling/useTiling"
 import type { Shell } from "./actions"
@@ -114,7 +107,8 @@ export function openerOf({
  * measured as it is asked, only for a Tile on the workspace on screen
  * (ADR 0087, decision 9). `zoomed`: under a zoom no other Tile shows.
  * In the new window's `card` (ADR 0188) what shows is what the card
- * draws (`inCard`).
+ * drew, each Tile not hidden (`inCard`): no column's share is measured,
+ * and a zoom left from the old window hides nothing.
  */
 export function sightNow(
   thing: Parameters<WindowApi["sight"]>[0],
@@ -125,11 +119,13 @@ export function sightNow(
 ): ReturnType<WindowApi["sight"]> {
   if (!thing) return inFront() ? "in-window" : "away"
   const look = columnsOf()
-  return sightOf(state, thing, inFront(), showsOf, {
-    look,
-    shown: () =>
-      card ? inCard(current(state), leads) : shownOf(current(state), look),
-    away,
-    zoomed,
-  })
+  return sightOf(
+    state,
+    thing,
+    inFront(),
+    showsOf,
+    card
+      ? { drawn: inCard, away }
+      : { look, shown: () => shownOf(current(state), look), away, zoomed }
+  )
 }
