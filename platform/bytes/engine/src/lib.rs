@@ -170,6 +170,16 @@ impl Default for Bytes {
     }
 }
 
+/// A token is for a window: the window's hosts gave its routes to the
+/// window alone, and they are outside the fence, so an Agent is refused
+/// one, in `refused`'s words.
+fn for_a_window(call: &Call, refused: &str) -> Result<(), Refusal> {
+    match call.participant() {
+        Participant::Agent(_) => Err(Refusal::forbidden(refused)),
+        _ => Ok(()),
+    }
+}
+
 impl Bytes {
     pub fn new() -> Self {
         Self::on_clock(Arc::new(banda_kernel::now_ms))
@@ -185,14 +195,12 @@ impl Bytes {
     }
 
     async fn issue(&self, call: Call, ask: Issue) -> Result<Issued, Refusal> {
-        // The window's hosts gave a link to the window alone. An Agent
-        // reads a file through Files, which keeps it inside its Project
-        // as it opens the file; the routes, outside the fence, would not.
-        if let Participant::Agent(_) = call.participant() {
-            return Err(Refusal::forbidden(
-                "A token for a file's bytes is for a window to draw it: an Agent reads a file with files.read.",
-            ));
-        }
+        // An Agent reads a file through Files, which keeps it inside its
+        // Project as it opens the file.
+        for_a_window(
+            &call,
+            "A token for a file's bytes is for a window to draw it: an Agent reads a file with files.read.",
+        )?;
         let folder = call.project().folder();
         let now = (self.clock)();
         let claim = tokio::task::spawn_blocking(move || claim_of(&folder, &ask, now))

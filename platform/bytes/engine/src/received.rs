@@ -133,13 +133,10 @@ impl Bytes {
         used: &'static str,
         most: u64,
     ) -> Result<Issued, Refusal> {
-        // A token is for a window, as `bytes.issue`'s: the route the bytes
-        // go up by is outside the fence.
-        if let Participant::Agent(_) = call.participant() {
-            return Err(Refusal::forbidden(
-                "Bytes go up by a token from a window: an Agent sends them in base64.",
-            ));
-        }
+        super::for_a_window(
+            call,
+            "Bytes go up by a token from a window: an Agent sends them in base64.",
+        )?;
         let now = (self.clock)();
         let folder = received(call);
         self.let_go(now, &folder, None).await;
