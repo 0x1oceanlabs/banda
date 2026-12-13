@@ -408,15 +408,13 @@ impl Client {
             }
             Pinged::Closed
         };
-        tokio::time::timeout(within, pong)
-            .await
-            .unwrap_or(Pinged::Silent)
+        let pinged = tokio::time::timeout(within, pong).await;
+        pinged.unwrap_or(Pinged::Silent)
     }
 
     fn next_id(&mut self) -> u64 {
-        let id = self.next_id;
         self.next_id += 1;
-        id
+        self.next_id - 1
     }
 
     async fn write(&mut self, frame: &impl serde::Serialize) -> Result<(), Failure> {
