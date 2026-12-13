@@ -45,8 +45,8 @@ PR.
   each machine of the Person's answered `agents.arcs` and no Arc there is
   main, the oldest of theirs, its ID the lowest, becomes main, written by
   its own Project alone, so two machines elect the same one. While one
-  does not answer, an election at a start elects among those that did
-  from its fifth read, some 15 s on, and any other at its first: a
+  does not answer, an election elects among those that did, within
+  seconds of a start and at once otherwise (`arcs::ELECT_EARLY`): a
   machine away, as a laptop closed, holds nothing (#3206). A write that
   failed reads again that hour, then at the next start. Where two
   elections made two, at once, apart while a machine was away, or at a
