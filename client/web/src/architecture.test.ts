@@ -128,6 +128,7 @@ import {
   valuesTaken,
   workspaceResolver,
 } from "@banda/ui/testing/architecture"
+import { againstCeiling, linesOf } from "@banda/ui/testing/ceilings"
 import { INTENTS, VERB } from "@banda/ui/intents"
 import ts from "typescript"
 import { expect, test, vi } from "vitest"
@@ -800,10 +801,6 @@ test("a verb the page asks for is one of Banda's, which no App's word starts (AD
   expect(firsts.filter((first) => words.includes(first!))).toEqual([])
 })
 
-/** The lines of `file`, a path whole. */
-const linesOf = (file: string) =>
-  readFileSync(file, "utf8").split("\n").length - 1
-
 /**
  * The ceiling on the Window's root component, in lines: 400 or fewer once
  * the Window holds only its areas (ADR 0087, decision 1).
@@ -854,32 +851,7 @@ test("the Window's root and the sidebar's frame keep under their ceilings, which
  * a module of its own.
  */
 const LONG = 1000
-const LONG_ROOM = 20
 const LONG_SLACK = 50
-/** A long file's ceiling (#2797, Roma 2026-12-12): its lines and at least
- * `LONG_ROOM` more, rounded up to 50, so two PRs that each add a few lines
- * to a file whose ceiling was just set cannot meet at it.
- * `engine/src/apps.rs`'s `long_ceiling` is its twin. */
-const longCeiling = (lines: number) => Math.ceil((lines + LONG_ROOM) / 50) * 50
-/** What is wrong with `name`'s `lines` against its `ceiling`: over it, with
- * the `road` out; or more than `slack` above `longCeiling` of its lines, or
- * no multiple of 50, whose ceiling then falls to the rule's (#2797, #3168).
- * `engine/src/apps.rs`'s `against_ceiling` is its twin. */
-function againstCeiling(
-  name: string,
-  lines: number,
-  ceiling: number,
-  slack: number,
-  road: string
-): string[] {
-  if (lines > ceiling)
-    return [`${name} has ${lines} lines, over its ceiling ${ceiling}: ${road}`]
-  if (ceiling > longCeiling(lines) + slack || ceiling % 50 > 0)
-    return [
-      `${name} has ${lines} lines: its ceiling is ${longCeiling(lines)}, not ${ceiling} (#2797)`,
-    ]
-  return []
-}
 // list: ts-long-files
 const LONG_FILES: [string, number][] = [
   ["apps/agents/pane/src/thread/CrewPane.tsx", 1450],

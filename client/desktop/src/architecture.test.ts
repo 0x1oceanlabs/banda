@@ -19,6 +19,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { dirname, join, relative, resolve } from "node:path"
 import { mapTable } from "@banda/contract/bridge"
 import { beyond, parts, sources } from "@banda/ui/testing/architecture"
+import { againstCeiling, linesOf } from "@banda/ui/testing/ceilings"
 import ts from "typescript"
 import { expect, test } from "vitest"
 import { BRIDGE } from "./bridge"
@@ -77,22 +78,21 @@ function projectReads(source: string, file: string): string[] {
  * the window's parts and the device's capabilities, each a file of its
  * own (`os-window/`, `device/`), and the root only builds the runtime
  * from them and hands Electron's events on (ADR 0089, decision 9; the
- * window's plan, WS10). The file stays under it, and a PR that cuts the
- * file more than `SLACK` lines below it lowers it; what main gains goes
- * into a part, not the root.
+ * window's plan, WS10). What main gains goes into a part, not the root.
+ * The ceiling is `longCeiling` of its lines, as the web's frames' are, so
+ * PRs in flight that each add a few lines leave it alone, with no slack
+ * above the rule's: a cut past a multiple of 50 lowers it (Roma
+ * 2026-12-13, #3168).
  */
 // list: desktop-main-lines
-const MAIN_LINES = 374
-const SLACK = 20
+const MAIN_LINES = 400
 
 test("main's root keeps under its ceiling, and the ceiling follows it down", () => {
-  const text = readFileSync(join(root, "client/desktop/src/main.ts"), "utf8")
-  const lines = text.split("\n").length - 1
-  expect(lines).toBeLessThanOrEqual(MAIN_LINES)
-  expect(
-    MAIN_LINES - lines,
-    `main.ts has ${lines} lines: lower MAIN_LINES to it`
-  ).toBeLessThanOrEqual(SLACK)
+  const file = join(root, "client/desktop/src/main.ts")
+  const road = "move a part out into a file of its own"
+  expect(againstCeiling("main.ts", linesOf(file), MAIN_LINES, 0, road)).toEqual(
+    []
+  )
 })
 
 /**
