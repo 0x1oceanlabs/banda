@@ -3,4 +3,10 @@
 /**
  * A sign-in choice without its program or environment.
  */
-export type AccountWay = { id: string, name: string, };
+export type AccountWay = { id: string, name: string, 
+/**
+ * Whether it works from another computer: its link opens and its
+ * code is typed there, so another machine's window offers it (ADR
+ * 0186, decision 1).
+ */
+anywhere: boolean, };

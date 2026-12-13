@@ -151,39 +151,33 @@ test("a sign-in that runs in a terminal runs in arc's, where a code signs in and
   await expect(terminal).toBeHidden()
 })
 
-test("Codex on arc signs in by its own CLI in arc's terminal, on a page or with a device code, and no one is sent to arc", async () => {
+test("Codex on arc signs in by the one door, with a device code alone, in the Task, and no one is sent to arc", async () => {
   test.setTimeout(SHOTS ? 300_000 : 180_000)
   const { page, thread } = await onArc({ account: "codex" })
   await expect(thread.getByText("needs you to sign in.")).toBeVisible()
-  // The way it does by itself would open a browser on arc: its CLI's
-  // ways stand for it (ADR 0120, decision 3).
-  await expect(
-    thread.getByRole("button", { name: "Sign in with ChatGPT", exact: true })
-  ).toBeVisible()
+  // A way that calls back to arc, its page, would open where no one sees
+  // it: its device code alone works from this computer (ADR 0186,
+  // decision 1).
   const code = thread.getByRole("button", {
-    name: "Sign in with ChatGPT (device code)",
+    name: "ChatGPT (device code on another computer)",
   })
   await expect(code).toBeVisible()
   await expect(
-    thread.getByRole("button", { name: "Sign in with Fake browser" })
+    thread.getByRole("button", { name: "Fake browser" })
   ).toHaveCount(0)
-  await expect(thread.getByText(/Sign in on arc for now/)).toHaveCount(0)
   await shot(page, "codex-sign-in-on-arc")
 
   await code.click()
-  const terminal = page.getByRole("region", {
-    name: "Sign in: ChatGPT (device code)",
-  })
-  const screen = terminal.getByRole("region", { name: "Terminal screen" })
-  await expect(screen).toHaveAttribute("data-state", "running")
-  await expect(terminal.locator("header").first()).toContainText("arc")
+  // arc's engine runs Codex's CLI, and the Task shows what it says.
+  await expect(thread.getByLabel("Sign-in output")).toContainText("FAKE-CODE")
+  await expect(page.getByRole("region", { name: /^Sign in:/ })).toHaveCount(0)
   await shot(page, "codex-device-code-on-arc")
   // The Person entered the code on its page: Codex's CLI ends well.
-  await screen.click()
-  await page.keyboard.press("Enter")
+  const reply = thread.getByLabel("Reply to sign-in")
+  await reply.fill("done")
+  await reply.press("Enter")
   await expect.poll(() => arc!.signedIn()).toBe(true)
   await expect(thread.getByText(`You said: ${TITLE}`)).toBeVisible()
-  await expect(terminal).toBeHidden()
 })
 
 test("Sign in while arc is away says it was not sent, and opens no terminal", async () => {

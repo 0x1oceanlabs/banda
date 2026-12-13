@@ -28,6 +28,18 @@ pub(crate) enum Kind {
     Antigravity,
 }
 
+/// Which ways to sign in to a Harness work from another computer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Far {
+    /// Each: its link opens anywhere, and its code is pasted back.
+    All,
+    /// Its CLI's device code alone; its page would call back to the
+    /// machine it runs on.
+    DeviceCode,
+    /// None that was tried.
+    None,
+}
+
 /// What a Harness Banda knows does its own way.
 pub(crate) struct Row {
     /// Its ID, as its built-in entry's.
@@ -63,6 +75,9 @@ pub(crate) struct Row {
     /// Whether its CLI's `login` signs in by itself in a terminal: on a
     /// page it names, or with a code shown on another computer.
     pub device_code: bool,
+    /// Which of its ways to sign in work from another computer, where
+    /// its link opens and its code is typed (ADR 0186, decision 1).
+    pub far: Far,
     /// The variable that names to its adapter the folder in a Project's
     /// `data` its sessions go in, one for every account of it, so any of
     /// them goes on with a Thread's session (ADR 0078, decision 3); else
@@ -145,6 +160,7 @@ pub(crate) const CLAUDE: Row = Row {
     gateways: true,
     key_helper: true,
     device_code: false,
+    far: Far::All,
     sessions: Some("BANDA_CLAUDE_SESSIONS"),
     shells: None,
     shadows: false,
@@ -169,6 +185,7 @@ pub(crate) const CODEX: Row = Row {
     gateways: true,
     key_helper: false,
     device_code: true,
+    far: Far::DeviceCode,
     sessions: None,
     shells: Some(CODEX_CONFIG),
     shadows: true,
@@ -193,6 +210,7 @@ pub(crate) const ANTIGRAVITY: Row = Row {
     gateways: false,
     key_helper: false,
     device_code: false,
+    far: Far::None,
     sessions: None,
     shells: None,
     shadows: false,

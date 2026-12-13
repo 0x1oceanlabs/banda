@@ -16,7 +16,7 @@ mod starts;
 
 use crate::acp::Process;
 use crate::hosts::{Activity, Held, Host, Hosts};
-use crate::kinds::Kind;
+use crate::kinds::{Far, Kind};
 use crate::model::{Account, AccountKind, HarnessView, SignedInAs};
 use crate::{Failed, Harness, Harnesses};
 use agent_client_protocol::Client;
@@ -657,6 +657,7 @@ impl Accounts {
             .map(|way| AccountWay {
                 id: way.id,
                 name: way.name,
+                anywhere: false,
             })
             .collect();
         let entry = self.harnesses.find(&harness);
@@ -670,11 +671,20 @@ impl Accounts {
                 AccountWay {
                     id: DEVICE_CODE.into(),
                     name: "ChatGPT (device code on another computer)".into(),
+                    anywhere: false,
                 },
             );
         }
         if let Some(entry) = &entry {
             ways.retain(|way| fits(entry, &way.id));
+            let far = entry.row().map_or(Far::None, |row| row.far);
+            for way in &mut ways {
+                way.anywhere = match far {
+                    Far::All => true,
+                    Far::DeviceCode => way.id == DEVICE_CODE,
+                    Far::None => false,
+                };
+            }
         }
         Ok(AccountStatus {
             harness,
@@ -961,12 +971,24 @@ impl Accounts {
     ) -> Result<(), Refusal> {
         let (harness, asker, _asking) = self.asker(call.project(), &harness).await?;
         let process = &asker.process;
-        // One in a terminal ran there, the Harness's own or one for
-        // another machine's window: only the account changed.
+        // One in a terminal ran there: only the account changed. A Harness
+        // whose sign-in the engine runs has one door to it, `login_account`,
+        // on its machine's window as on another's (ADR 0186, decision 1):
+        // an old window's terminal is refused.
+        let by_its_door = || {
+            Refusal::invalid(format!(
+                "{} signs in from the Task or Settings now: sign in there again.",
+                harness.name
+            ))
+        };
         match process.ways().iter().find(|w| w.id == way) {
-            Some(found) if found.terminal.is_some() => {}
-            Some(_) => process.sign_in(&way).await?,
-            None if elsewhere_ways(&harness).iter().any(|w| w.id == way) => {}
+            Some(found) if found.terminal.is_none() => process.sign_in(&way).await?,
+            Some(_) if !harness.engine_signs_in() => {}
+            Some(_) => return Err(by_its_door()),
+            // Only a Harness whose sign-in the engine runs has them.
+            None if elsewhere_ways(&harness).iter().any(|w| w.id == way) => {
+                return Err(by_its_door());
+            }
             None => {
                 return Err(Refusal::not_found(format!(
                     "{} offers no such way to sign in.",
