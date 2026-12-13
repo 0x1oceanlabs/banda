@@ -309,6 +309,9 @@ const follow = (
     const own = yield* run.own
     let live = false
     let ended = away("this machine's engine holds it no more")
+    // The engine says why a road ended again as it is live after: news
+    // only where no away was said since.
+    let said = false
     let held = first ?? (yield* hearing.next)
     for (; held !== undefined; held = yield* hearing.next) {
       const { reach, address, why } = held
@@ -321,8 +324,9 @@ const follow = (
           { url: address, door: { device, hostKey } }
         )
         yield* Console.info(
-          `banda: ${host.name} is live, ${route === "tailnet" ? "at its door on the tailnet" : "through its relay"}${why === undefined ? "" : `: ${why}`}`
+          `banda: ${host.name} is live, ${route === "tailnet" ? "at its door on the tailnet" : "through its relay"}${why === undefined || said ? "" : `: ${why}`}`
         )
+        said = false
         continue
       }
       if (reach.state !== "away" && reach.state !== "refused") {
@@ -330,6 +334,7 @@ const follow = (
         continue
       }
       ended = { state: reach.state, why: reach.why }
+      said = true
       yield* set(linkOf(ended))
       yield* Console.error(
         `banda: ${host.name} is ${reach.state}: ${reach.why}`
