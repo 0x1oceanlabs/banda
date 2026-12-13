@@ -170,6 +170,8 @@ impl Listener {
         let forward = async move {
             // How many quiets in a row it waited.
             let mut waited = 0;
+            // Whether a command went on as it last said or was quiet.
+            let mut pending = session.waits();
             loop {
                 tokio::select! {
                     next = hear.recv() => match next {
@@ -181,6 +183,7 @@ impl Listener {
                                 continue;
                             }
                             waited = 0;
+                            pending = session.waits();
                             if let Said::Used { origin: Some(run), .. } = &said {
                                 went_on_with.lock().unwrap().push(run.clone());
                             }
@@ -208,11 +211,12 @@ impl Listener {
                         if waits() && waited < PATIENCE {
                             // It waits: its silence is not an Agent stuck.
                             waited += 1;
+                            pending = true;
                             doings.waits(project, thread, turn.id);
-                        } else if waited > 0 && !waits() {
+                        } else if pending && !session.waits() && !run.stopped() {
                             // Its command ended since: one whole quiet
                             // more for what it says of it (#3263).
-                            waited = 0;
+                            pending = false;
                         } else {
                             break Ending::new(TurnState::Done, None);
                         }

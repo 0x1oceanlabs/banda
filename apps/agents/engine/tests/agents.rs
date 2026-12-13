@@ -4537,11 +4537,11 @@ async fn what_a_harness_does_by_itself_shows_in_a_turn_of_the_agents_own() {
 #[tokio::test]
 async fn the_agents_own_turn_waits_while_a_command_of_its_runs_in_the_background() {
     let root = tempfile::tempdir().unwrap();
-    let agents = Agents::new(harnesses()).quiet_after(Duration::from_millis(300));
+    let agents = Agents::new(harnesses()).quiet_after(Duration::from_millis(600));
     let world = World::new_with(root.path(), agents).await;
     let mut heard = world.doing().await;
-    // What it says of the command comes a little less than a quiet after
-    // the command ended: still in its turn (#3263).
+    // What it says of the command comes 300 ms after the command ended,
+    // less than a quiet: still in its turn (#3263).
     let sent = world.send(None, "background pending pause").await;
     let view = went_on(&world, &sent, "Still running. ").await;
     let own = json!(view.turns[1].id);
@@ -4556,8 +4556,8 @@ async fn the_agents_own_turn_waits_while_a_command_of_its_runs_in_the_background
         one.get("stepped").is_none()
     })
     .await;
-    // Its quiets tick at 300, 600, 900 and 1200 ms: the command ends just
-    // before one, which falls in the gap before what it says of it.
+    // Its quiets tick at 600 and 1200 ms: the command ends just before the
+    // second, which falls in the gap before what it says of it.
     tokio::time::sleep(Duration::from_millis(1150)).await;
     let view = world.thread(&sent["task"]).await;
     assert_eq!(state(&view, &own), Some(TurnState::Running));

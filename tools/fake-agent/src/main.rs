@@ -1213,7 +1213,8 @@ async fn turn(
         // `cue` is in its folder. `detached` runs a command in the
         // background, which ends after the turn, and nothing more.
         // `pending`, its command still runs as it goes on, and it goes on
-        // again as the command ends, once a file `ended` is in its folder.
+        // again as the command ends, once a file `ended` is in its folder;
+        // with `pause`, 300 ms after the command ended.
         let (after, its, fake) = (cx.clone(), session.clone(), fake.clone());
         let long = words.contains("long");
         let at_once = words.contains("at once");
@@ -1264,8 +1265,8 @@ async fn turn(
                 }
                 crew::command(&after, &its, false);
                 if pause {
-                    // A gap shorter than a test's quiet of 300 ms.
-                    tokio::time::sleep(Duration::from_millis(200)).await;
+                    // A gap shorter than a test's quiet of 600 ms.
+                    tokio::time::sleep(Duration::from_millis(300)).await;
                 }
             }
             let found = SessionUpdate::AgentMessageChunk(text("The task finished."));
