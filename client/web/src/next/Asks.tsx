@@ -23,12 +23,18 @@ const anchorOf = (entry: string) => () =>
     `[data-tile="${CSS.escape(entry)}"] [data-slot="pane-buttons"]`
   )
 
+/** The Pane stays, and the keys are its tile's again. */
+const keep = () => {
+  answer(false)
+  tileInFront()?.focus({ preventScroll: true })
+}
+
 export function Asks({ asked }: { asked: Asked }) {
   // What it ends now: a program that ended while the question stood
   // takes the question with it.
   const ends = useLabel(asked.entry)?.ends
   useEffect(() => {
-    if (ends === undefined) answer(false)
+    if (ends === undefined) keep()
   }, [ends])
   const close = useRef<HTMLButtonElement>(null)
   if (ends === undefined) return null
@@ -37,10 +43,9 @@ export function Asks({ asked }: { asked: Asked }) {
       open
       onOpenChange={(open, details) => {
         if (open) return
-        answer(false)
         // A press elsewhere put the focus where it went.
-        if (details.reason !== "outside-press")
-          tileInFront()?.focus({ preventScroll: true })
+        if (details.reason === "outside-press") answer(false)
+        else keep()
       }}
     >
       <PopoverContent
@@ -56,14 +61,7 @@ export function Asks({ asked }: { asked: Asked }) {
           <b className="font-medium">{ends}</b> still runs. Closing ends it.
         </p>
         <div className="flex justify-end gap-1.5">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              answer(false)
-              tileInFront()?.focus({ preventScroll: true })
-            }}
-          >
+          <Button variant="outline" size="sm" onClick={keep}>
             Keep <Kbd>Esc</Kbd>
           </Button>
           <Button ref={close} size="sm" onClick={() => answer(true)}>
