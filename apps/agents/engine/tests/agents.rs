@@ -4556,7 +4556,9 @@ async fn the_agents_own_turn_waits_while_a_command_of_its_runs_in_the_background
         one.get("stepped").is_none()
     })
     .await;
-    tokio::time::sleep(Duration::from_millis(900)).await;
+    // Its quiets tick at 300, 600, 900 and 1200 ms: the command ends just
+    // before one, which falls in the gap before what it says of it.
+    tokio::time::sleep(Duration::from_millis(1150)).await;
     let view = world.thread(&sent["task"]).await;
     assert_eq!(state(&view, &own), Some(TurnState::Running));
 

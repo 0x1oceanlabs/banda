@@ -1264,8 +1264,8 @@ async fn turn(
                 }
                 crew::command(&after, &its, false);
                 if pause {
-                    // A gap a little shorter than a test's quiet of 300 ms.
-                    tokio::time::sleep(Duration::from_millis(250)).await;
+                    // A gap shorter than a test's quiet of 300 ms.
+                    tokio::time::sleep(Duration::from_millis(200)).await;
                 }
             }
             let found = SessionUpdate::AgentMessageChunk(text("The task finished."));
