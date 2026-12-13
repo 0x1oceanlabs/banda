@@ -1,5 +1,6 @@
-//! Profile discovery, identity and creation. The store persists only the
-//! connection this service validated; it never decides account policy.
+//! Profile discovery, identity and creation. The store writes only the
+//! keys `keys.rs` names, of what this service validated; it never decides
+//! account policy.
 use super::answer::{fresh, roles, title};
 use super::{
     AccountProfile, AccountStore, ConnectAccount, ConnectedAccount, SetModels, SetStart, StartRole,
@@ -38,7 +39,7 @@ impl Profiles {
             || change.icon.is_some_and(|icon| Some(icon) != was.icon);
         let named_at = renamed
             .then(|| banda_kernel::now_ms().max(self.harnesses.named_at(&change.harness) + 1));
-        super::keys::update(&*self.store, &change, named_at)?;
+        self.store.update(&change, named_at)?;
         self.listed(&change.harness)
     }
 
@@ -47,7 +48,7 @@ impl Profiles {
     /// of `update`'s checks, which a name it had already may fail.
     pub(super) fn adopt(&self, change: &UpdateAccount) -> Result<(), Refusal> {
         let _writing = self.lock()?;
-        super::keys::update(&*self.store, change, None)
+        self.store.update(change, None)
     }
 
     /// Gives `harness` the name and icon another machine gave its login
@@ -77,7 +78,7 @@ impl Profiles {
             colour: None,
             enabled: None,
         };
-        super::keys::update(&*self.store, &change, Some(named_at))?;
+        self.store.update(&change, Some(named_at))?;
         Ok(true)
     }
 
@@ -85,7 +86,7 @@ impl Profiles {
     pub fn keep_login(&self, harness: &str, login: &super::Login) -> Result<(), Refusal> {
         let _writing = self.lock()?;
         self.listed(harness)?;
-        super::keys::keep_login(&*self.store, harness, login)
+        self.store.keep_login(harness, login)
     }
 
     /// Chooses the account of `start.role`, or takes it back. An account
@@ -107,7 +108,7 @@ impl Profiles {
                 )));
             }
         }
-        super::keys::set_start(&*self.store, start.role, start.harness.as_deref())
+        self.store.set_start(start.role, start.harness.as_deref())
     }
 
     /// Sets the menu of models of a Harness some account here is of: each
@@ -131,13 +132,13 @@ impl Profiles {
                 models.push(model.to_owned());
             }
         }
-        super::keys::set_models(&*self.store, &set.harness, &models)
+        self.store.set_models(&set.harness, &models)
     }
 
     /// The account a new Thread starts on, by the answer's rule: the one
     /// `[start]` names while it is on, else the first one on.
     fn default(&self) -> Option<String> {
-        let (account, fallback) = super::keys::start(&*self.store);
+        let (account, fallback) = self.store.start();
         roles(
             &self.harnesses.views(),
             account.as_deref(),
@@ -183,7 +184,7 @@ impl Profiles {
                 .map(|(to, _)| to)
                 .ok_or_else(|| Refusal::conflict("The Account's removal destination is missing."));
         }
-        let (default, fallback) = super::keys::selection(&*self.store)?;
+        let (default, fallback) = self.store.selection()?;
         let to = roles(&self.harnesses.views(), default.as_deref(), None)
             .0
             .ok_or_else(|| Refusal::conflict("Choose a default Account first."))?;
@@ -207,15 +208,8 @@ impl Profiles {
                 "Other Accounts inherit this Harness. Remove those Accounts first.",
             ));
         }
-        super::keys::retire(
-            &*self.store,
-            &super::PreparedRetirement {
-                id: id.into(),
-                to: to.clone(),
-                by,
-                clear_fallback: fallback.as_deref() == Some(id),
-            },
-        )?;
+        self.store
+            .retire(id, &to, by, fallback.as_deref() == Some(id))?;
         Ok(to)
     }
 
@@ -265,7 +259,7 @@ impl Profiles {
             }
         }
         let folder = dunce::canonicalize(&folder).map_err(|e| Refusal::invalid(e.to_string()))?;
-        super::keys::set_home(&*self.store, &harness.id, variable, &folder)?;
+        self.store.set_home(&harness.id, variable, &folder)?;
         Ok(true)
     }
 
@@ -496,20 +490,17 @@ impl Profiles {
                 "The gateway's Claude Code settings could not be written: {error}."
             )));
         }
-        let result = super::keys::save(
-            &*self.store,
-            &ConnectedAccount {
-                id: account.id.clone(),
-                name: name.trim().into(),
-                colour,
-                icon: account.icon,
-                harness: account.harness,
-                variable,
-                folder: folder.clone(),
-                kind: account.kind.unwrap_or_default(),
-                url,
-            },
-        );
+        let result = self.store.save(&ConnectedAccount {
+            id: account.id.clone(),
+            name: name.trim().into(),
+            colour,
+            icon: account.icon,
+            harness: account.harness,
+            variable,
+            folder: folder.clone(),
+            kind: account.kind.unwrap_or_default(),
+            url,
+        });
         if let Err(error) = result {
             undo();
             return Err(error);
@@ -549,17 +540,12 @@ mod tests {
                 "[omarchy]\nenabled = false\n[[harness]]\nid = \"claude\"\n[[harness]]\nid = \"codex\"\n".into()
             });
             let mut document: toml::Table = text.parse().unwrap();
-            let rest = key.strip_prefix("harness.").unwrap();
-            let (id, sub) = match rest.strip_prefix('"') {
-                Some(quoted) => {
-                    let (id, after) = quoted.split_once('"').unwrap();
-                    (id, after.strip_prefix('.'))
-                }
-                None => match rest.split_once('.') {
-                    Some((id, sub)) => (id, Some(sub)),
-                    None => (rest, None),
-                },
+            // `harness.<id>`, then what of the entry, as the writer reads it.
+            let parts = toml_edit::Key::parse(key).unwrap();
+            let [_, id, rest @ ..] = parts.as_slice() else {
+                panic!("an entry's key")
             };
+            let (id, sub) = (id.get(), rest.first().map(toml_edit::Key::get));
             let entries = (document.entry("harness"))
                 .or_insert_with(|| toml::Value::Array(vec![]))
                 .as_array_mut()

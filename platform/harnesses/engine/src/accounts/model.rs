@@ -182,13 +182,6 @@ pub struct LoginStatus {
     pub succeeded: Option<bool>,
 }
 
-/// A retirement validated by Accounts, ready for its entry's keys.
-pub(super) struct PreparedRetirement {
-    pub(super) id: String,
-    pub(super) to: String,
-    pub(super) by: banda_kernel::Participant,
-    pub(super) clear_fallback: bool,
-}
 /// A gateway account the Person adds (ADR 0078, decision 1): a Harness
 /// that sends its requests to `url`, with a key Banda keeps in the
 /// machine's secrets and the Harness asks for with `banda secret get`.
