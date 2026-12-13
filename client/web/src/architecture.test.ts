@@ -800,48 +800,47 @@ test("a verb the page asks for is one of Banda's, which no App's word starts (AD
   expect(firsts.filter((first) => words.includes(first!))).toEqual([])
 })
 
-/** The lines of `file`, under the app's folder. */
+/** The lines of `file`, a path whole. */
 const linesOf = (file: string) =>
-  readFileSync(join(app, file), "utf8").split("\n").length - 1
-
-/** How far a frame's ceiling may stand above the rule's: none, so a cut
- * past a multiple of 50 lowers it, and the frame cannot grow back. */
-const FRAME_SLACK = 0
+  readFileSync(file, "utf8").split("\n").length - 1
 
 /**
  * The ceiling on the Window's root component, in lines: 400 or fewer once
- * the Window holds only its areas (ADR 0087, decision 1). It is
- * `longCeiling` of the file's lines, so PRs in flight that each add or cut
- * a few lines leave it alone (Roma 2026-12-13, #3168), and it follows the
- * file down.
+ * the Window holds only its areas (ADR 0087, decision 1).
  */
 // list: web-window-lines
 const WINDOW_LINES = 400
-
-test("the Window's root keeps under its ceiling, and the ceiling follows it down", () => {
-  const file = "web/src/window/Shell.tsx"
-  const road = "move a part out into an area of its own"
-  expect(
-    againstCeiling(file, linesOf(file), WINDOW_LINES, FRAME_SLACK, road)
-  ).toEqual([])
-})
 
 /**
  * The ceiling on the sidebar's frame, in lines (ADR 0098, plan step 4):
  * its header, foot, sections, rows, Project cards, Project menu and
  * hosts' labels are parts of their own, and what the sidebar gains goes
- * into a part, not the frame. Its ceiling is set and falls as the
- * Window's does.
+ * into a part, not the frame.
  */
 // list: sidebar-lines
 const SIDEBAR_LINES = 200
 
-test("the sidebar's frame keeps under its ceiling, and the ceiling follows it down", () => {
-  const file = "web/src/sidebar/list/Sidebar.tsx"
-  const road = "move a part out into a part of its own"
-  expect(
-    againstCeiling(file, linesOf(file), SIDEBAR_LINES, FRAME_SLACK, road)
-  ).toEqual([])
+/**
+ * Each frame's ceiling is `longCeiling` of its lines, so PRs in flight that
+ * each add a few lines leave it alone (Roma 2026-12-13, #3168). It has no
+ * slack above the rule's, as a long file has: a cut past a multiple of 50
+ * lowers it, and the frame cannot grow back.
+ */
+test("the Window's root and the sidebar's frame keep under their ceilings, which follow them down", () => {
+  const frames: [string, number, string][] = [
+    ["web/src/window/Shell.tsx", WINDOW_LINES, "an area"],
+    ["web/src/sidebar/list/Sidebar.tsx", SIDEBAR_LINES, "a part"],
+  ]
+  const wrong = frames.flatMap(([file, ceiling, part]) =>
+    againstCeiling(
+      file,
+      linesOf(join(app, file)),
+      ceiling,
+      0,
+      `move a part out into ${part} of its own`
+    )
+  )
+  expect(wrong).toEqual([])
 })
 
 /**
@@ -924,7 +923,7 @@ test("no file grows past its size, and a ceiling follows its file down", () => {
   const ceilings = new Map(LONG_FILES)
   const wrong = files.flatMap((file) => {
     const name = relative(root, file).split(sep).join("/")
-    const lines = readFileSync(file, "utf8").split("\n").length - 1
+    const lines = linesOf(file)
     const ceiling = ceilings.get(name)
     ceilings.delete(name)
     const step = LONG_CUT_BY[name]
