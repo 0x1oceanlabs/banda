@@ -26,6 +26,7 @@ import { useLookKeys } from "../look"
 import { modules } from "../modules"
 import { windowModule } from "../registry"
 import { ACTIONS, runAction, type Shell as Parts } from "./actions"
+import { TILING_ACTIONS } from "../tiling/actions"
 
 /**
  * The actions with the keys in force, as the look makes them (ADR 0071,
@@ -33,15 +34,18 @@ import { ACTIONS, runAction, type Shell as Parts } from "./actions"
  * reset chord Banda's own, Alt and no line of the Person's, until the
  * file changes. `binds` are the Person's lines in force, `keys` the keys
  * for what names them (ADR 0068, decision 4), and `own` what the reset
- * chord does.
+ * chord does. In the new window (`next`) the Tiling's are left out.
  */
-export function useKeys() {
+export function useKeys(next: boolean) {
   const lookKeys = useLookKeys()
   const said = JSON.stringify([lookKeys.mod, lookKeys.binds])
   const [shipped, setShipped] = useState<string>()
   const inForce = shipped === said ? DEFAULT_KEYS : lookKeys
   const { mod } = inForce
-  const keyed = useMemo(() => withKeys(ACTIONS, inForce.actions), [inForce])
+  const keyed = useMemo(
+    () => withKeys(next ? NOT_TILING : ACTIONS, inForce.actions),
+    [next, inForce]
+  )
   const keys = useMemo(() => keysInForce(mod, keyed), [mod, keyed])
   const saidNow = useRef(said)
   useEffect(() => {
@@ -50,6 +54,15 @@ export function useKeys() {
   const own = useCallback(() => setShipped(saidNow.current), [])
   return { mod, binds: inForce.binds, keyed, keys, own }
 }
+
+/**
+ * The actions but the Tiling's. The new window draws no Pane yet (ADR
+ * 0188), so there the Tiling's keys are not in force and its menu lists
+ * none: a press closes or moves nothing the Person does not see. `banda
+ * act` still runs one. They come back as the card draws the Panes.
+ */
+const TILING = new Set<string>(TILING_ACTIONS.map((action) => action.id))
+export const NOT_TILING = ACTIONS.filter((action) => !TILING.has(action.id))
 
 /** The scopes whose keys work with the mod still held too, as the
  * launcher's letters after Alt+N, with the mod in force (`pressFor`). */

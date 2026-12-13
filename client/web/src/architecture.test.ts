@@ -242,12 +242,15 @@ test("only the Window's root takes the new window, and the new window none of th
       (name) => /(^|\/)next(\/|$)/.test(name)
     )
   ).toEqual(["../next"])
+  // By the file each import names, whatever folder of `next/` it is in.
   const old =
-    /^\.\.\/(window\/Shell|window\/DockedList|tiling\/Workspaces|tiling\/Overview)$/
+    /^(window\/(Shell|DockedList|docked)|tiling\/(Workspaces|Overview|Strip)|sidebar\/.+)$/
   const taken = sources(join(root, "next")).flatMap((file) =>
     imports(readFileSync(file, "utf8"))
-      .filter((name) => old.test(name))
-      .map((name) => `${relative(app, file)}: ${name}`)
+      .filter((name) => name.startsWith("."))
+      .map((name) => relative(root, join(dirname(file), name)))
+      .filter((path) => old.test(path))
+      .map((path) => `${relative(app, file)}: ${path}`)
   )
   expect(taken).toEqual([])
 })

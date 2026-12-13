@@ -89,7 +89,8 @@ export function hereOf(
   const host = entry && hostOf(entry.project, paneHost(entry.pane))
   return {
     front: around.front,
-    sidebar: around.sidebar,
+    // The new window draws no list yet, so the Bar keeps the counts.
+    sidebar: around.sidebar && !around.next,
     workspace: workspace.id
       ? {
           id: workspace.id,
