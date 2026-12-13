@@ -46,7 +46,11 @@ PR.
   main, the oldest of theirs, its ID the lowest, becomes main, written by
   its own Project alone, so two machines elect the same one. While one
   does not answer, or the write fails, it reads again some hour, then at
-  the next start; till then none is main. Of a Project not trusted,
+  the next start; till then none is main. Where two elections made two,
+  at once or at a start before every Project was open (#3186), the next
+  one that sees both keeps the lower ID, and the other is turned back to
+  an Arc under it by its own Project; one elected at a start reads once
+  more. Of a Project not trusted,
   `agents.arcs` says the main Arc alone, `asleep`: woken by nothing, but
   no other is elected beside it. The main Arc is never turned back,
   archived, by the Person or a window's marks, nor deleted
