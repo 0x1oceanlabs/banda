@@ -6,7 +6,7 @@
 #   file watching is FSEvents there, when one of them, what their tests
 #   start, the workspace's manifests or the toolchain changes.
 # - On main, a push that changes Rust, or one of those crates, tests the
-#   whole workspace. A run started finishes, and the newest push waits as
+#   whole workspace. A started run finishes, and the newest push waits as
 #   the one pending run, so main has one macOS run at a time (#3193); with
 #   the release's Mac pack and a few PR runs that stays under the five
 #   macOS jobs GitHub runs at once for the organization.
@@ -70,8 +70,8 @@ on:
 
 permissions: {}
 
-# The newest run of a PR or a branch wins. On main a run started
-# finishes, and the newest push waits as the one pending run (#3193).
+# The newest run of a PR, or of a branch's dispatch, wins; on main a
+# started run finishes (the header says why).
 concurrency:
   group: macos-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
