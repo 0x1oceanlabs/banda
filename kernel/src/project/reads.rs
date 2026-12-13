@@ -26,16 +26,13 @@ fn answering(
     except: Option<ProjectId>,
 ) -> impl Iterator<Item = &Arc<Project>> {
     projects.values().filter_map(move |entry| match entry {
-        Entry::Open(project) if Some(project.id) != except && !project.store.handed_on() => {
-            Some(project)
-        }
+        Entry::Open(open) if Some(open.id) != except && !open.store.handed_on() => Some(open),
         _ => None,
     })
 }
 
 /// What this machine's Projects but `except` answer `read`, once its first
-/// opening ended ([`Peers::whole`](crate::peers::Peers::whole)), and which
-/// gave none, each a null ([`ReadEverywhere::unanswered`](crate::ReadEverywhere)).
+/// opening ended ([`Peers::whole`](crate::peers::Peers::whole)), and which gave none.
 pub(crate) async fn read_here<F>(
     projects: &crate::kernel::Projects,
     peers: Option<&crate::peers::Peers>,
