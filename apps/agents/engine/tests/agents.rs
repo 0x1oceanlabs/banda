@@ -1809,6 +1809,237 @@ async fn a_wait_that_lasted_its_time_with_no_news_ends_and_its_agent_reports() {
     assert!(world.listed(&thread).await.waits.is_empty());
 }
 
+/// A wait on a time (#3300): any Task's Agent asks for one, it stands
+/// Waits on with its words until then, and as its moment comes Banda
+/// tells the Agent in a turn of its own. One that comes once then ends.
+#[tokio::test]
+async fn a_wait_on_a_time_opens_one_turn_at_its_moment_and_ends() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, view) = world.finish(None, "hello").await;
+    let agent = agent_of(&view);
+    let wait = |ask: Value| world.call(agent, "agents.wait", ask);
+    // A Task, or a time, or `off` alone.
+    for wrong in [
+        json!({}),
+        json!({ "task": thread, "after": "1h" }),
+        json!({ "after": "1h", "off": true }),
+        json!({ "at": "2020-01-01 09:00" }),
+        json!({ "every": "often" }),
+        json!({ "project": world.project, "at": "09:00" }),
+    ] {
+        assert!(wait(wrong.clone()).await.is_err(), "{wrong}");
+    }
+    let waits = wait(json!({ "after": "0.01m" })).await.unwrap();
+    assert!(waits["at"].as_str().is_some(), "{waits}");
+    assert_eq!(world.listed(&thread).await.waits.len(), 1);
+    world.until(&thread, |v| v.turns.len() == 2).await;
+    let told = world.events_of(&thread, "notice.posted").await;
+    let said = told[0]["text"].as_str().unwrap();
+    assert!(said.starts_with("Your time came: "), "{said}");
+    assert!(said.contains("Banda waits on it no more"), "{said}");
+    assert_eq!(world.events_of(&thread, "wait.ended").await.len(), 1);
+    assert!(world.listed(&thread).await.waits.is_empty());
+
+    // In Archive, its time opens no turn: it only ends. The fake agent
+    // waits on at these words, so its turn is stopped first.
+    let view = world.thread(&thread).await;
+    let stop = json!({ "turn": view.turns[1].id });
+    world
+        .call(world.person(), "agents.stop", stop)
+        .await
+        .unwrap();
+    world
+        .until(&thread, |v| v.turns[1].state != TurnState::Running)
+        .await;
+    let archive = json!({ "thread": thread });
+    world
+        .call(world.person(), "agents.archive", archive)
+        .await
+        .unwrap();
+    wait(json!({ "after": "0.01m" })).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(world.listed(&thread).await.waits.is_empty());
+    assert_eq!(world.thread(&thread).await.turns.len(), 2, "no turn more");
+
+    // Deleted, its waits go with it.
+    wait(json!({ "after": "1h" })).await.unwrap();
+    world.delete(world.person(), &thread).await.unwrap();
+    let kept = (root.path().join(".data/projects"))
+        .join(world.project.to_string())
+        .join("project.sqlite3");
+    let sql = rusqlite::Connection::open(kept).unwrap();
+    let left: i64 = sql
+        .query_row("SELECT COUNT(*) FROM agents_waits", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(left, 0, "no wait of a deleted Task");
+}
+
+/// A wait on a time that comes again says its period where it shows,
+/// "09:00 every day". Its Agent ends it with `off`; its Person's Stop of
+/// a turn a time opened ends it too, and the Stop of their own turn, or
+/// of one a pull request's news opened, does not. A wait on a fact stays
+/// either way.
+#[tokio::test]
+async fn a_wait_on_a_time_ends_with_off_and_with_the_persons_stop_of_a_told_turn() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, view) = world.finish(None, "hello").await;
+    let agent = agent_of(&view);
+    let wait = |ask: Value| world.call(agent, "agents.wait", ask);
+    let daily = json!({ "every": "1d", "at": "09:00" });
+    wait(daily.clone()).await.unwrap();
+    // The same words again keep one wait.
+    wait(daily.clone()).await.unwrap();
+    let listed = world.listed(&thread).await;
+    let labels: Vec<_> = listed.waits.iter().map(|on| on.label.as_str()).collect();
+    assert_eq!(labels, ["09:00 every day"]);
+    let off = wait(json!({ "off": true })).await.unwrap();
+    assert_eq!(off, json!({ "goes_on": false }));
+    assert!(world.listed(&thread).await.waits.is_empty());
+
+    // The Person stops their own turn: the time stays.
+    wait(daily.clone()).await.unwrap();
+    let sent = world.send(Some(&thread), "hi").await;
+    let stop = |turn: Value| world.call(world.person(), "agents.stop", json!({ "turn": turn }));
+    stop(sent["turn"].clone()).await.unwrap();
+    assert_eq!(world.listed(&thread).await.waits.len(), 1);
+
+    // News opens a turn of Banda's, and their Stop of it keeps the time.
+    let pull = "https://github.com/acme/app/pull/7";
+    let say = |told: Value| world.call(world.person(), "pulls.say", told);
+    say(json!({ "subject": pull, "thread": thread, "waits": true, "label": "#7" }))
+        .await
+        .unwrap();
+    say(json!({ "subject": pull, "notice": "Update on #7: merged." }))
+        .await
+        .unwrap();
+    let view = world.until(&thread, |v| v.turns.len() == 3).await;
+    stop(json!(view.turns[2].id)).await.unwrap();
+    let labels = |listed: banda_agents::model::ListedThread| -> Vec<String> {
+        let mut labels: Vec<_> = listed.waits.into_iter().map(|on| on.label).collect();
+        labels.sort();
+        labels
+    };
+    assert_eq!(
+        labels(world.listed(&thread).await),
+        ["#7", "09:00 every day"]
+    );
+
+    // A time opens a turn, and their Stop of it ends that time alone.
+    wait(json!({ "every": "0.05m" })).await.unwrap();
+    let view = world.until(&thread, |v| v.turns.len() == 4).await;
+    stop(json!(view.turns[3].id)).await.unwrap();
+    assert_eq!(
+        labels(world.listed(&thread).await),
+        ["#7", "09:00 every day"]
+    );
+}
+
+/// A wait that comes every hour, whose two moments passed while the
+/// engine was off (#3300): as it starts, one turn is opened, never one
+/// for each, its line says it came late, and its next moment is the first
+/// one after now.
+#[test]
+fn moments_missed_while_the_engine_was_off_open_one_turn() {
+    let root = tempfile::tempdir().unwrap();
+    let first = tokio::runtime::Runtime::new().unwrap();
+    let (owner, project, thread) = first.block_on(async {
+        let world = World::new(root.path()).await;
+        let (thread, view) = world.finish(None, "hello").await;
+        let hourly = json!({ "every": "1h" });
+        world
+            .call(agent_of(&view), "agents.wait", hourly)
+            .await
+            .unwrap();
+        (world.owner, world.project, thread)
+    });
+    first.shutdown_timeout(Duration::from_secs(5));
+    let_go(root.path());
+    const HOUR: i64 = 3_600_000;
+    let due = banda_kernel::now_ms() - HOUR - HOUR / 2;
+    let store = root.path().join(".data/projects").join(project.to_string());
+    let kept = store.join("project.sqlite3");
+    let sql = rusqlite::Connection::open(&kept).unwrap();
+    sql.execute("UPDATE agents_waits SET until = ?1", [due])
+        .unwrap();
+    drop(sql);
+    let second = tokio::runtime::Runtime::new().unwrap();
+    second.block_on(async {
+        let kernel = World::open(root.path(), owner).await;
+        let world = World {
+            kernel,
+            owner,
+            project,
+            harness: "fake".into(),
+        };
+        world.until(&thread, |v| v.turns.len() == 2).await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(world.thread(&thread).await.turns.len(), 2, "one turn");
+        let told = world.events_of(&thread, "notice.posted").await;
+        assert_eq!(told.len(), 1);
+        let said = told[0]["text"].as_str().unwrap();
+        assert!(
+            said.starts_with("Your time came: every 1 h; next at "),
+            "{said}"
+        );
+        assert!(said.contains("It was due at "), "{said}");
+        assert_eq!(world.listed(&thread).await.waits.len(), 1, "it comes again");
+    });
+    let sql = rusqlite::Connection::open(&kept).unwrap();
+    let until: i64 = sql
+        .query_row("SELECT until FROM agents_waits", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(until, due + 2 * HOUR, "the first moment after now");
+}
+
+/// A wait whose moment passed while the engine was off (#3300): as it
+/// starts, it opens one turn, its line says it came late, and it ends.
+#[test]
+fn a_moment_missed_while_the_engine_was_off_opens_one_turn() {
+    let root = tempfile::tempdir().unwrap();
+    let first = tokio::runtime::Runtime::new().unwrap();
+    let (owner, project, thread) = first.block_on(async {
+        let world = World::new(root.path()).await;
+        let (thread, view) = world.finish(None, "hello").await;
+        let later = json!({ "after": "1h" });
+        world
+            .call(agent_of(&view), "agents.wait", later)
+            .await
+            .unwrap();
+        (world.owner, world.project, thread)
+    });
+    first.shutdown_timeout(Duration::from_secs(5));
+    let_go(root.path());
+    const HOUR: i64 = 3_600_000;
+    let due = banda_kernel::now_ms() - HOUR - HOUR / 2;
+    let store = root.path().join(".data/projects").join(project.to_string());
+    let kept = store.join("project.sqlite3");
+    let sql = rusqlite::Connection::open(&kept).unwrap();
+    sql.execute("UPDATE agents_waits SET until = ?1", [due])
+        .unwrap();
+    drop(sql);
+    let second = tokio::runtime::Runtime::new().unwrap();
+    second.block_on(async {
+        let kernel = World::open(root.path(), owner).await;
+        let world = World {
+            kernel,
+            owner,
+            project,
+            harness: "fake".into(),
+        };
+        world.until(&thread, |v| v.turns.len() == 2).await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(world.thread(&thread).await.turns.len(), 2, "one turn");
+        let told = world.events_of(&thread, "notice.posted").await;
+        assert_eq!(told.len(), 1);
+        let said = told[0]["text"].as_str().unwrap();
+        assert!(said.starts_with("Your time came: "), "{said}");
+        assert!(said.contains("It was due at "), "{said}");
+        assert!(world.listed(&thread).await.waits.is_empty(), "it ended");
+    });
+}
+
 /// A Task its Agent put off while it waits (ADR 0159): news still opens
 /// its Agent's turn, and it sleeps on; as the last thing it waits on
 /// ends, it comes back to its Person. One its Person put off sleeps on.
@@ -6906,13 +7137,17 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
         (&json!("ask_switch"), &json!("agents.ask_switch"))
     );
     assert_eq!(ask["schema"]["required"], json!(["tasks", "harness"]));
-    // Before it: the Task it waits for (ADR 0166, decision 5).
+    // Before it: the Task it waits for (ADR 0166, decision 5), or the
+    // time (#3300).
     let wait = tools.as_array_mut().unwrap().pop().unwrap();
     assert_eq!(
         (&wait["name"], &wait["method"]),
         (&json!("wait"), &json!("agents.wait"))
     );
-    assert_eq!(wait["schema"]["required"], json!(["task"]));
+    assert_eq!(wait["schema"]["required"], Value::Null);
+    for field in ["task", "at", "after", "every", "off"] {
+        assert!(wait["schema"]["properties"][field].is_object(), "{field}");
+    }
     // Before it: its own Thread put off while it waits, and woken (ADR
     // 0074), with only what an Agent sets.
     let wake = tools.as_array_mut().unwrap().pop().unwrap();

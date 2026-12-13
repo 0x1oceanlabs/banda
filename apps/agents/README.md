@@ -1047,6 +1047,30 @@ PR.
   Task's machine has an older Banda to update, not what the Person
   said: the engine has no name for that machine. A watched Project
   removed tells no one (#2374).
+- **`wait` on a time: an Agent's turn at a moment** (#3300), on the same
+  road (`waits.rs`, `times.rs`): `at` a moment (`09:00`, the next one;
+  `2026-12-14 09:00`; or RFC 3339 with its zone), `after` a while, and
+  `every` so long again. A time with no zone is the machine's local one,
+  a moment is up to a year away, and a period of whole days steps on the
+  local calendar. The wait is kept in `agents_waits` under the source
+  `agents.time`, which no module can be called, by its words (`at
+  09:00`, `every 1d at 09:00`), so the same words asked again keep one
+  wait, from its new moment; it is labelled by its moment or its words,
+  with its next moment as `until` and its period as `lasts`. As the
+  moment comes, the clock that ends a wait a day overdue tells it
+  instead (`waits::overdue`, `came`): Banda's line and a turn of the
+  Agent's. One that comes once ends; one that comes again moves to its
+  first moment after now, so the moments missed while the machine slept
+  open one turn, and its line says how late; one whose moment comes
+  while a turn Banda opened still waits only moves on. `every` has no
+  floor of Banda's (a period of 0 is refused), and the fuse of a
+  hundred turns in a row (`IN_A_ROW`) holds. `off` ends the Task's times. The turn a
+  time opens keeps its label as news, as an App's does
+  (`agents_turns.news`), so an Arc it wakes says which time, and its
+  Person's Stop of that turn ends that time (`waits::stopped`): not the
+  Stop of their own turn, nor of one other news opened. In Archive one that comes once ends with no
+  turn, and a deleted Task's waits go with it. `later` puts a Task off
+  its Person's list and starts no turn; `wait` with a time starts one.
 - **A turn says what a Person may do with it** (`can`, ADR 0014): stop
   it, try it again, change, take back or send its message now, or send a
   message into it. `rules::can` asks `next` what it accepts, and the

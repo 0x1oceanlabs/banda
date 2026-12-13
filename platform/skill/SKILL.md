@@ -283,7 +283,9 @@ Your Person's other Tasks are yours to reach, in your Project and in
 their others on this machine: `tasks` lists them (`scope: person` for
 every Project) and `read` reads one. `send` asks a Task, and its
 answer comes back in a turn of your own; `tell` says what asks for no
-reply; `wait` has Banda tell you as its turn ends. End your turn
+reply; `wait` has Banda tell you as its turn ends, or at a time
+(`at`, `after`, `every`) in a turn of your own, which `later` never
+starts. End your turn
 meanwhile, and never poll. Reach another session by these alone,
 never by your Harness's own messages between sessions: your Person
 sees what goes through Banda. Your sub-agents and teammates stay
@@ -312,7 +314,7 @@ GitHub: it spends your Person's tokens on waiting.
 To wait on a pull request you did not open, link it to your Task with
 `link_pull_request`: Banda watches it the same way.
 
-While your Task waits on a pull request or on another Task, it leaves
+While your Task waits on a pull request, another Task or a time, it leaves
 your Person's list by itself and stands Waits on: never put it off
 with `later` for that. End a turn while you still wait with a line or
 two of where things stand. When nothing more waits, your last reply

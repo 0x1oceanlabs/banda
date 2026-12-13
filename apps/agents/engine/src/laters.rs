@@ -110,7 +110,7 @@ pub fn later(tx: &mut Tx<'_>, author: Participant, ask: LaterAsk) -> Result<(), 
 fn until_of(now: i64, ask: &LaterAsk) -> Result<Until, Refusal> {
     match (ask.after.as_deref(), ask.until, ask.someday) {
         (Some(after), None, false) => now
-            .checked_add(while_of(after)?)
+            .checked_add(while_of("after", after)?)
             .map(Until::At)
             .ok_or_else(|| Refusal::invalid("That while ends past any time Banda can keep.")),
         (None, Some(at), false) => Ok(Until::At(at)),
@@ -169,11 +169,12 @@ fn thread_of(
 }
 
 /// `30m`, `2h`, `1d`, `90 minutes`: how long, in milliseconds, as the
-/// Later's field reads it (`banda_look::later`), a year at most.
-fn while_of(text: &str) -> Result<i64, Refusal> {
+/// Later's field reads it (`banda_look::later`), a year at most; `field`
+/// says which was not. A wait on a time reads its while so too (`times`).
+pub(crate) fn while_of(field: &str, text: &str) -> Result<i64, Refusal> {
     banda_look::later::while_of(text).ok_or_else(|| {
         Refusal::invalid(format!(
-            "`after` is how long, up to a year, as 30m, 2h or 1d, not \"{text}\"."
+            "`{field}` is how long, up to a year, as 30m, 2h or 1d, not \"{text}\"."
         ))
     })
 }

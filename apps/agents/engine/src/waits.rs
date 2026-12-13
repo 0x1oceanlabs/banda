@@ -31,6 +31,16 @@
 //! ([`crate::elsewhere`], which calls [`on_task_elsewhere`] and
 //! [`ended_elsewhere`]).
 //!
+//! A Task waits on a time so too (#3300): its Agent asks with `wait`
+//! ([`on_time`]), the subject is the wait's words under the source
+//! [`TIME`], as "at 09:00" or "every 1d at 09:00" ([`crate::times`]), and
+//! as its moment comes its Agent is told, in a turn of its own
+//! ([`overdue`]). One that comes again moves to its next moment, and the
+//! moments missed while the machine slept are told once. Its Agent ends
+//! it (`off`), its Person's Stop of a turn a time opened ends it too
+//! ([`stopped`]), and so does the Task's deletion; in Archive, one that
+//! comes once ends as it comes, with no turn.
+//!
 //! A wait lasts a day with no news of its subject ([`LASTS`]; ADR 0168,
 //! decision 6): then it ends, and the Agent is told so, to report to its
 //! Person where things stand ([`overdue`], on the clock of
@@ -43,14 +53,18 @@
 //! with no other turn between, the news is only shown, and the Task is
 //! the Person's again.
 
-use crate::model::{Body, Fact, Item, ItemId, Opener, ThreadId, TurnId, TurnState};
+use crate::model::{Body, Fact, Item, ItemId, Opener, ThreadId, TurnId, TurnState, WaitsOn};
 use crate::notices::post;
 use crate::rules::Event;
+use crate::rules::message::own_thread;
 use crate::rules::title::{one_line, start};
 use crate::rules::to_thread::IN_A_ROW;
-use crate::{elsewhere, emit, laters, store, writer};
-use banda_kernel::{Error, Participant, Refusal, Tx};
+use crate::{elsewhere, emit, laters, store, times, writer};
+use banda_kernel::{AgentId, Call, Error, Participant, ProjectId, Refusal, Tx};
 use rusqlite::Connection;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 /// How long a wait lasts with no news of its subject, in milliseconds:
 /// a day (ADR 0168, decision 6).
@@ -76,6 +90,16 @@ const AFTER: &str = "This is Banda's message, not your Person's, and no decision
 /// The source of a wait on a Task of this Project: its subject is that
 /// Task's ID.
 pub const TASK: &str = "agents";
+
+/// The source of a wait on a time, which no module can be called: its
+/// subject is its words, as "at 09:00", its label its moment, its time
+/// until that moment, and how long it lasts its period, none for one
+/// that comes once.
+pub const TIME: &str = "agents.time";
+
+/// How late a moment may come and its line not say so: the clock looks
+/// once a minute at least.
+const LATE: i64 = 2 * times::MINUTE;
 
 /// What a wait on a Task of another Project is called where it shows:
 /// its title is that Project's to say.
@@ -112,6 +136,164 @@ pub fn on_task_elsewhere(
     on: ThreadId,
 ) -> Result<(), Error> {
     wait(tx, by, thread, (TASK, &on.to_string(), None), Some(LASTS))
+}
+
+/// What `wait` is asked: a Task, or a time.
+#[derive(Deserialize, TS, JsonSchema)]
+#[ts(export_to = "agents/")]
+pub struct WaitAsk {
+    /// The Task whose turn's end you wait for, as `tasks` lists it.
+    #[serde(default, rename = "task", alias = "thread")]
+    #[ts(optional, rename = "thread")]
+    pub thread: Option<ThreadId>,
+    /// The Project of that Task, as its card in `tasks` names it.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub project: Option<ProjectId>,
+    /// Or a moment: `09:00`, `2026-12-14 09:00`, this machine's time, or
+    /// RFC 3339 with its zone.
+    #[serde(default)]
+    #[ts(optional)]
+    at: Option<String>,
+    /// Or a while: `30m`, `2h`.
+    #[serde(default)]
+    #[ts(optional)]
+    after: Option<String>,
+    /// And again each such while: `1d`.
+    #[serde(default)]
+    #[ts(optional)]
+    every: Option<String>,
+    /// Ends your times.
+    #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
+    off: bool,
+}
+
+/// What `wait` asks, of the three it may.
+pub enum Asked {
+    /// A turn of that Task, of that Project or this one.
+    Task(Option<ProjectId>, ThreadId),
+    /// A time, or with none, `off`: no time more.
+    Time(Option<times::Time>),
+}
+
+impl WaitAsk {
+    /// What it asks at `now`: a Task, a time, or `off` alone; anything
+    /// else is refused.
+    pub fn asked(self, now: i64) -> Result<Asked, Refusal> {
+        let Self {
+            thread,
+            project,
+            at,
+            after,
+            every,
+            off,
+        } = self;
+        // A field a Harness sends blank is none.
+        let given = |text: Option<String>| text.filter(|text| !text.trim().is_empty());
+        let (at, after, every) = (given(at), given(after), given(every));
+        let timed = at.is_some() || after.is_some() || every.is_some();
+        match (thread, project, timed, off) {
+            (Some(thread), project, false, false) => Ok(Asked::Task(project, thread)),
+            (None, None, true, false) => {
+                let (at, after, every) = (at.as_deref(), after.as_deref(), every.as_deref());
+                Ok(Asked::Time(Some(times::asked(now, at, after, every)?)))
+            }
+            (None, None, false, true) => Ok(Asked::Time(None)),
+            _ => Err(Refusal::invalid(
+                "Give `task`, a time (`at`, `after`, `every`), or `off` alone.",
+            )),
+        }
+    }
+}
+
+/// What `wait` answers.
+#[derive(Deserialize, Serialize, TS)]
+#[ts(export_to = "agents/")]
+pub struct Waiting {
+    /// A turn of that Task runs or is queued now.
+    pub goes_on: bool,
+    /// When Banda tells you of a time, this machine's local one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub at: Option<String>,
+}
+
+/// `agent` waits on `time` for its own Task, or with none on no time
+/// more (#3300).
+pub async fn timed(
+    call: &Call,
+    agent: AgentId,
+    time: Option<times::Time>,
+) -> Result<Waiting, Refusal> {
+    let by = call.participant();
+    let at = call.command(move |tx| on_time(tx, by, agent, time));
+    Ok(Waiting {
+        goes_on: false,
+        at: at.await?,
+    })
+}
+
+/// `agent` waits on `time` for its own Task: as its moment comes it is
+/// told, in a turn of its own. Says when that is, in this machine's local
+/// time. The same words asked again keep one wait, from its new moment.
+/// With no time, its Task waits on none more.
+fn on_time(
+    tx: &mut Tx<'_>,
+    by: Participant,
+    agent: AgentId,
+    time: Option<times::Time>,
+) -> Result<Option<String>, Error> {
+    let thread = own_thread(store::thread_of(tx.sql(), agent)?)?;
+    let Some(time) = time else {
+        off_time(tx, by, thread, |_| true)?;
+        return Ok(None);
+    };
+    let on = (TIME, time.subject.as_str(), Some(time.label.as_str()));
+    keep(
+        tx,
+        by,
+        thread,
+        on,
+        Some((time.every.unwrap_or(0), time.next)),
+    )?;
+    Ok(Some(times::whole(time.next)))
+}
+
+/// `thread` waits on none of its times that `named` says: its Agent
+/// said so of them all (`off`), or its Person stopped a turn one opened.
+fn off_time(
+    tx: &mut Tx<'_>,
+    by: Participant,
+    thread: ThreadId,
+    named: impl Fn(&WaitsOn) -> bool,
+) -> Result<(), Error> {
+    for on in store::waits(tx.sql(), thread)? {
+        if on.source == TIME && named(&on) {
+            wait(tx, by, thread, (TIME, &on.subject, None), None)?;
+        }
+    }
+    Ok(())
+}
+
+/// `by` stopped `turn`: the Person's Stop of a turn a time opened ends
+/// that time, which would open the next; the turn keeps its label as
+/// news ([`came`]). The Stop of their own turn ends none: they stopped
+/// their message, not the clock; nor does the Stop of a turn other news
+/// opened, as an App's, or a Task's end. One that came once ended as it
+/// came, so the labels matched are of times that come again, none of
+/// which has ", " in it.
+pub fn stopped(tx: &mut Tx<'_>, by: Participant, turn: &store::Turn) -> Result<(), Error> {
+    if !matches!((by, turn.opener), (Participant::Person(_), Opener::Told)) {
+        return Ok(());
+    }
+    let news = "SELECT news FROM agents_turns WHERE id = ?1";
+    let news: Option<String> = tx.sql().query_row(news, [turn.id], |row| row.get(0))?;
+    let Some(news) = news else {
+        return Ok(());
+    };
+    let named = |on: &WaitsOn| news.split(", ").any(|label| label == on.label);
+    off_time(tx, by, turn.thread, named)
 }
 
 /// A turn of `on`, a Task of another Project, ended, or it went from
@@ -272,21 +454,41 @@ pub fn heard(tx: &mut Tx<'_>, event: &banda_kernel::Event) -> Result<(), Error> 
 }
 
 /// Keeps that `thread` waits on `subject` of `source`'s facts, called
-/// `label`, or `waits` no longer, and says so: a wait each time it is
-/// asked for, so the App that asked has it as it is kept, and its end
-/// once. Nothing in a Task that is not there.
+/// `label`, for `lasts` with no news, or no longer.
 fn wait(
     tx: &mut Tx<'_>,
     by: Participant,
     thread: ThreadId,
-    (source, subject, label): (&str, &str, Option<&str>),
+    on: (&str, &str, Option<&str>),
     lasts: Option<i64>,
+) -> Result<(), Error> {
+    let now = tx.now();
+    keep(
+        tx,
+        by,
+        thread,
+        on,
+        lasts.map(|lasts| (lasts, now.saturating_add(lasts))),
+    )
+}
+
+/// Keeps that `thread` waits on `subject` of `source`'s facts, called
+/// `label`, as `ends` says, how long and until when, or no longer, and
+/// says so: a wait each time it is asked for, so the App that asked has
+/// it as it is kept, and its end once. Nothing in a Task that is not
+/// there.
+fn keep(
+    tx: &mut Tx<'_>,
+    by: Participant,
+    thread: ThreadId,
+    (source, subject, label): (&str, &str, Option<&str>),
+    ends: Option<(i64, i64)>,
 ) -> Result<(), Error> {
     if store::thread(tx.sql(), thread)?.is_none() {
         return Ok(());
     }
-    let (now, waits) = (tx.now(), lasts.is_some());
-    if !store::keep_wait(tx.sql(), thread, (source, subject, label), lasts, now)? && !waits {
+    let (now, waits) = (tx.now(), ends.is_some());
+    if !store::keep_wait(tx.sql(), thread, (source, subject, label), ends, now)? && !waits {
         return Ok(());
     }
     let (source, subject) = (source.to_owned(), subject.to_owned());
@@ -312,16 +514,19 @@ fn wait(
 /// decision 6): each ends, and its Agent is told so, once for them all.
 /// With nothing more to wait on, it is to report to its Person, and that
 /// turn calls them as any other. With none whose time is up, as when
-/// news came meanwhile: nothing.
+/// news came meanwhile: nothing. A wait on a time whose moment came is
+/// told apart ([`came`]).
 pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
     let up = store::waits_up(tx.sql(), thread, tx.now())?;
-    let Some(lasted) = up.iter().map(|&(_, lasted)| lasted).max() else {
-        return Ok(());
-    };
+    let (came_now, up): (Vec<_>, Vec<_>) = up.into_iter().partition(|(on, ..)| on.source == TIME);
     let Some((_, agent)) = store::title_and_agent(tx.sql(), thread)? else {
         return Ok(());
     };
-    for (on, _) in &up {
+    came(tx, Participant::Agent(agent), thread, came_now)?;
+    let Some(lasted) = up.iter().map(|&(_, lasted, _)| lasted).max() else {
+        return Ok(());
+    };
+    for (on, ..) in &up {
         let ends = (on.source.as_str(), on.subject.as_str(), None);
         wait(tx, Participant::Agent(agent), thread, ends, None)?;
     }
@@ -332,7 +537,7 @@ pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
         }
         false => "Your Task still waits on the rest.",
     };
-    let labels: Vec<&str> = up.iter().map(|(on, _)| on.label.as_str()).collect();
+    let labels: Vec<&str> = up.iter().map(|(on, ..)| on.label.as_str()).collect();
     let (labels, hours) = (labels.join(", "), (lasted / HOUR).max(1));
     let news = format!(
         "No news of {labels} for {hours} h: Banda no longer watches it for your Task. {rest}"
@@ -380,20 +585,75 @@ pub(crate) fn tell_within(
 }
 
 /// When `now`'s day began on this machine's clock, both in ms: its
-/// midnight, or its first hour where a change of time skipped midnight;
-/// a day before `now` where its clock knows neither.
+/// midnight, or the hour after where a change of time skipped it
+/// ([`times::local`]); a day before `now` where its clock knows neither.
 fn midnight(now: i64) -> i64 {
-    use chrono::{Local, TimeZone};
+    use chrono::{Local, NaiveTime, TimeZone};
     let day = Local.timestamp_millis_opt(now).single();
-    let began = day.map(|at| at.date_naive()).and_then(|day| {
-        let at = |hour| {
-            day.and_hms_opt(hour, 0, 0)?
-                .and_local_timezone(Local)
-                .earliest()
+    let began = day.and_then(|at| times::local(&Local, at.date_naive().and_time(NaiveTime::MIN)));
+    began.unwrap_or(now - LASTS)
+}
+
+/// The moments of `thread`'s waits on a time came, each as `due` at
+/// first, `every` so long or once: its Agent is told, once for them all,
+/// that they came, and how late where the machine slept. One that comes
+/// again moves to its next moment after now, those missed skipped; one
+/// that came once ends. A moment that comes again while a turn Banda
+/// opened still waits is no news: that turn runs anyway, so it only
+/// moves on, and a short period opens no line on each moment; so too
+/// once Banda opened [`IN_A_ROW`], until its Person writes. A Task in
+/// Archive is told nothing: what comes again waits, and what came once
+/// ends. The turn it opens keeps the labels of what came as its news,
+/// as an App's does (#3307): an Arc it wakes says which time, and the
+/// Person's Stop of it ends those ([`stopped`]).
+fn came(
+    tx: &mut Tx<'_>,
+    by: Participant,
+    thread: ThreadId,
+    up: Vec<(WaitsOn, i64, i64)>,
+) -> Result<(), Error> {
+    if up.is_empty() {
+        return Ok(());
+    }
+    let now = tx.now();
+    let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
+    let archived = store::archived(tx.sql(), thread)?.is_some();
+    let quiet = told_waits(&openers) || told_in_a_row(&openers) >= IN_A_ROW || archived;
+    let (mut lines, mut labels) = (Vec::new(), Vec::new());
+    for (on, every, due) in up {
+        let line = match every {
+            0 => {
+                wait(tx, by, thread, (TIME, &on.subject, None), None)?;
+                if archived {
+                    continue;
+                }
+                format!("{}, and Banda waits on it no more.", on.label)
+            }
+            every => {
+                let next = times::next(due, every, now);
+                let on_it = (TIME, on.subject.as_str(), None);
+                store::keep_wait(tx.sql(), thread, on_it, Some((every, next)), now)?;
+                if quiet {
+                    continue;
+                }
+                format!("{}; next at {}.", on.label, times::when(next))
+            }
         };
-        (0..3).find_map(at)
-    });
-    began.map_or(now - LASTS, |at| at.timestamp_millis())
+        let late = match now - due > LATE {
+            true => format!(
+                " It was due at {}: this machine slept, or Banda was off.",
+                times::when(due)
+            ),
+            false => String::new(),
+        };
+        lines.push(format!("{line}{late}"));
+        labels.push(on.label);
+    }
+    if lines.is_empty() {
+        return Ok(());
+    }
+    let says = format!("Your time came: {}", lines.join(" "));
+    tell_news(tx, thread, &says, Some(&labels.join(", ")))
 }
 
 /// Tells `thread`'s Agent `says`: Banda's line in the Task, and a turn it
@@ -405,9 +665,10 @@ pub(crate) fn tell(tx: &mut Tx<'_>, thread: ThreadId, says: &str) -> Result<(), 
     tell_news(tx, thread, says, None)
 }
 
-/// [`tell`], of news of the App's wait called `label`: the turn it opens
-/// keeps that label, cut to [`TITLE`], so an Arc it wakes says which news
-/// that turn was on, in the App's word and none of the Task's (#3300).
+/// [`tell`], of news of a wait called `label`, an App's or a time's: the
+/// turn it opens keeps that label, cut to [`TITLE`], so an Arc it wakes
+/// says which news that turn was on, in the App's word or the time's and
+/// none of the Task's (#3300).
 /// News joined into a turn that waits leaves that turn's as it was.
 fn tell_news(
     tx: &mut Tx<'_>,
@@ -426,11 +687,8 @@ fn tell_news(
     // one's message, so no one edits it or goes back to it.
     let by = Participant::Agent(agent);
     let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
-    let waits = openers
-        .iter()
-        .any(|&(opener, state)| opener == Opener::Told && state == TurnState::Queued);
     let in_a_row = told_in_a_row(&openers);
-    if waits {
+    if told_waits(&openers) {
         return post(tx, by, thread, says);
     }
     if in_a_row >= IN_A_ROW {
@@ -475,10 +733,17 @@ fn tell_news(
     Ok(())
 }
 
-/// What an App's wait is called, as a turn and a wake keep it: one line
+/// What a wait is called, as a turn and a wake keep it: one line
 /// of [`TITLE`] characters, and `…` if it was cut.
 pub(crate) fn label_of(news: &str) -> String {
     start(&one_line(news), TITLE)
+}
+
+/// Whether a turn Banda opened among a Task's `latest` waits to run.
+fn told_waits(latest: &[(Opener, TurnState)]) -> bool {
+    latest
+        .iter()
+        .any(|&(opener, state)| opener == Opener::Told && state == TurnState::Queued)
 }
 
 /// How many of a Task's `latest` turns, the newest first, Banda opened

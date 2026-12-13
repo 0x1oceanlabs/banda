@@ -6,8 +6,9 @@
 //! comes as it starts, with the moment it was due.
 //!
 //! The same clock ends a wait that lasted its time with no news (ADR
-//! 0168, decision 6; `waits::overdue`), and lets go of a message held
-//! for a day (ADR 0166, decision 3; `held::let_go`).
+//! 0168, decision 6; `waits::overdue`), tells a wait on a time as it
+//! comes (#3300), and lets go of a message held for a day (ADR 0166,
+//! decision 3; `held::let_go`).
 
 use crate::model::{ThreadId, Wake, Woke};
 use crate::rules::later::asleep;
@@ -75,6 +76,12 @@ pub async fn watch(mut heard: Listener) {
                 tracing::warn!(%error, "a wait that lasted its time did not end");
             }
         }
+        // What came due ended: read again, so a Task's next time, under
+        // the one that came, is not a look late (#3300).
+        let ends = match ends.iter().any(|&(_, at)| at <= now) {
+            true => project.read(store::wait_ends).await.unwrap_or(ends),
+            false => ends,
+        };
         // And a message held for a day is let go (ADR 0166, decision 3),
         // by the same clock: a minute late at most.
         let overdue = project.read(move |sql| crate::held::overdue(sql, now));
