@@ -379,14 +379,16 @@ const AGENT_ASKED: &[(&str, usize)] = &[
 ];
 
 /// How often `code` asks by hand whether its caller is an Agent, read by
-/// statement: a chain rustfmt broke before a `.` or a `?` is joined
-/// again, and a refusal is read to the end of its arm or its `let … else`,
+/// statement: a chain rustfmt broke before a `.`, a `?` or a `let`'s
+/// `else` is joined again, and a refusal is read to the end of its arm or its `let … else`,
 /// so a break counts as no line does.
 fn asks_for_an_agent(code: &str) -> usize {
     let mut text = String::new();
     for line in cut::code(code) {
         let line = line.trim();
-        if !line.starts_with('.') && !line.starts_with('?') {
+        if line.starts_with("else") {
+            text.push(' ');
+        } else if !line.starts_with('.') && !line.starts_with('?') {
             text.push('\n');
         }
         text.push_str(line);
@@ -397,26 +399,47 @@ fn asks_for_an_agent(code: &str) -> usize {
     );
     let matched = (text.match_indices("match "))
         .filter(|(at, _)| {
+            // A word of its own, not the end of `is_match`.
+            let word = !(text[..*at].ends_with(|c: char| c.is_alphanumeric() || c == '_'));
             let rest = &text[at + "match ".len()..];
             rest.split('{')
                 .next()
                 .unwrap_or_default()
                 .contains(".agent()")
+                && word
         })
         .count();
     let refused = (text.match_indices("Participant::Agent("))
-        .filter(|(at, _)| refuses(&text[text[..*at].rfind('\n').unwrap_or(0)..]))
+        .filter(|(at, _)| {
+            // From its statement's start: past a block's `}` that ends
+            // before an `else if let`.
+            let line = &text[text[..*at].rfind('\n').map_or(0, |n| n + 1)..];
+            let line = line.trim_start_matches(|c: char| c == '}' || c.is_whitespace());
+            refuses(line.strip_prefix("else").unwrap_or(line))
+        })
         .count();
     asked + matched + refused
 }
 
 /// Whether the arm or the `let … else` on the line `text` starts with
 /// refuses: an `Err(` but a `let`'s, before the `,` or `;` that ends it,
-/// or the bracket it is in.
+/// or the bracket it is in. A string's and a comment's say nothing.
 fn refuses(text: &str) -> bool {
     let mut depth = 0isize;
+    let (mut string, mut escaped, mut comment) = (false, false, false);
     for (at, c) in text.char_indices() {
+        if comment {
+            comment = c != '\n';
+            continue;
+        }
+        if string {
+            string = escaped || c != '"';
+            escaped = !escaped && c == '\\';
+            continue;
+        }
         match c {
+            '"' => string = true,
+            '/' if text[at..].starts_with("//") => comment = true,
             '(' | '[' | '{' => depth += 1,
             ')' | ']' | '}' => depth -= 1,
             ',' | ';' if depth <= 0 => return false,
@@ -466,6 +489,16 @@ fn the_count_sees_an_agent_asked_for_and_no_comment_nor_test() {
         match who {\n    Participant::Agent(a) => {\n        handle(a)\n    }\n    \
         Participant::Person => Err(no()),\n}";
     assert_eq!(asks_for_an_agent(after), 0);
+    // An `else if let`'s, a `let … else` whose `else` rustfmt put on a
+    // line of its own, and an arm whose comment and string hold a `,`;
+    // `is_match` is no `match`, only its `.is_some()` asks.
+    let more = "if x {\n    y()\n} else if let Participant::Agent(_) = who {\n    \
+        return Err(no());\n}\nlet Some(agent) = call\n    .participant()\n    .agent()\n\
+        else {\n    return Err(no());\n};\nmatch who {\n    \
+        Participant::Agent(_) => // no, never\n        Err(no()),\n    \
+        Participant::Agent(a) if a.name() == \"x,y\" => Err(no()),\n}\n\
+        let is_match = call.agent().is_some();";
+    assert_eq!(asks_for_an_agent(more), 5);
 }
 
 /// Whether `value`, a part of a Cargo.toml, names a crate of `family`
@@ -659,6 +692,11 @@ fn a_test_item_is_cut_to_its_end_and_what_follows_it_is_kept() {
     // A string's line that starts as a comment does is the string's.
     let said = "let s = \"\n// not a comment\n\";\n// a comment";
     assert_eq!(cut::code(said).len(), 3);
+    // A field or an arm on its attribute's line ends at its own `,`.
+    let field = "S {\n    #[cfg(test)] a: u8,\n    b: u8,\n}";
+    assert_eq!(cut::without_tests(field), ["S {", "    b: u8,", "}"]);
+    let arm = "match x {\n    #[cfg(test)] A => 1,\n    B => 2,\n}";
+    assert_eq!(cut::without_tests(arm), ["match x {", "    B => 2,", "}"]);
     // A last field with no comma ends at the brace around it, kept.
     let field = "S {\n    a: 1,\n    #[cfg(test)]\n    b: 2\n}\nfn k() {}";
     assert_eq!(
