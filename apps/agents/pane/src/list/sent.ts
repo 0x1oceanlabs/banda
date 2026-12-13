@@ -240,7 +240,11 @@ function markedBy(thread: ListedThread, sending: Sending): ListedThread {
   if (sending.archived?.to === false)
     now = ahead(without(now, "archived"), "unarchived")
   else if (sending.archived && !archiveHolds(now))
-    now = ahead({ ...now, archived: { at: now.updated_at } }, "archived")
+    now = ahead(
+      // Archive takes the pin off on its host too (#3205).
+      without({ ...now, archived: { at: now.updated_at } }, "pinned"),
+      "archived"
+    )
   // A pin shows from when the Thread last changed, the host's time, till
   // the host says its own.
   if (sending.pinned?.to === false) now = without(now, "pinned")

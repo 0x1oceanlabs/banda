@@ -151,14 +151,27 @@ pub struct PinAsk {
 
 /// Pins `thread` for its Person from now, or takes its pin off (#3205).
 /// One pinned already keeps its moment, so Pinned keeps its order; one
-/// not pinned stays so. Neither writes anything.
+/// not pinned stays so. Neither writes anything. One in Archive is
+/// refused a pin, as archive takes it off.
 pub fn pin(
     tx: &mut Tx<'_>,
     author: Participant,
     thread: ThreadId,
     pinned: bool,
 ) -> Result<(), Error> {
-    store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
+    let summary = store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
+    if pinned {
+        let (works, asks) = state(tx.sql(), thread)?;
+        if holds(
+            store::archived(tx.sql(), thread)?,
+            summary.updated_at,
+            works,
+            asks,
+        ) {
+            let archived = "This Task is in Archive: bring it back before pinning it.";
+            return Err(Refusal::conflict(archived).into());
+        }
+    }
     if !store::set_pinned(tx.sql(), thread, pinned.then(|| tx.now()))? {
         return Ok(());
     }
@@ -215,6 +228,8 @@ pub fn import(
     for thread in archived {
         if takes(tx.sql(), thread, at)? {
             store::set_archived(tx.sql(), thread, Some(Archived { at }))?;
+            // What is put away is no longer kept at hand (#3205).
+            store::set_pinned(tx.sql(), thread, None)?;
             count += 1;
         }
     }

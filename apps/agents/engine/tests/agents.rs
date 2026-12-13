@@ -12130,6 +12130,13 @@ async fn a_person_pins_a_task_archive_takes_the_pin_off_and_a_later_keeps_it() {
         pins[3].payload,
         json!({ "thread": thread, "pinned": false })
     );
+    // In Archive, it is refused a pin; brought back, it takes one.
+    let refused = pin(person, true).await.unwrap_err();
+    assert_eq!(refused.code, Code::Conflict, "{refused:?}");
+    assert_eq!(world.listed(&thread).await.pinned, None);
+    world.archive(person, &thread, false).await.unwrap();
+    pin(person, true).await.unwrap();
+    assert!(world.listed(&thread).await.pinned.is_some());
 }
 
 /// What makes a Project's Copies in these tests (ADR 0145): a folder,
