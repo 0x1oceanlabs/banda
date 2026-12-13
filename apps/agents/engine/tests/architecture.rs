@@ -330,6 +330,7 @@ const CONTEXTS: &[(&str, &[&str])] = &[
     ("live", &["doing", "touching"]),
     ("search", &["search"]),
     ("issues", &["issues", "notes"]),
+    ("upload", &["upload"]),
 ];
 
 /// The edges between the module's contexts, the core left out: which

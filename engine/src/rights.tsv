@@ -69,6 +69,7 @@ agents.touching	read	read	stream	-	-	-	-
 agents.unarchive	manage	act	command	-	-	-	-
 agents.unpack_task	write	act	command	-	-	yes	-
 agents.unread	write	act	command	-	-	-	-
+agents.upload	write	read	call	-	-	-	-
 agents.visual	read	read	call	-	-	-	-
 agents.visual_link	read	read	call	-	-	-	-
 agents.wait	write	act	command	wait	-	-	-

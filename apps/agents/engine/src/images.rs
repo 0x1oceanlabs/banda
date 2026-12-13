@@ -24,7 +24,15 @@ pub fn prepare(
     if data.len() > crate::rules::message::LARGEST_IMAGE.div_ceil(3) * 4 {
         return Err(Refusal::invalid("An image can be at most 10 MB."));
     }
-    let bytes = crate::decoded(data, "image")?;
+    prepared(mime, crate::decoded(data, "image")?, name)
+}
+
+/// [`prepare`] of bytes as they came: sent up by a token, or decoded.
+pub fn prepared(
+    mime: String,
+    bytes: Vec<u8>,
+    name: Option<String>,
+) -> Result<(Image, Vec<u8>), Refusal> {
     crate::rules::message::may_attach(&mime, &bytes)?;
     let image = Image {
         id: ImageId::new(),

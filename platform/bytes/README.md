@@ -84,7 +84,8 @@ Bytes go up the same way, beside the API rather than through it, so a
 picture or a file is never base64 in a call (P4-2, #3135). The module
 that takes them gives a ticket in its own command, with the right that
 command asks and at most the size it allows (`Bytes::ticket`: a token
-of 256 bits, one use, one Project, one Person, for an hour). The device
+of 256 bits, one use, one Project, one Person, for an hour; for a
+window, never an Agent, as the route is outside the fence). The device
 sends the bytes with `PUT /u/<token>`, which any origin may, as the token
 is the whole right; they land in the Project's data, `received/`, under
 a name the module makes, written to a `.part` and renamed once whole, so

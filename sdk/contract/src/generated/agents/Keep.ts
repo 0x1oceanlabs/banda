@@ -2,6 +2,6 @@
 
 /**
  * A file for a message to point at: the name it came with, and its bytes
- * in base64.
+ * in base64 as `data` or sent up by the token `bytes` (`agents.upload`).
  */
-export type Keep = { name: string, data: string, };
+export type Keep = { name: string, data?: string, bytes?: string, };

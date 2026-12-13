@@ -1198,6 +1198,10 @@ mod tests {
                 "it reads the keys a Project's file is sealed to, for the Person alone",
             ),
             ("window.requests", "it listens for what to ask the window"),
+            (
+                "agents.upload",
+                "it gives a window a token to send bytes up by and keeps nothing: `attach` or `keep` acts as it takes them",
+            ),
             ("terminal.watch", "it says what a terminal shows"),
             (
                 "terminal.calls",

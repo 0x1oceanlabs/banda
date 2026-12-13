@@ -80,6 +80,7 @@ mod to_machine;
 mod to_project;
 mod touching;
 mod transcript;
+mod upload;
 mod visual_page;
 mod visuals;
 mod waits;
@@ -87,7 +88,7 @@ mod wakes;
 mod writer;
 
 use acp::Connection;
-use banda_bytes::Bytes;
+use banda_bytes::{Bytes, Issued};
 use banda_harnesses::hosts::IDLE;
 use banda_harnesses::{Harness, Harnesses};
 use banda_kernel::{
@@ -131,6 +132,7 @@ use to_machine::{
 use to_project::MoveThread;
 use touching::Touching;
 use ts_rs::TS;
+use upload::{Came, Upload, Uploaded};
 use visuals::{Inlined, Visuals};
 
 /// How long a turn at work says nothing before it shows stuck.
@@ -732,6 +734,11 @@ banda_kernel::methods! {
         call may_rewind(OneTurn) -> (), Read;
         /// Answers a Question; `values` fill its form.
         command answer(Answer) -> (), Decide;
+        /// A token to send bytes up by, `PUT /u/<token>`, for `attach` or
+        /// `keep` to take, of at most `size` bytes: for a window, so a
+        /// picture or a file is never base64 in a call (P4-2).
+        /// A call, so the token is kept in no receipt.
+        call upload(Upload) -> Issued, Write, read;
         /// An image a message will carry.
         command attach(Attach) -> Image, Write;
         /// An image's bytes.
@@ -1189,25 +1196,36 @@ struct Edit {
     text: String,
 }
 
-/// An image a message will carry: its kind, its bytes in base64, and the
-/// name of its file.
+/// An image a message will carry: its kind, its bytes in base64 as `data`
+/// or sent up by the token `bytes` (`agents.upload`), and the name of its
+/// file.
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 struct Attach {
     mime: String,
-    data: String,
+    #[serde(default)]
+    #[ts(optional)]
+    data: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    bytes: Option<String>,
     #[serde(default)]
     #[ts(optional = nullable)]
     name: Option<String>,
 }
 
 /// A file for a message to point at: the name it came with, and its bytes
-/// in base64.
+/// in base64 as `data` or sent up by the token `bytes` (`agents.upload`).
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 struct Keep {
     name: String,
-    data: String,
+    #[serde(default)]
+    #[ts(optional)]
+    data: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    bytes: Option<String>,
 }
 
 /// Where a file kept for a message is: its path in the Project, which the
@@ -2129,12 +2147,27 @@ impl Agents {
         .await
     }
 
+    async fn upload(&self, call: Call, ask: Upload) -> Result<Issued, Refusal> {
+        upload::ticket(&self.bytes, &call, ask).await
+    }
+
     async fn attach(
         &self,
         call: Call,
-        Attach { mime, data, name }: Attach,
+        Attach {
+            mime,
+            data,
+            bytes,
+            name,
+        }: Attach,
     ) -> Result<Image, Refusal> {
-        let (image, bytes) = images::prepare(mime, &data, name)?;
+        // Refused before bytes sent up are taken, so they are not lost.
+        rules::message::may_carry_kind(&mime)?;
+        let (image, bytes) =
+            match upload::sent(&self.bytes, &call, data, bytes, Uploaded::Attach).await? {
+                Came::Up(bytes) => images::prepared(mime, bytes, name)?,
+                Came::Base64(data) => images::prepare(mime, &data, name)?,
+            };
         let project = call.project();
         let images = Images::of(project.data());
         // The file first: a row never names bytes that are not
@@ -2151,9 +2184,14 @@ impl Agents {
         kept
     }
 
-    async fn keep(&self, call: Call, Keep { name, data }: Keep) -> Result<Kept, Refusal> {
-        let bytes = decoded(&data, "file")?;
-        let name = rules::message::kept_name(&name, &bytes)?;
+    async fn keep(&self, call: Call, Keep { name, data, bytes }: Keep) -> Result<Kept, Refusal> {
+        // Refused before bytes sent up are taken, so they are not lost.
+        let name = rules::message::kept_name(&name)?;
+        let bytes = match upload::sent(&self.bytes, &call, data, bytes, Uploaded::Keep).await? {
+            Came::Up(bytes) => bytes,
+            Came::Base64(data) => decoded(&data, "file")?,
+        };
+        rules::message::may_keep(bytes.len() as u64)?;
         let path = kept::keep(call.project().data(), name, bytes)
             .await
             .map_err(Error::from)?;
