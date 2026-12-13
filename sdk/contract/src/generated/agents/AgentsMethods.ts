@@ -507,10 +507,8 @@ archive: CommandMethod<OneThread, null>,
  */
 unarchive: CommandMethod<OneThread, null>, 
 /**
- * Pins a Thread for its Person, or takes its pin off (#3205): the
- * list says since when, as `pinned`. One in Archive is refused. A
- * Person pins a Thread, and an Agent of a trusted Project does as
- * they do (ADR 0162).
+ * Pins a Thread for its Person, or not (#3205), as `pinned` says: not
+ * one in Archive. An Agent of a trusted Project pins too (ADR 0162).
  */
 pin: CommandMethod<PinAsk, null>, 
 /**
