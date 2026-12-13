@@ -106,13 +106,11 @@ export function withPage<S extends ThreadState>(
   const edits = (page.edits ?? []).filter(
     (edit) => knownItem(edit) && turns.has(edit.turn)
   )
-  // A read of all gives whole the entries held a page cut (P4-1a-2).
-  const read = new Map(page.items.slice(at < 0 ? 0 : at).map((i) => [i.id, i]))
-  const held = state.items.map((item) =>
-    item.body.kind === "tool" && item.body.more
-      ? (read.get(item.id) ?? item)
-      : item
-  )
+  // A read of all, back over those held, gives whole those a page cut.
+  const held =
+    at < 0
+      ? state.items
+      : unCut(state.items, new Map(page.items.slice(at).map((i) => [i.id, i])))
   const next: S = {
     ...state,
     items: [...items, ...held],
@@ -126,11 +124,19 @@ export function withPage<S extends ThreadState>(
 /** `state` with `whole` in the place of the entry a page cut (P4-1a-2):
  * only while that entry still says `more`, so nothing newer is undone. */
 export function withWhole<S extends ThreadState>(state: S, whole: Item): S {
-  const at = state.items.findIndex((item) => item.id === whole.id)
-  const held = state.items[at]
-  if (!held || held.body.kind !== "tool" || !held.body.more) return state
-  const items = state.items.map((item, i) => (i === at ? whole : item))
-  return { ...state, items }
+  const cut = state.items.find((item) => item.id === whole.id)
+  if (!cut || !isCut(cut)) return state
+  return { ...state, items: unCut(state.items, new Map([[whole.id, whole]])) }
+}
+
+/** A page carried only its head (P4-1a-2). */
+const isCut = (item: Item) => item.body.kind === "tool" && item.body.more
+
+/** `items` with those a page cut put whole, as `whole` has them. */
+function unCut(items: Item[], whole: Map<ItemId, Item>): Item[] {
+  return items.map((item) =>
+    isCut(item) ? (whole.get(item.id) ?? item) : item
+  )
 }
 
 /** What a Thread runs with until the engine says (`agents.defaults`), and

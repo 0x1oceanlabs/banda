@@ -222,9 +222,7 @@ mod tests {
         notice.turn = None;
         let mut items = vec![said(newest, mb), notice, said(newest, mb), said(middle, mb)];
         items.extend([said(middle, mb), said(oldest, 10)]);
-        // Weighed as it goes out: cut first.
-    items.iter_mut().for_each(by_reference);
-    within_bytes(&mut items);
+        within_bytes(&mut items);
         assert_eq!(items.len(), 3, "the middle turn would pass 4 MiB");
 
         let mut large = vec![said(newest, 3 * mb), said(newest, 3 * mb), said(oldest, 10)];
