@@ -212,6 +212,52 @@ test("the side panel's buttons and the key end in one call: the column of the si
   // ⤢ gives the panel the card, and back: the column of the Pane in front.
   expect(sided("c2", true).command).toEqual(key(group(1)))
   expect(sided("c2", false).command).toEqual(key(group(1, "c2")))
-  // The side asked for takes the focus.
-  expect(sided("c1", true, entry("t")).want).toBe("t")
+})
+
+test("a side the Person left is whole no more: every column still the whole screen wide but the one in focus is given back", () => {
+  const group = (focus: number, full: string[], one = false) =>
+    cardOf(
+      workspace(
+        ["c1", "c2", "c3"].map((id, at) =>
+          column(id, [entry(id, at === 0 ? "agents.thread" : "a.a")], {
+            group: "g",
+            ...(full.includes(id) && { full: true }),
+          })
+        ),
+        focus
+      ),
+      isThread,
+      one
+    )?.left
+  // The panel was hidden, and the Person went to a Pane of it: back at
+  // the Agent, it is shown still.
+  expect(group(1, ["c1"])).toEqual(["c1"])
+  // The panel was whole, and the Person hid it or went to the Agent.
+  expect(group(0, ["c2", "c3"])).toEqual(["c2", "c3"])
+  // Another tab's column: whole lasts while the focus stays in its own.
+  expect(group(2, ["c1", "c2", "c3"])).toEqual(["c1", "c2"])
+  // The side in focus keeps the card, and nothing is asked with none whole.
+  expect(group(0, ["c1"])).toEqual([])
+  expect(group(1, [])).toEqual([])
+  // With room for one side, a column's width is the old window's alone.
+  expect(group(1, ["c1"], true)).toEqual([])
+})
+
+test("a Thread and a Pane the Person stacked in one column have no side to make whole: one column's fact cannot say which", () => {
+  const stacked = (active: number) =>
+    cardOf(
+      workspace([
+        column("c1", [entry("t", "agents.thread"), entry("a")], {
+          group: "g",
+          active,
+          full: true,
+        }),
+      ]),
+      isThread
+    )
+  for (const active of [0, 1]) {
+    expect(stacked(active)?.columns).toBeUndefined()
+    expect(stacked(active)?.whole).toBeUndefined()
+    expect(stacked(active)?.left).toEqual([])
+  }
 })

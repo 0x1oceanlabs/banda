@@ -91,7 +91,12 @@ PR.
   fact (`workspaces.maximize`), read by `cardOf` for the side the focus
   is in, so Mod+F asks what the buttons ask, a Pane the Person goes to
   shows, and a Pane an Agent opens behind a hidden panel is a dot on ◨,
-  which then stands in the Agent's head. Every Pane of every workspace stays
+  which then stands in the Agent's head. A side is whole only while the
+  focus stays in it: a column `full` still that the Person left, the
+  card asks the engine to take back (`left` of `cardOf`), so the two
+  stand beside each other once more. A Thread and a Pane stacked in one
+  column have no ⤢ and no ◨: one column's fact cannot say which side
+  has the card. Every Pane of every workspace stays
   drawn, hidden but the ones the card shows, as the Strips keep theirs,
   so a Task left and come back to is built once. With no room for two
   sides every Pane is a tab, the Thread first. Under the drawer or the
@@ -99,7 +104,7 @@ PR.
   so a tile there has no Pane menu of the Tiling's moves; and what is in
   sight there is what the card drew, each Tile not hidden (`sightNow`, by
   `inCard` of `tiling/tiles.ts`). Of the Tiling's keys a
-  new Pane's and a close's are in force there (`IN_NEXT`); the ones that
+  new Pane's, a close's and Mod+F are in force there (`IN_NEXT`); the ones that
   move a column or go to a workspace rest, and Workspaces are not drawn
   (ADR 0188, decision 5). Only the root
   takes `next/`, through its door, and `next/` takes of the Tiling the

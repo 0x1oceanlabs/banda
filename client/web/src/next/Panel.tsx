@@ -2,9 +2,11 @@
  * The side panel's buttons, in the card's head (#2742, row 38; ADR
  * 0188): + opens a Pane beside the Agent, ⤢ gives the panel the whole
  * card and back, ◨ hides the panel and shows it. They keep nothing: a
- * pick is the frame's open into the Group, and a side whole is the
- * engine's own fact of its column (`cardOf`).
+ * pick is the Pane's own open into the Group (`handleOf`), and a side
+ * whole is the engine's own fact of its column (`cardOf`). A click
+ * leaves the focus in the tile, as a tab's does.
  */
+import { usePaneOn, useReach } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
 import {
   DropdownMenu,
@@ -12,31 +14,49 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@banda/ui/components/dropdown-menu"
-import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
-import type { PaneState } from "@banda/ui/pane"
+import { paneHost } from "@banda/ui/pane"
 import {
   Maximize2Icon,
   Minimize2Icon,
   PanelRightIcon,
   PlusIcon,
 } from "lucide-react"
+import type { MouseEvent } from "react"
 import { choicesOf, firstOf } from "../launcher"
 import { KINDS } from "../registry"
+import type { Entry } from "../tiling/model"
+import { type Frame, handleOf } from "../tiling/PaneFrame"
+
+const stay = (event: MouseEvent) => event.preventDefault()
 
 /** +: a menu of the Panes a Person can start, but a new Task, which is
- * New's; the list New's start offers as "or open" (`choicesOf`). */
+ * New's; the list New's start offers as "or open" (`choicesOf`). What
+ * is picked opens as `from` opens a Pane of its own: into its Group, on
+ * its Project's machine. */
 export function Opens({
   modules,
-  onPick,
+  from,
+  frame,
 }: {
   modules: readonly string[]
-  onPick: (pane: PaneState) => void
+  from: Entry
+  frame: Frame
 }) {
+  const { host } = useReach(from.project, paneHost(from.pane))
+  const paneOn = usePaneOn()
   const first = firstOf(KINDS)?.kind
   const choices = choicesOf(KINDS, modules).filter(
     (one) => one.pane.kind !== first
   )
   if (choices.length === 0) return null
+  const { open } = handleOf(
+    frame,
+    from.id,
+    from.project,
+    from.pane.kind,
+    host ?? undefined,
+    paneOn
+  )
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -56,7 +76,10 @@ export function Opens({
         {choices.map(({ pane, kind }) => {
           const Icon = kind.icon
           return (
-            <DropdownMenuItem key={pane.kind} onClick={() => onPick(pane)}>
+            <DropdownMenuItem
+              key={pane.kind}
+              onClick={() => open(pane, "group")}
+            >
               <Icon />
               {kind.title(pane.args)}
             </DropdownMenuItem>
@@ -69,7 +92,6 @@ export function Opens({
 
 /** ⤢: the side panel over the whole card, and back beside the Agent. */
 export function Whole({ on, onClick }: { on: boolean; onClick: () => void }) {
-  const key = useKeyLabel()("column.maximize")
   const says = on ? "Back beside the Agent" : "The side panel over the card"
   return (
     <Button
@@ -77,8 +99,9 @@ export function Whole({ on, onClick }: { on: boolean; onClick: () => void }) {
       size="icon-xs"
       aria-label={says}
       aria-pressed={on}
-      title={key ? `${says} (${key})` : says}
+      title={says}
       className="shrink-0 text-muted-foreground"
+      onMouseDown={stay}
       onClick={onClick}
     >
       {on ? <Minimize2Icon /> : <Maximize2Icon />}
@@ -106,6 +129,7 @@ export function Side({
       aria-pressed={!hidden}
       title={says}
       className="relative shrink-0 text-muted-foreground"
+      onMouseDown={stay}
       onClick={onClick}
     >
       <PanelRightIcon />
