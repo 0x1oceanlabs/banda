@@ -8,6 +8,10 @@
  * mark in its icon's place, so no call hides behind another tab, and one
  * an Agent opened its dot. More tabs than the row holds scroll in it.
  *
+ * Before them, pinned, the Task details' tab (row 44): the Thread's own
+ * card, which it draws in the panel (the kit's `Aside`). It has no ×,
+ * and is there only while the Thread has something to say in it.
+ *
  * The old window's Deck has tabs of its own (`tiling/Tabs.tsx`), which
  * stay as they are and go with it: nothing is shared between the two.
  */
@@ -16,15 +20,22 @@ import { Button } from "@banda/ui/components/button"
 import { CARD_HEAD } from "@banda/ui/components/pane-header"
 import { cn } from "@banda/ui/lib/utils"
 import type { Chime } from "@banda/ui/sound"
-import { XIcon } from "lucide-react"
+import { SquareMenuIcon, XIcon } from "lucide-react"
 import { nameOf, useSaid } from "../registry"
 import { useKeptNames } from "../tiling/kept"
 import type { Entry } from "../tiling/model"
 import { AgentMark, type Frame } from "../tiling/PaneFrame"
 
+/** A tab's shell, and its button's: a Pane's and the pinned one's. */
+const TAB =
+  "h-7 min-w-0 items-center rounded-control text-muted-foreground hover:text-foreground data-[shown=true]:bg-muted/60 data-[shown=true]:text-foreground group-data-[focused=true]/tabs:data-[shown=true]:bg-muted"
+const TAB_BUTTON =
+  "flex h-full min-w-0 items-center gap-1.5 pr-1 pl-2 outline-none last:pr-2 focus-visible:underline"
+
 export function CardTabs({
   entries,
   active,
+  details,
   focused,
   lead,
   called,
@@ -32,7 +43,12 @@ export function CardTabs({
   frame,
 }: {
   entries: readonly Entry[]
+  /** Which of `entries` is in front; none while the details are. */
   active: number
+  /** The Task details' place in the panel: whether it is in front, and
+   * the way to ask for it or to put it back. None where the panel has no
+   * such place. */
+  details?: { front: boolean; ask: (front: boolean) => void } | undefined
   /** The Pane in front has the focus: the card's one sign of where it
    * is, as it draws no ring. */
   focused: boolean
@@ -54,6 +70,31 @@ export function CardTabs({
         CARD_HEAD
       )}
     >
+      {details && (
+        <div
+          role="presentation"
+          data-shown={details.front}
+          // Only while the Thread drew a row in its place.
+          className={cn(
+            TAB,
+            "hidden in-[[data-next-card]:has([data-aside]_section:not(:empty))]:flex"
+          )}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={details.front}
+            data-details-tab=""
+            title="Task details"
+            className={TAB_BUTTON}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => details.ask(true)}
+          >
+            <SquareMenuIcon className="size-3.5 shrink-0" />
+            <span className="min-w-0 truncate">Task details</span>
+          </button>
+        </div>
+      )}
       {entries.map((entry, e) => {
         const { title, Icon } = nameOf(
           entry.pane,
@@ -71,7 +112,7 @@ export function CardTabs({
             key={entry.id}
             role="presentation"
             data-shown={shown}
-            className="flex h-7 min-w-0 items-center rounded-control text-muted-foreground hover:text-foreground data-[shown=true]:bg-muted/60 data-[shown=true]:text-foreground group-data-[focused=true]/tabs:data-[shown=true]:bg-muted"
+            className={cn("flex", TAB)}
           >
             <button
               type="button"
@@ -79,10 +120,14 @@ export function CardTabs({
               aria-selected={shown}
               data-pane={entry.id}
               title={call ? `${title} · ${MARK_WORDS[call]}` : title}
-              className="flex h-full min-w-0 items-center gap-1.5 pr-1 pl-2 outline-none last:pr-2 focus-visible:underline"
+              className={TAB_BUTTON}
               // The focus stays in the tile, as a Deck's names take none.
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => frame.focus(entry.id)}
+              // Its Pane in front, the details put back.
+              onClick={() => {
+                details?.ask(false)
+                void frame.focus(entry.id)
+              }}
               onAuxClick={(event) => {
                 if (event.button === 1 && closes) close()
               }}

@@ -75,6 +75,37 @@ function InHeader({ children }: { children: ReactNode }) {
   return element ? createPortal(children, element) : null
 }
 
+/**
+ * A place beside a Pane, which the frame gives the Pane drawn inside it
+ * as the header gives its buttons one ({@link InHeader}): the new
+ * window's card gives its Agent's Thread the side panel's first tab for
+ * its Task details (#2742, row 44). The Pane draws what is its own there,
+ * and asks the frame to show it or to put it back; which is in front is
+ * the frame's to say. None where a frame gives no place: the Pane then
+ * draws as it does alone.
+ */
+type AsidePlace = {
+  /** Where to draw; none while the place is not on screen, as a side
+   * panel hidden. */
+  element: HTMLElement | null
+  /** It is in front: what is drawn there shows. */
+  front: boolean
+  /** Asks the frame to bring the place in front, or to put it back. */
+  ask: (front: boolean) => void
+}
+const Aside = createContext<AsidePlace | null>(null)
+
+/** The place beside it its frame gives the Pane drawn here; none where
+ * it gives none. */
+const useAside = () => useContext(Aside)
+
+/** What a Pane draws in the place beside it; nowhere while the place is
+ * not on screen or none is given. */
+function InAside({ children }: { children: ReactNode }) {
+  const element = useContext(Aside)?.element
+  return element ? createPortal(children, element) : null
+}
+
 /** What in a header answers a click itself, as the browser's row of tabs:
  * the mouse's own gestures leave it be. */
 const CONTROLS =
@@ -197,10 +228,14 @@ function PaneHeader({
 }
 
 export {
+  Aside,
+  type AsidePlace,
   CARD_HEAD,
   HeaderSlot,
+  InAside,
   InHeader,
   PaneHeader,
   TileHeader,
+  useAside,
   useNamedByTab,
 }
