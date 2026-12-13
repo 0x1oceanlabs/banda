@@ -87,7 +87,10 @@ to say (`AgentPane`), and a terminal's name is what its Person runs.
   in it too. A kind that shows a file by its path says which arg
   (`AgentPane.file`: `files.file`'s `path`): a relative one, opened from
   a session in a Copy, is written whole from that Copy's folder, joined
-  and not held there, as no Project holds a file's path.
+  and not held there, as no Project holds a file's path. A kind that
+  shows a folder (`AgentPane.folder`: Files' `dir`), opened or changed
+  with none named, shows its Project's own (`""`), whoever called: the
+  page is never handed a Pane it cannot draw (#3203).
 - Its settings: `~/.config/banda/tiling.toml`.
 - **`app.toml`**, what no code says ([how a module declares
   itself](../../apps/README.md)).

@@ -473,6 +473,38 @@ async fn a_windows_arrangement_is_taken_once() {
     assert_eq!(machine.list().await, arranged);
 }
 
+/// A Files Pane opened or changed with no folder shows its Project's
+/// own, as the window opens one: a call from the CLI leaves no Pane with
+/// nothing to show (#3203). A folder that is no path is refused.
+#[tokio::test]
+async fn a_pane_of_a_folder_with_none_named_shows_its_project_s() {
+    let root = tempfile::tempdir().unwrap();
+    let machine = Machine::open(root.path(), PersonId::new()).await;
+    let project = ProjectId::new();
+    let pane_of = |workspaces: &Value, id: &Value| -> Value {
+        let mut all = panes(workspaces).into_iter();
+        all.find(|pane| pane["id"] == *id).unwrap()
+    };
+    let shows = json!({ "project": project, "kind": "files.tree", "args": {} });
+    let opened = machine.command("workspaces.open", shows).await.unwrap();
+    let shown = pane_of(&machine.list().await["workspaces"], &opened["pane"]);
+    assert_eq!(shown["args"], json!({ "dir": "" }));
+
+    let update = json!({ "pane": opened["pane"], "args": { "recent": true } });
+    machine.command("workspaces.update", update).await.unwrap();
+    let shown = pane_of(&machine.list().await["workspaces"], &opened["pane"]);
+    assert_eq!(shown["args"], json!({ "dir": "", "recent": true }));
+
+    let shows = json!({ "project": project, "kind": "files.tree", "args": { "dir": 7 } });
+    let refused = machine.command("workspaces.open", shows).await.unwrap_err();
+    assert_eq!(refused.code, Code::Invalid);
+    // A kind that shows no folder keeps its args as they came.
+    let shows = json!({ "project": project, "kind": "agents.tasks", "args": {} });
+    let opened = machine.command("workspaces.open", shows).await.unwrap();
+    let shown = pane_of(&machine.list().await["workspaces"], &opened["pane"]);
+    assert_eq!(shown["args"], json!({}));
+}
+
 #[tokio::test]
 async fn an_agent_arranges_its_own_projects_panes_and_sees_the_others_when_let() {
     let root = tempfile::tempdir().unwrap();
@@ -1758,6 +1790,8 @@ async fn a_moved_threads_group_follows_it_to_its_new_project_once() {
         (&panes(1)[0]["id"], &panes(1)[0]["project"]),
         (&files, &json!(there))
     );
+    // Given no folder, Files shows its new Project's own (#3203).
+    assert_eq!(panes(1)[0]["args"], json!({ "n": 20, "dir": "" }));
     // The one its App said nothing of stays the Project's it left.
     assert_eq!(
         (&panes(1)[1]["id"], &panes(1)[1]["project"]),

@@ -24,7 +24,8 @@ pub struct AgentPane {
     /// The arg that names the folder it shows and the one that names a
     /// row in it, for a kind that shows a folder: the workspaces hold
     /// both inside the Agent's Project, and keep the folder whole (ADR
-    /// 0073, decision 14).
+    /// 0073, decision 14). From any caller, a folder left out is the
+    /// Project's own, `""`, and one that is no path is refused (#3203).
     pub folder: Option<(&'static str, &'static str)>,
     /// It takes the Copy its Agent's session works in: opened from one,
     /// its arg `copy` names that Copy and no other, which the workspaces
