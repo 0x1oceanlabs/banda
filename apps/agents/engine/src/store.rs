@@ -985,9 +985,30 @@ pub fn evidence<T: DeserializeOwned>(
     Ok(text.and_then(|text| serde_json::from_str(&text).ok()))
 }
 
+/// Of an Arc, how many messages its own Agent wrote its Person in turns
+/// after the one they saw, all with none seen (ADR 0187, decision 8): a
+/// turn that woke it counts once its Agent writes. 0 for any other Task.
+macro_rules! unread {
+    () => {
+        "CASE kind WHEN 'arc' THEN (SELECT COUNT(*) FROM agents_items i
+            JOIN agents_turns t ON t.id = i.turn
+            WHERE i.thread = agents_threads.id AND i.sub IS NULL
+              AND json_extract(i.author, '$.kind') = 'agent'
+              AND json_extract(i.author, '$.id') = agents_threads.agent
+              AND json_extract(i.body, '$.kind') = 'message'
+              AND (agents_threads.seen IS NULL OR (t.created_at, t.id) >
+                  (SELECT created_at, id FROM agents_turns WHERE id = agents_threads.seen)))
+        ELSE 0 END AS unread"
+    };
+}
+
 /// A Thread's summary, then its Agent.
-const THREAD: &str = "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent,
-    copy, plan, kind FROM agents_threads";
+const THREAD: &str = concat!(
+    "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent,
+    copy, plan, kind, ",
+    unread!(),
+    " FROM agents_threads"
+);
 
 fn read_thread(row: &Row<'_>) -> rusqlite::Result<ThreadSummary> {
     Ok(ThreadSummary {
@@ -1004,6 +1025,7 @@ fn read_thread(row: &Row<'_>) -> rusqlite::Result<ThreadSummary> {
             "arc" => TaskKind::Arc,
             _ => TaskKind::Task,
         },
+        unread: row.get("unread")?,
     })
 }
 
@@ -1200,12 +1222,13 @@ pub fn thread_rows(
     limit: Option<u16>,
 ) -> Result<Vec<ThreadRow>, Error> {
     // The Person's marks come with each row, not by a query of their own.
-    let mut statement = sql.prepare(
+    let mut statement = sql.prepare(concat!(
         "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent, later,
-                seen, archived, parent, copy, plan, kind
-         FROM agents_threads WHERE ?1 IS NULL OR id = ?1
-         ORDER BY updated_at DESC, id DESC LIMIT ?2",
-    )?;
+                seen, archived, parent, copy, plan, kind, ",
+        unread!(),
+        " FROM agents_threads WHERE ?1 IS NULL OR id = ?1
+             ORDER BY updated_at DESC, id DESC LIMIT ?2"
+    ))?;
     // SQLite reads a limit below zero as none.
     let limit = limit.map_or(-1, i64::from);
     let rows = statement.query_map(params![only, limit], |row| {
@@ -3648,6 +3671,7 @@ mod tests {
             was: None,
             copy: None,
             plan: Vec::new(),
+            unread: 0,
         };
         let author = Participant::Agent(agent);
         insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
@@ -3684,6 +3708,95 @@ mod tests {
     }
 
     #[test]
+    fn an_arc_counts_its_agents_messages_after_the_turn_its_person_saw() {
+        let sql = migrated();
+        let (agent, person) = (AgentId::new(), PersonId::new());
+        let (by_agent, by_person) = (Participant::Agent(agent), Participant::Person(person));
+        let thread = |kind| {
+            let summary = ThreadSummary {
+                kind,
+                id: ThreadId::new(),
+                harness: "fake".to_owned(),
+                title: "Arc".to_owned(),
+                updated_at: 0,
+                was: None,
+                copy: None,
+                plan: Vec::new(),
+                unread: 0,
+            };
+            insert_thread(&sql, &summary, agent, by_person, &Settings::default()).unwrap();
+            set_kind(&sql, summary.id, kind).unwrap();
+            summary.id
+        };
+        let (arc, task) = (thread(TaskKind::Arc), thread(TaskKind::Task));
+        let turn = |thread, at| {
+            let turn = Turn {
+                id: TurnId::new(),
+                thread,
+                agent,
+                message: ItemId::new(),
+                state: TurnState::Done,
+                opener: Opener::Person,
+                from_thread: None,
+                stopping: false,
+            };
+            insert_turn(&sql, &turn, by_person, at, &Settings::default()).unwrap();
+            turn.id
+        };
+        let item = |thread, turn, author, message: bool| {
+            let body = match message {
+                true => Body::Message {
+                    text: "Done.".into(),
+                    images: Vec::new(),
+                    answers: false,
+                    tells: false,
+                    from: None,
+                },
+                false => Body::Tool {
+                    about: None,
+                    title: "Read".into(),
+                    tool: crate::model::ToolKind::Read,
+                    status: crate::model::ToolStatus::Done,
+                    content: Vec::new(),
+                    output: None,
+                },
+            };
+            let item = Item {
+                id: ItemId::new(),
+                turn: Some(turn),
+                author,
+                at: 0,
+                body,
+            };
+            insert_item(&sql, thread, &item, None).unwrap();
+        };
+        let unread = |id| super::thread(&sql, id).unwrap().unwrap().unread;
+
+        // The Person's words and the Agent's tool steps are none.
+        let first = turn(arc, 1);
+        item(arc, first, by_person, true);
+        item(arc, first, by_agent, true);
+        item(arc, first, by_agent, false);
+        assert_eq!(unread(arc), 1);
+        set_seen(&sql, arc, Some(first)).unwrap();
+        assert_eq!(unread(arc), 0);
+        // A turn that wrote the Person nothing, as one that woke it.
+        let woke = turn(arc, 2);
+        item(arc, woke, by_agent, false);
+        assert_eq!(unread(arc), 0);
+        // Another Task's Agent tells it: its own Agent's alone count.
+        let told = turn(arc, 3);
+        item(arc, told, Participant::Agent(AgentId::new()), true);
+        item(arc, told, by_agent, true);
+        item(arc, told, by_agent, true);
+        assert_eq!(unread(arc), 2);
+        // An ordinary Task counts none.
+        let worked = turn(task, 4);
+        item(task, worked, by_agent, true);
+        assert_eq!(unread(task), 0);
+    }
+
+    #[test]
     fn a_turn_from_before_was_opened_by_its_message() {
         let sql = Connection::open_in_memory().unwrap();
         let at = MIGRATIONS
@@ -3704,6 +3817,7 @@ mod tests {
             was: None,
             copy: None,
             plan: Vec::new(),
+            unread: 0,
         };
         let author = Participant::Agent(agent);
         insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
@@ -3760,6 +3874,7 @@ mod tests {
             was: None,
             copy: None,
             plan: Vec::new(),
+            unread: 0,
         };
         insert_thread(
             &sql,
@@ -3821,6 +3936,7 @@ mod tests {
             was: None,
             copy: None,
             plan: Vec::new(),
+            unread: 0,
         };
         let settings = Settings::default();
         insert_thread(&sql, &summary, agent, author, &settings).unwrap();
@@ -3942,6 +4058,7 @@ mod tests {
             was: None,
             copy: None,
             plan: Vec::new(),
+            unread: 0,
         };
         let (thread, fork) = (summary("Hello"), summary("Hello fork"));
         insert_thread(&sql, &thread, agent, author, &settings).unwrap();
@@ -4067,6 +4184,7 @@ mod tests {
                 was: None,
                 copy: None,
                 plan: Vec::new(),
+                unread: 0,
             };
             let agent = AgentId::new();
             insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
@@ -4110,6 +4228,7 @@ mod tests {
             was: None,
             copy: None,
             plan: Vec::new(),
+            unread: 0,
         };
         insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
         for tool in [false, true] {
@@ -4171,6 +4290,7 @@ mod tests {
             was: None,
             copy: None,
             plan: Vec::new(),
+            unread: 0,
         };
         insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
         let image = || Image {
@@ -4284,6 +4404,7 @@ mod tests {
                 was: None,
                 copy: None,
                 plan: Vec::new(),
+                unread: 0,
             };
             let author = Participant::Agent(agent);
             insert_thread(&self.sql, &summary, agent, author, &Settings::default()).unwrap();
@@ -4396,6 +4517,7 @@ mod tests {
             was: None,
             copy: None,
             plan: Vec::new(),
+            unread: 0,
         };
         let author = Participant::Agent(agent);
         insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
@@ -4953,6 +5075,7 @@ mod tests {
                 was: None,
                 copy: None,
                 plan: Vec::new(),
+                unread: 0,
             };
             insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
             summary.id
@@ -5076,6 +5199,7 @@ mod tests {
             was: None,
             copy: None,
             plan: Vec::new(),
+            unread: 0,
         };
         let author = Participant::Agent(agent);
         insert_thread(sql, &summary, agent, author, &Settings::default()).unwrap();
@@ -5248,6 +5372,7 @@ mod tests {
             was: None,
             copy: None,
             plan: Vec::new(),
+            unread: 0,
         };
         let author = Participant::Agent(agent);
         insert_thread(sql, &fork, agent, author, &Settings::default()).unwrap();

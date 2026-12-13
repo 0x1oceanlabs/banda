@@ -8350,6 +8350,38 @@ async fn an_agent_finds_the_tasks_of_the_other_machines() {
     assert!(listed.get("elsewhere").is_none(), "{listed}");
 }
 
+/// ADR 0187, decision 8: an Arc's own Project counts the messages its
+/// Agent wrote its Person since they read it, on its summary and its card.
+#[tokio::test]
+async fn an_arc_counts_what_its_agent_wrote_its_person_until_they_read_it() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (arc, _) = home.finish(None, "keep it in view").await;
+    let (task, _) = work.finish(None, "a task").await;
+    make_arc(&home, &arc, None).await;
+    let person = work.person();
+    let card = async || {
+        let scope = json!({ "scope": "person" });
+        let listed = work.call(person, "agents.tasks", scope).await.unwrap();
+        let cards = listed["elsewhere"].as_array().unwrap().iter();
+        let card = cards.clone().find(|card| card["task"] == arc);
+        card.unwrap_or_else(|| panic!("{listed}"))["unread"].clone()
+    };
+
+    // Its Agent's reply is counted, on its card too; a Task's, never.
+    let replied = home.thread(&arc).await.thread.unread;
+    assert!(replied > 0);
+    assert_eq!(card().await, json!(replied));
+    assert_eq!(work.thread(&task).await.thread.unread, 0);
+    // It writes again: more; its Person reads it: none, left out.
+    home.send(Some(&arc), "and now").await;
+    home.until(&arc, |v| v.thread.unread == 2 * replied).await;
+    home.read(person, &arc, None).await.unwrap();
+    assert_eq!(home.thread(&arc).await.thread.unread, 0);
+    assert_eq!(card().await, Value::Null);
+}
+
 /// Arc's question, "what waits for me?" (#3071): `tasks` with `waits`
 /// finds a Task that waits on another machine behind more than 50 newer
 /// ones, and says which machine did not answer whole: one whose Banda

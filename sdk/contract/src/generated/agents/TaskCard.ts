@@ -41,4 +41,9 @@ machine?: string,
 /**
  * Its kind (ADR 0185), left out for an ordinary Task.
  */
-kind?: TaskKind, };
+kind?: TaskKind, 
+/**
+ * Of an Arc, its messages its Person has not read, as its summary
+ * says (`ThreadSummary::unread`).
+ */
+unread?: number, };

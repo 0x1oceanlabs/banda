@@ -354,6 +354,7 @@ mod tests {
             was: None,
             copy: None,
             plan: Vec::new(),
+            unread: 0,
         };
         let author = Participant::Agent(agent);
         store::insert_thread(sql, &summary, agent, author, &Settings::default()).unwrap();
