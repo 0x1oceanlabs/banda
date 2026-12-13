@@ -103,69 +103,72 @@ export const Card = memo(function Card({
     [panes[front]?.id, cn(side, tabs ? "row-start-2" : "row-span-2")],
   ])
   return (
+    // The one surface: its tiles draw none of their own.
     <div
+      ref={card}
       data-next-card=""
       inert={covered}
-      className="absolute inset-0 flex px-2 pb-2"
+      className={cn(
+        "absolute inset-x-2 top-0 bottom-2 grid grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile",
+        beside ? "grid-cols-[var(--agent-width)_minmax(0,1fr)]" : "grid-cols-1"
+      )}
     >
-      {/* The one surface: its tiles draw none of their own. */}
-      <div
-        ref={card}
-        className={cn(
-          "grid min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile",
-          beside
-            ? "grid-cols-[var(--agent-width)_minmax(0,1fr)]"
-            : "grid-cols-1"
-        )}
-      >
-        {shown === undefined && <Nothing />}
-        {tabs && (
-          <div className={cn("min-w-0", side)}>
-            <CardTabs
-              entries={panes}
-              active={front}
-              focused={!covered && focus === panes[front]?.id}
-              lead={lead?.id}
-              called={called}
-              marked={marked}
+      {shown === undefined && <Nothing />}
+      {tabs && (
+        <div className={cn("min-w-0", side)}>
+          <CardTabs
+            entries={panes}
+            active={front}
+            focused={!covered && focus === panes[front]?.id}
+            lead={lead?.id}
+            called={called}
+            marked={marked}
+            frame={own}
+          />
+        </div>
+      )}
+      {every.map((entry) => {
+        const place = places.get(entry.id)
+        return (
+          <div
+            key={entry.id}
+            className={cn(
+              "min-h-0 min-w-0 flex-col",
+              place ? "flex" : "hidden",
+              place
+            )}
+          >
+            <PaneFrame
+              entry={entry}
+              modules={modules}
+              focused={!covered && focus === entry.id}
+              // Covered, it keeps the frame of the one the focus comes
+              // back to, as a Strip's.
+              selected={focus === entry.id}
+              marked={marked(entry)}
+              away={away.has(entry.id)}
+              item={item(entry)}
+              project={projectOf(entry.project)}
+              // A Pane alone names its Project: nothing stands beside
+              // it. A tab's is its Task's. A hidden one is told nothing of
+              // the card shown, so going between Tasks draws it no more.
+              mixed={place !== undefined && !tabs}
               frame={own}
+              hidden={!place}
+              noRoom={one}
+              card={
+                !place
+                  ? "tab"
+                  : entry === lead
+                    ? "lead"
+                    : tabs
+                      ? "tab"
+                      : "whole"
+              }
             />
           </div>
-        )}
-        {every.map((entry) => {
-          const place = places.get(entry.id)
-          return (
-            <div
-              key={entry.id}
-              className={cn(
-                "min-h-0 min-w-0 flex-col",
-                place ? "flex" : "hidden",
-                place
-              )}
-            >
-              <PaneFrame
-                entry={entry}
-                modules={modules}
-                focused={!covered && focus === entry.id}
-                // Covered, it keeps the frame of the one the focus comes
-                // back to, as a Strip's.
-                selected={focus === entry.id}
-                marked={marked(entry)}
-                away={away.has(entry.id)}
-                item={item(entry)}
-                project={projectOf(entry.project)}
-                // A Pane alone names its Project: nothing stands beside
-                // it. A tab's is its Task's.
-                mixed={!tabs}
-                frame={own}
-                hidden={!place}
-                noRoom={one}
-                card={entry === lead ? "lead" : tabs ? "tab" : "whole"}
-              />
-            </div>
-          )
-        })}
-      </div>
+        )
+      })}
     </div>
   )
 })
