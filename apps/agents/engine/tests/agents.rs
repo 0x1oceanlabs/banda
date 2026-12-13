@@ -8357,8 +8357,12 @@ async fn an_arc_counts_what_its_agent_wrote_its_person_until_they_read_it() {
     let root = tempfile::tempdir().unwrap();
     let work = World::new(root.path()).await;
     let (home, _) = work.beside("Home").await;
+    // No other Task: one that came to its turn would wake the Arc, and
+    // its reply count with the rest.
     let (arc, _) = home.finish(None, "keep it in view").await;
-    let (task, _) = work.finish(None, "a task").await;
+    let unread = async |world: &World, task: &Value| world.listed(task).await.unread;
+    // A Task's replies are never counted: this one's, till it is an Arc.
+    assert_eq!(unread(&home, &arc).await, 0);
     make_arc(&home, &arc, None).await;
     let person = work.person();
     let card = async || {
@@ -8368,13 +8372,11 @@ async fn an_arc_counts_what_its_agent_wrote_its_person_until_they_read_it() {
         let card = cards.find(|card| card["task"] == arc);
         card.unwrap_or_else(|| panic!("{listed}"))["unread"].clone()
     };
-    let unread = async |world: &World, task: &Value| world.listed(task).await.unread;
 
-    // Its Agent's reply is counted, on its card too; a Task's, never.
+    // Its Agent's reply is counted, on its card too.
     let replied = unread(&home, &arc).await;
     assert!(replied > 0);
     assert_eq!(card().await, json!(replied));
-    assert_eq!(unread(&work, &task).await, 0);
     // Its Person reads it: none, left out; each turn after, more.
     home.read(person, &arc, None).await.unwrap();
     assert_eq!(unread(&home, &arc).await, 0);
