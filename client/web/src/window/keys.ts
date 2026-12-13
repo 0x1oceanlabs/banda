@@ -79,6 +79,12 @@ export const IN_NEXT = ACTIONS.filter(
   // (`closing.ts`): the key and the sidebar's row, as a tab's ×.
 ).map((action) => (action.id === "pane.close" ? asking(action) : action))
 
+/** The action `id` as the hand runs it from what the window draws, a
+ * row's × or a menu's line: the new window's own where it has one, as
+ * its key runs, else the action by its id. `banda act` is no hand. */
+export const byHand = (id: string, next = false) =>
+  (next && IN_NEXT.find((action) => action.id === id)) || id
+
 /** The scopes whose keys work with the mod still held too, as the
  * launcher's letters after Alt+N, with the mod in force (`pressFor`). */
 const HELD_SCOPES: ReadonlySet<string> = new Set(
