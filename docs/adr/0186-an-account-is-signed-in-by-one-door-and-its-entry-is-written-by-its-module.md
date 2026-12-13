@@ -32,10 +32,14 @@ Roma took the three answers below on 2026-12-12, as proposed.
      does in Settings.
    - `sign_in` is left for a way the Harness signs in by itself, over ACP,
      with no terminal. A terminal's way of a Harness whose sign-in the
-     engine runs, Claude's or Codex's, is no longer `sign_in`'s; another
-     Harness's, as OpenCode's, keeps it until the engine runs its sign-in.
+     engine runs, Claude's or Codex's, is no longer `sign_in`'s once
+     another machine's window signs in by `login_account` too (#3225);
+     another Harness's, as OpenCode's, keeps it until the engine runs its
+     sign-in.
    - The ways for another machine's window (ADR 0120, decision 3) are
-     `login_account`'s already.
+     `login_account`'s already, as its device code; that window moves to
+     them once the engine says which ways work from another computer
+     (#3225).
    - The Task's sign-in is a change Roma sees, so its mock comes first.
 
 2. **Two reads of who is signed in stay** (_decided_). `account` answers
@@ -69,4 +73,5 @@ Each step is one PR.
   when it ended.
 - A new key of an entry is written in one crate.
 - An old window that calls `sign_in` for a terminal's way is refused once
-  step 1 lands. It is told to sign in again in Settings.
+  another machine's window no longer needs it (#3225). It is told to sign
+  in again in Settings.
