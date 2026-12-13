@@ -681,7 +681,9 @@ async fn add_folder(
 async fn reopen(root: &Path, owner: PersonId, notes: &Notes, count: usize) -> Arc<Kernel> {
     for _ in 0..500 {
         let again = open(root, owner, notes).await;
-        if again.projects().await.len() == count {
+        let listed = again.projects().await;
+        // One still held a moment by the engine before is closed (#2820).
+        if listed.len() == count && listed.iter().all(|one| one.closed.is_none()) {
             return again;
         }
         drop(again);
@@ -778,10 +780,12 @@ async fn a_project_is_a_folder_and_opens_again_after_a_restart() {
     }
 
     let second = open(root.path(), owner, &notes).await;
-    assert!(
-        second.projects().await.is_empty(),
-        "a Project opens in one engine at a time"
-    );
+    let closed = second
+        .projects()
+        .await
+        .iter()
+        .all(|one| one.closed.is_some());
+    assert!(closed, "a Project opens in one engine at a time");
     drop(second);
     drop(kernel);
 
