@@ -178,7 +178,8 @@ impl Paired {
         SystemRandom::new().fill(&mut *entropy).map_err(internal)?;
         let phrase = Mnemonic::from_entropy(&*entropy).map_err(internal)?;
         let recipient = identity(&phrase).to_public().to_string();
-        *self.0.phrased.lock().unwrap() = Some(recipient.clone());
+        let follows = self.recovery_made();
+        *self.0.phrased.lock().unwrap() = Some((recipient.clone(), follows));
         let words = phrase.words().map(str::to_owned).collect();
         Ok(Phrase { words, recipient })
     }
@@ -186,15 +187,18 @@ impl Paired {
     /// Says the phrase shown last, `recipient`, in the network's log,
     /// `recovery`: the files made from now on are sealed to it, those
     /// made before to the one they were. Its `at` is past the one it
-    /// follows, so it holds whatever this machine's clock says.
+    /// follows, so it holds whatever this machine's clock says. One the
+    /// network's log moved past since it showed, as another machine made
+    /// one, is refused: that one holds.
     fn keep_phrase(&self, _: Owner, recipient: String) -> Result<(), Refusal> {
         let mut phrased = self.0.phrased.lock().unwrap();
-        if phrased.as_deref() != Some(recipient.as_str()) {
+        let mut log = self.0.log.lock().unwrap();
+        let held = log.read().recovery.as_ref().map(|held| held.at);
+        if *phrased != Some((recipient.clone(), held)) {
             return Err(Refusal::conflict(
-                "Make the phrase again: Banda has none waiting to be kept.",
+                "Those words were not kept and open nothing: back up again for a new phrase.",
             ));
         }
-        let mut log = self.0.log.lock().unwrap();
         let now = now_ms();
         let at =
             (log.read().recovery.as_ref()).map_or(now, |held| now.max(held.at.saturating_add(1)));
@@ -297,7 +301,7 @@ impl Paired {
         let read = log.read();
         let recovery = (read.recovery.as_ref()).ok_or_else(|| {
             Refusal::invalid(
-                "There is no recovery phrase to seal this file to yet: make one with network.phrase first.",
+                "There is no recovery phrase to seal this file to yet: make one with network.phrase and keep it with network.keep_phrase first.",
             )
         })?;
         let phrase = recovery.recipient.parse().map_err(internal)?;
@@ -523,6 +527,17 @@ mod tests {
             Code::Conflict,
             "kept once"
         );
+        // Another machine's phrase, said in the log as this one showed.
+        let late = paired.new_phrase(Owner::machine()).unwrap();
+        let does = log::Does::Recovery {
+            recipient: "age1elsewhere".to_owned(),
+        };
+        let mut log = paired.0.log.lock().unwrap();
+        log.write(&paired.0.host, now_ms() + 1, None, does).unwrap();
+        drop(log);
+        let refused = keep(&late.recipient).unwrap_err();
+        assert_eq!(refused.code, Code::Conflict, "the one made since holds");
+        assert_eq!(held().unwrap().recipient, "age1elsewhere");
     }
 
     /// A phrase made on one machine is in the network's log: another

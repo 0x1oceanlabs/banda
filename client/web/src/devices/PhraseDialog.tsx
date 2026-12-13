@@ -18,20 +18,25 @@ import {
 } from "@banda/ui/components/dialog"
 
 /** Open while `words` holds the phrase. `then` names what its button does,
- * as "Back up"; the keys go `back` as it closes, rather than fall out of
- * a Sheet, which would take it away. */
+ * as "Back up", off while it is `busy`, and `problem` says why it did not
+ * go; the keys go `back` as it closes, rather than fall out of a Sheet,
+ * which would take it away. */
 export function PhraseDialog({
   words,
   then,
   back,
   onClose,
   onKept,
+  busy,
+  problem,
 }: {
   words: readonly string[] | undefined
   then: string
   back: RefObject<HTMLElement | null>
   onClose: () => void
   onKept: () => void
+  busy?: boolean
+  problem?: string
 }) {
   return (
     <Dialog
@@ -44,7 +49,14 @@ export function PhraseDialog({
           finalFocus={back}
           className="sm:max-w-lg"
         >
-          <Phrase words={words} then={then} onClose={onClose} onKept={onKept} />
+          <Phrase
+            words={words}
+            then={then}
+            onClose={onClose}
+            onKept={onKept}
+            busy={busy}
+            problem={problem}
+          />
         </DialogContent>
       )}
     </Dialog>
@@ -57,11 +69,15 @@ function Phrase({
   then,
   onClose,
   onKept,
+  busy,
+  problem,
 }: {
   words: readonly string[]
   then: string
   onClose: () => void
   onKept: () => void
+  busy?: boolean
+  problem?: string
 }) {
   const [kept, setKept] = useState(false)
   return (
@@ -91,13 +107,18 @@ function Phrase({
         <Checkbox checked={kept} onCheckedChange={setKept} />I kept these words
         somewhere safe
       </label>
+      {problem && (
+        <p role="alert" className="text-meta text-destructive">
+          {problem}
+        </p>
+      )}
       <DialogFooter className="sm:justify-between">
         <CopyButton text={words.join(" ")} label="Copy words" />
         <span className="flex gap-2">
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={!kept} onClick={onKept}>
+          <Button disabled={!kept || busy} onClick={onKept}>
             {then}
           </Button>
         </span>

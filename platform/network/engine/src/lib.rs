@@ -356,9 +356,10 @@ struct Kept {
     state: PathBuf,
     /// The network's log, as its file has it.
     log: Mutex<log::Log>,
-    /// The public half of the recovery phrase last shown, until the
-    /// Person says they kept its words (`network.keep_phrase`).
-    phrased: Mutex<Option<String>>,
+    /// The public half of the recovery phrase last shown, and when the
+    /// one it would follow was made, until the Person says they kept its
+    /// words (`network.keep_phrase`).
+    phrased: Mutex<Option<(String, Option<i64>)>>,
     /// Where what each device was handed is kept.
     handed_file: PathBuf,
     /// The devices as the log has them, with what each was handed: the
