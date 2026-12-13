@@ -12,9 +12,9 @@
 # PR gets it too), so a run that comes late, or again, judges what the PR
 # says now.
 #
-# In the merge queue's group it passes at once: a PR joins the queue only
-# once this check passed on it, and a group has no PR of its own to read
-# (ci/README.md, "The merge queue").
+# In the merge queue it reads the PR whose group it is, as its branch
+# names it (gh-readonly-queue/main/pr-<n>-<sha>): one labelled after it
+# joined the queue fails its group, and leaves it.
 name: waits
 
 on:
@@ -36,13 +36,13 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 2
     steps:
-      - if: github.event_name == 'merge_group'
-        run: echo "A merge group, whose PRs passed this check to join the queue."
-      - if: github.event_name == 'pull_request'
-        env:
+      - env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
+          GROUP: ${{ github.event.merge_group.head_ref }}
         run: |
+          [[ -n $PR ]] || PR=$(sed -nE 's|.*/pr-([0-9]+)-[0-9a-f]+$|\1|p' <<<"$GROUP")
+          [[ -n $PR ]] || { echo "::error::No PR in the merge group's branch $GROUP"; exit 1; }
           pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
           LABELLED=$(jq 'any(.labels[]; .name == "waits-roma")' <<<"$pr")
           BODY=$(jq -r '.body // ""' <<<"$pr")
