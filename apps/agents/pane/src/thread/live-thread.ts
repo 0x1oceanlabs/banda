@@ -123,23 +123,24 @@ export async function readThread(
   held: Held = { first: undefined, pages: 0 }
 ): Promise<Followed> {
   let state = fromView(await pageOf(engine, project, thread))
+  const { first, pages } = held
+  if (first === undefined) return state
   // Read again, it reads back to the first entry it held, as far back as
-  // the pages it read before: what its Person scrolled up to stays.
-  for (let read = 0; read < held.pages; read++) {
+  // the pages it read before, or all in one read when it held all: what
+  // its Person scrolled up to stays.
+  const all = pages === Infinity
+  for (let read = 0; read < pages; read++) {
     const before = state.earlier
-    if (before === undefined || held.first === undefined) break
-    if (state.items.some((item) => item.id === held.first)) break
-    state = withPage(
-      state,
-      await pageOf(engine, project, thread, before),
-      before
-    )
+    if (before === undefined) break
+    if (state.items.some((item) => item.id === first)) break
+    const page = await pageOf(engine, project, thread, before, all)
+    state = withPage(state, page, before)
   }
   return state
 }
 
 /** What a Thread read in pages holds: its first entry, and how many pages
- * before its latest it read. */
+ * before its latest it read, Infinity once it read all. */
 type Held = { first: ItemId | undefined; pages: number }
 
 /** Names once in `window.log` the kinds of `view`'s entries this window
@@ -199,12 +200,23 @@ export function useThread(
   project: ProjectId,
   thread: ThreadId | null
 ) {
+  // What it holds, for a read again (P4-1): each Thread's own.
+  const held = useRef<Held & { thread: ThreadId | null }>({
+    thread: null,
+    first: undefined,
+    pages: 0,
+  })
+  const heldOf = useCallback((of: ThreadId) => {
+    if (held.current.thread !== of)
+      held.current = { thread: of, first: undefined, pages: 0 }
+    return held.current
+  }, [])
   const source = useMemo(
     () =>
       thread === null
         ? null
         : {
-            read: () => readThread(engine, project, thread, held.current),
+            read: () => readThread(engine, project, thread, heldOf(thread)),
             filter: { module: "agents", subject: thread },
             // A rewind that took the first entry held took the one the
             // next page is read before: the Thread is read again.
@@ -218,10 +230,8 @@ export function useThread(
               return took ? READ_AGAIN : next
             },
           },
-    [engine, project, thread]
+    [engine, project, thread, heldOf]
   )
-  // What it holds, for a read again (P4-1).
-  const held = useRef<Held>({ first: undefined, pages: 0 })
   // Refused as its Project's folder is gone, it reads again once found.
   const [round, setRound] = useState(0)
   const live = useLive(engine, project, source, round)
@@ -231,8 +241,8 @@ export function useThread(
   const change = live.state === "ready" ? live.change : undefined
   const first = live.state === "ready" ? live.view.items[0]?.id : undefined
   useEffect(() => {
-    held.current.first = first
-  }, [first])
+    if (thread !== null) heldOf(thread).first = first
+  }, [heldOf, thread, first])
   // One page at a time: the top of the Thread shows while it is read.
   const reading = useRef<{ before: ItemId; done: Promise<boolean> } | null>(
     null
@@ -250,7 +260,7 @@ export function useThread(
         try {
           const page = await pageOf(engine, project, thread, before, all)
           const took = change((view) => withPage(view, page, before))
-          if (took) held.current.pages += all ? Infinity : 1
+          if (took) heldOf(thread).pages += all ? Infinity : 1
           return took
         } catch (error) {
           console.warn("agents: the page before could not be read", error)
@@ -262,7 +272,7 @@ export function useThread(
       reading.current = { before, done }
       return done
     },
-    [engine, project, thread, before, change]
+    [engine, project, thread, before, change, heldOf]
   )
   return { ...live, readEarlier }
 }

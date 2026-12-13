@@ -5,7 +5,7 @@
  * row is marked for a moment, so the eye finds it.
  */
 
-import { PEEK } from "./ScrollPlace"
+import { PEEK, rowOf } from "./ScrollPlace"
 
 /** The box the Task's messages scroll in. */
 const VIEW = "[data-slot=message-scroller-viewport]"
@@ -24,9 +24,7 @@ export function goTo(
   const from = items.findIndex((item) => item.id === at)
   if (from < 0) return false
   for (const { id } of items.slice(from)) {
-    const row = area.querySelector<HTMLElement>(
-      `[data-message-id="${CSS.escape(id)}"]`
-    )
+    const row = rowOf(area, id)
     if (!row) continue
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches
     // Under the peek a message the Person sends has, so the line before

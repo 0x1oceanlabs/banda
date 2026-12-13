@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react"
 import { useMessageScroller } from "@banda/ui/components/message-scroller"
-import { AT_END, OWN } from "./ScrollPlace"
+import { AT_END, OWN, rowOf } from "./ScrollPlace"
 
 /** From this many messages a Thread is long enough for a minimap. */
 const FROM = 3
@@ -51,7 +51,7 @@ export function Minimap({
       const by = (event as CustomEvent<-1 | 1>).detail
       const from = view.getBoundingClientRect().top
       const shown = ids.current.flatMap((id) => {
-        const item = view.querySelector(`[data-message-id="${CSS.escape(id)}"]`)
+        const item = rowOf(view, id)
         return item
           ? [{ id, top: item.getBoundingClientRect().top - from }]
           : []
