@@ -75,7 +75,7 @@ pub mod tiling;
 pub use banda_tiling::agent::{AgentPane, shows_only};
 pub use banda_tiling::model;
 
-use banda_tiling::{commands, placing};
+use banda_tiling::{closed, commands, placing};
 
 use banda_kernel::{
     AgentId, Call, DeviceId, Error, Kind, Module, ModuleProject, Nothing, Participant, ProjectId,
@@ -85,7 +85,7 @@ pub use commands::{
     Arrange, Fill, Follow, Followed, Height, Maximize, MoveColumn, MovePane, MoveWorkspace,
     NamePane, OneColumn, OneGroup, OnePane, Open, Regroup, ShowAs, Size, Take, Tidy, Update,
 };
-use kept::{parsed, read};
+use kept::{LastArrange, keep_arranged, keep_aside, load_arranged, load_aside, parsed};
 use model::{Arrangement, ColumnId, Named, Opening, PaneId, Place, Seed, Shown, Side, WorkspaceId};
 use placing::{Asked, By, Facts};
 use rusqlite::OptionalExtension;
@@ -1019,7 +1019,7 @@ impl Workspaces {
         let pane = one.pane;
         let facts = self.facts();
         self.done(&call, "closed", pane, Say::Whole, move |list, _, seed| {
-            Ok(commands::close(list, pane, &facts, seed)?)
+            Ok(closed::close(list, pane, &facts, seed)?)
         })
         .await
     }
@@ -1028,7 +1028,7 @@ impl Workspaces {
         let group = one.group;
         let (pane, new) = self
             .change(&call, "opened", None, Say::Whole, move |list, _, seed| {
-                Ok(model::reopen(list, group, seed)?)
+                Ok(closed::reopen(list, group, seed)?)
             })
             .await?;
         Ok(Opened { pane, new })
@@ -1596,7 +1596,7 @@ impl Workspaces {
         let pane = one.pane;
         let facts = self.facts();
         self.its_own(&call, "closed", pane, move |list, seed| {
-            commands::close(list, pane, &facts, seed)
+            closed::close(list, pane, &facts, seed)
         })
         .await
     }
@@ -1903,72 +1903,6 @@ fn load(sql: &rusqlite::Connection, whose: Whose) -> Result<Arrangement, Error> 
         Some(text) => parsed(&text),
         None => Ok(model::start_from(&Seed::of(&whose.row()))),
     }
-}
-
-/// The last Arrange by Project, while Undo may put it back: the
-/// arrangement before it, and after it (ADR 0102, decision 9).
-#[derive(Serialize)]
-struct LastArrange {
-    before: Arrangement,
-    after: Arrangement,
-}
-
-/// The last Arrange by Project, if there is one to undo.
-fn load_arranged(sql: &rusqlite::Connection, whose: Whose) -> Result<Option<LastArrange>, Error> {
-    let Some(text) = kept_in(sql, whose, "arranged")? else {
-        return Ok(None);
-    };
-    let mut kept: serde_json::Value = serde_json::from_str(&text)?;
-    Ok(Some(LastArrange {
-        before: read(kept["before"].take())?,
-        after: read(kept["after"].take())?,
-    }))
-}
-
-/// Keeps `last` as the last Arrange by Project; none, when there is none
-/// to undo.
-fn keep_arranged(tx: &Tx<'_>, whose: Whose, last: Option<&LastArrange>) -> Result<(), Error> {
-    let kept = last.map(serde_json::to_string).transpose()?;
-    tx.sql().execute(
-        "UPDATE workspaces_arrangements SET arranged = ?2 WHERE device = ?1",
-        [Some(whose.row()), kept],
-    )?;
-    Ok(())
-}
-
-/// The workspaces set aside; none when there are none.
-fn load_aside(sql: &rusqlite::Connection, whose: Whose) -> Result<Arrangement, Error> {
-    let text = kept_in(sql, whose, "aside")?;
-    Ok(text.as_deref().map(parsed).transpose()?.unwrap_or_default())
-}
-
-/// Keeps `aside` as the workspaces set aside; none, when it is empty.
-fn keep_aside(tx: &Tx<'_>, whose: Whose, aside: &[model::Workspace]) -> Result<(), Error> {
-    let kept = (!aside.is_empty())
-        .then(|| serde_json::to_string(aside))
-        .transpose()?;
-    tx.sql().execute(
-        "UPDATE workspaces_arrangements SET aside = ?2 WHERE device = ?1",
-        [Some(whose.row()), kept],
-    )?;
-    Ok(())
-}
-
-/// What `whose` row keeps beside its arrangement in `column`, `aside` or
-/// `arranged`; none for a device with no row yet.
-fn kept_in(
-    sql: &rusqlite::Connection,
-    whose: Whose,
-    column: &str,
-) -> Result<Option<String>, Error> {
-    let kept: Option<Option<String>> = (sql)
-        .query_row(
-            &format!("SELECT {column} FROM workspaces_arrangements WHERE device = ?1"),
-            [whose.row()],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(kept.flatten())
 }
 
 #[cfg(test)]

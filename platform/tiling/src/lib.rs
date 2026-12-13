@@ -1,7 +1,8 @@
 //! The Tiling's model: the arrangement and its rules (`model`), where a
 //! Pane goes when no one named a place (`placing`), and its commands as
 //! functions of it (`commands`), with the words of `tiling.toml` they read
-//! (`rule`, `columns`). And what a device looks at, with what a change
+//! (`rule`, `columns`), and what a Group closed last, which comes back
+//! (`closed`). And what a device looks at, with what a change
 //! does to it (`view`).
 //!
 //! It is a leaf: no store, no file, no clock, and no kernel but its IDs
@@ -12,6 +13,7 @@
 //! (`platform/tiling/wasm`).
 
 pub mod agent;
+pub mod closed;
 pub mod columns;
 pub mod commands;
 pub mod model;
