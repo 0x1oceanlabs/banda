@@ -28,29 +28,6 @@ pub(crate) enum Kind {
     Antigravity,
 }
 
-/// Which ways to sign in to a Harness work from another computer.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Far {
-    /// Each: it runs in a terminal, whose link opens anywhere and whose
-    /// code is typed back, as Claude's and Antigravity's do.
-    All,
-    /// Its CLI's device code alone; its page would call back to the
-    /// machine it runs on.
-    DeviceCode,
-    /// None that was tried.
-    None,
-}
-impl Far {
-    /// Whether the way `id` works from another computer.
-    pub(crate) fn takes(self, id: &str) -> bool {
-        match self {
-            Self::All => true,
-            Self::DeviceCode => id == crate::accounts::DEVICE_CODE,
-            Self::None => false,
-        }
-    }
-}
-
 /// What a Harness Banda knows does its own way.
 pub(crate) struct Row {
     /// Its ID, as its built-in entry's.
@@ -86,9 +63,6 @@ pub(crate) struct Row {
     /// Whether its CLI's `login` signs in by itself in a terminal: on a
     /// page it names, or with a code shown on another computer.
     pub device_code: bool,
-    /// Which of its ways to sign in work from another computer, where
-    /// its link opens and its code is typed (ADR 0186, decision 1).
-    pub far: Far,
     /// The variable that names to its adapter the folder in a Project's
     /// `data` its sessions go in, one for every account of it, so any of
     /// them goes on with a Thread's session (ADR 0078, decision 3); else
@@ -171,7 +145,6 @@ pub(crate) const CLAUDE: Row = Row {
     gateways: true,
     key_helper: true,
     device_code: false,
-    far: Far::All,
     sessions: Some("BANDA_CLAUDE_SESSIONS"),
     shells: None,
     shadows: false,
@@ -196,7 +169,6 @@ pub(crate) const CODEX: Row = Row {
     gateways: true,
     key_helper: false,
     device_code: true,
-    far: Far::DeviceCode,
     sessions: None,
     shells: Some(CODEX_CONFIG),
     shadows: true,
@@ -221,7 +193,6 @@ pub(crate) const ANTIGRAVITY: Row = Row {
     gateways: false,
     key_helper: false,
     device_code: false,
-    far: Far::All,
     sessions: None,
     shells: None,
     shadows: false,
@@ -332,19 +303,28 @@ impl Kind {
     }
 }
 
+impl Row {
+    /// Whether its way `id` works from another computer (ADR 0186,
+    /// decision 1): each runs in a terminal, whose link opens anywhere and
+    /// whose code is typed back, but a CLI whose page calls back to the
+    /// machine it runs on, as Codex's, works there by its device code alone.
+    pub fn takes_far(&self, id: &str) -> bool {
+        !self.device_code || id == crate::accounts::DEVICE_CODE
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn another_computer_signs_in_by_a_terminal_s_link_or_codex_s_device_code() {
-        let far = |kind: Kind, way| kind.row().far.takes(way);
+        let far = |kind: Kind, way| kind.row().takes_far(way);
         assert!(far(Kind::Claude, "claude-ai-login"));
         assert!(far(Kind::Antigravity, "terminal-login"));
         // Codex's page calls back to the machine it runs on.
         assert!(!far(Kind::Codex, "chatgpt"));
         assert!(far(Kind::Codex, crate::accounts::DEVICE_CODE));
-        assert!(!Far::None.takes(crate::accounts::DEVICE_CODE));
     }
 
     #[test]
