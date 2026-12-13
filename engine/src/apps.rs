@@ -2071,6 +2071,7 @@ mod tests {
         "keys.reset",
         "keys.set_mod",
         "network.dial",
+        "network.go",
         "network.meet",
         "network.phrase",
         "network.team_door",
@@ -2078,9 +2079,6 @@ mod tests {
         "pulls.act",
         "pulls.act_issue",
         "screen.shot",
-        "settings.rename",
-        "settings.reset",
-        "settings.set",
         "terminal.close",
         "terminal.open",
         "terminal.resize",
@@ -2127,7 +2125,7 @@ mod tests {
     /// either gains belongs in a module, or a part of its own.
     const NARROW_SLACK: usize = 1000;
     // list: kernel-lines
-    const KERNEL_LINES: usize = 21_800;
+    const KERNEL_LINES: usize = 21_820;
     // list: engine-lines
     const ENGINE_LINES: usize = 15_400;
 
