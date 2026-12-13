@@ -90,6 +90,31 @@ fn agents_talk_through_one_door() {
     }
 }
 
+/// A Task's pin has one writer (#3205): the store writes it in
+/// `set_pinned` alone, and only `marks.rs`, behind `agents.pin` and the
+/// archive that takes it off, calls it.
+#[test]
+fn only_marks_pins_a_task() {
+    for (path, code) in code() {
+        let name = path.file_name().unwrap().to_string_lossy();
+        let code = shipped(&code);
+        if name != "store.rs" {
+            assert!(
+                !code.contains("SET pinned"),
+                "{} writes a Task's pin; only store::set_pinned does",
+                path.display()
+            );
+        }
+        if name != "marks.rs" && name != "store.rs" {
+            assert!(
+                !code.contains("set_pinned("),
+                "{} pins a Task; only marks.rs does",
+                path.display()
+            );
+        }
+    }
+}
+
 /// A Task's kind has one writer (ADR 0185): the store writes it in
 /// `set_kind` alone, and only `arcs.rs`, behind `agents.make_arc` and the
 /// election of a Person's main Arc (ADR 0187), calls it.

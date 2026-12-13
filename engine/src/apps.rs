@@ -1447,7 +1447,7 @@ mod tests {
             ),
             (
                 Called,
-                "a Task's turns, where it runs, its name and whether it is archived are its Person's to steer from the window; an Agent that manages Tasks as they do calls it (ADR 0162)",
+                "a Task's turns, where it runs, its name and whether it is archived or pinned are its Person's to steer from the window; an Agent that manages Tasks as they do calls it (ADR 0162)",
                 &[
                     "agents.stop",
                     "agents.retry",
@@ -1461,6 +1461,7 @@ mod tests {
                     "agents.cancel_move",
                     "agents.archive",
                     "agents.unarchive",
+                    "agents.pin",
                     "agents.rename",
                 ],
             ),

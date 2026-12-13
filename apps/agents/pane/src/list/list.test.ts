@@ -343,6 +343,17 @@ test("the Person's marks follow their facts, and move no Thread (ADR 0096)", () 
   expect(back.tasks[1]).not.toHaveProperty("archived")
   expect(applyThreads(back, mark("thread.unarchived"))).toBe(back)
 
+  // Pinned in the host's time too, and taken off (#3205).
+  const pinning = mark("thread.pinned", { pinned: true })
+  const pinned = applyThreads(two, pinning)
+  expect(pinned.tasks.map((t) => t.id)).toEqual(["t2", "t1"])
+  expect(pinned.tasks[1]).toMatchObject({ pinned: pinning.at, updated_at: 1 })
+  const unpinned = applyThreads(
+    pinned,
+    mark("thread.pinned", { pinned: false })
+  )
+  expect(unpinned.tasks[1]).not.toHaveProperty("pinned")
+
   // The list hears each of them.
   expect(THREADS_FILTER.kinds).toEqual(
     expect.arrayContaining([
@@ -350,6 +361,7 @@ test("the Person's marks follow their facts, and move no Thread (ADR 0096)", () 
       "thread.unseen",
       "thread.archived",
       "thread.unarchived",
+      "thread.pinned",
       "marks.moved",
     ])
   )

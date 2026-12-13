@@ -61,6 +61,7 @@ export const THREADS_FILTER = {
     "thread.unseen",
     "thread.archived",
     "thread.unarchived",
+    "thread.pinned",
     "marks.moved",
     "thread.left",
     "thread.arrived",
@@ -348,6 +349,13 @@ function applied(state: ThreadList, event: Event): ThreadList {
       return change(state, event, (thread) =>
         ahead(without(thread, "archived"), "unarchived")
       )
+    // Since the event's own `at`, the host's time, as an archive is.
+    case "thread.pinned":
+      return change(state, event, (thread) =>
+        fact.payload.pinned
+          ? { ...thread, pinned: event.at }
+          : without(thread, "pinned")
+      )
     // Deleted, or moved to another Project, whose list has it now.
     case "thread.deleted":
     case "thread.left": {
@@ -395,7 +403,13 @@ export function subagentsKept(
  * sub-agents: the same Thread when it had none. */
 export function without(
   thread: ListedThread,
-  mark: "seen" | "archived" | "changed_lines" | "subagents" | "crew_ended"
+  mark:
+    | "seen"
+    | "archived"
+    | "pinned"
+    | "changed_lines"
+    | "subagents"
+    | "crew_ended"
 ): ListedThread {
   if (thread[mark] === undefined) return thread
   const unmarked = { ...thread }

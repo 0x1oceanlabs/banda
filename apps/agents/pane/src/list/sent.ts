@@ -1,7 +1,8 @@
 /**
  * The Person's marks on a Thread, as this window sends them to the
  * Thread's host (ADR 0096): what they saw of it, unread and read, archived
- * and back, and that they saw it wake by itself (ADR 0074). The host keeps each one, beside the Later, and every window
+ * and back, pinned and not (#3205), and that they saw it wake by itself
+ * (ADR 0074). The host keeps each one, beside the Later, and every window
  * and machine reads it there, in the Thread's list. Only this file sends
  * them (architecture.test.ts), so none goes around what follows.
  *
@@ -49,11 +50,12 @@ import { ahead, archiveHolds, without } from "./list"
  * A mark the Person gives a Thread, not Banda's Mark that shows what it
  * calls them for: the turn they saw end; `latest`, the latest that ended,
  * as "Mark as read" has it; none, as "Mark as unread" does; archived, or
- * brought back; or what they saw of it waking by itself.
+ * brought back; pinned, or not; or what they saw of it waking by itself.
  */
 export type PersonMark =
   | { seen: TurnId | "latest" | null }
   | { archived: boolean }
+  | { pinned: boolean }
   | { woke: WokeSeen }
 
 /** A mark on its way: what it says, the command that carries it, and,
@@ -64,6 +66,7 @@ type Part<T> = { to: T; command: string; at?: number }
 export type Sending = {
   seen?: Part<TurnId | "latest" | null>
   archived?: Part<boolean>
+  pinned?: Part<boolean>
   woke?: Part<WokeSeen>
 }
 
@@ -114,7 +117,7 @@ function change(
   if (part) Object.assign(now, { [which]: part })
   else delete now[which]
   const next = { ...sendings }
-  if (now.seen || now.archived || now.woke) next[thread] = now
+  if (now.seen || now.archived || now.pinned || now.woke) next[thread] = now
   else delete next[thread]
   keep(engine, next)
 }
@@ -144,7 +147,9 @@ export async function mark(
       ? ["seen", mark.seen]
       : "archived" in mark
         ? ["archived", mark.archived]
-        : ["woke", mark.woke]
+        : "pinned" in mark
+          ? ["pinned", mark.pinned]
+          : ["woke", mark.woke]
   const command = newId()
   const sending = commandOf(engine, project, thread, mark, command)
   // Shown only as it goes: one the engine refuses at once leaves an
@@ -170,6 +175,7 @@ export async function mark(
 /** `mark` as the menu or the line that makes it names it. */
 export function actOf(mark: PersonMark): string {
   if ("archived" in mark) return mark.archived ? "Archive" : "Unarchive"
+  if ("pinned" in mark) return mark.pinned ? "Pin" : "Unpin"
   if ("woke" in mark) return "Dismiss"
   return mark.seen === null ? "Mark as unread" : "Mark as read"
 }
@@ -190,6 +196,8 @@ function commandOf(
     return mark.archived
       ? send("agents.archive", { thread })
       : send("agents.unarchive", { thread })
+  if ("pinned" in mark)
+    return send("agents.pin", { thread, pinned: mark.pinned })
   if ("woke" in mark)
     return send("agents.see_woke", { thread, seen: mark.woke })
   const { seen } = mark
@@ -233,6 +241,11 @@ function markedBy(thread: ListedThread, sending: Sending): ListedThread {
     now = ahead(without(now, "archived"), "unarchived")
   else if (sending.archived && !archiveHolds(now))
     now = ahead({ ...now, archived: { at: now.updated_at } }, "archived")
+  // A pin shows from when the Thread last changed, the host's time, till
+  // the host says its own.
+  if (sending.pinned?.to === false) now = without(now, "pinned")
+  else if (sending.pinned && now.pinned === undefined)
+    now = { ...now, pinned: now.updated_at }
   // What it saw of its waking moves forward only, as its host keeps it.
   const woke = sending.woke?.to
   const { later } = now
@@ -289,6 +302,7 @@ function settled(
     part?.at !== undefined && part.at <= at ? undefined : part
   let seen = heard(sending.seen)
   const archived = heard(sending.archived)
+  const pinned = heard(sending.pinned)
   const woke = heard(sending.woke)
   if (seen?.to === "latest") {
     const latest = seenOf(thread, "latest")
@@ -297,13 +311,15 @@ function settled(
   if (
     seen === sending.seen &&
     archived === sending.archived &&
+    pinned === sending.pinned &&
     woke === sending.woke
   )
     return sending
-  if (!seen && !archived && !woke) return undefined
+  if (!seen && !archived && !pinned && !woke) return undefined
   return {
     ...(seen && { seen }),
     ...(archived && { archived }),
+    ...(pinned && { pinned }),
     ...(woke && { woke }),
   }
 }

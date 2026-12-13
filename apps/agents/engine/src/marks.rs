@@ -3,8 +3,8 @@
 //! it. Each window kept them in its own storage before, so a window on
 //! another machine never knew them. Now every window and every Agent reads
 //! them in the list. Only the Person marks what they saw; an Agent of a
-//! trusted Project archives as they do (ADR 0162), which the kernel holds
-//! by the right `Manage`.
+//! trusted Project archives and pins as they do (ADR 0162), which the
+//! kernel holds by the right `Manage`.
 
 use crate::model::{Archived, Fact, ThreadId, TurnId};
 use crate::rules::archive::{holds, may_archive};
@@ -134,7 +134,35 @@ pub fn archive(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result
     }
     laters::wake(tx, author, Some(thread))?;
     store::set_archived(tx.sql(), thread, Some(Archived { at: tx.now() }))?;
-    emit(tx, author, thread, &Fact::ThreadArchived { thread })
+    emit(tx, author, thread, &Fact::ThreadArchived { thread })?;
+    // What is put away is no longer kept at hand (#3205).
+    pin(tx, author, thread, false)
+}
+
+/// What `agents.pin` is asked: the Thread, and whether it is pinned.
+#[derive(Deserialize, TS, schemars::JsonSchema)]
+#[ts(export_to = "agents/")]
+pub struct PinAsk {
+    /// The Thread's ID, as `threads` lists it.
+    pub thread: ThreadId,
+    /// True pins it, false takes its pin off.
+    pub pinned: bool,
+}
+
+/// Pins `thread` for its Person from now, or takes its pin off (#3205).
+/// One pinned already keeps its moment, so Pinned keeps its order; one
+/// not pinned stays so. Neither writes anything.
+pub fn pin(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    thread: ThreadId,
+    pinned: bool,
+) -> Result<(), Error> {
+    store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
+    if !store::set_pinned(tx.sql(), thread, pinned.then(|| tx.now()))? {
+        return Ok(());
+    }
+    emit(tx, author, thread, &Fact::ThreadPinned { thread, pinned })
 }
 
 /// Brings `thread` back from Archive for its Person. One not archived

@@ -459,6 +459,7 @@ function project(state: ThreadState, event: Event): ThreadState {
     case "thread.unseen":
     case "thread.archived":
     case "thread.unarchived":
+    case "thread.pinned":
     case "marks.moved":
       return next
     // What it waits on shows where that is, as a pull request's row.

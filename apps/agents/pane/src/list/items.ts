@@ -449,6 +449,37 @@ const archive: ItemAction = {
 }
 
 /**
+ * Pins the Thread, or takes its pin off, on its host, which keeps it as
+ * it keeps the other marks (#3205): the new window's card menu asks it
+ * so, with `pinned`, and draws Pinned from the list's `pinned`. It draws
+ * no row here: the old window's frame is frozen (ADR 0188, decision 7).
+ * A host away is sent nothing, as for an archive, and a toast says why;
+ * so does one the host refuses. Without `pinned`, nothing.
+ */
+const pin: ItemAction = {
+  id: "agents.pin-task",
+  section: "Tasks",
+  title: "Pin a Task on its host, or take its pin off",
+  unlisted: true,
+  args: {
+    ...itemArgs({
+      pinned: { flag: "true pins it, false takes its pin off" },
+    }),
+    required: ["pinned"],
+  },
+  group: "other",
+  row: () => null,
+  run: (window, args) => {
+    const at = threadAt(window, args)
+    const pinned = args?.pinned
+    if (!at || typeof pinned !== "boolean") return
+    const engine = reached(window, at, actOf({ pinned }))
+    if (engine)
+      void mark(engine, at.project, at.listed.id as ThreadId, { pinned })
+  },
+}
+
+/**
  * Deletes the Thread for good, on its host (ADR 0098, decision 14): the
  * Window's Delete… in Archive asks it so once its Person confirmed, and
  * draws that row and that dialog, as only Threads knows the Thread's
@@ -681,6 +712,7 @@ export const threadItems: readonly ItemAction[] = [
   later,
   wake,
   archive,
+  pin,
   remove,
   move,
   stop,

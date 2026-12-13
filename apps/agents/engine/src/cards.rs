@@ -108,6 +108,7 @@ pub fn of(
             kind: task.thread.kind,
             unread: task.unread,
             main: task.thread.main,
+            pinned: task.pinned,
         }
     };
     if !waits {

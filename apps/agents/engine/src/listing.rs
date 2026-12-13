@@ -31,39 +31,42 @@ pub fn listed(
 ) -> Result<Vec<ListedThread>, Error> {
     store::thread_rows(sql, only, limit)?
         .into_iter()
-        .map(|(thread, (agent, parent), (later, seen, archived))| {
-            let mut latest = store::last_begun(sql, thread.id)?;
-            if let Some(latest) = latest.as_mut() {
-                latest.into_wait = crate::waits::into_wait(sql, latest.turn)?;
-            }
-            let now = latest.as_ref().and_then(|latest| {
-                let (turn, now) = doing.get(&thread.id)?;
-                let runs = latest.turn == *turn && latest.state == TurnState::Running;
-                runs.then(|| now.clone())
-            });
-            Ok(ListedThread {
-                agent,
-                parent,
-                subagents: subagents(sql, thread.id, latest.as_ref())?,
-                crew: crew(sql, thread.id)?,
-                crew_ended: store::crew_went_on(sql, thread.id, latest.as_ref())?,
-                stands: None,
-                latest,
-                asking: asking(sql, thread.id)?,
-                message: store::latest_message(sql, thread.id)?,
-                waits: store::waits(sql, thread.id)?,
-                later,
-                seen,
-                unread: match thread.kind {
-                    TaskKind::Arc => store::unread(sql, thread.id)?,
-                    TaskKind::Task => 0,
-                },
-                archived,
-                now: now.unwrap_or_default(),
-                changed_lines: store::last_changed_lines(sql, thread.id)?,
-                thread,
-            })
-        })
+        .map(
+            |(thread, (agent, parent), (later, seen, archived, pinned))| {
+                let mut latest = store::last_begun(sql, thread.id)?;
+                if let Some(latest) = latest.as_mut() {
+                    latest.into_wait = crate::waits::into_wait(sql, latest.turn)?;
+                }
+                let now = latest.as_ref().and_then(|latest| {
+                    let (turn, now) = doing.get(&thread.id)?;
+                    let runs = latest.turn == *turn && latest.state == TurnState::Running;
+                    runs.then(|| now.clone())
+                });
+                Ok(ListedThread {
+                    agent,
+                    parent,
+                    subagents: subagents(sql, thread.id, latest.as_ref())?,
+                    crew: crew(sql, thread.id)?,
+                    crew_ended: store::crew_went_on(sql, thread.id, latest.as_ref())?,
+                    stands: None,
+                    latest,
+                    asking: asking(sql, thread.id)?,
+                    message: store::latest_message(sql, thread.id)?,
+                    waits: store::waits(sql, thread.id)?,
+                    later,
+                    seen,
+                    unread: match thread.kind {
+                        TaskKind::Arc => store::unread(sql, thread.id)?,
+                        TaskKind::Task => 0,
+                    },
+                    archived,
+                    pinned,
+                    now: now.unwrap_or_default(),
+                    changed_lines: store::last_changed_lines(sql, thread.id)?,
+                    thread,
+                })
+            },
+        )
         .collect()
 }
 

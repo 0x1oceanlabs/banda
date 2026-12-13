@@ -1495,6 +1495,10 @@ pub struct TaskCard {
     #[ts(optional, as = "Option<u32>")]
     #[serde(default, skip_serializing_if = "unread_none")]
     pub unread: u32,
+    /// When its Person pinned it, as its row says (`ListedThread::pinned`).
+    #[ts(optional, type = "number")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned: Option<i64>,
 }
 
 /// Whether there is nothing unread, so `unread` is left out.
@@ -1650,6 +1654,12 @@ pub struct ListedThread {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived: Option<Archived>,
+    /// When its Person pinned it (#3205), in the host's milliseconds: the
+    /// window keeps Pinned in this order. Archive takes the pin off; a
+    /// Later keeps it. Left out when it is not pinned.
+    #[ts(optional, type = "number")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned: Option<i64>,
     /// What it does while a turn of its runs (ADR 0099, decision 11):
     /// only its host's memory holds it, and `agents.doing` says each
     /// change.
@@ -2002,6 +2012,10 @@ pub enum Fact {
     /// took it out (ADR 0074, decision 4).
     #[serde(rename = "thread.unarchived")]
     ThreadUnarchived { thread: ThreadId },
+    /// The Person pinned the Thread, or took its pin off (#3205): archive
+    /// takes it off too. A pin's moment is the event's own `at`.
+    #[serde(rename = "thread.pinned")]
+    ThreadPinned { thread: ThreadId, pinned: bool },
     /// A window moved the marks it kept of the Project's Threads to their
     /// host, once (`agents.import_marks`, ADR 0096, decision 9). It names
     /// no Thread: a list reads itself again.
