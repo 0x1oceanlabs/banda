@@ -93,6 +93,9 @@ export function AccountLogin({
       setJob(await engine.call("harnesses.login_account", { harness, way }))
     })
   const who = read.state === "ready" ? read.value.signed_in_as : undefined
+  // Its ways, where a sign-in is wanted: not signed in, or a turn needs it.
+  const offer = needed || !who?.signed_in
+  const ways = read.state === "ready" && offer ? read.value.ways : undefined
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {read.state === "loading" && (
@@ -106,7 +109,7 @@ export function AccountLogin({
           Signed in · {[who.label, who.email].filter(Boolean).join(" · ")}
         </p>
       )}
-      {notice && (needed || !who?.signed_in) && (
+      {notice && offer && (
         <p role="status" className="text-ui text-muted-foreground">
           {notice}
         </p>
@@ -170,25 +173,24 @@ export function AccountLogin({
         </>
       ) : (
         <>
-          {read.state === "ready" &&
-            (needed || !who?.signed_in) &&
-            read.value.ways.length === 0 && (
-              <p className="text-ui text-muted-foreground">
-                It has no sign-in to run here: its key is changed in Settings.
-              </p>
-            )}
-          {read.state === "ready" && (needed || !who?.signed_in) && (
-            <div className="flex flex-wrap gap-2">
-              {read.value.ways.map((way) => (
-                <Button
-                  key={way.id}
-                  disabled={busy}
-                  onClick={() => start(way.id)}
-                >
-                  {way.name}
-                </Button>
-              ))}
-            </div>
+          {ways?.length === 0 ? (
+            <p className="text-ui text-muted-foreground">
+              It has no sign-in to run here: its key is changed in Settings.
+            </p>
+          ) : (
+            ways && (
+              <div className="flex flex-wrap gap-2">
+                {ways.map((way) => (
+                  <Button
+                    key={way.id}
+                    disabled={busy}
+                    onClick={() => start(way.id)}
+                  >
+                    {way.name}
+                  </Button>
+                ))}
+              </div>
+            )
           )}
           <Button
             variant="ghost"
