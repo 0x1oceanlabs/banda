@@ -34,4 +34,8 @@ plan?: Array<TaskStep>,
 /**
  * Its kind (ADR 0185), left out for an ordinary Task.
  */
-kind?: TaskKind, };
+kind?: TaskKind, 
+/**
+ * Whether it is its Person's main Arc (ADR 0187); left out when not.
+ */
+main?: boolean, };

@@ -295,6 +295,17 @@ pub fn can(
     }
 }
 
+/// Refused for its Person's main Arc, which is never `what`: archived,
+/// deleted nor turned back into a Task (ADR 0187).
+pub fn kept(main: bool, what: &str) -> Result<(), Refusal> {
+    match main {
+        true => Err(Refusal::forbidden(format!(
+            "This is your Person's main Arc: it is never {what}."
+        ))),
+        false => Ok(()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

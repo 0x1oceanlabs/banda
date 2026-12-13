@@ -5,9 +5,9 @@
 //! own Task, up the chain. The kernel asks once for each Agent, and its
 //! Agent stands as that Person.
 
-use crate::model::ThreadId;
+use crate::model::{ArcOf, ThreadId};
 use crate::store;
-use banda_kernel::{Error, ModuleProject, Participant, PersonId};
+use banda_kernel::{AgentId, Error, ModuleProject, Participant, PersonId, ProjectId};
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// The port the kernel asks.
@@ -61,6 +61,34 @@ pub fn acts_for(sql: &Connection, thread: ThreadId) -> Result<Option<PersonId>, 
     Ok(None)
 }
 
+/// The Arcs of `sql`, the Project `here`'s, but those in the Archive, each
+/// with the Person it acts for and its Agent (ADR 0185): what `wakes.rs`
+/// and `arcs.rs` read alike.
+pub fn arcs(sql: &Connection, here: ProjectId) -> Result<Vec<(PersonId, AgentId, ArcOf)>, Error> {
+    let mut read = sql.prepare(
+        "SELECT id, agent, hears, main FROM agents_threads WHERE kind = 'arc' AND archived IS NULL",
+    )?;
+    let rows = read.query_map(params![], |row| {
+        let hears: Option<String> = row.get(2)?;
+        let arc = ArcOf {
+            task: row.get(0)?,
+            project: here,
+            hears: hears.and_then(|hears| serde_json::from_str(&hears).ok()),
+            main: row.get(3)?,
+            asleep: false,
+        };
+        Ok((row.get::<_, AgentId>(1)?, arc))
+    })?;
+    let mut arcs = Vec::new();
+    for row in rows {
+        let (agent, arc) = row?;
+        if let Some(person) = acts_for(sql, arc.task)? {
+            arcs.push((person, agent, arc));
+        }
+    }
+    Ok(arcs)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -81,6 +109,7 @@ mod tests {
         let thread = |author: Participant, agent: AgentId| {
             let summary = ThreadSummary {
                 kind: Default::default(),
+                main: false,
                 id: ThreadId::new(),
                 harness: "fake".to_owned(),
                 title: "Work".to_owned(),

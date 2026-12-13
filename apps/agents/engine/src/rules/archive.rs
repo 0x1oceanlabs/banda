@@ -4,11 +4,14 @@
 //! Thread's times and state, all the engine's.
 
 use crate::model::{Archived, ListedThread};
+use crate::rules::kept;
 use banda_kernel::Refusal;
 
 /// Whether a Thread may be archived: not one at work, and not one that
-/// asks, as what calls its Person is never put away.
-pub fn may_archive(works: bool, asks: bool) -> Result<(), Refusal> {
+/// asks, as what calls its Person is never put away; nor their main Arc
+/// (ADR 0187), as an archived Task goes by itself in time.
+pub fn may_archive(main: bool, works: bool, asks: bool) -> Result<(), Refusal> {
+    kept(main, "archived")?;
     idle(works, asks, ("archiving", "archive"))
 }
 
@@ -16,13 +19,15 @@ pub fn may_archive(works: bool, asks: bool) -> Result<(), Refusal> {
 /// to delete, so one that left it since its Person chose Delete, as a
 /// Later woke it or a message came, keeps what came. And, as for archive,
 /// not one at work, nor one that asks, so no turn goes on writing into a
-/// Thread that is gone.
+/// Thread that is gone. Nor their main Arc, ever.
 pub fn may_delete(
+    main: bool,
     archived: Option<Archived>,
     changed: i64,
     works: bool,
     asks: bool,
 ) -> Result<(), Refusal> {
+    kept(main, "deleted")?;
     idle(works, asks, ("deleting", "delete"))?;
     if !holds(archived, changed, works, asks) {
         return Err(Refusal::conflict(
@@ -75,18 +80,18 @@ mod tests {
 
     #[test]
     fn a_thread_at_work_or_that_asks_is_never_archived() {
-        assert!(may_archive(false, false).is_ok());
+        assert!(may_archive(false, false, false).is_ok());
         let words = |refused: Result<(), Refusal>| refused.unwrap_err().message;
         assert_eq!(
-            words(may_archive(true, false)),
+            words(may_archive(false, true, false)),
             "This Task is at work: archive it once its turn ends."
         );
         assert_eq!(
-            words(may_archive(false, true)),
+            words(may_archive(false, false, true)),
             "This Task asks its Person: answer it before archiving it."
         );
         assert!(
-            words(may_archive(true, true)).contains("answer it"),
+            words(may_archive(false, true, true)).contains("answer it"),
             "it asks first"
         );
         let archived = Some(Archived { at: AT });
@@ -98,19 +103,22 @@ mod tests {
     #[test]
     fn only_an_idle_thread_in_archive_is_deleted() {
         let archived = Some(Archived { at: AT });
-        assert!(may_delete(archived, AT, false, false).is_ok());
+        assert!(may_delete(false, archived, AT, false, false).is_ok());
         let words = |refused: Result<(), Refusal>| refused.unwrap_err().message;
         assert_eq!(
-            words(may_delete(archived, AT, true, false)),
+            words(may_delete(false, archived, AT, true, false)),
             "This Task is at work: delete it once its turn ends."
         );
         assert_eq!(
-            words(may_delete(archived, AT, false, true)),
+            words(may_delete(false, archived, AT, false, true)),
             "This Task asks its Person: answer it before deleting it."
         );
         let elsewhere = "This Task is not in Archive: archive it before deleting it.";
-        assert_eq!(words(may_delete(archived, AT + 1, false, false)), elsewhere);
-        assert_eq!(words(may_delete(None, 0, false, false)), elsewhere);
+        assert_eq!(
+            words(may_delete(false, archived, AT + 1, false, false)),
+            elsewhere
+        );
+        assert_eq!(words(may_delete(false, None, 0, false, false)), elsewhere);
     }
 
     #[test]

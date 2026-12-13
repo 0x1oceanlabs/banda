@@ -27,15 +27,30 @@ PR.
 - **A Task is of a kind** (ADR 0185): an ordinary one, or an Arc, which
   keeps its Person's work in view (`TaskKind`, `agents_threads.kind`, on
   `ThreadSummary` and `TaskCard`, said by `thread.kind`). Only
-  `agents.make_arc` writes it (`arcs.rs`), in a trusted Project, and it
-  needs `Trust`, as `projects.trust` does: only the Person makes an Arc,
-  since an Arc is woken unasked, which widens what its Agent does. An
-  Arc hears every Project, or those `hears` names (none named is every
-  one).
+  `agents.make_arc` writes it (`arcs.rs`), in a trusted Project. Since an
+  Arc is woken unasked, which widens what its Agent does, a Person makes
+  one with `Trust`, as `projects.trust` asks, and of Agents only that of
+  their main Arc does, of a Task of their own Person in its own Project,
+  as its call says who it is; none turns one back. An Arc hears every
+  Project, or those `hears` names (none named is every one).
   An Arc's row and card count its `unread` (ADR 0187, decision 8): the
   messages its own Agent wrote its Person in the turns after `seen`, or
   in its latest turn that began when none is seen, but a turn another
   Task asked (`store::unread`, for Arcs alone in `listing::listed`).
+
+- **A Person has one main Arc** (ADR 0187; `arcs.rs`), the others under
+  it: `agents_threads.main`, `main` on the card and `agents.arcs`. It is
+  elected, never asked (effect `arc-main`, as an Arc is made and as the
+  engine opens a trusted Project, after a second for the network): where
+  each machine of the Person's answered `agents.arcs` and no Arc there is
+  main, the oldest of theirs, its ID the lowest, becomes main, written by
+  its own Project alone, so two machines elect the same one. While one
+  does not answer, or the write fails, it reads again some hour, then at
+  the next start; till then none is main. Of a Project not trusted,
+  `agents.arcs` says the main Arc alone, `asleep`: woken by nothing, but
+  no other is elected beside it. The main Arc is never turned back,
+  archived, by the Person or a window's marks, nor deleted
+  (`rules/archive.rs`); put off, it may be.
 
 - **A Task at its Person's turn wakes their Arcs** (ADR 0185, decisions
   6 and 7; `wakes.rs`). The listener `arc-wakes` hears `thread.stands`;

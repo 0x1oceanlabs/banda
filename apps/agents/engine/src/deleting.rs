@@ -37,7 +37,8 @@ pub fn delete(
         .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
     let changed = summary.updated_at;
     let (works, asks) = marks::state(tx.sql(), thread)?;
-    may_delete(store::archived(tx.sql(), thread)?, changed, works, asks)?;
+    let archived = store::archived(tx.sql(), thread)?;
+    may_delete(summary.main, archived, changed, works, asks)?;
     // What waits in it, as in a queue held since a stop, is taken back
     // first, as a withdraw takes it, so a message another Thread's Agent
     // wrote answers that Thread while this one is there still (ADR 0019).

@@ -26,16 +26,14 @@
 //! for each Arc it picks.
 
 use crate::counts;
-use crate::model::{Calls, Stands, TaskKind, ThreadId, TurnId};
+use crate::model::{ArcOf, Calls, Stands, TaskKind, ThreadId, TurnId, gathered};
 use crate::{elsewhere, starters, store, waits};
 use banda_kernel::{
     AgentId, Call, CommandId, Effect, Error, EventFilter, Listener, ModuleProject, Outcome,
-    Participant, PersonId, ProjectId, ReadEverywhere, Refusal, Retry, Right, Tx, Undelivered,
-    decode,
+    Participant, PersonId, ProjectId, Refusal, Retry, Right, Tx, Undelivered,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
-use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -89,18 +87,6 @@ pub struct ArcWake {
     #[serde(default)]
     #[ts(optional)]
     pub mark: Option<TurnId>,
-}
-
-/// An Arc of a Project, as `agents.arcs` says it to its caller's Person:
-/// the Projects it hears, none for all.
-#[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(export_to = "agents/")]
-pub struct ArcOf {
-    pub task: ThreadId,
-    pub project: ProjectId,
-    #[serde(default)]
-    #[ts(optional)]
-    pub hears: Option<Vec<ProjectId>>,
 }
 
 /// The [`WAKE`] effect: `task`, whose Agent is `agent`, wakes Arcs.
@@ -214,14 +200,12 @@ fn latest_turn(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Err
 }
 
 /// This Project's Arcs of its caller's Person, as `agents.arcs` answers:
-/// none in a Project not trusted, whose Arcs wake for nothing, so a fact
-/// goes to those that hear all instead, and none to a caller whose Person
+/// in a Project not trusted, whose Arcs wake for nothing, the main one
+/// alone, asleep, so a fact goes to those that hear all instead, and none
+/// to a caller whose Person
 /// this machine does not know. Each machine names its Persons its own way
 /// (ADR 0179, decision 19), so the one that answers sorts them.
 pub async fn answer(call: &Call) -> Result<Vec<ArcOf>, Refusal> {
-    if !call.project().trusted() {
-        return Ok(Vec::new());
-    }
     match call.own(Right::Read).await {
         Ok(person) => arcs(call.project(), person).await,
         Err(_) => Ok(Vec::new()),
@@ -286,30 +270,23 @@ fn at_turn_in(sql: &Connection, here: ProjectId, person: PersonId) -> Result<Vec
 
 /// `person`'s Arcs of `project`, but those in the Archive.
 async fn arcs(project: &ModuleProject, person: PersonId) -> Result<Vec<ArcOf>, Refusal> {
-    let here = project.id();
-    let read = move |sql: &Connection| arcs_in(sql, here, person);
+    let (here, asleep) = (project.id(), !project.trusted());
+    let read = move |sql: &Connection| arcs_in(sql, here, person, asleep);
     Ok(project.read(read).await?)
 }
 
-/// `person`'s Arcs of `sql`, the Project `here`'s.
-fn arcs_in(sql: &Connection, here: ProjectId, person: PersonId) -> Result<Vec<ArcOf>, Error> {
-    let mut read = sql
-        .prepare("SELECT id, hears FROM agents_threads WHERE kind = 'arc' AND archived IS NULL")?;
-    let rows = read.query_map(params![], |row| {
-        Ok((row.get::<_, ThreadId>(0)?, row.get::<_, Option<String>>(1)?))
-    })?;
-    let mut arcs = Vec::new();
-    for row in rows {
-        let (task, hears) = row?;
-        if starters::acts_for(sql, task)? == Some(person) {
-            arcs.push(ArcOf {
-                task,
-                project: here,
-                hears: hears.and_then(|hears| serde_json::from_str(&hears).ok()),
-            });
-        }
-    }
-    Ok(arcs)
+/// `person`'s Arcs of `sql`, the Project `here`'s, `asleep` where it is
+/// not trusted: then the main one alone, so none is elected beside it, as
+/// an engine that knows no `asleep` would wake the rest.
+fn arcs_in(
+    sql: &Connection,
+    here: ProjectId,
+    person: PersonId,
+    asleep: bool,
+) -> Result<Vec<ArcOf>, Error> {
+    let arcs = starters::arcs(sql, here)?.into_iter();
+    let theirs = arcs.filter(|(whose, _, arc)| *whose == person && (arc.main || !asleep));
+    Ok(theirs.map(|(_, _, arc)| ArcOf { asleep, ..arc }).collect())
 }
 
 /// The Arcs of this engine's Persons, as last read, until when they
@@ -353,6 +330,7 @@ impl Known {
             .await;
         let (elsewhere, answered, _) = gathered::<ArcOf>(read);
         all.extend(elsewhere);
+        all.retain(|arc| !arc.asleep);
         let stands = if whole && answered { FRESH } else { AGAIN };
         let mut known = self.0.lock().unwrap();
         if known.0 == began {
@@ -362,24 +340,6 @@ impl Known {
         }
         all
     }
-}
-
-/// What `read` gathered, decoded; whether each Project that was asked
-/// answered, and whether each machine was reached.
-fn gathered<T: DeserializeOwned>(read: ReadEverywhere) -> (Vec<T>, bool, bool) {
-    let reached = read.elsewhere.iter().all(|one| one.read.is_some());
-    let mut answers = read.here;
-    for one in read.elsewhere {
-        answers.extend(one.read.unwrap_or_default());
-    }
-    let (mut all, mut answered) = (Vec::new(), true);
-    for answer in answers {
-        match decode::<Vec<T>>(answer) {
-            Ok(found) => all.extend(found),
-            Err(_) => answered = false,
-        }
-    }
-    (all, answered, reached)
 }
 
 /// The Arcs of `arcs` a fact of `task`, of Project `of`, goes to first:
@@ -624,7 +584,7 @@ pub async fn catch_up(project: ModuleProject, effect: &Effect, known: &Known) ->
         let Some(person) = starters::acts_for(sql, arc)? else {
             return Ok(None);
         };
-        let this = arcs_in(sql, here, person)?
+        let this = arcs_in(sql, here, person, false)?
             .into_iter()
             .find(|one| one.task == arc);
         Ok(this.map(|this| (person, this)))
@@ -690,6 +650,8 @@ mod tests {
             task: ThreadId::new(),
             project: ProjectId::new(),
             hears,
+            main: false,
+            asleep: false,
         }
     }
 

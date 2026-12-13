@@ -10673,63 +10673,226 @@ async fn a_person_renames_a_thread_and_a_blank_title_brings_its_first_message_ba
     assert_eq!(refused.code, Code::NotFound);
 }
 
+/// `who` makes `task` of `world` an Arc, or turns it back, called in
+/// `project`.
+async fn arc_by(
+    world: &World,
+    who: Participant,
+    project: ProjectId,
+    task: &Value,
+    arc: bool,
+) -> Result<Value, banda_kernel::Refusal> {
+    let params = json!({ "task": task, "arc": arc });
+    arc_asked(world, who, project, params).await
+}
+
+/// `who` calls `agents.make_arc` with `params`, in `project`.
+async fn arc_asked(
+    world: &World,
+    who: Participant,
+    project: ProjectId,
+    params: Value,
+) -> Result<Value, banda_kernel::Refusal> {
+    let passed = Caller {
+        only: Some(project),
+        ..Caller::from(who)
+    };
+    let command = Some(CommandId::new());
+    let made = world
+        .kernel
+        .call(passed, "agents.make_arc", Some(project), command, params);
+    made.await
+}
+
+/// Whether `task` of `world` is its Person's main Arc, as its card says.
+async fn main_arc(world: &World, task: &Value) -> bool {
+    world.thread(task).await.thread.main
+}
+
+/// ADR 0185, decision 4, and ADR 0187: the Person makes an Arc in a
+/// Project they trust, and so does the Agent of their main Arc, of a Task
+/// of theirs in its own Project; no other Agent does. Their first Arc is
+/// main, and the main Arc is never turned back, archived nor deleted.
 #[tokio::test]
-async fn only_the_person_makes_a_task_an_arc_and_only_in_a_project_they_trust() {
+async fn the_person_and_their_main_arc_alone_make_an_arc_and_the_main_one_stays() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
-    let (thread, _) = world.finish(None, "keep it all in view").await;
     let person = world.person();
-    let make = |who: Participant, arc: bool| {
-        let params = json!({ "task": thread, "arc": arc });
-        let passed = Caller {
-            only: Some(world.project),
-            ..Caller::from(who)
-        };
-        (world.kernel).call(
-            passed,
-            "agents.make_arc",
-            Some(world.project),
-            Some(CommandId::new()),
-            params,
-        )
+    let here = world.project;
+    let (main, _) = world.finish(None, "keep it all in view").await;
+    let (under, _) = world.finish(None, "keep work in view").await;
+    let (task, _) = world.finish(None, "a task").await;
+    let agent = async |task: &Value| Participant::Agent(world.listed(task).await.agent);
+    let refused = async |made: Result<Value, banda_kernel::Refusal>| {
+        let refused = made.unwrap_err();
+        assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
     };
-    let kind = |listed: banda_agents::model::ListedThread| listed.thread.kind;
-    assert_eq!(kind(world.listed(&thread).await), TaskKind::Task);
 
-    // Its Agent may not, even where its Person trusts the Project (ADR
-    // 0185, decision 4): an Arc is woken unasked.
-    let agent = Participant::Agent(world.listed(&thread).await.agent);
-    let refused = make(agent, true).await.unwrap_err();
-    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+    // A Person with no `Trust` here may not (as a viewer: the kernel
+    // holds that); nor may an ordinary Task's Agent, even where its
+    // Person trusts the Project: an Arc is woken unasked.
+    let stranger = Participant::Person(PersonId::new());
+    refused(arc_by(&world, stranger, here, &main, true).await).await;
+    refused(arc_by(&world, agent(&task).await, here, &under, true).await).await;
 
-    // The Person makes it an Arc; the card and the fact say so.
-    make(person, true).await.unwrap();
-    assert_eq!(kind(world.listed(&thread).await), TaskKind::Arc);
-    assert_eq!(world.thread(&thread).await.thread.kind, TaskKind::Arc);
+    // The Person makes it an Arc: their first, it is elected main.
+    arc_by(&world, person, here, &main, true).await.unwrap();
+    world.until(&main, |v| v.thread.main).await;
+    assert_eq!(world.thread(&main).await.thread.kind, TaskKind::Arc);
     let listing = json!({ "short": true });
-    let listed = world
-        .call(person, "agents.tasks", listing.clone())
-        .await
-        .unwrap();
-    assert_eq!(listed["cards"][0]["kind"], "arc");
+    let listed = world.call(person, "agents.tasks", listing.clone()).await;
+    let cards = listed.unwrap()["cards"].clone();
+    let card = (cards.as_array().unwrap().iter())
+        .find(|card| card["task"] == main)
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (&card["kind"], &card["main"]),
+        (&json!("arc"), &json!(true))
+    );
     let said = world.facts("thread.kind").await;
-    assert_eq!(said.len(), 1);
     assert_eq!(said[0].author, person);
     // An Arc made again writes nothing.
-    make(person, true).await.unwrap();
-    assert_eq!(world.facts("thread.kind").await.len(), 1);
+    let kinds = said.len();
+    arc_by(&world, person, here, &main, true).await.unwrap();
+    assert_eq!(world.facts("thread.kind").await.len(), kinds);
 
-    // In a Project the Person does not trust, none becomes an Arc, and an
-    // Arc may still go back to an ordinary Task.
-    let trust = |trusted: bool| json!({ "project": world.project, "trusted": trusted });
+    // The next Arc is under it, and its Agent makes none.
+    arc_by(&world, person, here, &under, true).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!main_arc(&world, &under).await);
+    refused(arc_by(&world, agent(&under).await, here, &task, true).await).await;
+
+    // The main Arc's Agent makes a Task of its Person's here an Arc,
+    // recorded as its own, and turns none back.
+    let by_main = agent(&main).await;
+    arc_by(&world, by_main, here, &task, true).await.unwrap();
+    assert_eq!(world.thread(&task).await.thread.kind, TaskKind::Arc);
+    assert_eq!(
+        world.facts("thread.kind").await.last().unwrap().author,
+        by_main
+    );
+    refused(arc_by(&world, by_main, here, &task, false).await).await;
+    // Nor changes what an Arc hears.
+    let hears = json!({ "task": under, "arc": true, "hears": [here] });
+    refused(arc_asked(&world, by_main, here, hears).await).await;
+    // Nor a Task of another Person (arcs.rs's test).
+    let (another, _) = world.finish(None, "another").await;
+    // Nor one of another Project, called there.
+    let (beside, _) = world.beside("Beside").await;
+    let (elsewhere, _) = beside.finish(None, "elsewhere").await;
+    refused(arc_by(&world, by_main, beside.project, &elsewhere, true).await).await;
+
+    // The main Arc is never turned back, archived nor deleted.
+    refused(arc_by(&world, person, here, &main, false).await).await;
+    refused(world.archive(person, &main, true).await).await;
+    refused(world.delete(person, &main).await).await;
+    // It hears every Project: the Person narrows it to none.
+    let narrowed = json!({ "task": main, "arc": true, "hears": [here] });
+    refused(arc_asked(&world, person, here, narrowed).await).await;
+    let marks = json!({ "archived": [main] });
+    let moved = world.call(person, "agents.import_marks", marks).await;
+    assert_eq!(moved.unwrap()["count"], 0, "a window's archive leaves it");
+    assert!(main_arc(&world, &main).await);
+
+    // In a Project the Person does not trust, none becomes an Arc, by
+    // them or by their main Arc, and one under it goes back to a Task.
+    let trust = |trusted: bool| json!({ "project": here, "trusted": trusted });
     let untrusted = world.call_in(None, person, "projects.trust", trust(false));
     untrusted.await.unwrap();
-    make(person, false).await.unwrap();
-    assert_eq!(kind(world.listed(&thread).await), TaskKind::Task);
-    let refused = make(person, true).await.unwrap_err();
-    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
-    let listed = world.call(person, "agents.tasks", listing).await;
-    assert!(listed.unwrap()["cards"][0].get("kind").is_none());
+    refused(arc_by(&world, by_main, here, &another, true).await).await;
+    refused(arc_by(&world, person, here, &another, true).await).await;
+    arc_by(&world, person, here, &under, false).await.unwrap();
+    assert_eq!(world.thread(&under).await.thread.kind, TaskKind::Task);
+}
+
+/// ADR 0187: a Person with Arcs and none main, as before it, has the
+/// oldest elected as the engine opens its Projects, once; never two.
+#[test]
+fn the_oldest_arc_of_a_person_with_none_main_is_elected_as_the_engine_starts() {
+    let root = tempfile::tempdir().unwrap();
+    let first = tokio::runtime::Runtime::new().unwrap();
+    let (owner, work, home, oldest, newer) = first.block_on(async {
+        let world = World::new(root.path()).await;
+        let (home, _) = world.beside("Home").await;
+        let (oldest, _) = world.finish(None, "first").await;
+        let (newer, _) = home.finish(None, "second").await;
+        // The newer is made an Arc first, and elected main alone.
+        make_arc(&home, &newer, None).await;
+        home.until(&newer, |v| v.thread.main).await;
+        make_arc(&world, &oldest, Some(vec![home.project])).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(!main_arc(&world, &oldest).await);
+        (world.owner, world.project, home.project, oldest, newer)
+    });
+    first.shutdown_timeout(Duration::from_secs(5));
+    let_go(root.path());
+    // As before ADR 0187: no Arc is main.
+    for project in [work, home] {
+        let store = root.path().join(".data/projects").join(project.to_string());
+        let sql = rusqlite::Connection::open(store.join("project.sqlite3")).unwrap();
+        sql.execute("UPDATE agents_threads SET main = 0", [])
+            .unwrap();
+    }
+    let second = tokio::runtime::Runtime::new().unwrap();
+    second.block_on(async {
+        let kernel = World::open(root.path(), owner).await;
+        let world = |project| World {
+            kernel: kernel.clone(),
+            owner,
+            project,
+            harness: "fake".into(),
+        };
+        let (world, home) = (world(work), world(home));
+        assert!(!main_arc(&world, &oldest).await);
+        world.until(&oldest, |v| v.thread.main).await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(!main_arc(&home, &newer).await);
+        // Elected, it hears every Project (ADR 0187, decision 3).
+        let arcs = world.call_in(Some(work), world.person(), "agents.arcs", json!({}));
+        let arcs = arcs.await.unwrap();
+        let elected = arcs
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|arc| arc["task"] == oldest);
+        assert_eq!(elected.unwrap()["hears"], Value::Null);
+    });
+}
+
+/// ADR 0187: a Person's main Arc is elected only once each machine of
+/// theirs answered, and then on the machine of the oldest alone.
+#[tokio::test]
+async fn a_main_arc_is_elected_once_every_machine_answered_on_the_oldests() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let owner = PersonId::new();
+    let on_arc = World::open_with(arc.path(), owner, named("arc")).await;
+    let on_arc = World::in_a_project(on_arc, owner, "fake").await;
+    let on_mac = World::open_with(mac.path(), owner, named("m1pro")).await;
+    let on_mac = World::in_a_project(on_mac, owner, "fake").await;
+    let (to_mac, to_arc) = (Switches::default(), Switches::default());
+    joined(&on_arc, &on_mac, to_mac.clone(), to_arc.clone());
+    to_mac.away.store(true, SeqCst);
+    to_arc.away.store(true, SeqCst);
+
+    // Each machine holds an Arc, the Mac's the oldest, as neither reaches
+    // the other: neither is main.
+    let (oldest, _) = on_mac.finish(None, "oldest").await;
+    let (newer, _) = on_arc.finish(None, "newer").await;
+    make_arc(&on_mac, &oldest, None).await;
+    make_arc(&on_arc, &newer, None).await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(!main_arc(&on_mac, &oldest).await);
+    assert!(!main_arc(&on_arc, &newer).await);
+
+    // Once they answer each other, the Mac's is, and arc's is not.
+    to_mac.away.store(false, SeqCst);
+    to_arc.away.store(false, SeqCst);
+    on_mac
+        .until_within(Duration::from_secs(30), &oldest, |v| v.thread.main)
+        .await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(!main_arc(&on_arc, &newer).await);
 }
 
 #[tokio::test]
@@ -16772,17 +16935,7 @@ async fn make_arc(world: &World, task: &Value, hears: Option<Vec<ProjectId>>) {
     if let Some(hears) = hears {
         params["hears"] = json!(hears);
     }
-    let passed = Caller {
-        only: Some(world.project),
-        ..Caller::from(world.person())
-    };
-    let made = world.kernel.call(
-        passed,
-        "agents.make_arc",
-        Some(world.project),
-        Some(CommandId::new()),
-        params,
-    );
+    let made = arc_asked(world, world.person(), world.project, params);
     made.await.unwrap();
 }
 
@@ -16831,10 +16984,12 @@ async fn an_arc_that_names_a_project_hears_it_and_one_that_hears_all_the_rest() 
     let (home, _) = work.beside("Home").await;
     let (other, _) = work.beside("Other").await;
     let (third, _) = work.beside("Third").await;
-    let (naming, _) = home.finish(None, "work's").await;
-    make_arc(&home, &naming, Some(vec![work.project])).await;
+    // The main Arc hears all: it is made first.
     let (all, _) = other.finish(None, "all of it").await;
     make_arc(&other, &all, None).await;
+    other.until(&all, |v| v.thread.main).await;
+    let (naming, _) = home.finish(None, "work's").await;
+    make_arc(&home, &naming, Some(vec![work.project])).await;
 
     // Work's Task goes to the Arc that names Work, and to no other.
     let (of_work, _) = work.finish(None, "for work").await;
@@ -16863,10 +17018,13 @@ async fn an_arc_on_another_machine_is_woken_and_one_that_hears_all_when_it_is_aw
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (on_arc, on_mac, Switches { away, .. }) = two_machines(arc.path(), mac.path()).await;
     let (home, _) = on_arc.beside("Home").await;
-    let (naming, _) = on_mac.finish(None, "arc's work").await;
-    make_arc(&on_mac, &naming, Some(vec![on_arc.project])).await;
+    // The main Arc hears all: the oldest, it is elected. Arcs elsewhere
+    // are read again after ten minutes: both are made before.
     let (all, _) = home.finish(None, "all of it").await;
+    let (naming, _) = on_mac.finish(None, "arc's work").await;
     make_arc(&home, &all, None).await;
+    make_arc(&on_mac, &naming, Some(vec![on_arc.project])).await;
+    home.until(&all, |v| v.thread.main).await;
 
     // A Task on arc wakes the Arc on the Mac that names its Project.
     let (first, _) = on_arc.finish(None, "first").await;
