@@ -409,3 +409,14 @@ test("a Thread whose Agent went into a wait carries what it told its Person of i
   })
   expect(listedOf(called, "Claude").mark).toBe("done")
 })
+
+test("an Arc lists that it is one, whether it is the main one, and its engine's count of unread messages; an ordinary Task says none of it (ADR 0187, decision 8)", () => {
+  expect(listedOf(thread(), "Claude").arc).toBeUndefined()
+  expect(listedOf(thread({ kind: "task", unread: 3 }), "Claude").arc).toBe(
+    undefined
+  )
+  expect(listedOf(thread({ kind: "arc" }), "Claude").arc).toEqual({})
+  expect(
+    listedOf(thread({ kind: "arc", main: true, unread: 3 }), "Claude").arc
+  ).toEqual({ main: true, unread: 3 })
+})

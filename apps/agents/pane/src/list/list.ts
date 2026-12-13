@@ -96,6 +96,18 @@ export function threadsSource(
   }
 }
 
+/** The facts that may move how many messages an Arc's Person has not
+ * read, or whether it counts in its list's sum (the engine's `UNREAD`). */
+const MOVES_UNREAD: ReadonlySet<Fact["kind"]> = new Set([
+  "message.posted",
+  "turn.started",
+  "thread.seen",
+  "thread.unseen",
+  "thread.archived",
+  "thread.unarchived",
+  "thread.deleted",
+])
+
 /**
  * Whether the list is read again, as only the engine knows what it is
  * now. Each seldom happens:
@@ -107,12 +119,22 @@ export function threadsSource(
  * - a Thread came, whole, from another Project (ADR 0098, decision 14);
  * - what a Thread waits on changed (ADR 0168), or a Task one of them
  *   waits on took another title: only the engine keeps its waits, their
- *   labels and whether its latest turn went into one.
+ *   labels and whether its latest turn went into one;
+ * - a Thread of the list became an Arc, the main one or a Task again, or
+ *   what an Arc's Person has not read may have moved: only the engine
+ *   says which Arc is main and counts an Arc's unread messages and their
+ *   sum (ADR 0187, decision 8).
  */
 export function readsAgain(state: ThreadList, event: Event): boolean {
   const fact = decodeFact(event)
   if (fact?.kind === "marks.moved" || fact?.kind === "thread.arrived")
     return true
+  if (fact?.kind === "thread.kind" || (fact && MOVES_UNREAD.has(fact.kind)))
+    return state.tasks.some(
+      (thread) =>
+        thread.id === event.subject &&
+        (fact.kind === "thread.kind" || thread.kind === "arc")
+    )
   if (
     fact &&
     (movesSubagents(fact) ||

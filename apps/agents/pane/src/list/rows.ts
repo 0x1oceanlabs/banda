@@ -140,6 +140,16 @@ export function listedOf(
     id: thread.id,
     title: thread.title || "New Task",
     ...(thread.copy !== undefined ? { copy: thread.copy } : {}),
+    // An Arc, as its engine says it (ADR 0187): whether it is the main
+    // one, and its count of unread messages, which nothing here adds.
+    ...(thread.kind === "arc"
+      ? {
+          arc: {
+            ...(thread.main ? { main: true as const } : {}),
+            ...(thread.unread ? { unread: thread.unread } : {}),
+          },
+        }
+      : {}),
     mark,
     changed: thread.updated_at,
     ...(latest?.state === "running" ? { began: latest.began } : {}),

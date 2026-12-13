@@ -287,6 +287,33 @@ test("a Thread that goes back to before a message has the list read again", () =
   expect(applyThreads(one, back("t1"))).toBe(one)
 })
 
+test("an Arc's count and which Arc is main are read again, as only the engine says them; a Task's facts are applied as before (ADR 0187, decision 8)", () => {
+  const [task] = one.tasks
+  const arcs: ThreadList = { at: 1, tasks: [{ ...task!, kind: "arc" }] }
+  const on = (kind: string, payload: object = {}, thread = "t1") =>
+    event(kind, { thread, ...payload }, { subject: thread })
+  // An Arc made, turned back or made main: the fact says its kind alone.
+  expect(readsAgain(one, on("thread.kind", { kind: "arc" }))).toBe(true)
+  expect(readsAgain(arcs, on("thread.kind", { kind: "arc" }))).toBe(true)
+  expect(readsAgain(one, on("thread.kind", { kind: "arc" }, "t9"))).toBe(false)
+  // What may move an Arc's unread messages, or its place in the sum.
+  for (const kind of [
+    "message.posted",
+    "turn.started",
+    "thread.seen",
+    "thread.unseen",
+    "thread.archived",
+    "thread.unarchived",
+    "thread.deleted",
+  ]) {
+    expect([kind, readsAgain(arcs, on(kind))]).toEqual([kind, true])
+    expect([kind, readsAgain(one, on(kind))]).toEqual([kind, false])
+    expect([kind, readsAgain(arcs, on(kind, {}, "t9"))]).toEqual([kind, false])
+  }
+  // A turn's end moves no count: the list follows it by itself.
+  expect(readsAgain(arcs, on("turn.ended", { turn: "u1" }))).toBe(false)
+})
+
 test("a Thread that waits on a fact, or no longer, has the list read again, and a turn's end says it went into a wait (ADR 0168)", () => {
   const on = { source: "pulls", subject: "https://github.com/o/r/pull/7" }
   const waits = (kind: "wait.set" | "wait.ended", thread: string) =>
