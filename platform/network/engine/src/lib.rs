@@ -1930,7 +1930,7 @@ banda_kernel::methods! {
         /// as the last stops. Only a program on the machine holds, as
         /// main's own client does (`here`); the seed is held in memory
         /// alone.
-        stream hold(Hold) -> Held, Administer, here;
+        stream hold(Hold) -> Held, Administer, read, here;
         /// Says a team's machine the window reached at its door on the
         /// tailnet, where it is that device (#2867, path B): this engine
         /// comes to that door too, as that device by the seed main hands,
