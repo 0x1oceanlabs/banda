@@ -1,6 +1,6 @@
 //! The settings writer's door for Accounts. Their keys, policy and folder
 //! lifetimes belong to banda_harnesses::accounts; this only writes text.
-use banda_harnesses::accounts::{AccountStore, SettingsFile};
+use banda_harnesses::accounts::{AccountFile, AccountStore};
 
 use std::path::{Path, PathBuf};
 use toml_edit::{DocumentMut, Item};
@@ -102,9 +102,16 @@ impl Store {
         Self { settings, config }
     }
 }
+/// The file of the settings `file` is.
+fn name(file: AccountFile) -> &'static str {
+    match file {
+        AccountFile::Harnesses => "harnesses.toml",
+        AccountFile::Agents => "agents.toml",
+    }
+}
 impl AccountStore for Store {
-    fn read(&self, file: SettingsFile) -> Option<String> {
-        let path = self.config.join(file.name());
+    fn read(&self, file: AccountFile) -> Option<String> {
+        let path = self.config.join(name(file));
         if !path.exists() {
             return Some(String::new());
         }
@@ -114,12 +121,12 @@ impl AccountStore for Store {
             .is_empty()
             .then_some(text)
     }
-    fn set(&self, file: SettingsFile, key: &str, value: &str) -> Result<(), String> {
-        (self.settings.set(&self.config, file.name(), key, value))
+    fn set(&self, file: AccountFile, key: &str, value: &str) -> Result<(), String> {
+        (self.settings.set(&self.config, name(file), key, value))
             .map_err(|problems| format!("{problems:?}"))
     }
-    fn reset(&self, file: SettingsFile, key: &str) -> Result<(), String> {
-        (self.settings.reset(&self.config, file.name(), key))
+    fn reset(&self, file: AccountFile, key: &str) -> Result<(), String> {
+        (self.settings.reset(&self.config, name(file), key))
             .map_err(|problems| format!("{problems:?}"))
     }
 }

@@ -1366,7 +1366,7 @@ mod tests {
     /// A store that keeps nothing.
     struct Refuses;
     impl AccountStore for Refuses {
-        fn set(&self, _: SettingsFile, _: &str, _: &str) -> Result<(), String> {
+        fn set(&self, _: AccountFile, _: &str, _: &str) -> Result<(), String> {
             Err("no".into())
         }
     }

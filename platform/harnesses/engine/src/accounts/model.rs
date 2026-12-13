@@ -68,21 +68,14 @@ pub struct Retirement {
     pub by: banda_kernel::Participant,
 }
 
-/// A settings file an Account's keys are kept in.
+/// A settings file an Account's keys are kept in; the settings writer
+/// knows each by its name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SettingsFile {
+pub enum AccountFile {
     /// `harnesses.toml`: each Account's entry.
     Harnesses,
     /// `agents.toml`: its `[start]` and `[models]`.
     Agents,
-}
-impl SettingsFile {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Harnesses => "harnesses.toml",
-            Self::Agents => "agents.toml",
-        }
-    }
 }
 
 /// The one settings writer's door, injected by the engine (ADR 0016): a
@@ -94,15 +87,15 @@ impl SettingsFile {
 pub trait AccountStore: Send + Sync {
     /// The file's text, empty when it is not there; none when it does not
     /// read, as its own check says.
-    fn read(&self, _file: SettingsFile) -> Option<String> {
+    fn read(&self, _file: AccountFile) -> Option<String> {
         None
     }
     /// Writes `value` at `key`; the problems the writer found, in words.
-    fn set(&self, _file: SettingsFile, _key: &str, _value: &str) -> Result<(), String> {
+    fn set(&self, _file: AccountFile, _key: &str, _value: &str) -> Result<(), String> {
         Err("Changing an Account is not configured.".into())
     }
     /// Takes `key` out, so it is as the file says when it says nothing.
-    fn reset(&self, _file: SettingsFile, _key: &str) -> Result<(), String> {
+    fn reset(&self, _file: AccountFile, _key: &str) -> Result<(), String> {
         Err("Changing an Account is not configured.".into())
     }
 }
