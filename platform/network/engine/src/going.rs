@@ -1179,7 +1179,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_machine_away_is_dialled_again_after_a_wait_that_doubles_to_a_minute() {
+    async fn a_machine_away_is_dialled_again_after_a_wait_that_doubles_to_ten_seconds() {
         let (roads, reaches, host) = (Fake::default(), Reaches::default(), host());
         let seed = Seed([1; 32]);
         let go = || go(&roads, &reaches, there(&host), &seed, false);
@@ -1194,7 +1194,7 @@ mod tests {
         assert_eq!(go().await.unwrap(), away);
         assert_eq!(dials(), 2);
         let mut waited = Vec::new();
-        for _ in 0..9 {
+        for _ in 0..6 {
             let before = dials();
             let mut after = Duration::ZERO;
             while dials() == before {
@@ -1204,7 +1204,7 @@ mod tests {
             }
             waited.push(after.as_secs());
         }
-        assert_eq!(waited, [1, 2, 4, 8, 16, 32, 60, 60, 60]);
+        assert_eq!(waited, [1, 2, 4, 8, 10, 10]);
         // A road a relay or the network says is gone is away, never
         // refused: no relay can shut a device out of a machine.
         let at = (
