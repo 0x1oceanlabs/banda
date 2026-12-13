@@ -710,7 +710,12 @@ pub fn scratch(prefix: &str) -> Result<tempfile::TempDir, Refusal> {
         .tempdir()
         .map_err(|error| {
             tracing::warn!(%error, "no folder of the engine's own");
-            Refusal::internal()
+            let temp = std::env::temp_dir();
+            let said = format!(
+                "Banda could not make a folder of its own in {}: {error}",
+                temp.display()
+            );
+            Refusal::new(banda_kernel::Code::Internal, said)
         })
 }
 

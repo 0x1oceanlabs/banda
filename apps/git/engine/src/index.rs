@@ -136,27 +136,27 @@ pub async fn own_index(repo: &Repo) -> Result<(tempfile::TempDir, PathBuf), Refu
         .await?;
     let persons = repo.top.join(own.text());
     copy_index(&persons, &index)?;
-    if index.exists() {
-        let args = [&INDEX[..], &["update-index", "--no-split-index"]].concat();
-        let opts = Opts {
-            index: Some(&index),
-            ..Opts::default()
-        };
-        let ran = git(&repo.top, args, opts).await?;
-        if !ran.success {
-            let failure = ran.failure();
-            if failure.0 != Reason::Other {
-                return Err(failure.into());
-            }
-            return Err(unmade(
+    if !index.exists() {
+        return Ok((folder, index));
+    }
+    let args = [&INDEX[..], &["update-index", "--no-split-index"]].concat();
+    let opts = Opts {
+        index: Some(&index),
+        ..Opts::default()
+    };
+    let ran = git(&repo.top, args, opts).await?;
+    if !ran.success {
+        return Err(match ran.failure() {
+            Failure(Reason::Other) => unmade(
                 Code::Conflict,
                 format!(
                     "git update-index on a copy of {} failed: {}",
                     persons.display(),
                     ran.said()
                 ),
-            ));
-        }
+            ),
+            failure => failure.into(),
+        });
     }
     Ok((folder, index))
 }
@@ -171,13 +171,6 @@ fn unmade(code: Code, why: String) -> Refusal {
 /// so git's check for files changed in the same second as the index still
 /// holds. No index yet is an empty one, and `to` stays absent.
 fn copy_index(from: &Path, to: &Path) -> Result<(), Refusal> {
-    let failed = |step: &'static str, path: &Path| {
-        let path = path.display().to_string();
-        move |error: std::io::Error| {
-            tracing::warn!(%error, step, path, "an index of the engine's own could not be copied");
-            unmade(Code::Internal, format!("{step} {path} failed ({error})"))
-        }
-    };
     let Ok(about) = std::fs::metadata(from) else {
         return Ok(());
     };
@@ -195,4 +188,13 @@ fn copy_index(from: &Path, to: &Path) -> Result<(), Refusal> {
         .map_err(failed("opening", to))?;
     file.set_modified(std::time::UNIX_EPOCH + seconds)
         .map_err(failed("setting the time of", to))
+}
+
+/// What a step of `copy_index` on `path` that the system refused says.
+fn failed<'a>(step: &'static str, path: &'a Path) -> impl FnOnce(std::io::Error) -> Refusal + 'a {
+    move |error| {
+        let path = path.display();
+        tracing::warn!(%error, step, %path, "an index of the engine's own could not be copied");
+        unmade(Code::Internal, format!("{step} {path} failed ({error})"))
+    }
 }
