@@ -176,6 +176,7 @@ export function ThreadCard({
           {strayed && !three && <Strayed />}
         </>
       ),
+      stays: line.stays && <>{line.stays.map(slot)}</>,
       right: ((strayed && three) || line.right.length > 0) && (
         <>
           {strayed && three && <Strayed />}

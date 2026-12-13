@@ -63,7 +63,9 @@ time is grey, whatever its Stand. Line 3
 goes, as from the old list's card of two lines: who started it and since
 when its machine is away are heard, and seen in the card. Its Group's
 Panes have no icons on it (#2742, row 8): they are its tabs in the card.
-Under the pointer a row's end, its sign too, gives way to its acts.
+Under the pointer only a card's time gives way to its acts on a row of
+one line (`Line.stays`): its sign stays, with its tooltip and its menu
+(#2742, row 83).
 
 ## The open Panes
 

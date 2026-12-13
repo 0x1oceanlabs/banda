@@ -122,8 +122,10 @@ export type PullChip = Extract<Slot, { kind: "pull" }>
  * checks passed ✓, failed ✗ or run •; merged; closed. */
 export type PullState = "passed" | "failed" | "running" | "merged" | "closed"
 
-/** One line of a card: what stands at its left, and at its right. */
-export type Line = { left: Slot[]; right: Slot[] }
+/** One line of a card: what stands at its left, and at its right; and
+ * what `stays` before its right under the pointer, where a row's acts
+ * take its right's place alone. */
+export type Line = { left: Slot[]; right: Slot[]; stays?: Slot[] }
 
 export type CardModel = {
   /** Where its Thread stands now, which its words say. */
@@ -342,8 +344,8 @@ const iconOf = (third: Line): Slot[] =>
 
 /** A card's `lines` in sections (#2742, rows 7 and 8): a card of two,
  * line 2 ending with its Project's sign; or a row of one, which says its
- * machine by its icon, its Plan's count, its Project's sign and its time,
- * and no more.
+ * machine by its icon, its Plan's count, its Project's sign and, at its
+ * right, its time, and no more.
  * Line 3 goes as it does from the old list's card of two lines: who
  * started it and since when its machine is away are said to a screen
  * reader, and seen in the card. Its Group's Panes have no icons on it
@@ -362,8 +364,15 @@ function sectionLines(
         { left: first.left, right: top },
         { left: second.left, right: [...second.right, sign] },
       ]
-    : // Line 1's right ends with its time: the sign stands before it.
-      [{ left: first.left, right: top.toSpliced(-1, 0, sign) }]
+    : // Under the pointer only its time gives way to its acts (#2742, row
+      // 83): the rest of its end stays, the sign last.
+      [
+        {
+          left: first.left,
+          stays: [...top.slice(0, -1), sign],
+          right: top.slice(-1),
+        },
+      ]
 }
 
 /** `machine`'s slot on `row`'s card: by its name too, unless it shows by
@@ -618,7 +627,7 @@ export function spokenOf(card: CardModel, now: number): Spoken {
   const name = [card.title, word, timeSaid(timeShown(card), at)].join(", ")
   const said = card.does ? [workSaid(card, at, agoSaid)] : []
   for (const line of card.lines)
-    for (const slot of [...line.left, ...line.right])
+    for (const slot of [...line.left, ...(line.stays ?? []), ...line.right])
       said.push(...slotSaid(slot, at))
   if (card.strayed) said.push(STRAYED)
   if (card.child) said.push(`Started by ${card.child.parent}`)
