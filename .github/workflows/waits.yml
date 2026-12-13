@@ -11,11 +11,16 @@
 # is when it runs, with a token that reads pull requests alone (a fork's
 # PR gets it too), so a run that comes late, or again, judges what the PR
 # says now.
+#
+# In the merge queue's group it passes at once: a PR joins the queue only
+# once this check passed on it, and a group has no PR of its own to read
+# (ci/README.md, "The merge queue").
 name: waits
 
 on:
   pull_request:
     types: [opened, reopened, synchronize, edited, labeled, unlabeled]
+  merge_group:
 
 permissions:
   pull-requests: read
@@ -31,7 +36,10 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 2
     steps:
-      - env:
+      - if: github.event_name == 'merge_group'
+        run: echo "A merge group, whose PRs passed this check to join the queue."
+      - if: github.event_name == 'pull_request'
+        env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
