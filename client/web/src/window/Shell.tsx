@@ -255,7 +255,7 @@ export function Shell({
                 }
               >
                 {next ? (
-                  <Side />
+                  <Side narrow={narrow} />
                 ) : (
                   <DockedList
                     shown={sidebarShown}

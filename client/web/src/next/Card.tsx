@@ -16,7 +16,7 @@ import {
 export function Card() {
   const run = useRun()
   return (
-    <div data-next-card="" className="absolute inset-0 flex pr-2 pb-2">
+    <div data-next-card="" className="absolute inset-0 flex px-2 pb-2">
       <section className="flex min-w-0 flex-1 rounded-tile bg-tile shadow-tile">
         <Empty>
           <EmptyHeader>
