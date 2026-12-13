@@ -137,8 +137,8 @@ pub(crate) enum Entry {
     Open(Arc<Project>),
     /// Not open, but listed. With no `why`, its folder was gone as the
     /// engine started (ADR 0026, decision 6): `missing` till the Person
-    /// locates it. With one, it did not open, in the refusal's words, and
-    /// is tried again (#2820).
+    /// locates it. With one, it did not open, as [`said`] says why, and is
+    /// tried again (#2820).
     Closed {
         data: PathBuf,
         manifest: Box<Manifest>,
@@ -147,41 +147,35 @@ pub(crate) enum Entry {
 }
 
 /// What `error` says, as a closed Project's why (#2820): a refusal's own
-/// words, or a whole sentence of what is wrong and what to do, never the
-/// raw error, which the engine's log keeps.
+/// words, or a sentence of what is wrong and what to do, never a raw error.
 pub(crate) fn said(error: &crate::Error) -> String {
     use rusqlite::ErrorCode as Sql;
     use std::io::ErrorKind as Io;
     const FULL: &str = "Its disk is full: free some space, and Banda opens it by itself.";
     const NO_RIGHT: &str = "Banda may not read or write its data: give your user back the right to Banda's data folder.";
     const DAMAGED: &str = "Its data is damaged: restore it from a backup.";
-    const HELD: &str = "Another program holds its data: close it, and Banda opens it by itself.";
-    let said = match error {
+    const STORE: &str =
+        "Its store did not open: Banda may not reach its file. The engine's log says why.";
+    const ELSE: &str = "Its data could not be read. The engine's log says why.";
+    match error {
         crate::Error::Refused(refused) => return refused.message.clone(),
         crate::Error::Io(io) => match io.kind() {
             Io::StorageFull | Io::QuotaExceeded => FULL,
-            Io::PermissionDenied | Io::ReadOnlyFilesystem => NO_RIGHT,
-            Io::NotFound => "A file of its data is missing: restore it from a backup.",
+            Io::PermissionDenied => NO_RIGHT,
             Io::InvalidData => DAMAGED,
-            _ => "",
+            _ => ELSE,
         },
         crate::Error::Database(rusqlite::Error::SqliteFailure(failed, _)) => match failed.code {
             Sql::DiskFull => FULL,
             Sql::PermissionDenied | Sql::ReadOnly => NO_RIGHT,
-            Sql::CannotOpen => "Banda could not open its store: its file is missing, or Banda may not read it.",
+            Sql::CannotOpen => STORE,
             Sql::DatabaseCorrupt | Sql::NotADatabase => DAMAGED,
-            Sql::DatabaseBusy | Sql::DatabaseLocked => HELD,
-            _ => "",
+            _ => ELSE,
         },
-        crate::Error::Json(_) => DAMAGED,
-        _ => "",
-    };
-    match said {
-        "" => "Its data could not be read. The engine's log says why.".to_owned(),
-        said => said.to_owned(),
+        _ => ELSE,
     }
+    .to_owned()
 }
-
 
 impl Entry {
     pub(crate) fn summary(&self) -> ProjectSummary {
@@ -414,7 +408,7 @@ pub(crate) async fn open_in(projects: &Projects, id: ProjectId) -> Result<Arc<Pr
     match projects.read().await.get(&id) {
         Some(Entry::Open(project)) => Ok(project.clone()),
         Some(Entry::Closed { manifest, why, .. }) => Err(match why {
-            Some(why) => Refusal::conflict(format!("\"{}\" did not open: {why}", manifest.name)),
+            Some(why) => Refusal::conflict(format!("\"{}\" did not open. {why}", manifest.name)),
             None => Refusal::not_found(format!(
                 "The folder of the Project \"{}\", {}, is gone: locate it first.",
                 manifest.name,
@@ -504,29 +498,42 @@ mod tests {
             crate::Error::Database(rusqlite::Error::SqliteFailure(failed, Some("raw".into())))
         };
         let io = |kind| crate::Error::Io(std::io::Error::new(kind, "raw"));
-        let errors = [
-            io(std::io::ErrorKind::StorageFull),
-            io(std::io::ErrorKind::PermissionDenied),
-            io(std::io::ErrorKind::NotFound),
-            io(std::io::ErrorKind::Other),
-            sql(rusqlite::ffi::SQLITE_CANTOPEN),
-            sql(rusqlite::ffi::SQLITE_CORRUPT),
-            sql(rusqlite::ffi::SQLITE_NOTADB),
-            sql(rusqlite::ffi::SQLITE_FULL),
-            sql(rusqlite::ffi::SQLITE_BUSY),
-            sql(rusqlite::ffi::SQLITE_ERROR),
-            crate::Error::Json(serde_json::from_str::<u8>("x").unwrap_err()),
-            crate::Error::Closed,
-            crate::Error::Panicked,
+        let (full, damaged) = ("Its disk is full: free", "Its data is damaged: restore");
+        let (store, rest) = ("Its store did not open: ", "Its data could not be read. ");
+        let no_right = "Banda may not read or write its data: ";
+        let cases = [
+            (io(std::io::ErrorKind::StorageFull), full),
+            (io(std::io::ErrorKind::PermissionDenied), no_right),
+            (io(std::io::ErrorKind::ReadOnlyFilesystem), rest),
+            (io(std::io::ErrorKind::NotFound), rest),
+            (io(std::io::ErrorKind::Other), rest),
+            (sql(rusqlite::ffi::SQLITE_FULL), full),
+            (sql(rusqlite::ffi::SQLITE_PERM), no_right),
+            (sql(rusqlite::ffi::SQLITE_CANTOPEN), store),
+            (sql(rusqlite::ffi::SQLITE_CORRUPT), damaged),
+            (sql(rusqlite::ffi::SQLITE_NOTADB), damaged),
+            (sql(rusqlite::ffi::SQLITE_BUSY), rest),
+            (sql(rusqlite::ffi::SQLITE_ERROR), rest),
+            (
+                crate::Error::Json(serde_json::from_str::<u8>("x").unwrap_err()),
+                rest,
+            ),
+            (crate::Error::Closed, rest),
+            (crate::Error::Panicked, rest),
         ];
-        for error in &errors {
+        for (error, starts) in &cases {
             let why = said(error);
-            assert!(why.ends_with('.') && why.starts_with(char::is_uppercase), "{why}");
-            assert!(!why.contains("raw") && !why.contains(&error.to_string()), "{why}");
+            assert!(
+                why.starts_with(starts) && why.ends_with('.'),
+                "{error}: {why}"
+            );
+            assert!(
+                !why.contains("raw") && !why.contains(&error.to_string()),
+                "{why}"
+            );
         }
-        assert!(said(&errors[4]).starts_with("Banda could not open its store"));
-        assert_eq!(said(&errors[3]), "Its data could not be read. The engine's log says why.");
-        let refused = crate::Error::Refused(Refusal::conflict("This Project is open in another Banda."));
-        assert_eq!(said(&refused), "This Project is open in another Banda.");
+        let refused = Refusal::conflict("This Project is open in another Banda.");
+        let why = said(&crate::Error::Refused(refused));
+        assert_eq!(why, "This Project is open in another Banda.");
     }
 }
