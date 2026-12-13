@@ -13,8 +13,9 @@ use tokio::time::Instant;
 /// The first wait before a machine away is dialled again; each away after
 /// doubles it, to [`WAITS_MOST`].
 pub const WAITS_FIRST: Duration = Duration::from_secs(1);
-/// The longest wait: a machine away is dialled once a minute at most.
-pub const WAITS_MOST: Duration = Duration::from_secs(60);
+/// The longest wait: a machine away is dialled every 10 s at most, as
+/// asking is cheap and a machine that wakes is reached soon.
+pub const WAITS_MOST: Duration = Duration::from_secs(10);
 /// How long a road holds before its end counts as the first away again:
 /// one that ends sooner waits longer than the last, so a road that comes
 /// and goes is dialled ever more slowly.

@@ -14,9 +14,9 @@
 //!
 //! The roads move by the hold alone, each move said with its why. A road
 //! that ends is an away there, and the next go waits as `Reaches` waits:
-//! 1 s doubling, counted on across a road that held less than
+//! 1 s doubling to 10 s, counted on across a road that held less than
 //! [`HELD_LONG`], so a road that comes and goes is dialled ever more
-//! slowly; to [`DOOR_FIRST`] at most, as asking is cheap. Through the relay, the door on the tailnet is asked again by
+//! slowly. Through the relay, the door on the tailnet is asked again by
 //! the one go's door road, and taken once it says welcome; its refusal
 //! ends the hold there. A door asked in vain, or one that held less than
 //! [`HELD_LONG`], is asked again, where a relay is there, only after a
@@ -273,22 +273,13 @@ impl Holding {
 
     /// Waits until the record or the state there is no longer the
     /// `machine` and `reach` its go ended at, or the wait of the away it
-    /// ended at ends, or no longer stands, as a connection was made there;
-    /// or [`DOOR_FIRST`] passed, and the next go goes anew.
-    async fn wait(
-        &mut self,
-        record: &mut Record,
-        machine: Option<&Machine>,
-        reach: Option<&Reach>,
-    ) {
+    /// ended at ends, or no longer stands, as a connection was made there.
+    async fn wait(&self, record: &mut Record, machine: Option<&Machine>, reach: Option<&Reach>) {
         let reaches = &self.paired.0.dialler.reaches;
         let mut changes = reaches.changes();
         if self.machine().as_ref() != machine {
             return;
         }
-        // Asking is cheap: an away a hold waits out is gone to again
-        // within [`DOOR_FIRST`], past the longer wait a dial keeps.
-        let soon = Instant::now() + DOOR_FIRST;
         loop {
             if reach.is_some_and(|reach| Some(reach) != reaches.of(&self.at).as_ref()) {
                 return;
@@ -302,10 +293,7 @@ impl Holding {
                     return;
                 },
                 Ok(()) = changes.changed() => {}
-                () = sleep_until(until.unwrap_or(soon).min(soon)), if until.is_some() => {
-                    self.anew |= until.is_some_and(|until| soon < until);
-                    return;
-                }
+                () = sleep_until(until.unwrap_or_else(Instant::now)), if until.is_some() => return,
             }
         }
     }
@@ -994,7 +982,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_hold_goes_again_within_ten_seconds_however_long_its_away_waits() {
+    async fn a_machine_away_is_dialled_again_within_ten_seconds_however_often_it_was_away() {
         let roads = Arc::new(Roads::default());
         for _ in 0..6 {
             roads.sessions.lock().unwrap().push_back(vec![Pong::Closed]);
