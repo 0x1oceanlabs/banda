@@ -35,9 +35,10 @@ export type Live<S> =
       state: "ready"
       view: S
       /** Changes the view as it is followed, as an event does: what the
-       * Pane read beside it, as a page before it. It changes nothing once
-       * the view is read again; none where no read follows it. */
-      change?: (how: (view: S) => S) => void
+       * Pane read beside it, as a page before it; and says whether it did.
+       * It changes nothing once the view is read again; none where no
+       * read follows it. */
+      change?: (how: (view: S) => S) => boolean
     }
   | { state: "refused"; refusal: Refusal }
 
@@ -105,7 +106,7 @@ export function useLive<S extends { at: number }>(
     // The view followed, not yet drawn.
     let due: S | null = null
     // How the view the newest read follows is changed from outside.
-    let change: (how: (view: S) => S) => void = () => {}
+    let change: (how: (view: S) => S) => boolean = () => false
     const draw = () => {
       cancel()
       if (due === null) return
@@ -163,7 +164,9 @@ export function useLive<S extends { at: number }>(
         pace()
       }
       change = (how) => {
-        if (!stale()) take(how(view))
+        if (stale()) return false
+        take(how(view))
+        return true
       }
       hold({ state: "ready", view, change })
       unfollow = engine.follow(

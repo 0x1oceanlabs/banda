@@ -1,5 +1,5 @@
 /** A Thread as a Pane follows it: loaded once, then each of its events. */
-import { useCallback, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   type Engine,
   type Event,
@@ -119,10 +119,28 @@ function hear(
 export async function readThread(
   engine: Engine,
   project: ProjectId,
-  thread: ThreadId
+  thread: ThreadId,
+  held: Held = { first: undefined, pages: 0 }
 ): Promise<Followed> {
-  return fromView(await pageOf(engine, project, thread))
+  let state = fromView(await pageOf(engine, project, thread))
+  // Read again, it reads back to the first entry it held, as far back as
+  // the pages it read before: what its Person scrolled up to stays.
+  for (let read = 0; read < held.pages; read++) {
+    const before = state.earlier
+    if (before === undefined || held.first === undefined) break
+    if (state.items.some((item) => item.id === held.first)) break
+    state = withPage(
+      state,
+      await pageOf(engine, project, thread, before),
+      before
+    )
+  }
+  return state
 }
+
+/** What a Thread read in pages holds: its first entry, and how many pages
+ * before its latest it read. */
+type Held = { first: ItemId | undefined; pages: number }
 
 /** Names once in `window.log` the kinds of `view`'s entries this window
  * does not know, which it leaves out (ADR 0103, decision 10). */
@@ -186,7 +204,7 @@ export function useThread(
       thread === null
         ? null
         : {
-            read: () => readThread(engine, project, thread),
+            read: () => readThread(engine, project, thread, held.current),
             filter: { module: "agents", subject: thread },
             // A rewind that took the first entry held took the one the
             // next page is read before: the Thread is read again.
@@ -202,6 +220,8 @@ export function useThread(
           },
     [engine, project, thread]
   )
+  // What it holds, for a read again (P4-1).
+  const held = useRef<Held>({ first: undefined, pages: 0 })
   // Refused as its Project's folder is gone, it reads again once found.
   const [round, setRound] = useState(0)
   const live = useLive(engine, project, source, round)
@@ -209,26 +229,38 @@ export function useThread(
   useFound(engine, project, live.state === "refused", again)
   const before = live.state === "ready" ? live.view.earlier : undefined
   const change = live.state === "ready" ? live.change : undefined
+  const first = live.state === "ready" ? live.view.items[0]?.id : undefined
+  useEffect(() => {
+    held.current.first = first
+  }, [first])
   // One page at a time: the top of the Thread shows while it is read.
-  const reading = useRef<ItemId | null>(null)
+  const reading = useRef<{ before: ItemId; done: Promise<boolean> } | null>(
+    null
+  )
   /** Reads the page before the entries held, or with `all` all of them in
-   * one read, as a find does, and says whether it did: one that failed is
-   * said in the window's log, and the top asks again. */
+   * one read, as a find does, and says whether it took: one that failed,
+   * or came as the Thread was read again, is said false, and the top asks
+   * again. */
   const readEarlier = useCallback(
-    async (all = false): Promise<boolean> => {
-      if (before === undefined || thread === null || !change) return true
-      if (reading.current === before) return true
-      reading.current = before
-      try {
-        const page = await pageOf(engine, project, thread, before, all)
-        change((view) => withPage(view, page, before))
-        return true
-      } catch (error) {
-        console.warn("agents: the page before could not be read", error)
-        return false
-      } finally {
-        reading.current = null
-      }
+    (all = false): Promise<boolean> => {
+      if (before === undefined || thread === null || !change)
+        return Promise.resolve(true)
+      if (reading.current?.before === before) return reading.current.done
+      const done = (async () => {
+        try {
+          const page = await pageOf(engine, project, thread, before, all)
+          const took = change((view) => withPage(view, page, before))
+          if (took) held.current.pages += all ? Infinity : 1
+          return took
+        } catch (error) {
+          console.warn("agents: the page before could not be read", error)
+          return false
+        } finally {
+          reading.current = null
+        }
+      })()
+      reading.current = { before, done }
+      return done
     },
     [engine, project, thread, before, change]
   )

@@ -136,7 +136,16 @@ function watchHand(view: HTMLElement, heard: (up: boolean) => void) {
 }
 
 type Scroll = ReturnType<typeof useMessageScroller>["scrollToMessage"]
-type Earlier = (() => Promise<boolean>) | undefined
+/** The page before those it holds: the entry it is read before, and how
+ * to read it, which says whether it did; none when it holds the Thread's
+ * first entry (P4-1). */
+type Earlier = { before: string; read: () => Promise<boolean> } | undefined
+/** How many pages back a kept place is looked for: one a rewind took is
+ * not read to the Thread's start. */
+const REACH = 25
+/** How long a page read may wait to be drawn, in ms: a hidden Tile's
+ * commits wait up to five seconds (`useLive`). */
+const DRAWN = 6000
 
 /** What came while a Thread was away, looked for as it comes back: once
  * the scroller settled (two frames), the first message not seen goes
@@ -152,8 +161,6 @@ class Coming {
 
   private readonly view: React.RefObject<HTMLDivElement | null>
   private readonly scroll: Scroll
-  /** Reads the page before those it holds, and says whether it did; none
-   * when it holds the Thread's first entry (P4-1). */
   private readonly earlier: React.RefObject<Earlier>
 
   constructor(
@@ -180,13 +187,18 @@ class Coming {
   /** Reads pages before until `view` holds the message `id`, then does
    * `then`: a place kept further back than the page read at first. */
   async reach(id: string, then: () => void) {
-    for (;;) {
+    for (let pages = 0; ; pages++) {
       const view = this.view.current
       if (!view) return
       if (holds(view, id)) return then()
       const earlier = this.earlier.current
-      if (!earlier || !(await earlier())) return
-      await new Promise((drawn) => onDraw(() => onDraw(drawn)))
+      if (!earlier || pages >= REACH || !(await earlier.read())) return
+      const until = performance.now() + DRAWN
+      while (
+        this.earlier.current?.before === earlier.before &&
+        performance.now() < until
+      )
+        await new Promise((drawn) => onDraw(drawn))
     }
   }
 
@@ -306,8 +318,8 @@ export function ScrollPlace({
   thread: string
   viewport: React.RefObject<HTMLDivElement | null>
   last: string | undefined
-  /** Reads the page before, while there is one (P4-1). */
-  earlier?: () => Promise<boolean>
+  /** The page before, while there is one (P4-1). */
+  earlier?: Earlier
 }) {
   const { scrollToMessage, scrollToEnd } = useMessageScroller()
   const tile = useContext(TileContext)

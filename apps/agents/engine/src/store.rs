@@ -4933,6 +4933,9 @@ mod tests {
         // 1,000 turns of a message and 9 replies: 10,000 entries.
         for at in 0..1_000 {
             let (turn, message) = kept.turn(&format!("Turn {at}"));
+            // As the engine keeps it: the message that asks for a turn
+            // has none.
+            set_item_turn(&kept.sql, message, None).unwrap();
             written.push(message);
             for reply_at in 0..9 {
                 // An entry of no turn in the middle of one, as a notice.
@@ -4983,7 +4986,8 @@ mod tests {
         let kept = kept();
         let (mut edits, mut turns) = (Vec::new(), Vec::new());
         for text in ["First", "Second"] {
-            let (turn, _) = kept.turn(text);
+            let (turn, message) = kept.turn(text);
+            set_item_turn(&kept.sql, message, None).unwrap();
             turns.push(turn);
             let lane = kept.lane(turn, None).id;
             kept.put(Some(turn), reply(text), None);
@@ -4997,7 +5001,7 @@ mod tests {
         };
         let page = read(&kept.sql, &ask).unwrap();
         assert!(
-            page.items.iter().all(|item| item.turn == Some(turns[1])),
+            page.items[1..].iter().all(|item| item.turn == Some(turns[1])),
             "the second turn alone"
         );
         assert!(
