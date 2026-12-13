@@ -10,8 +10,9 @@
 //!
 //! While it asks a Person, the turn does not end by what it cost either:
 //! one Crew may end while another's agent asks, and the Question closes
-//! with its turn (#3221). Answered, it ends at its next cost, or after a
-//! quiet minute; a turn's prompt takes it over all the same.
+//! with its turn (#3221). Answered, it ends at its next cost or after a
+//! quiet minute; withdrawn after a cost, at once. A message for the Thread
+//! waits for the answer meanwhile (`effects::after_questions`).
 //!
 //! While a command the session started still goes on in the background,
 //! the Agent has more to go on with, so its turn does not end by what it
@@ -154,9 +155,14 @@ impl Listener {
         let mut calls = Calls::default();
         calls.hear(&first);
         let _ = to_writer.send(first);
+        // What it sent the writer, which a cost waits for it to write.
+        let mut sent = 1;
+        // Whether a cost came while it asked.
+        let mut held = false;
         let (quiet, harness) = (self.live.quiet(), &self.harness);
         let (doings, project, thread) = (self.live.doings(), self.project.id(), self.thread);
         let asking = || run.asking();
+        let mut wrote = transcript.written();
         // Whether it still has a command to go on with, which a Person's
         // stop does not wait for.
         let waits = || session.waits() && !run.stopped();
@@ -179,10 +185,17 @@ impl Listener {
                             }
                             // Each time it goes on, it ends with what that
                             // cost, unless it has more to go on with or asks.
-                            let done = matches!(&said, Said::Used { usage, .. } if usage.cost.is_some());
+                            let done = matches!(&said, Said::Used { usage, .. } if usage.cost.is_some())
+                                || (held && matches!(&said, Said::Withdrawn(_)));
                             let _ = to_writer.send(said);
-                            if done && !waits() && !asking() {
-                                break Ending::new(TurnState::Done, None);
+                            sent += 1;
+                            if done && !waits() {
+                                // A Question asked just before is held first.
+                                let _ = wrote.wait_for(|wrote| *wrote >= sent).await;
+                                if !asking() {
+                                    break Ending::new(TurnState::Done, None);
+                                }
+                                held = true;
                             }
                         }
                         None => break Ending::failed(

@@ -16816,7 +16816,10 @@ async fn with_two_crews_at_work_a_question_is_the_agents_own() {
     assert!(ongoing(&view, &turn), "the turn that asks goes on");
     assert!(asked(&view).is_some(), "its Question is still open");
     world.answer(question, "allow-once").await;
-    world.until(thread, |v| crews_ended(v, 2)).await;
+    // Answered, it ends at its next cost.
+    world
+        .until(thread, |v| crews_ended(v, 2) && !ongoing(v, &turn))
+        .await;
 }
 
 /// The Workflow call asks before the Crew starts, with what its script's
