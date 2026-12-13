@@ -121,16 +121,32 @@ export function withPage<S extends ThreadState>(
   return next
 }
 
-/** `state` with `whole` in the place of the entry a page cut (P4-1a-2):
- * only while that entry still says `more`, so nothing newer is undone. */
-export function withWhole<S extends ThreadState>(state: S, whole: Item): S {
-  const cut = state.items.find((item) => item.id === whole.id)
-  if (!cut || !isCut(cut)) return state
-  return { ...state, items: unCut(state.items, new Map([[whole.id, whole]])) }
+/** `state` with `whole` in the place of `was`, the entry a page cut
+ * (P4-1a-2), as it was when its rest was asked: only while it is still
+ * that, so no event since is undone. */
+export function withWhole<S extends ThreadState>(
+  state: S,
+  whole: Item,
+  was: Item
+): S {
+  if (!state.items.includes(was)) return state
+  const items = state.items.map((item) => (item === was ? whole : item))
+  return { ...state, items }
+}
+
+/** `state` with the entries a page cut put whole, as `all`, a read of the
+ * whole Thread, has them (P4-1a-2). */
+export function withAllWhole<S extends ThreadState>(
+  state: S,
+  all: ThreadView
+): S {
+  const whole = new Map(all.items.map((item) => [item.id, item]))
+  return { ...state, items: unCut(state.items, whole) }
 }
 
 /** A page carried only its head (P4-1a-2). */
-const isCut = (item: Item) => item.body.kind === "tool" && item.body.more
+export const isCut = (item: Item) =>
+  item.body.kind === "tool" && item.body.more === true
 
 /** `items` with those a page cut put whole, as `whole` has them. */
 function unCut(items: Item[], whole: Map<ItemId, Item>): Item[] {

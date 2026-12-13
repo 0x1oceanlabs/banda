@@ -1648,6 +1648,11 @@ impl Agents {
     }
 
     async fn task(&self, call: Call, ask: pages::TaskAsk) -> Result<ThreadView, Refusal> {
+        if ask.entry.is_some() && (ask.latest.is_some() || ask.before.is_some()) {
+            return Err(Refusal::invalid(
+                "`entry` reads one entry and `latest` a page: give one of them.",
+            ));
+        }
         let thread = ask.thread;
         let (at, found) = call
             .project()

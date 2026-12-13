@@ -9,8 +9,8 @@ export function CallEntry({ item, turn, asks, found }: EntryProps<"tool">) {
   // A call that failed changed nothing the turn's changes show.
   const changed = item.body.status !== "failed" ? item.turn : undefined
   const readWhole = useCallback(
-    () => acts.readWhole?.(item.id),
-    [acts, item.id]
+    () => acts.readWhole?.(item) ?? Promise.resolve(false),
+    [acts, item]
   )
   return (
     <ToolCall

@@ -69,8 +69,9 @@ export function ToolCall({
   reader: ImageReader
   /** Opens a file this call changed in a Diff Pane. */
   onOpenDiff?: (path: string) => void
-  /** Opened, it reads what a page left out of it (P4-1a-2). */
-  onOpen?: () => void
+  /** Shown, it reads what a page left out of it, and says whether that
+   * came (P4-1a-2). */
+  onOpen?: () => Promise<boolean>
   /** How its turn stands, if known. */
   turn?: TurnState
   /** A Question of its turn is open, and this call waits on it. */
@@ -79,12 +80,14 @@ export function ToolCall({
   found?: boolean
 }) {
   const [open, setOpen] = useState(false)
-  // Opened while a page cut it, its rest is read, and again if a read
-  // again cut it once more; a find reads the whole Thread itself.
+  // Shown while a page cut it, its rest is read, and again if a read
+  // again cut it once more; one that failed is read as it opens again.
   const more = tool.more === true
+  const shows = open || found
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
-    if (open && more) onOpen?.()
-  }, [open, more, onOpen])
+    if (shows && more) void onOpen?.().then((came) => setFailed(!came))
+  }, [shows, more, onOpen])
   const screen = looks(tool)
   const Icon = screen ? EyeIcon : TOOL_ICONS[tool.tool]
   const now = outcome(tool, turn, asks)
@@ -112,7 +115,7 @@ export function ToolCall({
     <Printed
       output={tool.output ?? { text: "", cut: false }}
       running={running}
-      more={more}
+      more={more && (failed ? "failed" : "reading")}
     />
   )
   const line = (
@@ -160,7 +163,7 @@ export function ToolCall({
     )
   return (
     <Trace>
-      <TraceCollapsible open={open || found} onOpenChange={setOpen}>
+      <TraceCollapsible open={shows} onOpenChange={setOpen}>
         <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
         <TraceCollapsibleContent inset className="flex flex-col gap-2">
           {ran}
@@ -208,8 +211,9 @@ function Printed({
 }: {
   output: Output
   running: boolean
-  /** Only its start is here yet (P4-1a-2). */
-  more: boolean
+  /** Only its start is here yet: its rest is being read, or that failed
+   * (P4-1a-2). */
+  more: false | "reading" | "failed"
 }) {
   // A signal stopped it: that is no failure of its own.
   const failed = exit?.code !== undefined && exit.code !== 0
@@ -233,7 +237,13 @@ function Printed({
             </span>
           )}
           {cut && <span>It printed more than the Task keeps.</span>}
-          {more && <span>Its start only: the rest is being read.</span>}
+          {more && (
+            <span>
+              {more === "reading"
+                ? "Its start only: the rest is being read."
+                : "Its start only: the rest could not be read. Open it again to try."}
+            </span>
+          )}
         </ConsoleFooter>
       )}
     </Console>
