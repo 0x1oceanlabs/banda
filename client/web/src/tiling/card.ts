@@ -43,7 +43,8 @@ type InCard = {
    * that comes beside an Agent is not hidden by a width nobody saw. */
   left: readonly string[]
   /** The share of the card the Agent's column has, as the Person sized
-   * the Thread's column (`workspaces.size`); none for the look's own. */
+   * the Thread's column (`workspaces.size`); none for the look's own, as
+   * where the two sides are not two columns. */
   width?: number
 }
 
@@ -91,6 +92,9 @@ export function cardOf(
     ...(two && {
       ...(at.full && { whole: focus === thread ? "agent" : "panel" }),
       columns: { thread: agent.id, panel: panel.id },
+      // The Agent's column alone is as wide as it says: one that holds
+      // the two sides says how wide the two are.
+      ...(agent.width !== undefined && { width: share(agent.width) }),
     }),
     // With no Agent's column, as with room for one side only, a column's
     // width is the old window's to read: the card leaves it as it is.
@@ -99,7 +103,6 @@ export function cardOf(
           .filter((column) => column.full && !(two && column === at))
           .map((column) => column.id)
       : [],
-    width: agent?.width === undefined ? undefined : share(agent.width),
   }
 }
 

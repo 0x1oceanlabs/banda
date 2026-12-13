@@ -15,6 +15,7 @@ import type { Engine, ProjectSummary } from "@banda/contract"
 import { useRun } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
+import { cn } from "@banda/ui/lib/utils"
 import { PlusIcon, SearchIcon, SettingsIcon } from "lucide-react"
 import { memo } from "react"
 import { useLookSidebar } from "../look"
@@ -28,6 +29,7 @@ import { AskedTrust } from "../trust/TrustCard"
 type Docked = {
   sidebarWidth: number
   columnMin: number
+  hiding: boolean
   setSidebarWidth: (rem: number) => void
   hideSidebar: () => void
   setHiding: (hiding: boolean) => void
@@ -45,13 +47,15 @@ export function Side({
 }) {
   return (
     <>
-      <List {...list} />
+      <List {...list} hiding={docked.hiding} />
       <Edge
         width={docked.sidebarWidth}
         columnMin={docked.columnMin}
         onWidth={docked.setSidebarWidth}
         onHide={docked.hideSidebar}
         onHiding={docked.setHiding}
+        // On the glass whatever the look's sidebar is: no gap around it.
+        className="inset-y-0 left-[calc(var(--sidebar-width)-2px)]"
       />
     </>
   )
@@ -60,9 +64,12 @@ export function Side({
 const List = memo(function List({
   engine,
   projects,
+  hiding,
 }: {
   engine: Engine
   projects: ProjectSummary[]
+  /** Letting the edge go now would hide it: it is drawn faint. */
+  hiding: boolean
 }) {
   const look = useLookSidebar()
   const run = useRun()
@@ -73,7 +80,10 @@ const List = memo(function List({
       data-next-side=""
       data-sidebar=""
       aria-label="Sidebar"
-      className="flex w-(--sidebar-width) shrink-0 flex-col pb-1 pl-1"
+      className={cn(
+        "flex w-(--sidebar-width) shrink-0 flex-col pb-1 pl-1",
+        hiding && "*:opacity-40"
+      )}
     >
       <div className="flex items-center gap-0.5 px-1.5 pb-1">
         <button

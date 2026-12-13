@@ -3,6 +3,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   useState,
 } from "react"
+import { cn } from "@banda/ui/lib/utils"
 import { remInPx } from "../../tiling/layout"
 import { dragged, HIDES, MIN, WIDTH, widest } from "../model/width"
 
@@ -20,6 +21,7 @@ export function Edge({
   onWidth,
   onHide,
   onHiding,
+  className,
 }: {
   /** As wide as the sidebar is, in rem. */
   width: number
@@ -29,6 +31,9 @@ export function Edge({
   onHide: () => void
   /** Whether letting go now would hide the sidebar. */
   onHiding: (hiding: boolean) => void
+  /** Where the edge is, for a sidebar that is not where the look puts
+   * the docked one. */
+  className?: string
 }) {
   const [drag, setDrag] = useState<{
     rem: number
@@ -128,7 +133,10 @@ export function Edge({
       aria-valuenow={width}
       tabIndex={0}
       data-dragging={drag ? "" : undefined}
-      className="group/edge absolute inset-y-(--gap-outer) left-[calc(var(--gap-outer)+var(--sidebar-width)-2px)] z-30 w-2 cursor-col-resize touch-none outline-none sidebar-desk:inset-y-0 sidebar-desk:left-[calc(var(--sidebar-width)-2px)]"
+      className={cn(
+        "group/edge absolute inset-y-(--gap-outer) left-[calc(var(--gap-outer)+var(--sidebar-width)-2px)] z-30 w-2 cursor-col-resize touch-none outline-none sidebar-desk:inset-y-0 sidebar-desk:left-[calc(var(--sidebar-width)-2px)]",
+        className
+      )}
       onPointerDown={onPointerDown}
       onDoubleClick={() => onWidth(WIDTH)}
       onKeyDown={onKeyDown}
