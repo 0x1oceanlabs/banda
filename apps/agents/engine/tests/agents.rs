@@ -17238,6 +17238,72 @@ fn of_two_main_arcs_the_lower_id_stays_and_the_other_machine_turns_its_back() {
     });
 }
 
+/// #3206: a machine that does not answer is the usual day, as a laptop
+/// closed: an Arc made with the other machine away is main at once, not
+/// after an hour.
+#[tokio::test]
+async fn with_the_other_machine_away_an_arc_made_is_main_at_once() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, _on_mac, to_mac) = two_machines(arc.path(), mac.path()).await;
+    to_mac.away.store(true, SeqCst);
+    let (task, _) = on_arc.finish(None, "mine").await;
+    make_arc(&on_arc, &task, None).await;
+    on_arc
+        .until_within(Duration::from_secs(30), &task, |v| v.thread.main)
+        .await;
+}
+
+/// #3206: two machines apart each elect their own main Arc, and the newer
+/// main's Agent makes an Arc. Met again, the lower ID stays; the newer
+/// main is turned back, and the Arc it made stays an Arc under the one
+/// that remains, as an Arc is under its Person's main, not under the one
+/// that made it.
+#[tokio::test]
+async fn an_arc_made_under_a_main_that_loses_stays_under_the_one_that_remains() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let owner = PersonId::new();
+    let on_arc = World::open_with(arc.path(), owner, named("arc")).await;
+    let on_arc = World::in_a_project(on_arc, owner, "fake").await;
+    let on_mac = World::open_with(mac.path(), owner, named("m1pro")).await;
+    let on_mac = World::in_a_project(on_mac, owner, "fake").await;
+    let (to_mac, to_arc) = (Switches::default(), Switches::default());
+    let apart = |away: bool| {
+        to_mac.away.store(away, SeqCst);
+        to_arc.away.store(away, SeqCst);
+    };
+    apart(true);
+    joined(&on_arc, &on_mac, to_mac.clone(), to_arc.clone());
+    let within = Duration::from_secs(30);
+
+    let (oldest, _) = on_mac.finish(None, "oldest").await;
+    let (newer, _) = on_arc.finish(None, "newer").await;
+    let (made, _) = on_arc.finish(None, "made by the newer main").await;
+    make_arc(&on_mac, &oldest, None).await;
+    on_mac
+        .until_within(within, &oldest, |v| v.thread.main)
+        .await;
+    make_arc(&on_arc, &newer, None).await;
+    on_arc.until_within(within, &newer, |v| v.thread.main).await;
+    let by_newer = Participant::Agent(on_arc.listed(&newer).await.agent);
+    arc_by(&on_arc, by_newer, on_arc.project, &made, true)
+        .await
+        .unwrap();
+
+    // Met again, an election on arc reads the Mac's lower main: as the
+    // Person makes another Arc there.
+    apart(false);
+    let (another, _) = on_arc.finish(None, "another").await;
+    make_arc(&on_arc, &another, None).await;
+    on_arc
+        .until_within(within, &newer, |v| !v.thread.main)
+        .await;
+    for task in [&newer, &made, &another] {
+        let arc = on_arc.thread(task).await.thread;
+        assert_eq!((arc.kind, arc.main), (TaskKind::Arc, false), "{task}");
+    }
+    assert!(main_arc(&on_mac, &oldest).await);
+}
+
 /// What `scope: person` catch-ups told `view`'s Arc.
 fn caught_up(view: &ThreadView) -> Vec<String> {
     let said = notices(view).into_iter();
