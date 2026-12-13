@@ -12,7 +12,7 @@
  */
 import type { ProjectSummary } from "@banda/contract"
 import { loudest, type MarkState } from "@banda/ui/lib/mark-state"
-import { lookOf, STAND_WORDS, type Stand } from "@banda/ui/status"
+import { atOf, lookOf, STAND_WORDS, type Stand } from "@banda/ui/status"
 import type { Drawn, SidebarInput } from "./drawn"
 import { itemKey, keyOf, type Row, rowKey } from "./rows"
 import type { Settings } from "./settings"
@@ -235,34 +235,6 @@ function bucketOf(entry: Entry, tomorrow: number, after: number): Bucket {
   if (!timed(entry)) return someday(entry) ? "someday" : "done"
   if (entry.at < tomorrow) return "today"
   return entry.at < after ? "tomorrow" : "later"
-}
-
-/** When `row`'s time counts from, where it stands (decision 8). */
-export function atOf({
-  listed,
-  stand,
-  woke,
-}: Pick<Row, "listed" | "stand" | "woke">): number {
-  switch (stand) {
-    case "turn":
-      // Whichever came last: one put off while at work may finish, ask or
-      // fail after its time came, and that call is what it waits with.
-      return Math.max(listed.changed, woke ?? -Infinity)
-    case "working":
-      return listed.began ?? listed.changed
-    case "waits_on":
-      // Since it began to wait.
-      return listed.waitsOn?.[0]?.since ?? listed.changed
-    case "open":
-      // One its Person woke by hand changed as it woke.
-      return Math.max(listed.changed, listed.later?.woke?.at ?? -Infinity)
-    case "later":
-      return listed.later?.until ?? listed.later?.at ?? listed.changed
-    case "archived":
-      // A list that does not say when counts from the last change, the
-      // nearest before it: one stays archived only while nothing changes.
-      return listed.archivedAt ?? listed.changed
-  }
 }
 
 const oldest = (a: Entry, b: Entry) => a.at - b.at

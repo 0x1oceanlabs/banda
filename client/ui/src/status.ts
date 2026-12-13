@@ -86,6 +86,56 @@ export function standOf(listed: Listed, now: number): Stand {
     : "open"
 }
 
+/**
+ * When the time `listed` says counts from, where it stands (ADR 0098,
+ * decision 8), with when it `woke` by itself (`wokeAt`): one moment for
+ * its card in the sidebar and for its Pane's head, so the two say the
+ * same time.
+ */
+export function atOf({
+  listed,
+  stand,
+  woke,
+}: {
+  listed: Listed
+  stand: Stand
+  woke?: number | undefined
+}): number {
+  switch (stand) {
+    case "turn":
+      // Whichever came last: one put off while at work may finish, ask or
+      // fail after its time came, and that call is what it waits with.
+      return Math.max(listed.changed, woke ?? -Infinity)
+    case "working":
+      return listed.began ?? listed.changed
+    case "waits_on":
+      // Since it began to wait.
+      return listed.waitsOn?.[0]?.since ?? listed.changed
+    case "open":
+      // One its Person woke by hand changed as it woke.
+      return Math.max(listed.changed, listed.later?.woke?.at ?? -Infinity)
+    case "later":
+      return listed.later?.until ?? listed.later?.at ?? listed.changed
+    case "archived":
+      // A list that does not say when counts from the last change, the
+      // nearest before it: one stays archived only while nothing changes.
+      return listed.archivedAt ?? listed.changed
+  }
+}
+
+/**
+ * Since when `listed` stands as it does at `now`, for its Pane's head
+ * to say beside its Mark's word, "Done 9m" (#2742, rows 36 and 43):
+ * only where it calls its Person or is open. At work the chat's end
+ * says what it does; put off, waiting on a fact or archived, its Mark
+ * and its card say until when and on what.
+ */
+export function headSinceOf(listed: Listed, now: number): number | undefined {
+  const stand = standOf(listed, now)
+  if (stand !== "turn" && stand !== "open") return undefined
+  return atOf({ listed, stand, woke: wokeAt(listed, now) })
+}
+
 /** A Mark's look, and for one at work what its Agent does. */
 export type Look = { look: MarkState; doing?: MarkDoing }
 

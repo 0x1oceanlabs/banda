@@ -82,7 +82,7 @@ export function Title({
   const words = thinking ? THINKING : title
   if (!listed || !rename)
     return (
-      <h2 className="min-w-0 truncate font-medium text-muted-foreground group-data-[selected=true]/tile:text-foreground">
+      <h2 className="min-w-0 truncate font-medium text-muted-foreground group-data-[selected=true]/tile:text-foreground in-data-[form=lead]:text-foreground">
         {title}
       </h2>
     )
@@ -101,7 +101,7 @@ export function Title({
     <>
       <h2
         ref={anchor}
-        className="-ml-1 flex h-6 min-w-0 shrink items-center rounded-control pr-0.5 pl-1 font-medium text-muted-foreground transition-colors group-data-[selected=true]/tile:text-foreground group-data-[focused=true]/tile:hover:bg-foreground/6 data-open:bg-foreground/6"
+        className="-ml-1 flex h-6 min-w-0 shrink items-center rounded-control pr-0.5 pl-1 font-medium text-muted-foreground transition-colors group-data-[selected=true]/tile:text-foreground group-data-[focused=true]/tile:hover:bg-foreground/6 in-data-[form=lead]:text-foreground data-open:bg-foreground/6"
         data-open={open || undefined}
       >
         <span

@@ -45,6 +45,12 @@ export type HeaderProps = {
       at: "start" | "project" | "pill" | "absent"
     }
   | {
+      /** At the end of the head of a Group's Thread in the card, before
+       * its buttons (#2742, row 36): how it stands, in quiet words. The
+       * frame draws this place only there. */
+      at: "end"
+    }
+  | {
       /** On the Pane's tile in the Overview, at a size to read. */
       at: "overview"
       /** The Item calls the Person now, as the tile's ring says. */

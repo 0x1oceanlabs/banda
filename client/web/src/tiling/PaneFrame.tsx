@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react"
-import { ProjectName } from "@banda/ui/components/project-sign"
+import { ProjectName, ProjectSign } from "@banda/ui/components/project-sign"
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
 import { MachineIcon } from "@banda/ui/components/machine-icon"
@@ -33,6 +33,7 @@ import {
 } from "@banda/ui/pane"
 import { withHost } from "@banda/core"
 import type { Args } from "@banda/ui/module"
+import { projectLabel } from "@banda/ui/lib/projects"
 import { holdTile, TileBox, TileContext } from "@banda/ui/lib/tile"
 import {
   LayoutPanelLeftIcon,
@@ -471,12 +472,22 @@ export const PaneFrame = memo(function PaneFrame({
             >
               {item && (
                 <>
-                  {summary && (
-                    <ProjectName
-                      project={summary}
-                      className="shrink-0 text-muted-foreground"
-                    />
-                  )}
+                  {summary &&
+                    (card === "lead" ? (
+                      // The card's head names the Task: its Project is
+                      // its sign alone (#2742, row 43).
+                      <span
+                        title={projectLabel(summary)}
+                        className="flex shrink-0"
+                      >
+                        <ProjectSign project={summary} size={14} />
+                      </span>
+                    ) : (
+                      <ProjectName
+                        project={summary}
+                        className="shrink-0 text-muted-foreground"
+                      />
+                    ))}
                   <PaneSlot {...slot} at="project" />
                 </>
               )}
@@ -520,6 +531,14 @@ export const PaneFrame = memo(function PaneFrame({
                   <Minimize2Icon className="size-3" />
                   Zoomed
                 </button>
+              )}
+              {/* How the Group's Thread stands, at its head's end in
+                  the card: it takes the room the title leaves, so the
+                  buttons stand right after it. */}
+              {card === "lead" && (
+                <span className="flex shrink-0 grow justify-end">
+                  <PaneSlot {...slot} at="end" />
+                </span>
               )}
             </PaneHeader>
           )}

@@ -87,6 +87,31 @@ test("a Thread's Pane has its Thread's Mark at its header's start, as Threads li
   ).toBe("")
 })
 
+test("at the end of its head in the card a Thread says how it stands and since when, in quiet words, and nothing while it works (#2742, row 36)", () => {
+  const end = (listed: Listed) =>
+    drawn({ project: "p1", pane: threadPane, at: "end" }, lists("p1", listed))
+  const minutes = (ago: number) => Date.now() - ago * 60_000
+  const quiet = (words: string) =>
+    markup(
+      <span className="shrink-0 text-meta text-muted-foreground">{words}</span>
+    )
+  expect(end({ ...thread("done"), changed: minutes(9.5) })).toBe(
+    quiet("Done 9m")
+  )
+  expect(end({ ...thread("asking"), changed: minutes(2.5) })).toBe(
+    quiet("Asks you 2m")
+  )
+  // Open and seen, it says so, as its card does.
+  expect(end({ ...thread("rest"), changed: minutes(61) })).toBe(
+    quiet("Open 1h")
+  )
+  expect(end({ ...thread("working"), began: minutes(3) })).toBe("")
+  // Put off, its Mark says it and its card says until when.
+  expect(
+    end({ ...thread("done"), later: { at: 0, until: Date.now() + 3_600_000 } })
+  ).toBe("")
+})
+
 test("on its tile in the Overview its Mark is small, with what it asks while it calls, and none while it rests and calls not", () => {
   const overview = (listed: Listed, calling: boolean) =>
     drawn(
