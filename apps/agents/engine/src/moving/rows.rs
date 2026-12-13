@@ -320,6 +320,28 @@ impl ThreadRows {
         Ok(self)
     }
 
+    /// These rows, come from another machine, each word they hold for
+    /// their Person's yes naming its sender's machine as this one says it
+    /// ([`crate::held::seen_from`]; #3142).
+    pub fn held_seen_from(
+        mut self,
+        from: Option<&str>,
+        here: Option<&str>,
+    ) -> Result<ThreadRows, Error> {
+        use rusqlite::types::Value;
+        for table in (self.0.iter_mut()).filter(|table| table.table == "agents_held") {
+            let Some(at) = table.columns.iter().position(|named| named == "held") else {
+                continue;
+            };
+            for row in &mut table.rows {
+                if let Some(Value::Text(held)) = row.get_mut(at) {
+                    *held = crate::held::seen_from(held, from, here)?;
+                }
+            }
+        }
+        Ok(self)
+    }
+
     /// The text of each message its Person wrote in these rows.
     fn persons_messages(&self) -> impl Iterator<Item = String> + '_ {
         use rusqlite::types::Value;

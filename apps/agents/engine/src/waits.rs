@@ -196,8 +196,6 @@ pub fn task_gone(
     thread: ThreadId,
     how: &str,
 ) -> Result<(), Error> {
-    // The messages held for it are refused.
-    crate::held::left(tx, thread, false)?;
     let subject = thread.to_string();
     let waiting = store::waiting(tx.sql(), TASK, &subject)?;
     let watching = store::take_watchers(tx.sql(), thread)?;

@@ -501,6 +501,7 @@ INSERT INTO agents_answers SELECT a.answers, t.thread FROM agents_askers a
 "#,
     // A Task's kind (ADR 0185): an ordinary one, or an Arc.
     "ALTER TABLE agents_threads ADD COLUMN kind TEXT NOT NULL DEFAULT 'task';",
+    "DELETE FROM agents_answers WHERE thread IN (SELECT thread FROM agents_left) AND thread NOT IN (SELECT id FROM agents_threads);", // what Tasks that left took before they took it along (#3142)
 ];
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -3506,10 +3507,12 @@ pub fn take_watchers(sql: &Connection, thread: ThreadId) -> Result<Vec<Place>, E
 /// holds a Thread's rows joins it, or a move leaves them behind. Its
 /// images' rows go apart ([`crate::moving::rows::thread_images`]), and the index of its
 /// messages is written again where they go ([`search`]).
-pub(crate) const THREAD_TABLES: [(&str, &str); 7] = [
+pub(crate) const THREAD_TABLES: [(&str, &str); 9] = [
     ("agents_threads", "id = ?1"),
     ("agents_turns", "thread = ?1"),
     ("agents_items", "thread = ?1"),
+    ("agents_held", "thread = ?1"), // what waits for its Person's yes (ADR 0166)
+    ("agents_answers", "thread = ?1"), // the answers it took, taken once where it is
     ("agents_notices", "thread = ?1"),
     // What it waits on (ADR 0159), but this Project's Tasks
     // (`waits::TASK`), which are not where it goes.
@@ -5365,8 +5368,6 @@ mod tests {
         // a Task another Project's Task waits on does not move.
         // And who of another Project waits for a turn of it to end: let
         // go as it leaves (`waits::task_gone`).
-        // And the messages held for it: refused as it leaves
-        // (`held::left`).
         // And what the Project does with messages from Projects not
         // trusted: the Project's own word, of no Task.
         // And what its session read as it opened (ADR 0165): where it
@@ -5374,10 +5375,7 @@ mod tests {
         // And what showed what asked a turn of it: the asking Task's
         // entry stays in this Project, as it stood (ADR 0166, decision 11).
         // And whether the engine drains: the Project's, of no Task.
-        // And the answers that came for it: taken once here, as those a
-        // turn has are (`agents_askers`).
-        const APART: [&str; 12] = [
-            "agents_answers",
+        const APART: [&str; 10] = [
             "agents_drains",
             "agents_sent",
             "agents_told",
@@ -5388,7 +5386,6 @@ mod tests {
             "agents_left",
             "agents_askers",
             "agents_watchers",
-            "agents_held",
         ];
         let sql = migrated();
         let mut statement = sql

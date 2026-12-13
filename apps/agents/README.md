@@ -821,9 +821,17 @@ PR.
   Their answer (`agents.answer`, `held::decided`; the hold is `held.rs`) lets it into the
   queue by the rules as they stand then, or refuses it, and the sender's
   Agent is told a refusal from the outbox (`said-elsewhere` to
-  `agents.said`), as Banda's word in its Task; a Task deleted or moved
-  refuses what it held, and so does one whose Person took back the
-  entries its Question was among. A Task holds three messages at most,
+  `agents.said`), as Banda's word in its Task; a Task deleted refuses
+  what it held, and so does one whose Person took back the entries its
+  Question was among. A Task that moves takes what it holds along, its
+  answers taken once too (`agents_held` and `agents_answers` are in
+  `store::THREAD_TABLES`), and its Person decides it where it is; a
+  machine whose engine keeps a Task another way refuses the move, so
+  nothing held is dropped; come from another machine, each word held
+  names its sender's machine as this one says it
+  (`ThreadRows::held_seen_from`). A fork's copy of the Question lets
+  nothing in: what it asks for is held in the Task it came from. A Task
+  holds three messages at most,
   one of each Task that writes, and one that has had no turn yet holds
   none: those are refused at once. A held message's Question is not its
   Agent's (`store::asks`), so it stops no other message. The Project
