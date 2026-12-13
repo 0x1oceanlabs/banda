@@ -62,8 +62,8 @@ const asIs = (workspaces: Workspaces) => workspaces
  * gives its side the focus, then asks what Mod+F asks with the focus
  * there, the side in focus whole or back (`column.maximize`, as the new
  * window runs it). */
-function fill(frame: Frame, entry: Entry | undefined) {
-  if (entry) void frame.focus(entry.id)
+async function fill(frame: Frame, entry: Entry | undefined) {
+  if (entry) await frame.focus(entry.id)
   frame.run("column.maximize")
 }
 
@@ -183,7 +183,7 @@ export const Card = memo(function Card({
   const head = useMemo(
     () =>
       hides && agent !== undefined ? (
-        <Side hidden marked={unseen} onClick={() => fill(own, thread)} />
+        <Side hidden marked={unseen} onClick={() => void fill(own, thread)} />
       ) : (
         plus
       ),
@@ -228,9 +228,9 @@ export const Card = memo(function Card({
             <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-2">
               <Whole
                 on={whole === "panel"}
-                onClick={() => fill(own, panes[front])}
+                onClick={() => void fill(own, panes[front])}
               />
-              <Side hidden={false} onClick={() => fill(own, thread)} />
+              <Side hidden={false} onClick={() => void fill(own, thread)} />
             </div>
           )}
         </div>

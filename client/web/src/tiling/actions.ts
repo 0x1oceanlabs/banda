@@ -79,6 +79,7 @@ import {
   send,
   share,
   shift,
+  sideWhole,
   type Spot,
   step,
   takesGroup,
@@ -592,9 +593,16 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     id: "column.maximize",
     section: "Columns",
     title: "The column the whole screen wide, or back",
-    // As niri's Mod+F.
+    // As niri's Mod+F. In the new window (ADR 0188) a column is a side of
+    // the one card: the side in focus has the card whole, or gives it
+    // back, which this device's view keeps and the engine's column does
+    // not (`sideWhole`, #3254). One action, so the key, the card's
+    // buttons, a menu's line and `banda act` end in the same place.
     keys: [{ code: "KeyF", mod: true }],
-    run: (tiling) => tiling.change((w) => resized(w, maximize(w))),
+    run: (tiling) =>
+      tiling.change(
+        tiling.here.get().next ? sideWhole : (w) => resized(w, maximize(w))
+      ),
   },
   {
     id: "overview.toggle",

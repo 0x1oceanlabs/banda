@@ -79,7 +79,9 @@ export function useFrame({
         const listed = shown && listedIn(stores.items.get(), shown, showsOf)
         return {
           width: share(widthIn(workspace, column, look, floor)) ?? 0.5,
-          full: column.full === true,
+          // A side whole in the new window's card, which this device's
+          // view keeps (#3254): there `column.maximize` changes that.
+          full: (parts.here.get().next ? column.whole : column.full) === true,
           deck: displayOf(column, look) === "deck",
           panes: column.entries.length,
           height: heightsOf(column)[spot.entry] ?? 1,
