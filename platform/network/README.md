@@ -264,7 +264,7 @@ that went: as the window's device, by the key it last dialled by here in
 this run, or as this machine (`as_machine`), to a machine named as the
 network names it, never an address of the caller's. It keeps nothing: no
 reach is written, and its relay road is a connection of its own
-(`Dialler::ping_pipe`, `Paired::ping_by_key`), closed as it ends, never
+(`Dialler::ping_pipe`, `Paired::ping_by_key`, an `Owned` pipe), closed as it ends, never
 the one kept for the page or the log. Its right is a go's, Administer,
 and a pass reaches it (`pass`): an admin's Agent, in a Project they
 trust, calls it with `banda call network.ping '{"machine":"devbox"}'`.
