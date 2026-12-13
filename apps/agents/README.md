@@ -492,13 +492,14 @@ PR.
   Its `Accounts` service owns profile discovery and connection, duplicate
   folder checks, the provider process pool, bounded sign-in sessions and
   account-change publication. The machine API preserves its `harnesses.*`
-  methods and rights and delegates to this service. Its `AccountStore`
-  boundary saves one prepared connection; Settings implements it through
-  the existing comment-preserving writer, with no account discovery or
-  folder policy of its own. Omarchy discovery lives inside this boundary;
+  methods and rights and delegates to this service. Which keys an
+  Account's entry and `agents.toml`'s `[start]` and `[models]` hold is
+  said in `accounts/keys.rs` alone; its `AccountStore` boundary only reads
+  a settings file and sets or resets a key of it, which Settings does
+  through the comment-preserving writer, knowing no key of an Account
+  (ADR 0186, decision 3). Omarchy discovery lives inside this boundary;
   the Harness list still owns the effective list and explicit overrides.
-  Thread defaults, fallback and moving Threads stay with Agents. Account
-  presentation keys continue through the validated settings writer.
+  Thread defaults, fallback and moving Threads stay with Agents.
 - **Agents connect Accounts through the engine** (ADR 0104).
   `banda account` uses the caller's pass. `account_profiles` discovers
   folders without reading credentials; `connect_account` adopts an

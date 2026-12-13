@@ -240,10 +240,12 @@ const NOT_AN_APP: [(&str, &str); 5] = [
 /// Where the platform's Rust still names an App, and how often.
 // list: kernel-platform-app-names
 const PLATFORM_NAMES: &[(&str, usize)] = &[
+    // agents.toml, where the account a new Thread starts with is kept:
+    // named once, moved from platform/settings/engine/src/accounts.rs,
+    // which named it six times (ADR 0186, decision 3).
+    ("platform/harnesses/engine/src/accounts/model.rs", 1),
     // Two widgets of the Bar by their ids.
     ("platform/look/engine/src/settings.rs", 2),
-    // agents.toml, for the account a new Thread starts with.
-    ("platform/settings/engine/src/accounts.rs", 6),
     // A Thread's Pane kind, for the words an Agent's Pane never keeps.
     ("platform/workspaces/engine/src/lib.rs", 1),
     // The old agents.diff made git.diff.

@@ -1,8 +1,5 @@
-use banda_kernel::Refusal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
-use std::path::Path;
 use ts_rs::TS;
 
 #[derive(Clone, Serialize, Deserialize, TS)]
@@ -71,58 +68,48 @@ pub struct Retirement {
     pub by: banda_kernel::Participant,
 }
 
-/// The one settings writer, injected by the engine to avoid making the
-/// Harness module depend on every module whose settings it describes.
-pub trait AccountStore: Send + Sync {
-    fn selection(&self) -> Result<(Option<String>, Option<String>), Refusal> {
-        Err(Refusal::conflict("Account removal is not configured."))
-    }
-    fn retire(&self, _retirement: &PreparedRetirement) -> Result<(), Refusal> {
-        Err(Refusal::conflict("Account removal is not configured."))
-    }
-    fn save(&self, account: &ConnectedAccount) -> Result<(), Refusal>;
-    /// Writes what `change` names of its entry, and with it when it was
-    /// named, where the change names it anew (ADR 0174, decision 5).
-    fn update(&self, _change: &UpdateAccount, _named_at: Option<i64>) -> Result<(), Refusal> {
-        Err(Refusal::conflict("Changing an Account is not configured."))
-    }
-    /// Writes the login `harness` was signed in as (ADR 0158, decision 1).
-    fn keep_login(&self, _harness: &str, _login: &crate::accounts::Login) -> Result<(), Refusal> {
-        Err(Refusal::conflict("Changing an Account is not configured."))
-    }
-    /// Writes `folder` as the one `harness` keeps its sign-in in, under
-    /// its Harness's `variable` (ADR 0158, decision 2).
-    fn set_home(&self, _harness: &str, _variable: &str, _folder: &Path) -> Result<(), Refusal> {
-        Err(Refusal::conflict("Changing an Account is not configured."))
-    }
-    /// Writes the account of `role`, or takes it out.
-    fn set_start(&self, _role: StartRole, _harness: Option<&str>) -> Result<(), Refusal> {
-        Err(Refusal::conflict("Changing an Account is not configured."))
-    }
-    /// The accounts `agents.toml`'s `[start]` names, the default's and the
-    /// fallback's, as they are written: none when it names none, or does
-    /// not read.
-    fn start(&self) -> (Option<String>, Option<String>) {
-        self.selection().unwrap_or_default()
-    }
-    /// Each Harness's menu of models as `agents.toml`'s `[models]` names
-    /// it, by the Harness's ID: none when it names none, or does not read
-    /// (ADR 0114, decision 7).
-    fn models(&self) -> BTreeMap<String, Vec<String>> {
-        BTreeMap::new()
-    }
-    /// Writes the menu of models of `harness`; with none, takes it out, so
-    /// the menu is the Harness's first three again.
-    fn set_models(&self, _harness: &str, _models: &[String]) -> Result<(), Refusal> {
-        Err(Refusal::conflict(
-            "Changing the menu of models is not configured.",
-        ))
+/// A settings file an Account's keys are kept in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsFile {
+    /// `harnesses.toml`: each Account's entry.
+    Harnesses,
+    /// `agents.toml`: its `[start]` and `[models]`.
+    Agents,
+}
+impl SettingsFile {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Harnesses => "harnesses.toml",
+            Self::Agents => "agents.toml",
+        }
     }
 }
 
-/// A validated connection prepared by Accounts for the settings writer.
-/// No caller-supplied program or arbitrary environment crosses this boundary.
-pub struct ConnectedAccount {
+/// The one settings writer's door, injected by the engine (ADR 0016): a
+/// key of a settings file, read and written as the writer keeps the file,
+/// its comments and order with it. It knows nothing of Accounts: which
+/// keys an entry has, and what each holds, is said in `keys.rs` alone
+/// (ADR 0186, decision 3). A key is dotted, an entry of `[[harness]]` by
+/// its id, and a value is TOML.
+pub trait AccountStore: Send + Sync {
+    /// The file's text, empty when it is not there; none when it does not
+    /// read, as its own check says.
+    fn read(&self, _file: SettingsFile) -> Option<String> {
+        None
+    }
+    /// Writes `value` at `key`; the problems the writer found, in words.
+    fn set(&self, _file: SettingsFile, _key: &str, _value: &str) -> Result<(), String> {
+        Err("Changing an Account is not configured.".into())
+    }
+    /// Takes `key` out, so it is as the file says when it says nothing.
+    fn reset(&self, _file: SettingsFile, _key: &str) -> Result<(), String> {
+        Err("Changing an Account is not configured.".into())
+    }
+}
+
+/// A validated connection prepared by Accounts, for its entry's keys.
+/// No caller-supplied program or arbitrary environment is written.
+pub(super) struct ConnectedAccount {
     pub(super) id: String,
     pub(super) name: String,
     /// Its colour: the one asked for, else the one its Harness's
@@ -138,33 +125,6 @@ pub struct ConnectedAccount {
     /// A gateway's address; never its key.
     pub(super) url: Option<String>,
 }
-impl ConnectedAccount {
-    pub fn id(&self) -> &str {
-        &self.id
-    }
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-    pub fn colour(&self) -> u8 {
-        self.colour
-    }
-    pub fn icon(&self) -> Option<crate::model::Icon> {
-        self.icon
-    }
-    pub fn harness(&self) -> &str {
-        &self.harness
-    }
-    pub fn profile(&self) -> (&'static str, &std::path::Path) {
-        (self.variable, &self.folder)
-    }
-    pub fn kind(&self) -> crate::model::AccountKind {
-        self.kind
-    }
-    pub fn url(&self) -> Option<&str> {
-        self.url.as_deref()
-    }
-}
-
 /// A provider's report without the sign-in program's environment.
 #[derive(Serialize, TS)]
 #[ts(export, export_to = "harnesses/")]
@@ -229,19 +189,13 @@ pub struct LoginStatus {
     pub succeeded: Option<bool>,
 }
 
-/// A retirement validated by Accounts, ready for the settings writer.
-pub struct PreparedRetirement {
+/// A retirement validated by Accounts, ready for its entry's keys.
+pub(super) struct PreparedRetirement {
     pub(super) id: String,
     pub(super) to: String,
     pub(super) by: banda_kernel::Participant,
     pub(super) clear_fallback: bool,
 }
-impl PreparedRetirement {
-    pub fn entry(&self) -> (&str, &str, banda_kernel::Participant, bool) {
-        (&self.id, &self.to, self.by, self.clear_fallback)
-    }
-}
-
 /// A gateway account the Person adds (ADR 0078, decision 1): a Harness
 /// that sends its requests to `url`, with a key Banda keeps in the
 /// machine's secrets and the Harness asks for with `banda secret get`.
