@@ -22,7 +22,8 @@ pub fn threads(sql: &Connection, doing: &AtWork) -> Result<Vec<ListedThread>, Er
 }
 
 /// The Project's Threads as [`threads`] lists them, or `only` that one;
-/// the latest `limit` of them, reading no more than those.
+/// the latest `limit` of them and every pinned one, reading no more
+/// than those.
 pub fn listed(
     sql: &Connection,
     doing: &AtWork,

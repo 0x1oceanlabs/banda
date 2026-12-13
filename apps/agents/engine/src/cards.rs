@@ -32,6 +32,16 @@ fn machine_named(name: String) -> String {
 /// and each Task in No Project is a Project of its own.
 pub const CARDS: usize = 50;
 
+/// The latest `n` of `list`, the latest first, and every pinned one
+/// besides, in its place: no count cuts a Task its Person pinned (#3279).
+fn cut<T>(list: &mut Vec<T>, n: usize, pinned: impl Fn(&T) -> bool) {
+    let mut at = 0;
+    list.retain(|one| {
+        at += 1;
+        at <= n || pinned(one)
+    });
+}
+
 /// How many cards that wait a Project gives at most: more than a Person
 /// leaves waiting, so none is cut but by a Project gone wild.
 pub const WAITING: usize = 500;
@@ -84,7 +94,7 @@ pub struct WaitingCards {
 /// not archived, at `now`; one whose Plan waits for its Person is theirs
 /// once seen, where `holds` (`counts::counted`). With `waits`, only those
 /// that wait, the latest [`WAITING`], saying whether more did; else the
-/// latest [`CARDS`].
+/// latest [`CARDS`] and every pinned one.
 pub fn of(
     project: &ModuleProject,
     threads: &[ListedThread],
@@ -112,7 +122,9 @@ pub fn of(
         }
     };
     if !waits {
-        return Cards::Latest(kept.take(CARDS).map(card).collect());
+        let mut cards: Vec<_> = kept.map(card).collect();
+        cut(&mut cards, CARDS, |card| card.pinned.is_some());
+        return Cards::Latest(cards);
     }
     // A card is made only for one that waits, and one more says a cut.
     let waiting = kept.filter(|task| counts::for_person(counts::counted(task, now, holds)));
@@ -149,7 +161,8 @@ pub struct Found {
 
 /// The Tasks of every other open Project, of this machine and the others
 /// of the Person's network, as cards, the latest first, those archived
-/// left out: the latest [`CARDS`], or, with `waits`, all that wait. Each
+/// left out: the latest [`CARDS`] and every pinned one, or, with `waits`,
+/// all that wait. Each
 /// Project makes its own (`agents.cards`), as `read_everywhere` reaches
 /// them there; one that moves or changes its Apps now, or is slow to
 /// answer, is left out. An Agent of a Project its Person has not trusted
@@ -221,14 +234,14 @@ pub async fn everywhere(call: &Call, scope: Scope, waits: bool) -> Found {
         .cards
         .sort_by_key(|card| std::cmp::Reverse(card.updated_at));
     if !waits {
-        found.cards.truncate(CARDS);
+        cut(&mut found.cards, CARDS, |card| card.pinned.is_some());
     }
     found
 }
 
 /// What `tasks` answers: this Project's Tasks and cards, read at `at`,
 /// with the cards of the Person's other Projects and machines, each cut at
-/// the listing's limit.
+/// the listing's limit but for those pinned.
 pub async fn list(
     call: &Call,
     listing: &Listing,
@@ -240,9 +253,9 @@ pub async fn list(
 ) -> ThreadList {
     let mut found = everywhere(call, listing.scope, listing.waits).await;
     if let Some(limit) = listing.limit.map(usize::from) {
-        threads.truncate(limit);
-        cards.truncate(limit);
-        found.cards.truncate(limit);
+        cut(&mut threads, limit, |task| task.pinned.is_some());
+        cut(&mut cards, limit, |card| card.pinned.is_some());
+        cut(&mut found.cards, limit, |card| card.pinned.is_some());
     }
     ThreadList {
         at,

@@ -12139,6 +12139,53 @@ async fn a_person_pins_a_task_archive_takes_the_pin_off_and_a_later_keeps_it() {
     assert!(world.listed(&thread).await.pinned.is_some());
 }
 
+/// No count cuts a pinned Task: a `limit` lists the latest so many and
+/// every pinned one besides, as its short cards do (#3279).
+#[tokio::test]
+async fn a_limit_keeps_every_pinned_task_besides_the_latest() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (old, _) = world.finish(None, "hello").await;
+    let (latest, _) = world.finish(None, "hello").await;
+    let person = world.person();
+    let pin = |pinned: bool| {
+        let params = json!({ "thread": old, "pinned": pinned });
+        world.call(person, "agents.pin", params)
+    };
+    let listed = |params: Value| world.call(person, "agents.tasks", params);
+    let ids = |list: &Value, key: &str, id: &str| -> Vec<Value> {
+        let list = list[key].as_array().unwrap();
+        list.iter().map(|one| one[id].clone()).collect()
+    };
+    let long = json!({ "limit": 1 });
+    let short = json!({ "limit": 1, "short": true });
+
+    assert_eq!(
+        ids(&listed(long.clone()).await.unwrap(), "tasks", "id"),
+        [latest.clone()]
+    );
+    pin(true).await.unwrap();
+    let both = [latest.clone(), old.clone()];
+    assert_eq!(
+        ids(&listed(long.clone()).await.unwrap(), "tasks", "id"),
+        both
+    );
+    assert_eq!(
+        ids(&listed(short.clone()).await.unwrap(), "cards", "task"),
+        both
+    );
+    // Its pin off, it is cut again.
+    pin(false).await.unwrap();
+    assert_eq!(
+        ids(&listed(long).await.unwrap(), "tasks", "id"),
+        [latest.clone()]
+    );
+    assert_eq!(
+        ids(&listed(short).await.unwrap(), "cards", "task"),
+        [latest]
+    );
+}
+
 /// What makes a Project's Copies in these tests (ADR 0145): a folder,
 /// with a note of where it came from. A file `made.txt` in it, as the
 /// fake agent's shell makes one, is work that is nowhere else.

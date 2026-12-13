@@ -581,8 +581,9 @@ banda_kernel::methods! {
         /// your Person has not trusted you get no cards: ask them for a
         /// Task's ID, or to trust it.
         call tasks(Listing) -> ThreadList, Read, tool "tasks", was "threads";
-        /// This Project's Tasks as short cards, the latest 50 not archived, or all
-        /// that wait: what another of its Person's Projects finds (ADR 0166 d4).
+        /// This Project's Tasks as short cards, the latest 50 not archived and
+        /// every pinned one, or all that wait: what another of its Person's
+        /// Projects finds (ADR 0166 d4).
         call cards(cards::CardsOf) -> cards::Cards, Read;
         /// What this Project does with a message from an Agent of a
         /// Project its Person has not trusted (ADR 0166, decision 3):
