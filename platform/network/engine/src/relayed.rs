@@ -23,6 +23,7 @@
 //! takes, unless it pairs on it. Handshakes not finished are held apart,
 //! and a key the machine removes loses its connections at once.
 
+use crate::dialled::Pinged;
 use crate::{Paired, key_bytes};
 use banda_kernel::devices::Pipe;
 use base64::Engine as _;
@@ -329,6 +330,25 @@ impl Paired {
         let endpoint = self.0.endpoint.borrow().clone()?;
         let relay = self.0.relay.get()?.borrow().clone()?;
         dial(&endpoint, &relay, &key_bytes(host_key)?, &self.0.dialled).await
+    }
+
+    /// The same for a ping, which keeps nothing: on a connection of its
+    /// own, closed as the pipe drops, never the one kept for that machine.
+    pub(crate) async fn ping_by_key(&self, host_key: &str) -> Option<Box<dyn Pipe>> {
+        if !self.is_other(host_key) {
+            return None;
+        }
+        let endpoint = self.0.endpoint.borrow().clone()?;
+        let relay = self.0.relay.get()?.borrow().clone()?;
+        let key = PublicKey::from_bytes(&key_bytes(host_key)?).ok()?;
+        let at = iroh::EndpointAddr::new(key).with_relay_url(relay.parse().ok()?);
+        let opened = async {
+            let connection = endpoint.connect(at, ALPN).await.ok()?;
+            let (send, recv) = connection.open_bi().await.ok()?;
+            Some(Pinged::new(connection, piped(send, recv), None))
+        };
+        let pinged = tokio::time::timeout(DIALS_WITHIN, opened).await.ok()??;
+        Some(Box::new(pinged))
     }
 }
 

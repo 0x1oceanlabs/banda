@@ -131,7 +131,7 @@ dial: CallMethod<Dial, Dialled>,
  * is the window's own go, asked again now, yet it keeps nothing:
  * where the window stands there is not written, and a relay
  * connection it opened closes as it ends. An Agent proves the
- * network as its Person does: `banda ping --machine devbox`.
+ * network as its Person does, by `banda call`.
  */
 ping: StreamMethod<Ping, Step>, 
 /**
