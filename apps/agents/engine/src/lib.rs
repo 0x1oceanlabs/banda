@@ -171,7 +171,8 @@ const FILE: banda_look::SettingsFile = banda_look::SettingsFile::of::<sending::A
 
 pub struct Agents {
     harnesses: Harnesses,
-    /// Its settings files' folder, `~/.config/banda`; none in a test.
+    /// The folder of its settings files, `~/.config/banda`; none in a
+    /// test that gives none.
     config: Option<PathBuf>,
     /// The file that keeps the modes the Person chose for each Harness's
     /// new Threads in Settings ([`chosen_modes`]); none in a test that
