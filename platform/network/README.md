@@ -280,22 +280,24 @@ by the engine's go alone (1c PR 4).
 `network.hold` keeps a machine reached for whoever hears it (1c PR 4,
 `holding.rs`): one hold for each machine held, shared by all who hear
 it, which ends as the last of them goes. It goes as the window's
-device, by the seed its caller names, and streams where it holds
-(`Held`): the reach, the engine's address on this machine while live
-(the door's, or the relay's port), and why it last went anew, said
-with the road it holds after. A live road is watched by its own
-session's ping every 5 s, some 1.2 KB a minute, and by its close: a
-session that closes, or two pings unanswered, ends it, and the hold
-goes again. The rule against flapping: a door that held less than a
-minute is asked again only after a wait, 10 s doubling to 5 minutes,
-and one that held longer at once; over the relay the door is asked
-again after that wait, and the hold moves there once it says welcome;
-a relay road that ended has its connection closed, so the next go dials
-anew, and a go that finds no road waits as `Reaches` waits, 1 s
-doubling to a minute. A machine that refused it is asked no more until
-the Person asks again. It keeps no machine awake: a ping goes only
-while a session is open. Its right is Administer, and only this
-machine's window asks it (`here`).
+device, by the seed its caller names, by the one go `network.dial`
+goes (`Paired::go_as`), and streams where it holds (`Held`): the reach,
+the engine's address on this machine while live (the door's, or the
+relay's port), and why it last went anew, said with the road it holds
+after. A live road is watched by its own session's ping every 5 s, some
+1.2 KB a minute, and by its close: a session that closes, or two pings
+unanswered, ends it. The rule against flapping: a road that ended is an
+away there, and the next go waits as `Reaches` waits, 1 s doubling to a
+minute, counted on across a road that held less than a minute
+(`HELD_LONG`), for every go to that machine; a relay road that ended
+has its connection closed, so the next go dials anew. Where a relay is
+there, the door on the tailnet is asked again after 10 s, doubling to 5
+minutes, and after one that held less than a minute, by the one go's
+door road (`Paired::door_as`): the hold moves there once it says
+welcome, and ends refused where it refuses the device. A machine that
+refused it is asked no more until the Person asks again. It keeps no
+machine awake: a ping goes only while a session is open. Its right is
+Administer, and only this machine's window asks it (`here`).
 
 `kernel/tests/architecture.rs` holds that the engine implements no other
 trait of this crate but the lists' (`network-traits-in-engine`), and that
