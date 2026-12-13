@@ -192,14 +192,7 @@ impl Holding {
         let door = machine.relay.is_none() || self.door_after.is_none_or(|at| at <= Instant::now());
         let anew = std::mem::take(&mut self.anew);
         let went = (self.paired)
-            .go_as(
-                self.doors.as_ref(),
-                self.device,
-                &machine,
-                &self.seed,
-                door,
-                anew,
-            )
+            .go_as(self.doors.as_ref(), &machine, &self.seed, door, anew)
             .await;
         let (reach, session) = match went {
             Ok(went) => went,
@@ -378,7 +371,7 @@ impl Holding {
                 },
                 () = sleep_until(door.map_or_else(Instant::now, |(_, at)| at)), if door.is_some() => {
                     let again = (self.paired)
-                        .door_as(self.doors.as_ref(), self.device, machine, &self.seed)
+                        .door_as(self.doors.as_ref(), machine, &self.seed)
                         .await;
                     match (again, door) {
                         (Ok(welcomed), Some((address, _))) => {
@@ -603,6 +596,8 @@ mod tests {
         hellos: Mutex<VecDeque<Result<(), Option<Refusal>>>>,
         sessions: Mutex<VecDeque<Vec<Pong>>>,
         asked: Mutex<Vec<String>>,
+        /// The device each hello came as.
+        comers: Mutex<Vec<DeviceId>>,
     }
 
     #[async_trait]
@@ -620,6 +615,7 @@ mod tests {
             coming: Coming,
         ) -> Result<Box<dyn Welcomed>, Option<Refusal>> {
             assert!(coming.page, "a device comes as the page");
+            self.comers.lock().unwrap().push(coming.device);
             self.hellos.lock().unwrap().pop_front().unwrap_or(Ok(()))?;
             let pongs = self.sessions.lock().unwrap().pop_front();
             Ok(Session::of(pongs.unwrap_or_default()))
@@ -962,6 +958,18 @@ mod tests {
         // It holds now: a minute on, no go more.
         tokio::time::sleep(HELD_LONG).await;
         assert_eq!(roads.asked.lock().unwrap().len(), 5);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_hold_comes_to_a_machine_as_the_device_that_machine_paired() {
+        let roads = Arc::new(Roads::default());
+        let (_dir, paired, device, machine) = here(roads.clone(), None);
+        let mut hears = paired.held(at(), |said| holding(&paired, device, said));
+        heard(&mut hears, |held| held.address.is_some()).await;
+        // Handed, not of this machine's network: its id there is not the
+        // one this engine knows the window by.
+        assert_ne!(machine.device, device);
+        assert_eq!(*roads.comers.lock().unwrap(), [machine.device]);
     }
 
     #[tokio::test(start_paused = true)]
