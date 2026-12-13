@@ -4,7 +4,11 @@
  * one is held, and how many times their time moved in the second, at
  * most. A loop the page plays moves on every frame, 60 times a second on
  * a headless screen; a stepped one moves 12 times. A loop inside
- * `[data-paused]`, a Mark out of view, waits, and is left out.
+ * `[data-paused]`, a Mark out of view, waits, and is left out. So is one
+ * that ended in the second, as a Mark's loops do when it moves on to its
+ * next look: a working Mark shows the calm series until its Agent's first
+ * doing has shown 1.5 s (`HOLD`), and a cancelled loop is idle, neither
+ * played nor held (#3319).
  */
 import type { Locator } from "@playwright/test"
 
@@ -37,6 +41,7 @@ export function steppedOf(where: Locator, ms = 1000): Promise<Stepped[]> {
           clearInterval(timer)
           const byName = new Map<string, Stepped>()
           all.forEach((one, i) => {
+            if (one.playState === "idle") return
             const name = (one as CSSAnimation).animationName
             const stepped = byName.get(name) ?? {
               name,
