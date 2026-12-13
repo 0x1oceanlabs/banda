@@ -1232,7 +1232,8 @@ pub type ThreadRow = (
 );
 
 /// The Project's Threads' rows, the latest first, or `only` that one;
-/// the latest `limit` of them, reading no more than those: each with its
+/// the latest `limit` of them and every pinned one, reading no more than
+/// those (#3279): each with its
 /// Agent and parent, and the Person's marks (`later`, `seen`, `archived`,
 /// `pinned`).
 /// What the list says of each is `listing`'s.
@@ -1245,10 +1246,12 @@ pub fn thread_rows(
     let mut statement = sql.prepare(
         "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent, later,
                 seen, archived, parent, copy, plan, kind, main, pinned
-         FROM agents_threads WHERE ?1 IS NULL OR id = ?1
-         ORDER BY updated_at DESC, id DESC LIMIT ?2",
+         FROM agents_threads WHERE (?1 IS NULL OR id = ?1)
+           AND (?2 < 0 OR pinned IS NOT NULL OR id IN
+             (SELECT id FROM agents_threads ORDER BY updated_at DESC, id DESC LIMIT ?2))
+         ORDER BY updated_at DESC, id DESC",
     )?;
-    // SQLite reads a limit below zero as none.
+    // Below zero, none.
     let limit = limit.map_or(-1, i64::from);
     let rows = statement.query_map(params![only, limit], |row| {
         let marks = (

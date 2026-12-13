@@ -190,7 +190,7 @@ pub struct Listing {
     #[ts(optional, as = "Option<Scope>")]
     #[serde(default)]
     pub scope: Scope,
-    /// At most so many in each list, the latest.
+    /// At most so many in each list, the latest, and every pinned one.
     #[ts(optional)]
     #[serde(default)]
     pub limit: Option<u16>,
