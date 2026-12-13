@@ -66,6 +66,13 @@ window puts aside: "оставить, пока мы его не переосмы
    the new one and Roma says so, the switch, the old shell and its tests
    are removed in one PR, and the ADRs that bound only the old window are
    marked done in the index, each with a note.
+   The aim is a month after slice 1 merges (Roma, 2026-12-13): a date the
+   plan keeps, so the two windows do not live side by side for long.
+
+7. **The old window is frozen.** From slice 1, it gets fixes of bugs
+   only. What is new for the window is built in the new one, by every
+   track; a PR that adds to the old window is turned back to the new one.
+   `docs/now.md` says so, so every session reads it (Roma, 2026-12-13).
 
 ## What is not decided here
 

@@ -70,6 +70,9 @@ Everything else. No session starts it without Roma's word.
   ([ADR 0123](adr/0123-the-door-comes-with-the-session-that-follows-the-person-and-isolating-agents-waits.md)).
 - A finding that blocks no slice is an issue with its track's label, not
   a step.
+- Something new in today's window: it is frozen, fixes of bugs only. What
+  is new for the window is built in the new one, beside it behind a switch
+  ([ADR 0188](adr/0188-the-new-window-is-built-beside-the-old-one-behind-a-switch-and-the-old-one-goes-after.md)).
 
 ## Waits for Roma
 
