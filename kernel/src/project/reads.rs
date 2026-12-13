@@ -37,10 +37,10 @@ where
     let (open, gone) = {
         let known = projects.read().await;
         let open: Vec<_> = answering(&known, except).map(|open| open.id).collect();
-        let missing = (known.iter())
-            .filter_map(|(&id, entry)| matches!(entry, Entry::Missing { .. }).then_some(id));
+        let closed = (known.iter())
+            .filter_map(|(&id, entry)| matches!(entry, Entry::Closed { .. }).then_some(id));
         let not_yet = (untried.into_iter().flatten()).filter(|id| !known.contains_key(id));
-        let gone = missing.chain(not_yet).filter(|&id| Some(id) != except);
+        let gone = closed.chain(not_yet).filter(|&id| Some(id) != except);
         (open, gone.collect::<Vec<_>>())
     };
     let answers = read_each(open.iter().map(|&to| (to, read(to)))).await;
