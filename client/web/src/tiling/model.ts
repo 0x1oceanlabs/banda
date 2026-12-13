@@ -931,9 +931,8 @@ export function maximize(state: Workspaces): Workspaces {
  * other column: a side alone has none to hide.
  */
 export function sideWhole(state: Workspaces): Workspaces {
-  const workspace = current(state)
-  const column = workspace.columns[workspace.focus]
-  const { start, end } = runOf(workspace.columns, workspace.focus)
+  const { workspace, c, column } = focusedColumn(state)
+  const { start, end } = runOf(workspace.columns, c)
   if (column?.group === undefined || end - start < 2) return state
   return withFocused(state, {
     ...column,

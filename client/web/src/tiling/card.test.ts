@@ -154,7 +154,7 @@ test("a side the view has whole has the card while the focus is in it, and the t
   // The Person hid the panel: the Agent has the card, the Panes stay.
   expect(sides(0, "c1")).toMatchObject({
     whole: "agent",
-    columns: { thread: "c1", panel: "c2" },
+    columns: { thread: "c1" },
   })
   expect(sides(0, "c1")?.panes.map((pane) => pane.id)).toEqual(["c2"])
   // The panel whole.

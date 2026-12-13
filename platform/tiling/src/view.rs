@@ -485,8 +485,8 @@ mod tests {
         // They go to a Pane of the panel: the two stand beside each
         // other, and going back to the Thread hides nothing again.
         let beside = look(&shape, &looked, Some("files"));
-        assert_eq!(beside.whole, Vec::<String>::new());
-        assert_eq!(look(&shape, &beside, Some("thread")).whole.len(), 0);
+        assert!(beside.whole.is_empty());
+        assert!(look(&shape, &beside, Some("thread")).whole.is_empty());
     }
 
     #[test]
@@ -501,7 +501,7 @@ mod tests {
         let closed = grouped(&[("t", &[&["thread"], &["files"]])]);
         let looked = look(&closed, &spread, None);
         assert_eq!(focused(&looked), "thread");
-        assert_eq!(looked.whole, Vec::<String>::new());
+        assert!(looked.whole.is_empty());
     }
 
     #[test]
@@ -510,13 +510,13 @@ mod tests {
         let hidden = whole(&after(&shape, &["thread"]), "thread");
         let alone = grouped(&[("t", &[&["thread"]])]);
         let looked = look(&alone, &hidden, None);
-        assert_eq!(looked.whole, Vec::<String>::new());
+        assert!(looked.whole.is_empty());
         // A Pane that comes beside it later is not hidden by a side
         // nobody saw whole.
-        assert_eq!(look(&shape, &looked, None).whole.len(), 0);
+        assert!(look(&shape, &looked, None).whole.is_empty());
         // A column in no Group is never a side.
         let loose = one(&[&["thread"], &["files"]]);
-        assert_eq!(look(&loose, &hidden, None).whole.len(), 0);
+        assert!(look(&loose, &hidden, None).whole.is_empty());
     }
 
     #[test]
@@ -527,7 +527,7 @@ mod tests {
         let here = whole(&after(&shape, &["thread"]), "thread");
         let there = after(&shape, &["files"]);
         assert_eq!(look(&shape, &here, None).whole, ["column of thread"]);
-        assert_eq!(look(&shape, &there, None).whole.len(), 0);
+        assert!(look(&shape, &there, None).whole.is_empty());
     }
 
     #[test]
