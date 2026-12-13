@@ -171,8 +171,7 @@ const FILE: banda_look::SettingsFile = banda_look::SettingsFile::of::<sending::A
 
 pub struct Agents {
     harnesses: Harnesses,
-    /// The folder of its settings files, `~/.config/banda`; none in a
-    /// test that gives none.
+    /// Its settings files' folder, `~/.config/banda`; none in a test.
     config: Option<PathBuf>,
     /// The file that keeps the modes the Person chose for each Harness's
     /// new Threads in Settings ([`chosen_modes`]); none in a test that
@@ -184,6 +183,7 @@ pub struct Agents {
     idle: Duration,
     quiet: Duration,
     stuck: Duration,
+    reads_on: Duration,
     pipe: Option<Pipe>,
     /// The count each running turn holds one of: the engine's, which keeps
     /// its machine awake while it is above nothing (ADR 0097).
@@ -195,8 +195,7 @@ pub struct Agents {
     /// It names a new Thread after its first turn (ADR 0118); not in a
     /// test that does not ask, whose titles stay its first messages.
     names: bool,
-    /// Who lays a Visual's page out: the machine's browser, where the
-    /// engine gave one.
+    /// Who lays a Visual's page out: the machine's browser, if given.
     lays: laying::LaysOut,
     /// The moves asked and not ended (ADR 0125).
     moves: Arc<moving::Moves>,
@@ -327,6 +326,7 @@ impl Agents {
             idle: IDLE,
             quiet: between::QUIET,
             stuck: STUCK,
+            reads_on: arcs::READ_ON,
             pipe: None,
             working,
             bytes: Bytes::new(),
@@ -380,8 +380,7 @@ impl Agents {
     }
 
     /// Reads the modes the Person chose for each Harness's new Threads in
-    /// Settings from `file`, in the engine's state folder
-    /// ([`chosen_modes`]).
+    /// Settings from `file`, in the engine's state folder ([`chosen_modes`]).
     pub fn modes_chosen_in(self, file: PathBuf) -> Self {
         Self {
             modes: Some(file),
@@ -2783,7 +2782,7 @@ impl Module for Agents {
         // The messages from before the message index join it meanwhile.
         tokio::spawn(search::backfill(project.downgrade()));
         // A main Arc here meets one another machine elected apart (#3206).
-        tokio::spawn(arcs::read_on(project.downgrade()));
+        tokio::spawn(arcs::read_on(project.downgrade(), self.reads_on));
         Ok(())
     }
 

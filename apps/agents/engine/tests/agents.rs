@@ -17294,6 +17294,66 @@ async fn an_arc_made_under_a_main_that_loses_stays_under_the_one_that_remains() 
     assert!(main_arc(&on_mac, &oldest).await);
 }
 
+/// "The lower ID is the main" holds whichever machine held its main
+/// longer (ADR 0187; central, #3206). arc's main, elected while both
+/// answered, meets an older Arc the Mac elected alone: arc reads on, and
+/// within its time the Mac's is the main on both. arc's steps down as an
+/// Arc like any other, with all it held: its messages, its unread, and
+/// the Arc its Agent made, under the main that remains.
+#[tokio::test]
+async fn a_main_held_long_steps_down_for_an_older_arc_elected_alone_and_keeps_all_it_held() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let owner = PersonId::new();
+    let every = Duration::from_millis(200);
+    let open = |dir: PathBuf, name: &'static str| async move {
+        let agents = named(name).reads_on_every(every);
+        let world = World::open_with(&dir, owner, agents).await;
+        World::in_a_project(world, owner, "fake").await
+    };
+    let on_arc = open(arc.path().into(), "arc").await;
+    let on_mac = open(mac.path().into(), "m1pro").await;
+    let (to_mac, to_arc) = (Switches::default(), Switches::default());
+    joined(&on_arc, &on_mac, to_mac.clone(), to_arc.clone());
+    let within = Duration::from_secs(30);
+
+    // The Mac's Task is the older; arc's is made main first, both answering.
+    let (older, _) = on_mac.finish(None, "older").await;
+    let (held, _) = on_arc.finish(None, "held long").await;
+    let (made, _) = on_arc.finish(None, "made by the held main").await;
+    make_arc(&on_arc, &held, None).await;
+    on_arc.until_within(within, &held, |v| v.thread.main).await;
+    // Held long: its election's one more read, a second on, is over.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let by_held = Participant::Agent(on_arc.listed(&held).await.agent);
+    arc_by(&on_arc, by_held, on_arc.project, &made, true)
+        .await
+        .unwrap();
+    on_arc.finish(Some(&held), "more for its Person").await;
+    let (before, unread) = (
+        on_arc.thread(&held).await,
+        on_arc.listed(&held).await.unread,
+    );
+    assert!(unread > 0, "it has unread to keep");
+
+    // Apart, the Mac elects its older Arc alone.
+    to_mac.away.store(true, SeqCst);
+    to_arc.away.store(true, SeqCst);
+    make_arc(&on_mac, &older, None).await;
+    on_mac.until_within(within, &older, |v| v.thread.main).await;
+    assert!(main_arc(&on_arc, &held).await, "two mains while apart");
+
+    // Met again, arc reads on and steps down; nothing else elects.
+    to_mac.away.store(false, SeqCst);
+    to_arc.away.store(false, SeqCst);
+    let after = on_arc.until_within(within, &held, |v| !v.thread.main).await;
+    assert!(main_arc(&on_mac, &older).await, "the lower ID stays main");
+    assert_eq!(after.thread.kind, TaskKind::Arc);
+    assert_eq!(after.items, before.items, "its messages, all of them");
+    assert_eq!(on_arc.listed(&held).await.unread, unread, "its unread");
+    let made = on_arc.thread(&made).await.thread;
+    assert_eq!((made.kind, made.main), (TaskKind::Arc, false));
+}
+
 /// What `scope: person` catch-ups told `view`'s Arc.
 fn caught_up(view: &ThreadView) -> Vec<String> {
     let said = notices(view).into_iter();
