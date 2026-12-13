@@ -7,9 +7,14 @@
  * a Task has no close. A tab whose Thread calls the Person carries its
  * mark in its icon's place, so no call hides behind another tab, and one
  * an Agent opened its dot. More tabs than the row holds scroll in it.
+ *
+ * The old window's Deck has tabs of its own (`tiling/Tabs.tsx`), which
+ * stay as they are and go with it: nothing is shared between the two.
  */
 import { BandaMark, MARK_WORDS } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
+import { CARD_HEAD } from "@banda/ui/components/pane-header"
+import { cn } from "@banda/ui/lib/utils"
 import type { Chime } from "@banda/ui/sound"
 import { XIcon } from "lucide-react"
 import { nameOf, useSaid } from "../registry"
@@ -44,7 +49,10 @@ export function CardTabs({
     <div
       role="tablist"
       data-focused={focused}
-      className="group/tabs flex h-11 min-w-0 items-center gap-1 overflow-x-auto px-2 text-ui [scrollbar-width:none]"
+      className={cn(
+        "group/tabs flex min-w-0 items-center gap-1 overflow-x-auto px-2 text-ui [scrollbar-width:none]",
+        CARD_HEAD
+      )}
     >
       {entries.map((entry, e) => {
         const { title, Icon } = nameOf(

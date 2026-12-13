@@ -45,6 +45,10 @@ type Tile = {
 }
 const TileHeader = createContext<Tile>({})
 
+/** How high the head's row of that one card is: its Agent's head and the
+ * tabs beside it stand on one line. */
+const CARD_HEAD = "h-11"
+
 /** Where a Pane's own buttons go in the header the frame draws for it. */
 const Slot = createContext<{
   element: HTMLElement | null
@@ -117,7 +121,7 @@ function PaneHeader({
         "flex h-9 shrink-0 items-center gap-2 border-b px-2.5 text-ui",
         className,
         form && "border-b-0",
-        form === "lead" && "h-11 px-3",
+        form === "lead" && cn(CARD_HEAD, "px-3"),
         form === "tab" && "h-8 pl-3"
       )}
       onDoubleClick={(event) => {
@@ -187,4 +191,4 @@ function PaneHeader({
   )
 }
 
-export { HeaderSlot, InHeader, PaneHeader, TileHeader }
+export { CARD_HEAD, HeaderSlot, InHeader, PaneHeader, TileHeader }
