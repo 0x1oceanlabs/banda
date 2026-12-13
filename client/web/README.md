@@ -92,8 +92,9 @@ PR.
   is in, so Mod+F asks what the buttons ask, a Pane the Person goes to
   shows, and a Pane an Agent opens behind a hidden panel is a dot on ◨,
   which then stands in the Agent's head. A side is whole only while the
-  focus stays in it: a column `full` still that the Person left, the
-  card asks the engine to take back (`left` of `cardOf`), so the two
+  focus stays in it: a column `full` still that the card shows as no
+  side whole, one the Person left or an Agent's with nothing beside it,
+  the card asks the engine to take back (`left` of `cardOf`), so the two
   stand beside each other once more. A Thread and a Pane stacked in one
   column have no ⤢ and no ◨: one column's fact cannot say which side
   has the card. Every Pane of every workspace stays

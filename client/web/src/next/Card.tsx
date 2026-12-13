@@ -44,6 +44,19 @@ const TWO_SIDES = AGENT_LEAST + 20 + 1.5
 
 const asIs = (workspaces: Workspaces) => workspaces
 
+/** A side whole is its column's, the engine's to keep: the buttons ask
+ * what Mod+F asks with the focus there (`sided`). The side asked for has
+ * the focus first, so it is the one the card reads. */
+function fill(
+  frame: Frame,
+  entry: Entry | undefined,
+  column: string,
+  full: boolean
+) {
+  if (entry) void frame.focus(entry.id)
+  void frame.arrange(sided(column, full))
+}
+
 export const Card = memo(function Card({
   modules,
   projectOf,
@@ -107,8 +120,9 @@ export const Card = memo(function Card({
   // names it. A side the engine keeps whole has the card to itself: the
   // Agent's, as the Person hid the panel, or the panel's (row 38).
   const sides = thread !== undefined && panes.length > 0
+  const hides = whole === "agent"
   const beside = sides && whole === undefined
-  const tabs = whole !== "agent" && (sides || panes.length > 1)
+  const tabs = !hides && (sides || panes.length > 1)
   const side = beside ? "col-start-2 border-l" : undefined
   const places = new Map([
     [
@@ -116,21 +130,14 @@ export const Card = memo(function Card({
       "col-start-1 row-span-2 row-start-1",
     ],
     [
-      whole === "agent" ? undefined : panes[front]?.id,
+      hides ? undefined : panes[front]?.id,
       cn(side, tabs ? "row-start-2" : "row-span-2"),
     ],
   ])
-  // A side whole is its column's, the engine's to keep: the buttons ask
-  // what Mod+F asks with the focus there (`sided`). The side asked for
-  // has the focus first, so it is the one the card reads.
-  const fill = (entry: Entry | undefined, column: string, full: boolean) => {
-    if (entry) void own.focus(entry.id)
-    void own.arrange(sided(column, full))
-  }
-  // A side the Person left is whole no more, whatever took the focus
-  // from it: a tab, a key, the sidebar. So the panel hidden stays shown
-  // once a Pane of it was gone to, and one whole is beside the Agent
-  // again.
+  // A column the whole screen wide that the card shows as no side whole
+  // is given back, whatever took the focus from it: a tab, a key, the
+  // sidebar. So the panel hidden stays shown once a Pane of it was gone
+  // to, and one whole is beside the Agent again.
   const gone = left.join(" ")
   useEffect(() => {
     for (const column of gone ? gone.split(" ") : [])
@@ -138,10 +145,12 @@ export const Card = memo(function Card({
   }, [gone, own])
   // What + opens joins the Group, from its Thread, else the Pane in front.
   const from = lead ?? panes[front]
-  const plus = from && <Opens modules={modules} from={from} frame={own} />
+  const plus = useMemo(
+    () => from && <Opens modules={modules} from={from} frame={own} />,
+    [from, modules, own]
+  )
   // The Agent alone across the card ends its head with the way to what
   // stands beside it: the panel it hides, or + while it has none.
-  const hides = whole === "agent"
   const unseen = hides && panes.some(marked)
   const agent = columns?.thread
   const head = useMemo(
@@ -150,14 +159,12 @@ export const Card = memo(function Card({
         <Side
           hidden
           marked={unseen}
-          onClick={() => fill(thread, agent, false)}
+          onClick={() => fill(own, thread, agent, false)}
         />
       ) : (
         plus
       ),
-    // `fill` and `plus` change with these alone.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hides, unseen, agent, thread, from, modules, own]
+    [hides, unseen, agent, thread, own, plus]
   )
   return (
     // The one surface: its tiles draw none of their own.
@@ -188,12 +195,12 @@ export const Card = memo(function Card({
               <Whole
                 on={whole === "panel"}
                 onClick={() =>
-                  fill(panes[front], columns.panel, whole !== "panel")
+                  fill(own, panes[front], columns.panel, whole !== "panel")
                 }
               />
               <Side
                 hidden={false}
-                onClick={() => fill(thread, columns.thread, true)}
+                onClick={() => fill(own, thread, columns.thread, true)}
               />
             </div>
           )}

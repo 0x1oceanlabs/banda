@@ -61,6 +61,19 @@ export function choicesOf(
 export const firstOf = (kinds: Kinds): AnyPaneKind | undefined =>
   kinds.all.find((kind) => kind.start)
 
+/** The Panes a Person can start beside that first one: the start's "or
+ * open", and the + of the new window's card. */
+export function othersOf(
+  kinds: Kinds,
+  modules: readonly string[],
+  runs?: PaneProps<Args>["runs"]
+): Choice[] {
+  const first = firstOf(kinds)?.kind
+  return choicesOf(kinds, modules, runs).filter(
+    (one) => one.pane.kind !== first
+  )
+}
+
 /** Whether `pane` shows nothing yet: no one thing where its kind says
  * what it shows, as a Task not started with whatever account and Project
  * were picked for it; its kind's start as it is, otherwise. */
@@ -84,24 +97,20 @@ export function insteadOf(
 ): ReactNode {
   if (kind.kind !== firstOf(kinds)?.kind || !atStart(kind, pane))
     return undefined
-  return <Instead kinds={kinds} own={kind.kind} {...props} />
+  return <Instead kinds={kinds} {...props} />
 }
 
 function Instead({
   kinds,
-  own,
   engine,
   open,
   runs,
 }: {
   kinds: Kinds
-  own: string
 } & Pick<PaneProps<Args>, "engine" | "open" | "runs">) {
   const modules = useModules(engine)
   const reached = useStatus(engine).state === "open"
-  const choices = choicesOf(kinds, modules, runs).filter(
-    (one) => one.pane.kind !== own
-  )
+  const choices = othersOf(kinds, modules, runs)
   if (choices.length === 0) return null
   return (
     <div
