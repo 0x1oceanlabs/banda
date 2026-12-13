@@ -3424,7 +3424,7 @@ async fn a_pass_outlives_a_restart_until_its_session_ends_or_it_expires() {
     // The second session ends: its pass is revoked as it lets go of it.
     drop(notes.passes.lock().unwrap().remove(1));
     assert_eq!(kernel.caller(&going_on), Some(in_thread.clone()));
-    assert_eq!(kernel.holder(&ended), None);
+    assert_eq!(kernel.caller(&ended), None);
 
     // The engine stops, and what held the passes goes with it: the next
     // engine takes the pass of the session that goes on, through its API
@@ -3434,7 +3434,7 @@ async fn a_pass_outlives_a_restart_until_its_session_ends_or_it_expires() {
     notes.passes.lock().unwrap().clear();
     let kernel = open(&Notes::default()).await.unwrap();
     assert_eq!(kernel.caller(&going_on), Some(in_thread), "with its Thread");
-    assert_eq!(kernel.holder(&ended), None);
+    assert_eq!(kernel.caller(&ended), None);
     let address = serve(&kernel, owner).await;
     let hello = |token: &str| json!({ "type": "hello", "protocol": 1, "token": token });
     assert_eq!(
@@ -3446,7 +3446,7 @@ async fn a_pass_outlives_a_restart_until_its_session_ends_or_it_expires() {
     // No session of this engine holds it, and a use does not renew it: a
     // term after the engine that held it stopped, it expires.
     tokio::time::sleep(term * 3 / 2).await;
-    assert_eq!(kernel.holder(&going_on), None);
+    assert_eq!(kernel.caller(&going_on), None);
     assert_eq!(
         connect(address, hello(&going_on)).await.1["type"],
         "goodbye"
@@ -3454,7 +3454,7 @@ async fn a_pass_outlives_a_restart_until_its_session_ends_or_it_expires() {
 
     // A Project removed takes its passes with it, held or not.
     let held = issue(&kernel, None).await;
-    assert!(kernel.holder(&held).is_some());
+    assert!(kernel.caller(&held).is_some());
     let remove = json!({ "project": work.id });
     let removed = kernel.call(
         person,
@@ -3464,7 +3464,7 @@ async fn a_pass_outlives_a_restart_until_its_session_ends_or_it_expires() {
         remove,
     );
     removed.await.unwrap();
-    assert_eq!(kernel.holder(&held), None);
+    assert_eq!(kernel.caller(&held), None);
 }
 
 #[tokio::test]
