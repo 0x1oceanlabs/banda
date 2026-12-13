@@ -89,7 +89,8 @@ with an index of the engine's own, a copy of the Person's
 (`index::own_index`). A copy of it that fails refuses with its step,
 its path and the system's error; its `git rev-parse` or `git
 update-index` that fails for no reason the App words, with git's stderr
-whole; and one that did not start, with the system's error (#2607).
+whole (a reason it words keeps its words); and one that did not start,
+with the system's error (#2607).
 Elsewhere a git that did not start (`Reason::DidNotStart`) says the
 App's words for any failure, and the system's error to the log alone.
 

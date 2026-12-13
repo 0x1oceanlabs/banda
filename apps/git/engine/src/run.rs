@@ -198,7 +198,8 @@ impl Ran {
 }
 
 /// Why a git failed, as a caller hears it: never its own words, but the
-/// names of a branch and a folder.
+/// names of a branch and a folder, and for one that did not start the
+/// system's error, which only `own_index` says to the Person.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reason {
     /// The folder is in no repository.
@@ -228,7 +229,7 @@ pub enum Reason {
     /// Anything else, which only the log tells.
     Other,
     /// Git did not start, as the system said: the Person hears `Other`'s
-    /// words, and whoever reads the failure, the log and a test, this.
+    /// words, but where a refusal is read by us, as `own_index`'s.
     DidNotStart(String),
 }
 
