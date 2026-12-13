@@ -43,7 +43,7 @@ machine?: string,
  */
 kind?: TaskKind, 
 /**
- * Of an Arc, its messages its Person has not read, as its summary
- * says (`ThreadSummary::unread`).
+ * Of an Arc, its messages its Person has not read, as its row says
+ * (`ListedThread::unread`).
  */
 unread?: number, };

@@ -8351,7 +8351,7 @@ async fn an_agent_finds_the_tasks_of_the_other_machines() {
 }
 
 /// ADR 0187, decision 8: an Arc's own Project counts the messages its
-/// Agent wrote its Person since they read it, on its summary and its card.
+/// Agent wrote its Person since they read it, on its row and its card.
 #[tokio::test]
 async fn an_arc_counts_what_its_agent_wrote_its_person_until_they_read_it() {
     let root = tempfile::tempdir().unwrap();
@@ -8364,28 +8364,37 @@ async fn an_arc_counts_what_its_agent_wrote_its_person_until_they_read_it() {
     let card = async || {
         let scope = json!({ "scope": "person" });
         let listed = work.call(person, "agents.tasks", scope).await.unwrap();
-        let cards = listed["elsewhere"].as_array().unwrap().iter();
-        let card = cards.clone().find(|card| card["task"] == arc);
+        let mut cards = listed["elsewhere"].as_array().unwrap().iter();
+        let card = cards.find(|card| card["task"] == arc);
         card.unwrap_or_else(|| panic!("{listed}"))["unread"].clone()
+    };
+    let unread = async |world: &World, task: &Value| world.listed(task).await.unread;
+    let comes_to = async |count: u32| {
+        for _ in 0..500 {
+            if unread(&home, &arc).await == count {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("it never came to {count}");
     };
 
     // Its Agent's reply is counted, on its card too; a Task's, never.
-    let replied = home.thread(&arc).await.thread.unread;
+    let replied = unread(&home, &arc).await;
     assert!(replied > 0);
     assert_eq!(card().await, json!(replied));
-    assert_eq!(work.thread(&task).await.thread.unread, 0);
+    assert_eq!(unread(&work, &task).await, 0);
     // Its Person reads it: none, left out; each turn after, more.
     home.read(person, &arc, None).await.unwrap();
-    assert_eq!(home.thread(&arc).await.thread.unread, 0);
+    assert_eq!(unread(&home, &arc).await, 0);
     assert_eq!(card().await, Value::Null);
     for (turn, text) in [(1, "and now"), (2, "and then")] {
         home.send(Some(&arc), text).await;
-        home.until(&arc, |v| v.thread.unread == turn * replied)
-            .await;
+        comes_to(turn * replied).await;
     }
     assert_eq!(card().await, json!(2 * replied));
     home.read(person, &arc, None).await.unwrap();
-    assert_eq!(home.thread(&arc).await.thread.unread, 0);
+    assert_eq!(unread(&home, &arc).await, 0);
 }
 
 /// Arc's question, "what waits for me?" (#3071): `tasks` with `waits`
