@@ -17418,8 +17418,8 @@ async fn an_arc_made_under_a_main_that_loses_stays_under_the_one_that_remains() 
 /// longer (ADR 0187; central, #3206). arc's main, elected while both
 /// answered, meets an older Arc the Mac elected alone: arc reads on, and
 /// within its time the Mac's is the main on both. arc's steps down as an
-/// Arc like any other, with all it held: its messages, its unread, and
-/// the Arc its Agent made, under the main that remains.
+/// Arc like any other, with all it held: its messages, its unread, its
+/// Person's pin, and the Arc its Agent made, under the main that remains.
 #[tokio::test]
 async fn a_main_held_long_steps_down_for_an_older_arc_elected_alone_and_keeps_all_it_held() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -17440,6 +17440,10 @@ async fn a_main_held_long_steps_down_for_an_older_arc_elected_alone_and_keeps_al
         .await
         .unwrap();
     on_arc.finish(Some(&held), "more for its Person").await;
+    let pin = json!({ "thread": held, "pinned": true });
+    (on_arc.call(on_arc.person(), "agents.pin", pin).await).unwrap();
+    let pinned = on_arc.listed(&held).await.pinned;
+    assert!(pinned.is_some());
     // Held long: arc's elections' one more read, a second on, is over.
     tokio::time::sleep(Duration::from_secs(3)).await;
     let (before, unread) = (
@@ -17462,7 +17466,12 @@ async fn a_main_held_long_steps_down_for_an_older_arc_elected_alone_and_keeps_al
     assert!(main_arc(&on_mac, &older).await, "the lower ID stays main");
     assert_eq!(after.thread.kind, TaskKind::Arc);
     assert_eq!(after.items, before.items, "its messages, all of them");
-    assert_eq!(on_arc.listed(&held).await.unread, unread, "its unread");
+    let listed = on_arc.listed(&held).await;
+    assert_eq!(
+        (listed.unread, listed.pinned),
+        (unread, pinned),
+        "its unread and pin"
+    );
     let made = on_arc.thread(&made).await.thread;
     assert_eq!((made.kind, made.main), (TaskKind::Arc, false));
 }
