@@ -158,11 +158,15 @@ export const Card = memo(function Card({
   // sidebar. So the panel hidden stays shown once a Pane of it was gone
   // to, and one whole is beside the Agent again.
   // It asks once for each change of that set, and no more for a column
-  // the engine refused (#3254).
+  // the engine refused while that column stays in it (#3254).
   const gone = left.join(" ")
   const refused = useRef<Set<string>>(new Set())
   useEffect(() => {
-    for (const column of gone ? gone.split(" ") : [])
+    const columns = gone ? gone.split(" ") : []
+    refused.current = new Set(
+      columns.filter((column) => refused.current.has(column))
+    )
+    for (const column of columns)
       if (!refused.current.has(column))
         void own.arrange(
           givenBack(column, () => void refused.current.add(column))
@@ -220,7 +224,9 @@ export const Card = memo(function Card({
       }
     >
       {shown === undefined && <Nothing />}
-      {beside && <Border card={card} draw={drawAt} onWidth={size} />}
+      {beside && columns && (
+        <Border card={card} share={width} draw={drawAt} onWidth={size} />
+      )}
       {tabs && (
         <div className={cn("flex min-w-0 items-center pr-2", side)}>
           <CardTabs

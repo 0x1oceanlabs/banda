@@ -231,6 +231,18 @@ test("a Thread and a Pane the Person stacked in one column have no side to make 
     expect(stacked?.whole).toBeUndefined()
     expect(stacked?.left).toEqual(["c1"])
   }
+  // Nor a width for the Agent's side: the column's is the two sides'.
+  expect(
+    cardOf(
+      workspace([
+        column("c1", [entry("t", "agents.thread"), entry("a")], {
+          group: "g",
+          width: "1/2",
+        }),
+      ]),
+      isThread
+    )?.width
+  ).toBeUndefined()
 })
 
 test("the Agent's column is as wide as the Person sized the Thread's column, a share of the card; left alone, the look's", () => {
