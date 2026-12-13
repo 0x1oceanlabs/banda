@@ -84,7 +84,12 @@ PR.
   Person. A turn Banda opened on an App's news keeps that wait's label
   (`agents_turns.news`, by `waits::tell_news`), and the wake carries it
   as `told`: the line says "on Banda's news of #7" (#3300); not for a
-  Task woken from Later nor from a Project not trusted. An Arc's own
+  Task woken from Later nor from a Project not trusted. With
+  `[arc] turns-a-day` in its machine's `agents.toml` (decision 8), once
+  Banda opened that many of the Arc's turns since midnight there, a
+  wake's or catch-up's line is only posted, for its next turn
+  (`waits::tell_within`); news the Arc waits on counts, but opens its
+  turn still, as it asked for it. With none, no bound. An Arc's own
   facts wake no Arc; an engine that knows no
   `wake_arc` is let be. As its engine opens its Project, each Arc catches
   up once (decision 9, effect `arc-catch-up`): after a second for the

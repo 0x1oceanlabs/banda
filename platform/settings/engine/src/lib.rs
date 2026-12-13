@@ -480,7 +480,10 @@ mod classes {
         (
             "agents.toml",
             &[
-                (Machine, &["start", "models", "signature", "co-author"]),
+                (
+                    Machine,
+                    &["start", "models", "signature", "co-author", "arc"],
+                ),
                 (Shared, &["enter", "instructions", "waits-in-inbox"]),
                 // Not in the ADR's table: the device's, as in doubt.
                 (Device, &["seen-after"]),
@@ -700,6 +703,9 @@ mod every_key {
         // fallback (ADR 0093, decision 7).
         "agents.toml:start.account",
         "agents.toml:start.fallback",
+        // None: no bound on the turns Banda opens for an Arc a day (ADR
+        // 0185, decision 8).
+        "agents.toml:arc.turns-a-day",
         // None: what Banda finds the machine is called and drawn by.
         "machine.toml:name",
         "machine.toml:icon",

@@ -124,7 +124,11 @@ of this ADR; nothing below waits for it.
    how often at most, how many turns a day. The Person's Quiet (ADR 0181)
    and putting an Arc off stop it as they stop any Task, and the guard
    every Task has against turns Banda opens in a row (`IN_A_ROW`) stays
-   as it is.
+   as it is. How many turns a day is `[arc] turns-a-day` in the Arc's
+   machine's `agents.toml`, counted from midnight on its clock: past it,
+   a wake's line waits for the Arc's next turn. News the Arc waits on
+   counts but still opens its turn, as it asked for it, and a Person's
+   message is never counted (_added_ on 2026-12-13, #3300).
 
 9. **Away as any Task, and it catches up once.** An Arc lives on its
    Project's machine. While that machine is off, it is away, as every Task

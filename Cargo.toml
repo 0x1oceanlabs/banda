@@ -120,6 +120,9 @@ thiserror = "2"
 tiny-skia = { version = "0.11.4", default-features = false, features = ["std", "simd", "png-format"] }
 toml = "1.1"
 toml_edit = "0.25.17"
+# This machine's local time, as a wait on a time and `[arc] turns-a-day`
+# read it (#3300): in the lock already, by `trash`.
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 # The system's Trash: moved to, listed and put back where the system
 # lets it (ADR 0073, decision 10). Its chrono reads when on Linux.
 trash = "5.3.0"

@@ -617,6 +617,7 @@ dependencies = [
  "banda-look",
  "banda-tiling",
  "base64 0.23.1",
+ "chrono",
  "dirs",
  "dunce",
  "rusqlite",
