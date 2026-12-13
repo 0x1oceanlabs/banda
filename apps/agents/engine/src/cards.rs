@@ -162,10 +162,9 @@ pub struct Found {
 /// The Tasks of every other open Project, of this machine and the others
 /// of the Person's network, as cards, the latest first, those archived
 /// left out: the latest [`CARDS`] and every pinned one, or, with `waits`,
-/// all that wait. Each
-/// Project makes its own (`agents.cards`), as `read_everywhere` reaches
-/// them there; one that moves or changes its Apps now, or is slow to
-/// answer, is left out. An Agent of a Project its Person has not trusted
+/// all that wait. Each Project makes its own (`agents.cards`), as
+/// `read_everywhere` reaches them there; one that moves or changes its Apps
+/// now, or is slow to answer, is left out. An Agent of a Project its Person has not trusted
 /// gets none, as it is told of no turn of theirs
 /// ([`crate::elsewhere::watched`]), and `withheld` says so: it writes to a
 /// Task whose ID its Person gave it.
