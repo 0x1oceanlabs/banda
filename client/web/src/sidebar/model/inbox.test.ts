@@ -508,7 +508,14 @@ test("this machine's Projects that wait for the Person: one missing, or one not 
   expect(asked(all, ["p4", "p5"])).toEqual(["missing: Old"])
   // One missing is missing first, trusted or not.
   expect(asked([{ ...gone, trusted: false }])).toEqual(["missing: Old"])
-  expect(PROJECT_LOOK).toEqual({ trust: "asking", missing: "failed" })
+  // One that did not open says so, with its folder there (#2820).
+  const held = "This Project is open in another Banda."
+  expect(asked([{ ...gone, closed: held }])).toEqual(["closed: Old"])
+  expect(PROJECT_LOOK).toEqual({
+    trust: "asking",
+    missing: "failed",
+    closed: "failed",
+  })
 })
 
 test("a Project that waits is a card first in Your turn, which it counts and calls by (ADR 0098, decision 16)", () => {

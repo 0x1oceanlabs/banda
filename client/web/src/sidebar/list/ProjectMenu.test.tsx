@@ -53,6 +53,12 @@ test("on a card that asks for trust, Trust… and Not now come first; a missing 
     ["locate", "folder", "settings"],
     ["archive", "remove"],
   ])
+  // One that did not open has its folder: nothing to locate (#2820).
+  const closed = { ...gone, closed: "This Project is open in another Banda." }
+  expect(entriesOf(closed, "closed")).toEqual([
+    ["folder", "settings"],
+    ["archive", "remove"],
+  ])
 })
 
 test("Archive its Threads takes this machine's Threads of the Project that its cards may archive, none that asks or works", () => {

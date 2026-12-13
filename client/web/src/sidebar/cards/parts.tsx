@@ -76,15 +76,24 @@ export function Says({
   text,
   tip = [word, text].filter(Boolean).join(" "),
   quiet = false,
+  wrap = false,
 }: {
   word?: string
   text?: string
   /** What its tooltip says whole: the word and the words, by default. */
   tip?: string
   quiet?: boolean
+  /** Two lines before it is cut, for words whose end says what to do. */
+  wrap?: boolean
 }) {
   return (
-    <FadeText tip={tip} className="flex-1 text-meta text-muted-foreground">
+    <FadeText
+      tip={tip}
+      className={cn(
+        "flex-1 text-meta text-muted-foreground",
+        wrap && "line-clamp-2 whitespace-normal"
+      )}
+    >
       {word && (
         <span
           className={cn(
