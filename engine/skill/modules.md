@@ -420,6 +420,7 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - Go to workspace 9 (`workspace.go-9`), Alt+9
 - New Pane (`pane.new`), Alt+N
 - Close the Pane (`pane.close`), Alt+W
+- Reopen the Pane closed last (`pane.reopen`), Ctrl+Shift+T
 - Move the Pane to workspace 1 (`pane.send-1`), Alt+Shift+1
 - Move the Pane to workspace 2 (`pane.send-2`), Alt+Shift+2
 - Move the Pane to workspace 3 (`pane.send-3`), Alt+Shift+3
