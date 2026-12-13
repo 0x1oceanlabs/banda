@@ -4,47 +4,66 @@
  * card and back, ◨ hides the panel and shows it. They keep nothing: a
  * pick is the Pane's own open into the Group (`handleOf`), and a side
  * whole is the engine's own fact of its column (`cardOf`). A click
- * leaves the focus in the tile, as a tab's does.
+ * leaves the focus in the tile, as a tab's does. + ends with what the
+ * Task closed last, while the engine keeps one (row 56): the line runs
+ * the action its key runs (`pane.reopen`).
  */
+import type { Closed } from "@banda/contract/workspaces"
 import { usePaneOn, useReach } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@banda/ui/components/dropdown-menu"
+import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
+import type { Args } from "@banda/ui/module"
 import { paneHost } from "@banda/ui/pane"
 import {
   Maximize2Icon,
   Minimize2Icon,
   PanelRightIcon,
   PlusIcon,
+  RotateCcwIcon,
 } from "lucide-react"
 import { memo, type ReactNode, useMemo } from "react"
 import { othersOf } from "../launcher"
-import { KINDS } from "../registry"
+import { KINDS, nameOf } from "../registry"
 import type { Entry } from "../tiling/model"
 import { type Frame, handleOf } from "../tiling/PaneFrame"
 
 /** +: a menu of the Panes a Person can start, but a new Task, which is
  * New's; the list New's start offers as "or open" (`othersOf`). What
  * is picked opens as `from` opens a Pane of its own: into its Group, on
- * its Project's machine. */
+ * its Project's machine. Its last line brings back the Pane the Task
+ * `closed` last, by the name it had, with the key that does the same. */
 export const Opens = memo(function Opens({
   modules,
   from,
+  closed,
   frame,
 }: {
   modules: readonly string[]
   from: Entry
+  closed?: Closed
   frame: Frame
 }) {
   const { host } = useReach(from.project, paneHost(from.pane))
   const paneOn = usePaneOn()
+  const keyOf = useKeyLabel()
   const choices = useMemo(() => othersOf(KINDS, modules), [modules])
-  if (choices.length === 0) return null
+  if (choices.length === 0 && !closed) return null
+  const was =
+    closed &&
+    nameOf(
+      { kind: closed.kind, args: closed.args as Args },
+      undefined,
+      closed.named
+    )
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -82,6 +101,18 @@ export const Opens = memo(function Opens({
             </DropdownMenuItem>
           )
         })}
+        {was && (
+          <>
+            {choices.length > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuItem onClick={() => frame.run("pane.reopen")}>
+              <RotateCcwIcon />
+              Reopen {was.title}
+              <DropdownMenuShortcut>
+                {keyOf("pane.reopen")}
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

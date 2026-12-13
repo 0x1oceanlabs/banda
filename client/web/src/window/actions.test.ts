@@ -155,7 +155,8 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
   expect(
     TILING_ACTIONS.filter((action) => left.has(action.id)).map(({ id }) => id)
   ).toEqual(["column.maximize", "pane.new", "pane.close"])
-  expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 3)
+  // And one of its own: what a close took comes back (`pane.reopen`).
+  expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 4)
   // A close there asks first where the Pane says what it ends
   // (`closing.ts`); the window the Person knows closes as it did.
   const close = (list: typeof ACTIONS) =>
@@ -163,7 +164,8 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
   expect(close(IN_NEXT)?.run).not.toBe(close(ACTIONS)?.run)
   expect(
     IN_NEXT.filter((action) => !ACTIONS.includes(action)).map(({ id }) => id)
-  ).toEqual(["pane.close"])
+  ).toEqual(["pane.close", "pane.reopen"])
+  expect(ACTIONS.some((action) => action.id === "pane.reopen")).toBe(false)
   // And what the window draws runs it as the key does: a row's × asks
   // too. An action the card has no key for runs by its id, as it did.
   expect(byHand("pane.close", true)).toBe(close(IN_NEXT))

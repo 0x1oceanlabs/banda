@@ -34,6 +34,7 @@ import {
 import { leads } from "../registry"
 import { cardOf, givenBack, sided, sized } from "../tiling/card"
 import { useTiled } from "../tiling/kept"
+import { closedIn } from "../tiling/opening"
 import { current, entries, type Entry, type Workspaces } from "../tiling/model"
 import { type Frame, PaneFrame } from "../tiling/PaneFrame"
 import { type Shows, useShows } from "../tiling/shows"
@@ -195,9 +196,11 @@ export const Card = memo(function Card({
     agent !== undefined && void own.arrange(sized(agent, share))
   // What + opens joins the Group, from its Thread, else the Pane in front.
   const from = lead ?? panes[front]
+  const kept = useMemo(() => closedIn(workspaces), [workspaces])
   const plus = useMemo(
-    () => from && <Opens modules={modules} from={from} frame={own} />,
-    [from, modules, own]
+    () =>
+      from && <Opens modules={modules} from={from} closed={kept} frame={own} />,
+    [from, modules, kept, own]
   )
   // The Agent alone across the card ends its head with the way to what
   // stands beside it: the panel it hides, or + while it has none.
