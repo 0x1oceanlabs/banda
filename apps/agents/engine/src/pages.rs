@@ -85,12 +85,16 @@ fn page(
     ))?;
     let rows = newest.query_map(params![thread, before, i64::MAX, most], read_item)?;
     let mut items = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-    // The rest of the oldest one's turn, so its turn is whole.
-    if let Some(oldest) = items.last().filter(|item| item.turn.is_some()) {
+    // Back to the first entry of the oldest turn read, with all that came
+    // since, a message queued or a notice between its entries too: its
+    // turn whole, and nothing left between this page and the one before.
+    let oldest_turn = items.iter().rev().find_map(|item| item.turn);
+    if let (Some(oldest), Some(turn)) = (items.last(), oldest_turn) {
         let mut rest = sql.prepare(&format!(
-            "{ITEM} WHERE {own} AND {below} AND turn = ?4 ORDER BY rowid DESC"
+            "{ITEM} WHERE {own} AND {below} AND rowid >= \
+             (SELECT MIN(rowid) FROM agents_items WHERE {own} AND turn = ?4) ORDER BY rowid DESC"
         ))?;
-        let asked = params![thread, oldest.id, i64::MAX, oldest.turn];
+        let asked = params![thread, oldest.id, i64::MAX, turn];
         let rows = rest.query_map(asked, read_item)?;
         items.extend(rows.collect::<rusqlite::Result<Vec<_>>>()?);
     }
@@ -111,14 +115,19 @@ fn page(
 }
 
 /// Keeps of `newest`, newest first, the turns that fit in [`MOST_BYTES`],
-/// each whole; the newest turn whatever it weighs.
+/// each whole; the newest turn whatever it weighs. An entry of no turn,
+/// as a notice, goes with the turn it came in.
 fn within_bytes(newest: &mut Vec<Item>) {
     let mut bytes = 0;
     let mut kept = 0;
     let mut turn_starts = 0;
+    let mut turn = None;
     for (at, item) in newest.iter().enumerate() {
-        if at > 0 && item.turn != newest[at - 1].turn {
-            turn_starts = at;
+        if item.turn.is_some() && item.turn != turn {
+            if turn.is_some() {
+                turn_starts = at;
+            }
+            turn = item.turn;
         }
         bytes += serde_json::to_vec(item).map_or(0, |json| json.len());
         if bytes > MOST_BYTES && turn_starts > 0 {
@@ -154,10 +163,12 @@ mod tests {
     fn a_page_keeps_the_turns_that_fit_and_the_newest_whatever_it_weighs() {
         let (newest, middle, oldest) = (TurnId::new(), TurnId::new(), TurnId::new());
         let mb = 1024 * 1024;
-        let mut items = vec![said(newest, mb), said(newest, mb), said(middle, mb)];
+        let mut notice = said(newest, 10);
+        notice.turn = None;
+        let mut items = vec![said(newest, mb), notice, said(newest, mb), said(middle, mb)];
         items.extend([said(middle, mb), said(oldest, 10)]);
         within_bytes(&mut items);
-        assert_eq!(items.len(), 2, "the middle turn would pass 4 MiB");
+        assert_eq!(items.len(), 3, "the middle turn would pass 4 MiB");
 
         let mut large = vec![said(newest, 3 * mb), said(newest, 3 * mb), said(oldest, 10)];
         within_bytes(&mut large);

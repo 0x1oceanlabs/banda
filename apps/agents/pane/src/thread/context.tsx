@@ -61,8 +61,9 @@ export type ThreadActs = {
    * again then (ADR 0074, decision 8); none where it cannot. */
   putOff?: (until: number, resume: boolean) => void
   /** Reads the page of entries before those the Thread shows, as its top
-   * comes into view (P4-1); none where it is read whole. */
-  readEarlier?: () => Promise<void>
+   * comes into view (P4-1), and says whether it did; none where it is
+   * read whole. */
+  readEarlier?: () => Promise<boolean>
   /** Opens the accounts, in Settings → Agents; none where it cannot. */
   accounts?: () => void
   /** How its Person signs in again, below a turn that failed for that. */
@@ -209,7 +210,7 @@ export function ThreadAroundProvider({
         : undefined,
       accounts: canSet ? () => latest.current.accounts?.() : undefined,
       readEarlier: canReadEarlier
-        ? () => latest.current.readEarlier?.() ?? Promise.resolve()
+        ? () => latest.current.readEarlier?.() ?? Promise.resolve(true)
         : undefined,
       signIn: (turn) => latest.current.signIn(turn),
       openLink: (url) => latest.current.openLink(url),

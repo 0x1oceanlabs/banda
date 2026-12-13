@@ -31,7 +31,14 @@ export const READ_AGAIN = Symbol("read again")
 
 export type Live<S> =
   | { state: "loading" }
-  | { state: "ready"; view: S }
+  | {
+      state: "ready"
+      view: S
+      /** Changes the view as it is followed, as an event does: what the
+       * Pane read beside it, as a page before it. It changes nothing once
+       * the view is read again; none where no read follows it. */
+      change?: (how: (view: S) => S) => void
+    }
   | { state: "refused"; refusal: Refusal }
 
 const LOADING = { state: "loading" } as const
@@ -97,12 +104,14 @@ export function useLive<S extends { at: number }>(
     }
     // The view followed, not yet drawn.
     let due: S | null = null
+    // How the view the newest read follows is changed from outside.
+    let change: (how: (view: S) => S) => void = () => {}
     const draw = () => {
       cancel()
       if (due === null) return
       const view = due
       due = null
-      hold({ state: "ready", view })
+      hold({ state: "ready", view, change })
     }
     const cancel = () => {
       cancelFrame(frame)
@@ -145,7 +154,15 @@ export function useLive<S extends { at: number }>(
         return
       }
       if (stale()) return
-      hold({ state: "ready", view })
+      change = (how) => {
+        if (stale()) return
+        const next = how(view)
+        if (next === view) return
+        view = next
+        due = next
+        pace()
+      }
+      hold({ state: "ready", view, change })
       unfollow = engine.follow(
         project,
         view.at,
