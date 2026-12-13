@@ -725,8 +725,6 @@ const UNBOUNDED_CHANNELS: &[(&str, usize)] = &[
     // One answer from a thread, waited for with a timeout (std's).
     ("engine/src/service.rs", 2),
     ("engine/src/window/windows.rs", 1),
-    // Each queue's commands, run one at a time, until P2-4.
-    ("kernel/src/api.rs", 1),
     // What a watch of folders hears changed, to its hearer.
     ("kernel/src/watching.rs", 1),
     // An App worker's lines for one call, to that call.

@@ -50,4 +50,8 @@ sig: string,
  * decision 9). The window and the CLI say so. An engine from
  * before it reads past it, and its door sessions never are.
  */
-strict?: boolean, };
+strict?: boolean, 
+/**
+ * As `ClientFrame::Hello`'s.
+ */
+pongs?: boolean, };

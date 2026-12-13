@@ -89,6 +89,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
@@ -105,6 +106,16 @@ pub(crate) const HELLO_WITHIN: Duration = Duration::from_secs(10);
 /// its place, and the log says so (ADR 0082, decision 4).
 const HOLDS_UP: Duration = Duration::from_secs(30);
 
+/// What a session holds at most (P2-4, the kernel's README), else `busy`.
+const CALLS: usize = 512;
+const HEARINGS: usize = 2_048;
+const QUEUED: usize = 128;
+/// The largest message: a window before P4-2 sends a file in base64.
+const LARGEST: usize = 32 << 20;
+/// A session's ping, and how long one that `pongs` lives on silent.
+const PING: Duration = Duration::from_secs(20);
+const SILENT: Duration = Duration::from_secs(60);
+
 #[derive(Clone, Debug, Deserialize, Serialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(export)]
@@ -119,6 +130,10 @@ pub enum ClientFrame {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[ts(optional, as = "Option<bool>")]
         strict: bool,
+        /// It reads all along, so it answers pings: silent, it ends (P2-4).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[ts(optional, as = "Option<bool>")]
+        pongs: bool,
     },
     Call {
         #[ts(type = "number")]
@@ -433,7 +448,18 @@ async fn upgrade(
     if !origin_allowed(origin) || through_a_proxy(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    ws.on_upgrade(move |socket| serve(api, socket))
+    upgraded(ws).on_upgrade(move |socket| serve(api, socket))
+}
+
+/// `ws` taking messages up to [`LARGEST`]: the API's and the door's.
+pub(crate) fn upgraded(ws: WebSocketUpgrade) -> WebSocketUpgrade {
+    ws.max_message_size(LARGEST).max_frame_size(LARGEST)
+}
+
+/// `busy`, for what met `bound` at `most`.
+fn busy(bound: &str, most: usize) -> Refusal {
+    let said = format!("This session holds {most} {bound}, the most it takes: try again later.");
+    Refusal::new(Code::Busy, said)
 }
 
 /// Where the API listens on the engine's address.
@@ -585,11 +611,15 @@ pub(crate) async fn refuse(mut sink: SplitSink<WebSocket, Message>, farewell: Fa
 pub(crate) struct Welcomed {
     pub(crate) protocol: u32,
     pub(crate) door: Option<Proved>,
+    /// Its hello said it answers pings: silent, it ends.
+    pub(crate) pongs: bool,
 }
 
 async fn serve(api: Arc<Api>, socket: WebSocket) {
     let (sink, mut stream) = socket.split();
-    let who = match first::<ClientFrame>(&mut stream).await {
+    let hello = first::<ClientFrame>(&mut stream).await;
+    let pongs = matches!(hello, Some(ClientFrame::Hello { pongs: true, .. }));
+    let who = match hello {
         Some(ClientFrame::Hello { protocol, .. }) if protocol != PROTOCOL => Err(Refusal::new(
             Code::Protocol,
             format!(
@@ -608,6 +638,7 @@ async fn serve(api: Arc<Api>, socket: WebSocket) {
     let welcome = Welcomed {
         protocol: PROTOCOL,
         door: None,
+        pongs,
     };
     // A session by the API ends only with its connection.
     let never = std::future::pending();
@@ -662,9 +693,26 @@ pub(crate) async fn session(
     }
 
     let (out, mut outgoing) = mpsc::channel::<Outgoing>(1024);
+    let writing = Arc::new(AtomicBool::new(false));
+    let still_writing = writing.clone();
     let writer = tokio::spawn(async move {
-        while let Some(Outgoing { frame, written }) = outgoing.recv().await {
-            if sink.send(text(&frame)).await.is_err() {
+        let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + PING, PING);
+        ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            let Outgoing { frame, written } = tokio::select! {
+                next = outgoing.recv() => match next {
+                    Some(next) => next,
+                    None => break,
+                },
+                _ = ping.tick() => match sink.send(Message::Ping(Default::default())).await {
+                    Ok(()) => continue,
+                    Err(_) => break,
+                },
+            };
+            writing.store(true, Relaxed);
+            let sent = sink.send(text(&frame)).await;
+            writing.store(false, Relaxed);
+            if sent.is_err() {
                 break;
             }
             if let Some(written) = written {
@@ -674,16 +722,31 @@ pub(crate) async fn session(
     });
     let mut subscriptions: HashMap<u64, JoinHandle<()>> = HashMap::new();
     let mut queues = Queues::default();
+    let calls = Arc::new(tokio::sync::Semaphore::new(CALLS));
 
     let mut ended = std::pin::pin!(ended);
+    let silent = tokio::time::sleep(SILENT);
+    let mut silent = std::pin::pin!(silent);
     loop {
         let message = tokio::select! {
-            message = stream.next() => message,
+            // A farewell first, and what came before the silence is heard.
+            biased;
             farewell = &mut ended => {
                 let _ = out.send(EngineFrame::from(farewell).into()).await;
                 break;
             }
+            message = stream.next() => message,
+            () = &mut silent, if welcomed.pongs => {
+                silent.as_mut().reset(tokio::time::Instant::now() + SILENT);
+                if still_writing.load(Relaxed) {
+                    continue;
+                }
+                // Gone silent, its socket closes now, not once its last runs answer.
+                writer.abort();
+                break;
+            }
         };
+        silent.as_mut().reset(tokio::time::Instant::now() + SILENT);
         let Some(Ok(message)) = message else { break };
         let Message::Text(body) = message else {
             if matches!(message, Message::Close(_)) {
@@ -704,6 +767,12 @@ pub(crate) async fn session(
                 continue;
             }
         };
+        if let ClientFrame::Subscribe { id, .. } | ClientFrame::Stream { id, .. } = &frame
+            && let Some(refusal) = room(&mut subscriptions, *id)
+        {
+            let _ = out.send(result(*id, Err(refusal))).await;
+            continue;
+        }
         match frame {
             ClientFrame::Hello { .. } => {}
             ClientFrame::Call {
@@ -716,19 +785,31 @@ pub(crate) async fn session(
                 carried,
                 params,
             } => {
+                let Ok(held) = calls.clone().try_acquire_owned() else {
+                    let _ = out
+                        .send(result(id, Err(busy("calls not answered", CALLS))))
+                        .await;
+                    continue;
+                };
                 let caller = caller.clone().carrying(carried);
                 let queue = kernel.queue(&caller, &method, project, &params);
                 let kernel = kernel.clone();
-                let out = out.clone();
+                let answers = out.clone();
                 let name = method.clone();
                 let run = async move {
+                    let _held = held;
                     let copy = copy.as_deref();
                     let answer = kernel
                         .answer_in(caller, &method, project, copy, command, not_after, params);
-                    let _ = out.send(answered(id, answer.await)).await;
+                    let _ = answers.send(answered(id, answer.await)).await;
                 };
                 match queue {
-                    Some(queue) => queues.push(queue, name, run),
+                    Some(queue) => {
+                        if !queues.push(queue, name, run) {
+                            let refusal = busy("commands queued for one thing", QUEUED);
+                            let _ = out.send(result(id, Err(refusal))).await;
+                        }
+                    }
                     None => {
                         tokio::spawn(run);
                     }
@@ -800,6 +881,13 @@ pub(crate) async fn session(
     let _ = writer.await;
 }
 
+/// `busy` when `subscriptions` hold [`HEARINGS`] running, `id` not one.
+fn room(subscriptions: &mut HashMap<u64, JoinHandle<()>>, id: u64) -> Option<Refusal> {
+    subscriptions.retain(|_, task| !task.is_finished());
+    let full = subscriptions.len() >= HEARINGS && !subscriptions.contains_key(&id);
+    full.then(|| busy("subscriptions and streams", HEARINGS))
+}
+
 /// One connection's queues: of commands, one for each scope they run in
 /// (ADR 0082, decision 4), and of the calls that run in the order sent,
 /// one for each thing they act on ([`Queue`]). A queue runs what it holds
@@ -808,32 +896,32 @@ pub(crate) async fn session(
 /// connection is gone, as any call does: a command's resend after a
 /// reconnect finds its receipt.
 #[derive(Default)]
-struct Queues(HashMap<Queue, mpsc::UnboundedSender<Queued>>);
+struct Queues(HashMap<Queue, mpsc::Sender<Queued>>);
 
 /// A command or a call in a queue: its method, for the log, and the run
 /// that answers it.
 type Queued = (String, BoxFuture<'static, ()>);
 
 impl Queues {
-    /// Queues `run`, which answers one command or call. The connection's
-    /// reader never waits here, so a long queue holds up no other.
+    /// Queues `run`, which answers one command or call, unless its queue
+    /// holds [`QUEUED`]: the reader never waits here.
     fn push(
         &mut self,
         queue: Queue,
         method: String,
         run: impl Future<Output = ()> + Send + 'static,
-    ) {
+    ) -> bool {
         let queued = self.0.entry(queue).or_insert_with(|| {
-            let (queued, runs) = mpsc::unbounded_channel();
+            let (queued, runs) = mpsc::channel(QUEUED);
             tokio::spawn(one_at_a_time(runs, HOLDS_UP));
             queued
         });
         // Its task ends only once this sender is gone.
-        let _ = queued.send((method, run.boxed()));
+        queued.try_send((method, run.boxed())).is_ok()
     }
 }
 
-async fn one_at_a_time(mut runs: mpsc::UnboundedReceiver<Queued>, holds_up: Duration) {
+async fn one_at_a_time(mut runs: mpsc::Receiver<Queued>, holds_up: Duration) {
     while let Some((method, run)) = runs.recv().await {
         // A task of its own, so one that hangs runs on, and the next goes.
         let mut running = tokio::spawn(run);
@@ -926,14 +1014,14 @@ mod tests {
     #[tokio::test]
     async fn a_command_that_hangs_gives_up_its_place_once_it_ran_past_the_limit() {
         let holds_up = Duration::from_millis(50);
-        let (queued, runs) = mpsc::unbounded_channel();
+        let (queued, runs) = mpsc::channel(QUEUED);
         tokio::spawn(one_at_a_time(runs, holds_up));
         let (ran, heard) = oneshot::channel();
         let sent = std::time::Instant::now();
         let hangs = std::future::pending::<()>().boxed();
-        queued.send(("notes.hang".into(), hangs)).unwrap();
+        queued.try_send(("notes.hang".into(), hangs)).unwrap();
         let next = async move { ran.send(()).unwrap() }.boxed();
-        queued.send(("notes.add".into(), next)).unwrap();
+        queued.try_send(("notes.add".into(), next)).unwrap();
 
         tokio::time::timeout(Duration::from_secs(10), heard)
             .await

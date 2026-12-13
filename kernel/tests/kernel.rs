@@ -3252,6 +3252,116 @@ async fn a_session_s_calls_that_run_in_order_do_and_wait_for_no_command() {
 }
 
 #[tokio::test]
+async fn a_session_past_a_bound_is_refused_busy_naming_it_and_another_is_answered() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let notes = Notes::default();
+    let kernel = open(root.path(), owner, &notes).await;
+    let project = create(&kernel, owner, "Work").await;
+    let address = serve(&kernel, owner).await;
+    let hello = json!({ "type": "hello", "protocol": 1, "token": "secret" });
+    let (mut socket, _) = connect(address, hello.clone()).await;
+
+    // One command runs and holds its queue; 128 wait behind it, the 129th
+    // finds the queue full.
+    let _held = notes.stamp_held.write().await;
+    say(&mut socket, stamping(1, &project, "stamp")).await;
+    notes.stamp_began.notified().await;
+    for id in 2..=130 {
+        say(&mut socket, stamping(id, &project, "stamp")).await;
+    }
+    // 129 calls held; 383 more, each on a pad of its own, make 512.
+    for id in 1_000..1_384 {
+        let typing = json!({
+            "type": "call", "id": id, "method": "notes.type", "project": project.id,
+            "params": { "text": "k", "wait": 600_000, "pad": id }
+        });
+        say(&mut socket, typing).await;
+    }
+    // Read as they are asked, in batches, so what they replay never fills
+    // a small socket's buffers while nothing reads it.
+    let mut refused = std::collections::HashMap::new();
+    let mut followed = 0;
+    let follows: Vec<u64> = (10_000..10_000 + 2_049).collect();
+    for batch in follows.chunks(128) {
+        for id in batch {
+            let follow =
+                json!({ "type": "subscribe", "id": id, "project": project.id, "after": 0 });
+            say(&mut socket, follow).await;
+        }
+        let asked = (batch[batch.len() - 1] - 10_000 + 1) as usize;
+        // And the two refused above.
+        while followed + refused.len() < asked + 2 {
+            let said = next(&mut socket).await;
+            match said["error"]["code"].as_str() {
+                Some(code) => {
+                    assert_eq!(code, "busy", "{said}");
+                    let words = said["error"]["message"].as_str().unwrap().to_owned();
+                    refused.insert(said["id"].as_u64().unwrap(), words);
+                }
+                None if said["ok"]["subscription"].is_u64() => followed += 1,
+                // An event a subscription replays.
+                None => {}
+            }
+        }
+    }
+    assert_eq!(followed, 2_048);
+    let words = |id: u64| refused.get(&id).cloned().unwrap_or_default();
+    assert!(words(130).contains("128 commands queued"), "{}", words(130));
+    assert!(words(1_383).contains("512 calls"), "{}", words(1_383));
+    assert!(
+        words(12_048).contains("2048 subscriptions"),
+        "{}",
+        words(12_048)
+    );
+
+    // Another session on the same engine is answered all the while.
+    let (mut other, _) = connect(address, hello).await;
+    let list = json!({ "type": "call", "id": 1, "method": "notes.list", "project": project.id });
+    say(&mut other, list).await;
+    assert!(next(&mut other).await["ok"]["items"].is_array());
+}
+
+#[tokio::test]
+async fn a_session_that_answers_pings_and_says_nothing_for_a_minute_ends_and_the_cli_s_lives_on() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let notes = Notes::default();
+    let kernel = open(root.path(), owner, &notes).await;
+    let project = create(&kernel, owner, "Work").await;
+    let address = serve(&kernel, owner).await;
+    let hello = json!({ "type": "hello", "protocol": 1, "token": "secret", "pongs": true });
+    let (mut socket, _) = connect(address, hello).await;
+    // The CLI's says no `pongs`: it reads only while it waits.
+    let cli = json!({ "type": "hello", "protocol": 1, "token": "secret" });
+    let (mut quiet, _) = connect(address, cli).await;
+    let follow = json!({ "type": "subscribe", "id": 1, "project": project.id, "after": 0 });
+    say(&mut socket, follow).await;
+    assert_eq!(next(&mut socket).await["ok"]["subscription"], 1);
+
+    // A client that reads nothing answers no ping: as a phone gone with
+    // its connection half open, it says nothing for a minute.
+    tokio::time::pause();
+    tokio::time::sleep(Duration::from_secs(61)).await;
+    tokio::time::resume();
+    // Read at last, it hears only what was said before, and its end.
+    loop {
+        let heard = tokio::time::timeout(Duration::from_secs(5), socket.next()).await;
+        match heard.expect("the engine ended the session") {
+            // What it said before, and its pings.
+            Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
+            Some(Ok(_)) => continue,
+        }
+    }
+    let list = json!({ "type": "call", "id": 2, "method": "notes.list", "project": project.id });
+    say(&mut quiet, list).await;
+    assert!(
+        next(&mut quiet).await["ok"]["items"].is_array(),
+        "the CLI's lives on"
+    );
+}
+
+#[tokio::test]
 async fn a_command_that_runs_on_waits_in_no_queue() {
     let root = tempfile::tempdir().unwrap();
     let owner = PersonId::new();

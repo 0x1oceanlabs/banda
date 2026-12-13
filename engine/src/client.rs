@@ -176,6 +176,7 @@ impl Client {
                 token,
                 // A hand wrote what this sends (ADR 0171, decision 4).
                 strict: true,
+                pongs: false,
             })
             .await?;
         client.welcomed(None).await.map(|_| client)
@@ -307,6 +308,7 @@ impl Client {
             nonce: nonce.clone(),
             sig: URL_SAFE_NO_PAD.encode(sign(said.as_bytes())),
             strict,
+            pongs: false,
         };
         client.write(&hello).await?;
         // Where `signed`, its goodbye is its own only as the host key

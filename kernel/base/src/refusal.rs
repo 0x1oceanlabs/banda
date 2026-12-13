@@ -51,6 +51,8 @@ pub enum Code {
     /// The device was removed from this machine: its sessions end, and it
     /// opens none until it is paired again (ADR 0124, decision 6).
     Revoked,
+    /// A session's bound, named (P2-4): nothing ran; send it again later.
+    Busy,
     /// Something broke inside the engine, and the details are in its log;
     /// or in the code of an App from a folder, and the message says what.
     Internal,
@@ -68,7 +70,7 @@ impl Code {
             Code::Invalid | Code::NotFound | Code::Forbidden | Code::Conflict => true,
             Code::MayHaveRun | Code::Expired => true,
             // The call ran nothing, and an App put right answers the resend.
-            Code::AppUnavailable | Code::Protocol | Code::Internal => false,
+            Code::AppUnavailable | Code::Protocol | Code::Internal | Code::Busy => false,
             // It ends a session, and answers no command.
             Code::Revoked => false,
         }
@@ -87,6 +89,7 @@ impl std::fmt::Display for Code {
             Code::AppUnavailable => "app_unavailable",
             Code::Protocol => "protocol",
             Code::Revoked => "revoked",
+            Code::Busy => "busy",
             Code::Internal => "internal",
         })
     }

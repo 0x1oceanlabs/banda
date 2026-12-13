@@ -62,6 +62,9 @@ const HOLD_AGAIN = 20_000
 /** How long the window that shows a Thread has to take what came back
  * of it, before the main window takes it itself. */
 const CLAIM = 5_000
+/** How long one its host refused `busy` waits before it goes again
+ * (P2-4): the engine is at a bound, and a resend at once meets it too. */
+const BUSY_AGAIN = 2_000
 
 /**
  * Whether a message to a started Thread on host `shown` waits for it, as
@@ -343,6 +346,8 @@ export class Waiting implements Readable<readonly Wait[]> {
   readonly #held = new Map<string, number>()
   /** What the other windows hold, each until when. */
   #others: ReadonlyMap<string, number> = new Map()
+  /** Those refused `busy`, each until when it waits to go again. */
+  readonly #busy = new Map<string, number>()
   /** The Items each other window's Panes show, by that window. */
   #elsewhere: ReadonlyMap<string, readonly string[]> = new Map()
   /** Each message as last read, by its key, with the text it was read
@@ -519,6 +524,8 @@ export class Waiting implements Readable<readonly Wait[]> {
     this.#expire()
     for (const one of this.get()) {
       if (one.host !== host || one.going || this.#holds(one)) continue
+      if ((this.#busy.get(one.call.command) ?? 0) > this.#now()) continue
+      this.#busy.delete(one.call.command)
       // As it is kept now: another window may have changed or taken it.
       const wait = this.#latest(one.call.command)
       if (!wait || wait.going || wait.until <= this.#now()) continue
@@ -582,8 +589,14 @@ export class Waiting implements Readable<readonly Wait[]> {
       this.#refresh()
     } catch (error) {
       // Its host's refusal; not the window's, as it went again after a
-      // break.
-      if (error instanceof Refused && engine.status.state !== "refused") {
+      // break. Refused `busy`, nothing of it ran: it waits to go again.
+      const busy = error instanceof Refused && error.refusal.code === "busy"
+      if (busy) this.#busy.set(call.command, this.#now() + BUSY_AGAIN)
+      if (
+        error instanceof Refused &&
+        !busy &&
+        engine.status.state !== "refused"
+      ) {
         this.#back(call.command, whyOf(error))
         return
       }
@@ -602,10 +615,12 @@ export class Waiting implements Readable<readonly Wait[]> {
       // Refused unsent, it waits as it was. Lost on its way, or the window
       // refused after it went, it may have gone through, and waits for a
       // window its host speaks to.
-      const unsent = error instanceof Unreachable && !error.may_have_run
+      const unsent =
+        busy || (error instanceof Unreachable && !error.may_have_run)
       const now = this.#latest(call.command)
       if (now) this.#put(unsent ? still(now) : wentOf(still(now)))
       this.#refresh()
+      if (busy) this.#arm()
     }
   }
 
@@ -712,6 +727,7 @@ export class Waiting implements Readable<readonly Wait[]> {
   /** Takes the message sent as `command` out, and gives it back: to the
    * window that shows its Thread, where only another one does. */
   #back(command: string, why: Why): void {
+    this.#busy.delete(command)
     const wait = this.#latest(command)
     if (!wait) return
     const back: Back = { wait, why, machine: this.#named(wait.host) }
@@ -781,7 +797,10 @@ export class Waiting implements Readable<readonly Wait[]> {
       ...this.get()
         .filter((wait) => !wait.going && !this.#held.has(wait.call.command))
         .map((wait) => {
-          const held = this.#others.get(wait.call.command) ?? 0
+          const held = Math.max(
+            this.#others.get(wait.call.command) ?? 0,
+            this.#busy.get(wait.call.command) ?? 0
+          )
           return held > now ? held : wait.until
         })
     )
