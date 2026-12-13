@@ -108,6 +108,18 @@ test("with room for one side only, every Pane of the Group is a tab, the Thread 
     focus: "t",
   })
   expect(said(cardOf(workspace(columns, 1), isThread, true))?.front).toBe("y")
+  // The Group's Thread is its lead wherever it stands, and only it: a
+  // second Thread in the Group is a tab as any other.
+  expect(cardOf(workspace(columns, 0), isThread, true)?.lead?.id).toBe("t")
+  expect(cardOf(workspace(columns, 0), isThread)?.lead?.id).toBe("t")
+  const two = [
+    column("a", [entry("t", "agents.thread")], { group: "g" }),
+    column("b", [entry("u", "agents.thread"), entry("x")], { group: "g" }),
+  ]
+  expect(cardOf(workspace(two, 1), isThread)?.lead?.id).toBe("t")
+  expect(cardOf(workspace([column("d", [entry("own")])]), isThread)?.lead).toBe(
+    undefined
+  )
 })
 
 test("a Group with no Thread in it is its Panes as tabs, with no Agent", () => {

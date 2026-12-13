@@ -176,7 +176,7 @@ export function handleOf(
 /** A tile's card, its focus frame and its states, as its `data-` say:
  * a Pane's, and the start an empty workspace shows (`Start`). */
 export const TILE =
-  "group/tile relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile [contain:layout_style] outline-none after:pointer-events-none after:absolute after:inset-0 after:bg-black after:opacity-(--tile-dim) data-alone:rounded-none data-alone:border-0 data-alone:shadow-none data-alone:outline-none data-card:rounded-none data-card:border-0! data-card:bg-transparent data-card:shadow-none! data-card:outline-none! data-away:border-dashed data-away:bg-transparent data-away:shadow-none data-marked:border-attention data-zoomed:fixed data-zoomed:inset-0 data-zoomed:z-10 data-zoomed:rounded-none data-zoomed:border-0 data-zoomed:shadow-none data-zoomed:outline-none data-[selected=true]:border-focus data-[selected=true]:outline-[length:calc(var(--tile-border)+var(--focus-ring))] data-[selected=true]:outline-offset-[calc(-1*var(--tile-border))] data-[selected=true]:outline-focus data-[selected=true]:outline-solid data-[selected=true]:[--tile-shadow:var(--focus-shadow)] data-[selected=true]:after:opacity-0"
+  "group/tile relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile [contain:layout_style] outline-none after:pointer-events-none after:absolute after:inset-0 after:bg-black after:opacity-(--tile-dim) data-alone:rounded-none data-alone:border-0 data-alone:shadow-none data-alone:outline-none data-in-card:rounded-none data-in-card:border-0! data-in-card:bg-transparent data-in-card:shadow-none! data-in-card:outline-none! data-in-card:after:hidden data-away:border-dashed data-away:bg-transparent data-away:shadow-none data-marked:border-attention data-zoomed:fixed data-zoomed:inset-0 data-zoomed:z-10 data-zoomed:rounded-none data-zoomed:border-0 data-zoomed:shadow-none data-zoomed:outline-none data-[selected=true]:border-focus data-[selected=true]:outline-[length:calc(var(--tile-border)+var(--focus-ring))] data-[selected=true]:outline-offset-[calc(-1*var(--tile-border))] data-[selected=true]:outline-focus data-[selected=true]:outline-solid data-[selected=true]:[--tile-shadow:var(--focus-shadow)] data-[selected=true]:after:opacity-0"
 
 /**
  * One tile: a header with the Pane's icon and title, and its Project when the
@@ -241,7 +241,8 @@ export const PaneFrame = memo(function PaneFrame({
    * drawer: its Pane is told it is alone (`PaneProps.alone`). */
   noRoom?: boolean
   /** It is a part of the new window's card (ADR 0188), which is the one
-   * surface: the tile draws no border, shadow nor ring of its own. How
+   * surface: the tile draws no border, shadow, ring nor veil of its own,
+   * so neither the border of one an Agent opened nor a stand-in's. How
    * its header is drawn there: its Agent's head (`lead`), the quiet line
    * of a tab's Pane (`tab`), or as a tile's, for a Pane alone (`whole`). */
   card?: "lead" | "tab" | "whole"
@@ -427,7 +428,7 @@ export const PaneFrame = memo(function PaneFrame({
       data-zoomed={zoomed || undefined}
       data-away={away || undefined}
       data-alone={alone || undefined}
-      data-card={card}
+      data-in-card={card}
       data-tile={entry.id}
       hidden={hidden}
       onPointerDownCapture={take}
@@ -440,7 +441,8 @@ export const PaneFrame = memo(function PaneFrame({
       className={TILE}
     >
       {/* On the border, where no page covers it. */}
-      {marked && (
+      {/* A tab's Pane has it on its tab. */}
+      {marked && card !== "tab" && (
         <AgentMark className="pointer-events-none absolute top-1.5 right-1.5 z-10" />
       )}
       <TileHeader value={header}>
