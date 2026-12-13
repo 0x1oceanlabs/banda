@@ -13,7 +13,7 @@
  * again from each boot of the engine; one that ends it, as an engine
  * from before it said them does, hands none until its next.
  */
-import type { Machine, PairedDevice } from "@banda/contract/network"
+import type { Machine } from "@banda/contract/network"
 import { Engine, Refused } from "@banda/desktop-kit"
 import { Effect, Layer, Queue, Stream } from "effect"
 import { bootsOf, OwnEngine } from "./engine"
@@ -36,48 +36,24 @@ const deviceOf = (own: OwnEngine["Service"]) =>
   })
 
 /** Hands this window's device another machine on its own machine's
- * engine (`network.hand`), and lets it go of one (`network.unhand`), as
+ * engine (`OwnEngine.hand`), and lets it go of one (`network.unhand`), as
  * the Person adds and removes it. */
 export const ownHands = Effect.gen(function* () {
   const client = yield* Engine.use((engine) => engine.client)
   const own = yield* OwnEngine
-  /** Asks `ask` of the engine as this window's device; refused with
-   * `words` and the engine's. */
-  const asDevice = <A>(words: string, ask: (device: string) => Promise<A>) =>
-    Effect.flatMap(deviceOf(own), (device) =>
-      Effect.tryPromise({
-        try: () => ask(device),
-        catch: (error) =>
-          new Refused({
-            message: `${words}: ${error instanceof Error ? error.message : String(error)}`,
-          }),
-      })
-    )
   return {
-    hand: (machine: Machine) =>
-      Effect.flatMap(
-        asDevice(
-          "This machine's engine did not keep it",
-          (device): Promise<PairedDevice> =>
-            client.command("network.hand", { device, machines: [machine] })
-        ),
-        (kept) =>
-          // One the network removed is handed to none.
-          kept.machines?.some((one) => one.host_key === machine.host_key)
-            ? Effect.void
-            : Effect.fail(
-                new Refused({
-                  message:
-                    "Your network removed this machine for good: it joins again only with a new host key.",
-                })
-              )
-      ),
+    hand: own.hand,
     unhand: (hostKey: string) =>
-      Effect.asVoid(
-        asDevice("This machine's engine did not let it go", (device) =>
-          client.command("network.unhand", { device, host_key: hostKey })
-        )
-      ),
+      Effect.flatMap(deviceOf(own), (device) =>
+        Effect.tryPromise({
+          try: () =>
+            client.command("network.unhand", { device, host_key: hostKey }),
+          catch: (error) =>
+            new Refused({
+              message: `This machine's engine did not let it go: ${error instanceof Error ? error.message : String(error)}`,
+            }),
+        })
+      ).pipe(Effect.asVoid),
   }
 })
 

@@ -294,7 +294,8 @@ has its connection closed, so the next go dials anew. Where a relay is
 there, the door on the tailnet is asked again after 10 s, doubling to 5
 minutes, and after one that held less than a minute, by the one go's
 door road (`Paired::door_as`): the hold moves there once it says
-welcome, and ends refused where it refuses the device. A machine that
+welcome, and ends refused where it refuses the device. A door that ends
+where a relay is there goes to the relay at once, with no away said. A machine that
 refused it is asked no more until the Person asks again. A change of
 this device's record about that machine ends its road with no wait: the
 next go goes at once, as the Person asking again does. It keeps no
@@ -372,14 +373,14 @@ goes. A member taken out loses theirs as their devices go
 The engine's pushes and the desktop's calls stay the owner's: a member's
 devices are pushed nothing.
 
-One bell sets Quiet on the team machines too (#2867). Main dials a
-team's machine through its relay as the device it is there, and says so
-with `network.dial`'s `team` (the device and the machine's name); live
-at its door on the tailnet, main says it with `network.team_door` (the
-door, the seed and the same `team`), a call only main makes, marked
-`here`. Either way such a machine is a `TeamDoor`
-(`Paired::team_doors`), with the door on the tailnet main is live at
-now, forgotten once main dials its relay again; the engine goes there
+One bell sets Quiet on the team machines too (#2867). The hold
+(`network.hold`) registers a team's machine as the device it is there,
+by the machine's name: through its relay as it keeps the relay's port,
+and live at its door on the tailnet by `Dialler::team_at`
+(`network.team_door` says the same, a call only a program on the
+machine makes, marked `here`; main calls it no more). Either way such a
+machine is a `TeamDoor` (`Paired::team_doors`), with the door on the
+tailnet it is live at now, forgotten once its relay is dialled again; the engine goes there
 first, and through the relay line where that door did not take the
 Quiet or there is none, by the one go (`first_road`). This module
 (`engine/src/carry.rs`) follows the Person's Quiet and sets it at each

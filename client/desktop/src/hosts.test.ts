@@ -19,14 +19,16 @@ import { hostname, tmpdir } from "node:os"
 import { delimiter, dirname, join } from "node:path"
 import { NodeServices } from "@effect/platform-node"
 import { expect, it } from "@effect/vitest"
-import { doorParts, type HostState } from "@banda/core"
-import { Deferred, Effect, Fiber, Layer, Option, Stream } from "effect"
+import { doorParts, doorSocket, type HostState } from "@banda/core"
+import type { Held, Machine } from "@banda/contract/network"
+import { Deferred, Effect, Fiber, Layer, Option, Queue, Stream } from "effect"
 import { afterEach, beforeEach, vi } from "vitest"
 import { Refused } from "@banda/desktop-kit"
 import { nameFrom } from "./joined"
 import { channel, CHANNELS } from "./channel"
-import { doorHosts } from "./doors"
+import { doorHosts } from "./hosts"
 import { OwnEngine } from "./engine"
+import { doorAnswers, silent } from "./routes"
 import {
   addedTo,
   addOf,
@@ -1129,8 +1131,8 @@ function hostsOn(
   dial: OwnEngine["Service"]["dial"] = () => Effect.succeed(undefined),
   /** The device this window is at a machine of its network. */
   device: OwnEngine["Service"]["device"] = () => Effect.succeed(undefined),
-  /** What this machine's engine is told of a team's door on the tailnet. */
-  teamDoor: OwnEngine["Service"]["teamDoor"] = () => Effect.void
+  /** The roads this machine's engine holds each machine by. */
+  roads: Roads = new Map()
 ) {
   const file = join(fake.dir, "hosts.toml")
   writeFileSync(file, toml)
@@ -1146,24 +1148,149 @@ function hostsOn(
         program: script(`echo "banda 0.1.0-dev.1 (build def456)"`),
       })
     ),
-    Layer.provide(ownEngine(dial, device, teamDoor)),
+    Layer.provide(ownEngine(dial, device, roads)),
     Layer.provide(NodeServices.layer)
   )
 }
 
+/** The roads this machine's engine holds each machine by, by host key:
+ * as it was handed it, or as a test says, for a machine of its network
+ * or one it handed on. */
+type Roads = Map<string, { door?: string; relay?: string }>
+
 /** This machine's engine, as the hosts use it: for a dial by host key,
- * the device this window is at a machine of its network, and a team's
- * door on the tailnet it is told of. */
+ * the device this window is at a machine of its network, and a hold of
+ * a machine, faked as the engine holds (`fakeHold`), by the roads it was
+ * handed or `roads` gives. */
 const ownEngine = (
   dial: OwnEngine["Service"]["dial"],
   device: OwnEngine["Service"]["device"] = () => Effect.succeed(undefined),
-  teamDoor: OwnEngine["Service"]["teamDoor"] = () => Effect.void
-) =>
-  Layer.succeed(OwnEngine)({
+  roads: Roads = new Map()
+) => {
+  const asked = new Map<string, Deferred.Deferred<void>>()
+  /** Done as the Person asks again for the machine of `hostKey`. */
+  const askedAgain = (hostKey: string) =>
+    Effect.gen(function* () {
+      const now = asked.get(hostKey) ?? (yield* Deferred.make<void>())
+      asked.set(hostKey, now)
+      return now
+    })
+  return Layer.succeed(OwnEngine)({
     dial,
     device,
-    teamDoor,
+    hand: (machine: Machine) =>
+      Effect.sync(() => {
+        const { door, relay } = machine
+        roads.set(machine.host_key, { door, relay })
+      }),
+    again: (hostKey: string) =>
+      Effect.gen(function* () {
+        const now = yield* askedAgain(hostKey)
+        asked.delete(hostKey)
+        yield* Deferred.succeed(now, undefined)
+      }),
+    hold: fakeHold(dial, roads, askedAgain),
   } as unknown as OwnEngine["Service"])
+}
+
+/** How often the fake engine asks a road whether it still answers, and
+ * waits before it goes again. */
+const EVERY = 100
+
+/**
+ * A hold as this machine's engine holds a machine (`network.hold`),
+ * faked: its door on the tailnet asked first, then its relay by `dial`;
+ * live while that answers, asked every `EVERY` ms, the road ended once
+ * it answered nothing twice. Through its relay it moves to its door once
+ * that answers; its door silent, it goes to its relay at once. Away, it
+ * goes again after `EVERY` ms, or as asked again; refused, once asked
+ * again. Each move says why.
+ */
+const fakeHold =
+  (
+    dial: OwnEngine["Service"]["dial"],
+    roads: Roads,
+    askedAgain: (hostKey: string) => Effect.Effect<Deferred.Deferred<void>>
+  ) =>
+  (hostKey: string) =>
+    Stream.callback<Held>((queue) =>
+      Effect.forkScoped(
+        Effect.gen(function* () {
+          const say = (held: Held) => Queue.offer(queue, held)
+          const answers = (url: string) => doorAnswers(url, hostKey, EVERY)
+          const tailnet = () => {
+            const door = roads.get(hostKey)?.door
+            return door === undefined ? undefined : doorSocket(door)
+          }
+          let why: string | undefined
+          while (true) {
+            yield* say({ reach: { state: "connecting" }, why })
+            const relay = roads.get(hostKey)?.relay
+            let road: "door" | "relay" | undefined
+            let url = tailnet()
+            if (url !== undefined && (yield* answers(url))) road = "door"
+            else if (relay !== undefined) {
+              const dialled = yield* dial(hostKey, relay)
+              if (dialled !== undefined && "refused" in dialled) {
+                const refused = { state: "refused", code: "forbidden" } as const
+                yield* say({ reach: { ...refused, why: dialled.refused } })
+                yield* Deferred.await(yield* askedAgain(hostKey))
+                why = undefined
+                continue
+              }
+              url =
+                dialled === undefined
+                  ? undefined
+                  : `ws://127.0.0.1:${dialled.port}/ws`
+              if (url !== undefined && (yield* answers(url))) road = "relay"
+            }
+            if (road === undefined || url === undefined) {
+              const why = "no road there answers"
+              yield* say({ reach: { state: "away", why } })
+              yield* Effect.raceFirst(
+                Effect.sleep(EVERY),
+                Effect.flatMap(askedAgain(hostKey), (now) =>
+                  Deferred.await(now)
+                )
+              )
+              continue
+            }
+            yield* say({ reach: { state: "live", road }, address: url, why })
+            let at: string = url
+            while (true) {
+              const near: Effect.Effect<string> =
+                road === "relay"
+                  ? Effect.gen(function* () {
+                      while (true) {
+                        yield* Effect.sleep(EVERY)
+                        const door = tailnet()
+                        if (door !== undefined && (yield* answers(door)))
+                          return door
+                      }
+                    })
+                  : Effect.never
+              const moved: string | undefined = yield* Effect.raceFirst(
+                Effect.map(silent(answers(at), EVERY, ""), () => undefined),
+                near
+              )
+              if (moved === undefined) break
+              ;[road, at] = ["door", moved]
+              const why = "its door on the tailnet answers again"
+              yield* say({ reach: { state: "live", road }, address: at, why })
+            }
+            why =
+              road === "door"
+                ? "its door on the tailnet stopped answering"
+                : "it stopped answering through its relay"
+            // From its door, to its relay at once: it is away at no time.
+            if (road === "door" && roads.get(hostKey)?.relay !== undefined)
+              continue
+            yield* say({ reach: { state: "away", why } })
+            yield* Effect.sleep(EVERY)
+          }
+        })
+      )
+    )
 
 /** Waits for the first host to be as `check` says, and gives it. */
 const reaches = (check: (host: HostState) => boolean) =>
@@ -3091,9 +3218,6 @@ it.live(
       const relay = yield* relayOf
       let dials = 0
       const dial = () => Effect.sync(() => (dials++, { port }))
-      const told = yield* Deferred.make<[string, string, unknown]>()
-      const teamDoor: OwnEngine["Service"]["teamDoor"] = (hostKey, at, team) =>
-        Deferred.succeed(told, [hostKey, at, team])
       const fake = fakeSsh({})
       const proved = join(fake.dir, "host-keys.json")
       yield* Effect.gen(function* () {
@@ -3157,14 +3281,6 @@ it.live(
         })
         expect(near.door).toBeUndefined()
         expect(sshRan(fake)).toBe(false)
-        // This machine's engine is told of that door, as the team's
-        // device this window is there, and carries the Quiet by it too;
-        // through its relay alone it was told of none (#2867, path B).
-        expect(yield* Deferred.await(told)).toEqual([
-          key,
-          at,
-          { device: "device-9", name: "arc" },
-        ])
         // Its tailnet silent, the go goes back to its relay, dialled anew,
         // and the machine is away at no time (#2774).
         const seen = yield* watched
@@ -3177,19 +3293,7 @@ it.live(
         expect(seen.map((host) => host.state)).not.toContain("away")
       }).pipe(
         Effect.scoped,
-        Effect.provide(
-          hostsOn(
-            fake,
-            {},
-            "",
-            undefined,
-            KEY,
-            proved,
-            dial,
-            undefined,
-            teamDoor
-          )
-        )
+        Effect.provide(hostsOn(fake, {}, "", undefined, KEY, proved, dial))
       )
     }).pipe(Effect.scoped),
   20_000
@@ -3207,6 +3311,8 @@ it.live(
       // The network moved this window there to the id it has here.
       const device = (hostKey: string) =>
         Effect.succeed(hostKey === key ? "device-here" : undefined)
+      // Of this machine's network, the engine holds it by its relay.
+      const roads: Roads = new Map([[key, { relay }]])
       const fake = fakeSsh({})
       const proved = join(fake.dir, "host-keys.json")
       yield* Effect.gen(function* () {
@@ -3233,7 +3339,7 @@ it.live(
       }).pipe(
         Effect.scoped,
         Effect.provide(
-          hostsOn(fake, {}, "", undefined, KEY, proved, dial, device)
+          hostsOn(fake, {}, "", undefined, KEY, proved, dial, device, roads)
         )
       )
     }).pipe(Effect.scoped),
@@ -3595,7 +3701,7 @@ it.live(
 )
 
 it.live(
-  "a relay a machine joined at its door said, which refuses this device, leaves it away, and says it was the relay, in its words (#3045)",
+  "a relay a machine joined at its door said, which refuses this device, leaves it refused, in the relay's words, as the engine says (#3045)",
   () =>
     Effect.gen(function* () {
       const key = "q".repeat(43)
@@ -3616,12 +3722,8 @@ it.live(
           },
         ])
         yield* hosts.learn("harbor", { relay: "https://relay.example" })
-        const away = yield* reaches(
-          (host) => host.state === "away" && host.why.includes("relay")
-        )
-        expect(away).toMatchObject({
-          why: `its door on the tailnet does not answer, and the relay it said refuses this device: ${words}`,
-        })
+        const refused = yield* reaches((host) => host.state === "refused")
+        expect(refused).toMatchObject({ why: words })
       }).pipe(
         Effect.scoped,
         Effect.provide(hostsOn(fake, {}, "", undefined, KEY, proved, dial))

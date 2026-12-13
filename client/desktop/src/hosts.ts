@@ -56,34 +56,29 @@ import { Program, versionOf } from "./program"
 import {
   cleaned,
   DEVICE,
+  doorAnswers,
   doorsKept,
   type Door,
   HOST_KEY,
   installThere,
   keep,
   lineAt,
+  type Link,
   type Listed,
   isDoor,
   ownOf,
   probe,
   provedKept,
+  RELAY,
+  relayKept,
   type Run,
   stopThere,
   type Tell,
+  toHold,
   type Times,
   TIMES,
   whereOf,
 } from "./routes"
-import {
-  answering,
-  BANDA_LINE,
-  doorAnswers,
-  doorHosts,
-  type Link,
-  RELAY,
-  RELAY_WAIT,
-  relayKept,
-} from "./doors"
 import {
   addedAs,
   handedFrom,
@@ -822,11 +817,9 @@ export class Hosts extends Context.Service<
             list.map(whereOf)
           ),
           dial: engine.dial,
-          // Not waited for: the go is live there meanwhile.
-          teamDoor: (hostKey, door, team) =>
-            Effect.asVoid(
-              Effect.forkIn(engine.teamDoor(hostKey, door, team), scope)
-            ),
+          hold: engine.hold,
+          again: engine.again,
+          hand: engine.hand,
           device: engine.device,
           // Not waited for: the go that proved it goes on meanwhile.
           claimed: (hostKey) =>
@@ -1310,22 +1303,25 @@ export class Hosts extends Context.Service<
             Effect.gen(function* () {
               const entry = reached.get(name)?.entry
               if (entry && relay !== undefined) relayKept(entry, relay, run)
-              if (door === undefined) return
-              // Only a door that answers from here with the key this
-              // device was paired by, so a go never waits on one it
-              // cannot reach.
-              const kept = doorsKept(run)[name]
-              const socket = isDoor(door) ? doorSocket(door) : undefined
-              const answers =
-                kept !== undefined &&
-                socket !== undefined &&
-                (yield* doorAnswers(socket, kept.hostKey, times.door))
-              if (!answers)
-                return yield* new Refused({
-                  message: `${name} does not answer at ${door} from this device.`,
-                })
-              if (kept.door !== door)
-                doorsKept(run, { [name]: { ...kept, door } })
+              if (door !== undefined) {
+                // Only a door that answers from here with the key this
+                // device was paired by, so a go never waits on one it
+                // cannot reach.
+                const kept = doorsKept(run)[name]
+                const socket = isDoor(door) ? doorSocket(door) : undefined
+                const answers =
+                  kept !== undefined &&
+                  socket !== undefined &&
+                  (yield* doorAnswers(socket, kept.hostKey, times.door))
+                if (!answers)
+                  return yield* new Refused({
+                    message: `${name} does not answer at ${door} from this device.`,
+                  })
+                if (kept.door !== door)
+                  doorsKept(run, { [name]: { ...kept, door } })
+              }
+              // What it learned, the engine that holds it learns too.
+              if (entry) yield* toHold(entry, run)
             }),
           remove: (name, unhand) =>
             Effect.gen(function* () {
@@ -1448,3 +1444,50 @@ const changesOf = (file: string) =>
       )
     )
   })
+
+/** How long the first answer through a relay may take: the engine dials
+ * the machine first. */
+export const RELAY_WAIT = 15_000
+
+/** A door's line: the name its machine says, and its host key. */
+export const BANDA_LINE = /^Banda on (.{1,64}) · ([\w-]{43})\s*$/u
+
+/** What answers at `address` within `within` ms: a door, by the line it
+ * says; else, where `relay` asks it, an iroh relay, well at `/healthz`
+ * as relay.banda.so is (ADR 0177, decision 5), told by what answers and
+ * never by a door's not answering. Both are asked at once. */
+export const answering = (address: string, relay: boolean, within: number) =>
+  Effect.map(
+    Effect.all(
+      [
+        isDoor(address) ? lineAt(address, within) : Effect.succeed(undefined),
+        relay && RELAY.test(address)
+          ? lineAt(address, within, "/healthz")
+          : Effect.succeed(undefined),
+      ],
+      { concurrency: "unbounded" }
+    ),
+    ([line, health]) => ({
+      line,
+      relayed: !BANDA_LINE.test(line ?? "") && isWell(health),
+    })
+  )
+
+/** Whether `health` is an iroh relay's word that it is well. */
+const isWell = (health: string | undefined) => {
+  try {
+    return (JSON.parse(health ?? "") as { status?: unknown }).status === "ok"
+  } catch {
+    return false
+  }
+}
+
+/** The host of each of `sockets` at another machine's door, with its
+ * port where it has one, once, sorted: an engine through this machine's
+ * loopback is at none. */
+export function doorHosts(sockets: readonly (string | undefined)[]): string[] {
+  const hosts = sockets.flatMap((url) =>
+    url?.startsWith("wss://") && URL.canParse(url) ? [new URL(url).host] : []
+  )
+  return [...new Set(hosts)].sort()
+}
