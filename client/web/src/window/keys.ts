@@ -28,6 +28,7 @@ import { windowModule } from "../registry"
 import { ACTIONS, runAction, type Shell as Parts } from "./actions"
 import { asking } from "./closing"
 import { TILING_ACTIONS } from "../tiling/actions"
+import { sideWhole } from "../tiling/model"
 
 /**
  * The actions with the keys in force, as the look makes them (ADR 0071,
@@ -64,9 +65,9 @@ export function useKeys(next = false) {
  * its menu lists none: a press moves nothing the Person does not see.
  * `banda act` still runs one. What the card draws has its keys: a new
  * Pane, the close of the one in focus and what brings the one closed
- * last back. The others come back with what they move. A column the
- * whole screen wide is the card's side whole (`cardOf`): the key does
- * what the side panel's buttons do.
+ * last back. The others come back with what they move. The key of a
+ * column the whole screen wide gives the card's side in focus the card
+ * whole, or takes it back (`whole`): what the side panel's buttons do.
  */
 const IN_CARD: ReadonlySet<string> = new Set([
   "pane.new",
@@ -82,13 +83,27 @@ const IN_CARD: ReadonlySet<string> = new Set([
  * `banda act` still runs one, as it does the old window's in the new.
  */
 const NEXT_ALONE: ReadonlySet<string> = new Set(["pane.reopen"])
+/** `column.maximize` as the new window runs it: the card's side in focus
+ * has the card whole, or gives it back. A change of what this device
+ * looks at alone (`sideWhole`), where the old window's asks the engine
+ * for its column the whole screen wide. */
+const whole = (action: Action<Parts>): Action<Parts> => ({
+  ...action,
+  run: (on) => on.change(sideWhole),
+})
 export const IN_OLD = ACTIONS.filter(({ id }) => !NEXT_ALONE.has(id))
 const TILING = new Set<string>(TILING_ACTIONS.map((action) => action.id))
 export const IN_NEXT = ACTIONS.filter(
   ({ id }) => !TILING.has(id) || IN_CARD.has(id)
   // A close by the hand asks first where the Pane says what it ends
   // (`closing.ts`): the key and the sidebar's row, as a tab's ×.
-).map((action) => (action.id === "pane.close" ? asking(action) : action))
+).map((action) =>
+  action.id === "pane.close"
+    ? asking(action)
+    : action.id === "column.maximize"
+      ? whole(action)
+      : action
+)
 
 /** The action `id` as the hand runs it from what the window draws, a
  * row's × or a menu's line: the new window's own where it has one, as

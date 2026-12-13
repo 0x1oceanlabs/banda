@@ -105,8 +105,9 @@ export function resolved(
   const aim = at >= (view.want?.after ?? 0) ? view.want?.pane : undefined
   const shape = kept.map(({ id, columns }) => ({
     id,
-    columns: columns.map(({ id, panes }) => ({
+    columns: columns.map(({ id, group, panes }) => ({
       id,
+      ...(group !== undefined && { group }),
       panes: panes.map(({ id }) => ({ id })),
     })),
   }))
@@ -134,6 +135,7 @@ export function resolved(
       }
       if (column.width !== undefined) next.width = column.width
       if (column.full) next.full = true
+      if (looked.whole?.includes(column.id)) next.whole = true
       if (column.display !== undefined) next.display = column.display
       if (column.group !== undefined) next.group = column.group
       return same(was.columns.get(column.id), next)
@@ -170,6 +172,7 @@ export function viewOf(state: Workspaces, want?: Want, at = Infinity): View {
     for (const column of workspace.columns) {
       const entry = column.entries[column.active]
       if (entry) view.active[column.id] = { id: entry.id, at: column.active }
+      if (column.whole) (view.whole ??= []).push(column.id)
     }
   }
   const workspace = state.list[state.current]

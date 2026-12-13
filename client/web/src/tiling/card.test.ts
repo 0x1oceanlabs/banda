@@ -1,9 +1,8 @@
 import type { ProjectId } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
-import { expect, test, vi } from "vitest"
-import { resized } from "./arrange"
-import { cardOf, givenBack, sided, sized } from "./card"
-import { type Column, type Entry, maximize, type Workspace } from "./model"
+import { expect, test } from "vitest"
+import { cardOf, sized } from "./card"
+import { type Column, type Entry, sideWhole, type Workspace } from "./model"
 
 const entry = (id: string, kind = "a.a"): Entry => ({
   id,
@@ -136,83 +135,69 @@ test("a Group with no Thread in it is its Panes as tabs, with no Agent", () => {
   })
 })
 
-/** A Group of a Thread's column and a column for each other id, the
- * `full` ones the whole screen wide. */
-const group = (focus: number, full: string[] = [], ids = ["c1", "c2"]) =>
+/** A Group of one Pane a column, the first its Thread, with the columns
+ * the view has `whole`. */
+const group = (focus: number, whole: string[] = [], ids = ["c1", "c2"]) =>
   workspace(
     ids.map((id, at) =>
       column(id, [entry(id, at === 0 ? "agents.thread" : "a.a")], {
         group: "g",
-        full: full.includes(id) || undefined,
+        ...(whole.includes(id) && { whole: true as const }),
       })
     ),
     focus
   )
 
-test("a side whose column is the whole screen wide has the card while the focus is in it, and the columns to ask are said", () => {
-  const sides = (focus: number, ...full: string[]) =>
-    cardOf(group(focus, full), isThread)
+test("a side the view has whole has the card while the focus is in it, and the two sides' columns are said", () => {
+  const sides = (focus: number, ...whole: string[]) =>
+    cardOf(group(focus, whole), isThread)
   // The Person hid the panel: the Agent has the card, the Panes stay.
   expect(sides(0, "c1")).toMatchObject({
     whole: "agent",
     columns: { thread: "c1", panel: "c2" },
   })
   expect(sides(0, "c1")?.panes.map((pane) => pane.id)).toEqual(["c2"])
-  // A Pane the Person goes to shows beside the Agent.
-  expect(sides(1, "c1")?.whole).toBeUndefined()
-  // The panel whole, and the Agent beside it again once the focus is its.
+  // The panel whole.
   expect(sides(1, "c2")?.whole).toBe("panel")
+  // The card reads the column in focus alone: the view's rule took the
+  // other side's back as the focus left it (`look`).
+  expect(sides(1, "c1")?.whole).toBeUndefined()
   expect(sides(0, "c2")?.whole).toBeUndefined()
-  expect(sides(0, "c1", "c2")?.whole).toBe("agent")
-  expect(sides(1, "c1", "c2")?.whole).toBe("panel")
+})
+
+test("a column the whole screen wide is the old window's: the card reads none of it", () => {
+  const full = workspace([
+    column("c1", [entry("t", "agents.thread")], { group: "g", full: true }),
+    column("c2", [entry("a")], { group: "g", full: true }),
+  ])
+  expect(cardOf(full, isThread)?.whole).toBeUndefined()
+  expect(cardOf({ ...full, focus: 1 }, isThread)?.whole).toBeUndefined()
 })
 
 test("with one side only, no side is whole: an Agent alone, a Pane alone, and a window with room for one", () => {
   expect(cardOf(group(0, ["c1"], ["c1"]), isThread)?.whole).toBeUndefined()
   expect(
-    cardOf(workspace([column("c1", [entry("a")], { full: true })]), isThread)
+    cardOf(workspace([column("c1", [entry("a")], { whole: true })]), isThread)
       ?.whole
   ).toBeUndefined()
   expect(cardOf(group(0, ["c1"]), isThread, true)?.whole).toBeUndefined()
 })
 
-test("the side panel's buttons and the key end in one call: the column of the side in focus the whole screen wide, or back", () => {
-  // The key, as `column.maximize` runs it on the column in focus.
-  const key = (w: Workspace) => {
+test("the side panel's buttons and the key end in one change of the view: the side in focus whole, or back", () => {
+  const after = (w: Workspace) => {
     const all = { list: [w], current: 0 }
-    return resized(all, maximize(all))?.command
+    const next = sideWhole(all)
+    return next === all ? "as it was" : cardOf(next.list[0], isThread)?.whole
   }
-  // ◨ hides the panel, and shows it: the Thread's column.
-  expect(sided("c1", true).command).toEqual(key(group(0)))
-  expect(sided("c1", false).command).toEqual(key(group(0, ["c1"])))
-  // ⤢ gives the panel the card, and back: the column of the Pane in front.
-  expect(sided("c2", true).command).toEqual(key(group(1)))
-  expect(sided("c2", false).command).toEqual(key(group(1, ["c2"])))
-})
-
-test("a column the whole screen wide that the card shows as no side whole is given back", () => {
-  const left = (focus: number, full: string[], one = false) =>
-    cardOf(group(focus, full, ["c1", "c2", "c3"]), isThread, one)?.left
-  // The panel was hidden, and the Person went to a Pane of it: back at
-  // the Agent, it is shown still.
-  expect(left(1, ["c1"])).toEqual(["c1"])
-  // The panel was whole, and the Person hid it or went to the Agent.
-  expect(left(0, ["c2", "c3"])).toEqual(["c2", "c3"])
-  // Another tab's column: whole lasts while the focus stays in its own.
-  expect(left(2, ["c1", "c2", "c3"])).toEqual(["c1", "c2"])
-  // The side in focus keeps the card, and nothing is asked with none whole.
-  expect(left(0, ["c1"])).toEqual([])
-  expect(left(1, [])).toEqual([])
-  // An Agent alone has no side to hide: a Pane that comes beside it later
-  // is not hidden by a width nobody saw.
-  expect(cardOf(group(0, ["c1"], ["c1"]), isThread)?.left).toEqual(["c1"])
-  // With room for one side, and with no Agent, a column's width is the
-  // old window's alone.
-  expect(left(1, ["c1"], true)).toEqual([])
-  expect(
-    cardOf(workspace([column("c1", [entry("a")], { full: true })]), isThread)
-      ?.left
-  ).toEqual([])
+  // ◨ hides the panel, and shows it: the focus on the Thread.
+  expect(after(group(0))).toBe("agent")
+  expect(after(group(0, ["c1"]))).toBeUndefined()
+  // ⤢ gives the panel the card, and back: the focus on the Pane in front.
+  expect(after(group(1))).toBe("panel")
+  expect(after(group(1, ["c2"]))).toBeUndefined()
+  // An Agent alone has no side to hide, nor a Pane in no Group.
+  expect(after(group(0, [], ["c1"]))).toBe("as it was")
+  expect(after(workspace([column("c1", [entry("a")])]))).toBe("as it was")
 })
 
 test("a Thread and a Pane the Person stacked in one column have no side to make whole: one column's fact cannot say which", () => {
@@ -222,14 +207,13 @@ test("a Thread and a Pane the Person stacked in one column have no side to make 
         column("c1", [entry("t", "agents.thread"), entry("a")], {
           group: "g",
           active,
-          full: true,
+          whole: true,
         }),
       ]),
       isThread
     )
     expect(stacked?.columns).toBeUndefined()
     expect(stacked?.whole).toBeUndefined()
-    expect(stacked?.left).toEqual(["c1"])
   }
   // Nor a width for the Agent's side: the column's is the two sides'.
   expect(
@@ -271,16 +255,4 @@ test("the border asks for the Agent's column a share of the card wide, in the en
     method: "workspaces.size",
     params: { column: "c1" },
   })
-})
-
-test("a column the card gives back by itself is asked as the buttons ask, and one the engine refuses is said, so it is asked no more", () => {
-  const stop = vi.fn()
-  const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
-  const plan = givenBack("c1", stop)
-  expect(plan.command).toEqual(sided("c1", false).command)
-  expect(stop).not.toHaveBeenCalled()
-  plan.refused?.(new Error("no such column"))
-  expect(stop).toHaveBeenCalledOnce()
-  expect(warn).toHaveBeenCalledOnce()
-  warn.mockRestore()
 })

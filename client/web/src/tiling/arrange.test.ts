@@ -26,12 +26,14 @@ import {
   current,
   deck,
   even,
+  focusEntry,
   focused,
   heighten,
   maximize,
   open,
   send,
   shift,
+  sideWhole,
   start,
   step,
   widen,
@@ -142,6 +144,29 @@ describe("viewOf", () => {
       at: 1,
     })
     expect(view.want).toBeUndefined()
+  })
+
+  test("holds a card's side whole, which the model's rule takes back once the focus is in the Group's other column", () => {
+    const state = arranged()
+    const columns = current(state).columns.map((column) => ({
+      ...column,
+      group: "g",
+    }))
+    const list = [{ ...current(state), columns }, ...state.list.slice(1)]
+    // The focus is in the second column: it has the card.
+    const whole = sideWhole({ ...state, list })
+    expect(viewOf(whole).whole).toEqual([columns[1].id])
+    const kept = drawn(whole)
+    expect(current(kept).columns.map((column) => column.whole)).toEqual([
+      undefined,
+      true,
+    ])
+    // The engine keeps none of it.
+    expect(JSON.stringify(keptOf(kept))).not.toContain("whole")
+    // The Person goes to the other side.
+    const beside = drawn(focusEntry(kept, columns[0].entries[0].id))
+    expect(current(beside).columns.some((column) => column.whole)).toBe(false)
+    expect(viewOf(beside).whole).toBeUndefined()
   })
 
   test("keeps the Pane wanted until the arrangement has shown it", () => {
