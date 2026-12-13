@@ -1252,9 +1252,7 @@ impl ModuleProject {
     /// gave ([`Machines::gather`](crate::Machines::gather)), for an
     /// Agent's reading alone, as what goes between machines is never a
     /// Person's word. This machine's are read once its first opening
-    /// ended, or a second at most ([`read_here`]).
-    /// One that refuses, moves now, or does not answer in time
-    /// ([`read_each`]) gives null, as one not open does; each is in
+    /// ended ([`read_here`]); one that gives no answer is a null, and in
     /// `unanswered`. A machine away gives none (`Gathered`).
     pub async fn read_everywhere(
         &self,

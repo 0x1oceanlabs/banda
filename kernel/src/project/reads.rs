@@ -1,6 +1,5 @@
-//! How a Project reads every Project of its machine (ADR 0166, decision
-//! 4): which answer, each read at once within its time, and which gave
-//! no answer, once the machine's first opening ended (#3186).
+//! A read of every Project of this machine (ADR 0166, decision 4), once
+//! its first opening ended (#3186).
 
 use crate::kernel::Entry;
 use crate::{Project, ProjectId, Refusal};
@@ -8,11 +7,9 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// The open Projects of `projects`, every one the machine's members', by
-/// ID and name, but `except`: those an Agent reads and writes to from
-/// another Project, of this machine or another (ADR 0166, decision 4).
-/// One handed on to another machine is not among them: it is that
-/// machine's now (ADR 0184, decision 7).
+/// The open Projects of `projects` but `except`, by ID and name: those an
+/// Agent reads and writes to from another Project (ADR 0166, decision 4).
+/// One handed on is not: it is its new machine's (ADR 0184, decision 7).
 pub(crate) async fn open_projects(
     projects: &crate::kernel::Projects,
     except: Option<ProjectId>,
@@ -36,12 +33,9 @@ fn answering(
     })
 }
 
-/// What this machine's Projects but `except` answer `read`, once the
-/// machine's first opening ended ([`Peers::whole`](crate::peers::Peers::whole)),
-/// each by [`read_each`] and handed on to none ([`open_projects`]); and
-/// which it knows gave none, each a null too: one that refused or was
-/// late, one whose folder is missing, and one the opening had not tried
-/// yet when the read stopped waiting for it.
+/// What this machine's Projects but `except` answer `read`, once its first
+/// opening ended ([`Peers::whole`](crate::peers::Peers::whole)), and which
+/// gave none, each a null ([`ReadEverywhere::unanswered`](crate::ReadEverywhere)).
 pub(crate) async fn read_here<F>(
     projects: &crate::kernel::Projects,
     peers: Option<&crate::peers::Peers>,
@@ -81,10 +75,8 @@ where
     (here, unanswered)
 }
 
-/// Runs each of `reads`, a Project's ID and its read, all at once, each
-/// within [`EACH_READS`](crate::peers::EACH_READS): what each answered.
-/// One that refuses, or does not answer in time, gives none, so a reader
-/// knows one is missing, and the log says which and why.
+/// Runs each of `reads` at once, each within [`EACH_READS`](crate::peers::EACH_READS):
+/// what each answered; none for one that refused or was late, as the log says.
 async fn read_each<F>(reads: impl IntoIterator<Item = (ProjectId, F)>) -> Vec<Option<Value>>
 where
     F: std::future::Future<Output = Result<Value, Refusal>>,

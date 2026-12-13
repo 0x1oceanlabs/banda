@@ -155,26 +155,24 @@ pub trait Machines: Send + Sync + 'static {
     async fn gather(&self, gather: Gather) -> Vec<Gathered>;
 }
 
-/// What a read of every Project of the Person's waits for (#3186): the
-/// road, once the engine gave it, and this machine's first opening of
-/// its Projects.
+/// The road, once the engine gave it, and this machine's first opening
+/// of its Projects, which a read of every Project waits for (#3186).
 #[derive(Default)]
 pub(crate) struct Peers {
     road: OnceLock<Arc<dyn Machines>>,
     opening: watch::Sender<Opening>,
 }
 
-/// How far the engine's first opening of its Projects came: the
-/// folders it found as it started, in the order it opens them, each by
-/// the Project its name says, and how many it tried.
+/// The folders the engine found as it started, by the Project each
+/// names, in the order it opens them, and how many it tried.
 #[derive(Default)]
 struct Opening {
     found: Vec<Option<ProjectId>>,
     tried: usize,
 }
 
-/// How long a read waits for the first opening: with the reads after it
-/// ([`EACH_READS`]), within what another machine waits ([`GATHERING`]).
+/// How long a read waits for the first opening: with [`EACH_READS`],
+/// within what another machine waits ([`GATHERING`]).
 const OPENING: Duration = Duration::from_secs(1);
 
 impl Peers {
@@ -183,8 +181,7 @@ impl Peers {
         self.opening.send_replace(Opening { found, tried: 0 });
     }
 
-    /// The engine tried to open as many as `tried` of what it found: a
-    /// reader hears of it only once it tried them all.
+    /// The engine tried `tried` of them: a reader hears once it tried all.
     pub(crate) fn tried(&self, tried: usize) {
         self.opening.send_if_modified(|opening| {
             opening.tried = tried;
@@ -196,21 +193,14 @@ impl Peers {
     /// end: the Projects it had not tried yet when it did not.
     pub(crate) async fn whole(&self) -> Vec<ProjectId> {
         let ended = |opening: &Opening| opening.tried == opening.found.len();
-        if ended(&self.opening.borrow()) {
-            return Vec::new();
-        }
         let mut opening = self.opening.subscribe();
-        if tokio::time::timeout(OPENING, opening.wait_for(ended))
-            .await
-            .is_ok()
-        {
-            return Vec::new();
-        }
+        let waited = tokio::time::timeout(OPENING, opening.wait_for(ended)).await;
         let opening = self.opening.borrow();
-        (opening.found[opening.tried..].iter())
-            .flatten()
-            .copied()
-            .collect()
+        let untried = opening
+            .found
+            .get(opening.tried..)
+            .filter(|_| waited.is_err());
+        untried.into_iter().flatten().flatten().copied().collect()
     }
 
     pub(crate) fn by(&self, road: Arc<dyn Machines>) {
