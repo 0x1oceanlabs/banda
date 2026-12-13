@@ -88,6 +88,7 @@ mod tests {
                 was: None,
                 copy: None,
                 plan: Vec::new(),
+                unread: 0,
             };
             store::insert_thread(
                 &sql,

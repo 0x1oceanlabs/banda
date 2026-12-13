@@ -131,6 +131,12 @@ plan?: Array<TaskStep>,
  */
 kind?: TaskKind, 
 /**
+ * Of an Arc, how many messages its Agent wrote its Person since the
+ * turn they saw (ADR 0187, decision 8); left out at 0, and for any
+ * other Task.
+ */
+unread?: number, 
+/**
  * What its turn does now, and since when.
  */
 doing?: Doing, 

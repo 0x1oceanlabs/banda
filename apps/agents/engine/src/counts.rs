@@ -297,6 +297,7 @@ mod tests {
                 was: None,
                 copy: None,
                 plan: Vec::new(),
+                unread: 0,
             },
             agent: AgentId::new(),
             parent: None,
