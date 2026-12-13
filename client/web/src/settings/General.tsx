@@ -23,12 +23,18 @@ import { FenceRow } from "./Fence"
 import type { SectionProps } from "@banda/ui/settings"
 import { Whose } from "@banda/ui/components/setting-row"
 import { device } from "../boot"
+import { Switch } from "@banda/ui/components/switch"
+import { useHere } from "@banda/core/react"
+import type { Here } from "@banda/core"
+
+const nextOf = (here: Here) => here.next === true
 
 export function General({ engine, there, lit, run }: SectionProps) {
   const settingsKey = useKeyLabel()("settings.open")
   const status = useStatus(engine)
   const fence = useFence(engine)
   const folder = useLookConfig()
+  const next = useHere(nextOf)
   // Beside another machine's rows, this device's say whose they are.
   const ours = there !== undefined && <Whose>on {THIS_COMPUTER}</Whose>
   return (
@@ -79,6 +85,24 @@ export function General({ engine, there, lit, run }: SectionProps) {
             tiles or its × takes it away.
           </ItemDescription>
         </ItemContent>
+      </Item>
+      <Item className="rounded-none px-4" data-key="window-next">
+        <ItemContent>
+          <ItemTitle>The new window {ours}</ItemTitle>
+          <ItemDescription className="text-meta">
+            Banda's window redesigned, while it is built: one sidebar and one
+            card. This device alone draws it; switch back here at any time.
+          </ItemDescription>
+        </ItemContent>
+        {run && (
+          <ItemActions>
+            <Switch
+              label="The new window"
+              on={next}
+              onChange={() => run("window.next")}
+            />
+          </ItemActions>
+        )}
       </Item>
     </Card>
   )

@@ -47,6 +47,9 @@ export type Here = {
    * no Pane on screen, or for a Project no Thread starts in, as one
    * archived or whose folder is missing. */
   starts: ProjectId
+  /** This device draws the new window, built beside the one it knows
+   * (ADR 0188, decision 2); left out where it draws that one. */
+  next?: true
 }
 
 /** Here as a Window keeps it: what it is now, the Tiling's last change

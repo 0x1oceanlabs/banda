@@ -222,6 +222,37 @@ test("the Tiling imports no more of the Window than the list holds", () => {
 })
 
 /**
+ * The new window is built beside the one the Person knows (ADR 0188,
+ * decision 1): its layout is `next/`, taken only by the Window's root,
+ * through its door, and it takes none of the old layout: the root, the
+ * workspaces and the overview. The sidebar past its door is refused
+ * below. What both need is the page's shared part.
+ */
+test("only the Window's root takes the new window, and the new window none of the old layout", () => {
+  const root = join(app, "web/src")
+  const next = /["'](?:\.\.?\/)+next(?:\/[^"']*)?["']/
+  const taking = sources(root)
+    .filter((file) => !relative(root, file).startsWith("next/"))
+    .filter((file) => file !== join(root, "architecture.test.ts"))
+    .filter((file) => next.test(readFileSync(file, "utf8")))
+    .map((file) => relative(app, file))
+  expect(taking).toEqual(["web/src/window/Shell.tsx"])
+  expect(
+    imports(readFileSync(join(root, "window/Shell.tsx"), "utf8")).filter(
+      (name) => /(^|\/)next(\/|$)/.test(name)
+    )
+  ).toEqual(["../next"])
+  const old =
+    /^\.\.\/(window\/Shell|window\/DockedList|tiling\/Workspaces|tiling\/Overview)$/
+  const taken = sources(join(root, "next")).flatMap((file) =>
+    imports(readFileSync(file, "utf8"))
+      .filter((name) => old.test(name))
+      .map((name) => `${relative(app, file)}: ${name}`)
+  )
+  expect(taken).toEqual([])
+})
+
+/**
  * A Thread's Mark on its Pane's header and on its tile in the Overview is
  * Threads' part of the Slot `pane.header` (ADR 0062, decision 17): nothing
  * in the Tiling draws one itself.

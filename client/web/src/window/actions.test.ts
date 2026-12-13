@@ -17,6 +17,7 @@ import { branchName, type Choice, isBranch, menuOf } from "../menu/menu"
 import { ACTIONS, ROUTING, runAction, type Shell, windowApiOf } from "./actions"
 import { itemActionsOf } from "./items"
 import { writeFlow } from "./placing"
+import { Which } from "./which"
 
 // What the toasts were told, as Sonner still shows them.
 const toasted = vi.hoisted(() => vi.fn())
@@ -127,6 +128,24 @@ test("a Project's verbs and the menu at a route do what the sidebar's buttons di
   ])
   expect(route).toHaveBeenCalledTimes(3)
   expect(settings).toHaveBeenCalledTimes(1)
+})
+
+test("window.next draws the new window on this device and back, and writes no file nor calls the engine, as the choice is the device's (ADR 0188, decision 2)", () => {
+  const writeSetting = vi.fn(() => Promise.resolve([] as string[]))
+  const command = vi.fn(() => Promise.resolve({}))
+  const which = new Which()
+  const shell = shellOf({
+    switchWindow: which.switch,
+    writeSetting,
+    engine: { command },
+  })
+  expect(which.get()).toBe(false)
+  runAction(shell, "window.next")
+  expect(which.get()).toBe(true)
+  runAction(shell, "window.next")
+  expect(which.get()).toBe(false)
+  expect(writeSetting).not.toHaveBeenCalled()
+  expect(command).not.toHaveBeenCalled()
 })
 
 test("flow.solo and a pick of Solo or the row write nothing, as Solo is this device's view; a pick between free and the row writes tiling.toml, and a word it does not know nothing (ADR 0127, decision 3)", async () => {

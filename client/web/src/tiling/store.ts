@@ -1,7 +1,7 @@
 /**
  * What the window keeps between runs in its own storage on this computer
  * (in the engine's state folder, `window/`): the view, the focus, Solo,
- * whether the sidebar shows and how wide it is. The workspaces themselves are the engine's
+ * whether the sidebar shows and how wide it is, and which window it draws. The workspaces themselves are the engine's
  * (ADR 0025, decisions 1 and 2): the arrangement the window kept before
  * moves over once.
  */
@@ -26,6 +26,7 @@ const SIDEBAR_WIDTH = "banda.sidebar.width"
 const LOOKED = "banda.looked"
 const DRAWER = "banda.drawer"
 const SOLO = "banda.solo"
+const WINDOW = "banda.window"
 
 /**
  * Moves the window's arrangement to the engine, which takes one once: the
@@ -111,6 +112,17 @@ export function loadSidebar(): boolean {
 
 export function keepSidebar(shows: boolean): void {
   keep(SIDEBAR, shows ? "shown" : "hidden")
+}
+
+/** Whether this device draws the new window (ADR 0188, decision 2): the
+ * one it knows, until the Person switches. */
+export function loadNext(): boolean {
+  return read(WINDOW) === "new"
+}
+
+export function keepNext(next: boolean): void {
+  if (next) keep(WINDOW, "new")
+  else forget(WINDOW)
 }
 
 /** How wide the sidebar is, in rem, as the Person dragged it. */

@@ -53,6 +53,8 @@ import { useSteady } from "./steady"
 export type Around = {
   /** The Sidebar shows. */
   sidebar: boolean
+  /** This device draws the new window (`which.ts`). */
+  next?: boolean
   /** The Window is in front. */
   front: boolean
   /** The Project where a Pane of no Project starts. */
@@ -105,6 +107,7 @@ export function hereOf(
       : null,
     project: projectIn(state) ?? around.home,
     starts: startsIn(workspace, entry, around),
+    ...(around.next && { next: true }),
   }
 }
 
@@ -156,6 +159,7 @@ export function useKeptHere(
           now.drawn(),
           {
             sidebar: now.sidebar,
+            next: now.next,
             front: inFront(),
             home: now.home,
             machine: now.machine,
