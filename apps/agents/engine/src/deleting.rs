@@ -44,6 +44,9 @@ pub fn delete(
     for waiting in store::turns_in(tx.sql(), thread, TurnState::Queued)? {
         writer::apply(tx, author, &waiting, Event::Withdraw)??;
     }
+    // What waits in it for its Person's yes is let go: a moved Task takes
+    // it along, a deleted one ends it (ADR 0166, decision 3).
+    crate::held::left(tx, thread, false)?;
     // The Tasks that wait for it wait no longer (ADR 0166, decision 5).
     crate::waits::task_gone(tx, author, thread, "was deleted")?;
     store::delete_thread(tx.sql(), thread)?;

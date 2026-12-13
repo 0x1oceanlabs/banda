@@ -8601,6 +8601,17 @@ async fn a_message_held_for_a_day_is_let_go_and_its_sender_told() {
     assert_eq!(view.turns.len(), 1);
 }
 
+/// The Task of another Project whose message a turn of `view` opened,
+/// if one did.
+fn answered_by(view: &ThreadView) -> Option<Value> {
+    view.items.iter().find_map(|item| match &item.body {
+        Body::Message {
+            from: Some(from), ..
+        } => Some(json!(from.thread)),
+        _ => None,
+    })
+}
+
 /// Banda's lines in a Task, in order.
 fn notices(view: &ThreadView) -> Vec<String> {
     let notice = |said: String| said.strip_prefix("notice: ").map(str::to_owned);
@@ -8722,6 +8733,95 @@ async fn a_task_that_holds_an_answer_is_deleted_and_the_answer_let_go() {
     assert!(notices(&there).is_empty(), "{:?}", texts(&there));
 }
 
+/// A message held for a Task is refused as the Task is deleted, and its
+/// sender told: nothing is left to let it in.
+#[tokio::test]
+async fn a_task_that_holds_a_message_is_deleted_and_its_sender_told() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let (a, agent_a) = work.at_work().await;
+    let trust = json!({ "project": work.project, "trusted": false });
+    let untrusts = work.call_in(None, work.person(), "projects.trust", trust);
+    untrusts.await.unwrap();
+
+    let ask = json!({ "thread": b, "project": home.project, "text": "count" });
+    work.call(agent_a, "agents.send", ask).await.unwrap();
+    home.until(&b, asking).await;
+    home.archive(home.person(), &b, true).await.unwrap();
+    home.delete(home.person(), &b).await.unwrap();
+    let refused = |view: &ThreadView| sent(view) == ["sent to : count (Refused)"];
+    work.until(&a, refused).await;
+}
+
+/// A Task that holds an answer takes it along as it moves to another
+/// Project, as it takes its Question: its Person lets it in there, and
+/// its Agent gets it in a turn of its own (#3142).
+#[tokio::test]
+async fn a_task_that_holds_an_answer_takes_it_along_to_another_project() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (there, _) = work.beside("There").await;
+    let (a, va) = work.finish(None, "hello").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let trust = json!({ "project": home.project, "trusted": false });
+    let untrusts = work.call_in(None, work.person(), "projects.trust", trust);
+    untrusts.await.unwrap();
+
+    let ask = json!({ "thread": b, "project": home.project, "text": "count" });
+    work.call(agent_of(&va), "agents.send", ask).await.unwrap();
+    work.until(&a, asking).await;
+    work.move_to(work.person(), &a, there.project)
+        .await
+        .unwrap();
+
+    let view = there.until(&a, asking).await;
+    let question = open_question(&view).unwrap().id;
+    let answer = json!({ "item": question, "choice": "in" });
+    (there.call(there.person(), "agents.answer", answer))
+        .await
+        .unwrap();
+    let view = there.until(&a, settled(2)).await;
+    assert_eq!(answered_by(&view), Some(b));
+    let let_in = |said: &String| !said.contains("not let in");
+    assert!(notices(&view).iter().all(let_in), "{:?}", texts(&view));
+}
+
+/// A message held for a Task goes with it to another Project as an
+/// answer does: its Person lets it in there, and its sender hears the
+/// answer (#3142; one rule for both, the central session's word).
+#[tokio::test]
+async fn a_task_that_holds_a_message_takes_it_along_to_another_project() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (there, _) = work.beside("There").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let (a, agent_a) = work.at_work().await;
+    let trust = json!({ "project": work.project, "trusted": false });
+    let untrusts = work.call_in(None, work.person(), "projects.trust", trust);
+    untrusts.await.unwrap();
+
+    let ask = json!({ "thread": b, "project": home.project, "text": "count" });
+    work.call(agent_a, "agents.send", ask).await.unwrap();
+    home.until(&b, asking).await;
+    home.move_to(home.person(), &b, there.project)
+        .await
+        .unwrap();
+    assert_eq!(sent(&work.thread(&a).await), ["sent to : count (Held)"]);
+
+    let view = there.until(&b, asking).await;
+    let question = open_question(&view).unwrap().id;
+    let answer = json!({ "item": question, "choice": "in" });
+    (there.call(there.person(), "agents.answer", answer))
+        .await
+        .unwrap();
+    let answered = |view: &ThreadView| sent(view) == ["sent to hi there: count (Answered)"];
+    work.until(&a, answered).await;
+}
+
 /// A Project that takes no word from another by name takes no answer
 /// from it either: the Agent that asked hears so, once.
 #[tokio::test]
@@ -8835,6 +8935,74 @@ async fn an_answer_an_older_engine_carries_is_held_and_its_question_says_so() {
          not say whether its Project is trusted."
     );
     assert_eq!(view.turns.len(), 1, "the answer opened no turn");
+}
+
+/// A Task that holds an answer takes it along to another machine: the
+/// one it lands on asks its Person there, and its Agent gets the answer
+/// once they let it in (#3142).
+#[cfg(unix)]
+#[tokio::test]
+async fn a_task_that_holds_an_answer_takes_it_along_to_another_machine() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, Switches { unsaid, .. }) = two_machines(arc.path(), mac.path()).await;
+    let (a, _) = on_arc.finish(None, "hello").await;
+    let (b, vb) = on_mac.finish(None, "hi there").await;
+
+    unsaid.store(true, SeqCst);
+    let ask = json!({ "thread": a, "project": on_arc.project, "text": "count" });
+    on_mac
+        .call(agent_of(&vb), "agents.send", ask)
+        .await
+        .unwrap();
+    on_arc.until(&a, settled(2)).await;
+    on_mac.until(&b, asking).await;
+    move_across(&on_mac, &on_arc, &b).await.unwrap();
+
+    let view = on_arc.until(&b, asking).await;
+    let question = open_question(&view).unwrap().id;
+    let answer = json!({ "item": question, "choice": "in" });
+    (on_arc.call(on_arc.person(), "agents.answer", answer))
+        .await
+        .unwrap();
+    let view = on_arc.until(&b, settled(2)).await;
+    assert_eq!(answered_by(&view), Some(a));
+    assert!(!on_mac.lists(&b).await, "it left the Mac");
+}
+
+/// A message held for a Task goes with it to another machine: let in
+/// there, it names the machine its sender is on, and its answer goes back
+/// to the sender on the machine the Task left (#3142).
+#[cfg(unix)]
+#[tokio::test]
+async fn a_task_that_holds_a_message_takes_it_along_to_another_machine() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
+    let (home, _) = on_mac.beside("Home").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let (a, agent_a) = on_mac.at_work().await;
+    let trust = json!({ "project": on_mac.project, "trusted": false });
+    let untrusts = on_mac.call_in(None, on_mac.person(), "projects.trust", trust);
+    untrusts.await.unwrap();
+
+    let ask = json!({ "thread": b, "project": home.project, "text": "count" });
+    on_mac.call(agent_a, "agents.send", ask).await.unwrap();
+    home.until(&b, asking).await;
+    move_across(&home, &on_arc, &b).await.unwrap();
+
+    let view = on_arc.until(&b, asking).await;
+    let question = open_question(&view).unwrap().id;
+    let answer = json!({ "item": question, "choice": "in" });
+    (on_arc.call(on_arc.person(), "agents.answer", answer))
+        .await
+        .unwrap();
+    let view = on_arc.until(&b, settled(2)).await;
+    let from = view.items.iter().find_map(|item| match &item.body {
+        Body::Message { from, .. } => from.clone(),
+        _ => None,
+    });
+    assert_eq!(from.unwrap().machine.as_deref(), Some("m1pro"));
+    let answered = |view: &ThreadView| sent(view) == ["sent to hi there: count (Answered)"];
+    on_mac.until(&a, answered).await;
 }
 
 /// The news of a wait says what the Task replied, its Project's word:
