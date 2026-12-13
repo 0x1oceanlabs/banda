@@ -63,16 +63,18 @@ export const device = {
     return signedBy(host, await host.engine())
   },
   /** Where a file's bytes are: on the desktop, its byte host
-   * `app://files` or, for a page, its sandbox host `app://preview`, which
-   * main relays to the engine of the machine the URL names, or this
-   * one's (ADR 0106, steps 4b and 4c); in a browser, at the door. */
+   * `app://files` or, for a page, its sandbox host `app://preview`, and
+   * where bytes go up, `app://upload` (P4-2), which main relays to the
+   * engine of the machine the URL names, or this one's (ADR 0106, steps
+   * 4b and 4c); in a browser, at the door. */
   bytes: (
     token: string,
-    use: Params<"bytes.issue">["use"],
+    use: Params<"bytes.issue">["use"] | "upload",
     machine: string | null
   ): string | null => {
     if (!desktop()) return browser.bytes(token, use, machine)
-    const host = use === "page" ? "preview" : "files"
+    const host =
+      use === "page" ? "preview" : use === "upload" ? "upload" : "files"
     return `app://${host}/${machine === null ? "" : `${machine}/`}${token}`
   },
   /** The other machines of `hosts.toml`, as the desktop reaches them over

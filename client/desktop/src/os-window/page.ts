@@ -75,9 +75,10 @@ export const cspOf = (framed: readonly string[]) =>
     // 0124, decision 4), which main lets the page reach only where this
     // device joined or is joining (`reaches`), as a policy is fixed when
     // the page loads; the page's own files, as Ghostty fetches its
-    // WebAssembly; and the byte host's ranges, as a PDF is read (ADR
-    // 0073, decision 5).
-    "connect-src 'self' ws://127.0.0.1:* wss: app://files",
+    // WebAssembly; the byte host's ranges, as a PDF is read (ADR 0073,
+    // decision 5), and a message's picture whole; and the host bytes go
+    // up by (P4-2).
+    "connect-src 'self' ws://127.0.0.1:* wss: app://files app://upload",
     // The sandbox host, whose pages a Pane shows in a frame: a Thread's
     // Visuals (ADR 0037) and a file's page, sandboxed.
     `frame-src ${framed.join(" ")}`,
@@ -165,8 +166,9 @@ export const pageLayer = (folder: string) =>
     Effect.gen(function* () {
       const look = yield* Look
       const run = yield* FiberSet.makeRuntimePromise<Engine | Hosts>()
-      // The byte host and the sandbox host, which ask main for no page.
-      const relaying = new Set(["files", "preview"])
+      // The byte host, the sandbox host and the host bytes go up by
+      // (P4-2), which ask main for no page.
+      const relaying = new Set(["files", "preview", "upload"])
       // The host a frame shows: the sandbox host's. The byte host serves
       // any file, so no frame shows one.
       const framedHosts = ["preview"]

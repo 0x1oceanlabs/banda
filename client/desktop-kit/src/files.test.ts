@@ -10,8 +10,14 @@ import { Effect, Layer } from "effect"
 import { Engine } from "./engine"
 import { namedBy, relay, relayedTo } from "./files"
 
-/** What the fake engine heard: each request's method, path and headers. */
-type Heard = { method: string; path: string; headers: IncomingHttpHeaders }
+/** What the fake engine heard: each request's method, path, headers and
+ * body. */
+type Heard = {
+  method: string
+  path: string
+  headers: IncomingHttpHeaders
+  body: string
+}
 
 let engine: Server
 let heard: Heard[]
@@ -39,16 +45,21 @@ beforeEach(async () => {
     body: ["34", "56"],
   })
   engine = createServer((request, response) => {
-    heard.push({
-      method: request.method!,
-      path: request.url!,
-      headers: request.headers,
+    let sent = ""
+    request.on("data", (piece: Buffer) => (sent += piece.toString()))
+    request.on("end", () => {
+      heard.push({
+        method: request.method!,
+        path: request.url!,
+        headers: request.headers,
+        body: sent,
+      })
+      const { status, headers, body } = answer(request.url!)
+      response.writeHead(status, headers)
+      // In pieces, as the engine reads a file a piece at a time.
+      for (const piece of body) response.write(piece)
+      response.end()
     })
-    const { status, headers, body } = answer(request.url!)
-    response.writeHead(status, headers)
-    // In pieces, as the engine reads a file a piece at a time.
-    for (const piece of body) response.write(piece)
-    response.end()
   })
   await new Promise<void>((done) => engine.listen(0, "127.0.0.1", done))
 })
@@ -160,6 +171,51 @@ it.effect(
           method
         ).toBe(405)
       expect(heard).toEqual([])
+    }).pipe(Effect.provide(at()))
+)
+
+it.effect(
+  "bytes going up go to the engine's /u/ as they came, their preflight before them, and nothing reads them by it",
+  () =>
+    Effect.gen(function* () {
+      answer = () => ({
+        status: 204,
+        headers: { "access-control-allow-origin": "*" },
+        body: [],
+      })
+      const asked = yield* relayed("app://upload/a1", {
+        method: "OPTIONS",
+        headers: {
+          origin: "app://banda",
+          "access-control-request-method": "PUT",
+        },
+      })
+      expect(asked.status).toBe(204)
+      expect(heard[0]).toMatchObject({ method: "OPTIONS", path: "/u/a1" })
+      expect(heard[0]!.headers["access-control-request-method"]).toBe("PUT")
+
+      const body = new Blob(["a picture"], { type: "image/png" })
+      const sent = yield* relayed("app://upload/devbox/a1", {
+        method: "PUT",
+        body: body.stream(),
+        headers: { "content-type": "image/png" },
+        duplex: "half",
+      } as RequestInit)
+      expect(sent.status).toBe(204)
+      expect(heard[1]).toMatchObject({
+        method: "PUT",
+        path: "/u/a1",
+        body: "a picture",
+      })
+      expect(heard[1]!.headers["content-type"]).toBe("image/png")
+
+      // Read by the upload host, or sent up by another, nothing goes.
+      expect((yield* relayed("app://upload/a1")).status).toBe(405)
+      expect(
+        (yield* relayed("app://preview/a1", { method: "PUT", body: "x" }))
+          .status
+      ).toBe(405)
+      expect(heard).toHaveLength(2)
     }).pipe(Effect.provide(at()))
 )
 

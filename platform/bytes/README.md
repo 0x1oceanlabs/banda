@@ -91,7 +91,9 @@ command asks and at most the size it allows (`Bytes::ticket`: a token
 of 256 bits, one use, one Project, one Person, for an hour; for a
 window, never an Agent, as the route is outside the fence). The device
 sends the bytes with `PUT /u/<token>`, which any origin may, as the token
-is the whole right; they land in the Project's data, `received/`, under
+is the whole right: a browser at the door, the desktop through its host
+`app://upload/[<machine>/]<token>`, which main relays to that machine's
+engine as the bytes come (`@banda/desktop-kit`'s `files.ts`); they land in the Project's data, `received/`, under
 a name the module makes, written to a `.part` and renamed once whole, so
 a body cut short or past the size leaves nothing. The module then takes
 them once, `Bytes::take`, by the same Project, Person and use, within

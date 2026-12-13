@@ -239,14 +239,15 @@ export interface Device extends Pick<PaneDevice, "has"> {
   /** Where this machine's engine listens now (ADR 0124, decision 5). */
   engine: () => Promise<Address>
   /** Where this device reads a file's bytes, or a page for a frame, by
-   * the token `token` an engine gave for `use` (`bytes.issue`): this
+   * the token `token` an engine gave for `use` (`bytes.issue`), or sends
+   * bytes up by one a module's command gave (`upload`, P4-2): this
    * machine's engine's with `machine` null, else that machine's, by this
    * device's name for it. The desktop relays its own hosts to each
    * engine; a browser reads them at each machine's door. None where this
    * device reaches no such machine. Never kept (ADR 0106, law 2). */
   bytes: (
     token: string,
-    use: Params<"bytes.issue">["use"],
+    use: Params<"bytes.issue">["use"] | "upload",
     machine: string | null
   ) => string | null
   /** Where a file another app dropped is on this computer's disk, as the

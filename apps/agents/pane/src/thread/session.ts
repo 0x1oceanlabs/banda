@@ -46,7 +46,7 @@ import { harnessName, harnessShort, useHarnesses } from "../harnesses"
 import { useAgentsTold, useStartsOn } from "./starts-on"
 import { useThread } from "./live-thread"
 import { useImageReader } from "../entries/parts/MessageImages"
-import { base64Of, dataUrl } from "../composer/images"
+import { bytesOf } from "../composer/upload"
 import { useThreadQueue } from "./queued"
 import { mark, type PersonMark } from "../list/sent"
 import { type WhenPresent, whenPresent } from "./presence"
@@ -428,8 +428,12 @@ export function useThreadSession({
 
   const images = useAttachments({
     thread: draft,
-    attach: async (image: Attaching) =>
-      engine.command("agents.attach", image, await ensureProject()),
+    attach: async ({ mime, name, file }: Attaching) => {
+      const target = await ensureProject()
+      const bytes = await bytesOf(engine, target, "attach", file)
+      const asked = { mime, ...(name && { name }), ...bytes }
+      return engine.command("agents.attach", asked, target)
+    },
     reader,
     closed: offer.no_images ? `${name} does not take images.` : undefined,
   })
@@ -438,10 +442,10 @@ export function useThreadSession({
     acting.act(
       named("the file", async () => {
         const target = await ensureProject()
-        const data = base64Of(await dataUrl(file))
+        const bytes = await bytesOf(engine, target, "keep", file)
         const kept = await engine.command(
           "agents.keep",
-          { name: file.name, data },
+          { name: file.name, ...bytes },
           target
         )
         return kept.path
