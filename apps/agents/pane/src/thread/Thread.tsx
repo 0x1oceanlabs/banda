@@ -276,13 +276,13 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     says?.(take)
     return () => says?.(null)
   }, [says, take])
-  const {
-    placed,
-    shown: detailsShown,
-    show: setDetailsShown,
-  } = useDetailsSwitch(wide, args.details !== false, (shown) =>
-    update({ ...args, details: shown ? undefined : false })
+  const details = useDetailsSwitch(
+    wide,
+    args.details !== false,
+    (shown) => update({ ...args, details: shown ? undefined : false }),
+    unplaced ? null : { plan: state?.plan ?? [], told: state?.told }
   )
+  const { shown: detailsShown, show: setDetailsShown } = details
   // What the key last asked for: a wide Thread's card is in its args, which
   // come back from the engine a moment later, and a second press before
   // then would read the old value and hide the card again.
@@ -511,7 +511,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           "--thread-zoom": zoom.zoom,
           // The card beside the messages: they keep clear of it.
           ...(wide &&
-            !placed &&
+            !details.placed &&
             detailsShown &&
             !unplaced && { "--chat-left": DETAILS_CHAT_LEFT }),
         } as React.CSSProperties
@@ -615,9 +615,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               opening={opening}
               opened={() => setOpening(null)}
               wide={wide}
-              placed={placed}
-              shown={detailsShown}
-              onShown={setDetailsShown}
+              at={details}
+              scope={scope}
             />
           )}
           {find && (
