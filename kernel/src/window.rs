@@ -11,7 +11,7 @@
 //! one before stops hearing, and what it was asked and has not answered
 //! is refused. Nothing here is kept: a request lives while its asker waits.
 
-use crate::{Nothing, Participant, ProjectId, Refusal, Right, Stream};
+use crate::{Nothing, Participant, ProjectId, Refusal, Stream};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -115,29 +115,6 @@ fn late(within: Duration) -> Refusal {
 }
 
 impl Window {
-    /// The right a method of `window.*` needs, or `None`.
-    pub(crate) fn right(name: &str) -> Option<Right> {
-        Self::method_right(name)
-    }
-
-    pub(crate) async fn call(
-        &self,
-        by: Participant,
-        name: &str,
-        params: Value,
-    ) -> Result<Value, Refusal> {
-        self.dispatch(by, name, params).await
-    }
-
-    pub(crate) async fn stream(
-        &self,
-        by: Participant,
-        name: &str,
-        params: Value,
-    ) -> Result<Stream, Refusal> {
-        self.dispatch_stream(by, name, params).await
-    }
-
     async fn requests(&self, _: Participant, _: Nothing) -> Result<Stream, Refusal> {
         let (send, hear) = mpsc::channel(QUEUE);
         let waiting = HashMap::new();
@@ -247,7 +224,10 @@ mod tests {
     }
 
     async fn hold(window: &Window) -> Stream {
-        (window.stream(person(), "requests", Value::Null).await).unwrap()
+        (window
+            .dispatch_stream(person(), "requests", Value::Null)
+            .await)
+            .unwrap()
     }
 
     async fn heard(hear: &mut Stream) -> WindowRequest {
@@ -257,7 +237,7 @@ mod tests {
     async fn reply(window: &Window, request: u64, ok: Option<Value>) -> Result<Value, Refusal> {
         let error = None;
         let answer = json!(WindowAnswer { request, ok, error });
-        window.call(person(), "answer", answer).await
+        window.dispatch(person(), "answer", answer).await
     }
 
     #[tokio::test]
@@ -293,7 +273,7 @@ mod tests {
             ok: None,
             error: Some(refusal.clone()),
         };
-        (window.call(person(), "answer", json!(answer)).await).unwrap();
+        (window.dispatch(person(), "answer", json!(answer)).await).unwrap();
         assert_eq!(asking.await.unwrap(), Err(refusal));
     }
 

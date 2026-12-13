@@ -599,15 +599,19 @@ impl Kernel {
             return self.carried(brought, method, params).await.map(plain);
         }
         if let Some(own) = method.strip_prefix("window.")
-            && let Some(right) = Window::right(own)
+            && let Some(right) = Window::method_right(own)
         {
             no_copy(method, copy)?;
             guest_only(guest, false, method)?;
             self.members.allows(&participant, right, false)?;
-            return self.window.call(participant, own, params).await.map(plain);
+            return self
+                .window
+                .dispatch(participant, own, params)
+                .await
+                .map(plain);
         }
         if let Some(name) = method.strip_prefix("members.")
-            && let Some(right) = Members::right(name)
+            && let Some(right) = Members::method_right(name)
         {
             no_copy(method, copy)?;
             guest_only(guest, false, method)?;
@@ -626,10 +630,10 @@ impl Kernel {
             };
             let machine = self.machine.as_deref();
             let ask = crate::members::Asked { own, machine };
-            return self.members.call(ask, name, params).await.map(plain);
+            return self.members.dispatch(ask, name, params).await.map(plain);
         }
         if let Some(own) = own_method(method)
-            && let Some(right) = Self::own_right(own)
+            && let Some(right) = Self::method_right(own)
         {
             no_copy(method, copy)?;
             guest_only(guest, false, method)?;
@@ -755,7 +759,7 @@ impl Kernel {
             return (project.filter(|_| caller.network).filter(known)).map(Queue::Project);
         }
         if let Some(own) = own_method(method)
-            && let Some(kind) = Self::own_kind(own)
+            && let Some(kind) = Self::method_kind(own)
         {
             return (kind == Kind::Command && !Self::own_runs_on(own)).then_some(Queue::Machine);
         }
@@ -820,10 +824,10 @@ impl Kernel {
         } = caller.into();
         guest_only(guest, false, method)?;
         if let Some(own) = method.strip_prefix("window.")
-            && let Some(right) = Window::right(own)
+            && let Some(right) = Window::method_right(own)
         {
             self.members.allows(&participant, right, false)?;
-            return self.window.stream(participant, own, params).await;
+            return self.window.dispatch_stream(participant, own, params).await;
         }
         if method == NAMED
             && let Some(named) = &self.named

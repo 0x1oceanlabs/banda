@@ -2,7 +2,7 @@
 //! made, trusted, changed, located and removed, and their signs; and the
 //! fact `changed`, which says each of those in this machine's log.
 
-use crate::access::{self, Right};
+use crate::access;
 use crate::cursors;
 use crate::foreign::{self, Foreign};
 use crate::kernel::{Entry, Kernel, ProjectSummary, no_project, present};
@@ -450,17 +450,6 @@ fn only_a_person() -> Refusal {
 }
 
 impl Kernel {
-    /// The right a method of `projects.*` needs, without its prefix, or
-    /// `None`.
-    pub(crate) fn own_right(name: &str) -> Option<Right> {
-        Self::method_right(name)
-    }
-
-    /// The kind of a method of `projects.*`, without its prefix, or `None`.
-    pub(crate) fn own_kind(name: &str) -> Option<Kind> {
-        Self::method_kind(name)
-    }
-
     /// Whether a command of `projects.*` runs as it arrives, outside its
     /// session's queue: making and removing a Copy, which a checkout may
     /// take minutes over, and which each Project does one at a time, and
@@ -475,7 +464,7 @@ impl Kernel {
         name: &str,
         params: Value,
     ) -> Result<Value, Refusal> {
-        if Self::own_kind(name) != Some(Kind::Command) {
+        if Self::method_kind(name) != Some(Kind::Command) {
             return self.dispatch(ask, name, params).await;
         }
         let author = ask.participant;
