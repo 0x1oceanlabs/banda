@@ -583,22 +583,25 @@ macro_rules! methods {
         }
     ) => {
         impl $ty {
-            fn method_right(name: &str) -> Option<$crate::Right> {
+            /// The right the method `name`, without its prefix, needs, or `None`.
+            pub(crate) fn method_right(name: &str) -> Option<$crate::Right> {
                 $( if name == $crate::methods::bare(stringify!($name)) {
                     return Some($crate::Right::$right);
                 } )*
                 None
             }
 
+            /// The kind of the method `name`, without its prefix, or `None`.
             #[allow(dead_code)]
-            fn method_kind(name: &str) -> Option<$crate::Kind> {
+            pub(crate) fn method_kind(name: &str) -> Option<$crate::Kind> {
                 $( if name == $crate::methods::bare(stringify!($name)) {
                     return Some($crate::methods!(@kind $kind));
                 } )*
                 None
             }
 
-            async fn dispatch(
+            /// Answers the method `name`, without its prefix, asked by `ask`.
+            pub(crate) async fn dispatch(
                 &self,
                 ask: $ask,
                 name: &str,
@@ -623,8 +626,9 @@ macro_rules! methods {
                 Err($crate::methods::none(name))
             }
 
+            /// The stream of the method `name`, without its prefix.
             #[allow(dead_code, unused_variables)]
-            async fn dispatch_stream(
+            pub(crate) async fn dispatch_stream(
                 &self,
                 ask: $ask,
                 name: &str,

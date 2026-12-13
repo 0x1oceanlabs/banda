@@ -214,20 +214,6 @@ impl Reads for Asked<'_> {
 }
 
 impl Members {
-    /// The right a method of `members.*` needs, or `None`.
-    pub(crate) fn right(name: &str) -> Option<crate::Right> {
-        Self::method_right(name)
-    }
-
-    pub(crate) async fn call(
-        &self,
-        ask: Asked<'_>,
-        name: &str,
-        params: serde_json::Value,
-    ) -> Result<serde_json::Value, Refusal> {
-        self.dispatch(ask, name, params).await
-    }
-
     /// Reads the members through from `machine`'s log. A log that says
     /// none has the owner as its one member, an admin, and says so first
     /// (ADR 0179, decision 19): an engine before this one reads past it.
