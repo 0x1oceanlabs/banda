@@ -8374,12 +8374,18 @@ async fn an_arc_counts_what_its_agent_wrote_its_person_until_they_read_it() {
     assert!(replied > 0);
     assert_eq!(card().await, json!(replied));
     assert_eq!(work.thread(&task).await.thread.unread, 0);
-    // It writes again: more; its Person reads it: none, left out.
-    home.send(Some(&arc), "and now").await;
-    home.until(&arc, |v| v.thread.unread == 2 * replied).await;
+    // Its Person reads it: none, left out; each turn after, more.
     home.read(person, &arc, None).await.unwrap();
     assert_eq!(home.thread(&arc).await.thread.unread, 0);
     assert_eq!(card().await, Value::Null);
+    for (turn, text) in [(1, "and now"), (2, "and then")] {
+        home.send(Some(&arc), text).await;
+        home.until(&arc, |v| v.thread.unread == turn * replied)
+            .await;
+    }
+    assert_eq!(card().await, json!(2 * replied));
+    home.read(person, &arc, None).await.unwrap();
+    assert_eq!(home.thread(&arc).await.thread.unread, 0);
 }
 
 /// Arc's question, "what waits for me?" (#3071): `tasks` with `waits`
