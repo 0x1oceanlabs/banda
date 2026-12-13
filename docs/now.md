@@ -21,7 +21,7 @@ the slice stands. A PR names its track and closes its slice.
 | 6. Arc: one central session that helps lead the rest | `arc`, on `agents` | the Person asks one Task what waits for them and hears it by itself, from every Project and machine, and it has its place in the window |
 
 How much of each runs, by Roma's choice of 2026-12-12 ("four at full
-strength"):
+strength"), and of 2026-12-13 for `ux`, the fifth:
 
 | Track | Now | Its plan |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ strength"):
 | **`cloud`** | full strength | [#2569](https://github.com/0x1oceanlabs/banda/issues/2569) |
 | **`client`** | full strength: what `ux` and `phone` stand on comes first | [#2571](https://github.com/0x1oceanlabs/banda/issues/2571) |
 | **`server`**, **`agents`** | full strength, to finish and mend what is built: no new line of work starts | [#2567](https://github.com/0x1oceanlabs/banda/issues/2567), [#2565](https://github.com/0x1oceanlabs/banda/issues/2565) |
-| **`ux`** | no code: Roma's choices of the spaces, by mocks | [#2742](https://github.com/0x1oceanlabs/banda/issues/2742) |
+| **`ux`** | full strength, since 2026-12-13: the new window is built beside the old one, behind a switch, a narrow first slice first ([ADR 0188](adr/0188-the-new-window-is-built-beside-the-old-one-behind-a-switch-and-the-old-one-goes-after.md)); what is not chosen yet still comes by mocks | [#2742](https://github.com/0x1oceanlabs/banda/issues/2742) |
 | **`phone`** | no code but a spike: how a client with no UDP reaches a machine, and what the first version holds | [#2993](https://github.com/0x1oceanlabs/banda/issues/2993) |
 | **`arc`** | Arc Main, by Roma's choice of 2026-12-12, in three slices: it answers what waits, then it hears, then its place in the window; each with its note first, the second with its ADR, the third with its mock | [#2748](https://github.com/0x1oceanlabs/banda/issues/2748) |
 | **`terminal`**, **`browser`** | beside 1.0: one slice at a time, bugs first | [#3007](https://github.com/0x1oceanlabs/banda/issues/3007), [#2573](https://github.com/0x1oceanlabs/banda/issues/2573) |
