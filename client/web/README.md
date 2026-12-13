@@ -113,12 +113,15 @@ PR.
   move a column or go to a workspace rest, and Workspaces are not drawn
   (ADR 0188, decision 5). A close by the hand asks once before it ends a
   program that runs (row 56): a Pane says what its close ends in its
-  label (`Label.ends`, a terminal's program while it runs), and the
-  tab's ×, the key and the sidebar's row all close through
-  `window/closing.ts`, which closes at once where nothing ends and else
-  has the card ask under the Pane's tab (`next/Asks.tsx`: Keep, Esc;
-  Close, Enter). It is a courtesy to the hand and no right: an Agent's
-  close and the CLI's are not asked, and the engine checks nothing. Only the root
+  label (`Label.ends`, the program a terminal's shell runs in front),
+  and the tab's ×, a head's ×, the key and the sidebar's row all close
+  through `window/closing.ts`, one question for each Window, which
+  closes at once where nothing ends and else brings the Pane in front
+  and has the card ask under its tab (`next/Asks.tsx`: Keep, Esc; Close,
+  Enter). What the window draws runs an action as its key does there
+  (`byHand`). It is a courtesy to the hand and no right: a Pane that
+  closes itself (`PaneProps.close`), an Agent's close and the CLI's are
+  not asked, and the engine checks nothing. Only the root
   takes `next/`, through its door, and `next/` takes of the Tiling the
   tile and what reads the arrangement, by name, and none of the old
   layout (`architecture.test.ts`). Today's window is frozen: fixes only,

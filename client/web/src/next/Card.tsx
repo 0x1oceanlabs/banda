@@ -38,7 +38,7 @@ import { current, entries, type Entry, type Workspaces } from "../tiling/model"
 import { type Frame, PaneFrame } from "../tiling/PaneFrame"
 import { type Shows, useShows } from "../tiling/shows"
 import { drawnCard } from "../tiling/tiles"
-import { closeBy, useAsked } from "../window/closing"
+import { type Closing, useAsked } from "../window/closing"
 import { useNarrow } from "../window/narrow"
 import { Asks } from "./Asks"
 import { AGENT_WIDTH, Border, widthOf } from "./Border"
@@ -78,6 +78,7 @@ export const Card = memo(function Card({
   marked,
   away,
   frame,
+  closing,
   covered,
   inset,
 }: {
@@ -90,6 +91,8 @@ export const Card = memo(function Card({
   /** The Panes in windows of their own. */
   away: ReadonlySet<string>
   frame: Frame
+  /** The question before a hand's close, this Window's. */
+  closing: Closing
   /** The drawer or the overview is over it: it takes no key and no
    * click, and no tile of its has the focus. */
   covered: boolean
@@ -111,16 +114,21 @@ export const Card = memo(function Card({
   // The card's Panes stand on no workspace the Person sees: no Pane menu
   // of the Tiling's moves, and no header's double click (`Frame.stand`).
   // A hand's close asks first where the Pane says what closing it ends
-  // (`closing.ts`, row 56): a tab's ×, and a Pane's own.
+  // (`closing.ts`, row 56): a tab's ×, and a head's.
   const own = useMemo<Frame>(
     () => ({
       ...frame,
       stand: undefined,
-      close: (entry) => closeBy(entry, () => frame.close(entry)),
+      closeByHand: (entry) =>
+        closing.by(
+          entry,
+          () => frame.close(entry),
+          () => void frame.focus(entry)
+        ),
     }),
-    [frame]
+    [frame, closing]
   )
-  const asked = useAsked()
+  const asked = useAsked(closing)
   // Each tile is told whether it shows, as the Strip tells its own (ADR
   // 0088, decision 4): a Pane behind another tab draws nothing.
   const card = useRef<HTMLDivElement>(null)
@@ -159,6 +167,12 @@ export const Card = memo(function Card({
       cn(side, tabs ? "row-start-2" : "row-span-2"),
     ],
   ])
+  // A question whose Pane the card shows no more goes with it: another
+  // Task come to, its side hidden, or the Pane closed by someone else.
+  const lost = asked !== undefined && !places.has(asked.entry)
+  useEffect(() => {
+    if (lost) closing.answer(false)
+  }, [lost, closing])
   // A column the whole screen wide that the card shows as no side whole
   // is given back, whatever took the focus from it: a tab, a key, the
   // sidebar. So the panel hidden stays shown once a Pane of it was gone
@@ -224,7 +238,7 @@ export const Card = memo(function Card({
       }
     >
       {shown === undefined && <Nothing />}
-      {asked && places.has(asked.entry) && <Asks asked={asked} />}
+      {asked && !lost && <Asks asked={asked} closing={closing} />}
       {beside && columns && (
         <Border card={card} share={width} draw={drawAt} onWidth={size} />
       )}

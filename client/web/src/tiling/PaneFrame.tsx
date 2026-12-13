@@ -86,6 +86,10 @@ export type Frame = {
    * drawer's. */
   name?: (entry: string) => void
   close: (entry: string) => void
+  /** The header's ×, where a hand's close is not `close`: the new
+   * window's card asks first before a program ends (`closing.ts`), and
+   * a Pane that closes itself is not asked. Left out, `close`. */
+  closeByHand?: (entry: string) => void
   /** Runs an action by its id, as a key would; with `from`, as a click in
    * that tile asks it, as a path clicked in a Thread (ADR 0134). */
   run: (action: string, args?: Args, from?: string) => void
@@ -288,7 +292,11 @@ export const PaneFrame = memo(function PaneFrame({
       handleOf(frame, entry.id, entry.project, entry.pane.kind, there, paneOn),
     [frame, entry.id, entry.project, entry.pane.kind, there, paneOn]
   )
-  const { close } = handle
+  const { closeByHand } = frame
+  const close = useMemo(
+    () => (closeByHand ? () => closeByHand(entry.id) : handle.close),
+    [closeByHand, handle, entry.id]
+  )
   const subject = showsOf(entry.pane)
   // It with the host it is on in its args, as the directory says: its
   // Pane reads that at once, as Here does, while the Thread still asks.

@@ -30,6 +30,7 @@ import { focused, focusEntry, projectIn } from "../tiling/model"
 import type { useTiling } from "../tiling/useTiling"
 import { runAction, type Shell as Parts } from "./actions"
 import { attachChips } from "./attach"
+import type { Closing } from "./closing"
 import type { useDocked } from "./docked"
 import type { useDrawer } from "./Drawer"
 import type { useKeptHere } from "./here"
@@ -75,6 +76,7 @@ export function useParts({
   glance,
   pickFlow,
   switchWindow,
+  closing,
   setReveal,
   setQuitting,
 }: {
@@ -109,6 +111,7 @@ export function useParts({
   glance: () => boolean
   pickFlow: PickFlow
   switchWindow: () => void
+  closing: Closing
   /** Alt+C's column to the middle, and a Pane picked to the left. */
   setReveal: (reveal: Reveal) => void
   /** How many Agents work, and terminals where a command runs, for the
@@ -202,6 +205,7 @@ export function useParts({
     glance,
     pickFlow: (to) => writeFlow(onThisDevice.set, pickFlow(to)),
     switchWindow,
+    closing,
     peek: (pane, project) =>
       setPeek((was) =>
         pane
