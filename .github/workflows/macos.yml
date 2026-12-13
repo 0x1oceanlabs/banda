@@ -6,10 +6,10 @@
 #   file watching is FSEvents there, when one of them, what their tests
 #   start, the workspace's manifests or the toolchain changes.
 # - On main, a push that changes Rust, or one of those crates, tests the
-#   whole workspace. A newer push cancels the run before it, so main has
-#   one macOS run at a time; with the release's Mac pack and a few PR runs
-#   that stays under the five macOS jobs GitHub runs at once for the
-#   organization.
+#   whole workspace. A run started finishes, and the newest push waits as
+#   the one pending run, so main has one macOS run at a time (#3193); with
+#   the release's Mac pack and a few PR runs that stays under the five
+#   macOS jobs GitHub runs at once for the organization.
 # - By hand, the whole workspace on any branch:
 #
 #     gh workflow run macos.yml --ref <branch>
@@ -70,11 +70,11 @@ on:
 
 permissions: {}
 
-# The newest run of a PR wins. On main a run started finishes, and the
-# newest push waits as the one pending run (#3193).
+# The newest run of a PR or a branch wins. On main a run started
+# finishes, and the newest push waits as the one pending run (#3193).
 concurrency:
   group: macos-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -126,10 +126,10 @@ jobs:
       - run: rustup toolchain install
       # The dependencies main's last run built, a failed one's too: a PR's
       # run reads them and saves none, as GitHub keeps 10 GB of caches and a
-      # PR's would push main's out (cache-prune.yml). A main run cancelled
-      # by a newer push saves what it had built by then, and the runs after
-      # it, with the same Cargo.lock, build the rest without saving it
-      # until the lock changes.
+      # PR's would push main's out (cache-prune.yml). A main run that fails
+      # saves what it had built by then, and the runs after it, with the
+      # same Cargo.lock, build the rest without saving it until the lock
+      # changes.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: macos-test
