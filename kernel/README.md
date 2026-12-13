@@ -679,6 +679,60 @@ The kernel holds only what every module needs, and it names no module.
   not in the action's scope, or the router did not run it there.
 - **Receipts and outbox.** These carry every command along one path (below).
 
+## Its files
+
+One line for each module of `kernel/src/`, `lib.rs` aside: what it holds.
+A module's own files are named on its line. A new module gets its line
+in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
+
+| File | What it holds |
+| --- | --- |
+| `access.rs` | The one place that decides whether a Participant may do something, by the right a method names |
+| `api.rs` | The engine's API: JSON frames over one WebSocket, `hello` and identity, and a file's bytes served by token |
+| `apps.rs` | The Apps this engine runs, as the engine's scan of their manifests found them |
+| `backup.rs` | A Project's file: its backup and its move, one sealed tar stream (ADR 0184) |
+| `copies.rs` | A Project's Copies, folders for a Task to work in apart (ADR 0145) |
+| `cursors.rs` | How the log is heard: in order, with no gap or repeat, by a subscription or a durable listener |
+| `devices.rs` | The door: where the Person's devices come in by their own keys (ADR 0124) |
+| `environment.rs` | The environment port: where a Project's programs run (ADR 0084) |
+| `error.rs` | A failure inside the engine, apart from a refusal of the call |
+| `events.rs` | A Project's event log: facts appended, never rewritten |
+| `export.rs` | An App's export: its events and tables as lines (ADR 0085, decision 10) |
+| `fence.rs` | Whether the fence around a Harness's programs holds where they run (ADR 0083) |
+| `foreign.rs` | Whether a folder looks like code the Person did not write, which decides a new Project's trust |
+| `gh.rs` | gh's sign-in as gh keeps it: the account and token a trusted Project's Harnesses get |
+| `handed.rs` | A Project handed to another machine, as its log says it (ADR 0184, decision 7) |
+| `hands.rs` | What the Person has in hand on this host: open terminals, running commands, the last key |
+| `held.rs` | What waits for an older machine, held until it is newer (ADR 0183, decision 5) |
+| `host.rs` | The host system's ways, alike on each (ADR 0090): PATH, starts, paths, whole writes; `host/beneath.rs` copies beneath Banda's folders through no link, `host/windows.rs` holds Windows' ways |
+| `https.rs` | The one HTTPS client for the requests the engine makes itself: TLS, proxies |
+| `ids.rs` | Who acts: the IDs every part says, from `banda-base` |
+| `kernel.rs` | The kernel: this machine's Projects and the modules that serve them |
+| `listens.rs` | What a module hears of another, as its manifest declares (ADR 0082, decision 2) |
+| `members.rs` | The kernel's `members.*`: who is a member of this machine and as what (ADR 0179) |
+| `methods.rs` | A module's methods, declared once by `methods!` (ADR 0014) |
+| `module.rs` | The `Module` trait, through which alone the kernel knows a module; its scope and streams |
+| `named.rs` | What a host is called and drawn by, the same in every window (ADR 0095) |
+| `old.rs` | What older engines kept, moved once to where this one keeps it |
+| `outbox.rs` | Side effects, run from the outbox in order, never from a live subscription |
+| `passes.rs` | An Agent's pass: its Project, its Thread and when it ends |
+| `peers.rs` | The road to the Person's other machines, for what a module carries there (ADR 0166) |
+| `processes.rs` | This user's processes, each known by number and start, so none another took is signalled (Unix) |
+| `project.rs` | A Project: its folder, its data in the engine's, and what is delivered to it |
+| `projects.rs` | The kernel's `projects.*`: Projects added, made, trusted, changed, located, removed |
+| `pty.rs` | The terminal a program runs on, as the environment hands it back |
+| `reach.rs` | The path guard: where a path really is, and whether its caller may reach it (ADR 0073) |
+| `registry.rs` | What the apps module asks of the kernel for an App from outside the build |
+| `router.rs` | The router: a call, command, stream or follow to its module, past the wall and the access decision |
+| `scopes.rs` | The scopes: the machine's and each Project's, and where a module's method runs |
+| `sign.rs` | A Project's sign: picked, found in its folder, or letters (ADR 0070) |
+| `started.rs` | What an environment hands back for each program it starts, and the handle that stops it; `started/` per system |
+| `store.rs` | A Project's SQLite with one writer; `store/` holds what runs once its connections close, the fence of a Project handed on, and a module turned off in it |
+| `tables.rs` | Each module reaches only its own tables, by a SQLite authorizer |
+| `watching.rs` | One watcher of folders for the whole engine (ADR 0073) |
+| `window.rs` | The road from a module to the window, for the window's work (ADR 0029) |
+| `working.rs` | How many Turns run on this host, so the engine keeps its machine awake (ADR 0097) |
+
 ## The command path
 
 ```
