@@ -61,17 +61,19 @@ function seenOf(view: HTMLElement): Count | undefined {
   return from === undefined ? undefined : { count: all.length, from }
 }
 
-/** The `count`th message of `view` from `from`, as an index of all it
- * holds; none when it does not hold `from`. */
-function indexOf(view: HTMLElement, { count, from }: Count) {
+/** The messages `view` holds, and where among them the `count`th from
+ * `from` is; none when it does not hold `from`. */
+function placed(view: HTMLElement, { count, from }: Count) {
   const all = [...view.querySelectorAll<HTMLElement>(MESSAGE)]
   const at = all.findIndex((item) => item.dataset.messageId === from)
-  return at < 0 ? undefined : at + count
+  return { all, at: at < 0 ? undefined : at + count }
 }
 
-/** Whether `view` holds the message `id`. */
-function holds(view: HTMLElement, id: string) {
-  return view.querySelector(`[data-message-id="${CSS.escape(id)}"]`) !== null
+/** The message `id` in `area`, if it holds it. */
+export function rowOf(area: HTMLElement, id: string) {
+  return area.querySelector<HTMLElement>(
+    `[data-message-id="${CSS.escape(id)}"]`
+  )
 }
 
 /** Where its Person leaves `view`: the message at its top, once they
@@ -190,7 +192,7 @@ class Coming {
     for (let pages = 0; ; pages++) {
       const view = this.view.current
       if (!view) return
-      if (holds(view, id)) return then()
+      if (rowOf(view, id)) return then()
       const earlier = this.earlier.current
       if (!earlier || pages >= REACH || !(await earlier.read())) return
       const until = performance.now() + DRAWN
@@ -230,15 +232,15 @@ class Coming {
       this.seen = null
       return
     }
+    const { all, at: seen } = placed(view, its)
     // What was seen begins before the page read: the pages before it
     // are read, then it looks again.
-    if (!holds(view, its.from) && this.earlier.current) {
+    if (seen === undefined && this.earlier.current) {
       this.seen = null
       void this.reach(its.from, () => this.back(its))
       return
     }
-    const seen = indexOf(view, its)
-    const count = view.querySelectorAll(MESSAGE).length
+    const count = all.length
     // Nothing came yet: what was held may be drawn still.
     if (count === seen) return
     this.seen = null
@@ -358,12 +360,11 @@ export function ScrollPlace({
     const view = viewport.current
     if (!view) return
     const go = () => {
-      const at =
-        coming.up && coming.upAt ? indexOf(view, coming.upAt) : undefined
-      const first =
-        at === undefined
-          ? undefined
-          : view.querySelectorAll<HTMLElement>(MESSAGE)[at]
+      const { all, at } =
+        coming.up && coming.upAt
+          ? placed(view, coming.upAt)
+          : { all: [], at: undefined }
+      const first = at === undefined ? undefined : all[at]
       if (first)
         scrollToMessage(first.dataset.messageId!, {
           align: "start",

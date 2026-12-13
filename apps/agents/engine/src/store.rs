@@ -4472,6 +4472,14 @@ mod tests {
             (turn.id, message.id)
         }
 
+        /// A turn as the engine keeps one: the message that asked for it
+        /// has no turn of its own.
+        fn asked(&self, text: &str) -> (TurnId, ItemId) {
+            let (turn, message) = self.turn(text);
+            set_item_turn(&self.sql, message, None).unwrap();
+            (turn, message)
+        }
+
         /// What the Agent writes in `turn`: its own, or with `sub`, a lane's.
         fn put(&self, turn: Option<TurnId>, body: Body, sub: Option<SubagentId>) -> ItemId {
             self.named(turn, body, None, sub)
@@ -4932,10 +4940,7 @@ mod tests {
         let mut written = Vec::new();
         // 1,000 turns of a message and 9 replies: 10,000 entries.
         for at in 0..1_000 {
-            let (turn, message) = kept.turn(&format!("Turn {at}"));
-            // As the engine keeps it: the message that asks for a turn
-            // has none.
-            set_item_turn(&kept.sql, message, None).unwrap();
+            let (turn, message) = kept.asked(&format!("Turn {at}"));
             written.push(message);
             for reply_at in 0..9 {
                 // An entry of no turn in the middle of one, as a notice.
@@ -4986,8 +4991,7 @@ mod tests {
         let kept = kept();
         let (mut edits, mut turns) = (Vec::new(), Vec::new());
         for text in ["First", "Second"] {
-            let (turn, message) = kept.turn(text);
-            set_item_turn(&kept.sql, message, None).unwrap();
+            let (turn, _) = kept.asked(text);
             turns.push(turn);
             let lane = kept.lane(turn, None).id;
             kept.put(Some(turn), reply(text), None);
