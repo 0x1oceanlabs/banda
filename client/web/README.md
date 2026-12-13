@@ -83,7 +83,8 @@ PR.
   sides every Pane is a tab, the Thread first. Under the drawer or the
   overview it is inert. Its Panes stand on no workspace the Person sees,
   so a tile there has no Pane menu of the Tiling's moves; and what is in
-  sight there is the Group in focus (`sightNow`). Of the Tiling's keys a
+  sight there is what the card drew, each Tile not hidden (`sightNow`, by
+  `inCard` of `tiling/tiles.ts`). Of the Tiling's keys a
   new Pane's and a close's are in force there (`IN_NEXT`); the ones that
   move a column or go to a workspace rest, and Workspaces are not drawn
   (ADR 0188, decision 5). Only the root
