@@ -70,8 +70,9 @@ fn walk(code: &str) -> Vec<(&str, Inside)> {
             if inside == Inside::Code && comment(line) {
                 continue;
             }
-            if item.is_none() && !line.trim_start().starts_with("#[") {
-                item = Some(starts_an_item(line));
+            let code = after_attributes(line);
+            if item.is_none() && !code.is_empty() {
+                item = Some(starts_an_item(code));
             }
             let before = inside;
             let said = scan(line, &mut inside);
@@ -94,6 +95,27 @@ fn walk(code: &str) -> Vec<(&str, Inside)> {
         }
     }
     kept
+}
+
+/// What `line` holds after its attributes, `#[…]` each: a field or an
+/// arm may follow its `#[cfg(test)]` on the same line.
+fn after_attributes(line: &str) -> &str {
+    let mut rest = line.trim_start();
+    while let Some(attribute) = rest.strip_prefix("#[") {
+        let mut depth = 1;
+        let Some(end) = attribute.find(|c| {
+            depth += match c {
+                '[' => 1,
+                ']' => -1,
+                _ => 0,
+            };
+            depth == 0
+        }) else {
+            return "";
+        };
+        rest = attribute[end + 1..].trim_start();
+    }
+    rest
 }
 
 /// Whether `line`, in code, is a comment's.
