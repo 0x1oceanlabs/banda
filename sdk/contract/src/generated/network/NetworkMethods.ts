@@ -14,6 +14,8 @@ import type { Entry } from "./Entry";
 import type { Expect } from "./Expect";
 import type { Expected } from "./Expected";
 import type { Hand } from "./Hand";
+import type { Held } from "./Held";
+import type { Hold } from "./Hold";
 import type { Invitation } from "./Invitation";
 import type { InvitationId } from "./InvitationId";
 import type { Inviting } from "./Inviting";
@@ -135,6 +137,21 @@ dial: CallMethod<Dial, Dialled>,
  * network as its Person does, by `banda call`.
  */
 ping: StreamMethod<Ping, Step>, 
+/**
+ * Holds the device of the seed's key at the machine of `host_key`
+ * while it is heard, and says where it is there each time that
+ * changes, with the address the page opens and why it moved
+ * (#3045, PR 4a): the window's one road to another machine. It
+ * goes by the one go, door first, then the relay, and keeps the
+ * session its hello made there, asked by a `ping` every five
+ * seconds; through the relay it moves to the door on the tailnet
+ * once that says welcome, and goes again as a road ends. One hold
+ * is kept for a device at a machine, whoever hears it, and it ends
+ * as the last stops. Only a program on the machine holds, as
+ * main's own client does (`here`); the seed is held in memory
+ * alone.
+ */
+hold: StreamMethod<Hold, Held>, 
 /**
  * Says a team's machine the window reached at its door on the
  * tailnet, where it is that device (#2867, path B): this engine

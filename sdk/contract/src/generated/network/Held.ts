@@ -13,6 +13,8 @@ export type Held = { reach: Reach,
  */
 address?: string, 
 /**
- * Why it moved or ended, where the hold did so.
+ * Why it moved or went anew, where the hold did so: said until it
+ * is live again, and with that, so a listener that reads only the
+ * last of a quick change still reads it.
  */
 why?: string, };
