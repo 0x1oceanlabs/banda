@@ -262,6 +262,11 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
    * width (ADR 0127, decision 4). The engine gives it, to every caller,
    * and reads the flag from its App's `window.json`. */
   narrow?: boolean
+  /** Its close ends what it shows, as a terminal's ends its program: a
+   * closed Pane of it is not kept to come back (`workspaces.reopen`). A
+   * kind that says nothing comes back with the args it had. The engine
+   * reads the flag from its App's `window.json`. */
+  gone?: true
   /** Whether it opens last on its Project's workspace, as an Agent's Thread
    * does in the row (ADR 0065, decision 9): the Tiling asks it only
    * there, by the Flow of its own file, and a rule of the kind in

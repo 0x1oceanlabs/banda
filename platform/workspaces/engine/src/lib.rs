@@ -83,7 +83,7 @@ use banda_kernel::{
 };
 pub use commands::{
     Arrange, Fill, Follow, Followed, Height, Maximize, MoveColumn, MovePane, MoveWorkspace,
-    NamePane, OneColumn, OnePane, Open, Regroup, ShowAs, Size, Take, Tidy, Update,
+    NamePane, OneColumn, OneGroup, OnePane, Open, Regroup, ShowAs, Size, Take, Tidy, Update,
 };
 use kept::{parsed, read};
 use model::{Arrangement, ColumnId, Named, Opening, PaneId, Place, Seed, Shown, Side, WorkspaceId};
@@ -124,6 +124,9 @@ pub struct Workspaces {
     /// The Pane kinds that are lists beside other Panes, as their window
     /// parts say (`PaneKind.narrow`).
     narrow: BTreeSet<String>,
+    /// The Pane kinds whose close ends what they show, as their window
+    /// parts say (`PaneKind.gone`): none of them is kept to come back.
+    gone: BTreeSet<String>,
     /// The Pane kinds this build shows for a Project of another machine,
     /// as their window parts say (`PaneKind.elsewhere`).
     elsewhere: BTreeSet<String>,
@@ -224,6 +227,7 @@ impl Workspaces {
             leads: self.grouped.clone(),
             rules,
             narrow: self.narrow.clone(),
+            gone: self.gone.clone(),
             // Narrowest first, as the file resolves them. Any other
             // column that names no width is each client's to draw, from
             // `default` and `alone`, by what stands beside it.
@@ -244,6 +248,13 @@ impl Workspaces {
     /// opens it.
     pub fn narrow_kinds(mut self, kinds: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.narrow = kinds.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// The kinds of Pane whose close ends what they show, as a terminal's
+    /// ends its program: a closed Pane of one does not come back.
+    pub fn gone_kinds(mut self, kinds: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.gone = kinds.into_iter().map(Into::into).collect();
         self
     }
 
@@ -291,8 +302,16 @@ banda_kernel::methods! {
         /// 0110, decision 4). A rule of its kind in `tiling.toml` says
         /// how wide its new column is, and may say where it opens.
         command open(Open) -> Opened, Write;
-        /// Closes a Pane; its column goes when it was the last there.
+        /// Closes a Pane; its column goes when it was the last there. What
+        /// one in a Group showed is kept for `reopen`, in place of what its
+        /// Group kept before, unless it is a Task's own Pane or of a kind
+        /// whose close ends what it shows, as a terminal's.
         command close(OnePane) -> Done, Write;
+        /// Brings back the Pane a Group closed last, as a new Pane in that
+        /// Group, with the name it had. What the Group kept is forgotten
+        /// then, as it is when the Group goes and once a Pane shows the
+        /// same again. Refused where the Group kept none.
+        command reopen(OneGroup) -> Opened, Write;
         /// Keeps new args for a Pane, which stays where it is.
         command update(Update) -> Done, Write;
         /// Keeps what a Pane said it shows now, a title and a quieter
@@ -998,10 +1017,21 @@ impl Workspaces {
 
     async fn close(&self, call: Call, one: OnePane) -> Result<Done, Refusal> {
         let pane = one.pane;
+        let facts = self.facts();
         self.done(&call, "closed", pane, Say::Whole, move |list, _, seed| {
-            Ok(model::close(list, pane, seed)?)
+            Ok(commands::close(list, pane, &facts, seed)?)
         })
         .await
+    }
+
+    async fn reopen(&self, call: Call, one: OneGroup) -> Result<Opened, Refusal> {
+        let group = one.group;
+        let (pane, new) = self
+            .change(&call, "opened", None, Say::Whole, move |list, _, seed| {
+                Ok(model::reopen(list, group, seed)?)
+            })
+            .await?;
+        Ok(Opened { pane, new })
     }
 
     async fn update(&self, call: Call, update: Update) -> Result<Done, Refusal> {
@@ -1564,8 +1594,9 @@ impl Workspaces {
 
     async fn close_own(&self, call: Call, one: OnePane) -> Result<Done, Refusal> {
         let pane = one.pane;
+        let facts = self.facts();
         self.its_own(&call, "closed", pane, move |list, seed| {
-            model::close(list, pane, seed)
+            commands::close(list, pane, &facts, seed)
         })
         .await
     }

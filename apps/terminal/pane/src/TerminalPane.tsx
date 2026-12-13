@@ -171,7 +171,9 @@ export const terminalPane = definePane<TerminalArgs>({
   elsewhere: true,
   // Its shell stops with it, by its machine's engine as the workspaces
   // say no Pane shows it, carried there from another machine's (P1-8,
-  // ADR 0182); this device forgets what it ran.
+  // ADR 0182); this device forgets what it ran. So a closed one does not
+  // come back: a new shell in its name would say what is not so.
+  gone: true,
   closed: ({ args }) => {
     if (args.terminal != null) forgetRuns(args.terminal)
   },

@@ -24,7 +24,8 @@
 
 use crate::columns::Display;
 use crate::model::{
-    self, Arrangement, ColumnId, Named, Opening, PaneId, Place, Seed, Shown, Toward, WorkspaceId,
+    self, Arrangement, ColumnId, GroupId, Named, Opening, PaneId, Place, Seed, Shown, Toward,
+    WorkspaceId,
 };
 use crate::placing::{self, Asked, By, Facts, Moved, Refused, Via};
 use banda_base::{ProjectId, Refusal};
@@ -40,6 +41,7 @@ use ts_rs::TS;
 pub const METHODS: &[&str] = &[
     "open",
     "close",
+    "reopen",
     "update",
     "name_pane",
     "move_pane",
@@ -141,6 +143,13 @@ pub struct Open {
 pub struct OnePane {
     /// The Pane's ID, as `panes` lists it.
     pub pane: PaneId,
+}
+
+#[derive(Deserialize, TS, JsonSchema)]
+#[ts(export_to = "workspaces/")]
+pub struct OneGroup {
+    /// The Group's ID, as its columns name it.
+    pub group: GroupId,
 }
 
 #[derive(Deserialize, TS, JsonSchema)]
@@ -462,6 +471,18 @@ pub fn open(
     Ok((pane, new))
 }
 
+/// Closes a Pane as `workspaces.close` says, for the window, an Agent and
+/// `banda` alike: what it showed is kept for its Group to bring back
+/// (`model::reopen`) where its kind comes back, by `facts`.
+pub fn close(
+    list: &mut Arrangement,
+    pane: PaneId,
+    facts: &Facts,
+    seed: &Seed,
+) -> Result<(), Refusal> {
+    model::close_kept(list, pane, |kind| facts.comes_back(kind), seed)
+}
+
 /// The refusal the row gives the command `method`, by `facts`, with what
 /// it is of: for a Pane, a column or a Group moved, and a Pane brought to
 /// a place. None for a command the row lets go, for one that moves nothing
@@ -567,7 +588,7 @@ pub fn move_column(
 
 /// Runs the command `method`, one of `METHODS`, with its params, as the
 /// module runs it by `facts`, and answers as it does: `{"pane", "new"}` for
-/// `open`, `{}` for the rest. A refused command may leave `list` half changed, as the
+/// `open` and `reopen`, `{}` for the rest. A refused command may leave `list` half changed, as the
 /// model's functions do: keep it only when the command passes.
 pub fn apply(
     list: &mut Arrangement,
@@ -584,7 +605,12 @@ pub fn apply(
         }
         "close" => {
             let OnePane { pane } = read(list, seed, params)?;
-            model::close(list, pane, seed)?;
+            close(list, pane, facts, seed)?;
+        }
+        "reopen" => {
+            let OneGroup { group } = read(list, seed, params)?;
+            let (pane, new) = model::reopen(list, group, seed)?;
+            return Ok(json!({ "pane": pane, "new": new }));
         }
         "update" => {
             let Update { pane, args } = read(list, seed, params)?;

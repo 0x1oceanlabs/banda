@@ -207,6 +207,12 @@ impl Tracing {
             .collect()
     }
 
+    /// The next steps run with `kind` one whose close ends what it shows,
+    /// as a terminal's.
+    fn gone_once_closed(&mut self, kind: &str) {
+        self.facts.gone.insert(kind.to_owned());
+    }
+
     /// The next steps run with a Thread's kind leading its Group.
     fn led_by_threads(&mut self) {
         self.facts.leads = BTreeSet::from([THREAD.to_owned()]);
@@ -272,6 +278,9 @@ fn in_order(mut list: Arrangement) -> Arrangement {
     {
         pane.shows.args.sort_all_objects();
     }
+    for kept in list.iter_mut().flat_map(|w| &mut w.closed) {
+        kept.shows.args.sort_all_objects();
+    }
     list
 }
 
@@ -289,6 +298,9 @@ fn and(mut base: Value, more: Value) -> Value {
 
 /// A workspace with no column.
 const EMPTY: Vec<Vec<u64>> = Vec::new();
+
+/// Nothing kept, or a column with no Pane.
+const EMPTY_ROW: Vec<u64> = Vec::new();
 
 fn the_bottom_workspace() -> Tracing {
     let mut t = Tracing::new(
@@ -1840,6 +1852,71 @@ fn followed() -> Tracing {
     t
 }
 
+fn reopened() -> Tracing {
+    let mut t = Tracing::new(
+        23,
+        "reopened",
+        "A Group keeps the Pane it closed last and brings it back, as a new Pane in a Deck \
+         right of its first column, called as it was. A terminal, whose close ends what it \
+         shows, and a Thread's own Pane are not kept, and their close leaves what the Group \
+         kept; a Pane in no Group keeps nothing. What was kept is forgotten once it is \
+         brought back, once a Pane shows the same again, and with its Group.",
+    );
+    t.led_by_threads();
+    t.gone_once_closed("terminal.terminal");
+    let lead = t.opened(thread(WORK, 1));
+    let group = json!({ "place": { "to": "group", "pane": lead } });
+    let into = |kind: &str, n: u32| and(shows(WORK, kind, n), group.clone());
+    let files = t.opened(into("files.tree", 2));
+    let diff = t.opened(into("git.diff", 3));
+    let shell = t.opened(into("terminal.terminal", 4));
+    let lone = t.opened(shows(WORK, "a.a", 5));
+    let id = t.list()[0].columns[0].group.expect("a Thread's Group");
+    let kept = |t: &Tracing| -> Vec<u64> {
+        let kept = t.list().iter().flat_map(|w| &w.closed);
+        kept.map(|kept| kept.shows.args["n"].as_u64().unwrap())
+            .collect()
+    };
+    let close = |pane: &str| json!({ "pane": pane });
+    // In no Group, nothing is kept; in one, the last, one deep.
+    t.ok("close", close(&lone));
+    assert_eq!(kept(&t), EMPTY_ROW);
+    t.ok(
+        "name_pane",
+        json!({ "pane": diff, "named": { "title": "Fix", "detail": null } }),
+    );
+    t.ok("close", close(&files));
+    t.ok("close", close(&diff));
+    assert_eq!(kept(&t), [3]);
+    // A terminal is gone once closed, and leaves what was kept.
+    t.ok("close", close(&shell));
+    assert_eq!(kept(&t), [3]);
+    assert_eq!(t.layout()[0], [vec![1]]);
+    // Back as a new Pane, by its name, in a Deck right of the Thread.
+    let made = t.next();
+    let back = t.ok("reopen", json!({ "group": id }));
+    assert_eq!(back, json!({ "pane": made.pane(), "new": true }));
+    assert_eq!(t.layout()[0], [vec![1], vec![3]]);
+    assert_eq!(t.grouping()[0], [1, 1]);
+    let named = &t.list()[0].columns[1].panes[0].named;
+    assert_eq!(
+        named.as_ref().map(|named| named.title.as_str()),
+        Some("Fix")
+    );
+    t.refused("reopen", json!({ "group": id }), Code::NotFound);
+    // Shown again by an open, it is no longer one to bring back.
+    t.ok("close", close(&t.pane(0, 1, 0)));
+    assert_eq!(kept(&t), [3]);
+    t.ok("open", into("git.diff", 3));
+    assert_eq!(kept(&t), EMPTY_ROW);
+    // The Thread's own Pane is not kept, and its Group goes with it.
+    t.ok("close", close(&t.pane(0, 1, 0)));
+    t.ok("close", close(&lead));
+    assert_eq!(kept(&t), EMPTY_ROW);
+    t.refused("reopen", json!({ "group": id }), Code::NotFound);
+    t
+}
+
 #[test]
 fn the_traces_the_clients_copy_replays_are_what_the_engine_does() {
     let traces = [
@@ -1865,6 +1942,7 @@ fn the_traces_the_clients_copy_replays_are_what_the_engine_does() {
         clicks_and_keys(),
         rule_lines(),
         followed(),
+        reopened(),
     ];
     let steps = || traces.iter().flat_map(|t| &t.trace.steps);
 

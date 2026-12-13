@@ -1698,6 +1698,62 @@ async fn a_list_opens_at_the_narrowest_width_for_the_window_a_program_and_an_age
     );
 }
 
+/// What a Task's Group closed last comes back by one call, for the
+/// window, `banda` and an Agent's hand alike: the engine keeps it in the
+/// arrangement, whoever closed it. A terminal is not kept, as its window
+/// part says its close ends what it shows.
+#[tokio::test]
+async fn a_groups_last_closed_pane_comes_back_by_one_call_and_a_terminal_does_not() {
+    let root = tempfile::tempdir().unwrap();
+    let workspaces = Workspaces::new().gone_kinds(["terminal.terminal"]);
+    let machine = Machine::with(root.path(), PersonId::new(), workspaces).await;
+    let work = machine.project("Work").await;
+    let thread = Uuid::now_v7();
+    let task = json!({ "project": work, "kind": "agents.task", "args": { "thread": thread } });
+    let task = machine.command("workspaces.open", task).await.unwrap();
+    let into = json!({ "place": { "to": "group", "pane": task["pane"] } });
+    let open = |kind, n| machine.command("workspaces.open", numbered(work, kind, n, into.clone()));
+    let close = |pane: &Value| machine.command("workspaces.close", json!({ "pane": pane }));
+    let files = open("files.tree", 2).await.unwrap();
+    let shell = open("terminal.terminal", 3).await.unwrap();
+    close(&files["pane"]).await.unwrap();
+    close(&shell["pane"]).await.unwrap();
+    let list = machine.list().await;
+    let group = group_of(&list, &task["pane"]);
+    let kept =
+        json!([{ "group": group, "project": work, "kind": "files.tree", "args": { "n": 2 } }]);
+    assert_eq!(list["workspaces"][0]["closed"], kept);
+
+    let reopen = || machine.command("workspaces.reopen", json!({ "group": group }));
+    let back = reopen().await.unwrap();
+    assert_eq!(back["new"], true);
+    assert_ne!(back["pane"], files["pane"], "a new Pane: the old one left");
+    let list = machine.list().await;
+    assert_eq!(group_of(&list, &back["pane"]), group);
+    assert!(list["workspaces"][0].get("closed").is_none());
+    let none = reopen().await.unwrap_err();
+    assert_eq!(none.code, Code::NotFound);
+    assert_eq!(none.message, "Nothing was closed in this Group.");
+
+    // What an Agent opened and closed itself comes back as its own.
+    let agent = AgentId::new();
+    let as_agent = |method, params| {
+        let caller = agent_in(agent, work, thread);
+        machine.answer_from(CommandId::new(), caller, method, params)
+    };
+    let diff = as_agent("workspaces.open_pane", changes()).await.unwrap();
+    let diff = json!({ "pane": diff.value["pane"] });
+    as_agent("workspaces.close_own", diff).await.unwrap();
+    let back = reopen().await.unwrap();
+    let list = machine.list().await;
+    let pane = panes(&list["workspaces"]);
+    let pane = pane.iter().find(|pane| pane["id"] == back["pane"]).unwrap();
+    assert_eq!(
+        (&pane["kind"], &pane["by"]),
+        (&json!("git.diff"), &json!(agent))
+    );
+}
+
 #[tokio::test]
 async fn of_its_own_projects_the_engine_takes_no_ones_word() {
     let root = tempfile::tempdir().unwrap();
