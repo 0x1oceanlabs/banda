@@ -45,6 +45,10 @@ export type Screen = {
   /** A Pane is zoomed over the whole window (`Alt+Shift+F`): the focused
    * one, and no other shows. */
   zoomed?: boolean
+  /** Whether the window draws the Tile of the entry of this id at all,
+   * where it draws the workspace not by its columns, as the new window's
+   * card does (ADR 0188): then that alone says what shows. */
+  drawn?: (id: string) => boolean
 }
 
 /**
@@ -55,14 +59,15 @@ export type Screen = {
  * `shown` is asked only for a thing a Tile of the workspace on screen
  * shows, outside a window of its own and with no Pane zoomed; with nothing
  * measured, as while the overview shows the Strip whole, every column
- * shows whole.
+ * shows whole. Where the window says what it has `drawn`, a Tile it drew
+ * is on screen and no other is, but one in a window of its own.
  */
 export function sightOf(
   workspaces: Workspaces,
   thing: { project: ProjectId; about: string },
   front: boolean,
   shows: Shows,
-  { look, shown, away, zoomed }: Screen = {}
+  { look, shown, away, zoomed, drawn }: Screen = {}
 ): Sight {
   if (!front) return "away"
   const isIt = (entry: { project: ProjectId; pane: PaneState }) =>
@@ -70,7 +75,10 @@ export function sightOf(
   const entry = focused(workspaces)
   if (entry && isIt(entry)) return "looking"
   const tiles = current(workspaces).columns.flatMap((column) =>
-    shownIn(column, look)
+    (drawn
+      ? column.entries.filter(({ id }) => drawn(id) || away?.has(id))
+      : shownIn(column, look)
+    )
       .filter(isIt)
       .map((entry) => ({ column, entry }))
   )

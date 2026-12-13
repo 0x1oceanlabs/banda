@@ -1,7 +1,7 @@
 import type { ProjectId } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
 import { expect, test } from "vitest"
-import { cardOf, inCard } from "./card"
+import { cardOf } from "./card"
 import type { Column, Entry, Workspace } from "./model"
 
 const entry = (id: string, kind = "a.a"): Entry => ({
@@ -121,24 +121,4 @@ test("a Group with no Thread in it is its Panes as tabs, with no Agent", () => {
     front: "y",
     focus: "y",
   })
-})
-
-test("in sight in the card are the Thread's column and the front tab's, and no other column of the workspace", () => {
-  const columns = [
-    column("o", [entry("o1", "agents.thread")], { group: "h" }),
-    column("a", [entry("t", "agents.thread")], { group: "g" }),
-    column("b", [entry("x")], { group: "g" }),
-    column("c", [entry("y"), entry("z")], { group: "g", active: 1 }),
-    column("d", [entry("own")]),
-  ]
-  expect([...inCard(workspace(columns, 3), isThread)]).toEqual([
-    ["o", 0],
-    ["a", 1],
-    ["b", 0],
-    ["c", 1],
-    ["d", 0],
-  ])
-  expect(
-    [...inCard(workspace(columns, 4), isThread)].map(([, at]) => at)
-  ).toEqual([0, 0, 0, 0, 1])
 })

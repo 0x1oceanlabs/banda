@@ -185,6 +185,16 @@ export function drawnCard(card: HTMLElement): void {
   }
 }
 
+/** Whether the card shows the Tile of the entry `id` now: it draws every
+ * Pane, and hides all but those it shows. */
+export function inCard(id: string): boolean {
+  for (const tile of document.querySelectorAll<HTMLElement>(
+    "section[data-tile]"
+  ))
+    if (tile.dataset.tile === id) return !tile.hidden
+  return false
+}
+
 /** The Strip `strip` is no longer drawn. */
 export function leftStrip(strip: HTMLElement): void {
   const kept = strips.get(strip)
