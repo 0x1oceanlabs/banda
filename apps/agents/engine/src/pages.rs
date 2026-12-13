@@ -23,8 +23,9 @@ pub(crate) struct TaskAsk {
     #[serde(rename = "task", alias = "thread")]
     #[ts(rename = "thread")]
     pub thread: ThreadId,
-    /// Its last entries, at most this many and at most 4 MiB, from the
-    /// first entry of a turn; none for the whole Task.
+    /// Its last entries: this many, and back to the message that asked
+    /// for the oldest one's turn, each turn whole; the turns before the
+    /// newest only as they fit in 4 MiB. None for the whole Task.
     #[serde(default)]
     #[ts(optional)]
     pub latest: Option<u32>,
@@ -90,14 +91,16 @@ fn page(
     ))?;
     let rows = newest.query_map(params![thread, before, most], read_item)?;
     let mut items = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-    // Back to the first entry of the oldest turn read, with all that came
-    // since, a message queued or a notice between its entries too: its
-    // turn whole, and nothing left between this page and the one before.
+    // Back to the first entry of the oldest turn read, the message that
+    // asked for it (kept with no turn), with all that came since, a
+    // message queued or a notice between its entries too: its turn whole,
+    // and nothing left between this page and the one before.
     let oldest_turn = items.iter().rev().find_map(|item| item.turn);
     if let (Some(oldest), Some(turn)) = (items.last(), oldest_turn) {
         let mut rest = sql.prepare(&format!(
             "{ITEM} WHERE {own} AND {below} AND rowid >= \
-             (SELECT MIN(rowid) FROM agents_items WHERE {own} AND turn = ?3) ORDER BY rowid DESC"
+             (SELECT MIN(rowid) FROM agents_items WHERE {own} AND (turn = ?3 OR \
+             id = (SELECT message FROM agents_turns WHERE id = ?3))) ORDER BY rowid DESC"
         ))?;
         let asked = params![thread, oldest.id, turn];
         let rows = rest.query_map(asked, read_item)?;

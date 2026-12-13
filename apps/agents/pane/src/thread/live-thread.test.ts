@@ -219,3 +219,29 @@ test("a Task is read by its latest page, and whole from an engine before pages, 
     { thread: "t" },
   ])
 })
+
+test("a Thread read again reads back to the first entry it held, no further than the pages it read (P4-1)", async () => {
+  const engine = engineWith({ a: "message", b: "message", c: "message" })
+  const whole = await engine.call("agents.task", { thread: "t" }, { project })
+  // Pages of one entry: the latest is c, then b, then a.
+  const at = (id: string) => whole.items.findIndex((item) => item.id === id)
+  const calls = vi.spyOn(engine, "call").mockImplementation((async (
+    _method: string,
+    params: { before?: string }
+  ) => {
+    const end = params.before === undefined ? 3 : at(params.before)
+    return {
+      ...whole,
+      items: whole.items.slice(end - 1, end),
+      ...(end > 1 && { earlier: whole.items[end - 1]!.id }),
+    }
+  }) as Engine["call"])
+  const back = await readThread(engine, project, "t", { first: "a", pages: 5 })
+  expect(back.items.map((item) => item.id)).toEqual(["a", "b", "c"])
+  expect(back.earlier).toBeUndefined()
+
+  calls.mockClear()
+  const short = await readThread(engine, project, "t", { first: "a", pages: 1 })
+  expect(short.items.map((item) => item.id)).toEqual(["b", "c"])
+  expect(calls).toHaveBeenCalledTimes(2)
+})

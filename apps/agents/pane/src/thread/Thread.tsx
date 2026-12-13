@@ -193,6 +193,15 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // What the Person looks for in the Thread, while the find bar is open.
   const [find, setFind] = useState<{ query: string; at: number }>()
   const area = useRef<HTMLDivElement>(null)
+  // A step of the Plan asked for, before the page read: gone to once the
+  // rest is drawn (P4-1).
+  const going = useRef<string | null>(null)
+  const items = state?.items
+  useEffect(() => {
+    const at = going.current
+    if (at !== null && area.current && goTo(area.current, items ?? [], at))
+      going.current = null
+  }, [items])
   // What a right click found, for the Thread's menu (ADR 0063, decision 3).
   const [menu, setMenu] = useState<MenuAt | null>(null)
   // Where the paths in its replies lead (ADR 0063, decision 2): in its
@@ -606,7 +615,12 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                 state?.turns.some((turn) => turn.state === "running") ?? false
               }
               onGo={(at) => {
-                if (area.current) goTo(area.current, state?.items ?? [], at)
+                if (!area.current) return
+                if (goTo(area.current, state?.items ?? [], at)) return
+                // Before the page read: the rest is read, then it goes.
+                if (state?.earlier === undefined) return
+                going.current = at
+                void live.readEarlier(true)
               }}
               open={open}
               opening={opening}
