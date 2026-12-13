@@ -31,6 +31,7 @@ import { useRead } from "@banda/ui/hooks/use-read"
 import { useFence } from "@banda/ui/hooks/use-status"
 import { ProjectSign } from "@banda/ui/components/project-sign"
 import {
+  folderGone,
   findSign,
   removeProject,
   trustProject,
@@ -108,11 +109,13 @@ function Project({ engine, lit, run, runs }: Props) {
   const ask = async () => setRemoving(await removingOf(engine, project))
   // Locate picks the folder with this device's picker, which sees no
   // other machine's disk: the router says so, in its words.
-  const locating = { project: project.id }
-  const locate: Runs = runs?.("projects.locate", locating) ?? { runs: true }
   // One that did not open shows its folder, there, as its card does.
-  const showing = { file: project.folder }
-  const show: Runs = runs?.("file.outside", showing) ?? { runs: true }
+  const gone = folderGone(project)
+  const reach: { action: string; args: Record<string, string> } = gone
+    ? { action: "projects.locate", args: { project: project.id } }
+    : { action: "file.outside", args: { file: project.folder } }
+  const reaches: Runs = (project.missing &&
+    runs?.(reach.action, reach.args)) || { runs: true }
 
   return (
     <>
@@ -139,9 +142,7 @@ function Project({ engine, lit, run, runs }: Props) {
         <span
           className={cn(
             "min-w-0 truncate font-mono text-meta text-muted-foreground",
-            project.missing &&
-              project.closed === undefined &&
-              "text-attention line-through"
+            gone && "text-attention line-through"
           )}
           title={project.folder}
         >
@@ -154,46 +155,27 @@ function Project({ engine, lit, run, runs }: Props) {
         </p>
       )}
       <Rows>
-        {project.closed !== undefined && (
+        {project.missing && (
           <RowFrame
             dataKey="folder"
-            title="Did not open"
-            about={project.closed}
+            title={gone ? "Folder is missing" : "Did not open"}
+            about={
+              project.closed ??
+              "Its Tasks open again once you locate the folder its work is in now."
+            }
           >
-            {show.runs ? (
+            {reaches.runs ? (
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => run?.("file.outside", showing)}
+                onClick={() => run?.(reach.action, reach.args)}
               >
-                <FolderOpenIcon />
-                Open folder
+                {gone ? <FolderSearchIcon /> : <FolderOpenIcon />}
+                {gone ? LOCATE : "Open folder"}
               </Button>
             ) : (
               <span className="text-meta text-muted-foreground">
-                {show.why}
-              </span>
-            )}
-          </RowFrame>
-        )}
-        {project.missing && project.closed === undefined && (
-          <RowFrame
-            dataKey="folder"
-            title="Folder is missing"
-            about="Its Tasks open again once you locate the folder its work is in now."
-          >
-            {locate.runs ? (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => run?.("projects.locate", locating)}
-              >
-                <FolderSearchIcon />
-                {LOCATE}
-              </Button>
-            ) : (
-              <span className="text-meta text-muted-foreground">
-                {locate.why}
+                {reaches.why}
               </span>
             )}
           </RowFrame>

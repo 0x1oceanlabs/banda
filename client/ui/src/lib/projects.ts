@@ -18,6 +18,14 @@ export function isNoProject(project: ProjectSummary | undefined): boolean {
   return !project || project.scratch
 }
 
+/** Whether a Project's folder is gone, to be located: listed `missing`,
+ * and not one that did not open with its folder there (`closed`, #2820). */
+export function folderGone(
+  project: Pick<ProjectSummary, "missing" | "closed">
+): boolean {
+  return project.missing && project.closed === undefined
+}
+
 /** What a Project is called where it shows. */
 export function projectLabel(project: ProjectSummary | undefined): string {
   return isNoProject(project) || !project?.name ? NO_PROJECT : project.name

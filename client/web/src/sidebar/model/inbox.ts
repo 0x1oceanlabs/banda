@@ -17,6 +17,7 @@ import type { Drawn, SidebarInput } from "./drawn"
 import { itemKey, keyOf, type Row, rowKey } from "./rows"
 import type { Settings } from "./settings"
 import { dayAt } from "../../calls/later-time"
+import { folderGone } from "@banda/ui/lib/projects"
 
 /** The tabs at the sidebar's top, in their order, as `1`–`4` pick them. */
 export type Tab = "inbox" | "working" | "later" | "archive"
@@ -84,9 +85,7 @@ export function projectCallsOf(
   return projects.flatMap((project): ProjectCall[] => {
     if (project.scratch || project.archived) return []
     if (project.missing)
-      return [
-        { project, asks: project.closed === undefined ? "missing" : "closed" },
-      ]
+      return [{ project, asks: folderGone(project) ? "missing" : "closed" }]
     return project.trusted || putOff.has(project.id)
       ? []
       : [{ project, asks: "trust" }]

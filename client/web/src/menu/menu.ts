@@ -31,6 +31,7 @@ import {
   THEMES,
   type Theming,
 } from "./theme"
+import { folderGone } from "@banda/ui/lib/projects"
 
 /** Where the menu opens: its root, or its Actions, as the key sheet. */
 export type At = "root" | "actions"
@@ -370,7 +371,7 @@ const THEMES_BRANCH: Branch = { kind: "themes", id: "theme.themes" }
 /** A Project, as the branch the menu goes into: one whose folder is
  * missing goes to find it; one that did not open has its folder (#2820). */
 function projectBranch(project: ProjectSummary): Branch {
-  return project.missing && project.closed === undefined
+  return folderGone(project)
     ? locateBranch(project)
     : { kind: "project", id: `project:${project.id}`, project }
 }

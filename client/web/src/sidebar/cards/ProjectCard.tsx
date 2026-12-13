@@ -106,11 +106,7 @@ export function ProjectCard({
           picked,
           name: title,
           description: `${line} ${first} or ${second}`,
-          data: {
-            [PROJECT_CARD]: project.id,
-            "data-asks": asks,
-            "data-folder": project.folder,
-          },
+          data: { [PROJECT_CARD]: project.id, "data-asks": asks },
           lines: [
             {
               left: (
