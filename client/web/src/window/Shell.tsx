@@ -122,7 +122,7 @@ export function Shell({
   const front = useInFront()
   // A Pane an Agent opened is marked until the Person looks at it: has
   // it in focus, the window in front (ADR 0032).
-  const marked = useMarked(workspaces, front && !overview && !next)
+  const marked = useMarked(workspaces, front && !overview)
 
   // A Pane that leaves every workspace lets its module let go, as a
   // terminal stops its program; one moved, or drawn still, has not left.
@@ -228,6 +228,8 @@ export function Shell({
   const chosen = useChosen(parts, here, opening, projects, onCreated)
   const frame = useFrame({ tiling, parts, stores, popOut, away: awayNow })
   const menus = useListedMenus(frame, tiling.change)
+  // What draws the Panes takes, the layout the Person knows and the new.
+  const tiles = { modules, projectOf, shows, marked, away, frame }
   // What is asked from outside the window, it does, as for its own.
   useAsked(parts, frame.open)
   return (
@@ -270,24 +272,19 @@ export function Shell({
                   // A click beside the sidebar over the Strip hides it.
                   onPointerDown={narrow && sidebarShown ? hideOver : undefined}
                 >
-                  {next && <Card />}
+                  {ready && next && <Card {...tiles} narrow={narrow} />}
                   {ready && !next && (
                     <Workspaces
+                      {...tiles}
                       workspaces={workspaces}
                       covered={overview || drawer.shown}
                       overview={overview}
-                      modules={modules}
-                      projectOf={projectOf}
                       strict={strict}
                       gone={gone}
-                      shows={shows}
-                      marked={marked}
-                      away={away}
                       zoomed={zoomed}
                       reveal={reveal}
                       inset={sidebarShown && !narrow ? sidebarWidth : 0}
                       narrow={narrow}
-                      frame={frame}
                       onStep={stepBy}
                       onGo={goTo}
                       // A first Pane started on an empty workspace opens as a

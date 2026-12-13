@@ -70,13 +70,21 @@ PR.
   (`window/which.ts`): the action `window.next`, and Settings → General.
   Here says which is drawn (`next`). Its sidebar is the sidebar's own
   list in sections (`Sections`, `sidebar/README.md`), under "+ New" and
-  Search and over the gear, each an action there is. While it draws no
-  Pane, the Tiling's
-  keys are not in force there and no Pane is looked at, so a call still
-  tells. Only the root takes `next/`, through
-  its door, and `next/` takes none of the old layout
-  (`architecture.test.ts`). Today's window is frozen: fixes only, and
-  what is new for the window is built in `next/`.
+  Search and over the gear, each an action there is. Its card
+  (`next/Card.tsx`) draws the Group the focus is in, as the engine
+  arranged it and `next/shown.ts` reads it: the Group's Thread, its
+  Agent's column, at the left, and every other Pane of the Group as a tab
+  at the right, one in front; a Pane in no Group alone. It keeps nothing
+  and places nothing: a tab's click is the frame's focus, and the tiles
+  are the Tiling's own (`PaneFrame`, `Tabs`), told whether they show by
+  `drawnCard` (`tiling/tiles.ts`). A narrow window draws the side in
+  focus alone. Of the Tiling's keys a new Pane's and a close's are in
+  force there; the ones that move a column or go to a workspace rest,
+  and Workspaces are not drawn (ADR 0188, decision 5). Only the root
+  takes `next/`, through its door, and `next/` takes of the Tiling the
+  tile and what reads the arrangement, by name, and none of the old
+  layout (`architecture.test.ts`). Today's window is frozen: fixes only,
+  and what is new for the window is built in `next/`.
 - **The workspaces** follow niri (`client/web/src/tiling/model.ts`); every
   change to them is a pure function.
   - They sit one under another, and there is always one empty workspace

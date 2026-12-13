@@ -171,6 +171,16 @@ export function drawnStrip(strip: HTMLElement, drawn: Strip): void {
   configure(kept, true)
 }
 
+/**
+ * The new window's `card` was drawn (ADR 0188): each of its Tiles shows,
+ * but one kept drawn behind another tab, which is hidden as a Deck's is.
+ * Nothing slides there, so none is moving.
+ */
+export function drawnCard(card: HTMLElement): void {
+  for (const tile of card.querySelectorAll<HTMLElement>("section[data-tile]"))
+    boxOf(tile)?.configure(tile.hidden ? "hidden" : "shown")
+}
+
 /** The Strip `strip` is no longer drawn. */
 export function leftStrip(strip: HTMLElement): void {
   const kept = strips.get(strip)
