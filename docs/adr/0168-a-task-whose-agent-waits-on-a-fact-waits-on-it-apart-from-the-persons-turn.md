@@ -83,6 +83,14 @@ _decided_.
    - `wait(task)` waits for that Task's turn to end (ADR 0166). A pull
      request is waited on by linking it to the Task, as today (ADR 0159,
      decision 4; ADR 0154): no second door to the same watch.
+   - `wait(at | after | every)` waits on a time, under the source
+     `agents.time`, for any Task: Banda opens its Agent's turn as the
+     moment comes, the moments missed while the machine slept once; a
+     time with no zone is the machine's local one. Its Agent ends it with
+     `off`; its Person's Stop of a turn a time opened ends it too, and so
+     does the Task's deletion (_added_ on 2026-12-13 by central's word on
+     #3300; `every` by Roma's choice that day). `later` puts a Task off
+     its Person's list and starts no turn.
    - `later(on: …)` of ADR 0159, decisions 2 and 5, and of ADR 0166,
      decision 5, is not built. Later is a time, or the end of the turn
      that runs, or Someday: the Person's, or the Agent's for something slow

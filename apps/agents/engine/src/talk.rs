@@ -127,7 +127,7 @@ pub async fn wait(
     call.command(move |tx| {
         let own = own_thread(store::thread_of(tx.sql(), agent)?)?;
         let goes_on = waits::on_task(tx, author, own, thread)?;
-        Ok(Waiting { goes_on })
+        Ok(Waiting { goes_on, at: None })
     })
     .await
 }

@@ -46,11 +46,9 @@ steer?: boolean,
  */
 from?: WrittenFrom | null, 
 /**
- * Whether a new Task works in a Copy of its Project's folder, made
- * for it, or in the folder itself: a git worktree on a
- * branch of its own, in the Person's Banda folder. Chosen as the Task
- * starts, it stays. Left out, it starts as its Project's settings
- * say, in the folder where a Copy cannot be made; `true` is refused
- * for a Project whose folder is no git repository.
+ * Whether a new Task works in a Copy of its Project's folder, a git
+ * worktree on a branch of its own, or in the folder itself, for
+ * good. Left out, as its Project's settings say; `true` is refused
+ * where the folder is no git repository.
  */
 copy?: boolean | null, };

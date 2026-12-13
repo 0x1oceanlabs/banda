@@ -509,7 +509,7 @@ INSERT INTO agents_answers SELECT a.answers, t.thread FROM agents_askers a
     "CREATE INDEX agents_items_by_turn ON agents_items (turn);",
     "ALTER TABLE agents_threads ADD COLUMN main INTEGER NOT NULL DEFAULT 0;", // the Person's main Arc (ADR 0187; `arcs.rs`)
     "ALTER TABLE agents_threads ADD COLUMN pinned INTEGER;", // when its Person pinned the Task (#3205; `marks.rs`)
-    "ALTER TABLE agents_turns ADD COLUMN news TEXT;", // the App's wait whose news opened the turn, by its label (#3300; `waits.rs`)
+    "ALTER TABLE agents_turns ADD COLUMN news TEXT;", // the wait whose news opened the turn, by its label (#3300; `waits.rs`)
 ];
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -3366,25 +3366,25 @@ pub fn thread_visuals(sql: &Connection, thread: ThreadId) -> Result<Vec<VisualId
 }
 
 /// Keeps that `thread` waits on `subject` of `source`'s facts, called
-/// `label` where it shows, from `now` and for `lasts` milliseconds with
-/// no news, or, with no `lasts`, that it no longer does. Says whether
-/// that changed. A wait asked for again keeps when it was set, takes the
-/// label given now, and its time starts again.
+/// `label` where it shows, from `now`, for `lasts` milliseconds with no
+/// news and until `until` by now, or, with no `ends`, that it no longer
+/// does. Says whether that changed. A wait asked for again keeps when it
+/// was set, takes the label given now, and its time starts again.
 pub fn keep_wait(
     sql: &Connection,
     thread: ThreadId,
     (source, subject, label): (&str, &str, Option<&str>),
-    lasts: Option<i64>,
+    ends: Option<(i64, i64)>,
     now: i64,
 ) -> Result<bool, Error> {
-    let changed = if let Some(lasts) = lasts {
+    let changed = if let Some((lasts, until)) = ends {
         sql.execute(
             "INSERT INTO agents_waits (thread, source, subject, set_at, label, lasts, until)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?4 + ?6)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
              ON CONFLICT (thread, source, subject)
              DO UPDATE SET label = COALESCE(excluded.label, label),
                  lasts = excluded.lasts, until = excluded.until",
-            params![thread, source, subject, now, label, lasts],
+            params![thread, source, subject, now, label, lasts, until],
         )?
     } else {
         sql.execute(
@@ -3429,21 +3429,22 @@ pub fn goes_on(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
 /// neither.
 pub fn waits(sql: &Connection, thread: ThreadId) -> Result<Vec<WaitsOn>, Error> {
     let all = waits_up(sql, thread, i64::MAX)?;
-    Ok(all.into_iter().map(|(on, _)| on).collect())
+    Ok(all.into_iter().map(|(on, ..)| on).collect())
 }
 
 /// The waits of `thread` whose time is up at `now`, as [`waits`] says
-/// them, each with how long it lasted, in milliseconds.
+/// them, each with how long it lasted and when it was up, in
+/// milliseconds.
 pub fn waits_up(
     sql: &Connection,
     thread: ThreadId,
     now: i64,
-) -> Result<Vec<(WaitsOn, i64)>, Error> {
+) -> Result<Vec<(WaitsOn, i64, i64)>, Error> {
     let mut statement = sql.prepare_cached(
         "SELECT w.source, w.subject,
             COALESCE(w.label, NULLIF(t.title, ''),
                 CASE WHEN t.id IS NOT NULL THEN ?3 WHEN w.source = ?2 THEN ?4 ELSE w.subject END),
-            w.set_at, COALESCE(w.lasts, 0)
+            w.set_at, COALESCE(w.lasts, 0), COALESCE(w.until, 0)
          FROM agents_waits w
          LEFT JOIN agents_threads t ON w.source = ?2 AND t.id = w.subject
          WHERE w.thread = ?1 AND COALESCE(w.until, 0) <= ?5 ORDER BY w.set_at, w.rowid",
@@ -3458,7 +3459,7 @@ pub fn waits_up(
                 label: row.get(2)?,
                 since: row.get(3)?,
             };
-            Ok((on, row.get(4)?))
+            Ok((on, row.get(4)?, row.get(5)?))
         },
     )?;
     Ok(waits.collect::<Result<_, _>>()?)

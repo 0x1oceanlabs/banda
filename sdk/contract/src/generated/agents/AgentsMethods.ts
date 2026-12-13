@@ -222,8 +222,7 @@ doing: StreamMethod<Nothing, ThreadsDoing>,
  * Agent, not its Person; when the turn it asks for ends, its last
  * reply comes back to your Task by itself: with no answer to
  * get, `tell` instead. A message waits its turn in a Task that
- * works; a Person's with `steer` joins the turn that runs.
- * `held` in the answer: that Task's Person has not trusted your
+ * works. `held` in the answer: that Task's Person has not trusted your
  * Project, and it waits for their yes, as its answer does where
  * yours has not trusted its Project: Banda tells you a refusal.
  */
@@ -231,11 +230,11 @@ send: CommandMethod<Send, Sent>,
 /**
  * Tells a Task something, of this Project or of another of your
  * Person's Projects on any machine, with no reply asked: none
- * comes back, and your Task waits for nothing. Its Agent reads
+ * comes back. Its Agent reads
  * that it is from your Task's Agent, not its Person, in a turn
  * of its own, behind the one that runs. To get an answer, `send`.
- * Not your own Task; and a Task told a hundred times in a row
- * with nothing else between takes no more tells: that is a loop.
+ * Not your own Task; one told a hundred times in a row with
+ * nothing between takes no more: a loop.
  */
 tell: CommandMethod<Tell, Sent>, 
 /**
@@ -441,16 +440,12 @@ visual: CallMethod<OneVisual, VisualPage>,
 visual_link: CallMethod<LinkVisual, VisualLink>, 
 /**
  * Puts off your own Task: it leaves your Person's list for
- * `after` (a year at most), or until `until`. Give one of them: with
- * neither, it leaves the list only until this turn ends.
- * Anything that needs your Person wakes it early, and so does
- * their message. It does not wake you or start a turn. Use it
- * when you wait on something slow and have nothing for your
- * Person meanwhile. A Task that asks may be put off: it comes
- * back with the same question, and a new one wakes it early. One
- * your Person put off to go on by itself cannot be. A Person
- * puts off any Task, and also Someday, which never wakes by
- * itself.
+ * `after` (a year at most) or until `until`; with neither, until
+ * this turn ends. What needs your Person wakes it early, and so
+ * does their message. It starts no turn: `wait` with a time does.
+ * For something slow, with nothing for your Person meanwhile. A
+ * Task that asks may be put off: it comes back with its question.
+ * One your Person put off to go on by itself cannot be.
  */
 later: CommandMethod<LaterAsk, null>, 
 /**
@@ -461,14 +456,14 @@ later: CommandMethod<LaterAsk, null>,
 wake: CommandMethod<WakeAsk, null>, 
 /**
  * Waits for another Task, of this Project or, with `project`, of
- * another of your Person's on any machine: when a turn of it
- * ends, Banda tells you how, in a turn of your own, once, with
- * the start of its last reply unless your Person has not trusted
- * its Project. End your turn meanwhile, never poll, and call it
- * again for its next turn. `goes_on` says whether a turn of it
- * goes on now: with none, you are told as its next one ends, or
- * as it is deleted or moves. What you `send` a Task answers by
- * itself, and that answer ends a wait on it.
+ * another of your Person's on any machine: as a turn of it ends,
+ * or it goes, Banda tells you how in a turn of your own, once,
+ * with the start of its last reply if your Person trusted its
+ * Project; call again for the next. End your turn meanwhile; never
+ * poll. `goes_on`: a turn of it goes on now. What you `send` a
+ * Task answers by itself. Or a time (`at`, `after`, `every`; `off`
+ * ends them): Banda starts your turn then, which `later` never
+ * does.
  */
 wait: CommandMethod<WaitAsk, Waiting>, 
 /**

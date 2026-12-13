@@ -846,7 +846,7 @@ pub async fn watched(call: Call, watched: Watched) -> Result<Waiting, Refusal> {
         }
         store::keep_watcher(tx.sql(), thread, watcher)?;
         let goes_on = store::goes_on(tx.sql(), thread)?;
-        Ok(Waiting { goes_on })
+        Ok(Waiting { goes_on, at: None })
     })
     .await
 }

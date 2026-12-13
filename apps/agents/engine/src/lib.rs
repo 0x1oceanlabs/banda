@@ -76,6 +76,7 @@ mod switch_asks;
 mod switching;
 mod talk;
 mod time_comes;
+mod times;
 mod titles;
 mod to_machine;
 mod to_project;
@@ -85,6 +86,7 @@ mod upload;
 mod visual_page;
 mod visuals;
 mod waits;
+use waits::{Asked, WaitAsk, Waiting};
 mod wakes;
 mod writer;
 
@@ -675,18 +677,17 @@ banda_kernel::methods! {
         /// Agent, not its Person; when the turn it asks for ends, its last
         /// reply comes back to your Task by itself: with no answer to
         /// get, `tell` instead. A message waits its turn in a Task that
-        /// works; a Person's with `steer` joins the turn that runs.
-        /// `held` in the answer: that Task's Person has not trusted your
+        /// works. `held` in the answer: that Task's Person has not trusted your
         /// Project, and it waits for their yes, as its answer does where
         /// yours has not trusted its Project: Banda tells you a refusal.
         command send(Send) -> Sent, Write, tool "send";
         /// Tells a Task something, of this Project or of another of your
         /// Person's Projects on any machine, with no reply asked: none
-        /// comes back, and your Task waits for nothing. Its Agent reads
+        /// comes back. Its Agent reads
         /// that it is from your Task's Agent, not its Person, in a turn
         /// of its own, behind the one that runs. To get an answer, `send`.
-        /// Not your own Task; and a Task told a hundred times in a row
-        /// with nothing else between takes no more tells: that is a loop.
+        /// Not your own Task; one told a hundred times in a row with
+        /// nothing between takes no more: a loop.
         command tell(Tell) -> Sent, Write, tool "tell";
         /// What another Project's Agent asks a Task of this Project,
         /// carried here by its engine (ADR 0166): it arrives from no one
@@ -828,16 +829,12 @@ banda_kernel::methods! {
         /// Agent is given none.
         call visual_link(LinkVisual) -> VisualLink, Read;
         /// Puts off your own Task: it leaves your Person's list for
-        /// `after` (a year at most), or until `until`. Give one of them: with
-        /// neither, it leaves the list only until this turn ends.
-        /// Anything that needs your Person wakes it early, and so does
-        /// their message. It does not wake you or start a turn. Use it
-        /// when you wait on something slow and have nothing for your
-        /// Person meanwhile. A Task that asks may be put off: it comes
-        /// back with the same question, and a new one wakes it early. One
-        /// your Person put off to go on by itself cannot be. A Person
-        /// puts off any Task, and also Someday, which never wakes by
-        /// itself.
+        /// `after` (a year at most) or until `until`; with neither, until
+        /// this turn ends. What needs your Person wakes it early, and so
+        /// does their message. It starts no turn: `wait` with a time does.
+        /// For something slow, with nothing for your Person meanwhile. A
+        /// Task that asks may be put off: it comes back with its question.
+        /// One your Person put off to go on by itself cannot be.
         // ADR 0074; ADR 0098, decisions 11 and 12.
         command later(LaterAsk) -> (), Write, tool "later";
         /// Brings your own put-off Task back to your Person's list now,
@@ -846,14 +843,14 @@ banda_kernel::methods! {
         // ADR 0074.
         command wake(WakeAsk) -> (), Write, tool "wake";
         /// Waits for another Task, of this Project or, with `project`, of
-        /// another of your Person's on any machine: when a turn of it
-        /// ends, Banda tells you how, in a turn of your own, once, with
-        /// the start of its last reply unless your Person has not trusted
-        /// its Project. End your turn meanwhile, never poll, and call it
-        /// again for its next turn. `goes_on` says whether a turn of it
-        /// goes on now: with none, you are told as its next one ends, or
-        /// as it is deleted or moves. What you `send` a Task answers by
-        /// itself, and that answer ends a wait on it.
+        /// another of your Person's on any machine: as a turn of it ends,
+        /// or it goes, Banda tells you how in a turn of your own, once,
+        /// with the start of its last reply if your Person trusted its
+        /// Project; call again for the next. End your turn meanwhile; never
+        /// poll. `goes_on`: a turn of it goes on now. What you `send` a
+        /// Task answers by itself. Or a time (`at`, `after`, `every`; `off`
+        /// ends them): Banda starts your turn then, which `later` never
+        /// does.
         command wait(WaitAsk) -> Waiting, Write, tool "wait";
         /// Marks that its Person saw a Thread wake by itself, or dismissed
         /// that it did (ADR 0074): its row no longer says it woke, and,
@@ -1108,28 +1105,6 @@ struct OneCrew {
     crew: CrewId,
 }
 
-/// The Task an Agent waits for.
-#[derive(Deserialize, TS, JsonSchema)]
-#[ts(export_to = "agents/")]
-struct WaitAsk {
-    /// The Task whose turn's end you wait for, as `tasks` lists it.
-    #[serde(rename = "task", alias = "thread")]
-    #[ts(rename = "thread")]
-    thread: ThreadId,
-    /// The Project of that Task, as its card in `tasks` names it.
-    #[serde(default)]
-    #[ts(optional = nullable)]
-    project: Option<ProjectId>,
-}
-
-/// What `wait` answers.
-#[derive(Deserialize, Serialize, TS)]
-#[ts(export_to = "agents/")]
-struct Waiting {
-    /// A turn of that Task runs or is queued now.
-    goes_on: bool,
-}
-
 /// What an Agent tells a Task, with no reply asked.
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
@@ -1190,12 +1165,10 @@ struct Send {
     #[ts(optional = nullable)]
     #[schemars(skip)]
     from: Option<WrittenFrom>,
-    /// Whether a new Task works in a Copy of its Project's folder, made
-    /// for it, or in the folder itself: a git worktree on a
-    /// branch of its own, in the Person's Banda folder. Chosen as the Task
-    /// starts, it stays. Left out, it starts as its Project's settings
-    /// say, in the folder where a Copy cannot be made; `true` is refused
-    /// for a Project whose folder is no git repository.
+    /// Whether a new Task works in a Copy of its Project's folder, a git
+    /// worktree on a branch of its own, or in the folder itself, for
+    /// good. Left out, as its Project's settings say; `true` is refused
+    /// where the folder is no git repository.
     #[serde(default)]
     #[ts(optional = nullable)]
     copy: Option<bool>,
@@ -2296,13 +2269,15 @@ impl Agents {
     }
 
     async fn wait(&self, call: Call, wait: WaitAsk) -> Result<Waiting, Refusal> {
-        let WaitAsk { thread, project } = wait;
         let Participant::Agent(agent) = call.participant() else {
             return Err(Refusal::invalid(
                 "An Agent waits for a Task: its Person sees it in the list.",
             ));
         };
-        talk::wait(&call, agent, (project, thread)).await
+        match wait.asked(banda_kernel::now_ms())? {
+            Asked::Task(project, thread) => talk::wait(&call, agent, (project, thread)).await,
+            Asked::Time(time) => waits::timed(&call, agent, time).await,
+        }
     }
 
     async fn see_woke(&self, call: Call, ask: SeeWokeAsk) -> Result<(), Refusal> {
@@ -3070,7 +3045,8 @@ fn send(
 /// already stays as it ended.
 fn stop(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<(), Error> {
     let found = turn_of(tx, turn)?;
-    writer::tell(tx, author, &found, Event::Stop)
+    writer::tell(tx, author, &found, Event::Stop)?;
+    waits::stopped(tx, author, &found)
 }
 
 /// Forks the Thread of `turn`, an ended turn, at its end: a new Thread,

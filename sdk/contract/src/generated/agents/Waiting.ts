@@ -7,4 +7,8 @@ export type Waiting = {
 /**
  * A turn of that Task runs or is queued now.
  */
-goes_on: boolean, };
+goes_on: boolean, 
+/**
+ * When Banda tells you of a time, this machine's local one.
+ */
+at?: string, };
