@@ -43,7 +43,7 @@ export function useKeys(next = false) {
   const inForce = shipped === said ? DEFAULT_KEYS : lookKeys
   const { mod } = inForce
   const keyed = useMemo(
-    () => withKeys(next ? NOT_TILING : ACTIONS, inForce.actions),
+    () => withKeys(next ? IN_NEXT : ACTIONS, inForce.actions),
     [next, inForce]
   )
   const keys = useMemo(() => keysInForce(mod, keyed), [mod, keyed])
@@ -56,7 +56,8 @@ export function useKeys(next = false) {
 }
 
 /**
- * The actions but the Tiling's that one card has no use for. The new
+ * The actions in force in the new window: all but the Tiling's that one
+ * card has no use for. The new
  * window (ADR 0188) draws the Group in focus alone, so there a key that
  * moves a column, sizes it or goes to a workspace is not in force and
  * its menu lists none: a press moves nothing the Person does not see.
@@ -68,7 +69,7 @@ const IN_CARD: ReadonlySet<string> = new Set(["pane.new", "pane.close"])
 const TILING = new Set<string>(
   TILING_ACTIONS.map((action) => action.id).filter((id) => !IN_CARD.has(id))
 )
-export const NOT_TILING = ACTIONS.filter((action) => !TILING.has(action.id))
+export const IN_NEXT = ACTIONS.filter((action) => !TILING.has(action.id))
 
 /** The scopes whose keys work with the mod still held too, as the
  * launcher's letters after Alt+N, with the mod in force (`pressFor`). */

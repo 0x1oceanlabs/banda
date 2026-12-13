@@ -141,13 +141,13 @@ export function useParts({
     },
     items,
     calls: calling,
-    // The new window draws no Pane yet, so the Person looks at none.
     sight: (thing) =>
       sightNow(
-        here.get().next ? undefined : thing,
+        thing,
         drawnNow(),
         awayNow.current,
-        zoomed !== undefined
+        zoomed !== undefined,
+        here.get().next
       ),
     // The one answer to `pane.pick` (ADR 0087, decision 7): the Tiling
     // goes to the Pane, or opens it, and it comes to the left once drawn.

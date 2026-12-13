@@ -22,7 +22,7 @@ const workspace = (columns: Column[], focus = 0): Workspace => ({
   focus,
 })
 
-/** A Thread is the Pane that shows an Item. */
+/** A Thread leads its Group, by its kind. */
 const isThread = (one: Entry) => one.pane.kind === "agents.thread"
 
 const said = (of: ReturnType<typeof shownOf>) =>
@@ -94,6 +94,20 @@ test("a Group the Person arranged in more columns is tabs in the columns' order,
     focus: "z",
   })
   expect(said(shownOf(workspace(columns, 0), isThread))?.front).toBe("x")
+})
+
+test("with room for one side only, every Pane of the Group is a tab, the Thread first, and the one in focus is in front", () => {
+  const columns = [
+    column("a", [entry("t", "agents.thread")], { group: "g" }),
+    column("b", [entry("x"), entry("y")], { group: "g", active: 1 }),
+  ]
+  expect(said(shownOf(workspace(columns, 0), isThread, true))).toEqual({
+    thread: undefined,
+    panes: ["t", "x", "y"],
+    front: "t",
+    focus: "t",
+  })
+  expect(said(shownOf(workspace(columns, 1), isThread, true))?.front).toBe("y")
 })
 
 test("a Group with no Thread in it is its Panes as tabs, with no Agent", () => {

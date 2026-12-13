@@ -18,7 +18,7 @@ import { ACTIONS, ROUTING, runAction, type Shell, windowApiOf } from "./actions"
 import { itemActionsOf } from "./items"
 import { writeFlow } from "./placing"
 import { Which } from "./which"
-import { NOT_TILING } from "./keys"
+import { IN_NEXT } from "./keys"
 import { TILING_ACTIONS } from "../tiling/actions"
 
 // What the toasts were told, as Sonner still shows them.
@@ -151,11 +151,11 @@ test("window.next draws the new window on this device and back, and writes no fi
 })
 
 test("in the new window the Tiling's actions have no key in force but a new Pane's and a close's, which its card draws, and every other keeps its own (ADR 0188)", () => {
-  const left = new Set(NOT_TILING.map((action) => action.id))
+  const left = new Set(IN_NEXT.map((action) => action.id))
   expect(
     TILING_ACTIONS.filter((action) => left.has(action.id)).map(({ id }) => id)
   ).toEqual(["pane.new", "pane.close"])
-  expect(NOT_TILING.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 2)
+  expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 2)
 })
 
 test("flow.solo and a pick of Solo or the row write nothing, as Solo is this device's view; a pick between free and the row writes tiling.toml, and a word it does not know nothing (ADR 0127, decision 3)", async () => {

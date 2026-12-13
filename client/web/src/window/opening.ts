@@ -15,7 +15,9 @@ import {
   find,
   focused,
   projectIn,
+  runOf,
   samePane,
+  type Workspace,
   type Workspaces,
 } from "../tiling/model"
 import { closing, placed, type Placing } from "../tiling/opening"
@@ -105,19 +107,35 @@ export function openerOf({
  * Where a thing is to the Person now (`WindowApi.sight`): what shows is
  * measured as it is asked, only for a Tile on the workspace on screen
  * (ADR 0087, decision 9). `zoomed`: under a zoom no other Tile shows.
+ * In the new window's `card` (ADR 0188) the Group the focus is in shows
+ * whole, and no other column of its workspace.
  */
 export function sightNow(
   thing: Parameters<WindowApi["sight"]>[0],
   state: Workspaces,
   away: ReadonlySet<string>,
-  zoomed: boolean
+  zoomed: boolean,
+  card = false
 ): ReturnType<WindowApi["sight"]> {
   if (!thing) return inFront() ? "in-window" : "away"
   const look = columnsOf()
   return sightOf(state, thing, inFront(), showsOf, {
     look,
-    shown: () => shownOf(current(state), look),
+    shown: () =>
+      card ? inCard(current(state)) : shownOf(current(state), look),
     away,
     zoomed,
   })
+}
+
+/** How much of each column the new window's card shows: the Group the
+ * focus is in whole, the others nothing. */
+export function inCard({
+  columns,
+  focus,
+}: Workspace): ReadonlyMap<string, number> {
+  const { start, end } = runOf(columns, focus)
+  return new Map(
+    columns.map((column, c) => [column.id, c >= start && c < end ? 1 : 0])
+  )
 }
