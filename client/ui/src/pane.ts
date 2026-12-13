@@ -393,6 +393,11 @@ export type Listed = {
    * 0145); none for what works in the folder. Deleting it asks about
    * what is only there. */
   copy?: string
+  /** It is an Arc (ADR 0185): whether it is its Person's main one, and
+   * how many messages its Agent wrote them that they have not seen, as
+   * its engine counted them (ADR 0187, decision 8); none at 0. The
+   * Window counts no message itself. None for an ordinary Task. */
+  arc?: { main?: true; unread?: number }
   mark: MarkState
   /** When it last changed, in milliseconds since the epoch. */
   changed: number
@@ -608,6 +613,11 @@ export function listedOf(
  * reads what calls the Person (`status.ts`). */
 export type Report = {
   listed: readonly Listed[]
+  /** Its Arcs' unread messages together, as its engine added them (ADR
+   * 0187, decision 8): the Window adds the lists' sums as it joins the
+   * lists. None of a Watch that lists no Tasks, and of an engine from
+   * before, whose sum is not known. */
+  arcs?: number
   /** What left the Project for another since the Watch read its list,
    * each once: the Window puts the Panes that showed it again where it
    * went (ADR 0150, decision 7). */

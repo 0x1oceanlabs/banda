@@ -20,6 +20,7 @@ import type { Lists } from "@banda/ui/pane"
 import { isAway, lookOf, takes } from "@banda/ui/status"
 import { type Item, itemsOf, panesSection } from "./flat"
 import {
+  type ArcsHeard,
   inboxOf,
   projectCallsOf,
   sectionFolded,
@@ -60,6 +61,9 @@ export type SidebarInput = {
   /** The Task in focus, by its `project:thing` key: its Group's Panes
    * are rows under its card. */
   focus?: string
+  /** The Arcs' unread messages together, as the stores added the lists'
+   * sums (ADR 0187, decision 8): the folded folder's count. */
+  arcs?: ArcsHeard["sum"]
   /** How the Person has the list in view. */
   view: {
     tab: Tab
@@ -127,6 +131,7 @@ export function sidebarOf({
   putOff,
   open = [],
   focus,
+  arcs,
   view,
 }: SidebarInput): Drawn {
   const rows = [
@@ -142,7 +147,8 @@ export function sidebarOf({
     {
       calls: projectCallsOf(projects, putOff),
       none: projects.every((project) => project.scratch),
-    }
+    },
+    { sum: arcs, focus }
   )
   // What is put away, Later or archived, the bar counts not, nor looks at.
   const present = rows.flatMap((row) =>

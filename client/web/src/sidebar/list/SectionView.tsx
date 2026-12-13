@@ -22,6 +22,7 @@ import { GroupHeader } from "./GroupHeader"
 import { PaneRow } from "./PaneRow"
 import { ProjectCard } from "../cards/ProjectCard"
 import { ProjectMenu } from "./ProjectMenu"
+import { ArcRow } from "./ArcRow"
 import { SectionHead } from "./SectionHead"
 import type { Settings } from "../model/settings"
 import { ThreadRow } from "./ThreadRow"
@@ -131,6 +132,10 @@ const CardRow = memo(function CardRow({
  * card of its own first in Your turn, and this machine's Project's header
  * and sign have its menu (decision 16).
  */
+/** Whether an item is a line of the Arcs' folder. */
+const arcLine = (item: Item | undefined): boolean =>
+  item?.kind === "piece" && item.piece.kind === "arc"
+
 export function SectionView({
   items,
   settings,
@@ -237,6 +242,18 @@ export function SectionView({
       }
       case "divider":
         return <Separator className="mx-2 my-1.5 w-auto!" />
+      case "arc": {
+        const stop = pieceKey(host, item.key)
+        const { row } = block
+        return (
+          <ArcRow
+            arc={block}
+            stop={stop}
+            picked={stop === picked}
+            current={isCurrent(row.project.id, row.listed.pane)}
+          />
+        )
+      }
       case "more": {
         // A stop of the pick, which → or Enter opens, as a click does: the
         // rest shows, or a parent's children past three, and its first card
@@ -340,7 +357,15 @@ export function SectionView({
             // One that comes fades in; one that goes is gone.
             className={cn(
               "relative flow-root transition-opacity duration-(--dur) ease-(--ease) starting:opacity-0",
-              head && "[overflow-anchor:none]"
+              head && "[overflow-anchor:none]",
+              // The Arcs' folder is one card, drawn by its lines: each
+              // its part of the fill and the edge, the first and the last
+              // its corners (#2742, row 77).
+              arcLine(item) && [
+                "border-x border-foreground/10 bg-foreground/5 px-1",
+                !arcLine(items[i - 1]) && "rounded-t-card border-t pt-1",
+                !arcLine(items[i + 1]) && "rounded-b-card border-b pb-1",
+              ]
             )}
           >
             {item.kind === "card" ? card(item) : piece(item)}

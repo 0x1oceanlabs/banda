@@ -1,0 +1,109 @@
+import { ArcOrb } from "@banda/ui/components/arc-orb"
+import { Button } from "@banda/ui/components/button"
+import { FadeText } from "@banda/ui/components/fade-text"
+import { cn } from "@banda/ui/lib/utils"
+import { ChevronDownIcon } from "lucide-react"
+import { useContext } from "react"
+import { type Block, sectionKey } from "../model/inbox"
+import { useOpen } from "./open"
+import { pickProps } from "./usePick"
+import { ViewContext } from "./view"
+
+/** The fold of the Arcs' folder, in the list's view. */
+const FOLD = sectionKey("arcs")
+
+/**
+ * An Arc's line in the Arcs' folder (ADR 0187, decision 6; #2742, rows
+ * 78, 90 and 91): its orb, its name, the main Arc's bold, and how many
+ * of its messages the Person has not seen. The number is its engine's,
+ * the folded folder's the lists' sum, with a plus where that is at least
+ * so many: the line counts nothing. An Arc whose machine is out of reach
+ * is dim. A click, or Enter on the pick, opens it as a Task's card opens
+ * its Task (`pane.pick`). The folder's first line ends with the chevron
+ * that folds it, and every other keeps its room, so the counts stand in
+ * one column.
+ */
+export function ArcRow({
+  arc,
+  stop,
+  picked,
+  current,
+}: {
+  arc: Extract<Block, { kind: "arc" }>
+  /** Its key among the list's stops. */
+  stop: string
+  picked: boolean
+  /** It is the Task in focus. */
+  current: boolean
+}) {
+  const open = useOpen()
+  const view = useContext(ViewContext)
+  const { row, count, partial, folds } = arc
+  const { listed } = row
+  const away = listed.away === true
+  const said = count !== undefined || partial
+  return (
+    <div
+      data-arc={listed.id}
+      data-current={current || undefined}
+      className={cn(
+        "group/arc flex items-center gap-1 rounded-control pr-1 hover:bg-foreground/5",
+        current && "bg-foreground/8"
+      )}
+    >
+      <button
+        type="button"
+        {...pickProps(stop, picked)}
+        tabIndex={-1}
+        className={cn(
+          "flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-left text-ui outline-none",
+          away && "text-muted-foreground",
+          listed.arc?.main && "font-semibold"
+        )}
+        // The focus stays where it was: on the list, or in a Pane.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() =>
+          open("pane.pick", { project: row.project.id, pane: listed.pane })
+        }
+      >
+        <ArcOrb dim={away} />
+        <FadeText tip={listed.title} className="min-w-0 flex-1">
+          {listed.title}
+        </FadeText>
+        {said && (
+          <span
+            data-arc-count=""
+            aria-label={`${count ?? 0}${partial ? " or more" : ""} unread`}
+            className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-foreground/85 px-1 text-meta font-semibold text-background tabular-nums"
+          >
+            {count ?? 0}
+            {partial && "+"}
+          </span>
+        )}
+      </button>
+      {folds === undefined ? (
+        <span aria-hidden className="size-5 shrink-0" />
+      ) : (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          tabIndex={-1}
+          aria-expanded={!folds}
+          aria-label="The Arcs under it"
+          title="The Arcs under it"
+          data-arc-fold=""
+          className="size-5 shrink-0 text-muted-foreground"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => view?.toggle(FOLD)}
+        >
+          <ChevronDownIcon
+            className={cn(
+              "size-3.5 transition-[rotate] duration-150 ease-(--ease)",
+              !folds && "rotate-180"
+            )}
+          />
+        </Button>
+      )}
+    </div>
+  )
+}

@@ -24,7 +24,7 @@ import { type Here, sameData, sameEach } from "@banda/core"
 import { useHere } from "@banda/core/react"
 import type { PaneState } from "@banda/ui/pane"
 import { useCallback, useContext, useDeferredValue, useMemo } from "react"
-import { useLaterClock, useLists } from "../calls/stores"
+import { useArcs, useLaterClock, useLists } from "../calls/stores"
 import {
   type Named,
   NamingContext,
@@ -40,6 +40,7 @@ import type { Open, Opened, PaneRow } from "./model/panes"
 export function useSources() {
   return {
     lists: useLists(),
+    arcs: useArcs(),
     now: useLaterClock(),
     elsewhere: useElsewhere(),
     putOff: useNotNow(),
