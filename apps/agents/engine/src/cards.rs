@@ -122,9 +122,9 @@ pub fn of(
         }
     };
     if !waits {
-        let mut cards: Vec<_> = kept.map(card).collect();
-        cut(&mut cards, CARDS, |card| card.pinned.is_some());
-        return Cards::Latest(cards);
+        let mut kept: Vec<_> = kept.collect();
+        cut(&mut kept, CARDS, |task| task.pinned.is_some());
+        return Cards::Latest(kept.into_iter().map(card).collect());
     }
     // A card is made only for one that waits, and one more says a cut.
     let waiting = kept.filter(|task| counts::for_person(counts::counted(task, now, holds)));
