@@ -74,6 +74,7 @@ import {
   sidebarOf,
   startAgent,
   startWindow,
+  tasksOf,
   textOf,
   threadNamed,
   toastsOf,
@@ -102,14 +103,10 @@ test.afterEach(async () => {
   // (#3173): each is stopped first, and the window closes even when an
   // engine gone wrong refuses that.
   try {
-    if (current) {
-      const { tasks } = call(current, "agents.tasks") as {
-        tasks: { latest?: { turn: string; state: string } }[]
-      }
-      for (const { latest } of tasks)
+    if (current)
+      for (const { latest } of tasksOf(current))
         if (latest?.state === "running")
           call(current, "agents.stop", { turn: latest.turn })
-    }
   } finally {
     await current?.close()
     current = undefined

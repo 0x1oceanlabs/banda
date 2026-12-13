@@ -1200,8 +1200,9 @@ export function call(window: Window, method: string, params?: object) {
 
 /** Work's Thread named `title`, as the engine lists it; none until it is
  * listed, and with no latest turn until its first has begun. */
-export function threadNamed(window: Window, title: string) {
-  const { tasks: threads } = call(window, "agents.tasks") as {
+/** The window's Tasks, as `agents.tasks` lists them. */
+export function tasksOf(window: Window) {
+  const { tasks } = call(window, "agents.tasks") as {
     tasks: {
       id: string
       title: string
@@ -1209,7 +1210,11 @@ export function threadNamed(window: Window, title: string) {
       later?: { someday?: boolean; woke?: { by: string }; woke_seen?: string }
     }[]
   }
-  return threads.find((thread) => thread.title === title)
+  return tasks
+}
+
+export function threadNamed(window: Window, title: string) {
+  return tasksOf(window).find((thread) => thread.title === title)
 }
 
 export const sidebarOf = (page: Page) =>
