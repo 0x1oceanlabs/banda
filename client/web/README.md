@@ -127,7 +127,8 @@ PR.
   `pane.reopen` (Ctrl Shift T; `REOPEN` in `window/closing.ts`), asks it
   back by `workspaces.reopen`. + ends with "Reopen ‹its name›" while
   there is one, but while a Pane that is the same by its kind's
-  `identity` stands, which the engine does not know (`closedIn`). Only the root
+  `identity` stands, which the engine does not know (`closedIn` of
+  `tiling/card.ts`). Only the root
   takes `next/`, through its door, and `next/` takes of the Tiling the
   tile and what reads the arrangement, by name, and none of the old
   layout (`architecture.test.ts`). Today's window is frozen: fixes only,
