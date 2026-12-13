@@ -28,6 +28,7 @@ use crate::model::{
 use crate::touching::{Place, Toucher, Touches, diffed};
 use crate::{emit, lanes, plain, questions, store};
 use banda_kernel::{AgentId, Error, ModuleProject, Participant, Tx};
+pub(crate) use output::fit;
 use output::{Piece, Pieces, Text};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -837,6 +838,7 @@ impl Transcript {
             status,
             content,
             output: None,
+            more: false,
         };
         self.put(id, body, started, None).await
     }

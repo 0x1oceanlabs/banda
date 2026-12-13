@@ -286,6 +286,7 @@ mod tests {
                 status: ToolStatus::Done,
                 content: Vec::new(),
                 output: None,
+                more: false,
             },
             ..message(false, "")
         }

@@ -17,6 +17,7 @@ import {
   declineOnce,
   fromView,
   withPage,
+  withWhole,
   NOTHING,
   planOf,
   proposedPlan,
@@ -1238,4 +1239,25 @@ test("a Thread read in pages has the page before put ahead while it still begins
   // Read again since, it begins elsewhere: the page goes nowhere.
   const again = { ...latest, items: [said("h")], earlier: "h" }
   expect(withPage(again, pageOf(["c", "d"], "c"), "e")).toBe(again)
+})
+
+test("an entry a page cut is put whole in its place, only while it still says it was cut (P4-1a-2)", () => {
+  const ran = (text: string, more: boolean): Item => ({
+    id: "t",
+    author: agent,
+    at: 0,
+    body: {
+      kind: "tool",
+      title: "Run",
+      tool: "execute",
+      status: "done",
+      content: [],
+      output: { text, cut: false },
+      ...(more && { more }),
+    },
+  })
+  const page = { ...EMPTY, items: [ran("head", true)] }
+  const whole = withWhole(page, ran("head and the rest", false))
+  expect(whole.items[0]).toEqual(ran("head and the rest", false))
+  expect(withWhole(whole, ran("older", false))).toBe(whole)
 })

@@ -788,6 +788,11 @@ pub enum Body {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         output: Option<Output>,
+        /// A page cut its output or a text to their head: `agents.task`
+        /// with `entry` gives it whole (P4-1a-2). Never kept.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[ts(as = "Option<bool>", optional)]
+        more: bool,
     },
     /// What the Agent means to do in this turn, step by step.
     Plan {

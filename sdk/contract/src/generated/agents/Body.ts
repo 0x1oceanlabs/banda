@@ -51,7 +51,12 @@ content: Array<ToolContent>,
 /**
  * What the command printed.
  */
-output?: Output, } | { "kind": "plan", steps: Array<PlanStep>, } | { "kind": "question", title: string, choices: Array<Choice>, 
+output?: Output, 
+/**
+ * A page cut its output or a text to their head: `agents.task`
+ * with `entry` gives it whole (P4-1a-2). Never kept.
+ */
+more?: boolean, } | { "kind": "plan", steps: Array<PlanStep>, } | { "kind": "question", title: string, choices: Array<Choice>, 
 /**
  * A form to fill in, when the Harness asks for more than a choice.
  * Its choices then submit it or skip it.

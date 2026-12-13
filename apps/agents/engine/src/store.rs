@@ -4285,6 +4285,7 @@ mod tests {
                         image: image.clone(),
                     }],
                     output: None,
+                    more: false,
                 }
             } else {
                 Body::Message {
@@ -4349,6 +4350,7 @@ mod tests {
                 status: crate::model::ToolStatus::Running,
                 content: vec![ToolContent::Image { image: old.clone() }],
                 output: None,
+                more: false,
             },
         };
         put(&sql, summary.id, &item, None, None).unwrap();
@@ -4407,6 +4409,7 @@ mod tests {
             status: crate::model::ToolStatus::Done,
             content: Vec::new(),
             output: None,
+            more: false,
         }
     }
 
@@ -4952,6 +4955,7 @@ mod tests {
             thread: kept.thread,
             latest,
             before,
+            entry: None,
         };
         let whole = read(&kept.sql, &ask(None, None)).unwrap();
         assert_eq!(whole.items.len(), 10_000);
@@ -5002,6 +5006,7 @@ mod tests {
             thread: kept.thread,
             latest: Some(1),
             before: None,
+            entry: None,
         };
         let page = read(&kept.sql, &ask).unwrap();
         assert!(
@@ -5025,6 +5030,75 @@ mod tests {
         )
         .unwrap();
         assert_eq!(of(&whole), edits);
+    }
+
+    /// A page carries an ended tool's long output by its head and says
+    /// `more`; `entry` gives it whole; a running one comes whole (P4-1a-2).
+    #[test]
+    fn a_page_cuts_an_ended_tools_long_output_and_entry_gives_it_whole() {
+        use crate::model::{Output, ToolKind};
+        use crate::pages::{TaskAsk, read};
+        let kept = kept();
+        let (turn, _) = kept.asked("Run it");
+        let long = format!("a{}", "é".repeat(50 * 1024));
+        let ran = |status| Body::Tool {
+            title: "Run".into(),
+            about: None,
+            tool: ToolKind::Execute,
+            status,
+            content: vec![ToolContent::Text { text: long.clone() }],
+            output: Some(Output {
+                text: long.clone(),
+                exit: None,
+                cut: false,
+            }),
+            more: false,
+        };
+        let ended = kept.put(Some(turn), ran(ToolStatus::Done), None);
+        let running = kept.put(Some(turn), ran(ToolStatus::Running), None);
+        let ask = |latest, entry| TaskAsk {
+            thread: kept.thread,
+            latest,
+            before: None,
+            entry,
+        };
+        let texts = |body: &Body| match body {
+            Body::Tool {
+                content,
+                output,
+                more,
+                ..
+            } => {
+                let ToolContent::Text { text } = &content[0] else {
+                    unreachable!()
+                };
+                (text.len(), output.as_ref().unwrap().text.len(), *more)
+            }
+            _ => unreachable!(),
+        };
+        let page = read(&kept.sql, &ask(Some(10), None)).unwrap();
+        let of = |id| texts(&page.items.iter().find(|item| item.id == id).unwrap().body);
+        let head = 32 * 1024 - 1;
+        assert_eq!(of(ended), (head, head, true), "cut at a char's border");
+        assert_eq!(of(running), (long.len(), long.len(), false));
+
+        let whole = read(&kept.sql, &ask(None, Some(ended))).unwrap();
+        assert_eq!(whole.items.len(), 1);
+        assert_eq!(texts(&whole.items[0].body), (long.len(), long.len(), false));
+        let bare = read(&kept.sql, &ask(None, None)).unwrap();
+        assert!(
+            bare.items
+                .iter()
+                .all(|item| !matches!(item.body, Body::Tool { more: true, .. }))
+        );
+        let other = TaskAsk {
+            thread: ThreadId::new(),
+            ..ask(None, Some(ended))
+        };
+        assert!(
+            read(&kept.sql, &other).unwrap().items.is_empty(),
+            "of its own Task alone"
+        );
     }
 
     #[test]

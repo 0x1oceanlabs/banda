@@ -441,6 +441,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     retry,
     retryOn,
     readEarlier: live.readEarlier,
+    readWhole: live.readWhole,
     putOff:
       run &&
       ((until, resume) =>
