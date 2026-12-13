@@ -7,13 +7,13 @@
 import { readFileSync } from "node:fs"
 
 /** How many lines a ceiling stands above its file's, at least. */
-const ROOM = 20
+const LONG_ROOM = 20
 
 /** The ceiling of a file of `lines` (Roma 2026-12-12): its lines and at
- * least `ROOM` more, rounded up to 50, so two PRs that each add a few
+ * least `LONG_ROOM` more, rounded up to 50, so two PRs that each add a few
  * lines to a file whose ceiling was just set cannot meet at it. */
 export const longCeiling = (lines: number) =>
-  Math.ceil((lines + ROOM) / 50) * 50
+  Math.ceil((lines + LONG_ROOM) / 50) * 50
 
 /** The lines of `file`, a path whole. */
 export const linesOf = (file: string) =>

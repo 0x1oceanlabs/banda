@@ -81,8 +81,8 @@ function projectReads(source: string, file: string): string[] {
  * window's plan, WS10). What main gains goes into a part, not the root.
  * The ceiling is `longCeiling` of its lines, as the web's frames' are, so
  * PRs in flight that each add a few lines leave it alone, with no slack
- * above the rule's: a cut past a multiple of 50 lowers it (Roma
- * 2026-12-13, #3168).
+ * above the rule's: it falls as soon as the rule's falls (Roma 2026-12-13,
+ * #3168).
  */
 // list: desktop-main-lines
 const MAIN_LINES = 400
