@@ -64,7 +64,7 @@ impl Working {
 
 /// A drain, held until it drops: counted down as [`AtWork`] is.
 #[derive(Debug)]
-pub struct Drains(AtWork);
+pub struct Drains(#[allow(dead_code, reason = "held for its drop")] AtWork);
 
 /// One at work, counted until it drops.
 #[derive(Debug)]
