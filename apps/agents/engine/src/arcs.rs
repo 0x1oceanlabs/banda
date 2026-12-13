@@ -28,10 +28,10 @@ use ts_rs::TS;
 pub const ELECT: &str = "arc-main";
 
 /// How often an election runs: as an engine starts it first lets the
-/// network join, then reads again while a machine of the Person's does
-/// not answer, or its write failed, some hour in all, ten minutes apart
-/// at the end, to heal two mains (#3206); a write that failed waits for
-/// the next start.
+/// network join. At a start, or where a machine of the Person's did not
+/// answer, it reads on while a main is here, and while its write failed,
+/// some hour in all, ten minutes apart at the end, to heal two mains
+/// (#3206); a write that failed waits for the next start.
 const ELECT_TRIES: u32 = 16;
 
 /// The try from which an election at a start elects among the machines
@@ -265,11 +265,14 @@ async fn pass(project: &ModuleProject, how: Pass) -> Result<bool, Error> {
         let read = project.read_everywhere("arcs", author, serde_json::json!({}));
         let (listed, answered, reached) = gathered::<ArcOf>(read.await);
         let local: Vec<_> = arcs.iter().map(|(arc, _)| *arc).collect();
-        let (elects, started) = match how {
-            Pass::Elects { started, early } => (answered && reached || early, started),
+        // It reads on, while a main is here, at a start, or where it may
+        // have elected beside a main it did not read.
+        let whole = answered && reached;
+        let (elects, heals) = match how {
+            Pass::Elects { started, early } => (whole || early, started || !whole),
             Pass::ReadsOn => (false, false),
         };
-        let (writes, reads) = decide(&local, &mains, &listed, elects, started);
+        let (writes, reads) = decide(&local, &mains, &listed, elects, heals);
         waits |= reads;
         for (arc, main) in writes {
             // Not written, it reads again: the Arc may be archived since.
@@ -293,19 +296,21 @@ async fn pass(project: &ModuleProject, how: Pass) -> Result<bool, Error> {
 /// machine answered or it is early enough ([`ELECT_EARLY`]), the oldest
 /// awake is elected by its own Project, so a machine away holds no
 /// election (#3206); until a main is read here, it reads again, as that
-/// election may have ended, and one written reads once more.
+/// election may have ended, and one written reads once more. Where it
+/// `heals`, it reads on while a main is here, to turn it back once a
+/// lower one is read.
 fn decide(
     arcs: &[ThreadId],
     mains: &[ThreadId],
     listed: &[ArcOf],
     elects: bool,
-    started: bool,
+    heals: bool,
 ) -> (Vec<(ThreadId, bool)>, bool) {
     let theirs = listed.iter().filter(|arc| arc.main).map(|arc| arc.task);
     if let Some(lowest) = mains.iter().copied().chain(theirs).min() {
         let others = mains.iter().filter(|main| **main != lowest);
         let back = others.map(|main| (*main, false)).collect();
-        return (back, started && !mains.is_empty());
+        return (back, heals && !mains.is_empty());
     }
     if !elects {
         return (Vec::new(), true);
