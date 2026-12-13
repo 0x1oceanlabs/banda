@@ -114,7 +114,7 @@ fn walk(code: &str) -> Vec<(&str, Inside)> {
 
 /// What `line` holds after its attributes, `#[…]` each: a field or an
 /// arm may follow its `#[cfg(test)]` on the same line.
-fn after_attributes(line: &str) -> &str {
+pub fn after_attributes(line: &str) -> &str {
     let mut rest = line.trim_start();
     while let Some(attribute) = rest.strip_prefix("#[") {
         let mut depth = 1;

@@ -966,6 +966,88 @@ fn the_width_counts_a_blocks_own_members_and_no_comment_nor_test() {
     assert_eq!(methods(&more, "impl Module {", true), 2);
 }
 
+/// How many `pub` declarations `code` holds outside its tests, comments and
+/// strings: an item, a method, a field or a re-export written `pub `, each
+/// once. `pub(crate)`, `pub(super)` and `pub(in …)` stay inside the
+/// crate, and are not counted.
+fn pub_items(code: &str) -> usize {
+    (cut::plain(code).iter())
+        .filter(|line| cut::after_attributes(line).starts_with("pub "))
+        .count()
+}
+
+/// Each kernel module's surface, by file and its `pub` declarations
+/// (#3168, Roma 2026-12-13): a module grows deeper, behind what it shows,
+/// not wider. A split into a file of its own that widens what the kernel
+/// shows rises the list; a narrowing lowers it. A list that only falls.
+// list: kernel-pub-items
+const PUB_ITEMS: &[(&str, usize)] = &[
+    ("kernel/base/src/ids.rs", 4),
+    ("kernel/base/src/lib.rs", 5),
+    ("kernel/base/src/refusal.rs", 19),
+    ("kernel/src/access.rs", 34),
+    ("kernel/src/api.rs", 14),
+    ("kernel/src/apps.rs", 7),
+    ("kernel/src/backup.rs", 28),
+    ("kernel/src/copies.rs", 32),
+    ("kernel/src/cursors.rs", 8),
+    ("kernel/src/devices.rs", 53),
+    ("kernel/src/environment.rs", 25),
+    ("kernel/src/error.rs", 2),
+    ("kernel/src/events.rs", 15),
+    ("kernel/src/export.rs", 1),
+    ("kernel/src/fence.rs", 8),
+    ("kernel/src/foreign.rs", 5),
+    ("kernel/src/gh.rs", 5),
+    ("kernel/src/handed.rs", 6),
+    ("kernel/src/hands.rs", 10),
+    ("kernel/src/held.rs", 1),
+    ("kernel/src/host.rs", 44),
+    ("kernel/src/host/beneath.rs", 15),
+    ("kernel/src/host/windows.rs", 6),
+    ("kernel/src/https.rs", 2),
+    ("kernel/src/ids.rs", 5),
+    ("kernel/src/kernel.rs", 37),
+    ("kernel/src/lib.rs", 74),
+    ("kernel/src/listens.rs", 3),
+    ("kernel/src/members.rs", 17),
+    ("kernel/src/methods.rs", 53),
+    ("kernel/src/module.rs", 30),
+    ("kernel/src/named.rs", 7),
+    ("kernel/src/outbox.rs", 22),
+    ("kernel/src/passes.rs", 4),
+    ("kernel/src/peers.rs", 24),
+    ("kernel/src/processes.rs", 6),
+    ("kernel/src/project.rs", 115),
+    ("kernel/src/projects.rs", 18),
+    ("kernel/src/pty.rs", 16),
+    ("kernel/src/reach.rs", 8),
+    ("kernel/src/registry.rs", 8),
+    ("kernel/src/router.rs", 12),
+    ("kernel/src/scopes.rs", 17),
+    ("kernel/src/sign.rs", 16),
+    ("kernel/src/started.rs", 15),
+    ("kernel/src/store.rs", 12),
+    ("kernel/src/store/off.rs", 3),
+    ("kernel/src/tables.rs", 5),
+    ("kernel/src/watching.rs", 6),
+    ("kernel/src/window.rs", 11),
+    ("kernel/src/working.rs", 10),
+];
+
+#[test]
+fn the_kernels_modules_show_no_more_than_the_list_holds() {
+    let kernel = ["kernel/src", "kernel/base/src"].map(|folder| repository().join(folder));
+    let found = counted(&kernel, |_, _, code| pub_items(code));
+    falls(found, PUB_ITEMS, "the kernel's pub items");
+}
+
+#[test]
+fn a_pub_item_counts_once_and_no_narrower_one_nor_test() {
+    let code = "pub struct Open {\n    pub name: String,\n    pub(crate) kept: u8,\n    #[serde(default)] pub said: bool,\n}\nimpl Open {\n    pub fn new() -> Self {}\n    pub(super) fn inner() {}\n    fn own() {}\n}\npub use crate::Other;\n// pub fn said() {}\nconst TEXT: &str = \"\n pub fn not() {}\n\";\n#[cfg(test)]\nmod tests {\n    pub fn tried() {}\n}";
+    assert_eq!(pub_items(code), 5);
+}
+
 /// How often `code` writes to the file system: it writes, makes, removes,
 /// renames or copies a file or a folder, by std's `fs::` or tokio's, opens
 /// one to write (`File::create`, `OpenOptions`, `File::options`), or
