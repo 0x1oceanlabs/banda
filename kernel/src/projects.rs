@@ -332,7 +332,7 @@ const PROJECTS: &str = "projects";
 const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// How many looks go by before a Project that did not open is tried
-/// again: a whole open, not a folder's `is_dir`, so every 30 s.
+/// again, after the first look: a whole open, not a folder's `is_dir`.
 const TRY_AGAIN: u32 = 15;
 
 /// The kernel's one fact of this machine's Projects (ADR 0127): one for
@@ -367,6 +367,12 @@ pub enum ProjectChange {
     Located,
     /// It was forgotten.
     Removed,
+}
+
+/// Refuses where another Banda holds the Project's data, as one closed
+/// may be: its data is not this one's to write.
+fn free(data: &Path) -> Result<(), Error> {
+    crate::project::locked(&data.join(crate::project::LOCK)).map(drop)
 }
 
 /// What the list `now` says otherwise than `was`, a fact for each Project.
@@ -623,7 +629,7 @@ impl Kernel {
                     return;
                 }
                 for (id, folder, failed) in closed {
-                    if !folder.is_dir() || (failed && looked % TRY_AGAIN != 0) {
+                    if !folder.is_dir() || (failed && looked > 1 && looked % TRY_AGAIN != 0) {
                         continue;
                     }
                     let _adding = kernel.adding.lock().await;
@@ -946,11 +952,17 @@ impl Kernel {
         };
         let mut found = manifest.clone();
         found.folder = folder.to_owned();
-        found.write(&data)?;
+        // Tried again where it was, it writes nothing: another Banda may hold it.
+        let moved = found.folder != manifest.folder;
+        if moved {
+            found.write(&data)?;
+        }
         let project = match self.open_project(data.clone(), *found).await {
             Ok(project) => project,
             Err(error) => {
-                let _ = manifest.write(&data);
+                if moved {
+                    let _ = manifest.write(&data);
+                }
                 return Err(error.into());
             }
         };
@@ -1027,6 +1039,7 @@ impl Kernel {
                 (summary, changed.then(|| open.clone()))
             }
             Entry::Closed { data, manifest, .. } => {
+                free(data)?;
                 manifest.change_in(data, said)?;
                 (entry.summary(), None)
             }
@@ -1199,9 +1212,9 @@ impl Kernel {
                 Some(target) => project.move_to(target, change),
                 None => project.change(change),
             },
-            Entry::Closed { data, manifest, .. } => {
-                manifest.change_in(data, change).map(|()| entry.summary())
-            }
+            Entry::Closed { data, manifest, .. } => (free(data))
+                .and_then(|()| manifest.change_in(data, change))
+                .map(|()| entry.summary()),
         };
         drop(projects);
         let summary = result?;
@@ -1307,6 +1320,9 @@ impl Kernel {
                     "This Project has {said} (projects.uncopy)."
                 )));
             }
+        }
+        if let Some(Entry::Closed { data, .. }) = self.projects.read().await.get(&project) {
+            free(data)?;
         }
         let Some(entry) = self.projects.write().await.remove(&project) else {
             return Ok(());

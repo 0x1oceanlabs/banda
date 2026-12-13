@@ -324,7 +324,10 @@ impl KernelBuilder {
                 Err(error) => {
                     // Listed with why, and tried again (#2820).
                     tracing::error!(data = %data.display(), %error, "a Project did not open");
-                    let why = Some(crate::Refusal::from(error).message);
+                    let why = Some(match error {
+                        crate::Error::Refused(refused) => refused.message,
+                        other => other.to_string(),
+                    });
                     let manifest = Box::new(manifest);
                     Entry::Closed {
                         data,

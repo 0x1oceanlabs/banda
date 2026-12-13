@@ -151,7 +151,7 @@ impl Entry {
         match self {
             Entry::Open(project) => project.summary(),
             Entry::Closed { manifest, why, .. } => {
-                let mut summary = manifest.summary(why.is_none());
+                let mut summary = manifest.summary(true);
                 summary.closed = why.clone();
                 summary
             }
@@ -230,11 +230,12 @@ pub struct ProjectSummary {
     /// One Thread's Project, in No Project (ADR 0046): its name is empty, and
     /// the Project pickers leave it out.
     pub scratch: bool,
-    /// Its folder was gone as the engine started: none of its Threads
-    /// open until the Person locates it (`projects.locate`).
+    /// It is not open: its folder was gone as the engine started, and none
+    /// of its Threads open until the Person locates it (`projects.locate`);
+    /// or, with `closed`, it did not open.
     pub missing: bool,
-    /// Why it did not open, in the engine's words; it is tried again
-    /// (#2820).
+    /// Why it did not open, in the engine's words, its folder there: it is
+    /// tried again (#2820).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub closed: Option<String>,
