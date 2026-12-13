@@ -32,15 +32,9 @@ import {
   useRef,
 } from "react"
 import { leads } from "../registry"
-import { cardOf, givenBack, sided } from "../tiling/card"
+import { cardOf, givenBack, sided, sized } from "../tiling/card"
 import { useTiled } from "../tiling/kept"
-import {
-  current,
-  entries,
-  type Entry,
-  free,
-  type Workspaces,
-} from "../tiling/model"
+import { current, entries, type Entry, type Workspaces } from "../tiling/model"
 import { type Frame, PaneFrame } from "../tiling/PaneFrame"
 import { type Shows, useShows } from "../tiling/shows"
 import { drawnCard } from "../tiling/tiles"
@@ -174,16 +168,9 @@ export const Card = memo(function Card({
   }, [gone, own])
   // The Agent's column as wide as the Person dragged it, which is its
   // column's width, the engine's to keep; none asks for the look's.
-  const size = (share: number | undefined) => {
-    const column = columns?.thread
-    if (column === undefined) return
-    void own.arrange({
-      command: {
-        method: "workspaces.size",
-        params: { column, ...(share !== undefined && { width: free(share) }) },
-      },
-    })
-  }
+  const agent = columns?.thread
+  const size = (share: number | undefined) =>
+    agent !== undefined && void own.arrange(sized(agent, share))
   // What + opens joins the Group, from its Thread, else the Pane in front.
   const from = lead ?? panes[front]
   const plus = useMemo(
@@ -193,7 +180,6 @@ export const Card = memo(function Card({
   // The Agent alone across the card ends its head with the way to what
   // stands beside it: the panel it hides, or + while it has none.
   const unseen = hides && panes.some(marked)
-  const agent = columns?.thread
   const head = useMemo(
     () =>
       hides && agent !== undefined ? (
@@ -215,7 +201,9 @@ export const Card = memo(function Card({
       inert={covered}
       className={cn(
         "absolute inset-x-2 top-0 bottom-2 grid grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile",
-        beside ? "grid-cols-[var(--agent-width)_minmax(0,1fr)]" : "grid-cols-1"
+        beside
+          ? "grid-cols-[var(--agent-drag,var(--agent-width))_minmax(0,1fr)]"
+          : "grid-cols-1"
       )}
       style={
         width === undefined

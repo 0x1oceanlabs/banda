@@ -8,7 +8,7 @@
  */
 import { logged, type Plan } from "./arrange"
 import type { Entry, Workspace } from "./model"
-import { runOf, share } from "./model"
+import { free, runOf, share } from "./model"
 
 type InCard = {
   /** The Group's Thread, its Agent's column: the Pane that leads it.
@@ -115,6 +115,17 @@ export function cardOf(
 export function sided(column: string, full: boolean): Plan {
   return {
     command: { method: "workspaces.maximize", params: { column, full } },
+  }
+}
+
+/** What keeps the Agent's `column` a `share` of the card wide, as the
+ * Person dragged it (`workspaces.size`); with none, the look's own. */
+export function sized(column: string, share?: number): Plan {
+  return {
+    command: {
+      method: "workspaces.size",
+      params: { column, ...(share !== undefined && { width: free(share) }) },
+    },
   }
 }
 
