@@ -232,6 +232,9 @@
      past it, and scroll on under it. */
   --sidebar-width: 16rem;
   --sidebar-inset: 0px;
+  /* The Agent's column in the new window's card, beside its Panes
+     (#2742, row 35): 42% of the card, never under 340 px nor over 600. */
+  --agent-width: clamp(21.25rem, 42%, 37.5rem);
   /* Scrollbars as T3 Code draws them: a thin thumb in the border's
      colour on no track, as the ScrollArea's. The terminal's too. */
   --app-scrollbar-width: 6px;

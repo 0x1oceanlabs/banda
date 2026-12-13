@@ -56,12 +56,18 @@ export function useKeys(next = false) {
 }
 
 /**
- * The actions but the Tiling's. The new window draws no Pane yet (ADR
- * 0188), so there the Tiling's keys are not in force and its menu lists
- * none: a press closes or moves nothing the Person does not see. `banda
- * act` still runs one. They come back as the card draws the Panes.
+ * The actions but the Tiling's that one card has no use for. The new
+ * window (ADR 0188) draws the Group in focus alone, so there a key that
+ * moves a column, sizes it or goes to a workspace is not in force and
+ * its menu lists none: a press moves nothing the Person does not see.
+ * `banda act` still runs one. What the card draws has its keys: a new
+ * Pane and the close of the one in focus. The others come back with
+ * what they move.
  */
-const TILING = new Set<string>(TILING_ACTIONS.map((action) => action.id))
+const IN_CARD: ReadonlySet<string> = new Set(["pane.new", "pane.close"])
+const TILING = new Set<string>(
+  TILING_ACTIONS.map((action) => action.id).filter((id) => !IN_CARD.has(id))
+)
 export const NOT_TILING = ACTIONS.filter((action) => !TILING.has(action.id))
 
 /** The scopes whose keys work with the mod still held too, as the
