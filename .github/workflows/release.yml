@@ -303,8 +303,9 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # Banda Dev's installer for Windows x64, per user and unsigned (ADR 0090,
-  # step 6), packed beside the Mac's: added to the release once it is out,
+  # Banda Dev's installer for Windows x64, per user (ADR 0090, step 6),
+  # signed where the environment `release` names Artifact Signing's account
+  # (#3095), packed beside the Mac's: added to the release once it is out,
   # so Linux never waits for Windows either. release-windows.yml installs,
   # reinstalls and uninstalls one, for a PR that changes the installer.
   windows:
@@ -313,10 +314,14 @@ jobs:
     if: needs.which.outputs.build == 'true'
     runs-on: windows-2025
     timeout-minutes: 60
-    # A pack that publishes signs from the environment `release`, which holds
+    # A pack that publishes signs from the environment `release`, which names
     # Artifact Signing's account and only main reaches (#3095): a PR's has
-    # none, and packs unsigned.
+    # none, and packs unsigned. It signs in by GitHub's OIDC token, as the
+    # Entra app trusts this repository's environment: no secret is kept.
     environment: ${{ needs.which.outputs.publish == 'true' && 'release' || '' }}
+    permissions:
+      contents: read
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -353,14 +358,19 @@ jobs:
             ~/AppData/Local/electron-builder/Cache
           key: electron-windows-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: electron-windows-
+      # Azure's CLI signed in for the hour of the pack, which Artifact
+      # Signing's PowerShell module signs by.
+      - if: vars.AZURE_SIGNING_ENDPOINT != ''
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
       - name: pack
         env:
           BANDA_VERSION: ${{ needs.which.outputs.version }}
-          # Read by electron-builder.config.mjs and electron-builder; empty
-          # outside the environment `release`, so nothing is signed.
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          # Read by electron-builder.config.mjs; empty outside the
+          # environment `release`, so nothing is signed.
           AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
           AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
           AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
@@ -374,15 +384,22 @@ jobs:
           dist=client/desktop/dist/${{ matrix.app }}
           [[ -d $dist ]] || dist=client/desktop/dist
           echo "DIST=$dist" >> "$GITHUB_ENV"
-      # Where it signs, the installer and every .exe the app carries are
-      # signed, validly, by the publisher named, or the pack fails: no
-      # unsigned Dev is published (#3095).
+      # A pack that publishes: where it signs, the installer and every .exe
+      # the app carries are signed, validly, by the publisher named, or the
+      # pack fails (#3095). A commit from before signing came, or a
+      # `release` that names no account, packs unsigned, and says so.
       - name: signed
-        if: vars.AZURE_SIGNING_ENDPOINT != ''
+        if: needs.which.outputs.publish == 'true'
         shell: pwsh
         env:
+          ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
           PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
         run: |
+          if (-not $env:ENDPOINT -or -not (Select-String -Quiet azureSignOptions client/desktop/electron-builder.config.mjs)) {
+            Write-Output "::warning::Windows' files are not signed: no Artifact Signing account in the environment release, or a commit from before signing"
+            exit 0
+          }
+          if (-not $env:PUBLISHER) { Write-Output "::error::AZURE_SIGNING_PUBLISHER is not set"; exit 1 }
           $files = @(Get-ChildItem "$env:DIST/*-x64.exe") + @(Get-ChildItem -Recurse "$env:DIST/win-unpacked" -Filter *.exe)
           $wrong = $files | Where-Object {
             $signature = Get-AuthenticodeSignature $_.FullName

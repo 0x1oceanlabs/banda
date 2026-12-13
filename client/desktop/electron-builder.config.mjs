@@ -12,14 +12,14 @@ if (!version) throw new Error("BANDA_VERSION names the version to pack.")
 
 // Windows' files signed by Artifact Signing (#3095, slice 3), where the
 // release environment names its account: every .exe the app carries and
-// the installer, timestamped by the service's own server. The credentials
-// are AZURE_TENANT_ID, AZURE_CLIENT_ID and AZURE_CLIENT_SECRET, which
-// electron-builder reads itself. Elsewhere, as a PR's pack, unsigned.
+// the installer, timestamped by the service's own server, as Azure's CLI
+// is signed in (release.yml). Elsewhere, as a PR's pack, unsigned.
 const signing = process.env.AZURE_SIGNING_ENDPOINT && {
   endpoint: process.env.AZURE_SIGNING_ENDPOINT,
   codeSigningAccountName: process.env.AZURE_SIGNING_ACCOUNT,
   certificateProfileName: process.env.AZURE_SIGNING_PROFILE,
-  // The certificate's CN, which electron-updater checks an update by.
+  // The certificate's CN, written into app-update.yml for electron-updater,
+  // which older Bandas update by.
   publisherName: process.env.AZURE_SIGNING_PUBLISHER,
 }
 
