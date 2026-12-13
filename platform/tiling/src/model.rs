@@ -1491,7 +1491,7 @@ pub(crate) mod tests {
     }
 
     /// Each workspace's columns, each column's Panes by their args' `n`.
-    fn layout(list: &Arrangement) -> Vec<Vec<Vec<u64>>> {
+    pub(crate) fn layout(list: &Arrangement) -> Vec<Vec<Vec<u64>>> {
         list.iter()
             .map(|w| {
                 (w.columns.iter())
