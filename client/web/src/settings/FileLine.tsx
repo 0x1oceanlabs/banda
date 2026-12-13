@@ -40,18 +40,25 @@ export function FileLine({
   of: Class
   named: Whose
 }) {
-  const { folders, name } = partsOf(path ? tilde(path) : file)
   return (
     <p
       data-whose={file}
       className="-mt-2 flex min-w-0 flex-wrap items-center gap-x-1.5 px-1 text-small text-muted-foreground"
     >
-      <span title={path} className="flex min-w-0 font-mono">
-        <span className="truncate">{folders}</span>
-        <span className="shrink-0">{name}</span>
-      </span>
+      <CutPath path={path ? tilde(path) : file} title={path} />
       <span aria-hidden>·</span>
       <WhoseMark of={of} named={named} />
     </p>
+  )
+}
+
+/** `path` in mono, cut in its folders where it is long, its name kept. */
+export function CutPath({ path, title }: { path: string; title?: string }) {
+  const { folders, name } = partsOf(path)
+  return (
+    <span title={title} className="flex min-w-0 font-mono">
+      <span className="truncate">{folders}</span>
+      <span className="shrink-0">{name}</span>
+    </span>
   )
 }

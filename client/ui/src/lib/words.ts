@@ -148,6 +148,7 @@ export function fullDate(at: number): string {
 /** A file's size: "16 KB", "4.2 MB", "184 MB", "1.3 GB"; one digit after
  * the point below ten. */
 export function bytes(size: number): string {
+  if (size === 1) return "1 byte"
   let at = 0
   let shown = size
   // What rounds to 1000 shows in the next unit: "1.0 MB", never "1000 KB".
@@ -156,7 +157,6 @@ export function bytes(size: number): string {
     at += 1
   }
   const digits = at > 0 && shown < 9.95 ? 1 : 0
-  if (size === 1) return "1 byte"
   return `${shown.toFixed(digits)} ${UNITS[at]}`
 }
 

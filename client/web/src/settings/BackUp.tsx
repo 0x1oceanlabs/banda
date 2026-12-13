@@ -18,7 +18,7 @@ import { useRead } from "@banda/ui/hooks/use-read"
 import { bytes, duration } from "@banda/ui/lib/words"
 import { ArchiveIcon, CircleCheckIcon } from "lucide-react"
 import { PhraseDialog } from "../devices/PhraseDialog"
-import { partsOf } from "./whose"
+import { CutPath } from "./FileLine"
 
 /** A path that stayed out of a Project's file, and why. */
 type LeftOut = Answer<"projects.backup">["left_out"][number]
@@ -39,6 +39,10 @@ type Made = {
  * made in; Banda keeps them nowhere else. */
 let unkept: readonly string[] | undefined
 
+/** Whether the network has a recovery phrase, once a read or a keeping
+ * here said so: what the page need not ask again, Project by Project. */
+let phraseMade = false
+
 /** The Backup group of `project`'s settings, on `engine`, its machine's. */
 export function BackUpGroup({
   engine,
@@ -48,63 +52,50 @@ export function BackUpGroup({
   project: ProjectSummary
 }) {
   const [to, setTo] = useState(() => fileFor(project.name, Date.now()))
-  const [made, setMade] = useState<Made>()
-  const [words, setShown] = useState(() => unkept)
-  const setWords = (made: readonly string[] | undefined) => {
-    unkept = made
-    setShown(made)
-  }
+  const [answer, setAnswer] = useState<Made>()
   const [showing, setShowing] = useState(false)
+  const words = unkept
   const { busy, problem, act } = useAct()
   // Where the keys go back as the dialog closes: its button is off while
   // the phrase is made, and keys that fell out of the Sheet take it away.
   const field = useRef<HTMLInputElement>(null)
-  // Whether the network has a recovery phrase yet: only its owner reads
-  // it, and for anyone else the engine says what a backup needs.
-  const read = useCallback(
-    () => engine.call("network.list", {}).then((listed) => listed.recovery),
-    [engine]
-  )
+  // Whether the network has a recovery phrase: only its owner reads it,
+  // and for anyone else the engine says what a backup needs.
+  const read = useCallback(async () => {
+    const listed = await engine.call("network.list", {})
+    phraseMade ||= listed.recovery !== undefined
+    return phraseMade
+  }, [engine])
   const recovery = useRead(read)
-  // A phrase kept here, or found made since the read.
-  const [known, setKnown] = useState(false)
   const first =
     words !== undefined ||
-    (!known && recovery.state === "ready" && recovery.value === undefined)
-  // A second press while the first is asked waits for none of it: a
-  // second phrase would replace the first.
-  const starting = useRef(false)
+    (!phraseMade && recovery.state === "ready" && !recovery.value)
 
   const backUp = async () => {
-    setMade(undefined)
+    setAnswer(undefined)
     const started = Date.now()
     const file = to.trim()
-    const ask = { project: project.id, to: file }
-    const backed = await act(() => engine.call("projects.backup", ask))
+    const backed = await act(() =>
+      engine.call("projects.backup", { project: project.id, to: file })
+    )
     if (!backed) return
     const took = Date.now() - started
     const left = leftByWhy(backed.left_out)
-    setMade({ to: file, size: backed.size, took, left })
+    setAnswer({ to: file, size: backed.size, took, left })
   }
   const start = async () => {
-    if (starting.current) return
-    starting.current = true
-    await ask().finally(() => (starting.current = false))
-  }
-  const ask = async () => {
     if (words) return setShowing(true)
     if (!first) return backUp()
-    // Asked again: a phrase made elsewhere since is the one, never
-    // replaced by a second.
-    const listed = await act(() => engine.call("network.list", {}))
-    if (!listed) return
-    if (listed.recovery !== undefined) {
-      setKnown(true)
-      return backUp()
-    }
-    const phrase = await act(() => engine.call("network.phrase", {}))
+    // Asked again, in one act with the phrase: one made elsewhere since
+    // is the one, never replaced by a second.
+    const phrase = await act(async () => {
+      const listed = await engine.call("network.list", {})
+      phraseMade ||= listed.recovery !== undefined
+      return phraseMade ? null : await engine.call("network.phrase", {})
+    })
+    if (phrase === null) return backUp()
     if (!phrase) return
-    setWords(phrase.words)
+    unkept = phrase.words
     setShowing(true)
   }
 
@@ -155,7 +146,7 @@ export function BackUpGroup({
               {problem}
             </p>
           )}
-          {made && <Answer made={made} />}
+          {answer && <Backed made={answer} />}
         </div>
       </RowFrame>
       <PhraseDialog
@@ -164,9 +155,9 @@ export function BackUpGroup({
         back={field}
         onClose={() => setShowing(false)}
         onKept={() => {
+          unkept = undefined
+          phraseMade = true
           setShowing(false)
-          setWords(undefined)
-          setKnown(true)
           void backUp()
         }}
       />
@@ -175,16 +166,12 @@ export function BackUpGroup({
 }
 
 /** What a backup made: where, how big, how long, and what stayed out. */
-function Answer({ made }: { made: Made }) {
-  const { folders, name } = partsOf(made.to)
+function Backed({ made }: { made: Made }) {
   return (
     <div className="flex flex-col gap-2 rounded-card bg-muted/50 p-3 text-meta">
       <div className="flex items-center gap-2">
         <CircleCheckIcon className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="flex min-w-0 font-mono" title={made.to}>
-          <span className="truncate">{folders}</span>
-          <span className="shrink-0">{name}</span>
-        </span>
+        <CutPath path={made.to} title={made.to} />
         <span className="shrink-0 text-muted-foreground">
           {bytes(made.size)}
           {made.took >= 1000 && ` · ${duration(made.took)}`}
@@ -246,9 +233,8 @@ function leftByWhy(left: readonly LeftOut[]): { why: Left; paths: string[] }[] {
 /** The file a backup of `name` made on the day `at` goes to, by default:
  * `~/Backups/atlas-2026-12-13.banda`. */
 export function fileFor(name: string, at: number): string {
-  const day = new Date(at)
-  const pad = (n: number) => String(n).padStart(2, "0")
-  const date = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
+  // Canada's English writes a local day as 2026-12-13.
+  const date = new Intl.DateTimeFormat("en-CA").format(at)
   const safe = name.trim().replace(/[\s/\\:*?"<>|]+/g, "-") || "project"
   return `~/Backups/${safe}-${date}.banda`
 }
