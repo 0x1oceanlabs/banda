@@ -52,16 +52,26 @@ const MOST_IMAGE_BYTES: usize = 80 * MB;
 /// The largest file Banda keeps for a message to point at.
 const LARGEST_FILE: usize = 20 * MB;
 
-/// The name a file Banda keeps for a message is given, from the name it
-/// came with: its last part, its spaces dashes, so `@` reads its path
-/// back whole; refused if it is too large, or has no name left.
-pub fn kept_name(name: &str, bytes: &[u8]) -> Result<String, Refusal> {
-    if bytes.len() > LARGEST_FILE {
+/// Refuses `size` bytes past `largest`, in words that say `what` they are.
+fn at_most(size: u64, largest: usize, what: &str) -> Result<(), Refusal> {
+    if size > largest as u64 {
         return Err(Refusal::invalid(format!(
-            "A file can be at most {} MB.",
-            LARGEST_FILE / MB
+            "{what} can be at most {} MB.",
+            largest / MB
         )));
     }
+    Ok(())
+}
+
+/// Whether a file of `size` bytes may be kept for a message.
+pub fn may_keep(size: u64) -> Result<(), Refusal> {
+    at_most(size, LARGEST_FILE, "A file")
+}
+
+/// The name a file Banda keeps for a message is given, from the name it
+/// came with: its last part, its spaces dashes, so `@` reads its path
+/// back whole; refused if it has no name left.
+pub fn kept_name(name: &str) -> Result<String, Refusal> {
     let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
     let kept: String = last
         .chars()
@@ -73,6 +83,16 @@ pub fn kept_name(name: &str, bytes: &[u8]) -> Result<String, Refusal> {
         return Err(Refusal::invalid("A file needs a name."));
     }
     Ok(kept)
+}
+
+/// Whether `size` bytes may go up for an image `attach` takes, or a file
+/// `keep` takes (`agents.upload`): at most what that command takes, so a
+/// ticket is never for more.
+pub fn may_upload(image: bool, size: u64) -> Result<(), Refusal> {
+    match image {
+        true => at_most(size, LARGEST_IMAGE, "An image"),
+        false => may_keep(size),
+    }
 }
 
 /// The kind of image `bytes` are by their first bytes, of those a
@@ -89,21 +109,22 @@ pub fn image_kind(bytes: &[u8]) -> Option<&'static str> {
 
 /// Whether `bytes` can go with a message as an image of kind `mime`.
 pub fn may_attach(mime: &str, bytes: &[u8]) -> Result<(), Refusal> {
-    if !IMAGE_KINDS.iter().any(|(kind, _)| *kind == mime) {
-        return Err(Refusal::invalid(
-            "A message can carry PNG, JPEG, GIF and WebP images.",
-        ));
-    }
-    if bytes.len() > LARGEST_IMAGE {
-        return Err(Refusal::invalid(format!(
-            "An image can be at most {} MB.",
-            LARGEST_IMAGE / MB
-        )));
-    }
+    may_carry_kind(mime)?;
+    at_most(bytes.len() as u64, LARGEST_IMAGE, "An image")?;
     if image_kind(bytes) != Some(mime) {
         return Err(Refusal::invalid(format!(
             "This file is not a {mime} image."
         )));
+    }
+    Ok(())
+}
+
+/// Whether a message can carry an image of kind `mime`.
+pub fn may_carry_kind(mime: &str) -> Result<(), Refusal> {
+    if !IMAGE_KINDS.iter().any(|(kind, _)| *kind == mime) {
+        return Err(Refusal::invalid(
+            "A message can carry PNG, JPEG, GIF and WebP images.",
+        ));
     }
     Ok(())
 }
@@ -260,14 +281,13 @@ mod tests {
 
     #[test]
     fn a_kept_file_is_named_so_its_path_reads_back_whole() {
-        let name = |name: &str| kept_name(name, b"x");
+        let name = kept_name;
         assert_eq!(name("notes.md").unwrap(), "notes.md");
         assert_eq!(name("/home/me/My Notes.txt").unwrap(), "My-Notes.txt");
         assert_eq!(name("C:\\work\\a@b.rs").unwrap(), "ab.rs");
         assert!(name("..").is_err());
         assert!(name("dir/").is_err());
-        let large = vec![0; LARGEST_FILE + 1];
-        assert!(kept_name("big.bin", &large).is_err());
+        assert!(may_keep(LARGEST_FILE as u64 + 1).is_err());
     }
 
     #[test]

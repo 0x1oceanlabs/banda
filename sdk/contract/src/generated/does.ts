@@ -74,6 +74,7 @@ export const DOES = {
   "agents.rewind": "act",
   "agents.may_rewind": "read",
   "agents.answer": "act",
+  "agents.upload": "read",
   "agents.attach": "act",
   "agents.image": "read",
   "agents.keep": "act",

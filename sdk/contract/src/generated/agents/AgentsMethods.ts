@@ -3,6 +3,7 @@ import type { CallMethod } from "../CallMethod";
 import type { CommandMethod } from "../CommandMethod";
 import type { Nothing } from "../Nothing";
 import type { StreamMethod } from "../StreamMethod";
+import type { Issued } from "../bytes/Issued";
 import type { AccountUse } from "./AccountUse";
 import type { Answer } from "./Answer";
 import type { AnswerIssue } from "./AnswerIssue";
@@ -83,6 +84,7 @@ import type { Touching } from "./Touching";
 import type { TurnChanges } from "./TurnChanges";
 import type { Unpack } from "./Unpack";
 import type { Unpacked } from "./Unpacked";
+import type { Upload } from "./Upload";
 import type { VisualLink } from "./VisualLink";
 import type { VisualPage } from "./VisualPage";
 import type { WaitAsk } from "./WaitAsk";
@@ -327,6 +329,13 @@ may_rewind: CallMethod<OneTurn, null>,
  * Answers a Question; `values` fill its form.
  */
 answer: CommandMethod<Answer, null>, 
+/**
+ * A token to send bytes up by, `PUT /u/<token>`, for `attach` or
+ * `keep` to take, of at most `size` bytes: for a window, so a
+ * picture or a file is never base64 in a call (P4-2).
+ * A call, so the token is kept in no receipt.
+ */
+upload: CallMethod<Upload, Issued>, 
 /**
  * An image a message will carry.
  */
