@@ -12,7 +12,7 @@
 //! more waiting than [`WAITING`].
 
 use crate::counts;
-use crate::model::{ListedThread, Listing, Scope, TaskCard, ThreadList, Went};
+use crate::model::{ArcsUnread, ListedThread, Listing, Scope, TaskCard, ThreadList, Went};
 use crate::rules::message::{ANOTHER, machine_said};
 use banda_kernel::{Call, ModuleProject, decode};
 use schemars::JsonSchema;
@@ -237,6 +237,7 @@ pub async fn list(
     mut cards: Vec<TaskCard>,
 ) -> ThreadList {
     let mut found = everywhere(call, listing.scope, listing.waits).await;
+    let arcs = ArcsUnread::of(&threads);
     if let Some(limit) = listing.limit.map(usize::from) {
         threads.truncate(limit);
         cards.truncate(limit);
@@ -251,6 +252,7 @@ pub async fn list(
         away: found.away,
         partly: found.partly,
         withheld: found.withheld,
+        arcs,
     }
 }
 

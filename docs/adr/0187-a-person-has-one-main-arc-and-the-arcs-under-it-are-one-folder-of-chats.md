@@ -80,7 +80,12 @@ woken by what is useful, with no bound of its own. Routing stays decision
 8. **The engine counts and keeps what the window shows.** What the window
    draws comes from the cards, never from the window's own count (the
    window's rule 2, the engine decides):
-   - each Arc's count of unread messages, and its folder's sum;
+   - each Arc's count of unread messages, and its folder's sum: the
+     engine of each machine counts its own Arcs, and each Project's list
+     says its Arcs' sum (`arcs`); the window adds the lists' sums as it
+     joins their lists, and says the sum is partial where a machine did
+     not answer (central, 2026-12-13: who adds across machines, not who
+     counts);
    - which Tasks an Arc leads (`led_by`, which ADR 0185 left for a
      hierarchy; the side panel's Tasks need it);
    - a message's reply, what it quotes, and its reactions;

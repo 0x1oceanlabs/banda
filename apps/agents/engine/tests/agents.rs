@@ -8381,11 +8381,15 @@ async fn an_arc_counts_what_its_agent_wrote_its_person_until_they_read_it() {
     home.read(person, &arc, None).await.unwrap();
     assert_eq!(unread(&home, &arc).await, 0);
     assert_eq!(card().await, Value::Null);
+    assert_eq!(home.threads().await.arcs, Default::default());
     for (turn, text) in [(1, "and now"), (2, "and then")] {
         home.finish(Some(&arc), text).await;
         assert_eq!(unread(&home, &arc).await, turn * replied);
     }
     assert_eq!(card().await, json!(2 * replied));
+    // The list says its Arcs' sum, for the folder (ADR 0187, decision 8).
+    let sum = home.threads().await.arcs;
+    assert_eq!((sum.unread, json!(sum.of)), (2 * replied, json!([arc])));
     home.read(person, &arc, None).await.unwrap();
     assert_eq!(unread(&home, &arc).await, 0);
     // A Task's replies, with an Arc there, are never counted; it wakes
