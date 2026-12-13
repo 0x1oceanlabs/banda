@@ -13,7 +13,7 @@ use crate::client::{Client, Pipe};
 use crate::there::Kept;
 use banda_kernel::api::APP_ORIGIN;
 use banda_kernel::{CommandId, DeviceId, Refusal};
-use banda_network::{Coming, Gone, Paired, Welcomed};
+use banda_network::{Coming, Gone, Paired, Pinged, Welcomed};
 use serde_json::Value;
 
 /// The hello this engine lends at other machines' doors.
@@ -100,7 +100,11 @@ impl Welcomed for Door {
         })
     }
 
-    async fn ping(&mut self) -> bool {
-        self.0.ping().await.is_ok()
+    async fn ping(&mut self, within: std::time::Duration) -> Pinged {
+        match self.0.ping(within).await {
+            Ok(true) => Pinged::Answered,
+            Ok(false) => Pinged::Silent,
+            Err(_) => Pinged::Closed,
+        }
     }
 }
