@@ -2,8 +2,8 @@
 //! go there found it (#3045): the one state a go, a hold and the page
 //! read, and the waits of a machine away.
 
+use crate::going::PublicKey;
 use crate::going::Reach;
-use iroh::PublicKey;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

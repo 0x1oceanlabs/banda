@@ -31,7 +31,7 @@ use banda_kernel::{Call, Code, DeviceId, Refusal};
 use banda_kernel::{Stream, watching_as};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use iroh::PublicKey;
+pub(crate) use iroh::PublicKey;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
