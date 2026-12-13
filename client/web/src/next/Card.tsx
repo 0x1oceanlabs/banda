@@ -21,15 +21,18 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@banda/ui/components/empty"
+import { Aside, type AsidePlace } from "@banda/ui/components/pane-header"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
 import {
   type CSSProperties,
   memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
 } from "react"
 import { identityOf, leads } from "../registry"
 import { cardOf, closedIn, sized } from "../tiling/card"
@@ -66,6 +69,18 @@ async function fill(frame: Frame, entry: Entry | undefined) {
   if (entry) await frame.focus(entry.id)
   frame.run("column.maximize")
 }
+
+/**
+ * Whether the Task details are in front in the side panel (row 44): while
+ * they are asked for and the focus is in the Agent beside the panel, else
+ * the Pane in front. Derived, so the focus gone to a Pane shows that
+ * Pane, and nothing watches it.
+ */
+export const detailsFront = (
+  asked: boolean,
+  beside: boolean,
+  inAgent: boolean
+): boolean => asked && beside && inAgent
 
 export const Card = memo(function Card({
   modules,
@@ -148,13 +163,26 @@ export const Card = memo(function Card({
   const beside = sides && whole === undefined
   const tabs = !hides && (sides || panes.length > 1)
   const side = beside ? "col-start-2 border-l" : undefined
+  // The Agent's Thread has a place in the side panel, its first tab, for
+  // its Task details (row 44; the kit's `Aside`): the Thread draws them
+  // there, the card says whether they are in front. They are asked for
+  // by the Thread's own button or the tab, for the Task on screen, and a
+  // Task opens on its Pane.
+  const [place, setPlace] = useState<HTMLElement | null>(null)
+  const [detailed, setDetailed] = useState<string>()
+  const agentId = thread?.id
+  const details = detailsFront(
+    agentId !== undefined && detailed === agentId,
+    beside,
+    focus === agentId
+  )
   const places = new Map([
     [
       whole === "panel" ? undefined : thread?.id,
       "col-start-1 row-span-2 row-start-1",
     ],
     [
-      hides ? undefined : panes[front]?.id,
+      hides || details ? undefined : panes[front]?.id,
       cn(side, tabs ? "row-start-2" : "row-span-2"),
     ],
   ])
@@ -176,6 +204,24 @@ export const Card = memo(function Card({
     () =>
       from && <Opens modules={modules} from={from} closed={kept} frame={own} />,
     [from, modules, kept, own]
+  )
+  // Shown, the details leave the focus in the Agent, and a panel hidden
+  // comes back for them; put back, the Pane in front shows again.
+  const askDetails = useCallback(
+    (shown: boolean) => {
+      if (!thread) return
+      setDetailed(shown ? thread.id : undefined)
+      if (shown) void (hides ? fill(own, thread) : own.focus(thread.id))
+    },
+    [thread, hides, own]
+  )
+  const aside = useMemo<AsidePlace | null>(
+    () => (sides ? { element: place, front: details, ask: askDetails } : null),
+    [sides, place, details, askDetails]
+  )
+  const pinned = useMemo(
+    () => (beside ? { front: details, ask: askDetails } : undefined),
+    [beside, details, askDetails]
   )
   // The Agent alone across the card ends its head with the way to what
   // stands beside it: the panel it hides, or + while it has none.
@@ -216,7 +262,8 @@ export const Card = memo(function Card({
         <div className={cn("flex min-w-0 items-center pr-2", side)}>
           <CardTabs
             entries={panes}
-            active={front}
+            active={details ? -1 : front}
+            details={pinned}
             focused={!covered && focus === panes[front]?.id}
             lead={lead?.id}
             called={called}
@@ -235,6 +282,19 @@ export const Card = memo(function Card({
           )}
         </div>
       )}
+      {/* The Thread's place in the panel: under the tabs, where the Pane
+          in front stands while the details are not. */}
+      {beside && (
+        <div
+          ref={setPlace}
+          data-aside=""
+          className={cn(
+            side,
+            "row-start-2 min-h-0 overflow-y-auto p-2",
+            !details && "hidden"
+          )}
+        />
+      )}
       {every.map((entry) => {
         const place = places.get(entry.id)
         return (
@@ -246,35 +306,37 @@ export const Card = memo(function Card({
               place
             )}
           >
-            <PaneFrame
-              entry={entry}
-              modules={modules}
-              focused={!covered && focus === entry.id}
-              // Covered, it keeps the frame of the one the focus comes
-              // back to, as a Strip's.
-              selected={focus === entry.id}
-              marked={marked(entry)}
-              away={away.has(entry.id)}
-              item={item(entry)}
-              project={projectOf(entry.project)}
-              // A Pane alone names its Project: nothing stands beside
-              // it. A tab's is its Task's. A hidden one is told nothing of
-              // the card shown, so going between Tasks draws it no more.
-              mixed={place !== undefined && !tabs}
-              frame={own}
-              actions={place && entry === lead && !tabs ? head : undefined}
-              hidden={!place}
-              noRoom={one}
-              card={
-                !place
-                  ? "tab"
-                  : entry === lead
-                    ? "lead"
-                    : tabs
-                      ? "tab"
-                      : "whole"
-              }
-            />
+            <Aside value={entry === thread ? aside : null}>
+              <PaneFrame
+                entry={entry}
+                modules={modules}
+                focused={!covered && focus === entry.id}
+                // Covered, it keeps the frame of the one the focus comes
+                // back to, as a Strip's.
+                selected={focus === entry.id}
+                marked={marked(entry)}
+                away={away.has(entry.id)}
+                item={item(entry)}
+                project={projectOf(entry.project)}
+                // A Pane alone names its Project: nothing stands beside
+                // it. A tab's is its Task's. A hidden one is told nothing of
+                // the card shown, so going between Tasks draws it no more.
+                mixed={place !== undefined && !tabs}
+                frame={own}
+                actions={place && entry === lead && !tabs ? head : undefined}
+                hidden={!place}
+                noRoom={one}
+                card={
+                  !place
+                    ? "tab"
+                    : entry === lead
+                      ? "lead"
+                      : tabs
+                        ? "tab"
+                        : "whole"
+                }
+              />
+            </Aside>
           </div>
         )
       })}

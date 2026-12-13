@@ -101,7 +101,15 @@ PR.
   no focus and is a dot on ◨, which then stands in the Agent's head. A
   column `full` is the old window's alone. A Thread and a Pane stacked
   in one column have no ⤢ and no ◨: one column cannot say which side
-  has the card. The border between the two
+  has the card. The panel's first tab, pinned and with no ×, is the Task
+  details (row 44): the Agent's Thread owns that card, and the card of
+  the window only gives it a place, the kit's `Aside`, as a header gives
+  a Pane's buttons one (`InHeader`). The Thread draws its details there
+  and its ☰ asks the place; which is in front is the card's to say, and
+  derived (`detailsFront`): the details while they are asked for and the
+  focus is in the Agent, else the Pane in front. A Task opens on its
+  Pane, and ☰ with the panel hidden and no room beside the messages
+  shows the panel first. The border between the two
   sides is dragged (`next/Border.tsx`, row 52): the Agent's column is as
   wide as the Thread's column says, the engine's `width` as a share of
   the card (`workspaces.size`), drawn between the two sides' leasts; a
