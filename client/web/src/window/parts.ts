@@ -33,6 +33,7 @@ import { attachChips } from "./attach"
 import type { useDocked } from "./docked"
 import type { useDrawer } from "./Drawer"
 import type { useKeptHere } from "./here"
+import { byHand } from "./keys"
 import type { useMenuOpening } from "./menu"
 import { openerOf, sightNow } from "./opening"
 import type { usePeek } from "./Peek"
@@ -232,7 +233,8 @@ export function useParts({
       lookingInto(engine, machine, (verb, thread) =>
         runAction(parts, verb, thread)
       )(fingerprint),
-    run: (action, args, from) => void runAction(parts, action, args, from),
+    run: (action, args, from) =>
+      void runAction(parts, byHand(action, here.get().next), args, from),
     engine,
     hosts: kept,
     ...useTops(kept),

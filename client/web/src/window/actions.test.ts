@@ -18,7 +18,7 @@ import { ACTIONS, ROUTING, runAction, type Shell, windowApiOf } from "./actions"
 import { itemActionsOf } from "./items"
 import { writeFlow } from "./placing"
 import { Which } from "./which"
-import { IN_NEXT } from "./keys"
+import { byHand, IN_NEXT } from "./keys"
 import { TILING_ACTIONS } from "../tiling/actions"
 
 // What the toasts were told, as Sonner still shows them.
@@ -164,6 +164,11 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
   expect(
     IN_NEXT.filter((action) => !ACTIONS.includes(action)).map(({ id }) => id)
   ).toEqual(["pane.close"])
+  // And what the window draws runs it as the key does: a row's × asks
+  // too. An action the card has no key for runs by its id, as it did.
+  expect(byHand("pane.close", true)).toBe(close(IN_NEXT))
+  expect(byHand("pane.close", false)).toBe("pane.close")
+  expect(byHand("workspace.new", true)).toBe("workspace.new")
 })
 
 test("flow.solo and a pick of Solo or the row write nothing, as Solo is this device's view; a pick between free and the row writes tiling.toml, and a word it does not know nothing (ADR 0127, decision 3)", async () => {
