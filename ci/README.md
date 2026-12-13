@@ -226,9 +226,11 @@ runner, free for a public repository. It is not a merge gate.
   engine's tests start, the workspace's manifests or the toolchain
   changes. A crate that gains macOS code goes into both its path filter
   and its `-p` list.
-- On main, a push that changes Rust tests the whole workspace. A newer
-  push cancels the run before it, so main has one macOS run at a time,
-  under the five macOS jobs GitHub runs at once for the organization.
+- On main, a push that changes Rust tests the whole workspace. A run
+  started finishes, and a newer push waits as the one pending run,
+  taking the place of any pending before it. So main has one macOS run
+  at a time, under the five macOS jobs GitHub runs at once for the
+  organization (#3193).
 - By hand: `gh workflow run macos.yml --ref <branch>`, the whole
   workspace.
 

@@ -70,10 +70,11 @@ on:
 
 permissions: {}
 
-# The newest run of a PR, or of main, wins.
+# The newest run of a PR wins. On main a run started finishes, and the
+# newest push waits as the one pending run (#3193).
 concurrency:
   group: macos-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
