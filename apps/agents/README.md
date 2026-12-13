@@ -47,11 +47,13 @@ PR.
   its own Project alone, so two machines elect the same one. While one
   does not answer it reads again some hour, then elects among those that
   did, so a machine lost for good holds nothing (#3206); a write that
-  failed reads again till the next start. Where two elections made two,
-  at once, apart while a machine was away, or at a start before every
-  Project was open (#3186), the next
-  one that sees both keeps the lower ID, and the other is turned back to
-  an Arc under it by its own Project, as is a second main one a move
+  failed reads again that hour, then at the next start. Where two
+  elections made two, at once, apart while a machine was away, or at a
+  start before every Project was open (#3186), the next one that sees
+  both keeps the lower ID, and the other is turned back to an Arc under
+  it by its own Project: by an election there, at its engine's start or
+  as an Arc is made, till a machine that comes back makes one there too
+  (#3206); so is a second main one a move
   brought into a Project. A Project reads once more after it elected,
   and an election at a start reads again its hour long while one is main
   there: until the kernel says when every Project is open. Of a Project not trusted,
