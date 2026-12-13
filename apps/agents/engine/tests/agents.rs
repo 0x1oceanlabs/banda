@@ -1713,18 +1713,7 @@ async fn a_listed_task_says_what_it_waits_on_and_whether_its_turn_went_into_the_
 
     let pull = "https://github.com/acme/app/pull/7";
     let say = |told: Value| world.call(world.person(), "pulls.say", told);
-    // The Task as listed once it waits on `count` things: a wait is heard
-    // a moment after it is asked for.
-    let waits = async |count: usize| {
-        for _ in 0..500 {
-            let listed = world.listed(&thread).await;
-            if listed.waits.len() == count {
-                return listed;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        panic!("the Task never waited on {count}");
-    };
+    let waits = async |count: usize| world.until_waits(&thread, count).await;
     let wait = json!({ "subject": pull, "thread": thread, "waits": true, "label": "#7" });
     say(wait.clone()).await.unwrap();
     let listed = waits(1).await;
@@ -1952,7 +1941,7 @@ async fn the_persons_stop_waiting_ends_every_wait_with_a_line_and_no_turn() {
     let pull = "https://github.com/acme/app/pull/7";
     let wait = json!({ "subject": pull, "thread": thread, "waits": true, "label": "#7" });
     world.call(world.person(), "pulls.say", wait).await.unwrap();
-    assert_eq!(world.listed(&thread).await.waits.len(), 2);
+    world.until_waits(&thread, 2).await;
     let stop = || {
         let ask = json!({ "thread": thread });
         world.call(world.person(), "agents.stop_waiting", ask)
@@ -10698,6 +10687,19 @@ impl World {
         let project = self.kernel.project(self.project).await.unwrap();
         let events = project.events_after(0, filter, usize::MAX).await.unwrap();
         events.into_iter().map(|e| e.payload).collect()
+    }
+
+    /// The Task as listed once it waits on `count` things: a wait an
+    /// App asks for is heard a moment after its call returns.
+    async fn until_waits(&self, thread: &Value, count: usize) -> banda_agents::model::ListedThread {
+        for _ in 0..500 {
+            let listed = self.listed(thread).await;
+            if listed.waits.len() == count {
+                return listed;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the Task never waited on {count}");
     }
 
     /// The Thread as `agents.tasks` lists it.
