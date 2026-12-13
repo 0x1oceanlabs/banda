@@ -973,26 +973,25 @@ fn the_width_counts_a_blocks_own_members_and_no_comment_nor_test() {
 /// declares) is not counted again, as the child's own items are. A
 /// macro's items count once, where the macro is written, and a `/* */`
 /// comment is not cut. `pub(crate)`, `pub(super)` and `pub(in …)` stay
-/// inside the crate, and are not counted.
+/// inside the crate, and are not counted. A `pub` item of a private
+/// module no one re-exports counts too: the count is what a module could
+/// show, an upper bound, which suits a list that only falls.
 fn pub_items(code: &str) -> usize {
-    let text = cut::plain(code).join("\n");
-    let children: Vec<&str> = (text.lines())
+    let lines = cut::plain(code);
+    let children: Vec<&str> = (lines.iter())
         .filter_map(|line| {
-            let line = cut::after_attributes(line);
-            let line = ["pub ", "pub(crate) ", "pub(super) "]
-                .iter()
-                .find_map(|vis| line.strip_prefix(vis))
-                .unwrap_or(line);
+            let (_, line) = unveiled(cut::after_attributes(line));
             let name = line.strip_prefix("mod ")?;
             Some(name.trim_end_matches([';', '{', ' ']))
         })
         .collect();
-    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let text = lines.join("\n");
     let mut shown = 0;
     for (at, _) in text.match_indices("pub") {
-        let before = text[..at].chars().next_back();
         let after = &text[at + 3..];
-        if before.is_some_and(word) || !after.starts_with(char::is_whitespace) {
+        if text[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_')
+            || !after.starts_with(char::is_whitespace)
+        {
             continue;
         }
         let Some(used) = after.trim_start().strip_prefix("use ") else {
