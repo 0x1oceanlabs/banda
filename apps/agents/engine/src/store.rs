@@ -5001,7 +5001,9 @@ mod tests {
         };
         let page = read(&kept.sql, &ask).unwrap();
         assert!(
-            page.items[1..].iter().all(|item| item.turn == Some(turns[1])),
+            page.items[1..]
+                .iter()
+                .all(|item| item.turn == Some(turns[1])),
             "the second turn alone"
         );
         assert!(

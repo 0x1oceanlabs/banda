@@ -11,8 +11,9 @@ export type TaskAsk = {
  */
 thread: ThreadId, 
 /**
- * Its last entries, at most this many and at most 4 MiB, from the
- * first entry of a turn; none for the whole Task.
+ * Its last entries: this many, and back to the message that asked
+ * for the oldest one's turn, each turn whole; the turns before the
+ * newest only as they fit in 4 MiB. None for the whole Task.
  */
 latest?: number, 
 /**
