@@ -13,7 +13,7 @@ import { type CardModel, cardOf, type CardOf } from "../cards/model"
 import { machineOnRow } from "../model/machine-on-row"
 
 /** What of a card its machine says, as the Window's hosts show it. */
-type Machine = Pick<CardOf, "machine" | "away" | "stopped">
+type Machine = Pick<CardOf, "machine" | "away" | "stopped" | "unfit">
 
 /**
  * The card `placed` makes (`cardOf`), on whichever machine its Thread is
@@ -29,24 +29,35 @@ export function useCard(
   { named, machines }: { named: boolean; machines: Machines }
 ): CardModel {
   const host = placed.row.host
+  const unfitOn = placed.row.listed.unfit === true
   const { rows, thisToo } = machines
   const here = machineOnRow(useThisNamed(thisToo), { rows, labelled: named })
   const machineOf = useCallback(
     (hosts: readonly Shown[]): Machine => {
       if (host === undefined) return {}
       const shown = hosts.find((one) => one.name === host)
-      const machine = machineOnRow(namedIn(hosts, host, seenNamed), {
+      const said = namedIn(hosts, host, seenNamed)
+      const machine = machineOnRow(said, {
         rows,
         labelled: named,
       })
       const away = shown && awaySince(shown)
+      // Its engine said what this window cannot read (#2026), while it is
+      // live: away or stopped, it says so as any machine does.
+      const live = shown?.state.state === "live" ? shown.state : undefined
+      const unfit = unfitOn &&
+        live && {
+          bandas: { build: live.build, version: live.version, own: live.own },
+          machine: said.name,
+        }
       return {
         ...(machine ? { machine } : {}),
         ...(away === undefined ? {} : { away }),
+        ...(unfit ? { unfit } : {}),
         ...(shown?.state.state === "stopped" ? { stopped: true } : {}),
       }
     },
-    [host, named, rows]
+    [host, named, rows, unfitOn]
   )
   const there = useHostsBy(machineOf, sameData)
   return cardOf({

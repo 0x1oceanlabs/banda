@@ -67,13 +67,13 @@ test("a machine whose Watches break keeps its rows as last heard, says why once,
   expect(toasts).toEqual(["arc does not fit"])
   expect(stores.away.has("arc")).toBe(true)
   expect(stores.items.get()[p]).toEqual([
-    expect.objectContaining({ id: "a", host: "arc", away: true }),
+    expect.objectContaining({ id: "a", host: "arc", away: true, unfit: true }),
   ])
   await act(() => root.unmount())
   quiet.mockRestore()
 })
 
-test("the words name the machine and the two builds, where they differ", () => {
+test("the words name the machine, the two Bandas and which to update", () => {
   const own = { build: "bbbbbbbbbbbb", version: "0.1791.0" }
   const live = (more: object): HostState =>
     ({
@@ -105,9 +105,9 @@ test("the words name the machine and the two builds, where they differ", () => {
       "arc"
     )
   ).toBe(
-    "arc's Banda said something this window cannot read (1784 vs 1791). Its rows stay as they were until both are the same Banda."
+    "arc runs Banda 1784, older than this window's 1791: update Banda on arc. Its Tasks stand as last heard."
   )
   expect(unfitWords(hostsOf(live(own)), "arc")).toBe(
-    "arc's Banda said something this window cannot read. Its rows stay as they were; what broke is in Settings → Problems."
+    "arc's Banda said something this window cannot read: what broke is in Settings → Problems. Its Tasks stand as last heard."
   )
 })

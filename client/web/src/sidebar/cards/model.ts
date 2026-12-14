@@ -18,7 +18,7 @@ import { type MarkDoing, type MarkState, works } from "@banda/ui/lib/mark-state"
 import { NO_REASON } from "@banda/ui/pane"
 import { projectLabel } from "@banda/ui/lib/projects"
 import { type CallWord, callWord } from "@banda/ui/lib/stand-words"
-import { dayOf } from "@banda/core"
+import { dayOf, type HostState } from "@banda/core"
 import { agoOf, hourOf, short, wakes } from "@banda/ui/lib/words"
 import {
   type Does,
@@ -153,6 +153,9 @@ export type CardModel = {
   /** The Window last heard its machine at `since`, while it does not
    * reach it, away or stopped: its time stands as it was then. */
   away?: { since: number; machine?: string; stopped?: true }
+  /** Its machine runs a Banda this window cannot read (`CardOf.unfit`):
+   * dimmed as away, saying which. */
+  unfit?: Unfit
   /** It stands on a free workspace, away from its Project's (ADR 0102,
    * decision 6). */
   strayed?: true
@@ -165,6 +168,17 @@ export type CardModel = {
   /** Another Agent started it: its parent, and whether it sits under it,
    * ↳ before its mark and its lines in by as much (decision 24). */
   child?: Child
+}
+
+/** A live machine whose engine said what this window cannot read
+ * (#2026): its Banda and this window's, which `machines/words.ts` says,
+ * and its name. */
+export type Unfit = {
+  bandas: Pick<
+    Extract<HostState, { state: "live" }>,
+    "build" | "version" | "own"
+  >
+  machine: string
 }
 
 /** What a card is made from. */
@@ -186,6 +200,9 @@ export type CardOf = {
   away?: number
   /** That machine is stopped, not away. */
   stopped?: boolean
+  /** Its machine's engine said what this window cannot read (#2026):
+   * line 3 says which Banda it runs where "away" goes. */
+  unfit?: Unfit
   strayed?: boolean
   /** Its parent, when another Agent started it (`inbox.ts`). */
   child?: Child
@@ -247,7 +264,7 @@ export function cardOf(input: CardOf): CardModel {
           ? [{ kind: "panes" as const, panes: input.panes }]
           : []),
         ...(machine ? [machineSlot(row, machine)] : []),
-        ...(away === undefined
+        ...(away === undefined && !input.unfit
           ? []
           : [{ kind: "away" as const, dot: !!machine }]),
         ...(listed.harness
@@ -288,6 +305,7 @@ export function cardOf(input: CardOf): CardModel {
             ...(stopped ? { stopped: true as const } : {}),
           },
         }),
+    ...(input.unfit ? { unfit: input.unfit } : {}),
     ...(strayed ? { strayed: true as const } : {}),
     ...(stand === "later" && listed.later?.byAgent
       ? { byAgent: true as const }
@@ -599,7 +617,13 @@ const STAND_SAID: Readonly<Record<Stand, string>> = {
  * "failed"; then that it strayed from its Project's workspace, who
  * started it if another Agent did, and that its machine is away.
  */
-export function spokenOf(card: CardModel, now: number): Spoken {
+export function spokenOf(
+  card: CardModel,
+  now: number,
+  /** What its machine's Bandas are, where this window cannot read it
+   * (`unfitSaid`). */
+  unfit?: string
+): Spoken {
   // Its call's word, whatever its lines: Held, for a held message.
   const word =
     card.word ?? (card.byAgent ? LATER_BY_AGENT : STAND_SAID[card.stand])
@@ -611,7 +635,8 @@ export function spokenOf(card: CardModel, now: number): Spoken {
       said.push(...slotSaid(slot, at))
   if (card.strayed) said.push(STRAYED)
   if (card.child) said.push(`Started by ${card.child.parent}`)
-  if (card.away)
+  if (unfit) said.push(unfit)
+  else if (card.away)
     said.push(
       `${card.away.machine ?? "Its machine"} is ${card.away.stopped ? "stopped" : "away"}, ${agoSaid(card.away.since, now)}`
     )

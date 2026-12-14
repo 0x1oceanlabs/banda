@@ -220,9 +220,19 @@ export function Parent({ title }: { title: string }) {
 
 /** Small muted words at a line's right, in figures of one width: since
  * when its machine is out of reach, "· away 12m". */
-export function Meta({ children }: { children: ReactNode }) {
+export function Meta({
+  children,
+  tip,
+}: {
+  children: ReactNode
+  /** What it says whole, as the pointer rests on it. */
+  tip?: string
+}) {
   return (
-    <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
+    <span
+      title={tip}
+      className="shrink-0 text-meta text-muted-foreground tabular-nums"
+    >
       {children}
     </span>
   )
