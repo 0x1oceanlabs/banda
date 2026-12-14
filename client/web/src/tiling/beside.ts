@@ -12,7 +12,7 @@ import type { ProjectId } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
 import type { Step } from "./arrange"
 import { besideIn, hostOf } from "./card"
-import { type Entry, focused, type Workspaces } from "./model"
+import { type Entry, focusEntry, focused, type Workspaces } from "./model"
 import { picking, type Placing } from "./opening"
 
 /**
@@ -48,8 +48,12 @@ export function putBeside(
   return { ...state, beside: [...(state.beside ?? []), { host, thread }] }
 }
 
-/** `state` with the Thread `thread` beside no other's. */
+/** `state` with the Thread `thread` beside no other's: the focus on it
+ * goes back to the one it stood beside, whose card stays. */
 export function dropBeside(state: Workspaces, thread: string): Workspaces {
-  const beside = (state.beside ?? []).filter((one) => one.thread !== thread)
-  return beside.length === state.beside?.length ? state : { ...state, beside }
+  const pair = state.beside?.find((one) => one.thread === thread)
+  if (!pair) return state
+  const beside = state.beside!.filter((one) => one !== pair)
+  const left = { ...state, beside }
+  return focused(state)?.id === thread ? focusEntry(left, pair.host) : left
 }
