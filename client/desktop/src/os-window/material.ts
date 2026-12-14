@@ -11,7 +11,11 @@
  * made through it (`Material.open`), so it is a service. It follows the
  * look in its layer's scope, until main's runtime is disposed.
  */
-import { BANDA, type Look as LookValue } from "@banda/contract/look"
+import {
+  BANDA,
+  type Look as LookValue,
+  type MacMaterial,
+} from "@banda/contract/look"
 import { type Answers, Look, none, tellPage } from "@banda/desktop-kit"
 import { Context, Effect, Layer, Stream } from "effect"
 import {
@@ -28,7 +32,6 @@ import { firstFrame } from "../look"
  * under the whole window on macOS, acrylic on Windows 11 from 22H2 (build
  * 22621), and on Linux a transparent window for the compositor to blur.
  * Windows 10 has no material: `null`, and the desk is solid there.
- * `kind` is the material the look asks for (`mac-material` on macOS);
  * `made` is what the window is made with; `set` changes it while the
  * window shows, `null` for none, so the glass follows the look, even one
  * that comes after the window opened, as on a Mac's first start. Linux's transparent window
@@ -39,14 +42,12 @@ export function systemMaterial(
   platform: NodeJS.Platform,
   version: () => string
 ): {
-  kind: (now: LookValue | null) => string
-  made: (kind: string) => BrowserWindowConstructorOptions
-  set?: (shown: BrowserWindow, kind: string | null) => void
+  made: (kind: MacMaterial) => BrowserWindowConstructorOptions
+  set?: (shown: BrowserWindow, kind: MacMaterial | null) => void
   always?: true
 } | null {
   return platform === "darwin"
     ? {
-        kind: (now) => now?.desk.mac_material ?? "popover",
         // Bright while the window is not in front too: macOS greys an
         // inactive window's material, and the desk would go dull.
         made: (kind) => ({
@@ -62,16 +63,20 @@ export function systemMaterial(
         always: true,
       }
     : platform !== "win32"
-      ? { kind: () => "transparent", made: () => ({ transparent: true }) }
+      ? { made: () => ({ transparent: true }) }
       : Number(version().split(".")[2]) >= 22621
         ? {
-            kind: () => "acrylic",
             made: () => ({ backgroundMaterial: "acrylic" }),
             set: (shown, kind) =>
               shown.setBackgroundMaterial(kind ? "acrylic" : "none"),
           }
         : null
 }
+
+/** The material the look asks for: macOS's `mac-material`, which the
+ * other systems' one material takes no notice of. */
+const kindOf = (now: LookValue | null): MacMaterial =>
+  now?.desk.mac_material ?? "popover"
 
 type Vibrancy = NonNullable<Parameters<BrowserWindow["setVibrancy"]>[0]>
 
@@ -142,8 +147,8 @@ export class Material extends Context.Service<
         /** The window that lets the desktop through, if one does (ADR
          * 0023). */
         let clear: BrowserWindow | null = null
-        /** The material `clear` shows, by its `kind`. */
-        let shows: string | null = null
+        /** The material `clear` shows. */
+        let shows: MacMaterial | null = null
         /** The windows that show the page, the main one and each Pane's
          * own. */
         const windows = new Set<BrowserWindow>()
@@ -172,7 +177,7 @@ export class Material extends Context.Service<
           const background = firstFrame(now, nativeTheme.shouldUseDarkColors)
           // The main window's material follows the look where it can; a
           // Pane's own window is solid.
-          const kind = material && systemGlass(now) ? material.kind(now) : null
+          const kind = material && systemGlass(now) ? kindOf(now) : null
           const set = material?.set
           if (main && ownFrame) main.setWindowButtonPosition(buttonsAt(now))
           if (main && set && kind !== (main === clear ? shows : null)) {
@@ -212,7 +217,7 @@ export class Material extends Context.Service<
                     trafficLightPosition: buttonsAt(now),
                   }),
                 ...((glass || (isMain && material?.always)) &&
-                  material?.made(material.kind(now))),
+                  material?.made(kindOf(now))),
                 backgroundColor: glass
                   ? CLEAR
                   : ((now &&
@@ -225,7 +230,7 @@ export class Material extends Context.Service<
               if (isMain) main = opened
               if (glass) {
                 clear = opened
-                shows = material.kind(now)
+                shows = kindOf(now)
               }
               if (isMain && ownFrame) {
                 // In full screen the system hides the window buttons: the
