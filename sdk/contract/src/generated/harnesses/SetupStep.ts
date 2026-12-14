@@ -14,6 +14,8 @@ id: string, name: string,
  */
 says: string, state: StepState, 
 /**
- * Why it failed.
+ * What it says of where it is: why it failed, or what the Person
+ * does for it, as the history's step says before it runs and while
+ * it does.
  */
 note?: string, };

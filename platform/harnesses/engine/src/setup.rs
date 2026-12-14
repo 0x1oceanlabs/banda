@@ -404,10 +404,10 @@ async fn look(accounts: &Accounts, project: &ModuleProject, harness: &Harness, g
             signed_in == Some(true),
         ),
     ];
-    if let Some(git) = setup.steps.get_mut(GIT) {
-        if git.state != StepState::Done {
-            git.note = Some(History::HERE.how.to_owned());
-        }
+    if let Some(git) = setup.steps.get_mut(GIT)
+        && git.state != StepState::Done
+    {
+        git.note = Some(History::HERE.how.to_owned());
     }
     setup.tell();
     setup
