@@ -5,6 +5,7 @@
  * what it says it is, how long it has been out of reach, and how its dot
  * stands. Pure, so plain tests cover it.
  */
+import { above } from "@banda/contract/version"
 import { cleanText } from "@banda/ui/hooks/use-status"
 import { short } from "@banda/ui/lib/words"
 import {
@@ -144,4 +145,48 @@ export function footWords(shown: Shown, now: number): string {
     default:
       return stateWords(state)
   }
+}
+
+/** The two Bandas of a live machine whose engine said what this window
+ * cannot read (#2026): its build and version, and this window's. */
+export type Bandas = Pick<
+  Extract<HostState, { state: "live" }>,
+  "build" | "version" | "own"
+>
+
+/** Which of two Bandas is older, by their versions; none for two builds
+ * of one version, or one Banda publishes no version of. */
+function olderOf({ version, own }: Bandas): "there" | "here" | undefined {
+  if (!version || !own.version) return undefined
+  if (above(own.version, version)) return "there"
+  if (above(version, own.version)) return "here"
+  return undefined
+}
+
+/** What a card of that machine says after its name, dimmed as an away
+ * one's (#2026, Roma's A): "older Banda", "newer Banda", or "other
+ * Banda". */
+export function unfitShort(bandas: Bandas): string {
+  const older = olderOf(bandas)
+  if (older === "there") return "older Banda"
+  if (older === "here") return "newer Banda"
+  return "other Banda"
+}
+
+/** The whole of it, in the card's tooltip and its toast: both Bandas,
+ * and which to update; where they are not known, where to look. */
+export function unfitSaid(bandas: Bandas | undefined, name: string): string {
+  const cannot = `${name}'s Banda said something this window cannot read`
+  if (!bandas) return `${cannot}: what broke is in Settings → Problems.`
+  const older = olderOf(bandas)
+  const there = buildName(bandas)
+  const here = buildName(bandas.own)
+  if (older === "there")
+    return `${name} runs Banda ${there}, older than this window's ${here}: update Banda on ${name}.`
+  if (older === "here")
+    return `${name} runs Banda ${there}, newer than this window's ${here}: update this Banda.`
+  const builds = otherBuild({ state: "live", name, ...bandas } as HostState)
+  return builds
+    ? `${cannot} (${builds}): put both on one build.`
+    : `${cannot}: what broke is in Settings → Problems.`
 }

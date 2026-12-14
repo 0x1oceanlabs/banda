@@ -6,7 +6,7 @@ import type { Stand } from "@banda/ui/status"
 import { DAY, HOUR, MINUTE } from "@banda/ui/lib/words"
 import { describe, expect, test } from "vitest"
 import type { Row } from "../model/rows"
-import { awayShort } from "../../machines/words"
+import { awayShort, unfitSaid } from "../../machines/words"
 import {
   agoSaid,
   type CardModel,
@@ -325,6 +325,34 @@ describe("a machine out of reach (ADR 0098, decision 18)", () => {
     expect(working.lines[0]!.left[0]).toEqual({ kind: "mark", look: "offline" })
     expect(working.does).toBeUndefined()
     expect(working.stand).toBe("working")
+  })
+
+  test("a machine whose Banda this window cannot read is dimmed where away goes, and its description says its Bandas, not away (#2026)", () => {
+    const unfit = {
+      bandas: {
+        build: "aaaa",
+        version: "0.1784.0",
+        own: { build: "bbbb", version: "0.1791.0" },
+      },
+      machine: "arc",
+    }
+    const asks = card(row("turn", { away: true, unfit: true }, "arc"), {
+      machine: arc,
+      unfit,
+    })
+    expect(kinds(asks)).toEqual([
+      "mark title | time",
+      "says | ",
+      "project | machine away harness",
+    ])
+    expect(asks.unfit).toEqual(unfit)
+    expect(asks.away).toBeUndefined()
+    const said = unfitSaid(unfit.bandas, unfit.machine)
+    expect(said).toBe(
+      "arc runs Banda 1784, older than this window's 1791: update Banda on arc."
+    )
+    expect(spokenOf(asks, NOW, said).description).toContain(said)
+    expect(spokenOf(asks, NOW, said).description).not.toContain("is away")
   })
 })
 

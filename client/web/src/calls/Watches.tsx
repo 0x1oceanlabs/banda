@@ -37,6 +37,7 @@ import {
 import { AS_OF, followRows } from "./as-of"
 import { useLowBattery } from "./battery"
 import { runs, watches } from "../registry"
+import { unfitSaid } from "../machines/words"
 import { useListedOn } from "../window/machines"
 import { folded } from "./fold"
 
@@ -204,15 +205,13 @@ const buildsIn = (all: readonly Shown[]): string[] => {
 }
 
 /** What the window says of host `name` whose engine said what its
- * Watches could not read. */
+ * Watches could not read: its card's tooltip says the same (#2026). */
 export function unfitWords(hosts: KeptHosts, name: string): string {
   const all = hosts.get()
   const state = all.find((one) => one.name === name)?.state
-  const builds = state && otherBuild(state)
-  const whose = `${namedIn(all, name, hosts.seen).name}'s Banda said something this window cannot read`
-  return builds
-    ? `${whose} (${builds}). Its rows stay as they were until both are the same Banda.`
-    : `${whose}. Its rows stay as they were; what broke is in Settings → Problems.`
+  const named = namedIn(all, name, hosts.seen).name
+  const live = state?.state === "live" ? state : undefined
+  return `${unfitSaid(live, named)} Its Tasks stand as last heard.`
 }
 
 /**
@@ -236,7 +235,7 @@ export class Fits extends Component<
 
   componentDidCatch() {
     const { stores, name, said } = this.props
-    markAway(stores, [name])
+    markAway(stores, [name], { unfit: true })
     toast.error(said(), { id: `unfit ${name}` })
   }
 

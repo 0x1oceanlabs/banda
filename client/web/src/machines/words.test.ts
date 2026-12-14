@@ -8,6 +8,8 @@ import {
   standingOf,
   routeWords,
   stateWords,
+  unfitSaid,
+  unfitShort,
 } from "./words"
 
 const live = (version: string | null, build = "abc1234ff"): HostState => ({
@@ -140,4 +142,32 @@ test("the foot's words and dot for a machine, by how the Window shows it (ADR 00
     "refused",
     "refused",
   ])
+})
+
+test("a machine whose Banda this window cannot read: which is older, and which to update (#2026)", () => {
+  const at = (version: string | null, own: string | null, build = "def") => ({
+    build,
+    version,
+    own: { build: "abc1234ff", version: own },
+  })
+  const older = at("0.1784.0", "0.1791.0")
+  expect(unfitShort(older)).toBe("older Banda")
+  expect(unfitSaid(older, "devbox")).toBe(
+    "devbox runs Banda 1784, older than this window's 1791: update Banda on devbox."
+  )
+  const newer = at("0.1791.0", "0.1784.0")
+  expect(unfitShort(newer)).toBe("newer Banda")
+  expect(unfitSaid(newer, "devbox")).toBe(
+    "devbox runs Banda 1791, newer than this window's 1784: update this Banda."
+  )
+  // Two builds of one version: neither is older, both are named.
+  const other = at("0.1791.0", "0.1791.0", "def5678aa")
+  expect(unfitShort(other)).toBe("other Banda")
+  expect(unfitSaid(other, "devbox")).toBe(
+    "devbox's Banda said something this window cannot read (def5678 vs abc1234): put both on one build."
+  )
+  // Nothing known of it: where to look.
+  expect(unfitSaid(undefined, "devbox")).toBe(
+    "devbox's Banda said something this window cannot read: what broke is in Settings → Problems."
+  )
 })

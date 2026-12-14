@@ -29,7 +29,7 @@ import {
   useState,
 } from "react"
 import type { Act } from "../model/acts"
-import { awayShort } from "../../machines/words"
+import { awayShort, unfitSaid, unfitShort } from "../../machines/words"
 import { MachineCard } from "../list/MachineCard"
 import { keyOf, type Row } from "../model/rows"
 import { Card, type CardLine, type ShownAct } from "./Card"
@@ -147,7 +147,8 @@ export function ThreadCard({
 }) {
   const card = useHeld(model)
   const now = useMinute()
-  const spoken = spokenOf(card, now)
+  const unfit = card.unfit && unfitSaid(card.unfit.bandas, card.unfit.machine)
+  const spoken = spokenOf(card, now, unfit)
   const three = card.lines.length === 3
   const slot = (part: Slot, at: number) => (
     <Fragment key={`${part.kind}${at}`}>
@@ -160,6 +161,7 @@ export function ThreadCard({
           row={row}
           current={current}
           now={now}
+          unfit={unfit}
           harnesses={harnesses}
         />
       )}
@@ -208,7 +210,7 @@ export function ThreadCard({
             }),
         tone: card.tone,
         current,
-        away: card.away !== undefined,
+        away: card.away !== undefined || card.unfit !== undefined,
         under: card.child?.under === true,
       }}
     />
@@ -248,6 +250,7 @@ function Piece({
   row,
   current,
   now,
+  unfit,
   harnesses,
 }: {
   slot: Slot
@@ -255,6 +258,8 @@ function Piece({
   row: Row
   current: boolean
   now: number
+  /** Its machine's Bandas, where this window cannot read it (#2026). */
+  unfit?: string
   harnesses: readonly EmblemOf[]
 }) {
   const withMenu = useContext(SignMenu)
@@ -333,8 +338,11 @@ function Piece({
     case "away": {
       // Since when its machine is out of reach, by the list's clock, after
       // the machine's name: "arc · away 12m" (decision 18).
-      const words = card.away && awayShort(card.away, now)
-      return words && <Meta>{slot.dot ? `· ${words}` : words}</Meta>
+      // Or which Banda it runs, where this window cannot read it (#2026).
+      const words = card.unfit
+        ? unfitShort(card.unfit.bandas)
+        : card.away && awayShort(card.away, now)
+      return words && <Meta tip={unfit}>{slot.dot ? `· ${words}` : words}</Meta>
     }
   }
 }

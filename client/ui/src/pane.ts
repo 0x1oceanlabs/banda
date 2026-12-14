@@ -510,6 +510,10 @@ export type Listed = {
    * says it again (ADR 0098, decision 18). The Window marks it; its App
    * never says it. */
   away?: true
+  /** Its machine's engine said what this window cannot read, so it stands
+   * as last heard, as `away` does, until that machine's build changes
+   * (#2026). The Window marks it; its App never says it. */
+  unfit?: true
   /** Its latest Later (ADR 0074): the sidebar puts it away while it
    * sleeps. */
   later?: ListedLater

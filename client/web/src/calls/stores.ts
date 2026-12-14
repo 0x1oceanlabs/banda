@@ -249,15 +249,22 @@ function merge(stores: Stores): void {
  * it was, until that host's Watches list again, which takes the mark off
  * (`takeLists`). So what changed there meanwhile comes in one list, as
  * the host is heard again, never as news one by one. A host with no list
- * yet has nothing to mark.
+ * yet has nothing to mark. `mark.unfit`: its engine said what this window
+ * cannot read (`Listed.unfit`, #2026), marked even where it was away.
  */
-export function markAway(stores: Stores, names: readonly string[]): void {
+export function markAway(
+  stores: Stores,
+  names: readonly string[],
+  mark: Pick<Listed, "unfit"> = {}
+): void {
   let marked = false
   for (const name of names) {
     const said = stores.hosts.get(name)
-    if (name === HERE || !said || stores.away.has(name)) continue
+    // Away already, it is marked again only for what `mark` adds.
+    if (name === HERE || !said || (stores.away.has(name) && !mark.unfit))
+      continue
     stores.away.add(name)
-    stores.hosts.set(name, withAll(said, { away: true }))
+    stores.hosts.set(name, withAll(said, { away: true, ...mark }))
     // A Pane that called there calls no one meanwhile: no look reaches
     // it, so nothing could take its call back.
     stores.beside.delete(name)
