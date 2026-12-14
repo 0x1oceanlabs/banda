@@ -73,7 +73,7 @@ import type { Download, Driver, Point, SiteAnswer, Wait } from "./desktop"
 import { browserHost, downloadsNow, usePageKeys, watchDownloads } from "./host"
 import { HELD, typed, useCovered, writes } from "./keyboard"
 import { readMachineTabs, useLentAsk, useMachineTabs } from "./machine-tabs"
-import { MoreTabs, TOP_TAB, useOutOfView } from "./TabsInView"
+import { MoreTabs, TabIcon, TOP_ROW, TOP_TAB, wordsOf } from "./TabsInView"
 import {
   actionOf,
   BROWSER,
@@ -743,9 +743,10 @@ function Browser({
             left || phone
               ? "min-w-32 flex-1"
               : // A machine's name at its end leaves the address its place.
-                machine === undefined
-                ? "w-56 min-w-24 shrink-64 has-[input:focus]:min-w-44"
-                : "w-56 min-w-44 shrink-64 has-[input:focus]:min-w-44"
+                cn(
+                  "w-56 min-w-44 shrink-64",
+                  machine === undefined && "min-w-24 has-[input:focus]:min-w-44"
+                )
           )}
         >
           <Address
@@ -1625,7 +1626,6 @@ function TabStrip({
 }: TabsProps & { side: "top" | "left" | "titles" }) {
   const top = side === "top"
   const row = useRef<HTMLDivElement>(null)
-  const out = useOutOfView(row, top, args.tabs.length, args.shown)
   return (
     <div
       className={cn(
@@ -1643,9 +1643,7 @@ function TabStrip({
         aria-orientation={top ? undefined : "vertical"}
         className={cn(
           "flex min-w-0 gap-0.5",
-          top
-            ? "scroll-fade-x items-center overflow-x-auto [scrollbar-width:none] scroll-fade-4"
-            : "flex-col overflow-y-auto p-1"
+          top ? TOP_ROW : "flex-col overflow-y-auto p-1"
         )}
       >
         {args.tabs.map((tab, at) => (
@@ -1662,7 +1660,14 @@ function TabStrip({
           />
         ))}
       </div>
-      {top && <MoreTabs tabs={args.tabs} out={out} onShow={onShow} />}
+      {top && (
+        <MoreTabs
+          row={row}
+          tabs={args.tabs}
+          shown={args.shown}
+          onShow={onShow}
+        />
+      )}
       <div
         className={cn(
           !top && "mt-auto p-1",
@@ -1710,7 +1715,7 @@ function TabItem({
 }) {
   const page = pageAt(tab.id)
   const state = page?.state
-  const words = state?.title || titleOf(tab)
+  const words = wordsOf(tab)
   const lent = state?.lent?.agent
   const lentTo = useLentTo(lent)
   const watches = tab.machine !== undefined
@@ -1823,21 +1828,6 @@ function Driven({ words, onStop }: { words: string; onStop: () => void }) {
       <SquareIcon className="hidden fill-current group-hover/stop:block" />
     </button>
   )
-}
-
-function TabIcon({
-  state,
-  getting = false,
-}: {
-  state: PageState | undefined
-  /** A machine's tab whose first frame is still to come. */
-  getting?: boolean | undefined
-}) {
-  if (state?.loading || getting) return <Spinner className="size-4 shrink-0" />
-  if (state?.icon) {
-    return <img src={state.icon} alt="" className="size-4 shrink-0" />
-  }
-  return <GlobeIcon className="size-4 shrink-0" />
 }
 
 /** This run's downloads: a ring while any runs, and the list under it. */

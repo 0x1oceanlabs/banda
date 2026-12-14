@@ -11,41 +11,74 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@banda/ui/components/dropdown-menu"
+import { Spinner } from "@banda/ui/components/spinner"
+import { pixels } from "@banda/ui/lib/swipe"
 import { GlobeIcon } from "lucide-react"
 import { type RefObject, useEffect, useState } from "react"
-import { pageAt } from "./pages"
+import { type PageState, pageAt } from "./pages"
 import { type Tab, titleOf } from "./tabs"
+
+/** The top row: it scrolls sideways with no bar, and fades 16 px at an
+ * edge it can scroll past, at once (`FADE`), which a tab brought into
+ * view keeps clear of. */
+export const TOP_ROW =
+  "scroll-fade-x scroll-fade-4 [--scroll-fade-reveal:1px] scroll-px-4 items-center overflow-x-auto [scrollbar-width:none]"
 
 /** A tab of the top row: some 7 letters of its title at the least, about
  * 112 px, and the shown one as many beside its close button. */
 export const TOP_TAB = "h-7 w-44 min-w-28 shrink aria-selected:min-w-36"
 
 /** How far the row fades at an edge it can scroll past, in px: its
- * class `scroll-fade-4`. A tab under the fade is not wholly in view. */
+ * `scroll-fade-4` and `scroll-px-4`. A tab under the fade is not wholly
+ * in view. */
 const FADE = 16
+
+/** What the row and its menu call a tab: its page's title, or else the
+ * one kept. */
+export function wordsOf(tab: Tab): string {
+  return pageAt(tab.id)?.state?.title || titleOf(tab)
+}
+
+/** A tab's icon: a spinner while it loads, as a machine's tab before its
+ * first frame (`getting`), its site's, or a globe. */
+export function TabIcon({
+  state,
+  getting = false,
+}: {
+  state: PageState | undefined
+  getting?: boolean | undefined
+}) {
+  if (state?.loading || getting) return <Spinner className="size-4 shrink-0" />
+  if (state?.icon) {
+    return <img src={state.icon} alt="" className="size-4 shrink-0" />
+  }
+  return <GlobeIcon className="size-4 shrink-0" />
+}
 
 /**
  * The places of the tabs in `row` (its children) that are not wholly in
  * its view, but the shown one at `shown`, measured again as it scrolls,
  * changes size or its `count` of tabs changes. The wheel scrolls it
  * sideways, and the shown tab comes into view as it changes or the row
- * takes another width, in the row alone. Nothing while it is not `on`.
+ * takes another width, in the row alone.
  */
-export function useOutOfView(
+function useOutOfView(
   row: RefObject<HTMLElement | null>,
-  on: boolean,
   count: number,
   shown: number
 ): readonly number[] {
   const [out, setOut] = useState<readonly number[]>([])
   useEffect(() => {
     const strip = row.current
-    if (!strip || !on) return
+    if (!strip) return
     const measure = () => {
-      const [left, right] = view(strip)
+      const { left, right } = strip.getBoundingClientRect()
+      const { scrollLeft, scrollWidth, clientWidth } = strip
+      const from = left + (scrollLeft > 0 ? FADE : 0)
+      const to = right - (scrollLeft + clientWidth < scrollWidth - 1 ? FADE : 0)
       const next = [...strip.children].flatMap((tab, at) => {
         const of = tab.getBoundingClientRect()
-        const whole = of.left >= left - 1 && of.right <= right + 1
+        const whole = of.left >= from - 1 && of.right <= to + 1
         return whole || at === shown ? [] : [at]
       })
       setOut((was) =>
@@ -67,10 +100,8 @@ export function useOutOfView(
     // The larger of the two ways, so a swipe that drifts still scrolls;
     // none of it goes on to what holds the row.
     const wheel = (event: WheelEvent) => {
-      const by =
-        Math.abs(event.deltaX) > Math.abs(event.deltaY)
-          ? event.deltaX
-          : event.deltaY
+      const { x, y } = pixels(event)
+      const by = Math.abs(x) > Math.abs(y) ? x : y
       if (strip.scrollWidth <= strip.clientWidth || !by) return
       event.preventDefault()
       strip.scrollBy({ left: by })
@@ -82,46 +113,37 @@ export function useOutOfView(
       strip.removeEventListener("scroll", measure)
       strip.removeEventListener("wheel", wheel)
     }
-  }, [row, on, count, shown])
+  }, [row, count, shown])
   useEffect(() => {
-    if (row.current && on) bringIn(row.current, shown)
-  }, [row, on, shown])
+    if (row.current) bringIn(row.current, shown)
+  }, [row, shown])
   return out
 }
 
-/** Scrolls `strip` until its tab at `at` is wholly in view: not with
- * `scrollIntoView`, which would scroll the tiles' strip too. */
+/** Scrolls `strip` until its tab at `at` is wholly in view, clear of the
+ * fade: Chromium's `container`, so the tiles' strip does not scroll. */
 function bringIn(strip: HTMLElement, at: number): void {
-  const tab = strip.children[at]
-  if (!tab) return
-  const [left, right] = view(strip)
-  const now = tab.getBoundingClientRect()
-  if (now.left < left) strip.scrollBy({ left: now.left - left })
-  else if (now.right > right) strip.scrollBy({ left: now.right - right })
+  strip.children[at]?.scrollIntoView({
+    block: "nearest",
+    inline: "nearest",
+    container: "nearest",
+  } as ScrollIntoViewOptions)
 }
 
-/** Where `strip` shows its tabs whole: its box, but the fade at an edge
- * it can scroll past. */
-function view(strip: HTMLElement): [number, number] {
-  const { left, right } = strip.getBoundingClientRect()
-  const { scrollLeft, scrollWidth, clientWidth } = strip
-  return [
-    left + (scrollLeft > 0 ? FADE : 0),
-    right - (scrollLeft + clientWidth < scrollWidth - 1 ? FADE : 0),
-  ]
-}
-
-/** `+N`, the tabs of `tabs` at the places `out`, which shows the one
- * picked; nothing while every tab is in view. */
+/** `+N`: the tabs of `tabs` not wholly in view in `row`, but the shown
+ * one at `shown`; the one picked shows. Nothing while all are in view. */
 export function MoreTabs({
+  row,
   tabs,
-  out,
+  shown,
   onShow,
 }: {
+  row: RefObject<HTMLElement | null>
   tabs: readonly Tab[]
-  out: readonly number[]
+  shown: number
   onShow: (at: number) => void
 }) {
+  const out = useOutOfView(row, tabs.length, shown)
   if (out.length === 0) return null
   return (
     <DropdownMenu>
@@ -144,10 +166,8 @@ export function MoreTabs({
           return (
             tab && (
               <DropdownMenuItem key={tab.id} onClick={() => onShow(at)}>
-                <GlobeIcon />
-                <span className="truncate">
-                  {pageAt(tab.id)?.state?.title || titleOf(tab)}
-                </span>
+                <TabIcon state={pageAt(tab.id)?.state} />
+                <span className="truncate">{wordsOf(tab)}</span>
               </DropdownMenuItem>
             )
           )
