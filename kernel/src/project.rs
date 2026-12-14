@@ -1388,19 +1388,21 @@ impl ModuleProject {
         (self.project.passes).issue(agent, self.project.id, thread, runs, copy)
     }
 
-    /// Asks the window `what`, under this module's name, for `by` in this
-    /// Project (ADR 0029, decision 2): a call's, or the module's own work, as
-    /// sharing asks the window to post what waits (ADR 0039).
+    /// Asks a window that can do `need` `what`, under this module's name,
+    /// for `by` in this Project (ADR 0029, decision 2): a call's, or the
+    /// module's own work, as sharing asks the window to post what waits
+    /// (ADR 0039).
     pub async fn ask_window(
         &self,
         by: Participant,
+        need: crate::Can,
         what: &str,
         params: Value,
         within: Duration,
     ) -> Result<Value, Refusal> {
         let method = format!("{}.{what}", self.module);
         let window = &self.project.window;
-        (window.ask(method, self.project.id, by, params, within)).await
+        (window.ask(need, method, self.project.id, by, params, within)).await
     }
 
     /// Watches `dirs`, each by itself, until the [`Watch`](crate::Watch)
@@ -1410,10 +1412,11 @@ impl ModuleProject {
         crate::watching::watch(dirs)
     }
 
-    /// Whether a window is open to ask: a module's own work that only a
-    /// window does, or that only a window shows, waits for one.
-    pub fn window_open(&self) -> bool {
-        self.project.window.open()
+    /// Whether a window that can do `need` is open to ask: a module's own
+    /// work that only a window does, or that only a window shows, waits
+    /// for one.
+    pub fn window_open(&self, need: crate::Can) -> bool {
+        self.project.window.open(need)
     }
 
     /// Takes for `worker`, a worker outside the engine, the first ready

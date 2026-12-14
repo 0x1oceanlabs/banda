@@ -73,6 +73,7 @@ use crate::devices::Proved;
 use crate::events::{Event, EventFilter};
 use crate::module::Stream;
 use crate::router::Queue;
+use crate::window::SESSION;
 use crate::{
     Answer, Code, CommandId, Kernel, PROTOCOL, Participant, PersonId, ProjectId, Refusal, now_ms,
 };
@@ -89,7 +90,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
@@ -692,6 +693,10 @@ pub(crate) async fn session(
         return;
     }
 
+    // Each call and stream runs knowing its session, which the window's
+    // road keys a holder by (`window::SESSION`).
+    static SESSIONS: AtomicU64 = AtomicU64::new(0);
+    let this = SESSIONS.fetch_add(1, Relaxed);
     let (out, mut outgoing) = mpsc::channel::<Outgoing>(1024);
     let writing = Arc::new(AtomicBool::new(false));
     let still_writing = writing.clone();
@@ -796,13 +801,13 @@ pub(crate) async fn session(
                 let kernel = kernel.clone();
                 let answers = out.clone();
                 let name = method.clone();
-                let run = async move {
+                let run = SESSION.scope(this, async move {
                     let _held = held;
                     let copy = copy.as_deref();
                     let answer = kernel
                         .answer_in(caller, &method, project, copy, command, not_after, params);
                     let _ = answers.send(answered(id, answer.await)).await;
-                };
+                });
                 match queue {
                     Some(queue) => {
                         if !queues.push(queue, name, run) {
@@ -844,10 +849,9 @@ pub(crate) async fn session(
                 method,
                 params,
             } => {
-                match kernel
-                    .stream_in(caller.clone(), &method, project, copy.as_deref(), params)
-                    .await
-                {
+                let pieces =
+                    kernel.stream_in(caller.clone(), &method, project, copy.as_deref(), params);
+                match SESSION.scope(this, pieces).await {
                     Ok(pieces) => {
                         // The answer goes out before the first piece.
                         let ok = serde_json::json!({ "stream": id });

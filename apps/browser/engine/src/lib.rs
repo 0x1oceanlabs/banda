@@ -39,7 +39,7 @@ mod watching;
 pub use acting::{Acts, Button, Handed, Input, KeyDid, PointerDid, Question, TouchDid, TouchPoint};
 use banda_kernel::host::Node;
 use banda_kernel::{
-    Call, Error, Kind, Module, ModuleProject, Nothing, Picture, Refusal, Right, Stream, Tool,
+    Call, Can, Error, Kind, Module, ModuleProject, Nothing, Picture, Refusal, Right, Stream, Tool,
 };
 use machine::{Machine, Place, Work};
 use schemars::JsonSchema;
@@ -578,8 +578,9 @@ impl Browser {
     /// The tabs in the call's reach: the window's, as it keeps its reach
     /// (ADR 0083, decision 4), and the machine's of its Project.
     async fn tabs(&self, call: Call, _: Nothing) -> Result<Vec<SeenTab>, Refusal> {
-        let mut tabs: Vec<SeenTab> = if call.project().window_open() {
-            call.ask_window("tabs", &Value::Null, LISTING).await?
+        let mut tabs: Vec<SeenTab> = if call.project().window_open(Can::Browser) {
+            call.ask_window(Can::Browser, "tabs", &Value::Null, LISTING)
+                .await?
         } else {
             Vec::new()
         };
@@ -688,7 +689,10 @@ impl Browser {
         };
         match self.machine.place(&call, hand.tab)? {
             Place::Machine(_) => self.machine.handoff(&call, hand.tab, &hand.why)?,
-            Place::Window => call.ask_window("handoff", &hand, LISTING).await?,
+            Place::Window => {
+                call.ask_window(Can::Browser, "handoff", &hand, LISTING)
+                    .await?
+            }
         }
         Ok(format!(
             "Handed tab {} to your Person. End your turn now: their message says when \

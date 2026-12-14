@@ -24,7 +24,7 @@ use crate::setup::Setups;
 use crate::watching::{self, Driving, Seen, Watch};
 use crate::{LISTING, MOVING, READING, SeenTab, TabPlace, following};
 use banda_kernel::host::{Node, write_private};
-use banda_kernel::{AgentId, Call, ModuleProject, Participant, ProjectId, Refusal, Stream};
+use banda_kernel::{AgentId, Call, Can, ModuleProject, Participant, ProjectId, Refusal, Stream};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -581,7 +581,7 @@ impl Machine {
                 Ok(Place::Machine(driver.clone()))
             }
             (Some(_), _) => Err(no_tab(tab)),
-            (None, _) if call.project().window_open() => Ok(Place::Window),
+            (None, _) if call.project().window_open(Can::Browser) => Ok(Place::Window),
             (None, _) => Err(no_tab(tab)),
         }
     }

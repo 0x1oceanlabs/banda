@@ -155,7 +155,7 @@ impl Reader {
                     }
                     _ = look.tick() => {
                         let Some(project) = changed.project() else { break };
-                        if project.window_open() {
+                        if project.window_open(banda_kernel::Can::Act) {
                             let (harnesses, settings) = reader.limited();
                             for harness in harnesses {
                                 reader.read(&project, harness, settings.every);

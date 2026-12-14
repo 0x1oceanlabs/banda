@@ -34,6 +34,7 @@ export const DOES = {
   "projects.landed": "read",
   "window.requests": "read",
   "window.answer": "act",
+  "window.touched": "act",
   "members.list": "read",
   "members.role": "act",
   "members.remove": "act",

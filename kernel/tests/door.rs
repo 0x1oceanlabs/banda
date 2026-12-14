@@ -1409,3 +1409,51 @@ async fn a_machine_expected_for_a_move_stands_as_a_member_at_most_and_one_of_the
     let lifted = asked(&mut socket, 4, hand("lift")).await;
     assert_eq!(lifted["ok"]["read"], 1, "{lifted}");
 }
+
+/// A device's session holds the road to its window (ADR 0029, decision
+/// 2, as amended 2026-12-14), and its touch is a hint kept in memory
+/// alone: two touches write no fact, as one writes none, so a touch sent
+/// again changes nothing (`acting-without-receipt`). A session that
+/// holds no road is refused one, in words.
+#[tokio::test]
+async fn a_device_s_touch_marks_its_own_road_in_memory_and_writes_no_fact() {
+    let world = world().await;
+    let came_in = async || {
+        let (mut socket, challenge) = knock(world.address, Some(WINDOW)).await;
+        say(
+            &mut socket,
+            hello(world.device, &world.key, &challenge, WINDOW),
+        )
+        .await;
+        assert_eq!(next(&mut socket).await["type"], "welcome");
+        socket
+    };
+    let mut holding = came_in().await;
+    let road =
+        json!({ "type": "stream", "method": "window.requests", "params": { "can": ["act"] } });
+    let held = asked(&mut holding, 1, road).await;
+    assert_eq!(held["ok"]["stream"], 1, "{held}");
+
+    let owner = banda_kernel::Participant::Person(world.owner);
+    let machine = world.kernel.machine().unwrap();
+    let log = world.kernel.follow(owner, machine).await.unwrap();
+    let facts = async || {
+        log.events_after(0, Default::default(), 10_000)
+            .await
+            .unwrap()
+            .len()
+    };
+    let before = facts().await;
+    let touch = json!({ "type": "call", "method": "window.touched" });
+    for id in [2, 3] {
+        let touched = asked(&mut holding, id, touch.clone()).await;
+        assert!(touched.get("error").is_none(), "{touched}");
+    }
+    assert_eq!(facts().await, before, "a touch writes no fact");
+
+    let mut other = came_in().await;
+    let refused = asked(&mut other, 1, touch).await;
+    assert_eq!(refused["error"]["code"], "conflict", "{refused}");
+    let words = refused["error"]["message"].as_str().unwrap();
+    assert!(words.contains("holds no road"), "{words}");
+}

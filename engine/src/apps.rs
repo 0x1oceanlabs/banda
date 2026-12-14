@@ -1416,6 +1416,11 @@ mod tests {
             ),
             (
                 Windows,
+                "a device says its Person touched it, its own signal, of no use to an Agent",
+                &["window.touched"],
+            ),
+            (
+                Windows,
                 "a short run of a Harness for a field of the window, which no Task shows",
                 &["agents.write", "agents.suggest_title"],
             ),
@@ -2072,6 +2077,10 @@ mod tests {
         "updates.restart",
         "updates.take",
         "window.answer",
+        // Roma 2026-12-14: a touch keeps nothing but the last one, in
+        // memory, with no row and no fact (door.rs holds it), so a second
+        // is the same as the first. A method that writes is no such case.
+        "window.touched",
     ];
 
     #[test]
