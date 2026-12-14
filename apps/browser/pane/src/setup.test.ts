@@ -89,7 +89,7 @@ test("the sheet's head follows the setup, and says why it stopped", () => {
     step("download", "waiting"),
   ])
   expect(headOf(stopped)).toEqual({
-    title: "Setting up stopped",
+    title: "2 steps left",
     says: NO_DIALOG,
   })
   expect(headOf(setup([step("download", "done")])).title).toBe(
