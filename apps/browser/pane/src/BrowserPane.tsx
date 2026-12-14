@@ -124,6 +124,7 @@ import {
   type TabKey,
   watchingAt,
   withChanged,
+  withTabBack,
   withoutTab,
   withTab,
 } from "./tabs"
@@ -241,11 +242,13 @@ function BrowserPane({
       // one (#2763): whoever answers the verb says what it can draw. Its
       // page is a tab of this device, which only a Pane of this machine's
       // Project holds (`elsewhere`), so the file is the Project's machine's.
-      file: (file) => {
+      file: (file, id) => {
         const { run, runs } = now.current
         const args = { file, project }
         if (!run || runs?.("show.file@1", args).runs === false) return false
         run("show.file@1", args)
+        const was = pageAt(id)?.stay() ?? ""
+        change(withTabBack(now.current.args, id, was, newId()))
         return true
       },
       args: () => now.current.args,
