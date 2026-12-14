@@ -395,8 +395,9 @@ impl Paired {
             told: None,
         };
         let went = self::go(by, &dialler.reaches, there, seed, retry).await?;
-        if let (Reach::Refused { .. }, Some(relay)) = (&went.0, &machine.relay) {
-            dialler.refused_kept(seed, &machine.host_key, relay).await;
+        if let Reach::Refused { .. } = went.0 {
+            let host = crate::dialled::host_of(&machine.host_key)?;
+            dialler.refused(&(seed.secret().public(), host)).await;
         }
         Ok(went)
     }
