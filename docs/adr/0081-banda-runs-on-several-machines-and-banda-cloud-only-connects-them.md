@@ -139,6 +139,12 @@ What stands in the way today:
    Durable Objects (as T3's relay is) or as a Rust service on the relay's
    VMs.
 
+   _Closed 2026-12-14 (Roma, 2026-12-13 and 2026-12-14, #2569): neither.
+   `auth` and `api` are written with Hono and run on a Hetzner machine of
+   their own, as decision 14 says. Cloudflare Workers were weighed again
+   on 2026-12-14 and not taken: the DNS, the code and the secrets would
+   sit in one account._
+
 10. **A host in the cloud is one VM per Person, running the same `banda
     serve`.** No multi-tenant engine: the walls and passes assume one
     machine, one owner. The Person signs in to their Harness on that VM,
@@ -197,6 +203,15 @@ What stands in the way today:
     - n0's public relays serve development only: rate-limited, no SLA.
     - Hetzner's prices rose in 2026 and some of its plans were not on sale
       in the autumn; check before buying.
+    - _Amended 2026-12-14 (Roma, #2569 and #3511, row 3):_ the account's
+      machine is kept small. Its Postgres is Neon's, and takes that
+      machine's address alone. It does sign-in and the directory and
+      nothing else, with one port open to the world and SSH closed to
+      it; its system's security updates install themselves. Cloudflare's
+      proxy does not stand before it. Only Roma deploys it, by an SSH key
+      kept for that alone: no Agent and no CI job holds it. It keeps no
+      state but Postgres and uses nothing of Node that Hono does not
+      carry, so another place to run it stays a day's work.
 
 15. **What Banda Cloud runs, a company can run too** (Roma, 2026-11-06).
     Banda needs no Kubernetes for itself, but what it writes must run in
