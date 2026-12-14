@@ -90,7 +90,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
@@ -695,9 +695,9 @@ pub(crate) async fn session(
     }
 
     // Each call and stream runs knowing its session, which the window's
-    // road keys a holder by (`window::SESSION`).
-    static SESSIONS: AtomicU64 = AtomicU64::new(0);
-    let this = SESSIONS.fetch_add(1, Relaxed);
+    // road keys a holder by (`window::SESSION`), and what it writes says
+    // it came by (ADR 0190).
+    let this = uuid::Uuid::now_v7();
     let (out, mut outgoing) = mpsc::channel::<Outgoing>(1024);
     let writing = Arc::new(AtomicBool::new(false));
     let still_writing = writing.clone();

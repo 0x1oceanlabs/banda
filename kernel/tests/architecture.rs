@@ -184,7 +184,7 @@ fn parts(name: &str) -> Vec<String> {
 const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
     // The Thread and the Copy a caller acts in, and a Harness's and a
     // Task's caller.
-    ("kernel/src/access.rs", 16),
+    ("kernel/src/access.rs", 12),
     // The Copy a call and a stream act in; and a subscription's tokio
     // task, no Task.
     ("kernel/src/api.rs", 14),
@@ -207,7 +207,7 @@ const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
     ("kernel/src/host.rs", 1),
     ("kernel/src/host/beneath.rs", 17),
     // The Copies a Project keeps, and the Thread a pass acts for.
-    ("kernel/src/kernel.rs", 15),
+    ("kernel/src/kernel.rs", 13),
     // A Pane's variable, a Copy's names and a terminal, at the crate's
     // door.
     ("kernel/src/lib.rs", 12),
@@ -229,7 +229,7 @@ const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
     // A terminal kept running.
     ("kernel/src/pty.rs", 3),
     // The Copy and the Thread a call is routed in, and a Task's refusals.
-    ("kernel/src/router.rs", 48),
+    ("kernel/src/router.rs", 45),
     // The Copies of a Project's scope.
     ("kernel/src/scopes.rs", 10),
     // A process started on a terminal.
@@ -1287,7 +1287,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/src/devices", 53),
     ("kernel/src/environment", 25),
     ("kernel/src/error", 4),
-    ("kernel/src/events", 15),
+    ("kernel/src/events", 17),
     ("kernel/src/export", 1),
     ("kernel/src/fence", 8),
     ("kernel/src/foreign", 5),

@@ -35,8 +35,9 @@ const QUEUE: usize = 64;
 tokio::task_local! {
     /// The session a call or stream runs in, which the API's session sets
     /// around each one (`api::session`): a window touched is the one that
-    /// says so, and names none.
-    pub(crate) static SESSION: u64;
+    /// says so, and names none. Its v7 UUID is the one what the session
+    /// writes keeps in its source (ADR 0190).
+    pub(crate) static SESSION: uuid::Uuid;
 }
 
 /// What a window can do for the one who asks it, a closed list (ADR
@@ -118,7 +119,7 @@ type Answered = oneshot::Sender<Result<Value, Refusal>>;
 /// Dropped as it stops hearing, it refuses those: their askers hear their
 /// answers will not come.
 struct Holder {
-    session: Option<u64>,
+    session: Option<uuid::Uuid>,
     can: Vec<Can>,
     touched: Option<Instant>,
     send: mpsc::Sender<Value>,
@@ -360,13 +361,15 @@ mod tests {
     }
 
     /// Holds the road in `session`, as a window that can do `can`.
-    async fn hold_in(window: &Window, session: u64, can: &[Can]) -> Stream {
+    async fn hold_in(window: &Window, session: u128, can: &[Can]) -> Stream {
+        let session = uuid::Uuid::from_u128(session);
         let holding = json!({ "can": can });
         let held = window.stream(person(), "requests", holding);
         (SESSION.scope(session, held).await).unwrap()
     }
 
-    async fn touch(window: &Window, session: u64) -> Result<Value, Refusal> {
+    async fn touch(window: &Window, session: u128) -> Result<Value, Refusal> {
+        let session = uuid::Uuid::from_u128(session);
         let touched = window.call(person(), "touched", Value::Null);
         SESSION.scope(session, touched).await
     }
@@ -469,8 +472,13 @@ mod tests {
         let holders = |window: &Window| {
             let state = window.0.lock().unwrap();
             let held = state.holders.iter();
-            held.map(|holder| (holder.session, holder.touched.is_some()))
-                .collect::<Vec<_>>()
+            held.map(|holder| {
+                (
+                    holder.session.map(|session| session.as_u128()),
+                    holder.touched.is_some(),
+                )
+            })
+            .collect::<Vec<_>>()
         };
         assert_eq!(holders(&window), [(Some(1), true), (Some(2), false)]);
         let asked = asking(&window);

@@ -448,6 +448,7 @@ impl Listener {
             method: self.cursor.key.clone(),
             author: event.author,
             params: Receipt::hash(&serde_json::json!(event.id)),
+            source: crate::events::current(),
         };
         let written = home.store().write(self.cursor.module, move |tx| {
             if receipt.ran(&tx.kernel())? {

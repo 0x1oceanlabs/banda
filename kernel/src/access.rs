@@ -379,6 +379,27 @@ impl Members {
         }
     }
 
+    /// The member a change by `participant` acts for, as a record keeps
+    /// it (ADR 0190): a Person, as named here; an Agent, the member whose
+    /// role it stands as, who began its subject or else the first who
+    /// wrote to it with that role (#3374), and the one member where its
+    /// Person is not known. None for a machine, and where no member has
+    /// the role it stands as.
+    pub(crate) fn member_of(&self, participant: &Participant) -> Option<PersonId> {
+        let Participant::Agent(agent) = *participant else {
+            return self.stands_as(participant);
+        };
+        let acting = self.read_acting();
+        let acting = acting.get(&agent);
+        let standing = self.standing_of(acting)?;
+        let learned = acting
+            .into_iter()
+            .flat_map(|acting| acting.started.iter().chain(&acting.wrote));
+        (learned.copied().map(|person| self.named(person)))
+            .chain(self.unknown())
+            .find(|person| self.role_of(*person) == Some(standing))
+    }
+
     /// Whether `agent` stands above one whose Person is not known here:
     /// what a read of whom it acts for that failed could have lowered.
     pub(crate) fn may_fall(&self, agent: AgentId) -> bool {
@@ -556,14 +577,15 @@ impl Carried {
 }
 
 /// Who calls: a Participant, the one Project a pass keeps them in, and the
-/// Thread whose session the pass was made for (ADR 0083, decision 2). The
-/// owner's secret keeps them in none and names none. The Thread is the
-/// pass's, as the engine made it: nothing the caller sends names it.
+/// subject whose session the pass was made for (ADR 0083, decision 2), a
+/// Thread to the agents module. The owner's secret keeps them in none and
+/// names none. The subject is the pass's, as the engine made it: nothing
+/// the caller sends names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Caller {
     pub participant: Participant,
     pub only: Option<ProjectId>,
-    pub thread: Option<Uuid>,
+    pub subject: Option<Uuid>,
     /// What runs the process or the session that holds the pass, as the
     /// module that asked for it named it: an Agent's Harness entry.
     pub runs: Option<String>,
@@ -606,7 +628,7 @@ impl Caller {
         Caller {
             participant: Participant::Agent(agent),
             only: Some(project),
-            thread: None,
+            subject: None,
             runs: None,
             device: None,
             copy: None,
@@ -647,7 +669,7 @@ impl Caller {
     /// This caller, under a pass made for the session of `thread`.
     pub fn in_thread(self, thread: Uuid) -> Caller {
         Caller {
-            thread: Some(thread),
+            subject: Some(thread),
             ..self
         }
     }
@@ -675,7 +697,7 @@ impl From<Participant> for Caller {
         Caller {
             participant,
             only: None,
-            thread: None,
+            subject: None,
             runs: None,
             device: None,
             copy: None,
@@ -1019,6 +1041,29 @@ mod tests {
         // What it only reads of its own needs no trust.
         let reads = members.own_to(&Participant::Agent(anns), Right::Read, false);
         assert_eq!(reads, Ok(ann));
+    }
+
+    #[test]
+    fn a_record_names_the_member_a_change_acts_for() {
+        let (owner, ann, network) = (PersonId::new(), PersonId::new(), PersonId::new());
+        let members = Members::of(owner);
+        members.also_named(Some(network));
+        let (anns, mixed, unknown) = (AgentId::new(), AgentId::new(), AgentId::new());
+        let member_of = |participant| members.member_of(&participant);
+        // A Person by the name this machine knows them by.
+        assert_eq!(member_of(Participant::Person(network)), Some(owner));
+        assert_eq!(member_of(Participant::Machine(DeviceId::new())), None);
+        // The owner alone: an Agent learned of by no module acts for them.
+        assert_eq!(member_of(Participant::Agent(unknown)), Some(owner));
+
+        members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, Role::Member)]));
+        members.acts_for(anns, Some(ann), &[], false);
+        members.acts_for(mixed, Some(owner), &[ann], false);
+        assert_eq!(member_of(Participant::Agent(anns)), Some(ann));
+        // The owner began it and Ann wrote: it stands as Ann does.
+        assert_eq!(member_of(Participant::Agent(mixed)), Some(ann));
+        // Two members: one whose Person is not known names no one.
+        assert_eq!(member_of(Participant::Agent(unknown)), None);
     }
 
     #[test]

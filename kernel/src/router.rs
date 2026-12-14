@@ -3,6 +3,7 @@
 //! access decision allow it.
 
 use crate::access::{self, Caller, Carried, Members, Right};
+use crate::events::{self, By, Source};
 use crate::kernel::Kernel;
 use crate::methods::{Kind, needs_command_id};
 use crate::module::{Call, Module, Scope, Stream, Wall};
@@ -537,15 +538,54 @@ impl Kernel {
         not_after: Option<i64>,
         params: Value,
     ) -> Result<Answer, Refusal> {
-        let plain = |value| Answer { value, at: None };
         let caller = caller.into();
         // An Agent stands as whoever wrote to its subject until now
         // (#3374), read before each of its calls is decided.
         self.learn(&caller).await?;
+        // All the call writes says where it came from (ADR 0190). Its
+        // answer is boxed, so a call's future stays small on Windows'
+        // stack.
+        let source = self.source_of(&caller, command);
+        let answered = self.answer_as(caller, method, project, copy, command, not_after, params);
+        events::within(source, Box::pin(answered)).await
+    }
+
+    /// What a call writes comes from: who it acts for, and through what.
+    fn source_of(&self, caller: &Caller, command: Option<CommandId>) -> Source {
+        let member = self.members.member_of(&caller.participant);
+        let brought = caller.guest || caller.network || caller.carried.is_some();
+        Source {
+            by: By::Call,
+            member,
+            device: caller.device,
+            session: crate::window::SESSION.try_with(|session| *session).ok(),
+            subject: caller.subject,
+            machine: caller.device.filter(|_| brought),
+            command,
+        }
+    }
+
+    /// [`Kernel::answer_in`], once what the call writes knows where it
+    /// came from.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a call's parts, as the frame carries them"
+    )]
+    async fn answer_as(
+        &self,
+        caller: Caller,
+        method: &str,
+        project: Option<ProjectId>,
+        copy: Option<&str>,
+        command: Option<CommandId>,
+        not_after: Option<i64>,
+        params: Value,
+    ) -> Result<Answer, Refusal> {
+        let plain = |value| Answer { value, at: None };
         let Caller {
             participant,
             only,
-            thread,
+            subject,
             runs,
             device,
             copy: own_copy,
@@ -682,7 +722,7 @@ impl Kernel {
                 method.to_owned(),
                 None,
                 wall,
-                thread,
+                subject,
                 runs,
             )
             .on(device)
@@ -704,7 +744,7 @@ impl Kernel {
                 method.to_owned(),
                 Some(receipt.clone()),
                 wall,
-                thread,
+                subject,
                 runs,
             )
             .on(device)
@@ -808,7 +848,7 @@ impl Kernel {
         let Caller {
             participant,
             only,
-            thread,
+            subject,
             runs,
             device,
             copy: own_copy,
@@ -861,7 +901,7 @@ impl Kernel {
             method.to_owned(),
             None,
             wall,
-            thread,
+            subject,
             runs,
         )
         .on(device)

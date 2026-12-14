@@ -452,12 +452,17 @@ impl Project {
             boot: boot.clone(),
             lock: Some(lock),
         });
-        outbox::recover(&project).await?;
-        // Each module picks up what the last boot left before any effect runs.
-        for module in project.modules().iter() {
-            module.opened(project.module(module.name())).await?;
-        }
-        project.store.fence_as_logged().await?;
+        // What the last boot left is the engine's to pick up, whoever's
+        // call opened the Project (ADR 0190).
+        let picked_up = async {
+            outbox::recover(&project).await?;
+            // Each module picks up what the last boot left before any effect runs.
+            for module in project.modules().iter() {
+                module.opened(project.module(module.name())).await?;
+            }
+            project.store.fence_as_logged().await
+        };
+        crate::events::within(crate::events::Source::engine(), picked_up).await?;
         tokio::spawn(outbox::work(Arc::downgrade(&project)));
         Ok(project)
     }
@@ -1719,6 +1724,7 @@ impl ModuleProject {
             method: method.to_owned(),
             author,
             params: Receipt::hash(params),
+            source: crate::events::current(),
         }
     }
 

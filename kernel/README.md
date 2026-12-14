@@ -850,6 +850,19 @@ command (with its ID)
   failed too. So no effect stays running, holding its key, until a
   restart.
 
+- Every fact and every receipt says where it came from (ADR 0190): a
+  `Source`, which the kernel sets as it opens the change and no module
+  names. A call's says `by: call`, the member it acts for (an Agent's,
+  the member it stands as), the device, the API session, the pass's
+  subject, the network's machine that brought it and its command; the
+  engine's own change, an effect, a timer or its start, says `by:
+  engine`, and so does what a Project picks up of the last boot as it
+  opens, whoever's call opened it. A receipt names no command in its
+  source: it is that command. The router sets it for all a call writes
+  (`events::within`), and the store reads it as a change opens
+  (`events::current`). A row from before has none, and keeps none. It
+  is evidence: nothing decides a right by it.
+
 - Every command keeps a receipt, whatever its handler does (ADR 0082,
   decision 4). The method's kind decides, not its right: a `call` keeps
   none, whatever it changes. `Kernel::answer` has the rule in full.

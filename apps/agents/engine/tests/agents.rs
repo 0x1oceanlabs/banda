@@ -1318,7 +1318,7 @@ async fn an_agents_shell_gets_a_pass_walled_to_its_project() {
         assert_eq!(project, world.project, "its Project's");
         pass.to_owned()
     };
-    let thread_of = |pass: &str| json!(world.kernel.caller(pass).and_then(|caller| caller.thread));
+    let thread_of = |pass: &str| json!(world.kernel.caller(pass).and_then(|caller| caller.subject));
 
     let (thread, (opened_as, _)) = ask_session(&world, None).await;
     let opened = told();

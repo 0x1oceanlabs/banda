@@ -362,6 +362,8 @@ impl Kernel {
         let into = folder.clone();
         let (here, by_whom) = (sealer.host_key(), landing.by);
         let moved = matches!(by, Opening::Machine);
+        // Read in the task that asks: no blocking thread sees the call's.
+        let source = crate::events::current();
         let read = tokio::task::spawn_blocking(move || {
             let from = sealer.open(Box::new(from), &by)?;
             // A file of a Project here lands beside it first, under an id of
@@ -393,7 +395,7 @@ impl Kernel {
             let landed = Connection::open(data.join(DATABASE)).map_err(Error::from);
             let met = landed.and_then(|sql| {
                 let before = crate::handed::last(&sql)?.map(|(id, ..)| id);
-                crate::handed::landed(&sql, &here, moved, by_whom, &manifest.name)?;
+                crate::handed::landed(&sql, &here, moved, by_whom, source, &manifest.name)?;
                 let Some((id, there)) = &meets else {
                     return Ok(None);
                 };

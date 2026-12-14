@@ -2,11 +2,12 @@
 //! decision 6). Each event belongs to the module that emitted it and carries
 //! that module's version of its shape.
 
-use crate::{EventId, Participant};
+use crate::{CommandId, DeviceId, EventId, Participant, PersonId};
 use rusqlite::OptionalExtension;
 use rusqlite::{Connection, Row, params};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use uuid::Uuid;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -27,6 +28,91 @@ pub struct Event {
     pub at: i64,
     #[ts(type = "unknown")]
     pub payload: serde_json::Value,
+    /// Where it came from (ADR 0190); none for one written before the
+    /// kernel kept that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub source: Option<Source>,
+}
+
+/// Where a record came from (ADR 0190): what the kernel saw as it wrote
+/// it, kept as evidence for the Person and their team, and never read to
+/// decide a right. Only the kernel makes one: its fields are its own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[non_exhaustive]
+pub struct Source {
+    pub(crate) by: By,
+    /// The Person the change acts for: a Person's call, that Person; an
+    /// Agent's, the member it stands as (#3374).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub(crate) member: Option<PersonId>,
+    /// The device whose key opened the session, at the door.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub(crate) device: Option<DeviceId>,
+    /// The API session the call came by, as the kernel named it at its
+    /// hello.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub(crate) session: Option<Uuid>,
+    /// What the Agent's pass names, as the kernel keeps it: for the agents
+    /// module, a Task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub(crate) subject: Option<Uuid>,
+    /// The machine of the Person's network that brought the call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub(crate) machine: Option<DeviceId>,
+    /// The command the change was part of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub(crate) command: Option<CommandId>,
+}
+
+/// What made a change: a call, or the engine itself (an effect, a timer,
+/// its start).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub(crate) enum By {
+    Call,
+    Engine,
+}
+
+impl Source {
+    /// The engine's own change.
+    pub(crate) fn engine() -> Source {
+        Source {
+            by: By::Engine,
+            member: None,
+            device: None,
+            session: None,
+            subject: None,
+            machine: None,
+            command: None,
+        }
+    }
+}
+
+tokio::task_local! {
+    /// The source of what the task answering a call writes.
+    static CALLED: Source;
+}
+
+/// The source of a change made now: the call's, while the kernel answers
+/// one ([`within`]); else the engine's own.
+pub(crate) fn current() -> Source {
+    CALLED
+        .try_with(Clone::clone)
+        .unwrap_or_else(|_| Source::engine())
+}
+
+/// Runs `answer` with `source` as the source of all it writes.
+pub(crate) async fn within<T>(source: Source, answer: impl Future<Output = T>) -> T {
+    CALLED.scope(source, answer).await
 }
 
 /// Which events a subscriber wants. Empty fields match everything.
@@ -107,7 +193,7 @@ impl Renamed {
 }
 
 const COLUMNS: &str =
-    "seq, id, module, kind, version, subject, author_kind, author_id, at, payload";
+    "seq, id, module, kind, version, subject, author_kind, author_id, at, payload, source";
 
 fn from_row(row: &Row<'_>) -> rusqlite::Result<Event> {
     let author_kind: String = row.get(6)?;
@@ -129,6 +215,9 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Event> {
         author,
         at: row.get(8)?,
         payload: json_column(row, 9)?,
+        // Evidence: one that reads amiss is said as none.
+        source: (row.get::<_, Option<String>>(10)?)
+            .and_then(|text| serde_json::from_str(&text).ok()),
     })
 }
 
@@ -143,8 +232,8 @@ pub(crate) fn json_column(row: &Row<'_>, index: usize) -> rusqlite::Result<serde
 /// Appends `event` and gives it its place in the log.
 pub(crate) fn append(sql: &Connection, event: &mut Event) -> rusqlite::Result<()> {
     event.seq = sql.query_row(
-        "INSERT INTO kernel_events (id, module, kind, version, subject, author_kind, author_id, at, payload)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) RETURNING seq",
+        "INSERT INTO kernel_events (id, module, kind, version, subject, author_kind, author_id, at, payload, source)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) RETURNING seq",
         params![
             event.id,
             event.module,
@@ -154,7 +243,8 @@ pub(crate) fn append(sql: &Connection, event: &mut Event) -> rusqlite::Result<()
             event.author.kind(),
             event.author.id(),
             event.at,
-            event.payload.to_string()
+            event.payload.to_string(),
+            event.source.as_ref().map(|source| serde_json::json!(source).to_string())
         ],
         |row| row.get(0),
     )?;

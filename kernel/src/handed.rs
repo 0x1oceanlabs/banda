@@ -266,6 +266,7 @@ pub(crate) fn landed(
     here: &str,
     moved: bool,
     by: Participant,
+    source: crate::events::Source,
     name: &str,
 ) -> Result<(), Refusal> {
     let handed = match (fence_of(sql)?, moved) {
@@ -298,6 +299,7 @@ pub(crate) fn landed(
         author: by,
         at: crate::now_ms(),
         payload: serde_json::to_value(epoch).map_err(Error::from)?,
+        source: Some(source),
     };
     crate::events::append(sql, &mut event).map_err(Error::from)?;
     Ok(())
