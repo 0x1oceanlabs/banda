@@ -8319,6 +8319,8 @@ async fn a_card_says_its_plans_standing_and_tasks_answers_for_those_one_started(
     let pull = "https://github.com/acme/app/pull/7";
     let wait = json!({ "subject": pull, "thread": here, "waits": true, "label": "#7" });
     work.call(work.person(), "pulls.say", wait).await.unwrap();
+    // The Tasks hear it of the App in a change of their own.
+    work.until_waits(&here, 1).await;
 
     // Those it started, and no other: the card says the Plan's standing.
     let started = json!({ "started": true });
