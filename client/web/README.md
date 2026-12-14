@@ -114,7 +114,12 @@ PR.
   over the whole window and back (`pane.zoom`, Alt+Shift+F, the
   window's `useZoom`: the Pane alone in the card's room, the sidebar
   gone, the Bar kept), and in a window of its own (`pane.pop-out`), whose
-  place in the card says so and offers "Back here". A Thread and a Pane stacked
+  place in the card says so and offers "Back here". Alt+O
+  (`overview.toggle`) puts the overview over the card
+  (`next/Overview.tsx`, row 99): every open Task a small card, its mark,
+  Project and Panes, the Panes of no Task below, as `groupsOf` of
+  `tiling/card.ts` reads them; a field finds by name, the arrows pick,
+  ↵ goes there by `pane.pick`, the sidebar row's action. A Thread and a Pane stacked
   in one column have no ⤢ and no ◨: one column cannot say which side
   has the card. The panel's first tab, pinned and with no ×, is the Task
   details (row 44): the Agent's Thread owns that card, and the card of

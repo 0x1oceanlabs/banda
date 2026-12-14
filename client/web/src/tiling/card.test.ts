@@ -2,7 +2,7 @@ import type { ProjectId } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
 import { expect, test } from "vitest"
 import { dropBeside, inSight, putBeside } from "./beside"
-import { besideIn, cardOf, shownFrom, sized } from "./card"
+import { besideIn, cardOf, groupsOf, shownFrom, sized } from "./card"
 import {
   type Column,
   type Entry,
@@ -352,4 +352,19 @@ test("a Pane takes the focus where it is in sight: on the workspace on screen, o
     ],
   }
   expect(inSight(away, "tb")).toBe(false)
+})
+
+test("the overview's Groups: every workspace's, each with its lead and Panes, a Pane in no Group alone, and where the focus is", () => {
+  const second = workspace([column("t", [entry("term")])])
+  const state = { ...twoTasks(1), list: [...twoTasks(1).list, second] }
+  const said = groupsOf(state, isThread).map(({ lead, panes, on }) => ({
+    lead: lead?.id,
+    panes: panes.map((pane) => pane.id),
+    on,
+  }))
+  expect(said).toEqual([
+    { lead: "ta", panes: ["files"], on: true },
+    { lead: "tb", panes: [], on: false },
+    { lead: undefined, panes: ["term"], on: false },
+  ])
 })

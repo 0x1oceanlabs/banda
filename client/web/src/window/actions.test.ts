@@ -151,18 +151,19 @@ test("window.next draws the new window on this device and back, and writes no fi
   expect(command).not.toHaveBeenCalled()
 })
 
-test("in the new window the Tiling's actions have no key in force but a new Pane's, a close's, a side whole and the zoom, which its card draws, and every other keeps its own (ADR 0188)", () => {
+test("in the new window the Tiling's actions have no key in force but a new Pane's, a close's, a side whole, the zoom and the overview, which its card draws, and every other keeps its own (ADR 0188)", () => {
   const left = new Set(IN_NEXT.map((action) => action.id))
   expect(
     TILING_ACTIONS.filter((action) => left.has(action.id)).map(({ id }) => id)
   ).toEqual([
     "pane.zoom",
     "column.maximize",
+    "overview.toggle",
     "pane.new",
     "pane.close",
     "pane.reopen",
   ])
-  expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 5)
+  expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 6)
   // What brings back the Pane closed last is the new window's alone: the
   // one the Person knows, frozen, has no key for it (decision 7).
   expect(ACTIONS.filter((action) => !IN_OLD.includes(action))).toEqual([

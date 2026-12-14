@@ -35,7 +35,14 @@ import {
   useState,
 } from "react"
 import { identityOf, leads } from "../registry"
-import { besideIn, cardOf, closedIn, shownFrom, sized } from "../tiling/card"
+import {
+  besideIn,
+  cardOf,
+  closedIn,
+  groupsOf,
+  shownFrom,
+  sized,
+} from "../tiling/card"
 import { useTiled } from "../tiling/kept"
 import { entries, type Entry, type Workspaces } from "../tiling/model"
 import { type Frame, PaneFrame } from "../tiling/PaneFrame"
@@ -43,7 +50,9 @@ import { type Shows, useShows } from "../tiling/shows"
 import { drawnCard } from "../tiling/tiles"
 import type { Closing } from "../window/closing"
 import { useNarrow } from "../window/narrow"
+import type { OverviewShown } from "../window/overview"
 import { Asks } from "./Asks"
+import { Overview } from "./Overview"
 import { AGENT_WIDTH, Border, widthOf } from "./Border"
 import { Doors, Opens, Side, Whole } from "./Panel"
 import { CardTabs } from "./Tabs"
@@ -93,6 +102,7 @@ export const Card = memo(function Card({
   covered,
   inset,
   zoomed,
+  overview,
 }: {
   modules: readonly string[]
   projectOf: (project: ProjectId) => ProjectSummary | undefined
@@ -112,6 +122,8 @@ export const Card = memo(function Card({
   inset: number
   /** The Pane over the whole window, the card's room alone (row 97). */
   zoomed?: string
+  /** The overview, over the card while it is open (row 99). */
+  overview?: OverviewShown
 }) {
   const workspaces = useTiled(asIs)
   // Every Pane there is: each stays drawn, and an App lists what it shows.
@@ -120,6 +132,11 @@ export const Card = memo(function Card({
     [workspaces]
   )
   const every = useMemo(() => entries(workspaces), [workspaces])
+  // The overview has no move away: closing, it is gone at once.
+  const closingOverview = overview?.overviewState === "closing"
+  useEffect(() => {
+    if (closingOverview) overview?.leftOverview()
+  }, [closingOverview, overview])
   const { item, called } = useShows(shows, all)
   // With no room for two sides, every Pane is a tab, the Thread first.
   const one = useNarrow(TWO_SIDES, inset)
@@ -298,124 +315,135 @@ export const Card = memo(function Card({
     [hides, unseen, agent, agentId, own, plus]
   )
   return (
-    // The one surface: its tiles draw none of their own.
-    <div
-      ref={card}
-      data-next-card=""
-      inert={covered}
-      className={cn(
-        "absolute inset-x-2 top-0 bottom-2 grid grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile",
-        // The place holds a row the Thread drew: the details' tab reads
-        // it (`Tabs.tsx`).
-        beside
-          ? "grid-cols-[var(--agent-drag,var(--agent-width))_minmax(0,1fr)] has-[[data-aside]_section:not(:empty)]:[--details-tab:flex]"
-          : "grid-cols-1"
-      )}
-      style={
-        width === undefined
-          ? undefined
-          : ({ [AGENT_WIDTH]: drawAt(width) } as CSSProperties)
-      }
-    >
-      {shown === undefined && <Nothing />}
-      {asked && !lost && <Asks asked={asked} closing={closing} />}
-      {beside && columns && (
-        <Border card={card} share={width} draw={drawAt} onWidth={size} />
-      )}
-      {tabs && (
-        <div className={cn("flex min-w-0 items-center pr-2", side)}>
-          <CardTabs
-            entries={panes}
-            active={details ? -1 : front}
-            details={beside ? aside : null}
-            focused={!covered && focus === panes[front]?.id}
-            lead={lead?.id}
-            beside={besideTask?.id}
-            called={called}
-            marked={marked}
-            frame={own}
-          />
-          {plus}
-          {columns && (
-            <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-2">
-              <Whole
-                on={whole === "panel"}
-                onClick={() => void fill(own, panes[front]?.id)}
-              />
-              <Side hidden={false} onClick={() => void fill(own, agentId)} />
-            </div>
-          )}
-        </div>
-      )}
-      {/* The Thread's place in the panel: under the tabs, where the Pane
+    <>
+      {/* The one surface: its tiles draw none of their own. */}
+      <div
+        ref={card}
+        data-next-card=""
+        inert={covered}
+        className={cn(
+          "absolute inset-x-2 top-0 bottom-2 grid grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile",
+          // The place holds a row the Thread drew: the details' tab reads
+          // it (`Tabs.tsx`).
+          beside
+            ? "grid-cols-[var(--agent-drag,var(--agent-width))_minmax(0,1fr)] has-[[data-aside]_section:not(:empty)]:[--details-tab:flex]"
+            : "grid-cols-1"
+        )}
+        style={
+          width === undefined
+            ? undefined
+            : ({ [AGENT_WIDTH]: drawAt(width) } as CSSProperties)
+        }
+      >
+        {shown === undefined && <Nothing />}
+        {asked && !lost && <Asks asked={asked} closing={closing} />}
+        {beside && columns && (
+          <Border card={card} share={width} draw={drawAt} onWidth={size} />
+        )}
+        {tabs && (
+          <div className={cn("flex min-w-0 items-center pr-2", side)}>
+            <CardTabs
+              entries={panes}
+              active={details ? -1 : front}
+              details={beside ? aside : null}
+              focused={!covered && focus === panes[front]?.id}
+              lead={lead?.id}
+              beside={besideTask?.id}
+              called={called}
+              marked={marked}
+              frame={own}
+            />
+            {plus}
+            {columns && (
+              <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-2">
+                <Whole
+                  on={whole === "panel"}
+                  onClick={() => void fill(own, panes[front]?.id)}
+                />
+                <Side hidden={false} onClick={() => void fill(own, agentId)} />
+              </div>
+            )}
+          </div>
+        )}
+        {/* The Thread's place in the panel: under the tabs, where the Pane
           in front stands while the details are not. */}
-      {beside && (
-        <div
-          ref={hang}
-          data-aside=""
-          role="tabpanel"
-          aria-label="Task details"
-          className={cn(
-            side,
-            "row-start-2 min-h-0 overflow-y-auto p-2",
-            !details && "hidden"
-          )}
+        {beside && (
+          <div
+            ref={hang}
+            data-aside=""
+            role="tabpanel"
+            aria-label="Task details"
+            className={cn(
+              side,
+              "row-start-2 min-h-0 overflow-y-auto p-2",
+              !details && "hidden"
+            )}
+          />
+        )}
+        {every.map((entry) => {
+          const place = places.get(entry.id)
+          return (
+            <div
+              key={entry.id}
+              className={cn(
+                "min-h-0 min-w-0 flex-col",
+                place ? "flex" : "hidden",
+                place
+              )}
+            >
+              <Aside value={entry === thread ? aside : null}>
+                <PaneFrame
+                  entry={entry}
+                  modules={modules}
+                  focused={!covered && focus === entry.id}
+                  // Covered, it keeps the frame of the one the focus comes
+                  // back to, as a Strip's.
+                  selected={focus === entry.id}
+                  marked={marked(entry)}
+                  away={away.has(entry.id)}
+                  item={item(entry)}
+                  project={projectOf(entry.project)}
+                  // A Pane alone names its Project: nothing stands beside
+                  // it. A tab's is its Task's. A hidden one is told nothing of
+                  // the card shown, so going between Tasks draws it no more.
+                  mixed={place !== undefined && !tabs}
+                  frame={own}
+                  actions={
+                    !place
+                      ? undefined
+                      : entry === lead && !zoom
+                        ? tabs
+                          ? undefined
+                          : head
+                        : doors.get(entry.id)
+                  }
+                  hidden={!place}
+                  noRoom={one}
+                  card={
+                    !place
+                      ? "tab"
+                      : entry === lead
+                        ? "lead"
+                        : tabs
+                          ? "tab"
+                          : "whole"
+                  }
+                />
+              </Aside>
+            </div>
+          )
+        })}
+      </div>
+      {overview?.overviewState === "open" && (
+        <Overview
+          groups={groupsOf(workspaces, leads)}
+          called={called}
+          projectOf={projectOf}
+          frame={frame}
+          onClose={overview.closeOverview}
         />
       )}
-      {every.map((entry) => {
-        const place = places.get(entry.id)
-        return (
-          <div
-            key={entry.id}
-            className={cn(
-              "min-h-0 min-w-0 flex-col",
-              place ? "flex" : "hidden",
-              place
-            )}
-          >
-            <Aside value={entry === thread ? aside : null}>
-              <PaneFrame
-                entry={entry}
-                modules={modules}
-                focused={!covered && focus === entry.id}
-                // Covered, it keeps the frame of the one the focus comes
-                // back to, as a Strip's.
-                selected={focus === entry.id}
-                marked={marked(entry)}
-                away={away.has(entry.id)}
-                item={item(entry)}
-                project={projectOf(entry.project)}
-                // A Pane alone names its Project: nothing stands beside
-                // it. A tab's is its Task's. A hidden one is told nothing of
-                // the card shown, so going between Tasks draws it no more.
-                mixed={place !== undefined && !tabs}
-                frame={own}
-                actions={
-                  !place
-                    ? undefined
-                    : entry === lead && !zoom
-                      ? tabs
-                        ? undefined
-                        : head
-                      : doors.get(entry.id)
-                }
-                hidden={!place}
-                noRoom={one}
-                card={
-                  !place
-                    ? "tab"
-                    : entry === lead
-                      ? "lead"
-                      : tabs
-                        ? "tab"
-                        : "whole"
-                }
-              />
-            </Aside>
-          </div>
-        )
-      })}
-    </div>
+    </>
   )
 })
 

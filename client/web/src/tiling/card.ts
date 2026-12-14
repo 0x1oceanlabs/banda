@@ -162,6 +162,42 @@ export function hostOf(
   return run.flatMap((column) => column.entries).find(leads)
 }
 
+/** A Group as the overview draws it (#2742, row 99): its Thread, the
+ * Pane that leads it, if one does; its other Panes; whether the focus is
+ * in it. A Pane in no Group stands alone, with no lead. */
+export type Group = { lead?: Entry; panes: readonly Entry[]; on: boolean }
+
+/** Every Group of every workspace, in their order, and each Pane in no
+ * Group alone; what the new window's overview draws (`next/Overview`). */
+export function groupsOf(
+  state: Workspaces,
+  leads: (entry: Entry) => boolean
+): Group[] {
+  const now = focused(state)?.id
+  const groups: Group[] = []
+  for (const { columns } of state.list) {
+    for (let c = 0; c < columns.length;) {
+      const column = columns[c]
+      if (column.group === undefined) {
+        for (const entry of column.entries)
+          groups.push({ panes: [entry], on: entry.id === now })
+        c++
+        continue
+      }
+      const { end } = runOf(columns, c)
+      const all = columns.slice(c, end).flatMap((one) => one.entries)
+      const lead = all.find(leads)
+      groups.push({
+        ...(lead && { lead }),
+        panes: all.filter((entry) => entry !== lead),
+        on: all.some((entry) => entry.id === now),
+      })
+      c = end
+    }
+  }
+  return groups
+}
+
 /** `state` as the card shows it: with the focus on a Thread beside
  * another's, the focus on that one, the Group the card draws; else
  * `state`. What acts on the Group in focus, as a reopen, reads this. */

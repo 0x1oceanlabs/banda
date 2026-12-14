@@ -69,7 +69,8 @@ export function useKeys(next = false) {
  * whole, or takes it back, as the action itself runs there
  * (`column.maximize`): what the side panel's buttons do. The zoom's key
  * gives the Pane in focus the whole window, the sidebar's room too, and
- * takes it back (row 97).
+ * takes it back (row 97). The overview's draws every open Task as a
+ * small card (row 99).
  */
 const IN_CARD: ReadonlySet<string> = new Set([
   "pane.new",
@@ -77,6 +78,7 @@ const IN_CARD: ReadonlySet<string> = new Set([
   "pane.reopen",
   "column.maximize",
   "pane.zoom",
+  "overview.toggle",
 ])
 /**
  * The Tiling's actions built for the new window, which the one the
