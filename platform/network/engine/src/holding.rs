@@ -10,7 +10,9 @@
 //! road's sign: one that closes, or answers no `ping` twice, every
 //! [`PINGS_EVERY`], ends the road, as a road may die and say nothing. At
 //! rest that is two small frames each way a ping, on the session there
-//! is: no connection, handshake or stream more.
+//! is: no connection, handshake or stream more. Live at a machine handed,
+//! it asks there once the roads that machine says it has, which the
+//! device reaches it by from then (`Paired::says_roads`, #3045 PR 5).
 //!
 //! The roads move by the hold alone, each move said with its why. A road
 //! that ends is an away there, and the next go waits as `Reaches` waits:
@@ -26,10 +28,12 @@
 
 use crate::dialled::{DialledTeam, Seed, TeamAt};
 use crate::going::{At, Gone, HELD_LONG, Hello, Pinged, Reach, Road, Welcomed, reach_of};
+use crate::handed::Said;
 use crate::{Machine, Member, Paired};
 use banda_kernel::{Call, DeviceId, Refusal, Stream, watching_as};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
@@ -370,11 +374,14 @@ impl Holding {
             return self.changed();
         }
         self.held_at(road, address, why, machine);
-        // A door with no address the page opens is not asked again.
-        let door = machine.door.as_deref().and_then(socket);
         let mut since = Instant::now();
         let mut pings = interval_at(Instant::now() + PINGS_EVERY, PINGS_EVERY);
         pings.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        // Within the first ping's wait, so a road that dies meanwhile is
+        // found as soon.
+        self.learn(session.as_mut(), machine).await;
+        // A door with no address the page opens is not asked again.
+        let door = machine.door.as_deref().and_then(socket);
         let mut missed = 0;
         let ended = loop {
             let door = (door.as_deref().filter(|_| road == Road::Relay))
@@ -455,6 +462,43 @@ impl Holding {
     fn leave(&mut self, carried: &mut Carried, now: Option<&Machine>) {
         if carried.relay.is_some() && now.is_some_and(|now| now.relay == carried.relay) {
             self.left = Some(self.carried(carried.relay.take()));
+        }
+    }
+
+    /// Asks a machine handed a road short, on the session held there, the
+    /// roads it says it has itself, and keeps them (`Paired::says_roads`):
+    /// one it was handed none of changes the record, which ends this road,
+    /// as any change does, and the next go goes by it too. One that does
+    /// not say them is reached as it was handed; a member says them in the
+    /// log, and one handed both needs none.
+    async fn learn(&self, session: &mut dyn Welcomed, machine: &Machine) {
+        let short = machine.door.is_none() || machine.relay.is_none();
+        if !short || self.paired.is_other(&self.host_key) {
+            return;
+        }
+        let asked = tokio::time::timeout(PINGS_EVERY, session.ask("network.shown", json!({})));
+        let shown = match asked.await {
+            Ok(Ok(answer)) => {
+                serde_json::from_value::<ShownRoads>(answer).map_err(|error| error.to_string())
+            }
+            Ok(Err(refusal)) => {
+                Err(refusal.map_or_else(|| "no answer".to_owned(), |no| no.message))
+            }
+            Err(_) => Err("no answer in time".to_owned()),
+        };
+        let said = shown.and_then(|shown| {
+            let door = (shown.machines.into_iter().find(|one| one.here))
+                .and_then(|here| here.doors.into_iter().next());
+            let said = Said {
+                door,
+                relay: shown.relay,
+            };
+            self.paired
+                .says_roads(&self.host_key, said)
+                .map_err(|no| no.message)
+        });
+        if let Err(why) = said {
+            tracing::debug!(machine = %self.host_key, %why, "a machine held says no roads of its own here");
         }
     }
 
@@ -581,6 +625,25 @@ impl Record {
     }
 }
 
+/// What a hold reads of `network.shown` there: the machine's own row's
+/// doors, and its relay. Nothing else, so a field or a kind a later
+/// Banda says there does not keep it from reading these.
+#[derive(Deserialize)]
+struct ShownRoads {
+    #[serde(default)]
+    machines: Vec<ShownRow>,
+    #[serde(default)]
+    relay: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ShownRow {
+    #[serde(default)]
+    here: bool,
+    #[serde(default)]
+    doors: Vec<String>,
+}
+
 /// The team `machine` is reached as, by the device it is there.
 fn team(machine: &Machine) -> DialledTeam {
     DialledTeam {
@@ -616,19 +679,21 @@ mod tests {
         Closed,
     }
 
-    /// A session that answers its pings as set, then answers each.
-    struct Session(VecDeque<Pong>);
+    /// A session that answers its pings as set, then answers each; and
+    /// `network.shown` as set, else nothing.
+    struct Session(VecDeque<Pong>, Option<Value>);
 
     impl Session {
         fn of(pongs: impl IntoIterator<Item = Pong>) -> Box<dyn Welcomed> {
-            Box::new(Session(pongs.into_iter().collect()))
+            Box::new(Session(pongs.into_iter().collect(), None))
         }
     }
 
     #[async_trait]
     impl Welcomed for Session {
-        async fn ask(&mut self, _: &str, _: Value) -> Result<Value, Option<Refusal>> {
-            unreachable!("a hold asks nothing")
+        async fn ask(&mut self, method: &str, _: Value) -> Result<Value, Option<Refusal>> {
+            assert_eq!(method, "network.shown", "a hold asks only the roads there");
+            self.1.clone().ok_or(None)
         }
 
         async fn ping(&mut self, within: Duration) -> Pinged {
@@ -655,6 +720,8 @@ mod tests {
         asked: Mutex<Vec<String>>,
         /// The device each hello came as.
         comers: Mutex<Vec<DeviceId>>,
+        /// What each session there answers `network.shown`.
+        shown: Mutex<Option<Value>>,
     }
 
     #[async_trait]
@@ -675,7 +742,8 @@ mod tests {
             self.comers.lock().unwrap().push(coming.device);
             self.hellos.lock().unwrap().pop_front().unwrap_or(Ok(()))?;
             let pongs = self.sessions.lock().unwrap().pop_front();
-            Ok(Session::of(pongs.unwrap_or_default()))
+            let shown = self.shown.lock().unwrap().clone();
+            Ok(Box::new(Session(pongs.unwrap_or_default().into(), shown)))
         }
     }
 
@@ -1091,6 +1159,47 @@ mod tests {
         assert_eq!(*roads.comers.lock().unwrap(), [machine.device]);
         // The page is told it, to come there as the same device (#3352).
         assert_eq!(live.device, Some(machine.device));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_hold_keeps_the_roads_a_machine_handed_says_where_it_was_handed_none() {
+        const RELAY: &str = "https://relay.example.net";
+        let roads = Arc::new(Roads::default());
+        *roads.shown.lock().unwrap() = Some(json!({
+            "machines": [{ "here": true, "doors": ["https://arc.other.ts.net"], "added_at": 1 }],
+            "devices": [{ "name": "a tablet", "kind": "tablet", "added_at": 1 }],
+            "relay": RELAY,
+            "later": true,
+        }));
+        // Handed at its door alone, as a window that never learned its relay.
+        let (dir, paired, device, machine) = here(roads.clone(), None);
+        let mut hears = paired.held(at(), |said| holding(&paired, device, said));
+        let roads_of = |paired: &Paired| {
+            let mut reached = paired.reached(Some(device)).into_iter();
+            let arc = reached.find(|one| one.host_key == host()).unwrap();
+            (arc.door, arc.relay)
+        };
+        // Its relay is learned, read past a kind and a field of a later
+        // Banda; its door stays the one it was handed.
+        let said = (Some(DOOR.to_owned()), Some(RELAY.to_owned()));
+        let learned = tokio::time::timeout(WAITS_LONG, async {
+            while roads_of(&paired) != said {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        });
+        learned.await.expect("learned in time");
+        heard(&mut hears, |held| {
+            held.reach == Reach::Live { road: Road::Door }
+        })
+        .await;
+        assert_eq!(paired.other_doors(), ["arc.example.ts.net"]);
+        // A window hands it again as it knew it: what it says stands.
+        let owner = crate::invited::Owner::machine();
+        paired.hand(owner, device, vec![machine.clone()]).unwrap();
+        assert_eq!(roads_of(&paired), said);
+        // Kept on disk with it, for the engine's next start.
+        let again = Paired::open(dir.path(), banda_kernel::PersonId::new()).unwrap();
+        assert_eq!(roads_of(&again), said);
     }
 
     #[tokio::test(start_paused = true)]

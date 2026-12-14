@@ -6,12 +6,21 @@
 //! what it was handed. So a door is kept as text, empty for none (#3045).
 //! That engine keeps no relay: a machine handed by its relay alone, which
 //! it writes again, comes back with no road, and is read as none.
+//!
+//! Beside what a window handed, `said.json` keeps the roads each machine
+//! handed says it has itself (`Said`), by its host key, as a hold heard
+//! them there: a road the window handed none of, as the relay of one
+//! joined at its door, or the door on the tailnet of one joined through
+//! its relay. What a window handed it proved, or the Person wrote, so
+//! that wins. Only a hold writes the file, and a window's `network.hand`
+//! never, so neither undoes the other (#3045 PR 5).
 
 use crate::PairedDevice;
 use crate::files::{keep_json, read_or_none};
 use banda_kernel::{DeviceId, Refusal};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::Path;
 use ts_rs::TS;
 
@@ -100,6 +109,20 @@ pub struct Unhand {
     pub(crate) host_key: String,
 }
 
+/// The roads a machine handed says it has, itself (`network.shown`
+/// there): its first door on the tailnet, and its relay.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub(crate) struct Said {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) door: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) relay: Option<String>,
+}
+
+/// What machines handed say of their own roads, by host key, as
+/// `said.json` keeps it.
+pub(crate) type Says = HashMap<String, Said>;
+
 /// A machine as the file keeps it.
 #[derive(Deserialize, Serialize)]
 struct Kept {
@@ -164,7 +187,8 @@ impl crate::Paired {
     /// handed that are none of them, as machines from before the network
     /// and members that say no road, as one admitted here that never
     /// joined: as it was handed, the device that machine paired with it,
-    /// which is all it knows (#3352). A member it was handed keeps the name
+    /// which is all it knows (#3352), and by a road it says itself where it
+    /// was handed none. A member it was handed keeps the name
     /// it was handed by, which the device knows it by. None for one this
     /// machine lets in no more, and for a caller that is no device.
     pub(crate) fn reached(&self, device: Option<DeviceId>) -> Vec<Machine> {
@@ -198,18 +222,55 @@ impl crate::Paired {
                 .filter(Machine::has_road)
             })
             .collect();
+        let says = self.0.says.lock().unwrap();
         let more: Vec<Machine> = (device.machines.iter())
             .filter(|one| !(machines.iter()).any(|member| member.host_key == one.host_key))
-            .cloned()
+            .map(|one| {
+                let said = says.get(&one.host_key);
+                Machine {
+                    door: one.door.clone().or_else(|| said?.door.clone()),
+                    relay: one.relay.clone().or_else(|| said?.relay.clone()),
+                    ..one.clone()
+                }
+            })
             .collect();
         machines.extend(more);
         machines
     }
 
+    /// Keeps what the machine handed of `host_key` says of its roads, as a
+    /// hold heard it there: a door and a relay of the forms a window hands,
+    /// each other one as none. Whether that changed what is kept. What is
+    /// kept is of machines some device is handed, and only once written,
+    /// as `known` is.
+    pub(crate) fn says_roads(&self, host_key: &str, said: Said) -> Result<bool, Refusal> {
+        let said = Said {
+            door: said.door.filter(|door| crate::door_host(door).is_some()),
+            relay: said.relay.as_deref().and_then(crate::relay_origin),
+        };
+        let _changing = self.0.changing.lock().unwrap();
+        let mut says = self.0.says.lock().unwrap().clone();
+        if says.get(host_key) == Some(&said) {
+            return Ok(false);
+        }
+        says.insert(host_key.to_owned(), said);
+        let known = self.0.known.lock().unwrap();
+        let handed = |key: &String| {
+            (known.iter()).any(|one| one.machines.iter().any(|machine| &machine.host_key == key))
+        };
+        says.retain(|key, _| handed(key));
+        drop(known);
+        keep_json(&self.0.said_file, &says).map_err(crate::internal)?;
+        *self.0.says.lock().unwrap() = says;
+        self.0.kept.send_modify(|kept| *kept += 1);
+        Ok(true)
+    }
+
     /// The doors of the other machines of this machine's network, as
     /// each says them, and of those its devices were handed, each once,
-    /// as `name` or `name:port`: where a page this machine serves may
-    /// connect besides its own door.
+    /// as `name` or `name:port`, or the door it says itself where it was
+    /// handed none: where a page this machine serves may connect besides
+    /// its own door.
     pub fn other_doors(&self) -> Vec<String> {
         let mut doors: Vec<String> = (self.0.members.borrow().iter())
             .filter(|one| !one.here)
@@ -218,11 +279,14 @@ impl crate::Paired {
             .map(str::to_owned)
             .collect();
         let known = self.0.known.lock().unwrap();
+        let says = self.0.says.lock().unwrap();
+        let said = |machine: &Machine| says.get(&machine.host_key)?.door.as_deref();
         doors.extend(
             (known.iter())
                 .filter(|one| one.removed_at.is_none())
                 .flat_map(|one| &one.machines)
-                .filter_map(|machine| crate::door_host(machine.door.as_deref()?))
+                .filter_map(|machine| machine.door.as_deref().or_else(|| said(machine)))
+                .filter_map(crate::door_host)
                 .map(str::to_owned),
         );
         doors.sort();
@@ -279,6 +343,54 @@ mod tests {
         let mut missing: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         missing[0][1][1].as_object_mut().unwrap().remove("door");
         assert!(serde_json::from_value::<Vec<(DeviceId, Vec<Before>)>>(missing).is_err());
+    }
+
+    #[test]
+    fn a_machine_handed_is_reached_by_a_road_it_says_where_it_was_handed_none() {
+        use base64::Engine as _;
+        let dir = tempfile::tempdir().unwrap();
+        let paired = crate::Paired::open(dir.path(), banda_kernel::PersonId::new()).unwrap();
+        let encode = |byte| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode([byte; 32]);
+        let add = crate::tests::add(&encode(7), "phone");
+        let phone = paired.add_as(add, None, paired.0.owner).unwrap().id;
+        let key = encode(8);
+        let handed = Machine {
+            name: "arc".to_owned(),
+            host_key: key.clone(),
+            door: None,
+            relay: Some("https://relay.example.net".to_owned()),
+            device: DeviceId::new(),
+        };
+        let owner = crate::invited::Owner::machine();
+        paired.hand(owner, phone, vec![handed]).unwrap();
+        let roads = |paired: &crate::Paired| {
+            let arc = paired.reached(Some(phone)).pop().unwrap();
+            (arc.door, arc.relay)
+        };
+        let door = || Some("https://arc.example.ts.net".to_owned());
+        let said = Said {
+            door: door(),
+            relay: Some("https://other.example.net".to_owned()),
+        };
+        assert!(paired.says_roads(&key, said.clone()).unwrap());
+        // Its door is the one it says; its relay the one it was handed.
+        let both = (door(), Some("https://relay.example.net".to_owned()));
+        assert_eq!(roads(&paired), both);
+        assert_eq!(paired.other_doors(), ["arc.example.ts.net"]);
+        // The same again changes nothing; kept for the engine's next start.
+        assert!(!paired.says_roads(&key, said).unwrap());
+        let again = crate::Paired::open(dir.path(), banda_kernel::PersonId::new()).unwrap();
+        assert_eq!(roads(&again), both);
+        // A door that is none of the forms a window hands is none.
+        let odd = Said {
+            door: Some("ftp://arc".to_owned()),
+            relay: None,
+        };
+        assert!(paired.says_roads(&key, odd).unwrap());
+        assert_eq!(roads(&paired).0, None);
+        // What a machine handed to none says is not kept.
+        assert!(paired.says_roads(&encode(9), Said::default()).unwrap());
+        assert!(!paired.0.says.lock().unwrap().contains_key(&encode(9)));
     }
 
     /// After a rollback, an engine from before writes the file again with
