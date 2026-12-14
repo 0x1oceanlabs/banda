@@ -14,6 +14,8 @@ on:
       - ci/two-way.sh
       - kernel/**
       - engine/**
+      - apps/**
+      - platform/**
       - sdk/contract/src/generated/**
   workflow_dispatch:
 

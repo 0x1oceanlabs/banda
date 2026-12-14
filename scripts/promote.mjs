@@ -264,12 +264,14 @@ const saids = await Promise.all(
 aside.forEach((workflow, at) => console.log(`  ${workflow}: ${saids[at].said}`))
 // The last Stable against this Dev, both ways (ADR 0183, decision 8): the
 // one run whose red refuses, as a Banda must understand the Stable before.
-const twoWay = await saidAt(
-  github,
-  repo,
-  { sha, date: commit.committer.date },
-  TWO_WAY
-)
+// A Dev from before the workflow has its run by hand:
+// `gh workflow run two-way.yml --ref <tag>`.
+const at = { sha, date: commit.committer.date }
+let twoWay = await saidAt(github, repo, at, TWO_WAY)
+if (twoWay.conclusion !== "success") {
+  const byHand = await saidAt(github, repo, at, TWO_WAY, "workflow_dispatch")
+  if (byHand.conclusion) twoWay = byHand
+}
 console.log(`  ${TWO_WAY}: ${twoWay.said}`)
 if (twoWay.conclusion !== "success")
   refuse(
