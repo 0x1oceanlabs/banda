@@ -671,22 +671,20 @@ impl Dialler {
         }
     }
 
-    /// Closes the connection kept to the machine of `host_key` at `relay`
-    /// for `seed`'s key, as its door refused that key: one being made is
-    /// waited for and closed too. The key is a stranger's there, and a
-    /// connection of it holds its key's one place in the door's pool for
-    /// as long as pairing takes, so no ping by it would reach the hello
-    /// that says it was removed (#3234). Its line dials no more: it is
-    /// refused (`stream`).
-    pub(crate) async fn refused_kept(&self, seed: &Seed, host_key: &str, relay: &str) {
-        let Ok(line) = line(seed, host_key, relay) else {
-            return;
-        };
-        let slot = self.connections.lock().await.get(&line).cloned();
-        if let Some(slot) = slot
-            && let Some(old) = slot.lock().await.take()
-        {
-            old.close(AGAIN, b"refused");
+    /// Closes every connection kept of the device `at.0` to the machine
+    /// `at.1`, by whatever relay, as that machine's door refused it: one
+    /// being made too, and none dials again while it is refused
+    /// (`stream`). Its key is a stranger's there, whose connection holds
+    /// its key's one place in the door's pool (#3234).
+    pub(crate) async fn refused(&self, at: &crate::going::At) {
+        let slots: Vec<Slot> = (self.connections.lock().await.iter())
+            .filter(|(line, _)| (line.0, line.1) == *at)
+            .map(|(_, slot)| slot.clone())
+            .collect();
+        for slot in slots {
+            if let Some(old) = slot.lock().await.take() {
+                old.close(AGAIN, b"refused");
+            }
         }
     }
 
@@ -893,9 +891,14 @@ mod tests {
                 Err(Some(Refusal::new(banda_kernel::Code::Revoked, removed)))
             }
         }
-        let (_door, door, near, host_key) = a_door_near().await;
+        let (_held, _door, near, host_key) = a_door_near().await;
         let dir = tempfile::tempdir().unwrap();
-        let here = Paired::open(dir.path(), PersonId::new()).unwrap();
+        let mut here = Paired::open(dir.path(), PersonId::new()).unwrap();
+        // The relay is out of reach: no word comes from it.
+        let dialler = Arc::get_mut(&mut here.0).and_then(|kept| Arc::get_mut(&mut kept.dialler));
+        dialler
+            .expect("nothing holds the dialler yet")
+            .status_within = near.status_within;
         *here.0.dialler.near.lock().unwrap() = near.near.lock().unwrap().clone();
         let relay = "http://127.0.0.1:9";
         let machine = crate::Machine {
@@ -919,12 +922,11 @@ mod tests {
             .unwrap();
         let mut answered = String::new();
         let read = pipe.read_to_string(&mut answered);
-        let read = tokio::time::timeout(Duration::from_secs(20), read).await;
-        assert!(
-            read.is_ok_and(|read| read.is_ok()) && answered.ends_with("the door"),
-            "the ping reaches the door: {answered:?}"
-        );
-        drop(door);
+        tokio::time::timeout(Duration::from_secs(20), read)
+            .await
+            .expect("the ping reaches the door")
+            .unwrap();
+        assert!(answered.ends_with("the door"), "{answered}");
     }
 
     #[tokio::test]
