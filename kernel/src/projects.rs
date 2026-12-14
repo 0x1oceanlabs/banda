@@ -116,6 +116,22 @@ crate::methods! {
         /// Whether a move of the Project at `epoch` landed here: it is here
         /// at that epoch or past it. Its source asks before taking it back.
         call landed(crate::handed::LandedAsk) -> bool, Administer, read;
+        /// Moves a Project to another machine of the Person's network
+        /// (ADR 0184, decision 7), its Tasks at rest: fenced here, its
+        /// file sealed to that machine alone, carried and landed there
+        /// under the same id. Where that machine says it never landed, it
+        /// is here as it was; where it says nothing, it stays fenced till
+        /// a move to it again asks it first. With `check`, it moves
+        /// nothing and says what stays and what holds it now. It lands
+        /// trusted only where a Person moves it.
+        command move_to(crate::moves::MoveTo) -> crate::moves::Moved, Administer;
+        /// Keeps a piece of a Project's file a machine moves here, at byte
+        /// `at`: only that machine, expected for that Project, reaches it.
+        command take_piece(crate::moves::TakePiece) -> (), Write, guest;
+        /// Lands the Project a machine moved here, whole as its SHA-256
+        /// says, by this machine's own key, under its id: only that
+        /// machine, expected for that Project, reaches it.
+        command arrive(crate::moves::Arrive) -> ProjectSummary, Write, guest;
     }
 }
 
@@ -126,6 +142,8 @@ pub(crate) struct Own<'a> {
     pub(crate) only: Option<ProjectId>,
     pub(crate) command: Option<CommandId>,
     pub(crate) strict: bool,
+    /// A machine expected for one move calls (ADR 0125, decision 4).
+    pub(crate) guest: bool,
 }
 
 impl Asks for Own<'_> {
@@ -467,7 +485,16 @@ impl Kernel {
     /// take minutes over, and which each Project does one at a time, and
     /// landing a Project's file.
     pub(crate) fn own_runs_on(name: &str) -> bool {
-        matches!(name, "copy" | "uncopy" | "restore")
+        matches!(
+            name,
+            "copy" | "uncopy" | "restore" | "move_to" | "take_piece" | "arrive"
+        )
+    }
+
+    /// Whether a machine expected for one move reaches the kernel's own
+    /// method `name`: a Project's move's two alone.
+    pub(crate) fn own_guests(name: &str) -> bool {
+        Self::method_guests(name)
     }
 
     pub(crate) async fn own_call(
@@ -1474,6 +1501,20 @@ fn subfolders(parent: &Path, prefix: &str) -> Vec<BrowsedFolder> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A guest, a machine expected for one move, reaches of the kernel's
+    /// own methods a Project's move's two alone (#3064): one more is a
+    /// door opened to another machine, and this set says so.
+    #[test]
+    fn a_guest_reaches_the_kernels_move_alone() {
+        use crate::methods::MethodTable as _;
+        let reached: Vec<&str> = (Kernel::method_list().into_iter())
+            .filter(|method| method.guest)
+            .map(|method| method.name)
+            .collect();
+        assert_eq!(reached, ["take_piece", "arrive"]);
+        assert!(Kernel::own_guests("arrive") && !Kernel::own_guests("restore"));
+    }
 
     #[test]
     fn a_path_from_home_starts_at_it_once() {

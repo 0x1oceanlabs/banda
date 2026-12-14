@@ -68,6 +68,7 @@ mod listens;
 mod members;
 pub mod methods;
 mod module;
+mod moves;
 mod named;
 mod old;
 mod outbox;
@@ -88,7 +89,9 @@ mod working;
 
 pub use access::{Caller, Carried, Right};
 pub use apps::{App, AppMethods};
-pub use backup::{Contents, FORMAT, Held, Landing, Opening, SealedFor, Sealer, Sealing, Wrapped};
+pub use backup::{
+    Contents, FORMAT, Held, Landing, Mover, Opening, SealedFor, Sealer, Sealing, Wrapped,
+};
 pub use banda_base::{decode, decode_strictly, id};
 // The system layer (#3391), shown as before it moved.
 #[cfg(unix)]

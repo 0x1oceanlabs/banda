@@ -215,6 +215,8 @@ const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
     ("kernel/src/lib.rs", 12),
     // The Thread and the Copy a module's call comes from.
     ("kernel/src/module.rs", 10),
+    // A Project a machine moved here lands as itself: no Copy (#3064).
+    ("kernel/src/moves.rs", 1),
     // A Project's data copied whole into another folder: no Copy.
     ("kernel/src/old.rs", 3),
     // A store's copy a Project's file carries, its effects abandoned: no
@@ -1324,7 +1326,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/src/access", 34),
     ("kernel/src/api", 14),
     ("kernel/src/apps", 7),
-    ("kernel/src/backup", 28),
+    ("kernel/src/backup", 29),
     ("kernel/src/copies", 32),
     ("kernel/src/cursors", 8),
     ("kernel/src/devices", 55),
@@ -1354,7 +1356,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/src/reach", 8),
     ("kernel/src/registry", 8),
     ("kernel/src/router", 11),
-    ("kernel/src/scopes", 18),
+    ("kernel/src/scopes", 19),
     ("kernel/src/sign", 16),
     ("kernel/src/store", 16),
     ("kernel/src/tables", 5),
@@ -1532,6 +1534,8 @@ const FILE_WRITES: &[(&str, usize)] = &[
     // data moved once, a store as it was before an update's steps
     // (#3215), and the host's writes the rest take.
     ("kernel/src/backup.rs", 2),
+    // The pieces of a Project's file another machine moves here (#3064).
+    ("kernel/src/moves.rs", 1),
     ("kernel/system/src/host.rs", 9),
     ("kernel/system/src/host/beneath.rs", 5),
     ("kernel/src/old.rs", 9),
