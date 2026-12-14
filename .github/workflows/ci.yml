@@ -114,6 +114,9 @@ jobs:
         with:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
+      - name: Its word for a list's rise is Roma's
+        if: github.event_name == 'pull_request'
+        run: node --test scripts/lists.test.mjs
       - name: The lists only fall
         if: github.event_name == 'pull_request'
         shell: bash
