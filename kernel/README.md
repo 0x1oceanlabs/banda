@@ -941,14 +941,16 @@ command (with its ID)
   the engine implements none of its traits but the hello it lends
   (`banda_network::Hello`): two lists that only fall
   (`iroh-outside-adapter`, `network-traits-in-engine`; #3045).
-  Three more lists only fall (R4-02, R4-03): the crates the kernel and
-  `kernel/base` build with (`kernel-dependencies`, here); the lines of the
-  kernel, with `kernel/base`, and of `engine/src` without their tests, each
-  under a ceiling well above it, a signal of growth and no budget a slice
-  is pressed under (`kernel-lines`, `engine-lines`; Roma 2026-12-14);
-  and the methods that act and are no command, so they have no command ID
-  and leave no receipt (`acting-without-receipt`), the last two in
-  `engine/src/apps.rs`. One more holds each kernel module's surface, the
+  Two more lists only fall (R4-02, R4-03): the crates the kernel and
+  `kernel/base` build with (`kernel-dependencies`, here), and the methods
+  that act and are no command, so they have no command ID and leave no
+  receipt (`acting-without-receipt`, in `engine/src/apps.rs`). Beside
+  them there, the lines of the kernel, with `kernel/base`, and of
+  `engine/src` without their tests each stand under a ceiling well above
+  them (`kernel-lines`, `engine-lines`): a signal of growth and no budget
+  a slice is pressed under, neither lowered to follow the lines nor
+  raised but by Roma (2026-12-14). One more holds each kernel module's
+  surface, the
   names it shows by `pub` (items, fields, re-exports), a module being a
   file of `kernel/src` or `kernel/base/src` with its children's folder
   (`kernel-pub-items`, #3168): a module grows deeper behind what it

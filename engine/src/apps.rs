@@ -2104,7 +2104,8 @@ mod tests {
     /// pressed to fit under it, and none follows the lines down. What
     /// holds the kernel's shape is who imports whom and what each module
     /// shows (`kernel-pub-items`); a slice says why its lines are the
-    /// kernel's. One over its ceiling fails, and the ceiling is Roma's.
+    /// kernel's. One over its ceiling fails. The ceiling is Roma's both
+    /// ways: lowered to follow the lines, it is a budget again.
     // list: kernel-lines
     const KERNEL_LINES: usize = 30_000;
     // list: engine-lines
@@ -2137,7 +2138,8 @@ mod tests {
         .map(|(part, lines, ceiling)| {
             format!(
                 "{part} has {lines} lines without its tests, over its ceiling {ceiling}: \
-                 say to Roma what grew and why it is here (R4-03)"
+                 move what is one App's own into its module, or say to Roma what grew \
+                 and why it is here (R4-03)"
             )
         })
         .collect();
