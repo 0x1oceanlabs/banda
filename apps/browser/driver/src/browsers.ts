@@ -24,6 +24,7 @@ import {
   type CDPSession,
   chromium,
   type Download,
+  type Frame,
   type Page,
 } from "playwright-core"
 import { capture, captured } from "./capture"
@@ -108,8 +109,14 @@ export type Options = {
 const SAYING = 1_000
 
 /** How long after a Person's act in a page what it copies is theirs, as
- * a browser's user activation lasts (#3544). */
-const ACTIVE = 1_000
+ * Chromium's user activation lasts (#3544). */
+const ACTIVE = 5_000
+
+/** Whether `a` and `b` are of one origin, and not an opaque one. */
+const sameOrigin = (a: string, b: string) => {
+  const origin = URL.canParse(a) ? new URL(a).origin : "null"
+  return origin !== "null" && URL.canParse(b) && new URL(b).origin === origin
+}
 
 /** What answers the driver's requests. */
 export type Calls = {
@@ -393,8 +400,8 @@ export function browsers(options: Options, log = console.error): Calls {
         })
       })
     // What a page copies itself reaches the Person who just acted there.
-    await context.exposeBinding(COPYING, ({ page }, text: unknown) =>
-      copiedBy(page, text)
+    await context.exposeBinding(COPYING, ({ page, frame }, text: unknown) =>
+      copiedBy(page, frame, text)
     )
     await context.addInitScript(COPIES)
     // The page it starts with is no tab.
@@ -823,11 +830,14 @@ export function browsers(options: Options, log = console.error): Calls {
   /** What the page of `page` copied itself, `text`: for the device of
    * the watch whose act came within `ACTIVE` before, as a browser lets
    * a page copy on a Person's act. On none, or on an Agent's, it
-   * reaches no one (#3544). */
-  const copiedBy = (page: Page, text: unknown) => {
+   * reaches no one, nor what another site's frame in it copies: the
+   * page's own script may be that site's (#3544). */
+  const copiedBy = (page: Page, frame: Frame, text: unknown) => {
     const tab = pages.get(page)
     const acted = tab?.acted
-    if (!acted || typeof text !== "string") return
+    if (!acted || typeof text !== "string" || !text) return
+    if (frame !== page.mainFrame() && !sameOrigin(frame.url(), page.url()))
+      return
     if (Date.now() - acted.at > ACTIVE || watching.get(acted.watch) !== tab)
       return
     acted.copied = true
