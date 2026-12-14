@@ -156,22 +156,6 @@ export const relayKept = (host: Listed, relay: string, run: Run) => {
  * and a port, no path. */
 export const RELAY = /^https?:\/\/[\w.-]+(:\d{1,5})?\/?$/
 
-/** What this device keeps of `host`'s door now: where its machine is of
- * this machine's network, this window is there the device it is here,
- * as the network moved it when one of them joined the other's (#2804). */
-const keptNow = (host: Listed, run: Run) =>
-  Effect.gen(function* () {
-    const kept = doorKept(host, run)
-    if (!kept || host.handed) return kept
-    const device = yield* run.device(kept.hostKey)
-    if (device === undefined || device === kept.device) return kept
-    const where = [whereOf(host), host.door, host.name].find(
-      (one) => one !== undefined && doorsKept(run)[one]
-    )
-    if (where) doorsKept(run, { [where]: { ...kept, device } })
-    return { ...kept, device }
-  })
-
 /** A host's state without its entry, as the page sees it. */
 type Without<T> = T extends unknown ? Omit<T, "name" | "ssh" | "banda"> : never
 export type Link = Without<HostState>
@@ -250,7 +234,10 @@ export const toHold = (host: Listed, run: Run): Effect.Effect<Door | Ended> =>
   Effect.gen(function* () {
     if (run.key === undefined)
       return refused("a window served for development pairs with no machine")
-    const kept = yield* keptNow(host, run)
+    // As that machine paired this device: the engine's hold goes as the
+    // network's id there once it joined this network (#2804), and says
+    // which (`Held.device`; #3352).
+    const kept = doorKept(host, run)
     if (kept === undefined)
       return refused(
         "this device keeps no pairing with it: remove it and add it again"
@@ -608,9 +595,6 @@ export type Run = {
   /** A host of `hosts.toml` proved `hostKey` anew: a handed machine
    * that is the same goes. */
   readonly claimed: (hostKey: string) => Effect.Effect<void>
-  /** The device this window is at the machine of `hostKey`, where it is
-   * in this machine's network (`OwnEngine.device`). */
-  readonly device: (hostKey: string) => Effect.Effect<string | undefined>
   /** The port of this machine's loopback that this machine's engine
    * carries to the door of the machine of `hostKey`, dialled by this
    * device's key through `relay` (`network.dial`); none where it has no

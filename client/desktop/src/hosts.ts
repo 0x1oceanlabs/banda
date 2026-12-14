@@ -820,7 +820,6 @@ export class Hosts extends Context.Service<
           hold: engine.hold,
           again: engine.again,
           hand: engine.hand,
-          device: engine.device,
           // Not waited for: the go that proved it goes on meanwhile.
           claimed: (hostKey) =>
             Effect.suspend(() =>

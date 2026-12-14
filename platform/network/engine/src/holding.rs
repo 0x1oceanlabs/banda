@@ -192,6 +192,8 @@ impl Holding {
         // Watched before it is read, so no change made meanwhile is missed.
         let record = &mut self.record();
         let Some(machine) = self.machine() else {
+            // Nothing the last road left is kept for one it reaches no more.
+            self.left = None;
             let why = "This device reaches that machine no more.".to_owned();
             self.say(Held::of(Reach::Away { why }));
             return self.wait(record, None, None).await;
@@ -205,13 +207,17 @@ impl Holding {
         let went = (self.paired)
             .go_as(self.doors.as_ref(), &machine, &self.seed, door, anew)
             .await;
-        // What the last road left is this go's where it went by that relay
-        // again; else it is let go of here, as it drops.
-        if let Some(mut left) = self.left.take()
-            && matches!(went, Ok((Reach::Live { road: Road::Relay }, _)))
-            && left.relay == machine.relay
+        // What the last road left is kept for this go's road where it went
+        // by that relay again, which `live` takes; else it is let go of
+        // here, as it drops.
+        let again = matches!(went, Ok((Reach::Live { road: Road::Relay }, Some(_))));
+        if !(again
+            && self
+                .left
+                .as_ref()
+                .is_some_and(|left| left.relay == machine.relay))
         {
-            left.relay = None;
+            self.left = None;
         }
         let (reach, session) = match went {
             Ok(went) => went,
@@ -233,7 +239,10 @@ impl Holding {
                 self.live(record, *road, session, address, &machine, why.take())
                     .await
             }
-            Err(why) => Reach::Away { why },
+            Err(why) => {
+                self.left = None;
+                Reach::Away { why }
+            }
         };
         // A road that ended is where the device stands there, and the
         // next go waits as that says: unless another go, a refusal or a
@@ -347,6 +356,12 @@ impl Holding {
         why: Option<String>,
     ) -> Reach {
         let mut carried = self.carried(machine.relay.clone().filter(|_| road == Road::Relay));
+        // What the last road left on that relay is this one's from here.
+        if let Some(mut left) = self.left.take()
+            && left.relay == carried.relay
+        {
+            left.relay = None;
+        }
         // The record changed while it went: a road it no longer has is
         // not said.
         let now = self.machine();
