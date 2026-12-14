@@ -90,7 +90,8 @@ struct History {
     how: &'static str,
     /// While it runs or asks: what the Person does.
     doing: &'static str,
-    /// Once it failed: why, what it means, and what Turn on does.
+    /// Once it failed: why, and what it means. What runs it again says
+    /// what it does as it runs.
     refused: &'static str,
 }
 
@@ -100,21 +101,20 @@ impl History {
               tools”. Apple will ask to install them: choose Install.",
         doing: "In Apple’s window, choose Install. It may take a while.",
         refused: "Off for now: Apple’s window was closed. The Agent works without it; you \
-                  cannot undo its changes yet. Turn on opens Apple’s window again.",
+                  cannot undo its changes yet.",
     };
     const WINDOWS: History = History {
         how: "It keeps it with Git, a free tool. Banda installs Git for Windows, and Windows \
               asks once to allow it.",
         doing: "Banda installs Git for Windows. If Windows asks, allow it. It may take a while.",
         refused: "Off for now: Git for Windows was not installed. The Agent works without it; \
-                  you cannot undo its changes yet. Turn on installs it again.",
+                  you cannot undo its changes yet.",
     };
     const LINUX: History = History {
         how: "It keeps it with Git, a free tool. Banda installs it from your system’s packages, \
               and your system asks for your password once.",
         doing: "Your system asks for your password to install Git. It may take a while.",
-        refused: "Off for now. The Agent works without it; you cannot undo its changes yet. \
-                  Turn on tries again.",
+        refused: "Off for now. The Agent works without it; you cannot undo its changes yet.",
     };
     /// This system's.
     const HERE: History = if cfg!(windows) {
