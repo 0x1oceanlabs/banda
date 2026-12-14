@@ -1150,15 +1150,13 @@ function hostsOn(
 
 /** The roads this machine's engine holds each machine by, by host key:
  * as it was handed it, or as a test says, for a machine of its network
- * or one it handed on. */
-/** The roads each machine was handed, and the device its hold goes as
- * there where it says one (`as`). */
+ * or one it handed on; and the device its hold goes as there, where a
+ * test says one (`as`). */
 type Roads = Map<string, { door?: string; relay?: string; as?: string }>
 
-/** This machine's engine, as the hosts use it: for a dial by host key,
- * the device this window is at a machine of its network, and a hold of
- * a machine, faked as the engine holds (`fakeHold`), by the roads it was
- * handed or `roads` gives. */
+/** This machine's engine, as the hosts use it: a dial by host key, and a
+ * hold of a machine, faked as the engine holds (`fakeHold`), by the roads
+ * it was handed or `roads` gives. */
 const ownEngine = (
   dial: OwnEngine["Service"]["dial"],
   roads: Roads = new Map()
@@ -1176,8 +1174,11 @@ const ownEngine = (
     hand: (machine: Machine) =>
       Effect.sync(() => {
         const { door, relay } = machine
-        const as = roads.get(machine.host_key)?.as
-        roads.set(machine.host_key, { door, relay, ...(as && { as }) })
+        roads.set(machine.host_key, {
+          ...roads.get(machine.host_key),
+          door,
+          relay,
+        })
       }),
     again: (hostKey: string) =>
       Effect.gen(function* () {
@@ -1252,12 +1253,11 @@ const fakeHold =
               continue
             }
             const as = roads.get(hostKey)?.as
-            const device = as === undefined ? {} : { device: as }
             yield* say({
               reach: { state: "live", road },
               address: url,
               why,
-              ...device,
+              ...(as !== undefined && { device: as }),
             })
             let at: string = url
             while (true) {
@@ -3339,8 +3339,8 @@ it.live(
       // Of this machine's network, as an engine from before joined it:
       // it keeps no road there of its own, and is handed the relay main
       // keeps (#3045).
-      // The engine's hold goes as the id the network moved this window to
-      // there, which it says (`Held.device`).
+      // The fake hold says `as` as the device it went as (`Held.device`),
+      // as the engine says the network's id once that machine joined.
       const roads: Roads = new Map([[key, { as: "device-here" }]])
       const fake = fakeSsh({})
       const proved = join(fake.dir, "host-keys.json")

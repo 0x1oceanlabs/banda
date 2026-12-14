@@ -162,11 +162,11 @@ impl crate::Paired {
     /// machine's network that say a door or a relay, at the first door
     /// each says in the log, as the device it is here; then those it was
     /// handed that are none of them, as machines from before the network
-    /// and members that say no road. A member it was handed keeps the name
-    /// it was handed by, which the device knows it by, and one that said no
-    /// road in the log yet, as it never joined, the device that machine
-    /// paired too. None for one this machine lets in no more, and for a
-    /// caller that is no device.
+    /// and members that say no road, as one admitted here that never
+    /// joined: as it was handed, the device that machine paired with it,
+    /// which is all it knows (#3352). A member it was handed keeps the name
+    /// it was handed by, which the device knows it by. None for one this
+    /// machine lets in no more, and for a caller that is no device.
     pub(crate) fn reached(&self, device: Option<DeviceId>) -> Vec<Machine> {
         let known = self.0.known.lock().unwrap();
         let it = |one: &&PairedDevice| Some(one.id) == device && one.removed_at.is_none();
@@ -175,7 +175,7 @@ impl crate::Paired {
         };
         let handed = |key: &str| device.machines.iter().find(|one| one.host_key == key);
         let mut machines: Vec<Machine> = (self.0.members.borrow().iter())
-            .filter(|one| !one.here)
+            .filter(|one| !one.here && (!one.doors.is_empty() || one.relay.is_some()))
             .filter_map(|one| {
                 // What it says no more, or an engine from before never
                 // said: the road handed stands.
@@ -193,12 +193,7 @@ impl crate::Paired {
                     host_key: one.host_key.clone(),
                     door,
                     relay,
-                    // One that joined says its roads, and has the device
-                    // as the network does; one admitted here that never
-                    // joined, as Add's join was lost, knows it only as it
-                    // paired it (#3352).
-                    device: (had.filter(|_| one.doors.is_empty() && one.relay.is_none()))
-                        .map_or(device.id, |had| had.device),
+                    device: device.id,
                 })
                 .filter(Machine::has_road)
             })

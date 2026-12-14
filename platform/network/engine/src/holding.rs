@@ -356,10 +356,9 @@ impl Holding {
         why: Option<String>,
     ) -> Reach {
         let mut carried = self.carried(machine.relay.clone().filter(|_| road == Road::Relay));
-        // What the last road left on that relay is this one's from here.
-        if let Some(mut left) = self.left.take()
-            && left.relay == carried.relay
-        {
+        // What the last road left on this relay (`once`) is this one's
+        // from here.
+        if let Some(mut left) = self.left.take() {
             left.relay = None;
         }
         // The record changed while it went: a road it no longer has is
@@ -846,7 +845,7 @@ mod tests {
         held.left = None;
         let gone = async {
             while kept(dialler).await > 0 {
-                tokio::task::yield_now().await;
+                tokio::time::sleep(Duration::from_millis(10)).await;
             }
         };
         let gone = tokio::time::timeout(Duration::from_secs(5), gone).await;
