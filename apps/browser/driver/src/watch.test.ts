@@ -196,7 +196,6 @@ test("a page's new title is told, another tab's is not, and a tab that closes en
   chromium.titled("other", "Elsewhere")
   chromium.titled("T", "A")
   chromium.titled("T", "B")
-  await sleep(0)
   watch.drive({ agent: "a1", step: "Going back", at: { x: 3, y: 4 } })
   watch.end()
   expect(chromium.told).toEqual([
@@ -314,23 +313,22 @@ test("a watcher hears where the tab's history goes from its page, as it goes the
     chromium.say
   )
   watch.add(1)
-  const pages = () =>
-    chromium.told.flatMap(([, event]) =>
-      event.kind === "page" ? [[event.url, event.back, event.forward]] : []
-    )
+  /** Where the last page news said the tab is. */
+  const last = () => {
+    const [, event] = chromium.told.findLast(([, e]) => e.kind === "page")!
+    return event.kind === "page" && [event.url, event.back, event.forward]
+  }
+  expect(last()).toEqual(["https://a.test/", false, false])
   // A second page, then back to the first: the same address and title
   // as before, and only the history tells it apart.
   chromium.history.at = 1
   chromium.history.of = 2
   chromium.titled("T", "B", "https://b.test/")
   await sleep(0)
+  expect(last()).toEqual(["https://b.test/", true, false])
   chromium.history.at = 0
   chromium.titled("T", "A")
   await sleep(0)
-  expect(pages()).toEqual([
-    ["https://a.test/", false, false],
-    ["https://b.test/", true, false],
-    ["https://a.test/", false, true],
-  ])
+  expect(last()).toEqual(["https://a.test/", false, true])
   watch.end()
 })

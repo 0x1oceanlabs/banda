@@ -320,25 +320,26 @@ export async function watched(
 
   /** Where the page is, and where its history goes from there, as the
    * browser has them, which asks the page nothing: it tells of each
-   * address the page goes to. One reading at a time, in order. */
+   * address the page goes to. One reading of the history at a time. */
   const { targetInfo: own } = await session.send("Target.getTargetInfo")
   let at: Place = { url: "", title: "" }
+  const tell = (now: Place) => {
+    if (over || same(now, at)) return
+    at = now
+    all({ kind: "page", ...at })
+  }
   let reading = Promise.resolve()
   const placed = (info: { url: string; title: string }) => {
-    reading = reading.then(async () => {
-      const title = info.title === "about:blank" ? "" : info.title
-      const history = await session
-        .send("Page.getNavigationHistory")
-        .catch(() => undefined)
-      const now: Place = {
-        url: info.url,
-        title,
-        ...(history && goesFrom(history)),
-      }
-      if (over || same(now, at)) return
-      at = now
-      all({ kind: "page", ...at })
-    })
+    // The address at once, in its order with the rest of the news, and
+    // where the history goes once Chromium answered.
+    const title = info.title === "about:blank" ? "" : info.title
+    tell({ ...at, url: info.url, title })
+    reading = reading
+      .then(async () => {
+        const history = await session.send("Page.getNavigationHistory")
+        tell({ ...at, ...goesFrom(history) })
+      })
+      .catch(() => undefined)
   }
   placed(own)
   await reading

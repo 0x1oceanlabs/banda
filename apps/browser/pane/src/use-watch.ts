@@ -21,6 +21,7 @@ import {
   type Fit,
   fit,
   type Frame,
+  goesNowhere,
   NOT_YET,
   type Size,
   type Told,
@@ -56,6 +57,8 @@ export type Watch = {
   /** What the Person did in the page, in order: sent under this watch,
    * and dropped while the tab shows no picture. */
   did: (...inputs: Input[]) => void
+  /** Whether the tab's history goes nowhere `to`, as the watch says. */
+  nowhere: (to: string) => boolean
 }
 
 /** Watches the machine's tab `tab` of `project` on its machine, `engine`,
@@ -186,6 +189,7 @@ export function useWatch(
   return {
     told,
     fit: drawn,
+    nowhere: (to) => goesNowhere(told, to),
     place: useCallback((element: HTMLElement | null) => {
       box.current = element
     }, []),

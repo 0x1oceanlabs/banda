@@ -187,8 +187,11 @@ PR.
     stops with `banda browser setup` for a terminal. A
     Banda that carries no driver refuses `browser_open` in words.
   - A Person's Pane watches a machine's tab through `browser.watch`
-    (ADR 0132, slice 2): a stream of the page's address and title, the Agent that
-    drives it with its step and its cursor, the site its Task asks
+    (ADR 0132, slice 2): a stream of the page's address and title, and
+    whether its history goes back and forward from there, by which the
+    Pane dims Back and Forward (#3479; not told by an older driver, and
+    then they stay lit), the Agent that drives it with its step and its
+    cursor, the site its Task asks
     for, and JPEG frames from Chromium's screencast
     (`apps/browser/engine/src/watching.rs`,
     `apps/browser/driver/src/watch.ts`). The Pane acks each frame with

@@ -91,6 +91,12 @@ export type Told = {
   refused?: string
 }
 
+/** Whether a machine's tab has nowhere to go `to` in its history, as its
+ * watch says (#3479); not known is somewhere. */
+export const goesNowhere = (told: Told, to: string) =>
+  (to === "back" && told.back === false) ||
+  (to === "forward" && told.forward === false)
+
 export const NOT_YET: Told = {
   phase: "getting",
   url: "",
