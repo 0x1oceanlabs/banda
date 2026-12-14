@@ -360,6 +360,7 @@ mod tests {
                 app: None,
                 moves_to: None,
                 answered_by: None,
+                about: None,
                 note: None,
                 held: None,
             },

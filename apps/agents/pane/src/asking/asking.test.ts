@@ -7,7 +7,9 @@ import {
   choiceAt,
   foldedOf,
   headline,
+  holdsOf,
   keyAnswer,
+  leadOf,
   named,
   plain,
   type Press,
@@ -471,4 +473,45 @@ test("an answered move says how many of its Tasks the Person ticked (#2866)", ()
     kind: "declined",
     text: "No: Move 2 Tasks from C1 to C2?",
   })
+})
+
+test("what a Question is about folds to its first words, without marks", () => {
+  const about = [
+    "## The pricing section",
+    "",
+    "Both layouts ran for a **week**, on half of the visitors each.",
+    "B sells more on `phones`.",
+    "",
+    "| | A | B |",
+    "|---|---|---|",
+    "| phone | 2.1 | 3.4 |",
+    "",
+    "![both](/home/me/shots/pricing.png)",
+  ].join("\n")
+  // The words under a heading, not the heading; a heading alone says
+  // itself.
+  expect(leadOf(about)).toBe(
+    "Both layouts ran for a week, on half of the visitors each. B sells more on phones."
+  )
+  expect(leadOf("## The pricing section\n\n| a |\n|---|")).toBe(
+    "The pricing section"
+  )
+  expect(holdsOf(about)).toEqual(["a table", "a picture"])
+})
+
+test("a table, a picture or a diagram first is no words: the first words after it are", () => {
+  const about = [
+    "![both](/a.png)",
+    "| a | b |",
+    "|---|---|",
+    "```mermaid",
+    "flowchart LR",
+    "  a --> b",
+    "```",
+    "Two roads, one owner.",
+  ].join("\n")
+  expect(leadOf(about)).toBe("Two roads, one owner.")
+  expect(holdsOf(about)).toEqual(["a table", "a picture", "a diagram"])
+  expect(leadOf("| a |\n|---|")).toBe("")
+  expect(holdsOf("Only words, with a - dash and a | bar.")).toEqual([])
 })

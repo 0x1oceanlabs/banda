@@ -93,6 +93,45 @@ export function aboutOf(items: Item[], asked: Asked): ToolKind | undefined {
   return (named ?? calls.findLast((call) => call.status === "pending"))?.tool
 }
 
+/** A line of markdown that is no words to read at a glance: a table's
+ * row, a picture alone, a fence, a rule, a formula's mark. */
+function wordless(line: string): boolean {
+  const rest = line.replace(new RegExp(PICTURE, "g"), "").trim()
+  return rest === "" || /^(\||```|~~~|\$\$|-{3,}$|={3,}$)/.test(rest)
+}
+
+/** What a Question is about as it comes, folded (ADR 0191): its first
+ * paragraph of words, in one run without markdown's marks, or its heading
+ * when it says no more. What it holds besides is behind "Show all". */
+export function leadOf(about: string): string {
+  const lines = about.split("\n").map((line) => line.trim())
+  const words: string[] = []
+  let fenced = false
+  for (const line of lines) {
+    if (/^(```|~~~)/.test(line)) fenced = !fenced
+    // A heading names what follows: the words under it are read first.
+    if (fenced || wordless(line) || line.startsWith("#")) {
+      if (words.length > 0) break
+      continue
+    }
+    words.push(line)
+  }
+  const heading = lines.find((line) => line.startsWith("#"))
+  return firstLine(words.join(" ")) ?? firstLine(heading) ?? ""
+}
+
+/** What it holds that is more than words, as "Show all" names it: "a
+ * table", "a picture", "a diagram". */
+export function holdsOf(about: string): string[] {
+  const holds: string[] = []
+  // A table's rule under its head: only bars, dashes and colons.
+  if (/^\s*\|?[\s:-]*-{3,}[\s:|-]*\|[\s:|-]*$/m.test(about))
+    holds.push("a table")
+  if (PICTURE.test(about)) holds.push("a picture")
+  if (/^\s*(```|~~~)mermaid\b/m.test(about)) holds.push("a diagram")
+  return holds
+}
+
 /** A Question's answers as the drawer lays them out: the one that says no
  * once, with Esc; the main one, the first that allows once, with ⏎; the
  * others that go once; and those the Harness keeps for next time, under

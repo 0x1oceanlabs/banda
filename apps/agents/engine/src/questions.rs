@@ -27,7 +27,9 @@ use crate::model::{
 };
 use crate::{emit, store};
 use banda_kernel::{Effect, Error, Outcome, Participant, Refusal, Tx};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 pub const REPLY: &str = "question.reply";
 
@@ -119,6 +121,7 @@ pub fn ask(
         start: start.clone(),
         app: None,
         moves_to: None,
+        about: None,
         note: None,
     };
     let body = Body::Question {
@@ -135,6 +138,7 @@ pub fn ask(
         app: None,
         moves_to: None,
         answered_by: None,
+        about: None,
         note: None,
         held: None,
     };
@@ -167,6 +171,18 @@ pub(crate) fn refuse_once(choices: &[Choice]) -> Option<&str> {
         .iter()
         .find(|c| !c.allows && !c.always)
         .map(|c| c.id.as_str())
+}
+
+/// What `agents.answer` is asked: a Question, the answer chosen, and what
+/// its form was filled with.
+#[derive(Deserialize, TS, JsonSchema)]
+#[ts(export_to = "agents/")]
+pub struct Answer {
+    pub item: ItemId,
+    pub choice: String,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub values: Option<Values>,
 }
 
 /// A Person's answer to Question `item`: the Thread keeps it, and the
@@ -408,7 +424,8 @@ impl Filled {
 }
 
 /// Whether `given` fits the form: only its fields, each of the kind it
-/// takes, and every required one filled in.
+/// takes, and every required one filled in, or answered in the Person's
+/// own words.
 fn fits(fields: &[Field], given: &Values) -> Result<(), Refusal> {
     let wrong =
         |field: &Field| Refusal::invalid(format!("\"{}\" does not take that answer.", field.title));
@@ -419,7 +436,13 @@ fn fits(fields: &[Field], given: &Values) -> Result<(), Refusal> {
     }
     for field in fields {
         let Some(value) = given.get(&field.id) else {
-            if field.required {
+            // Answered in the Person's own words, in the field that pairs
+            // with it, as the window lets it go.
+            let own = field
+                .other
+                .as_ref()
+                .is_some_and(|other| given.contains_key(other));
+            if field.required && !own {
                 return Err(Refusal::invalid(format!(
                     "\"{}\" needs an answer.",
                     field.title
@@ -714,6 +737,7 @@ mod tests {
             app: None,
             moves_to: None,
             answered_by: None,
+            about: None,
             note: None,
             held: None,
         }

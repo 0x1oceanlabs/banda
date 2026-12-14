@@ -643,6 +643,21 @@ PR.
 - **A Question closes** when the Harness stops waiting for it, as when it
   times out, when its turn ends unanswered, and when its answer never
   reached the Harness.
+- **An Agent asks its Person to decide with Banda's `ask`** (ADR 0191,
+  `own_asks.rs`; `agents.ask`): a title, what it is about, and two to
+  eight answers, one of them marked as its pick. What it is about is
+  required, markdown as a reply's, written for a Person who read nothing
+  else of the Task: the Question keeps it as `about`, and the card shows
+  its first words in two lines and the whole of it in place. The Question
+  is the engine's to keep, as an App's is (`asks::write`), so no Harness
+  waits for it: the end of the turn, a restart of the engine and a move
+  of the Task leave it open. It is a form of one choice, the pick its
+  default, with the Person's own words beside it; a choice that comes
+  picked is a look, and Submit answers. The answer is told to the Task's
+  Agent as the Person's message (`own_asks::decided`), which starts its
+  next turn: what they chose by its name, what they wrote, or that they
+  skipped it. A Harness's own questions say nothing of what they are
+  about. An Agent asks from its own Task; a Person names the Task.
 - **A Question is one module** (`questions.rs`): asking it, its answer and
   its close, with their rules, writes and facts; `live.rs` holds the
   Harness's wait for the answer and a form's secrets.

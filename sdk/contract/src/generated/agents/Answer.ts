@@ -2,4 +2,8 @@
 import type { FieldValue } from "./FieldValue";
 import type { ItemId } from "./ItemId";
 
+/**
+ * What `agents.answer` is asked: a Question, the answer chosen, and what
+ * its form was filled with.
+ */
 export type Answer = { item: ItemId, choice: string, values?: { [key in string]: FieldValue } | null, };

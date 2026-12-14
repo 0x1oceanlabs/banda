@@ -859,6 +859,12 @@ pub enum Body {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         answered_by: Option<Participant>,
+        /// What it is about, in the asker's words, as markdown a reply is
+        /// drawn with: enough to decide by with nothing else of the Task
+        /// read (ADR 0191). An Agent's own `ask` says it (`own_asks.rs`).
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        about: Option<String>,
     },
     /// A line from Banda about the Thread, such as a session the
     /// Harness could not continue.
@@ -2247,6 +2253,9 @@ pub enum Fact {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         moves_to: Option<String>,
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        about: Option<String>,
     },
     #[serde(rename = "question.answered")]
     QuestionAnswered {
