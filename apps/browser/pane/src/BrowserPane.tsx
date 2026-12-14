@@ -531,7 +531,7 @@ function Browser({
   const shown = shownOf(state.waits, state.driver !== null)
   // A lent tab's site its Agent's Task asks for: the engine's Question,
   // answered here or in the Task (#3027).
-  const asked = useLentAsk(project, contents)
+  const lent = useLentAsk(project, contents)
   useEffect(() => {
     if (focused && contents !== null) browserHost()?.shown(contents)
   }, [focused, contents])
@@ -870,14 +870,14 @@ function Browser({
         )}
         {/* One thing over the page: a wait of the tab's own, as a stop,
             comes first, and the Question stays in the Task meanwhile. */}
-        {page && !shown && !state.driver && asked?.question && asked.asks && (
+        {page && !shown && !state.driver && lent?.question && lent.asks && (
           <DrawnIn element={page.over}>
             <AskSite
-              agent={asked.driving?.agent ?? ""}
-              site={asked.asks}
+              agent={lent.driving?.agent ?? ""}
+              site={lent.asks}
               onThread={onThread}
               onAnswer={(answer) =>
-                void said(answerSite(engine, project, asked.question!, answer))
+                void said(answerSite(engine, project, lent.question!, answer))
               }
             />
           </DrawnIn>
