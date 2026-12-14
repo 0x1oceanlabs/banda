@@ -96,6 +96,7 @@ import {
   answerSite,
   handBack,
   handBackThere,
+  isMade,
   threadOf,
   useLentTo,
   useThreadOf,
@@ -246,14 +247,13 @@ function BrowserPane({
         const i = at(id)
         if (i >= 0) change(closing(now.current.args, i))
       },
-      // A local file Chromium does not show is shown where Banda shows
-      // one (#2763): whoever answers the verb says what it can draw. Its
-      // page is a tab of this device, which only a Pane of this machine's
-      // Project holds (`elsewhere`), so the file is the Project's machine's.
+      // A local file Chromium does not show is shown where Banda shows one
+      // (#2763), in this machine's Project (`elsewhere`), once it is made.
       file: (file, id) => {
         const { run, runs } = now.current
         const args = { file, project }
-        if (!run || runs?.("show.file@1", args).runs === false) return false
+        if (!run || !isMade(project)) return false
+        if (runs?.("show.file@1", args).runs === false) return false
         run("show.file@1", args)
         const was = pageAt(id)?.stay() ?? ""
         change(withTabBack(now.current.args, id, was, newId()))
