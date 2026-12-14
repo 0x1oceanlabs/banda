@@ -43,12 +43,16 @@ export const TONE: Readonly<Record<Tone, string>> = {
 }
 
 /** The step that stopped a setup: the last one failed, as a later step
- * holds back more. None while it runs, or once it is ready. */
+ * holds back more, but never `alone`, the step that holds back nothing.
+ * None while it runs, or once it is ready. */
 export function stoppedAt<S extends StepOf>(
-  setup: Pick<SetupOf, "running" | "ready"> & { steps: S[] }
+  setup: Pick<SetupOf, "running" | "ready"> & { steps: S[] },
+  alone?: string
 ): S | undefined {
   if (setup.running || setup.ready) return undefined
-  return setup.steps.findLast((step) => step.state === "failed")
+  return setup.steps.findLast(
+    (step) => step.state === "failed" && step.id !== alone
+  )
 }
 
 /** What a step says of itself at its right; nothing while it waits. */

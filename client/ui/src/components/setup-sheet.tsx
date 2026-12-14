@@ -79,7 +79,7 @@ export function SetupSheet({
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<string>()
   const [details, setDetails] = useState<boolean>()
-  const stopped = stoppedAt(setup)
+  const stopped = stoppedAt(setup, alone)
   const act: SetupAct = async (run) => {
     setBusy(true)
     setRefused(undefined)
