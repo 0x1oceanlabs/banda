@@ -14,9 +14,10 @@
 use crate::Failure;
 use crate::places::{self, Places};
 use banda_kernel::api::{APP_ORIGIN, ClientFrame, EngineFrame};
+use banda_kernel::devices::PROTOCOLS;
 use banda_kernel::{
-    Bring, Carried, Code, CommandId, ENGINE_VARIABLE, Event, EventFilter, Gather, PROTOCOL,
-    ProjectId, Refusal, TOKEN_VARIABLE,
+    Bring, Carried, Code, CommandId, ENGINE_VARIABLE, Event, EventFilter, Gather, ProjectId,
+    Refusal, TOKEN_VARIABLE,
 };
 use banda_network::Pinged;
 use futures::{SinkExt, StreamExt};
@@ -204,7 +205,10 @@ impl Client {
         let mut client = Client::over(socket);
         client
             .write(&ClientFrame::Hello {
-                protocol: PROTOCOL,
+                protocol: PROTOCOLS.min,
+                protocols: Some(PROTOCOLS),
+                version: Some(banda_kernel::version().to_owned()),
+                build: banda_kernel::build().map(str::to_owned),
                 token,
                 // A hand wrote what this sends (ADR 0171, decision 4).
                 strict: true,
@@ -254,7 +258,7 @@ impl Client {
         comes: Comes,
     ) -> Result<Client, Failure> {
         use banda_kernel::devices::{
-            DeviceFrame, DoorFrame, Protocols, challenge_message, goodbye_message, hello_message,
+            DeviceFrame, DoorFrame, challenge_message, goodbye_message, hello_message,
             welcome_message,
         };
         use base64::Engine as _;
@@ -310,16 +314,8 @@ impl Client {
             challenge_message(&door_nonce, &host_key, time, protocol),
             &sig,
         )?;
-        if !(protocol.min..=protocol.max).contains(&PROTOCOL) {
-            return Err(Failure::Refused(Refusal::new(
-                Code::Protocol,
-                format!(
-                    "The engine there speaks protocols {} to {}, this banda {PROTOCOL}: update \
-                     the older of the two.",
-                    protocol.min, protocol.max
-                ),
-            )));
-        }
+        // The door says its version only once it welcomes.
+        banda_kernel::devices::pick(protocol, None).map_err(Failure::Refused)?;
         let mut mine = [0u8; 32];
         ring::rand::SystemRandom::new()
             .fill(&mut mine)
@@ -327,10 +323,9 @@ impl Client {
         let nonce = URL_SAFE_NO_PAD.encode(mine);
         let said = hello_message(&door_nonce, &host_key, origin, &nonce);
         let hello = DeviceFrame::Hello {
-            protocol: Protocols {
-                min: PROTOCOL,
-                max: PROTOCOL,
-            },
+            protocol: PROTOCOLS,
+            version: Some(banda_kernel::version().to_owned()),
+            build: banda_kernel::build().map(str::to_owned),
             device: kept.device,
             nonce: nonce.clone(),
             sig: URL_SAFE_NO_PAD.encode(sign(said.as_bytes())),

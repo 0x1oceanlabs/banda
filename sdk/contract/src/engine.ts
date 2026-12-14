@@ -12,10 +12,11 @@ import { NO_COPY } from "./generated/NO_COPY"
 import type { Refusal } from "./generated/Refusal"
 import type { ProjectId } from "./generated/ProjectId"
 import { PROTOCOL } from "./generated/PROTOCOL"
+import { PROTOCOL_RANGE } from "./generated/PROTOCOL_RANGE"
 import type { JsonValue } from "./generated/serde_json/JsonValue"
 import { AtDoor, type DoorKey } from "./door"
 import { newId } from "./ids"
-import { Needs } from "./needs"
+import { MINE, Needs } from "./needs"
 import type {
   Answer,
   CommandCall,
@@ -353,7 +354,9 @@ const FIRST_WAIT = 250
 // It reads all along, so its WebSocket answers the engine's pings (P2-4).
 const HELLO = {
   type: "hello",
-  protocol: PROTOCOL,
+  protocol: PROTOCOL_RANGE.min,
+  protocols: PROTOCOL_RANGE,
+  ...(MINE ? { version: MINE } : {}),
   strict: true,
   pongs: true,
 } as const

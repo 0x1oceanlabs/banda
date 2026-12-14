@@ -33,7 +33,13 @@ invited?: string, } | { "type": "hello",
 /**
  * The protocols the client speaks; the door picks one.
  */
-protocol: Protocols, device: DeviceId, 
+protocol: Protocols, 
+/**
+ * The client's Banda, its version and its build, as an engine's
+ * `welcome` says its own (ADR 0183, decision 2): a refusal of its
+ * protocol names it. A client from before says none.
+ */
+version?: string, build?: string, device: DeviceId, 
 /**
  * Random bytes of the client's own, which the door's `welcome`
  * signs.

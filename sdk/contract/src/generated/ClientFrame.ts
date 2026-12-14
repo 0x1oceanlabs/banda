@@ -3,9 +3,24 @@ import type { Carried } from "./Carried";
 import type { CommandId } from "./CommandId";
 import type { EventFilter } from "./EventFilter";
 import type { ProjectId } from "./ProjectId";
+import type { Protocols } from "./Protocols";
 import type { JsonValue } from "./serde_json/JsonValue";
 
-export type ClientFrame = { "type": "hello", protocol: number, token: string, 
+export type ClientFrame = { "type": "hello", 
+/**
+ * The one protocol an engine from before `protocols` reads: the
+ * oldest the client speaks, so such an engine takes it if it can.
+ */
+protocol: number, 
+/**
+ * The protocols the client speaks: the engine [`pick`]s one.
+ */
+protocols?: Protocols, 
+/**
+ * The client's Banda, its version and build (ADR 0183, decision
+ * 2), which a refusal of its protocol names; none from before.
+ */
+version?: string, build?: string, token: string, 
 /**
  * Asks that this session's calls be read strictly: a parameter a
  * method does not take is refused (ADR 0171, decision 4). The

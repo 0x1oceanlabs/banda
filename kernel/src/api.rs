@@ -67,9 +67,11 @@
 //! tools (ADR 0171, decision 4) and the window ask (ADR 0183, decision 9),
 //! here and at the door.
 
+mod origin;
+
 use crate::access::{Caller, Carried};
 use crate::cursors::Heard;
-use crate::devices::Proved;
+use crate::devices::{Protocols, Proved, pick};
 use crate::events::{Event, EventFilter};
 use crate::module::Stream;
 use crate::router::Queue;
@@ -86,6 +88,7 @@ use axum::routing::{get, put};
 use futures::future::BoxFuture;
 use futures::stream::{SplitSink, SplitStream};
 use futures::{FutureExt, SinkExt, StreamExt};
+use origin::{origin_allowed, through_a_proxy};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -122,7 +125,21 @@ const SILENT: Duration = Duration::from_secs(60);
 #[ts(export)]
 pub enum ClientFrame {
     Hello {
+        /// The one protocol an engine from before `protocols` reads: the
+        /// oldest the client speaks, so such an engine takes it if it can.
         protocol: u32,
+        /// The protocols the client speaks: the engine [`pick`]s one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        protocols: Option<Protocols>,
+        /// The client's Banda, its version and build (ADR 0183, decision
+        /// 2), which a refusal of its protocol names; none from before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        version: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        build: Option<String>,
         token: String,
         /// Asks that this session's calls be read strictly: a parameter a
         /// method does not take is refused (ADR 0171, decision 4). The
@@ -469,49 +486,6 @@ pub const PATH: &str = "/ws";
 /// The origin of Banda's own window.
 pub const APP_ORIGIN: &str = "app://banda";
 
-/// A web page elsewhere must not reach the engine. Banda's window, the
-/// CLI (no origin) and pages served from this machine may try, and still
-/// need the token. An opaque origin (`null`) could be any page.
-fn origin_allowed(origin: Option<&str>) -> bool {
-    let Some(origin) = origin else { return true };
-    if origin == APP_ORIGIN {
-        return true;
-    }
-    match origin.split_once("://") {
-        Some(("http" | "https", rest)) => loopback(rest),
-        _ => false,
-    }
-}
-
-/// Whether `authority`, a host with or without a port and a path, names
-/// this machine's loopback.
-fn loopback(authority: &str) -> bool {
-    let host = if authority.starts_with("[::1]") {
-        "[::1]"
-    } else {
-        authority.split([':', '/']).next().unwrap_or_default()
-    };
-    matches!(host, "localhost" | "127.0.0.1" | "[::1]")
-}
-
-/// Whether a request came through a proxy, as `tailscale serve` or a
-/// reverse proxy carries one: by what a proxy adds, or by a `Host` that
-/// names this machine other than by its loopback. The API is for the
-/// programs on this machine, and the owner's secret is taken from no
-/// network: what a network carries comes to the door (ADR 0124, decision
-/// 2). A pipe that hides itself, as an ssh forward does, is its user's
-/// own.
-fn through_a_proxy(headers: &HeaderMap) -> bool {
-    let added = headers.keys().any(|name| {
-        let name = name.as_str();
-        name == "forwarded" || name.starts_with("x-forwarded-") || name.starts_with("tailscale-")
-    });
-    let host = headers
-        .get(header::HOST)
-        .and_then(|host| host.to_str().ok());
-    added || !host.is_some_and(loopback)
-}
-
 /// Who a `hello`'s token names, the one Project a pass keeps it in, and
 /// the Thread whose session the pass was made for.
 fn identify(api: &Api, token: &str) -> Option<Caller> {
@@ -620,31 +594,38 @@ async fn serve(api: Arc<Api>, socket: WebSocket) {
     let (sink, mut stream) = socket.split();
     let hello = first::<ClientFrame>(&mut stream).await;
     let pongs = matches!(hello, Some(ClientFrame::Hello { pongs: true, .. }));
+    let unknown =
+        || Refusal::forbidden("The first frame must be hello with a token this engine knows.");
     let who = match hello {
-        Some(ClientFrame::Hello { protocol, .. }) if protocol != PROTOCOL => Err(Refusal::new(
-            Code::Protocol,
-            format!(
-                "This engine speaks protocol {PROTOCOL}, the window speaks {protocol}. Update Banda."
-            ),
-        )),
-        Some(ClientFrame::Hello { token, strict, .. }) => identify(&api, &token)
-            .map(|caller| caller.strictly(strict))
-            .ok_or_else(|| {
-                Refusal::forbidden("The first frame must be hello with a token this engine knows.")
-            }),
-        _ => Err(Refusal::forbidden(
-            "The first frame must be hello with a token this engine knows.",
-        )),
+        Some(ClientFrame::Hello {
+            protocol,
+            protocols,
+            version,
+            token,
+            strict,
+            ..
+        }) => {
+            let theirs = protocols.unwrap_or(Protocols {
+                min: protocol,
+                max: protocol,
+            });
+            // Only a hello with a token learns more than forbidden, as
+            // at the door: the engine's version is in `pick`'s refusal.
+            identify(&api, &token)
+                .ok_or_else(unknown)
+                .and_then(|caller| Ok((caller.strictly(strict), pick(theirs, version.as_deref())?)))
+        }
+        _ => Err(unknown()),
     };
     let welcome = Welcomed {
-        protocol: PROTOCOL,
+        protocol: who.as_ref().map_or(PROTOCOL, |(_, picked)| *picked),
         door: None,
         pongs,
     };
     // A session by the API ends only with its connection.
     let never = std::future::pending();
     match who {
-        Ok(caller) => {
+        Ok((caller, _)) => {
             // A read that fails here refuses nothing: each call reads again.
             let _ = api.kernel.learn(&caller).await;
             session(

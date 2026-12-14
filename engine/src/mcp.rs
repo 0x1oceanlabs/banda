@@ -989,7 +989,7 @@ mod tests {
     /// What the fake engines say as a client says hello.
     fn welcome() -> EngineFrame {
         EngineFrame::Welcome {
-            protocol: banda_kernel::PROTOCOL,
+            protocol: banda_kernel::devices::PROTOCOLS.max,
             engine: "fake".into(),
             modules: vec![],
             machine: None,

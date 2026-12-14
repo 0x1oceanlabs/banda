@@ -858,7 +858,7 @@ fn version_said(built: Option<&str>, build: Option<&str>, migrations: &[(&str, u
         .collect();
     let contracts = format!(
         "\nprotocol {}\napp api {}\nmigrations {}",
-        banda_kernel::PROTOCOL,
+        banda_kernel::devices::PROTOCOLS.max,
         apps::API,
         steps.join(", ")
     );
@@ -1545,7 +1545,7 @@ mod tests {
             said.lines().collect::<Vec<_>>(),
             [
                 format!("{version} (a1b2c3d, 2026-11-08) (build 16da2821)"),
-                format!("protocol {}", banda_kernel::PROTOCOL),
+                format!("protocol {}", banda_kernel::devices::PROTOCOLS.max),
                 format!("app api {}", crate::apps::API),
                 "migrations agents 31, files 1".to_owned(),
             ]

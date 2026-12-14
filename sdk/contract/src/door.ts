@@ -20,7 +20,8 @@ import type { DeviceFrame } from "./generated/DeviceFrame"
 import type { DeviceKind } from "./generated/network/DeviceKind"
 import type { DoorFrame } from "./generated/DoorFrame"
 import type { EngineFrame } from "./generated/EngineFrame"
-import { PROTOCOL } from "./generated/PROTOCOL"
+import { PROTOCOL_RANGE } from "./generated/PROTOCOL_RANGE"
+import { MINE } from "./needs"
 import type { Refusal } from "./generated/Refusal"
 import type { Protocols } from "./generated/Protocols"
 
@@ -302,7 +303,8 @@ export class AtDoor {
     }
     const hello: Hello = {
       type: "hello",
-      protocol: { min: PROTOCOL, max: PROTOCOL },
+      protocol: PROTOCOL_RANGE,
+      ...(MINE ? { version: MINE } : {}),
       device: this.#key.device,
       nonce: mine,
       sig: signature,

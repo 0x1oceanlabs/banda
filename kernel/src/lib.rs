@@ -211,7 +211,7 @@ pub fn pass_env(pass: String, engine: String) -> [(&'static str, String); 2] {
 /// version is refused before anything else (ADR 0002, decision 8). The
 /// contract takes it from here, `generated/PROTOCOL.ts`, and copies it
 /// nowhere by hand (ADR 0082, decision 14).
-pub const PROTOCOL: u32 = 1;
+pub(crate) const PROTOCOL: u32 = 1;
 
 static VERSION: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
 
@@ -368,6 +368,19 @@ mod tests {
             "The version of the API's wire protocol this client speaks; the\n \
              * engine's `hello` checks it (ADR 0002, decision 8).",
             super::PROTOCOL,
+        );
+    }
+
+    /// Writes the protocols this build speaks, so the contract's clients
+    /// say the range the engine picks from (ADR 0183, decision 1).
+    #[test]
+    fn export_the_protocols() {
+        let crate::devices::Protocols { min, max } = crate::devices::PROTOCOLS;
+        export(
+            "PROTOCOL_RANGE",
+            "The protocols this client speaks, oldest and newest; the engine\n \
+             * picks the newest both speak (ADR 0183, decision 1).",
+            format!("{{ min: {min}, max: {max} }} as const"),
         );
     }
 

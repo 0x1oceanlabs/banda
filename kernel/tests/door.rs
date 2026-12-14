@@ -7,7 +7,7 @@ use banda_kernel::devices::{
     challenge_message, code, goodbye_message, hello_message, paired_message, welcome_message,
 };
 use banda_kernel::{
-    Call, DeviceId, Kernel, Kind, Module, PROTOCOL, PersonId, ProjectId, Refusal, Right, Scope,
+    Call, DeviceId, Kernel, Kind, Module, PersonId, ProjectId, Refusal, Right, Scope,
 };
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -20,6 +20,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+/// The newest protocol this build speaks.
+const PROTOCOL: u32 = PROTOCOLS.max;
 
 mod common;
 use common::{Socket, next, say};

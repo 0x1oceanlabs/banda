@@ -3,6 +3,7 @@ import type { App } from "./App";
 import type { Channel } from "./Channel";
 import type { Fence } from "./Fence";
 import type { Named } from "./Named";
+import type { Protocols } from "./Protocols";
 import type { AgentCounts } from "./agents/AgentCounts";
 
 /**
@@ -16,9 +17,14 @@ export type EngineStatus = {
  */
 running: boolean, 
 /**
- * The protocol it speaks.
+ * The newest protocol it speaks.
  */
 protocol?: number, 
+/**
+ * The protocols it speaks, oldest and newest (ADR 0183, decision 1):
+ * a window that speaks one of them may open a session.
+ */
+protocols?: Protocols, 
 /**
  * Its version, as `banda --version` says it.
  */
