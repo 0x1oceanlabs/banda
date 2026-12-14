@@ -130,6 +130,9 @@ fn after_another(sql: &Connection, id: CommandId) -> Result<bool, Error> {
 /// first try only. With none held before it the kernel counts a try and
 /// runs it again, and then it goes: so a row an effect that never ran
 /// here left, as in a Project opened from its file, holds back nothing.
+/// A read that fails asks too: the kernel holds it only behind one that
+/// is held. One limit: a run cut short counts a try as well, so one the
+/// engine restarted under as it asked goes by itself.
 pub(crate) async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
     let Ok(Ask {
         id,
@@ -140,12 +143,9 @@ pub(crate) async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
     else {
         return Outcome::Fail("a message for another machine's Task that reads amiss".into());
     };
-    if effect.attempts == 0 {
-        match project.read(move |sql| after_another(sql, id)).await {
-            Ok(true) => return Outcome::Behind,
-            Ok(false) => {}
-            Err(error) => return Outcome::Retry(error.to_string()),
-        }
+    let earlier = project.read(move |sql| after_another(sql, id));
+    if effect.attempts == 0 && earlier.await.unwrap_or(true) {
+        return Outcome::Behind;
     }
     asked.trusted = project.trusted();
     let (thread, from, entry) = (asked.thread, asked.asker.place.thread, asked.asker.sent);

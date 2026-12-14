@@ -84,11 +84,12 @@ the rest as now: **"Отказывать"** (refuse).
    carried to another machine and refused there as decision 4 says is not
    sent again on a timer. It holds until that machine says another
    version at its next `welcome`, and the Person sees it held, with the
-   words of decision 3 where they see what is held. A word held holds
-   back no other. A later one of the same key may ask to wait behind it:
-   then it holds as that one does, wakes with it and goes after it, and
-   ends as not delivered with it once that machine is in the network no
-   more. The kernel holds back none that does not ask.
+   words of decision 3 where they see what is held. _Added 2026-12-15
+   (#3048):_ a word held holds back no other. A later one of the same
+   key may ask to wait behind it: then it holds as that one does, wakes
+   with it and goes after it, and ends as not delivered with it once
+   that machine is in the network no more. The kernel holds back none
+   that does not ask.
 
 6. **When `PROTOCOL` moves.** `max` rises when a frame on the wire
    changes, or a method, a field or a meaning that a client of the range

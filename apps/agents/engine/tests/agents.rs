@@ -25,7 +25,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -8460,6 +8460,8 @@ struct Road {
     /// While set, the other machine's Banda is older than every command,
     /// and than `waits`, which it reads as nothing.
     older: Arc<AtomicBool>,
+    /// How many commands it refused as older.
+    refused: Arc<AtomicUsize>,
     /// While set, an answer or a wait's end it brings says nothing of its
     /// Project's trust, as an engine from before carries it; and Banda's
     /// word of a message is that engine's own line, [`OLDER_SAYS`], with
@@ -8502,6 +8504,7 @@ impl banda_kernel::Machines for Road {
             return Err(banda_kernel::machine_away().into());
         }
         if self.older.load(SeqCst) && bring.command.is_some() {
+            self.refused.fetch_add(1, SeqCst);
             return Err(banda_kernel::NotBrought::Older(Box::new(OLDER_MAC.clone())));
         }
         let cut = self.cut.swap(false, SeqCst);
@@ -8557,12 +8560,14 @@ const OLDER_SAYS: &str =
 /// The switches of the road to the second machine: one takes it away,
 /// one loses the answer of what it brings next, and one makes its Banda
 /// older than every command, which it refuses so (ADR 0183, decision 5),
-/// and one makes its engine say nothing of the trust of an answer.
+/// and one makes its engine say nothing of the trust of an answer. And
+/// how many commands it refused as older.
 #[derive(Clone, Default)]
 struct Switches {
     away: Arc<AtomicBool>,
     cut: Arc<AtomicBool>,
     older: Arc<AtomicBool>,
+    refused: Arc<AtomicUsize>,
     unsaid: Arc<AtomicBool>,
 }
 
@@ -8616,6 +8621,7 @@ fn joined(on_arc: &World, on_mac: &World, to_mac: Switches, to_arc: Switches) {
         away: switches.away,
         cut: switches.cut,
         older: switches.older,
+        refused: switches.refused,
         unsaid: switches.unsaid,
         name,
     };
@@ -8828,25 +8834,35 @@ async fn a_message_goes_behind_its_tasks_earlier_one_that_waits_for_a_machine_aw
 /// of the first, which holds back nothing while it is held. It waits
 /// behind the first instead, as that one does (#3048; ADR 0183,
 /// decision 5). The Task that wrote, and the one written to.
-async fn two_for_an_older_mac(
-    on_arc: &World,
-    on_mac: &World,
-    older: &AtomicBool,
-) -> (Value, Value) {
+async fn two_for_an_older_mac(on_arc: &World, on_mac: &World, to_mac: &Switches) -> (Value, Value) {
     let (b, _) = on_mac.finish(None, "hi there").await;
     let (a, agent_a) = on_arc.at_work().await;
     let tell = |text: &str| json!({ "thread": b, "project": on_mac.project, "text": text });
 
-    older.store(true, SeqCst);
+    to_mac.older.store(true, SeqCst);
     let first = on_arc.call(agent_a, "agents.tell", tell("first"));
     let first = first.await.unwrap();
     let paused = first["paused"].as_str().unwrap_or_default();
     assert!(paused.contains("held until m1pro is updated"), "{first}");
-    older.store(false, SeqCst);
+    // Refused twice: as it was sent, and as the outbox carried it, which
+    // holds it. Until that run ends none of its key starts.
+    for _ in 0..500 {
+        if to_mac.refused.load(SeqCst) == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(
+        to_mac.refused.load(SeqCst),
+        2,
+        "the outbox carried the first"
+    );
+    to_mac.older.store(false, SeqCst);
     let second = on_arc.call(agent_a, "agents.tell", tell("second"));
     let second = second.await.unwrap();
     let paused = second["paused"].as_str().unwrap_or_default();
     assert!(paused.contains("this one goes after it"), "{second}");
+    // Long enough for the outbox to carry the second, were it to.
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(from_tasks(&on_mac.thread(&b).await), [""; 0]);
     assert_eq!(
@@ -8859,8 +8875,8 @@ async fn two_for_an_older_mac(
 #[tokio::test]
 async fn a_message_behind_one_held_for_an_older_banda_goes_after_it_once_it_is_updated() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let (on_arc, on_mac, Switches { older, .. }) = two_machines(arc.path(), mac.path()).await;
-    let (a, b) = two_for_an_older_mac(&on_arc, &on_mac, &older).await;
+    let (on_arc, on_mac, to_mac) = two_machines(arc.path(), mac.path()).await;
+    let (a, b) = two_for_an_older_mac(&on_arc, &on_mac, &to_mac).await;
 
     // The Mac says its new version: both go, as they were written.
     on_arc.kernel.machine_said("mac-key", "0.2700.0").await;
@@ -8871,22 +8887,34 @@ async fn a_message_behind_one_held_for_an_older_banda_goes_after_it_once_it_is_u
     on_arc.until(&a, delivered).await;
     let view = on_mac.until_within(Duration::from_secs(30), &b, settled(3));
     assert_eq!(from_tasks(&view.await), ["first", "second"]);
+    assert_eq!(to_mac.refused.load(SeqCst), 2);
 }
 
 #[tokio::test]
 async fn a_message_behind_one_held_for_an_older_banda_is_not_delivered_with_it() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let (on_arc, on_mac, Switches { older, .. }) = two_machines(arc.path(), mac.path()).await;
-    let (a, b) = two_for_an_older_mac(&on_arc, &on_mac, &older).await;
+    let (on_arc, on_mac, to_mac) = two_machines(arc.path(), mac.path()).await;
+    let (a, b) = two_for_an_older_mac(&on_arc, &on_mac, &to_mac).await;
 
     // The Mac is in the network no more: neither goes, and the Agent
-    // hears so of each.
-    on_arc.kernel.others_are(&[]).await;
+    // hears so of each. Asked until both ended, with a Mac that takes
+    // nothing: on a slow machine the second may not have run yet, and
+    // is then held by itself, and let go at the next round.
+    to_mac.older.store(true, SeqCst);
     let neither = |view: &ThreadView| {
         let lost = |said: &String| said.ends_with("(Undelivered)");
         sent(view).iter().filter(|said| lost(said)).count() == 2
     };
-    let view = on_arc.until(&a, neither).await;
+    let mut view = on_arc.thread(&a).await;
+    for _ in 0..500 {
+        on_arc.kernel.others_are(&[]).await;
+        view = on_arc.thread(&a).await;
+        if neither(&view) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(neither(&view), "{:?}", sent(&view));
     let told = texts(&view).into_iter();
     let told = told.filter(|said| said.contains("was not delivered: the machine it was held for"));
     assert_eq!(told.count(), 2);

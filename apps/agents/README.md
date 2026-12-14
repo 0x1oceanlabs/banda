@@ -1011,9 +1011,10 @@ PR.
   does: `carry` answers `Outcome::Behind` at its first try while an
   earlier row of its key is in `agents_queued`, and carries nothing.
   It wakes with the held one and goes after it, and is not delivered
-  with it once that machine leaves the network. One limit: the order is
-  of messages sent one after another, as two sent at once take the road
-  together.
+  with it once that machine leaves the network. Two limits: the order
+  is of messages sent one after another, as two sent at once take the
+  road together; and a run cut short counts a try, so a message the
+  engine restarted under in the moment it asked goes by itself.
   One
   from a Project its Person has not trusted is
   held (decision 3): the Task asks its Person, as an App asks
