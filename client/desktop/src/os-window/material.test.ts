@@ -123,9 +123,11 @@ const asks = (window: BrowserWindow) => {
 }
 
 it("each system has its material: vibrancy, acrylic from Windows 11 22H2, a transparent window, or none (ADR 0030)", () => {
-  expect(systemMaterial("darwin", () => "")?.made).toEqual({
-    vibrancy: "under-window",
-  })
+  const mac = systemMaterial("darwin", () => "")
+  expect(mac?.made).toEqual({ vibrancy: "under-window" })
+  // Made with it always, so `set` must take it off where there is no glass.
+  expect(mac?.always).toBe(true)
+  expect(mac?.set).toBeDefined()
   const linux = systemMaterial("linux", () => "")
   expect(linux?.made).toEqual({ transparent: true })
   // Made once: turning it on shows from the next start.
