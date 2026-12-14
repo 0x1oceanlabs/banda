@@ -318,12 +318,10 @@ impl Tx<'_> {
         payload: &impl Serialize,
     ) -> Result<(), Error> {
         let payload = serde_json::to_string(payload)?;
-        // Due at once, by any clock: a wall clock that steps back after the
-        // change would otherwise hold a new effect until it caught up (#3543).
         self.kernel().execute(
             "INSERT INTO kernel_outbox (module, kind, key, payload, state, next_at, created_at, runner)
-             VALUES (?1, ?2, ?3, ?4, 'pending', 0, ?5, ?6)",
-            params![self.kept, kind, key, payload, self.now, runner],
+             VALUES (?1, ?2, ?3, ?4, 'pending', ?7, ?5, ?6)",
+            params![self.kept, kind, key, payload, self.now, runner, crate::held::AT_ONCE],
         )?;
         self.enqueued = true;
         Ok(())
@@ -2349,8 +2347,9 @@ mod tests {
         let store = store(&dir);
         let queued = store.write("notes", |tx| tx.enqueue("publish", "feed", &"kept"));
         queued.await.unwrap();
-        let due = |sql: &Connection| crate::outbox::next_due(sql, "this boot", 0, r#"["notes"]"#);
-        assert_eq!(store.read(due).await.unwrap(), (Some(0), None));
+        // Due by a clock read before the change: the far past.
+        let due = store.read(|sql| crate::outbox::next_due(sql, "this boot", 0, r#"["notes"]"#));
+        assert_eq!(due.await.unwrap(), (Some(crate::held::AT_ONCE), None));
     }
 
     #[tokio::test]
