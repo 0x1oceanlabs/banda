@@ -573,30 +573,39 @@ pub fn found() -> Option<PathBuf> {
 
 /// Whether `path` is macOS's `/usr/bin/git` while Apple's tools are not
 /// there: a stub that opens their installer when it runs, and runs no git.
+/// Their tools are the Command Line Tools, an Xcode, or the folder
+/// `xcode-select` or `DEVELOPER_DIR` chose, looked at with none run.
 fn stub(path: &Path) -> bool {
-    cfg!(target_os = "macos")
-        && path == Path::new("/usr/bin/git")
-        && ![
-            "/Library/Developer/CommandLineTools",
-            "/Applications/Xcode.app/Contents/Developer",
-        ]
-        .iter()
-        .any(|tools| Path::new(tools).join("usr/bin/git").is_file())
+    if !cfg!(target_os = "macos") || path != Path::new("/usr/bin/git") {
+        return false;
+    }
+    let chosen = std::env::var_os("DEVELOPER_DIR").map(PathBuf::from);
+    let tools = [
+        "/Library/Developer/CommandLineTools",
+        "/Applications/Xcode.app/Contents/Developer",
+        "/var/db/xcode_select_link",
+    ]
+    .map(PathBuf::from);
+    !(chosen.into_iter().chain(tools)).any(|tools| tools.join("usr/bin/git").is_file())
 }
 
 /// git in `dir` as every git starts: as [`EVERY`] says, taking nothing
 /// [`ELSEWHERE`], found as the host finds the engine's own programs, and
 /// stopped once its caller lets go of it ([`banda_kernel::host::own`]).
 /// macOS's [`stub`] it never starts, so Banda's own git opens no installer
-/// by itself: it is not there, as on a Linux without git, and Agent setup
-/// says so (#449).
+/// by itself: it takes the git [`found`] takes, and with none, git is not
+/// there, as on a Linux without git, and Agent setup says so (#449).
 fn base(dir: &Path) -> io::Result<Command> {
     let mut git = banda_kernel::host::own(NAME)?;
     if stub(Path::new(git.as_std().get_program())) {
-        return Err(io::Error::new(
-            io::ErrorKind::NotFound,
-            "git here is Apple's stand-in: the Command Line Tools are not installed.",
-        ));
+        let found = found().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                "git here is Apple's stand-in, which installs the Command Line Tools: \
+                 install them in Agent setup, or with `xcode-select --install`.",
+            )
+        })?;
+        git = banda_kernel::host::own(found)?;
     }
     git.current_dir(dir).envs(EVERY);
     for name in ELSEWHERE {
