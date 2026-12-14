@@ -33,15 +33,27 @@ export function same(a: Layout, b: Layout): boolean {
 
 /**
  * The lists `[bar]` gets once the shown widgets stand as `after`: those,
- * then each id of `bar`'s part the bar did not show, as a module's the
- * engine does not run now, so it keeps its part.
+ * and each id of `bar`'s part the bar did not show, as a module's the
+ * engine does not run now or the Pager in the new window, kept in its
+ * part after the shown one it stood after, or first where it stood
+ * first: so a move in one window leaves the other's Bar as it was. One
+ * whose shown one moved to another part goes last.
  */
 export function written(bar: Layout, shown: Layout, after: Layout): Layout {
   const drawn = new Set(PARTS.flatMap((part) => shown[part]))
   const next = {} as Record<Part, string[]>
   for (const part of PARTS) {
-    const kept = bar[part].filter((id) => !drawn.has(id))
-    next[part] = [...new Set([...after[part], ...kept])]
+    // Each id not shown, by the shown one before it ("" where none is).
+    const behind = new Map<string, string[]>()
+    let last = ""
+    for (const id of bar[part])
+      if (drawn.has(id)) last = id
+      else behind.set(last, [...(behind.get(last) ?? []), id])
+    const ids = [...(behind.get("") ?? [])]
+    for (const id of after[part]) ids.push(id, ...(behind.get(id) ?? []))
+    for (const [anchor, kept] of behind)
+      if (anchor !== "" && !after[part].includes(anchor)) ids.push(...kept)
+    next[part] = [...new Set(ids)]
   }
   return next
 }

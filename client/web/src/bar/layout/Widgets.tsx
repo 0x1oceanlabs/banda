@@ -12,7 +12,8 @@ import type { Layout } from "./arrange"
 import { type Known, PARTS, type Part, placed } from "./placed"
 
 /** The widgets that go to Workspaces, which the new window does not
- * show (ADR 0188, decision 5): there they are off. */
+ * show (ADR 0188, decision 5): there they are off. The pill of the
+ * workspaces set aside stays: a start that went wrong is said in both. */
 const OLD_ONLY: ReadonlySet<string> = new Set([WORKSPACES, FLOW])
 
 /** A widget the bar draws, by its id. */
