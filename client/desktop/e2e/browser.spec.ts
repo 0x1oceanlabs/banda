@@ -591,9 +591,9 @@ test("a local file typed in the Person's own tab opens in Files in a Project, an
 
   // In a Project it opens in Files beside the tab, and nothing more is
   // saved. The window takes the keys back from the page first.
-  await page
-    .getByRole("complementary", { name: "Sidebar" })
-    .click({ position: { x: 10, y: 400 } })
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]!.webContents.focus()
+  )
   await firstThread(page)
   await typed()
   await expect(
