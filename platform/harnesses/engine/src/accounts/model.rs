@@ -128,12 +128,20 @@ pub struct AccountStatus {
     #[ts(optional)]
     pub signed_in_as: Option<crate::model::SignedInAs>,
     /// The sign-in that runs for it now, by any way: the Person's window
-    /// that comes back to it, as after a reload, watches it on (ADR
-    /// 0186). Only the Person's: an Agent reads its output, a code or a
-    /// link, only by the login it started.
+    /// that comes back to it, as after a reload, watches it on by
+    /// `login_watch` (ADR 0186). Only the Person's: an Agent reads a
+    /// sign-in's output, a code or a link, only by the login it started.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub login: Option<LoginStatus>,
+    pub login: Option<RunningLogin>,
+}
+
+/// Which sign-in runs, and by which way; what it says is `login_watch`'s.
+#[derive(Serialize, TS)]
+#[ts(export, export_to = "harnesses/")]
+pub struct RunningLogin {
+    pub login: String,
+    pub way: String,
 }
 
 /// A sign-in choice without its program or environment.

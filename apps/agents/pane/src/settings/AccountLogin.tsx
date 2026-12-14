@@ -1,7 +1,7 @@
 /** The engine owns sign-in, including when Settings has no Project (ADR 0103). */
 import { useCallback, useEffect, useEffectEvent, useState } from "react"
 import type { Engine } from "@banda/contract"
-import type { LoginStatus } from "@banda/contract/harnesses"
+import type { AccountWay, LoginStatus } from "@banda/contract/harnesses"
 import { Button } from "@banda/ui/components/button"
 import { CopyButton } from "@banda/ui/components/copy-button"
 import { loginOutput } from "./login-output"
@@ -50,13 +50,15 @@ export function AccountLogin({
   // after a reload: it is watched on, and a Task's turn goes again. On
   // another machine, one by a way that works only there stays its own.
   const status = read.state === "ready" ? read.value : undefined
+  // An older engine does not say which work from another computer.
+  const worksHere = (way: AccountWay) =>
+    on === undefined || way.anywhere !== false
   const running = status?.login
-  const theirs =
-    on !== undefined &&
-    status?.ways.find((way) => way.id === running?.way)?.anywhere === false
-  const shown = job ?? (theirs ? undefined : running)
-  const output = loginOutput(shown?.output ?? "")
-  const login = shown?.login
+  const runningBy = status?.ways.find((way) => way.id === running?.way)
+  const theirs = runningBy !== undefined && !worksHere(runningBy)
+  const login = job?.login ?? (theirs ? undefined : running?.login)
+  // What it says comes by its watch, the first of it at once.
+  const output = loginOutput(job?.output ?? "")
   useEffect(
     () => onRunning?.(busy || login !== undefined),
     [busy, login, onRunning]
@@ -109,17 +111,11 @@ export function AccountLogin({
       setNotice(undefined)
       setJob(await engine.call("harnesses.login_account", { harness, way }))
     })
-  const who = read.state === "ready" ? read.value.signed_in_as : undefined
+  const who = status?.signed_in_as
   // Its ways, where a sign-in is wanted: not signed in, or a turn needs it.
   const offer = needed || !who?.signed_in
-  // An older engine does not say which work from another computer.
-  const ways =
-    read.state === "ready" && offer
-      ? read.value.ways.filter(
-          (way) => on === undefined || way.anywhere !== false
-        )
-      : undefined
-  const none = read.state === "ready" && read.value.ways.length === 0
+  const ways = offer ? status?.ways.filter(worksHere) : undefined
+  const none = status?.ways.length === 0
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {read.state === "loading" && (

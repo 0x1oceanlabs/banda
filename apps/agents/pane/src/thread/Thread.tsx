@@ -932,7 +932,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                   who={who}
                   engine={engine}
                   on={on ?? at?.key ?? host ?? THIS_COMPUTER}
-                  far={!here}
+                  there={here ? undefined : (on ?? at?.key ?? host)}
                   disabled={acting}
                   onPick={choice.pickWho}
                 />

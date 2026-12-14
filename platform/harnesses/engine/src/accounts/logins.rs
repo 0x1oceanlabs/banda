@@ -38,11 +38,10 @@ impl Logins {
     pub fn running(&self, harness: &str, way: Option<&str>) -> Option<LoginStatus> {
         let all = self.0.lock().unwrap();
         (running_in(&all, harness))
-            .filter(|job| {
-                (job.status.borrow().way.as_deref())
-                    .is_some_and(|its| way.is_none_or(|asked| asked == its))
-            })
             .map(|job| job.status.borrow().clone())
+            .filter(|now| {
+                (now.way.as_deref()).is_some_and(|its| way.is_none_or(|asked| asked == its))
+            })
     }
 
     /// Reserves a slot before starting anything; no two logins can race
