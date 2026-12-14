@@ -437,8 +437,9 @@ PR.
   the Harness cancels when no Person asked fails, so nobody reads a stop
   that no Person made. A Person's stop always ends (ADR 0109, decision 4):
   a Harness that has not ended the turn a minute after it is no longer
-  waited for (`drive`, `Live::unanswered`; the grace starts once the stop
-  reached the Harness). The turn ends stopped with what it said kept, and
+  waited for (`drive`, and `Live::unanswered` in `live/unanswered.rs`; the
+  grace starts once the stop reached the Harness). The turn ends stopped
+  with what it said kept, and
   its end says why. Its Thread's session and sub-agents are let go, and so
   is its process, unless other work goes on there (another Thread's turn,
   sub-agent or background command, or a server an Agent started): its next
