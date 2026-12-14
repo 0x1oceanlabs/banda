@@ -6,7 +6,7 @@
 id = "browser"
 kind = "app"
 name = "Browser"
-about = "Chromium pages: the Person's tabs in the window, with extensions and a blocker of ads and trackers, and an Agent's tabs in a Chromium of its Project's machine, which any client watches."
+about = "Chromium pages: the Person's tabs in the window, with extensions and a blocker of ads and trackers, which they may lend a Task; and a Project's tabs in a Chromium of its machine, which its Agents drive and any client watches."
 version = "0.1.0"
 # The major of the App API it is written to (ADR 0062, ADR 0082).
 api = 1

@@ -124,7 +124,7 @@ leaves the others working
 | Module | What it is | Its page |
 | --- | --- | --- |
 | agents | Threads, turns, Questions, Visuals, sub-agents, and the ACP adapter | [`apps/agents`](../apps/agents/README.md) |
-| browser | Chromium in a Pane, for the Person and every Agent | [`apps/browser`](../apps/browser/README.md) |
+| browser | Chromium in a Pane: the Person's tabs in the window, and a Project's in a Chromium of its machine | [`apps/browser`](../apps/browser/README.md) |
 | clock | The day and the time on the bar | [`apps/clock`](../apps/clock/README.md) |
 | files | Any folder as a Finder shows it, a file in its Pane, and Quick Look | [`apps/files`](../apps/files/README.md) |
 | git | The Project's folder as git sees it: its changes, diffs and commits | [`apps/git`](../apps/git/README.md) |

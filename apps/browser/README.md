@@ -1,8 +1,9 @@
 # Browser
 
 The browser App: Chromium in a Pane, for the Person and every Agent
-(ADR 0013, ADR 0029). `pane/` is the Pane, its tabs and its row;
-`desktop/` the Person's pages and their profile in Electron's main
+(ADR 0013, ADR 0029): the Person's tabs in the window, and a Project's
+in a Chromium of its machine (ADR 0132). `pane/` is the Pane, its tabs
+and its row; `desktop/` the Person's pages and their profile in Electron's main
 process; `driver/` the driver of the Chromium an Agent's pages run in
 on its Project's machine, and what Banda's hands do in a page, which
 `desktop/` takes from it for a tab the Person lent (ADR 0132);
