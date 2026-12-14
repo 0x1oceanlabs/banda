@@ -815,12 +815,8 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `working.rs` | How many Turns run on this host, so the engine keeps its machine awake (ADR 0097) |
 
 The system layer under the kernel is a crate of its own, `banda-system`
-in `kernel/system/` (#3391): the host's ways (`host`), gh's sign-in
-(`gh`), the one HTTPS client (`https`), this user's processes
-(`processes`), the handle that stops a started program (`Started`) and
-the one watcher of folders (`watching`). It moved out whole, and the
-kernel shows the same names as before (`banda_kernel::host`, …), so a
-module reaches what it did; [its page](system/README.md) has its files.
+in `kernel/system/` (#3391), which the kernel shows as before;
+[its page](system/README.md) has its files.
 
 ## The command path
 

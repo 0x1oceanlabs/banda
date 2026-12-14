@@ -29,7 +29,7 @@ use crate::projects::{Own, folder_to_be, from_home};
 use crate::projects::{SCRATCH_TRUSTED, folder_found, say_trust};
 use crate::{Bundled, LeftOut};
 use crate::{CommandId, Error, Participant, PersonId, ProjectId, ProjectSummary, Refusal, now_ms};
-use banda_system::beneath::{Dir, Found};
+use banda_system::kernel::{Dir, Found};
 use rusqlite::{Connection, MAIN_DB, OpenFlags};
 use serde::{Deserialize, Serialize};
 use std::fs::File;
@@ -65,7 +65,7 @@ struct Bundling(PathBuf);
 impl Bundling {
     fn made(data: &Path) -> Result<Bundling, Refusal> {
         let own = data.join(BUNDLING).join(ProjectId::new().to_string());
-        banda_system::beneath::folder_made(&own).map_err(Error::from)?;
+        banda_system::kernel::folder_made(&own).map_err(Error::from)?;
         Ok(Bundling(own))
     }
 }
@@ -322,7 +322,7 @@ impl Kernel {
                 folder.display()
             )));
         }
-        banda_system::beneath::folder_made(&folder).map_err(Error::from)?;
+        banda_system::kernel::folder_made(&folder).map_err(Error::from)?;
         // What it lands is taken away again where it does not land whole.
         let landed = self.land(&folder, sealer, from, by, landing).await;
         if landed.is_err() {

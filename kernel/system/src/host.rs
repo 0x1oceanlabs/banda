@@ -576,7 +576,7 @@ fn beside(path: &Path, temporary: &Path) -> io::Result<std::fs::File> {
 }
 
 /// What the kernel alone takes of the host's ways, which it shows no
-/// module again ([`crate::beneath`], #3391).
+/// module again ([`crate::kernel`], #3391).
 pub(crate) mod made {
     use std::io;
     use std::path::Path;

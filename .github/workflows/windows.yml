@@ -24,7 +24,7 @@ on:
       # The crates with Windows' own branches in other files too:
       # cfg(windows) and cfg(not(unix)).
       - kernel/src/**
-      - kernel/system/src/**
+      - kernel/system/**
       - engine/src/**
       - platform/bytes/engine/src/**
       - platform/environments/src/**
