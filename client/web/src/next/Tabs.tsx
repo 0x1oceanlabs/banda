@@ -74,11 +74,11 @@ export function CardTabs({
         <div
           role="presentation"
           data-shown={details.front}
-          // Only while the Thread drew a row in its place.
-          className={cn(
-            TAB,
-            "hidden in-[[data-next-card]:has([data-aside]_section:not(:empty))]:flex"
-          )}
+          // Only while the Thread drew a row in its place, which the card
+          // says in a variable (`--details-tab`): a rule that styled the
+          // tab by what the card has would work the page's style out
+          // again at every row a Thread gains (#2448).
+          className={cn(TAB, "[display:var(--details-tab,none)]")}
         >
           <button
             type="button"

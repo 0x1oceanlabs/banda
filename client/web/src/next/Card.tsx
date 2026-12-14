@@ -275,8 +275,10 @@ export const Card = memo(function Card({
       inert={covered}
       className={cn(
         "absolute inset-x-2 top-0 bottom-2 grid grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile",
+        // The place holds a row the Thread drew: the details' tab reads
+        // it (`Tabs.tsx`).
         beside
-          ? "grid-cols-[var(--agent-drag,var(--agent-width))_minmax(0,1fr)]"
+          ? "grid-cols-[var(--agent-drag,var(--agent-width))_minmax(0,1fr)] has-[[data-aside]_section:not(:empty)]:[--details-tab:flex]"
           : "grid-cols-1"
       )}
       style={
