@@ -924,10 +924,13 @@ PR.
   another Project's Task (`talk::write`), its wait (`talk::wait`) and the
   answer that goes back as a turn ends (`talk::answer_back`). A `tell`
   with `quiet` opens no turn (#3447): `talk::noted` posts one line, of
-  300 characters at most, as a notice the other Agent reads before its
-  next message (`notices::post`), so it counts toward no bound; to
-  another Project the same `Asked` carries `quiet` through the same
-  door, and an older Banda there opens a turn as before. Whether the
+  299 characters at most and with no break in it, as a notice the other
+  Agent reads before its next message (`notices::post`). The line names
+  its sender by title and ID, and by its Project's name from another
+  Project. It counts toward no bound of turns; its own is a hundred
+  lines no message took yet. To another Project the same `Asked`
+  carries `quiet` through the same door, and an older Banda there opens
+  a turn as before. Whether the
   other Task is of this Project or of another is a branch in it, and
   `send` is told how another Task's Agent writes by one value,
   `talk::By`, which says whether it may (`By::may_write`), for a Task of

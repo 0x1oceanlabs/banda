@@ -232,9 +232,8 @@ send: CommandMethod<Send, Sent>,
  * Tells a Task, of this Project or another of your Person's on
  * any machine, what asks for no reply. Its Agent reads it as from
  * your Task's Agent, not its Person, in a turn of its own, or
- * with `quiet` before its next message. For an answer, `send`.
- * Not your own Task; one told a hundred times in a row takes no
- * more.
+ * with `quiet` before its next message. Not your own Task; one
+ * told a hundred times in a row takes no more.
  */
 tell: CommandMethod<Tell, Sent>, 
 /**
