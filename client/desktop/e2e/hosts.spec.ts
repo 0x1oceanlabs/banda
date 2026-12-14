@@ -1868,6 +1868,12 @@ test("with arc away, the Banda menu's words for a new Thread on arc are refused 
   await stopEngine()
 })
 
+/** A time the window wrote, as a pattern that holds across midnight: the
+ * weekday `clock()` writes for another day may come or go, "Mon 00:05" or
+ * "00:05" (#1723, #1397). */
+const anyDay = (said: string): string =>
+  `(\\w{3} )?${said.replace(/^\w{3} /, "")}`
+
 /** `at` today as the page's clock says it by 24 hours: "14:02". */
 const clockAt = (page: Page, at: number): Promise<string> =>
   page.evaluate(
@@ -1951,11 +1957,9 @@ test("arc that answers nothing is away in seconds: Send fails at once, the foot'
   // arc (ADR 0105).
   await expect(dotOf(page)).toHaveAttribute("title", AWAY)
   const why = await machineWhy(page)
-  const heard = why.replace("arc has not answered since ", "")
-  expect([
-    await clockAt(page, before - 16_000),
-    await clockAt(page, before),
-  ]).toContain(heard)
+  const around = [before - 16_000, before].map((at) => clockAt(page, at))
+  const either = (await Promise.all(around)).map(anyDay).join("|")
+  expect(why).toMatch(new RegExp(`^arc has not answered since (${either})$`))
   await expect(dimmed(there).getByText("Bench window tests")).toBeVisible()
   await expect(dimmed(sidebar).getByText("Sidebar for arc")).toHaveCount(0)
   await expect(pill).toHaveText("arc is away")
@@ -2353,7 +2357,9 @@ test("what waits for arc is this device's: the window started again with arc awa
   await expect(pill).toHaveText("arc is away · 1 waiting", { timeout: 30_000 })
   await page.clock.fastForward("03:00")
   await expect(pill).toHaveText("arc is away · 1 waiting")
-  await expect(waits).toContainText(`Waits for arc · ${until}`)
+  await expect(waits).toContainText(
+    new RegExp(`Waits for arc · until ${anyDay(until.slice("until ".length))}`)
+  )
   await shot(page, "h5e-7")
 
   // arc back: it goes once, by the ID it was queued with, and arc's
@@ -2521,14 +2527,14 @@ test("a message whose time ran out while the window was closed is never sent: as
   window = await again(window, arc)
   const { page } = window
   const thread = benchIn(page)
-  // The time it gave up at, with its day where that was yesterday: as it
-  // is for a run in the ten minutes after midnight.
-  const at = until.slice("until ".length)
+  // The time it gave up at, with its day or without: across midnight the
+  // two clocks put it on different days.
+  const at = anyDay(until.slice("until ".length))
   const notSent = page
     .getByRole("region", { name: "Notifications" })
     .getByRole("listitem")
     .filter({
-      hasText: new RegExp(`Not sent: arc was still away at (\\w{3} )?${at}\\.`),
+      hasText: new RegExp(`Not sent: arc was still away at ${at}\\.`),
     })
   await expect(notSent).toBeVisible()
   // Its Thread is on screen: no Open.
