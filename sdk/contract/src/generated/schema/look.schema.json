@@ -254,7 +254,7 @@
           "maximum": 1
         },
         "mac-material": {
-          "description": "Which of macOS's materials the system's glass is, the clearest\nfirst: `\"hud\"` (always dark), `\"popover\"`, `\"under-window\"`,\n`\"fullscreen-ui\"`, `\"sidebar\"`. Unset, `\"popover\"`. Only macOS.",
+          "description": "Which of macOS's materials the system's glass is, the clearest\nfirst: `\"hud\"` (always dark), `\"popover\"`, `\"under-window\"`,\n`\"fullscreen-ui\"`, `\"sidebar\"`. Unset, `\"sidebar\"`: Banda's glass\nis its sidebar's. Only macOS.",
           "$ref": "#/$defs/MacMaterial"
         }
       },
