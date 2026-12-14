@@ -134,6 +134,14 @@ impl Refusal {
         }
     }
 
+    /// This refusal, naming what the engine does not take.
+    pub fn unknown(self, unknown: impl Into<String>) -> Self {
+        Self {
+            unknown: Some(unknown.into()),
+            ..self
+        }
+    }
+
     pub fn invalid(message: impl Into<String>) -> Self {
         Self::new(Code::Invalid, message)
     }
@@ -203,10 +211,7 @@ pub fn decode_strictly<T: serde::de::DeserializeOwned>(
     let refusal = unfit(format!("{error}the method takes {takes}"));
     match names.is_empty() {
         true => Err(refusal),
-        false => Err(Refusal {
-            unknown: Some(names.join(", ")),
-            ..refusal
-        }),
+        false => Err(refusal.unknown(names.join(", "))),
     }
 }
 

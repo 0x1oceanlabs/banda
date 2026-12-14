@@ -976,10 +976,7 @@ mod tests {
     fn only_a_method_or_a_parameter_this_banda_takes_wants_a_newer_banda() {
         assert!(knows("agents.tasks", &none("agents.tasks")));
         assert!(!knows("agnets.tasks", &none("agnets.tasks")));
-        let param = |name: &str| Refusal {
-            unknown: Some(name.to_owned()),
-            ..Refusal::invalid("It takes no such.")
-        };
+        let param = |name: &str| Refusal::invalid("It takes no such.").unknown(name);
         assert!(knows("network.invite", &param("role")));
         assert!(knows("network.invite", &param("role, name")));
         assert!(!knows("network.invite", &param("rle")));
