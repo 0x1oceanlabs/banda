@@ -868,7 +868,7 @@ function Browser({
             />
           </DrawnIn>
         )}
-        {page && !shown && asked?.question && asked.asks && (
+        {page && !shown && !state.driver && asked?.question && asked.asks && (
           <DrawnIn element={page.over}>
             <AskSite
               agent={asked.driving?.agent ?? ""}

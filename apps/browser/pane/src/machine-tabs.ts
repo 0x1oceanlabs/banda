@@ -89,6 +89,7 @@ export function followMachineTabs(
   one.followers += 1
   if (one.stream?.engine !== engine) {
     one.stream?.stop()
+    one.lent = NONE
     const stream: Stream = { engine, stop: () => {}, said: false, over: false }
     one.stream = stream
     stream.stop = engine.stream(
@@ -122,6 +123,7 @@ export function followMachineTabs(
     queueMicrotask(() => {
       if (one.followers > 0 || !one.stream) return
       one.stream.stop()
+      one.lent = NONE
       one.stream = null
     })
   }

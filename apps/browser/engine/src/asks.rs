@@ -286,7 +286,8 @@ impl Asks {
             })
             .flatten()
             .collect();
-        asking.sort_by_key(|(tab, ..)| *tab);
+        // By tab, and on one tab the newest last: an ask's ID is a v7 UUID.
+        asking.sort_by(|a, b| (a.0, &a.3.ask).cmp(&(b.0, &b.3.ask)));
         asking
     }
 
