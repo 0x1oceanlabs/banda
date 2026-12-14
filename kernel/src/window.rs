@@ -173,14 +173,12 @@ crate::methods! {
 }
 
 /// The Person a window's call is made by: the router names them as this
-/// machine does ([`crate::Members::own`]), and only a Person holds `Run`.
+/// machine does ([`crate::Members::own`]). `Run` lets no one else here.
 fn person(by: Participant) -> Result<PersonId, Refusal> {
-    match by {
-        Participant::Person(person) => Ok(person),
-        Participant::Agent(_) | Participant::Machine(_) => Err(Refusal::forbidden(
-            "Only a Person's window holds the road to it.",
-        )),
-    }
+    let Participant::Person(person) = by else {
+        return Err(Refusal::forbidden("Only a Person's window holds the road to it."));
+    };
+    Ok(person)
 }
 
 /// The session a call runs in, if any.
