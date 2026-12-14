@@ -117,7 +117,7 @@ export function keepProfile(
   profile.on("will-download", (event, item, from?: WebContents) => {
     const url = item.getURL()
     const file = localFile(url)
-    if (!file || !from || passing.delete(url) || !mine(from))
+    if (passing.delete(url) || !file || !from || !mine(from))
       return keep(window, item)
     // A local file Chromium will not show, from the Person's own tab: its
     // Pane shows it in Banda where it can, and nothing is written; where
