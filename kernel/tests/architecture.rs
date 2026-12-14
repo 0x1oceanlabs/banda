@@ -702,24 +702,25 @@ fn a_test_item_is_cut_to_its_end_and_what_follows_it_is_kept() {
 /// one, `mpsc::channel(16)` or `mpsc::channel::<T>(16)`, is not counted.
 fn unbounded(code: &str) -> usize {
     let lines = cut::code(code);
-    let typed = |line: &&str| {
-        let at = line.match_indices("mpsc::channel::<");
-        at.filter(|(at, _)| {
-            let rest = &line[at + "mpsc::channel::".len()..];
-            // The type's generics end where its angle brackets close.
-            let mut depth = 0;
-            let close = rest.char_indices().find(|&(_, c)| {
-                depth += match c {
-                    '<' => 1,
-                    '>' => -1,
-                    _ => 0,
-                };
-                depth == 0
-            });
-            close.is_some_and(|(end, _)| rest[end + 1..].starts_with("()"))
-        })
-        .count()
-    };
+    // Read whole, as a type rustfmt wraps spans lines.
+    let whole = lines.join("\n");
+    let typed = whole.match_indices("mpsc::channel::<").filter(|(at, _)| {
+        let rest = &whole[at + "mpsc::channel::".len()..];
+        // The type's generics end where its angle brackets close; the `>`
+        // of an `->` closes none.
+        let (mut depth, mut before) = (0, ' ');
+        let close = rest.char_indices().find(|&(_, c)| {
+            depth += match (before, c) {
+                (_, '<') => 1,
+                ('-', '>') => 0,
+                (_, '>') => -1,
+                _ => 0,
+            };
+            before = c;
+            depth == 0
+        });
+        close.is_some_and(|(end, _)| rest[end + 1..].trim_start().starts_with("()"))
+    });
     holds(
         &lines,
         &[
@@ -727,7 +728,7 @@ fn unbounded(code: &str) -> usize {
             "unbounded_channel::<",
             "mpsc::channel()",
         ],
-    ) + lines.iter().map(typed).sum::<usize>()
+    ) + typed.count()
 }
 
 /// Where Rust outside a `tests/` makes a channel with no bound, by file
@@ -787,6 +788,15 @@ fn the_count_sees_an_unbounded_channel_and_no_comment_nor_test() {
     assert_eq!(
         unbounded("let (a, b) = mpsc::channel::<Outgoing>(1024);"),
         0
+    );
+    // A type with an `->`, and one rustfmt wrapped over lines.
+    assert_eq!(
+        unbounded("let (a, b) = mpsc::channel::<Box<dyn Fn() -> u8>>();"),
+        1
+    );
+    assert_eq!(
+        unbounded("let (a, b) = mpsc::channel::<\n    Long<T>,\n>();"),
+        1
     );
     let code = "// mpsc::unbounded_channel()\n#[cfg(test)]\nmod tests {\n    fn t() { mpsc::channel(); }\n}\nlet (a, b) = mpsc::channel();";
     assert_eq!(unbounded(code), 1);
