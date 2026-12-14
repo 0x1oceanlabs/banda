@@ -2344,10 +2344,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_new_effect_is_due_however_the_clock_stepped_after_it() {
+    async fn a_new_effect_is_due_at_once_by_any_clock() {
         let dir = tempfile::tempdir().unwrap();
         let store = store(&dir);
-        let queued = store.write("notes", |tx| Ok(tx.enqueue("publish", "feed", &"kept")?));
+        let queued = store.write("notes", |tx| tx.enqueue("publish", "feed", &"kept"));
         queued.await.unwrap();
         let due = |sql: &Connection| crate::outbox::next_due(sql, "this boot", 0, r#"["notes"]"#);
         assert_eq!(store.read(due).await.unwrap(), (Some(0), None));

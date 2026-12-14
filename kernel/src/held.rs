@@ -115,7 +115,7 @@ pub(crate) async fn wake(
 /// What [`wake`] writes, at `now`.
 fn woken(sql: &Connection, now: i64, host_key: &str, version: &str) -> Result<usize, Error> {
     Ok(sql.execute(
-        "UPDATE kernel_outbox SET next_at = ?1, woke_at = ?1, held_host = NULL, held_version = NULL
+        "UPDATE kernel_outbox SET next_at = 0, woke_at = ?1, held_host = NULL, held_version = NULL
          WHERE state = 'pending' AND held_host = ?2 AND held_version IS NOT ?3",
         params![now, host_key, version],
     )?)
@@ -202,7 +202,7 @@ mod tests {
         assert_eq!(woken(&sql, now, "devbox", "0.2690.0").unwrap(), 0);
         assert_eq!(woken(&sql, now, "mac", "0.2700.0").unwrap(), 0);
         assert_eq!(woken(&sql, now, "devbox", "0.2700.0").unwrap(), 1);
-        assert_eq!(due(), Some(now));
+        assert_eq!(due(), Some(0));
         // A ten-minute deadline counts from now, not from a day ago: it
         // is not late at its first try.
         let claimed = sql
