@@ -333,8 +333,11 @@ impl Terminal {
                 if self.ended() {
                     return;
                 }
+                // Whether a program is in front is this look's: one read
+                // before it would name a command a look late (#2629).
+                let looked = front.look();
                 let program = front.program();
-                let title = front.look().map(|title| Title {
+                let title = looked.map(|title| Title {
                     runs: Some(program),
                     ..title
                 });
