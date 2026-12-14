@@ -73,14 +73,15 @@ asked for the ADR; the rest are our defaults and stay his to change.
      row as tall as any Pane's header. The Pane contract gains a way for a
      kind to say so; the frame keeps the border, the focus and the close
      button.
-   - **Tabs on top** (the default): the tabs, then back, forward and reload,
+   - **Tabs on top**: the tabs, then back, forward and reload,
      the address, the extensions, the switch, close.
    - **Tabs on the left**: a narrow rail of favicons that opens to titles
      on hover, with the new-tab button at its bottom. The row keeps the
      rest.
-   - **Tabs in a row of their own** (amended 2026-12-14, #291): a second
-     row, the whole Pane wide, under the first, which keeps the rest. In
-     a narrow Tile the tabs keep their titles there.
+   - **Tabs in a row of their own** (the default; amended 2026-12-14,
+     #291, Roma's choice from the two side by side): a second row, the
+     whole Pane wide, under the first, which keeps the rest. In a narrow
+     Tile the tabs keep their titles there.
    - **The switch** is a button in the row. It writes `tabs = "top"`,
      `"row"` or `"left"`, round, into `~/.config/banda/browser.toml`, the way the sidebar's
      menu writes its preset (ADR 0008), and every browser Pane follows.

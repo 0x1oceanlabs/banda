@@ -246,7 +246,7 @@ The browser, the terminal, Files, Git, pull requests, problems, usage.
 
 | ADR | It says | State | Note |
 | --- | --- | --- | --- |
-| [0013](0013-the-browser-is-chromium-in-a-pane.md) | The browser is Chromium in a Pane, for the Person and every Agent | **standing** | changed by 0029 (3), 0083 (2, 7), 0060 (8), 0068, 0071 (5), 0088 (1); 4 amended 2026-12-14 (tabs in a row of their own, #291) |
+| [0013](0013-the-browser-is-chromium-in-a-pane.md) | The browser is Chromium in a Pane, for the Person and every Agent | **standing** | changed by 0029 (3), 0083 (2, 7), 0060 (8), 0068, 0071 (5), 0088 (1); 4 amended 2026-12-14 (tabs in a row of their own, the default, #291) |
 | [0029](0029-an-agent-drives-a-tab-with-banda-s-own-tools-beside-its-thread.md) | An Agent drives a tab with Banda's own tools, beside its Thread | **standing** | decision 1 reversed by 0083, pages to host by 0062; dialogs 0060; handoff card 0049; decision 2 amended 2026-12-14 (#3065, P1-7): the road goes to a device that can, where the Person is |
 | [0034](0034-development-is-modules-in-panes-beside-the-thread-as-in-t3-code.md) | Development is modules in Panes beside the Thread, as in T3 Code | **standing** | decision 5 replaced by 0073; 2 amended by 0082; 3 by 0083, 0084; steps 7, 9 not built; decision 11's worktree per Thread is 0145 |
 | [0039](0039-banda-keeps-its-problems-and-shares-them-only-when-asked.md) | Banda keeps its problems, and shares them only when asked | **standing** | telling goes through 0056's notifications; first-run funnel not built; 0160 adds a search's words to what `problems` sends; 0172: an issue with no GitHub goes through `sharing` |
