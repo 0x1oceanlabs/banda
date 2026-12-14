@@ -167,6 +167,29 @@ async fn a_harness_banda_does_not_know_has_no_steps_and_is_not_set_up() {
     );
 }
 
+/// The kernel with one Codex whose CLI is `root/codex`, installed by
+/// `line`, and a Git that does not install.
+async fn with_no_git(root: &Path, owner: PersonId, line: &str) -> Arc<Kernel> {
+    let cli = root.join("codex").display().to_string();
+    let path = root.join("harnesses.toml");
+    let text = format!(
+        "[usage]\nread = false\n\n[limits]\nread = false\n\n[[harness]]\nid = \"codex\"\n\
+         command = \"no-adapter\"\ncli = {{ program = {cli:?}, variable = \"CODEX_PATH\" }}\n"
+    );
+    std::fs::write(&path, text).unwrap();
+    let module = HarnessesModule::new(Harnesses::load(&path).unwrap())
+        .installing_with("codex", line)
+        .installing_with("git", "echo no git for you; exit 1")
+        .installing_with("git-at", &root.join("git").display().to_string());
+    Kernel::builder(root.join("projects"), root.join("data"), owner)
+        .machine(root.join("machine"))
+        .environment(Local)
+        .module(module)
+        .open()
+        .await
+        .unwrap()
+}
+
 #[tokio::test]
 async fn a_git_that_does_not_install_fails_its_step_and_holds_back_no_other() {
     let root = tempfile::tempdir().unwrap();
@@ -174,27 +197,7 @@ async fn a_git_that_does_not_install_fails_its_step_and_holds_back_no_other() {
     let cli = root.path().join("codex").display().to_string();
     let line =
         format!("printf '#!/bin/sh\\necho codex-cli 0.166.0\\n' > {cli:?}; chmod +x {cli:?}");
-    let path = root.path().join("harnesses.toml");
-    let text = format!(
-        "[usage]\nread = false\n\n[limits]\nread = false\n\n[[harness]]\nid = \"codex\"\n\
-         command = \"no-adapter\"\ncli = {{ program = {cli:?}, variable = \"CODEX_PATH\" }}\n"
-    );
-    std::fs::write(&path, text).unwrap();
-    let module = HarnessesModule::new(Harnesses::load(&path).unwrap())
-        .installing_with("codex", &line)
-        .installing_with("git", "echo no git for you; exit 1")
-        .installing_with("git-at", &root.path().join("git").display().to_string());
-    let kernel = Kernel::builder(
-        root.path().join("projects"),
-        root.path().join("data"),
-        owner,
-    )
-    .machine(root.path().join("machine"))
-    .environment(Local)
-    .module(module)
-    .open()
-    .await
-    .unwrap();
+    let kernel = with_no_git(root.path(), owner, &line).await;
     ask(&kernel, owner, "harnesses.setup_start", "codex")
         .await
         .unwrap();
@@ -203,4 +206,27 @@ async fn a_git_that_does_not_install_fails_its_step_and_holds_back_no_other() {
     // Its words say why, and that the Agent works without it (#3359).
     let note = after["steps"][0]["note"].as_str().unwrap();
     assert!(note.starts_with("Not kept:"), "{note}");
+}
+
+#[tokio::test]
+async fn a_ready_harness_tries_its_history_again_alone_and_asks_no_sign_in() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    // Installed already, and its adapter says no one's sign-in: ready.
+    let cli = root.path().join("codex");
+    std::fs::write(&cli, "#!/bin/sh\necho codex-cli 0.166.0\n").unwrap();
+    let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+    std::fs::set_permissions(&cli, mode).unwrap();
+    let kernel = with_no_git(root.path(), owner, "true").await;
+    let before = ask(&kernel, owner, "harnesses.setup", "codex")
+        .await
+        .unwrap();
+    assert_eq!(before["ready"], true);
+    assert_eq!(states(&before), ["waiting", "done", "waiting"]);
+    ask(&kernel, owner, "harnesses.setup_start", "codex")
+        .await
+        .unwrap();
+    let after = ended(&kernel, owner).await;
+    assert_eq!(states(&after), ["failed", "done", "waiting"]);
+    assert!(after["login"].is_null());
 }

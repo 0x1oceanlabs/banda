@@ -72,6 +72,9 @@ test("a setup that stopped says why, in the step's own words", () => {
     title: "Setting up stopped",
     says: "Codex did not finish. You can try again.",
   })
+  // A row says a long note's first sentence: the sheet says the rest.
+  stopped.steps[1] = step("install", "failed", "It ended. Try again.")
+  expect(rowOf(stopped).line).toBe("Stopped · It ended.")
 })
 
 test("a Harness with no steps is its Person's to set up", () => {

@@ -39,7 +39,8 @@ export function rowOf(setup: Setup): RowWords {
   const stopped = stoppedAt(setup)
   if (stopped)
     return {
-      line: `Stopped · ${stopped.note ?? stopped.name}`,
+      // Its first sentence: the sheet says the rest.
+      line: `Stopped · ${stopped.note?.split(/(?<=\.) /)[0] ?? stopped.name}`,
       tone: "failed",
       button: "Try again",
     }
