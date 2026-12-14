@@ -1039,6 +1039,7 @@ pub fn last_begun(sql: &Connection, thread: ThreadId) -> Result<Option<LatestTur
                     .get::<_, Option<String>>(5)?
                     .and_then(|said| serde_json::from_str(&said).ok()),
                 into_wait: false,
+                quiet: false,
             })
         },
     )
@@ -3145,9 +3146,14 @@ pub fn forget_thread(sql: &Connection, thread: ThreadId, now: i64) -> Result<(),
 mod tests {
     use super::*;
     use crate::doing::AtWork;
-    use crate::listing::{asking, lane_label, threads};
-    use crate::model::{Choice, Field, Subagents};
+    use crate::listing::{asking, lane_label, listed};
+    use crate::model::{Choice, Field, ListedThread, Subagents};
     use crate::moving::rows::{ThreadRows, keep_images, thread_images};
+
+    /// The whole list, as `tasks` reads it with nothing asked.
+    fn threads(sql: &Connection, doing: &AtWork) -> Result<Vec<ListedThread>, Error> {
+        listed(sql, doing, None, None)
+    }
 
     /// The list of Tasks reads no Thread's every item: a Thread's latest
     /// message is found from its turns, and its open Questions by the
@@ -3588,6 +3594,7 @@ mod tests {
             note: None,
             failure: None,
             into_wait: false,
+            quiet: false,
         });
         assert_eq!(listed().latest, running, "a turn that waits never began");
         set_turn(&sql, ran, TurnState::Running, None, None, 7).unwrap();
@@ -3605,6 +3612,7 @@ mod tests {
                 note: Some("Tried twice.".to_owned()),
                 failure: None,
                 into_wait: false,
+                quiet: false,
             }),
             "nor one a Person took back"
         );

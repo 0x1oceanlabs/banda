@@ -53,10 +53,7 @@
 //! with no other turn between, the news is only shown, and the Task is
 //! the Person's again.
 
-use crate::cards::CARDS;
-use crate::model::{
-    Body, Fact, Item, ItemId, ListedThread, Opener, ThreadId, TurnId, TurnState, WaitsOn,
-};
+use crate::model::{Body, Fact, Item, ItemId, Opener, ThreadId, TurnId, TurnState, WaitsOn};
 use crate::notices::post;
 use crate::rules::Event;
 use crate::rules::message::own_thread;
@@ -67,7 +64,6 @@ use banda_kernel::{AgentId, Call, Error, Participant, ProjectId, Refusal, Tx};
 use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
 use ts_rs::TS;
 
 /// How long a wait lasts with no news of its subject, in milliseconds:
@@ -643,7 +639,7 @@ fn came(
     let now = tx.now();
     let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
     let archived = store::archived(tx.sql(), thread)?.is_some();
-    let quiet = told_waits(&openers) || told_in_a_row(&openers) >= IN_A_ROW || archived;
+    let quiet = told_waits(&openers) || stays(&openers) || archived;
     let (mut lines, mut labels) = (Vec::new(), Vec::new());
     for (on, every, due) in up {
         let line = match every {
@@ -712,11 +708,10 @@ fn tell_news(
     // one's message, so no one edits it or goes back to it.
     let by = Participant::Agent(agent);
     let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
-    let in_a_row = told_in_a_row(&openers);
     if told_waits(&openers) {
         return post(tx, by, thread, says);
     }
-    if in_a_row >= IN_A_ROW {
+    if stays(&openers) {
         let stays = format!(
             "{says} Banda told the Agent {IN_A_ROW} times in a row: this one stays with you."
         );
@@ -771,37 +766,13 @@ fn told_waits(latest: &[(Opener, TurnState)]) -> bool {
         .any(|&(opener, state)| opener == Opener::Told && state == TurnState::Queued)
 }
 
-/// Whether Banda opens `thread` no turn more for news: it opened its
-/// latest [`IN_A_ROW`] by telling its Agent news, and only posts the next
-/// ([`tell`]) until a turn of another kind comes, as its Person's word or
-/// a Task's message. Its card says so (#3447), so one who leads sees it.
-pub fn quiet(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
-    let openers = store::latest_openers(sql, thread, IN_A_ROW)?;
-    Ok(told_in_a_row(&openers) >= IN_A_ROW)
-}
-
-/// Those of `threads` a card is made of (`asked` keeps it, none archived)
-/// that are [`quiet`]. With no Task named and not what waits, only the
-/// latest [`CARDS`] and the pinned are read for it, as only they get a
-/// card: one behind them is cut whatever it says.
-pub fn quiet_of(
-    sql: &Connection,
-    threads: &[ListedThread],
-    asked: crate::cards::CardsOf,
-) -> Result<HashSet<ThreadId>, Error> {
-    let all = asked.waits || asked.chosen();
-    let (mut found, mut at) = (HashSet::new(), 0);
-    for task in threads {
-        let id = task.thread.id;
-        if task.is_archived() || !asked.keeps(id, task.parent) {
-            continue;
-        }
-        at += 1;
-        if (all || at <= CARDS || task.pinned.is_some()) && quiet(sql, id)? {
-            found.insert(id);
-        }
-    }
-    Ok(found)
+/// Whether Banda opens a Task no turn more for news: it opened its
+/// `latest` [`IN_A_ROW`] by telling its Agent news, and only posts the
+/// next until a turn of another kind comes, as its Person's word or a
+/// Task's message. The one rule of the bound, for what tells and what
+/// says so.
+fn stays(latest: &[(Opener, TurnState)]) -> bool {
+    told_in_a_row(latest) >= IN_A_ROW
 }
 
 /// How many of a Task's `latest` turns, the newest first, Banda opened
@@ -822,18 +793,27 @@ fn told_in_a_row(latest: &[(Opener, TurnState)]) -> usize {
 /// without them: that one comes back to its Person.
 /// The list says it of a Task's latest turn, and a turn's end says it.
 pub fn into_wait(sql: &Connection, turn: TurnId) -> Result<bool, Error> {
+    Ok(of_latest(sql, turn)?.0)
+}
+
+/// What a list says of `turn`, a Task's latest: whether it went into a
+/// wait ([`into_wait`]), and whether it is the last of the [`IN_A_ROW`]
+/// Banda tells in a row, so its Task is quiet until another writes
+/// (`LatestTurn::quiet`). One read of its Task's openers says both.
+pub fn of_latest(sql: &Connection, turn: TurnId) -> Result<(bool, bool), Error> {
     let (thread, opener, waited, waits) = store::turn_waits(sql, turn)?;
     if opener.by_person() && !waited {
-        return Ok(false);
+        return Ok((false, false));
     }
     let latest = store::latest_openers(sql, thread, IN_A_ROW)?;
+    let quiet = stays(&latest);
     let behind = latest
         .iter()
         .any(|&(opener, state)| state == TurnState::Queued && !opener.by_person());
-    if !(waits || behind) || told_in_a_row(&latest) >= IN_A_ROW {
-        return Ok(false);
+    if !(waits || behind) || quiet {
+        return Ok((false, quiet));
     }
-    Ok(!store::person_joined(sql, thread, turn)?)
+    Ok((!store::person_joined(sql, thread, turn)?, false))
 }
 
 /// `says` as one line of [`NEWS`] characters at most, cut with "…": news

@@ -15,13 +15,15 @@ use crate::model::TaskStep;
 use crate::model::{
     ArcsUnread, ListedThread, Listing, Scope, TaskCard, ThreadId, ThreadList, Went,
 };
+use crate::rules::message::own_thread;
 use crate::rules::message::{ANOTHER, machine_said};
+use crate::store;
 use crate::{counts, plans};
-use banda_kernel::{Call, ModuleProject, Refusal, decode};
+use banda_kernel::{AgentId, Call, Error, ModuleProject, Refusal, decode};
+use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashSet;
 use ts_rs::TS;
 
 /// What `away` and `partly` call this machine.
@@ -75,6 +77,12 @@ impl CardsOf {
         self.task.is_some() || self.started.is_some()
     }
 
+    /// Whether it asks for all of some Tasks, which no count of the
+    /// latest cuts: those that wait, or those it names.
+    pub fn all(&self) -> bool {
+        self.waits || self.chosen()
+    }
+
     /// Whether it keeps `task`, which `parent`'s Agent started: every
     /// Task where it names none.
     pub fn keeps(&self, task: ThreadId, parent: Option<ThreadId>) -> bool {
@@ -86,8 +94,8 @@ impl CardsOf {
 
 /// Whether `listing` asks for cards, by `short` or as the Tasks one
 /// started, which come as cards too; refused where what it names does
-/// not go together, or `started` is not an Agent's (`agent`).
-pub fn asked_short(listing: &Listing, agent: bool) -> Result<bool, Refusal> {
+/// not go together.
+pub fn asked_short(listing: &Listing) -> Result<bool, Refusal> {
     let short = listing.short || listing.started;
     let alone =
         !short && !listing.waits && listing.limit.is_none() && listing.scope == Scope::Project;
@@ -95,12 +103,33 @@ pub fn asked_short(listing: &Listing, agent: bool) -> Result<bool, Refusal> {
         "`task` alone reads one Task's row as the list has it; with `short`, its card, with `scope` too."
     } else if listing.task.is_some() && listing.started {
         "`task` names one Task, `started` those you started: give one of the two."
-    } else if listing.started && !agent {
-        "`started` is an Agent's: the Tasks its own Task started."
     } else {
         return Ok(short);
     };
     Err(Refusal::invalid(refused))
+}
+
+/// Which cards `listing` asks for, of `agent`, who asks: `started` is an
+/// Agent's, the Tasks its own Task started.
+pub fn asked(
+    sql: &Connection,
+    listing: &Listing,
+    agent: Option<AgentId>,
+) -> Result<CardsOf, Error> {
+    let started = match (listing.started, agent) {
+        (false, _) => None,
+        (true, Some(agent)) => Some(own_thread(store::thread_of(sql, agent)?)?),
+        (true, None) => {
+            let none = "`started` is an Agent's: the Tasks its own Task started.";
+            return Err(Refusal::invalid(none).into());
+        }
+    };
+    let short = listing.short || listing.started;
+    Ok(CardsOf {
+        waits: listing.waits,
+        task: listing.task.filter(|_| short),
+        started,
+    })
 }
 
 /// Read from `null` too, as an engine from before `waits` asks.
@@ -124,40 +153,28 @@ impl<'de> Deserialize<'de> for CardsOf {
     }
 }
 
-/// What `cards` answers: the latest, as every engine does; asked with
-/// `waits`, what waits, saying so; or, asked for Tasks it names and not
-/// for what waits, those, saying so.
+/// What `cards` answers: the latest, as every engine does, or, asked
+/// with `waits` or for Tasks it names, those, saying what it sorted out.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(untagged)]
 #[ts(export, export_to = "agents/")]
 pub enum Cards {
     Waiting(WaitingCards),
-    Chosen(ChosenCards),
     Latest(Vec<TaskCard>),
 }
 
-/// The Tasks of a Project that were asked for by name, or as those a Task
-/// started: all of them, the latest first, no count cutting any.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct ChosenCards {
-    /// Always true: it says the Project kept only those asked for, which
-    /// an engine from before does not, sending its latest.
-    pub chosen: bool,
-    pub cards: Vec<TaskCard>,
-}
-
-/// A Project's Tasks that wait for their Person, the latest first.
+/// The Tasks of a Project that were asked for, the latest first: those
+/// that wait for their Person, those named, or those named that wait.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct WaitingCards {
-    /// Always true: it says the Project sorted out what waits.
+    /// It sorted out what waits, asked to.
     pub waits: bool,
     pub cards: Vec<TaskCard>,
     /// It had more than [`WAITING`], and gave the latest.
     pub cut: bool,
-    /// Asked for Tasks by name too, it kept only those: an engine from
-    /// before does not, and says no such word.
+    /// It kept only the Tasks asked for by name, asked to: an engine
+    /// from before does not, and says no such word.
     #[ts(optional, as = "Option<bool>")]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub chosen: bool,
@@ -168,16 +185,14 @@ pub struct WaitingCards {
 /// once seen, where `holds` (`counts::counted`). With `waits`, only those
 /// that wait, the latest [`WAITING`], saying whether more did; else the
 /// latest [`CARDS`] and every pinned one. Asked for Tasks it names
-/// (`asked.task`, `asked.started`), only those, before any count cuts;
+/// (`asked.task`, `asked.started`), only those, cut as what waits is;
 /// one archived has no card, named or not: `tasks` with `task` alone
 /// reads its row.
-/// `quiet`: those Banda opens no turn more ([`crate::waits::quiet`]).
 pub fn of(
     project: &ModuleProject,
     threads: &[ListedThread],
     (now, holds): (i64, bool),
     asked: CardsOf,
-    quiet: &HashSet<ThreadId>,
 ) -> Cards {
     let (id, name) = (project.id(), project.name());
     let waits = asked.waits;
@@ -185,9 +200,8 @@ pub fn of(
         .filter(|task| !task.is_archived() && asked.keeps(task.thread.id, task.parent));
     let card = |task: &ListedThread| {
         let steps = &task.thread.plan;
-        let plan = plans::stands(steps);
+        let (waiting, doing) = (plans::waits(steps), plans::now(steps));
         let line = |step: Option<&TaskStep>| step.map(|step| step.text.clone());
-        let waiting = plans::waits(steps);
         TaskCard {
             task: task.thread.id,
             title: counts::shown_title(task).to_owned(),
@@ -195,12 +209,12 @@ pub fn of(
             project_name: name.clone(),
             harness: task.thread.harness.clone(),
             stands: counts::counted(task, now, holds),
-            plan: line(plan),
-            now: line(plans::now(steps)),
+            plan: line(plans::stands(steps)),
+            now: line(doing),
             next: line(plans::next(steps)),
-            needs: waiting.map(|step| step.needs.clone().unwrap_or_else(|| step.text.clone())),
+            needs: waiting.and_then(|step| step.needs.clone()),
             waits_on: task.waits.iter().map(|on| on.label.clone()).collect(),
-            quiet: quiet.contains(&task.thread.id),
+            quiet: task.latest.as_ref().is_some_and(|turn| turn.quiet),
             parent: task.parent,
             updated_at: task.thread.updated_at,
             machine: None,
@@ -210,24 +224,19 @@ pub fn of(
             pinned: task.pinned,
         }
     };
-    if !waits && asked.chosen() {
-        return Cards::Chosen(ChosenCards {
-            chosen: true,
-            cards: kept.map(card).collect(),
-        });
-    }
-    if !waits {
+    if !asked.all() {
         let mut kept: Vec<_> = kept.collect();
         cut(&mut kept, CARDS, |task| task.pinned.is_some());
         return Cards::Latest(kept.into_iter().map(card).collect());
     }
-    // A card is made only for one that waits, and one more says a cut.
-    let waiting = kept.filter(|task| counts::for_person(counts::counted(task, now, holds)));
+    // A card is made only for one asked for, and one more says a cut.
+    let waiting =
+        kept.filter(|task| !waits || counts::for_person(counts::counted(task, now, holds)));
     let mut cards: Vec<_> = waiting.take(WAITING + 1).map(card).collect();
     let cut = cards.len() > WAITING;
     cards.truncate(WAITING);
     Cards::Waiting(WaitingCards {
-        waits: true,
+        waits,
         cards,
         cut,
         chosen: asked.chosen(),
@@ -239,7 +248,6 @@ impl Cards {
     pub fn cards_mut(&mut self) -> &mut Vec<TaskCard> {
         match self {
             Cards::Waiting(waiting) => &mut waiting.cards,
-            Cards::Chosen(chosen) => &mut chosen.cards,
             Cards::Latest(cards) => cards,
         }
     }
@@ -294,7 +302,6 @@ pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
             // One from before `chosen` sorted out none by name, and its
             // cards say no parent: what it started may be missing.
             Ok(Cards::Waiting(read)) => (read.cards, !read.cut && (read.chosen || !asked.chosen())),
-            Ok(Cards::Chosen(read)) => (read.cards, true),
             Ok(Cards::Latest(cards)) if waits => (
                 cards
                     .into_iter()
@@ -335,14 +342,14 @@ pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
                 found.cards.push(card);
             }
         }
-        if !whole && (waits || asked.chosen()) {
+        if !whole && asked.all() {
             found.partly.push(name());
         }
     }
     found
         .cards
         .sort_by_key(|card| std::cmp::Reverse(card.updated_at));
-    if !waits && !asked.chosen() {
+    if !asked.all() {
         cut(&mut found.cards, CARDS, |card| card.pinned.is_some());
     }
     found

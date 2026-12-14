@@ -17,13 +17,8 @@ use rusqlite::Connection;
 /// stands and what it does now, from `doing`: memory's, not the store's,
 /// read before them. A Thread takes what its latest turn does while that
 /// runs, so one whose turn ended or was handed over meanwhile takes none.
-pub fn threads(sql: &Connection, doing: &AtWork) -> Result<Vec<ListedThread>, Error> {
-    listed(sql, doing, None, None)
-}
-
-/// The Project's Threads as [`threads`] lists them, or `only` that one;
-/// the latest `limit` of them and every pinned one, reading no more
-/// than those.
+/// All of them, or `only` that one; the latest `limit` of them and every
+/// pinned one, reading no more than those.
 pub fn listed(
     sql: &Connection,
     doing: &AtWork,
@@ -36,7 +31,7 @@ pub fn listed(
             let (later, seen, archived, pinned) = marks;
             let mut latest = store::last_begun(sql, thread.id)?;
             if let Some(latest) = latest.as_mut() {
-                latest.into_wait = crate::waits::into_wait(sql, latest.turn)?;
+                (latest.into_wait, latest.quiet) = crate::waits::of_latest(sql, latest.turn)?;
             }
             let now = latest.as_ref().and_then(|latest| {
                 let (turn, now) = doing.get(&thread.id)?;

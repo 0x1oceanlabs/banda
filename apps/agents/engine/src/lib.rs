@@ -1579,14 +1579,13 @@ fn write_fact(
 impl Agents {
     async fn tasks(&self, call: Call, listing: Listing) -> Result<ThreadList, Refusal> {
         let agent = call.participant().agent();
-        let short = cards::asked_short(&listing, agent.is_some())?;
+        let short = cards::asked_short(&listing)?;
         let whole = !short && !listing.waits;
         let doing = self.live.doings().now(call.project().id());
         // Cut after: the cards leave the archived out first, `waits` all but those that wait.
         let read = listing.limit.filter(|_| whole);
         // One Task's row or card reads that Task alone.
         let only = listing.task;
-        let (task, waits) = (listing.task.filter(|_| short), listing.waits);
         let listed = move |sql: &_| {
             let threads = listing::listed(sql, &doing, only, read)?;
             let went = if only.is_some_and(|_| !short) {
@@ -1594,31 +1593,14 @@ impl Agents {
             } else {
                 store::left(sql)?
             };
-            // Whose Tasks `started` asks for: the asking Agent's own Task.
-            let own = match agent.filter(|_| listing.started) {
-                Some(agent) => store::thread_of(sql, agent)?,
-                None => None,
-            };
-            let asked = cards::CardsOf {
-                waits,
-                task,
-                started: own,
-            };
-            let quiet = if short {
-                waits::quiet_of(sql, &threads, asked)?
-            } else {
-                Default::default()
-            };
-            Ok((threads, went, arcs::unread(sql)?, asked, quiet))
+            let asked = cards::asked(sql, &listing, agent)?;
+            Ok((threads, went, arcs::unread(sql)?, asked))
         };
-        let (at, (mut threads, went, arcs, asked, quiet)) = call.project().view(listed).await?;
-        if listing.started && asked.started.is_none() {
-            return Err(Refusal::invalid("`started` is asked from your own Task."));
-        }
+        let (at, (mut threads, went, arcs, asked)) = call.project().view(listed).await?;
         let mut cards = Vec::new();
         if short {
             let taken = std::mem::take(&mut threads);
-            cards = std::mem::take(self.cards_of(&call, &taken, asked, &quiet).cards_mut());
+            cards = std::mem::take(self.cards_of(&call, &taken, asked).cards_mut());
         } else {
             let now = banda_kernel::now_ms();
             let holds = (self.config.as_deref()).is_none_or(sending::waits_in_inbox);
@@ -1680,13 +1662,10 @@ impl Agents {
 
     async fn cards(&self, call: Call, of: cards::CardsOf) -> Result<cards::Cards, Refusal> {
         let doing = self.live.doings().now(call.project().id());
-        let listed = move |sql: &_| {
-            let threads = listing::threads(sql, &doing)?;
-            let quiet = waits::quiet_of(sql, &threads, of)?;
-            Ok((threads, quiet))
-        };
-        let (_, (threads, quiet)) = call.project().view(listed).await?;
-        let mut cards = self.cards_of(&call, &threads, of, &quiet);
+        // One Task named is read alone.
+        let listed = move |sql: &_| listing::listed(sql, &doing, of.task, None);
+        let (_, threads) = call.project().view(listed).await?;
+        let mut cards = self.cards_of(&call, &threads, of);
         // Read from another machine, each says this one.
         if call.delivered_from_machine().is_some() {
             (cards.cards_mut().iter_mut()).for_each(|card| card.machine = self.machine_named());
@@ -1700,11 +1679,10 @@ impl Agents {
         call: &Call,
         threads: &[model::ListedThread],
         asked: cards::CardsOf,
-        quiet: &std::collections::HashSet<ThreadId>,
     ) -> cards::Cards {
         let holds = (self.config.as_deref()).is_none_or(sending::waits_in_inbox);
         let at = (banda_kernel::now_ms(), holds);
-        cards::of(call.project(), threads, at, asked, quiet)
+        cards::of(call.project(), threads, at, asked)
     }
 
     async fn task(&self, call: Call, ask: pages::TaskAsk) -> Result<ThreadView, Refusal> {
