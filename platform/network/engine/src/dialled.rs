@@ -852,6 +852,55 @@ mod tests {
         assert_eq!(dialler.reaches.of(&at), None, "no reach");
     }
 
+    /// #3234: a go its door refuses through the relay keeps no connection
+    /// there. The key is a stranger's then, and one kept would hold its
+    /// key's one place in the door's pool for as long as pairing takes, so
+    /// no ping by it would reach the hello that says it was removed.
+    #[tokio::test]
+    async fn a_go_refused_through_the_relay_keeps_no_connection_there() {
+        struct Revokes;
+        #[async_trait::async_trait]
+        impl crate::going::Hello for Revokes {
+            async fn tailnet(&self, _: &str) -> Option<Box<dyn Pipe>> {
+                None
+            }
+            async fn hello(
+                &self,
+                _: Box<dyn Pipe>,
+                _: &str,
+                _: crate::going::Coming,
+            ) -> Result<Box<dyn crate::going::Welcomed>, Option<Refusal>> {
+                let removed = "This device was removed from this machine.";
+                Err(Some(Refusal::new(banda_kernel::Code::Revoked, removed)))
+            }
+        }
+        let (_door, door, near, host_key) = a_door_near().await;
+        let dir = tempfile::tempdir().unwrap();
+        let here = Paired::open(dir.path(), PersonId::new()).unwrap();
+        *here.0.dialler.near.lock().unwrap() = near.near.lock().unwrap().clone();
+        let relay = "http://127.0.0.1:9";
+        let machine = crate::Machine {
+            name: "devbox".to_owned(),
+            host_key: host_key.clone(),
+            door: None,
+            relay: Some(relay.to_owned()),
+            device: DeviceId::new(),
+        };
+        let seed = Seed([9; 32]);
+        let (reach, _) = here
+            .go_as(&Revokes, &machine, &seed, false, false)
+            .await
+            .unwrap();
+        assert!(matches!(reach, Reach::Refused { .. }), "{reach:?}");
+        let line = line(&seed, &host_key, relay).unwrap();
+        let kept = here.0.dialler.slot(&line).await.lock().await.clone();
+        assert!(
+            kept.is_none_or(|kept| kept.close_reason().is_some()),
+            "no open connection is kept for a door that refused"
+        );
+        drop(door);
+    }
+
     #[tokio::test]
     async fn a_dial_carries_a_connection_to_the_door() {
         let (_dir, paired, dialler, host_key) = a_door_near().await;
