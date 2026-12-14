@@ -31,8 +31,7 @@ import { firstFrame } from "../look"
  * `made` is what the window is made with; `set` changes it while the
  * window shows, so the glass follows the look, even one that comes after
  * the window opened, as on a Mac's first start. Linux's transparent window
- * is made once: turning it on shows from the next start; a Mac's window
- * is made with its vibrancy always (`always`). `version` is the
+ * is made once: turning it on shows from the next start. `version` is the
  * system's, asked on Windows alone.
  */
 export function systemMaterial(
