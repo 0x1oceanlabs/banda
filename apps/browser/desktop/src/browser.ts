@@ -44,7 +44,7 @@ import { Drive } from "./drive"
 import { BoxArg, Extensions } from "./extensions"
 import { keepInForce, keys } from "./keys"
 import { swipes } from "./swipes"
-import { attaching, downloaded, fileShown, keepProfile } from "./profile"
+import { attaching, downloaded, keepProfile } from "./profile"
 import { Tabs } from "./tabs"
 
 /** Changes `browser.toml`; refused when the value is not one it takes. */
@@ -299,10 +299,6 @@ export const browserAnswers: Answers<
     ([where]) => Browser.use((browser) => browser.tabs(where)),
   ],
   reveal: [text, ([path]) => Browser.use((browser) => browser.reveal(path))],
-  file: [
-    Schema.Tuple([Schema.String, Schema.Boolean]),
-    ([download, shown]) => Effect.sync(() => fileShown(download, shown)),
-  ],
   keys: [
     Schema.Tuple([
       Schema.Struct({

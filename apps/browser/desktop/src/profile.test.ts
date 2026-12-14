@@ -17,7 +17,7 @@ import type {
   WebPreferences,
 } from "electron"
 import { afterEach, expect, it } from "vitest"
-import { attaching, downloaded, fileShown, keepProfile } from "./profile"
+import { attaching, downloaded, keepProfile } from "./profile"
 
 type Answer = (granted: boolean) => void
 type Request = (
@@ -132,7 +132,7 @@ function fakeItem(url: string) {
 
 /** A profile kept with `mine` as the Person's own pages; what Banda's page
  * hears of its downloads, and each download of the profile's, refused or
- * saved where. A download made again comes from no page. */
+ * saved where. */
 function keptWith(mine: (page: { id: number }) => boolean) {
   const fake = fakeProfile()
   const heard: BrowserNews[] = []
@@ -140,14 +140,13 @@ function keptWith(mine: (page: { id: number }) => boolean) {
   const window = {
     webContents: { send: (_: string, news: BrowserNews) => heard.push(news) },
   } as unknown as BrowserWindow
-  const download = (url: string, page?: { id: number }) => {
+  const download = (url: string, page = 7) => {
     const item = fakeItem(url)
     let refused = false
     const event = { preventDefault: () => (refused = true) }
-    fake.events.emit("will-download", event, item, page)
+    fake.events.emit("will-download", event, item, { id: page })
     downloads.push({ url, refused, saved: item.saved })
   }
-  Object.assign(fake.profile, { downloadURL: (url: string) => download(url) })
   keepProfile(
     fake.profile,
     () => window,
@@ -157,72 +156,47 @@ function keptWith(mine: (page: { id: number }) => boolean) {
   return { heard, downloads, download }
 }
 
-/** The download the first news heard says waits for its Pane. */
-const waiting = ([news]: BrowserNews[]) =>
-  news?.kind === "file" ? news.download : ""
-
 afterEach(() => {
   vi.useRealTimers()
 })
 
-it("a local file the Person's own tab downloads waits for its Pane: shown, nothing is saved; not shown, it is", () => {
-  const { heard, downloads, download } = keptWith(() => true)
-
-  download("file:///home/person/code/main.ts", { id: 7 })
-  expect(downloads).toEqual([
-    { url: "file:///home/person/code/main.ts", refused: true, saved: "" },
-  ])
-  expect(heard).toEqual([
-    {
-      kind: "file",
-      from: 7,
-      file: "/home/person/code/main.ts",
-      download: expect.any(String),
-    },
-  ])
-  fileShown(waiting(heard), true)
-  // Answered once: a second answer finds it waits no more.
-  fileShown(waiting(heard), false)
-  expect(downloads).toHaveLength(1)
-  expect(heard).toHaveLength(1)
-
-  heard.length = 0
-  downloads.length = 0
-  download("file:///home/person/code/notes.ts", { id: 7 })
-  fileShown(waiting(heard), false)
-  // Downloaded again, it is saved as it comes.
-  expect(downloads).toEqual([
-    { url: "file:///home/person/code/notes.ts", refused: true, saved: "" },
-    {
-      url: "file:///home/person/code/notes.ts",
-      refused: false,
-      saved: "/home/person/Downloads/notes.ts",
-    },
-  ])
-  expect(heard.map((news) => news.kind)).toEqual(["file", "download"])
-  expect(downloaded(downloads[1]!.saved)).toBe(true)
-})
-
-it("a local file no Pane answers for is saved, once a moment passed", () => {
+it("a local file the Person's own tab would download is not saved, and its Pane hears of it; downloaded again from the tab, it is", () => {
   vi.useFakeTimers()
   const { heard, downloads, download } = keptWith(() => true)
-  download("file:///home/person/code/late.ts", { id: 7 })
-  expect(downloads.map((each) => each.refused)).toEqual([true])
-  vi.advanceTimersByTime(2000)
-  expect(downloads.map((each) => each.saved)).toEqual([
-    "",
-    "/home/person/Downloads/late.ts",
+  const url = "file:///home/person/code/main.ts"
+
+  download(url)
+  expect(downloads).toEqual([{ url, refused: true, saved: "" }])
+  expect(heard).toEqual([
+    { kind: "file", from: 7, file: "/home/person/code/main.ts", url },
   ])
+
+  // The Pane could not show it, and its page downloads it again: saved.
+  download(url)
+  expect(downloads[1]).toEqual({
+    url,
+    refused: false,
+    saved: "/home/person/Downloads/main.ts",
+  })
+  expect(downloaded(downloads[1]!.saved)).toBe(true)
   expect(heard.map((news) => news.kind)).toEqual(["file", "download"])
+
+  // Once only, and only from that tab, and only soon after.
+  download(url)
+  download(url, 8)
+  expect(downloads.slice(2).map((each) => each.refused)).toEqual([true, true])
+  vi.advanceTimersByTime(2000)
+  download(url)
+  expect(downloads[4]!.refused).toBe(true)
 })
 
-it("no Agent's reach and no site's download asks to show a file: each is saved as it comes", () => {
+it("no Agent's reach and no site's download is held back to show a file: each is saved as it comes", () => {
   // A tab lent to a Thread, or one Banda's hands drive, is not the
   // Person's alone.
   const { heard, downloads, download } = keptWith((page) => page.id === 7)
-  download("file:///home/person/code/lent.ts", { id: 8 })
+  download("file:///home/person/code/lent.ts", 8)
   // A site's download, from the Person's own tab.
-  download("https://a.test/site.ts", { id: 7 })
+  download("https://a.test/site.ts")
   expect(downloads).toEqual([
     {
       url: "file:///home/person/code/lent.ts",
