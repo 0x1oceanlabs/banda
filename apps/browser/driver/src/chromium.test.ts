@@ -83,6 +83,8 @@ const ACT = `<meta name="viewport" content="width=device-width, initial-scale=1"
 <button style="top: 120px" onclick="alert('Stop')">Alert</button>
 <p id="out" style="top: 160px"></p>
 <p id="moved" style="top: 200px"></p>
+<button style="top: 240px" onclick="navigator.clipboard.writeText('git clone arc')">Copy link</button>
+<button style="top: 280px" onclick="const t = document.createElement('textarea'); t.value = 'npm i banda'; document.body.append(t); t.select(); document.execCommand('copy'); t.remove()">Copy code</button>
 <script>
   const file = document.querySelector("#file")
   file.addEventListener("cancel", () => out.textContent = "No file chosen")
@@ -1162,6 +1164,34 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     )
     await put(calls, tab, 1, ...thrice, ...key("c", "KeyC", 4))
     expect(heard(seen, 1, "copied").at(-1)!.text.trim()).toBe("Clicked with 0")
+  }, 30_000)
+
+  test("what the page copies itself on the Person's press goes to that watch's device, and on an Agent's to none (#3544)", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/act")
+    await seen.watch(tab, 1)
+    await seen.watch(tab, 2)
+    const copied = (watch: number) =>
+      heard(seen, watch, "copied").map((event) => event.text)
+    // By navigator.clipboard, on watch 1's click.
+    await put(calls, tab, 1, ...click(100, 255))
+    await until(() => copied(1).length === 1)
+    expect(copied(1)).toEqual(["git clone arc"])
+    // By execCommand of a field's selection, on watch 2's.
+    await put(calls, tab, 2, ...click(100, 295))
+    await until(() => copied(2).length === 1)
+    expect(copied(2)).toEqual(["npm i banda"])
+    expect(copied(1)).toEqual(["git clone arc"])
+    // An Agent's click copies for no one.
+    const { tree } = await snapshot(calls, tab)
+    await act(calls, tab, {
+      action: "click",
+      ref: refOf(tree, 'button "Copy link"'),
+    })
+    await sleep(1_200)
+    expect([...copied(1), ...copied(2)]).toHaveLength(2)
   }, 30_000)
 
   test("the page is laid out for the watcher who acted last, and for the last of the rest once that one goes", async () => {

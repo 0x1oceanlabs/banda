@@ -217,7 +217,10 @@ PR.
     Agent's call (`apps/browser/driver/src/input.ts`). The page is laid
     out for the watcher who acted last. A watch also says `typing`,
     whether the page's focus is where one types, and `copied`, the text
-    the Person copied or cut, to the watch that did. Each Agent that
+    the Person copied or cut, to the watch that did, and what the page
+    copied itself (`navigator.clipboard`, `execCommand("copy")`) within
+    a second of that watch's act, as a browser's user activation lets
+    it; on an Agent's act it goes to no one (#3544). Each Agent that
     called on the tab hears once, in its next answer, that the Person
     acted. `browser.stop` stops the Agent whose call came to the tab
     last, until `browser.let_drive`; `browser_handoff` hands the tab to
