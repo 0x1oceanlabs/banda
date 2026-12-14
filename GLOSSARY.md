@@ -294,6 +294,39 @@ host installs it, a Project turns it on, and the Project keeps its data
 _Avoid_: plugin; module (a unit in the code); extension (that is a Chrome
 one).
 
+**Banda's modules**:
+Each module of Banda's own, by its id and by what the Person calls it
+(ADR 0189, decision 5). The id is its folder, the `id` of its `app.toml`,
+its methods' prefix and its track's label; the name is the `name` beside
+it. The window's own part is the one whose folder is another,
+`client/web` (ADR 0087, decision 1). The engine's tests hold this table
+to the modules there are.
+
+| Module | The Person calls it | What it owns |
+| --- | --- | --- |
+| `agents` | Tasks | Tasks with their Agents: what each says and does, and what it asks the Person. |
+| `browser` | Browser | Chromium pages in the window: the Person's tabs, and each Project's Agents'. |
+| `clock` | Clock | The day and the time on the bar. |
+| `files` | Files | Any folder and its files: shown, previewed, edited, moved and found. |
+| `git` | Git | A Project's folder as git sees it: its changes, commits and branches. |
+| `pulls` | Pull requests | The GitHub pull requests linked to a Project's Tasks, and whose turn each is. |
+| `terminal` | Terminal | Programs the Person runs in a terminal: a shell, or an Agent's sign-in. |
+| `apps` | Apps | The Apps on a machine, and those installed from a folder. |
+| `bytes` | Bytes | A file's bytes and a page in a frame, served by a token that lasts an hour. |
+| `harnesses` | Harnesses | The Agents' programs a machine can start, their sign-ins, limits and usage. |
+| `keys` | Keys | Banda's actions and the keys that bind them. |
+| `look` | Look | How Banda looks on a machine: its theme and `look.toml`. |
+| `machines` | Machines | A machine's name and icon, and keeping it awake while its Agents work. |
+| `network` | Network | The Person's machines and devices, and who is let in at the door. |
+| `notifications` | Notifications | Toasts, the desktop's notifications and the bell. |
+| `problems` | Problems | What broke in Banda, and Banda's issues on GitHub. |
+| `screen` | Screen | A picture of the machine's screen, for an Agent. |
+| `settings` | Settings | Banda's settings files, read and written through the engine. |
+| `sharing` | Sharing | All Banda sends anywhere: reports and counts, each only while turned on. |
+| `updates` | Updates | Each machine's own updates of Banda. |
+| `workspaces` | Workspaces | How a machine's Panes are arranged. |
+| `window` | Window | The window's own actions: the tiling, the sidebar, the Banda menu and the settings. |
+
 **Host part**:
 An App's code on its host: its handlers, its views, and for an App from
 elsewhere, its worker (ADR 0062).
