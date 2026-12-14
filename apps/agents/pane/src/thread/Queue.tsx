@@ -49,7 +49,7 @@ export function Queue({
   const why = whyWaits(now, held, name)
   const sendNow =
     now === "takes_over"
-      ? `Send it now: it takes over what ${name} does by itself.`
+      ? undefined
       : `Send it now: ${name} reads it as it works.`
   if (waiting.length === 0) return null
   const count =
@@ -122,8 +122,9 @@ function WaitingMessage({
   steerable: boolean
   /** Why it cannot go now, if more than its place keeps it. */
   why?: ReturnType<typeof whyWaits>
-  /** Send now's tooltip. */
-  sendNow: string
+  /** Send now's tooltip; none while the Agent works by itself, where it
+   * is only sent. */
+  sendNow?: string
   busy: boolean
   reader: ImageReader
   /** The other Thread whose Agent wrote it, if one did. */
