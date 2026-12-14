@@ -267,8 +267,10 @@ export function useTiling({
       const next = how(now)
       if (!next || next === now) return Promise.resolve(undefined)
       if ("command" in next) return Promise.resolve(sent(next))
-      // The view alone.
-      store.set(look(seen, viewOf(next)))
+      // The view alone. The model's steps build the workspaces anew: the
+      // pairs of a Thread beside another's stay unless a step says them.
+      const beside = next.beside ?? now.beside
+      store.set(look(seen, viewOf({ ...next, beside })))
       return Promise.resolve(focused(next)?.id)
     },
     [store, sent, drawing]
