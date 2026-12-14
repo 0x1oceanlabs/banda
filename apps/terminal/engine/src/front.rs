@@ -22,8 +22,6 @@ pub struct Front {
     shell: Option<u32>,
     home: Option<PathBuf>,
     seen: Option<(u32, Title)>,
-    /// The process group in front at the last look, if it could tell.
-    group: Option<u32>,
     reader: Reader,
 }
 
@@ -34,17 +32,25 @@ impl Front {
             shell,
             home: dirs::home_dir(),
             seen: None,
-            group: None,
             reader: Reader::new(),
         }
     }
 
-    /// What runs in front now, if it can tell. A program other than the
-    /// shell keeps its words and folder while it runs, so the system is
-    /// asked only when another one comes to the front.
-    pub fn look(&mut self) -> Option<Title> {
-        self.group = self.terminal.front();
-        let group = self.group?;
+    /// Whether a program the shell started is in front now, and what
+    /// runs in front, if it can tell, both of the same look (#2629).
+    ///
+    /// A program is a group other than the shell's, as `vim` or `cargo
+    /// build` takes the terminal; where it cannot tell, none is, so
+    /// nothing unseen holds an update. A program other than the shell
+    /// keeps its words and folder while it runs, so the system is asked
+    /// only when another one comes to the front.
+    pub fn look(&mut self) -> (bool, Option<Title>) {
+        let group = self.terminal.front();
+        let program = matches!((group, self.shell), (Some(group), Some(shell)) if group != shell);
+        (program, group.and_then(|group| self.title(group)))
+    }
+
+    fn title(&mut self, group: u32) -> Option<Title> {
         if let Some((seen, title)) = &self.seen
             && *seen == group
             && Some(group) != self.shell
@@ -54,14 +60,6 @@ impl Front {
         let title = self.read(group)?;
         self.seen = Some((group, title.clone()));
         Some(title)
-    }
-
-    /// Whether, at the last look, a program the shell started was in
-    /// front: a group other than the shell's, as `vim` or `cargo build`
-    /// takes the terminal. Where it cannot tell, none is, so nothing
-    /// unseen holds an update.
-    pub fn program(&self) -> bool {
-        matches!((self.group, self.shell), (Some(group), Some(shell)) if group != shell)
     }
 
     /// What `process` runs and where. The shell is named alone: the
@@ -254,19 +252,14 @@ mod tests {
         let terminal = Arc::new(Fixed(std::sync::Mutex::new(Some(SHELL))));
         let in_front = |group| *terminal.0.lock().unwrap() = group;
         let mut front = Front::new(terminal.clone(), Some(SHELL));
-        assert!(!front.program(), "before a look");
-        front.look();
-        assert!(!front.program(), "the shell");
+        assert!(!front.look().0, "the shell");
         in_front(Some(VIM));
-        front.look();
-        assert!(front.program(), "a program it started");
+        assert!(front.look().0, "a program it started");
         in_front(None);
-        front.look();
-        assert!(!front.program(), "it cannot tell");
+        assert!(!front.look().0, "it cannot tell");
         // A shell whose group it does not know runs none it can tell.
         let mut unknown = Front::new(terminal.clone(), None);
         in_front(Some(VIM));
-        unknown.look();
-        assert!(!unknown.program(), "an unknown shell");
+        assert!(!unknown.look().0, "an unknown shell");
     }
 }
