@@ -1126,6 +1126,9 @@ mod tests {
         // Whether a move landed is asked as the move is made: by an admin
         // here and at its target (ADR 0184, #3064).
         let landed = "projects.landed";
+        // A Project's move fences it here and lands it there: an admin's,
+        // and their Agent's where they trust its Project (#3064).
+        let moving = "projects.move_to";
         // And no other method needs `Administer`.
         let administered: Vec<&String> = (methods.iter())
             .filter(|(_, method)| method.right == Administer)
@@ -1137,7 +1140,7 @@ mod tests {
             .chain(accounts)
             .chain(members)
             .chain(sealing)
-            .chain([pinged, landed])
+            .chain([pinged, landed, moving])
             .collect();
         let mut listed = listed;
         listed.sort();
@@ -1397,6 +1400,7 @@ mod tests {
                     "projects.find_sign",
                     "projects.copy",
                     "projects.uncopy",
+                    "projects.move_to",
                     "agents.set_inbound",
                 ],
             ),
@@ -1496,6 +1500,11 @@ mod tests {
                     "agents.give_back",
                     "agents.moved_on",
                 ],
+            ),
+            (
+                Windows,
+                "a step of a Project's move between machines, which the engines take in their order",
+                &["projects.take_piece", "projects.arrive"],
             ),
             (
                 Windows,
@@ -1770,7 +1779,17 @@ mod tests {
     /// `*-elsewhere`.
     #[test]
     fn only_these_methods_a_guest_reaches() {
-        let marked: [(&str, &str, &[&str]); 9] = [
+        let marked: [(&str, &str, &[&str]); 11] = [
+            (
+                "projects.take_piece",
+                "it carries the moved Project's file here, a piece at a time, for that Project alone",
+                &[],
+            ),
+            (
+                "projects.arrive",
+                "it lands the Project it carried, by this machine's own key, as that Project alone",
+                &[],
+            ),
             (
                 "agents.take_piece",
                 "it carries the packed Task's files here, a piece at a time",

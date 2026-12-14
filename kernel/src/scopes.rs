@@ -26,6 +26,7 @@ pub struct KernelBuilder {
     environment: Arc<dyn Environment>,
     copier: Option<Arc<dyn crate::Copier>>,
     sealer: Option<Arc<dyn crate::Sealer>>,
+    mover: Option<Arc<dyn crate::Mover>>,
     starters: Option<Arc<dyn crate::Starters>>,
     passes: Option<PathBuf>,
     pass_term: std::time::Duration,
@@ -91,6 +92,14 @@ impl KernelBuilder {
     /// 0184, decision 5): the network's. With none, no file is made.
     pub fn sealer(mut self, sealer: impl crate::Sealer) -> Self {
         self.sealer = Some(Arc::new(sealer));
+        self
+    }
+
+    /// What carries a Project's move to another machine of the Person's
+    /// network and asks it there (#3064): the engine's road. With none,
+    /// no Project moves from here.
+    pub fn mover(mut self, mover: impl crate::Mover) -> Self {
+        self.mover = Some(Arc::new(mover));
         self
     }
 
@@ -266,6 +275,7 @@ impl KernelBuilder {
             copier: self.copier,
             back_from: self.back_from,
             sealer: self.sealer,
+            mover: self.mover,
             starters: self.starters,
             named: self.named,
             power: self.power,
@@ -385,6 +395,7 @@ impl Kernel {
             environment: Arc::new(Nowhere),
             copier: None,
             sealer: None,
+            mover: None,
             starters: None,
             passes: None,
             pass_term: passes::TERM,

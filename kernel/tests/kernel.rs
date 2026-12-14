@@ -1448,6 +1448,283 @@ async fn a_project_is_not_handed_on_while_an_effect_of_it_runs() {
     assert!(left.is_none(), "b waits, and goes with the file");
 }
 
+/// Where a move's road gives out, as [`Carrier`] carries it.
+#[derive(Clone, Copy, PartialEq)]
+enum Cut {
+    /// Nowhere: it lands.
+    Not,
+    /// Its pieces came, and it never arrived.
+    BeforeArrive,
+    /// It arrived, and the answer was lost.
+    AfterArrive,
+    /// The target answers nothing at all.
+    Silent,
+}
+
+/// Carries a move to the kernel `there` as the engine does on its road:
+/// the file in pieces, then its arrival, each as a guest of the Project
+/// alone; and asks it there as `by`.
+struct Carrier {
+    there: Arc<Kernel>,
+    by: Participant,
+    cut: Arc<Mutex<Cut>>,
+}
+
+#[async_trait::async_trait]
+impl banda_kernel::Mover for Carrier {
+    async fn carry(&self, _: &Value, id: &str, file: &Path, arrive: Value) -> Result<(), Refusal> {
+        use base64::Engine as _;
+        let cut = *self.cut.lock().unwrap();
+        if cut == Cut::Silent {
+            return Err(Refusal::conflict("the road is cut"));
+        }
+        let project: ProjectId = serde_json::from_value(arrive["project"].clone()).unwrap();
+        let guest = Caller::from(self.by).as_guest(project);
+        let bytes = std::fs::read(file).unwrap();
+        for (n, piece) in bytes.chunks(4096).enumerate() {
+            let data = base64::engine::general_purpose::STANDARD.encode(piece);
+            let piece = json!({ "project": project, "move": id, "at": n * 4096, "data": data });
+            let command = Some(CommandId::new());
+            let took = self
+                .there
+                .call(guest.clone(), "projects.take_piece", None, command, piece);
+            took.await?;
+        }
+        if cut == Cut::BeforeArrive {
+            return Err(Refusal::conflict("the road was cut before it arrived"));
+        }
+        let command = Some(CommandId::new());
+        (self
+            .there
+            .call(guest, "projects.arrive", None, command, arrive))
+        .await?;
+        match cut {
+            Cut::AfterArrive => Err(Refusal::conflict("the road was cut as it arrived")),
+            _ => Ok(()),
+        }
+    }
+
+    async fn ask(&self, _: &Value, method: &str, params: Value) -> Result<Value, Refusal> {
+        if *self.cut.lock().unwrap() == Cut::Silent {
+            return Err(Refusal::conflict("no answer"));
+        }
+        self.there.call(self.by, method, None, None, params).await
+    }
+}
+
+/// Opens the machine at `here` that moves its Projects to `there`, its
+/// road cut as `cut` says.
+async fn open_mover(
+    here: &Path,
+    owner: PersonId,
+    notes: &Notes,
+    there: Arc<Kernel>,
+    cut: Arc<Mutex<Cut>>,
+) -> Arc<Kernel> {
+    let by = Participant::Person(owner);
+    Kernel::builder(here, here.join(".data"), owner)
+        .module(notes.clone())
+        .sealer(Phrased(host_of(here)))
+        .mover(Carrier { there, by, cut })
+        .open()
+        .await
+        .unwrap()
+}
+
+/// `projects.move_to` of `project` to the machine at `there`, as `by`,
+/// once no effect of it runs; a check alone where `check`.
+async fn move_to(
+    kernel: &Kernel,
+    by: impl Into<Caller>,
+    project: ProjectId,
+    there: &Path,
+    check: bool,
+) -> Result<Value, Refusal> {
+    let by = by.into();
+    let ask = json!({
+        "project": project, "to": host_of(there), "name": "there", "seal": "machine-key",
+        "door": { "machine": "there" }, "folder": there.join("Atlas"), "check": check,
+    });
+    for _ in 0..500 {
+        let command = Some(CommandId::new());
+        match kernel
+            .call(by.clone(), "projects.move_to", None, command, ask.clone())
+            .await
+        {
+            Err(refused) if refused.message.contains("runs now") => {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            moved => return moved,
+        }
+    }
+    panic!("an effect of the Project never ended");
+}
+
+/// A Project moves by `projects.move_to`: a check says what stays and how
+/// it lands and moves nothing, and the move carries it whole to the
+/// machine it names, which writes to it there while this one reads it
+/// fenced; its file is left on neither (ADR 0184, decision 7; #3064).
+#[tokio::test]
+async fn a_project_moves_to_another_machine_by_its_method() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let owner = PersonId::new();
+    let (notes, person) = (Notes::default(), Participant::Person(owner));
+    let there = open(b.path(), owner, &notes).await;
+    let cut = Arc::new(Mutex::new(Cut::Not));
+    let here = open_mover(a.path(), owner, &notes, there.clone(), cut).await;
+    let project = create(&here, owner, "Atlas").await;
+    add(&here, person, &project, "first").await.unwrap();
+    let trust = json!({ "project": project.id, "trusted": true });
+    projects(&here, owner, "trust", trust).await.unwrap();
+
+    let none = move_to(&there, person, project.id, a.path(), false).await;
+    assert!(none.unwrap_err().message.contains("moves no Project"));
+    let checked = move_to(&here, person, project.id, b.path(), true)
+        .await
+        .unwrap();
+    assert_eq!(checked["held"], json!([]));
+    assert_eq!(checked["trusted"], json!(true), "a Person's move");
+    assert_eq!(checked["epoch"], Value::Null, "a check moves nothing");
+    let agent = Caller::agent(AgentId::new(), project.id);
+    let by_agent = move_to(&here, agent, project.id, b.path(), true).await;
+    assert_eq!(
+        by_agent.unwrap()["trusted"],
+        json!(false),
+        "never an Agent's"
+    );
+    add(&here, person, &project, "second").await.unwrap();
+
+    let moved = move_to(&here, person, project.id, b.path(), false)
+        .await
+        .unwrap();
+    assert_eq!(moved["epoch"], json!(1));
+    let late = add(&here, person, &project, "late").await.unwrap_err();
+    assert!(late.message.contains("moved to there"), "{late:?}");
+    let landed = there.projects().await.remove(0);
+    assert_eq!(landed.id, project.id);
+    assert!(landed.trusted, "trusted there as here, by a Person's move");
+    add(&there, person, &landed, "third").await.unwrap();
+    let all = json!(["first", "second", "third"]);
+    assert_eq!(notes_of(&there, person, project.id).await, all);
+    for machine in [a.path(), b.path()] {
+        let left = std::fs::read_dir(machine.join(".data/moves")).unwrap();
+        assert_eq!(left.count(), 0, "no move's file is left");
+    }
+}
+
+/// A move cut before it arrived is taken back, and the Project is written
+/// to here again; one whose answer was lost as it arrived is a move; one
+/// the target says nothing of stays fenced, and the next move asks it
+/// first and carries it again (ADR 0184, decision 7).
+#[tokio::test]
+async fn a_move_cut_short_is_taken_back_or_stays_fenced_till_its_target_answers() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let owner = PersonId::new();
+    let (notes, person) = (Notes::default(), Participant::Person(owner));
+    let there = open(b.path(), owner, &notes).await;
+    let cut = Arc::new(Mutex::new(Cut::BeforeArrive));
+    let here = open_mover(a.path(), owner, &notes, there.clone(), cut.clone()).await;
+    let project = create(&here, owner, "Atlas").await;
+    add(&here, person, &project, "first").await.unwrap();
+
+    let refused = move_to(&here, person, project.id, b.path(), false).await;
+    let refused = refused.unwrap_err();
+    assert!(
+        refused.message.contains("it is here as it was"),
+        "{refused:?}"
+    );
+    add(&here, person, &project, "second").await.unwrap();
+    assert!(there.projects().await.is_empty());
+
+    *cut.lock().unwrap() = Cut::Silent;
+    let silent = move_to(&here, person, project.id, b.path(), false).await;
+    let silent = silent.unwrap_err();
+    assert!(silent.message.contains("stays fenced here"), "{silent:?}");
+    let fenced = add(&here, person, &project, "late").await.unwrap_err();
+    assert!(fenced.message.contains("moved to there"), "{fenced:?}");
+
+    *cut.lock().unwrap() = Cut::AfterArrive;
+    let moved = move_to(&here, person, project.id, b.path(), false)
+        .await
+        .unwrap();
+    assert_eq!(moved["epoch"], json!(5), "taken back at 4, unheard at 3");
+    let all = json!(["first", "second"]);
+    assert_eq!(notes_of(&there, person, project.id).await, all);
+    *cut.lock().unwrap() = Cut::Not;
+    let again = move_to(&here, person, project.id, b.path(), false)
+        .await
+        .unwrap();
+    assert_eq!(
+        again["epoch"],
+        json!(5),
+        "it landed there: asked, not carried"
+    );
+}
+
+/// `projects.take_piece` and `projects.arrive` are the only methods of the
+/// kernel's a guest reaches, for its own Project alone, and a member none
+/// of them; a file of another Project than its guest's is not landed.
+#[tokio::test]
+async fn a_guest_reaches_a_move_of_its_own_project_alone() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let owner = PersonId::new();
+    let (notes, person) = (Notes::default(), Participant::Person(owner));
+    let here = open(a.path(), owner, &notes).await;
+    let there = open(b.path(), owner, &notes).await;
+    let project = create(&here, owner, "Atlas").await;
+    let other = ProjectId::new();
+    let guest = Caller::from(person).as_guest(other);
+    let id = Uuid::new_v4().to_string();
+    let piece = |project: ProjectId| json!({ "project": project, "move": id, "at": 0, "data": "" });
+    let call = |by: Caller, method: &'static str, params: Value| {
+        there.call(by, method, None, Some(CommandId::new()), params)
+    };
+
+    let member = call(person.into(), "projects.take_piece", piece(other)).await;
+    assert_eq!(member.unwrap_err().code, Code::Forbidden, "a member's");
+    let elsewhere = call(guest.clone(), "projects.take_piece", piece(project.id)).await;
+    assert_eq!(
+        elsewhere.unwrap_err().code,
+        Code::Forbidden,
+        "another Project"
+    );
+    let listed = call(guest.clone(), "projects.list", Value::Null).await;
+    assert_eq!(listed.unwrap_err().code, Code::Forbidden, "no other method");
+
+    // The file of `project`, carried as `other`'s, is refused and goes.
+    hand_on(&here, project.id, &host_of(b.path()), "there", person).await;
+    let file = a.path().join("atlas.banda");
+    let sealed = banda_kernel::SealedFor::Machine("machine-key".to_owned());
+    let made = std::fs::File::create(&file).unwrap();
+    here.pack(project.id, sealed, made).await.unwrap();
+    let bytes = std::fs::read(&file).unwrap();
+    let data = {
+        use base64::Engine as _;
+        base64::engine::general_purpose::STANDARD.encode(&bytes)
+    };
+    let piece = json!({ "project": other, "move": id, "at": 0, "data": data });
+    call(guest.clone(), "projects.take_piece", piece)
+        .await
+        .unwrap();
+    let sha256 = {
+        use sha2::Digest as _;
+        let hash = sha2::Sha256::digest(&bytes);
+        hash.iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    };
+    let folder = b.path().join("Atlas");
+    let arrive = json!({
+        "project": other, "move": id, "sha256": sha256, "folder": folder, "trusted": false,
+    });
+    let refused = call(guest.clone(), "projects.arrive", arrive.clone()).await;
+    let refused = refused.unwrap_err();
+    assert!(refused.message.contains("another Project"), "{refused:?}");
+    assert!(there.projects().await.is_empty() && !folder.exists());
+    let gone = call(guest, "projects.arrive", arrive).await.unwrap_err();
+    assert_eq!(gone.code, Code::NotFound, "its file went: {gone:?}");
+}
+
 /// Every path beneath `root`.
 fn walkdir(root: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();

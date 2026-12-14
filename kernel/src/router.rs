@@ -656,6 +656,7 @@ impl Kernel {
                 only,
                 command,
                 strict,
+                guest,
             };
             let machine = self.machine.as_deref();
             let ask = crate::members::Asked { own, machine };
@@ -665,7 +666,7 @@ impl Kernel {
             && let Some(right) = Self::method_right(own)
         {
             no_copy(method, copy)?;
-            guest_only(guest, false, method)?;
+            guest_only(guest, Self::own_guests(own), method)?;
             access::within(only, project.or(only))?;
             let trusted = self.trusts(only).await;
             self.members.allows(&participant, right, trusted)?;
@@ -675,6 +676,7 @@ impl Kernel {
                 only,
                 command,
                 strict,
+                guest,
             };
             // Boxed: inline, the kernel's own methods grew every call's
             // future past the stack of Windows' threads (#3302).

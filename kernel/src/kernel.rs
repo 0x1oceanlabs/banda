@@ -57,6 +57,8 @@ pub struct Kernel {
     pub(crate) back_from: Option<String>,
     /// What seals a Project's file and opens it (ADR 0184, decision 5).
     pub(crate) sealer: Option<Arc<dyn crate::Sealer>>,
+    /// What carries a Project's move to another machine (#3064).
+    pub(crate) mover: Option<Arc<dyn crate::Mover>>,
     /// What says who started a Task (ADR 0179, decision 21).
     pub(crate) starters: Option<Arc<dyn crate::Starters>>,
     /// What this host is called and drawn by, as it is now; none when the

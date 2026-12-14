@@ -32,6 +32,7 @@ use crate::{CommandId, Error, Participant, PersonId, ProjectId, ProjectSummary, 
 use banda_system::kernel::{Dir, Found};
 use rusqlite::{Connection, MAIN_DB, OpenFlags};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -166,6 +167,30 @@ pub trait Sealer: Send + Sync + 'static {
     ) -> Result<Box<dyn Sealing>, Refusal>;
 }
 
+/// What carries a Project's move to another machine of the Person's
+/// network and asks it there (ADR 0184, decision 7; #3064): the engine
+/// gives it, on the one road it reaches other machines by. The kernel
+/// names no road: `door` is the engine's own word for the machine, as
+/// `projects.move_to` was given it, passed through.
+#[async_trait::async_trait]
+pub trait Mover: Send + Sync + 'static {
+    /// Carries the file `file` to the machine `door` names as the move
+    /// `id`, in pieces through its `projects.take_piece`, then lands it
+    /// there by `projects.arrive`, asked `arrive`. Answers once it landed;
+    /// refused in words where it did not, or where that is not known.
+    async fn carry(
+        &self,
+        door: &Value,
+        id: &str,
+        file: &Path,
+        arrive: Value,
+    ) -> Result<(), Refusal>;
+
+    /// Asks the machine `door` names `method` with `params`: a move asks
+    /// whether it landed (`projects.landed`).
+    async fn ask(&self, door: &Value, method: &str, params: Value) -> Result<Value, Refusal>;
+}
+
 /// Whom a Project's file is sealed to.
 pub enum SealedFor {
     /// The keys of the Person whose file it is: a backup.
@@ -288,7 +313,7 @@ impl Kernel {
 
     /// What every module this engine has, run in a Project or not, keeps
     /// in a Project's data for its machine alone.
-    fn stays(&self) -> Result<Vec<String>, Refusal> {
+    pub(crate) fn stays(&self) -> Result<Vec<String>, Refusal> {
         let modules = self.runs().modules.clone();
         let stays = modules
             .iter()
@@ -305,6 +330,18 @@ impl Kernel {
         from: impl Read + Send + 'static,
         by: Opening,
         landing: Landing,
+    ) -> Result<(Contents, ProjectSummary), Refusal> {
+        self.unpack_of(from, by, landing, None).await
+    }
+
+    /// [`Kernel::unpack`], of the Project `only` alone where it says one:
+    /// a move's file lands only as the Project its guest was expected for.
+    pub(crate) async fn unpack_of(
+        &self,
+        from: impl Read + Send + 'static,
+        by: Opening,
+        landing: Landing,
+        only: Option<ProjectId>,
     ) -> Result<(Contents, ProjectSummary), Refusal> {
         let sealer = self.sealer()?;
         let folder = folder_to_be(&landing.folder)?;
@@ -324,7 +361,7 @@ impl Kernel {
         }
         banda_system::kernel::folder_made(&folder).map_err(Error::from)?;
         // What it lands is taken away again where it does not land whole.
-        let landed = self.land(&folder, sealer, from, by, landing).await;
+        let landed = self.land(&folder, sealer, from, by, landing, only).await;
         if landed.is_err() {
             match made {
                 true => drop(crate::host::remove_all(&folder)),
@@ -344,6 +381,7 @@ impl Kernel {
         from: impl Read + Send + 'static,
         by: Opening,
         landing: Landing,
+        only: Option<ProjectId>,
     ) -> Result<(Contents, ProjectSummary), Refusal> {
         let folder = folder_found(folder)?;
         self.not_bandas(&folder)?;
@@ -370,6 +408,11 @@ impl Kernel {
             // its own, till their logs say which is whose (#3064).
             let mut meets = None;
             let read = read(from, &projects, &stays, |manifest| {
+                if only.is_some_and(|only| only != manifest.id) {
+                    return Err(Refusal::forbidden(
+                        "This file is of another Project than the one its move was expected for.",
+                    ));
+                }
                 if landing.copy {
                     manifest.id = ProjectId::new();
                     manifest.command = CommandId::new();
