@@ -189,6 +189,8 @@ test("a machine back from away updates its calls silently, and what comes after 
   const { window, say } = fakeWindow({ r: [working("t1"), working("t2")] })
   const teller = startTelling(window)
   const away = (one: Listed): Listed => ({ ...one, away: true })
+  // Why it tells nothing, said where only a window test keeps it (#1703).
+  const said = vi.spyOn(console, "debug").mockImplementation(() => {})
 
   // arc goes away; back, both ended while it was away: nothing is told.
   say({ r: [away(working("t1")), away(working("t2"))] })
@@ -211,6 +213,12 @@ test("a machine back from away updates its calls silently, and what comes after 
   })
   await vi.advanceTimersByTimeAsync(GATHER)
   expect(toasts()).toEqual(["r:t3"])
+  expect(said.mock.calls.flat()).toEqual([
+    "banda: teller: not told, arc was away r:t1",
+    "banda: teller: not told, arc was away r:t2",
+    "banda: teller: toasted r:t3",
+  ])
+  said.mockRestore()
   teller.stop()
   toast.dismiss()
 })

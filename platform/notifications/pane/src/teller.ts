@@ -57,6 +57,11 @@ export function startTelling(
   let gathered: Call[] = []
   let last: Played | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
+  // What it did with a call, and why one was not told, at debug level,
+  // which no log of a Person's window keeps: a window test that fails
+  // keeps it, to say why its toast never came (#1703).
+  const said = (what: string, key: string) =>
+    console.debug(`banda: teller: ${what} ${key}`)
   // The toasts up, and the notices the desktop shows: one per thing, and
   // one for many.
   const toasted = new Set<string>()
@@ -78,9 +83,16 @@ export function startTelling(
   // not told.
   const withdraw = (keys: readonly string[]) => {
     const had = summarized.size
-    gathered = gathered.filter((call) => !keys.includes(call.key))
+    gathered = gathered.filter((call) => {
+      const kept = !keys.includes(call.key)
+      if (!kept) said("not told, gone or looked at as it gathered", call.key)
+      return kept
+    })
     for (const key of keys) {
-      if (toasted.delete(key)) toast.dismiss(key)
+      if (toasted.delete(key)) {
+        said("toast withdrawn", key)
+        toast.dismiss(key)
+      }
       if (noticed.delete(key)) desktop?.withdraw(key)
       summarized.delete(key)
     }
@@ -165,7 +177,9 @@ export function startTelling(
     const chimes: Chime[] = []
     const notices: Call[] = []
     for (const call of news.values()) {
-      const telling = tell(call.chime, window.sight(call), notify, quiet, own)
+      const sight = window.sight(call)
+      const telling = tell(call.chime, sight, notify, quiet, own)
+      said(telling.toast ? "toasted" : `no toast, ${sight}`, call.key)
       if (telling.sound) chimes.push(call.chime)
       const told = toldOfCall(call, notify.detail, projectNameOf(call.project))
       if (telling.toast || telling.system) keep(told)
@@ -215,13 +229,18 @@ export function startTelling(
     const projects = new Set(Object.keys(lists))
     // While Quiet is on, nothing is news, so none is told as it ends
     // either (ADR 0098, decision 21).
-    const news = window.quiet()
-      ? []
-      : fresh.filter(
-          (call) =>
-            known.has(call.project) &&
-            (call.host === undefined || !away.has(call.host))
-        )
+    const quiet = window.quiet()
+    const news = fresh.filter((call) => {
+      const why = quiet
+        ? "Quiet"
+        : !known.has(call.project)
+          ? "its Project's first list"
+          : call.host !== undefined && away.has(call.host)
+            ? `${call.host} was away`
+            : undefined
+      if (why) said(`not told, ${why}`, call.key)
+      return why === undefined
+    })
     known = projects
     away = hostsAway(lists)
     withdraw(gone.map((call) => call.key))

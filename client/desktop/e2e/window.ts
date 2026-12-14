@@ -291,6 +291,14 @@ export async function startWindow({
     })
   }, GONE)
   const page = await app.firstWindow()
+  // The page's own lines at debug level, as the teller's of why it told
+  // nothing, which a Person's window keeps nowhere: kept if the test
+  // fails (`keepIfFailed`).
+  const debug: string[] = []
+  page.on("console", (message) => {
+    if (message.type() === "debug" && message.text().startsWith("banda: "))
+      debug.push(`${new Date().toISOString()} ${message.text()}`)
+  })
   // A headless screen is small; the window takes a laptop's size.
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800)
@@ -339,9 +347,30 @@ export async function startWindow({
     },
     close: async () => {
       await app.close()
+      await keepIfFailed(dir, debug)
       rmSync(dir, { recursive: true, force: true })
     },
   }
+}
+
+/**
+ * What the window of a test that failed said, kept with its result, in
+ * `test-results/`, which `ci` uploads: its `window.log`, and its page's
+ * lines at debug level (#1703). A window closed outside a test, as in
+ * `afterAll`, keeps nothing.
+ */
+async function keepIfFailed(dir: string, debug: readonly string[]) {
+  let info: ReturnType<typeof test.info>
+  try {
+    info = test.info()
+  } catch {
+    return
+  }
+  if (info.status === info.expectedStatus) return
+  const log = read(join(dir, "state/logs/window.log"))
+  const kept = { "window.log": log, "page debug.log": debug.join("\n") }
+  for (const [name, body] of Object.entries(kept))
+    if (body) await info.attach(name, { body, contentType: "text/plain" })
 }
 
 /**
