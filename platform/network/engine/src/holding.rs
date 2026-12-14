@@ -752,6 +752,45 @@ mod tests {
         live.abort();
     }
 
+    /// #3352: as a record changes, as Add's hand changes it, a relay it
+    /// still names keeps the connection the hold carried, which the
+    /// page's session rides; another relay lets it go.
+    #[tokio::test]
+    async fn a_record_that_changed_keeps_the_relay_s_connection_it_still_names() {
+        use crate::dialled::tests::{a_door_near, get, kept, near_here};
+        let (_held, _door, near, host_key) = a_door_near().await;
+        let (_dir, here) = near_here(&near);
+        let relay = "http://127.0.0.1:9";
+        let seed = Seed([9; 32]);
+        let carried = |relay: &str| Carried {
+            paired: here.clone(),
+            seed: seed.clone(),
+            host_key: host_key.clone(),
+            relay: Some(relay.to_owned()),
+        };
+        let dialler = &here.0.dialler;
+        let port = (dialler.port_kept(seed.clone(), &host_key, relay, None).await).unwrap();
+        let answered = tokio::time::timeout(Duration::from_secs(20), get(port)).await;
+        assert!(answered.expect("the door answers").ends_with("the door"));
+        assert_eq!(kept(dialler).await, 1, "the go's connection is kept");
+        let machine = |relay: Option<&str>| Machine {
+            name: "devbox".to_owned(),
+            host_key: host_key.clone(),
+            door: None,
+            relay: relay.map(str::to_owned),
+            device: DeviceId::new(),
+        };
+        // Its device changed, its relay did not: the connection stays.
+        let mut held = carried(relay);
+        held.changed(Some(&machine(Some(relay)))).await;
+        drop(held);
+        tokio::task::yield_now().await;
+        assert_eq!(kept(dialler).await, 1, "kept for the next go");
+        // Its relay went: the connection goes with it.
+        carried(relay).changed(Some(&machine(None))).await;
+        assert_eq!(kept(dialler).await, 0, "let go of");
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_door_that_refuses_the_device_through_the_relay_ends_the_hold_there() {
         let roads = Arc::new(Roads::default());
