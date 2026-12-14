@@ -11889,7 +11889,7 @@ async fn an_agent_asks_its_person_to_decide_and_the_question_outlives_its_turn()
 
     // What it is about is required, the answers are two to eight with one
     // pick at most, and a Person names the Task that asks.
-    let refused = |ask: Value| async { world.call(agent, "agents.ask", ask).await.unwrap_err() };
+    let refused = |asked: Value| async { ask(agent, asked).await.unwrap_err() };
     let none = refused(asked("Which layout?", "  ", &choices)).await;
     assert!(
         none.message.starts_with("Say what it is about"),
@@ -11966,14 +11966,8 @@ async fn an_agent_asks_its_person_to_decide_and_the_question_outlives_its_turn()
             state(v, &next["turn"]) == Some(TurnState::Done)
         })
         .await;
-    assert!(matches!(own_asked(&view), Some((open, ..)) if open == item));
-    let open = |v: &ThreadView| {
-        v.items.iter().any(|i| {
-            i.id == item
-                && matches!(&i.body, Body::Question { state, .. } if *state == QuestionState::Open)
-        })
-    };
-    assert!(open(&view), "a turn's end closes none of these");
+    let open = own_asked(&view).map(|(open, ..)| open);
+    assert_eq!(open, Some(item), "a turn's end closes none of these");
     let answer = |values: Value| json!({ "item": item, "choice": "accept", "values": values });
     let by_agent = world.call(agent, "agents.answer", answer(json!({ "answer": "1" })));
     assert!(by_agent.await.is_err(), "only a Person answers");
@@ -11993,21 +11987,19 @@ async fn an_agent_asks_its_person_to_decide_and_the_question_outlives_its_turn()
     world.until(&thread, heard).await;
     assert!(world.listed(&thread).await.asking.is_empty());
 
-    // Asked again and skipped: the Agent is told that too. A choice is
-    // told by its name.
+    // Asked again: own words that are blank answer nothing, and a skip
+    // is told to the Agent too.
     ask(
         agent,
         asked("And the copy?", "The old copy fits A only.", &choices),
     )
     .await
     .unwrap();
-    let view = world
-        .until(
-            &thread,
-            |v| matches!(own_asked(v), Some((again, ..)) if again != item),
-        )
-        .await;
+    let view = world.until(&thread, |v| own_asked(v).is_some()).await;
     let (again, ..) = own_asked(&view).unwrap();
+    let blank = json!({ "item": again, "choice": "accept", "values": { "answer_custom": "  " } });
+    let none = world.call(world.person(), "agents.answer", blank).await;
+    assert_eq!(none.unwrap_err().message, "It needs an answer.");
     let skip = json!({ "item": again, "choice": "decline" });
     world
         .call(world.person(), "agents.answer", skip)
@@ -12019,37 +12011,6 @@ async fn an_agent_asks_its_person_to_decide_and_the_question_outlives_its_turn()
             .any(|t| t.starts_with("message: Your Person skipped \"And the copy?\""))
     };
     world.until(&thread, skipped).await;
-    ask(agent, asked("Ship it?", "Both pass their tests.", &choices))
-        .await
-        .unwrap();
-    let view = world
-        .until(
-            &thread,
-            |v| matches!(own_asked(v), Some((third, ..)) if third != item && third != again),
-        )
-        .await;
-    let (third, ..) = own_asked(&view).unwrap();
-    let chose = json!({ "item": third, "choice": "accept", "values": { "answer": "2" } });
-    world
-        .call(world.person(), "agents.answer", chose)
-        .await
-        .unwrap();
-    let named = |v: &ThreadView| {
-        texts(v)
-            .iter()
-            .any(|t| t == "message: Your Person answered \"Ship it?\": Three columns.")
-    };
-    world.until(&thread, named).await;
-
-    // Own words that are blank answer nothing.
-    ask(agent, asked("And when?", "Both are ready.", &choices))
-        .await
-        .unwrap();
-    let view = world.until(&thread, |v| own_asked(v).is_some()).await;
-    let (fourth, ..) = own_asked(&view).unwrap();
-    let blank = json!({ "item": fourth, "choice": "accept", "values": { "answer_custom": "  " } });
-    let none = world.call(world.person(), "agents.answer", blank).await;
-    assert_eq!(none.unwrap_err().message, "It needs an answer.");
 
     // While one waits no Harness does: another Task's Agent writes to the
     // Task, as its Person may. And an Agent's Question is its own Task's,

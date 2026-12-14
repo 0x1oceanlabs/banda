@@ -358,22 +358,26 @@ mod tests {
         assert!(history.text.contains(&format!("task {thread}")));
     }
 
-    #[test]
-    fn a_handoff_leaves_a_sub_agent_and_its_question_out() {
-        let lane = crate::model::SubagentId::new();
-        let question = |sub| Item {
+    /// A Question as `app` asked it, a sub-agent's when `sub` names one.
+    fn question(
+        title: &str,
+        state: QuestionState,
+        sub: Option<crate::model::SubagentId>,
+        app: Option<&str>,
+    ) -> Item {
+        Item {
             body: Body::Question {
-                title: "Run pnpm test?".into(),
+                title: title.into(),
                 choices: Vec::new(),
                 form: None,
                 plan: None,
-                state: crate::model::QuestionState::Answered,
-                answer: Some("allow".into()),
+                answer: (state == QuestionState::Answered).then(|| "allow".into()),
+                state,
                 values: None,
                 sub,
                 crew: None,
                 start: None,
-                app: None,
+                app: app.map(Into::into),
                 moves_to: None,
                 answered_by: None,
                 about: None,
@@ -381,7 +385,13 @@ mod tests {
                 held: None,
             },
             ..message(false, "")
-        };
+        }
+    }
+
+    #[test]
+    fn a_handoff_leaves_a_sub_agent_and_its_question_out() {
+        let lane = crate::model::SubagentId::new();
+        let question = |sub| question("Run pnpm test?", QuestionState::Answered, sub, None);
         let anchor = Item {
             body: Body::Subagent { subagent: lane },
             ..message(false, "")
@@ -405,26 +415,7 @@ mod tests {
 
     #[test]
     fn a_handoff_says_what_the_agent_asked_with_ask_and_still_waits_on() {
-        let asked = |app: &str, state, title: &str| Item {
-            body: Body::Question {
-                title: title.into(),
-                choices: Vec::new(),
-                form: None,
-                plan: None,
-                state,
-                answer: None,
-                values: None,
-                sub: None,
-                crew: None,
-                start: None,
-                app: Some(app.into()),
-                moves_to: None,
-                about: Some("| A | B |".into()),
-                note: None,
-                held: None,
-            },
-            ..message(false, "")
-        };
+        let asked = |app, state, title| question(title, state, None, Some(app));
         let own = crate::own_asks::APP;
         let items = [
             message(true, "Compare them"),

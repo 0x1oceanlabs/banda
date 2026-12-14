@@ -6,7 +6,8 @@ import type { Input } from "./Input";
  */
 export type Field = { id: string, 
 /**
- * Its label: the Harness's title, or else its ID.
+ * Its label: the Harness's title, or else its ID; none where the
+ * Question's own title asks already.
  */
 title: string, description?: string, 
 /**

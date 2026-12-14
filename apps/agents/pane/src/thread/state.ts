@@ -750,10 +750,14 @@ export function byOther(question: Pick<QuestionBody, "sub" | "crew">): boolean {
   return question.sub !== undefined || question.crew !== undefined
 }
 
+/** Who asks what an Agent asked with Banda's `ask`: the engine's
+ * `own_asks::APP`. */
+const OWN_ASK = "agents.asks"
+
 /** Whether the Agent asked it with Banda's `ask`: Banda keeps it past
- * its turn, so it holds none, and it says what it is about (ADR 0191). */
-export function kept(question: Pick<QuestionBody, "about">): boolean {
-  return question.about !== undefined
+ * its turn, so it holds none (ADR 0191). */
+export function kept(question: Pick<QuestionBody, "app">): boolean {
+  return question.app === OWN_ASK
 }
 
 /** The Question the Agent waits on, if any: the first of its own still

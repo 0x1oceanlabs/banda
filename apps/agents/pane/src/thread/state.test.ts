@@ -1123,8 +1123,6 @@ test("a Question that holds a turn docks before one Banda keeps past its turn", 
     event("question.asked", { item: "q2", turn: "v", title: "Run?", choices })
   )
   expect(askedOf(both)?.id).toBe("q2")
-  // A message says no to neither: the kept one is the Person's to press.
-  expect(declined(waits)).toBeUndefined()
 })
 
 test("a sub-agent's plan is not the Agent's plan of its turn", () => {

@@ -1,4 +1,4 @@
-import { Fragment, useImperativeHandle, useRef, useState } from "react"
+import { Fragment, useImperativeHandle, useMemo, useRef, useState } from "react"
 import type { Engine } from "@banda/contract"
 import type { Choice, ToolKind } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
@@ -51,7 +51,7 @@ import {
 } from "./asking"
 import type { Values } from "./form"
 import { KeyHint, Preview, QuestionForm, Words } from "./QuestionForm"
-import type { Asked, QuestionBody } from "../thread/state"
+import { type Asked, kept, type QuestionBody } from "../thread/state"
 
 /** How a Question is answered: with one of its choices, and what its form
  * holds. */
@@ -189,9 +189,8 @@ export function QuestionDrawer({
   onAnswer: Answer
   keys?: React.Ref<AnswerKeys>
 }) {
-  const { title, choices, form, start, note, moves_to } = item.body
-  // What it is about, in the asker's words: only Banda's own `ask` says.
-  const told = item.body.about
+  // `told`: what it is about, in the asker's words (ADR 0191).
+  const { title, choices, form, start, note, moves_to, about: told } = item.body
   const [folded, setFolded] = useState(false)
   const { words, detail } = wordsOf(item.body, about, name)
   const answers = answersOf(choices)
@@ -307,7 +306,7 @@ export function QuestionDrawer({
               <QuestionForm
                 form={form}
                 choices={choices}
-                pick={told ? `${shortName}'s pick` : undefined}
+                pickLabel={kept(item.body) ? `${shortName}'s pick` : undefined}
                 answering={answering}
                 onAnswer={onAnswer}
                 enter={formEnter}
@@ -331,14 +330,17 @@ export function QuestionDrawer({
  * press, drawn as a reply is. The answers stay in sight under it. */
 function About({ children }: { children: string }) {
   const [open, setOpen] = useState(false)
-  const holds = holdsOf(children)
+  const [lead, holds] = useMemo(
+    () => [leadOf(children), holdsOf(children)],
+    [children]
+  )
   return (
     <div className="mt-1 flex flex-col items-start gap-1">
       {open ? (
         <Words className="max-h-64 w-full overflow-y-auto">{children}</Words>
       ) : (
         <p className="line-clamp-2 text-ui wrap-break-word text-muted-foreground">
-          {leadOf(children)}
+          {lead}
         </p>
       )}
       <Button

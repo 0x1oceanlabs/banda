@@ -17,7 +17,7 @@
 use crate::asks::{self, Ask};
 use crate::model::{Body, Field, FieldValue, Input, OptionChoice, ThreadId, UNTITLED, Values};
 use crate::rules::title::a_line;
-use crate::{Message, Target, send, store, switching};
+use crate::{store, switching};
 use banda_harnesses::{Harness, Harnesses};
 use banda_kernel::{Error, Fence, Participant, Refusal, Tx};
 use schemars::JsonSchema;
@@ -128,11 +128,8 @@ pub fn ask(
         [one] => format!("Move {count} from {one} to {}?", to.name),
         _ => format!("Move {count} to {}?", to.name),
     };
-    let turn = match store::running(tx.sql(), own)? {
-        Some(running) => Some(running.id),
-        None => store::latest_ended(tx.sql(), own)?,
-    };
-    let turn = turn.ok_or_else(|| Refusal::conflict("Your Task has had no turn yet."))?;
+    let turn = asks::turn_of(tx.sql(), own)?
+        .ok_or_else(|| Refusal::conflict("Your Task has had no turn yet."))?;
     let field = Field {
         id: TASKS.to_owned(),
         title: "Tasks".to_owned(),
@@ -201,13 +198,7 @@ pub fn decided(
             Err(why) => format!("Your Person said yes, but nothing moved: {why}"),
         }
     };
-    let message = Message {
-        text: says,
-        images: Vec::new(),
-    };
-    let target = Target::Thread(asker);
-    send(tx, author, target, message, None, false, None, fence)?;
-    Ok(())
+    asks::told(tx, fence, author, asker, says)
 }
 
 /// Moves each Task of `form` its Person ticked in `values` to `to`, and

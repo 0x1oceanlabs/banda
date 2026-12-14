@@ -499,7 +499,8 @@ pub struct Choice {
 #[ts(export, export_to = "agents/")]
 pub struct Field {
     pub id: String,
-    /// Its label: the Harness's title, or else its ID.
+    /// Its label: the Harness's title, or else its ID; none where the
+    /// Question's own title asks already.
     pub title: String,
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]

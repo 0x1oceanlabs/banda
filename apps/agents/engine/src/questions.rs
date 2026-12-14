@@ -427,8 +427,13 @@ impl Filled {
 /// takes, and every required one filled in, or answered in the Person's
 /// own words.
 fn fits(fields: &[Field], given: &Values) -> Result<(), Refusal> {
+    // A field by its title, or "It" where the Question's own title asks.
+    let named = |field: &Field| match field.title.as_str() {
+        "" => "It".to_owned(),
+        title => format!("\"{title}\""),
+    };
     let wrong =
-        |field: &Field| Refusal::invalid(format!("\"{}\" does not take that answer.", field.title));
+        |field: &Field| Refusal::invalid(format!("{} does not take that answer.", named(field)));
     for id in given.keys() {
         if !fields.iter().any(|f| f.id == *id) {
             return Err(Refusal::invalid(format!("The form has no field \"{id}\".")));
@@ -441,11 +446,8 @@ fn fits(fields: &[Field], given: &Values) -> Result<(), Refusal> {
             let own = field.other.as_ref().and_then(|other| given.get(other));
             let own = matches!(own, Some(FieldValue::Text(own)) if !own.trim().is_empty());
             if field.required && !own {
-                // A form of one question has no title of its own.
-                return Err(Refusal::invalid(match field.title.as_str() {
-                    "" => "It needs an answer.".to_owned(),
-                    title => format!("\"{title}\" needs an answer."),
-                }));
+                let needs = format!("{} needs an answer.", named(field));
+                return Err(Refusal::invalid(needs));
             }
             continue;
         };
