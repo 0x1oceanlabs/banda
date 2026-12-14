@@ -89,7 +89,7 @@ export function followMachineTabs(
   one.followers += 1
   if (one.stream?.engine !== engine) {
     one.stream?.stop()
-    one.lent = NONE
+    put(one, one.tabs, NONE)
     const stream: Stream = { engine, stop: () => {}, said: false, over: false }
     one.stream = stream
     stream.stop = engine.stream(
@@ -123,7 +123,7 @@ export function followMachineTabs(
     queueMicrotask(() => {
       if (one.followers > 0 || !one.stream) return
       one.stream.stop()
-      one.lent = NONE
+      put(one, one.tabs, NONE)
       one.stream = null
     })
   }
@@ -171,14 +171,16 @@ export function useMachineTabs(
  * The tab lent from this window whose page is `contents` (its web
  * contents' ID), as the machine of `project` says it while an Agent's
  * Task asks the Person for its site there (#3027): its Agent, the site
- * and the Question. None while nothing asks, or no list is followed.
+ * and the Question; of two on one tab, the newer, as the page has most
+ * likely gone on to its site. None while nothing asks, or no list is
+ * followed.
  */
 export function lentAsk(
   project: ProjectId,
   contents: number | null
 ): SeenTab | undefined {
   if (contents === null) return undefined
-  return of(project).lent.find((tab) => tab.id === contents)
+  return of(project).lent.findLast((tab) => tab.id === contents)
 }
 
 /** `lentAsk`, drawn again as it changes. */
