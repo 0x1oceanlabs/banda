@@ -1519,7 +1519,7 @@ const FILE_WRITES: &[(&str, usize)] = &[
     ("platform/skill/src/lib.rs", 3),
     // The updates module: a release taken, and what `banda-update` keeps
     // beside the engine's copies.
-    ("platform/updates/engine/src/guard.rs", 5),
+    ("platform/updates/engine/src/guard.rs", 2),
     ("platform/updates/engine/src/lib.rs", 6),
     ("platform/updates/engine/src/take.rs", 11),
     // The fake agent's files: a test's tool.

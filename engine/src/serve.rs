@@ -365,7 +365,10 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         });
     // While its stores open, which an update's steps can make long, it
     // says so with the kernel's beat, for the update's guard (#3373).
-    let beating = tokio::spawn(say_opening(places.state.clone()));
+    let beating = tokio::spawn(banda_updates::guard::say_opening(
+        places.state.clone(),
+        env!("BANDA_VERSION"),
+    ));
     let opening = builder.open();
     let opened = tokio::select! {
         opened = opening => Some(opened),
@@ -724,26 +727,6 @@ fn carried(program: &Path) -> (Option<Carried>, Option<Node>) {
         ),
     }
     (carried, node)
-}
-
-/// Says in `state`, each few seconds while the engine opens, when the
-/// kernel last stepped or copied a store: a beat the update's guard waits
-/// on past its grace (#3373). Nothing while no store steps.
-async fn say_opening(state: std::path::PathBuf) {
-    let mut every = tokio::time::interval(std::time::Duration::from_secs(5));
-    loop {
-        every.tick().await;
-        let Some(beat) = banda_kernel::stepped_at() else {
-            continue;
-        };
-        let opening = banda_updates::guard::Opening {
-            version: env!("BANDA_VERSION").to_owned(),
-            beat,
-        };
-        if let Err(error) = banda_updates::guard::keep_opening(&state, &opening) {
-            tracing::warn!(%error, "that the engine opens is not said");
-        }
-    }
 }
 
 #[cfg(test)]

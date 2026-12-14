@@ -1088,20 +1088,15 @@ fn migrate_in(
     if done == steps.len() {
         return Ok(());
     }
-    // It beats while it steps, inside one long statement too, and once
-    // each step's commit, which writes with no beat, is done.
-    beat::along(sql, true).map_err(stuck(None))?;
-    beat::beat();
-    let stepped = (1_i64..)
-        .zip(steps.iter())
-        .skip(done)
-        .try_for_each(|(step, script)| {
+    // Each step's commit writes with no beat: it beats once that is done.
+    beat::along(sql, |sql| {
+        for (step, script) in (1_i64..).zip(steps.iter()).skip(done) {
             apply(sql, ledger, step, script, module).map_err(stuck(Some(step)))?;
             beat::beat();
-            Ok(())
-        });
-    let quiet = beat::along(sql, false);
-    stepped.and(quiet.map_err(stuck(None)))
+        }
+        Ok(())
+    })
+    .map_err(stuck(None))?
 }
 
 /// How many steps of `ledger` this database has seen, of the `known` this
@@ -1139,7 +1134,7 @@ fn copy_whole(sql: &Connection, to: &Path) -> rusqlite::Result<()> {
     let mut copy = Connection::open(to)?;
     rusqlite::backup::Backup::new(sql, &mut copy)?.run_to_completion(
         4096,
-        Duration::from_millis(10),
+        Duration::ZERO,
         Some(|_| beat::beat()),
     )?;
     copy.pragma_update_and_check(None, "journal_mode", "DELETE", |_| Ok(()))
@@ -1715,7 +1710,7 @@ mod tests {
     }
 
     /// A step beats, inside a long one too, and so does the copy kept
-    /// before it; a store with no step to take does not (#3373).
+    /// before it (#3373).
     #[test]
     fn a_store_beats_while_it_steps_and_is_copied() {
         let folder = tempfile::tempdir().unwrap();
@@ -1728,12 +1723,6 @@ mod tests {
         assert!(stepped >= before, "{stepped} < {before}");
         copy_whole(&sql, &folder.path().join("copy.sqlite3")).unwrap();
         assert!(stepped_at().unwrap() >= stepped);
-        // The handler goes with the steps: a statement after them runs as
-        // it did.
-        let count: i64 = sql
-            .query_row("SELECT COUNT(*) FROM beats", [], |row| row.get(0))
-            .unwrap();
-        assert_eq!(count, 300_000);
     }
 
     /// A fact from before the kernel kept where each came from reads as

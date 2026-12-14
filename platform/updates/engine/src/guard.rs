@@ -7,6 +7,7 @@
 //! moves (#3373).
 
 use crate::UpdateState;
+use banda_kernel::host::write_private_unsynced;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -21,19 +22,19 @@ const HISTORY_MS: i64 = 30 * 60 * 1000;
 /// How long the beat of a copy that steps its stores may stand still
 /// before it is taken as hung. A step that rewrites a 4 GB store's table
 /// took 80 s on devbox's disk (#3373), and it beats inside that step.
-pub const STILL_MS: i64 = 60 * 1000;
+const STILL_MS: i64 = 60 * 1000;
 
 /// The file in the state folder, beside `engine.json`, where a copy says
 /// it opens.
-pub const OPENING: &str = "opening.json";
+const OPENING: &str = "opening.json";
 
 /// What a copy says while it opens, before it answers on its version: its
 /// version, and when the kernel last stepped or copied a store in it
 /// ([`banda_kernel::stepped_at`]).
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Opening {
-    pub version: String,
-    pub beat: i64,
+    version: String,
+    beat: i64,
 }
 
 /// What `opening.json` in `state` says.
@@ -42,16 +43,29 @@ pub fn opening(state: &Path) -> Option<Opening> {
 }
 
 /// Says `opening` in `state`: whole or not at all.
-pub fn keep_opening(state: &Path, opening: &Opening) -> std::io::Result<()> {
-    put(state, OPENING, &serde_json::to_vec(opening)?)
+fn keep_opening(state: &Path, opening: &Opening) -> std::io::Result<()> {
+    write_private_unsynced(&state.join(OPENING), &serde_json::to_vec(opening)?)
 }
 
-/// Writes `text` as `name` in `dir`, whole or not at all: beside it first,
-/// then over it.
-fn put(dir: &Path, name: &str, text: &[u8]) -> std::io::Result<()> {
-    let fresh = dir.join(format!(".{name}.new"));
-    std::fs::write(&fresh, text)?;
-    std::fs::rename(&fresh, dir.join(name))
+/// Says in `state` each 5 s, while the engine that runs `version` opens
+/// and until it is dropped, when the kernel last stepped or copied a
+/// store, once that moved: nothing while no store steps.
+pub async fn say_opening(state: std::path::PathBuf, version: &str) {
+    let mut every = tokio::time::interval(std::time::Duration::from_secs(5));
+    let mut said = Opening {
+        version: version.to_owned(),
+        beat: 0,
+    };
+    loop {
+        every.tick().await;
+        let Some(beat) = banda_kernel::stepped_at().filter(|beat| *beat != said.beat) else {
+            continue;
+        };
+        said.beat = beat;
+        if let Err(error) = keep_opening(&state, &said) {
+            tracing::warn!(%error, "that the engine opens is not said");
+        }
+    }
 }
 
 /// The file in `engine/` that lists the versions that did not start, one a
@@ -81,7 +95,10 @@ pub fn mark_bad(engine: &Path, version: &str) -> std::io::Result<()> {
         return Ok(());
     }
     listed.push(version.to_owned());
-    put(engine, BAD, format!("{}\n", listed.join("\n")).as_bytes())
+    write_private_unsynced(
+        &engine.join(BAD),
+        format!("{}\n", listed.join("\n")).as_bytes(),
+    )
 }
 
 /// Keeps `state` as the last look's, whole or not at all.
@@ -89,8 +106,7 @@ pub fn keep_state(engine: &Path, state: &UpdateState) {
     let Ok(text) = serde_json::to_vec(state) else {
         return;
     };
-    let kept = std::fs::create_dir_all(engine).and_then(|()| put(engine, STATE, &text));
-    if let Err(error) = kept {
+    if let Err(error) = write_private_unsynced(&engine.join(STATE), &text) {
         tracing::warn!(%error, "the updates' state is not kept");
     }
 }
@@ -142,7 +158,7 @@ pub fn keep_arrived(engine: &Path, version: &str) {
         return;
     }
     said["arrived"] = true.into();
-    if let Err(error) = put(engine, crate::MOVED, said.to_string().as_bytes()) {
+    if let Err(error) = write_private_unsynced(&path, said.to_string().as_bytes()) {
         tracing::warn!(%error, "that the engine arrived is not kept");
     }
 }
