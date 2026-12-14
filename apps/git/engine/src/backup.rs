@@ -569,6 +569,10 @@ mod tests {
 
     /// A repository with a commit, in a folder of its own in `root`.
     fn repository(root: &Path) -> PathBuf {
+        // A program that does not start says at which step, in a failed
+        // test's output: git on Windows refused as "Access is denied"
+        // (#2548).
+        let _ = tracing_subscriber::fmt().with_test_writer().try_init();
         let top = root.join("work");
         std::fs::create_dir_all(&top).unwrap();
         git(&top, &["init", "--quiet", "--initial-branch=main"]);
