@@ -574,11 +574,9 @@ switch: CommandMethod<Switch, null>,
  */
 ask_switch: CommandMethod<AskSwitch, string>, 
 /**
- * Asks your Person to decide, when the choice is theirs: a title,
- * what it is about, and the answers, yours marked `pick`. They see
- * it in your Task wherever they look, and it stays open past your
- * turn: end the turn, and their answer comes as a message. Write
- * `about` for a Person who has read nothing else of your Task.
+ * Asks your Person to decide, when the choice is theirs. It shows
+ * in your Task and stays open past your turn: end the turn, and
+ * their answer comes as a message.
  */
 ask: CommandMethod<AskPerson, string>, 
 /**

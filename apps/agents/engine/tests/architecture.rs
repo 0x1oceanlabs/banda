@@ -115,6 +115,26 @@ fn only_marks_pins_a_task() {
     }
 }
 
+/// A Question has two writers (ADR 0191): `questions.rs` writes what a
+/// Harness asks, and `asks.rs` what Banda keeps for an App or for an
+/// Agent's own `ask`. No other file writes the fact that asks one.
+#[test]
+fn only_questions_and_asks_write_a_question() {
+    for (path, code) in code() {
+        let name = path.file_name().unwrap().to_string_lossy();
+        if name == "questions.rs" || name == "asks.rs" {
+            continue;
+        }
+        // Reading one, in a pattern that takes none of its fields, writes none.
+        let code = shipped(&code).replace("Fact::QuestionAsked { .. }", "");
+        assert!(
+            !code.contains("Fact::QuestionAsked"),
+            "{} writes a Question; only questions.rs and asks.rs do",
+            path.display()
+        );
+    }
+}
+
 /// A Task's kind has one writer (ADR 0185): the store writes it in
 /// `set_kind` alone, and only `arcs.rs`, behind `agents.make_arc` and the
 /// election of a Person's main Arc (ADR 0187), calls it.

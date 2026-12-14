@@ -650,14 +650,21 @@ PR.
   else of the Task: the Question keeps it as `about`, and the card shows
   its first words in two lines and the whole of it in place. The Question
   is the engine's to keep, as an App's is (`asks::write`), so no Harness
-  waits for it: the end of the turn, a restart of the engine and a move
-  of the Task leave it open. It is a form of one choice, the pick its
-  default, with the Person's own words beside it; a choice that comes
-  picked is a look, and Submit answers. The answer is told to the Task's
-  Agent as the Person's message (`own_asks::decided`), which starts its
-  next turn: what they chose by its name, what they wrote, or that they
-  skipped it. A Harness's own questions say nothing of what they are
-  about. An Agent asks from its own Task; a Person names the Task.
+  waits for it: the end of the turn and a restart of the engine leave it
+  open. It is a form of one choice, the pick its default, with the
+  Person's own words beside it; a choice that comes picked is a look, and
+  Submit answers. The answer is told to the Task's Agent as the Person's
+  message (`own_asks::decided`), which starts its next turn: what they
+  chose by its name, what they wrote, or that they skipped it. A
+  Harness's own questions say nothing of what they are about. An Agent's
+  Question is its own Task's, whatever Task it names; a Person names the
+  Task.
+  While it waits it holds no turn: the Task takes its Person's message
+  and another Task's (`own_asks::asks_in_turn`), a turn's own Question docks
+  before it, and Esc stops a turn that runs beside it. The Task asks its
+  Person all the same: it stands as theirs, and moves to another Project
+  only once answered. A new session is handed one that waits still
+  (`handoff.rs`).
 - **A Question is one module** (`questions.rs`): asking it, its answer and
   its close, with their rules, writes and facts; `live.rs` holds the
   Harness's wait for the answer and a form's secrets.

@@ -438,15 +438,14 @@ fn fits(fields: &[Field], given: &Values) -> Result<(), Refusal> {
         let Some(value) = given.get(&field.id) else {
             // Answered in the Person's own words, in the field that pairs
             // with it, as the window lets it go.
-            let own = field
-                .other
-                .as_ref()
-                .is_some_and(|other| given.contains_key(other));
+            let own = field.other.as_ref().and_then(|other| given.get(other));
+            let own = matches!(own, Some(FieldValue::Text(own)) if !own.trim().is_empty());
             if field.required && !own {
-                return Err(Refusal::invalid(format!(
-                    "\"{}\" needs an answer.",
-                    field.title
-                )));
+                // A form of one question has no title of its own.
+                return Err(Refusal::invalid(match field.title.as_str() {
+                    "" => "It needs an answer.".to_owned(),
+                    title => format!("\"{title}\" needs an answer."),
+                }));
             }
             continue;
         };

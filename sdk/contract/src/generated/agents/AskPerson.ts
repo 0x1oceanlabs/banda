@@ -7,23 +7,22 @@ import type { ThreadId } from "./ThreadId";
  */
 export type AskPerson = { 
 /**
- * The Task that asks, by its ID as `tasks` lists it; an Agent's own
- * by default.
+ * The Task that asks, when a Person asks for it: an Agent's is its
+ * own.
  */
 task: ThreadId | null, 
 /**
- * The question, in one line of at most 200 characters.
+ * The question, in one line.
  */
 title: string, 
 /**
- * What it is about, for a Person who has read nothing else of your
- * Task: what is decided, what each answer leads to, what you found.
- * Markdown, as your reply is: a table, a picture by its whole path, a
- * `mermaid` block, `$` math. A few lines to a screen, not your report.
+ * What it is about, for one who read nothing of your Task: what is
+ * decided, what each answer leads to. Markdown, as a reply: a table,
+ * a picture by its path, a `mermaid` block.
  */
 about: string, 
 /**
- * The answers, two to eight. Leave out "something else": your Person
- * may always answer in their own words.
+ * The answers, two to eight. Your Person may always answer in their
+ * own words.
  */
 choices: Array<AskChoice>, };

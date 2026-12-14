@@ -1101,6 +1101,32 @@ test("a message leaves an App's Question open, with its quiet line", () => {
   expect(declined(asking)).toBeUndefined()
 })
 
+test("a Question that holds a turn docks before one Banda keeps past its turn", () => {
+  const choices = [
+    { id: "accept", name: "Submit", allows: true, always: false },
+    { id: "decline", name: "Skip", allows: false, always: false },
+  ]
+  const waits = play(
+    event("question.asked", {
+      item: "q1",
+      turn: "u",
+      title: "Which layout goes live?",
+      choices,
+      app: "agents.asks",
+      about: "Both are built.",
+    })
+  )
+  expect(askedOf(waits)?.id).toBe("q1")
+  // A later turn's permission is the one its Harness waits on.
+  const both = apply(
+    waits,
+    event("question.asked", { item: "q2", turn: "v", title: "Run?", choices })
+  )
+  expect(askedOf(both)?.id).toBe("q2")
+  // A message says no to neither: the kept one is the Person's to press.
+  expect(declined(waits)).toBeUndefined()
+})
+
 test("a sub-agent's plan is not the Agent's plan of its turn", () => {
   const planning = { ...EMPTY, settings: { ...EMPTY.settings, plan: true } }
   const plan = (item: string, sub?: string) =>

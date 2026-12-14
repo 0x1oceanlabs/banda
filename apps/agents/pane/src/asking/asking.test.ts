@@ -514,4 +514,16 @@ test("a table, a picture or a diagram first is no words: the first words after i
   expect(holdsOf(about)).toEqual(["a table", "a picture", "a diagram"])
   expect(leadOf("| a |\n|---|")).toBe("")
   expect(holdsOf("Only words, with a - dash and a | bar.")).toEqual([])
+  // A rule and a bar on the next line are no table, however long.
+  expect(holdsOf(`${"-".repeat(20_000)}\n| a bar`)).toEqual([])
+  expect(holdsOf("a | b\n--- | ---")).toEqual(["a table"])
+})
+
+test("an issue's number starts words, and a link reads as its words", () => {
+  expect(
+    leadOf("#3409 is built both ways; pick one.\n\nDetails: A is cheaper.")
+  ).toBe("#3409 is built both ways; pick one.")
+  expect(
+    leadOf("See [the note](https://example.com/n) ![both](/a.png) first.")
+  ).toBe("See the note first.")
 })

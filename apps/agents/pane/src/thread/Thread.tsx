@@ -36,7 +36,7 @@ import { askerOf, byLabel } from "./subagents"
 import { tookAsk, useAskedAbout } from "./ask-about"
 import { NO_SCREENS, opensOf, type Screens, subagentOpening } from "./screens"
 import { crewAsker } from "./crew"
-import { byApp, byOther } from "./state"
+import { byApp, byOther, kept } from "./state"
 import { opensBeside } from "./SubagentPane"
 import { SubagentScreens } from "./SubagentScreen"
 import {
@@ -235,6 +235,10 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // drawer, and so no keys of one (ADR 0132, #2030).
   const { claimed, claim } = useClaims()
   const drawer = drawerOf(asking, claimed)
+  // One the Agent asked with `ask` holds no turn (ADR 0191): while a turn
+  // runs beside it, Esc is that turn's Stop, and not the Question's no.
+  const waitsBeside =
+    drawer !== undefined && kept(drawer.body) && turn?.state === "running"
   // Whether the composer held a message as a key went down: by the time
   // the key reaches the Pane, Enter may have sent it.
   const written = useRef(false)
@@ -526,6 +530,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             ? pressOf(event, root.current, dock.current, written.current)
             : undefined
         const answer = press && keyAnswer(press)
+        if (answer === "decline" && waitsBeside) return
         if (answer && answerKeys.current?.(answer)) {
           // Its own: not the workspace drawer's Esc, nor the composer's.
           event.preventDefault()
@@ -903,7 +908,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           keep={keep}
           onSend={send}
           onStop={stop}
-          asked={drawer !== undefined}
+          asked={drawer !== undefined && !waitsBeside}
           paste={
             run && ((plain) => run(plain ? "edit.paste-plain" : "edit.paste"))
           }
