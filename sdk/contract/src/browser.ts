@@ -45,7 +45,7 @@ export type { Question } from "./generated/browser/Question"
 /** Banda's browser, as `banda look` gives it with no `browser.toml`: for
  * before the first look and outside the desktop. */
 export const DEFAULT_BROWSER: Browser = {
-  tabs: "top",
+  tabs: "row",
   search: "https://duckduckgo.com/?q=%s",
   pinned: [],
   blocker: true,
