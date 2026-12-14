@@ -85,8 +85,10 @@ apart could merge red together.
 - **If the group fails,** the queue takes the PR out, and it is its
   author's: read the group's run, fix it or wait out a flake, and arm it
   again.
-- **The queue's rule is in the ruleset.** The central session turns it
-  off again if flakes stall it.
+- **The queue's rule is in the ruleset.** It builds five groups at once
+  (two until 2026-12-14, when GitHub's runners stopped being the limit):
+  a group that fails makes those behind it build again. The central
+  session lowers that number, or turns the queue off, if flakes stall it.
 
 ## Windows
 
