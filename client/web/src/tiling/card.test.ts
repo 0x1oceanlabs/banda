@@ -1,7 +1,7 @@
 import type { ProjectId } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
 import { expect, test } from "vitest"
-import { dropBeside, putBeside } from "./beside"
+import { dropBeside, inSight, putBeside } from "./beside"
 import { besideIn, cardOf, sized } from "./card"
 import {
   type Column,
@@ -315,4 +315,27 @@ test("with no pair each Thread has its own card; the pair taken out from its tab
   // The focus on the host, it stays there.
   const away = dropBeside(putBeside(twoTasks(), "ta", "tb"), "tb")
   expect(drawn(away)?.focus).toBe("ta")
+})
+
+test("a Pane takes the focus where it is in sight: on the workspace on screen, or in the card a Thread beside shows", () => {
+  // B's Thread on a workspace of its own, beside A's.
+  const a = twoTasks()
+  const b = workspace(
+    [column("b", [entry("tb", "agents.thread")], { group: "B" })],
+    0
+  )
+  const state = putBeside(
+    {
+      ...a,
+      list: [{ ...a.list[0], columns: a.list[0].columns.slice(0, 2) }, b],
+    },
+    "ta",
+    "tb"
+  )
+  expect(inSight(state, "files")).toBe(true)
+  expect(inSight(state, "tb")).toBe(true)
+  // Its tab in front, the focus on B's workspace: A's Group stays in sight.
+  const there = { ...state, current: 1 }
+  expect(inSight(there, "files")).toBe(true)
+  expect(inSight({ ...there, beside: [] }, "files")).toBe(false)
 })
