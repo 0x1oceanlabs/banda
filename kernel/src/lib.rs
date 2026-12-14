@@ -90,11 +90,9 @@ pub use access::{Caller, Carried, Right};
 pub use apps::{App, AppMethods};
 pub use backup::{Contents, FORMAT, Held, Landing, Opening, SealedFor, Sealer, Sealing, Wrapped};
 pub use banda_base::{decode, decode_strictly, id};
-// The system layer, moved out whole (#3391): what a module reaches of it
-// is as it was. Its own module goes the next step.
+// The system layer (#3391), shown as before it moved.
 #[cfg(unix)]
 pub use banda_system::processes;
-use banda_system::watching;
 pub use banda_system::{
     BANDA_VARIABLE, Changed, Started, Watch, gh, host, https, set_version, version,
 };

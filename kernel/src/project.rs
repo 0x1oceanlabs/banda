@@ -625,7 +625,7 @@ impl Project {
         crate::host::rename(&pending, &journal)?;
         // No watch holds the folder as it moves: Windows moves no folder
         // that one holds, and elsewhere one would hear it by its old name.
-        let released = crate::watching::let_go_under(&manifest.folder);
+        let released = banda_system::kernel::let_go_under(&manifest.folder);
         if let Err(error) = crate::host::move_folder(&manifest.folder, target) {
             // It stayed, and is watched again.
             drop(released);
@@ -1423,7 +1423,7 @@ impl ModuleProject {
     /// is dropped: the engine's one watcher, shared by every module (ADR
     /// 0073, decision 14). Fails only when the system gives no watcher.
     pub fn watch(&self, dirs: impl IntoIterator<Item = PathBuf>) -> std::io::Result<crate::Watch> {
-        crate::watching::watch(dirs)
+        banda_system::kernel::watch(dirs)
     }
 
     /// Whether a window that can do `need` is open to ask: a module's own

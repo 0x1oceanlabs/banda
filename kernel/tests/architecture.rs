@@ -60,16 +60,15 @@ const NOT_THE_MODULE: [(&str, &str); 1] = [
 
 /// Every module's folder is a name the kernel's source must not contain:
 /// the kernel reaches modules only through the Module trait.
+/// The kernel's Rust, by folder from the repository's root: its own, its
+/// words that run without it (`base`), and the system layer under it.
+const KERNEL_SOURCES: [&str; 3] = ["kernel/src", "kernel/base/src", "kernel/system/src"];
+
 #[test]
 fn the_kernel_names_no_module() {
     let mut files = Vec::new();
-    // `base` and `system` are the kernel's too: its words that run
-    // without it, and the system layer under it.
-    for part in ["src", "base/src", "system/src"] {
-        sources(
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join(part),
-            &mut files,
-        );
+    for folder in KERNEL_SOURCES {
+        sources(&repository().join(folder), &mut files);
     }
     for file in files {
         let code = std::fs::read_to_string(&file).unwrap();
@@ -247,15 +246,8 @@ const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
 
 #[test]
 fn the_kernel_says_the_products_words_only_where_the_list_holds() {
-    let kernel = repository().join("kernel");
-    let found = counted(
-        &[
-            kernel.join("src"),
-            kernel.join("base/src"),
-            kernel.join("system/src"),
-        ],
-        |_, _, code| product_words(code),
-    );
+    let kernel = KERNEL_SOURCES.map(|folder| repository().join(folder));
+    let found = counted(&kernel, |_, _, code| product_words(code));
     falls(
         found,
         PRODUCT_WORDS_SAID,
@@ -831,13 +823,14 @@ fn the_system_layer_builds_with_the_crates_listed_alone() {
 }
 
 /// The system layer is under the kernel (#3391): it takes no crate of
-/// Banda's, so neither the kernel nor a module's word reaches into it.
+/// Banda's, its tests' included, and the kernel alone takes it, so what
+/// `banda_system::kernel` holds reaches no module. Modules taking it
+/// themselves is the next step, which changes this line knowingly.
 #[test]
-fn the_system_layer_depends_on_no_crate_of_banda() {
-    let banda: Vec<String> = (built_with(&["kernel/system"]).into_iter())
-        .filter(|name| name.starts_with("banda"))
-        .collect();
-    assert_eq!(banda, Vec::<String>::new(), "kernel/system/Cargo.toml");
+fn the_system_layer_is_under_the_kernel_alone() {
+    let system = naming_crate("banda").contains(&"kernel/system".to_owned());
+    assert!(!system, "kernel/system/Cargo.toml names a crate of Banda's");
+    assert_eq!(naming_crate("banda-system"), ["kernel"]);
 }
 
 /// Only the network module's engine crate depends on iroh (ADR 0177,
@@ -1854,9 +1847,6 @@ fn the_count_sees_a_harness_named_and_no_comment_nor_test() {
     assert_eq!(row_ids(rows), ["ant"]);
 }
 
-/// Each module of `kernel/src/` has its line in `kernel/README.md`'s
-/// "Its files", and each line there a module (R4-08): what a file of the
-/// kernel holds is said in one place, so the map stays short.
 /// The modules `lib` declares, as files, sorted, against the lines of
 /// the "Its files" table of `readme`, in order, and no other.
 fn has_its_line(lib: &str, readme: &str, least: usize) {
@@ -1883,9 +1873,13 @@ fn has_its_line(lib: &str, readme: &str, least: usize) {
     );
 }
 
+/// Each module of `kernel/src/` has its line in `kernel/README.md`'s
+/// "Its files", and each line there a module (R4-08): what a file of the
+/// kernel holds is said in one place, so the map stays short. So for the
+/// system layer's, in its own page.
 #[test]
 fn each_file_of_the_kernel_has_its_line() {
-    has_its_line("kernel/src/lib.rs", "kernel/README.md", 30);
+    has_its_line("kernel/src/lib.rs", "kernel/README.md", 35);
     has_its_line("kernel/system/src/lib.rs", "kernel/system/README.md", 6);
 }
 
@@ -1991,8 +1985,11 @@ const FORGE_PATH_ELSEWHERE: &[(&str, usize)] = &[
 
 #[test]
 fn only_the_forge_crate_names_a_pull_request_s_or_an_issue_s_path() {
-    let roots =
-        ["apps", "platform", "engine/src", "kernel/src"].map(|root| repository().join(root));
+    let roots = (["apps", "platform", "engine/src"]
+        .iter()
+        .chain(&KERNEL_SOURCES))
+    .map(|root| repository().join(root))
+    .collect::<Vec<_>>();
     let parts = ["/pull/", "/issues", "\"pull\"", "\"issues\""];
     let found = counted(&roots, |name, _, code| {
         match name.starts_with("platform/forge/") {

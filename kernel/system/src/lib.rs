@@ -7,7 +7,7 @@
 //!   place (ADR 0090, decision 3).
 //! - [`Started`] is the handle that stops what a program started, its
 //!   children too ([`processes`] finds them).
-//! - [`watching`] watches folders (ADR 0073, decision 14).
+//! - [`Watch`] watches folders (ADR 0073, decision 14).
 //! - [`https`] is the one client for the requests the engine makes itself.
 //! - [`gh`] reads gh's sign-in where gh keeps it, with no program run.
 
@@ -17,18 +17,20 @@ pub mod https;
 #[cfg(unix)]
 pub mod processes;
 mod started;
-pub mod watching;
+mod watching;
 
 pub use started::Started;
+pub use watching::{Changed, Watch};
 
 /// What the kernel alone takes of this layer, and shows no module again
-/// (#3391): a folder read beneath Banda's own through no link, and a
-/// folder made. They were the kernel's own before the move.
-pub mod beneath {
+/// (#3391): a folder read beneath Banda's own through no link, a folder
+/// made, and the one watcher's folders. They were the kernel's own before
+/// the move, and only the kernel takes this crate.
+pub mod kernel {
     pub use crate::host::beneath::{Dir, Found};
     pub use crate::host::made::folder_made;
+    pub use crate::watching::{Released, let_go_under, watch};
 }
-pub use watching::{Changed, Watch};
 
 /// The variable that names this Banda's own `banda` to what the engine
 /// starts, a terminal's program or a Harness's process, which all they

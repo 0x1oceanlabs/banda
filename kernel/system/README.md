@@ -13,7 +13,7 @@ the kernel's re-exports going, is the next step.
 ## Its files
 
 `lib.rs` names the crate's parts, `BANDA_BIN`'s variable and Banda's
-version as the engine tells it, and `beneath`: what the kernel alone
+version as the engine tells it, and `kernel`: what the kernel alone
 takes, which it shows no module again.
 
 | File | What it holds |
@@ -30,8 +30,8 @@ takes, which it shows no module again.
 `kernel/tests/architecture.rs` holds it:
 
 - **What it builds with.** The crates it builds with are a list that only
-  falls (`system-dependencies`), and none of them is Banda's
-  (`the_system_layer_depends_on_no_crate_of_banda`).
+  falls (`system-dependencies`), none of them Banda's, and only the
+  kernel takes it (`the_system_layer_is_under_the_kernel_alone`).
 - **What its modules show.** Each module's `pub` names are a list that
   only falls (`system-pub-items`), as the kernel's are.
 - **Its files.** Each has its line here
