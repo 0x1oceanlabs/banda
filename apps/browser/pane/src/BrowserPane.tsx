@@ -243,9 +243,9 @@ function BrowserPane({
       // Project holds (`elsewhere`), so the file is the Project's machine's.
       file: (file) => {
         const { run, runs } = now.current
-        const asked = { file, project }
-        if (!run || runs?.("show.file@1", asked).runs === false) return false
-        run("show.file@1", asked)
+        const args = { file, project }
+        if (!run || runs?.("show.file@1", args).runs === false) return false
+        run("show.file@1", args)
         return true
       },
       args: () => now.current.args,
