@@ -2,21 +2,22 @@
  * The sites Agents may use in the browser without asking, or never (ADR
  * 0029, decision 7, B): `browser.toml`'s `[agents.sites]`, which the
  * Person's answers on a tab write. A line changes between the two, or ↶
- * takes it out, so Agents ask again. `banda settings` writes the file, and
- * the look brings the sites back.
+ * takes it out, so Agents ask again. They are the machine's: read and
+ * written through the engine of the machine Settings shows (#1756).
  */
 import { BROWSER_FILE, type SiteRule, siteKey } from "@banda/contract/browser"
 import { tomlOf } from "@banda/contract/settings"
 import { Choice, Group, RowFrame } from "@banda/ui/components/setting-row"
 import { useWrite } from "@banda/ui/hooks/use-write"
-import { useFile } from "@banda/ui/lib/look"
 import type { SectionProps, SettingsWriter } from "@banda/ui/settings"
+import { useEffect, useState } from "react"
+import type { Engine } from "@banda/contract"
+import { followSites, type Sites } from "./machine-sites"
 
 const RULES = [{ value: "allow" }, { value: "deny" }]
 
-export function BrowserSites({ lit, writer }: SectionProps) {
-  const { sites } = useFile(BROWSER_FILE)
-  const all = Object.entries(sites)
+export function BrowserSites({ engine, lit, writer }: SectionProps) {
+  const all = Object.entries(useSites(engine))
   return (
     <div className="flex flex-col gap-1.5">
       <Group title="Sites for Agents">
@@ -83,3 +84,15 @@ function Site({
     </RowFrame>
   )
 }
+
+/** The sites of `engine`'s machine, followed while drawn; none till read. */
+function useSites(engine: Engine): Sites {
+  const [read, setRead] = useState<{ engine: Engine; sites: Sites }>()
+  useEffect(
+    () => followSites(engine, (sites) => setRead({ engine, sites })),
+    [engine]
+  )
+  return read?.engine === engine ? read.sites : NONE
+}
+
+const NONE: Sites = {}
