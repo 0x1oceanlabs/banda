@@ -330,8 +330,8 @@ to the modules there are.
 | `settings` | Settings | Banda's settings files, read and written through the engine. |
 | `sharing` | Sharing | All Banda sends anywhere: reports and counts, each only while turned on. |
 | `updates` | Updates | Each machine's own updates of Banda. |
-| `workspaces` | Workspaces | How a machine's Panes are arranged. |
-| `window` | Window | The window's own actions: the tiling, the sidebar, the Banda menu and the settings. |
+| `workspaces` | Workspaces | How a machine's Panes are arranged, and the Tiling's actions and keys that move them. |
+| `window` | Window | The window's own actions: the sidebar, the Banda menu and the settings. |
 
 **Host part**:
 An App's code on its host: its handlers, its views, and for an App from
