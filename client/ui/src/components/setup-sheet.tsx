@@ -4,13 +4,14 @@
  * engine runs it; closed, it goes on, and its row says where it is. What
  * its programs print, or what a step that stopped leaves the Person to
  * do, stays under Details, closed until the Person opens them. A step
- * that did not finish is drawn as one that asks, never as broken: the
- * Person has lost nothing (#3369). It knows no Harness and no App: who
- * draws it gives its head, its words and its calls.
+ * that did not finish is drawn as one that waits, never as broken, and
+ * only a step that waits for the Person calls them: they have lost
+ * nothing (#3378). It knows no Harness and no App: who draws it gives its
+ * head, its words, its mark and its calls.
  */
 import { type ReactNode, useState } from "react"
 import { CircleAlertIcon, CircleCheckIcon, CircleIcon } from "lucide-react"
-import { type SetupOf, type StepOf, stepWord } from "../lib/setup"
+import { type SetupOf, type StepOf, stepsLeft, stepWord } from "../lib/setup"
 import { cn } from "../lib/utils"
 import { problem } from "../lib/words"
 import { Button } from "./button"
@@ -75,6 +76,16 @@ export function SetupSheet({
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<string>()
   const [details, setDetails] = useState(false)
+  // Stopped by the Person, its steps wait as before they ran: the sheet
+  // says so, as nothing else does (#3378).
+  const [stopped, setStopped] = useState(false)
+  const said =
+    stopped && !setup.running && !setup.ready
+      ? {
+          title: stepsLeft(setup, alone),
+          says: "You stopped it. Nothing is lost.",
+        }
+      : head
   const act: SetupAct = async (run) => {
     setBusy(true)
     setRefused(undefined)
@@ -88,6 +99,10 @@ export function SetupSheet({
       setBusy(false)
     }
   }
+  const run = () => {
+    setStopped(false)
+    return act(onStart)
+  }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="gap-3 sm:max-w-md">
@@ -96,8 +111,8 @@ export function SetupSheet({
             {icon}
           </span>
           <div className="flex min-w-0 flex-col gap-1.5">
-            <DialogTitle>{head.title}</DialogTitle>
-            <DialogDescription>{head.says}</DialogDescription>
+            <DialogTitle>{said.title}</DialogTitle>
+            <DialogDescription>{said.says}</DialogDescription>
           </div>
         </DialogHeader>
         <ol className="flex flex-col divide-y">
@@ -106,7 +121,7 @@ export function SetupSheet({
             <Step
               key={step.id}
               step={step}
-              note={step.note !== head.says}
+              note={step.note !== said.says}
               holdsNothing={step.id === alone}
               // Ready without it, the step that holds back nothing is run
               // alone from its own row: the sheet's button is Done then
@@ -116,7 +131,7 @@ export function SetupSheet({
                 setup.ready &&
                 !setup.running &&
                 step.state !== "done"
-                  ? () => void act(onStart)
+                  ? () => void run()
                   : undefined
               }
               busy={busy}
@@ -153,14 +168,16 @@ export function SetupSheet({
             <Button
               variant="outline"
               disabled={busy}
-              onClick={() => void act(onStop)}
+              onClick={() =>
+                void act(onStop).then((done) => done && setStopped(true))
+              }
             >
               Stop
             </Button>
           ) : setup.ready ? (
             <Button onClick={() => onOpenChange(false)}>{done}</Button>
           ) : (
-            <Button disabled={busy} onClick={() => void act(onStart)}>
+            <Button disabled={busy} onClick={() => void run()}>
               {start}
             </Button>
           )}
@@ -186,16 +203,17 @@ function Step({
 }: {
   step: StepOf
   note: boolean
-  /** Whether the rest goes on without it: failed, it is not kept (#3359). */
+  /** Whether the rest goes on without it: failed, it is off for now
+   * (#3359). */
   holdsNothing: boolean
   /** Runs it alone, where it can be. */
   again?: () => void
   busy: boolean
 }) {
-  // Not finished, it calls the Person as asking does (#3369).
-  const looks = step.state === "failed" ? "asks" : step.state
+  // Not finished, it waits as it did before it ran (#3378).
+  const looks = step.state === "failed" ? "waiting" : step.state
   const word =
-    looks !== step.state && holdsNothing ? "Not kept" : stepWord(step)
+    looks !== step.state && holdsNothing ? "Off for now" : stepWord(step)
   return (
     <li className="flex gap-3 py-2.5 [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0">
       {MARK[looks]}
@@ -235,13 +253,13 @@ function Step({
         )}
         {again && (
           <Button
-            size="sm"
-            variant="outline"
-            className="mt-2 self-start"
+            size="xs"
+            variant="link"
+            className="mt-1 h-auto self-start px-0 text-foreground"
             disabled={busy}
             onClick={again}
           >
-            {step.state === "failed" ? "Try again" : "Set up"}
+            Turn on
           </Button>
         )}
       </div>

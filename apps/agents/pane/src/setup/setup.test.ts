@@ -60,7 +60,7 @@ test("a Git that failed stops no Harness that is ready", () => {
   expect(headOf(ready).title).toBe("Codex is ready")
   // Nor one stopped before it was: the history's step stopped nothing.
   const stopped = setup(["failed", "waiting", "waiting"])
-  stopped.steps[0] = step("git", "failed", "Not kept: no Git.")
+  stopped.steps[0] = step("git", "failed", "Off for now. No Git.")
   expect(rowOf(stopped)).toEqual({
     line: "Not on this computer",
     button: "Set up",
@@ -68,12 +68,12 @@ test("a Git that failed stops no Harness that is ready", () => {
   expect(headOf(stopped).title).toBe("Set up Codex")
 })
 
-test("a setup that stopped says why, in the step's own words", () => {
+test("a setup that stopped says what is left, calm, and its next act", () => {
   const stopped = setup(["done", "waiting", "waiting"])
   stopped.steps[1] = step("install", "failed", "no connection")
+  // No colour of alarm: the sheet says why (#3378).
   expect(rowOf(stopped)).toEqual({
-    line: "Stopped · no connection",
-    tone: "failed",
+    line: "2 steps left · Codex",
     button: "Install again",
   })
   // The head says what is, and the button the next act (#3369).
@@ -84,10 +84,10 @@ test("a setup that stopped says why, in the step's own words", () => {
   expect(rowOf(stopped).button).toBe("Install again")
   const signIn = setup(["failed", "done", "failed"])
   expect(headOf(signIn).title).toBe("One step left")
-  expect(rowOf(signIn).button).toBe("Sign in again")
-  // A row says a long note's first sentence: the sheet says the rest.
-  stopped.steps[1] = step("install", "failed", "It ended. Try again.")
-  expect(rowOf(stopped).line).toBe("Stopped · It ended.")
+  expect(rowOf(signIn)).toEqual({
+    line: "One step left · Sign in",
+    button: "Sign in again",
+  })
 })
 
 test("a Harness with no steps is its Person's to set up", () => {

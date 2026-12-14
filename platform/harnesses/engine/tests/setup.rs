@@ -201,7 +201,7 @@ async fn a_git_that_does_not_install_fails_its_step_and_holds_back_no_other() {
     assert_eq!(states(&after), ["failed", "done", "failed"]);
     // Its words say why, and that the Agent works without it (#3359).
     let note = after["steps"][0]["note"].as_str().unwrap();
-    assert!(note.starts_with("Not kept:"), "{note}");
+    assert!(note.starts_with("Off for now"), "{note}");
 }
 
 #[tokio::test]

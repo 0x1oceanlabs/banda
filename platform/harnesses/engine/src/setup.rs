@@ -90,7 +90,7 @@ struct History {
     how: &'static str,
     /// While it runs or asks: what the Person does.
     doing: &'static str,
-    /// Once it failed: why, what it means, and how to try again.
+    /// Once it failed: why, what it means, and what Turn on does.
     refused: &'static str,
 }
 
@@ -99,23 +99,22 @@ impl History {
         how: "It keeps it with Git, which Apple gives free with its “command line developer \
               tools”. Apple will ask to install them: choose Install.",
         doing: "In Apple’s window, choose Install. It may take a while.",
-        refused: "Not kept: Apple’s window was closed, so Git is not installed. The Agent works \
-                  without it, and you cannot undo its changes. Try again opens Apple’s window \
-                  once more: choose Install.",
+        refused: "Off for now: Apple’s window was closed. The Agent works without it; you \
+                  cannot undo its changes yet. Turn on opens Apple’s window again.",
     };
     const WINDOWS: History = History {
         how: "It keeps it with Git, a free tool. Banda installs Git for Windows, and Windows \
               asks once to allow it.",
         doing: "Banda installs Git for Windows. If Windows asks, allow it. It may take a while.",
-        refused: "Not kept: Git for Windows was not installed. The Agent works without it, and \
-                  you cannot undo its changes. Try again installs it once more.",
+        refused: "Off for now: Git for Windows was not installed. The Agent works without it; \
+                  you cannot undo its changes yet. Turn on installs it again.",
     };
     const LINUX: History = History {
         how: "It keeps it with Git, a free tool. Banda installs it from your system’s packages, \
               and your system asks for your password once.",
         doing: "Your system asks for your password to install Git. It may take a while.",
-        refused: "Not kept: Git was not installed. The Agent works without it, and you cannot \
-                  undo its changes. You can try again.",
+        refused: "Off for now. The Agent works without it; you cannot undo its changes yet. \
+                  Turn on tries again.",
     };
     /// This system's.
     const HERE: History = if cfg!(windows) {

@@ -43,8 +43,8 @@ export function rowOf(setup: Setup): RowWords {
   if (stopped)
     return {
       // Its first sentence: the sheet says the rest.
-      line: `Stopped · ${stopped.note?.split(/(?<=[.!?]) /)[0] ?? stopped.name}`,
-      tone: "failed",
+      // What is left, calm: the sheet says why (#3378).
+      line: `${stepsLeft(setup, HISTORY)} · ${stopped.name}`,
       // The next act, as the sheet's button says it too.
       button: AGAIN[stopped.id] ?? "Try again",
     }

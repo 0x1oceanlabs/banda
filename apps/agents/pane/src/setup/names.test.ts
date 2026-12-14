@@ -1,8 +1,10 @@
 /**
  * Agent setup's sheet is one component for any Agent (#3369): every name,
  * maker and account it says comes from the Harness's record, through the
- * engine. This holds that its code names none of those the engine knows.
- * Comments may give one as an example; code may not.
+ * engine, and so does its mark, drawn by `Emblem` from the record
+ * (#3378). This holds that its code names none of those the engine knows,
+ * in any case, so no Harness's emblem is picked by name either. Comments
+ * may give one as an example; code may not.
  */
 import { join } from "node:path"
 import { code, sources } from "@banda/ui/testing/architecture"
@@ -21,9 +23,9 @@ const files = [
 /** The Harnesses, makers and accounts of the engine's kinds, and those
  * Banda has no kind for yet. */
 const NAMES =
-  /\b(?:Claude|Codex|Antigravity|Gemini|Grok|Anthropic|OpenAI|Google|ChatGPT|xAI)\b/
+  /\b(?:Claude|Codex|Antigravity|Gemini|Grok|Anthropic|OpenAI|Google|ChatGPT|xAI)\b/i
 
-test("the setup sheet and its words name no Harness, maker or account", () => {
+test("the setup sheet and its words name no Harness, maker, account or mark", () => {
   const named = files.flatMap((file) =>
     code(file)
       .split("\n")
