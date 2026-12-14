@@ -60,7 +60,7 @@ export function startTelling(
   // What it did with a call, and why one was not told, at debug level,
   // which no log of a Person's window keeps: a window test that fails
   // keeps it, to say why its toast never came (#1703).
-  const said = (what: string, key: string) =>
+  const traced = (what: string, key: string) =>
     console.debug(`banda: teller: ${what} ${key}`)
   // The toasts up, and the notices the desktop shows: one per thing, and
   // one for many.
@@ -85,12 +85,12 @@ export function startTelling(
     const had = summarized.size
     gathered = gathered.filter((call) => {
       const kept = !keys.includes(call.key)
-      if (!kept) said("not told, gone or looked at as it gathered", call.key)
+      if (!kept) traced("not told, gone or looked at as it gathered", call.key)
       return kept
     })
     for (const key of keys) {
       if (toasted.delete(key)) {
-        said("toast withdrawn", key)
+        traced("toast withdrawn", key)
         toast.dismiss(key)
       }
       if (noticed.delete(key)) desktop?.withdraw(key)
@@ -179,7 +179,8 @@ export function startTelling(
     for (const call of news.values()) {
       const sight = window.sight(call)
       const telling = tell(call.chime, sight, notify, quiet, own)
-      said(telling.toast ? "toasted" : `no toast, ${sight}`, call.key)
+      const why = `no toast, ${sight}, quiet ${JSON.stringify(quiet)}`
+      traced(telling.toast ? "toasted" : why, call.key)
       if (telling.sound) chimes.push(call.chime)
       const told = toldOfCall(call, notify.detail, projectNameOf(call.project))
       if (telling.toast || telling.system) keep(told)
@@ -238,7 +239,7 @@ export function startTelling(
           : call.host !== undefined && away.has(call.host)
             ? `${call.host} was away`
             : undefined
-      if (why) said(`not told, ${why}`, call.key)
+      if (why) traced(`not told, ${why}`, call.key)
       return why === undefined
     })
     known = projects
