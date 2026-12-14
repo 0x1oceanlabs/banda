@@ -1205,6 +1205,9 @@ const SIZING: Record<string, number> = {
 const MEASURING: Record<string, number> = {
   // A Visual's frame guesses its height from its width, in a Thread.
   "apps/agents/pane/src/visual/Frame.tsx": 1,
+  // The browser's top row of tabs, laid out by its Pane: which tabs it
+  // holds whole, for its +N (#291).
+  "apps/browser/pane/src/TabsInView.tsx": 1,
   // The window's size, which moves every page; each slot's own comes from
   // its Tile.
   "apps/browser/pane/src/pages.ts": 1,
