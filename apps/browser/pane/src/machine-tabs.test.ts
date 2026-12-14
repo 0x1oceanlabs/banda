@@ -1,7 +1,7 @@
 import type { Engine, ProjectId, Refusal } from "@banda/contract"
 import type { SeenTab } from "@banda/contract/browser"
 import { expect, test } from "vitest"
-import { followMachineTabs, readMachineTabs } from "./machine-tabs"
+import { followMachineTabs, lentAsk, readMachineTabs } from "./machine-tabs"
 
 const tab = (id: number, more: Partial<SeenTab> = {}): SeenTab => ({
   id,
@@ -144,6 +144,37 @@ test("a machine that refuses the read too, as one from before it had any tabs, h
   const stop = followMachineTabs(old.engine, project)
   old.streams[0]!.end()
   expect(await readMachineTabs(old.engine, project)).toEqual([])
+  stop()
+  await settled()
+})
+
+test("a tab lent from the window shows the Question its Agent's Task asks, until it is answered or the stream ends", async () => {
+  const project = "lent" as ProjectId
+  const arc = machine()
+  const stop = followMachineTabs(arc.engine, project)
+  const asking = tab(7, {
+    url: "",
+    title: "",
+    lent: true,
+    place: "window",
+    driving: { agent: "a1", step: "" },
+    asks: "gitlab.com",
+    question: { thread: "t1", ask: "q1" },
+  })
+  arc.streams[0]!.say([tab(1), asking, tab(8, { place: "window" })])
+  // The lent tab's page, by its web contents' ID, has its Question; the
+  // machine's list is the machine's tabs alone.
+  expect(lentAsk(project, 7)).toEqual(asking)
+  expect(lentAsk(project, 8)).toBeUndefined()
+  expect(lentAsk(project, null)).toBeUndefined()
+  expect(ids(await readMachineTabs(arc.engine, project))).toEqual([1])
+  // Answered, here or in the Task, it asks no more.
+  arc.streams[0]!.say([tab(1)])
+  expect(lentAsk(project, 7)).toBeUndefined()
+  // A stream that ends leaves no Question standing.
+  arc.streams[0]!.say([asking])
+  arc.streams[0]!.end()
+  expect(lentAsk(project, 7)).toBeUndefined()
   stop()
   await settled()
 })

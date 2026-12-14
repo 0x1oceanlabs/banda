@@ -72,7 +72,7 @@ import { Extensions, WEB_STORE } from "./Extensions"
 import type { Download, Driver, Point, SiteAnswer, Wait } from "./desktop"
 import { browserHost, downloadsNow, usePageKeys, watchDownloads } from "./host"
 import { HELD, typed, useCovered, writes } from "./keyboard"
-import { readMachineTabs, useMachineTabs } from "./machine-tabs"
+import { readMachineTabs, useLentAsk, useMachineTabs } from "./machine-tabs"
 import {
   actionOf,
   BROWSER,
@@ -529,6 +529,9 @@ function Browser({
   // The page the Person looks at is the extensions' active tab.
   const contents = page?.contents ?? null
   const shown = shownOf(state.waits, state.driver !== null)
+  // A lent tab's site its Agent's Task asks for: the engine's Question,
+  // answered here or in the Task (#3027).
+  const asked = useLentAsk(project, contents)
   useEffect(() => {
     if (focused && contents !== null) browserHost()?.shown(contents)
   }, [focused, contents])
@@ -862,6 +865,18 @@ function Browser({
               driver={state.driver}
               onThread={onThread}
               onStop={() => stopIn(contents, true)}
+            />
+          </DrawnIn>
+        )}
+        {page && !shown && asked?.question && asked.asks && (
+          <DrawnIn element={page.over}>
+            <AskSite
+              agent={asked.driving?.agent ?? ""}
+              site={asked.asks}
+              onThread={onThread}
+              onAnswer={(answer) =>
+                void said(answerSite(engine, project, asked.question!, answer))
+              }
             />
           </DrawnIn>
         )}

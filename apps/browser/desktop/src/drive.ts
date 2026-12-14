@@ -385,6 +385,10 @@ export class Drive extends Context.Service<
               ? Effect.void
               : Effect.fail(wentElsewhere(tab))
           if (!at) return Effect.void
+          // A call without `checked` comes from an engine before Dev
+          // 0.2599.0, which asks nothing of a lent tab's site: this wait,
+          // `answers` and `allowed` ask it here. They go once no machine
+          // runs one (#3027); the engine's Question shows on the pill.
           const { site } = at
           return Effect.flatMap(ruleOf(at), (set) => {
             const rule = set ?? answers.get(`${by.id} ${site}`)
