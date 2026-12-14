@@ -1117,11 +1117,12 @@ PR.
   work stands with no report from it (#3447): its Plan's `now`, `next`
   and what it `needs` of its Person (`plans.rs`, the Plan's one reader),
   the labels of what it waits on (`waits_on`), `quiet` once Banda opens
-  it no turn more (`waits::quiet`), and `parent`, the Task whose Agent
+  it no turn more for news (`waits::quiet`), and `parent`, the Task whose Agent
   started it. `tasks` answers for few: `task` with `short` is that
   Task's card, wherever it is with `scope: person`, and `started` the
   cards of the Tasks the asking Agent's Task started. Each Project
-  keeps only those before any count cuts and says so (`ChosenCards`);
+  keeps only those before any count cuts and says so (`ChosenCards`, or
+  `chosen` beside `waits`), none archived;
   an older Banda's latest 50 are sorted here, and `partly` names its
   machine.
 - **`tell`: a message with no reply asked** (ADR 0166, decision 5), to a

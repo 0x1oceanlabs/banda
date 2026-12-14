@@ -8308,6 +8308,7 @@ async fn a_card_says_its_plans_standing_and_tasks_answers_for_those_one_started(
     // The started Task keeps its Plan and waits on a pull request.
     let steps = json!([
         { "text": "Write the note", "state": "done" },
+        { "text": "Ask the ground lead", "state": "pending" },
         { "text": "Build the engine", "state": "in_progress" },
         { "text": "Show the pictures", "state": "waits", "needs": "Look at the two pictures" },
         { "text": "Open the PR", "state": "pending" },
@@ -8367,6 +8368,15 @@ async fn a_card_says_its_plans_standing_and_tasks_answers_for_those_one_started(
     // Alone, `task` is the row of the whole list, as a window reads it.
     let row = work.call(lead, "agents.tasks", json!({ "task": here }));
     assert_eq!(row.await.unwrap()["tasks"][0]["id"], here);
+    // One of the two, and what waits of those it started says it sorted
+    // them out by name.
+    let both = json!({ "task": here, "started": true });
+    let both = work.call(lead, "agents.tasks", both).await.unwrap_err();
+    assert_eq!(both.code, Code::Invalid);
+    let waits = json!({ "started": true, "waits": true, "scope": "person" });
+    let listed = work.call(lead, "agents.tasks", waits).await.unwrap();
+    assert_eq!(listed["cards"][0]["task"], here, "{listed}");
+    assert!(listed.get("partly").is_none(), "{listed}");
     // A Person started none through Banda: `started` is an Agent's.
     let person = work.call(work.person(), "agents.tasks", started);
     assert_eq!(person.await.unwrap_err().code, Code::Invalid);

@@ -42,8 +42,9 @@ now?: string, next?: string, needs?: string,
  */
 waits_on?: Array<string>, 
 /**
- * Banda opens it no turn more until its Person writes: it took as
- * many in a row as Banda opens (`waits::quiet`). Left out when not.
+ * Banda opens it no turn more for news, having opened as many in a
+ * row as it does (`waits::quiet`): the news is only posted there
+ * until its Person or a Task writes to it. Left out when not.
  */
 quiet?: boolean, 
 /**

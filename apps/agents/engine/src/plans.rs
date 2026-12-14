@@ -115,8 +115,13 @@ pub fn now(plan: &[TaskStep]) -> Option<&TaskStep> {
     (plan.iter()).find(|step| step.state == TaskStepState::InProgress)
 }
 
+/// The first step not begun after the one `plan` stands at, or of them
+/// all while it stands at none: a step left behind is not what is next.
 pub fn next(plan: &[TaskStep]) -> Option<&TaskStep> {
-    (plan.iter()).find(|step| step.state == TaskStepState::Pending)
+    let at =
+        |step: &TaskStep| matches!(step.state, TaskStepState::InProgress | TaskStepState::Waits);
+    let from = plan.iter().rposition(at).map_or(0, |at| at + 1);
+    (plan[from..].iter()).find(|step| step.state == TaskStepState::Pending)
 }
 
 /// Whether `plan` has a step not done.

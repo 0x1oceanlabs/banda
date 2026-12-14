@@ -17,7 +17,7 @@ use crate::model::{
 };
 use crate::rules::message::{ANOTHER, machine_said};
 use crate::{counts, plans};
-use banda_kernel::{Call, ModuleProject, decode};
+use banda_kernel::{Call, ModuleProject, Refusal, decode};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -84,6 +84,25 @@ impl CardsOf {
     }
 }
 
+/// Whether `listing` asks for cards, by `short` or as the Tasks one
+/// started, which come as cards too; refused where what it names does
+/// not go together, or `started` is not an Agent's (`agent`).
+pub fn asked_short(listing: &Listing, agent: bool) -> Result<bool, Refusal> {
+    let short = listing.short || listing.started;
+    let alone =
+        !short && !listing.waits && listing.limit.is_none() && listing.scope == Scope::Project;
+    let refused = if listing.task.is_some() && !short && !alone {
+        "`task` alone reads one Task's row as the list has it; with `short`, its card, with `scope` too."
+    } else if listing.task.is_some() && listing.started {
+        "`task` names one Task, `started` those you started: give one of the two."
+    } else if listing.started && !agent {
+        "`started` is an Agent's: the Tasks its own Task started."
+    } else {
+        return Ok(short);
+    };
+    Err(Refusal::invalid(refused))
+}
+
 /// Read from `null` too, as an engine from before `waits` asks.
 impl<'de> Deserialize<'de> for CardsOf {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -137,6 +156,11 @@ pub struct WaitingCards {
     pub cards: Vec<TaskCard>,
     /// It had more than [`WAITING`], and gave the latest.
     pub cut: bool,
+    /// Asked for Tasks by name too, it kept only those: an engine from
+    /// before does not, and says no such word.
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub chosen: bool,
 }
 
 /// `threads`, the Tasks of `project`, as their cards, the latest of those
@@ -144,7 +168,9 @@ pub struct WaitingCards {
 /// once seen, where `holds` (`counts::counted`). With `waits`, only those
 /// that wait, the latest [`WAITING`], saying whether more did; else the
 /// latest [`CARDS`] and every pinned one. Asked for Tasks it names
-/// (`asked.task`, `asked.started`), only those, before any count cuts.
+/// (`asked.task`, `asked.started`), only those, before any count cuts;
+/// one archived has no card, named or not: `tasks` with `task` alone
+/// reads its row.
 /// `quiet`: those Banda opens no turn more ([`crate::waits::quiet`]).
 pub fn of(
     project: &ModuleProject,
@@ -204,6 +230,7 @@ pub fn of(
         waits: true,
         cards,
         cut,
+        chosen: asked.chosen(),
     })
 }
 
@@ -264,7 +291,9 @@ pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
     // is sorted here, whatever it sent.
     let read_one = |read: Value| {
         let (cards, whole) = match decode::<Cards>(read) {
-            Ok(Cards::Waiting(read)) => (read.cards, !read.cut),
+            // One from before `chosen` sorted out none by name, and its
+            // cards say no parent: what it started may be missing.
+            Ok(Cards::Waiting(read)) => (read.cards, !read.cut && (read.chosen || !asked.chosen())),
             Ok(Cards::Chosen(read)) => (read.cards, true),
             Ok(Cards::Latest(cards)) if waits => (
                 cards
@@ -373,6 +402,7 @@ mod tests {
             waits: true,
             cards: Vec::new(),
             cut: false,
+            chosen: false,
         });
         let sent = serde_json::to_value(&waiting).unwrap();
         assert_eq!(sent, json!({ "waits": true, "cards": [], "cut": false }));
