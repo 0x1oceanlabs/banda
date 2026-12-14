@@ -2251,7 +2251,8 @@ mod tests {
             }
         };
         let cut = before::back_by(&path, &notes, "0.2.0-dev.3", 0, &mut failing(|n| n == 2));
-        let said = format!("{:?}", cut.err().unwrap());
+        // Its words, not its Debug, which doubles a Windows path's backslashes.
+        let said = cut.unwrap_err().to_string();
         assert!(said.contains("it is as it was"), "{said}");
         assert_eq!(texts(&path), ["before", "newer"]);
         assert_eq!(
@@ -2260,7 +2261,7 @@ mod tests {
         );
         // The way back is cut too: the store is aside, and said so.
         let cut = before::back_by(&path, &notes, "0.2.0-dev.3", 0, &mut failing(|n| n >= 2));
-        let said = format!("{:?}", cut.err().unwrap());
+        let said = cut.unwrap_err().to_string();
         let aside = dir
             .path()
             .join("project.sqlite3.from-0.2.0-dev.3-19700101T000000Z");
