@@ -20,12 +20,11 @@ use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-mod beneath;
+pub(crate) mod beneath;
 #[cfg(windows)]
 mod windows;
 
 pub use beneath::copy_beneath;
-pub use beneath::{Dir, Found};
 
 /// What each program the engine starts on Windows starts with:
 /// `CREATE_NEW_PROCESS_GROUP`, and no `CREATE_NO_WINDOW`.
@@ -567,7 +566,7 @@ fn write_private_as(path: &Path, bytes: &[u8], synced: bool) -> io::Result<()> {
 /// folder it goes to, which is made: readable only by its user.
 fn beside(path: &Path, temporary: &Path) -> io::Result<std::fs::File> {
     if let Some(folder) = path.parent() {
-        folder_made(folder)?;
+        made::folder_made(folder)?;
     }
     let mut options = std::fs::File::options();
     options.write(true).create(true).truncate(true);
@@ -576,9 +575,16 @@ fn beside(path: &Path, temporary: &Path) -> io::Result<std::fs::File> {
     options.open(temporary)
 }
 
-/// Makes the folder `path`, and those above it, where they are not.
-pub fn folder_made(path: &Path) -> io::Result<()> {
-    std::fs::create_dir_all(path)
+/// What the kernel alone takes of the host's ways, which it shows no
+/// module again ([`crate::beneath`], #3391).
+pub(crate) mod made {
+    use std::io;
+    use std::path::Path;
+
+    /// Makes the folder `path`, and those above it, where they are not.
+    pub fn folder_made(path: &Path) -> io::Result<()> {
+        std::fs::create_dir_all(path)
+    }
 }
 
 /// A new file being written beside the place it goes, readable only by its

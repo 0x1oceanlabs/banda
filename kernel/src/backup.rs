@@ -23,13 +23,13 @@
 //!   repository, and making the paths its messages name this machine's,
 //!   which [`Held::data`] says the old of.
 
-use crate::host::{Dir, Found};
 use crate::kernel::Kernel;
 use crate::project::{DATABASE, LOCK, MANIFEST, Manifest, UNFINISHED};
 use crate::projects::{Own, folder_to_be, from_home};
 use crate::projects::{SCRATCH_TRUSTED, folder_found, say_trust};
 use crate::{Bundled, LeftOut};
 use crate::{CommandId, Error, Participant, PersonId, ProjectId, ProjectSummary, Refusal, now_ms};
+use banda_system::beneath::{Dir, Found};
 use rusqlite::{Connection, MAIN_DB, OpenFlags};
 use serde::{Deserialize, Serialize};
 use std::fs::File;
@@ -65,7 +65,7 @@ struct Bundling(PathBuf);
 impl Bundling {
     fn made(data: &Path) -> Result<Bundling, Refusal> {
         let own = data.join(BUNDLING).join(ProjectId::new().to_string());
-        crate::host::folder_made(&own).map_err(Error::from)?;
+        banda_system::beneath::folder_made(&own).map_err(Error::from)?;
         Ok(Bundling(own))
     }
 }
@@ -322,7 +322,7 @@ impl Kernel {
                 folder.display()
             )));
         }
-        crate::host::folder_made(&folder).map_err(Error::from)?;
+        banda_system::beneath::folder_made(&folder).map_err(Error::from)?;
         // What it lands is taken away again where it does not land whole.
         let landed = self.land(&folder, sealer, from, by, landing).await;
         if landed.is_err() {
