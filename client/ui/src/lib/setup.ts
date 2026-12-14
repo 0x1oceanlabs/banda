@@ -66,16 +66,6 @@ export function stepsLeft(
   return left === 1 ? "One step left" : `${left} steps left`
 }
 
-/** What a stopped setup's row says: what is left, and the step it
- * stopped at, calm; its sheet says why (#3378). */
-export function leftAt(
-  setup: Pick<SetupOf, "steps">,
-  stopped: Pick<StepOf, "name">,
-  alone?: string
-): string {
-  return `${stepsLeft(setup, alone)} · ${stopped.name}`
-}
-
 /** What a step says of itself at its right; nothing while it waits. */
 export function stepWord(step: StepOf): string | undefined {
   if (step.word) return step.word

@@ -73,7 +73,7 @@ test("a setup that stopped says what is left, calm, and its next act", () => {
   stopped.steps[1] = step("install", "failed", "no connection")
   // No colour of alarm: the sheet says why (#3378).
   expect(rowOf(stopped)).toEqual({
-    line: "2 steps left · Codex",
+    line: "2 steps left",
     button: "Install again",
   })
   // The head says what is, and the button the next act (#3369).
@@ -85,7 +85,7 @@ test("a setup that stopped says what is left, calm, and its next act", () => {
   const signIn = setup(["failed", "done", "failed"])
   expect(headOf(signIn).title).toBe("One step left")
   expect(rowOf(signIn)).toEqual({
-    line: "One step left · Sign in",
+    line: "One step left",
     button: "Sign in again",
   })
 })

@@ -114,7 +114,7 @@ impl History {
         how: "It keeps it with Git, a free tool. Banda installs it from your system’s packages, \
               and your system asks for your password once.",
         doing: "Your system asks for your password to install Git. It may take a while.",
-        refused: "Your system did not install it. The Agent works without it; you cannot undo \
+        refused: "Your system did not install Git. The Agent works without it; you cannot undo \
                   its changes yet.",
     };
     /// This system's.
@@ -450,7 +450,7 @@ type Ended = Result<(), Option<String>>;
 
 /// What a step the Person stopped says: it did not finish, and the
 /// sheet draws it so, calm (#3378), until it is run again.
-const STOPPED: &str = "You stopped it.";
+const STOPPED: &str = "It was stopped.";
 
 impl Going {
     fn project(&self) -> Result<ModuleProject, Option<String>> {
@@ -562,8 +562,10 @@ impl Going {
         };
         let job = job.map_err(|refused| Some(refused.message))?;
         let ended = self.follow(job).await;
+        // Stopped, it waits as it did before it ran: nothing went on
+        // without it, so it is not off.
         if ended == Err(None) {
-            self.set_saying(GIT, StepState::Failed, Some(STOPPED));
+            self.set_saying(GIT, StepState::Waiting, Some(here.how));
             return Err(None);
         }
         if ended.is_err() || !self.git.found() {

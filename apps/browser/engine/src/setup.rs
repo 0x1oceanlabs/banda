@@ -87,6 +87,9 @@ const DOWNLOAD: &str = "download";
 /// Person to do; or none when the Person stopped it.
 type Ended = Result<(), Option<(String, String)>>;
 
+/// What a step that was stopped says, as the harnesses' setup does.
+const STOPPED: &str = "It was stopped.";
+
 /// This machine's one setup of its browser for Agents.
 pub(crate) struct Setups {
     chromium: Arc<Chromium>,
@@ -197,7 +200,12 @@ impl Setups {
                         (step.word, step.share) = (None, None);
                         now.output = left;
                     }
-                    (Some(step), _) => {
+                    // Stopped, the step did not finish, and says so (#3378).
+                    (Some(step), Err(None)) => {
+                        (step.state, step.note) = (StepState::Failed, Some(STOPPED.to_owned()));
+                        (step.word, step.share) = (None, None);
+                    }
+                    (Some(step), Ok(())) => {
                         (step.state, step.word, step.share) = (StepState::Waiting, None, None);
                     }
                     (None, _) => {}
@@ -537,7 +545,7 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[tokio::test]
-    async fn stopped_it_closes_the_dialog_and_waits_to_be_run_again() {
+    async fn stopped_it_closes_the_dialog_and_says_so_until_run_again() {
         let machine = Machine::new("sleep 30", false).await;
         machine.setups.start().unwrap();
         let mut watched = machine.setups.state.subscribe();
@@ -548,11 +556,11 @@ mod tests {
         assert_eq!(
             steps(&ended),
             [
-                ("allow", StepState::Waiting, None),
+                ("allow", StepState::Failed, None),
                 ("download", StepState::Waiting, None)
             ]
         );
-        assert_eq!(ended.steps[0].note, None);
+        assert_eq!(ended.steps[0].note.as_deref(), Some(STOPPED));
         // A stop asked of that run stops none after it.
         machine.setups.cancel();
         machine.setups.start().unwrap();

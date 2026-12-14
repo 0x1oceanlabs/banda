@@ -59,7 +59,7 @@ test("the row says where the setup is, and has one button or none", () => {
     step("download", "waiting"),
   ])
   expect(rowOf(stopped)).toEqual({
-    line: "2 steps left · Allow",
+    line: "2 steps left",
     button: "Try again",
   })
   expect(rowOf(setup([]))).toEqual({ line: "Not on this system yet" })
