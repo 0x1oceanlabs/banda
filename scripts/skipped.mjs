@@ -28,12 +28,11 @@ const read = new Set(ci.match(/^\s*READ=\((.*)\)$/m)?.[1].split(/\s+/) ?? [])
 const skipped = (path) =>
   (/^[^/]+\.md$/.test(path) || /^docs\/.+\.md$/.test(path)) && !read.has(path)
 
-/** A line that reads a file by a path it names. */
-const READS =
-  /include_str!|include_bytes!|read_to_string|fs::read|readFileSync|readFile|CARGO_MANIFEST_DIR|import\.meta|__dirname|\bimport\b|require\(/
-/** What the compiler or bundler resolves from the file's own folder. */
+/** A read the compiler or bundler resolves from the file's own folder. */
 const RESOLVED =
   /include_str!|include_bytes!|\bimport\b|require\(|__dirname|import\.meta/
+/** A read that runs, from its package's folder or the top. */
+const RUNS = /read_to_string|fs::read|readFile|CARGO_MANIFEST_DIR/
 /** A literal path to Markdown, with a bundler's query or none. */
 const PATH = /["'`]([^"'`\n$]+\.md)(\?[a-z]+)?["'`]/g
 const COMMENT = /^\s*(\/\/|\/\*|\*|#)/
@@ -64,23 +63,21 @@ const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
   .filter(Boolean)
 const known = new Set(tracked)
 for (const file of tracked.filter((path) => CODE.test(path))) {
-  readFileSync(file, "utf8")
-    .split("\n")
-    .forEach((line, at) => {
-      if (COMMENT.test(line) || !READS.test(line)) return
-      const from = RESOLVED.test(line)
-        ? [dirname(file)]
-        : [packageOf(file), "."]
-      for (const [, path] of line.matchAll(PATH)) {
-        const found = from
-          .map((folder) => normalize(join(folder, path)))
-          .find((one) => known.has(one) && skipped(one))
-        if (found)
-          errors.push(
-            `::error file=${file},line=${at + 1}::This reads ${found}, which ci.yml's \`changes\` step skips (DOCS): a PR of it alone would run no check. Add it to READ there, or read another file (#3344).`
-          )
-      }
-    })
+  for (const [at, line] of readFileSync(file, "utf8").split("\n").entries()) {
+    if (COMMENT.test(line)) continue
+    const resolved = RESOLVED.test(line)
+    if (!resolved && !RUNS.test(line)) continue
+    const from = resolved ? [dirname(file)] : [packageOf(file), "."]
+    for (const [, path] of line.matchAll(PATH)) {
+      const found = from
+        .map((folder) => normalize(join(folder, path)))
+        .find((one) => known.has(one) && skipped(one))
+      if (found)
+        errors.push(
+          `::error file=${file},line=${at + 1}::This reads ${found}, which ci.yml's \`changes\` step skips (DOCS): a PR of it alone would run no check. Add it to READ there, or read another file (#3344).`
+        )
+    }
+  }
 }
 for (const error of errors) console.log(error)
 process.exit(errors.length > 0 ? 1 : 0)
