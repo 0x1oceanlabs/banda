@@ -1427,8 +1427,8 @@ pub struct TaskCard {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waits_on: Vec<String>,
     /// Banda opens it no turn more for news, having opened as many in a
-    /// row as it does (`waits::quiet`): the news is only posted there
-    /// until its Person or a Task writes to it. Left out when not.
+    /// row as it does (`LatestTurn::quiet`): the news is only posted
+    /// there until its Person or a Task writes to it. Left out when not.
     #[ts(optional, as = "Option<bool>")]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quiet: bool,
@@ -1484,8 +1484,8 @@ pub struct ThreadList {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub went: Vec<Went>,
     /// With `short`: this Project's Tasks as cards, the latest first, at
-    /// most 50, those archived left out; with `task` or `started`, those
-    /// asked for, cut by no count.
+    /// most 50, those archived left out; with `task` or `started`, all of
+    /// those asked for.
     #[ts(as = "Option<Vec<TaskCard>>", optional)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cards: Vec<TaskCard>,
@@ -1780,6 +1780,13 @@ pub struct LatestTurn {
     #[ts(as = "Option<bool>", optional)]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub into_wait: bool,
+    /// It is the last of as many turns in a row as Banda opens for news
+    /// (`waits::of_latest`): the next news is only posted in its Task,
+    /// until its Person or a Task writes there. A list says it of a
+    /// Task's latest turn, and its card says `quiet` (#3447).
+    #[ts(as = "Option<bool>", optional)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub quiet: bool,
 }
 
 /// One thing a Task waits on (ADR 0159): a subject of an App's facts.

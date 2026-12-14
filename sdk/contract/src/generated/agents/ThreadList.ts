@@ -14,8 +14,8 @@ export type ThreadList = { at: number, tasks: Array<ListedThread>,
 went?: Array<Went>, 
 /**
  * With `short`: this Project's Tasks as cards, the latest first, at
- * most 50, those archived left out; with `task` or `started`, those
- * asked for, cut by no count.
+ * most 50, those archived left out; with `task` or `started`, all of
+ * those asked for.
  */
 cards?: Array<TaskCard>, 
 /**

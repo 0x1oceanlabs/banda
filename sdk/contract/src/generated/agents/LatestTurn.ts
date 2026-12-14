@@ -31,4 +31,11 @@ failure?: Failure,
  * no one. A turn its Person opened in a Task that waited already
  * calls as any other.
  */
-into_wait?: boolean, };
+into_wait?: boolean, 
+/**
+ * It is the last of as many turns in a row as Banda opens for news
+ * (`waits::of_latest`): the next news is only posted in its Task,
+ * until its Person or a Task writes there. A list says it of a
+ * Task's latest turn, and its card says `quiet` (#3447).
+ */
+quiet?: boolean, };

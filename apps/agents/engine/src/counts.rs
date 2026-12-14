@@ -328,6 +328,7 @@ mod tests {
             note: None,
             failure: None,
             into_wait: false,
+            quiet: false,
         };
         ListedThread {
             latest: Some(latest),

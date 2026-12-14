@@ -2,11 +2,12 @@
 import type { TaskCard } from "./TaskCard";
 
 /**
- * A Project's Tasks that wait for their Person, the latest first.
+ * The Tasks of a Project that were asked for, the latest first: those
+ * that wait for their Person, those named, or those named that wait.
  */
 export type WaitingCards = { 
 /**
- * Always true: it says the Project sorted out what waits.
+ * It sorted out what waits, asked to.
  */
 waits: boolean, cards: Array<TaskCard>, 
 /**
@@ -14,7 +15,7 @@ waits: boolean, cards: Array<TaskCard>,
  */
 cut: boolean, 
 /**
- * Asked for Tasks by name too, it kept only those: an engine from
- * before does not, and says no such word.
+ * It kept only the Tasks asked for by name, asked to: an engine
+ * from before does not, and says no such word.
  */
 chosen?: boolean, };
