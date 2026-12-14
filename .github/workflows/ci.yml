@@ -117,6 +117,9 @@ jobs:
       - name: Its word for a list's rise is Roma's
         if: github.event_name == 'pull_request'
         run: node --test scripts/lists.test.mjs
+      - name: No session waits on GitHub in a loop
+        if: github.event_name == 'pull_request'
+        run: node --test scripts/polls.test.mjs
       - name: The lists only fall
         if: github.event_name == 'pull_request'
         shell: bash
