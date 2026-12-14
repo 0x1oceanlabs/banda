@@ -11,6 +11,7 @@
  */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import { BandaMark, MARK_WORDS } from "@banda/ui/components/banda-mark"
+import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { projectLabel } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
 import type { Chime } from "@banda/ui/sound"
@@ -41,6 +42,7 @@ export function Overview({
 }) {
   const said = useSaid()
   const names = useKeptNames()
+  const key = useKeyLabel()("overview.toggle")
   const label = (entry: Entry) =>
     nameOf(entry.pane, said.get(entry.id), names.get(entry.id))
   const [find, setFind] = useState("")
@@ -166,7 +168,7 @@ export function Overview({
       role="dialog"
       aria-label="Overview of every window"
       data-overview=""
-      className="absolute inset-0 z-20 flex flex-col gap-3 overflow-y-auto bg-desk p-4"
+      className="absolute inset-0 flex flex-col gap-3 overflow-y-auto bg-desk p-4"
     >
       <div className="flex items-center gap-3 text-ui text-muted-foreground">
         <label className="flex h-8 w-full max-w-sm items-center gap-2 rounded-control border bg-tile px-2.5">
@@ -184,7 +186,9 @@ export function Overview({
             onKeyDown={onKeyDown}
           />
         </label>
-        <span className="ml-auto shrink-0">Alt+O or Esc: back</span>
+        <span className="ml-auto shrink-0">
+          {key ? `${key} or Esc` : "Esc"}: back
+        </span>
       </div>
       {found.length === 0 && (
         <p className="text-ui text-muted-foreground">
