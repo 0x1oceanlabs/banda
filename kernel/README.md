@@ -1067,7 +1067,8 @@ of its modules', the kernel copies the whole store beside it:
 `project.sqlite3.before-update` (`store/before.rs`, #3215). It is one copy
 per store. While it copies a store and steps it, the kernel beats, inside
 one long step too (SQLite's progress handler): `stepped_at` says when it
-last did, which the engine shows an update's guard as it opens (#3373). An engine started again over a step that failed keeps the copy
+last did (#3373).
+An engine started again over a step that failed keeps the copy
 it had, while the store took no step of any ledger since; the next
 update with a step writes over it. A backup leaves it out.
 To go back:
