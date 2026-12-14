@@ -26,6 +26,10 @@ use std::sync::Arc;
 /// When a held effect is due: never, until it wakes.
 const NEVER: i64 = i64::MAX;
 
+/// When a new or woken effect is due: at once, by any clock. A wall clock
+/// that steps back would otherwise hold it until it caught up (#3543).
+pub(crate) const AT_ONCE: i64 = 0;
+
 /// What a held effect ends as, its [`Settled::Failed`] reason, once its
 /// machine is in the network no more.
 pub const LEFT: &str = "the machine it was held for is in your network no more";
@@ -115,9 +119,9 @@ pub(crate) async fn wake(
 /// What [`wake`] writes, at `now`.
 fn woken(sql: &Connection, now: i64, host_key: &str, version: &str) -> Result<usize, Error> {
     Ok(sql.execute(
-        "UPDATE kernel_outbox SET next_at = 0, woke_at = ?1, held_host = NULL, held_version = NULL
+        "UPDATE kernel_outbox SET next_at = ?4, woke_at = ?1, held_host = NULL, held_version = NULL
          WHERE state = 'pending' AND held_host = ?2 AND held_version IS NOT ?3",
-        params![now, host_key, version],
+        params![now, host_key, version, AT_ONCE],
     )?)
 }
 
@@ -202,7 +206,7 @@ mod tests {
         assert_eq!(woken(&sql, now, "devbox", "0.2690.0").unwrap(), 0);
         assert_eq!(woken(&sql, now, "mac", "0.2700.0").unwrap(), 0);
         assert_eq!(woken(&sql, now, "devbox", "0.2700.0").unwrap(), 1);
-        assert_eq!(due(), Some(0));
+        assert_eq!(due(), Some(AT_ONCE));
         // A ten-minute deadline counts from now, not from a day ago: it
         // is not late at its first try.
         let claimed = sql
