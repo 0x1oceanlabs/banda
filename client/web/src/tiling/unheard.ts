@@ -278,9 +278,11 @@ function drawn(seen: Seen): Seen {
   const next: View = looked.view
   // A pair is put once, as the Pane stands: one taken out while the
   // command waits stays out.
-  const put = want?.beside !== undefined && aimed(want, state)
   if (want && wanted(want, state, seen))
-    next.want = put ? { ...want, beside: undefined } : want
+    next.want =
+      want.beside !== undefined && aimed(want, state)
+        ? { ...want, beside: undefined }
+        : want
   const view = sameView(next, seen.view) ? seen.view : next
   const standing = standingOf(seen.heardState, state, seen.standing)
   return { ...seen, asked, state, view, standing }
