@@ -44,10 +44,14 @@ use tokio::sync::{mpsc, watch};
 /// The one protocol the door speaks to a device that dials its key.
 pub(crate) const ALPN: &[u8] = b"banda/door/1";
 
+/// Where each stream goes to the door, with the key of the stranger that
+/// brought it, where one did (`devices::pipes`).
+pub(crate) type ToDoor = mpsc::Sender<(Box<dyn Pipe>, Option<[u8; 32]>)>;
+
 /// Where the endpoint hands each stream, whose devices it tells from
 /// strangers, and how much it holds.
 pub(crate) struct Door {
-    pub(crate) pipes: mpsc::Sender<Box<dyn Pipe>>,
+    pub(crate) pipes: ToDoor,
     pub(crate) paired: Paired,
     pub(crate) bounds: Bounds,
 }
@@ -453,7 +457,7 @@ async fn answer(endpoint: &Endpoint, door: &Door) {
             if device {
                 as_device();
             }
-            let streams = streams(&connection, &pipes);
+            let streams = streams(&connection, &pipes, &paired);
             tokio::pin!(streams);
             let mut changes = paired.changes();
             if !device {
@@ -530,9 +534,17 @@ async fn opened(incoming: Incoming, within: Duration) -> Option<Connection> {
 }
 
 /// Hands each stream `connection` opens to `pipes`, until either ends.
-async fn streams(connection: &Connection, pipes: &mpsc::Sender<Box<dyn Pipe>>) {
+async fn streams(connection: &Connection, pipes: &ToDoor, paired: &Paired) {
+    let key = connection.remote_id();
     while let Ok((send, recv)) = connection.accept_bi().await {
-        if pipes.send(Box::new(piped(send, recv))).await.is_err() {
+        // Brought by a key not paired here: the door holds few of its
+        // sessions before one proves a key (#3376).
+        let stranger = (!paired.comes(key.as_bytes())).then(|| *key.as_bytes());
+        if pipes
+            .send((Box::new(piped(send, recv)), stranger))
+            .await
+            .is_err()
+        {
             return;
         }
     }

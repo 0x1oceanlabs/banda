@@ -119,7 +119,7 @@ const PRODUCT_WORDS: [&str; 18] = [
 
 /// What Rust and the kernel's libraries call so, which names no part of
 /// Banda.
-const NOT_THE_PRODUCT: [&str; 10] = [
+const NOT_THE_PRODUCT: [&str; 11] = [
     "std::thread",
     "thread_local!",
     // A `JoinHandle`'s.
@@ -127,6 +127,8 @@ const NOT_THE_PRODUCT: [&str; 10] = [
     // A step of the Windows process wrapper's start, as it names it.
     "resume_threads",
     "tokio::task",
+    // Rust's own, for a byte stream polled by hand.
+    "std::task",
     "fs::copy",
     // The trait, as a bound.
     ": Copy",
@@ -1284,7 +1286,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/src/backup", 28),
     ("kernel/src/copies", 32),
     ("kernel/src/cursors", 8),
-    ("kernel/src/devices", 54),
+    ("kernel/src/devices", 55),
     ("kernel/src/environment", 25),
     ("kernel/src/error", 4),
     ("kernel/src/events", 17),

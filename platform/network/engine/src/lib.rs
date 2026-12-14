@@ -538,7 +538,7 @@ impl Paired {
     pub fn answer_at_key(
         &self,
         relay: watch::Receiver<Option<String>>,
-        pipes: tokio::sync::mpsc::Sender<Box<dyn devices::Pipe>>,
+        pipes: relayed::ToDoor,
     ) -> watch::Receiver<Vec<std::net::SocketAddr>> {
         let (bound, listens) = watch::channel(Vec::new());
         match self.0.seed {

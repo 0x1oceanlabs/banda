@@ -474,11 +474,15 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     // Each listener closes as it is asked to stop, and it goes on only
     // once the door's are gone too: the next engine finds its port free.
     let stop = stop.shared();
+    // Both of the door's listeners are `Pipes`, which hold each connection
+    // to the door's bounds before a key is proved, as its connect info
+    // says what it knows of each (#3376).
+    let at_door = at_door.into_make_service_with_connect_info::<devices::Knock>();
     let (served, at_door, by_key) = tokio::join!(
         axum::serve(listener, router)
             .with_graceful_shutdown(stop.clone())
             .into_future(),
-        axum::serve(door, at_door.clone())
+        axum::serve(devices::Pipes::from(door), at_door.clone())
             .with_graceful_shutdown(stop.clone())
             .into_future(),
         axum::serve(pipes, at_door)

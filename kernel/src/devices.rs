@@ -65,6 +65,8 @@
 //! signed is text: a line that names the message, then its fields, each on
 //! a line of its own, as they are sent.
 
+mod bounds;
+
 use crate::access::{Caller, Role};
 use crate::api;
 use crate::{Code, DeviceId, Kernel, PROTOCOL, Participant, PersonId, ProjectId, Refusal, now_ms};
@@ -82,8 +84,11 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{oneshot, watch};
 use ts_rs::TS;
+
+use bounds::Unproved;
+pub use bounds::{Knock, Pipes, pipes};
 
 /// The protocols this engine speaks at its door. A client says the range
 /// it speaks, and the door picks the newest both do.
@@ -188,34 +193,6 @@ pub trait Devices: Send + Sync + 'static {
 pub trait Pipe: AsyncRead + AsyncWrite + Send + Unpin + 'static {}
 
 impl<T: AsyncRead + AsyncWrite + Send + Unpin + 'static> Pipe for T {}
-
-/// Where the other pipes to the door come in (ADR 0177, decision 2): the
-/// door is served on them as on its loopback port. A pipe the door takes
-/// is not loopback, as one of the tailnet is not.
-pub struct Pipes(mpsc::Receiver<Box<dyn Pipe>>);
-
-/// A way to hand the door pipes, and the listener the door is served on.
-/// Once every sender is gone, the listener waits for none.
-pub fn pipes() -> (mpsc::Sender<Box<dyn Pipe>>, Pipes) {
-    let (to, from) = mpsc::channel(16);
-    (to, Pipes(from))
-}
-
-impl axum::serve::Listener for Pipes {
-    type Io = Box<dyn Pipe>;
-    type Addr = ();
-
-    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
-        match self.0.recv().await {
-            Some(pipe) => (pipe, ()),
-            None => std::future::pending().await,
-        }
-    }
-
-    fn local_addr(&self) -> std::io::Result<Self::Addr> {
-        Ok(())
-    }
-}
 
 /// A device this machine has not paired, as it asks to be (ADR 0124,
 /// decision 6).
@@ -509,6 +486,9 @@ struct Door {
     /// The host key, as every frame says it.
     host_key: String,
     engine: String,
+    /// The sessions open now that have proved no key yet, by every road,
+    /// and of each stranger that brought some (#3376).
+    unproved: Arc<Unproved>,
 }
 
 /// The door's routes: one WebSocket at [`api::PATH`], for the devices
@@ -519,6 +499,7 @@ pub fn router(kernel: Arc<Kernel>, devices: impl Devices, engine: impl Into<Stri
         host_key: URL_SAFE_NO_PAD.encode(devices.host_key()),
         devices: Box::new(devices),
         engine: engine.into(),
+        unproved: Arc::default(),
     });
     // The owner's second name holds before anything is served; the task
     // takes each change after.
@@ -569,6 +550,7 @@ async fn follow<T, F: std::future::Future<Output = ()>>(
 async fn upgrade(
     State(door): State<Arc<Door>>,
     headers: HeaderMap,
+    knock: Option<axum::Extension<axum::extract::ConnectInfo<Knock>>>,
     ws: WebSocketUpgrade,
 ) -> Response {
     let origin = match headers.get(header::ORIGIN).map(|origin| origin.to_str()) {
@@ -576,11 +558,27 @@ async fn upgrade(
         Some(Err(_)) => return StatusCode::FORBIDDEN.into_response(),
         None => None,
     };
-    crate::api::upgraded(ws).on_upgrade(move |socket| serve(door, origin, socket))
+    // What its listener knew of it, where it was served on [`Pipes`]: from
+    // here on it is bounded in what it sends, until it is welcomed.
+    let knock = knock.map(|axum::Extension(axum::extract::ConnectInfo(knock))| knock);
+    if let Some(knock) = &knock {
+        knock.knocked();
+    }
+    crate::api::upgraded(ws).on_upgrade(move |socket| serve(door, origin, knock, socket))
 }
 
-async fn serve(door: Arc<Door>, origin: Option<String>, socket: WebSocket) {
+async fn serve(door: Arc<Door>, origin: Option<String>, knock: Option<Knock>, socket: WebSocket) {
     let (mut sink, mut stream) = socket.split();
+    // Its place among those that proved nothing yet, given back as it
+    // goes, however it goes: one hung up, refused, out of time or welcomed.
+    let Some(unproved) = door.unproved.take(knock) else {
+        let reason = Refusal::new(
+            Code::Busy,
+            "This machine has too many connections that have not said who they are yet: \
+             try again in a moment.",
+        );
+        return api::refuse(sink, api::Farewell { reason, sig: None }).await;
+    };
     let Ok(nonce) = crate::passes::random() else {
         return;
     };
@@ -602,7 +600,10 @@ async fn serve(door: Arc<Door>, origin: Option<String>, socket: WebSocket) {
     // The API's `hello`, with the owner's secret or a pass, is none here.
     let hello = match api::first::<DeviceFrame>(&mut stream).await {
         // One this machine has not paired asks to be.
+        // Its asking is bounded by the engine's own, which it waits in:
+        // it holds no place a device that proved its key needs.
         Some(asks @ DeviceFrame::Ask { .. }) => {
+            drop(unproved);
             return asked(&door, &nonce, origin, asks, sink, stream).await;
         }
         hello => hello,
@@ -625,6 +626,8 @@ async fn serve(door: Arc<Door>, origin: Option<String>, socket: WebSocket) {
             return api::refuse(sink, farewell).await;
         }
     };
+    // Welcomed: it is a device's now, held as a session is.
+    unproved.welcomed();
     let kernel = door.kernel.clone();
     // A guest's session ends as its time does, and with its record.
     let gone = || match until {

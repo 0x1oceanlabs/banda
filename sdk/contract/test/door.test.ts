@@ -327,6 +327,15 @@ test("a device that cannot sign now is not refused: the connection is lost, and 
   engine.close()
 })
 
+test("a door that is busy before its challenge refuses nothing: the connection is lost, and tried again", async () => {
+  const { engine, socket } = await knocking()
+  const busy: Refusal = { code: "busy", message: "Try again in a moment." }
+  socket.say({ type: "goodbye", reason: busy })
+  await vi.waitFor(() => expect(engine.status.state).toBe("lost"))
+  expect(socket.sent).toEqual([])
+  engine.close()
+})
+
 test("at a door, the window asks strictly, and a role goes to no engine without members: it says which Banda to update (ADR 0183, decision 9)", async () => {
   const { engine, socket } = await knocking()
   socket.onopen?.()
