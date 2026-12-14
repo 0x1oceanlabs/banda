@@ -3484,8 +3484,12 @@ mod tests {
             door: Some(door("old")),
             ..at_mac
         };
-        arc.hand(crate::invited::Owner::machine(), phone.id, vec![before])
-            .unwrap();
+        arc.hand(
+            crate::invited::Owner::machine(),
+            phone.id,
+            vec![before.clone()],
+        )
+        .unwrap();
         let reaches = arc.reached(Some(phone.id));
         assert_eq!(reaches.len(), 1);
         let by = (reaches[0].name.as_str(), &reaches[0].door);
@@ -3494,6 +3498,17 @@ mod tests {
             ("Roma's Mac", &Some(door("m1pro"))),
             "by the name it knows"
         );
+        // Handed as the device that machine paired, it is reached as that
+        // one, which its door knows though it never let this machine's
+        // devices in (#3352).
+        let paired_there = DeviceId::new();
+        let handed = Machine {
+            device: paired_there,
+            ..before
+        };
+        arc.hand(crate::invited::Owner::machine(), phone.id, vec![handed])
+            .unwrap();
+        assert_eq!(arc.reached(Some(phone.id))[0].device, paired_there);
         // The network's first has no name another gave it: its door's.
         mac.take(crate::invited::Owner::machine(), arc.entries())
             .unwrap();

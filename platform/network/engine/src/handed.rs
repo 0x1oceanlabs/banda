@@ -160,7 +160,8 @@ pub(crate) fn keep<'a>(
 impl crate::Paired {
     /// The other machines `device` reaches beside this one: those of this
     /// machine's network that say a door or a relay, at the first door
-    /// each says in the log, where it is the device it is here; then
+    /// each says in the log, where it is the device it is here, or the one
+    /// that machine paired where it was handed; then
     /// those it was handed that are none of them, as machines from before
     /// the network and members that say no road. A member it was handed keeps the name
     /// it was handed by, which the device knows it by. None for one this
@@ -191,7 +192,9 @@ impl crate::Paired {
                     host_key: one.host_key.clone(),
                     door,
                     relay,
-                    device: device.id,
+                    // As it paired the device, which its door knows even
+                    // where it never let this machine's devices in (#3352).
+                    device: had.map_or(device.id, |had| had.device),
                 })
                 .filter(Machine::has_road)
             })
