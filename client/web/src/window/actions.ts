@@ -102,6 +102,8 @@ export type Shell = Omit<WindowApi, "open" | "run"> & {
   settings: (link?: string, on?: string) => void
   /** Asks an Agent to look into a Problem, in a new Thread (ADR 0039). */
   lookInto: (fingerprint: string) => void
+  /** Opens the bar's updates widget and has every machine look. */
+  checkUpdates: () => void
   /** Quits Banda: stops the engine and its Agents, asking first while
    * they work (ADR 0086, decision 3). */
   quit: () => void
@@ -713,7 +715,7 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
     id: "update.check",
     section: "Banda",
     title: "Check for updates",
-    run: (shell) => void shell.engine.call("updates.check", {}).catch(() => {}),
+    run: (shell) => shell.checkUpdates(),
   },
   {
     id: "banda.quit",
