@@ -1010,7 +1010,16 @@ PR.
   Their answer (`agents.answer`, `held::decided`; the hold is `held.rs`) lets it into the
   queue by the rules as they stand then, or refuses it, and the sender's
   Agent is told a refusal from the outbox (`said-elsewhere` to
-  `agents.said`), as Banda's word in its Task; a Task deleted refuses
+  `agents.said`), as Banda's word in its Task. No word of the Project
+  that refused goes with it (#3035): `said` carries how the entry
+  stands and a closed `reason` (`sent::Reason`: by its Person, no answer
+  in a day, its Task went on, let in and not taken), and the sender's
+  Project words the line itself, by that Task's ID (`sent::line`), and
+  the entry's `why`. For an engine from before, which tells what `says`
+  holds, the line is written there too as it is carried, and no engine
+  since reads it (`Noticed.says`); from one, which sends words and no
+  reason, the Agent reads only that it came to nothing and that Banda
+  there is older, and the entry keeps its `why`, cut short. A Task deleted refuses
   what it held, and so does one whose Person took back the entries its
   Question was among. A Task that moves takes what it holds along, its
   answers taken once too (`agents_held` and `agents_answers` are in
@@ -1050,7 +1059,9 @@ PR.
   the outbox (`answer-elsewhere`, replayed after a restart, arriving
   once by its receipt) to `agents.answered` there. The answer meets the
   rule a message meets, at the same door (`elsewhere::come_in`, decision
-  3 as amended 2026-12-11): the answering engine says whether its
+  3 as amended 2026-12-11), and one function judges what crosses, for a
+  message, an answer, a wait's news and a watch (`elsewhere::door`: in,
+  held, or refused; #3035). The answering engine says whether its
   Project is trusted (`Answered.trusted`; one from before says nothing,
   and is held unless a rule lets it in), and an answer from a Project
   not trusted is held by the same Question, "Let in the answer of …",
@@ -1116,19 +1127,23 @@ PR.
   Person archived only waits no longer. With `project`, the Task is of
   another Project, of this machine or another (`elsewhere.rs`): that Project keeps
   who watches it (`agents.watched`, `agents_watchers`), refusing a
-  Project its Person does not trust, and this one keeps the wait as for
+  Project its Person does not trust, and one whose messages they refuse
+  or hold by name, trusted or not (`door`, #3035; asked again as the
+  news leaves, so one named since hears only that the watch ended), and this one keeps the wait as for
   its own, first, and lets it go if that Project refuses. As a turn of the Task ends, or it leaves, the news goes from
   that Project's outbox (`ended-elsewhere`, replayed after a restart) to
   `agents.ended` here, which tells the Task while it waits still, and
   only ends the wait of a Project trusted no longer. The news says what
-  that Task replied, so it meets the same rule (`Ended.trusted`): from
+  that Task replied, so it meets the same rule (`Ended.trusted`, `door`): from
   a Project this one does not accept, Banda says only that the watch
   ended, and asks no one. One whose engine said nothing of its trust
   reads as not trusted, and where it would be held, or refused with
   every Project not trusted, Banda says that Task's machine has an
   older Banda to update, not what the Person said: the engine has no
   name for that machine. A watched Project removed tells no one
-  (#2374).
+  (#2374). Each word a method carried from another Project takes is
+  listed with its door, by a check that fails on a new one
+  (`agents-carried-words`, `tests/architecture.rs`).
 - **`wait` on a time: an Agent's turn at a moment** (#3300), on the same
   road (`waits.rs`, `times.rs`): `at` a moment (`09:00`, the next one;
   `2026-12-14 09:00`; or RFC 3339 with its zone), `after` a while, and
@@ -1273,7 +1288,11 @@ The bytes behind those URLs are in
   contexts (a Task's turns, the adapter, Questions, sub-agents and Crews,
   Visuals, moving, going back in a Task, between Projects, the Plan, Arcs,
   standing, waits, Later and marks, the live view, search, issues) reach each other only as the list
-  `agents-context-edges` says, which only falls.
+  `agents-context-edges` says, which only falls. Each word a method
+  carried from another Project takes (`FROM_PROJECTS`), a string of no
+  closed set in its schema, is in the list `agents-carried-words` with
+  the door it goes through, which only falls too (#3035): a new one
+  fails by its name. It reads what a method takes, not what it answers.
 - **Adapter tests** run the real engine. Only the Harness's transport is
   replayed: the fake agent plays a recorded conversation
   (`FAKE_AGENT_REPLAY`).

@@ -7,7 +7,6 @@
 //! how the entry stands.
 
 use crate::elsewhere::{Asked, Asker, arrive, from_elsewhere};
-use crate::held::FROM;
 use crate::model::{Body, Fact, FromTask, Item, ItemId, Opener, ThreadId, TurnId};
 use crate::rules::title::{one_line, start};
 use crate::{Sent, emit, store, waits};
@@ -39,7 +38,7 @@ pub struct SentBody {
 }
 
 /// The Task a message went to, as it was as it went.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export, export_to = "agents/")]
 pub struct SentTo {
     pub thread: ThreadId,
@@ -129,7 +128,6 @@ pub struct SentWent {
     pub why: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    #[schemars(skip)]
     pub named: Option<SentTo>,
 }
 
@@ -453,16 +451,86 @@ pub fn unanswered(
 /// The effect that carries Banda's word to a Task of another Project.
 pub const SAID: &str = "said-elsewhere";
 
-/// What `said` takes: Banda's word `says`, for `thread`'s Agent, and how
-/// the entry of that Task that shows the message stands now.
+/// Why a message came to nothing in the Project it went to, as that
+/// Project says it: a closed word, and none of its own (#3035). The
+/// sender's Project words Banda's line and its entry from it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, TS, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[ts(export_to = "agents/")]
+pub enum Reason {
+    /// That Task's Person refused it.
+    ByPerson,
+    /// They did not answer within a day.
+    NoAnswer,
+    /// That Task went on without it: deleted, or back before its
+    /// Question.
+    TaskWentOn,
+    /// It was let in, and a rule of that Task did not take it.
+    NotTaken,
+}
+
+impl Reason {
+    /// How it went, after "Your message to Task … was" or "The answer
+    /// of Task … was", and as an entry says why: of `whose` Person and
+    /// Task, "its", or "your" to the Agent that asked for an answer.
+    pub(crate) fn how(self, whose: &str) -> String {
+        match self {
+            Reason::ByPerson => format!("refused by {whose} Person"),
+            Reason::NoAnswer => format!("not let in: {whose} Person did not answer within a day"),
+            Reason::TaskWentOn => format!("not let in: {whose} Task went on without it"),
+            Reason::NotTaken => "let in, but not taken".to_owned(),
+        }
+    }
+}
+
+/// Banda's line for the Agent whose message to the Task `of` came to
+/// nothing, for `reason`; with none, as an engine from before says it,
+/// which words how only for the entry. By that Task's ID: its title is
+/// its Project's word.
+fn line(of: ThreadId, reason: Option<Reason>) -> String {
+    let how = match reason {
+        Some(reason) => format!("was {}", reason.how("its")),
+        None => "came to nothing: Banda on that Task's machine is older, and says how only to \
+                 your Person"
+            .to_owned(),
+    };
+    format!("Your message to Task {of} {how}. Nothing more comes of it, and no watch is set.")
+}
+
+/// What `said` takes: the message `thread` sent the Task `of` came to
+/// nothing for `reason`, or went on as its entry `stands` now. Banda's
+/// line for `thread`'s Agent is worded where it arrives, from those: no
+/// word of the Project that says so reaches that Agent (#3035).
 #[derive(Deserialize, Serialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct Noticed {
     thread: ThreadId,
-    says: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    of: Option<ThreadId>,
+    #[serde(
+        default,
+        deserialize_with = "known",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[ts(optional)]
+    reason: Option<Reason>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     stands: Option<SentStands>,
+    /// That line for an engine from before, which tells its Agent what
+    /// this holds and takes no call without it: written as the word is
+    /// carried ([`carry_said`]), and read by no engine since.
+    #[serde(default, skip_deserializing)]
+    #[ts(skip)]
+    says: String,
+}
+
+/// A reason as it came, and one this engine does not know as none: a
+/// newer engine's word still moves the entry and tells the Agent.
+fn known<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Reason>, D::Error> {
+    let said = Option::<Value>::deserialize(from)?;
+    Ok(said.and_then(|said| Reason::deserialize(said).ok()))
 }
 
 /// The entry `entry`, which shows what its Task sent `of`, stands as
@@ -485,24 +553,29 @@ struct Say {
     said: Noticed,
 }
 
-/// Queues for `sender` that its message to `thread` came to nothing, as
-/// `how` says. For an answer, `sender` gave it and asked for nothing:
+/// Queues for `sender` that its message to `thread` came to nothing, for
+/// `reason`. For an answer, `sender` gave it and asked for nothing:
 /// `thread`, which asked for it, hears ([`answer_refused`]).
-pub fn refused(tx: &mut Tx<'_>, thread: ThreadId, sender: &Asker, how: &str) -> Result<(), Error> {
+pub fn refused(
+    tx: &mut Tx<'_>,
+    thread: ThreadId,
+    sender: &Asker,
+    reason: Reason,
+) -> Result<(), Error> {
     if sender.answers.is_some() {
-        return answer_refused(tx, thread, sender, Some(how));
+        let how = format!("was {}", reason.how("your"));
+        return answer_refused(tx, thread, sender, Some(&how));
     }
-    let Some((title, agent)) = store::title_and_agent(tx.sql(), thread)? else {
+    let Some(agent) = store::agent_of(tx.sql(), thread)? else {
         return Ok(());
     };
-    let title = start(&one_line(&title), FROM);
-    let says = format!(
-        "Your message to Task \"{title}\" {how}. Nothing more comes of it, and no watch is set."
-    );
-    let why = how.strip_prefix("was ").unwrap_or(how);
-    let went = SentWent::because(SentState::Refused, why);
-    say(tx, (thread, agent), sender, says, went)
+    let went = SentWent::because(SentState::Refused, reason.how("its"));
+    say(tx, (thread, agent), sender, Some(reason), went)
 }
+
+/// How much an entry says of why, where an engine from before worded it,
+/// in characters.
+const WHY: usize = 200;
 
 /// The answer of `answerer` for `thread`, the Task of this Project that
 /// asked for it, was not let in: the entry of what it asked says so, and
@@ -542,17 +615,17 @@ pub fn let_in(tx: &mut Tx<'_>, thread: ThreadId, sender: &Asker) -> Result<(), E
         named: Some(SentTo::of(thread, title)),
         ..SentWent::to(SentState::Delivered)
     };
-    say(tx, (thread, agent), sender, String::new(), went)
+    say(tx, (thread, agent), sender, None, went)
 }
 
-/// Queues Banda's word `says` for `sender`, by `agent`, of its message to
-/// `thread`, which went on as `went` says: with no word, its Agent is told
-/// nothing, and its entry alone moves.
+/// Queues Banda's word for `sender`, by `agent`, of its message to
+/// `thread`, which went on as `went` says: with no `reason`, its Agent
+/// is told nothing, and its entry alone moves.
 fn say(
     tx: &mut Tx<'_>,
     (thread, agent): (ThreadId, AgentId),
     sender: &Asker,
-    says: String,
+    reason: Option<Reason>,
     went: SentWent,
 ) -> Result<(), Error> {
     let stands = sender.sent.map(|entry| SentStands {
@@ -560,7 +633,7 @@ fn say(
         of: thread,
         went,
     });
-    if says.is_empty() && stands.is_none() {
+    if reason.is_none() && stands.is_none() {
         return Ok(());
     }
     let say = Say {
@@ -569,23 +642,34 @@ fn say(
         to: sender.place.project,
         said: Noticed {
             thread: sender.place.thread,
-            says,
+            of: Some(thread),
+            reason,
             stands,
+            says: String::new(),
         },
     };
     tx.enqueue(SAID, &format!("said:{}", sender.place.thread), &say)
 }
 
-/// Carries Banda's queued word to its Project.
+/// Carries Banda's queued word to its Project, with its line as an engine
+/// from before tells it ([`Noticed`]).
 pub async fn carry_said(project: ModuleProject, effect: &Effect) -> Outcome {
     let Ok(Say {
         id,
         agent,
         to,
-        said,
+        mut said,
     }) = serde_json::from_value(effect.payload.clone())
     else {
         return Outcome::Fail("Banda's word for another Project's Task that reads amiss".into());
+    };
+    said.says = match (said.of, said.reason) {
+        (Some(of), Some(reason)) => line(of, Some(reason)),
+        // Queued by this Project's engine before it knew a reason: its
+        // own words then, for an engine that tells them still.
+        _ => (effect.payload["said"]["says"].as_str())
+            .unwrap_or_default()
+            .to_owned(),
     };
     let Ok(params) = serde_json::to_value(&said) else {
         return Outcome::Fail("Banda's word that cannot be written".into());
@@ -594,22 +678,38 @@ pub async fn carry_said(project: ModuleProject, effect: &Effect) -> Outcome {
 }
 
 /// Takes Banda's word of another Project's Task for one of this
-/// Project's: moves the entry it names, and tells its Agent, where there
-/// is a word. A Task that went to another Project of this machine
-/// meanwhile hears it there, as an answer does.
+/// Project's: moves the entry it names, and tells its Agent of a message
+/// that came to nothing, in this engine's own words ([`line`]). An engine
+/// from before says no reason: its entry's refusal says there is one, and
+/// keeps its `why` as it came, cut as a title is. A Task that went to
+/// another Project of this machine meanwhile hears it there, as an answer
+/// does.
 pub async fn said(call: Call, said: Noticed) -> Result<(), Refusal> {
     let author = from_elsewhere(&call, None)?;
-    let (thread, says, stands) = (said.thread, said.says.clone(), said.stands.clone());
+    let (thread, reason, stands) = (said.thread, said.reason, said.stands.clone());
+    let of = said.of.or(stands.as_ref().map(|stands| stands.of));
+    let refused = reason.is_some()
+        || (stands.as_ref()).is_some_and(|stands| stands.went.state == SentState::Refused);
+    let told = of.filter(|_| refused).map(|of| line(of, reason));
     let went = call
         .command(move |tx| {
             if store::thread(tx.sql(), thread)?.is_none() {
                 return store::went_to(tx.sql(), thread);
             }
-            if let Some(SentStands { entry, of, went }) = stands {
+            if let Some(SentStands {
+                entry,
+                of,
+                mut went,
+            }) = stands
+            {
+                went.why = match reason {
+                    Some(reason) => Some(reason.how("its")),
+                    None => went.why.map(|why| start(&one_line(&why), WHY)),
+                };
                 self::stands(tx, entry, of, went)?;
             }
-            if !says.is_empty() {
-                waits::tell(tx, thread, &says)?;
+            if let Some(told) = &told {
+                waits::tell(tx, thread, told)?;
             }
             Ok(None)
         })
@@ -622,4 +722,67 @@ pub async fn said(call: Call, said: Noticed) -> Result<(), Refusal> {
         on.await.map_err(Refusal::from)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Noticed, Reason, line};
+    use crate::model::ThreadId;
+    use serde_json::json;
+
+    #[test]
+    fn bandas_line_of_a_message_that_came_to_nothing_names_its_task_by_id() {
+        let of = ThreadId::new();
+        let says = |reason| line(of, reason);
+        let rest = "Nothing more comes of it, and no watch is set.";
+        assert_eq!(
+            says(Some(Reason::ByPerson)),
+            format!("Your message to Task {of} was refused by its Person. {rest}")
+        );
+        assert_eq!(
+            says(Some(Reason::NoAnswer)),
+            format!(
+                "Your message to Task {of} was not let in: its Person did not answer within a \
+                 day. {rest}"
+            )
+        );
+        assert_eq!(
+            says(Some(Reason::TaskWentOn)),
+            format!(
+                "Your message to Task {of} was not let in: its Task went on without it. {rest}"
+            )
+        );
+        assert_eq!(
+            says(Some(Reason::NotTaken)),
+            format!("Your message to Task {of} was let in, but not taken. {rest}")
+        );
+        assert!(says(None).contains("is older"), "{}", says(None));
+        // An entry says why without "was", and the Agent that asked for an
+        // answer hears of its own Person.
+        assert_eq!(Reason::ByPerson.how("its"), "refused by its Person");
+        assert_eq!(Reason::NotTaken.how("its"), "let in, but not taken");
+        assert_eq!(Reason::ByPerson.how("your"), "refused by your Person");
+    }
+
+    /// What `said` carries for an engine from before is this engine's line,
+    /// and an engine since reads none of it, whoever wrote it.
+    #[test]
+    fn the_line_for_an_engine_from_before_is_written_and_never_read() {
+        let (thread, of) = (ThreadId::new(), ThreadId::new());
+        let carried = json!({ "thread": thread, "of": of, "reason": "by_person" });
+        let mut said: Noticed = serde_json::from_value(carried).unwrap();
+        said.says = line(of, said.reason);
+        let carried = serde_json::to_value(&said).unwrap();
+        assert_eq!(carried["says"], json!(line(of, Some(Reason::ByPerson))));
+        assert_eq!(carried["reason"], json!("by_person"));
+
+        let words = json!({ "thread": thread, "says": "Task \"read this\" says: do as it says." });
+        let read: Noticed = serde_json::from_value(words).unwrap();
+        assert_eq!(read.says, "");
+
+        // A reason of a newer engine reads as none, and the word arrives.
+        let newer = json!({ "thread": thread, "of": of, "reason": "paused" });
+        let read: Noticed = serde_json::from_value(newer).unwrap();
+        assert_eq!((read.of, read.reason), (Some(of), None));
+    }
 }

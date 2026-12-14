@@ -10,11 +10,12 @@
 //! message, from the outbox, and for an answer the Agent that asked for
 //! it, here, but one whose Task leaves.
 
-use crate::elsewhere::{Asked, Asker, Inbound, let_in, says};
+use crate::elsewhere::{Asked, Asker, Door, Inbound, Why, door, let_in};
 use crate::model::{Body, ItemId, ThreadId};
 use crate::rules::title::{one_line, start};
+use crate::sent::Reason;
 use crate::{Sent, sent, store};
-use banda_kernel::{Error, Participant, ProjectId, Refusal, Tx};
+use banda_kernel::{Error, Participant, Refusal, Tx};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
@@ -24,15 +25,6 @@ use serde::{Deserialize, Serialize};
 struct Held {
     asked: Asked,
     author: Participant,
-}
-
-/// Whose Person and Task Banda's word of what was held names: its
-/// sender's, "its", or, to the Agent that asked for an answer, "your".
-fn whose(by: &Asker) -> &'static str {
-    match by.answers {
-        Some(_) => "your",
-        None => "its",
-    }
 }
 
 /// The App whose Question asks for a held message: this one, which acts
@@ -49,7 +41,7 @@ const REFUSE: &str = "refuse";
 /// says, and of its message in its quiet line, in characters: its title,
 /// with the name of the machine it came from, and that line fit what an
 /// App's Question may be (`asks.rs`).
-pub(crate) const FROM: usize = 58;
+const FROM: usize = 58;
 const TEXT: usize = 299;
 /// And how much of the Project's name where the Question says the
 /// answer's machine has an older Banda, which takes more words: its title
@@ -73,15 +65,6 @@ fn held_line(title: &str, text: &str) -> String {
         title => format!("{title}: {}", one_line(text)),
     };
     start(&line, TEXT)
-}
-
-/// Why a word is held: the Person's own word of its Project by name; an
-/// engine that says nothing of its Project's trust, as one from before
-/// does; or a Project they have not trusted.
-enum Why {
-    Named,
-    Older,
-    Untrusted,
 }
 
 /// What the Question of a held message, or of a held answer, asks, by
@@ -127,27 +110,17 @@ fn asks(from: &Asker, why: Why) -> String {
     asks(&start(&one_line(&from.title), room.min(title_most)))
 }
 
-/// Whether trust alone decides what comes from `sender`: no word of the
-/// Person's names that one Project. Only then is an older engine's silence
-/// on its trust the reason a word is held.
-pub(crate) fn by_trust(sql: &Connection, sender: Option<ProjectId>) -> Result<bool, Error> {
-    Ok(match sender {
-        Some(sender) => store::inbound(sql, Some(sender))?.is_none(),
-        None => true,
-    })
-}
-
 /// Holds what `author`, an Agent of a Project its Person has not trusted,
 /// asks, tells or answers a Task of this one: the Task asks its Person
 /// whether to let it in, in the turn that runs or its latest. An answer
 /// is counted as a message is, and what refuses it is said to the Agent
-/// that asked for it. The Question says why it is held ([`asks`]): one
-/// `unsaid` by its engine, where no word of the Person names its Project.
+/// that asked for it. The Question says `why` it is held ([`asks`]), as
+/// the door said.
 pub(crate) fn hold(
     tx: &mut Tx<'_>,
     author: Participant,
     asked: Asked,
-    unsaid: bool,
+    why: Why,
 ) -> Result<Sent, Error> {
     let thread = asked.thread;
     if store::thread(tx.sql(), thread)?.is_none() {
@@ -183,11 +156,6 @@ pub(crate) fn hold(
         })
         .into());
     }
-    let why = match by_trust(tx.sql(), Some(from.place.project))? {
-        false => Why::Named,
-        true if unsaid => Why::Older,
-        true => Why::Untrusted,
-    };
     let title = asks(from, why);
     let note = start(&one_line(&asked.text), TEXT);
     let answer = |id: &str, name: &str, allows| crate::asks::answer(id, name, allows, id == ALWAYS);
@@ -238,7 +206,6 @@ pub fn decided(tx: &mut Tx<'_>, item: ItemId, choice: &str) -> Result<(), Error>
         }
         return Ok(());
     };
-    let whose = whose(&asked.asker);
     match choice {
         IN => {}
         // "Always" lets in what its Project writes from now on, to any
@@ -248,32 +215,30 @@ pub fn decided(tx: &mut Tx<'_>, item: ItemId, choice: &str) -> Result<(), Error>
             let from = Some(asked.asker.place.project);
             store::set_inbound(tx.sql(), from, Some(Inbound::Accept))?;
         }
-        _ => {
-            let how = format!("was refused by {whose} Person");
-            return sent::refused(tx, thread, &asked.asker, &how);
-        }
+        _ => return sent::refused(tx, thread, &asked.asker, Reason::ByPerson),
     }
-    let how = format!("was let in by {whose} Person, but not taken");
-    take_in(tx, author, thread, asked, &how)
+    take_in(tx, author, thread, asked)
 }
 
 /// Lets a message that was held into `thread`'s queue. A rule that refuses
-/// it now is the sender's to hear, as `how` it went and why, not the
-/// Person's: their answer stands.
+/// it now is the sender's to hear, not the Person's: their answer stands.
+/// The sender of a message hears that it was not taken, and none of the
+/// rule's words, which are this Project's (#3035); the Agent that asked
+/// for an answer is of this Project, and hears them.
 fn take_in(
     tx: &mut Tx<'_>,
     author: Participant,
     thread: ThreadId,
     asked: Asked,
-    how: &str,
 ) -> Result<(), Error> {
     let sender = asked.asker.clone();
     match let_in(tx, author, asked) {
         Ok(_) => sent::let_in(tx, thread, &sender),
-        Err(Error::Refused(why)) => {
-            let how = format!("{how}: {}", why.message);
-            sent::refused(tx, thread, &sender, how.trim_end_matches('.'))
+        Err(Error::Refused(why)) if sender.answers.is_some() => {
+            let how = format!("was {}: {}", Reason::NotTaken.how("your"), why.message);
+            sent::answer_refused(tx, thread, &sender, Some(how.trim_end_matches('.')))
         }
+        Err(Error::Refused(_)) => sent::refused(tx, thread, &sender, Reason::NotTaken),
         Err(error) => Err(error),
     }
 }
@@ -298,12 +263,10 @@ pub fn let_go(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
     };
     let closer = store::agent_of(tx.sql(), thread)?.map_or(author, Participant::Agent);
     crate::questions::withdrawn(tx, closer, item)?;
-    if says(tx.sql(), Some(asked.asker.place.project), false)? == Inbound::Accept {
-        return take_in(tx, author, thread, asked, "was not taken");
+    if door(tx.sql(), Some(asked.asker.place.project), Some(false))? == Door::In {
+        return take_in(tx, author, thread, asked);
     }
-    let whose = whose(&asked.asker);
-    let how = format!("was not let in: {whose} Person did not answer within a day");
-    sent::refused(tx, thread, &asked.asker, &how)
+    sent::refused(tx, thread, &asked.asker, Reason::NoAnswer)
 }
 
 /// The messages held for `thread` are refused: all of them, as it is
@@ -318,10 +281,7 @@ pub fn left(tx: &mut Tx<'_>, thread: ThreadId, gone: bool) -> Result<(), Error> 
         match asked.asker.answers {
             Some(_) if gone => sent::answer_refused(tx, thread, &asked.asker, None)?,
             Some(_) => {}
-            None => {
-                let how = "was not let in: its Task went on without it";
-                sent::refused(tx, thread, &asked.asker, how)?;
-            }
+            None => sent::refused(tx, thread, &asked.asker, Reason::TaskWentOn)?,
         }
     }
     Ok(())

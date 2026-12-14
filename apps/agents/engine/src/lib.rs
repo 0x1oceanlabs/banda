@@ -224,6 +224,13 @@ pub struct Agents {
 /// system prompt: where its Task is, and its Person's words (ADR 0165).
 pub const TOLD_VARIABLE: &str = "BANDA_TOLD";
 
+/// The methods another Project's engine carries here. Each word one of
+/// them takes is listed with the door it goes through, by the check
+/// `agents-carried-words` (#3035).
+pub const FROM_PROJECTS: [&str; 9] = [
+    "asked", "answered", "cards", "watched", "ended", "said", "wake_arc", "arcs", "at_turn",
+];
+
 /// A Task whose Harness is gone, as the Person reads it: what to do next.
 pub(crate) const GONE: &str =
     "This Task's Agent is gone: move the Task to another Agent, or add it again in Settings.";
@@ -721,9 +728,10 @@ banda_kernel::methods! {
         /// for one of this Project's that waits for it, carried here as
         /// `asked` is.
         command ended(elsewhere::Ended) -> (), Write;
-        /// Banda's word of another Project's Task for one of this
-        /// Project's, as that its message was refused, carried here as
-        /// `asked` is.
+        /// How a message of one of this Project's Tasks went on in
+        /// another Project, as that it was refused and for which reason,
+        /// carried here as `asked` is. Banda words its line for the
+        /// Agent here.
         command said(sent::Noticed) -> (), Write;
         /// A fact of another Project's Task that wakes an Arc of this one (ADR 0185).
         command wake_arc(wakes::ArcWake) -> (), Write;
@@ -2713,10 +2721,9 @@ impl Module for Agents {
     }
 
     fn arrives(&self, method: &str) -> banda_kernel::Arrives {
-        match method {
-            "asked" | "answered" | "cards" | "watched" | "ended" | "said" | "wake_arc" | "arcs"
-            | "at_turn" => banda_kernel::Arrives::FromProjects,
-            _ => banda_kernel::Arrives::Not,
+        match FROM_PROJECTS.contains(&method) {
+            true => banda_kernel::Arrives::FromProjects,
+            false => banda_kernel::Arrives::Not,
         }
     }
 
