@@ -65,6 +65,15 @@ what is not built now and what waits for Roma, and where each plan is.
   sub-issue of that plan; its PR has the track's label and closes it
   (`Closes #n`). The issue says where a slice stands: no second list is
   kept, in a document or in a session's notes.
+- Who leads each track, what runs now and what is next are three fields
+  of each plan on [the board](https://github.com/orgs/0x1oceanlabs/projects/1)
+  (view *Now*). Anyone reads them, with the plan's item id:
+  `gh project item-list 1 --owner 0x1oceanlabs --query "label:plan is:open" --format json --jq '.items[] | [.id, .title, .lead, .now, .next] | @tsv'`.
+  Only the track's lead writes them, a line when a slice closes:
+  `gh project item-edit --project-id PVT_kwDOEu8xys4BvFlr --id <item> --field-id <field> --text "…"`,
+  where the field is `Lead` `PVTF_lADOEu8xys4BvFlrzhtweqI` (the Task's
+  name), `Now` `PVTF_lADOEu8xys4BvFlrzhtweqM` (the slice and its PR) or
+  `Next` `PVTF_lADOEu8xys4BvFlrzhtweqQ` (one or two slices).
 - A slice is designed before its code, in a note on its sub-issue: where
   the behaviour lives today, its one owner, what is merged and what is
   removed, which check holds the border, and what is not touched. Its PR
