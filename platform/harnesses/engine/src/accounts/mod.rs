@@ -458,7 +458,8 @@ impl Accounts {
     /// method is `Read` for that pass, whatever its Person's role and
     /// trust; anyone else is asked the admin's right here (#3371).
     pub(crate) async fn secret(&self, call: &Call, id: &str) -> Result<String, Refusal> {
-        self.gateway(id)?;
+        // Asked before the entry is looked up: a caller refused learns
+        // nothing of which accounts there are.
         match call.participant() {
             Participant::Agent(_) if call.runs() == Some(id) => {}
             Participant::Agent(_) => {
@@ -470,6 +471,7 @@ impl Accounts {
                 Refusal::forbidden("Only an admin of this machine reads an Account's key.")
             })?,
         }
+        self.gateway(id)?;
         self.secrets()?.get(id).await
     }
 
