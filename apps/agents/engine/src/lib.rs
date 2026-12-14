@@ -59,6 +59,7 @@ mod notes;
 mod notices;
 pub mod offers;
 mod old_agents;
+mod own_asks;
 mod pages;
 mod plans;
 mod questions;
@@ -750,7 +751,7 @@ banda_kernel::methods! {
         /// that would be refused leaves them.
         call may_rewind(OneTurn) -> (), Read;
         /// Answers a Question; `values` fill its form.
-        command answer(Answer) -> (), Decide;
+        command answer(questions::Answer) -> (), Decide;
         /// A token to send bytes up by, `PUT /u/<token>`, for `attach` or
         /// `keep` to take, of at most `size` bytes: for a window, so a
         /// picture or a file is never base64 in a call (P4-2).
@@ -936,6 +937,10 @@ banda_kernel::methods! {
         /// another account of their Harness, as `limits` shows yours near
         /// its end. Their answer comes as a message.
         command ask_switch(switch_asks::AskSwitch) -> String, Write, tool "ask_switch";
+        /// Asks your Person to decide, when the choice is theirs. It shows
+        /// in your Task and stays open past your turn: end the turn, and
+        /// their answer comes as a message.
+        command ask(own_asks::AskPerson) -> String, Write, tool "ask";
         /// Goes on with a turn a usage limit stopped on account `harness`,
         /// as a limit's card does (ADR 0078, decision 6): its Thread wakes
         /// if it was put off, moves there, and the turn's message goes
@@ -1510,16 +1515,6 @@ pub struct Forked {
 #[ts(export_to = "agents/")]
 struct OneTurn {
     turn: TurnId,
-}
-
-#[derive(Deserialize, TS, JsonSchema)]
-#[ts(export_to = "agents/")]
-struct Answer {
-    item: ItemId,
-    choice: String,
-    #[serde(default)]
-    #[ts(optional = nullable)]
-    values: Option<model::Values>,
 }
 
 /// An error in plain words, for a turn that fails by it.
@@ -2151,8 +2146,8 @@ impl Agents {
         call.command(move |tx| retry(tx, author, turn)).await
     }
 
-    async fn answer(&self, call: Call, params: Answer) -> Result<(), Refusal> {
-        let Answer {
+    async fn answer(&self, call: Call, params: questions::Answer) -> Result<(), Refusal> {
+        let questions::Answer {
             item,
             choice,
             values,
@@ -2162,7 +2157,9 @@ impl Agents {
         let fence = call.project().environment().fence();
         call.command(move |tx| {
             let answered = questions::answer(tx, &live, author, item, choice.clone(), values)?;
-            // The engine's own: a held message's (ADR 0166), a move's (#2866).
+            // The engine's own: an Agent's ask (ADR 0191), a move's (#2866)
+            // and a held message's (ADR 0166).
+            own_asks::decided(tx, &fence, author, &answered)?;
             switch_asks::decided(tx, &harnesses, &fence, author, answered)?;
             held::decided(tx, item, &choice)
         })
@@ -2424,6 +2421,13 @@ impl Agents {
         call.command(move |tx| switch_asks::ask(tx, &harnesses, author, &to, ask))
             .await?;
         Ok(switch_asks::ASKED.to_owned())
+    }
+
+    async fn ask(&self, call: Call, ask: own_asks::AskPerson) -> Result<String, Refusal> {
+        let author = call.participant();
+        call.command(move |tx| own_asks::ask(tx, author, ask))
+            .await?;
+        Ok(own_asks::ASKED.to_owned())
     }
 
     async fn go_on(

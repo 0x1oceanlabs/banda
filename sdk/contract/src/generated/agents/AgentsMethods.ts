@@ -11,6 +11,7 @@ import type { Answered } from "./Answered";
 import type { ArcOf } from "./ArcOf";
 import type { ArcWake } from "./ArcWake";
 import type { Arrived } from "./Arrived";
+import type { AskPerson } from "./AskPerson";
 import type { AskSwitch } from "./AskSwitch";
 import type { Asked } from "./Asked";
 import type { AtTurn } from "./AtTurn";
@@ -572,6 +573,14 @@ switch: CommandMethod<Switch, null>,
  * its end. Their answer comes as a message.
  */
 ask_switch: CommandMethod<AskSwitch, string>, 
+/**
+ * Asks your Person to decide, when the choice is theirs: a title,
+ * what it is about, and the answers, yours marked `pick`. They see
+ * it in your Task wherever they look, and it stays open past your
+ * turn: end the turn, and their answer comes as a message. Write
+ * `about` for a Person who has read nothing else of your Task.
+ */
+ask: CommandMethod<AskPerson, string>, 
 /**
  * Goes on with a turn a usage limit stopped on account `harness`,
  * as a limit's card does (ADR 0078, decision 6): its Thread wakes

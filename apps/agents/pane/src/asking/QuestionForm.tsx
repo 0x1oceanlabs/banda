@@ -51,16 +51,20 @@ import { answersOf } from "./asking"
  * (#2361). Several have a step each,
  * named by the Harness's title, that goes back to it. The answer that says
  * no, with Esc, skips the form; the main one, with Enter, submits what was
- * filled in; any other skips it. */
+ * filled in; any other skips it. A choice that comes picked, as the one
+ * an Agent would choose, is a look too, and `pick` names it (ADR 0191). */
 export function QuestionForm({
   form,
   choices,
+  pick: picks,
   answering,
   onAnswer,
   enter,
 }: {
   form: FormField[]
   choices: Choice[]
+  /** What marks the choice that comes picked: "Claude's pick". */
+  pick?: string
   answering: boolean
   onAnswer: (choice: string, values?: Values) => void
   /** Gets what Enter does from outside the form: whether it did. */
@@ -76,11 +80,13 @@ export function QuestionForm({
   const last = page >= pages - 1
   const field = shown[page]
   const { decline, main, others, kept } = answersOf(choices)
-  // One question of one choice: its pick is the answer. With previews
-  // a pick is a look, and the main answer chooses.
+  // One question of one choice: its pick is the answer. With previews,
+  // or with one picked as it comes, a pick is a look, and the main answer
+  // chooses.
   const looks =
     field?.input.kind === "choice" &&
-    field.input.choices.some((choice) => choice.preview)
+    (field.input.default !== undefined ||
+      field.input.choices.some((choice) => choice.preview))
   const picked =
     pages === 1 &&
     field?.input.kind === "choice" &&
@@ -190,6 +196,7 @@ export function QuestionForm({
             <FormInput
               field={at}
               draft={draft}
+              pick={picks}
               disabled={answering}
               onChange={(value) => set({ [at.id]: value })}
               onPick={(value) => pick(at, value)}
@@ -319,6 +326,8 @@ function Steps({
 function Asks({ field, single }: { field: FormField; single: boolean }) {
   const { title, description } = field
   if (field.input.kind === "toggle") return null
+  // The Question's title asks already, as of an Agent's own `ask`.
+  if (!title && !description) return null
   if (single || !description)
     return (
       <>
@@ -383,6 +392,7 @@ export function KeyHint({ children }: { children: React.ReactNode }) {
 function FormInput({
   field,
   draft,
+  pick,
   disabled,
   onChange,
   onPick,
@@ -390,6 +400,8 @@ function FormInput({
 }: {
   field: FormField
   draft: Draft
+  /** What marks the choice that comes picked. */
+  pick?: string
   disabled: boolean
   onChange: (value: Draft[string]) => void
   onPick: (value: string) => void
@@ -458,7 +470,14 @@ function FormInput({
               onPointerEnter={() => setLooked(choice.value)}
               onFocus={() => setLooked(choice.value)}
             >
-              <span>{choice.name}</span>
+              <span>
+                {choice.name}
+                {pick && !many && input.default === choice.value && (
+                  <span className="ml-1.5 text-small text-muted-foreground">
+                    {pick}
+                  </span>
+                )}
+              </span>
               {choice.description && (
                 <QuestionnaireChoiceDescription>
                   <Words className="text-meta!">{choice.description}</Words>

@@ -7214,7 +7214,18 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
             .any(|tool| tool["method"] == "harnesses.limits")
     );
     machine.retain(|tool| !tool["method"].as_str().unwrap().starts_with("harnesses."));
-    // The last: its Person asked to move Tasks to another account (#2866).
+    // The last: its Person asked to decide, with what it is about (ADR
+    // 0191).
+    let decide = tools.as_array_mut().unwrap().pop().unwrap();
+    assert_eq!(
+        (&decide["name"], &decide["method"]),
+        (&json!("ask"), &json!("agents.ask"))
+    );
+    assert_eq!(
+        decide["schema"]["required"],
+        json!(["title", "about", "choices"])
+    );
+    // Before it: its Person asked to move Tasks to another account (#2866).
     let ask = tools.as_array_mut().unwrap().pop().unwrap();
     assert_eq!(
         (&ask["name"], &ask["method"]),
@@ -11850,6 +11861,206 @@ fn move_asked(view: &ThreadView) -> Option<(ItemId, String, Vec<Field>, Option<S
             moves_to: Some(_),
             ..
         } => Some((item.id, title.clone(), form.clone(), note.clone())),
+        _ => None,
+    })
+}
+
+/// An Agent asks its Person to decide with `ask` (ADR 0191): the Question
+/// says what it is about, stays open past its turn, and the answer comes
+/// to the Agent as its Person's message.
+#[tokio::test]
+async fn an_agent_asks_its_person_to_decide_and_the_question_outlives_its_turn() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let sent = world.send(None, "Build the pricing section").await;
+    let thread = sent["task"].clone();
+    world
+        .until(&thread, |v| {
+            state(v, &sent["turn"]) == Some(TurnState::Done)
+        })
+        .await;
+    let agent = Participant::Agent(world.threads().await.threads[0].agent);
+    let ask = |who, ask: Value| world.call(who, "agents.ask", ask);
+    let choices = json!([
+        { "name": "Two plans and a toggle", "note": "Ships Thursday", "pick": true },
+        { "name": "Three columns", "preview": "| A | B |\n|---|---|\n| 1 | 2 |" },
+    ]);
+    let asked = |title: &str, about: &str, choices: &Value| json!({ "title": title, "about": about, "choices": choices });
+
+    // What it is about is required, the answers are two to eight with one
+    // pick at most, and a Person names the Task that asks.
+    let refused = |ask: Value| async { world.call(agent, "agents.ask", ask).await.unwrap_err() };
+    let none = refused(asked("Which layout?", "  ", &choices)).await;
+    assert!(
+        none.message.starts_with("Say what it is about"),
+        "{}",
+        none.message
+    );
+    let one = json!([{ "name": "Only this" }]);
+    assert_eq!(
+        refused(asked("Which layout?", "Two are built.", &one))
+            .await
+            .message,
+        "Offer 2 to 8 answers."
+    );
+    let picks = json!([{ "name": "A", "pick": true }, { "name": "B", "pick": true }]);
+    assert_eq!(
+        refused(asked("Which layout?", "Two are built.", &picks))
+            .await
+            .message,
+        "Only one answer is your pick."
+    );
+    let twice = json!([{ "name": "A" }, { "name": "A" }]);
+    assert_eq!(
+        refused(asked("Which layout?", "Two are built.", &twice))
+            .await
+            .message,
+        "\"A\" is offered twice."
+    );
+    let unnamed = ask(
+        world.person(),
+        asked("Which layout?", "Two are built.", &choices),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(unnamed.message, "Name the Task that asks.");
+
+    // Asked with no turn running: the Question is the Task's, with what it
+    // is about, the pick as the form's default, and the Person's own
+    // words beside the answers.
+    let about = "Both layouts ran for a week.\n\n| | A | B |\n|---|---|---|\n| phone | 2.1 | 3.4 |";
+    let told = ask(agent, asked(" Which layout goes live? ", about, &choices))
+        .await
+        .unwrap();
+    assert!(told.as_str().unwrap().contains("End your turn now"));
+    let view = world.until(&thread, |v| own_asked(v).is_some()).await;
+    let (item, title, form, says) = own_asked(&view).unwrap();
+    assert_eq!(title, "Which layout goes live?");
+    assert_eq!(says.as_deref(), Some(about));
+    let banda_agents::model::Input::Choice {
+        choices: rows,
+        default,
+    } = &form[0].input
+    else {
+        panic!("one field of the answers");
+    };
+    assert_eq!(default.as_deref(), Some("1"), "the Agent's pick");
+    assert_eq!(
+        (rows[0].name.as_str(), rows[0].description.as_deref()),
+        ("Two plans and a toggle", Some("Ships Thursday"))
+    );
+    assert!(
+        rows[1]
+            .preview
+            .as_deref()
+            .is_some_and(|p| p.starts_with("| A | B |"))
+    );
+    assert_eq!(form[0].other.as_deref(), Some("answer_custom"));
+    assert_eq!(world.listed(&thread).await.asking.len(), 1, "its Task asks");
+
+    // It outlives a turn that comes and goes: the Person writes, the Agent
+    // answers, and the Question is open still. Its Agent answers none.
+    let next = world.send(Some(&thread), "Hello again").await;
+    let view = world
+        .until(&thread, |v| {
+            state(v, &next["turn"]) == Some(TurnState::Done)
+        })
+        .await;
+    assert!(matches!(own_asked(&view), Some((open, ..)) if open == item));
+    let open = |v: &ThreadView| {
+        v.items.iter().any(|i| {
+            i.id == item
+                && matches!(&i.body, Body::Question { state, .. } if *state == QuestionState::Open)
+        })
+    };
+    assert!(open(&view), "a turn's end closes none of these");
+    let answer = |values: Value| json!({ "item": item, "choice": "accept", "values": values });
+    let by_agent = world.call(agent, "agents.answer", answer(json!({ "answer": "1" })));
+    assert!(by_agent.await.is_err(), "only a Person answers");
+
+    // The Person answers in their own words, with no choice: the required
+    // field is answered by the words that pair with it, and the Agent is
+    // told, as their message, in a turn of its own.
+    let words = json!({ "answer_custom": "B, but keep the old copy" });
+    world
+        .call(world.person(), "agents.answer", answer(words))
+        .await
+        .unwrap();
+    let heard = |v: &ThreadView| {
+        let says = "message: Your Person answered \"Which layout goes live?\" in their own words: B, but keep the old copy";
+        texts(v).iter().any(|t| t == says)
+    };
+    world.until(&thread, heard).await;
+    assert!(world.listed(&thread).await.asking.is_empty());
+
+    // Asked again and skipped: the Agent is told that too. A choice is
+    // told by its name.
+    ask(
+        agent,
+        asked("And the copy?", "The old copy fits A only.", &choices),
+    )
+    .await
+    .unwrap();
+    let view = world
+        .until(
+            &thread,
+            |v| matches!(own_asked(v), Some((again, ..)) if again != item),
+        )
+        .await;
+    let (again, ..) = own_asked(&view).unwrap();
+    let skip = json!({ "item": again, "choice": "decline" });
+    world
+        .call(world.person(), "agents.answer", skip)
+        .await
+        .unwrap();
+    let skipped = |v: &ThreadView| {
+        texts(v)
+            .iter()
+            .any(|t| t.starts_with("message: Your Person skipped \"And the copy?\""))
+    };
+    world.until(&thread, skipped).await;
+    ask(agent, asked("Ship it?", "Both pass their tests.", &choices))
+        .await
+        .unwrap();
+    let view = world
+        .until(
+            &thread,
+            |v| matches!(own_asked(v), Some((third, ..)) if third != item && third != again),
+        )
+        .await;
+    let (third, ..) = own_asked(&view).unwrap();
+    let chose = json!({ "item": third, "choice": "accept", "values": { "answer": "2" } });
+    world
+        .call(world.person(), "agents.answer", chose)
+        .await
+        .unwrap();
+    let named = |v: &ThreadView| {
+        texts(v)
+            .iter()
+            .any(|t| t == "message: Your Person answered \"Ship it?\": Three columns.")
+    };
+    world.until(&thread, named).await;
+}
+
+/// The open Question a Task's Agent asked with `ask`, the latest: its ID,
+/// title, form and what it is about.
+fn own_asked(
+    view: &ThreadView,
+) -> Option<(
+    ItemId,
+    String,
+    Vec<banda_agents::model::Field>,
+    Option<String>,
+)> {
+    view.items.iter().rev().find_map(|item| match &item.body {
+        Body::Question {
+            title,
+            form: Some(form),
+            about,
+            app: Some(app),
+            state: QuestionState::Open,
+            ..
+        } if app == "agents.asks" => Some((item.id, title.clone(), form.clone(), about.clone())),
         _ => None,
     })
 }

@@ -1,0 +1,339 @@
+//! An Agent asks its Person to decide (ADR 0191): a Question that says
+//! what it is about, and waits past the turn that asked.
+//!
+//! - The Agent calls `ask` with a title, what it is about and the answers.
+//!   What it is about is required: it is written for a Person who read
+//!   nothing else of the Task, as markdown a reply is drawn with.
+//! - Its Task asks one Question, as an App asks (`asks.rs`): a form of
+//!   one choice, with the Person's own words beside it. No Harness waits
+//!   for it, so the end of the turn, a restart of the engine and a move
+//!   of the Task leave it open.
+//! - The Person's answer ([`decided`]) is told to the Task's Agent as
+//!   their message, which starts its next turn.
+//!
+//! A Harness's own questions and permissions are not these: they are held
+//! by the Harness's wait (`questions.rs`, `live.rs`), and say nothing of
+//! what they are about.
+
+use crate::asks::{self, Ask};
+use crate::model::{Body, Field, FieldValue, Input, ItemId, OptionChoice, ThreadId, Values};
+use crate::rules::message::own_thread;
+use crate::rules::title::a_line;
+use crate::{Message, Target, send, store};
+use banda_kernel::{Error, Fence, Participant, Refusal, Tx};
+use schemars::JsonSchema;
+use serde::Deserialize;
+use ts_rs::TS;
+
+/// Who asks such a Question: this module, which tells the answer.
+pub(crate) const APP: &str = "agents.asks";
+/// The answers of its form: the Person's, and none.
+const SUBMIT: &str = "accept";
+const SKIP: &str = "decline";
+/// The form's field of the answers, and of the Person's own words.
+pub(crate) const ANSWER: &str = "answer";
+const OWN: &str = "answer_custom";
+
+/// How long what it is about may be, in characters: a long reply's.
+pub const ABOUT: usize = 20_000;
+/// How long an answer's quiet line may be, and what it looks like.
+const NOTE: usize = 200;
+const PREVIEW: usize = 20_000;
+/// How long an answer's name may be, and how many answers it offers: the
+/// keys 1–9 pick them, and the Person's own words take the next.
+const NAME: usize = 80;
+const FEWEST: usize = 2;
+const MOST: usize = 8;
+/// How long the Person's own words may be.
+const WORDS: u32 = 4_000;
+
+/// What the Agent is told as it asked.
+pub const ASKED: &str = "Your Person sees the Question in your Task, wherever they look. \
+     End your turn now: it stays open past it, and their answer comes to you as a message \
+     that starts your next turn. Say nothing of it again in your reply.";
+
+/// A decision an Agent asks its Person for.
+#[derive(Deserialize, TS, JsonSchema)]
+#[ts(export_to = "agents/")]
+pub struct AskPerson {
+    /// The Task that asks, by its ID; an Agent's own by default.
+    #[serde(default)]
+    pub task: Option<ThreadId>,
+    /// The question, in one line.
+    pub title: String,
+    /// What it is about, for one who read nothing of your Task: what is
+    /// decided, what each answer leads to. Markdown, as a reply: a table,
+    /// a picture by its path, a `mermaid` block.
+    pub about: String,
+    /// The answers, two to eight. Your Person may always answer in their
+    /// own words.
+    pub choices: Vec<AskChoice>,
+}
+
+/// One answer an Agent offers.
+#[derive(Deserialize, TS, JsonSchema)]
+#[ts(export_to = "agents/")]
+pub struct AskChoice {
+    /// Its name, a few words.
+    pub name: String,
+    /// One line under it: what it leads to.
+    #[serde(default)]
+    pub note: Option<String>,
+    /// What it looks like, in markdown: a mock's picture, a table, code.
+    #[serde(default)]
+    pub preview: Option<String>,
+    /// The one you would choose; at most one.
+    #[serde(default)]
+    pub pick: bool,
+}
+
+/// Asks the Person of `ask.task`, or of `author`'s own Task, to decide.
+pub fn ask(tx: &mut Tx<'_>, author: Participant, ask: AskPerson) -> Result<(), Error> {
+    let thread = match (ask.task, author) {
+        (Some(task), _) => task,
+        (None, Participant::Agent(agent)) => own_thread(store::thread_of(tx.sql(), agent)?)?,
+        (None, Participant::Person(_) | Participant::Machine(_)) => {
+            return Err(Refusal::invalid("Name the Task that asks.").into());
+        }
+    };
+    if store::thread(tx.sql(), thread)?.is_none() {
+        return Err(Refusal::not_found(format!("There is no Task {thread}.")).into());
+    }
+    let title = a_line(&ask.title, asks::TITLE, "question")?.to_owned();
+    let about = text(&ask.about, ABOUT, "What it is about")?.ok_or_else(|| {
+        Refusal::invalid(
+            "Say what it is about: what your Person needs to know to decide, as if they had \
+             read nothing else of your Task.",
+        )
+    })?;
+    if !(FEWEST..=MOST).contains(&ask.choices.len()) {
+        return Err(Refusal::invalid(format!("Offer {FEWEST} to {MOST} answers.")).into());
+    }
+    if ask.choices.iter().filter(|choice| choice.pick).count() > 1 {
+        return Err(Refusal::invalid("Only one answer is your pick.").into());
+    }
+    let mut rows: Vec<OptionChoice> = Vec::new();
+    let mut pick = None;
+    for (at, choice) in ask.choices.into_iter().enumerate() {
+        let name = a_line(&choice.name, NAME, "answer")?.to_owned();
+        if rows.iter().any(|row| row.name == name) {
+            return Err(Refusal::invalid(format!("\"{name}\" is offered twice.")).into());
+        }
+        let note = (choice.note.as_deref().map(str::trim))
+            .filter(|note| !note.is_empty())
+            .map(|note| a_line(note, NOTE, "answer's note").map(str::to_owned))
+            .transpose()?;
+        let preview = match choice.preview.as_deref() {
+            Some(preview) => text(preview, PREVIEW, "What an answer looks like")?,
+            None => None,
+        };
+        // Its place names it: the names are the Agent's words, and may
+        // change in none of what the Thread keeps.
+        let value = (at + 1).to_string();
+        if choice.pick {
+            pick = Some(value.clone());
+        }
+        rows.push(OptionChoice {
+            value,
+            name,
+            description: note,
+            preview,
+        });
+    }
+    let turn = match store::running(tx.sql(), thread)? {
+        Some(running) => Some(running.id),
+        None => store::latest_ended(tx.sql(), thread)?,
+    };
+    let turn = turn.ok_or_else(|| Refusal::conflict("The Task has had no turn yet."))?;
+    let answers = Field {
+        id: ANSWER.to_owned(),
+        // The Question's title asks already: the form's one field has no
+        // label of its own.
+        title: String::new(),
+        description: None,
+        required: true,
+        secret: false,
+        input: Input::Choice {
+            choices: rows,
+            default: pick,
+        },
+        other: Some(OWN.to_owned()),
+    };
+    let own = Field {
+        id: OWN.to_owned(),
+        title: "Other".to_owned(),
+        description: None,
+        required: false,
+        secret: false,
+        input: Input::Text {
+            default: None,
+            shortest: None,
+            longest: Some(WORDS),
+            format: None,
+        },
+        other: None,
+    };
+    let question = Ask {
+        title,
+        choices: vec![
+            asks::answer(SUBMIT, "Submit", true, false),
+            asks::answer(SKIP, "Skip", false, false),
+        ],
+        form: Some(vec![answers, own]),
+        about: Some(about),
+        ..Ask::default()
+    };
+    asks::write(
+        tx,
+        author,
+        (thread, turn, ItemId::new()),
+        question,
+        APP.to_owned(),
+    )
+}
+
+/// `given` trimmed, or none when it is blank; why a `what` is too long.
+fn text(given: &str, most: usize, what: &str) -> Result<Option<String>, Refusal> {
+    let given = given.trim();
+    if given.chars().count() > most {
+        return Err(Refusal::invalid(format!(
+            "{what} is at most {most} characters."
+        )));
+    }
+    Ok((!given.is_empty()).then(|| given.to_owned()))
+}
+
+/// The Person answered a Question of `asker`'s: when it is one its Agent
+/// asked with `ask`, the Agent is told, as their message, what they chose
+/// and what they wrote in their own words, or that they skipped it.
+pub fn decided(
+    tx: &mut Tx<'_>,
+    fence: &Fence,
+    author: Participant,
+    (asker, body): &(ThreadId, Body),
+) -> Result<(), Error> {
+    let Body::Question {
+        app: Some(app),
+        title,
+        form: Some(form),
+        answer: Some(answer),
+        values,
+        ..
+    } = body
+    else {
+        return Ok(());
+    };
+    if app != APP {
+        return Ok(());
+    }
+    let message = Message {
+        text: says(title, form, answer, values.as_ref()),
+        images: Vec::new(),
+    };
+    let target = Target::Thread(*asker);
+    send(tx, author, target, message, None, false, None, fence)?;
+    Ok(())
+}
+
+/// What the Agent is told of an answer to the Question `title`.
+fn says(title: &str, form: &[Field], answer: &str, values: Option<&Values>) -> String {
+    let filled = |id: &str| match values.and_then(|values| values.get(id)) {
+        Some(FieldValue::Text(text)) => Some(text.as_str()),
+        _ => None,
+    };
+    let chosen = filled(ANSWER).map(|value| {
+        let rows = form.iter().find(|field| field.id == ANSWER);
+        match rows.map(|field| &field.input) {
+            Some(Input::Choice { choices, .. }) => choices
+                .iter()
+                .find(|choice| choice.value == value)
+                .map_or(value, |choice| choice.name.as_str()),
+            _ => value,
+        }
+    });
+    let own = filled(OWN);
+    match (answer == SUBMIT, chosen, own) {
+        (true, Some(chosen), Some(own)) => {
+            format!("Your Person answered \"{title}\": {chosen}. They added: {own}")
+        }
+        (true, Some(chosen), None) => format!("Your Person answered \"{title}\": {chosen}."),
+        (true, None, Some(own)) => {
+            format!("Your Person answered \"{title}\" in their own words: {own}")
+        }
+        _ => format!(
+            "Your Person skipped \"{title}\" and chose none of its answers: go on as you judge \
+             best, or ask them another way."
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn form() -> Vec<Field> {
+        let row = |value: &str, name: &str| OptionChoice {
+            value: value.to_owned(),
+            name: name.to_owned(),
+            description: None,
+            preview: None,
+        };
+        vec![Field {
+            id: ANSWER.to_owned(),
+            title: String::new(),
+            description: None,
+            required: true,
+            secret: false,
+            input: Input::Choice {
+                choices: vec![row("1", "Two plans"), row("2", "Three columns")],
+                default: None,
+            },
+            other: Some(OWN.to_owned()),
+        }]
+    }
+
+    fn values(given: &[(&str, &str)]) -> Values {
+        given
+            .iter()
+            .map(|(id, text)| ((*id).to_owned(), FieldValue::Text((*text).to_owned())))
+            .collect()
+    }
+
+    #[test]
+    fn the_agent_is_told_the_answer_by_its_name_and_the_persons_own_words() {
+        let chose = values(&[(ANSWER, "2")]);
+        assert_eq!(
+            says("Which layout?", &form(), SUBMIT, Some(&chose)),
+            "Your Person answered \"Which layout?\": Three columns."
+        );
+        let both = values(&[(ANSWER, "1"), (OWN, "but keep the old copy")]);
+        assert_eq!(
+            says("Which layout?", &form(), SUBMIT, Some(&both)),
+            "Your Person answered \"Which layout?\": Two plans. They added: but keep the old copy"
+        );
+        let own = values(&[(OWN, "neither, a slider")]);
+        assert_eq!(
+            says("Which layout?", &form(), SUBMIT, Some(&own)),
+            "Your Person answered \"Which layout?\" in their own words: neither, a slider"
+        );
+    }
+
+    #[test]
+    fn a_skipped_question_is_told_as_skipped() {
+        let told = says("Which layout?", &form(), SKIP, None);
+        assert!(told.starts_with("Your Person skipped \"Which layout?\""));
+    }
+
+    #[test]
+    fn what_it_is_about_is_trimmed_and_blank_is_none() {
+        assert_eq!(
+            text("  two lines\nof it  ", 100, "It").unwrap().as_deref(),
+            Some("two lines\nof it")
+        );
+        assert_eq!(text(" \n ", 100, "It").unwrap(), None);
+        assert_eq!(
+            text("four", 3, "What it is about").unwrap_err().message,
+            "What it is about is at most 3 characters."
+        );
+    }
+}

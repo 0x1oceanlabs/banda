@@ -326,10 +326,7 @@ pub async fn run(places: &Places, args: Vec<String>, others: &[String]) -> Resul
 
 /// The commands a hand wrote before a tool was one by itself, and what
 /// each is now.
-const WAS: [(&str, &str); 2] = [
-    ("ask", "`banda send`"),
-    ("thread", "`banda later` and `banda wake`"),
-];
+const WAS: [(&str, &str); 1] = [("thread", "`banda later` and `banda wake`")];
 
 #[cfg(test)]
 mod tests {

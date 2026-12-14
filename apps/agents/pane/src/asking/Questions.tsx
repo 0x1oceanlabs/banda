@@ -24,6 +24,7 @@ import {
 import {
   CheckIcon,
   ChevronDownIcon,
+  ChevronRightIcon,
   ChevronUpIcon,
   MinusIcon,
   ShieldQuestionIcon,
@@ -42,6 +43,8 @@ import {
   type Folded,
   foldedOf,
   headline,
+  holdsOf,
+  leadOf,
   plain,
   type Press,
   wordsOf,
@@ -156,7 +159,9 @@ function FoldedLine({ folded }: { folded: Folded }) {
  * `keys`; 1–9 pick a choice from within the drawer. A form asks one field
  * at a time. It folds to one line and opens again. A sub-agent's names who
  * asks: "Reviewer asks · 2m" (ADR 0103, decision 28). An App's has its
- * quiet line under what it asks: what each answer means.
+ * quiet line under what it asks: what each answer means. One an Agent
+ * asked with Banda's `ask` says what it is about under its title, and
+ * marks the answer its Agent would choose (ADR 0191).
  */
 export function QuestionDrawer({
   engine,
@@ -185,6 +190,8 @@ export function QuestionDrawer({
   keys?: React.Ref<AnswerKeys>
 }) {
   const { title, choices, form, start, note, moves_to } = item.body
+  // What it is about, in the asker's words: only Banda's own `ask` says.
+  const told = item.body.about
   const [folded, setFolded] = useState(false)
   const { words, detail } = wordsOf(item.body, about, name)
   const answers = answersOf(choices)
@@ -279,6 +286,7 @@ export function QuestionDrawer({
               {note}
             </p>
           )}
+          {told && <About>{told}</About>}
           {detail && (
             <pre className="mt-2 max-h-32 overflow-auto rounded-control bg-raised px-3 py-2 font-mono text-code break-all whitespace-pre-wrap">
               {detail}
@@ -299,6 +307,7 @@ export function QuestionDrawer({
               <QuestionForm
                 form={form}
                 choices={choices}
+                pick={told ? `${shortName}'s pick` : undefined}
                 answering={answering}
                 onAnswer={onAnswer}
                 enter={formEnter}
@@ -314,6 +323,39 @@ export function QuestionDrawer({
         </>
       )}
     </Docked>
+  )
+}
+
+/** What a Question is about, in its asker's words (ADR 0191): its first
+ * words in two lines as it comes, and the whole of it in place on a
+ * press, drawn as a reply is. The answers stay in sight under it. */
+function About({ children }: { children: string }) {
+  const [open, setOpen] = useState(false)
+  const holds = holdsOf(children)
+  return (
+    <div className="mt-1 flex flex-col items-start gap-1">
+      {open ? (
+        <Words className="max-h-64 w-full overflow-y-auto">{children}</Words>
+      ) : (
+        <p className="line-clamp-2 text-ui wrap-break-word text-muted-foreground">
+          {leadOf(children)}
+        </p>
+      )}
+      <Button
+        size="xs"
+        variant="ghost"
+        className="-ml-1.5 text-muted-foreground"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
+        {open
+          ? "Show less"
+          : holds.length > 0
+            ? `Show all: ${holds.join(", ")}`
+            : "Show all"}
+      </Button>
+    </div>
   )
 }
 

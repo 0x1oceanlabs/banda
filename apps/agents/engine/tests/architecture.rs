@@ -320,7 +320,10 @@ const CONTEXTS: &[(&str, &[&str])] = &[
         ],
     ),
     ("acp", &["acp"]),
-    ("questions", &["questions", "asks", "switch_asks"]),
+    (
+        "questions",
+        &["questions", "asks", "switch_asks", "own_asks"],
+    ),
     ("lanes", &["lanes", "crews"]),
     ("visuals", &["visuals", "visual_page", "laying"]),
     (

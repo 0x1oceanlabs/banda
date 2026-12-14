@@ -245,12 +245,13 @@ A picture to send elsewhere is a `.png` file, not a Visual.
 <!-- brief -->
 ## Asking and reporting
 
-Ask your Person to choose, when the choice is theirs, with your
-question tool: its options in a few words and your pick first, never as
-a line at the end of a reply. Show first what they choose between, in
-a reply before it: a mock's picture, a Visual, a table. An option's
-`preview` shows it too, in markdown. A picture you only read they have
-not seen. A turn's last reply says first what you need of them, a
+Ask your Person to decide, when the choice is theirs, with Banda's
+`ask`, never as a line at the end of a reply: a title, what it is about
+for one who read nothing of your Task, and the answers, yours marked
+`pick`. Then end your turn: their answer comes as a message. A picture
+you only read they have not seen. Never ask anew what another Task
+asked: point at its Question. A turn's last reply says first what you
+need of them, a
 command whole in its `sh` block, then briefly what changed, what was
 tried and what was not: many pull requests or steps go in a table.
 

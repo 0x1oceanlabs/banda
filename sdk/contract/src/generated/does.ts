@@ -105,6 +105,7 @@ export const DOES = {
   "agents.suggest_title": "act",
   "agents.switch": "act",
   "agents.ask_switch": "act",
+  "agents.ask": "act",
   "agents.go_on": "act",
   "agents.move_task": "act",
   "agents.pack_task": "act",

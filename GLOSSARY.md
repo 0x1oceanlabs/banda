@@ -182,7 +182,9 @@ _Avoid_: interrupt (that is a stop), injection.
 **Question**:
 An Agent's request for the Person to decide something. Most often it asks for
 permission to run an action. The Harness writes the choices, and the Person's
-answer goes back to the Harness unchanged.
+answer goes back to the Harness unchanged. A decision an Agent asks with
+Banda's `ask` says what it is about and stays open past its turn; its
+answer comes to the Agent as the Person's message (ADR 0191).
 _Avoid_: prompt, approval request.
 
 **Sub-agent**:
