@@ -675,6 +675,17 @@ PR.
   Person all the same: it stands as theirs, and moves to another Project
   only once answered. A new session is handed one that waits still
   (`handoff.rs`).
+  What the Person decided is read by any Task of the Project
+  (`agents.decisions`, `decisions.rs`; #3445, by ADR 0191's decision 4):
+  the latest 50 such Questions, open or answered, with its Task, what it is
+  about, the answers offered, what they answered by name and in their own
+  words, who answered and when (`by` and `answered`, from the entry's
+  `answered_by` and `answered_at`; one answered before they were kept
+  says neither). It is read where the Task keeps it, with no copy; a
+  fork's copy is its source's while the source holds that Question and
+  the fork answered none of it. So another Task reads an answer, with
+  `banda decisions`, rather than having it typed again: a tool an Agent
+  uses seldom, which `banda mcp` does not list (the tools' budget).
 - **A Question is one module** (`questions.rs`): asking it, its answer and
   its close, with their rules, writes and facts; `live.rs` holds the
   Harness's wait for the answer and a form's secrets.

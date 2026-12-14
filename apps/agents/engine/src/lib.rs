@@ -35,6 +35,7 @@ mod changes;
 pub mod chosen_modes;
 pub mod counts;
 mod crews;
+mod decisions;
 mod deleting;
 mod doing;
 mod drive;
@@ -951,6 +952,12 @@ banda_kernel::methods! {
         /// in your Task and stays open past your turn: end the turn, and
         /// their answer comes as a message.
         command ask(own_asks::AskPerson) -> String, Write, tool "ask";
+        /// What your Person decided in this Project: the latest 50
+        /// Questions its Agents asked with `ask`, open or answered, with
+        /// its Task, what it is about, the answers offered, what they
+        /// answered, who and when. Read an answer here, rather than have
+        /// it typed to you again.
+        call decisions(Nothing) -> decisions::Decisions, Read, tool "decisions", seldom;
         /// Goes on with a turn a usage limit stopped on account `harness`,
         /// as a limit's card does (ADR 0078, decision 6): its Thread wakes
         /// if it was put off, moves there, and the turn's message goes
@@ -1626,6 +1633,10 @@ impl Agents {
             named,
         )
         .await
+    }
+
+    async fn decisions(&self, call: Call, _: Nothing) -> Result<decisions::Decisions, Refusal> {
+        Ok(call.project().view(decisions::read).await?.1)
     }
 
     async fn inbound(&self, call: Call, _: Nothing) -> Result<elsewhere::Inbounds, Refusal> {

@@ -1414,6 +1414,22 @@ pub(crate) fn read_item(row: &Row<'_>) -> rusqlite::Result<Item> {
     })
 }
 
+/// The latest `most` Questions `app` asked in this Project's Tasks, the
+/// latest first, each with its Task and that Task's title. A fork's copy
+/// of one is left out while its source holds the same Question, asked at
+/// the same time, and the fork answered none of it after it was made.
+pub fn asked_by(
+    sql: &Connection,
+    app: &str,
+    most: u32,
+) -> Result<Vec<(ThreadId, String, Item)>, Error> {
+    let mut asked = sql.prepare(ASKED_BY_APP)?;
+    let rows = asked.query_map(params![app, most], |row| {
+        Ok((row.get(5)?, row.get(6)?, read_item(row)?))
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 /// One item and its Thread.
 pub fn item(sql: &Connection, id: ItemId) -> Result<Option<(ThreadId, Item)>, Error> {
     Ok(sql
@@ -1926,6 +1942,20 @@ pub fn turn_calls(
     let own = of("sub IS NULL AND json_extract(body, '$.kind') = 'tool'")?;
     Ok((own, of(LANE_EDIT)?))
 }
+
+/// The Questions `?1` asked, the latest `?2` first; see [`asked_by`]. It
+/// names the kind in the words of the index of questions, which it scans
+/// so, and finds a source's copy by that index too.
+const ASKED_BY_APP: &str = "SELECT i.id, i.turn, i.author, i.at, i.body, i.thread, t.title \
+     FROM agents_items i JOIN agents_threads t ON t.id = i.thread \
+     WHERE json_extract(i.body, '$.kind') = 'question' \
+     AND json_extract(i.body, '$.app') = ?1 \
+     AND NOT (t.forked_from IS NOT NULL \
+          AND COALESCE(json_extract(i.body, '$.answered_at'), 0) <= t.created_at \
+          AND EXISTS (SELECT 1 FROM agents_items s WHERE s.thread = t.forked_from \
+               AND json_extract(s.body, '$.kind') = 'question' AND s.at = i.at \
+               AND json_extract(s.body, '$.title') = json_extract(i.body, '$.title'))) \
+     ORDER BY i.at DESC, i.id DESC LIMIT ?2";
 
 /// An item that is a Question still waiting for an answer, with `?2`
 /// bound to [`open_word`].
@@ -3131,6 +3161,9 @@ mod tests {
         let asked = format!("SELECT id FROM agents_items WHERE thread = ?1 AND {OPEN_QUESTION}");
         let read = plan(&asked, &[&"t", &"open"]);
         assert!(read.contains("agents_items_questions"), "{read}");
+        // The decisions of a Project, by the same index alone.
+        let read = plan(ASKED_BY_APP, &[&"agents.asks", &50]);
+        assert!(read.contains("agents_items_questions"), "{read}");
         let read = plan(LATEST_MESSAGE, &[&"t"]);
         assert!(read.contains("agents_turns_by_thread"), "{read}");
         assert!(read.contains("sqlite_autoindex_agents_items_1"), "{read}");
@@ -3597,6 +3630,7 @@ mod tests {
                     app: None,
                     moves_to: None,
                     answered_by: None,
+                    answered_at: None,
                     about: None,
                     note: None,
                     held: None,
@@ -3977,6 +4011,7 @@ mod tests {
             app: None,
             moves_to: None,
             answered_by: None,
+            answered_at: None,
             about: None,
             note: None,
             held: None,

@@ -77,15 +77,16 @@ fn said_last(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error
 }
 
 /// Who wrote into one Task: who started it, the authors of its messages,
-/// who changed one while it waited and who answered its Questions, each
-/// by its index (`agents_items_by_writer`, `agents_items_by_editor`,
-/// `agents_items_by_answerer`), never by the Task's every item: it is
-/// read before each of its Agent's calls.
+/// who changed one while it waited and who answered its Harness's
+/// Questions, each by its index (`agents_items_by_writer`,
+/// `agents_items_by_editor`, `agents_items_by_answerer`), never by the
+/// Task's every item: it is read before each of its Agent's calls.
 const AUTHORS: &str = "SELECT author FROM agents_threads WHERE id = ?1 \
      UNION SELECT author FROM agents_items \
      WHERE thread = ?1 AND json_extract(body, '$.kind') = 'message' \
      UNION SELECT json_extract(body, '$.answered_by') FROM agents_items \
      WHERE thread = ?1 AND json_extract(body, '$.answered_by') IS NOT NULL \
+     AND json_extract(body, '$.app') IS NULL \
      UNION SELECT edited.value FROM agents_items, json_each(body, '$.edited_by') AS edited \
      WHERE thread = ?1 AND json_extract(body, '$.edited_by') IS NOT NULL";
 
@@ -373,10 +374,26 @@ mod tests {
                 held: None,
                 moves_to: None,
                 answered_by: Some(Participant::Person(dan)),
+                answered_at: None,
                 about: None,
             },
         };
         store::insert_item(&sql, first, &question, None).unwrap();
+        assert_eq!(
+            read(first),
+            sorted(vec![Some(owner), Some(ann), None, Some(dan)])
+        );
+        // An App's Question steers no Agent: who answered it writes none.
+        let mut asked = question.clone();
+        asked.id = crate::model::ItemId::new();
+        if let crate::model::Body::Question {
+            app, answered_by, ..
+        } = &mut asked.body
+        {
+            *app = Some("browser".to_owned());
+            *answered_by = Some(Participant::Person(PersonId::new()));
+        }
+        store::insert_item(&sql, first, &asked, None).unwrap();
         assert_eq!(
             read(first),
             sorted(vec![Some(owner), Some(ann), None, Some(dan)])

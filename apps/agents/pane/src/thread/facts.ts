@@ -204,15 +204,12 @@ function changedBody(body: Body, fact: Fact, event: Event): Body {
       if (body.kind !== "question") return body
       const answered = fact.kind === "question.answered"
       const { choice, values } = answered ? fact.payload : {}
-      // Who answered steers the Agent, as the engine keeps it (#3374): an
-      // App's Question steers none.
-      const steers = answered && !body.app
       return {
         ...body,
         state: answered ? "answered" : "closed",
         answer: choice ?? body.answer,
         values: values ?? body.values,
-        ...(steers && { answered_by: event.author }),
+        ...(answered && { answered_by: event.author, answered_at: event.at }),
       }
     }
     // A waiting message's new words, and who changed it besides its

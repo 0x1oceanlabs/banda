@@ -381,6 +381,7 @@ mod tests {
                 app: app.map(Into::into),
                 moves_to: None,
                 answered_by: None,
+                answered_at: None,
                 about: None,
                 note: None,
                 held: None,
