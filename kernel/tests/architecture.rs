@@ -1018,7 +1018,7 @@ fn pub_items(code: &str) -> usize {
 // list: kernel-pub-items
 const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/base/src/ids", 4),
-    ("kernel/base/src/lib", 4),
+    ("kernel/base/src/lib", 3),
     ("kernel/base/src/refusal", 20),
     ("kernel/src/access", 34),
     ("kernel/src/api", 14),
