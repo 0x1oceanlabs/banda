@@ -57,7 +57,19 @@ stopped?: string,
  * The Agent that handed the tab to the Person, and for what,
  * until they hand it back.
  */
-handed?: Handed, } | { "kind": "typing", on: boolean, } | { "kind": "dialog", watch: number, dialog: Dialog | null, } | { "kind": "copied", text: string, } | { "kind": "ended", why: WatchEnd, 
+handed?: Handed, 
+/**
+ * The page's dialog, which stops it until it is answered, by
+ * the Person on any device or by an Agent (#3502). The Person
+ * answers it with `Input::Dialog`.
+ */
+dialog?: Dialog, 
+/**
+ * The watch, as its frames name it, which the Person answers
+ * the dialog under: said with a dialog, as a page it stops may
+ * send no frame to name it.
+ */
+watch?: number, } | { "kind": "typing", on: boolean, } | { "kind": "copied", text: string, } | { "kind": "ended", why: WatchEnd, 
 /**
  * It in words.
  */

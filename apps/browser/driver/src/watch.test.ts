@@ -127,7 +127,6 @@ test("a watcher hears the page, who drives it and its picture at once, and the n
       },
     ],
     [7, { kind: "state", driver }],
-    [7, { kind: "dialog", dialog: null }],
     [7, { kind: "frame", frame: 1, data: "one", width: 390, height: 844 }],
   ])
   // Chromium is not acked before the watcher: it makes no frame more.
@@ -356,7 +355,7 @@ test("a watcher hears where the tab's history goes from its page, as it goes the
   watch.end()
 })
 
-test("a watcher hears the page's dialog at once, as it opens and as it is answered, until it ends (#3502)", async () => {
+test("a watcher hears the page's dialog with who drives, at once, as it opens and as it is answered, until it ends (#3502)", async () => {
   const chromium = tab()
   const watch = await watched(
     chromium.session,
@@ -364,9 +363,10 @@ test("a watcher hears the page's dialog at once, as it opens and as it is answer
     () => null,
     chromium.say
   )
+  /** The dialog each state `to` heard says, none as null. */
   const dialogs = (to: number) =>
     chromium.told.flatMap(([at, event]) =>
-      at === to && event.kind === "dialog" ? [event.dialog] : []
+      at === to && event.kind === "state" ? [event.dialog ?? null] : []
     )
   watch.add(1)
   chromium.asks(true)

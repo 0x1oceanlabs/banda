@@ -1092,14 +1092,12 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     // Text comes in where the caret is: a paste, or a phone's keyboard.
     await put(calls, tab, 2, { kind: "text", text: " и Рома" })
     expect(await tree(calls, tab)).toMatch(/textbox "Name".*: Romа и Рома$/m)
-    // One who comes now hears it with the page, who drives and that
-    // no dialog shows.
+    // One who comes now hears it with the page and who drives.
     await seen.watch(tab, 3)
     expect(seen.of(3).map((event) => event.kind)).toEqual([
       "page",
       "state",
       "typing",
-      "dialog",
       "frame",
     ])
     // The wheel scrolls the page.
@@ -1264,7 +1262,7 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     await seen.watch(tab, 1)
     await seen.watch(tab, 2)
     const dialogs = (watch: number) =>
-      heard(seen, watch, "dialog").map((event) => event.dialog)
+      heard(seen, watch, "state").map((event) => event.dialog ?? null)
     expect(dialogs(1)).toEqual([null])
     // A click opens an alert: each watcher hears it.
     await put(calls, tab, 1, ...click(100, 135))

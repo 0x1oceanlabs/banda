@@ -139,9 +139,20 @@ createInterface({ input: process.stdin }).on("line", (line) => {
           tab.typed = input.text
           tell(params.tab, { kind: "typing", on: true })
         }
-        // An answer to the page's dialog: it shows no more.
+        // An answer to the page's dialog: the page shows it, as this
+        // fake says it, with who drives.
         if (input.kind === "dialog")
-          tell(params.tab, { kind: "dialog", dialog: null })
+          tell(params.tab, {
+            kind: "state",
+            driver: null,
+            dialog: {
+              id: input.dialog,
+              kind: "alert",
+              message: "Hi",
+              url: tab.url,
+              default_prompt: "",
+            },
+          })
         if (input.kind === "key" && input.key === "c" && input.mods)
           say({
             watch: params.watch,
