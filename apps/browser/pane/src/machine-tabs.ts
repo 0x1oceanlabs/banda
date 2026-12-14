@@ -24,6 +24,9 @@ type Stream = {
 
 type Kept = {
   tabs: readonly SeenTab[]
+  /** The tabs lent from the window that an Agent's Task asks a site
+   * for, as the stream says them (#3027). */
+  lent: readonly SeenTab[]
   listening: Set<() => void>
   reading: Promise<readonly SeenTab[]> | null
   /** How many follow the list now. */
@@ -39,6 +42,7 @@ function of(project: ProjectId): Kept {
   if (!one) {
     one = {
       tabs: NONE,
+      lent: NONE,
       listening: new Set(),
       reading: null,
       followers: 0,
@@ -52,10 +56,18 @@ function of(project: ProjectId): Kept {
 const machines = (tabs: readonly SeenTab[]) =>
   tabs.filter((tab) => tab.place === "machine")
 
-/** Keeps `tabs` as the list, and says so where it differs. */
-function put(one: Kept, tabs: readonly SeenTab[]): void {
-  if (JSON.stringify(tabs) === JSON.stringify(one.tabs)) return
-  one.tabs = tabs
+/** Keeps `tabs` as the list, and those `lent` that ask, and says so
+ * where either differs. */
+function put(
+  one: Kept,
+  tabs: readonly SeenTab[],
+  lent: readonly SeenTab[] = one.lent
+): void {
+  const same = (a: readonly SeenTab[], b: readonly SeenTab[]) =>
+    JSON.stringify(a) === JSON.stringify(b)
+  if (same(tabs, one.tabs) && same(lent, one.lent)) return
+  one.tabs = same(tabs, one.tabs) ? one.tabs : tabs
+  one.lent = same(lent, one.lent) ? one.lent : lent
   for (const heard of [...one.listening]) heard()
 }
 
@@ -87,12 +99,17 @@ export function followMachineTabs(
         if (one.stream !== stream) return
         stream.said = true
         stream.over = false
-        put(one, machines(tabs))
+        put(
+          one,
+          machines(tabs),
+          tabs.filter((tab) => tab.place === "window" && tab.question)
+        )
       },
       () => {
         if (one.stream !== stream) return
         // Its machine has no such stream, or ended it.
         stream.over = true
+        put(one, one.tabs, NONE)
         void readMachineTabs(engine, project)
       }
     )
@@ -145,5 +162,34 @@ export function useMachineTabs(
       return () => listening.delete(heard)
     },
     () => of(project).tabs
+  )
+}
+
+/**
+ * The tab lent from this window whose page is `contents` (its web
+ * contents' ID), as the machine of `project` says it while an Agent's
+ * Task asks the Person for its site there (#3027): its Agent, the site
+ * and the Question. None while nothing asks, or no list is followed.
+ */
+export function lentAsk(
+  project: ProjectId,
+  contents: number | null
+): SeenTab | undefined {
+  if (contents === null) return undefined
+  return of(project).lent.find((tab) => tab.id === contents)
+}
+
+/** `lentAsk`, drawn again as it changes. */
+export function useLentAsk(
+  project: ProjectId,
+  contents: number | null
+): SeenTab | undefined {
+  return useSyncExternalStore(
+    (heard) => {
+      const { listening } = of(project)
+      listening.add(heard)
+      return () => listening.delete(heard)
+    },
+    () => lentAsk(project, contents)
   )
 }

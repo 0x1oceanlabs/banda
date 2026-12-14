@@ -969,11 +969,21 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
     return { tab, question }
   }
 
+  /** The pill on the lent tab, which shows the Task's same Question
+   * (#3027). */
+  const pill = (name: string) =>
+    page.getByRole("status", {
+      name: new RegExp(`asks to use ${name}\\.localhost$`),
+    })
+
   // Once lets this Thread, and says so in it as the Person's message.
+  // Answered on the tab's pill, the Task's Question closes too.
   const first = await asking("once")
+  await expect(pill("once")).toBeVisible()
   await page.screenshot({ path: "test-results/browser-site.png" })
-  await first.question.getByRole("button", { name: "Once" }).click()
+  await pill("once").getByRole("button", { name: "Once" }).click()
   await expect(first.question).toHaveCount(0)
+  await expect(pill("once")).toHaveCount(0)
   // Its echo has the message as a paragraph of its own.
   await expect(
     thread.locator("p", { hasText: "once.localhost: allowed once. Carry on." })
@@ -985,8 +995,11 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
 
   // Always and Deny are for every Agent, in browser.toml.
   const file = join(dir, "config/browser.toml")
+  // Answered in the Task, the pill goes too.
   const second = await asking("always")
+  await expect(pill("always")).toBeVisible()
   await second.question.getByRole("button", { name: "Always" }).click()
+  await expect(pill("always")).toHaveCount(0)
   await expect(
     thread.locator("p", {
       hasText: "always.localhost: always allowed. Carry on.",

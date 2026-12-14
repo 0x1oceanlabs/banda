@@ -28,13 +28,15 @@ place: TabPlace,
 /**
  * Of a machine's tab, to the Person alone: the Agent whose call came
  * to it last, and its step, as a watch's `state` says them, without
- * where its hands went. It stays after that Agent's turn ended.
+ * where its hands went. It stays after that Agent's turn ended. Of a
+ * tab lent from their window that `asks`, the Agent whose Task asks,
+ * with no step (#3027).
  */
 driving?: Driving, 
 /**
- * Of a machine's tab, to the Person alone: the site that Agent may
- * not use yet, when its Task asks the Person for the site of this
- * page.
+ * Of a machine's tab, or one lent from the Person's window, to the
+ * Person alone: the site that Agent may not use yet, when its Task
+ * asks the Person for the site of this page.
  */
 asks?: string, 
 /**
