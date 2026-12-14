@@ -126,7 +126,7 @@ export function SetupSheet({
         {children?.(act, busy)}
         {output && (
           <Collapsible open={details} onOpenChange={setDetails}>
-            <CollapsibleTrigger className="self-start rounded-control text-meta text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+            <CollapsibleTrigger className="rounded-control text-meta text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
               {details ? "Hide details" : "Show details"}
             </CollapsibleTrigger>
             <CollapsibleContent>
