@@ -86,6 +86,37 @@ and stay Roma's to change.
      default is 60 s). Where the Person must act, the call refuses and
      says what to wait for (decision 6).
 
+   _Amended 2026-12-14 by Roma's word of 2026-12-12 (#3065, P1-7 of the
+   deep refactor plan; option A of three). The road goes to a device that
+   can do what is asked, where the Person is, not to the one window that
+   opened last. This carries out ADR 0082's device request (decision 12)
+   for this road:_
+   - _**Many devices hold the road at once.** A desktop window, a browser
+     tab at the machine's door and the phone can each hold it. Holding it
+     no longer stops the one before from hearing. A device's session holds
+     it: main on the desktop, as above, and the page where there is no
+     main._
+   - _**A device says what it can do, and when its Person last touched
+     it.** What it can do is a closed list, as ADR 0082's capabilities
+     are:_
+     - _act for the Person in the window, such as open a Pane or go to a
+       workspace (`keys.act`). Every device can._
+     - _drive a tab of Banda's browser. Only a device that holds that
+       browser, the desktop window with its Chromium, can._
+   - _**A request says what it needs.**_
+     - _One that shows the Person something goes to the device they
+       touched last among those that can. If none was touched, it goes
+       to any that can._
+     - _One that drives a tab of Banda's browser goes to the device that
+       holds that tab, wherever the Person is: on the phone, an Agent
+       still drives the desktop's tabs._
+   - _**It runs at most once.** It keeps its time limit and `may_have_run`.
+     With no device that can, it refuses and says what is missing: for
+     the browser, still "Banda's window is not open. Nothing was done."_
+   - _The rights stay `Run` for holding and answering, so no Agent holds
+     the road. A kernel test with two holders keeps the choice of device
+     (the plan's check). It is built in small PRs under #3065._
+
 3. **The tools**, with Playwright MCP's names where it has one:
 
    | Tool | What it does |
