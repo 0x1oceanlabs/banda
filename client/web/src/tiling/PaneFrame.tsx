@@ -549,7 +549,7 @@ export const PaneFrame = memo(function PaneFrame({
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => void back(frame, entry.id)}
+                  onClick={() => menu.run("pane.pop-out")}
                 >
                   Back here
                 </Button>
@@ -651,7 +651,7 @@ export function Elsewhere({
 
 /** What the Pane menu of `entry` asks: an action runs on the Pane, once
  * `focus` has given it the focus. */
-const menuOf = (
+export const menuOf = (
   frame: Frame,
   entry: string,
   focus = frame.focus
@@ -699,11 +699,4 @@ function Rows({
   return stand ? (
     <PaneMenu entry={entry} stand={stand} frame={menu} zoomed={zoomed} />
   ) : null
-}
-
-/** A Pane in a window of its own comes back where it stood: given the
- * focus, the action that took it there brings it back (`pane.pop-out`). */
-async function back(frame: Frame, entry: string) {
-  await frame.focus(entry)
-  frame.run("pane.pop-out")
 }
