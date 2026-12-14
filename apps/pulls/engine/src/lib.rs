@@ -398,7 +398,7 @@ async fn issue_of(project: &ModuleProject, text: &str) -> Result<PullRef, Refusa
     let (host, repo) = remote(project).await.map_err(|_| {
         Refusal::invalid("The Project's repository is not on GitHub: its issues open there.")
     })?;
-    if let Some(at) = shell::parse_issue_url(text) {
+    if let Some(at) = banda_forge::parse_issue_url(text) {
         return match at.host == host && at.repo.eq_ignore_ascii_case(&repo) {
             true => Ok(at),
             false => Err(Refusal::invalid(
@@ -417,7 +417,7 @@ async fn issue_of(project: &ModuleProject, text: &str) -> Result<PullRef, Refusa
 /// A pull request by its URL, or by `#42` in the Project's repository on
 /// GitHub, as its remote says.
 async fn pull_of(project: &ModuleProject, text: &str) -> Result<PullRef, Refusal> {
-    if let Some(pull) = shell::parse_url(text) {
+    if let Some(pull) = banda_forge::parse_url(text) {
         return Ok(pull);
     }
     let Some(number) = shell::parse_number(text) else {

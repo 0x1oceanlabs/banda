@@ -9,7 +9,6 @@
 
 use crate::model::{PullRef, Snapshot, State};
 use crate::reader::Live;
-use crate::shell;
 use crate::store::{Row, VERSION};
 use banda_kernel::{Error, Listener, Participant, Tx};
 use rusqlite::{Connection, params};
@@ -67,7 +66,7 @@ pub async fn follow(mut heard: Listener, live: Arc<Live>) {
         let pull = event.payload["subject"]
             .as_str()
             .filter(|_| ours)
-            .and_then(shell::parse_url);
+            .and_then(banda_forge::parse_url);
         let waits = event.kind == "wait.set";
         let ack = heard.ack(&event);
         let kept = project.write(move |tx| {
