@@ -43,6 +43,18 @@ function arc(sites: Record<string, string>) {
 
 const settle = () => new Promise((done) => setTimeout(done, 0))
 
+/** A stream of `keys.settings_changed` that says `browser.toml` as it is,
+ * first, and nothing after. */
+const saysFirst = (
+  _project: unknown,
+  _method: string,
+  _params: unknown,
+  piece: (said: { file: string }) => void
+) => {
+  piece({ file: "browser.toml" })
+  return () => {}
+}
+
 test("with another machine picked, Settings' sites are that machine's, read through its engine, and a site added there is read again from there (#1756)", async () => {
   // This device's own look has no sites; arc allows github.com.
   const there = arc({ "github.com": "allow" })
@@ -55,6 +67,11 @@ test("with another machine picked, Settings' sites are that machine's, read thro
   there.write("gitlab.com", "deny")
   await settle()
   expect(heard.at(-1)).toEqual({ "github.com": "allow", "gitlab.com": "deny" })
+
+  // A change of the file that leaves the sites says nothing new.
+  there.write("gitlab.com", "deny")
+  await settle()
+  expect(heard).toHaveLength(2)
 
   // Another file's change reads nothing again.
   const reads = there.reads()
@@ -72,15 +89,7 @@ test("a machine away says nothing, and a read with no rule it knows says none", 
     call: async () => {
       throw new Error("arc is away")
     },
-    stream: (
-      _p: unknown,
-      _m: string,
-      _a: unknown,
-      piece: (said: { file: string }) => void
-    ) => {
-      piece({ file: "browser.toml" })
-      return () => {}
-    },
+    stream: saysFirst,
   } as unknown as Engine
   const heard: Sites[] = []
   followSites(away, (sites) => heard.push(sites))
@@ -91,15 +100,7 @@ test("a machine away says nothing, and a read with no rule it knows says none", 
     call: async () => ({
       values: { tabs: "top", sites: { "x.com": "block" } },
     }),
-    stream: (
-      _p: unknown,
-      _m: string,
-      _a: unknown,
-      piece: (said: { file: string }) => void
-    ) => {
-      piece({ file: "browser.toml" })
-      return () => {}
-    },
+    stream: saysFirst,
   } as unknown as Engine
   followSites(empty, (sites) => heard.push(sites))
   await settle()
