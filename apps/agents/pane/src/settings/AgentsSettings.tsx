@@ -238,7 +238,7 @@ export function AgentsSettings({
           away={signing.away}
           omarchy={signing.omarchy}
           on={here}
-          far={props.there !== undefined}
+          there={props.there}
           onClose={() => setSigning(undefined)}
         />
       )}

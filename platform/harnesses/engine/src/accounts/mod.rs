@@ -690,7 +690,13 @@ impl Accounts {
         Ok(AccountStatus {
             login: person
                 .then(|| self.logins.running(&harness, None))
-                .flatten(),
+                .flatten()
+                .and_then(|now| {
+                    Some(RunningLogin {
+                        way: now.way?,
+                        login: now.login,
+                    })
+                }),
             harness,
             ways,
             signed_in_as: account.account.signed_in_as,
