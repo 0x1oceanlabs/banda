@@ -78,8 +78,11 @@ asked for the ADR; the rest are our defaults and stay his to change.
    - **Tabs on the left**: a narrow rail of favicons that opens to titles
      on hover, with the new-tab button at its bottom. The row keeps the
      rest.
-   - **The switch** is a button in the row. It writes `tabs = "top"` or
-     `"left"` into `~/.config/banda/browser.toml`, the way the sidebar's
+   - **Tabs in a row of their own** (amended 2026-12-14, #291): a second
+     row, the whole Pane wide, under the first, which keeps the rest. In
+     a narrow Tile the tabs keep their titles there.
+   - **The switch** is a button in the row. It writes `tabs = "top"`,
+     `"row"` or `"left"`, round, into `~/.config/banda/browser.toml`, the way the sidebar's
      menu writes its preset (ADR 0008), and every browser Pane follows.
      `banda look` reads the file as it reads `sidebar.toml`.
    - **The address** shows only the site (`github.com`). A click or

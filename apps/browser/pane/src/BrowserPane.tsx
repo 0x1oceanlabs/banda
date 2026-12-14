@@ -1,7 +1,7 @@
 /**
  * The browser's Pane (ADR 0013): one row as Helium's compact layout, the
- * tabs on top in it or on the left beside the page, as `browser.toml`
- * says, and a slot that the shown tab's page, kept in the window's layer,
+ * tabs in it, in a row of their own under it, or on the left beside the
+ * page, as `browser.toml` says, and a slot that the shown tab's page, kept in the window's layer,
  * follows. A machine's tab has no page here: the slot draws it from the
  * frames of its watch, on any client, and what the Person does over that
  * picture goes to the page on its machine (ADR 0132, decision 6).
@@ -1609,7 +1609,8 @@ function LeftTabs(tabs: TabsProps) {
 
 /**
  * The tabs and the new-tab button: a row at the start of the Pane's row,
- * as Helium's, or a column of icons on the rail, or of titles over it.
+ * as Helium's, or under it, or a column of icons on the rail, or of
+ * titles over it.
  */
 function TabStrip({
   args,
