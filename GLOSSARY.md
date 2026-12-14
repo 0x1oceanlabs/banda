@@ -232,7 +232,11 @@ icon.
 A Person a machine lets in, with a role: an admin, who administers the
 machine itself (who is let in, its devices, accounts, files and updates);
 a member, who does all the work of its Projects; or a viewer, who reads.
-A Person's own machine has one member, them, an admin. An Agent stands
+One admin is the machine's owner: the Person who set it up, whom no one
+lowers or removes, and who may hand it over. An organisation in Banda's
+account says owner, admin and member in the same sense, of the
+organisation; the machine keeps and decides its own roles (ADR 0192).
+A Person's own machine has one member, them, its owner. An Agent stands
 as its Person does, and never above them (ADR 0179).
 _Avoid_: user, owner (the Person whose engine it is, who made its
 Projects, is no role).
@@ -496,7 +500,8 @@ A method that only reads: its right is Read, or its line says `read`, as
 **Owner**:
 The machine or device a value belongs to: a Project's file is its
 Project's machine's, a machine's own file that machine's, a link the
-device's that opens it (ADR 0106, law 2). It is not the Owner socket,
+device's that opens it (ADR 0106, law 2). It is not a machine's owner,
+the role (see **Member**, ADR 0192), and it is not the Owner socket,
 the way the Person's own window and CLI reach their computer's engine.
 
 **Published fact**:
