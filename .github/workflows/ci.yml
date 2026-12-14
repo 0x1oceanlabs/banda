@@ -294,6 +294,15 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           echo "BANDA_CHROMIUM=$(ci/chromium.sh ~/.cache/banda-chromium)" >> "$GITHUB_ENV"
+      # The last Stable, whose contract `ts` keeps unless the protocols
+      # rose past it (ADR 0183, decision 7; scripts/contract.mjs --stable).
+      - name: The last Stable
+        if: matrix.parts == 'ts'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          echo "BANDA_CONTRACT_STABLE=$tag" >> "$GITHUB_ENV"
       # The quarantine's flaky tests fail by design: when the report names
       # only theirs, the job says how many in a warning and stays green, so
       # a red mark on a PR always means something broke. Anything else, a

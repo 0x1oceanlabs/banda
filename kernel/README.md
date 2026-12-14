@@ -680,6 +680,12 @@ The kernel holds only what every module needs, and it names no module.
   and the door's, says its range, version and build, and every end picks
   by one rule, `devices::pick`: the newest both speak, or a refusal that
   names both ranges and which Banda to update (ADR 0183, decision 1).
+  `max` rises when a frame on the wire, or a method, field or meaning a
+  client of the range uses, is taken away or changed (a new method or
+  optional field moves nothing), and `min` only past the last Stable's
+  `max`, which `ci` holds: `scripts/contract.mjs --stable` refuses a
+  break of that Stable's contract until `min` rose past it (decisions 6
+  and 7).
 - **Streams.** A module can answer a window with live pieces that are not
   facts, such as what a terminal prints: the window asks for a stream
   (`stream`) and hears its pieces (`piece`) until it ends (`ended`) or the

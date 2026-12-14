@@ -22,8 +22,26 @@
 //   Contract-Break: agents.snooze, renamed agents.later; an older window's Later fails until it updates
 //
 // The window of another build then lacks that method until it updates.
+//
+//   node scripts/contract.mjs --stable <tag>
+//
+// compares with the last Stable instead (ADR 0183, decision 7), as ci's
+// `ts` runs it: a Banda of that Stable calling this one. The other way,
+// this one calling a Stable's engine, is decision 4's: a call it lacks
+// is refused by name, which ci/two-way.sh runs. A trailer excuses
+// nothing there: a break is let through only when this build's lowest
+// protocol rose past the Stable's highest, so a Banda of that Stable is
+// refused with Update rather than misread (`kernel/README.md` says when
+// the range rises).
 import { execFileSync } from "node:child_process"
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
@@ -43,8 +61,20 @@ const tried = (...args) => {
 }
 
 const head = git("rev-parse", "HEAD")
-let base = process.argv[2] ?? tried("merge-base", "HEAD", "origin/main")
-if (!base || git("rev-parse", base) === head)
+const [given, tag] = process.argv.slice(2)
+const stable = given === "--stable" ? tag : undefined
+let base = given ?? tried("merge-base", "HEAD", "origin/main")
+if (given === "--stable") {
+  if (!stable) {
+    console.error("contract: --stable takes the last Stable's tag")
+    process.exit(2)
+  }
+  if (tried("rev-parse", `${stable}^{commit}`) === head) {
+    console.log(`contract: this is ${stable}; nothing to check`)
+    process.exit(0)
+  }
+  base = stable
+} else if (!base || git("rev-parse", base) === head)
   base = tried("rev-parse", "HEAD~1")
 if (!base) {
   console.log("contract: no commit to compare with; nothing to check")
@@ -52,7 +82,10 @@ if (!base) {
 }
 // A shallow checkout, as CI's, may not have it yet.
 if (tried("cat-file", "-e", `${base}^{commit}`) === undefined) {
-  git("fetch", "--quiet", "--depth=1", "origin", base)
+  if (tried("fetch", "--quiet", "--depth=1", "origin", base) === undefined) {
+    console.error(`contract: cannot fetch ${base} from origin`)
+    process.exit(2)
+  }
 }
 base = git("rev-parse", base)
 if (tried("cat-file", "-e", `${base}:${GENERATED}/Methods.ts`) === undefined) {
@@ -62,14 +95,45 @@ if (tried("cat-file", "-e", `${base}:${GENERATED}/Methods.ts`) === undefined) {
   process.exit(0)
 }
 
-// What the branch's commits say they break on purpose.
+// The protocols a build at `rev` speaks: its range, or the one protocol
+// of a build from before ranges.
+const protocols = (rev) => {
+  const read = (file) =>
+    (rev
+      ? tried("show", `${rev}:${GENERATED}/${file}.ts`)
+      : existsSync(`${GENERATED}/${file}.ts`)
+        ? readFileSync(`${GENERATED}/${file}.ts`, "utf8")
+        : undefined
+    )?.replace(/\s+/g, "")
+  const range = read("PROTOCOL_RANGE")?.match(/min:(\d+),max:(\d+)/)
+  if (range) return { min: Number(range[1]), max: Number(range[2]) }
+  const one = Number(read("PROTOCOL")?.match(/=(\d+)/)?.[1])
+  if (Number.isInteger(one)) return { min: one, max: one }
+  console.error(
+    `contract: no protocols read in ${GENERATED} at ${rev ?? "this tree"}`
+  )
+  process.exit(2)
+}
+if (stable) {
+  const [old, now] = [protocols(base), protocols()]
+  if (now.min > old.max) {
+    console.log(
+      `contract: this build speaks protocols ${now.min} to ${now.max}, past ${stable}'s ${old.max}: a Banda of it is refused with Update, so nothing of its contract is kept`
+    )
+    process.exit(0)
+  }
+}
+
+// What the branch's commits say they break on purpose; against a Stable,
+// nothing: only the range lets a break through.
 const said = new Map()
-const log =
-  tried(
-    "log",
-    "--format=%(trailers:key=Contract-Break,valueonly,separator=%x00)%x00",
-    `${base}..HEAD`
-  ) ?? ""
+const log = stable
+  ? ""
+  : (tried(
+      "log",
+      "--format=%(trailers:key=Contract-Break,valueonly,separator=%x00)%x00",
+      `${base}..HEAD`
+    ) ?? "")
 for (const line of log
   .split("\0")
   .map((l) => l.trim())
@@ -140,13 +204,30 @@ try {
     output = `${error.stdout ?? ""}${error.stderr ?? ""}`
   }
 
+  // What is said, of the last Stable or of the last Dev.
+  const say = stable
+    ? {
+        older: `a Banda of ${stable}`,
+        breaks: `The contract breaks Bandas of ${stable} (ADR 0183, decision 7):`,
+        fix:
+          `Keep the old method or field beside the new one, or raise PROTOCOLS' min past ${stable}'s max\n` +
+          "(kernel/src/devices.rs), so a Banda of it is refused with Update: a trailer excuses no break against a Stable.",
+        works: `contract: Bandas of ${stable} work with this one`,
+      }
+    : {
+        older: "a window of the last Dev",
+        breaks: `The contract breaks windows of ${base.slice(0, 9)} (ADR 0119, decision 6):`,
+        fix:
+          "Keep the old method or field beside the new one, make the new field optional, or say the break\n" +
+          "in a commit's trailer: Contract-Break: <method>, <what an older window does without it>",
+        works: `contract: the windows of ${base.slice(0, 9)} work with this engine`,
+      }
+
   const why = {
-    gone: "gone: a window of the last Dev calls it",
-    kind: "another kind: a window of the last Dev sends it as it was",
-    params:
-      "takes less: a window of the last Dev sends what it took (a new required field, or a narrower type)",
-    answer:
-      "answers more: a window of the last Dev cannot read it (a field gone, or a wider type)",
+    gone: `gone: ${say.older} calls it`,
+    kind: `another kind: ${say.older} sends it as it was`,
+    params: `takes less: ${say.older} sends what it took (a new required field, or a narrower type)`,
+    answer: `answers more: ${say.older} cannot read it (a field gone, or a wider type)`,
   }
   const broken = []
   for (const line of output.split("\n")) {
@@ -173,19 +254,12 @@ try {
     )
   }
   if (broken.length) {
-    console.error(
-      `The contract breaks windows of ${base.slice(0, 9)} (ADR 0119, decision 6):`
-    )
+    console.error(say.breaks)
     for (const line of broken) console.error(`  ${line}`)
-    console.error(
-      "Keep the old method or field beside the new one, make the new field optional, or say the break\n" +
-        "in a commit's trailer: Contract-Break: <method>, <what an older window does without it>"
-    )
+    console.error(say.fix)
     process.exit(1)
   }
-  console.log(
-    `contract: the windows of ${base.slice(0, 9)} work with this engine`
-  )
+  console.log(say.works)
 } finally {
   rmSync(work, { recursive: true, force: true })
 }
