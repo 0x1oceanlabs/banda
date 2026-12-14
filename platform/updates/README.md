@@ -34,7 +34,13 @@ PR.
   (`banda_kernel::stepped_at`, which beats inside a long step too), and
   the guard waits while that beat is under a minute old, up to 30
   minutes from the move. A copy that ran its two minutes is never put
-  back by the guard. Banda Dev
+  back by the guard. The copy before takes back the stores the newer one
+  stepped as it starts again: the engine hands the kernel `back_from`
+  with the version `guard::came_back` names, the kernel sets each such
+  store aside as `project.sqlite3.from-<version>-<time>`, and
+  `back_from_a_copy` finds them by that name (`guard::kept_aside`) and
+  says where they are in the state's `failed` (`kernel/README.md`, "Going
+  back a build"). Banda Dev
   reads every Dev, Banda only a Stable (`feed.rs`); the window's app
   reads the release it found newest. A release holds both apps' files,
   Banda's packed beside Banda Dev's from the one commit (ADR 0092, step

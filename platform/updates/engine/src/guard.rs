@@ -9,7 +9,7 @@
 use crate::UpdateState;
 use banda_kernel::host::write_private_unsynced;
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// How long a copy the engine moved onto has to answer on its version.
 pub const GRACE_MS: i64 = 2 * 60 * 1000;
@@ -66,6 +66,33 @@ pub async fn say_opening(state: std::path::PathBuf, version: &str) {
             tracing::warn!(%error, "that the engine opens is not said");
         }
     }
+}
+
+/// The stores the kernel set aside in `folders` as an engine came back
+/// from `to`, as `kernel/README.md` names them ("Going back a build"):
+/// `project.sqlite3.from-<to>-<time>`, with `<to>` cleaned as a version
+/// is, and without their `-wal` and `-shm`.
+pub fn kept_aside(folders: impl IntoIterator<Item = PathBuf>, to: &str) -> Vec<PathBuf> {
+    let to: String = (to.chars())
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
+        .take(64)
+        .collect();
+    let start = format!("project.sqlite3.from-{to}-");
+    let mut kept: Vec<PathBuf> = (folders.into_iter())
+        .filter_map(|folder| folder.read_dir().ok())
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| {
+                    name.starts_with(&start) && !name.ends_with("-wal") && !name.ends_with("-shm")
+                })
+        })
+        .collect();
+    kept.sort();
+    kept
 }
 
 /// The file in `engine/` that lists the versions that did not start, one a
@@ -366,5 +393,105 @@ mod tests {
         };
         keep_state(engine.path(), &state);
         assert_eq!(kept_state(engine.path()).unwrap().0, state);
+    }
+
+    /// A module of the machine with `steps`: what a build before and a
+    /// newer one step the machine's store by.
+    struct Kept(&'static [&'static str]);
+
+    #[async_trait::async_trait]
+    impl banda_kernel::Module for Kept {
+        fn name(&self) -> &'static str {
+            "kept"
+        }
+
+        fn scope(&self) -> banda_kernel::Scope {
+            banda_kernel::Scope::Machine
+        }
+
+        fn migrations(&self) -> &'static [&'static str] {
+            self.0
+        }
+
+        fn right(&self, _: &str) -> Option<banda_kernel::Right> {
+            None
+        }
+
+        fn kind(&self, _: &str) -> Option<banda_kernel::Kind> {
+            None
+        }
+
+        async fn call(
+            &self,
+            _: banda_kernel::Call,
+            _: &str,
+            _: serde_json::Value,
+        ) -> Result<serde_json::Value, banda_kernel::Refusal> {
+            Err(banda_kernel::Refusal::not_found("Nothing here."))
+        }
+    }
+
+    /// Opens a kernel whose machine is in `root`, its module at `steps`,
+    /// coming back from `back`; then lets it go whole. Says whether it
+    /// opened.
+    async fn opened(root: &Path, steps: &'static [&'static str], back: Option<String>) -> bool {
+        let owner = banda_kernel::PersonId::new();
+        let builder = banda_kernel::Kernel::builder(root.join("banda"), root.join("data"), owner)
+            .machine(root.join("machine"))
+            .module(Kept(steps));
+        let builder = match back {
+            Some(from) => builder.back_from(from),
+            None => builder,
+        };
+        let Ok(kernel) = builder.open().await else {
+            return false;
+        };
+        drop(kernel);
+        let lock = root.join("machine").join("project.lock");
+        for _ in 0..500 {
+            if std::fs::File::open(&lock).is_ok_and(|file| file.try_lock().is_ok()) {
+                return true;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("the machine's store was never let go");
+    }
+
+    /// P2-9 (#3373): a move onto a build with a new step that never
+    /// arrived, and the build before starting again. Only with the
+    /// come-back the engine reads does the kernel set the stepped store
+    /// aside, by the name the module then finds, whatever the version
+    /// holds; and the copy from before is the store again.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_store_set_aside_as_it_comes_back_is_the_one_the_module_finds() {
+        const ONE: &[&str] = &["CREATE TABLE kept_items (text TEXT)"];
+        const TWO: &[&str] = &[ONE[0], "CREATE TABLE kept_pins (text TEXT)"];
+        let root = tempfile::tempdir().unwrap();
+        let (engine, machine) = (root.path().join("engine"), root.path().join("machine"));
+        let to = "0.2.0-dev.3+odd/../x";
+        std::fs::create_dir_all(&engine).unwrap();
+        std::fs::write(
+            engine.join(crate::MOVED),
+            format!(r#"{{"to":"{to}","from":"0.1.0","at":1000}}"#),
+        )
+        .unwrap();
+        assert!(opened(root.path(), ONE, None).await);
+        assert!(opened(root.path(), TWO, None).await);
+        assert!(machine.join("project.sqlite3.before-update").exists());
+        // The build before refuses the store the newer one stepped.
+        assert!(!opened(root.path(), ONE, None).await);
+        assert_eq!(kept_aside([machine.clone()], to), Vec::<PathBuf>::new());
+        let back = came_back(&engine, "0.1.0");
+        assert_eq!(back.as_deref(), Some(to));
+        assert!(opened(root.path(), ONE, back).await);
+        let kept = kept_aside([machine.clone()], to);
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        let name = kept[0].file_name().unwrap().to_string_lossy().into_owned();
+        assert!(
+            name.starts_with("project.sqlite3.from-0.2.0-dev.3+odd..x-"),
+            "{name}"
+        );
+        assert!(!machine.join("project.sqlite3.before-update").exists());
+        assert_eq!(kept_aside([machine], "0.2.0-dev.4"), Vec::<PathBuf>::new());
     }
 }

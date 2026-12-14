@@ -24,10 +24,19 @@ pub(super) fn along<T>(
     sql: &mut Connection,
     steps: impl FnOnce(&mut Connection) -> T,
 ) -> Result<T, crate::Error> {
+    along_by(sql, beat, steps)
+}
+
+/// [`along`], each beat by `beating`.
+fn along_by<T>(
+    sql: &mut Connection,
+    beating: fn(),
+    steps: impl FnOnce(&mut Connection) -> T,
+) -> Result<T, crate::Error> {
     sql.progress_handler(
         EVERY,
-        Some(|| {
-            beat();
+        Some(move || {
+            beating();
             false
         }),
     )?;
@@ -41,4 +50,31 @@ pub(super) fn along<T>(
 pub fn stepped_at() -> Option<i64> {
     let at = STEPPED.load(Ordering::Relaxed);
     (at > 0).then_some(at)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    /// #3528: one long statement beats while it runs, and a statement
+    /// after the steps does not. Its own count, as another test's store
+    /// may beat meanwhile.
+    #[test]
+    fn a_long_statement_beats_inside_it_and_none_after() {
+        static BEATS: AtomicUsize = AtomicUsize::new(0);
+        fn counted() {
+            BEATS.fetch_add(1, Ordering::Relaxed);
+        }
+        let sql = &mut Connection::open_in_memory().unwrap();
+        let long = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n \
+                    WHERE i < 300000) SELECT COUNT(*) FROM n";
+        let count =
+            |sql: &Connection| -> i64 { sql.query_row(long, [], |row| row.get(0)).unwrap() };
+        assert_eq!(along_by(sql, counted, |sql| count(sql)).unwrap(), 300_000);
+        let inside = BEATS.load(Ordering::Relaxed);
+        assert!(inside > 1, "{inside} beats inside one statement");
+        count(sql);
+        assert_eq!(BEATS.load(Ordering::Relaxed), inside, "none after");
+    }
 }

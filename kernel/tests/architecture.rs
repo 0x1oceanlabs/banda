@@ -1317,7 +1317,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/src/reach", 8),
     ("kernel/src/registry", 8),
     ("kernel/src/router", 11),
-    ("kernel/src/scopes", 17),
+    ("kernel/src/scopes", 18),
     ("kernel/src/sign", 16),
     ("kernel/src/started", 15),
     ("kernel/src/store", 16),
