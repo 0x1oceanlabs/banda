@@ -188,11 +188,14 @@ const NEXT = {
   left: ["top", "Tabs on top", PanelTopIcon],
 } as const satisfies Record<Tabs, readonly [Tabs, string, unknown]>
 
+/** Where the Pane draws its tabs: a place this window does not know, from
+ * a newer engine, is on top. */
+export const knownPlace = (tabs: Tabs): Tabs => (tabs in NEXT ? tabs : "top")
+
 /** The switch that moves the tabs from `now` to the next place, into
- * `browser.toml`; the look brings it back. A place this window does not
- * know, from a newer engine, is on top, as the Pane draws it. */
+ * `browser.toml`; the look brings it back. */
 export function TabsSwitch({ now }: { now: Tabs }) {
-  const [next, label, Icon] = NEXT[now] ?? NEXT.top
+  const [next, label, Icon] = NEXT[now]
   return (
     <Button
       variant="ghost"
