@@ -58,6 +58,14 @@ test("a Git that failed stops no Harness that is ready", () => {
   expect(stoppedAt(ready)).toBeUndefined()
   expect(rowOf(ready).line).toBe("Ready")
   expect(headOf(ready).title).toBe("Codex is ready")
+  // Nor one stopped before it was: the history's step stopped nothing.
+  const stopped = setup(["failed", "waiting", "waiting"])
+  stopped.steps[0] = step("git", "failed", "Not kept: no Git.")
+  expect(rowOf(stopped)).toEqual({
+    line: "Not on this computer",
+    button: "Set up",
+  })
+  expect(headOf(stopped).title).toBe("Set up Codex")
 })
 
 test("a setup that stopped says why, in the step's own words", () => {

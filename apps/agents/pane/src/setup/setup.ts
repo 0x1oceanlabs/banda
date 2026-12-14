@@ -17,10 +17,18 @@ export type RowWords = {
 const at = (setup: Setup, state: SetupStep["state"]) =>
   setup.steps.findIndex((step) => step.state === state)
 
-/** What a Harness's row says of its setup. */
 /** The id of the history's step, Git's: a Harness runs without it. */
 export const HISTORY = "git"
 
+/** The step that stopped `setup`: never the history's, which stops
+ * nothing, as its sheet draws it (#3359). */
+const stoppedOf = (setup: Setup) =>
+  stoppedAt({
+    ...setup,
+    steps: setup.steps.filter((step) => step.id !== HISTORY),
+  })
+
+/** What a Harness's row says of its setup. */
 export function rowOf(setup: Setup): RowWords {
   const { steps } = setup
   if (steps.length === 0) return { line: "Set up by you" }
@@ -39,11 +47,11 @@ export function rowOf(setup: Setup): RowWords {
     }
   }
   if (setup.ready) return { line: "Ready", tone: "ready" }
-  const stopped = stoppedAt(setup)
+  const stopped = stoppedOf(setup)
   if (stopped)
     return {
       // Its first sentence: the sheet says the rest.
-      line: `Stopped · ${stopped.note?.split(/(?<=\.) /)[0] ?? stopped.name}`,
+      line: `Stopped · ${stopped.note?.split(/(?<=[.!?]) /)[0] ?? stopped.name}`,
       tone: "failed",
       button: "Try again",
     }
@@ -76,7 +84,7 @@ export function headOf(setup: Setup): { title: string; says: string } {
   }
   if (setup.ready)
     return { title: `${name} is ready`, says: "You can write to it now." }
-  const stopped = stoppedAt(setup)
+  const stopped = stoppedOf(setup)
   if (stopped)
     return {
       title: "Setting up stopped",
