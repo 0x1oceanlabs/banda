@@ -262,9 +262,10 @@ watched: CommandMethod<Watched, Waiting>,
  */
 ended: CommandMethod<Ended, null>, 
 /**
- * Banda's word of another Project's Task for one of this
- * Project's, as that its message was refused, carried here as
- * `asked` is.
+ * How a message of one of this Project's Tasks went on in
+ * another Project, as that it was refused and for which reason,
+ * carried here as `asked` is. Banda words its line for the
+ * Agent here.
  */
 said: CommandMethod<Noticed, null>, 
 /**

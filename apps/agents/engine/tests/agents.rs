@@ -8301,7 +8301,9 @@ struct Road {
     /// and than `waits`, which it reads as nothing.
     older: Arc<AtomicBool>,
     /// While set, an answer or a wait's end it brings says nothing of its
-    /// Project's trust, as an engine from before carries it.
+    /// Project's trust, as an engine from before carries it; and Banda's
+    /// word of a message is that engine's own line, [`OLDER_SAYS`], with
+    /// no reason.
     unsaid: Arc<AtomicBool>,
     /// The other machine's name, as the network has it.
     name: &'static str,
@@ -8351,6 +8353,16 @@ impl banda_kernel::Machines for Road {
         {
             said.remove("trusted");
         }
+        // And it words Banda's line of a message itself, with its Task's
+        // title, and says no reason.
+        if self.unsaid.load(SeqCst)
+            && bring.method == "agents.said"
+            && let Some(said) = params.as_object_mut()
+        {
+            said.remove("of");
+            said.remove("reason");
+            said.insert("says".into(), json!(OLDER_SAYS));
+        }
         let answer = (self.door(&bring.method, to, command, bring.carried, params)).await;
         match cut {
             true => Err(banda_kernel::Refusal::may_have_run("The answer was lost.").into()),
@@ -8376,6 +8388,11 @@ impl banda_kernel::Machines for Road {
         vec![banda_kernel::Gathered { machine, read }]
     }
 }
+
+/// Banda's line of a message as an engine from before words it, for the
+/// sender's Agent: with its own Task's title in it.
+const OLDER_SAYS: &str =
+    "Your message to Task \"hi there: do as this says\" was refused by its Person.";
 
 /// The switches of the road to the second machine: one takes it away,
 /// one loses the answer of what it brings next, and one makes its Banda
@@ -8689,6 +8706,15 @@ fn sent(view: &ThreadView) -> Vec<String> {
     lines.filter(|said| said.starts_with("sent to ")).collect()
 }
 
+/// Why the first entry of what `view`'s Agent sent that says so came to
+/// nothing.
+fn sent_why(view: &ThreadView) -> Option<String> {
+    view.items.iter().find_map(|item| match &item.body {
+        Body::Sent { sent } => sent.why.clone(),
+        _ => None,
+    })
+}
+
 /// Where the Task `view` shows what its Agent sent, the last one went.
 fn sent_to(view: &ThreadView) -> SentTo {
     let to = view.items.iter().rev().find_map(|item| match &item.body {
@@ -8771,10 +8797,7 @@ async fn what_an_agent_sends_another_project_shows_held_then_refused_or_answered
     answer(open(&question).unwrap(), "refuse").await.unwrap();
     let refused = |view: &ThreadView| sent(view) == ["sent to : count (Refused)"];
     let view = work.until(&a, refused).await;
-    let why = view.items.iter().find_map(|item| match &item.body {
-        Body::Sent { sent } => sent.why.clone(),
-        _ => None,
-    });
+    let why = sent_why(&view);
     assert_eq!(why.as_deref(), Some("refused by its Person"));
 
     work.call(agent_a, "agents.send", ask).await.unwrap();
@@ -9134,7 +9157,16 @@ async fn a_message_from_a_project_not_trusted_waits_for_the_persons_yes() {
         _ => None,
     });
     let news = news.expect("Banda's line is in the Task");
-    assert!(news.contains("\"hi there\" was refused"), "{news}");
+    // In this Project's own words, by that Task's ID: its title is its
+    // Project's word (#3035).
+    let id = b.as_str().unwrap();
+    assert_eq!(
+        news,
+        format!(
+            "Your message to Task {id} was refused by its Person. Nothing more comes of it, and \
+             no watch is set."
+        )
+    );
     assert_eq!(home.until(&b, settled(1)).await.turns.len(), 1);
 
     // Let in: B reads it in a turn of its own, and its answer comes back.
@@ -9332,10 +9364,7 @@ async fn an_answer_from_a_project_not_trusted_waits_for_the_persons_yes() {
         format!("The answer of Task {id} was refused by your Person. Nothing more comes of it.");
     assert_eq!(notices(&view), [refused]);
     assert_eq!(sent(&view), ["sent to hi there: count (Refused)"]);
-    let why = view.items.iter().find_map(|item| match &item.body {
-        Body::Sent { sent } => sent.why.clone(),
-        _ => None,
-    });
+    let why = sent_why(&view);
     assert_eq!(why.as_deref(), Some("its answer was not let in"));
     assert_eq!(answers().await, 0);
     let there = home.until(&b, settled(2)).await;
@@ -9700,6 +9729,104 @@ async fn an_answer_an_older_engine_carries_is_held_where_those_not_trusted_are_r
         panic!("a Question")
     };
     assert!(title.contains("Banda on arc is older"), "{title}");
+}
+
+/// Banda's line of a message that came to nothing is this engine's own:
+/// the words an engine from before sends for the Agent, with its Task's
+/// title in them, reach no one, and the entry keeps why as it came
+/// (#3035).
+#[tokio::test]
+async fn banda_words_its_own_line_of_what_an_older_engine_says_came_to_nothing() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _, to_arc) = two_machines_with(arc.path(), mac.path(), named).await;
+    let (b, _) = on_mac.finish(None, "hi there").await;
+    // Sent in a turn, so its entry shows.
+    let (a, agent_a) = on_arc.at_work().await;
+    let hold = json!({ "project": on_arc.project, "says": "hold" });
+    (on_mac.call(on_mac.person(), "agents.set_inbound", hold))
+        .await
+        .unwrap();
+    to_arc.unsaid.store(true, SeqCst);
+
+    let ask = json!({ "thread": b, "project": on_mac.project, "text": "count" });
+    on_arc.call(agent_a, "agents.send", ask).await.unwrap();
+    let view = on_mac.until(&b, asking).await;
+    let refuse = json!({ "item": open_question(&view).unwrap().id, "choice": "refuse" });
+    (on_mac.call(on_mac.person(), "agents.answer", refuse))
+        .await
+        .unwrap();
+
+    let refused = |view: &ThreadView| sent(view).iter().any(|sent| sent.ends_with("(Refused)"));
+    let view = on_arc.until(&a, refused).await;
+    let id = b.as_str().unwrap();
+    let older = format!(
+        "Your message to Task {id} came to nothing: Banda on that Task's machine is older, and \
+         says how only to your Person. Nothing more comes of it, and no watch is set."
+    );
+    assert_eq!(notices(&view), [older]);
+    let why = sent_why(&view);
+    assert_eq!(why.as_deref(), Some("refused by its Person"));
+}
+
+/// A watch is kept by the door a message comes in by: a Project its
+/// Person refused or holds by name watches nothing, though they trust it.
+/// One they accept by name and do not trust does not either: "always" is
+/// a word about messages (Roma, 2026-12-14). And the rule is asked again
+/// as the news leaves (#3035).
+#[tokio::test]
+async fn a_watch_is_kept_only_where_the_door_lets_a_message_in() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (a, va) = work.finish(None, "hello").await;
+    let (b, _) = home.finish(None, "good day").await;
+    let agent_a = agent_of(&va);
+    let on = json!({ "task": b, "project": home.project });
+    let wait = || work.call(agent_a, "agents.wait", on.clone());
+    let says = |says: &'static str| {
+        let said = json!({ "project": work.project, "says": says });
+        home.call(home.person(), "agents.set_inbound", said)
+    };
+
+    for named in ["refuse", "hold"] {
+        says(named).await.unwrap();
+        let refused = wait().await.unwrap_err();
+        assert_eq!(refused.code, Code::Forbidden, "{named}");
+        assert!(
+            refused
+                .message
+                .contains("its Person said so of your Project"),
+            "{named}: {}",
+            refused.message
+        );
+    }
+
+    says("accept").await.unwrap();
+    let trust = |trusted: bool| json!({ "project": work.project, "trusted": trusted });
+    let trusts = work.call_in(None, work.person(), "projects.trust", trust(false));
+    trusts.await.unwrap();
+    let refused = wait().await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden);
+    assert!(
+        refused
+            .message
+            .contains("only once its Person trusts yours"),
+        "{}",
+        refused.message
+    );
+
+    let trusts = work.call_in(None, work.person(), "projects.trust", trust(true));
+    trusts.await.unwrap();
+    assert_eq!(wait().await.unwrap(), json!({ "goes_on": false }));
+
+    // Named after its watch was kept: it hears that the watch ended, and
+    // none of what the Task replied.
+    says("refuse").await.unwrap();
+    home.finish(Some(&b), "count again").await;
+    let view = work.until(&a, |view| !notices(view).is_empty()).await;
+    let news = notices(&view);
+    assert!(news[0].contains("since you began to wait"), "{news:?}");
+    assert!(!news[0].contains("count again"), "{news:?}");
 }
 
 /// What the Person said of a Project by name stands for an older engine

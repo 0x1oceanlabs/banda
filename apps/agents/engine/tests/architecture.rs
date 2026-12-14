@@ -468,3 +468,168 @@ fn the_contexts_reach_each_other_only_as_listed() {
         "these edges are gone: take them out of EDGES, which only falls: {gone:?}"
     );
 }
+
+/// Each word a method carried from another Project takes: a string that
+/// is no ID and of no closed set, by its method and path, with the door it
+/// goes through before an Agent or the Person reads it (#3035). A new one
+/// fails by its name: it gets a door first. A list that only falls.
+/// It reads what a method takes, as its schema says it: what one answers
+/// with is its own Project's to say, and a field the schema leaves out
+/// (`schemars(skip)`) it cannot see, so the files of what is carried have
+/// none; a type they take from another file is not looked at for one.
+// list: agents-carried-words
+const CARRIED_WORDS: &[(&str, &str)] = &[
+    (
+        "answered.answerer.machine",
+        "a name beside what came in: cleaned as a window cleans one",
+    ),
+    (
+        "answered.answerer.project_name",
+        "a name beside what came in",
+    ),
+    ("answered.answerer.title", "a name beside what came in"),
+    ("answered.text", "come_in: the Person's rule, by `door`"),
+    (
+        "asked.asker.machine",
+        "a name beside what came in: cleaned as a window cleans one",
+    ),
+    ("asked.asker.project_name", "a name beside what came in"),
+    ("asked.asker.title", "a name beside what came in"),
+    ("asked.text", "come_in: the Person's rule, by `door`"),
+    ("ended.news", "ended: the Person's rule, by `door`"),
+    (
+        "said.stands.went.named.machine",
+        "a name on an entry, for the Person",
+    ),
+    (
+        "said.stands.went.named.project_name",
+        "a name on an entry, for the Person",
+    ),
+    (
+        "said.stands.went.named.title",
+        "a name on an entry, for the Person",
+    ),
+    (
+        "said.stands.went.why",
+        "an entry's line, for the Person: worded here where a reason came, else cut short",
+    ),
+    (
+        "wake_arc.told",
+        "an App's label of a wait, for an Arc: only between trusted Projects, cut as a label",
+    ),
+];
+
+/// The words `schema`, a part of `root` at `path`, takes.
+fn words(
+    root: &serde_json::Value,
+    schema: &serde_json::Value,
+    path: &str,
+    found: &mut Vec<String>,
+) {
+    use serde_json::Value;
+    if let Some(named) = schema["$ref"].as_str() {
+        let name = named.rsplit('/').next().unwrap();
+        return words(root, &root["$defs"][name], path, found);
+    }
+    for some in ["anyOf", "oneOf", "allOf"] {
+        for one in schema[some].as_array().into_iter().flatten() {
+            words(root, one, path, found);
+        }
+    }
+    let has = |key: &str| schema.get(key).is_some();
+    let string = match &schema["type"] {
+        Value::String(one) => one == "string",
+        Value::Array(many) => many.iter().any(|one| one == "string"),
+        // A schema that says no type takes anything, words too.
+        _ => !["anyOf", "oneOf", "allOf", "properties"]
+            .into_iter()
+            .any(has),
+    };
+    let closed = has("enum") || has("const") || schema["format"] == "uuid";
+    if string && !closed {
+        found.push(path.to_owned());
+    }
+    for (name, field) in schema["properties"].as_object().into_iter().flatten() {
+        words(root, field, &format!("{path}.{name}"), found);
+    }
+    for inner in ["items", "additionalProperties"] {
+        if schema[inner].is_object() || schema[inner] == true {
+            words(root, &schema[inner], &format!("{path}[]"), found);
+        }
+    }
+    for one in schema["prefixItems"].as_array().into_iter().flatten() {
+        words(root, one, &format!("{path}[]"), found);
+    }
+}
+
+#[test]
+fn each_word_another_project_carries_here_has_its_door() {
+    use banda_kernel::methods::MethodTable;
+    let takes = banda_agents::Agents::takes_list();
+    let mut found = Vec::new();
+    for method in banda_agents::FROM_PROJECTS {
+        let (_, schema) = (takes.iter())
+            .find(|(name, _)| *name == method)
+            .unwrap_or_else(|| panic!("`{method}` is no method of agents"));
+        words(schema, schema, method, &mut found);
+    }
+    found.sort();
+    found.dedup();
+    let listed: Vec<&str> = CARRIED_WORDS.iter().map(|(word, _)| *word).collect();
+    assert_eq!(
+        found, listed,
+        "a method another Project's engine carries here takes a word the list \
+         `agents-carried-words` does not hold, or holds one no method takes: give a new word its \
+         door in the code, then its line; take a line out as its word goes"
+    );
+    for (path, code) in code() {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if [
+            "elsewhere.rs",
+            "sent.rs",
+            "wakes.rs",
+            "cards.rs",
+            "queued.rs",
+        ]
+        .contains(&&*name)
+        {
+            assert!(
+                !code.contains("schemars(skip)"),
+                "{name} hides a field of what is carried from its schema, and so from this check"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_words_of_a_schema_are_its_strings_of_no_closed_set() {
+    let schema = serde_json::json!({
+        "type": "object",
+        "properties": {
+            "thread": { "type": "string", "format": "uuid" },
+            "text": { "type": "string" },
+            "state": { "$ref": "#/$defs/State" },
+            "asker": { "anyOf": [{ "$ref": "#/$defs/Asker" }, { "type": "null" }] },
+            "names": { "type": "array", "items": { "type": ["string", "null"] } },
+            "pair": { "type": "array", "prefixItems": [{ "type": "string" }, { "type": "boolean" }] },
+            "any": {},
+            "at": { "type": "string", "format": "date-time" },
+        },
+        "$defs": {
+            "State": { "oneOf": [{ "type": "string", "const": "held" }] },
+            "Asker": { "type": "object", "properties": { "title": { "type": "string" } } },
+        },
+    });
+    let mut found = Vec::new();
+    words(&schema, &schema, "asked", &mut found);
+    found.sort();
+    let words = [
+        "asked.any",
+        "asked.asker.title",
+        "asked.at",
+        "asked.names[]",
+        "asked.pair[]",
+        "asked.text",
+    ];
+    assert_eq!(found, words);
+}

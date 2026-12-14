@@ -319,27 +319,83 @@ pub struct SetInbound {
 /// Person trusts or not: what it says of that one goes first. With
 /// nothing said of it, one they trust is taken, and any other goes by
 /// what is said of them all, and waits for their yes when nothing is
-/// (ADR 0166, decision 3).
-pub(crate) fn says(
+/// (ADR 0166, decision 3). And whether a word of the Person names that
+/// Project.
+fn says(
     sql: &Connection,
     sender: Option<ProjectId>,
     trusted: bool,
-) -> Result<Inbound, Error> {
+) -> Result<(Inbound, bool), Error> {
     let of_one = match sender {
         Some(sender) => store::inbound(sql, Some(sender))?,
         None => None,
     };
     Ok(match of_one {
-        Some(says) => says,
-        None if trusted => Inbound::Accept,
-        None => store::inbound(sql, None)?.unwrap_or(Inbound::Hold),
+        Some(says) => (says, true),
+        None if trusted => (Inbound::Accept, false),
+        None => (store::inbound(sql, None)?.unwrap_or(Inbound::Hold), false),
     })
+}
+
+/// Why a word is held: the Person's own word of its Project by name; an
+/// engine that says nothing of its Project's trust, as one from before
+/// does; or a Project they have not trusted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Why {
+    Named,
+    Older,
+    Untrusted,
+}
+
+/// What this Project does with a word of another Project's Task.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Door {
+    /// It comes in.
+    In,
+    /// It is the Person's to let in.
+    Held(Why),
+    /// No word of that Project is taken.
+    Refused,
+}
+
+/// The one judge of what crosses into this Project from `from` (#3035):
+/// a message, an answer, a wait's news and a watch ask it, and read the
+/// rule nowhere else. It goes by what the Person said ([`says`]) of a Project they
+/// trust or not, as `trusted` says; none where the engine that carried
+/// the word said nothing, as one from before. That one is read as not
+/// trusted, and, where no word of the Person names its Project, held also
+/// where every Project not trusted is refused: it is not known to be one
+/// (#3097).
+pub(crate) fn door(
+    sql: &Connection,
+    from: Option<ProjectId>,
+    trusted: Option<bool>,
+) -> Result<Door, Error> {
+    let (says, named) = says(sql, from, trusted.unwrap_or(false))?;
+    let unsaid = trusted.is_none() && !named;
+    Ok(match says {
+        Inbound::Accept => Door::In,
+        Inbound::Hold | Inbound::Refuse if unsaid => Door::Held(Why::Older),
+        Inbound::Hold if named => Door::Held(Why::Named),
+        Inbound::Hold => Door::Held(Why::Untrusted),
+        Inbound::Refuse => Door::Refused,
+    })
+}
+
+/// Whether a Task of `project`, trusted or not as its engine says, is
+/// told of a turn of a Task here, with what that Task replied: where the
+/// door lets its messages in, as its news is that Project's to read, and
+/// it asks no one. And only a Project the Person trusts: "always from
+/// this Project" is a word about messages coming in, and lets no one
+/// watch (Roma, 2026-12-14, #3035).
+fn watches(sql: &Connection, project: ProjectId, trusted: bool) -> Result<bool, Error> {
+    Ok(door(sql, Some(project), Some(trusted))? == Door::In && trusted)
 }
 
 /// What this Project does with messages from Projects not trusted.
 pub async fn inbound(call: &Call) -> Result<Inbounds, Refusal> {
     let here = call.project();
-    let read = |sql: &Connection| Ok((says(sql, None, false)?, store::inbounds(sql)?));
+    let read = |sql: &Connection| Ok((says(sql, None, false)?.0, store::inbounds(sql)?));
     let (untrusted, said) = here.read(read).await?;
     let names: std::collections::HashMap<_, _> = here.neighbours().await.into_iter().collect();
     let projects = said.into_iter().map(|(project, says)| InboundFrom {
@@ -367,8 +423,8 @@ pub async fn asked(call: Call, mut asked: Asked, on: Option<String>) -> Result<A
     let here = call.project().clone();
     let on = on.filter(|_| call.delivered_from_machine().is_some());
     call.command(move |tx| {
-        let thread = asked.thread;
-        let sent = come_in(tx, author, asked, false, &here.name())?;
+        let (thread, trusted) = (asked.thread, Some(asked.trusted));
+        let sent = come_in(tx, author, asked, trusted, &here.name())?;
         sent::arrived(tx, sent, thread, (&here, on))
     })
     .await
@@ -377,30 +433,25 @@ pub async fn asked(call: Call, mut asked: Asked, on: Option<String>) -> Result<A
 /// The one door of what another Project's Agent writes a Task of this
 /// one, named `here`: `asked`, a message, or the answer of its Task. It
 /// goes into the Task's queue, waits there for the Person's yes, or is
-/// refused, as this Project says of the Project it comes from (ADR
-/// 0166, decision 3). An answer is `unsaid` where the engine that
-/// carried it said nothing of its Project's trust, as one from before:
-/// unless accepted, it is held, also where every Project not trusted is
-/// refused, as it is not known to be one, and the Question says why
-/// (#3097). What the Person said of its Project by name stands.
+/// refused, as [`door`] says of the Project it comes from, `trusted` as
+/// the engine that carried it said (ADR 0166, decision 3). The Question
+/// of one held says why.
 fn come_in(
     tx: &mut Tx<'_>,
     author: Participant,
     asked: Asked,
-    unsaid: bool,
+    trusted: Option<bool>,
     here: &str,
 ) -> Result<Sent, Error> {
     let from = &asked.asker;
-    let unsaid = unsaid && held::by_trust(tx.sql(), Some(from.place.project))?;
-    match says(tx.sql(), Some(from.place.project), asked.trusted)? {
-        Inbound::Accept => let_in(tx, author, asked),
-        Inbound::Hold => held::hold(tx, author, asked, unsaid),
-        Inbound::Refuse if unsaid => held::hold(tx, author, asked, unsaid),
-        Inbound::Refuse if from.answers.is_some() => Err(Refusal::forbidden(
+    match door(tx.sql(), Some(from.place.project), trusted)? {
+        Door::In => let_in(tx, author, asked),
+        Door::Held(why) => held::hold(tx, author, asked, why),
+        Door::Refused if from.answers.is_some() => Err(Refusal::forbidden(
             "Your Project takes no word from that Task's Project: your Person said so.",
         )
         .into()),
-        Inbound::Refuse => Err(Refusal::forbidden(format!(
+        Door::Refused => Err(Refusal::forbidden(format!(
             "The Project \"{here}\" takes no message from your Project: its Person said so."
         ))
         .into()),
@@ -457,7 +508,7 @@ pub async fn answered(call: Call, mut answered: Answered) -> Result<(), Refusal>
         trusted: answered.trusted.unwrap_or(false),
         tells: false,
     };
-    let unsaid = answered.trusted.is_none();
+    let trusted = answered.trusted;
     let here = call.project().name();
     let went = call
         .command(move |tx| {
@@ -467,7 +518,7 @@ pub async fn answered(call: Call, mut answered: Answered) -> Result<(), Refusal>
             if !store::keep_answer(tx.sql(), answers, thread)? {
                 return Ok(None);
             }
-            match come_in(tx, author, asked, unsaid, &here) {
+            match come_in(tx, author, asked, trusted, &here) {
                 Err(Error::Refused(why)) if why.code.is_final() => {
                     let how = format!("was not let in: {}", why.message);
                     let how = Some(how.trim_end_matches('.'));
@@ -745,16 +796,19 @@ pub async fn watched(call: Call, watched: Watched) -> Result<Waiting, Refusal> {
         trusted,
     } = watched;
     from_elsewhere(&call, Some(watcher.project))?;
-    // Its news says what the Task replied: as for a message, not to a
-    // Project its Person does not trust.
-    if !trusted {
-        return Err(Refusal::forbidden(format!(
-            "The Project \"{}\" tells another Project's Agent of its Tasks only once its \
-             Person trusts yours.",
-            call.project().name()
-        )));
-    }
+    let here = call.project().name();
     call.command(move |tx| {
+        if !watches(tx.sql(), watcher.project, trusted)? {
+            // One trusted and not let in is one the Person named.
+            let why = match trusted {
+                true => "nothing of its Tasks: its Person said so of your Project",
+                false => "of its Tasks only once its Person trusts yours",
+            };
+            return Err(Refusal::forbidden(format!(
+                "The Project \"{here}\" tells another Project's Agent {why}."
+            ))
+            .into());
+        }
         if store::thread(tx.sql(), thread)?.is_none() {
             return Err(Refusal::not_found("There is no such Task.").into());
         }
@@ -768,7 +822,9 @@ pub async fn watched(call: Call, watched: Watched) -> Result<Waiting, Refusal> {
 /// Queues for `watcher`, a Task of another Project, that a turn of
 /// `thread`, whose Agent is `agent`, ended, or that it left, as `news`
 /// says; with none, for the Task that asked for that turn, whose answer
-/// is its news.
+/// is its news. The rule is asked again as the news leaves: a Project the
+/// Person named since its watch was kept hears that the watch ended, and
+/// none of what the Task replied.
 pub fn end_watch(
     tx: &mut Tx<'_>,
     agent: AgentId,
@@ -776,6 +832,16 @@ pub fn end_watch(
     watcher: Place,
     news: Option<&str>,
 ) -> Result<(), Error> {
+    // Its watch was kept for a Project trusted: what is asked now is
+    // what the Person said of it by name.
+    let named = news.is_some() && !watches(tx.sql(), watcher.project, true)?;
+    let news = match named {
+        true => Some(waits::left_out(
+            thread,
+            "its Person said so of your Project since you began to wait.",
+        )),
+        false => news.map(str::to_owned),
+    };
     let end = End {
         id: CommandId::new(),
         agent,
@@ -783,7 +849,7 @@ pub fn end_watch(
         ended: Ended {
             thread: watcher.thread,
             on: thread,
-            news: news.map(str::to_owned),
+            news,
             // Said as it is carried, as the Project's trust stands then.
             trusted: None,
         },
@@ -815,10 +881,10 @@ pub async fn carry_end(project: ModuleProject, effect: &Effect) -> Outcome {
 /// Project's Tasks that waits for it: told once, while it waits still.
 /// A Project its Person trusts no longer is told nothing of what that
 /// Task replied: its wait only ends. What the Task replied is its
-/// Project's word, as an answer is: where this Project's rule does not
-/// take that ([`says`]), Banda says only that the wait ended, and asks
-/// no one, as a wait asked for no answer; from an engine that said nothing
-/// of its trust, left out only by that, Banda says that engine is older.
+/// Project's word, as an answer is: where [`door`] does not let that
+/// in, Banda says only that the wait ended, and asks no one, as a wait
+/// asked for no answer; from an engine that said nothing of its trust,
+/// left out only by that, Banda says that engine is older.
 pub async fn ended(call: Call, ended: Ended) -> Result<(), Refusal> {
     let author = from_elsewhere(&call, None)?;
     let Ended {
@@ -830,31 +896,25 @@ pub async fn ended(call: Call, ended: Ended) -> Result<(), Refusal> {
     let news = news.filter(|_| call.project().trusted());
     let from = call.delivered_from();
     call.command(move |tx| {
-        let said = match news {
-            Some(_) => says(tx.sql(), from, trusted.unwrap_or(false))?,
-            None => Inbound::Accept,
+        let at = match news {
+            Some(_) => door(tx.sql(), from, trusted)?,
+            None => Door::In,
         };
-        let news = match said {
-            Inbound::Accept => news,
-            Inbound::Hold | Inbound::Refuse
-                if trusted.is_none() && held::by_trust(tx.sql(), from)? =>
-            {
-                Some(waits::left_out(
-                    on,
-                    "Banda on that Task's machine is older and does not say whether its Project is \
+        let left_out = match at {
+            Door::In => None,
+            Door::Held(Why::Older) => Some(
+                "Banda on that Task's machine is older and does not say whether its Project is \
                  trusted: update it there.",
-                ))
+            ),
+            Door::Held(_) => Some(
+                "what its Project says is your Person's to let in. `send` asks it, and they are \
+                 asked of its answer.",
+            ),
+            Door::Refused => {
+                Some("your Project takes no word from its Project, as your Person said.")
             }
-            Inbound::Hold => Some(waits::left_out(
-                on,
-                "what its Project says is your Person's to let in. `send` asks it, and they \
-                 are asked of its answer.",
-            )),
-            Inbound::Refuse => Some(waits::left_out(
-                on,
-                "your Project takes no word from its Project, as your Person said.",
-            )),
         };
+        let news = left_out.map(|why| waits::left_out(on, why)).or(news);
         waits::ended_elsewhere(tx, author, thread, on, news.as_deref())
     })
     .await

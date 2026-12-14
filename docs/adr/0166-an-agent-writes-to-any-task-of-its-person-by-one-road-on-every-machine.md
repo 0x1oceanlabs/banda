@@ -65,6 +65,14 @@ Evidence: [the research](../research/2026-12-06-agents-talk-to-agents.md).
    the held Question's "always from this Project" sets `accept` for the
    sender's, and trusts nothing. A `wait` goes by trust alone: what it
    tells is the Task's reply, which this setting lets no one read.
+   _Amended 2026-12-14 (#3035):_ a `wait` on a Task is kept for a
+   Project that is trusted and whose messages this setting lets in: one
+   the Person refuses or holds by name watches nothing, trusted or not,
+   and one named since its watch was kept hears only that the watch
+   ended (it narrows only: central's word on the note). "Always from
+   this Project" stays a word about messages coming in, and lets no
+   Project not trusted watch
+   ([Roma's call, 2026-12-14](https://github.com/0x1oceanlabs/banda/issues/3035#issuecomment-7711871079)).
    _Amended 2026-12-11 (Roma's call, #2947):_ the answer of a Task and
    the news of a `wait` are that Project's words too, and meet this rule
    at the door a message meets it:
