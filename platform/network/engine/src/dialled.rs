@@ -762,7 +762,7 @@ impl Dialler {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::Paired;
     use banda_kernel::PersonId;
@@ -772,7 +772,7 @@ mod tests {
     use tokio::sync::watch;
 
     /// What the door says to a GET through the dial's `port`.
-    async fn get(port: u16) -> String {
+    pub(crate) async fn get(port: u16) -> String {
         let mut tcp = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
             .await
             .unwrap();
@@ -802,7 +802,7 @@ mod tests {
     /// A machine whose door serves "the door" at its key, behind a relay
     /// out of reach, and a dialler that finds it on this machine, its
     /// state's folder and relay, the machine and its host key.
-    async fn a_door_near() -> (Held, Paired, Arc<Dialler>, String) {
+    pub(crate) async fn a_door_near() -> (Held, Paired, Arc<Dialler>, String) {
         let dir = tempfile::tempdir().unwrap();
         let paired = Paired::open(dir.path(), PersonId::new()).unwrap();
         let (to_door, pipes) = devices::pipes();
@@ -835,8 +835,32 @@ mod tests {
         (Held { _dir: dir, _relay }, paired, dialler, host_key)
     }
 
+    /// This machine's own engine, its dialler finding the door near as
+    /// `near` does, and its state's folder.
+    pub(crate) fn near_here(near: &Dialler) -> (tempfile::TempDir, Paired) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut here = Paired::open(dir.path(), PersonId::new()).unwrap();
+        // The relay is out of reach: no word comes from it.
+        let dialler = Arc::get_mut(&mut here.0).and_then(|kept| Arc::get_mut(&mut kept.dialler));
+        dialler
+            .expect("nothing holds the dialler yet")
+            .status_within = near.status_within;
+        *here.0.dialler.near.lock().unwrap() = near.near.lock().unwrap().clone();
+        (dir, here)
+    }
+
+    /// How many connections `dialler` keeps open.
+    pub(crate) async fn kept(dialler: &Dialler) -> usize {
+        let slots: Vec<Slot> = dialler.connections.lock().await.values().cloned().collect();
+        let mut open = 0;
+        for slot in slots {
+            open += usize::from(slot.lock().await.is_some());
+        }
+        open
+    }
+
     /// What a door near holds while it serves.
-    struct Held {
+    pub(crate) struct Held {
         _dir: tempfile::TempDir,
         _relay: watch::Sender<Option<String>>,
     }
@@ -892,14 +916,7 @@ mod tests {
             }
         }
         let (_held, _door, near, host_key) = a_door_near().await;
-        let dir = tempfile::tempdir().unwrap();
-        let mut here = Paired::open(dir.path(), PersonId::new()).unwrap();
-        // The relay is out of reach: no word comes from it.
-        let dialler = Arc::get_mut(&mut here.0).and_then(|kept| Arc::get_mut(&mut kept.dialler));
-        dialler
-            .expect("nothing holds the dialler yet")
-            .status_within = near.status_within;
-        *here.0.dialler.near.lock().unwrap() = near.near.lock().unwrap().clone();
+        let (_dir, here) = near_here(&near);
         let relay = "http://127.0.0.1:9";
         let machine = crate::Machine {
             name: "devbox".to_owned(),
