@@ -104,7 +104,7 @@ pub use copies::{
 };
 pub use cursors::{Ack, Listener};
 pub use environment::{Environment, Holes, Input, Program, SSH_AGENT, Whose};
-pub use error::{Code, Error, Refusal};
+pub use error::{Code, Error, Refusal, Wants};
 pub use events::{Event, EventFilter};
 pub use export::cell;
 pub use fence::{Fence, FenceLayer, FenceWhy};

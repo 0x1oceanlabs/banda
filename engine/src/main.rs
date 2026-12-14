@@ -1524,7 +1524,7 @@ fn look(what: Option<LookCommand>, follow: bool) -> ExitCode {
 /// call` then hears: `wants`, or Stable 0.3159's words.
 fn is_stream(refusal: &banda_kernel::Refusal) -> bool {
     refusal.code == banda_kernel::Code::Invalid
-        && (refusal.wants == Some(banda_base::Wants::Stream)
+        && (refusal.wants == Some(banda_kernel::Wants::Stream)
             // fallback: Stable 0.3159.0
             || refusal.message.ends_with(" is a stream."))
 }

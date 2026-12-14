@@ -20,10 +20,17 @@ pub struct Refusal {
     pub unknown: Option<String>,
     /// What the call should have been, where it was refused `invalid` for
     /// its form (P4-3, #3387): a client acts on this, never on the words.
-    /// An engine from before says none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// An engine from before says none, and one newer may say what this
+    /// one does not know: that is read as none, so its refusal still reads.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "known")]
     #[ts(optional)]
     pub wants: Option<Wants>,
+}
+
+/// `wants` as this build knows it: a value it does not know is none.
+fn known<'de, D: serde::Deserializer<'de>>(said: D) -> Result<Option<Wants>, D::Error> {
+    let said = Option::<serde_json::Value>::deserialize(said)?;
+    Ok(said.and_then(|said| serde_json::from_value(said).ok()))
 }
 
 /// What a call refused for its form should have been: a closed list.
@@ -143,10 +150,6 @@ impl Refusal {
         Self::new(Code::MayHaveRun, message)
     }
 
-    pub fn expired(message: impl Into<String>) -> Self {
-        Self::new(Code::Expired, message)
-    }
-
     pub fn app_unavailable(message: impl Into<String>) -> Self {
         Self::new(Code::AppUnavailable, message)
     }
@@ -233,6 +236,17 @@ mod tests {
     use super::*;
     use serde::Deserialize;
     use serde_json::json;
+
+    /// A `wants` a newer engine says that this build does not know reads
+    /// as none, and the refusal still reads (ADR 0183, decision 6).
+    #[test]
+    fn a_wants_this_build_does_not_know_reads_as_none() {
+        let read = |said| serde_json::from_value::<Refusal>(said).unwrap().wants;
+        let said = json!({"code": "invalid", "message": "No.", "wants": "stream"});
+        assert_eq!(read(said), Some(Wants::Stream));
+        assert_eq!(read(json!({"code": "invalid", "message": "No.", "wants": "later"})), None);
+        assert_eq!(read(json!({"code": "invalid", "message": "No."})), None);
+    }
 
     #[derive(Debug, Deserialize)]
     struct Listing {

@@ -6,7 +6,7 @@
 // what that Stable says in a form a newer Banda no longer says, as words
 // in place of a refusal's field, it marks the place with a comment:
 //
-//   // fallback: Stable 0.3159
+//   // fallback: Stable 0.3159.0
 //
 // Once the Stable, the release GitHub marks Latest, is above a marked
 // version, no Banda it must understand says that form, and the fallback
