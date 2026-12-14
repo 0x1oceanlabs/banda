@@ -6844,6 +6844,86 @@ async fn an_agent_stands_as_the_person_who_started_its_task_and_one_of_no_task_a
     assert!(ask(&mut shared, "notes.admin").await["error"].is_null());
 }
 
+/// A window is its Person's: an Agent's ask goes to the window of the
+/// Person who started its Task, as `Members::own` says, and never to
+/// another member's (#3375). That one, not the member who wrote to it
+/// last, whom it stands as for its rights (#3374).
+#[tokio::test]
+async fn an_agents_ask_goes_only_to_the_window_of_the_person_who_started_its_task() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let person = Participant::Person(owner);
+    let (data, machine) = (root.path().join(".data"), root.path().join(".machine"));
+    let notes = Notes::default();
+    let open = || {
+        Kernel::builder(root.path(), &data, owner)
+            .module(notes.clone())
+            .module(Desk)
+            .starters(notes.clone())
+            .machine(&machine)
+            .open()
+    };
+    let kernel = open().await.unwrap();
+    let work = create(&kernel, owner, "Work").await;
+    let_go(kernel, &data, &[&machine]).await;
+    let max = PersonId::new();
+    write_role(&machine, owner, max, json!("member"));
+    let kernel = open().await.unwrap();
+    let address = serve(&kernel, owner).await;
+    let (owners_task, maxs_task) = (Uuid::now_v7(), Uuid::now_v7());
+    (notes.started.lock().unwrap()).extend([(owners_task, owner), (maxs_task, max)]);
+    // The member wrote to the owner's Task: it stands as a member now.
+    (notes.wrote.lock().unwrap()).insert(owners_task, vec![max]);
+    let session = async |thread: Option<Uuid>| {
+        let ask = json!({ "agent": AgentId::new(), "thread": thread });
+        let pass = (kernel.call(person, "notes.pass", Some(work.id), None, ask))
+            .await
+            .unwrap();
+        let hello = json!({ "type": "hello", "protocol": 1, "token": pass });
+        connect(address, hello).await.0
+    };
+    async fn say(socket: &mut Socket, frame: Value) {
+        socket.send(Message::text(frame.to_string())).await.unwrap();
+    }
+    let show = |id: u64| json!({ "type": "call", "id": id, "method": "notes.show", "project": work.id, "params": {} });
+    // Only the owner's window is open.
+    let hello = json!({ "type": "hello", "protocol": 1, "token": "secret" });
+    let (mut window, _) = connect(address, hello).await;
+    let requests = json!({ "type": "stream", "id": 1, "method": "window.requests" });
+    say(&mut window, requests).await;
+    assert_eq!(next(&mut window).await["ok"]["stream"], 1);
+
+    // The member's Agent finds no window of theirs, though the owner's is
+    // open, and the owner's window hears nothing of it.
+    let mut maxs = session(Some(maxs_task)).await;
+    say(&mut maxs, show(1)).await;
+    let refused = next(&mut maxs).await;
+    assert_eq!(refused["error"]["message"], "Banda's window is not open.");
+    // A shell of no Task is no one's: refused, saying what to do.
+    let mut shared = session(None).await;
+    say(&mut shared, show(1)).await;
+    let refused = next(&mut shared).await;
+    let said = refused["error"]["message"].as_str().unwrap();
+    assert!(
+        said.starts_with("This Agent's Person is not known"),
+        "{said}"
+    );
+    assert!(said.contains("call from the Agent's own session"), "{said}");
+    // The owner's Task asks the owner's window, the member's writing
+    // notwithstanding; the first request it hears is this one.
+    let mut owners = session(Some(owners_task)).await;
+    say(&mut owners, show(2)).await;
+    let piece = next(&mut window).await;
+    assert_eq!(piece["data"]["method"], "notes.show");
+    let answer = json!({
+        "type": "call", "id": 2, "method": "window.answer",
+        "params": { "request": piece["data"]["id"], "ok": "shown" }
+    });
+    say(&mut window, answer).await;
+    assert_eq!(next(&mut window).await["ok"], Value::Null);
+    assert_eq!(next(&mut owners).await["ok"], "shown");
+}
+
 #[async_trait::async_trait]
 impl banda_kernel::Starters for Notes {
     fn module(&self) -> &'static str {
