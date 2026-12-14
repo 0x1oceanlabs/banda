@@ -93,6 +93,11 @@ test("a file is edited in place: saved as one types and at once with Ctrl+S, a d
   // typed on it, not on the text that was there before.
   writeFileSync(join(project, "src/util.ts"), UTIL)
   await expect(util.getByText("// edited!")).toBeHidden()
+  // Written in place, the file is empty for a moment, and a read then
+  // shows that first: the next key waits for the line as it was.
+  await expect(
+    util.getByText("export const one = 1", { exact: true })
+  ).toBeVisible()
   await page.keyboard.type("?")
   await expect.poll(() => disk("src/util.ts")).not.toBe(UTIL)
   expect(disk("src/util.ts")).not.toContain("edited")
