@@ -19,7 +19,7 @@ use crate::asks::{self, Ask};
 use crate::model::{Body, Field, FieldValue, Input, ItemId, OptionChoice, ThreadId, Values};
 use crate::rules::message::own_thread;
 use crate::rules::title::a_line;
-use crate::{Message, Target, send, store};
+use crate::store;
 use banda_kernel::{Error, Fence, Participant, Refusal, Tx};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -31,14 +31,14 @@ pub(crate) const APP: &str = "agents.asks";
 const SUBMIT: &str = "accept";
 const SKIP: &str = "decline";
 /// The form's field of the answers, and of the Person's own words.
-pub(crate) const ANSWER: &str = "answer";
+const ANSWER: &str = "answer";
 const OWN: &str = "answer_custom";
 
-/// How long what it is about may be, in characters: a long reply's.
-pub const ABOUT: usize = 20_000;
-/// How long an answer's quiet line may be, and what it looks like.
+/// How long what it is about may be, in characters, and what an answer
+/// looks like: a long reply's.
+const LONG: usize = 20_000;
+/// How long an answer's quiet line may be.
 const NOTE: usize = 200;
-const PREVIEW: usize = 20_000;
 /// How long an answer's name may be, and how many answers it offers: the
 /// keys 1–9 pick them, and the Person's own words take the next.
 const NAME: usize = 80;
@@ -103,7 +103,7 @@ pub fn ask(tx: &mut Tx<'_>, author: Participant, ask: AskPerson) -> Result<(), E
         return Err(Refusal::not_found(format!("There is no Task {thread}.")).into());
     }
     let title = a_line(&ask.title, asks::TITLE, "question")?.to_owned();
-    let about = text(&ask.about, ABOUT, "What it is about")?.ok_or_else(|| {
+    let about = text(&ask.about, LONG, "What it is about")?.ok_or_else(|| {
         Refusal::invalid(
             "Say what it is about: what your Person needs to know to decide, as if they had \
              read nothing else of your Task.",
@@ -115,8 +115,11 @@ pub fn ask(tx: &mut Tx<'_>, author: Participant, ask: AskPerson) -> Result<(), E
     if ask.choices.iter().filter(|choice| choice.pick).count() > 1 {
         return Err(Refusal::invalid("Only one answer is your pick.").into());
     }
+    // Its place names an answer: the names are the Agent's words, and
+    // may change in none of what the Thread keeps.
+    let place = |at: usize| (at + 1).to_string();
+    let pick = ask.choices.iter().position(|choice| choice.pick).map(place);
     let mut rows: Vec<OptionChoice> = Vec::new();
-    let mut pick = None;
     for (at, choice) in ask.choices.into_iter().enumerate() {
         let name = a_line(&choice.name, NAME, "name of an answer")?.to_owned();
         if rows.iter().any(|row| row.name == name) {
@@ -127,27 +130,18 @@ pub fn ask(tx: &mut Tx<'_>, author: Participant, ask: AskPerson) -> Result<(), E
             .map(|note| a_line(note, NOTE, "note of an answer").map(str::to_owned))
             .transpose()?;
         let preview = match choice.preview.as_deref() {
-            Some(preview) => text(preview, PREVIEW, "What an answer looks like")?,
+            Some(preview) => text(preview, LONG, "What an answer looks like")?,
             None => None,
         };
-        // Its place names it: the names are the Agent's words, and may
-        // change in none of what the Thread keeps.
-        let value = (at + 1).to_string();
-        if choice.pick {
-            pick = Some(value.clone());
-        }
         rows.push(OptionChoice {
-            value,
+            value: place(at),
             name,
             description: note,
             preview,
         });
     }
-    let turn = match store::running(tx.sql(), thread)? {
-        Some(running) => Some(running.id),
-        None => store::latest_ended(tx.sql(), thread)?,
-    };
-    let turn = turn.ok_or_else(|| Refusal::conflict("The Task has had no turn yet."))?;
+    let turn = asks::turn_of(tx.sql(), thread)?
+        .ok_or_else(|| Refusal::conflict("The Task has had no turn yet."))?;
     let answers = Field {
         id: ANSWER.to_owned(),
         // The Question's title asks already: the form's one field has no
@@ -195,17 +189,17 @@ pub fn ask(tx: &mut Tx<'_>, author: Participant, ask: AskPerson) -> Result<(), E
     )
 }
 
-/// Whether `thread`'s Agent waits in a turn for its Person to answer a
-/// Question: one of those open is neither asked with `ask`, which holds no
-/// turn, so that the Task takes others while it waits, nor Banda's own
-/// for a held message.
-pub fn asks_in_turn(sql: &rusqlite::Connection, thread: ThreadId) -> Result<bool, Error> {
+/// Whether `thread`'s Agent asks its Person other than with `ask`: a
+/// Question of those open is neither one of these, which holds no turn so
+/// that the Task takes others while it waits, nor Banda's own for a held
+/// message.
+pub fn asks_otherwise(sql: &rusqlite::Connection, thread: ThreadId) -> Result<bool, Error> {
     for (asking, _) in store::asking_rows(sql, thread)? {
+        if asking.held.is_some() {
+            continue;
+        }
         let body = store::item(sql, asking.item)?.map(|(_, item)| item.body);
-        if let Some(Body::Question { app, held, .. }) = body
-            && held.is_none()
-            && app.as_deref() != Some(APP)
-        {
+        if !matches!(body, Some(Body::Question { app: Some(app), .. }) if app == APP) {
             return Ok(true);
         }
     }
@@ -246,13 +240,8 @@ pub fn decided(
     if app != APP {
         return Ok(());
     }
-    let message = Message {
-        text: says(title, form, answer, values.as_ref()),
-        images: Vec::new(),
-    };
-    let target = Target::Thread(*asker);
-    send(tx, author, target, message, None, false, None, fence)?;
-    Ok(())
+    let says = says(title, form, answer, values.as_ref());
+    asks::told(tx, fence, author, *asker, says)
 }
 
 /// What the Agent is told of an answer to the Question `title`.

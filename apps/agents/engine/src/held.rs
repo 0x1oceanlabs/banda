@@ -136,11 +136,7 @@ pub(crate) fn hold(
     if store::thread(tx.sql(), thread)?.is_none() {
         return Err(Refusal::not_found("There is no such Task.").into());
     }
-    let turn = match store::running(tx.sql(), thread)? {
-        Some(running) => Some(running.id),
-        None => store::latest_ended(tx.sql(), thread)?,
-    };
-    let Some(turn) = turn else {
+    let Some(turn) = crate::asks::turn_of(tx.sql(), thread)? else {
         return Err(Refusal::conflict(
             "That Task has had no turn yet: it takes no message from a Project its Person has \
              not trusted.",

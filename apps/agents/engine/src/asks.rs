@@ -25,10 +25,10 @@
 //! nothing. What this module hears of which App, its `app.toml` declares
 //! under [`HEARD`].
 
-use crate::model::{Body, Choice, Fact, Field, Item, ItemId, QuestionState, ThreadId};
+use crate::model::{Body, Choice, Fact, Field, Item, ItemId, QuestionState, ThreadId, TurnId};
 use crate::rules::title::a_line;
 use crate::{Message, Target, emit, send, store};
-use banda_kernel::{Error, Event, Fence, Listener, Tx};
+use banda_kernel::{Error, Event, Fence, Listener, Participant, Tx};
 use serde::Deserialize;
 
 /// Its listener, of the Apps' `asked` and `heard`.
@@ -139,11 +139,7 @@ fn ask(tx: &mut Tx<'_>, event: &Event) -> Result<Option<&'static str>, Error> {
     if store::item(tx.sql(), ask)?.is_some() {
         return Ok(Some("its ID names an entry already"));
     }
-    let turn = match store::running(tx.sql(), thread)? {
-        Some(running) => Some(running.id),
-        None => store::latest_ended(tx.sql(), thread)?,
-    };
-    let Some(turn) = turn else {
+    let Some(turn) = turn_of(tx.sql(), thread)? else {
         return Ok(Some("its Task has had no turn"));
     };
     let asked = Ask {
@@ -301,13 +297,45 @@ fn tell(tx: &mut Tx<'_>, event: &Event, fence: &Fence) -> Result<Option<&'static
     if !answered {
         return Ok(Some("it names no answered Question of its App's"));
     }
+    told(tx, fence, event.author, heard.thread, says.to_owned())?;
+    Ok(None)
+}
+
+/// The turn a Question Banda keeps is written in: the one that runs, or
+/// the Task's latest; none while it has had no turn.
+pub(crate) fn turn_of(
+    sql: &rusqlite::Connection,
+    thread: ThreadId,
+) -> Result<Option<TurnId>, Error> {
+    Ok(match store::running(sql, thread)? {
+        Some(running) => Some(running.id),
+        None => store::latest_ended(sql, thread)?,
+    })
+}
+
+/// Tells `thread`'s Agent `text` as the message of `author`, the Person
+/// who answered. As the browser's Pane says the same of a tab of the
+/// window's: a message of its own turn, never into the one that runs.
+pub(crate) fn told(
+    tx: &mut Tx<'_>,
+    fence: &Fence,
+    author: Participant,
+    thread: ThreadId,
+    text: String,
+) -> Result<(), Error> {
     let message = Message {
-        text: says.to_owned(),
+        text,
         images: Vec::new(),
     };
-    // As the browser's Pane says the same of a tab of the window's: a
-    // message of its own turn, never into the one that runs.
-    let target = Target::Thread(heard.thread);
-    send(tx, event.author, target, message, None, false, None, fence)?;
-    Ok(None)
+    send(
+        tx,
+        author,
+        Target::Thread(thread),
+        message,
+        None,
+        false,
+        None,
+        fence,
+    )?;
+    Ok(())
 }

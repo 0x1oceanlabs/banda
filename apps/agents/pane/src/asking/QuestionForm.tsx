@@ -52,11 +52,12 @@ import { answersOf } from "./asking"
  * named by the Harness's title, that goes back to it. The answer that says
  * no, with Esc, skips the form; the main one, with Enter, submits what was
  * filled in; any other skips it. A choice that comes picked, as the one
- * an Agent would choose, is a look too, and `pick` names it (ADR 0191). */
+ * an Agent would choose, is a look too, and `pickLabel` names it (ADR
+ * 0191). */
 export function QuestionForm({
   form,
   choices,
-  pick: picks,
+  pickLabel,
   answering,
   onAnswer,
   enter,
@@ -64,7 +65,7 @@ export function QuestionForm({
   form: FormField[]
   choices: Choice[]
   /** What marks the choice that comes picked: "Claude's pick". */
-  pick?: string
+  pickLabel?: string
   answering: boolean
   onAnswer: (choice: string, values?: Values) => void
   /** Gets what Enter does from outside the form: whether it did. */
@@ -196,7 +197,7 @@ export function QuestionForm({
             <FormInput
               field={at}
               draft={draft}
-              pick={picks}
+              pickLabel={pickLabel}
               disabled={answering}
               onChange={(value) => set({ [at.id]: value })}
               onPick={(value) => pick(at, value)}
@@ -326,7 +327,7 @@ function Steps({
 function Asks({ field, single }: { field: FormField; single: boolean }) {
   const { title, description } = field
   if (field.input.kind === "toggle") return null
-  // The Question's title asks already, as of an Agent's own `ask`.
+  // A field with no words of its own: the Question's title asks already.
   if (!title && !description) return null
   if (single || !description)
     return (
@@ -392,7 +393,7 @@ export function KeyHint({ children }: { children: React.ReactNode }) {
 function FormInput({
   field,
   draft,
-  pick,
+  pickLabel,
   disabled,
   onChange,
   onPick,
@@ -401,7 +402,7 @@ function FormInput({
   field: FormField
   draft: Draft
   /** What marks the choice that comes picked. */
-  pick?: string
+  pickLabel?: string
   disabled: boolean
   onChange: (value: Draft[string]) => void
   onPick: (value: string) => void
@@ -472,9 +473,9 @@ function FormInput({
             >
               <span>
                 {choice.name}
-                {pick && !many && input.default === choice.value && (
+                {pickLabel && !many && input.default === choice.value && (
                   <span className="ml-1.5 text-small text-muted-foreground">
-                    {pick}
+                    {pickLabel}
                   </span>
                 )}
               </span>

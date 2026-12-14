@@ -51,7 +51,7 @@ impl By {
         let from = self.thread;
         match self.opener {
             Opener::Asked => {
-                let asks = crate::own_asks::asks_in_turn(tx.sql(), to)?;
+                let asks = crate::own_asks::asks_otherwise(tx.sql(), to)?;
                 // Another Project's Task brought its chain: this
                 // Project's tables know nothing of who waits for it.
                 let read;

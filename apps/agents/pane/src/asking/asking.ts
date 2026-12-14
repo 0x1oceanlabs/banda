@@ -21,13 +21,16 @@ export function plain(title: string): string {
   return title.replace(/`+/g, "").trim()
 }
 
+/** Every picture in an Agent's words. */
+const PICTURES = new RegExp(PICTURE, "g")
+
 /** A title in one line, for a row or a line of the Thread: an Agent may
  * ask in more than one, with a picture under its words, and the first
  * with words says what it asks, without markdown's marks. A command in it
  * is one line too. */
 export function headline(title: string): string {
   const words = title
-    .replace(new RegExp(PICTURE, "g"), "")
+    .replace(PICTURES, "")
     .replace(new RegExp(CODE, "g"), (code) => code.replace(/\s+/g, " "))
   return firstLine(words) ?? plain(title)
 }
@@ -93,18 +96,19 @@ export function aboutOf(items: Item[], asked: Asked): ToolKind | undefined {
   return (named ?? calls.findLast((call) => call.status === "pending"))?.tool
 }
 
-/** A line of markdown that is no words to read at a glance: a table's
- * row, a picture alone, a fence, a rule, a formula's mark. */
-function wordless(line: string): boolean {
-  const rest = line.replace(new RegExp(PICTURE, "g"), "").trim()
-  return rest === "" || /^(\||```|~~~|\$\$|-{3,}$|={3,}$)/.test(rest)
-}
+/** A line of markdown, its pictures cut, that is no words to read at a
+ * glance: a table's row, a fence, a rule, a formula's mark, or nothing. */
+const wordless = (line: string): boolean =>
+  line === "" || /^(\||```|~~~|\$\$|-{3,}$|={3,}$)/.test(line)
 
 /** What a Question is about as it comes, folded (ADR 0191): its first
  * paragraph of words, in one run without markdown's marks, or its heading
  * when it says no more. What it holds besides is behind "Show all". */
 export function leadOf(about: string): string {
-  const lines = about.split("\n").map((line) => line.trim())
+  // A picture is behind "Show all", among words too.
+  const lines = about
+    .split("\n")
+    .map((line) => line.replace(PICTURES, "").trim())
   // A heading's line, and not one that starts with "#3409".
   const heads = (line: string) => /^#{1,6}\s/.test(line)
   const words: string[] = []
@@ -116,16 +120,11 @@ export function leadOf(about: string): string {
       if (words.length > 0) break
       continue
     }
-    // A picture among the words is behind "Show all", and a link reads
-    // as its words.
-    words.push(
-      line
-        .replace(new RegExp(PICTURE, "g"), "")
-        .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-        .replace(/ {2,}/g, " ")
-    )
+    // A link reads as its words.
+    words.push(line.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1"))
   }
-  return firstLine(words.join(" ")) ?? firstLine(lines.find(heads)) ?? ""
+  const said = words.join(" ").replace(/ {2,}/g, " ")
+  return firstLine(said) ?? firstLine(lines.find(heads)) ?? ""
 }
 
 /** What it holds that is more than words, as "Show all" names it: "a

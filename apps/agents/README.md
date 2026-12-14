@@ -660,7 +660,7 @@ PR.
   Question is its own Task's, whatever Task it names; a Person names the
   Task.
   While it waits it holds no turn: the Task takes its Person's message
-  and another Task's (`own_asks::asks_in_turn`), a turn's own Question docks
+  and another Task's (`own_asks::asks_otherwise`), a turn's own Question docks
   before it, and Esc stops a turn that runs beside it. The Task asks its
   Person all the same: it stands as theirs, and moves to another Project
   only once answered. A new session is handed one that waits still
