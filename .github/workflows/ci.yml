@@ -111,6 +111,11 @@ jobs:
         with:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
+      # What `code` skips, no build or test reads: a PR of it alone runs
+      # nothing (#3344).
+      - name: Nothing reads the Markdown that code skips
+        if: github.event_name == 'pull_request'
+        run: node scripts/skipped.mjs
       - name: The lists only fall
         if: github.event_name == 'pull_request'
         shell: bash
