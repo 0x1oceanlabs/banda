@@ -1371,7 +1371,7 @@ const SYSTEM_PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/system/src/gh", 5),
     ("kernel/system/src/host", 65),
     ("kernel/system/src/https", 2),
-    ("kernel/system/src/lib", 12),
+    ("kernel/system/src/lib", 14),
     ("kernel/system/src/processes", 6),
     ("kernel/system/src/started", 15),
     ("kernel/system/src/watching", 9),
