@@ -30,6 +30,28 @@ stands?: Stands,
  */
 plan?: string, 
 /**
+ * Its Plan's standing, each a step's line (#3447): the step its Agent
+ * does `now`, the first it has not begun, `next`, and what the step
+ * that waits `needs` of its Person. One who leads reads these in
+ * place of a report.
+ */
+now?: string, next?: string, needs?: string, 
+/**
+ * What it waits on, by each wait's label: "#595", "09:00 every day",
+ * a Task's title (ADR 0168).
+ */
+waits_on?: Array<string>, 
+/**
+ * Banda opens it no turn more until its Person writes: it took as
+ * many in a row as Banda opens (`waits::quiet`). Left out when not.
+ */
+quiet?: boolean, 
+/**
+ * The Task whose Agent started it, as its row says
+ * (`ListedThread::parent`): the one that leads it.
+ */
+parent?: ThreadId, 
+/**
  * When it last changed, in milliseconds since the epoch.
  */
 updated_at: number, 

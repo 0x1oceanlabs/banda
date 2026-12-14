@@ -106,7 +106,17 @@ pub fn waits(plan: &[TaskStep]) -> Option<&TaskStep> {
 /// The step `plan` stands at, as a card says it in a line: the one that
 /// waits for the Person, or else the one the Agent does now.
 pub fn stands(plan: &[TaskStep]) -> Option<&TaskStep> {
-    waits(plan).or_else(|| (plan.iter()).find(|step| step.state == TaskStepState::InProgress))
+    waits(plan).or_else(|| now(plan))
+}
+
+/// The step of `plan` the Agent does now, and the first it has not begun:
+/// with [`waits`], what a card says of where a Task's work stands (#3447).
+pub fn now(plan: &[TaskStep]) -> Option<&TaskStep> {
+    (plan.iter()).find(|step| step.state == TaskStepState::InProgress)
+}
+
+pub fn next(plan: &[TaskStep]) -> Option<&TaskStep> {
+    (plan.iter()).find(|step| step.state == TaskStepState::Pending)
 }
 
 /// Whether `plan` has a step not done.

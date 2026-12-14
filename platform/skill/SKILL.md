@@ -282,7 +282,10 @@ your own to-do list of a turn is not it.
 
 Your Person's other Tasks are yours to reach, in your Project and in
 their others on this machine: `tasks` lists them (`scope: person` for
-every Project) and `read` reads one. `send` asks a Task, and its
+every Project) and `read` reads one. For the Tasks you started, `tasks`
+with `started` says where each stands by its Plan, what it waits on
+and what it needs of your Person: look there before you ask one for a
+report, and keep your own Plan for whoever started you. `send` asks a Task, and its
 answer comes back in a turn of your own; `tell` says what asks for no
 reply; `wait` has Banda tell you as its turn ends, or at a time
 (`at`, `after`, `every`) in a turn of your own, which `later` never
