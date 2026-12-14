@@ -143,6 +143,12 @@ impl Machine {
     }
 }
 
+/// A machine's relay as it is kept, its origin; none for one that is no
+/// http or https address, or too long.
+pub(crate) fn relay_origin(relay: &str) -> Option<String> {
+    crate::log::relay_said(relay).filter(|origin| origin.len() <= crate::ORIGIN_MOST)
+}
+
 /// What `file` keeps, but a machine with no road; none where it is
 /// missing or does not read.
 pub(crate) fn read(file: &Path) -> Vec<(DeviceId, Vec<Machine>)> {
@@ -246,7 +252,7 @@ impl crate::Paired {
     pub(crate) fn says_roads(&self, host_key: &str, said: Said) -> Result<bool, Refusal> {
         let said = Said {
             door: said.door.filter(|door| crate::door_host(door).is_some()),
-            relay: said.relay.as_deref().and_then(crate::relay_origin),
+            relay: said.relay.as_deref().and_then(relay_origin),
         };
         let _changing = self.0.changing.lock().unwrap();
         let mut says = self.0.says.lock().unwrap().clone();
