@@ -1629,8 +1629,11 @@ function TabStrip({
   return (
     <div
       className={cn(
-        "flex min-w-0 gap-0.5",
-        top ? "flex-auto items-center" : "min-h-0 flex-1 flex-col"
+        "flex gap-0.5",
+        // On top it is never narrower than its buttons.
+        top
+          ? "min-w-min flex-auto items-center"
+          : "min-h-0 min-w-0 flex-1 flex-col"
       )}
     >
       <div

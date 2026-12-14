@@ -24,8 +24,8 @@ const FADE = 16
  * The places of the tabs in `row` (its children) that are not wholly in
  * its view, but the shown one at `shown`, measured again as it scrolls,
  * changes size or its `count` of tabs changes. The wheel scrolls it
- * sideways, and the shown tab comes into view as it changes, in the row
- * alone. Nothing while it is not `on`.
+ * sideways, and the shown tab comes into view as it changes or the row
+ * takes another width, in the row alone. Nothing while it is not `on`.
  */
 export function useOutOfView(
   row: RefObject<HTMLElement | null>,
@@ -51,7 +51,14 @@ export function useOutOfView(
       )
     }
     measure()
-    const sized = new ResizeObserver(measure)
+    // A row given its room back, as the address leaves it, shows the
+    // shown tab again; one only measured keeps where it was scrolled to.
+    let width = strip.clientWidth
+    const sized = new ResizeObserver(() => {
+      if (strip.clientWidth !== width) bringIn(strip, shown)
+      width = strip.clientWidth
+      measure()
+    })
     sized.observe(strip)
     // The larger of the two ways, so a swipe that drifts still scrolls;
     // none of it goes on to what holds the row.
@@ -73,16 +80,20 @@ export function useOutOfView(
     }
   }, [row, on, count, shown])
   useEffect(() => {
-    const strip = row.current
-    const tab = strip?.children[shown]
-    if (!strip || !tab || !on) return
-    // Not `scrollIntoView`, which would scroll the tiles' strip too.
-    const [left, right] = view(strip)
-    const now = tab.getBoundingClientRect()
-    if (now.left < left) strip.scrollBy({ left: now.left - left })
-    else if (now.right > right) strip.scrollBy({ left: now.right - right })
+    if (row.current && on) bringIn(row.current, shown)
   }, [row, on, shown])
   return out
+}
+
+/** Scrolls `strip` until its tab at `at` is wholly in view: not with
+ * `scrollIntoView`, which would scroll the tiles' strip too. */
+function bringIn(strip: HTMLElement, at: number): void {
+  const tab = strip.children[at]
+  if (!tab) return
+  const [left, right] = view(strip)
+  const now = tab.getBoundingClientRect()
+  if (now.left < left) strip.scrollBy({ left: now.left - left })
+  else if (now.right > right) strip.scrollBy({ left: now.right - right })
 }
 
 /** Where `strip` shows its tabs whole: its box, but the fade at an edge
