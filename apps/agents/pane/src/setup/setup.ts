@@ -18,6 +18,9 @@ const at = (setup: Setup, state: SetupStep["state"]) =>
   setup.steps.findIndex((step) => step.state === state)
 
 /** What a Harness's row says of its setup. */
+/** The id of the history's step, Git's: a Harness runs without it. */
+export const HISTORY = "git"
+
 export function rowOf(setup: Setup): RowWords {
   const { steps } = setup
   if (steps.length === 0) return { line: "Set up by you" }
@@ -82,7 +85,7 @@ export function headOf(setup: Setup): { title: string; says: string } {
   const left = setup.steps.filter((step) => step.state !== "done")
   const steps = left.length === 1 ? "One step" : `${left.length} steps`
   // Git's install asks the system, in its own window (#3359).
-  const asks = left.some((step) => step.id === "git")
+  const asks = left.some((step) => step.id === HISTORY)
     ? "Banda runs them: you answer your system once, and sign in."
     : "Banda runs them, and asks you only to sign in."
   return { title: `Set up ${name}`, says: `${steps}, a few minutes. ${asks}` }

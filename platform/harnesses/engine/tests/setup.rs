@@ -16,6 +16,19 @@ use std::time::Duration;
 /// The kernel with one Codex whose CLI is `root/codex`, not there yet, and
 /// whose adapter is no program; `line` is its installer.
 async fn open(root: &Path, owner: PersonId, line: &str) -> Arc<Kernel> {
+    // Git is there, whatever this computer has.
+    let git = root.join("harnesses.toml");
+    open_with(root, owner, line, &git, "true").await
+}
+
+/// The same, with Git at `git` and installed by `installs`.
+async fn open_with(
+    root: &Path,
+    owner: PersonId,
+    line: &str,
+    git: &Path,
+    installs: &str,
+) -> Arc<Kernel> {
     let path = root.join("harnesses.toml");
     let text = format!(
         "[usage]\nread = false\n\n[limits]\nread = false\n\n\
@@ -33,8 +46,8 @@ async fn open(root: &Path, owner: PersonId, line: &str) -> Arc<Kernel> {
         .module(
             HarnessesModule::new(harnesses)
                 .installing_with("codex", line)
-                // Git is there, whatever this computer has.
-                .installing_with("git-at", &path.display().to_string()),
+                .installing_with("git", installs)
+                .installing_with("git-at", &git.display().to_string()),
         )
         .open()
         .await
@@ -167,27 +180,10 @@ async fn a_harness_banda_does_not_know_has_no_steps_and_is_not_set_up() {
     );
 }
 
-/// The kernel with one Codex whose CLI is `root/codex`, installed by
-/// `line`, and a Git that does not install.
+/// The kernel with a Git that is not there, and does not install.
 async fn with_no_git(root: &Path, owner: PersonId, line: &str) -> Arc<Kernel> {
-    let cli = root.join("codex").display().to_string();
-    let path = root.join("harnesses.toml");
-    let text = format!(
-        "[usage]\nread = false\n\n[limits]\nread = false\n\n[[harness]]\nid = \"codex\"\n\
-         command = \"no-adapter\"\ncli = {{ program = {cli:?}, variable = \"CODEX_PATH\" }}\n"
-    );
-    std::fs::write(&path, text).unwrap();
-    let module = HarnessesModule::new(Harnesses::load(&path).unwrap())
-        .installing_with("codex", line)
-        .installing_with("git", "echo no git for you; exit 1")
-        .installing_with("git-at", &root.join("git").display().to_string());
-    Kernel::builder(root.join("projects"), root.join("data"), owner)
-        .machine(root.join("machine"))
-        .environment(Local)
-        .module(module)
-        .open()
-        .await
-        .unwrap()
+    let git = root.join("git");
+    open_with(root, owner, line, &git, "echo no git for you; exit 1").await
 }
 
 #[tokio::test]
