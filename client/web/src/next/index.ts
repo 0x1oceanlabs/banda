@@ -7,6 +7,7 @@
  *
  *   draws   `Side`, the sidebar's place on the glass at the left, and
  *           `Card`, the one card beside it: the Group the focus is in
+ *   says    `sidesOf`, what is drawn beside the card by the room it has
  */
 export { Card } from "./Card"
 export { Side } from "./Side"
