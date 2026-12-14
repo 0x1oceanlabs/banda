@@ -89,6 +89,7 @@ type View = HTMLElement & {
   openDevTools(): void
   closeDevTools(): void
   getWebContentsId(): number
+  downloadURL(url: string): void
 }
 
 /** Where a page shows, and whether its tile looks selected. */
@@ -254,6 +255,16 @@ export class Page {
   stay(): string {
     this.set({ url: this.shownAt })
     return this.shownAt
+  }
+
+  /** Downloads `url` from the page, as a link to it would. */
+  download(url: string): void {
+    // Attached, as a page the desktop told of is.
+    try {
+      this.view.downloadURL(url)
+    } catch {
+      // It went meanwhile.
+    }
   }
 
   load(url: string): void {
@@ -825,10 +836,12 @@ hearNews((news) => {
   if (news.kind === "create") return create(news.request, news.url)
   if (news.kind === "download") return
   if (news.kind === "file") {
-    // The tab's Pane shows the file its page downloads, or it is saved.
+    // The tab's Pane shows the file its page would download, or the page
+    // downloads it again, which saves it.
     const page = byContents.get(news.from)
-    const shown = (page && held.get(page.id)?.file(news.file, page.id)) ?? false
-    return browserHost()?.file(news.download, shown)
+    if (page && !held.get(page.id)?.file(news.file, page.id))
+      page.download(news.url)
+    return
   }
   hear(news)
 })

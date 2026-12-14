@@ -113,54 +113,37 @@ export function keepProfile(
       })
     }
   )
-  // A download made again comes from no page (`downloadURL`).
   profile.on("will-download", (event, item, from?: WebContents) => {
     const url = item.getURL()
     const file = localFile(url)
-    if (passing.delete(url) || !file || !from || !mine(from))
-      return keep(window, item)
+    if (!file || !from || !mine(from)) return keep(window, item)
+    // The tab's Pane could not show it, and downloads it again: saved.
+    const again = `${from.id} ${url}`
+    if (told.delete(again)) return keep(window, item)
     // A local file Chromium will not show, from the Person's own tab: its
     // Pane shows it in Banda where it can, and nothing is written; where
-    // it cannot, or no Pane answers in time, it is downloaded again and
-    // saved (#2763). Chromium may have written a small file whole before
-    // a pause, so it is refused here rather than held.
+    // it cannot, it downloads it again from the tab (#2763). Chromium may
+    // have written a small file whole before a pause, so it is refused
+    // here rather than held.
     event.preventDefault()
-    const id = randomUUID()
-    const answer = (shown: boolean) => {
-      clearTimeout(late)
-      asked.delete(id)
-      if (shown) return
-      passing.add(url)
-      profile.downloadURL(url)
-      // Let through once: a download that never came asks again.
-      setTimeout(() => passing.delete(url), ANSWER_IN)
-    }
-    const late = setTimeout(() => answer(false), ANSWER_IN)
-    asked.set(id, answer)
+    told.add(again)
+    setTimeout(() => told.delete(again), AGAIN_IN)
     tellPage(window()?.webContents, BROWSER_BRIDGE.listen, {
       kind: "file",
       from: from.id,
       file,
-      download: id,
+      url,
     })
   })
 }
 
-/** The Pane's answer to the download `id` of a local file: whether it
- * showed the file. Nothing for a download that waits no more. */
-export function fileShown(id: string, shown: boolean): void {
-  asked.get(id)?.(shown)
-}
+/** The local files the Person's tabs were told of, each by its tab and
+ * address: downloaded again from that tab soon after, it is saved. */
+const told = new Set<string>()
 
-/** The downloads of local files that wait for their Pane's answer. */
-const asked = new Map<string, (shown: boolean) => void>()
-
-/** The local files downloaded again, as no Pane showed them: saved as
- * they come. */
-const passing = new Set<string>()
-
-/** How long a download of a local file waits for its Pane, in ms. */
-const ANSWER_IN = 2000
+/** How long a tab may download a local file again once it was told of
+ * it, in ms. */
+const AGAIN_IN = 2000
 
 /** Saves the download `item` in the Person's Downloads: `window` hears
  * how it goes. */
