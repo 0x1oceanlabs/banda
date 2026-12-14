@@ -76,7 +76,7 @@ export function systemMaterial(
 /** The material the look asks for: macOS's `mac-material`, which the
  * other systems' one material takes no notice of. */
 const kindOf = (now: LookValue | null): MacMaterial =>
-  now?.desk.mac_material ?? "popover"
+  now?.desk.mac_material ?? "sidebar"
 
 type Vibrancy = NonNullable<Parameters<BrowserWindow["setVibrancy"]>[0]>
 

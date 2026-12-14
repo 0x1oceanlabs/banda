@@ -109,8 +109,9 @@ Every key, with its default:
   `banda look` names the problem, such as a format Banda cannot draw.
   "Real see-through, the compositor's blur": `material = "system"` (from
   Banda's next start).
-  On macOS, "clearer glass": `mac-material = "hud"` (always dark), unset
-  `"popover"`, denser `"under-window"`, `"fullscreen-ui"`, `"sidebar"`.
+  On macOS, "clearer glass": `mac-material = "popover"`, or `"hud"`
+  (always dark); between them and the unset `"sidebar"`, `"under-window"`
+  and `"fullscreen-ui"`.
 - "Shadow under the windows": `[tile]` `shadow = 0.4`; none under the
   sidebar: `[desk]` `sidebar-shadow = 0`.
 - "Darker shadows under menus", "no shadow under menus": `[shadow]`

@@ -205,7 +205,8 @@ pub struct Desk {
     pub sidebar_shadow: Option<f64>,
     /// Which of macOS's materials the system's glass is, the clearest
     /// first: `"hud"` (always dark), `"popover"`, `"under-window"`,
-    /// `"fullscreen-ui"`, `"sidebar"`. Unset, `"popover"`. Only macOS.
+    /// `"fullscreen-ui"`, `"sidebar"`. Unset, `"sidebar"`: Banda's glass
+    /// is its sidebar's. Only macOS.
     pub mac_material: Option<MacMaterial>,
 }
 
@@ -771,7 +772,7 @@ impl Settings {
                 opacity: Some(material.tint()),
                 sidebar: Some(SidebarStyle::Panel),
                 sidebar_shadow: Some(0.45),
-                mac_material: Some(MacMaterial::Popover),
+                mac_material: Some(MacMaterial::Sidebar),
             },
             tile: Tile {
                 radius: None,
