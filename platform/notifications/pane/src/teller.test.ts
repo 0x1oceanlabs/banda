@@ -82,6 +82,7 @@ const toasts = () => toast.getToasts().map((one) => one.id)
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 test("a call the Person looks at while it gathers is not told, though they look away before the moment ends", async () => {
@@ -218,7 +219,6 @@ test("a machine back from away updates its calls silently, and what comes after 
     "banda: teller: not told, arc was away r:t2",
     "banda: teller: toasted r:t3",
   ])
-  said.mockRestore()
   teller.stop()
   toast.dismiss()
 })

@@ -296,8 +296,10 @@ export async function startWindow({
   // fails (`keepIfFailed`).
   const debug: string[] = []
   page.on("console", (message) => {
-    if (message.type() === "debug" && message.text().startsWith("banda: "))
-      debug.push(`${new Date().toISOString()} ${message.text()}`)
+    if (message.type() !== "debug" || !message.text().startsWith("banda: "))
+      return
+    debug.push(`${new Date().toISOString()} ${message.text()}`)
+    if (debug.length > DEBUG_KEPT) debug.shift()
   })
   // A headless screen is small; the window takes a laptop's size.
   await app.evaluate(({ BrowserWindow }) =>
@@ -346,18 +348,24 @@ export async function startWindow({
       }
     },
     close: async () => {
-      await app.close()
-      keepIfFailed(dir, debug)
-      rmSync(dir, { recursive: true, force: true })
+      try {
+        await app.close()
+      } finally {
+        keepIfFailed(dir, debug)
+        rmSync(dir, { recursive: true, force: true })
+      }
     },
   }
 }
 
+/** The page's last lines at debug level a window keeps. */
+const DEBUG_KEPT = 2000
+
 /**
  * What the window of a test that failed said, kept with its result, in
  * `test-results/`, which `ci` uploads: its `window.log`, and its page's
- * lines at debug level (#1703). A window closed outside a test, as in
- * `afterAll`, keeps nothing.
+ * last lines at debug level (#1703). A window closed outside a test, as
+ * in `afterAll`, keeps nothing.
  */
 function keepIfFailed(dir: string, debug: readonly string[]) {
   let info: ReturnType<typeof test.info>

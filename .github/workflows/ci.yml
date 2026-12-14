@@ -300,8 +300,10 @@ jobs:
             fi
           fi
           exit "$status"
+      # Kept for a run that passed too: a test that failed its first try
+      # and passed its retry keeps its trace and its window's logs (#1703).
       - name: The window's traces
-        if: failure() && matrix.parts != 'rust' && matrix.parts != 'ts'
+        if: ${{ !cancelled() && matrix.parts != 'rust' && matrix.parts != 'ts' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: window-traces-${{ strategy.job-index }}
