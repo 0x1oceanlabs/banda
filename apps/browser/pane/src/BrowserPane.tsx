@@ -1,10 +1,11 @@
 /**
  * The browser's Pane (ADR 0013): one row as Helium's compact layout, the
  * tabs in it, in a row of their own under it, or on the left beside the
- * page, as `browser.toml` says, and a slot that the shown tab's page, kept in the window's layer,
- * follows. A machine's tab has no page here: the slot draws it from the
- * frames of its watch, on any client, and what the Person does over that
- * picture goes to the page on its machine (ADR 0132, decision 6).
+ * page, as `browser.toml` says, and a slot that the shown tab's page,
+ * kept in the window's layer, follows. A machine's tab has no page here:
+ * the slot draws it from the frames of its watch, on any client, and what
+ * the Person does over that picture goes to the page on its machine (ADR
+ * 0132, decision 6).
  */
 import {
   type KeyboardEvent,
@@ -72,6 +73,7 @@ import { browserHost, downloadsNow, usePageKeys, watchDownloads } from "./host"
 import { HELD, typed, useCovered, writes } from "./keyboard"
 import { readMachineTabs, useLentAsk, useMachineTabs } from "./machine-tabs"
 import {
+  knownPlace,
   MoreTabs,
   TabIcon,
   TabsSwitch,
@@ -665,8 +667,9 @@ function Browser({
   }, [heldIds, scope])
 
   // A phone has one Pane and no tabs of its own: no row of them.
-  const left = settings.tabs === "left" && !phone
-  const under = settings.tabs === "row" && !phone
+  const tabsAt = phone ? undefined : knownPlace(settings.tabs)
+  const left = tabsAt === "left"
+  const under = tabsAt === "row"
   const marked = {
     ...tabs,
     machine: at?.named,
@@ -684,7 +687,7 @@ function Browser({
   // says: the page follows before the frame shows.
   useLayoutEffect(() => {
     page?.relaid()
-  }, [left, under, page])
+  }, [tabsAt, page])
   return (
     <div
       ref={root}
@@ -701,7 +704,7 @@ function Browser({
         onClose={close}
         className="gap-1 bg-tile px-1.5"
       >
-        {!left && !under && !phone && <TabStrip {...marked} side="top" />}
+        {tabsAt === "top" && <TabStrip {...marked} side="top" />}
         {phone ? (
           <TabIcon state={page?.state} getting={marked.watched?.getting} />
         ) : (
@@ -746,7 +749,7 @@ function Browser({
           // (#291); alone it fills the row.
           className={cn(
             "@container mx-1 flex h-7 items-center gap-1 rounded-control pr-1 hover:bg-muted has-[input:focus]:bg-muted",
-            left || under || phone
+            tabsAt !== "top"
               ? "min-w-32 flex-1"
               : // A machine's name at its end leaves the address its place.
                 cn(
@@ -833,7 +836,7 @@ function Browser({
           />
         )}
         <Downloads />
-        {!phone && <TabsSwitch now={settings.tabs} />}
+        {tabsAt && <TabsSwitch now={tabsAt} />}
       </PaneHeader>
       {under && (
         <div className="flex h-9 shrink-0 items-center border-b bg-tile px-1.5">
