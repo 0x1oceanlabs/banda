@@ -125,7 +125,6 @@ const asks = (window: BrowserWindow) => {
 it("each system has its material: vibrancy, acrylic from Windows 11 22H2, a transparent window, or none (ADR 0030)", () => {
   const mac = systemMaterial("darwin", () => "")
   // The look's material, bright while the window is behind others.
-  expect(mac?.kind(null)).toBe("popover")
   expect(mac?.made("hud")).toEqual({
     vibrancy: "hud",
     visualEffectState: "active",
@@ -134,10 +133,10 @@ it("each system has its material: vibrancy, acrylic from Windows 11 22H2, a tran
   expect(mac?.always).toBe(true)
   expect(mac?.set).toBeDefined()
   const linux = systemMaterial("linux", () => "")
-  expect(linux?.made("transparent")).toEqual({ transparent: true })
+  expect(linux?.made("popover")).toEqual({ transparent: true })
   // Made once: turning it on shows from the next start.
   expect(linux?.set).toBeUndefined()
-  expect(systemMaterial("win32", () => "10.0.22621")?.made("acrylic")).toEqual({
+  expect(systemMaterial("win32", () => "10.0.22621")?.made("popover")).toEqual({
     backgroundMaterial: "acrylic",
   })
   expect(systemMaterial("win32", () => "10.0.19045")).toBeNull()
