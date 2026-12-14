@@ -86,12 +86,14 @@ const ACT = `<meta name="viewport" content="width=device-width, initial-scale=1"
 <button style="top: 240px" onclick="navigator.clipboard.writeText('git clone arc')">Copy link</button>
 <button style="top: 280px" onclick="const t = document.createElement('textarea'); t.value = 'npm i banda'; document.body.append(t); t.select(); document.execCommand('copy'); t.remove()">Copy code</button>
 <button style="top: 320px" onclick="addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', 'banda up'); e.preventDefault() }, { once: true }); document.execCommand('copy')">Copy command</button>
+<button style="top: 360px" onclick="setTimeout(() => navigator.clipboard.writeText('too late'), 1500)">Copy late</button>
 <script>
   const file = document.querySelector("#file")
   file.addEventListener("cancel", () => out.textContent = "No file chosen")
   file.addEventListener("change", () => out.textContent = "Files " + file.files.length)
   addEventListener("scroll", () => moved.textContent = "Scrolled " + (scrollY > 0 ? "down" : "back"))
   addEventListener("touchend", () => moved.textContent = "Touched")
+  navigator.clipboard.writeText("unasked")
 </script>`
 
 /** The size of a JPEG, in its own pixels. */
@@ -1167,7 +1169,7 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     expect(heard(seen, 1, "copied").at(-1)!.text.trim()).toBe("Clicked with 0")
   }, 30_000)
 
-  test("what the page copies itself on the Person's press goes to that watch's device, and on an Agent's to none (#3544)", async () => {
+  test("what the page copies itself within a second of the Person's press goes to that watch's device, and with no act, late or on an Agent's to none (#3544)", async () => {
     fresh()
     const calls = driver()
     const seen = watches(calls)
@@ -1196,7 +1198,11 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       ref: refOf(tree, 'button "Copy link"'),
     })
     await sleep(1_200)
-    expect([...copied(1), ...copied(2)]).toHaveLength(3)
+    // Nor what the page copies with no act, or more than a second after one.
+    await put(calls, tab, 1, ...click(100, 375))
+    await sleep(2_000)
+    expect(copied(1)).toEqual(["git clone arc", "banda up"])
+    expect(copied(2)).toEqual(["npm i banda"])
   }, 30_000)
 
   test("the page is laid out for the watcher who acted last, and for the last of the rest once that one goes", async () => {

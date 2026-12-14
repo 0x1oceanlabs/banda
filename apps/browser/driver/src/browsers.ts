@@ -108,9 +108,10 @@ export type Options = {
  * that is busy holds up none of their acts. */
 const SAYING = 1_000
 
-/** How long after a Person's act in a page what it copies is theirs, as
- * Chromium's user activation lasts (#3544). */
-const ACTIVE = 5_000
+/** How long after a Person's act in a page what it copies is theirs:
+ * shorter than Chromium's user activation, so a copy that comes late is
+ * no one's (#3544). */
+const ACTIVE = 1_000
 
 /** Whether `a` and `b` are of one origin, and not an opaque one. */
 const sameOrigin = (a: string, b: string) => {
