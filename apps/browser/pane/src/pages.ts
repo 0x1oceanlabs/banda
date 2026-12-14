@@ -252,7 +252,7 @@ export class Page {
    * as a file shown in Files does (#2763): its address, or none where it
    * showed none. */
   stay(): string {
-    this.set({ url: this.shownAt, loading: false })
+    this.set({ url: this.shownAt })
     return this.shownAt
   }
 

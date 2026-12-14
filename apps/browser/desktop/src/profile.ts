@@ -132,6 +132,8 @@ export function keepProfile(
       if (shown) return
       passing.add(url)
       profile.downloadURL(url)
+      // Let through once: a download that never came asks again.
+      setTimeout(() => passing.delete(url), ANSWER_IN)
     }
     const late = setTimeout(() => answer(false), ANSWER_IN)
     asked.set(id, answer)
