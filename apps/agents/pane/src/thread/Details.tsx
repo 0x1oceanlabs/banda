@@ -91,6 +91,9 @@ export function useDetailsSwitch(
   const rows = useSlot("thread.details")
   const drawn = of !== null && hasCard(rows.length, of.plan, of.told)
   const aside = placeOf(drawn ? given : null, wide)
+  // Popped open, then drawn elsewhere: it does not open by itself once
+  // the popover is the card's place again.
+  if (popped && (aside || wide)) setPopped(false)
   const some = { rows, drawn }
   if (aside)
     return { ...some, where: "aside", shown: aside.front, show: aside.ask }

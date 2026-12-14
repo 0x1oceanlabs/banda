@@ -65,8 +65,8 @@ const asIs = (workspaces: Workspaces) => workspaces
  * gives its side the focus, then asks what Mod+F asks with the focus
  * there, the side in focus whole or back (`column.maximize`, as the new
  * window runs it). */
-async function fill(frame: Frame, entry: Entry | undefined) {
-  if (entry) await frame.focus(entry.id)
+async function fill(frame: Frame, entry: string | undefined) {
+  if (entry) await frame.focus(entry)
   frame.run("column.maximize")
 }
 
@@ -183,7 +183,8 @@ export const Card = memo(function Card({
   const [detailed, setDetailed] = useState<string>()
   // Asked for, they stay while the focus stays in their Agent: gone to
   // a Pane, by a click or a key, or to another Task, they are put back,
-  // so coming back shows the Pane, never the details by themselves.
+  // so coming back shows the Pane, never the details by themselves. The
+  // panel hidden and shown again keeps them, as it keeps its Pane.
   const [focusWas, setFocusWas] = useState(focus)
   if (focusWas !== focus) {
     setFocusWas(focus)
@@ -226,27 +227,25 @@ export const Card = memo(function Card({
   )
   // Shown, the details leave the focus in the Agent, and a panel hidden
   // comes back for them, once: what brings it back is a toggle, and a
-  // second press before the panel is back, as while another machine's
-  // engine answers, would hide it again. Put back, the Pane in front
-  // shows again.
+  // second press while the focus is still on its way to the Agent, as
+  // while another machine's engine answers, would hide it again. Put
+  // back, the Pane in front shows again. A card that draws no row has
+  // no tab, and is not asked in front of the Pane.
   const filling = useRef(false)
-  useEffect(() => {
-    filling.current = false
-  }, [hides])
   const askDetails = useCallback(
     (shown: boolean) => {
-      if (!thread) return
-      setDetailed(shown ? thread.id : undefined)
+      if (agentId === undefined) return
+      if (shown && beside && !place.querySelector("section:not(:empty)")) return
+      setDetailed(shown ? agentId : undefined)
       if (!shown) return
-      if (!hides) return void own.focus(thread.id)
+      if (!hides) return void own.focus(agentId)
       if (filling.current) return
       filling.current = true
-      void fill(own, thread).catch((error: unknown) => {
+      void fill(own, agentId).finally(() => {
         filling.current = false
-        throw error
       })
     },
-    [thread, hides, own]
+    [agentId, beside, place, hides, own]
   )
   const aside = useMemo<AsidePlace | null>(
     () =>
@@ -261,11 +260,11 @@ export const Card = memo(function Card({
   const head = useMemo(
     () =>
       hides && agent !== undefined ? (
-        <Side hidden marked={unseen} onClick={() => void fill(own, thread)} />
+        <Side hidden marked={unseen} onClick={() => void fill(own, agentId)} />
       ) : (
         plus
       ),
-    [hides, unseen, agent, thread, own, plus]
+    [hides, unseen, agent, agentId, own, plus]
   )
   return (
     // The one surface: its tiles draw none of their own.
@@ -309,9 +308,9 @@ export const Card = memo(function Card({
             <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-2">
               <Whole
                 on={whole === "panel"}
-                onClick={() => void fill(own, panes[front])}
+                onClick={() => void fill(own, panes[front]?.id)}
               />
-              <Side hidden={false} onClick={() => void fill(own, thread)} />
+              <Side hidden={false} onClick={() => void fill(own, agentId)} />
             </div>
           )}
         </div>

@@ -611,7 +611,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               }
               onGo={onGo}
               open={open}
-              opening={opening}
+              opening={detailsShown ? opening : null}
               opened={() => setOpening(null)}
               at={details}
               scope={scope}
