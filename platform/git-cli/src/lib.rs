@@ -579,7 +579,7 @@ pub const INSTALL: &str = if cfg!(windows) {
     concat!(
         "xcode-select --install 2>&1; echo 'Waiting for Apple’s installer to finish.'; \
          app='/System/Library/CoreServices/[I]nstall Command Line Developer Tools.app/'; \
-         has() { [ -x \"$(xcode-select -p 2>/dev/null)/usr/bin/git\" ]; }; every=5; grace=12; ",
+         has() { d=$(xcode-select -p 2>/dev/null) && [ -x \"$d/usr/bin/git\" ]; }; every=5; grace=12; ",
         apple_wait!()
     )
 } else {
@@ -955,7 +955,7 @@ mod tests {
             None
         };
         // Closed with no Git: refused, once it has been gone a while.
-        assert_eq!(ends("closed", Some(0.3), None, 5.0), Some(3));
+        assert_eq!(ends("closed", Some(0.8), None, 5.0), Some(3));
         // Git comes while it runs, or soon after it ends: done.
         assert_eq!(ends("installed", Some(1.0), Some(0.3), 5.0), Some(0));
         assert_eq!(ends("after", Some(0.2), Some(0.4), 5.0), Some(0));

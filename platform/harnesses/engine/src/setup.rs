@@ -115,7 +115,7 @@ impl History {
               and your system asks for your password once.",
         doing: "Your system asks for your password to install Git. It may take a while.",
         refused: "Not kept: Git was not installed. The Agent works without it, and you cannot \
-                  undo its changes. Try again asks your system once more.",
+                  undo its changes. You can try again.",
     };
     /// This system's.
     const HERE: History = if cfg!(windows) {
