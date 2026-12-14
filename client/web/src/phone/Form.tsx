@@ -12,8 +12,8 @@ import { usePhone } from "./is"
 /** How many call the Person, for a phone's way back to the list. */
 const Calls = createContext(0)
 
-/** How many call the Person now, on a phone; none elsewhere, where the
- * Bar's counts say it. */
+/** How many call the Person now, where the window shows one at a time;
+ * none elsewhere, where the Bar's counts say it. */
 export const useCalls = (): number => useContext(Calls)
 
 /** Whether the window shows one at a time, the list or a Pane, each the
@@ -47,10 +47,10 @@ export function PhoneForm({
     document.documentElement.toggleAttribute("data-phone", phone)
   }, [phone])
   return (
-    <Calls value={phone ? calls : 0}>
-      {/* Counted on a phone alone, beside the window, which stays the
+    <Calls value={phone || single ? calls : 0}>
+      {/* Counted where it shows one at a time, beside the window, which stays the
           one it was as the form changes. */}
-      {phone && <Counted projects={projects} onCount={setCalls} />}
+      {(phone || single) && <Counted projects={projects} onCount={setCalls} />}
       <Single value={phone || single}>{children}</Single>
     </Calls>
   )

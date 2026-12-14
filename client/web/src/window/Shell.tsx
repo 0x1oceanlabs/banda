@@ -292,7 +292,8 @@ export function Shell({
                     <Card
                       {...tiles}
                       closing={closing}
-                      covered={covered}
+                      // The list across it keeps the keys from it.
+                      covered={covered || (single && sideShown)}
                       inset={sideWidth}
                     />
                   )}
