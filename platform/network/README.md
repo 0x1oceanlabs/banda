@@ -286,7 +286,8 @@ the engine's address on this machine while live (the door's, or the
 relay's port), and why it last went anew, said with the road it holds
 after. A live road is watched by its own session's ping every 5 s, some
 1.2 KB a minute, and by its close: a session that closes, or two pings
-unanswered, ends it. The rule against flapping: a road that ended is an
+unanswered, ends it. Its hello says `pongs`: at that machine's door, a
+hold gone silent for a minute ends too (#3382). The rule against flapping: a road that ended is an
 away there, and the next go waits as `Reaches` waits, 1 s doubling to
 10 s, counted on across a road that held less than a minute
 (`HELD_LONG`), for every go to that machine; a relay road that ended

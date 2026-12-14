@@ -9,9 +9,8 @@
 //! dialled by, and sign its goodbye by it, or nothing is said to it.
 
 use crate::Failure;
-use crate::client::{Client, Pipe};
+use crate::client::{Client, Comes, Pipe};
 use crate::there::Kept;
-use banda_kernel::api::APP_ORIGIN;
 use banda_kernel::{CommandId, DeviceId, Refusal};
 use banda_network::{Coming, Gone, Paired, Pinged, Welcomed};
 use serde_json::Value;
@@ -40,23 +39,16 @@ impl banda_network::Hello for Lent {
             device: coming.device,
             door: 0,
         };
-        // A device paired from the window's page is held to it by the
-        // door: its hello says the app's origin, as the page's does, never
-        // the caller's. This machine's says none.
-        let origin = if coming.page { APP_ORIGIN } else { "" };
-        let at = Client::at_door(
-            pipe,
-            &kept,
-            &*coming.sign,
-            origin,
-            "No door answers there.",
-            coming.page,
-            // A goodbye is that machine's own only signed, for a device's
-            // go, which keeps it. An engine before 7c43bd48e, as Stable
-            // 0.2697's, signs none: this machine's go, which keeps none,
-            // takes its words as they are, as before (#3045).
-            coming.page,
-        );
+        // A device paired from the window's page comes as it; this
+        // machine, by its host key, as an engine. An engine before
+        // 7c43bd48e, as Stable 0.2697's, signs no goodbye: this machine's
+        // go, which keeps none, takes its words as they are (#3045).
+        let comes = if coming.page {
+            Comes::Device
+        } else {
+            Comes::Engine
+        };
+        let at = Client::at_door(pipe, &kept, &*coming.sign, "No door answers there.", comes);
         match tokio::time::timeout(crate::reach::CONNECTING, at).await {
             Ok(Ok(client)) => Ok(Box::new(Door(client))),
             // A door that proved no host key, or signed no goodbye, said

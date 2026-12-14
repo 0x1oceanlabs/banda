@@ -831,9 +831,10 @@ command (with its ID)
   for 60 seconds, not even that pong, its socket closes at once and its
   subscriptions stop: a phone gone with its connection half open frees
   what it held. A client that slept joins again as after any break, from
-  its `after`. The CLI and an engine's own client read only while they
-  wait for an answer, and say no `pongs`, nor does an older window: they
-  end only as their connection does.
+  its `after`. An engine's go as a device, as its hold of another
+  machine, says `pongs` too (#3382). The CLI and an engine's other
+  sessions read only while they wait for an answer, and say no `pongs`,
+  nor does an older window: they end only as their connection does.
 
 - An effect's end and what its module writes of it, such as how a turn
   ended, commit together. A write that fails is tried again; one that

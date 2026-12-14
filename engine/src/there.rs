@@ -21,7 +21,7 @@
 //! Agent's `banda` has neither: the fence hides the state, and `--host` is
 //! refused under a pass.
 
-use crate::client::{Client, Pass};
+use crate::client::{Client, Comes, Pass};
 use crate::places::{FOLDER, Places, app_name};
 use crate::{Failure, status};
 use banda_kernel::{DeviceId, Refusal};
@@ -335,8 +335,7 @@ pub async fn connect(places: &Places, name: &str) -> Result<Client, Failure> {
     );
     let key = key(places)?;
     let sign = |said: &[u8]| key.sign(said).as_ref().to_vec();
-    // A program has no page, and so no origin: the empty line.
-    Client::at_door(pipe, &kept, &sign, "", &nowhere, true, false).await
+    Client::at_door(pipe, &kept, &sign, &nowhere, Comes::Hand).await
 }
 
 /// The door on loopback `port` of the machine `entry` names, its bytes on
