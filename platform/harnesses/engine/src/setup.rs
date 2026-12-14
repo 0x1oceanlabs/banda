@@ -51,7 +51,9 @@ pub struct SetupStep {
     /// What it is for, in one line.
     pub says: String,
     pub state: StepState,
-    /// Why it failed.
+    /// What it says of where it is: why it failed, or what the Person
+    /// does for it, as the history's step says before it runs and while
+    /// it does.
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
@@ -74,6 +76,57 @@ pub enum StepState {
 const GIT: usize = 0;
 const INSTALL: usize = 1;
 const SIGN_IN: usize = 2;
+
+/// The Git step, named by what the Person gets (#3359): its name and its
+/// line on every system.
+const HISTORY: &str = "A history of your files";
+const HISTORY_SAYS: &str = "After each turn, Banda saves what the Agent changed in your files. \
+                            You can see each change and undo it.";
+
+/// What the history's step says of Git on one system, written once for
+/// each: the step says [`History::HERE`]'s.
+struct History {
+    /// Before it runs: how Git comes, and what the system will ask.
+    how: &'static str,
+    /// While it runs or asks: what the Person does.
+    doing: &'static str,
+    /// Once it failed: why, what it means, and how to try again.
+    refused: &'static str,
+}
+
+impl History {
+    const MACOS: History = History {
+        how: "It keeps it with Git, which Apple gives free with its “command line developer \
+              tools”. Apple will ask to install them: choose Install.",
+        doing: "In Apple’s window, choose Install. It may take a while.",
+        refused: "Not kept: Apple’s window was closed, so Git is not installed. The Agent works \
+                  without it, and you cannot undo its changes. Try again opens Apple’s window \
+                  once more: choose Install.",
+    };
+    const WINDOWS: History = History {
+        how: "It keeps it with Git, a free tool. Banda installs Git for Windows, and Windows \
+              asks once to allow it.",
+        doing: "Banda installs Git for Windows. If Windows asks, allow it. It may take a while.",
+        refused: "Not kept: Git for Windows was not installed. The Agent works without it, and \
+                  you cannot undo its changes. Try again installs it once more.",
+    };
+    const LINUX: History = History {
+        how: "It keeps it with Git, a free tool. Banda installs it from your system’s packages, \
+              and your system asks for your password once.",
+        doing: "Your system asks for your password to install Git. It may take a while.",
+        refused: "Not kept: Git was not installed from your system’s packages. The Agent works \
+                  without it, and you cannot undo its changes. Try again, or install Git with \
+                  your package manager.",
+    };
+    /// This system's.
+    const HERE: History = if cfg!(windows) {
+        History::WINDOWS
+    } else if cfg!(target_os = "macos") {
+        History::MACOS
+    } else {
+        History::LINUX
+    };
+}
 
 /// What a test names in place of a Harness, for Git's installer and for
 /// where Git is looked for.
@@ -334,8 +387,8 @@ async fn look(accounts: &Accounts, project: &ModuleProject, harness: &Harness, g
     setup.steps = vec![
         step(
             banda_git_cli::NAME,
-            "Git",
-            "Keeps the history of what Agents change in your files".to_owned(),
+            HISTORY,
+            HISTORY_SAYS.to_owned(),
             git.found(),
         ),
         step(
@@ -351,6 +404,11 @@ async fn look(accounts: &Accounts, project: &ModuleProject, harness: &Harness, g
             signed_in == Some(true),
         ),
     ];
+    if let Some(git) = setup.steps.get_mut(GIT) {
+        if git.state != StepState::Done {
+            git.note = Some(History::HERE.how.to_owned());
+        }
+    }
     setup.tell();
     setup
 }
@@ -394,9 +452,14 @@ impl Going {
     }
 
     fn set(&self, step: usize, to: StepState) {
+        self.set_saying(step, to, None);
+    }
+
+    /// Sets `step` to `to`, saying `note` of it.
+    fn set_saying(&self, step: usize, to: StepState, note: Option<&str>) {
         self.state.send_modify(|now| {
             if let Some(step) = now.steps.get_mut(step) {
-                (step.state, step.note) = (to, None);
+                (step.state, step.note) = (to, note.map(str::to_owned));
             }
             now.tell();
         });
@@ -470,24 +533,33 @@ impl Going {
     }
 
     /// Installs Git. Off Windows the system asks the Person in a dialog of
-    /// its own, so the step asks.
+    /// its own, so the step asks. Its words are [`History::HERE`]'s: what
+    /// to do as it runs, and once its installer ended with no Git, as when
+    /// the Person closed the system's window, why and how to try again.
     async fn git(&self) -> Ended {
         let asks = if cfg!(windows) {
             StepState::Running
         } else {
             StepState::Asks
         };
-        self.set(GIT, asks);
+        let here = History::HERE;
+        self.set_saying(GIT, asks, Some(here.doing));
         let job = {
             let project = self.project()?;
             (self.accounts).install(&project, self.by, &self.harness.id, &self.git.line)
         };
-        self.follow(job.map_err(|refused| Some(refused.message))?)
-            .await?;
+        let job = job.map_err(|refused| Some(refused.message))?;
+        match self.follow(job).await {
+            // Stopped, it waits as it did before it ran.
+            Err(None) => {
+                self.set_saying(GIT, StepState::Waiting, Some(here.how));
+                return Err(None);
+            }
+            Err(Some(_)) => return Err(Some(here.refused.to_owned())),
+            Ok(()) => {}
+        }
         if !self.git.found() {
-            return Err(Some(
-                "Its installer ended, and Git is still not on this computer.".to_owned(),
-            ));
+            return Err(Some(here.refused.to_owned()));
         }
         Ok(())
     }
@@ -535,6 +607,23 @@ impl Going {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The history's step speaks of Apple on macOS alone, where Apple's
+    /// window comes (#3359).
+    #[test]
+    fn the_history_step_says_apple_on_macos_alone() {
+        let systems = [
+            (History::MACOS, true),
+            (History::WINDOWS, false),
+            (History::LINUX, false),
+        ];
+        for (history, apple) in systems {
+            for said in [history.how, history.doing, history.refused] {
+                assert_eq!(said.contains("Apple"), apple, "{said}");
+            }
+        }
+        assert!(!format!("{HISTORY} {HISTORY_SAYS}").contains("Apple"));
+    }
 
     #[test]
     fn a_setup_signs_in_with_the_way_its_row_names_wherever_it_is_listed() {

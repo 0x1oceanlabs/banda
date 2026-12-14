@@ -33,7 +33,6 @@ export function SetupSheet({
 }) {
   const output = loginOutput(setup.output)
   const harness = setup.harness
-  const gitLeft = setup.steps[0]?.state !== "done" && !setup.running
   return (
     <Sheet
       icon={<Emblem of={account} className="size-6" />}
@@ -46,13 +45,7 @@ export function SetupSheet({
       onStart={() => engine.call("harnesses.setup_start", { harness })}
       onStop={() => engine.call("harnesses.setup_cancel", { harness })}
       done={done}
-      foot={
-        setup.login
-          ? "Banda never sees your password."
-          : gitLeft && !setup.ready
-            ? "Your system asks once to allow Git’s installer."
-            : undefined
-      }
+      foot={setup.login ? "Banda never sees your password." : undefined}
     >
       {(act, busy) =>
         setup.login && (

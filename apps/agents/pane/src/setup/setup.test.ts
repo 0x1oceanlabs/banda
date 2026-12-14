@@ -92,6 +92,15 @@ test("a sheet's head follows the setup", () => {
   ).toBe("Sign in to Codex")
 })
 
+test("a sheet's head says the system asks once, while Git's step is left (#3359)", () => {
+  expect(headOf(setup(["waiting", "waiting", "waiting"])).says).toBe(
+    "3 steps, a few minutes. Banda runs them: you answer your system once, and sign in."
+  )
+  expect(headOf(setup(["done", "waiting", "waiting"])).says).toBe(
+    "2 steps, a few minutes. Banda runs them, and asks you only to sign in."
+  )
+})
+
 test("a step that waits says nothing at its right", () => {
   expect(stepWord(step("install", "waiting"))).toBeUndefined()
   expect(stepWord(step("install", "asks"))).toBe("Waits for you")
