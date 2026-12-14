@@ -65,7 +65,7 @@ What an Agent in a Task may call as a tool of `banda mcp`:
 - `wake`: Brings your own put-off Task back to your Person's list now, as when what you waited on came early. One awake stays so. A Person wakes any Task.
 - `wait`: Waits for another Task, of this Project or, with `project`, of another of your Person's on any machine: as a turn of it ends, or it goes, Banda tells you how in a turn of your own, once, with the start of its last reply if your Person trusted its Project; call again for the next. End your turn meanwhile; never poll. `goes_on`: a turn of it goes on now. What you `send` a Task answers by itself. Or a time (`at`, `after`, `every`; `off` ends them): Banda starts your turn then, which `later` never does.
 - `ask_switch`: Asks your Person to move your Task and those you started to another account of their Harness, as `limits` shows yours near its end. Their answer comes as a message.
-- `ask`: Asks your Person to decide, when the choice is theirs: a title, what it is about, and the answers, yours marked `pick`. They see it in your Task wherever they look, and it stays open past your turn: end the turn, and their answer comes as a message. Write `about` for a Person who has read nothing else of your Task.
+- `ask`: Asks your Person to decide, when the choice is theirs. It shows in your Task and stays open past your turn: end the turn, and their answer comes as a message.
 
 ## Browser (`browser`)
 

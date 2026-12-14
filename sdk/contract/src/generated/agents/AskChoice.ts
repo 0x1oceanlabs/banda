@@ -9,15 +9,14 @@ export type AskChoice = {
  */
 name: string, 
 /**
- * One line under its name: what choosing it leads to.
+ * One line under it: what it leads to.
  */
 note: string | null, 
 /**
- * What it looks like, in markdown, shown beside the answers while
- * your Person looks at this one: a mock's picture, a table, code.
+ * What it looks like, in markdown: a mock's picture, a table, code.
  */
 preview: string | null, 
 /**
- * It is the one you would choose. At most one answer says so.
+ * The one you would choose; at most one.
  */
 pick: boolean, };

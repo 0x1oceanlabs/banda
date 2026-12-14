@@ -750,14 +750,23 @@ export function byOther(question: Pick<QuestionBody, "sub" | "crew">): boolean {
   return question.sub !== undefined || question.crew !== undefined
 }
 
+/** Whether the Agent asked it with Banda's `ask`: Banda keeps it past
+ * its turn, so it holds none, and it says what it is about (ADR 0191). */
+export function kept(question: Pick<QuestionBody, "about">): boolean {
+  return question.about !== undefined
+}
+
 /** The Question the Agent waits on, if any: the first of its own still
- * open, or else the first a sub-agent asks (ADR 0103, decision 28). */
+ * open, or else the first a sub-agent asks (ADR 0103, decision 28). One
+ * that holds a turn comes before one Banda keeps past its turn, which
+ * waits beside it (ADR 0191). */
 export function asked(state: ThreadState): Asked | undefined {
   const open = state.items.filter(
     (item): item is Asked =>
       item.body.kind === "question" && item.body.state === "open"
   )
-  return open.find((item) => !byOther(item.body)) ?? open[0]
+  const holds = open.filter((item) => !kept(item.body))
+  return holds.find((item) => !byOther(item.body)) ?? holds[0] ?? open[0]
 }
 
 /** Whether an App asks, not a Harness: it acts on the answer itself, and

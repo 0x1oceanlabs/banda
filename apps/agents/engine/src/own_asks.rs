@@ -6,8 +6,8 @@
 //!   nothing else of the Task, as markdown a reply is drawn with.
 //! - Its Task asks one Question, as an App asks (`asks.rs`): a form of
 //!   one choice, with the Person's own words beside it. No Harness waits
-//!   for it, so the end of the turn, a restart of the engine and a move
-//!   of the Task leave it open.
+//!   for it, so the end of the turn and a restart of the engine leave it
+//!   open, and the Task takes other turns while it waits.
 //! - The Person's answer ([`decided`]) is told to the Task's Agent as
 //!   their message, which starts its next turn.
 //!
@@ -56,7 +56,8 @@ pub const ASKED: &str = "Your Person sees the Question in your Task, wherever th
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct AskPerson {
-    /// The Task that asks, by its ID; an Agent's own by default.
+    /// The Task that asks, when a Person asks for it: an Agent's is its
+    /// own.
     #[serde(default)]
     pub task: Option<ThreadId>,
     /// The question, in one line.
@@ -87,12 +88,14 @@ pub struct AskChoice {
     pub pick: bool,
 }
 
-/// Asks the Person of `ask.task`, or of `author`'s own Task, to decide.
+/// Asks the Person of `author`'s own Task to decide: an Agent's Question
+/// is its own Task's, whatever it names, as only the Task that knows asks
+/// (ADR 0191, decision 1). A Person names the Task they ask for.
 pub fn ask(tx: &mut Tx<'_>, author: Participant, ask: AskPerson) -> Result<(), Error> {
-    let thread = match (ask.task, author) {
-        (Some(task), _) => task,
-        (None, Participant::Agent(agent)) => own_thread(store::thread_of(tx.sql(), agent)?)?,
-        (None, Participant::Person(_) | Participant::Machine(_)) => {
+    let thread = match (author, ask.task) {
+        (Participant::Agent(agent), _) => own_thread(store::thread_of(tx.sql(), agent)?)?,
+        (Participant::Person(_) | Participant::Machine(_), Some(task)) => task,
+        (Participant::Person(_) | Participant::Machine(_), None) => {
             return Err(Refusal::invalid("Name the Task that asks.").into());
         }
     };
@@ -115,13 +118,13 @@ pub fn ask(tx: &mut Tx<'_>, author: Participant, ask: AskPerson) -> Result<(), E
     let mut rows: Vec<OptionChoice> = Vec::new();
     let mut pick = None;
     for (at, choice) in ask.choices.into_iter().enumerate() {
-        let name = a_line(&choice.name, NAME, "answer")?.to_owned();
+        let name = a_line(&choice.name, NAME, "name of an answer")?.to_owned();
         if rows.iter().any(|row| row.name == name) {
             return Err(Refusal::invalid(format!("\"{name}\" is offered twice.")).into());
         }
         let note = (choice.note.as_deref().map(str::trim))
             .filter(|note| !note.is_empty())
-            .map(|note| a_line(note, NOTE, "answer's note").map(str::to_owned))
+            .map(|note| a_line(note, NOTE, "note of an answer").map(str::to_owned))
             .transpose()?;
         let preview = match choice.preview.as_deref() {
             Some(preview) => text(preview, PREVIEW, "What an answer looks like")?,
@@ -192,6 +195,23 @@ pub fn ask(tx: &mut Tx<'_>, author: Participant, ask: AskPerson) -> Result<(), E
     )
 }
 
+/// Whether `thread`'s Agent waits in a turn for its Person to answer a
+/// Question: one of those open is neither asked with `ask`, which holds no
+/// turn, so that the Task takes others while it waits, nor Banda's own
+/// for a held message.
+pub fn asks_in_turn(sql: &rusqlite::Connection, thread: ThreadId) -> Result<bool, Error> {
+    for (asking, _) in store::asking_rows(sql, thread)? {
+        let body = store::item(sql, asking.item)?.map(|(_, item)| item.body);
+        if let Some(Body::Question { app, held, .. }) = body
+            && held.is_none()
+            && app.as_deref() != Some(APP)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// `given` trimmed, or none when it is blank; why a `what` is too long.
 fn text(given: &str, most: usize, what: &str) -> Result<Option<String>, Refusal> {
     let given = given.trim();
@@ -238,7 +258,7 @@ pub fn decided(
 /// What the Agent is told of an answer to the Question `title`.
 fn says(title: &str, form: &[Field], answer: &str, values: Option<&Values>) -> String {
     let filled = |id: &str| match values.and_then(|values| values.get(id)) {
-        Some(FieldValue::Text(text)) => Some(text.as_str()),
+        Some(FieldValue::Text(text)) => Some(text.trim()).filter(|text| !text.is_empty()),
         _ => None,
     };
     let chosen = filled(ANSWER).map(|value| {

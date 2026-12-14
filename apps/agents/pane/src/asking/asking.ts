@@ -105,27 +105,35 @@ function wordless(line: string): boolean {
  * when it says no more. What it holds besides is behind "Show all". */
 export function leadOf(about: string): string {
   const lines = about.split("\n").map((line) => line.trim())
+  // A heading's line, and not one that starts with "#3409".
+  const heads = (line: string) => /^#{1,6}\s/.test(line)
   const words: string[] = []
   let fenced = false
   for (const line of lines) {
     if (/^(```|~~~)/.test(line)) fenced = !fenced
     // A heading names what follows: the words under it are read first.
-    if (fenced || wordless(line) || line.startsWith("#")) {
+    if (fenced || wordless(line) || heads(line)) {
       if (words.length > 0) break
       continue
     }
-    words.push(line)
+    // A picture among the words is behind "Show all", and a link reads
+    // as its words.
+    words.push(
+      line
+        .replace(new RegExp(PICTURE, "g"), "")
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+        .replace(/ {2,}/g, " ")
+    )
   }
-  const heading = lines.find((line) => line.startsWith("#"))
-  return firstLine(words.join(" ")) ?? firstLine(heading) ?? ""
+  return firstLine(words.join(" ")) ?? firstLine(lines.find(heads)) ?? ""
 }
 
 /** What it holds that is more than words, as "Show all" names it: "a
  * table", "a picture", "a diagram". */
 export function holdsOf(about: string): string[] {
   const holds: string[] = []
-  // A table's rule under its head: only bars, dashes and colons.
-  if (/^\s*\|?[\s:-]*-{3,}[\s:|-]*\|[\s:|-]*$/m.test(about))
+  // A table's rule under its head: one line of bars, dashes and colons.
+  if (/^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*\|[ \t:|-]*$/m.test(about))
     holds.push("a table")
   if (PICTURE.test(about)) holds.push("a picture")
   if (/^\s*(```|~~~)mermaid\b/m.test(about)) holds.push("a diagram")

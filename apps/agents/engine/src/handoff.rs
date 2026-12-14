@@ -9,7 +9,7 @@
 //! newest items back until the budget is spent. What is left out the
 //! Agent reads with Banda's `read` tool, a page at a time (`entries.rs`).
 
-use crate::model::{Body, Handed, Item, ThreadId, ToolStatus};
+use crate::model::{Body, Handed, Item, QuestionState, ThreadId, ToolStatus};
 use banda_kernel::Participant;
 
 /// How much of the history goes, in tokens.
@@ -187,10 +187,26 @@ fn line(item: &Item) -> Option<Line> {
         // The call that sent it goes, as any call does.
         | Body::Sent { .. }
         | Body::Question { sub: Some(_), .. }
-        | Body::Question { crew: Some(_), .. }
+        | Body::Question { crew: Some(_), .. } => return None,
+        // What the Agent asked with `ask` and still waits on (ADR 0191):
+        // once answered, the Person's message after it says what they chose.
+        Body::Question {
+            app: Some(app),
+            state: QuestionState::Open,
+            title,
+            ..
+        } if app == crate::own_asks::APP => (
+            format!(
+                "[Agent asked its Person] {} [Answer] none yet: it comes as their message",
+                cut(title)
+            ),
+            false,
+            false,
+            false,
+        ),
         // An App's Question is not the Agent's: the Person's message
         // after it says what they chose.
-        | Body::Question { app: Some(_), .. } => return None,
+        Body::Question { app: Some(_), .. } => return None,
         Body::Question { title, answer, .. } => {
             let answer = answer.as_deref().unwrap_or("not answered");
             (
@@ -385,6 +401,48 @@ mod tests {
             history.text
         );
         assert_eq!(history.handed.messages, 3, "two messages and one Question");
+    }
+
+    #[test]
+    fn a_handoff_says_what_the_agent_asked_with_ask_and_still_waits_on() {
+        let asked = |app: &str, state, title: &str| Item {
+            body: Body::Question {
+                title: title.into(),
+                choices: Vec::new(),
+                form: None,
+                plan: None,
+                state,
+                answer: None,
+                values: None,
+                sub: None,
+                crew: None,
+                start: None,
+                app: Some(app.into()),
+                moves_to: None,
+                about: Some("| A | B |".into()),
+                note: None,
+                held: None,
+            },
+            ..message(false, "")
+        };
+        let own = crate::own_asks::APP;
+        let items = [
+            message(true, "Compare them"),
+            asked(own, QuestionState::Answered, "Which colour?"),
+            asked("agents.switch", QuestionState::Open, "Move to Codex?"),
+            asked(own, QuestionState::Open, "Which layout goes live?"),
+        ];
+        let history = handoff(ThreadId::new(), "Claude Code", &items).unwrap();
+        assert!(
+            (history.text)
+                .contains("[Agent asked its Person] Which layout goes live? [Answer] none yet"),
+            "{}",
+            history.text
+        );
+        // One answered is said by the Person's message after it, and
+        // another App's is not the Agent's.
+        assert!(!history.text.contains("Which colour?"), "{}", history.text);
+        assert!(!history.text.contains("Move to Codex?"), "{}", history.text);
     }
 
     #[test]

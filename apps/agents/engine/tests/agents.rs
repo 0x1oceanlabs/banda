@@ -12040,6 +12040,36 @@ async fn an_agent_asks_its_person_to_decide_and_the_question_outlives_its_turn()
             .any(|t| t == "message: Your Person answered \"Ship it?\": Three columns.")
     };
     world.until(&thread, named).await;
+
+    // Own words that are blank answer nothing.
+    ask(agent, asked("And when?", "Both are ready.", &choices))
+        .await
+        .unwrap();
+    let view = world.until(&thread, |v| own_asked(v).is_some()).await;
+    let (fourth, ..) = own_asked(&view).unwrap();
+    let blank = json!({ "item": fourth, "choice": "accept", "values": { "answer_custom": "  " } });
+    let none = world.call(world.person(), "agents.answer", blank).await;
+    assert_eq!(none.unwrap_err().message, "It needs an answer.");
+
+    // While one waits no Harness does: another Task's Agent writes to the
+    // Task, as its Person may. And an Agent's Question is its own Task's,
+    // whatever Task it names.
+    let (calm, view) = world.finish(None, "hi there").await;
+    let asker = agent_of(&view);
+    ask(asker, asked("Tea or coffee?", "Both are made.", &choices))
+        .await
+        .unwrap();
+    let view = world.until(&calm, |v| own_asked(v).is_some()).await;
+    let (waits, ..) = own_asked(&view).unwrap();
+    let (other, writer) = world.at_work().await;
+    world.write(writer, Some(&calm), "count").await.unwrap();
+    let mut elsewhere = asked("Whose is it?", "It names another Task.", &choices);
+    elsewhere["task"] = calm.clone();
+    ask(writer, elsewhere).await.unwrap();
+    let view = world.until(&other, |v| own_asked(v).is_some()).await;
+    assert_eq!(own_asked(&view).unwrap().1, "Whose is it?");
+    let view = world.until(&calm, |_| true).await;
+    assert_eq!(own_asked(&view).unwrap().0, waits, "none was planted");
 }
 
 /// The open Question a Task's Agent asked with `ask`, the latest: its ID,
