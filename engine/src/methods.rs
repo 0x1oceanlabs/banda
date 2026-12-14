@@ -8,7 +8,7 @@
 use crate::Failure;
 use crate::modules;
 use banda_kernel::methods::{Takes, Tool};
-use banda_kernel::{Method, Refusal};
+use banda_kernel::{Kind, Method, Refusal};
 use serde_json::{Map, Value, json};
 use std::path::Path;
 
@@ -58,6 +58,14 @@ pub fn known(installed: Option<&Path>) -> Vec<Known> {
         })
     })
     .collect()
+}
+
+/// Whether `method` keeps a receipt, so a call of it that broke off can
+/// be repeated under its ID: a command of Banda's own tables. One the CLI
+/// does not know, as an installed App's, counts as keeping none, as MCP
+/// counts a tool with no kind.
+pub fn keeps_receipt(method: &str) -> bool {
+    (known(None).iter()).any(|known| known.method == method && known.line.kind == Kind::Command)
 }
 
 /// A word of the contract as it is written in JSON: `command`, `read`.

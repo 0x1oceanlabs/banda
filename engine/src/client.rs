@@ -446,7 +446,7 @@ impl Client {
 
     /// Calls one method. A command runs once per `command`, so a call that
     /// broke off can be repeated safely with the same ID; the failure says
-    /// which.
+    /// whether it can.
     pub async fn call(
         &mut self,
         method: &str,
@@ -456,7 +456,7 @@ impl Client {
     ) -> Result<Value, Failure> {
         self.ask(method, project, command, params)
             .await
-            .map_err(|failure| failure.cut_short(command))
+            .map_err(|failure| failure.cut_short(method, command))
     }
 
     /// Calls one method, and says nothing of how to repeat it.
