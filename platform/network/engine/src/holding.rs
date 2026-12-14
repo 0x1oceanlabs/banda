@@ -785,6 +785,7 @@ mod tests {
         use crate::dialled::tests::{a_door_near, get, kept, near_here};
         let (_held, _door, near, host_key) = a_door_near().await;
         let (_dir, here) = near_here(&near);
+        here.goes_by(Arc::new(Roads::default()));
         let (relay, seed) = ("http://127.0.0.1:9", Seed([9; 32]));
         let mut held = Holding {
             host_key: host_key.clone(),
