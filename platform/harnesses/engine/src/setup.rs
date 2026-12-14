@@ -114,7 +114,8 @@ impl History {
         how: "It keeps it with Git, a free tool. Banda installs it from your system’s packages, \
               and your system asks for your password once.",
         doing: "Your system asks for your password to install Git. It may take a while.",
-        refused: "Off for now. The Agent works without it; you cannot undo its changes yet.",
+        refused: "Off for now: your system did not install it. The Agent works without it; you \
+                  cannot undo its changes yet.",
     };
     /// This system's.
     const HERE: History = if cfg!(windows) {
@@ -539,7 +540,7 @@ impl Going {
     /// Installs Git. Off Windows the system asks the Person in a dialog of
     /// its own, so the step asks. Its words are [`History::HERE`]'s: what
     /// to do as it runs, and once its installer ended with no Git, as when
-    /// the Person closed the system's window, why and how to try again.
+    /// the Person closed the system's window, why and what it means.
     async fn git(&self) -> Ended {
         let asks = if cfg!(windows) {
             StepState::Running

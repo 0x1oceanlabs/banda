@@ -11,7 +11,13 @@
  */
 import { type ReactNode, useState } from "react"
 import { CircleAlertIcon, CircleCheckIcon, CircleIcon } from "lucide-react"
-import { type SetupOf, type StepOf, stepsLeft, stepWord } from "../lib/setup"
+import {
+  type SetupOf,
+  type StepOf,
+  stepsLeft,
+  stepWord,
+  stoppedAt,
+} from "../lib/setup"
 import { cn } from "../lib/utils"
 import { problem } from "../lib/words"
 import { Button } from "./button"
@@ -79,8 +85,14 @@ export function SetupSheet({
   // Stopped by the Person, its steps wait as before they ran: the sheet
   // says so, as nothing else does (#3378).
   const [stopped, setStopped] = useState(false)
+  // A run started anew, from here or elsewhere, is not the one stopped.
+  const [running, setRunning] = useState(setup.running)
+  if (setup.running !== running) {
+    setRunning(setup.running)
+    if (setup.running) setStopped(false)
+  }
   const said =
-    stopped && !setup.running && !setup.ready
+    stopped && !setup.running && !setup.ready && !stoppedAt(setup, alone)
       ? {
           title: stepsLeft(setup, alone),
           says: "You stopped it. Nothing is lost.",
@@ -98,10 +110,6 @@ export function SetupSheet({
     } finally {
       setBusy(false)
     }
-  }
-  const run = () => {
-    setStopped(false)
-    return act(onStart)
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -131,7 +139,7 @@ export function SetupSheet({
                 setup.ready &&
                 !setup.running &&
                 step.state !== "done"
-                  ? () => void run()
+                  ? () => void act(onStart)
                   : undefined
               }
               busy={busy}
@@ -177,7 +185,7 @@ export function SetupSheet({
           ) : setup.ready ? (
             <Button onClick={() => onOpenChange(false)}>{done}</Button>
           ) : (
-            <Button disabled={busy} onClick={() => void run()}>
+            <Button disabled={busy} onClick={() => void act(onStart)}>
               {start}
             </Button>
           )}
