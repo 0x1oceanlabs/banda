@@ -156,6 +156,7 @@ export function MachineSheet({
   machine,
   shown,
   live,
+  nowhere,
   onGo,
   onWatch,
   onClose,
@@ -170,6 +171,8 @@ export function MachineSheet({
   /** The machine's tab the Pane shows. */
   shown: number
   live: boolean
+  /** Where the tab's history goes nowhere: its button is dimmed. */
+  nowhere: (to: string) => boolean
   onGo: (to: "back" | "forward" | "reload") => void
   onWatch: (machine: number, url?: string) => void
   onClose: (machine: number) => void
@@ -195,7 +198,7 @@ export function MachineSheet({
               variant="ghost"
               size="icon"
               aria-label={words}
-              disabled={!live}
+              disabled={!live || nowhere(to)}
               onClick={then(() => onGo(to))}
             >
               <Icon />

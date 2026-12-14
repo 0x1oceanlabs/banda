@@ -490,7 +490,7 @@ function Browser({
   const { machine } = tab
   const page = tab.url && machine === undefined ? pageOf(tab.id, tab.url) : null
   const watch = useWatch(engine, project, machine)
-  const { told } = watch
+  const { told, nowhere } = watch
   // The machine that has the Pane's Project, as the directory says.
   const at = useMachineOf(project, undefined)?.shown
   const phone = usePhone()
@@ -508,9 +508,10 @@ function Browser({
     method: "browser.stop" | "browser.let_drive",
     args: { tab: number }
   ) => void said(engine.call(method, args, { project }))
-  /** Takes the machine's tab to an address, or back, forward or reload. */
+  /** Takes the machine's tab to an address, or back, forward or reload:
+   * not where its history goes nowhere, by a button, a key or a sheet. */
   const go = (to: string) => {
-    if (machine !== undefined)
+    if (machine !== undefined && !nowhere(to))
       void said(
         engine.call("browser.navigate", { tab: machine, to }, { project })
       )
@@ -715,9 +716,7 @@ function Browser({
               aria-label="Back"
               title="Back (Ctrl+[)"
               disabled={
-                machine === undefined
-                  ? !state.back
-                  : !live || told.back === false
+                machine === undefined ? !state.back : !live || nowhere("back")
               }
               onClick={() => (page ? page.back() : go("back"))}
             >
@@ -731,7 +730,7 @@ function Browser({
               disabled={
                 machine === undefined
                   ? !state.forward
-                  : !live || told.forward === false
+                  : !live || nowhere("forward")
               }
               onClick={() => (page ? page.forward() : go("forward"))}
             >
@@ -830,6 +829,7 @@ function Browser({
             machine={at?.named}
             shown={machine}
             live={live}
+            nowhere={nowhere}
             onGo={go}
             onWatch={tabs.onWatch}
             onClose={tabs.onCloseThere}
