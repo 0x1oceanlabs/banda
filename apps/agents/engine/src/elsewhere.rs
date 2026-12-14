@@ -111,6 +111,11 @@ pub struct Asked {
     #[serde(default)]
     #[ts(optional, as = "Option<bool>")]
     pub(crate) tells: bool,
+    /// What it tells is a line that opens no turn (`talk::noted`). An
+    /// older Banda reads none, and opens one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub(crate) quiet: bool,
 }
 
 /// What `answered` takes: the answer for `thread`, from `answerer`, and
@@ -153,7 +158,7 @@ pub async fn write_to(
     agent: AgentId,
     (project, thread): (ProjectId, ThreadId),
     message: Message,
-    opener: Opener,
+    (opener, quiet): (Opener, bool),
     named: Option<String>,
 ) -> Result<Sent, Refusal> {
     if !message.images.is_empty() {
@@ -210,6 +215,7 @@ pub async fn write_to(
         },
         trusted: here.trusted(),
         tells: opener == Opener::Tell,
+        quiet,
     };
     let id = call.command_id()?;
     // Now or behind: while an earlier message of this Task to that one
@@ -467,8 +473,13 @@ pub(crate) fn let_in(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Resu
         text,
         asker,
         tells,
+        quiet,
         ..
     } = asked;
+    if quiet && tells && asker.answers.is_none() {
+        let from = (asker.place.thread, asker.title.as_str());
+        return crate::talk::noted(tx, author, from, thread, &text);
+    }
     // Whether it may is `send`'s to say, of the chain `asker` brought.
     let opener = match (asker.answers, tells) {
         (Some(_), _) => Opener::Answered,
@@ -507,6 +518,7 @@ pub async fn answered(call: Call, mut answered: Answered) -> Result<(), Refusal>
         asker: answerer.clone(),
         trusted: answered.trusted.unwrap_or(false),
         tells: false,
+        quiet: false,
     };
     let trusted = answered.trusted;
     let here = call.project().name();

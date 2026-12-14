@@ -10412,6 +10412,96 @@ async fn an_agent_tells_a_task_and_no_reply_comes_back() {
     work.call(agent_a, "agents.tell", note).await.unwrap();
 }
 
+/// A quiet tell is a line in the Task it goes to (#3447): shown there at
+/// once, read by its Agent before the next message it gets, and no turn,
+/// so it counts toward no bound and a Task told a hundred times in a row
+/// takes it still. To another Project it goes by the door a tell does.
+#[tokio::test]
+async fn a_quiet_tell_is_a_line_that_opens_no_turn_and_is_read_before_the_next_message() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (a, va) = work.finish(None, "hello").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let (c, _) = work.finish(None, "good day").await;
+    let agent_a = agent_of(&va);
+    let code = |told: Result<Value, banda_kernel::Refusal>| told.unwrap_err().code;
+    let quiet = |task: &Value, text: &str| json!({ "task": task, "text": text, "quiet": true });
+    let line = "Task \"hello\" tells you: noted, the build is green";
+
+    // A Task of its own Project: the line shows, and no turn opens.
+    let note = quiet(&c, "noted, the build is green");
+    let told = work.call(agent_a, "agents.tell", note.clone()).await;
+    assert_eq!(told.unwrap(), json!({ "task": c }));
+    let view = work.until(&c, |view| !notices(view).is_empty()).await;
+    assert_eq!(notices(&view), [line]);
+    assert_eq!(view.turns.len(), 1, "it opens no turn");
+    // Its Agent reads it before the next message it gets, as no request.
+    let (_, view) = work.finish(Some(&c), "go on").await;
+    let said = last_reply(&view);
+    assert!(
+        said.starts_with("message: You said: Since your last turn, Banda told your Person this"),
+        "{said}"
+    );
+    assert!(said.ends_with(&format!("\n- {line}\n\ngo on")), "{said}");
+
+    // A Task of another Project, by the door a tell goes.
+    let mut there = note.clone();
+    there["task"] = b.clone();
+    there["project"] = json!(home.project);
+    let told = work.call(agent_a, "agents.tell", there.clone()).await;
+    assert_eq!(told.unwrap()["task"], b);
+    let view = home.until(&b, |view| !notices(view).is_empty()).await;
+    assert_eq!(notices(&view), [line]);
+    assert_eq!(view.turns.len(), 1, "it opens no turn there");
+
+    // Only an Agent, not its own Task, to a Task there is, in one line
+    // of three hundred characters.
+    let person = work.call(work.person(), "agents.tell", note.clone()).await;
+    assert_eq!(code(person), Code::Invalid);
+    let own = work.call(agent_a, "agents.tell", quiet(&a, "noted")).await;
+    assert_eq!(code(own), Code::Invalid);
+    let none = quiet(&json!(uuid::Uuid::now_v7()), "noted");
+    assert_eq!(
+        code(work.call(agent_a, "agents.tell", none).await),
+        Code::NotFound
+    );
+    for text in ["two\nlines", &"long ".repeat(61)] {
+        let told = work.call(agent_a, "agents.tell", quiet(&c, text)).await;
+        assert_eq!(code(told), Code::Invalid, "{text}");
+    }
+
+    // A hundred tells in a row, and no more: a quiet one goes still, and
+    // is none of the row.
+    let plain = json!({ "task": c, "text": "the build is green" });
+    for _ in 0..100 {
+        let quietly = work.call(agent_a, "agents.tell", note.clone()).await;
+        quietly.unwrap();
+        work.call(agent_a, "agents.tell", plain.clone())
+            .await
+            .unwrap();
+    }
+    let more = work.call(agent_a, "agents.tell", plain).await;
+    assert_eq!(code(more), Code::Conflict);
+    work.call(agent_a, "agents.tell", note).await.unwrap();
+
+    // From a Project its Person has not trusted it waits for their yes,
+    // as a tell does, and let in it is a line still.
+    let trust = json!({ "project": work.project, "trusted": false });
+    let untrusts = work.call_in(None, work.person(), "projects.trust", trust);
+    untrusts.await.unwrap();
+    let held = work.call(agent_a, "agents.tell", there).await.unwrap();
+    assert_eq!(held["held"], json!(true));
+    let view = home.until(&b, |view| open_question(view).is_some()).await;
+    let answer = json!({ "item": open_question(&view).unwrap().id, "choice": "in" });
+    (home.call(home.person(), "agents.answer", answer))
+        .await
+        .unwrap();
+    let view = home.until(&b, |view| notices(view).len() == 2).await;
+    assert_eq!(notices(&view)[1], line);
+    assert_eq!(view.turns.len(), 1, "let in, it opens no turn");
+}
+
 #[tokio::test]
 async fn an_agent_waits_for_another_tasks_turn_and_is_told_once_how_it_ended() {
     let root = tempfile::tempdir().unwrap();

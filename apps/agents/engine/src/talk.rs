@@ -8,10 +8,11 @@
 //! and the rules are `rules/to_thread.rs`: only this file puts them
 //! together, which the engine's architecture test holds.
 
-use crate::model::{FromTask, Opener, ThreadId, TurnState};
+use crate::model::{FromTask, ItemId, Opener, ThreadId, TurnState};
 use crate::rules::message::own_thread;
+use crate::rules::title::{a_line, one_line, start};
 use crate::rules::to_thread;
-use crate::{Message, Sent, Target, Waiting, elsewhere, send, sent, store, waits};
+use crate::{Message, Sent, Target, Waiting, elsewhere, notices, send, sent, store, waits};
 use banda_kernel::{AgentId, Call, Error, Fence, Participant, ProjectId, Refusal, Tx};
 
 /// How another Task's Agent writes a message: as what, from which Task,
@@ -93,7 +94,7 @@ pub async fn write(
 ) -> Result<Sent, Refusal> {
     if let Some(project) = other(call, project) {
         let to = (project, thread);
-        return elsewhere::write_to(call, agent, to, message, opener, named).await;
+        return elsewhere::write_to(call, agent, to, message, (opener, false), named).await;
     }
     let author = call.participant();
     let fence = call.project().environment().fence();
@@ -111,6 +112,74 @@ pub async fn write(
         )
     })
     .await
+}
+
+/// How long what a quiet tell says may be, and how much of its sender's
+/// title goes before it, in characters: together one notice
+/// ([`notices::NOTICE`]).
+pub const QUIET: usize = 300;
+const FROM: usize = 120;
+
+/// `agent` tells the Task `thread`, of `project` or of its own Project,
+/// one line that opens no turn there ([`noted`]), from its own Task, of
+/// the machine `named`. Its own Task shows it as it does a tell.
+pub async fn note(
+    call: &Call,
+    agent: AgentId,
+    (project, thread): (Option<ProjectId>, ThreadId),
+    text: String,
+    named: Option<String>,
+) -> Result<Sent, Refusal> {
+    let text = a_line(&text, QUIET, "quiet tell")?.to_owned();
+    if let Some(project) = other(call, project) {
+        let (to, images) = ((project, thread), Vec::new());
+        let message = Message { text, images };
+        return elsewhere::write_to(call, agent, to, message, (Opener::Tell, true), named).await;
+    }
+    let author = call.participant();
+    call.command(move |tx| {
+        let own = own_thread(store::thread_of(tx.sql(), agent)?)?;
+        let from = store::title(tx.sql(), own)?.unwrap_or_default();
+        let told = noted(tx, author, (own, &from), thread, &text)?;
+        let to = sent::SentTo::of(thread, store::title(tx.sql(), thread)?.unwrap_or_default());
+        let (entry, went) = (ItemId::new(), sent::SentState::Delivered);
+        sent::write(tx, (own, agent), entry, to, (text, true), went)?;
+        Ok(told)
+    })
+    .await
+}
+
+/// Posts in the Task `to` the one line `text` that the Agent `author` of
+/// the Task `from`, by its ID and title, tells it quietly: shown there at
+/// once, read by its Agent before the next message it gets
+/// ([`notices::post`]), and no turn. So nothing of it counts toward
+/// [`to_thread::IN_A_ROW`], and a Task at that bound takes it. One's own
+/// Task and no Task are refused.
+pub(crate) fn noted(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    (from, title): (ThreadId, &str),
+    to: ThreadId,
+    text: &str,
+) -> Result<Sent, Error> {
+    let Some(of) = store::title(tx.sql(), to)? else {
+        return Err(Refusal::not_found("There is no such Task.").into());
+    };
+    to_thread::may_tell(from, to, &of, &[])?;
+    let title = start(&one_line(title), FROM);
+    notices::post(
+        tx,
+        author,
+        to,
+        &format!("Task \"{title}\" tells you: {text}"),
+    )?;
+    Ok(Sent {
+        thread: to,
+        turn: None,
+        item: None,
+        held: false,
+        paused: None,
+    })
 }
 
 /// `agent` waits for a turn of the Task `thread`, of `project` or of its

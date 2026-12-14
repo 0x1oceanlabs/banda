@@ -11,10 +11,14 @@ export type Tell = {
  */
 thread: ThreadId, 
 /**
- * The Project of that Task, as its card in `tasks` names it.
+ * That Task's Project, as `tasks` names it.
  */
 project?: ProjectId | null, 
 /**
  * What you tell it.
  */
-text: string, };
+text: string, 
+/**
+ * One line, and no turn: "noted".
+ */
+quiet?: boolean, };
