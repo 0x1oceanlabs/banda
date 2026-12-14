@@ -55,7 +55,7 @@ import {
   reopening,
   sayRefused,
 } from "./opening"
-import { besiding, dropBeside } from "./beside"
+import { besiding, dropBeside, shownFrom } from "./beside"
 import {
   across,
   carry,
@@ -709,6 +709,9 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
       if (tiling.uncover()) return
       tiling.change((w) => {
         const entry = focused(w)
+        // A Thread beside another's leaves its card, as its tab's × does.
+        if (w.beside?.some((one) => one.thread === entry?.id))
+          return dropBeside(w, entry!.id)
         return entry && closing(entry.id)
       })
     },
@@ -724,8 +727,8 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     section: "Panes",
     title: "Reopen the Pane closed last",
     keys: [{ code: "KeyT", primary: true, shift: true }],
-    when: (tiling) => reopening(tiling.drawn()) !== undefined,
-    run: (tiling) => tiling.change(reopening),
+    when: (tiling) => reopening(shownFrom(tiling.drawn())) !== undefined,
+    run: (tiling) => tiling.change((w) => reopening(shownFrom(w))),
   },
   {
     // What an App asks once an Item is put away, as a Thread put off or

@@ -276,11 +276,19 @@ function drawn(seen: Seen): Seen {
   const state = looked.state
   const want = seen.view.want
   const next: View = looked.view
-  if (want && wanted(want, state, seen)) next.want = want
+  // A pair is put once, as the Pane stands: one taken out while the
+  // command waits stays out.
+  const put = want?.beside !== undefined && aimed(want, state)
+  if (want && wanted(want, state, seen))
+    next.want = put ? { ...want, beside: undefined } : want
   const view = sameView(next, seen.view) ? seen.view : next
   const standing = standingOf(seen.heardState, state, seen.standing)
   return { ...seen, asked, state, view, standing }
 }
+
+/** Whether the Pane `want` aims at is drawn. */
+const aimed = (want: Want, state: Workspaces) =>
+  entries(state).some((entry) => entry.id === want.pane)
 
 /** Whether the view still aims at `want`: while the command that wants it
  * waits, or, as a window kept it before, until the log stands past
@@ -288,8 +296,7 @@ function drawn(seen: Seen): Seen {
 function wanted(want: Want, state: Workspaces, seen: Seen): boolean {
   if (want.command !== undefined)
     return seen.unheard.some((one) => one.id === want.command)
-  const shown = entries(state).some((entry) => entry.id === want.pane)
-  return seen.heardAt < (want.after ?? 0) || !shown
+  return seen.heardAt < (want.after ?? 0) || !aimed(want, state)
 }
 
 /** The engine's Panes, and after them those the window draws otherwise,
