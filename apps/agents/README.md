@@ -987,6 +987,10 @@ PR.
   machine it came from when that is another (`Asker.machine`, the name
   the sending machine gave, kept only of a message brought from one); the message
   is kept in `agents_held` by that Question, and `send` answers `held`.
+  The Question says why it is held (`held::asks`, #3098): a Project not
+  trusted; the Person's own word of that Project, trusted or not ("You
+  set this Project's messages to wait for you."); or an engine that
+  does not say whether its Project is trusted.
   The counts say it of the Task (`CountedThread.held_message`), so the
   menu bar's row and a push say Held, as its card does.
   Their answer (`agents.answer`, `held::decided`; the hold is `held.rs`) lets it into the

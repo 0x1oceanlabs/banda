@@ -75,41 +75,56 @@ fn held_line(title: &str, text: &str) -> String {
     start(&line, TEXT)
 }
 
-/// What the Question of a held message, or of a held answer, asks. An
-/// answer whose engine said nothing of its Project's trust, as one from
-/// before does, is `unsaid`: this machine cannot know it, and says that,
-/// not that the Project is not trusted, and names the machine to update
-/// (ADR 0183, decision 3): its title is cut first, never the machine. One
-/// that came on from a Project its Task left names no machine, and says
-/// "its".
-fn asks(from: &Asker, unsaid: bool) -> String {
+/// Why a word is held: the Person's own word of its Project by name; an
+/// engine that says nothing of its Project's trust, as one from before
+/// does; or a Project they have not trusted.
+enum Why {
+    Named,
+    Older,
+    Untrusted,
+}
+
+/// What the Question of a held message, or of a held answer, asks, by
+/// `why` it is held (#3098). Of an engine that does not say, this machine
+/// cannot know its Project's trust, and says that, not that the Project
+/// is not trusted, and names the machine to update (ADR 0183, decision
+/// 3). The title takes what the rest leaves, and is cut first, never the
+/// machine. One that came on from a Project its Task left names no
+/// machine, and says "its".
+fn asks(from: &Asker, why: Why) -> String {
     let machine = from.machine.as_deref();
     let on = machine
         .map(|machine| format!(" on {machine}"))
         .unwrap_or_default();
-    if unsaid {
-        let project = start(&one_line(&from.project_name), FROM_OLDER);
-        let older = match machine {
-            Some(machine) => format!("Banda on {machine}"),
-            None => "Its machine's Banda".to_owned(),
-        };
-        let asks = |title: &str| {
-            format!(
-                "Let in the answer of \"{title}\" in {project}{on}? {older} is older and does not \
-                 say whether its Project is trusted: update it."
-            )
-        };
-        // The title takes what the rest leaves, "…" too.
-        let room = crate::asks::TITLE.saturating_sub(asks("").chars().count() + 1);
-        return asks(&start(&one_line(&from.title), room));
-    }
-    let project = start(&one_line(&from.project_name), FROM);
-    let title = start(&one_line(&from.title), FROM);
     let what = match from.answers {
         Some(_) => "the answer of",
         None => "a message from",
     };
-    format!("Let in {what} \"{title}\" in {project}{on}, a Project you have not trusted?")
+    // How much of the Project's name it says, and of the title at most.
+    let (most, title_most, rest) = match why {
+        Why::Named => (
+            FROM,
+            FROM,
+            "? You set this Project's messages to wait for you.".to_owned(),
+        ),
+        Why::Older => {
+            let older = match machine {
+                Some(machine) => format!("Banda on {machine}"),
+                None => "Its machine's Banda".to_owned(),
+            };
+            let rest = format!(
+                "? {older} is older and does not say whether its Project is trusted: update it."
+            );
+            (FROM_OLDER, crate::asks::TITLE, rest)
+        }
+        Why::Untrusted => (FROM, FROM, ", a Project you have not trusted?".to_owned()),
+    };
+    let project = start(&one_line(&from.project_name), most);
+    let asks = |title: &str| format!("Let in {what} \"{title}\" in {project}{on}{rest}");
+    // The title takes what the rest leaves, "…" too, and no more than its
+    // own most.
+    let room = crate::asks::TITLE.saturating_sub(asks("").chars().count() + 1);
+    asks(&start(&one_line(&from.title), room.min(title_most)))
 }
 
 /// Whether trust alone decides what comes from `sender`: no word of the
@@ -126,7 +141,8 @@ pub(crate) fn by_trust(sql: &Connection, sender: Option<ProjectId>) -> Result<bo
 /// asks, tells or answers a Task of this one: the Task asks its Person
 /// whether to let it in, in the turn that runs or its latest. An answer
 /// is counted as a message is, and what refuses it is said to the Agent
-/// that asked for it; one `unsaid` is asked of as [`asks`] says.
+/// that asked for it. The Question says why it is held ([`asks`]): one
+/// `unsaid` by its engine, where no word of the Person names its Project.
 pub(crate) fn hold(
     tx: &mut Tx<'_>,
     author: Participant,
@@ -137,15 +153,15 @@ pub(crate) fn hold(
     if store::thread(tx.sql(), thread)?.is_none() {
         return Err(Refusal::not_found("There is no such Task.").into());
     }
-    let Some(turn) = crate::asks::turn_of(tx.sql(), thread)? else {
-        return Err(Refusal::conflict(
-            "That Task has had no turn yet: it takes no message from a Project its Person has \
-             not trusted.",
-        )
-        .into());
-    };
     let from = &asked.asker;
     let answers = from.answers.is_some();
+    let Some(turn) = crate::asks::turn_of(tx.sql(), thread)? else {
+        return Err(Refusal::conflict(match answers {
+            true => "Your Task has no turn to ask your Person in: it holds no word for their yes.",
+            false => "That Task has had no turn yet: it holds no message for its Person's yes.",
+        })
+        .into());
+    };
     let held = held_of(tx.sql(), thread)?;
     if held.iter().any(|held| held.asked.asker.place == from.place) {
         return Err(Refusal::conflict(match answers {
@@ -167,7 +183,12 @@ pub(crate) fn hold(
         })
         .into());
     }
-    let title = asks(from, unsaid);
+    let why = match by_trust(tx.sql(), Some(from.place.project))? {
+        false => Why::Named,
+        true if unsaid => Why::Older,
+        true => Why::Untrusted,
+    };
+    let title = asks(from, why);
     let note = start(&one_line(&asked.text), TEXT);
     let answer = |id: &str, name: &str, allows| crate::asks::answer(id, name, allows, id == ALWAYS);
     let always = format!(
@@ -443,17 +464,26 @@ mod tests {
             sent: None,
         };
         let answer = Some(TurnId::new());
-        for (from, unsaid) in [
-            (from(None), false),
-            (from(answer), false),
-            (from(answer), true),
+        for (from, why) in [
+            (from(None), Why::Untrusted),
+            (from(answer), Why::Untrusted),
+            (from(None), Why::Named),
+            (from(answer), Why::Named),
+            (from(answer), Why::Older),
         ] {
-            let title = asks(&from, unsaid);
+            let title = asks(&from, why);
             let length = title.chars().count();
             assert!(length <= crate::asks::TITLE, "{length}: {title}");
         }
+        // One held by the Person's own word says that, whole.
+        let named = asks(&from(None), Why::Named);
+        assert!(
+            named.ends_with("? You set this Project's messages to wait for you."),
+            "{named}"
+        );
+        assert!(!named.contains("not trusted"), "{named}");
         // The machine it names to update is whole, at its longest.
-        let older = asks(&from(answer), true);
+        let older = asks(&from(answer), Why::Older);
         let machine = long(NAME_MOST);
         assert!(older.ends_with(&format!(
             " on {machine}? Banda on {machine} is older and does not say whether its Project is \
@@ -464,6 +494,6 @@ mod tests {
             machine: None,
             ..from(answer)
         };
-        assert!(asks(&moved, true).contains("? Its machine's Banda is older"));
+        assert!(asks(&moved, Why::Older).contains("? Its machine's Banda is older"));
     }
 }

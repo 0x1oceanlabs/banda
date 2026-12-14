@@ -694,9 +694,9 @@ banda_kernel::methods! {
         /// Agent, not its Person; when the turn it asks for ends, its last
         /// reply comes back to your Task by itself: with no answer to
         /// get, `tell` instead. A message waits its turn in a Task that
-        /// works. `held` in the answer: that Task's Person has not trusted your
-        /// Project, and it waits for their yes, as its answer does where
-        /// yours has not trusted its Project: Banda tells you a refusal.
+        /// works. `held` in the answer: it waits for that Task's Person's yes,
+        /// as they have not trusted your Project or hold its messages, and so
+        /// does its answer by your Person's rule: Banda tells you a refusal.
         command send(Send) -> Sent, Write, tool "send";
         /// Tells a Task something, of this Project or of another of your
         /// Person's Projects on any machine, with no reply asked: none
