@@ -244,29 +244,43 @@ pub fn decided(
     asks::told(tx, fence, author, *asker, says)
 }
 
-/// What the Agent is told of an answer to the Question `title`.
-fn says(title: &str, form: &[Field], answer: &str, values: Option<&Values>) -> String {
+/// What the Person answered such a Question: the answer they chose, by
+/// its name, and their own words; neither when they skipped it.
+pub(crate) fn chosen<'a>(
+    form: &'a [Field],
+    answer: &str,
+    values: Option<&'a Values>,
+) -> (Option<&'a str>, Option<&'a str>) {
+    if answer != SUBMIT {
+        return (None, None);
+    }
     let filled = |id: &str| match values.and_then(|values| values.get(id)) {
         Some(FieldValue::Text(text)) => Some(text.trim()).filter(|text| !text.is_empty()),
         _ => None,
     };
     let chosen = filled(ANSWER).map(|value| {
-        let rows = form.iter().find(|field| field.id == ANSWER);
-        match rows.map(|field| &field.input) {
-            Some(Input::Choice { choices, .. }) => choices
-                .iter()
-                .find(|choice| choice.value == value)
-                .map_or(value, |choice| choice.name.as_str()),
-            _ => value,
-        }
+        let row = rows(form).and_then(|rows| rows.iter().find(|row| row.value == value));
+        row.map_or(value, |row| row.name.as_str())
     });
-    let own = filled(OWN);
-    match (answer == SUBMIT, chosen, own) {
-        (true, Some(chosen), Some(own)) => {
+    (chosen, filled(OWN))
+}
+
+/// The answers such a Question's form offers.
+pub(crate) fn rows(form: &[Field]) -> Option<&[OptionChoice]> {
+    match &form.iter().find(|field| field.id == ANSWER)?.input {
+        Input::Choice { choices, .. } => Some(choices),
+        _ => None,
+    }
+}
+
+/// What the Agent is told of an answer to the Question `title`.
+fn says(title: &str, form: &[Field], answer: &str, values: Option<&Values>) -> String {
+    match chosen(form, answer, values) {
+        (Some(chosen), Some(own)) => {
             format!("Your Person answered \"{title}\": {chosen}. They added: {own}")
         }
-        (true, Some(chosen), None) => format!("Your Person answered \"{title}\": {chosen}."),
-        (true, None, Some(own)) => {
+        (Some(chosen), None) => format!("Your Person answered \"{title}\": {chosen}."),
+        (None, Some(own)) => {
             format!("Your Person answered \"{title}\" in their own words: {own}")
         }
         _ => format!(

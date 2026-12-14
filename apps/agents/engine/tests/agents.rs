@@ -7317,7 +7317,17 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
             .any(|tool| tool["method"] == "harnesses.limits")
     );
     machine.retain(|tool| !tool["method"].as_str().unwrap().starts_with("harnesses."));
-    // The last: its Person asked to decide, with what it is about (ADR
+    // The last: what its Person decided, read across Tasks (#3445).
+    let decided = tools.as_array_mut().unwrap().pop().unwrap();
+    assert_eq!(
+        (&decided["name"], &decided["method"], &decided["kind"]),
+        (
+            &json!("decisions"),
+            &json!("agents.decisions"),
+            &json!("call")
+        )
+    );
+    // Before it: its Person asked to decide, with what it is about (ADR
     // 0191).
     let decide = tools.as_array_mut().unwrap().pop().unwrap();
     assert_eq!(
@@ -12317,6 +12327,81 @@ async fn an_agent_asks_its_person_to_decide_and_the_question_outlives_its_turn()
     assert_eq!(own_asked(&view).unwrap().1, "Whose is it?");
     let view = world.until(&calm, |_| true).await;
     assert_eq!(own_asked(&view).unwrap().0, waits, "none was planted");
+}
+
+/// What a Person decided is read by another Task of the Project (#3445),
+/// where it was asked: open, then answered, with the answer by its name,
+/// the Person's own words, who answered and when; a fork's copy is its
+/// source's while the source holds it.
+#[tokio::test]
+async fn another_task_reads_what_the_person_decided() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, view) = world.finish(None, "remember apples").await;
+    let choices = json!([{ "name": "Two plans" }, { "name": "Three columns" }]);
+    let asked = json!({ "title": "Which layout?", "about": "Both are built.", "choices": choices });
+    (world.call(agent_of(&view), "agents.ask", asked).await).unwrap();
+    let view = world.until(&task, |v| own_asked(v).is_some()).await;
+    let (item, ..) = own_asked(&view).unwrap();
+
+    let (_, other) = world.finish(None, "hi there").await;
+    let decisions = || async {
+        let read = world.call(agent_of(&other), "agents.decisions", Value::Null);
+        read.await.unwrap()["decisions"].clone()
+    };
+    let open = decisions().await;
+    assert_eq!(open.as_array().unwrap().len(), 1, "only what `ask` asked");
+    let open = &open[0];
+    assert_eq!(
+        (
+            &open["task"],
+            &open["title"],
+            &open["about"],
+            &open["state"]
+        ),
+        (
+            &task,
+            &json!("Which layout?"),
+            &json!("Both are built."),
+            &json!("open")
+        )
+    );
+    assert_eq!(open["answers"], json!(["Two plans", "Three columns"]));
+    assert!(open.get("by").is_none() && open.get("answered").is_none());
+
+    let values = json!({ "answer": "2", "answer_custom": "keep the old copy" });
+    let answer = json!({ "item": item, "choice": "accept", "values": values });
+    (world.call(world.person(), "agents.answer", answer).await).unwrap();
+    let answered = &decisions().await[0];
+    assert_eq!(answered["state"], "answered");
+    assert_eq!(answered["answer"], "Three columns");
+    assert_eq!(answered["words"], "keep the old copy");
+    assert_eq!(answered["by"], json!(world.person()));
+    let (asked_at, answered_at) = (answered["asked"].as_i64(), answered["answered"].as_i64());
+    assert!(asked_at.unwrap() <= answered_at.unwrap(), "{answered}");
+
+    let told =
+        |v: &ThreadView| v.turns.len() == 2 && v.turns.iter().all(|t| t.state == TurnState::Done);
+    let view = world.until(&task, told).await;
+    let fork = json!({ "turn": view.turns[0].id });
+    let forked = (world.call(world.person(), "agents.fork", fork).await).unwrap();
+    assert_eq!(decisions().await.as_array().unwrap().len(), 1, "once");
+    // Its source gone back to before it asked, the fork's copy is the
+    // decision; and so with its source deleted.
+    let rewind = json!({ "turn": view.turns[0].id });
+    (world.call(world.person(), "agents.rewind", rewind).await).unwrap();
+    let back = decisions().await;
+    assert_eq!(back.as_array().unwrap().len(), 1, "{back}");
+    assert_eq!(back[0]["task"], forked["thread"], "{back}");
+    let archive = json!({ "thread": task });
+    (world.call(world.person(), "agents.archive", archive).await).unwrap();
+    world.delete(world.person(), &task).await.unwrap();
+    let left = decisions().await;
+    assert_eq!(left.as_array().unwrap().len(), 1, "{left}");
+    assert_eq!(
+        (&left[0]["task"], &left[0]["answer"]),
+        (&forked["thread"], &json!("Three columns"))
+    );
 }
 
 /// The open Question a Task's Agent asked with `ask`, the latest: its ID,

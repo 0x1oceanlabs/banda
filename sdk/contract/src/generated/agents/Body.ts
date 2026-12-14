@@ -115,10 +115,17 @@ held?: string,
  */
 moves_to?: string, 
 /**
- * Who answered it (#3374): their word steers the Agent, as a
- * message does, so its Task stands as them too.
+ * Who answered it (#3374). A Harness's Question's answer steers
+ * the Agent, as a message does, so its Task stands as them too;
+ * an App's goes to the App alone, and the Agent's own `ask`'s
+ * reaches it as its Person's message.
  */
 answered_by?: Participant, 
+/**
+ * When it was answered, in milliseconds: a decision says when
+ * its Person took it (#3445).
+ */
+answered_at?: number, 
 /**
  * What it is about, in the asker's words, as markdown a reply is
  * drawn with: enough to decide by with nothing else of the Task

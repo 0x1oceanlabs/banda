@@ -21,6 +21,7 @@ import type { CardsOf } from "./CardsOf";
 import type { ChangesAsk } from "./ChangesAsk";
 import type { Configure } from "./Configure";
 import type { CrewView } from "./CrewView";
+import type { Decisions } from "./Decisions";
 import type { Defaults } from "./Defaults";
 import type { DeleteThread } from "./DeleteThread";
 import type { DraftIssue } from "./DraftIssue";
@@ -579,6 +580,14 @@ ask_switch: CommandMethod<AskSwitch, string>,
  * their answer comes as a message.
  */
 ask: CommandMethod<AskPerson, string>, 
+/**
+ * What your Person decided in this Project: the latest 50
+ * Questions its Agents asked with `ask`, open or answered, with
+ * its Task, what it is about, the answers offered, what they
+ * answered, who and when. Read an answer here, rather than have
+ * it typed to you again.
+ */
+decisions: CallMethod<Nothing, Decisions>, 
 /**
  * Goes on with a turn a usage limit stopped on account `harness`,
  * as a limit's card does (ADR 0078, decision 6): its Thread wakes

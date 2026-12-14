@@ -240,6 +240,7 @@ pub(crate) fn write(
             held,
             moves_to,
             answered_by: None,
+            answered_at: None,
             about,
         },
     };

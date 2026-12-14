@@ -750,11 +750,18 @@ pub enum Body {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         moves_to: Option<String>,
-        /// Who answered it (#3374): their word steers the Agent, as a
-        /// message does, so its Task stands as them too.
+        /// Who answered it (#3374). A Harness's Question's answer steers
+        /// the Agent, as a message does, so its Task stands as them too;
+        /// an App's goes to the App alone, and the Agent's own `ask`'s
+        /// reaches it as its Person's message.
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         answered_by: Option<Participant>,
+        /// When it was answered, in milliseconds: a decision says when
+        /// its Person took it (#3445).
+        #[ts(optional, type = "number")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        answered_at: Option<i64>,
         /// What it is about, in the asker's words, as markdown a reply is
         /// drawn with: enough to decide by with nothing else of the Task
         /// read (ADR 0191). An Agent's own `ask` says it (`own_asks.rs`).

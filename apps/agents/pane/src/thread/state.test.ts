@@ -1143,6 +1143,28 @@ test("a Question that holds a turn docks before one Banda keeps past its turn", 
   expect(askedOf(both)?.id).toBe("q2")
 })
 
+test("an answer keeps who answered and when", () => {
+  const choices = [
+    { id: "accept", name: "Submit", allows: true, always: false },
+    { id: "decline", name: "Skip", allows: false, always: false },
+  ]
+  const asked = (item: string, app: string) =>
+    event("question.asked", { item, turn: "u", title: "Which?", choices, app })
+  const answered = (item: string) =>
+    event("question.answered", { item, choice: "accept" }, { author: person })
+  const state = play(
+    asked("own", "agents.asks"),
+    asked("app", "browser"),
+    answered("own"),
+    answered("app")
+  )
+  for (const id of ["own", "app"]) {
+    const body = state.items.find((i) => i.id === id)?.body
+    expect(body).toMatchObject({ answered_by: person })
+    expect(body).toHaveProperty("answered_at")
+  }
+})
+
 test("a sub-agent's plan is not the Agent's plan of its turn", () => {
   const planning = { ...EMPTY, settings: { ...EMPTY.settings, plan: true } }
   const plan = (item: string, sub?: string) =>

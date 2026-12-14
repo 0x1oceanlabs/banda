@@ -16,6 +16,7 @@ agents.cards	read	read	call	-	-	-	-
 agents.changes	read	read	call	-	-	-	-
 agents.configure	decide	act	command	-	-	-	-
 agents.crew	read	read	call	-	-	-	-
+agents.decisions	read	read	call	decisions	-	-	-
 agents.defaults	read	read	call	-	-	-	-
 agents.delete	manage	act	command	-	-	-	-
 agents.doing	read	read	stream	-	-	-	-
