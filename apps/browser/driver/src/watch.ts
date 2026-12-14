@@ -331,15 +331,18 @@ export async function watched(
   let reading = Promise.resolve()
   const placed = (info: { url: string; title: string }) => {
     // The address at once, in its order with the rest of the news, and
-    // where the history goes once Chromium answered.
+    // where the history goes once Chromium answered: only a new address
+    // moves in it, not a new title or a still page read again.
     const title = info.title === "about:blank" ? "" : info.title
+    const moved = info.url !== at.url
     tell({ ...at, url: info.url, title })
-    reading = reading
-      .then(async () => {
-        const history = await session.send("Page.getNavigationHistory")
-        tell({ ...at, ...goesFrom(history) })
-      })
-      .catch(() => undefined)
+    if (moved)
+      reading = reading
+        .then(async () => {
+          const history = await session.send("Page.getNavigationHistory")
+          tell({ ...at, ...goesFrom(history) })
+        })
+        .catch(() => undefined)
   }
   placed(own)
   await reading
