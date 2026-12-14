@@ -1,0 +1,87 @@
+import type { Engine } from "@banda/contract"
+import { expect, test, vi } from "vitest"
+import { followSites, type Sites } from "./machine-sites"
+
+/** arc's engine: its own `browser.toml`, which a write through it
+ * changes and then says so, as `keys.settings_set` does. */
+function arc(sites: Record<string, string>) {
+  let changed: ((piece: { file: string }) => void) | undefined
+  const engine = {
+    call: vi.fn(async (method: string, params: { file: string }) => {
+      expect(method).toBe("keys.settings_read")
+      expect(params.file).toBe("browser.toml")
+      return { values: { tabs: "top", sites: { ...sites } } }
+    }),
+    stream: vi.fn(
+      (
+        _project: unknown,
+        method: string,
+        _params: unknown,
+        piece: (said: { file: string }) => void
+      ) => {
+        expect(method).toBe("keys.settings_changed")
+        changed = piece
+        return () => (changed = undefined)
+      }
+    ),
+  }
+  return {
+    engine: engine as unknown as Engine,
+    /** A site written on arc, as Settings' writer sends it there. */
+    write: (site: string, rule: string) => {
+      sites[site] = rule
+      changed?.({ file: "browser.toml" })
+    },
+    /** Another file of arc's changed. */
+    other: () => changed?.({ file: "agents.toml" }),
+    reads: () => engine.call.mock.calls.length,
+    following: () => changed !== undefined,
+  }
+}
+
+const settle = () => new Promise((done) => setTimeout(done, 0))
+
+test("with another machine picked, Settings' sites are that machine's, read through its engine, and a site added there is read again from there (#1756)", async () => {
+  // This device's own look has no sites; arc allows github.com.
+  const there = arc({ "github.com": "allow" })
+  const heard: Sites[] = []
+  const stop = followSites(there.engine, (sites) => heard.push(sites))
+  await settle()
+  expect(heard).toEqual([{ "github.com": "allow" }])
+
+  // A site added on arc lands in arc's file, and the list follows it.
+  there.write("gitlab.com", "deny")
+  await settle()
+  expect(heard.at(-1)).toEqual({ "github.com": "allow", "gitlab.com": "deny" })
+
+  // Another file's change reads nothing again.
+  const reads = there.reads()
+  there.other()
+  await settle()
+  expect(there.reads()).toBe(reads)
+
+  // Once Settings shows another machine, nothing more is heard from arc.
+  stop()
+  expect(there.following()).toBe(false)
+})
+
+test("a machine away says nothing, and a read with no sites says none", async () => {
+  const away = {
+    call: async () => {
+      throw new Error("arc is away")
+    },
+    stream: () => () => {},
+  } as unknown as Engine
+  const heard: Sites[] = []
+  followSites(away, (sites) => heard.push(sites))
+  await settle()
+  expect(heard).toEqual([])
+
+  const empty = {
+    call: async () => ({ values: { tabs: "top" } }),
+    stream: () => () => {},
+  } as unknown as Engine
+  followSites(empty, (sites) => heard.push(sites))
+  await settle()
+  expect(heard).toEqual([{}])
+})
