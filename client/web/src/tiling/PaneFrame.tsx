@@ -533,7 +533,28 @@ export const PaneFrame = memo(function PaneFrame({
             </PaneHeader>
           )}
           <div className="relative min-h-0 flex-1 has-[>[data-band]_[data-machine-pill]]:pt-8">
-            {away ? (
+            {away && card ? (
+              // In the new window's card, the way back too (row 98): it
+              // comes back where it stood, its window closed.
+              <div className="flex size-full flex-col items-center justify-center gap-2 text-ui text-muted-foreground">
+                <button
+                  type="button"
+                  title="Go to its window"
+                  className="flex flex-col items-center gap-2 outline-none hover:text-foreground"
+                  onClick={() => popOut?.(entry.id)}
+                >
+                  <SquareArrowOutUpRightIcon className="size-5" />
+                  In its own window
+                </button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void back(frame, entry.id)}
+                >
+                  Back here
+                </Button>
+              </div>
+            ) : away ? (
               <button
                 type="button"
                 title="Go to its window"
@@ -678,4 +699,11 @@ function Rows({
   return stand ? (
     <PaneMenu entry={entry} stand={stand} frame={menu} zoomed={zoomed} />
   ) : null
+}
+
+/** A Pane in a window of its own comes back where it stood: given the
+ * focus, the action that took it there brings it back (`pane.pop-out`). */
+async function back(frame: Frame, entry: string) {
+  await frame.focus(entry)
+  frame.run("pane.pop-out")
 }

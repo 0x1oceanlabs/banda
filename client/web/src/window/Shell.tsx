@@ -160,7 +160,8 @@ export function Shell({
   // Narrow, the new window shows one at a time: the list across, or the
   // card, and the list where nothing is focused (#2742, row 95).
   const single = next && narrow
-  const sideShown = next && (single ? over || focusedId === undefined : sidebar)
+  const sideShown =
+    next && !zoomed && (single ? over || focusedId === undefined : sidebar)
   const overCard = single && sideShown
   // Where the Person is (ADR 0087, decision 4), and what the Apps list,
   // as the Apps' code reads them.
@@ -295,6 +296,7 @@ export function Shell({
                       // The list across it keeps the keys from it.
                       covered={covered || overCard}
                       inset={sideWidth}
+                      zoomed={zoomed}
                     />
                   )}
                   {ready && !next && (

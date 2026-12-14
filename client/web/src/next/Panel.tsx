@@ -27,7 +27,10 @@ import {
   Minimize2Icon,
   PanelRightIcon,
   PlusIcon,
+  ExpandIcon,
   RotateCcwIcon,
+  ShrinkIcon,
+  SquareArrowOutUpRightIcon,
 } from "lucide-react"
 import { memo, type ReactNode, useMemo } from "react"
 import { othersOf } from "../launcher"
@@ -184,5 +187,51 @@ export function Side({
         />
       )}
     </Tool>
+  )
+}
+
+/**
+ * The Pane's own two doors in its header, in the new window (rows 97 and
+ * 98): over the whole window, the sidebar and the card, and back
+ * (`pane.zoom`, the window's zoom); in a window of its own
+ * (`pane.pop-out`). Each runs its key's action on the Pane, given the
+ * focus first.
+ */
+export function Doors({
+  entry,
+  zoomed,
+  frame,
+}: {
+  entry: string
+  zoomed: boolean
+  frame: Frame
+}) {
+  const keyOf = useKeyLabel()
+  const run = (action: string) =>
+    void Promise.resolve(frame.focus(entry)).then(() => frame.run(action))
+  const said = (words: string, action: string) => {
+    const key = keyOf(action)
+    return key ? `${words} · ${key}` : words
+  }
+  return (
+    <>
+      <Tool
+        says={said(
+          zoomed ? "Back in the card" : "Over the whole window",
+          "pane.zoom"
+        )}
+        pressed={zoomed}
+        onClick={() => run("pane.zoom")}
+      >
+        {zoomed ? <ShrinkIcon /> : <ExpandIcon />}
+      </Tool>
+      <Tool
+        says="In a window of its own"
+        pressed={false}
+        onClick={() => run("pane.pop-out")}
+      >
+        <SquareArrowOutUpRightIcon />
+      </Tool>
+    </>
   )
 }
