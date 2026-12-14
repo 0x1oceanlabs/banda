@@ -42,6 +42,9 @@ use ts_rs::TS;
 
 /// How often a held session is asked whether its door still answers.
 pub const PINGS_EVERY: Duration = Duration::from_secs(5);
+/// How many asks a hold keeps waiting for its session: one more waits
+/// to be put, within its own bound (`network.unite`'s).
+pub(crate) const ASKS_MOST: usize = 8;
 /// The first wait before the door on the tailnet is asked again, through
 /// the relay.
 pub const DOOR_FIRST: Duration = Duration::from_secs(10);
@@ -137,7 +140,7 @@ pub(crate) struct KeptHold {
     /// The device it holds there, as this machine knows it.
     device: DeviceId,
     said: watch::Sender<Held>,
-    asks: mpsc::UnboundedSender<AskedThere>,
+    asks: mpsc::Sender<AskedThere>,
 }
 
 /// What is asked on the session a hold keeps, as the device held there
@@ -155,14 +158,14 @@ impl Paired {
     fn held(
         &self,
         at: At,
-        holding: impl FnOnce(watch::Sender<Held>, mpsc::UnboundedReceiver<AskedThere>) -> Holding,
+        holding: impl FnOnce(watch::Sender<Held>, mpsc::Receiver<AskedThere>) -> Holding,
     ) -> watch::Receiver<Held> {
         let mut holds = self.0.holds.lock().unwrap();
         if let Some(kept) = holds.get(&at) {
             return kept.said.subscribe();
         }
         let (said, hears) = watch::channel(Held::of(Reach::Connecting));
-        let (asks, asked) = mpsc::unbounded_channel();
+        let (asks, asked) = mpsc::channel(ASKS_MOST);
         let holding = holding(said.clone(), asked);
         let device = holding.device;
         holds.insert(at, KeptHold { device, said, asks });
@@ -177,8 +180,8 @@ impl Paired {
     pub(crate) fn asks(
         &self,
         device: Option<DeviceId>,
-        host: iroh::PublicKey,
-    ) -> Option<(mpsc::UnboundedSender<AskedThere>, watch::Receiver<Held>)> {
+        host: crate::going::PublicKey,
+    ) -> Option<(mpsc::Sender<AskedThere>, watch::Receiver<Held>)> {
         let holds = self.0.holds.lock().unwrap();
         let there = (holds.iter())
             .filter(|((_, at), kept)| *at == host && device.is_none_or(|one| one == kept.device))
@@ -199,7 +202,7 @@ struct Holding {
     device: DeviceId,
     said: watch::Sender<Held>,
     /// What is asked on its session, asked there while it is live.
-    asks: mpsc::UnboundedReceiver<AskedThere>,
+    asks: mpsc::Receiver<AskedThere>,
     /// How long the door on the tailnet waits before it is asked again,
     /// where a relay is there.
     door_wait: Duration,
@@ -840,7 +843,7 @@ mod tests {
         paired: &Paired,
         device: DeviceId,
         said: watch::Sender<Held>,
-        asks: mpsc::UnboundedReceiver<AskedThere>,
+        asks: mpsc::Receiver<AskedThere>,
     ) -> Holding {
         Holding {
             paired: paired.clone(),
@@ -864,7 +867,7 @@ mod tests {
             paired,
             device,
             watch::channel(Held::of(Reach::Connecting)).0,
-            mpsc::unbounded_channel().1,
+            mpsc::channel(1).1,
         )
     }
 
@@ -881,7 +884,7 @@ mod tests {
         roads.up.lock().unwrap().push_back(false);
         let (_dir, paired, device, machine) = here(roads.clone(), Some("http://127.0.0.1:9"));
         let (said, mut hears) = watch::channel(Held::of(Reach::Connecting));
-        let mut held = holding(&paired, device, said, mpsc::unbounded_channel().1);
+        let mut held = holding(&paired, device, said, mpsc::channel(1).1);
         let started = Instant::now();
         // Live through the relay, at this machine's port on its connection.
         let address = held.address(Road::Relay, &machine).await.unwrap();
@@ -1280,7 +1283,7 @@ mod tests {
             params: json!({}),
             answer,
         };
-        asks(&paired).unwrap().0.send(asked).ok().unwrap();
+        asks(&paired).unwrap().0.send(asked).await.ok().unwrap();
         let answered = tokio::time::timeout(WAITS_LONG, answered).await;
         assert_eq!(
             answered.expect("answered in time").unwrap().ok(),
