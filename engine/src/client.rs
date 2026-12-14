@@ -21,6 +21,7 @@ use banda_kernel::{
 use banda_network::Pinged;
 use futures::{SinkExt, StreamExt};
 use serde_json::Value;
+use std::path::PathBuf;
 use tokio_tungstenite::tungstenite::Message;
 
 /// What a connection's bytes go over: a socket of this machine, or the
@@ -102,6 +103,9 @@ pub struct Client {
     /// from before ADR 0183 reads no call so: a call `NEEDS` names asks
     /// first whether it has what it needs.
     door: bool,
+    /// Where this machine's installed Apps are, for an engine of this
+    /// machine: their commands keep a receipt as Banda's own do.
+    installed: Option<PathBuf>,
 }
 
 /// Whether a door's goodbye, its reason and its signature, is that
@@ -122,15 +126,21 @@ impl Client {
         if let Some(machine) = crate::there::named() {
             return crate::there::connect(places, machine).await;
         }
+        let installed = Some(places.installed());
         if let Some(pass) = Pass::from_env()? {
             pass.meant(places)?;
             let client = Client::connect_as(&pass).await?;
             return Ok(Client {
                 here: here(places),
+                installed,
                 ..client
             });
         }
-        crate::control::connect(places).await
+        let client = crate::control::connect(places).await?;
+        Ok(Client {
+            installed,
+            ..client
+        })
     }
 
     /// Connects to the engine the pass names, and says hello with it. The
@@ -194,6 +204,7 @@ impl Client {
             here: None,
             version: None,
             door: false,
+            installed: None,
         }
     }
 
@@ -456,7 +467,10 @@ impl Client {
     ) -> Result<Value, Failure> {
         self.ask(method, project, command, params)
             .await
-            .map_err(|failure| failure.cut_short(method, command))
+            .map_err(|failure| {
+                let receipt = crate::methods::keeps_receipt(method, self.installed.as_deref());
+                failure.cut_short(method, command, receipt)
+            })
     }
 
     /// Calls one method, and says nothing of how to repeat it.
