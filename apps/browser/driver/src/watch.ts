@@ -41,6 +41,15 @@ export type Watching =
   | Extract<Told, { kind: "copied" }>
   | { kind: "ended"; why: "closed" }
 
+/** Where a tab's page is, as its `page` news says it. */
+type Place = Omit<Extract<Told, { kind: "page" }>, "kind">
+
+const same = (one: Place, other: Place) =>
+  one.url === other.url &&
+  one.title === other.title &&
+  one.back === other.back &&
+  one.forward === other.forward
+
 /** The least side a watcher lays a page out at. The longest is `EDGE`,
  * the picture's: a longer Pane has its page laid out smaller, in the
  * Pane's shape, so an Agent's picture of it keeps its bound, and a
@@ -308,17 +317,30 @@ export async function watched(
     take(data, size)
   }
 
-  /** Where the page is, as the browser has it, which asks the page
-   * nothing: it tells of each address the page goes to. */
+  /** Where the page is, and where its history goes from there, as the
+   * browser has them, which asks the page nothing: it tells of each
+   * address the page goes to. One reading at a time, in order. */
   const { targetInfo: own } = await session.send("Target.getTargetInfo")
-  let at = { url: "", title: "" }
+  let at: Place = { url: "", title: "" }
+  let reading = Promise.resolve()
   const placed = (info: { url: string; title: string }) => {
-    const title = info.title === "about:blank" ? "" : info.title
-    if (info.url === at.url && title === at.title) return
-    at = { url: info.url, title }
-    all({ kind: "page", ...at })
+    reading = reading.then(async () => {
+      const title = info.title === "about:blank" ? "" : info.title
+      const history = await session
+        .send("Page.getNavigationHistory")
+        .catch(() => undefined)
+      const now: Place = { url: info.url, title }
+      if (history) {
+        now.back = history.currentIndex > 0
+        now.forward = history.currentIndex < history.entries.length - 1
+      }
+      if (over || same(now, at)) return
+      at = now
+      all({ kind: "page", ...at })
+    })
   }
   placed(own)
+  await reading
   const changed = ({ targetInfo }: { targetInfo: typeof own }) => {
     if (targetInfo.targetId === own.targetId) placed(targetInfo)
   }

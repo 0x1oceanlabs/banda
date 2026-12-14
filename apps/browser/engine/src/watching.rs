@@ -77,9 +77,21 @@ pub enum Watched {
         width: u32,
         height: u32,
     },
-    /// Where the page is: its address and title, first and as they
-    /// change.
-    Page { url: String, title: String },
+    /// Where the page is: its address and title, and whether its history
+    /// goes back and forward from there, first and as they change.
+    Page {
+        url: String,
+        title: String,
+        /// Whether Back goes anywhere: not known from a driver older
+        /// than #3479, and a Pane then keeps the button lit.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        back: Option<bool>,
+        /// Whether Forward goes anywhere, as `back`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        forward: Option<bool>,
+    },
     /// Who drives the tab: first and as it changes.
     State {
         /// The Agent whose call came to the tab last, and its step. It

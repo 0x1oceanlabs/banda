@@ -1856,6 +1856,8 @@ fn page(url: &str) -> Watched {
     Watched::Page {
         url: url.to_owned(),
         title: "Page".to_owned(),
+        back: None,
+        forward: None,
     }
 }
 
@@ -2923,13 +2925,14 @@ async fn live_an_agent_opens_a_page_on_the_machine_and_its_person_watches_it() {
     // The Person watches it from a phone: the page, who read it, and a
     // JPEG of the page laid out for the phone.
     let mut watch = machine.watch(100_001).await.unwrap();
-    assert_eq!(
-        told(&mut watch).await,
-        Some(Watched::Page {
-            url: at,
-            title: "Live".to_owned()
-        })
-    );
+    let Some(Watched::Page {
+        url, title, back, ..
+    }) = told(&mut watch).await
+    else {
+        panic!("the watch says where the page is first");
+    };
+    // A tab opened at an address has no page before it (#3479).
+    assert_eq!((url, title.as_str(), back), (at, "Live", Some(false)));
     let Some(Watched::State {
         driver, asks: None, ..
     }) = told(&mut watch).await

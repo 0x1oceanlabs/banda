@@ -197,6 +197,9 @@ test("it tells where the page is, who drives it and what its Task asks", () => {
     asks: "a.test",
   })
   expect(watch.told.asks).toBe("a.test")
+  // Where its history goes, once the machine says it (#3479).
+  say({ kind: "page", url: "https://a.test/", title: "A", back: true })
+  expect(watch.told).toMatchObject({ back: true, forward: undefined })
 })
 
 test("it tells what waits for the Person there: a stop, a handoff, the Question to answer", () => {

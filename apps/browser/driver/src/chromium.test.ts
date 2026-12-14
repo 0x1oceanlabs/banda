@@ -707,7 +707,14 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     await seen.watch(tab, 1)
     await until(() => seen.frames(1).length === 1)
     expect(seen.of(1).slice(0, 2)).toEqual([
-      { kind: "page", url: `${origin}/layout`, title: "Layout" },
+      // A tab opened at an address has no history either way (#3479).
+      {
+        kind: "page",
+        url: `${origin}/layout`,
+        title: "Layout",
+        back: false,
+        forward: false,
+      },
       // Its tab was opened with no word of an Agent.
       { kind: "state", driver: null },
     ])
@@ -736,6 +743,8 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       kind: "page",
       url: `${origin}/layout`,
       title: "Pressed",
+      back: false,
+      forward: false,
     })
   })
 
@@ -934,13 +943,29 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     await snapshot(calls, tab)
     expect(seen.state(1)).toBe(state)
     await calls.call("navigate", { tab, to: `${origin}/next`, ...agent })
-    const next = { kind: "page", url: `${origin}/next`, title: "Next" }
+    // The watch says where the tab's history goes from there (#3479).
+    const next = {
+      kind: "page",
+      url: `${origin}/next`,
+      title: "Next",
+      back: true,
+      forward: false,
+    }
     await until(() =>
       seen
         .of(1)
         .some((event) => event.kind === "page" && event.title === "Next")
     )
     expect(seen.of(1)).toContainEqual(next)
+    await calls.call("navigate", { tab, to: "back", ...agent })
+    await until(() =>
+      seen
+        .of(1)
+        .some(
+          (event) =>
+            event.kind === "page" && event.forward === true && !event.back
+        )
+    )
     await calls.call("close", { tab })
     await until(() => seen.of(1).at(-1)?.kind === "ended")
     expect(seen.of(1).at(-1)).toEqual({ kind: "ended", why: "closed" })
