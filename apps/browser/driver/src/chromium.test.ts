@@ -85,6 +85,7 @@ const ACT = `<meta name="viewport" content="width=device-width, initial-scale=1"
 <p id="moved" style="top: 200px"></p>
 <button style="top: 240px" onclick="navigator.clipboard.writeText('git clone arc')">Copy link</button>
 <button style="top: 280px" onclick="const t = document.createElement('textarea'); t.value = 'npm i banda'; document.body.append(t); t.select(); document.execCommand('copy'); t.remove()">Copy code</button>
+<button style="top: 320px" onclick="addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', 'banda up'); e.preventDefault() }, { once: true }); document.execCommand('copy')">Copy command</button>
 <script>
   const file = document.querySelector("#file")
   file.addEventListener("cancel", () => out.textContent = "No file chosen")
@@ -1184,6 +1185,10 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     await until(() => copied(2).length === 1)
     expect(copied(2)).toEqual(["npm i banda"])
     expect(copied(1)).toEqual(["git clone arc"])
+    // By execCommand of what the page's own copy event says, on watch 1's.
+    await put(calls, tab, 1, ...click(100, 335))
+    await until(() => copied(1).length === 2)
+    expect(copied(1)).toEqual(["git clone arc", "banda up"])
     // An Agent's click copies for no one.
     const { tree } = await snapshot(calls, tab)
     await act(calls, tab, {
@@ -1191,7 +1196,7 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       ref: refOf(tree, 'button "Copy link"'),
     })
     await sleep(1_200)
-    expect([...copied(1), ...copied(2)]).toHaveLength(2)
+    expect([...copied(1), ...copied(2)]).toHaveLength(3)
   }, 30_000)
 
   test("the page is laid out for the watcher who acted last, and for the last of the rest once that one goes", async () => {

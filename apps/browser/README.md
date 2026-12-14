@@ -219,8 +219,9 @@ PR.
     whether the page's focus is where one types, and `copied`, the text
     the Person copied or cut, to the watch that did, and what the page
     copied itself (`navigator.clipboard`, `execCommand("copy")`) within
-    a second of that watch's act, as a browser's user activation lets
-    it; on an Agent's act it goes to no one (#3544). Each Agent that
+    five seconds of that watch's act, from a frame of the page's origin
+    that act was in, as a browser's user activation lets it; on an
+    Agent's act it goes to no one (#3544). Each Agent that
     called on the tab hears once, in its next answer, that the Person
     acted. `browser.stop` stops the Agent whose call came to the tab
     last, until `browser.let_drive`; `browser_handoff` hands the tab to
