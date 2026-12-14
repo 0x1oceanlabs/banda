@@ -1,14 +1,7 @@
 import { createHash, generateKeyPairSync } from "node:crypto"
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  writeFileSync,
-} from "node:fs"
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   type ElectronApplication,
@@ -541,12 +534,7 @@ test("tabs open, show and close as Chrome's, in a row, on the left or on top", a
   await expect(tab("Beta")).toHaveAttribute("aria-selected", "true")
 
   // A download goes to Downloads, and the row shows it.
-  const downloads = join(dir, "downloads")
-  mkdirSync(downloads)
-  await app.evaluate(
-    ({ app }, path) => app.setPath("downloads", path),
-    downloads
-  )
+  const downloads = await downloadsOf(window)
   await tab("Alpha").click()
   await inPages(app, 'document.getElementById("file")?.click()')
   await expect.poll(() => existsSync(join(downloads, "notes.bin"))).toBe(true)
@@ -560,49 +548,51 @@ test("tabs open, show and close as Chrome's, in a row, on the left or on top", a
   await expect(tab("Alpha")).toHaveAttribute("aria-selected", "true")
 })
 
-test("a local file typed in the Person's own tab opens in Files in a Project, and before No Project's Task is made it is saved, with no error (#2763, #3477)", async () => {
-  const folder = mkdtempSync(join(tmpdir(), "banda-local-file-"))
-  const file = join(folder, "conf.toml")
-  writeFileSync(file, "x = 1\n")
-  /** A window whose downloads go to a folder of its own, which it names. */
-  const started = async () => {
-    window = await startWindow()
-    const downloads = join(window.dir, "downloads")
-    mkdirSync(downloads)
-    await window.app.evaluate(
-      ({ app }, path) => app.setPath("downloads", path),
-      downloads
-    )
-    return downloads
-  }
-  /** The file's address typed in a new browser's tab. */
-  const typed = async (page: Page) => {
-    await page.keyboard.press("Alt+Shift+Enter")
-    const bar = addressBar(page)
-    await bar.fill(`file://${file}`)
-    await bar.press("Enter")
-  }
+/** Where `window` saves its downloads: a folder of its own. */
+async function downloadsOf({ app, dir }: Window): Promise<string> {
+  const downloads = join(dir, "downloads")
+  mkdirSync(downloads)
+  await app.evaluate(
+    ({ app }, path) => app.setPath("downloads", path),
+    downloads
+  )
+  return downloads
+}
 
-  // In a Project it opens in Files beside the tab, and nothing is saved.
-  let downloads = await started()
+/** A local file's address typed in a new browser's tab: the file's, which
+ * it writes in the window's folder. */
+async function typeLocalFile({ page, dir }: Window): Promise<void> {
+  const file = join(dir, "conf.toml")
+  writeFileSync(file, "x = 1\n")
+  await page.keyboard.press("Alt+Shift+Enter")
+  await addressBar(page).fill(`file://${file}`)
+  await addressBar(page).press("Enter")
+}
+
+test("a local file typed in the Person's own tab opens in Files beside it, and is not saved (#2763)", async () => {
+  window = await startWindow()
+  const downloads = await downloadsOf(window)
   await firstThread(window.page)
-  await typed(window.page)
+  await typeLocalFile(window)
   await expect(
     window.page.getByRole("region", { name: "conf.toml" }).getByText("x = 1")
   ).toBeVisible()
+  // A download would have begun by now.
+  await window.page.waitForTimeout(1000)
   expect(readdirSync(downloads)).toEqual([])
-  await window.close()
+})
 
-  // No Project's Task, before its first message, has no Project made
-  // yet, where Files could show it: the file is saved, as before #2763,
-  // and nothing says the Project is not there.
-  downloads = await started()
+test("a local file typed before No Project's Task is made is saved, and nothing says the Project is not there (#3477)", async () => {
+  window = await startWindow()
   const { page } = window
+  const downloads = await downloadsOf(window)
   await expect(
     page.getByRole("button", { name: "Project: No Project", exact: true })
   ).toBeVisible()
-  await typed(page)
+  await typeLocalFile(window)
   await expect.poll(() => existsSync(join(downloads, "conf.toml"))).toBe(true)
+  // A refusal would have come by now.
+  await page.waitForTimeout(1000)
   await expect(page.getByText("There is no such Project")).toHaveCount(0)
 })
 

@@ -96,7 +96,7 @@ import {
   answerSite,
   handBack,
   handBackThere,
-  isMade,
+  isOpen,
   threadOf,
   useLentTo,
   useThreadOf,
@@ -248,11 +248,11 @@ function BrowserPane({
         if (i >= 0) change(closing(now.current.args, i))
       },
       // A local file Chromium does not show is shown where Banda shows one
-      // (#2763), in this machine's Project (`elsewhere`), once it is made.
+      // (#2763), in this machine's Project (`elsewhere`) while it is open.
       file: (file, id) => {
         const { run, runs } = now.current
         const args = { file, project }
-        if (!run || !isMade(project)) return false
+        if (!run || !isOpen(project)) return false
         if (runs?.("show.file@1", args).runs === false) return false
         run("show.file@1", args)
         const was = pageAt(id)?.stay() ?? ""

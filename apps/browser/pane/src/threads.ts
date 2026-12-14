@@ -78,10 +78,11 @@ export function useThreadsOf(project: ProjectId): readonly Listed[] {
   return useMemo(() => threadsIn(listed), [listed])
 }
 
-/** Whether `project` is made on its machine, as the window lists it. A
- * No Project Task's is made with its first message: before it, no other
- * Pane can show a file there (#3477). Made, where no window says. */
-export const isMade = (project: ProjectId): boolean =>
+/** Whether `project` is open on its machine, as the window lists it, so
+ * another Pane can show a file there (#3477): not a No Project Task's
+ * before its first message makes it, nor one whose folder is missing.
+ * Open, where no window says. */
+export const isOpen = (project: ProjectId): boolean =>
   shell?.projects().some((each) => each.id === project) ?? true
 
 /** The name of `project`, as the window shows it; none for one it has
