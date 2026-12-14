@@ -31,8 +31,10 @@ here.
 ## How to add one
 
 1. Take the next free number. A number missing below is in an open PR,
-   or was never merged: `gh pr list --search "docs(adr)"`. `ci` refuses
-   two ADRs of one number, and names the first free one.
+   or was never merged: `gh pr list --search "docs(adr)"`. Look again
+   before you arm the merge, as another may have taken it meanwhile, and
+   renumber yours on a clash, its links with it. `ci` refuses two ADRs of
+   one number, in the merge queue too, and names the first free one.
 2. Name which principle or story of
    [what we build](../what-we-build.md) it serves.
 3. Add its row to the subject's table below, in the same PR.
