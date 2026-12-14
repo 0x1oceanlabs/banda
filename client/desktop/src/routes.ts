@@ -358,7 +358,11 @@ const follow = (
       if (reach.state === "live" && address !== undefined) {
         live = true
         const route = reach.road === "door" ? "tailnet" : "relay"
-        const { build, version, device, hostKey } = kept
+        const { build, version, hostKey } = kept
+        // The page comes there as the device the engine's hold went as,
+        // which that machine knows it by now, as it joined this network
+        // or not (#3352); else as this device keeps it there.
+        const device = held.device ?? kept.device
         yield* set(
           { state: "live", build, version, own, route },
           { url: address, door: { device, hostKey } }

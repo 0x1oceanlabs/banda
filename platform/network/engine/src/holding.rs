@@ -76,6 +76,12 @@ pub struct Held {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub why: Option<String>,
+    /// The device it is there while live, as the hold went: the one the
+    /// page says it is as it opens its session, which that machine knows
+    /// it by, as it joined this network or not (#3352).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub device: Option<DeviceId>,
 }
 
 impl Held {
@@ -84,6 +90,7 @@ impl Held {
             reach,
             address: None,
             why: None,
+            device: None,
         }
     }
 }
@@ -455,6 +462,7 @@ impl Holding {
             reach: Reach::Live { road },
             address: Some(address),
             why,
+            device: Some(machine.device),
         });
     }
 
@@ -1062,11 +1070,13 @@ mod tests {
         let roads = Arc::new(Roads::default());
         let (_dir, paired, device, machine) = here(roads.clone(), None);
         let mut hears = paired.held(at(), |said| holding(&paired, device, said));
-        heard(&mut hears, |held| held.address.is_some()).await;
+        let live = heard(&mut hears, |held| held.address.is_some()).await;
         // Handed, not of this machine's network: its id there is not the
         // one this engine knows the window by.
         assert_ne!(machine.device, device);
         assert_eq!(*roads.comers.lock().unwrap(), [machine.device]);
+        // The page is told it, to come there as the same device (#3352).
+        assert_eq!(live.device, Some(machine.device));
     }
 
     #[tokio::test(start_paused = true)]
