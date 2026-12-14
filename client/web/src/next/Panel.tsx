@@ -23,11 +23,11 @@ import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
 import { paneHost } from "@banda/ui/pane"
 import {
+  ExpandIcon,
   Maximize2Icon,
   Minimize2Icon,
   PanelRightIcon,
   PlusIcon,
-  ExpandIcon,
   RotateCcwIcon,
   ShrinkIcon,
   SquareArrowOutUpRightIcon,
