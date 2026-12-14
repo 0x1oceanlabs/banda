@@ -554,12 +554,12 @@ test("tabs on top keep their titles in a narrow tile: the address gives way firs
   window = await startWindow()
   const { app, page } = window
   await expect((await firstThread(page)).thread).toBeVisible()
-  // A window of 1200 px: the browser beside the Task is a tile of some
+  // A window of 1440 px: the browser beside the Task is a tile of some
   // 560 px, as the mock drew it.
   await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0]!.setContentSize(1200, 760)
+    BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900)
   )
-  await page.setViewportSize({ width: 1200, height: 760 })
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.keyboard.press("Alt+Shift+Enter")
   const bar = addressBar(page)
   const tabs = page.getByRole("tablist", { name: "Tabs" })
@@ -600,6 +600,8 @@ test("tabs on top keep their titles in a narrow tile: the address gives way firs
   await expect.poll(wide).toBeGreaterThan(180)
   await page.screenshot({ path: "test-results/browser-tabs-address.png" })
   await bar.press("Escape")
+  // The pointer goes, and with it what the address shows under it.
+  await page.mouse.move(0, 450)
   await expect.poll(wide).toBeLessThan(140)
   // The shown tab is in view; the ones that are not are counted, and
   // listed under the count.
