@@ -16,7 +16,7 @@
 //! Person is runs it, asked by the kernel's road. An Agent runs any
 //! action but what acts as the Person.
 
-use banda_kernel::{Call, Kind, Module, Participant, Refusal, Right, Scope, Stream, Tool};
+use banda_kernel::{Call, Can, Kind, Module, Participant, Refusal, Right, Scope, Stream, Tool};
 use banda_look::Problem;
 use banda_look::keys::{self as look, Args, Keys, Mod, NONE};
 use banda_settings::Settings;
@@ -456,7 +456,7 @@ impl KeysModule {
         let (action, title) = may_act(self.settings, call.participant(), &act)?;
         // The id as Banda has it now, which the window runs by.
         let asked = Act { action, ..act };
-        let () = call.ask_window("act", &asked, ACTING).await?;
+        let () = call.ask_window(Can::Act, "act", &asked, ACTING).await?;
         Ok(format!("Banda's window ran “{title}”"))
     }
 

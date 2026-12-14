@@ -67,7 +67,7 @@ holds are in [`kernel/README.md`](../kernel/README.md).
 | Passes | An Agent's token: its Project, its Thread and when it ends | `passes.rs` |
 | Module registry and API | Routes commands to their module, delivers events, and says what the engine has | `registry.rs`, `api.rs` |
 | Streams | Live pieces that are not facts, as what a terminal prints | `router.rs` |
-| The window's road | A module asks the window for work that is the window's | `window.rs` |
+| The window's road | A module asks a window that can (`act`, `browser`) for work that is a window's: the one its Person touched last | `window.rs` |
 | An action from anywhere | `banda act ID` and an Agent's `act` run any action by its id | `platform/keys/engine` |
 | Receipts and outbox | Every command keeps a receipt, and its side effects run in order | `store.rs`, `outbox.rs` |
 

@@ -318,6 +318,7 @@ updates.state	read	read	stream	-	-	-	-
 updates.take	administer	act	call	-	-	-	-
 window.answer	run	act	call	-	-	-	-
 window.requests	run	read	stream	-	-	-	-
+window.touched	run	act	call	-	-	-	-
 workspaces.arrange	write	act	command	-	-	-	-
 workspaces.bring_back	write	act	command	-	-	-	-
 workspaces.close	write	act	command	-	-	-	-

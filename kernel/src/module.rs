@@ -605,20 +605,22 @@ impl Call {
         })
     }
 
-    /// Asks the window `what`, under this module's name, for this call's
-    /// caller in its Project, and waits for the answer at most `within`
-    /// (ADR 0029, decision 2). With no window, or none that answers in
-    /// time, it is refused, and the refusal says whether it may have run;
-    /// an answer that is not a `T` is refused too.
+    /// Asks a window that can do `need` `what`, under this module's name,
+    /// for this call's caller in its Project, and waits for the answer at
+    /// most `within` (ADR 0029, decision 2): the one its Person touched
+    /// last. With no such window, or none that answers in time, it is
+    /// refused, and the refusal says whether it may have run; an answer
+    /// that is not a `T` is refused too.
     pub async fn ask_window<T: DeserializeOwned>(
         &self,
+        need: crate::Can,
         what: &str,
         params: &impl Serialize,
         within: Duration,
     ) -> Result<T, Refusal> {
         let params = serde_json::to_value(params).map_err(|_| Refusal::internal())?;
         let answer = (self.project)
-            .ask_window(self.participant, what, params, within)
+            .ask_window(self.participant, need, what, params, within)
             .await?;
         serde_json::from_value(answer)
             .map_err(|e| Refusal::invalid(format!("Banda's window answered amiss: {e}.")))

@@ -8,7 +8,7 @@ use super::{LISTING, MOVING, Machine, Where, Work, named, no_tab};
 use crate::driver::Driver;
 use crate::settings::{self, BrowserSettings, SiteRule};
 use crate::site;
-use banda_kernel::{AgentId, Call, Code, Participant, Refusal};
+use banda_kernel::{AgentId, Call, Can, Code, Participant, Refusal};
 use banda_look::OneFile as _;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -105,16 +105,16 @@ impl Machine {
         work: Work,
     ) -> Result<T, Refusal> {
         let Some(agent) = call.participant().agent().filter(|_| work != Work::Moves) else {
-            return call.ask_window(what, params, within).await;
+            return call.ask_window(Can::Browser, what, params, within).await;
         };
         let picture = work == Work::Pictures;
         let gated = self.window_gated(call, agent, tab, picture);
         let Some(checked) = gated.await? else {
-            return call.ask_window(what, params, within).await;
+            return call.ask_window(Can::Browser, what, params, within).await;
         };
         let mut params = serde_json::to_value(params).map_err(|_| Refusal::internal())?;
         params["checked"] = checked.into();
-        match call.ask_window(what, &params, within).await {
+        match call.ask_window(Can::Browser, what, &params, within).await {
             Err(moved) if moved.code == Code::Conflict => {
                 self.window_gated(call, agent, tab, picture).await?;
                 Err(moved)
@@ -137,7 +137,10 @@ impl Machine {
         picture: bool,
     ) -> Result<Option<String>, Refusal> {
         let one = json!({ "tab": tab });
-        let at = match call.ask_window::<Where>("where", &one, LISTING).await {
+        let at = match call
+            .ask_window::<Where>(Can::Browser, "where", &one, LISTING)
+            .await
+        {
             Err(refused) if refused.code == Code::NotFound => return Ok(None),
             at => at?,
         };

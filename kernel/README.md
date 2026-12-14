@@ -676,17 +676,29 @@ The kernel holds only what every module needs, and it names no module.
   reads slowly holds the module back, which sends more in the next piece.
   Nothing of a stream is logged; a window that connects again asks again
   and hears it from the start.
-- **The window's road** (ADR 0029, decision 2). Some work is the
-  window's, such as its pages. A module's method asks the window
-  (`Call::ask_window`) and awaits the answer, within a time it gives.
-  The window hears every module's requests on one stream that names no
-  Project, `window.requests`, and answers each by `window.answer`; both
-  need the right to run as the Person, so no Agent holds or answers
-  them. The latest window to ask holds the road, and what the one before
-  had not answered is refused. With no window, or none that answers in
-  time, the ask is refused, and says whether the work may have run.
-  Each request carries that time, and the window stops its handler past
-  it, so what the handler holds goes.
+- **The window's road** (ADR 0029, decision 2, amended 2026-12-14). Some
+  work is a window's, such as its pages. A module's method asks a window
+  that can do what it needs (`Call::ask_window` with a `Can`: `act` for
+  the Person, or `browser` for a tab of Banda's browser) and awaits the
+  answer, within a time it gives. A window hears every module's requests
+  on one stream that names no Project, `window.requests {can}`, and
+  answers each by `window.answer`; it says by `window.touched` that its
+  Person touched it. All need the right to run as the Person, so no
+  Agent holds, answers or touches them. Many windows hold the road at
+  once, one for each session; a session that takes it again ends its
+  own earlier hold. A request goes to the window touched last among
+  those that can, else to the newest that can, and to that one only:
+  one that stops hearing refuses what it was asked, which may have run,
+  and no other is asked in its place. `touched` marks only the session
+  that calls it (`window::SESSION`, which the API's session sets around
+  each call), at the engine's time, in memory. A window from before says
+  no `can` and is taken as both, and never touches. One that lets a
+  request go unanswered in time loses its touch, as one whose connection
+  went dead unseen: the next goes to another. With no window that
+  can, or none that answers in time, the ask is refused, and says what is
+  missing or whether the work may have run. Each request carries that
+  time, and the window stops its handler past it, so what the handler
+  holds goes.
 - **An action runs from anywhere** (ADR 0127, decision 2). `banda act ID`
   and an Agent's `act` tool run any action of the window or of an App by
   its id, as its key does. Both call `keys.act` (`platform/keys/engine`),

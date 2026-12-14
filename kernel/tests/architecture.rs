@@ -1063,7 +1063,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/src/store", 15),
     ("kernel/src/tables", 5),
     ("kernel/src/watching", 6),
-    ("kernel/src/window", 11),
+    ("kernel/src/window", 8),
     ("kernel/src/working", 10),
 ];
 
