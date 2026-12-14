@@ -1034,17 +1034,19 @@ PR.
   rule a message meets, at the same door (`elsewhere::come_in`, decision
   3 as amended 2026-12-11): the answering engine says whether its
   Project is trusted (`Answered.trusted`; one from before says nothing,
-  which reads as not trusted), and an answer from a Project not trusted
-  is held by the same Question, "Let in the answer of …", counted with
-  the messages held. Where the engine said nothing, the Question says
-  that, and what to update (ADR 0183, decision 3): "Banda on arc is
-  older and does not say whether its Project is trusted: update it.",
-  the title cut first so it fits a title, never the machine
-  (`held::asks`). Let in, it opens its turn as an answer; refused, by
-  the Person, the rule, the day or the count, the asking Task's Agent is
-  told once, as Banda's word, which names that Task by its ID and not
-  by its title, its Project's word; its entry says Refused, and the
-  answering Task hears nothing. One held for a Task that is deleted, or
+  and is held unless a rule lets it in), and an answer from a Project
+  not trusted is held by the same Question, "Let in the answer of …",
+  counted with the messages held. Where the engine said nothing, the
+  Question says that, and what to update (ADR 0183, decision 3): "Banda
+  on arc is older and does not say whether its Project is trusted:
+  update it.", the title cut first so it fits a title, never the
+  machine (`held::asks`). It is held so also where the Person refuses
+  every Project not trusted, as its Project is not known to be one
+  (#3097); what they said of that Project by name stands. Let in, it
+  opens its turn as an answer; refused, by the Person, the rule, the day
+  or the count, the asking Task's Agent is told once, as Banda's word,
+  which names that Task by its ID and not by its title, its Project's
+  word; its entry says Refused, and the answering Task hears nothing. One held for a Task that is deleted, or
   whose Question its Person took back, is let go of with no word. An
   answer is taken once by the turn it answers (`agents_answers`,
   `store::keep_answer`), held or refused too, so one carried twice asks
@@ -1104,10 +1106,11 @@ PR.
   that Task replied, so it meets the same rule (`Ended.trusted`): from
   a Project this one does not accept, Banda says only that the watch
   ended, and asks no one. One whose engine said nothing of its trust
-  reads as not trusted, and where it would be held, Banda says that
-  Task's machine has an older Banda to update, not what the Person
-  said: the engine has no name for that machine. A watched Project
-  removed tells no one (#2374).
+  reads as not trusted, and where it would be held, or refused with
+  every Project not trusted, Banda says that Task's machine has an
+  older Banda to update, not what the Person said: the engine has no
+  name for that machine. A watched Project removed tells no one
+  (#2374).
 - **`wait` on a time: an Agent's turn at a moment** (#3300), on the same
   road (`waits.rs`, `times.rs`): `at` a moment (`09:00`, the next one;
   `2026-12-14 09:00`; or RFC 3339 with its zone), `after` a while, and

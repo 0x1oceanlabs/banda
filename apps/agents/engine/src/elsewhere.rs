@@ -116,8 +116,8 @@ pub struct Asked {
 /// What `answered` takes: the answer for `thread`, from `answerer`, and
 /// whether the Person trusts the Project it comes from, as the engine
 /// that carries it says, as it does of a message ([`Asked`]); one from
-/// before says nothing, and is taken as of a Project not trusted, with
-/// a Question that says its Banda is older.
+/// before says nothing: unless the Person spoke of its Project by name,
+/// it is let in or held, with a Question that says its Banda is older.
 #[derive(Deserialize, Serialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct Answered {
@@ -380,7 +380,9 @@ pub async fn asked(call: Call, mut asked: Asked, on: Option<String>) -> Result<A
 /// refused, as this Project says of the Project it comes from (ADR
 /// 0166, decision 3). An answer is `unsaid` where the engine that
 /// carried it said nothing of its Project's trust, as one from before:
-/// it goes as one not trusted, and the hold's Question says why.
+/// unless accepted, it is held, also where every Project not trusted is
+/// refused, as it is not known to be one, and the Question says why
+/// (#3097). What the Person said of its Project by name stands.
 fn come_in(
     tx: &mut Tx<'_>,
     author: Participant,
@@ -393,6 +395,7 @@ fn come_in(
     match says(tx.sql(), Some(from.place.project), asked.trusted)? {
         Inbound::Accept => let_in(tx, author, asked),
         Inbound::Hold => held::hold(tx, author, asked, unsaid),
+        Inbound::Refuse if unsaid => held::hold(tx, author, asked, unsaid),
         Inbound::Refuse if from.answers.is_some() => Err(Refusal::forbidden(
             "Your Project takes no word from that Task's Project: your Person said so.",
         )
@@ -815,7 +818,7 @@ pub async fn carry_end(project: ModuleProject, effect: &Effect) -> Outcome {
 /// Project's word, as an answer is: where this Project's rule does not
 /// take that ([`says`]), Banda says only that the wait ended, and asks
 /// no one, as a wait asked for no answer; from an engine that said nothing
-/// of its trust, held only by that, Banda says that engine is older.
+/// of its trust, left out only by that, Banda says that engine is older.
 pub async fn ended(call: Call, ended: Ended) -> Result<(), Refusal> {
     let author = from_elsewhere(&call, None)?;
     let Ended {
@@ -833,7 +836,9 @@ pub async fn ended(call: Call, ended: Ended) -> Result<(), Refusal> {
         };
         let news = match said {
             Inbound::Accept => news,
-            Inbound::Hold if trusted.is_none() && held::by_trust(tx.sql(), from)? => {
+            Inbound::Hold | Inbound::Refuse
+                if trusted.is_none() && held::by_trust(tx.sql(), from)? =>
+            {
                 Some(waits::left_out(
                     on,
                     "Banda on that Task's machine is older and does not say whether its Project is \

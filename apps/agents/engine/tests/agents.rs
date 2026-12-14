@@ -9618,6 +9618,72 @@ async fn an_answer_an_older_engine_carries_is_held_and_its_question_says_so() {
     assert_eq!(view.turns.len(), 1, "the answer opened no turn");
 }
 
+/// Where the Person refuses every Project not trusted, an older engine's
+/// answer is not one of theirs, as its Project's trust is not known: it
+/// is held, and its Question says the other Banda is older (#3097).
+#[tokio::test]
+async fn an_answer_an_older_engine_carries_is_held_where_those_not_trusted_are_refused() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, Switches { unsaid, .. }) = two_machines(arc.path(), mac.path()).await;
+    let (a, _) = on_arc.finish(None, "hello").await;
+    let (b, vb) = on_mac.finish(None, "hi there").await;
+    let refuse = json!({ "says": "refuse" });
+    (on_mac.call(on_mac.person(), "agents.set_inbound", refuse))
+        .await
+        .unwrap();
+
+    unsaid.store(true, SeqCst);
+    let ask = json!({ "thread": a, "project": on_arc.project, "text": "count" });
+    on_mac
+        .call(agent_of(&vb), "agents.send", ask)
+        .await
+        .unwrap();
+    let view = on_mac.until(&b, asking).await;
+    let Body::Question { title, .. } = &open_question(&view).unwrap().body else {
+        panic!("a Question")
+    };
+    assert!(title.contains("Banda on arc is older"), "{title}");
+}
+
+/// What the Person said of a Project by name stands for an older engine
+/// too: refused by name while its answer was on the way, the answer is
+/// refused, and no one is asked (#3097).
+#[tokio::test]
+async fn an_answer_an_older_engine_carries_is_refused_where_its_project_is_by_name() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, Switches { unsaid, away, .. }) =
+        two_machines(arc.path(), mac.path()).await;
+    let (a, _) = on_arc.finish(None, "hello").await;
+    let (b, vb) = on_mac.finish(None, "hi there").await;
+
+    // The answer waits on arc for the Mac, which refuses arc's Project by
+    // name meanwhile.
+    unsaid.store(true, SeqCst);
+    away.store(true, SeqCst);
+    let ask = json!({ "thread": a, "project": on_arc.project, "text": "count" });
+    on_mac
+        .call(agent_of(&vb), "agents.send", ask)
+        .await
+        .unwrap();
+    on_arc.until(&a, settled(2)).await;
+    let refuse = json!({ "project": on_arc.project, "says": "refuse" });
+    (on_mac.call(on_mac.person(), "agents.set_inbound", refuse))
+        .await
+        .unwrap();
+    away.store(false, SeqCst);
+
+    // The outbox brings it again after a wait that doubles.
+    let told = |view: &ThreadView| !notices(view).is_empty();
+    let view = on_mac.until_within(Duration::from_secs(30), &b, told);
+    let view = view.await;
+    let news = notices(&view);
+    assert!(
+        news[0].contains("takes no word from that Task's Project"),
+        "{news:?}"
+    );
+    assert!(open_question(&view).is_none(), "{:?}", texts(&view));
+}
+
 /// A Task that holds an answer takes it along to another machine: the
 /// one it lands on asks its Person there, and its Agent gets the answer
 /// once they let it in (#3142).
@@ -9713,19 +9779,33 @@ async fn the_news_of_a_wait_an_older_engine_carries_says_to_update_it() {
         "{news:?}"
     );
 
-    // Where the Person holds that one Project, theirs is the reason.
-    let hold = json!({ "project": on_arc.project, "says": "hold" });
-    (on_mac.call(on_mac.person(), "agents.set_inbound", hold))
+    // Where the Person refuses every Project not trusted, the reason is
+    // the same: it is not known to be one (#3097).
+    let refuse = json!({ "says": "refuse" });
+    (on_mac.call(on_mac.person(), "agents.set_inbound", refuse))
         .await
         .unwrap();
     let wait = json!({ "task": a, "project": on_arc.project });
-    (on_mac.call(agent_of(&vb), "agents.wait", wait))
+    (on_mac.call(agent_of(&vb), "agents.wait", wait.clone()))
         .await
         .unwrap();
     on_arc.finish(Some(&a), "count").await;
     let view = on_mac.until(&b, settled(3)).await;
     let news = notices(&view);
-    assert!(news[1].contains("is your Person's to let in"), "{news:?}");
+    assert!(news[1].contains("is older and does not say"), "{news:?}");
+
+    // Where the Person holds that one Project, theirs is the reason.
+    let hold = json!({ "project": on_arc.project, "says": "hold" });
+    (on_mac.call(on_mac.person(), "agents.set_inbound", hold))
+        .await
+        .unwrap();
+    (on_mac.call(agent_of(&vb), "agents.wait", wait))
+        .await
+        .unwrap();
+    on_arc.finish(Some(&a), "count").await;
+    let view = on_mac.until(&b, settled(4)).await;
+    let news = notices(&view);
+    assert!(news[2].contains("is your Person's to let in"), "{news:?}");
 }
 
 /// The news of a wait says what the Task replied, its Project's word:
