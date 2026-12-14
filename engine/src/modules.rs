@@ -549,6 +549,31 @@ mod tests {
         }
     }
 
+    /// The glossary's table of modules is the modules there are, each by
+    /// its id and the name its `app.toml` gives it (ADR 0189, decisions 5
+    /// and 7). The build holds each id to its folder, and a method's
+    /// prefix is its part's id.
+    #[test]
+    fn the_glossary_names_each_module_as_its_manifest_does() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../GLOSSARY.md");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let rows = (text.lines())
+            .skip_while(|line| !line.starts_with("| Module | The Person calls it |"))
+            .skip(2)
+            .take_while(|line| line.starts_with('|'));
+        let table: BTreeMap<String, String> = rows
+            .map(|row| {
+                let cells: Vec<&str> = row.split(" | ").collect();
+                let id = cells[0].trim_start_matches("| ").trim_matches('`');
+                (id.to_owned(), cells[1].to_owned())
+            })
+            .collect();
+        let modules: BTreeMap<String, String> = (offers().into_iter())
+            .map(|offer| (offer.manifest.id, offer.manifest.name))
+            .collect();
+        assert_eq!(table, modules, "GLOSSARY.md's table of modules, and their app.toml");
+    }
+
     /// The kernel lets a module's SQL reach the legacy prefixes its engine
     /// part tells it, and reads its log and answers its methods by the
     /// ids it tells it, so its manifest says the same (ADR 0085, decision
