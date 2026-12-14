@@ -51,6 +51,16 @@ describe("the bar's widgets", () => {
     expect(problems).toEqual([])
   })
 
+  it("leave out one of their own the window says is off, as the new window says of the Pager", () => {
+    const { parts, problems } = placed(
+      { ...DEFAULT_BAR, center: [] },
+      known({ "workspaces.list": "off", "window.flow": "off" })
+    )
+    expect(parts.left).toEqual([])
+    expect(parts.right).toEqual(OWN)
+    expect(problems).toEqual([])
+  })
+
   it("name an id no module has at its line, as keys.toml's are", () => {
     const { parts, problems } = placed(
       { ...DEFAULT_BAR, center: [], right: ["git.brnch"] },

@@ -226,7 +226,7 @@ export function Shell({
   // The bar's widgets, the window's own and the modules', where the
   // look's `[bar]` puts them (ADR 0024). Where the Person is they read
   // from Here, so a move of the focus draws only those it concerns.
-  const bar = useWidgets(modules, { engine, projects })
+  const bar = useWidgets(modules, { engine, projects }, next)
   const arrangeBar = useArrangeBar(bar.listed, parts.writeSetting)
   const chosen = useChosen(parts, here, opening, projects, onCreated)
   const frame = useFrame({ tiling, parts, stores, popOut, away: awayNow })

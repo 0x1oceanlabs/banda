@@ -29,12 +29,19 @@ const ALWAYS: readonly { id: string; part: Part; first?: true }[] = [
  * engine does not run now, or none. */
 export type Known = "shown" | "off" | undefined
 
+/** What the bar takes an id for: one of `ALWAYS` is drawn unless the
+ * window says it is off, as the new window says of the Tiling's. */
+const alwaysOr = (id: string, known: (id: string) => Known): Known =>
+  known(id) !== "off" && ALWAYS.some((one) => one.id === id)
+    ? "shown"
+    : known(id)
+
 /**
  * Each part's ids the bar draws, in order and each once, and a Problem at
  * the file's line for each id no module has, as `keys.toml`'s are. An id
  * whose module does not run is left out, and is no Problem. The window's
  * own that always stand on it (`ALWAYS`) go where it says when no part
- * lists them.
+ * lists them, unless they are off.
  */
 export function placed(
   bar: Bar,
@@ -48,7 +55,7 @@ export function placed(
   for (const part of PARTS) {
     parts[part] = []
     for (const id of bar[part]) {
-      const is = ALWAYS.some((one) => one.id === id) ? "shown" : known(id)
+      const is = alwaysOr(id, known)
       if (is === undefined) {
         const key = `bar.${part}`
         const from = keyed[key]?.from
@@ -65,7 +72,7 @@ export function placed(
     }
   }
   for (const { id, part, first } of ALWAYS)
-    if (!drawn.has(id)) {
+    if (!drawn.has(id) && known(id) !== "off") {
       if (first) parts[part].unshift(id)
       else parts[part].push(id)
     }

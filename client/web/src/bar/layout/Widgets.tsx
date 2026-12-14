@@ -6,8 +6,14 @@ import type { WidgetMachine, WidgetProps } from "@banda/ui/module"
 import { type ReactNode, useCallback, useContext, useMemo } from "react"
 import { useLookBar, useLookSettings } from "../../look"
 import { runs, widgets } from "../../registry"
+import { WORKSPACES } from "../../tiling/widget-ids"
+import { FLOW } from "../widget-ids"
 import type { Layout } from "./arrange"
 import { type Known, PARTS, type Part, placed } from "./placed"
+
+/** The widgets that go to Workspaces, which the new window does not
+ * show (ADR 0188, decision 5): there they are off. */
+const OLD_ONLY: ReadonlySet<string> = new Set([WORKSPACES, FLOW])
 
 /** A widget the bar draws, by its id. */
 export type Drawn = { id: string; node: ReactNode }
@@ -36,10 +42,13 @@ const shownOf = (hosts: readonly Shown[]): Omit<WidgetMachine, "engine">[] =>
  * Each is given the same, the other machines with their sessions too
  * (ADR 0120, decision 5), and reads where the Person is from Here. With
  * them, `[bar]`'s lists, for a widget moved with Alt to write (ADR 0064).
+ * The new window (`next`) draws no Workspaces, so it takes the Pager and
+ * the Flow's picker as off (`OLD_ONLY`): left out, the lists untouched.
  */
 export function useWidgets(
   running: readonly string[],
-  { engine, projects }: Omit<WidgetProps, "machines">
+  { engine, projects }: Omit<WidgetProps, "machines">,
+  next = false
 ): { parts: Record<Part, Drawn[]>; listed: Layout } {
   const bar = useLookBar()
   const settings = useLookSettings()["look.toml"]
@@ -47,10 +56,11 @@ export function useWidgets(
     const known = (id: string): Known => {
       const theirs = widgets.get(id)
       if (!theirs) return undefined
+      if (next && OLD_ONLY.has(id)) return "off"
       return runs(theirs.module, running) ? "shown" : "off"
     }
     return placed(bar, known, settings)
-  }, [bar, running, settings])
+  }, [bar, running, settings, next])
   const hosts = useContext(HostsContext)
   const shown = useHostsBy(shownOf, sameData)
   const machines = useMemo(
