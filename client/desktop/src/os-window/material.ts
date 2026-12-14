@@ -31,7 +31,8 @@ import { firstFrame } from "../look"
  * `made` is what the window is made with; `set` changes it while the
  * window shows, so the glass follows the look, even one that comes after
  * the window opened, as on a Mac's first start. Linux's transparent window
- * is made once: turning it on shows from the next start. `version` is the
+ * is made once: turning it on shows from the next start; a Mac's window
+ * is made with its vibrancy always (`always`). `version` is the
  * system's, asked on Windows alone.
  */
 export function systemMaterial(
@@ -40,11 +41,18 @@ export function systemMaterial(
 ): {
   made: BrowserWindowConstructorOptions
   set?: (shown: BrowserWindow, on: boolean) => void
+  always?: true
 } | null {
   return platform === "darwin"
     ? {
         made: { vibrancy: "under-window" },
         set: (shown, on) => shown.setVibrancy(on ? "under-window" : null),
+        // macOS makes a window's compositor see-through only as the
+        // window is made: vibrancy set later leaves it opaque, and what
+        // scrolls leaves its old frames behind. So the main window is
+        // made with it always, and `set` takes it off where the look
+        // has no glass.
+        always: true,
       }
     : platform !== "win32"
       ? { made: { transparent: true } }
@@ -190,13 +198,15 @@ export class Material extends Context.Service<
                     titleBarStyle: "hidden",
                     trafficLightPosition: buttonsAt(now),
                   }),
-                ...(glass ? material?.made : {}),
+                ...((glass || (isMain && material?.always)) && material?.made),
                 backgroundColor: glass
                   ? CLEAR
                   : ((now &&
                       firstFrame(now, nativeTheme.shouldUseDarkColors)) ??
                     (nativeTheme.shouldUseDarkColors ? "#0a0a0a" : "#ffffff")),
               })
+              if (isMain && !glass && material?.always)
+                material.set?.(opened, false)
               windows.add(opened)
               if (isMain) main = opened
               if (glass) clear = opened
