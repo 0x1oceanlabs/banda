@@ -78,7 +78,11 @@ test("a terminal's right click copies, pastes, selects all, clears and acts on a
     .poll(async () => {
       await canvas.click({ button: "right", position: below })
       const opened = await menu.isVisible()
-      if (opened) await page.keyboard.press("Escape")
+      if (opened) {
+        // An Escape before the menu takes the keys is the screen's (#3332).
+        await expect(menu).toBeFocused()
+        await page.keyboard.press("Escape")
+      }
       await expect(menu).toBeHidden()
       return opened
     })
