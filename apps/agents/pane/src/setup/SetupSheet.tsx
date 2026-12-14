@@ -12,7 +12,7 @@ import { Emblem, type EmblemOf } from "@banda/ui/components/emblem"
 import { Input } from "@banda/ui/components/input"
 import { SetupSheet as Sheet } from "@banda/ui/components/setup-sheet"
 import { loginOutput } from "../settings/login-output"
-import { headOf, rowOf } from "./setup"
+import { HISTORY, headOf, rowOf } from "./setup"
 
 export function SetupSheet({
   engine,
@@ -45,8 +45,7 @@ export function SetupSheet({
       onStart={() => engine.call("harnesses.setup_start", { harness })}
       onStop={() => engine.call("harnesses.setup_cancel", { harness })}
       done={done}
-      // Git's: a Harness runs without it.
-      alone="git"
+      alone={HISTORY}
       foot={setup.login ? "Banda never sees your password." : undefined}
     >
       {(act, busy) =>

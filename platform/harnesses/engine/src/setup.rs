@@ -475,11 +475,7 @@ impl Going {
             // Git holds back no other step: a Harness runs without it.
             match self.git().await {
                 Err(None) => return Err(None),
-                Err(Some(why)) => self.state.send_modify(|now| {
-                    if let Some(step) = now.steps.get_mut(GIT) {
-                        (step.state, step.note) = (StepState::Failed, Some(why));
-                    }
-                }),
+                Err(Some(why)) => self.set_saying(GIT, StepState::Failed, Some(&why)),
                 Ok(()) => self.set(GIT, StepState::Done),
             }
         }
@@ -499,8 +495,12 @@ impl Going {
             self.set(INSTALL, StepState::Done);
         }
         let project = self.project()?;
-        let now = signed_in(&self.accounts, &project, &self.harness).await;
-        if done(SIGN_IN) || now == Some(true) {
+        let now = if done(SIGN_IN) {
+            Some(true)
+        } else {
+            signed_in(&self.accounts, &project, &self.harness).await
+        };
+        if now == Some(true) {
             self.set(SIGN_IN, StepState::Done);
             return Ok(());
         }
@@ -555,16 +555,13 @@ impl Going {
             (self.accounts).install(&project, self.by, &self.harness.id, &self.git.line)
         };
         let job = job.map_err(|refused| Some(refused.message))?;
-        match self.follow(job).await {
-            // Stopped, it waits as it did before it ran.
-            Err(None) => {
-                self.set_saying(GIT, StepState::Waiting, Some(here.how));
-                return Err(None);
-            }
-            Err(Some(_)) => return Err(Some(here.refused.to_owned())),
-            Ok(()) => {}
+        let ended = self.follow(job).await;
+        // Stopped, it waits as it did before it ran.
+        if ended == Err(None) {
+            self.set_saying(GIT, StepState::Waiting, Some(here.how));
+            return Err(None);
         }
-        if !self.git.found() {
+        if ended.is_err() || !self.git.found() {
             return Err(Some(here.refused.to_owned()));
         }
         Ok(())

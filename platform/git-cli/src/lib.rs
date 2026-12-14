@@ -917,12 +917,11 @@ mod tests {
     #[test]
     fn the_wait_for_apples_installer_ends_on_git_and_fails_only_once_it_closed() {
         use std::time::{Duration, Instant};
-        let dir = std::env::temp_dir().join(format!("banda-apple-wait-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::tempdir().unwrap();
         // How it ends: its code, or none when it still waits after `wait`.
         let ends = |case: &str, installer: Option<f32>, git_at: Option<f32>, wait: f32| {
             let marker = format!("banda-stand-in-{case}-{}", std::process::id());
-            let git = dir.join(case);
+            let git = dir.path().join(case);
             let mut line = format!(
                 "app='[{}]{}'; has() {{ [ -e '{}' ]; }}; every=0.05; grace=20; ",
                 &marker[..1],
@@ -964,7 +963,6 @@ mod tests {
         assert_eq!(ends("slow", Some(3.0), None, 1.5), None);
         // Never seen: it waits, as before.
         assert_eq!(ends("unseen", None, None, 1.0), None);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A listing as `git config --show-scope -z` writes it, the probe
