@@ -190,7 +190,11 @@ it.live(
         const main = yield* open(true)
         const pane = yield* open(false)
         expect(main.made.backgroundColor).toBe("#fafafa")
-        expect(main.made.vibrancy).toBeUndefined()
+        // Made with its vibrancy, taken off at once: macOS makes the
+        // compositor see-through only as the window is made.
+        expect(main.made.vibrancy).toBe("under-window")
+        expect(main.set).toEqual([["vibrancy", null]])
+        expect(pane.made.vibrancy).toBeUndefined()
         yield* settle
         main.set.length = 0
         main.told.length = 0
