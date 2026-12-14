@@ -1,0 +1,213 @@
+/**
+ * The new window's overview (#2742, row 99; Alt+O): every open Task a
+ * small card over the window, its mark, its Project and its Panes, and
+ * the Panes in no Group apart below. A field at the top finds by name;
+ * the arrows move the pick, ↵ or a click goes there, as the sidebar's row
+ * goes (`pane.pick`), and the overview closes. What it draws is the
+ * Tiling's (`groupsOf`); it keeps only the pick and what is typed.
+ *
+ * The old window keeps its own overview, the workspaces' strips
+ * (`tiling/Overview.tsx`; ADR 0188, decision 7).
+ */
+import type { ProjectId, ProjectSummary } from "@banda/contract"
+import { BandaMark, MARK_WORDS } from "@banda/ui/components/banda-mark"
+import { projectLabel } from "@banda/ui/lib/projects"
+import { cn } from "@banda/ui/lib/utils"
+import type { Chime } from "@banda/ui/sound"
+import { SearchIcon } from "lucide-react"
+import { type KeyboardEvent, useMemo, useRef, useState } from "react"
+import { nameOf, useSaid } from "../registry"
+import type { Group } from "../tiling/card"
+import { useKeptNames } from "../tiling/kept"
+import type { Entry } from "../tiling/model"
+import type { Frame } from "../tiling/PaneFrame"
+
+/** The Panes a card names under its head; the rest as a count. */
+const NAMED = 3
+
+export function Overview({
+  groups,
+  called,
+  projectOf,
+  frame,
+  onClose,
+}: {
+  groups: readonly Group[]
+  /** How a Thread calls the Person: its mark, as its tab shows it. */
+  called: (entry: Entry) => Chime | undefined
+  projectOf: (project: ProjectId) => ProjectSummary | undefined
+  frame: Frame
+  onClose: () => void
+}) {
+  const said = useSaid()
+  const names = useKeptNames()
+  const label = (entry: Entry) =>
+    nameOf(entry.pane, said.get(entry.id), names.get(entry.id))
+  const [find, setFind] = useState("")
+  const found = useMemo(() => {
+    const words = find.trim().toLowerCase()
+    const finds = (group: Group) =>
+      !words ||
+      [group.lead, ...group.panes].some(
+        (entry) =>
+          entry &&
+          nameOf(entry.pane, said.get(entry.id), names.get(entry.id))
+            .title.toLowerCase()
+            .includes(words)
+      )
+    const shown = groups.filter(finds)
+    // The Tasks first, then the Panes of none, as the two sections stand.
+    return [
+      ...shown.filter((group) => group.lead),
+      ...shown.filter((group) => !group.lead),
+    ]
+  }, [groups, find, said, names])
+  const tasks = found.filter((group) => group.lead).length
+  const [picked, setPicked] = useState(() =>
+    Math.max(
+      0,
+      found.findIndex((group) => group.on)
+    )
+  )
+  const at = Math.min(picked, found.length - 1)
+  const grid = useRef<HTMLDivElement>(null)
+
+  const go = (group: Group | undefined) => {
+    const entry = group?.lead ?? group?.panes[0]
+    if (!entry) return
+    frame.run("pane.pick", { entry: entry.id })
+    onClose()
+  }
+  // As many cards a row as the grid draws: up and down go a row.
+  const across = () =>
+    grid.current
+      ? getComputedStyle(grid.current).gridTemplateColumns.split(" ").length
+      : 1
+  const onKeyDown = (event: KeyboardEvent) => {
+    const by = {
+      ArrowLeft: -1,
+      ArrowRight: 1,
+      ArrowUp: -across(),
+      ArrowDown: across(),
+    }[event.key]
+    if (by !== undefined) {
+      event.preventDefault()
+      setPicked(Math.min(found.length - 1, Math.max(0, at + by)))
+    } else if (event.key === "Enter") {
+      event.preventDefault()
+      go(found[at])
+    } else if (event.key === "Escape") {
+      event.preventDefault()
+      onClose()
+    }
+  }
+
+  const card = (group: Group, g: number) => {
+    const head = group.lead ?? group.panes[0]
+    const { title, Icon } = label(head)
+    const call = group.lead && called(group.lead)
+    const rest = group.lead ? group.panes : []
+    return (
+      <button
+        key={head.id}
+        type="button"
+        data-overview-card={head.id}
+        aria-current={g === at}
+        className={cn(
+          "flex min-w-0 flex-col gap-1 rounded-tile border bg-tile p-3 text-left text-ui outline-none",
+          g === at && "ring-2 ring-ring"
+        )}
+        onMouseDown={(event) => event.preventDefault()}
+        onMouseEnter={() => setPicked(g)}
+        onClick={() => go(group)}
+      >
+        <span className="flex min-w-0 items-center gap-1.5">
+          {call ? (
+            <BandaMark
+              variant="agent"
+              state={call}
+              playful={0}
+              className="size-3.5 shrink-0"
+            />
+          ) : (
+            Icon && <Icon className="size-3.5 shrink-0" />
+          )}
+          <span className="min-w-0 truncate font-medium">{title}</span>
+        </span>
+        <span className="flex min-w-0 gap-2 text-meta text-muted-foreground">
+          <span className="truncate">
+            {projectLabel(projectOf(head.project))}
+          </span>
+          {call && <span className="shrink-0">{MARK_WORDS[call]}</span>}
+        </span>
+        {rest.length > 0 && (
+          <span className="mt-1 flex min-w-0 flex-col gap-1 text-meta text-muted-foreground">
+            {rest.slice(0, NAMED).map((pane) => {
+              const one = label(pane)
+              return (
+                <span
+                  key={pane.id}
+                  className="flex min-w-0 items-center gap-1.5"
+                >
+                  {one.Icon && <one.Icon className="size-3 shrink-0" />}
+                  <span className="truncate">{one.title}</span>
+                </span>
+              )
+            })}
+            {rest.length > NAMED && <span>+{rest.length - NAMED} more</span>}
+          </span>
+        )}
+      </button>
+    )
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-label="Overview of every window"
+      data-overview=""
+      className="absolute inset-0 z-20 flex flex-col gap-3 overflow-y-auto bg-desk p-4"
+    >
+      <div className="flex items-center gap-3 text-ui text-muted-foreground">
+        <label className="flex h-8 w-full max-w-sm items-center gap-2 rounded-control border bg-tile px-2.5">
+          <SearchIcon className="size-3.5 shrink-0" />
+          <input
+            autoFocus
+            value={find}
+            placeholder="Find a Task or a Pane"
+            aria-label="Find a Task or a Pane"
+            className="min-w-0 flex-1 bg-transparent text-foreground outline-none"
+            onChange={(event) => {
+              setFind(event.target.value)
+              setPicked(0)
+            }}
+            onKeyDown={onKeyDown}
+          />
+        </label>
+        <span className="ml-auto shrink-0">Alt+O or Esc: back</span>
+      </div>
+      {found.length === 0 && (
+        <p className="text-ui text-muted-foreground">
+          Nothing open by that name
+        </p>
+      )}
+      <div
+        ref={grid}
+        className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3"
+      >
+        {tasks > 0 && (
+          <h3 className="col-span-full text-meta text-muted-foreground">
+            Open · {tasks}
+          </h3>
+        )}
+        {found.slice(0, tasks).map(card)}
+        {found.length > tasks && (
+          <h3 className="col-span-full mt-1 text-meta text-muted-foreground">
+            Panes of no Task · {found.length - tasks}
+          </h3>
+        )}
+        {found.slice(tasks).map((group, g) => card(group, tasks + g))}
+      </div>
+    </div>
+  )
+}

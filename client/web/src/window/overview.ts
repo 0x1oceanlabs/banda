@@ -4,6 +4,9 @@
  */
 import { useCallback, useState } from "react"
 
+/** The overview's state and its doors, as the window keeps them. */
+export type OverviewShown = ReturnType<typeof useOverviewShown>
+
 export function useOverviewShown() {
   const [overviewState, setOverview] = useState<"closed" | "open" | "closing">(
     "closed"

@@ -294,6 +294,7 @@ export function Shell({
                       covered={covered || sides.across}
                       inset={sideWidth}
                       zoomed={zoomed}
+                      overview={shown}
                     />
                   )}
                   {ready && !next && (
@@ -368,7 +369,7 @@ export function Shell({
                       sheet: <Sheet state={sheet} shell={parts} />,
                     }}
                   />
-                  {overview && (
+                  {overview && !next && (
                     <Overview
                       open={overviewState === "open"}
                       onExited={leftOverview}
