@@ -25,20 +25,29 @@ const sitesOf = (values: unknown): Sites => {
 /**
  * Follows the sites of `engine`'s machine until the return is called:
  * its engine says each machine file as it is first, and again as it
- * changes, and `heard` hears `browser.toml`'s sites read each time, the
- * newest read only. A read refused, as while its machine is away, says
- * nothing.
+ * changes, and `heard` hears `browser.toml`'s sites as they read
+ * otherwise, of the newest read only. A read refused, as while its
+ * machine is away, says nothing.
  */
 export function followSites(
   engine: Engine,
   heard: (sites: Sites) => void
 ): () => void {
-  let current = true
+  // Each read's number: an answer counts while its read is the last, and
+  // none after the return was called, which counts one more.
   let asked = 0
+  let said: string | undefined
   const read = () => {
     const mine = ++asked
-    return engine.call("keys.settings_read", { file: BROWSER_FILE.name }).then(
-      ({ values }) => current && mine === asked && heard(sitesOf(values)),
+    void engine.call("keys.settings_read", { file: BROWSER_FILE.name }).then(
+      ({ values }) => {
+        if (mine !== asked) return
+        const sites = sitesOf(values)
+        const now = JSON.stringify(sites)
+        if (now === said) return
+        said = now
+        heard(sites)
+      },
       () => undefined
     )
   }
@@ -47,12 +56,12 @@ export function followSites(
     "keys.settings_changed",
     {},
     ({ file }) => {
-      if (file === BROWSER_FILE.name) void read()
+      if (file === BROWSER_FILE.name) read()
     },
     () => undefined
   )
   return () => {
-    current = false
+    asked += 1
     stop()
   }
 }
