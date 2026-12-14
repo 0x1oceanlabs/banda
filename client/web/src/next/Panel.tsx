@@ -209,12 +209,13 @@ export function Doors({
 }) {
   const keyOf = useKeyLabel()
   const { run } = useMemo(() => menuOf(frame, entry), [frame, entry])
-  const key = keyOf("pane.zoom")
-  const zoom = zoomed ? "Back in the card" : "Over the whole window"
   return (
     <>
       <Tool
-        says={key ? `${zoom} · ${key}` : zoom}
+        says={keyOf(
+          "pane.zoom",
+          zoomed ? "Back in the card" : "Over the whole window"
+        )}
         pressed={zoomed}
         onClick={() => run("pane.zoom")}
       >

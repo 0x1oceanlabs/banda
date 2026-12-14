@@ -140,23 +140,22 @@ export const Card = memo(function Card({
     }),
     [frame]
   )
-  // Each Pane's doors, made once for what they say (rows 97 and 98).
+  // Each Pane's doors (rows 97 and 98), made again only as the Panes,
+  // the zoom or the Panes away change, so a tile's memo holds.
+  const ids = every.map((entry) => entry.id).join(" ")
   const doors = useMemo(
     () =>
       new Map(
-        every.map((entry) => [
-          entry.id,
-          away.has(entry.id) ? undefined : (
-            <Doors
-              key={entry.id}
-              entry={entry.id}
-              zoomed={entry.id === zoomed}
-              frame={own}
-            />
-          ),
-        ])
+        ids
+          .split(" ")
+          .map((id) => [
+            id,
+            away.has(id) ? undefined : (
+              <Doors entry={id} zoomed={id === zoomed} frame={own} />
+            ),
+          ])
       ),
-    [every, zoomed, away, own]
+    [ids, zoomed, away, own]
   )
   const asked = useSelected(closing.subscribe, closing.get)
   // Each tile is told whether it shows, as the Strip tells its own (ADR
@@ -394,12 +393,10 @@ export const Card = memo(function Card({
                 actions={
                   !place
                     ? undefined
-                    : entry === lead
-                      ? zoom
-                        ? doors.get(entry.id)
-                        : tabs
-                          ? undefined
-                          : head
+                    : entry === lead && !zoom
+                      ? tabs
+                        ? undefined
+                        : head
                       : doors.get(entry.id)
                 }
                 hidden={!place}
@@ -409,11 +406,9 @@ export const Card = memo(function Card({
                     ? "tab"
                     : entry === lead
                       ? "lead"
-                      : entry.id === zoom
-                        ? "whole"
-                        : tabs
-                          ? "tab"
-                          : "whole"
+                      : tabs
+                        ? "tab"
+                        : "whole"
                 }
               />
             </Aside>
