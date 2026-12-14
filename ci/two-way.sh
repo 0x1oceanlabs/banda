@@ -13,7 +13,9 @@
 #   ci/two-way.sh <new> <old>   each folder holds a `banda`
 #
 # The container is ci/Dockerfile's Ubuntu, as ci/server.sh runs it, with
-# docker or podman; BANDA_SERVER_IMAGE names another.
+# docker or podman; BANDA_SERVER_IMAGE names another. Where neither is,
+# `ci/two-way.sh --inside <new> <old>` runs the rounds as they are, with
+# HOME a folder of its own.
 set -euo pipefail
 
 if [[ ${1:-} != --inside ]]; then
@@ -37,9 +39,10 @@ if [[ ${1:-} != --inside ]]; then
     --volume "$new/banda:/opt/new/banda:ro" \
     --volume "$old/banda:/opt/old/banda:ro" \
     --volume "$here/two-way.sh:/opt/two-way.sh:ro" \
-    "$image" bash /opt/two-way.sh --inside
+    "$image" bash /opt/two-way.sh --inside /opt/new /opt/old
   exit 0
 fi
+new=$2 old=$3
 
 # Inside the container from here.
 mkdir -p "$HOME"
@@ -55,15 +58,14 @@ fail() {
 field() { grep -o "\"$1\":\"[^\"]*\"" | head -1 | cut -d'"' -f4; }
 # The methods a `banda` has, a name a line, as it lists them without an
 # engine.
-methods() { "$1" methods --json | grep -o '"name":"[a-z_]*\.[a-z_.]*"' | cut -d'"' -f4 | sort -u; }
+methods() { "$1" methods --json | grep -o '^{"method":"[a-z_]*\.[a-z_.]*"' | cut -d'"' -f4 | sort -u; }
 
-for side in new old; do
-  echo "$side: $(/opt/$side/banda --version | head -1)"
-done
+echo "new: $("$new/banda" --version | head -1)"
+echo "old: $("$old/banda" --version | head -1)"
 
 # One round: `engine` serves, `caller` calls it.
 round() {
-  local engine=/opt/$1/banda caller=/opt/$2/banda
+  local engine=${!1}/banda caller=${!2}/banda
   step "The $1 engine, called by the $2 banda"
   # Both find the one engine by these, whatever Banda each is.
   export BANDA_STATE=$HOME/$1/state BANDA_CONFIG=$HOME/$1/config BANDA_CACHE=$HOME/$1/cache
@@ -77,10 +79,11 @@ round() {
   done
   [[ -f $BANDA_STATE/engine.json ]] || fail "banda serve said nowhere it listens in a minute"
 
-  "$caller" status || fail "the $2 banda opens no session with the $1 engine"
+  "$caller" status >"$HOME/$1.status" || fail "the $2 banda opens no session with the $1 engine"
+  echo "a session: $(field version <"$HOME/$1.status") serves, $(field channel <"$HOME/$1.status")"
 
   local project
-  project=$("$caller" call projects.create '{"name":"Work"}' | field id)
+  project=$("$caller" call projects.create "{\"name\":\"Work $1\"}" | field id)
   [[ -n $project ]] || fail "projects.create named no Project"
   "$caller" call agents.tasks '{}' --project "$project" | grep -q '"tasks"' ||
     fail "agents.tasks listed no Tasks"
