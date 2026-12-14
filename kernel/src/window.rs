@@ -26,7 +26,7 @@ use crate::{Nothing, Participant, PersonId, ProjectId, Refusal, Stream};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 use ts_rs::TS;
@@ -156,9 +156,9 @@ impl State {
     }
 }
 
-/// The road: who holds it, and what waits for an answer.
-#[derive(Default)]
-pub(crate) struct Window(Mutex<State>);
+/// The road: who holds it, and what waits for an answer; and the
+/// machine's members, who say whose each window is.
+pub(crate) struct Window(Mutex<State>, Arc<Members>);
 
 /// The window, which calls its own methods, never asks strictly (ADR
 /// 0171, decision 4).
@@ -179,17 +179,6 @@ crate::methods! {
         /// road: a request that shows them something comes here first.
         call touched(Nothing) -> (), Run;
     }
-}
-
-/// The Person a window's call is made by: the router names them as this
-/// machine does ([`crate::Members::own`]). `Run` lets no one else here.
-fn person(by: Participant) -> Result<PersonId, Refusal> {
-    let Participant::Person(person) = by else {
-        return Err(Refusal::forbidden(
-            "Only a Person's window holds the road to it.",
-        ));
-    };
-    Ok(person)
 }
 
 /// The session a call runs in, if any.
@@ -215,6 +204,21 @@ fn late(within: Duration) -> Refusal {
 }
 
 impl Window {
+    pub(crate) fn of(members: Arc<Members>) -> Window {
+        Window(Mutex::default(), members)
+    }
+
+    /// The Person a window's call is made by, by the name this machine
+    /// knows them by. `Run` lets no one else here.
+    fn person(&self, by: Participant) -> Result<PersonId, Refusal> {
+        let Participant::Person(person) = by else {
+            return Err(Refusal::forbidden(
+                "Only a Person's window holds the road to it.",
+            ));
+        };
+        Ok(self.1.named(person))
+    }
+
     pub(crate) async fn call(
         &self,
         by: Participant,
@@ -234,7 +238,7 @@ impl Window {
     }
 
     async fn requests(&self, by: Participant, holding: Holding) -> Result<Stream, Refusal> {
-        let person = person(by)?;
+        let person = self.person(by)?;
         let (send, hear) = mpsc::channel(QUEUE);
         let session = session();
         let can = holding.can.unwrap_or_else(|| vec![Can::Act, Can::Browser]);
@@ -258,7 +262,7 @@ impl Window {
                 "This session holds no road to a window: only a window that hears window.requests says it was touched.",
             )
         };
-        let session = SESSION.try_with(|session| *session).map_err(|_| none())?;
+        let session = session().ok_or_else(none)?;
         let mut state = self.0.lock().unwrap();
         let holder = (state.hearing().iter_mut()).find(|holder| holder.session == Some(session));
         holder.ok_or_else(none)?.touched = Some(Instant::now());
@@ -266,11 +270,11 @@ impl Window {
     }
 
     async fn answer(&self, by: Participant, answer: WindowAnswer) -> Result<(), Refusal> {
-        let (person, session) = (person(by)?, session());
+        let (person, session) = (self.person(by)?, session());
         // Only the window the request went to answers it; to any other it
         // is as unknown as one that never was.
         let answered = (self.0.lock().unwrap().holders.iter_mut())
-            .filter(|holder| holder.person == person && holder.session == session)
+            .filter(|holder| holder.is(&self.1, person) && holder.session == session)
             .find_map(|holder| holder.waiting.remove(&answer.request));
         let answered = answered.ok_or_else(|| {
             Refusal::not_found(format!(
@@ -288,15 +292,13 @@ impl Window {
     /// Whether a window that can do `need` holds the road and hears it
     /// still: anyone's, or with `by`, one of the Person it stands as
     /// ([`Members::own`]), whom [`Window::ask`] would ask.
-    pub(crate) fn open(&self, need: Can, members: &Members, by: Option<&Participant>) -> bool {
-        let whose = match by.map(|by| members.own(by)) {
-            Some(Ok(whose)) => Some(whose),
-            Some(Err(_)) => return false,
-            None => None,
+    pub(crate) fn open(&self, need: Can, by: Option<&Participant>) -> bool {
+        let Ok(whose) = by.map(|by| self.1.own(by)).transpose() else {
+            return false;
         };
         let mut state = self.0.lock().unwrap();
         state.hearing().iter().any(|holder| {
-            holder.can.contains(&need) && whose.is_none_or(|whose| holder.is(members, whose))
+            holder.can.contains(&need) && whose.is_none_or(|whose| holder.is(&self.1, whose))
         })
     }
 
@@ -304,28 +306,23 @@ impl Window {
     /// ([`Members::own`]), touched last or else the newest, and waits for
     /// its answer, at most `within`. Refused where `by`'s Person is not
     /// known, with no window asked.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "a request as its asker makes it, and who the members are"
-    )]
     pub(crate) async fn ask(
         &self,
         need: Can,
         method: String,
         project: ProjectId,
         by: Participant,
-        members: &Members,
         params: Value,
         within: Duration,
     ) -> Result<Value, Refusal> {
-        let whose = members.own(&by)?;
+        let whose = self.1.own(&by)?;
         let (id, send, answer) = {
             let mut state = self.0.lock().unwrap();
             let id = state.next;
             state.next += 1;
             // Touched last, else the newest: a touch outranks none.
             let holder = (state.hearing().iter_mut().enumerate())
-                .filter(|(_, holder)| holder.is(members, whose) && holder.can.contains(&need))
+                .filter(|(_, holder)| holder.is(&self.1, whose) && holder.can.contains(&need))
                 .max_by_key(|(at, holder)| (holder.touched, *at))
                 .map(|(_, holder)| holder);
             let holder = holder.ok_or_else(not_open)?;
@@ -375,6 +372,12 @@ mod tests {
     /// The Person whose windows these are; another's is Bob's.
     static ANN: std::sync::LazyLock<PersonId> = std::sync::LazyLock::new(PersonId::new);
 
+    /// The road of a machine whose one member is Ann; Bob, no member,
+    /// is named by his own ID.
+    fn road() -> Window {
+        Window::of(Arc::new(Members::of(*ANN)))
+    }
+
     fn person() -> Participant {
         Participant::Person(*ANN)
     }
@@ -391,7 +394,6 @@ mod tests {
             "notes.show".into(),
             ProjectId::new(),
             by,
-            &Members::of(*ANN),
             params,
             within,
         ))
@@ -452,13 +454,13 @@ mod tests {
 
     #[tokio::test]
     async fn with_no_window_the_ask_is_refused_at_once() {
-        let window = Window::default();
+        let window = road();
         assert_eq!(ask(&window, SOON).await, Err(not_open()));
     }
 
     #[tokio::test]
     async fn the_window_hears_a_request_and_its_answer_comes_back() {
-        let window = Arc::new(Window::default());
+        let window = Arc::new(road());
         let mut hear = hold(&window).await;
         let asking = asking(&window);
         let asked = heard(&mut hear).await;
@@ -475,7 +477,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_refusal_from_the_window_is_the_askers() {
-        let window = Arc::new(Window::default());
+        let window = Arc::new(road());
         let mut hear = hold(&window).await;
         let asking = asking(&window);
         let asked = heard(&mut hear).await;
@@ -491,7 +493,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_late_answer_is_refused_and_says_it_may_have_run() {
-        let window = Window::default();
+        let window = road();
         let _hear = hold(&window).await;
         let refusal = ask(&window, Duration::from_millis(20)).await.unwrap_err();
         assert_eq!(refusal.code, Code::MayHaveRun);
@@ -500,7 +502,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_window_touched_last_hears_and_one_touched_none_the_newest() {
-        let window = Arc::new(Window::default());
+        let window = Arc::new(road());
         let mut desk = hold_in(&window, 1, &[Can::Act, Can::Browser]).await;
         let mut phone = hold_in(&window, 2, &[Can::Act]).await;
         let newest = asking(&window);
@@ -532,7 +534,7 @@ mod tests {
 
     #[tokio::test]
     async fn two_touches_leave_the_road_as_one_does() {
-        let window = Arc::new(Window::default());
+        let window = Arc::new(road());
         let mut desk = hold_in(&window, 1, &[Can::Act]).await;
         let mut phone = hold_in(&window, 2, &[Can::Act]).await;
         touch(&window, 1).await.unwrap();
@@ -563,7 +565,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_request_goes_to_the_window_that_can_whoever_was_touched() {
-        let window = Arc::new(Window::default());
+        let window = Arc::new(road());
         let mut desk = hold_in(&window, 1, &[Can::Act, Can::Browser]).await;
         let _phone = hold_in(&window, 2, &[Can::Act]).await;
         touch(&window, 2).await.unwrap();
@@ -579,7 +581,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_request_is_never_asked_again_of_another_window() {
-        let window = Arc::new(Window::default());
+        let window = Arc::new(road());
         let mut desk = hold_in(&window, 1, &[Can::Act, Can::Browser]).await;
         let mut phone = hold_in(&window, 2, &[Can::Act]).await;
         let asked = asking(&window);
@@ -591,7 +593,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_window_that_lets_a_request_go_unanswered_loses_its_touch() {
-        let window = Arc::new(Window::default());
+        let window = Arc::new(road());
         let mut dead = hold_in(&window, 1, &[Can::Act]).await;
         touch(&window, 1).await.unwrap();
         let mut again = hold_in(&window, 2, &[Can::Act]).await;
@@ -607,7 +609,7 @@ mod tests {
 
     #[tokio::test]
     async fn only_the_session_that_holds_the_road_says_it_was_touched() {
-        let window = Window::default();
+        let window = road();
         let _desk = hold_in(&window, 1, &[Can::Act]).await;
         let refused = touch(&window, 2).await.unwrap_err();
         assert_eq!(refused.code, Code::Conflict);
@@ -622,7 +624,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_session_that_takes_the_road_again_ends_its_own_earlier_hold() {
-        let window = Arc::new(Window::default());
+        let window = Arc::new(road());
         let mut old = hold_in(&window, 1, &[Can::Act]).await;
         let first = asking(&window);
         heard(&mut old).await;
@@ -638,7 +640,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_window_that_stops_hearing_refuses_what_it_was_asked() {
-        let window = Arc::new(Window::default());
+        let window = Arc::new(road());
         let mut hear = hold(&window).await;
         let asking = asking(&window);
         heard(&mut hear).await;
@@ -649,7 +651,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_request_for_ann_never_reaches_bobs_window_though_he_touched_it_last() {
-        let window = Arc::new(Window::default());
+        let window = Arc::new(road());
         let mut anns = hold_in(&window, 1, &[Can::Act]).await;
         let bob = Participant::Person(PersonId::new());
         let held = window.stream(bob, "requests", json!({ "can": [Can::Act] }));
@@ -680,18 +682,14 @@ mod tests {
         drop(anns);
         let none = ask(&window, SOON).await;
         assert_eq!(none, Err(not_open()), "Bob's window is no window of Ann's");
-        let members = Members::of(*ANN);
-        assert!(
-            !window.open(Can::Act, &members, Some(&person())),
-            "none of Ann's"
-        );
-        assert!(window.open(Can::Act, &members, Some(&bob)), "Bob's");
-        assert!(window.open(Can::Act, &members, None), "anyone's");
+        assert!(!window.open(Can::Act, Some(&person())), "none of Ann's");
+        assert!(window.open(Can::Act, Some(&bob)), "Bob's");
+        assert!(window.open(Can::Act, None), "anyone's");
     }
 
     #[tokio::test]
     async fn only_a_person_holds_the_road() {
-        let window = Window::default();
+        let window = road();
         let agent = Participant::Agent(crate::AgentId::new());
         let refused = window.stream(agent, "requests", Value::Null).await;
         assert_eq!(refused.unwrap_err().code, Code::Forbidden);
