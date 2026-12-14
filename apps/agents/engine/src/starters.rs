@@ -376,6 +376,7 @@ mod tests {
                 answered_by: Some(Participant::Person(dan)),
                 answered_at: None,
                 about: None,
+                on: None,
             },
         };
         store::insert_item(&sql, first, &question, None).unwrap();

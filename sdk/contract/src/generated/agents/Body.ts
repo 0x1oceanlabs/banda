@@ -131,7 +131,13 @@ answered_at?: number,
  * drawn with: enough to decide by with nothing else of the Task
  * read (ADR 0191). An Agent's own `ask` says it (`own_asks.rs`).
  */
-about?: string, } | { "kind": "notice", text: string, } | { "kind": "moved", from: string, to: string, how: Moved, } | { "kind": "visual", visual: VisualId, title: string, height: number, 
+about?: string, 
+/**
+ * What it decides, by its one form: a pull request's or an
+ * issue's page (`banda_forge`), so another Task finds it by that
+ * (#3445).
+ */
+on?: string, } | { "kind": "notice", text: string, } | { "kind": "moved", from: string, to: string, how: Moved, } | { "kind": "visual", visual: VisualId, title: string, height: number, 
 /**
  * How tall the page laid out at each of several widths, as the
  * window found when it showed; none without a window.

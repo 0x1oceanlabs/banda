@@ -295,6 +295,7 @@ mod tests {
             app: None,
             moves_to: None,
             about: None,
+            on: None,
             note: None,
         };
         assert_eq!(woken(&timed, &asked, agent, NOW), Some(Wake::Question));

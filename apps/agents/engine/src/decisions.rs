@@ -6,13 +6,24 @@
 
 use crate::model::{Body, ItemId, QuestionState, ThreadId};
 use crate::{own_asks, store};
-use banda_kernel::{Error, Participant};
+use banda_kernel::{Error, Participant, Refusal};
 use rusqlite::Connection;
-use serde::Serialize;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// How many it reads, the latest.
 const MOST: u32 = 50;
+
+/// Which decisions to read.
+#[derive(Deserialize, TS, JsonSchema)]
+#[ts(export_to = "agents/")]
+pub struct DecisionsAsk {
+    /// Only those on this pull request's or issue's page.
+    #[ts(optional)]
+    #[serde(default)]
+    pub on: Option<String>,
+}
 
 /// The decisions of a Project, the latest asked first.
 #[derive(Serialize, TS)]
@@ -35,6 +46,10 @@ pub struct Decision {
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub about: Option<String>,
+    /// What it decides: a pull request's or an issue's page.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on: Option<String>,
     /// The answers it offered, by name.
     pub answers: Vec<String>,
     /// Open, answered, or closed unanswered.
@@ -61,9 +76,10 @@ pub struct Decision {
     pub asked: i64,
 }
 
-/// Every Question asked with `ask` in this Project.
-pub fn read(sql: &Connection) -> Result<Decisions, Error> {
-    let asked = store::asked_by(sql, own_asks::APP, MOST)?;
+/// Every Question asked with `ask` in this Project; with `on`, made whole
+/// by [`subject`], those that decide it.
+pub fn read(sql: &Connection, on: Option<&str>) -> Result<Decisions, Error> {
+    let asked = store::asked_by(sql, own_asks::APP, on, MOST)?;
     let decisions = (asked.into_iter())
         .filter_map(|(task, task_title, item)| {
             let Body::Question {
@@ -75,6 +91,7 @@ pub fn read(sql: &Connection) -> Result<Decisions, Error> {
                 answered_by,
                 answered_at,
                 about,
+                on,
                 ..
             } = item.body
             else {
@@ -94,6 +111,7 @@ pub fn read(sql: &Connection) -> Result<Decisions, Error> {
                 item: item.id,
                 title,
                 about,
+                on,
                 answers,
                 state,
                 answer: chosen.map(str::to_owned),
@@ -105,4 +123,38 @@ pub fn read(sql: &Connection) -> Result<Decisions, Error> {
         })
         .collect();
     Ok(Decisions { decisions })
+}
+
+/// What a decision is on, in its one form, `PullRef::url`: a pull
+/// request's or an issue's page, which two Tasks write alike, an issue's
+/// as a pull request's, which GitHub opens as the issue. A bare `#42`
+/// names no repository, so it is refused.
+pub fn subject(on: &str) -> Result<String, Refusal> {
+    let page = banda_forge::parse_page(on).map(|subject| subject.url());
+    page.ok_or_else(|| {
+        Refusal::invalid(format!(
+            "\"{}\" is no pull request's or issue's page: give its whole address, as \
+             GitHub shows it.",
+            on.trim()
+        ))
+    })
+}
+
+/// The latest answer the Person gave on `on` in this Project, by when
+/// they gave it, as a line that tells it, or none: what an Agent that
+/// asks again is told.
+pub fn answered_before(sql: &Connection, on: &str) -> Result<Option<String>, Error> {
+    let decisions = read(sql, Some(on))?.decisions;
+    let Some(last) = (decisions.into_iter())
+        .filter(|decision| decision.state == QuestionState::Answered)
+        .max_by_key(|decision| decision.answered.unwrap_or(decision.asked))
+    else {
+        return Ok(None);
+    };
+    let (title, task) = (&last.title, &last.task_title);
+    let answer = own_asks::answered(title, last.answer.as_deref(), last.words.as_deref())
+        .unwrap_or_else(|| format!("Your Person skipped \"{title}\"."));
+    Ok(Some(format!(
+        "Asked before in the Task \"{task}\": {answer} The latest answer stands."
+    )))
 }

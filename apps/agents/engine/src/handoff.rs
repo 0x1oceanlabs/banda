@@ -383,6 +383,7 @@ mod tests {
                 answered_by: None,
                 answered_at: None,
                 about: None,
+                on: None,
                 note: None,
                 held: None,
             },

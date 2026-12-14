@@ -16,6 +16,7 @@
 //! what they are about.
 
 use crate::asks::{self, Ask};
+use crate::decisions;
 use crate::model::{Body, Field, FieldValue, Input, ItemId, OptionChoice, ThreadId, Values};
 use crate::rules::message::own_thread;
 use crate::rules::title::a_line;
@@ -56,19 +57,20 @@ pub const ASKED: &str = "Your Person sees the Question in your Task, wherever th
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct AskPerson {
-    /// The Task that asks, when a Person asks for it: an Agent's is its
-    /// own.
-    #[serde(default)]
+    /// The Task that asks, if a Person asks: an Agent's is its own.
     pub task: Option<ThreadId>,
     /// The question, in one line.
     pub title: String,
     /// What it is about, for one who read nothing of your Task: what is
-    /// decided, what each answer leads to. Markdown, as a reply: a table,
-    /// a picture by its path, a `mermaid` block.
+    /// decided, what each answer leads to. Markdown: a table, a picture by
+    /// its path, a `mermaid` block.
     pub about: String,
-    /// The answers, two to eight. Your Person may always answer in their
-    /// own words.
+    /// Two to eight answers. Your Person may always answer in their own
+    /// words.
     pub choices: Vec<AskChoice>,
+    /// Its PR's or issue's page.
+    #[ts(optional)]
+    pub on: Option<String>,
 }
 
 /// One answer an Agent offers.
@@ -78,10 +80,8 @@ pub struct AskChoice {
     /// Its name, a few words.
     pub name: String,
     /// One line under it: what it leads to.
-    #[serde(default)]
     pub note: Option<String>,
-    /// What it looks like, in markdown: a mock's picture, a table, code.
-    #[serde(default)]
+    /// What it looks like, in markdown: a mock's picture, a table.
     pub preview: Option<String>,
     /// The one you would choose; at most one.
     #[serde(default)]
@@ -91,7 +91,10 @@ pub struct AskChoice {
 /// Asks the Person of `author`'s own Task to decide: an Agent's Question
 /// is its own Task's, whatever it names, as only the Task that knows asks
 /// (ADR 0191, decision 1). A Person names the Task they ask for.
-pub fn ask(tx: &mut Tx<'_>, author: Participant, ask: AskPerson) -> Result<(), Error> {
+///
+/// Asked `on` what was answered before in the Project, it is asked all
+/// the same, and says that answer: the latest stands (#3445).
+pub fn ask(tx: &mut Tx<'_>, author: Participant, ask: AskPerson) -> Result<String, Error> {
     let thread = match (author, ask.task) {
         (Participant::Agent(agent), _) => own_thread(store::thread_of(tx.sql(), agent)?)?,
         (Participant::Person(_) | Participant::Machine(_), Some(task)) => task,
@@ -115,6 +118,12 @@ pub fn ask(tx: &mut Tx<'_>, author: Participant, ask: AskPerson) -> Result<(), E
     if ask.choices.iter().filter(|choice| choice.pick).count() > 1 {
         return Err(Refusal::invalid("Only one answer is your pick.").into());
     }
+    let on = ask.on.as_deref().map(decisions::subject).transpose()?;
+    let before = (on
+        .as_deref()
+        .map(|on| decisions::answered_before(tx.sql(), on)))
+    .transpose()?
+    .flatten();
     // Its place names an answer: the names are the Agent's words, and
     // may change in none of what the Thread keeps.
     let place = |at: usize| (at + 1).to_string();
@@ -178,6 +187,7 @@ pub fn ask(tx: &mut Tx<'_>, author: Participant, ask: AskPerson) -> Result<(), E
         ],
         form: Some(vec![answers, own]),
         about: Some(about),
+        on,
         ..Ask::default()
     };
     asks::write(
@@ -186,7 +196,11 @@ pub fn ask(tx: &mut Tx<'_>, author: Participant, ask: AskPerson) -> Result<(), E
         (thread, turn, ItemId::new()),
         question,
         APP.to_owned(),
-    )
+    )?;
+    Ok(match before {
+        Some(before) => format!("{before} {ASKED}"),
+        None => ASKED.to_owned(),
+    })
 }
 
 /// Whether `thread`'s Agent asks its Person other than with `ask`: a
@@ -275,19 +289,27 @@ pub(crate) fn rows(form: &[Field]) -> Option<&[OptionChoice]> {
 
 /// What the Agent is told of an answer to the Question `title`.
 fn says(title: &str, form: &[Field], answer: &str, values: Option<&Values>) -> String {
-    match chosen(form, answer, values) {
+    let (chosen, own) = chosen(form, answer, values);
+    answered(title, chosen, own).unwrap_or_else(|| {
+        format!(
+            "Your Person skipped \"{title}\" and chose none of its answers: go on as you judge \
+             best, or ask them another way."
+        )
+    })
+}
+
+/// How the Person answered the Question `title`, as an Agent is told it,
+/// by the answer they chose and their own words; none when they skipped
+/// it.
+pub(crate) fn answered(title: &str, chosen: Option<&str>, own: Option<&str>) -> Option<String> {
+    Some(match (chosen, own) {
         (Some(chosen), Some(own)) => {
             format!("Your Person answered \"{title}\": {chosen}. They added: {own}")
         }
         (Some(chosen), None) => format!("Your Person answered \"{title}\": {chosen}."),
-        (None, Some(own)) => {
-            format!("Your Person answered \"{title}\" in their own words: {own}")
-        }
-        _ => format!(
-            "Your Person skipped \"{title}\" and chose none of its answers: go on as you judge \
-             best, or ask them another way."
-        ),
-    }
+        (None, Some(own)) => format!("Your Person answered \"{title}\" in their own words: {own}"),
+        (None, None) => return None,
+    })
 }
 
 #[cfg(test)]

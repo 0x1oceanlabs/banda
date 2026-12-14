@@ -963,9 +963,10 @@ banda_kernel::methods! {
         /// What your Person decided in this Project: the latest 50
         /// Questions its Agents asked with `ask`, open or answered, with
         /// its Task, what it is about, the answers offered, what they
-        /// answered, who and when. Read an answer here, rather than have
-        /// it typed to you again.
-        call decisions(Nothing) -> decisions::Decisions, Read, tool "decisions", seldom;
+        /// answered, who and when; with `on`, those on that pull
+        /// request's or issue's page. Read an answer here, rather than
+        /// have it typed to you again.
+        call decisions(decisions::DecisionsAsk) -> decisions::Decisions, Read, tool "decisions", seldom;
         /// Goes on with a turn a usage limit stopped on account `harness`,
         /// as a limit's card does (ADR 0078, decision 6): its Thread wakes
         /// if it was put off, moves there, and the turn's message goes
@@ -1643,8 +1644,14 @@ impl Agents {
         .await
     }
 
-    async fn decisions(&self, call: Call, _: Nothing) -> Result<decisions::Decisions, Refusal> {
-        Ok(call.project().view(decisions::read).await?.1)
+    async fn decisions(
+        &self,
+        call: Call,
+        ask: decisions::DecisionsAsk,
+    ) -> Result<decisions::Decisions, Refusal> {
+        let on = ask.on.as_deref().map(decisions::subject).transpose()?;
+        let read = move |sql: &rusqlite::Connection| decisions::read(sql, on.as_deref());
+        Ok(call.project().view(read).await?.1)
     }
 
     async fn inbound(&self, call: Call, _: Nothing) -> Result<elsewhere::Inbounds, Refusal> {
@@ -2455,9 +2462,7 @@ impl Agents {
 
     async fn ask(&self, call: Call, ask: own_asks::AskPerson) -> Result<String, Refusal> {
         let author = call.participant();
-        call.command(move |tx| own_asks::ask(tx, author, ask))
-            .await?;
-        Ok(own_asks::ASKED.to_owned())
+        call.command(move |tx| own_asks::ask(tx, author, ask)).await
     }
 
     async fn go_on(
