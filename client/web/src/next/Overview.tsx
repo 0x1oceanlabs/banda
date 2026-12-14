@@ -71,7 +71,7 @@ export function Overview({
       found.findIndex((group) => group.on)
     )
   )
-  const at = Math.min(picked, found.length - 1)
+  const at = Math.max(0, Math.min(picked, found.length - 1))
   const grid = useRef<HTMLDivElement>(null)
 
   const go = (group: Group | undefined) => {
@@ -80,21 +80,34 @@ export function Overview({
     frame.run("pane.pick", { entry: entry.id })
     onClose()
   }
-  // As many cards a row as the grid draws: up and down go a row.
-  const across = () =>
-    grid.current
-      ? getComputedStyle(grid.current).gridTemplateColumns.split(" ").length
-      : 1
+  // Up and down go to the card nearest above or below, as the grid
+  // draws them, its sections' headings between.
+  const row = (down: boolean) => {
+    const cards = [
+      ...(grid.current?.querySelectorAll("[data-overview-card]") ?? []),
+    ].map((card) => card.getBoundingClientRect())
+    const from = cards[at]
+    if (!from) return at
+    let best = at
+    let near = Infinity
+    cards.forEach((card, c) => {
+      const by = down ? card.top - from.top : from.top - card.top
+      if (by <= 0) return
+      const far = by * 1e4 + Math.abs(card.left - from.left)
+      if (far < near) [best, near] = [c, far]
+    })
+    return best
+  }
   const onKeyDown = (event: KeyboardEvent) => {
-    const by = {
-      ArrowLeft: -1,
-      ArrowRight: 1,
-      ArrowUp: -across(),
-      ArrowDown: across(),
+    const to = {
+      ArrowLeft: () => at - 1,
+      ArrowRight: () => at + 1,
+      ArrowUp: () => row(false),
+      ArrowDown: () => row(true),
     }[event.key]
-    if (by !== undefined) {
+    if (to) {
       event.preventDefault()
-      setPicked(Math.min(found.length - 1, Math.max(0, at + by)))
+      setPicked(Math.max(0, Math.min(found.length - 1, to())))
     } else if (event.key === "Enter") {
       event.preventDefault()
       go(found[at])
@@ -108,7 +121,7 @@ export function Overview({
     const head = group.lead ?? group.panes[0]
     const { title, Icon } = label(head)
     const call = group.lead && called(group.lead)
-    const rest = group.lead ? group.panes : []
+    const rest = group.lead ? group.panes : group.panes.slice(1)
     return (
       <button
         key={head.id}
@@ -168,6 +181,12 @@ export function Overview({
       role="dialog"
       aria-label="Overview of every window"
       data-overview=""
+      // The window's keys work over it, as Alt+O, and the Sheet goes
+      // (`Sheet.tsx`), as over the old window's overview.
+      data-overview-state="open"
+      data-window-keys=""
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
       className="absolute inset-0 flex flex-col gap-3 overflow-y-auto bg-desk p-4"
     >
       <div className="flex items-center gap-3 text-ui text-muted-foreground">
@@ -183,7 +202,6 @@ export function Overview({
               setFind(event.target.value)
               setPicked(0)
             }}
-            onKeyDown={onKeyDown}
           />
         </label>
         <span className="ml-auto shrink-0">

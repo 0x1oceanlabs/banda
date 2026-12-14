@@ -186,12 +186,17 @@ export function groupsOf(
       }
       const { end } = runOf(columns, c)
       const all = columns.slice(c, end).flatMap((one) => one.entries)
-      const lead = all.find(leads)
+      // Each Thread is a Task of its own, one beside another's too (row
+      // 96): the first leads the Group's Panes, the others stand alone.
+      const [lead, ...others] = all.filter(leads)
+      const panes = all.filter((entry) => !leads(entry))
       groups.push({
         ...(lead && { lead }),
-        panes: all.filter((entry) => entry !== lead),
-        on: all.some((entry) => entry.id === now),
+        panes,
+        on: [lead, ...panes].some((entry) => entry?.id === now),
       })
+      for (const thread of others)
+        groups.push({ lead: thread, panes: [], on: thread.id === now })
       c = end
     }
   }

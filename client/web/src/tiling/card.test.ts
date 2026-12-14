@@ -368,3 +368,22 @@ test("the overview's Groups: every workspace's, each with its lead and Panes, a 
     { lead: undefined, panes: ["term"], on: false },
   ])
 })
+
+test("a Thread beside another's in its Group is a Task of the overview's own, with no Pane", () => {
+  const columns = [
+    column("a", [entry("ta", "agents.thread")], { group: "A" }),
+    column("af", [entry("files")], { group: "A" }),
+    column("ab", [entry("tb", "agents.thread")], { group: "A" }),
+  ]
+  const state = { list: [workspace(columns, 2)], current: 0 }
+  expect(
+    groupsOf(state, isThread).map(({ lead, panes, on }) => [
+      lead?.id,
+      panes.map((pane) => pane.id),
+      on,
+    ])
+  ).toEqual([
+    ["ta", ["files"], false],
+    ["tb", [], true],
+  ])
+})

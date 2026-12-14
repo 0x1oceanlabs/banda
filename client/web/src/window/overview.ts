@@ -2,7 +2,7 @@
  * Whether the overview covers the workspaces (ADR 0025): open, closed, or
  * closing, while it moves away and is drawn still.
  */
-import { useCallback, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 
 /** The overview's state and its doors, as the window keeps them. */
 export type OverviewShown = ReturnType<typeof useOverviewShown>
@@ -21,12 +21,17 @@ export function useOverviewShown() {
     () => setOverview((was) => (was === "closing" ? "closed" : was)),
     []
   )
-  return {
-    overviewState,
-    /** Drawn: open, or on its way out. */
-    overview: overviewState !== "closed",
-    toggleOverview,
-    closeOverview,
-    leftOverview,
-  }
+  // The same while its state is, so a card it is handed to draws again
+  // only as the overview opens or closes.
+  return useMemo(
+    () => ({
+      overviewState,
+      /** Drawn: open, or on its way out. */
+      overview: overviewState !== "closed",
+      toggleOverview,
+      closeOverview,
+      leftOverview,
+    }),
+    [overviewState, toggleOverview, closeOverview, leftOverview]
+  )
 }
