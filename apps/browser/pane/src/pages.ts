@@ -835,18 +835,10 @@ browserHost()?.swipe(({ page, ...swiped }) =>
 hearNews((news) => {
   if (news.kind === "create") return create(news.request, news.url)
   if (news.kind === "download") return
-  if (news.kind === "file") {
-    // The tab's Pane shows the file its page would download, or the page
-    // downloads it again, which saves it.
-    const page = byContents.get(news.from)
-    if (page && !held.get(page.id)?.file(news.file, page.id))
-      page.download(news.url)
-    return
-  }
   hear(news)
 })
 
-type PageNews = Exclude<BrowserNews, { kind: "create" | "download" | "file" }>
+type PageNews = Exclude<BrowserNews, { kind: "create" | "download" }>
 
 /** News of a page the desktop knows before this window does: the page
  * hears it once it attached. */
@@ -869,6 +861,10 @@ function hear(news: PageNews): void {
     const { url, background } = news
     if (holder) holder.open(url, { from: page.id, background })
     else opening.get(page.id)?.(url)
+  } else if (news.kind === "file") {
+    // The tab's Pane shows the file its page would download, or the page
+    // downloads it again, which saves it.
+    if (!holder?.file(news.file, page.id)) page.download(news.url)
   } else if (news.kind === "select") holder?.show(page.id)
   else holder?.close(page.id)
 }

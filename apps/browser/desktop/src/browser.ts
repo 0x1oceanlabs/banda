@@ -83,8 +83,12 @@ export class Browser extends Context.Service<
         session.fromPartition(PARTITION),
         window.now,
         (asked) => run(confirm(window.now(), asked)),
-        // An Agent reaches a tab of the Person's only through a lend.
-        (page) => !tabs.lentTo(page) && !tabs.byHands(page.id)
+        // A tab, and the Person's alone: an Agent reaches one only through
+        // a lend.
+        (page) =>
+          tabs.all().includes(page) &&
+          !tabs.lentTo(page) &&
+          !tabs.byHands(page.id)
       )
       // The blocker follows browser.toml, a change at a time, in order.
       yield* Effect.forkScoped(

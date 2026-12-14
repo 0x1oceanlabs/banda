@@ -691,10 +691,9 @@ export class Drive extends Context.Service<
                 const downloads = (
                   _: Event,
                   item: Electron.DownloadItem,
-                  // None for a download the profile made again.
-                  from?: WebContents
+                  from: WebContents
                 ) => {
-                  if (from?.id === what.tab) download = item.getFilename()
+                  if (from.id === what.tab) download = item.getFilename()
                 }
                 session.on("will-download", downloads)
                 const done = tabs.hands(what.tab)
