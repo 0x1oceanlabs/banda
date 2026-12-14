@@ -7,6 +7,22 @@ test.afterEach(async () => {
   await window?.close()
 })
 
+test("all seven effort levels fit inside the picker", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { thread, composer } = await firstThread(page)
+  await composer.fill("which effort")
+  await composer.press("Enter")
+  await thread.getByRole("button", { name: "Model: Fast, Medium" }).click()
+  const effort = page.getByRole("radiogroup", { name: "Effort" })
+  await expect(effort.getByRole("radio")).toHaveCount(7)
+  expect(await effort.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  await effort.getByRole("radio", { name: "Persistent" }).click()
+  await expect(
+    thread.getByRole("button", { name: "Model: Fast, Persistent" })
+  ).toBeVisible()
+})
+
 for (const accepted of [true, false]) {
   test(`a clicked effort level waits for the engine to ${accepted ? "confirm" : "refuse"} it`, async () => {
     window = await startWindow()
