@@ -1019,7 +1019,7 @@ fn pub_items(code: &str) -> usize {
 const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/base/src/ids", 4),
     ("kernel/base/src/lib", 3),
-    ("kernel/base/src/refusal", 19),
+    ("kernel/base/src/refusal", 20),
     ("kernel/src/access", 34),
     ("kernel/src/api", 14),
     ("kernel/src/apps", 7),

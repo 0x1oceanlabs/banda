@@ -126,13 +126,8 @@ fn takes<T: JsonSchema>(method: &str) -> String {
 
 /// The refusal for a name that is no method.
 pub fn none(method: &str) -> Refusal {
-    Refusal {
-        unknown: Some(method.to_owned()),
-        ..Refusal::invalid(format!("{NONE}{method}\"."))
-    }
+    Refusal::invalid(format!("There is no method \"{method}\".")).unknown(method)
 }
-
-pub(crate) const NONE: &str = "There is no method \"";
 
 /// Parameters a caller sends only to an engine that has another method:
 /// an engine from before that method drops them unread at its door, where
@@ -190,16 +185,17 @@ pub(crate) const OLDER: &str =
 /// refused the call as one it does not take, by `unknown`, which every
 /// Stable since 0.2705 says. Any other refusal is as it came.
 pub fn older(refusal: Refusal, machine: &str, theirs: &str, mine: &str) -> Refusal {
-    let Some(unknown) = refusal.unknown.clone() else {
+    if refusal.unknown.is_none() {
         return refusal;
-    };
+    }
     let words = OLDER
         .replace("{machine}", machine)
         .replace("{theirs}", theirs)
         .replace("{mine}", mine);
     Refusal {
-        unknown: Some(unknown),
-        ..Refusal::invalid(words)
+        code: crate::Code::Invalid,
+        message: words,
+        ..refusal
     }
 }
 
@@ -207,11 +203,9 @@ pub fn older(refusal: Refusal, machine: &str, theirs: &str, mine: &str) -> Refus
 pub fn stream(name: &'static str) -> Refusal {
     Refusal {
         wants: Some(banda_base::Wants::Stream),
-        ..Refusal::invalid(format!("{}{STREAM}", bare(name)))
+        ..Refusal::invalid(format!("{} is a stream.", bare(name)))
     }
 }
-
-const STREAM: &str = " is a stream.";
 
 /// The params of a method that takes none. Any JSON reads as it, so a
 /// window may send `{}` or more; a caller that asks strictly, as the CLI,
@@ -836,10 +830,7 @@ mod tests {
         let param =
             Refusal::invalid("The call's parameters do not fit: the method takes no `role`.");
         let said = older(
-            Refusal {
-                unknown: Some("role".to_owned()),
-                ..param.clone()
-            },
+            param.clone().unknown("role"),
             "arc",
             "0.2554.0",
             mine,
