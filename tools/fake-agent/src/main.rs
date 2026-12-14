@@ -29,8 +29,8 @@
 //! - `quit`: ends the turn as cancelled, though nobody stopped it.
 //! - `slow`: replies in forty pieces, fifty milliseconds apart, and stops
 //!   early when cancelled.
-//! - `deaf`: says it works, then never ends the turn, a cancel too, as a
-//!   Harness that hangs does.
+//! - `unhearing`: says it works, then never ends the turn, a cancel too,
+//!   as a Harness that hangs does.
 //! - `toil`: makes forty tool calls, each started and ended with what it
 //!   read, with thoughts and paragraphs between, then replies in markdown,
 //!   as a real turn of work does; `toil 200` makes two hundred. `paced`,
@@ -163,6 +163,10 @@
 //!
 //! With `FAKE_AGENT_REPLAY` naming a recording it plays a real Harness's
 //! conversation instead: see [`replay`].
+//!
+//! A word found anywhere in a prompt holds a letter past `f`, so no
+//! hexadecimal ID the prompt carries, as a UUID, spells it by chance
+//! (#3505); the test below holds that.
 
 mod crew;
 mod replay;
@@ -965,7 +969,7 @@ async fn turn(
             .description("The Harness tries again.");
         say(&cx, &session, SessionUpdate::Notice(notice))?;
     }
-    if words.contains("deaf") {
+    if words.contains("unhearing") {
         say(
             &cx,
             &session,
@@ -2264,4 +2268,24 @@ async fn main() -> Result<(), Error> {
         )
         .connect_to(Stdio::new())
         .await
+}
+
+#[cfg(test)]
+mod tests {
+    /// The module's rule on the words it acts on (#3505). A word it takes
+    /// whole, or first, no ID's part can be.
+    #[test]
+    fn no_id_spells_a_word_that_makes_it_act() {
+        let source = include_str!("main.rs");
+        let words: Vec<&str> = source
+            .split("words.contains(\"")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .collect();
+        assert!(words.len() > 10, "{words:?}");
+        let spelled: Vec<_> = (words.iter())
+            .filter(|word| (word.chars()).all(|c| c.is_ascii_hexdigit() || c == ' ' || c == '-'))
+            .collect();
+        assert!(spelled.is_empty(), "an ID can spell these: {spelled:?}");
+    }
 }
