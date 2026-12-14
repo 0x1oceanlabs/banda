@@ -195,42 +195,34 @@ export function Side({
  * 98): over the whole window, the sidebar and the card, and back
  * (`pane.zoom`, the window's zoom); in a window of its own and back
  * (`pane.pop-out`). Each runs its key's action on the Pane, given the
- * focus first (`menuOf`). A Pane away has only the way back.
+ * focus first (`menuOf`). A Pane away has none: its place in the card
+ * says so and offers the way back.
  */
 export function Doors({
   entry,
   zoomed,
-  away,
   frame,
 }: {
   entry: string
   zoomed: boolean
-  away: boolean
   frame: Frame
 }) {
   const keyOf = useKeyLabel()
   const { run } = useMemo(() => menuOf(frame, entry), [frame, entry])
-  const said = (words: string, action: string) => {
-    const key = keyOf(action)
-    return key ? `${words} · ${key}` : words
-  }
+  const key = keyOf("pane.zoom")
+  const zoom = zoomed ? "Back in the card" : "Over the whole window"
   return (
     <>
-      {!away && (
-        <Tool
-          says={said(
-            zoomed ? "Back in the card" : "Over the whole window",
-            "pane.zoom"
-          )}
-          pressed={zoomed}
-          onClick={() => run("pane.zoom")}
-        >
-          {zoomed ? <ShrinkIcon /> : <ExpandIcon />}
-        </Tool>
-      )}
       <Tool
-        says={away ? "Back here" : "In a window of its own"}
-        pressed={away}
+        says={key ? `${zoom} · ${key}` : zoom}
+        pressed={zoomed}
+        onClick={() => run("pane.zoom")}
+      >
+        {zoomed ? <ShrinkIcon /> : <ExpandIcon />}
+      </Tool>
+      <Tool
+        says="In a window of its own"
+        pressed={false}
         onClick={() => run("pane.pop-out")}
       >
         <SquareArrowOutUpRightIcon />
