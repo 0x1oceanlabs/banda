@@ -938,7 +938,7 @@ async fn a_stop_its_harness_never_answers_ends_after_the_grace() {
     let world = World::new_with(root.path(), agents).await;
     let (task, view) = world.finish(None, "which session").await;
     let before = last_reply(&view);
-    stop_deaf(&world, &task, || async {}).await;
+    stop_unhearing(&world, &task, || async {}).await;
 
     let after = world.finish(Some(&task), "which session").await.1;
     assert_ne!(process(&last_reply(&after)), process(&before), "{before}");
@@ -955,7 +955,7 @@ async fn a_stop_never_answered_keeps_the_process_another_task_works_in() {
     let (task, view) = world.finish(None, "which session").await;
     let before = last_reply(&view);
     let other = std::cell::OnceCell::new();
-    stop_deaf(&world, &task, || async {
+    stop_unhearing(&world, &task, || async {
         let slow = world.send(None, "slow please").await;
         world
             .until(&slow["task"], |v| {
@@ -981,33 +981,33 @@ fn process(reply: &str) -> String {
     reply.rsplit(' ').next().unwrap().to_owned()
 }
 
-/// Sends `deaf` into `task`, does `meanwhile` once it works, stops it, and
+/// Sends `unhearing` into `task`, does `meanwhile` once it works, stops it, and
 /// sees it end as stopped with what it said, and its end say why.
-async fn stop_deaf<F: Future<Output = ()>>(
+async fn stop_unhearing<F: Future<Output = ()>>(
     world: &World,
     task: &Value,
     meanwhile: impl FnOnce() -> F,
 ) {
-    let deaf = world.send(Some(task), "deaf please").await;
+    let unhearing = world.send(Some(task), "unhearing please").await;
     world
         .until(task, |v| texts(v).iter().any(|t| t == "message: working "))
         .await;
     meanwhile().await;
-    let stop = json!({ "turn": deaf["turn"] });
+    let stop = json!({ "turn": unhearing["turn"] });
     world
         .call(world.person(), "agents.stop", stop)
         .await
         .unwrap();
     let view = world
         .until(task, |v| {
-            state(v, &deaf["turn"]) == Some(TurnState::Stopped)
+            state(v, &unhearing["turn"]) == Some(TurnState::Stopped)
         })
         .await;
     assert!(
         texts(&view).contains(&"message: working ".to_owned()),
         "it kept what it said"
     );
-    let ended = (view.turns.iter()).find(|turn| json!(turn.id) == deaf["turn"]);
+    let ended = (view.turns.iter()).find(|turn| json!(turn.id) == unhearing["turn"]);
     let said = ended.unwrap().reason.as_deref().unwrap_or_default();
     assert!(said.starts_with("The Agent did not stop in time"), "{said}");
 }
