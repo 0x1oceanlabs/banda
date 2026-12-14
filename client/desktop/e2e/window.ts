@@ -347,7 +347,7 @@ export async function startWindow({
     },
     close: async () => {
       await app.close()
-      await keepIfFailed(dir, debug)
+      keepIfFailed(dir, debug)
       rmSync(dir, { recursive: true, force: true })
     },
   }
@@ -359,7 +359,7 @@ export async function startWindow({
  * lines at debug level (#1703). A window closed outside a test, as in
  * `afterAll`, keeps nothing.
  */
-async function keepIfFailed(dir: string, debug: readonly string[]) {
+function keepIfFailed(dir: string, debug: readonly string[]) {
   let info: ReturnType<typeof test.info>
   try {
     info = test.info()
@@ -369,12 +369,8 @@ async function keepIfFailed(dir: string, debug: readonly string[]) {
   if (info.status === info.expectedStatus) return
   const log = read(join(dir, "state/logs/window.log"))
   const kept = { "window.log": log, "page-debug.log": debug.join("\n") }
-  for (const [name, body] of Object.entries(kept)) {
-    if (!body) continue
-    const path = info.outputPath(name)
-    writeFileSync(path, body)
-    await info.attach(name, { path, contentType: "text/plain" })
-  }
+  for (const [name, body] of Object.entries(kept))
+    if (body) writeFileSync(info.outputPath(name), body)
 }
 
 /**
