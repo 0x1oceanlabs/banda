@@ -789,7 +789,8 @@ export function browsers(options: Options, log = console.error): Calls {
   /** Does `inputs`, the Person's acts from the watch `watch`, in `tab`,
    * in order. The page is laid out for that watch first, when it is for
    * another: for the one who acted last. A dialog the page opens stops
-   * it, and the acts left with it. */
+   * it, and the acts left with it; one that answers it is done as the
+   * Agent's answer is. */
   const put = async (tab: Tab, watch: number, inputs: Input[]) => {
     const viewer = tab.viewers.get(watch)
     if (viewer && JSON.stringify(viewer) !== JSON.stringify(tab.layout))
@@ -805,6 +806,12 @@ export function browsers(options: Options, log = console.error): Calls {
     const session = await tab.session()
     let refocused = false
     for (const input of inputs) {
+      // The Person answers the page's dialog as an Agent does, and the
+      // page runs on for the acts after it (#3502).
+      if (input.kind === "dialog") {
+        await tab.dialogs.answer(input.dialog, input.accept, input.text)
+        continue
+      }
       const copied = copies(input) ? await said<string>(tab, SELECTED) : ""
       const done = await unlessDialog(tab, () => dispatch(session, input))
       if ("dialog" in done) break

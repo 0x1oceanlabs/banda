@@ -139,6 +139,9 @@ createInterface({ input: process.stdin }).on("line", (line) => {
           tab.typed = input.text
           tell(params.tab, { kind: "typing", on: true })
         }
+        // An answer to the page's dialog: it shows no more.
+        if (input.kind === "dialog")
+          tell(params.tab, { kind: "dialog", dialog: null })
         if (input.kind === "key" && input.key === "c" && input.mods)
           say({
             watch: params.watch,

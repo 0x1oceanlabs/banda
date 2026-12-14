@@ -17,6 +17,14 @@ export type Dialogs = {
   watch(): { opened: Promise<Dialog>; stop: () => void }
 }
 
+/** The dialogs of a tab the driver holds, which its watchers hear of
+ * (#3502). */
+export type Heard = Dialogs & {
+  /** Hears each dialog its page opens, and `null` as one is answered,
+   * until the call it answers. */
+  changed(heard: (dialog: Dialog | null) => void): () => void
+}
+
 /** Why `open`, the dialog a tab shows now, is not answered as asked: it
  * is not the dialog `id` names, or `text` is given to other than a
  * prompt's accept. Nothing when it may be. */
@@ -49,7 +57,7 @@ export const waitsFor = (dialog: Dialog, how = "Answer it first.") =>
 
 /** The dialogs of `page`, held for an answer as Playwright tells of
  * them: it dismisses one that nothing listens for. */
-export function held(page: Page): Dialogs & {
+export function held(page: Page): Heard & {
   /** Answers the dialog `id`: accepted with `text`, or the prompt's own
    * when none, or dismissed. */
   answer(id: string, accept: boolean, text?: string): Promise<void>
@@ -61,6 +69,7 @@ export function held(page: Page): Dialogs & {
       }
     | undefined
   const watchers = new Set<(dialog: Dialog) => void>()
+  const hearing = new Set<(dialog: Dialog | null) => void>()
   page.on("dialog", (opened) => {
     // A page shows one dialog at a time: another is dismissed.
     if (pending) return void opened.dismiss().catch(() => {})
@@ -79,6 +88,7 @@ export function held(page: Page): Dialogs & {
           : opened.dismiss(),
     }
     for (const heard of watchers) heard(dialog)
+    for (const heard of hearing) heard(dialog)
   })
   // A page that closed took its dialog with it.
   page.on("close", () => (pending = undefined))
@@ -92,11 +102,16 @@ export function held(page: Page): Dialogs & {
       watchers.add(heard!)
       return { opened, stop: () => watchers.delete(heard!) }
     },
+    changed: (heard) => {
+      hearing.add(heard)
+      return () => hearing.delete(heard)
+    },
     answer: async (id, accept, text) => {
       const refusal = unanswerable(pending?.dialog ?? null, id, accept, text)
       if (refusal) throw refusal
       const was = pending!
       pending = undefined
+      for (const heard of hearing) heard(null)
       await was.reply(accept, text ?? was.dialog.default_prompt)
     },
   }

@@ -1269,6 +1269,15 @@ async fn the_person_acts_in_a_machine_s_tab_and_its_agent_hears_once_that_they_d
     let more = tokio::time::timeout(std::time::Duration::from_millis(200), beside.recv());
     assert!(more.await.is_err(), "the copy is the other watch's alone");
 
+    // The Person answers the page's dialog: every watcher hears it went
+    // (#3502).
+    let answer = json!([{ "kind": "dialog", "dialog": "d1", "accept": true, "text": "Ada" }]);
+    let acts = json!({ "tab": tab, "watch": id, "inputs": answer });
+    machine.person("browser.input", acts).await.unwrap();
+    let went = Some(Watched::Dialog { dialog: None });
+    assert_eq!(told(&mut watch).await, went);
+    assert_eq!(told(&mut beside).await, went);
+
     // A watch that is none of the tab's acts in none.
     let acts = json!({ "tab": tab, "watch": id + 100, "inputs": click() });
     refused(

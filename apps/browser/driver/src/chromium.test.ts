@@ -1254,6 +1254,39 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     expect(heard(seen, 1, "typing")).toEqual([{ kind: "typing", on: true }])
   }, 30_000)
 
+  test("the Person answers the page's dialog over its picture, every watcher hears it go, and the acts after it are done (#3502)", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/act")
+    await seen.watch(tab, 1)
+    await seen.watch(tab, 2)
+    const dialogs = (watch: number) =>
+      heard(seen, watch, "dialog").map((event) => event.dialog)
+    expect(dialogs(1)).toEqual([null])
+    // A click opens an alert: each watcher hears it.
+    await put(calls, tab, 1, ...click(100, 135))
+    await until(() => dialogs(2).length === 2)
+    const [, shown] = dialogs(1)
+    expect(shown).toMatchObject({ kind: "alert", message: "Stop" })
+    // The Person's OK answers it, and their click after it is done.
+    await put(
+      calls,
+      tab,
+      2,
+      { kind: "dialog", dialog: shown!.id, accept: true },
+      ...click(100, 55)
+    )
+    expect(dialogs(1)).toEqual([null, shown, null])
+    expect(dialogs(2)).toEqual([null, shown, null])
+    await until(() => heard(seen, 2, "typing").length === 1)
+    expect((await snapshot(calls, tab)).dialog).toBeNull()
+    // An answer to it again finds it no longer open.
+    await expect(
+      put(calls, tab, 1, { kind: "dialog", dialog: shown!.id, accept: false })
+    ).rejects.toThrow("That page dialog is no longer open.")
+  }, 30_000)
+
   test("a batch too large, an input that is none, and a watch of another tab are refused", async () => {
     fresh()
     const calls = driver()

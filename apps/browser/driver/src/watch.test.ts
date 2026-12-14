@@ -2,8 +2,18 @@ import { EventEmitter } from "node:events"
 import { setTimeout as sleep } from "node:timers/promises"
 import type { CDPSession } from "playwright-core"
 import { expect, test } from "vitest"
-import type { Dialogs } from "./dialogs"
+import type { Dialog } from "@banda/contract/browser"
+import type { Heard } from "./dialogs"
 import { layoutFor, watched, type Watching } from "./watch"
+
+/** A dialog the page shows. */
+const CONFIRM: Dialog = {
+  id: "d1",
+  kind: "confirm",
+  message: "Leave?",
+  url: "https://a.test/",
+  default_prompt: "",
+}
 
 /** A tab's CDP session with no Chromium: what it was sent, and a frame
  * or a new title as the test says. */
@@ -29,8 +39,16 @@ function tab() {
   /** The tab's history: how many pages, and which it is on. */
   const history = { at: 0, of: 1 }
   const told: [number, Watching][] = []
-  let dialog = false
-  const dialogs = { current: () => (dialog ? {} : null) } as Dialogs
+  let dialog: Dialog | null = null
+  const hearing = new Set<(dialog: Dialog | null) => void>()
+  const dialogs: Heard = {
+    current: () => dialog,
+    watch: () => ({ opened: new Promise(() => {}), stop: () => {} }),
+    changed: (heard) => {
+      hearing.add(heard)
+      return () => hearing.delete(heard)
+    },
+  }
   return {
     session,
     dialogs,
@@ -51,7 +69,11 @@ function tab() {
         targetInfo: { targetId, url, title },
       }),
     history,
-    asks: (open: boolean) => (dialog = open),
+    /** The page opens a dialog, or it is answered. */
+    asks: (open: boolean) => {
+      dialog = open ? CONFIRM : null
+      for (const heard of hearing) heard(dialog)
+    },
     /** The methods it was sent, without those that only ask. */
     did: () =>
       sent
@@ -105,6 +127,7 @@ test("a watcher hears the page, who drives it and its picture at once, and the n
       },
     ],
     [7, { kind: "state", driver }],
+    [7, { kind: "dialog", dialog: null }],
     [7, { kind: "frame", frame: 1, data: "one", width: 390, height: 844 }],
   ])
   // Chromium is not acked before the watcher: it makes no frame more.
@@ -331,4 +354,29 @@ test("a watcher hears where the tab's history goes from its page, as it goes the
   await sleep(0)
   expect(last()).toEqual(["https://a.test/", false, true])
   watch.end()
+})
+
+test("a watcher hears the page's dialog at once, as it opens and as it is answered, until it ends (#3502)", async () => {
+  const chromium = tab()
+  const watch = await watched(
+    chromium.session,
+    chromium.dialogs,
+    () => null,
+    chromium.say
+  )
+  const dialogs = (to: number) =>
+    chromium.told.flatMap(([at, event]) =>
+      at === to && event.kind === "dialog" ? [event.dialog] : []
+    )
+  watch.add(1)
+  chromium.asks(true)
+  // One who comes while it shows hears it at once.
+  watch.add(2)
+  chromium.asks(false)
+  expect(dialogs(1)).toEqual([null, CONFIRM, null])
+  expect(dialogs(2)).toEqual([CONFIRM, null])
+  // A watch that ended hears no more.
+  watch.end()
+  chromium.asks(true)
+  expect(dialogs(1)).toEqual([null, CONFIRM, null])
 })

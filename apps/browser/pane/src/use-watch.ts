@@ -59,6 +59,9 @@ export type Watch = {
   /** Whether the tab's history goes nowhere `to`, as the watch says
    * (#3479): not known is somewhere. */
   nowhere: (to: string) => boolean
+  /** Answers the page's dialog `dialog`: OK with a prompt's `text`, or
+   * Cancel. Refused when it is no longer open (#3502). */
+  answer: (dialog: string, accept: boolean, text?: string) => Promise<void>
 }
 
 /** Watches the machine's tab `tab` of `project` on its machine, `engine`,
@@ -196,6 +199,25 @@ export function useWatch(
     picture: useCallback((element: HTMLImageElement | null) => {
       image.current = element
     }, []),
+    answer: useCallback(
+      async (dialog: string, accept: boolean, text?: string) => {
+        const watch = watching.current?.watch
+        if (tab === undefined || watch === undefined)
+          throw new Error("This tab is not shown here any more.")
+        const input: Input = {
+          kind: "dialog",
+          dialog,
+          accept,
+          ...(text === undefined ? {} : { text }),
+        }
+        await engine.call(
+          "browser.input",
+          { tab, watch, inputs: [input] },
+          { project }
+        )
+      },
+      [engine, project, tab]
+    ),
     did: useCallback((...inputs: Input[]) => {
       const phase = watching.current?.told.phase
       if (phase === "live") acts.current?.did(...inputs)

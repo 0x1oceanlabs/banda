@@ -105,6 +105,13 @@ export function inputsOf(from: Fields): Input[] {
         }
       case "text":
         return { kind: "text", text: string("text") }
+      case "dialog":
+        return {
+          kind: "dialog",
+          dialog: string("dialog"),
+          accept: input.accept === true,
+          ...(input.text === undefined ? {} : { text: string("text") }),
+        }
       case "touch": {
         const { points } = input
         if (!Array.isArray(points) || points.length > 10)
@@ -195,8 +202,12 @@ const typedBy = (key: string, mods: number): string | undefined => {
   return [...key].length === 1 ? key : undefined
 }
 
+/** What the Person does in the page itself: all but answering its
+ * dialog, which the tab's `Dialogs` does. */
+export type InPage = Exclude<Input, { kind: "dialog" }>
+
 /** Does `input` in the page of `session`. */
-export function dispatch(session: CDPSession, input: Input): Promise<unknown> {
+export function dispatch(session: CDPSession, input: InPage): Promise<unknown> {
   switch (input.kind) {
     case "pointer":
       return session.send("Input.dispatchMouseEvent", {

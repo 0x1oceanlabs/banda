@@ -846,6 +846,7 @@ function Browser({
             <Watched
               watch={watch}
               machine={at?.named.name ?? "its machine"}
+              focused={focused}
               away={at !== undefined && at.state.state !== "live"}
               driving={driving}
               keys={keys}

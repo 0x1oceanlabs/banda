@@ -18,7 +18,7 @@
 import type { Driving, Watched as Told } from "@banda/contract/browser"
 import type { CDPSession, Page } from "playwright-core"
 import { EDGE } from "./capture"
-import type { Dialogs } from "./dialogs"
+import type { Heard } from "./dialogs"
 import { goesFrom } from "./page"
 
 /** What a watcher's Pane is: its size in CSS pixels, its screen's scale,
@@ -40,6 +40,7 @@ export type Watching =
   | { kind: "state"; driver: Driving | null }
   | Extract<Told, { kind: "typing" }>
   | Extract<Told, { kind: "copied" }>
+  | Extract<Told, { kind: "dialog" }>
   | { kind: "ended"; why: "closed" }
 
 /** Where a tab's page is, as its `page` news says it. */
@@ -148,8 +149,8 @@ type Watcher = {
 /** A tab's watchers, while it has any. */
 export type Watched = {
   /** A new watcher, by its id: it hears where the page is, who drives
-   * it, that its focus is where one types when it is, and its picture,
-   * at once. */
+   * it, that its focus is where one types when it is, the page's dialog
+   * or none, and its picture, at once. */
   add(watch: number): void
   /** The watcher `watch` drew the frame `frame`. */
   ack(watch: number, frame: number): void
@@ -175,7 +176,7 @@ export type Watched = {
  * where one types. */
 export async function watched(
   session: CDPSession,
-  dialogs: Dialogs,
+  dialogs: Heard,
   driver: () => Driving | null,
   say: (watch: number, event: Watching) => void,
   typing: () => boolean = () => false
@@ -349,6 +350,9 @@ export async function watched(
   const changed = ({ targetInfo }: { targetInfo: typeof own }) => {
     if (targetInfo.targetId === own.targetId) placed(targetInfo)
   }
+  // The page's dialog, as it opens and is answered: the Person answers
+  // it over the picture, which shows none (#3502).
+  const unhear = dialogs.changed((dialog) => all({ kind: "dialog", dialog }))
   session.on("Page.screencastFrame", framed)
   session.on("Target.targetInfoChanged", changed)
   await session.send("Target.setDiscoverTargets", { discover: true })
@@ -377,6 +381,7 @@ export async function watched(
     over = true
     clearTimeout(resting)
     clearTimeout(echo?.ends)
+    unhear()
     session.off("Page.screencastFrame", framed)
     session.off("Target.targetInfoChanged", changed)
     quiet(session.send("Page.stopScreencast"))
@@ -389,6 +394,7 @@ export async function watched(
       say(watch, { kind: "page", ...at })
       say(watch, { kind: "state", driver: driver() })
       if (typing()) say(watch, { kind: "typing", on: true })
+      say(watch, { kind: "dialog", dialog: dialogs.current() })
       offer()
     },
     ack: (watch, frame) => {

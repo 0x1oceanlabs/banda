@@ -192,8 +192,10 @@ PR.
     whether its history goes back and forward from there, by which the
     Pane dims Back and Forward (#3479; not told by an older driver, and
     then they stay lit), the Agent that drives it with its step and its
-    cursor, the site its Task asks
-    for, and JPEG frames from Chromium's screencast
+    cursor, the site its Task asks for, the page's dialog, which the
+    Pane draws over the picture and the Person answers with a
+    `browser.input` of its own (#3502), and JPEG frames from
+    Chromium's screencast
     (`apps/browser/engine/src/watching.rs`,
     `apps/browser/driver/src/watch.ts`). The Pane acks each frame with
     `browser.watched`, and gets the latest once it did: a slow link
