@@ -2117,7 +2117,7 @@ it.live(
           name: "devbox",
           ...DEVBOX_AT,
           state: "refused",
-          why: "the engine there speaks protocol 2, this window 1",
+          why: "the engine there speaks protocols 2 to 2, this window 1 to 1: update this window's Banda",
         })
         expect(fake.runs("-N")).toEqual([])
       }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))

@@ -45,7 +45,13 @@ pub struct Places {
 /// holds it.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Running {
+    /// The newest protocol it speaks.
     pub protocol: u32,
+    /// The protocols it speaks, oldest and newest: a client picks within
+    /// them as the engine does (ADR 0183, decision 1). An engine from
+    /// before says only `protocol`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocols: Option<banda_kernel::devices::Protocols>,
     pub port: u16,
     /// Whoever holds it is the owner, until the engine stops.
     pub secret: String,

@@ -27,7 +27,7 @@ use banda_agents::counts::{self, AgentCounts, ProjectThreads};
 use banda_agents::model::{ListedThread, ThreadList};
 use banda_kernel::api::EngineFrame;
 use banda_kernel::{
-    App, Code, CommandId, EventFilter, Fence, Named, PROTOCOL, ProjectId, ProjectSummary, Refusal,
+    App, Code, CommandId, EventFilter, Fence, Named, ProjectId, ProjectSummary, Refusal,
 };
 use banda_machines::Machine;
 use serde::{Deserialize, Serialize};
@@ -45,10 +45,15 @@ pub struct Status {
     /// Whether this machine's engine runs. With none, the line says only
     /// what this machine is.
     pub running: bool,
-    /// The protocol it speaks.
+    /// The newest protocol it speaks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub protocol: Option<u32>,
+    /// The protocols it speaks, oldest and newest (ADR 0183, decision 1):
+    /// a window that speaks one of them may open a session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub protocols: Option<banda_kernel::devices::Protocols>,
     /// Its version, as `banda --version` says it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -174,7 +179,7 @@ async fn status_line(places: &Places, pass: bool) -> Result<Status, Failure> {
             Ok(Ok(client)) => {
                 let line = Status {
                     running: true,
-                    protocol: Some(PROTOCOL),
+                    protocol: Some(banda_kernel::devices::PROTOCOLS.max),
                     ..Status::default()
                 };
                 (welcomed(line, &client), client.named().cloned())
@@ -238,6 +243,7 @@ pub fn said(running: &Running) -> Status {
     Status {
         running: true,
         protocol: Some(running.protocol),
+        protocols: running.protocols,
         version: running.version.clone(),
         build: running.build.clone(),
         channel: running.channel,

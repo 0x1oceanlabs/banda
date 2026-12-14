@@ -674,8 +674,12 @@ The kernel holds only what every module needs, and it names no module.
   the engine's Apps too, `apps`, each with its version and the major of
   the App API it is written to, as their manifests say, and the apps
   module's `apps.describe` gives each App's methods (ADR 0082, decisions
-  2 and 14); `banda status` prints the list. The protocol's version is the
-  kernel's `PROTOCOL`, which the contract takes from its generated files.
+  2 and 14); `banda status` prints the list. The protocols the kernel
+  speaks are `devices::PROTOCOLS`, oldest and newest, which the contract
+  takes from its generated files (`PROTOCOL_RANGE`). A `hello`, the API's
+  and the door's, says its range, version and build, and every end picks
+  by one rule, `devices::pick`: the newest both speak, or a refusal that
+  names both ranges and which Banda to update (ADR 0183, decision 1).
 - **Streams.** A module can answer a window with live pieces that are not
   facts, such as what a terminal prints: the window asks for a stream
   (`stream`) and hears its pieces (`piece`) until it ends (`ended`) or the
@@ -734,7 +738,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | File | What it holds |
 | --- | --- |
 | `access.rs` | The one place that decides whether a Participant may do something, by the right a method names |
-| `api.rs` | The engine's API: JSON frames over one WebSocket, `hello` and identity, and a file's bytes served by token |
+| `api.rs` | The engine's API: JSON frames over one WebSocket, `hello` and identity, and a file's bytes served by token; `api/origin.rs`, where a connection may come from |
 | `apps.rs` | The Apps this engine runs, as the engine's scan of their manifests found them |
 | `backup.rs` | A Project's file: its backup and its move, one sealed tar stream (ADR 0184) |
 | `copies.rs` | A Project's Copies, folders for a Task to work in apart (ADR 0145) |

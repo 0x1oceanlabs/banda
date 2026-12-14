@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { Engine, Lost, outcome, PROTOCOL, Refused } from "../src/index"
+import { PROTOCOL_RANGE } from "../src/generated/PROTOCOL_RANGE"
 
 type Frame = { [key: string]: unknown }
 
@@ -91,9 +92,10 @@ test("a command that broke off goes again with the same command ID", async () =>
   await flush()
   const first = Socket.made[0]
   first.welcome()
-  expect(first.sent[0]).toEqual({
+  expect(first.sent[0]).toMatchObject({
     type: "hello",
     protocol: PROTOCOL,
+    protocols: PROTOCOL_RANGE,
     token: "s",
     strict: true,
     pongs: true,

@@ -370,6 +370,15 @@ pub enum DeviceFrame {
     Hello {
         /// The protocols the client speaks; the door picks one.
         protocol: Protocols,
+        /// The client's Banda, its version and its build, as an engine's
+        /// `welcome` says its own (ADR 0183, decision 2): a refusal of its
+        /// protocol names it. A client from before says none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        version: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        build: Option<String>,
         device: DeviceId,
         /// Random bytes of the client's own, which the door's `welcome`
         /// signs.
@@ -858,11 +867,13 @@ fn admit(
         || Refusal::forbidden("This machine has not paired this device, or its key does not fit.");
     let DeviceFrame::Hello {
         protocol,
+        version,
         device,
         nonce,
         sig,
         strict,
         pongs,
+        ..
     } = hello
     else {
         return Err(forbidden());
@@ -905,7 +916,7 @@ fn admit(
         return Err(unexpected());
     }
     let welcome = api::Welcomed {
-        protocol: pick(protocol)?,
+        protocol: pick(protocol, version.as_deref())?,
         door: Some(Proved {
             host_key: door.host_key.clone(),
             device,
@@ -934,18 +945,30 @@ fn admit(
     ))
 }
 
-/// The newest protocol both this engine and a client that speaks `theirs`
-/// speak.
-fn pick(theirs: Protocols) -> Result<u32, Refusal> {
+/// The newest protocol both this Banda and the other end speak, the other
+/// speaking `theirs` at its `version`: the one rule every end picks by,
+/// the API, the door and `banda` at another machine's door (ADR 0183,
+/// decision 1). Where they share none, a `protocol` refusal names both
+/// versions and the older end, the one to update (decision 3).
+pub fn pick(theirs: Protocols, version: Option<&str>) -> Result<u32, Refusal> {
     let newest = theirs.max.min(PROTOCOLS.max);
     if theirs.min <= theirs.max && newest >= theirs.min.max(PROTOCOLS.min) {
         return Ok(newest);
     }
+    let mine = crate::version();
+    let named = |or: &str| version.map_or(or.to_owned(), |version| format!("Banda {version}"));
+    let older = if theirs.max < PROTOCOLS.min {
+        named("the other end")
+    } else {
+        format!("Banda {mine}")
+    };
+    let there = named("a Banda of another build");
     Err(Refusal::new(
         Code::Protocol,
         format!(
-            "This engine speaks protocol {PROTOCOL}, the device speaks {} to {}. Update Banda.",
-            theirs.min, theirs.max
+            "This end is Banda {mine}, speaking protocols {} to {}; the other is {there}, \
+             speaking {} to {}. They share none: update {older}.",
+            PROTOCOLS.min, PROTOCOLS.max, theirs.min, theirs.max
         ),
     ))
 }
@@ -976,15 +999,26 @@ mod tests {
     #[test]
     fn the_door_picks_the_newest_protocol_both_speak_or_says_which_it_speaks() {
         let range = |min, max| Protocols { min, max };
-        assert_eq!(pick(range(PROTOCOL, PROTOCOL)).unwrap(), PROTOCOL);
-        assert_eq!(pick(range(0, PROTOCOL + 5)).unwrap(), PROTOCOL);
-        for none in [
-            range(PROTOCOL + 1, PROTOCOL + 2),
-            range(PROTOCOL, PROTOCOL - 1),
-        ] {
-            let refusal = pick(none).unwrap_err();
-            assert_eq!(refusal.code, Code::Protocol);
-            assert!(refusal.message.contains("Update Banda."), "{refusal:?}");
-        }
+        assert_eq!(pick(range(PROTOCOL, PROTOCOL), None).unwrap(), PROTOCOL);
+        assert_eq!(pick(range(0, PROTOCOL + 5), None).unwrap(), PROTOCOL);
+        let mine = format!("update Banda {}.", crate::version());
+        // Newer, the other end: this one is the one to update.
+        let newer = pick(range(PROTOCOL + 1, PROTOCOL + 2), Some("9.9.0")).unwrap_err();
+        assert_eq!(newer.code, Code::Protocol);
+        assert!(
+            newer.message.contains("the other is Banda 9.9.0"),
+            "{newer:?}"
+        );
+        assert!(newer.message.ends_with(&mine), "{newer:?}");
+        // Older: that one is, named by its version, or as another build.
+        let older = pick(range(PROTOCOL - 1, PROTOCOL - 1), Some("0.1.0")).unwrap_err();
+        assert!(older.message.ends_with("update Banda 0.1.0."), "{older:?}");
+        let unnamed = pick(range(PROTOCOL - 1, PROTOCOL - 1), None).unwrap_err();
+        assert!(
+            unnamed.message.ends_with("update the other end."),
+            "{unnamed:?}"
+        );
+        // A range upside down is none.
+        assert!(pick(range(PROTOCOL, PROTOCOL - 1), None).is_err());
     }
 }

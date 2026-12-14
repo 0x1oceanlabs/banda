@@ -7,7 +7,6 @@ mod common;
 #[path = "../../kernel/tests/common/mod.rs"]
 mod socket;
 
-use banda_kernel::PROTOCOL;
 #[cfg(unix)]
 use banda_kernel::devices::invited_message;
 use banda_kernel::devices::{ask_message, hello_message, paired_message, welcome_message};
@@ -23,6 +22,9 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+/// The newest protocol this build speaks.
+const PROTOCOL: u32 = banda_kernel::devices::PROTOCOLS.max;
 
 /// An engine of the test's own, as a window starts one, and its places.
 struct Engine {

@@ -19,6 +19,7 @@
 import { DOES } from "./generated/does"
 import { NEEDS } from "./generated/network/NEEDS"
 import { OLDER } from "./generated/OLDER"
+import { PROTOCOL_RANGE } from "./generated/PROTOCOL_RANGE"
 import { above } from "./version"
 import type { EngineFrame } from "./generated/EngineFrame"
 import type { Refusal } from "./generated/Refusal"
@@ -27,9 +28,30 @@ import type { Refusal } from "./generated/Refusal"
 type Said = Pick<Extract<EngineFrame, { type: "welcome" }>, "named" | "version">
 
 /** This window's version, as the build says it (`BANDA_VERSION`); none
- * in a build by hand, which says no engine is older. */
-const MINE = (import.meta as { env?: { BANDA_VERSION?: string } }).env
+ * in a build by hand, which says no engine is older. Its `hello` says it,
+ * so a refusal of its protocol names it (ADR 0183, decision 2). */
+export const MINE = (import.meta as { env?: { BANDA_VERSION?: string } }).env
   ?.BANDA_VERSION
+
+/** Why this window shares no protocol with an engine that speaks the
+ * protocols `theirs`, or only the one `protocol` as one from before
+ * ranges, and which end to update; none when they share one, as the
+ * engine's own pick finds it (ADR 0183, decision 1). */
+export function unspoken(theirs: {
+  protocol?: number
+  protocols?: { min: number; max: number }
+  version?: string
+}): string | null {
+  const { min, max } = theirs.protocols ?? {
+    min: theirs.protocol ?? 0,
+    max: theirs.protocol ?? 0,
+  }
+  if (min <= max && min <= PROTOCOL_RANGE.max && max >= PROTOCOL_RANGE.min)
+    return null
+  const there = `Banda there${theirs.version ? ` (${theirs.version})` : ""}`
+  const older = max < PROTOCOL_RANGE.min ? there : "this window's Banda"
+  return `the engine there speaks protocols ${min} to ${max}, this window ${PROTOCOL_RANGE.min} to ${PROTOCOL_RANGE.max}: update ${older}`
+}
 
 /** Whether `refusal` says its engine has no method `method`: one older
  * than it (ADR 0183, decision 4). It names it as `unknown`, as every

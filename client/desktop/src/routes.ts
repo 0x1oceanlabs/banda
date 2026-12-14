@@ -56,7 +56,7 @@ import { createConnection, createServer, type AddressInfo } from "node:net"
 import { readFileSync } from "node:fs"
 import { hostname } from "node:os"
 import { dirname, join } from "node:path"
-import { type MachineIcon, type Named, PROTOCOL } from "@banda/contract"
+import { type MachineIcon, type Named, unspoken } from "@banda/contract"
 import type { DialledTeam, Held, Machine } from "@banda/contract/network"
 import { Refused, writeWhole } from "@banda/desktop-kit"
 import {
@@ -390,6 +390,9 @@ const Status = Schema.fromJsonString(
   Schema.Struct({
     running: Schema.Boolean,
     protocol: Schema.optional(Schema.Number),
+    protocols: Schema.optional(
+      Schema.Struct({ min: Schema.Number, max: Schema.Number })
+    ),
     build: Schema.optional(Schema.String),
     version: Schema.optional(Schema.String),
     // Its door, and the host key it proves there, where it has one.
@@ -498,7 +501,7 @@ export function foundIn(
       ? {
           build: buildOf(engine.build),
           version: versionNamed(engine.version),
-          speaks: engine.protocol === PROTOCOL,
+          speaks: unspoken(engine) === null,
         }
       : null,
   }
@@ -866,12 +869,9 @@ const once = (
     }
     if (!engine?.running) return away(`${channel.name} did not start there`)
     if (sshIn) yield* Deferred.succeed(sshIn, undefined)
-    const { protocol, build, version, door, host_key: hostKey } = engine
-    if (protocol !== PROTOCOL)
-      return {
-        state: "refused",
-        why: `the engine there speaks protocol ${protocol}, this window ${PROTOCOL}`,
-      } satisfies Ended
+    const { build, version, door, host_key: hostKey } = engine
+    const why = unspoken(engine)
+    if (why) return { state: "refused", why } satisfies Ended
     // At its door, as the device this ssh login pairs here (ADR 0124,
     // decisions 6 and 7): the page holds no secret of that machine's
     // owner, and there is no other road.

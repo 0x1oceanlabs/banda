@@ -41,7 +41,7 @@ use banda_harnesses::Harnesses;
 use banda_harnesses::carried::{Carried, Here, Node};
 use banda_kernel::api::{self, OwnerSecret};
 use banda_kernel::devices;
-use banda_kernel::{Hands, Kernel, PROTOCOL, Working};
+use banda_kernel::{Hands, Kernel, Working};
 use banda_machines::Machine;
 use banda_network::Paired;
 use banda_updates::restart::{Moves, Restart};
@@ -252,7 +252,8 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         None => banda_kernel::secret().map_err(Failure::broken)?,
     };
     let running = Running {
-        protocol: PROTOCOL,
+        protocol: devices::PROTOCOLS.max,
+        protocols: Some(devices::PROTOCOLS),
         port,
         secret,
         build: build_id::own(),

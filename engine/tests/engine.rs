@@ -182,7 +182,10 @@ fn a_script_drives_an_agent_through_the_engine_a_window_started() {
     let said = String::from_utf8(said.stdout).unwrap();
     let lines: Vec<&str> = said.lines().collect();
     assert_eq!(lines[0], format!("{app} {version} (build {build})"));
-    assert_eq!(lines[1], format!("protocol {}", banda_kernel::PROTOCOL));
+    assert_eq!(
+        lines[1],
+        format!("protocol {}", banda_kernel::devices::PROTOCOLS.max)
+    );
     assert!(lines[2].starts_with("app api "), "{said}");
     assert!(lines[3].starts_with("migrations agents "), "{said}");
     assert_eq!(lines.len(), 4, "{said}");

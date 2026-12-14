@@ -114,8 +114,8 @@ same PR.
   says whether it runs, since when and its build; it names its unit, or
   job, only as that unit's own process. `banda stop` is Quit Banda: it asks first while
   Agents work, or a command runs in a terminal (`--force` does not), refuses an Agent's pass, and stops
-  an engine that does not answer too. An engine of another build, whose
-  protocol this one does not speak, says so, and runs until Banda quits;
+  an engine that does not answer too. An engine of another build, which
+  shares no protocol with this one, says so, and runs until Banda quits;
   an update stops the engine as it restarts the window, until the engine
   updates by itself (plan step 6).
 - **The bar outside the window reads `banda status`** (ADR 0086,
@@ -150,7 +150,7 @@ same PR.
   status` leaves `agents` out, and `--follow` is refused. A line, folded:
 
   ```json
-  {"running":true,"protocol":1,"version":"0.4.0-dev.131","build":"dfbad2fa…",
+  {"running":true,"protocol":1,"protocols":{"min":1,"max":1},"version":"0.4.0-dev.131","build":"dfbad2fa…",
    "channel":"dev","since":1794266364499,"pid":3565498,"unit":"banda-dev-engine",
    "fence":{"fence":"holds","layers":["namespaces","landlock"]},
    "system":"Omarchy 4.5.0","named":{"name":"arc","icon":"laptop"},
