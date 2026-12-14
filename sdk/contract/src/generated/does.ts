@@ -283,6 +283,8 @@ export const DOES = {
   "devices.join": "act",
   "network.take": "act",
   "devices.take": "act",
+  "network.unite": "act",
+  "devices.unite": "act",
   "network.meet": "act",
   "devices.meet": "act",
   "network.dial": "act",

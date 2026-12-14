@@ -58,6 +58,7 @@ mod files;
 mod going;
 mod handed;
 mod holding;
+mod joining;
 pub use handed::{Hand, Machine, Reaching, Unhand};
 mod host;
 mod invited;
@@ -82,6 +83,7 @@ use handed::reaching;
 pub use holding::{DOOR_FIRST, DOOR_MOST, Held, Hold, PINGS_EVERY};
 pub use invited::{Invitation, InvitationId, Inviting, Link, NEEDS};
 use invited::{Invited, Owner, live, person};
+pub use joining::{Unite, United, Uniting};
 pub use log::{Entry, SaidLogin};
 pub use nearby::{Near, door_line};
 pub use push::{Pushed, Subscription};
@@ -342,7 +344,7 @@ struct Kept {
     hello: OnceLock<Arc<dyn going::Hello>>,
     /// The holds of devices at machines, one each, by the device's key
     /// and the machine's host key (`network.hold`).
-    holds: Mutex<HashMap<going::At, watch::Sender<Held>>>,
+    holds: Mutex<HashMap<going::At, holding::KeptHold>>,
     /// The endpoint by the host key while it is bound: it dials the
     /// network's other machines too ([`Paired::by_key`]).
     endpoint: watch::Sender<Option<iroh::Endpoint>>,
@@ -1165,48 +1167,6 @@ impl Paired {
         self.0.log.lock().unwrap().entries().to_vec()
     }
 
-    /// Admits the machine `admit` describes to the network, by `by`'s
-    /// gesture: it signs for it from here on. Answers the log, for that
-    /// machine to join by. One admitted already stays as it is.
-    fn admit(
-        &self,
-        owner: Owner,
-        admit: Admit,
-        by: Option<DeviceId>,
-    ) -> Result<Vec<Entry>, Refusal> {
-        let name = machine_named(&admit.name, &admit.host_key)?;
-        let _changing = self.0.changing.lock().unwrap();
-        let had = {
-            let log = self.0.log.lock().unwrap();
-            // A removal names its member by the key alone.
-            if (log.read().devices.iter()).any(|one| one.device.key == admit.host_key) {
-                return Err(Refusal::conflict(
-                    "This key is a device's: a machine is admitted by its host key.",
-                ));
-            }
-            (log.read().machines.iter())
-                .find(|one| one.key == admit.host_key)
-                .map(|one| one.removed_at.is_some())
-        };
-        match had {
-            Some(false) => {}
-            Some(true) => {
-                return Err(Refusal::conflict(
-                    "This machine was removed from the network: its key joins no more. It \
-                     joins again by a new host key.",
-                ));
-            }
-            None => {
-                let machine = log::Admitted {
-                    key: admit.host_key,
-                    name: name.to_owned(),
-                };
-                self.record(owner, by, log::Does::Admit { machine })?;
-            }
-        }
-        Ok(self.entries())
-    }
-
     /// Removes the machine of `host_key` from the network, by `by`'s
     /// gesture: it signs for it no more, and its key is admitted no more.
     /// Another machine of the network removes it, never itself: what it
@@ -1229,125 +1189,6 @@ impl Paired {
         }
         let key = host_key.to_owned();
         self.record(owner, by, log::Does::Remove { key })
-    }
-
-    /// Takes in the entries of the network's log this machine lacks, as a
-    /// machine of the network, or a device that reaches both, hands them;
-    /// answers the log it has then, for the other to take.
-    fn take(&self, _: Owner, entries: Vec<Entry>) -> Result<Vec<Entry>, Refusal> {
-        let _changing = self.0.changing.lock().unwrap();
-        let mut log = self.0.log.lock().unwrap();
-        self.taken(&mut log, entries)?;
-        Ok(log.entries().to_vec())
-    }
-
-    /// Has `log` take in `entries`, and the door read the devices so.
-    fn taken(&self, log: &mut log::Log, entries: Vec<Entry>) -> Result<(), Refusal> {
-        if log.take(entries).map_err(internal)? {
-            self.settled(log)?;
-        }
-        Ok(())
-    }
-
-    /// Joins the network whose log `entries` is, which admitted this
-    /// machine: it keeps that log from here on, with the devices it had
-    /// added to it, and puts its own aside. Answers the log, for the
-    /// network's other machines to take, and the device `caller` is in
-    /// it. The sessions of its devices are to end after ([`Paired::ended`]):
-    /// each may be another device here now. A machine in a network with
-    /// others joins no second one.
-    fn join(
-        &self,
-        _: Owner,
-        entries: Vec<Entry>,
-        caller: Option<DeviceId>,
-    ) -> Result<Joining, Refusal> {
-        let _changing = self.0.changing.lock().unwrap();
-        let host_key = self.host_key_text();
-        let mut log = self.0.log.lock().unwrap();
-        let mine = self.0.known.lock().unwrap().clone();
-        let key = (mine.iter().find(|one| Some(one.id) == caller)).map(|one| one.key.clone());
-        if entries.first() == log.entries().first() {
-            // Its own network: there is only what it lacks to take.
-            self.taken(&mut log, entries)?;
-        } else {
-            if log.read().signing().count() > 1 {
-                return Err(Refusal::conflict(
-                    "This machine is in a network with other machines. Remove it there \
-                     first, on another of them.",
-                ));
-            }
-            let mut theirs = log::Log::joined(&self.0.state, entries).map_err(internal)?;
-            if !theirs.read().signs(&host_key) {
-                return Err(Refusal::invalid(
-                    "That network has not admitted this machine: admit it there first, by \
-                     its host key.",
-                ));
-            }
-            let mut moved = Vec::new();
-            // What it appends changes none of what that network had.
-            let there = theirs.read().devices.clone();
-            for one in mine.iter().filter(|one| one.removed_at.is_none()) {
-                // A device that network has, or removed, stays as it says.
-                let had = there.iter().rfind(|had| had.device.key == one.key);
-                if had.is_some_and(|had| had.removed_at.is_some()) {
-                    continue;
-                }
-                let id = match had {
-                    Some(had) => had.device.id,
-                    None if there.iter().any(|had| had.device.id == one.id) => DeviceId::new(),
-                    None => one.id,
-                };
-                moved.push((one.id, id));
-                let (at, does) = match had {
-                    Some(had) if !one.here || had.device.window_of.as_ref() == Some(&host_key) => {
-                        continue;
-                    }
-                    Some(_) => {
-                        let key = one.key.clone();
-                        (now_ms(), log::Does::Window { key })
-                    }
-                    None => {
-                        let device = joined(one, id, &host_key);
-                        (one.added_at, log::Does::Add { device })
-                    }
-                };
-                // One too long for an entry pairs again.
-                let _ = theirs.append(&self.0.host, at, one.added_by, does);
-            }
-            // Where its door is served, so the log it answers, which the
-            // network's other machines take, says it already.
-            let doors = self.0.doors.lock().unwrap().clone().unwrap_or_default();
-            let relay = self.relay();
-            if !doors.is_empty() || relay.is_some() {
-                let does = log::Does::Doors { doors, relay };
-                let _ = theirs.append(&self.0.host, now_ms(), None, does);
-            }
-            // And the logins it holds, and the Person's Quiet, for the same reason.
-            let logins = self.0.logins.lock().unwrap().clone().unwrap_or_default();
-            if !logins.is_empty() {
-                let _ = theirs.append(&self.0.host, now_ms(), None, log::Does::Logins { logins });
-            }
-            self.carry_said(log.read(), &mut theirs);
-            let file = self.0.state.join(log::FILE);
-            std::fs::copy(&file, file.with_extension(left(now_ms()))).map_err(internal)?;
-            theirs.keep().map_err(internal)?;
-            // Where a device's pushes go stays, under what it is now.
-            let pushes = self.0.pushes.all();
-            for (was, now) in moved.into_iter().filter(|(was, now)| was != now) {
-                if let Some((_, to)) = pushes.iter().find(|(id, _)| *id == was) {
-                    let _ = self.0.pushes.keep(now, Some(to.clone()));
-                }
-            }
-            *log = theirs;
-            self.settle(&mut log)?;
-        }
-        let known = self.0.known.lock().unwrap();
-        let live = |one: &&PairedDevice| one.removed_at.is_none() && Some(&one.key) == key.as_ref();
-        Ok(Joining {
-            device: known.iter().find(live).map(|one| one.id),
-            entries: log.entries().to_vec(),
-        })
     }
 
     /// Writes what each device in `known` was handed, whole, and only then
@@ -1897,6 +1738,16 @@ banda_kernel::methods! {
         /// entries came from, both have the same. A removal it learns of
         /// holds here at once.
         command take(Entries) -> Vec<Entry>, Administer;
+        /// Makes this machine and the machine of `host_key` one network,
+        /// at that machine as the calling device, on the session its hold
+        /// keeps there (`network.hold`), or as this machine's window there
+        /// for a program on it, as the CLI: the one alone in its network
+        /// joins the other's, as `admit`, `join` and `take` do, here and
+        /// there. Each run starts from both logs, so one cut short is
+        /// ended by asking again: `at` says the step that machine gave
+        /// no answer to in time. Two machines each in a network with
+        /// others are refused.
+        command unite(Unite) -> United, Administer;
         /// Said by another machine of this machine's network, come to
         /// its door by its host key (ADR 0164, decision 6): takes in the
         /// entries of the log this machine lacks, as `take` does, and
@@ -2370,27 +2221,6 @@ impl NetworkModule {
 
     async fn log(&self, _: Call, _: Nothing) -> Result<Vec<Entry>, Refusal> {
         Ok(self.paired.entries())
-    }
-
-    async fn admit(&self, call: Call, admit: Admit) -> Result<Vec<Entry>, Refusal> {
-        let (owner, paired, by) = (self.owners(&call)?, self.paired.clone(), call.device());
-        written(move || paired.admit(owner, admit, by)).await
-    }
-
-    async fn join(&self, call: Call, Entries { entries }: Entries) -> Result<Joining, Refusal> {
-        let (owner, paired, caller) = (self.owners(&call)?, self.paired.clone(), call.device());
-        let joined = self.paired.clone();
-        let joining = written(move || paired.join(owner, entries, caller)).await?;
-        tokio::spawn(async move {
-            tokio::time::sleep(JOINED_ENDS_AFTER).await;
-            joined.ended();
-        });
-        Ok(joining)
-    }
-
-    async fn take(&self, call: Call, Entries { entries }: Entries) -> Result<Vec<Entry>, Refusal> {
-        let (owner, paired) = (self.owners(&call)?, self.paired.clone());
-        written(move || paired.take(owner, entries)).await
     }
 
     async fn meet(&self, call: Call, Entries { entries }: Entries) -> Result<Vec<Entry>, Refusal> {

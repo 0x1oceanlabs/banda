@@ -3062,3 +3062,22 @@ test("only the device's seal imports a cipher", () => {
     .map((file) => relative(root, file).split(sep).join("/"))
   expect(ciphering).toEqual(["client/web/src/devices/seal.ts"])
 })
+
+/** Two networks are made one by the engine of the window's own machine
+ * (`network.unite`, #3381): it takes the steps to their end, or says where
+ * it stopped, so the page drives none of them across engines, but for a
+ * machine kept by ssh until #3380. */
+// list: page-drives-unite
+const PAGE_DRIVES_UNITE = [
+  // `uniteBySsh`: a machine main keeps by ssh, which no engine holds
+  // until #3380 makes ssh a Pipe; it empties this list.
+  "client/web/src/devices/network.ts",
+]
+
+test("the page names neither step of a unite but where the list says", () => {
+  const driving = pageCode
+    .flatMap((folder) => sources(folder, { tests: false }))
+    .filter((file) => /["'`]network\.(admit|join)["'`]/.test(code(file)))
+    .map((file) => relative(root, file).split(sep).join("/"))
+  expect(driving).toEqual(PAGE_DRIVES_UNITE)
+})

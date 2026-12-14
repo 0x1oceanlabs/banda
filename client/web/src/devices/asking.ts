@@ -15,7 +15,7 @@ import type {
   PairedDevice,
 } from "@banda/contract/network"
 import { problem, short } from "@banda/ui/lib/words"
-import { share, unite } from "./network"
+import { share, uniteBySsh } from "./network"
 
 /** A machine a window reaches: its engine, and what the window calls
  * it, "arc" or "this Mac". */
@@ -188,9 +188,10 @@ export type Brought = {
 /**
  * Lets the Person's devices in on the machine `x` this window joined, and
  * x's on the others. x and the first of `others`, this machine, become
- * one network (`unite`; ADR 0164): each has every device of the other
- * from then on, one someone else paired on x too, and the rest of that
- * network is handed its log. What follows is for a machine from before
+ * one network, as this machine's engine makes them (`network.unite`; ADR
+ * 0164): each has every device of the other from then on, one someone
+ * else paired on x too, and the rest of that network learns it as its
+ * machines meet. What follows is for a machine from before
  * the network, or two that stay two (ADR 0152, decision 6), as Allow on
  * every machine does for one device:
  *
@@ -207,7 +208,10 @@ export type Brought = {
  * away is named, and nothing is let in there.
  */
 export async function bringIn(
-  x: Reached,
+  x: Reached & {
+    /** Main keeps it by ssh, and no engine holds it (until #3380). */
+    bySsh?: boolean
+  },
   others: readonly Reached[]
 ): Promise<Brought> {
   const all = [x, ...others]
@@ -229,17 +233,35 @@ export async function bringIn(
     of?.status === "fulfilled" ? of.value.devices.map((one) => one.key) : []
   const [hadX, hadHome] = [new Set(keys(ofX)), new Set(keys(ofHome))]
   if (home && ofX?.status === "fulfilled" && ofHome?.status === "fulfilled") {
-    const made = await unite(
-      { ...x, listed: ofX.value },
-      { ...home, listed: ofHome.value }
-    )
+    // This machine's engine makes them one, and says where it stopped:
+    // the network's machines meet, so the rest of it learns by itself. A
+    // machine kept by ssh no engine holds yet (#3380): the page does.
+    const bySsh = async () => {
+      const made = await uniteBySsh(
+        { ...x, listed: ofX.value },
+        { ...home, listed: ofHome.value }
+      )
+      if (made.united)
+        await share(
+          home.engine,
+          others.slice(1).map(({ engine }) => engine)
+        )
+      return made
+    }
+    const made = x.bySsh
+      ? await bySsh()
+      : await home.engine
+          .command("network.unite", {
+            host_key: ofX.value.host_key,
+            name: x.name,
+            here: home.name,
+          })
+          .catch((error: unknown) => ({
+            united: false,
+            why: problem(error),
+          }))
     united = made.united
     if (made.why) done.refused.push(made.why)
-    if (united)
-      await share(
-        home.engine,
-        others.slice(1).map(({ engine }) => engine)
-      )
     // Each may be another device there now, and the machine that joined
     // ends the sessions it had: asked again, once more after a moment.
     if (united || made.why) listed = await list()
