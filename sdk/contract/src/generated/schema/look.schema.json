@@ -252,6 +252,10 @@
           "format": "double",
           "minimum": 0,
           "maximum": 1
+        },
+        "mac-material": {
+          "description": "Which of macOS's materials the system's glass is, the clearest\nfirst: `\"hud\"` (always dark), `\"popover\"`, `\"under-window\"`,\n`\"fullscreen-ui\"`, `\"sidebar\"`. Unset, `\"popover\"`. Only macOS.",
+          "$ref": "#/$defs/MacMaterial"
         }
       },
       "additionalProperties": false
@@ -270,6 +274,17 @@
       "enum": [
         "panel",
         "desk"
+      ]
+    },
+    "MacMaterial": {
+      "description": "A material of macOS's for the system's glass: its vibrancy, as\nElectron names it.",
+      "type": "string",
+      "enum": [
+        "hud",
+        "popover",
+        "under-window",
+        "fullscreen-ui",
+        "sidebar"
       ]
     },
     "Tile": {
