@@ -99,6 +99,7 @@ impl Process {
     {
         // The entry as it starts, with its CLI's path when it runs one.
         let (harness, cli) = crate::cli::find(&*environment, harness).await?;
+        let cli = cli.map(|cli| Located::new(cli, &harness));
         let name = harness.name.clone();
         let recording = match &harness.record {
             Some(folder) => Some(Recording::start(folder, &harness.id).map_err(Failed::Passing)?),
@@ -160,7 +161,7 @@ impl Process {
             name: harness.name.clone(),
             ways: ways(&harness, std::mem::take(&mut answer.auth_methods)),
             about,
-            cli: cli.map(|cli| Located::new(cli.path, &harness)),
+            cli,
             environment,
             account,
             driver,
@@ -202,6 +203,14 @@ impl Process {
     /// found, by any process of the Harness.
     pub fn outdated(&self) -> Option<String> {
         self.cli.as_ref()?.outdated(&self.name)
+    }
+
+    /// Whether a fresh start would pick up a different CLI version.
+    pub async fn cli_changed(&self, harness: &Harness) -> bool {
+        match &self.cli {
+            Some(cli) => cli.changed(&*self.environment, harness).await,
+            None => false,
+        }
     }
 }
 

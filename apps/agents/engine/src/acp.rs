@@ -178,6 +178,10 @@ impl Host for Connection {
     fn serving(&self) -> bool {
         self.process.serving()
     }
+
+    async fn cli_changed(&self, harness: &Harness) -> bool {
+        (self.agreed.resumes || self.agreed.loads) && self.process.cli_changed(harness).await
+    }
 }
 
 impl Connection {
