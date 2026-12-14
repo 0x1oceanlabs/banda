@@ -100,22 +100,22 @@ impl History {
         how: "It keeps it with Git, which Apple gives free with its “command line developer \
               tools”. Apple will ask to install them: choose Install.",
         doing: "In Apple’s window, choose Install. It may take a while.",
-        refused: "Off for now: Apple’s window was closed. The Agent works without it; you \
-                  cannot undo its changes yet.",
+        refused: "Apple’s window was closed. The Agent works without it; you cannot undo its \
+                  changes yet.",
     };
     const WINDOWS: History = History {
         how: "It keeps it with Git, a free tool. Banda installs Git for Windows, and Windows \
               asks once to allow it.",
         doing: "Banda installs Git for Windows. If Windows asks, allow it. It may take a while.",
-        refused: "Off for now: Git for Windows was not installed. The Agent works without it; \
-                  you cannot undo its changes yet.",
+        refused: "Git for Windows was not installed. The Agent works without it; you cannot \
+                  undo its changes yet.",
     };
     const LINUX: History = History {
         how: "It keeps it with Git, a free tool. Banda installs it from your system’s packages, \
               and your system asks for your password once.",
         doing: "Your system asks for your password to install Git. It may take a while.",
-        refused: "Off for now: your system did not install it. The Agent works without it; you \
-                  cannot undo its changes yet.",
+        refused: "Your system did not install it. The Agent works without it; you cannot undo \
+                  its changes yet.",
     };
     /// This system's.
     const HERE: History = if cfg!(windows) {
@@ -302,7 +302,10 @@ impl Setups {
                     (Some(step), Err(Some(why))) => {
                         (step.state, step.note) = (StepState::Failed, Some(why));
                     }
-                    (Some(step), _) => step.state = StepState::Waiting,
+                    (Some(step), Err(None)) => {
+                        (step.state, step.note) = (StepState::Failed, Some(STOPPED.to_owned()));
+                    }
+                    (Some(step), Ok(())) => step.state = StepState::Waiting,
                     (None, Err(Some(why))) => {
                         let left = now.steps.iter_mut().find(|s| s.state != StepState::Done);
                         if let Some(step) = left {
@@ -445,6 +448,10 @@ struct Going {
 /// Why a setup ended early: in words, or none when the Person stopped it.
 type Ended = Result<(), Option<String>>;
 
+/// What a step the Person stopped says: it did not finish, and the
+/// sheet draws it so, calm (#3378), until it is run again.
+const STOPPED: &str = "You stopped it.";
+
 impl Going {
     fn project(&self) -> Result<ModuleProject, Option<String>> {
         (self.project.upgrade()).ok_or_else(|| Some("Banda's engine is stopping.".to_owned()))
@@ -555,9 +562,8 @@ impl Going {
         };
         let job = job.map_err(|refused| Some(refused.message))?;
         let ended = self.follow(job).await;
-        // Stopped, it waits as it did before it ran.
         if ended == Err(None) {
-            self.set_saying(GIT, StepState::Waiting, Some(here.how));
+            self.set_saying(GIT, StepState::Failed, Some(STOPPED));
             return Err(None);
         }
         if ended.is_err() || !self.git.found() {

@@ -5,7 +5,7 @@
  * tests cover it; the row and the sheet only draw it.
  */
 import type { Setup, SetupStep } from "@banda/contract/harnesses"
-import { stepsLeft, stoppedAt, type Tone } from "@banda/ui/lib/setup"
+import { leftAt, stepsLeft, stoppedAt, type Tone } from "@banda/ui/lib/setup"
 
 export type RowWords = {
   line: string
@@ -42,8 +42,7 @@ export function rowOf(setup: Setup): RowWords {
   const stopped = stoppedAt(setup, HISTORY)
   if (stopped)
     return {
-      // What is left, calm: the sheet says why (#3378).
-      line: `${stepsLeft(setup, HISTORY)} · ${stopped.name}`,
+      line: leftAt(setup, stopped, HISTORY),
       // The next act, as the sheet's button says it too.
       button: AGAIN[stopped.id] ?? "Try again",
     }
