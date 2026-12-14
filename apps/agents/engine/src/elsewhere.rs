@@ -3,7 +3,7 @@
 //! 6 and 7): all of that road is here. Which machine has the Project is
 //! the kernel's to find (ADR 0164, decision 6): this module never names one.
 //! A machine away does not refuse a message: it waits in the outbox
-//! ([`ASK`]) for [`WAITS_FOR`], and its Agent is told how it went.
+//! ([`crate::queued`]) for [`WAITS_FOR`], and its Agent is told how it went.
 //!
 //! - The asking Task's Agent calls `send` with the other Project. Its
 //!   engine carries the message there ([`ModuleProject::deliver`]) at once,
@@ -30,10 +30,10 @@ use crate::rules;
 use crate::sent::{self, Arrived};
 use crate::talk::By;
 use crate::{Message, Sent, Target, Waiting, waits};
-use crate::{held, store};
+use crate::{held, queued, store};
 use banda_kernel::{
     AgentId, Call, Code, CommandId, Effect, Error, Fence, ModuleProject, Outcome, Participant,
-    ProjectId, Refusal, Settled, Tx, Undelivered,
+    ProjectId, Refusal, Tx, Undelivered,
 };
 use rusqlite::Connection;
 use schemars::JsonSchema;
@@ -106,7 +106,7 @@ pub struct Asked {
     pub(crate) thread: ThreadId,
     pub(crate) text: String,
     pub(crate) asker: Asker,
-    trusted: bool,
+    pub(crate) trusted: bool,
     /// It tells, and waits for no reply.
     #[serde(default)]
     #[ts(optional, as = "Option<bool>")]
@@ -163,7 +163,7 @@ pub async fn write_to(
     }
     let here = call.project();
     let (id, entry) = (here.id(), ItemId::new());
-    let (from, title, chain) = here
+    let (from, title, chain, behind) = here
         .read(move |sql| {
             let from = rules::message::own_thread(store::thread_of(sql, agent)?)?;
             // Its answer would be refused at the door (`come_in`): the
@@ -185,7 +185,12 @@ pub async fn write_to(
                 Opener::Tell => Vec::new(),
                 _ => chain_of(sql, id, from)?,
             };
-            Ok((from, title, chain))
+            Ok((
+                from,
+                title,
+                chain,
+                queued::behind(sql, from, (project, thread))?,
+            ))
         })
         .await?;
     let asked = Asked {
@@ -206,37 +211,27 @@ pub async fn write_to(
         trusted: here.trusted(),
         tells: opener == Opener::Tell,
     };
-    let params = serde_json::to_value(&asked).map_err(|_| Refusal::internal())?;
     let id = call.command_id()?;
-    let sent = here.deliver(project, id, "asked", call.participant(), params);
-    match sent::going(here, (from, agent), (project, &asked), sent).await {
-        Ok(sent) => serde_json::from_value(sent).map_err(|_| Refusal::internal()),
-        // Its machine does not answer now, or its Banda is older (ADR
-        // 0183, decision 5): the message waits here, and goes as it can,
-        // or Banda tells the Agent it did not (ADR 0166, decision 6).
-        Err(not) => {
-            let waits = match not {
-                Undelivered::Refused(refused) if refused == banda_kernel::machine_away() => away(),
-                Undelivered::Held(older) => older.words(),
-                Undelivered::Refused(refused) => return Err(refused),
-            };
-            let key = format!("ask:{from}");
-            let ask = Ask {
-                id,
-                agent,
-                to: project,
-                asked,
-            };
-            call.command(move |tx| tx.enqueue(ASK, &key, &ask)).await?;
-            Ok(Sent {
-                thread,
-                turn: None,
-                item: None,
-                held: false,
-                paused: Some(waits),
-            })
+    // Now or behind: while an earlier message of this Task to that one
+    // waits in the outbox, this one takes no road of its own, and goes
+    // after it (#3048).
+    let waits = if behind {
+        sent::waiting(here, (from, agent), project, &asked).await;
+        BEHIND.to_owned()
+    } else {
+        let params = serde_json::to_value(&asked).map_err(|_| Refusal::internal())?;
+        let sent = here.deliver(project, id, "asked", call.participant(), params);
+        match sent::going(here, (from, agent), (project, &asked), sent).await {
+            Ok(sent) => return serde_json::from_value(sent).map_err(|_| Refusal::internal()),
+            // Its machine does not answer now, or its Banda is older (ADR
+            // 0183, decision 5): the message waits here, and goes as it
+            // can, or Banda tells the Agent it did not (ADR 0166, decision 6).
+            Err(Undelivered::Refused(refused)) if refused == banda_kernel::machine_away() => away(),
+            Err(Undelivered::Held(older)) => older.words(),
+            Err(Undelivered::Refused(refused)) => return Err(refused),
         }
-    }
+    };
+    queued::keep(call, (id, agent, project), asked, waits).await
 }
 
 /// What an Agent is told of its message to a Task whose machine does not
@@ -248,105 +243,21 @@ fn away() -> String {
     )
 }
 
+/// What an Agent is told of a message that goes behind its earlier one.
+const BEHIND: &str = "Your earlier message to that Task waits still: this one goes after it, and \
+                      Banda tells you how it went.";
+
 /// How long a message, an answer or Banda's word waits for the machine
 /// of the Task it goes to (ADR 0166, decision 6; Roma, 2026-12-08: ten
 /// minutes, as a move does), in minutes.
-const MINUTES: u64 = 10;
+pub(crate) const MINUTES: u64 = 10;
 
 /// That, as the outbox counts it.
 pub const WAITS_FOR: std::time::Duration = std::time::Duration::from_secs(MINUTES * 60);
 
 /// What goes to another Project's Task, carried from this one's outbox:
 /// replayed after a restart, and tried for [`WAITS_FOR`].
-pub const CARRIED: [&str; 4] = [ANSWER, ENDED, sent::SAID, ASK];
-
-/// The effect that carries an Agent's message to a Task whose machine did
-/// not answer as it was sent.
-pub const ASK: &str = "ask-elsewhere";
-
-/// The [`ASK`] effect: `asked`, for the Project `to`, by `agent`, under
-/// the command `id` it was sent with, so it arrives once.
-#[derive(Deserialize, Serialize)]
-struct Ask {
-    id: CommandId,
-    agent: AgentId,
-    to: ProjectId,
-    asked: Asked,
-}
-
-/// Carries a message that waits for its machine. As it arrives, or is
-/// refused there, the Agent that wrote is told so in its Task. It goes
-/// with its Project's trust as it stands now, under the command it was
-/// sent with: one whose answer was lost on the way goes again under it,
-/// and that machine keeps it once.
-pub async fn carry_ask(project: ModuleProject, effect: &Effect) -> Outcome {
-    let Ok(Ask {
-        id,
-        agent,
-        to,
-        mut asked,
-    }) = serde_json::from_value(effect.payload.clone())
-    else {
-        return Outcome::Fail("a message for another machine's Task that reads amiss".into());
-    };
-    asked.trusted = project.trusted();
-    let (thread, from, entry) = (asked.thread, asked.asker.place.thread, asked.asker.sent);
-    let Ok(params) = serde_json::to_value(&asked) else {
-        return Outcome::Fail("a message that cannot be written".into());
-    };
-    let carried = deliver_once_more(&project, to, (id, Some(id)), "asked", agent, params).await;
-    let went = sent::went(&carried);
-    let says = match carried {
-        Ok(sent) => {
-            let waits = match serde_json::from_value::<Sent>(sent) {
-                Ok(Sent { held: true, .. }) => {
-                    " It waits there for that Task's Person to let it in."
-                }
-                Ok(Sent {
-                    paused: Some(_), ..
-                }) => " That Task's queue is paused.",
-                _ => "",
-            };
-            format!(
-                "Your message to the Task {thread} was delivered: its machine answers again.{waits}"
-            )
-        }
-        Err(Undelivered::Held(older)) => return Outcome::Held(older),
-        Err(Undelivered::Refused(refused)) if refused.code == Code::MayHaveRun => format!(
-            "Your message to the Task {thread} may not have been delivered: {}",
-            refused.message
-        ),
-        Err(Undelivered::Refused(refused)) if refused.code.is_final() => format!(
-            "Your message to the Task {thread} was not delivered: {}",
-            refused.message
-        ),
-        Err(Undelivered::Refused(refused)) => return Outcome::Retry(refused.message),
-    };
-    let told = move |tx: &mut Tx<'_>| {
-        if let (Some(entry), Some(went)) = (entry, went) {
-            sent::stands(tx, entry, thread, went)?;
-        }
-        waits::tell(tx, from, &says)
-    };
-    match project.write(told).await {
-        Ok(()) => Outcome::Done,
-        Err(error) => Outcome::Retry(error.to_string()),
-    }
-}
-
-/// Tells the Agent whose message did not arrive, past [`WAITS_FOR`] or
-/// held for a machine that left the network, that it was not delivered.
-pub fn settle_ask(tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Result<(), Error> {
-    let Ok(Ask { asked, .. }) = serde_json::from_value::<Ask>(effect.payload.clone()) else {
-        return Ok(());
-    };
-    let why = sent::unanswered(tx, &asked, settled, MINUTES)?;
-    let says = format!(
-        "Your message to the Task {} was not delivered: {why}.",
-        asked.thread
-    );
-    waits::tell(tx, asked.asker.place.thread, &says)
-}
+pub const CARRIED: [&str; 4] = [ANSWER, ENDED, sent::SAID, queued::ASK];
 
 /// What a Project does with a message from an Agent of a Project its
 /// Person has not trusted (ADR 0166, decision 3).
@@ -720,7 +631,7 @@ pub(crate) async fn arrive(
 /// Delivers `params` to `method` of `to` as `agent`'s under the first
 /// command of `ids`; one that may have run there and did not say goes
 /// once more, at once, under the second, where there is one.
-async fn deliver_once_more(
+pub(crate) async fn deliver_once_more(
     project: &ModuleProject,
     to: ProjectId,
     (id, again): (CommandId, Option<CommandId>),

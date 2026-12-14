@@ -64,6 +64,7 @@ mod pages;
 mod plans;
 mod questions;
 mod queue;
+mod queued;
 mod retirements;
 mod rewinding;
 mod rules;
@@ -1485,9 +1486,10 @@ pub struct Sent {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub held: bool,
-    /// Why the message waits, when that Task's queue is paused, or its
-    /// machine does not answer now: said in words to the Agent that
-    /// wrote, as no tool's text has room for it (ADR 0173, decision 5).
+    /// Why the message waits, when that Task's queue is paused, its
+    /// machine does not answer now, or your earlier one to it waits
+    /// still: said in words to the Agent that wrote, as no tool's text
+    /// has room for it (ADR 0173, decision 5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub paused: Option<String>,
@@ -2736,7 +2738,7 @@ impl Module for Agents {
                 wakes::catch_up(project, &effect, &self.arcs, self.turns_a_day()).await
             }
             arcs::ELECT => arcs::elect(project, &effect).await,
-            elsewhere::ASK => elsewhere::carry_ask(project, &effect).await,
+            queued::ASK => queued::carry(project, &effect).await,
             other => Outcome::Fail(format!("agents runs no effect of kind {other}")),
         }
     }
@@ -2877,7 +2879,7 @@ impl Module for Agents {
     fn settle(&self, tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Result<(), Error> {
         match effect.kind.as_str() {
             moving::MOVE => moving::settle(tx, effect),
-            elsewhere::ASK => elsewhere::settle_ask(tx, effect, settled),
+            queued::ASK => queued::settle(tx, effect, settled),
             // An answer that never reached the Harness closes its Question.
             questions::REPLY => questions::abandoned(tx, effect),
             _ => effects::settle(tx, effect, settled),
