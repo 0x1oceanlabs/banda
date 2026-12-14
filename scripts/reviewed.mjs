@@ -64,7 +64,8 @@ const CARRIED = [/(^|\/)skill\//, /(^|\/)SKILL\.md$/]
 /**
  * A file that does not change what Banda does: documents, mocks, tests.
  * `ci`'s `changes` keeps a list of its own, what runs no checks at all
- * (`code`): the same documents, and tests there are code.
+ * (`code`): only the Markdown at the top and in docs/, and banda.so's
+ * files; a part's README, a skill page, a mock and a test are code there.
  */
 const ASIDE = [
   /\.md$/,
