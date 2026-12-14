@@ -577,9 +577,15 @@ test("tabs on top keep their titles in a narrow tile: the address gives way firs
         (each) => each.getAttribute("aria-label") === label
       )
       if (!one) return false
+      // Whole, and not under the 16 px fade at an edge the row can
+      // scroll past.
       const row = list.getBoundingClientRect()
+      const { scrollLeft, scrollWidth, clientWidth } = list
+      const from = row.left + (scrollLeft > 0 ? 16 : 0)
+      const to =
+        row.right - (scrollLeft + clientWidth < scrollWidth - 1 ? 16 : 0)
       const { left, right } = one.getBoundingClientRect()
-      return left >= row.left - 1 && right <= row.right + 1
+      return left >= from - 1 && right <= to + 1
     }, `${name} page`)
 
   // Each tab keeps about 112 px, some seven letters of its title; the
@@ -589,13 +595,20 @@ test("tabs on top keep their titles in a narrow tile: the address gives way firs
   expect((await bar.boundingBox())!.width).toBeLessThan(140)
   // The shown tab is in view; the ones that are not are counted, and
   // listed under the count.
-  expect(await inView("Zeta")).toBe(true)
-  const out: string[] = []
-  for (const name of names) if (!(await inView(name))) out.push(name)
-  expect(out.length).toBeGreaterThan(0)
+  await expect.poll(() => inView("Zeta")).toBe(true)
+  // Counted once the row has settled, with `+N` in its place.
+  let out: string[] = []
+  const more = () =>
+    page.getByRole("button", { name: `${out.length} more tabs` })
+  await expect
+    .poll(async () => {
+      out = []
+      for (const name of names) if (!(await inView(name))) out.push(name)
+      return out.length > 0 && (await more().count()) === 1
+    })
+    .toBe(true)
   await page.screenshot({ path: "test-results/browser-tabs-narrow.png" })
-  const more = page.getByRole("button", { name: `${out.length} more tabs` })
-  await more.click()
+  await more().click()
   const listed = page.getByRole("menuitem")
   await expect(listed).toHaveText(out.map((name) => `${name} page`))
   await page.screenshot({ path: "test-results/browser-tabs-more.png" })
