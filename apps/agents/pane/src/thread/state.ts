@@ -29,6 +29,7 @@ import {
   type Usage,
 } from "@banda/contract/agents"
 import { settledTurn } from "../list/marks"
+import { kept } from "./kept"
 import { waiting } from "./queued"
 import {
   askedByLane,
@@ -748,16 +749,6 @@ function withAgents(agents: CrewAgent[], changed: CrewAgent[]): CrewAgent[] {
  * decision 28). */
 export function byOther(question: Pick<QuestionBody, "sub" | "crew">): boolean {
   return question.sub !== undefined || question.crew !== undefined
-}
-
-/** Who asks what an Agent asked with Banda's `ask`: the engine's
- * `own_asks::APP`. */
-const OWN_ASK = "agents.asks"
-
-/** Whether the Agent asked it with Banda's `ask`: Banda keeps it past
- * its turn, so it holds none (ADR 0191). */
-export function kept(question: Pick<QuestionBody, "app">): boolean {
-  return question.app === OWN_ASK
 }
 
 /** The Question the Agent waits on, if any: the first of its own still

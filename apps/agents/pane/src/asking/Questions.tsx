@@ -51,7 +51,8 @@ import {
 } from "./asking"
 import type { Values } from "./form"
 import { KeyHint, Preview, QuestionForm, Words } from "./QuestionForm"
-import { type Asked, kept, type QuestionBody } from "../thread/state"
+import { kept } from "../thread/kept"
+import type { Asked, QuestionBody } from "../thread/state"
 
 /** How a Question is answered: with one of its choices, and what its form
  * holds. */
