@@ -45,6 +45,13 @@ default where a behaviour could go two ways.
 
    - Sign-in by **an e-mail code and passkeys**. No passwords, no social
      sign-in now (Roma, 2026-12-09).
+
+     _Amended 2026-12-14 by
+     [ADR 0195](0195-a-person-signs-in-by-google-apple-or-a-passkey-and-a-device-already-in-lets-a-new-one-in.md),
+     decisions 2 to 4: a Person signs in by Google, Apple or a passkey,
+     in the system's browser. A code signs no one in: it proves the
+     address of an account made by a passkey. A lost passkey is given
+     back by a bound machine._
    - It is an OAuth 2.1 and OIDC issuer (`@better-auth/oauth-provider`
      with the `jwt` plugin): access tokens are JWTs (`at+jwt`) signed with
      Ed25519, for one resource, `banda:machine`, the same for every
@@ -89,6 +96,8 @@ default where a behaviour could go two ways.
      bound machine also asks `api`, signed so, for a one-time link to put
      a Project's sealed file into Banda Cloud's storage; the bytes go past
      `api`._
+     _Amended 2026-12-14 by ADR 0195, decision 4: and for a one-time link
+     by which its Person adds a passkey to the account._
    - **How it is undone:** Unbind, in the same place, by the same right.
      The machine forgets the issuer at once, takes no token from then on,
      asks the directory to drop its entry, and leaves Banda's relay.
@@ -145,6 +154,13 @@ default where a behaviour could go two ways.
      right (the seventh right of the `server` track's members ADR,
      #2567).
 
+     _Amended 2026-12-14 by
+     [ADR 0195](0195-a-person-signs-in-by-google-apple-or-a-passkey-and-a-device-already-in-lets-a-new-one-in.md),
+     decision 1: the default turns. A device with a token is confirmed by
+     a device already in unless the machine was set to let in at once.
+     The confirmation is one signed `add` in the network's log (ADR 0164,
+     decision 7), so it is given once for a Person's network._
+
 5. **Roles live on the machine.** The token says who a Person is, never
    what they may do. An invitation through the account carries the role
    it offers, as the link does; the machine records it when the
@@ -161,6 +177,8 @@ default where a behaviour could go two ways.
    - **Through Banda's relay, the Person invited makes an account** (an
      e-mail and a code): the relay lets in only what the account knows.
      A link taken with no account stays for a tailnet's door and SSH.
+     _Amended 2026-12-14 by ADR 0195, decision 2: the account is made by
+     Google, Apple or a passkey._
 
 7. **What each service sees and holds.**
 
@@ -169,6 +187,10 @@ default where a behaviour could go two ways.
    | `auth` | A Person's e-mail, passkeys' public keys, sessions; organisations, who is in, invitations (the machine's host key, its relay, the role offered, the secret until taken); its own signing key | The device key's thumbprint in each token it signs; when a Person signs in | A key that opens an engine; a session at a door; anything a machine holds |
    | `api` (the directory) | For each account or organisation, its machines' host keys and relays' URLs, signed by each machine | Which device asks for the list; the relay fetching the list of bound machines | Members' roles; content; a device's key; any key but machines' public ones |
    | Banda's relay | The host keys of bound machines, fetched from `api` and kept on its disk | Which keys connect and talk to which, when, and how many bytes; the tokens and tickets it checks as an endpoint connects | What they say; a key that opens a session; the members and roles of a machine |
+
+   _Amended 2026-12-14 by ADR 0195: `auth` also keeps the ID Google or
+   Apple gives an account that signs in by them, and each of those two
+   sees that a Person signs in to Banda, and when._
 
 ## Beside ADR 0081's decision 3
 
@@ -189,6 +211,13 @@ the machine has. DPoP guards a stolen token, not a broken or dishonest
 - a team's own `auth`, in place of Banda's;
 - a machine trusts no issuer until its Person bound it, and Unbind ends
   that trust at once.
+
+_Amended 2026-12-14 by
+[ADR 0195](0195-a-person-signs-in-by-google-apple-or-a-passkey-and-a-device-already-in-lets-a-new-one-in.md),
+decision 1: the first guard is the default. Whoever runs `auth` adds a
+device only to a machine set to let in at once; on every other, a token
+they mint sends the machine's Person a request to confirm, and opens
+nothing._
 
 ## What this ADR does not do
 
