@@ -296,11 +296,14 @@ fn models() -> &'static [(&'static str, &'static str)] {
         None => &MODELS[..2],
     }
 }
-const EFFORTS: [(&str, &str); 4] = [
+const EFFORTS: [(&str, &str); 7] = [
     ("low", "Low"),
     ("medium", "Medium"),
     ("high", "High"),
+    ("xhigh", "Extra high"),
     ("max", "Max"),
+    ("ultra", "Ultra"),
+    ("persistent", "Persistent"),
 ];
 
 fn select(values: &[(&str, &str)]) -> Vec<SessionConfigSelectOption> {
