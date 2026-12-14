@@ -35,9 +35,9 @@ import {
   useState,
 } from "react"
 import { identityOf, leads } from "../registry"
-import { cardOf, closedIn, sized } from "../tiling/card"
+import { besideIn, cardOf, closedIn, sized } from "../tiling/card"
 import { useTiled } from "../tiling/kept"
-import { current, entries, type Entry, type Workspaces } from "../tiling/model"
+import { entries, type Entry, type Workspaces } from "../tiling/model"
 import { type Frame, PaneFrame } from "../tiling/PaneFrame"
 import { type Shows, useShows } from "../tiling/shows"
 import { drawnCard } from "../tiling/tiles"
@@ -111,7 +111,6 @@ export const Card = memo(function Card({
   inset: number
 }) {
   const workspaces = useTiled(asIs)
-  const workspace = current(workspaces)
   // Every Pane there is: each stays drawn, and an App lists what it shows.
   const all = useMemo(
     () => ({ columns: workspaces.list.flatMap((one) => one.columns) }),
@@ -121,7 +120,10 @@ export const Card = memo(function Card({
   const { item, called } = useShows(shows, all)
   // With no room for two sides, every Pane is a tab, the Thread first.
   const one = useNarrow(TWO_SIDES, inset)
-  const shown = useMemo(() => cardOf(workspace, leads, one), [workspace, one])
+  const shown = useMemo(() => {
+    const at = besideIn(workspaces, leads)
+    return cardOf(at.workspace, leads, one, at)
+  }, [workspaces, one])
   // The card's Panes stand on no workspace the Person sees: no Pane menu
   // of the Tiling's moves, and no header's double click (`Frame.stand`).
   // A hand's close asks first where the Pane says what closing it ends
@@ -146,6 +148,7 @@ export const Card = memo(function Card({
     thread,
     lead,
     panes = [],
+    beside: besideTask,
     front = 0,
     focus,
     whole,
@@ -299,6 +302,7 @@ export const Card = memo(function Card({
             details={beside ? aside : null}
             focused={!covered && focus === panes[front]?.id}
             lead={lead?.id}
+            beside={besideTask?.id}
             called={called}
             marked={marked}
             frame={own}

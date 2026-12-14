@@ -9,6 +9,7 @@ import type { Tiling } from "./generated/workspaces/Tiling"
 
 export type { Arranged } from "./generated/workspaces/Arranged"
 export type { Aside } from "./generated/workspaces/Aside"
+export type { Beside } from "./generated/workspaces/Beside"
 export type { Changed } from "./generated/workspaces/Changed"
 export type { Closed } from "./generated/workspaces/Closed"
 export type { Column } from "./generated/workspaces/Column"

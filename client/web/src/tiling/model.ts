@@ -24,7 +24,7 @@ import {
   DEFAULT_COLUMNS,
   type Display,
 } from "@banda/contract/look"
-import type { Closed } from "@banda/contract/workspaces"
+import type { Beside, Closed } from "@banda/contract/workspaces"
 import type { PaneState, Place } from "@banda/ui/pane"
 
 /**
@@ -117,6 +117,10 @@ export type Workspaces = {
   list: Workspace[]
   /** The one on screen. */
   current: number
+  /** The Threads this device shows beside another's, a tab of its card
+   * in the new window (`View.beside`, whose rule is the model's `look`:
+   * one Thread, one place, the pair put last winning; #3426). */
+  beside?: readonly Beside[]
 }
 
 export type Direction = "left" | "right" | "up" | "down"
@@ -1291,4 +1295,20 @@ function isEntry(value: unknown): value is Entry {
 
 function isObject(value: unknown): value is { [key: string]: unknown } {
   return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+/** `state` with the Thread `thread` put beside `host`'s, last: what the
+ * model's `look` keeps of it, it says (one Thread, one place). */
+export function putBeside(
+  state: Workspaces,
+  host: string,
+  thread: string
+): Workspaces {
+  return { ...state, beside: [...(state.beside ?? []), { host, thread }] }
+}
+
+/** `state` with the Thread `thread` beside no other's. */
+export function dropBeside(state: Workspaces, thread: string): Workspaces {
+  const beside = (state.beside ?? []).filter((one) => one.thread !== thread)
+  return beside.length === state.beside?.length ? state : { ...state, beside }
 }

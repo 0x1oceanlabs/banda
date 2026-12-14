@@ -117,7 +117,12 @@ export function unseen(view: View): Seen {
 /** A change for the engine, as a key works it out (`arrange.ts`'s `Plan`):
  * its command, and the Pane to focus once it is drawn; a Pane opened is
  * focused by the ID the command gives it, unless `focus` is false. */
-type Planned = { command: Command; want?: string; focus?: false }
+type Planned = {
+  command: Command
+  want?: string
+  focus?: false
+  beside?: string
+}
 
 /**
  * `plan` sent under `id`, drawn at once: its command applied over what is
@@ -138,7 +143,14 @@ export function predict(
   const want =
     plan.focus === false ? undefined : (plan.want ?? applied?.answer.pane)
   const view = want
-    ? { ...seen.view, want: { pane: want, command: id } }
+    ? {
+        ...seen.view,
+        want: {
+          pane: want,
+          command: id,
+          ...(plan.beside !== undefined && { beside: plan.beside }),
+        },
+      }
     : seen.view
   const opens = applied?.answer.pane
   return { seen: drawn({ ...seen, unheard, predicted, view }), want, opens }

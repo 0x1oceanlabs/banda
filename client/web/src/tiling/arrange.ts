@@ -77,7 +77,13 @@ export type View = Looking & {
  * in the machine's log, as a window kept it before it drew its changes at
  * once, and an arrangement it moved over waits for still.
  */
-export type Want = { pane: string; command?: string; after?: number }
+export type Want = {
+  pane: string
+  command?: string
+  after?: number
+  /** The Thread the Pane wanted is put beside, once it stands (#3426). */
+  beside?: string
+}
 
 export const NO_VIEW: View = { focus: {}, active: {} }
 
@@ -111,7 +117,12 @@ export function resolved(
       panes: panes.map(({ id }) => ({ id })),
     })),
   }))
-  const looked = look(shape, view, aim)
+  // A Thread opened to stand beside another's is put there once it does.
+  const host = aim === undefined ? undefined : view.want?.beside
+  const putting = host
+    ? { ...view, beside: [...(view.beside ?? []), { host, thread: aim! }] }
+    : view
+  const looked = look(shape, putting, aim)
   const was = known(before)
   const list = kept.map((workspace) => {
     const columns = workspace.columns.map((column) => {
@@ -153,11 +164,15 @@ export function resolved(
     return same(old, next)
   })
   const shows = looked.current?.at ?? 0
+  const beside = sameBeside(before?.beside, looked.beside)
   const unchanged =
     before?.current === shows &&
+    before.beside === beside &&
     before.list.length === list.length &&
     list.every((workspace, i) => workspace === before.list[i])
-  const state = unchanged ? before : { list, current: shows }
+  const state = unchanged
+    ? before
+    : { list, current: shows, ...(beside && { beside }) }
   return { state, view: looked }
 }
 
@@ -177,9 +192,25 @@ export function viewOf(state: Workspaces, want?: Want, at = Infinity): View {
   }
   const workspace = state.list[state.current]
   if (workspace) view.current = { id: workspace.id, at: state.current }
+  if (state.beside?.length) view.beside = [...state.beside]
   const shown = entries(state).some((entry) => entry.id === want?.pane)
   if (want && (at < (want.after ?? 0) || !shown)) view.want = want
   return view
+}
+
+/** The pairs `look` kept, as `was` had them when they are the same, so a
+ * card that reads them is not drawn again; none for none. */
+function sameBeside(
+  was: Workspaces["beside"],
+  now: Workspaces["beside"]
+): Workspaces["beside"] {
+  if (!now?.length) return undefined
+  const same =
+    was?.length === now.length &&
+    now.every(
+      (one, i) => one.host === was[i].host && one.thread === was[i].thread
+    )
+  return same ? was : now
 }
 
 function known(state: Workspaces | undefined) {
@@ -361,6 +392,8 @@ export function keptOf(state: Workspaces): Kept[] {
 export type Plan = {
   command: Command
   want?: string
+  /** The Thread it opens is put beside this one's, once it stands. */
+  beside?: string
   focus?: false
   refused?: (error: unknown) => void
 }
