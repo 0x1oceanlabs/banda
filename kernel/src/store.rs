@@ -27,10 +27,12 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 use tokio::sync::{Notify, broadcast, oneshot, watch};
 
+mod beat;
 mod before;
 mod closed;
 mod fence;
 mod off;
+pub use beat::stepped_at;
 use closed::Closed;
 pub(crate) use off::Off;
 
@@ -1083,10 +1085,20 @@ fn migrate_in(
         }
     };
     let done = seen(sql, ledger, steps.len(), module.is_some()).map_err(stuck(None))?;
-    for (step, script) in (1_i64..).zip(steps.iter()).skip(done) {
-        apply(sql, ledger, step, script, module).map_err(stuck(Some(step)))?;
+    if done == steps.len() {
+        return Ok(());
     }
-    Ok(())
+    // It beats while it steps, inside one long statement too.
+    beat::along(sql, true).map_err(stuck(None))?;
+    let stepped = (1_i64..)
+        .zip(steps.iter())
+        .skip(done)
+        .try_for_each(|(step, script)| {
+            beat::beat();
+            apply(sql, ledger, step, script, module).map_err(stuck(Some(step)))
+        });
+    let quiet = beat::along(sql, false);
+    stepped.and(quiet.map_err(stuck(None)))
 }
 
 /// How many steps of `ledger` this database has seen, of the `known` this
@@ -1116,16 +1128,16 @@ fn seen(sql: &Connection, ledger: &str, known: usize, module: bool) -> Result<us
     .into())
 }
 
-/// Writes the database on `sql` whole to `to` in one step of SQLite's
-/// online backup, journalled as a plain file, so reading it later leaves
-/// nothing beside it: the copy kept before an update's steps
+/// Writes the database on `sql` whole to `to` by SQLite's online backup,
+/// a beat each some pages, journalled as a plain file, so reading it
+/// later leaves nothing beside it: the copy kept before an update's steps
 /// (`before.rs`, #3215).
 fn copy_whole(sql: &Connection, to: &Path) -> rusqlite::Result<()> {
     let mut copy = Connection::open(to)?;
     rusqlite::backup::Backup::new(sql, &mut copy)?.run_to_completion(
-        i32::MAX,
+        4096,
         Duration::from_millis(10),
-        None,
+        Some(|_| beat::beat()),
     )?;
     copy.pragma_update_and_check(None, "journal_mode", "DELETE", |_| Ok(()))
 }
@@ -1697,6 +1709,28 @@ mod tests {
             matches!(kept(done), Some(Kept::Answered(Ok(value), Some(7))) if value == 1),
             "a resend, the same place"
         );
+    }
+
+    /// A step beats, inside a long one too, and so does the copy kept
+    /// before it; a store with no step to take does not (#3373).
+    #[test]
+    fn a_store_beats_while_it_steps_and_is_copied() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut sql = Connection::open(folder.path().join("beats.sqlite3")).unwrap();
+        let long = "CREATE TABLE beats AS WITH RECURSIVE n(i) AS \
+                    (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300000) SELECT i FROM n;";
+        let before = now_ms();
+        migrate(&mut sql, "beats", &[long]).unwrap();
+        let stepped = stepped_at().unwrap();
+        assert!(stepped >= before, "{stepped} < {before}");
+        copy_whole(&sql, &folder.path().join("copy.sqlite3")).unwrap();
+        assert!(stepped_at().unwrap() >= stepped);
+        // The handler goes with the steps: a statement after them runs as
+        // it did.
+        let count: i64 = sql
+            .query_row("SELECT COUNT(*) FROM beats", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 300_000);
     }
 
     /// A fact from before the kernel kept where each came from reads as

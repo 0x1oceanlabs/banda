@@ -187,7 +187,12 @@ same PR.
   finds is the run before's, and goes as soon as it takes the lock. It
   opens every Project, with its modules' migrations and the outbox's
   recovery, and only then writes `engine.json`, so no client finds it
-  half started. A client waits 3 s at most for the engine it names to
+  half started. Meanwhile it writes the kernel's beat of a store it steps
+  to `opening.json` beside it, for an update's guard (#3373):
+  `{"version": "<its version>", "beat": <ms since the epoch>}`, written
+  whole each 5 s while a store steps, never removed, and read only while
+  the move to that version waits for its answer. A guard from before it
+  ignores the file, and puts a copy back after two minutes as it did. A client waits 3 s at most for the engine it names to
   say welcome.
 - **The look is the window's machine's** (ADR 0007). `banda look`
   reads Omarchy's theme, Hyprland's windows and `~/.config/banda/look.toml`

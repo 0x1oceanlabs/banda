@@ -28,7 +28,12 @@ PR.
   within two minutes is listed in `<data>/engine/bad`, never taken or
   moved onto again, and the copy it moved from starts again with its
   `banda start`, after `systemctl --user reset-failed` of a unit that
-  gave up. Banda Dev
+  gave up. A copy still stepping its stores has longer (#3373): as it
+  opens, the engine says in `opening.json`, beside `engine.json`, its
+  version and when the kernel last stepped or copied a store
+  (`banda_kernel::stepped_at`, which beats inside a long step too), and
+  the guard waits while that beat is under a minute old, up to 30
+  minutes from the move. Banda Dev
   reads every Dev, Banda only a Stable (`feed.rs`); the window's app
   reads the release it found newest. A release holds both apps' files,
   Banda's packed beside Banda Dev's from the one commit (ADR 0092, step
