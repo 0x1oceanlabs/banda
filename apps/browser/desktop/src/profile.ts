@@ -113,21 +113,23 @@ export function keepProfile(
       })
     }
   )
-  profile.on("will-download", (_event, item, from) => {
-    const path = free(join(app.getPath("downloads"), item.getFilename()))
-    item.setSavePath(path)
-    const id = randomUUID()
-    const file = localFile(item.getURL())
-    if (!file || !mine(from)) return keep(window, id, path, item)
+  profile.on("will-download", (event, item, from) => {
+    const url = item.getURL()
+    const file = localFile(url)
+    if (!file || passing.delete(url) || !mine(from)) return keep(window, item)
     // A local file Chromium will not show, from the Person's own tab: its
-    // Pane shows it in Banda where it can, and it is saved where it does
-    // not, or no Pane answers in time (#2763).
-    item.pause()
+    // Pane shows it in Banda where it can, and nothing is written; where
+    // it cannot, or no Pane answers in time, it is downloaded again and
+    // saved (#2763). Chromium may have written a small file whole before
+    // a pause, so it is refused here rather than held.
+    event.preventDefault()
+    const id = randomUUID()
     const answer = (shown: boolean) => {
       clearTimeout(late)
       asked.delete(id)
-      if (!shown) return keep(window, id, path, item, true)
-      item.cancel()
+      if (shown) return
+      passing.add(url)
+      profile.downloadURL(url)
     }
     const late = setTimeout(() => answer(false), ANSWER_IN)
     asked.set(id, answer)
@@ -149,19 +151,20 @@ export function fileShown(id: string, shown: boolean): void {
 /** The downloads of local files that wait for their Pane's answer. */
 const asked = new Map<string, (shown: boolean) => void>()
 
+/** The local files downloaded again, as no Pane showed them: saved as
+ * they come. */
+const passing = new Set<string>()
+
 /** How long a download of a local file waits for its Pane, in ms. */
 const ANSWER_IN = 2000
 
-/** Saves the download `item` at `path`, as `id`, going on with it if it
- * waited: `window` hears how it goes. */
-function keep(
-  window: Window["Service"]["now"],
-  id: string,
-  path: string,
-  item: DownloadItem,
-  waited = false
-): void {
+/** Saves the download `item` in the Person's Downloads: `window` hears
+ * how it goes. */
+function keep(window: Window["Service"]["now"], item: DownloadItem): void {
+  const path = free(join(app.getPath("downloads"), item.getFilename()))
+  item.setSavePath(path)
   saved.add(path)
+  const id = randomUUID()
   const tell = () =>
     tellPage(window()?.webContents, BROWSER_BRIDGE.listen, {
       kind: "download",
@@ -177,7 +180,6 @@ function keep(
     tell()
   })
   item.once("done", tell)
-  if (waited) item.resume()
 }
 
 /** The path of a `file:` address; none for any other. */
