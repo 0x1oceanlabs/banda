@@ -494,4 +494,5 @@ INSERT INTO agents_answers SELECT a.answers, t.thread FROM agents_askers a
     "ALTER TABLE agents_threads ADD COLUMN main INTEGER NOT NULL DEFAULT 0;", // the Person's main Arc (ADR 0187; `arcs.rs`)
     "ALTER TABLE agents_threads ADD COLUMN pinned INTEGER;", // when its Person pinned the Task (#3205; `marks.rs`)
     "ALTER TABLE agents_turns ADD COLUMN news TEXT;", // the wait whose news opened the turn, by its label (#3300; `waits.rs`)
+    "CREATE INDEX agents_items_by_writer ON agents_items (thread, author) WHERE json_extract(body, '$.kind') = 'message'; CREATE INDEX agents_items_by_answerer ON agents_items (thread, json_extract(body, '$.answered_by')) WHERE json_extract(body, '$.answered_by') IS NOT NULL;", // who wrote into a Task, read before each of its Agent's calls (#3374; `starters.rs`)
 ];

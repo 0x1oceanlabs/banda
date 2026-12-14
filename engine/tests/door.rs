@@ -1764,9 +1764,10 @@ async fn a_member_is_given_no_byte_token_for_a_file_outside_the_project() {
     assert!(given["ok"]["token"].is_string(), "{given}");
 }
 
-/// A turn works for the Person who wrote its message (ADR 0179, decision
-/// 17): a member who writes into an admin's Task, in a Project the admin
-/// trusts, gets no turn whose Agent administers the machine (#3374).
+/// A Task stands as the lowest role among those who wrote in it (#3374):
+/// once a member writes into an admin's Task, in a Project the admin
+/// trusts, its Agent administers the machine no more, and the Task says
+/// so once.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_members_message_in_an_admins_task_gives_its_turn_no_admins_right() {
@@ -1776,34 +1777,71 @@ async fn a_members_message_in_an_admins_task_gives_its_turn_no_admins_right() {
     let trust = json!({ "project": work, "trusted": true }).to_string();
     engine.banda(&["call", "projects.trust", "--params", &trust]);
     let hello = json!({ "harness": "fake", "text": "hello" }).to_string();
-    let sent = engine.banda(&["call", "agents.send", "--params", &hello, "--project", &work]);
+    let sent = engine.banda(&[
+        "call",
+        "agents.send",
+        "--params",
+        &hello,
+        "--project",
+        &work,
+    ]);
     let task = sent["ok"]["task"].clone();
     assert!(task.is_string(), "{sent}");
     let shells = engine.dir.path().join("shells.json");
     let read = || serde_json::from_slice::<Value>(&std::fs::read(&shells).ok()?).ok();
     let shells = common::wait_for(Duration::from_secs(30), read).expect("a session opened");
+    let usage = json!({ "file": "harnesses.toml", "key": "usage.read", "value": "false" });
+    let usage = usage.to_string();
+    // What its Agent's `banda` answers, under its pass, to a change of
+    // the machine's own files.
+    let administers = || {
+        let mut agent = banda(
+            &engine.dir,
+            &["call", "keys.settings_set", "--params", &usage],
+        );
+        for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
+            agent.env(name, shells["session"][name].as_str().unwrap());
+        }
+        agent.output().unwrap()
+    };
+    let set = administers();
+    assert!(set.status.success(), "the admin's own Task: {set:?}");
     let (_, _, mut session) = a_member_comes_in(&engine, &key()).await;
 
-    // Ann writes into it; what its Agent then asks of the machine's own
-    // is asked as her, a member.
-    let hers = json!({ "task": task, "text": "from Ann" });
-    let wrote = commanded(&mut session, "agents.send", Some(&work), hers).await;
-    assert!(wrote["error"].is_null(), "{wrote}");
-    let usage = json!({ "file": "harnesses.toml", "key": "usage.read", "value": "false" });
-    let mut agent = banda(
-        &engine.dir,
-        &["call", "keys.settings_set", "--params", &usage.to_string()],
-    );
-    for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
-        agent.env(name, shells["session"][name].as_str().unwrap());
+    // Ann writes into it, twice: what its Agent then asks of the machine's
+    // own is asked as her, a member, and the Task says so once.
+    for text in ["from Ann", "Ann again"] {
+        let hers = json!({ "task": task, "text": text });
+        let wrote = commanded(&mut session, "agents.send", Some(&work), hers).await;
+        assert!(wrote["error"].is_null(), "{wrote}");
     }
-    let set = agent.output().unwrap();
-    assert!(!set.status.success(), "her turn's Agent administers: {set:?}");
+    let set = administers();
+    assert!(
+        !set.status.success(),
+        "her turn's Agent administers: {set:?}"
+    );
     assert_eq!(
         refusal(&set.stderr)["error"]["message"],
         ONLY_AN_ADMIN,
         "{set:?}"
     );
+    let thread = json!({ "thread": task }).to_string();
+    let view = engine.banda(&[
+        "call",
+        "agents.task",
+        "--params",
+        &thread,
+        "--project",
+        &work,
+    ]);
+    // Once as a line of the Task's; its Agent reads it too, in its next
+    // prompt, which the fake agent says back.
+    let lines = (view["ok"]["items"].as_array().into_iter().flatten())
+        .filter(|item| item["body"]["kind"] == "notice")
+        .filter_map(|item| item["body"]["text"].as_str())
+        .filter(|text| text.contains("its Agent now works with a member's rights"))
+        .count();
+    assert_eq!(lines, 1, "{view}");
 }
 
 #[cfg(unix)]

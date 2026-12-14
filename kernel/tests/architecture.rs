@@ -207,12 +207,10 @@ const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
     ("kernel/src/host.rs", 1),
     ("kernel/src/host/beneath.rs", 17),
     // The Copies a Project keeps, and the Thread a pass acts for.
-    ("kernel/src/kernel.rs", 17),
+    ("kernel/src/kernel.rs", 15),
     // A Pane's variable, a Copy's names and a terminal, at the crate's
     // door.
     ("kernel/src/lib.rs", 12),
-    // The Thread whose Person a member acts as.
-    ("kernel/src/members.rs", 1),
     // The Thread and the Copy a module's call comes from.
     ("kernel/src/module.rs", 10),
     // A Project's data copied whole into another folder: no Copy.

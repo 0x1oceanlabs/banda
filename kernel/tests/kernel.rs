@@ -61,6 +61,10 @@ struct Notes {
     passes: Arc<Mutex<Vec<Pass>>>,
     /// Who started each Task, as the agents module keeps it.
     started: Arc<Mutex<std::collections::HashMap<Uuid, PersonId>>>,
+    /// Who else wrote to each Task.
+    wrote: Arc<Mutex<std::collections::HashMap<Uuid, Vec<PersonId>>>>,
+    /// Whether reading who wrote fails now.
+    unread: Arc<AtomicBool>,
 }
 
 #[derive(Deserialize)]
@@ -6716,6 +6720,20 @@ async fn an_agent_stands_as_the_person_who_started_its_task_and_one_of_no_task_a
     // trust.
     let mut owners = session(Some(owners_task)).await;
     assert!(ask(&mut owners, "notes.admin").await["error"].is_null());
+    // Who wrote to it cannot be read, as a member just did: access fails
+    // closed, and the call runs nothing, to be tried again (#3374).
+    notes.unread.store(true, Ordering::SeqCst);
+    (notes.wrote.lock().unwrap()).insert(owners_task, vec![max]);
+    let busy = ask(&mut owners, "notes.admin").await;
+    assert_eq!(busy["error"]["code"], "busy", "{busy}");
+    // Read again, it stands as the member who wrote.
+    notes.unread.store(false, Ordering::SeqCst);
+    let refused = ask(&mut owners, "notes.admin").await;
+    assert_eq!(
+        refused["error"]["message"],
+        "Only an admin of this machine changes this."
+    );
+    assert!(ask(&mut owners, "notes.add").await["error"].is_null());
     // A Harness process's shell names no Task, so no one it acts for is
     // known: with two members, it is no more than a member (#2813).
     let mut shared = session(None).await;
@@ -6756,8 +6774,18 @@ impl banda_kernel::Starters for Notes {
         "notes"
     }
 
-    async fn acts_for(&self, _project: &ModuleProject, thread: Uuid) -> Option<PersonId> {
-        self.started.lock().unwrap().get(&thread).copied()
+    async fn acts_for(
+        &self,
+        _project: &ModuleProject,
+        thread: Uuid,
+    ) -> Option<Vec<Option<PersonId>>> {
+        if self.unread.load(Ordering::SeqCst) {
+            return None;
+        }
+        let started = self.started.lock().unwrap().get(&thread).copied();
+        let wrote = self.wrote.lock().unwrap().get(&thread).cloned();
+        let wrote = wrote.into_iter().flatten().map(Some);
+        Some(std::iter::once(started).chain(wrote).collect())
     }
 }
 

@@ -12,7 +12,7 @@ use crate::passes::{Audience, Passes};
 use crate::project::{Manifest, Project};
 use crate::sign::{self, Kept, Sign};
 use crate::window::Window;
-use crate::{Named, Participant, PersonId, ProjectId, Refusal};
+use crate::{Code, Named, Participant, PersonId, ProjectId, Refusal};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -325,30 +325,57 @@ impl Kernel {
         })
     }
 
-    /// Learns the Person an Agent's session acts for, as its pass first
-    /// comes: the module that keeps its Task says who started it (ADR
-    /// 0179, decision 21), once in a run of the engine. A pass that names
-    /// no Task, as a Harness process's, is left as the owner's (#2813).
-    pub(crate) async fn learn(&self, caller: &Caller) {
-        let (Participant::Agent(agent), Some(project), Some(thread)) =
+    /// Learns the Persons an Agent's session acts for, at its hello and
+    /// at each call it makes: the module that keeps the subject its pass
+    /// names says who began it (ADR 0179, decision 21) and who else wrote
+    /// to it (#3374), from what was written. Where its standing fell, the
+    /// module is told, to say so. A pass that names no Task, as a Harness
+    /// process's, is left as the owner's (#2813). A starter no longer
+    /// named, as one whose parent Task was deleted, keeps the one learned
+    /// before.
+    ///
+    /// Access fails closed: where the read fails, or does not end in
+    /// time, and the Agent stands above one not known here, the call is
+    /// refused as `busy`, to be tried again, as a member may have written
+    /// meanwhile. Nothing is kept of it and nothing is said: its next call
+    /// reads again.
+    pub(crate) async fn learn(&self, caller: &Caller) -> Result<(), Refusal> {
+        let (Participant::Agent(agent), Some(project), Some(subject)) =
             (caller.participant, caller.only, caller.thread)
         else {
-            return;
+            return Ok(());
         };
         let Some(starters) = &self.starters else {
-            return;
+            return Ok(());
         };
-        if self.members.knows(agent) {
-            return;
-        }
+        let unread = || {
+            if !self.members.may_fall(agent) {
+                return Ok(());
+            }
+            Err(Refusal::new(
+                Code::Busy,
+                "Banda could not read in time who wrote here, so this call did not run. Try \
+                 it again.",
+            ))
+        };
         let Ok(project) = open_in(&self.projects, project).await else {
-            return;
+            return unread();
         };
         let asked = project.module(starters.module());
-        let read = starters.acts_for(&asked, thread);
-        if let Ok(Some(person)) = tokio::time::timeout(LEARNS_WITHIN, read).await {
-            self.members.acts_for(agent, person);
+        let read = starters.acts_for(&asked, subject);
+        let Ok(Some(persons)) = tokio::time::timeout(LEARNS_WITHIN, read).await else {
+            return unread();
+        };
+        let (started, wrote) = match persons.split_first() {
+            Some((started, wrote)) => (*started, wrote),
+            None => (None, &[][..]),
+        };
+        let unknown = wrote.iter().any(Option::is_none);
+        let wrote: Vec<PersonId> = wrote.iter().flatten().copied().collect();
+        if let Some(now) = self.members.acts_for(agent, started, &wrote, unknown) {
+            starters.fell(&asked, subject, now).await;
         }
+        Ok(())
     }
 
     /// The engine stops: the passes its sessions hold get a whole term, for

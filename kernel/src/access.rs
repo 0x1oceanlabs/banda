@@ -5,7 +5,7 @@
 //! kernel asks here before it runs any of them.
 
 use crate::{AgentId, DeviceId, Participant, PersonId, ProjectId, Refusal};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::RwLock;
 use uuid::Uuid;
 
@@ -37,6 +37,29 @@ pub enum Right {
     /// alone, and their Agents' where they trust its Project (Roma,
     /// 2026-12-09).
     Administer,
+}
+
+/// Whom an Agent's subject is for (#3374): the Person who began it, once
+/// known, and the others who wrote to it. The Agent stands as the lowest
+/// role among them, which only falls.
+#[derive(Debug, Default)]
+struct Acting {
+    started: Option<PersonId>,
+    wrote: BTreeSet<PersonId>,
+    /// An Agent whose Person is not known wrote into it, as a Harness
+    /// process's shells: it stands as such an Agent does.
+    unknown: bool,
+}
+
+/// The lower of two standings: none is below every role.
+fn lower(one: Option<Role>, other: Option<Role>) -> Option<Role> {
+    let rank = |role: Option<Role>| match role {
+        None => 0,
+        Some(Role::Viewer) => 1,
+        Some(Role::Member) => 2,
+        Some(Role::Admin) => 3,
+    };
+    if rank(other) < rank(one) { other } else { one }
 }
 
 /// A Person's role on this machine (ADR 0179, decision 3).
@@ -193,13 +216,14 @@ pub struct Members {
     /// The members as they are now, and as they change: the door tells
     /// the devices it keeps who was taken out ([`Members::changes`]).
     roles: tokio::sync::watch::Sender<BTreeMap<PersonId, Role>>,
-    /// The Person each Agent acts for, as the module that started its Task
-    /// said it when its pass first came (ADR 0179, decision 21). Who
-    /// started a Task never changes, so this never goes stale: a Person
-    /// removed loses their role, and their Agents with it. It keeps one
-    /// entry for each Agent that said hello in this run of the engine, a
-    /// few bytes each, and forgets them as the engine restarts.
-    acting: RwLock<BTreeMap<AgentId, PersonId>>,
+    /// Whom each Agent's subject is for: the Person who began it (ADR
+    /// 0179, decision 21) and whoever else wrote to it (#3374), as the
+    /// module that keeps it read it at the Agent's calls. A Person
+    /// removed loses their role, and the Agents whose subjects they wrote
+    /// to with it. It keeps one entry for each Agent heard of in this run
+    /// of the engine, a few bytes each, and forgets them as the engine
+    /// restarts: the module's tables are what was written.
+    acting: RwLock<BTreeMap<AgentId, Acting>>,
     /// The table of names (ADR 0179, decision 8): each other name a
     /// Person had, and the Person it names here. Only the owner has one:
     /// the Person of the network this machine joined, as the log it keeps
@@ -235,12 +259,12 @@ impl Members {
     }
 
     /// Whether `participant` may do what `right` names, in a Project that
-    /// is `trusted` or not. An Agent stands as the Person who started its
-    /// Task ([`Members::acts_for`]). One whose Person is not known, as a
-    /// Harness process's shells, whose pass names no Task, stands as the
-    /// owner while the owner is the machine's one member, and as a member
-    /// once it has more: never above the least a member of theirs could
-    /// be (#2813).
+    /// is `trusted` or not. An Agent stands as the lowest role among the
+    /// Persons its subject is for ([`Members::acts_for`]).
+    /// One whose Person is not known, as a Harness process's shells, whose
+    /// pass names no Task, stands as the owner while the owner is the
+    /// machine's one member, and as a member once it has more: never above
+    /// the least a member of theirs could be (#2813).
     /// What `participant`, a Person, may do on this machine, each right
     /// as [`Members::allows`] decides it: what the window offers them and
     /// no more (#2869). Nothing for an Agent, whose rights hang on its
@@ -260,12 +284,11 @@ impl Members {
         right: Right,
         trusted: bool,
     ) -> Result<(), Refusal> {
-        // One whose Person is not known stands as a member at most: an
-        // Agent's (#2813), never a machine's, which has no role (ADR 0182).
-        let role = match (self.stands_as(participant), participant) {
-            (Some(person), _) => self.role_of(person),
-            (None, Participant::Agent(_)) => Some(Role::Member),
-            (None, _) => None,
+        let role = match participant {
+            Participant::Agent(agent) => self.standing(*agent),
+            _ => self
+                .stands_as(participant)
+                .and_then(|person| self.role_of(person)),
         };
         decide(participant, right, Standing { role, trusted })
     }
@@ -312,31 +335,95 @@ impl Members {
             Participant::Person(person) => Some(self.named(*person)),
             Participant::Agent(agent) => match self.acting_for(*agent) {
                 Some(person) => Some(self.named(person)),
-                None if self.read().len() > 1 => None,
-                None => Some(self.owner),
+                None => self.unknown(),
             },
             Participant::Machine(_) => None,
         }
     }
 
+    /// Whom an Agent whose Person is not known stands as: the owner while
+    /// the owner is the machine's one member, and no one once it has more.
+    fn unknown(&self) -> Option<PersonId> {
+        (self.read().len() <= 1).then_some(self.owner)
+    }
+
+    /// The role an Agent stands as: the lowest among the Persons its
+    /// subject is for. One whose Person is not known stands as a member at most
+    /// (#2813), and as its Person does where there is one member.
+    fn standing(&self, agent: AgentId) -> Option<Role> {
+        self.standing_of(self.read_acting().get(&agent))
+    }
+
+    /// The role one whose subject is for `acting` stands as; one heard of
+    /// by no module stands as one whose Person is not known.
+    fn standing_of(&self, acting: Option<&Acting>) -> Option<Role> {
+        let Some(acting) = acting else {
+            return self.unknown_stands();
+        };
+        let mut role = match acting.started {
+            Some(person) => self.role_of(person),
+            None => self.unknown_stands(),
+        };
+        if acting.unknown {
+            role = lower(role, self.unknown_stands());
+        }
+        (acting.wrote.iter()).fold(role, |role, person| lower(role, self.role_of(*person)))
+    }
+
+    /// The role one whose Person is not known here stands as: the one
+    /// member's, or a member's.
+    fn unknown_stands(&self) -> Option<Role> {
+        match self.unknown() {
+            Some(owner) => self.role_of(owner),
+            None => Some(Role::Member),
+        }
+    }
+
+    /// Whether `agent` stands above one whose Person is not known here:
+    /// what a read of whom it acts for that failed could have lowered.
+    pub(crate) fn may_fall(&self, agent: AgentId) -> bool {
+        let now = self.standing(agent);
+        lower(now, self.unknown_stands()) != now
+    }
+
+    fn read_acting(&self) -> std::sync::RwLockReadGuard<'_, BTreeMap<AgentId, Acting>> {
+        (self.acting.read()).unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     /// The Person `agent` acts for, once known.
     fn acting_for(&self, agent: AgentId) -> Option<PersonId> {
-        (self.acting.read())
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .get(&agent)
-            .copied()
+        self.read_acting().get(&agent)?.started
     }
 
-    /// Says that `agent` acts for `person`, who started its Task.
-    pub(crate) fn acts_for(&self, agent: AgentId, person: PersonId) {
-        (self.acting.write())
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(agent, person);
-    }
-
-    /// Whether the Person `agent` acts for is known.
-    pub(crate) fn knows(&self, agent: AgentId) -> bool {
-        self.acting_for(agent).is_some()
+    /// Says whom `agent`'s subject is for, as the module that keeps it
+    /// read it from what was written: `started`, who began it, where it
+    /// knows; the Persons who `wrote` to it too; and whether one whose
+    /// Person is not known here wrote (`unknown`). What it says is added
+    /// to what was said before in this run, so the standing only falls,
+    /// and a read that ends late never raises it again. Its standing as
+    /// it falls; none where it stands as before. One heard of first stood
+    /// as the Person who began it.
+    pub(crate) fn acts_for(
+        &self,
+        agent: AgentId,
+        started: Option<PersonId>,
+        wrote: &[PersonId],
+        unknown: bool,
+    ) -> Option<Option<Role>> {
+        let started = started.map(|person| self.named(person));
+        let mut acting = (self.acting.write()).unwrap_or_else(|poisoned| poisoned.into_inner());
+        let was = acting.entry(agent).or_insert_with(|| Acting {
+            started,
+            ..Acting::default()
+        });
+        let before = self.standing_of(Some(was));
+        was.started = was.started.or(started);
+        was.wrote
+            .extend(wrote.iter().map(|person| self.named(*person)));
+        was.unknown |= unknown;
+        let after = self.standing_of(Some(was));
+        // A starter named late can raise it: only a fall is said.
+        (after != before && lower(after, before) == after).then_some(after)
     }
 
     /// The member a machine whose log says none has: its owner, an admin
@@ -757,12 +844,87 @@ mod tests {
         let members = Members::of(owner);
         members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, Role::Viewer)]));
         let (anns, strangers) = (AgentId::new(), AgentId::new());
-        members.acts_for(anns, ann);
-        members.acts_for(strangers, stranger);
+        members.acts_for(anns, Some(ann), &[], false);
+        members.acts_for(strangers, Some(stranger), &[], false);
         let may = |agent, right| members.allows(&Participant::Agent(agent), right, false);
         assert_eq!(may(anns, Right::Read), Ok(()));
         assert!(may(anns, Right::Write).is_err());
         assert!(may(strangers, Right::Read).is_err());
+    }
+
+    /// An Agent stands as the lowest role among the Persons who wrote to
+    /// its subject (#3374), as its module reads them at each call: a
+    /// member who writes to an admin's leaves it a member's, said once as
+    /// it falls; a read that ends late, older than one before it, raises
+    /// nothing; one whose Person is not known here, or a read that failed,
+    /// leaves it a member's at most; and a writer who leaves the machine
+    /// leaves it no one's.
+    #[test]
+    fn an_agent_stands_as_the_lowest_of_those_who_wrote_to_its_subject() {
+        let (owner, ann, bo) = (PersonId::new(), PersonId::new(), PersonId::new());
+        let members = Members::of(owner);
+        let roles = [
+            (owner, Role::Admin),
+            (ann, Role::Member),
+            (bo, Role::Viewer),
+        ];
+        members.read_as(BTreeMap::from(roles));
+        let admins = AgentId::new();
+        assert_eq!(members.acts_for(admins, Some(owner), &[], false), None);
+        let may = |agent, right| members.allows(&Participant::Agent(agent), right, true);
+        assert_eq!(may(admins, Right::Administer), Ok(()));
+        // A failed read could have lowered an admin's Agent: it fails closed.
+        assert!(members.may_fall(admins));
+
+        let fell = members.acts_for(admins, Some(owner), &[ann], false);
+        assert_eq!(fell, Some(Some(Role::Member)), "said as it falls");
+        assert!(may(admins, Right::Administer).is_err());
+        assert_eq!(may(admins, Right::Write), Ok(()));
+        // A member's no failed read lowers: one not known stands as one.
+        assert!(!members.may_fall(admins));
+        assert_eq!(
+            members.acts_for(admins, Some(owner), &[ann], false),
+            None,
+            "once"
+        );
+        // A read begun before Ann wrote, and ended after: no higher.
+        assert_eq!(members.acts_for(admins, Some(owner), &[], false), None);
+        assert!(may(admins, Right::Administer).is_err());
+        // Its own Person stays the one who started it.
+        assert_eq!(members.own(&Participant::Agent(admins)), Ok(owner));
+
+        // First heard of after a restart, with a member's word in it: it
+        // falls from its starter's.
+        let again = AgentId::new();
+        let fell = members.acts_for(again, Some(owner), &[ann], false);
+        assert_eq!(fell, Some(Some(Role::Member)));
+        // A starter no longer named, as its parent Task was deleted, keeps
+        // the one learned before: nothing falls.
+        let orphan = AgentId::new();
+        assert_eq!(members.acts_for(orphan, Some(owner), &[], false), None);
+        assert_eq!(members.acts_for(orphan, None, &[], false), None);
+        assert_eq!(may(orphan, Right::Administer), Ok(()));
+        // A starter named only after a first read could not: it rises, and
+        // a rise is no fall to say.
+        let late = AgentId::new();
+        assert_eq!(members.acts_for(late, None, &[], false), None);
+        assert!(may(late, Right::Administer).is_err());
+        assert_eq!(members.acts_for(late, Some(owner), &[], false), None);
+        assert_eq!(may(late, Right::Administer), Ok(()));
+        // One whose Person is not known here wrote: a member's at most, and
+        // why is said.
+        let foreign = AgentId::new();
+        assert_eq!(members.acts_for(foreign, Some(owner), &[], false), None);
+        let fell = members.acts_for(foreign, None, &[], true);
+        assert_eq!(fell, Some(Some(Role::Member)));
+        assert!(may(foreign, Right::Administer).is_err());
+
+        let fell = members.acts_for(admins, Some(owner), &[bo], false);
+        assert_eq!(fell, Some(Some(Role::Viewer)));
+        assert!(may(admins, Right::Write).is_err());
+
+        members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, Role::Member)]));
+        assert!(may(admins, Right::Read).is_err());
     }
 
     /// A machine's own word stands as no Person, with no role, in a
@@ -797,8 +959,8 @@ mod tests {
         // A Task started before the machine joins a network, by the owner
         // and by a member.
         let (owners, anns) = (AgentId::new(), AgentId::new());
-        members.acts_for(owners, owner);
-        members.acts_for(anns, ann);
+        members.acts_for(owners, Some(owner), &[], false);
+        members.acts_for(anns, Some(ann), &[], false);
         let may = |participant: Participant, right| members.allows(&participant, right, true);
         assert!(may(Participant::Person(network), Right::Read).is_err());
 
@@ -836,8 +998,8 @@ mod tests {
         let members = Members::of(owner);
         members.also_named(Some(network));
         let (owners, anns, unknown) = (AgentId::new(), AgentId::new(), AgentId::new());
-        members.acts_for(owners, owner);
-        members.acts_for(anns, ann);
+        members.acts_for(owners, Some(owner), &[], false);
+        members.acts_for(anns, Some(ann), &[], false);
         let own = |participant, trusted| members.own_to(&participant, Right::Manage, trusted);
         assert_eq!(own(Participant::Person(network), false), Ok(owner));
         // The owner alone: an Agent whose Person is not known acts for them.

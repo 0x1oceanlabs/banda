@@ -89,7 +89,7 @@ export function applyLane(state: LaneState, event: Event): LaneState {
       ? { ...next, items: grown(state.items, fact, event) }
       : next
   // A change by ID, of a call, a plan or a Question it holds.
-  const items = changedIn(state.items, fact)
+  const items = changedIn(state.items, fact, event)
   return items === state.items ? next : { ...next, items }
 }
 
