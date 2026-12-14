@@ -818,7 +818,7 @@ pub fn resolve(
                 glass,
                 material,
                 sidebar: desk.sidebar.unwrap_or(SidebarStyle::Panel),
-                mac_material: desk.mac_material.unwrap_or(MacMaterial::Popover),
+                mac_material: desk.mac_material.unwrap_or(MacMaterial::Sidebar),
                 wallpaper,
                 wallpaper_dark,
             },

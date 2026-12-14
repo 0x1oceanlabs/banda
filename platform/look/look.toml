@@ -55,7 +55,7 @@
 # opacity = 0.4                      # the desk's tint: 0 clear, 1 solid; 0.1 over the system's
 # sidebar = "panel"                  # "panel" floats as glass; "desk" sits on it
 # sidebar-shadow = 0.45              # the panel's shadow: 0 none, 1 the darkest
-# mac-material = "popover"           # macOS's glass, clearest first: "hud" (dark), "popover", "under-window", "fullscreen-ui", "sidebar"
+# mac-material = "sidebar"           # macOS's glass, as for a sidebar; clearer: "under-window", "fullscreen-ui", "popover", "hud" (dark)
 
 # A tile's corner is the window's less the outer gap; `radius` says
 # another: pixels, or a step of a control's ("sm" … "4xl").

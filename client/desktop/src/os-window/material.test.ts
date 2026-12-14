@@ -158,7 +158,7 @@ it.live(
         expect(main.made).toEqual({
           titleBarStyle: "hidden",
           trafficLightPosition: { x: 12, y: 11 },
-          vibrancy: "popover",
+          vibrancy: "sidebar",
           visualEffectState: "active",
           backgroundColor: "#00000000",
         })
@@ -199,7 +199,7 @@ it.live(
         expect(main.made.backgroundColor).toBe("#fafafa")
         // Made with its vibrancy, taken off at once: macOS makes the
         // compositor see-through only as the window is made.
-        expect(main.made.vibrancy).toBe("popover")
+        expect(main.made.vibrancy).toBe("sidebar")
         expect(main.set).toEqual([["vibrancy", null]])
         expect(pane.made.vibrancy).toBeUndefined()
         yield* settle
@@ -213,7 +213,7 @@ it.live(
         expect(electron.theme.themeSource).toBe("dark")
         expect(main.set).toEqual([
           ["buttons", { x: 12, y: 13 }],
-          ["vibrancy", "popover"],
+          ["vibrancy", "sidebar"],
           ["background", "#00000000"],
         ])
         expect(main.told).toEqual([["look.listen", dark]])
