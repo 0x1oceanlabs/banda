@@ -21,6 +21,8 @@ function arc(sites: Record<string, string>) {
       ) => {
         expect(method).toBe("keys.settings_changed")
         changed = piece
+        // It says each machine file as it is, first.
+        queueMicrotask(() => piece({ file: "browser.toml" }))
         return () => (changed = undefined)
       }
     ),
@@ -65,12 +67,20 @@ test("with another machine picked, Settings' sites are that machine's, read thro
   expect(there.following()).toBe(false)
 })
 
-test("a machine away says nothing, and a read with no sites says none", async () => {
+test("a machine away says nothing, and a read with no rule it knows says none", async () => {
   const away = {
     call: async () => {
       throw new Error("arc is away")
     },
-    stream: () => () => {},
+    stream: (
+      _p: unknown,
+      _m: string,
+      _a: unknown,
+      piece: (said: { file: string }) => void
+    ) => {
+      piece({ file: "browser.toml" })
+      return () => {}
+    },
   } as unknown as Engine
   const heard: Sites[] = []
   followSites(away, (sites) => heard.push(sites))
@@ -78,10 +88,48 @@ test("a machine away says nothing, and a read with no sites says none", async ()
   expect(heard).toEqual([])
 
   const empty = {
-    call: async () => ({ values: { tabs: "top" } }),
-    stream: () => () => {},
+    call: async () => ({
+      values: { tabs: "top", sites: { "x.com": "block" } },
+    }),
+    stream: (
+      _p: unknown,
+      _m: string,
+      _a: unknown,
+      piece: (said: { file: string }) => void
+    ) => {
+      piece({ file: "browser.toml" })
+      return () => {}
+    },
   } as unknown as Engine
   followSites(empty, (sites) => heard.push(sites))
   await settle()
   expect(heard).toEqual([{}])
+})
+
+test("of two reads at once, only the newer is heard, however they answer", async () => {
+  const answers: ((sites: Record<string, string>) => void)[] = []
+  let changed: ((said: { file: string }) => void) | undefined
+  const engine = {
+    call: () =>
+      new Promise((done) =>
+        answers.push((sites) => done({ values: { sites } }))
+      ),
+    stream: (
+      _p: unknown,
+      _m: string,
+      _a: unknown,
+      piece: (said: { file: string }) => void
+    ) => {
+      changed = piece
+      return () => {}
+    },
+  } as unknown as Engine
+  const heard: Sites[] = []
+  followSites(engine, (sites) => heard.push(sites))
+  changed?.({ file: "browser.toml" })
+  changed?.({ file: "browser.toml" })
+  answers[1]?.({ "github.com": "deny" })
+  answers[0]?.({ "github.com": "allow" })
+  await settle()
+  expect(heard).toEqual([{ "github.com": "deny" }])
 })
