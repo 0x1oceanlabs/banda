@@ -165,6 +165,7 @@ class Side {
         error: {
           code: "invalid",
           message: `There is no method "${String(frame.method)}".`,
+          unknown: String(frame.method),
         },
       })
     let answer: JsonValue | JsonValue[] | undefined
