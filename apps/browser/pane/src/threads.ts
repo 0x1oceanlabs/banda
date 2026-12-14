@@ -78,20 +78,21 @@ export function useThreadsOf(project: ProjectId): readonly Listed[] {
   return useMemo(() => threadsIn(listed), [listed])
 }
 
+/** `project`, as the window lists it: open on its machine. */
+const listedProject = (project: ProjectId) =>
+  shell?.projects().find((each) => each.id === project)
+
 /** Whether `project` is open on its machine, as the window lists it, so
  * another Pane can show a file there (#3477): not a No Project Task's
  * before its first message makes it, nor one whose folder is missing.
  * Open, where no window says. */
 export const isOpen = (project: ProjectId): boolean =>
-  shell?.projects().some((each) => each.id === project) ?? true
+  !shell || listedProject(project) !== undefined
 
 /** The name of `project`, as the window shows it; none for one it has
  * not open. */
 export function useProjectName(project: ProjectId): string | undefined {
-  return useSyncExternalStore(
-    watchLists,
-    () => shell?.projects().find((each) => each.id === project)?.name
-  )
+  return useSyncExternalStore(watchLists, () => listedProject(project)?.name)
 }
 
 /** The name a lent tab's Thread, of `agent`, goes by: its title, or "A
