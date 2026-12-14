@@ -6,6 +6,7 @@ import { notRomas } from "./lists.mjs"
 const INDEX = [
   "| [0140](0140-a.md) | A Harness is set up in steps | **standing** | |",
   "| [0059](0059-b.md) | First run | replaced by 0140 | |",
+  "| [0060](0060-c.md) | Old | replaced by 0140 | was **standing** once |",
 ].join("\n")
 
 test("a dated word of Roma's, as the trailers say it, is his", () => {
@@ -39,6 +40,11 @@ test("a session's own reason, or a word that does not hold, is refused", () => {
   )
   assert.match(notRomas("Roma said so", INDEX), /none of the three/)
   assert.match(notRomas("Roma 2026-13-40, here", INDEX), /no day/)
+  assert.match(notRomas("Roma 2026-02-30, here", INDEX), /no day/)
+  assert.match(
+    notRomas("ADR 60, accepted by Roma 2026-11-01", INDEX),
+    /not standing/
+  )
   assert.match(notRomas("Roma 2026-12-14", INDEX), /none of the three/)
   assert.match(
     notRomas("ADR 0059, accepted by Roma 2026-11-01", INDEX),

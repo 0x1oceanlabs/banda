@@ -125,8 +125,9 @@ says which test holds which border.
   `List-Raise: <name>, <Roma's word>`: where Roma gave it, never your own
   reason. A standing ADR Roma accepted that asks for the rise is his word:
   `List-Raise: <name>, ADR <n>, accepted by Roma <date>`. The check takes
-  the word as `Roma <date>, <where>`, that ADR form or a link to his
-  comment, and refuses any other. Roma reads each week's.
+  the word as `Roma <date>, <where>`, that ADR form or a link to the
+  comment where he gave it, and refuses any other: it holds the form, not
+  the truth. Roma reads each week's.
 - Two lists are a signal and no budget (Roma, 2026-12-14): `kernel-lines`
   and `engine-lines` stand well above the lines there are. Never cut,
   press or move code to fit under one: a slice's note says why its lines

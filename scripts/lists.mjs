@@ -34,7 +34,6 @@
 //   LIST_RAISE="<trailers>" node scripts/lists.mjs …   the trailers' values, a line each
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
 
 const git = (...args) =>
   execFileSync("git", args, { encoding: "utf8" }).trimEnd()
@@ -162,20 +161,25 @@ export function notRomas(word, index) {
   const dated = DATED.exec(word)
   const adr = ADR.exec(word)
   const day = (dated ?? adr)?.[adr ? 2 : 1]
-  if (day && Number.isNaN(Date.parse(`${day}T00:00:00Z`)))
-    return `${day} is no day`
+  // A day that rolls over, as 02-30 to March, is none either.
+  const real = (day) =>
+    !Number.isNaN(Date.parse(day)) &&
+    new Date(`${day}T00:00:00Z`).toISOString().startsWith(day)
+  if (day && !real(day)) return `${day} is no day`
   if (dated) return undefined
   if (adr) {
     const n = adr[1].padStart(4, "0")
     const row = index.split("\n").find((line) => line.startsWith(`| [${n}]`))
     if (!row) return `ADR ${n} is not in docs/adr/README.md`
-    if (!row.includes("**standing**")) return `ADR ${n} is not standing`
+    // Its status is the row's third cell, not a note that quotes one.
+    if (row.split("|")[3]?.trim() !== "**standing**")
+      return `ADR ${n} is not standing`
     return undefined
   }
   return "it is in none of the three forms"
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main()
+if (import.meta.main) main()
 
 function main() {
   const args = process.argv.slice(2)
@@ -187,11 +191,18 @@ function main() {
     `${at >= 0 ? args[at + 1] : git("merge-base", "origin/main", "HEAD")}^{commit}`
   )
 
+  // Each list's words, of every commit that names it.
   const said = new Map()
   for (const value of (process.env.LIST_RAISE ?? "").split("\n")) {
     const [name, ...word] = value.split(",")
-    if (name.trim()) said.set(name.trim(), word.join(",").trim())
+    if (name.trim())
+      said.set(name.trim(), [
+        ...(said.get(name.trim()) ?? []),
+        word.join(",").trim(),
+      ])
   }
+  // The index as the base has it: a PR's own ADR is no word yet.
+  const index = git("show", `${rev}:docs/adr/README.md`)
 
   const shown = (list) =>
     Object.entries(list.measures)
@@ -199,13 +210,13 @@ function main() {
       .join(", ")
   let refused = 0
   function raised(list, what) {
-    const word = said.get(list.name)
-    const not =
-      word && notRomas(word, readFileSync("docs/adr/README.md", "utf8"))
-    if (word && not) {
+    const words = said.get(list.name) ?? []
+    const word = words.find((word) => !notRomas(word, index))
+    if (words.length && !word) {
       refused++
+      const not = notRomas(words.at(-1), index)
       console.log(
-        `::error file=${list.path},line=${list.line}::List ${list.name} ${what}, but its List-Raise names no word of Roma's: ${not}. Say it as "Roma <YYYY-MM-DD>, <where>", "ADR <n>, accepted by Roma <YYYY-MM-DD>" or a link to his comment (scripts/lists.mjs)`
+        `::error file=${list.path},line=${list.line}::List ${list.name} ${what}, but its List-Raise names no word of Roma's: ${not}. Say it as "Roma <YYYY-MM-DD>, <where>", "ADR <n>, accepted by Roma <YYYY-MM-DD>" or a link to the comment where he gave it (scripts/lists.mjs)`
       )
       return
     }
