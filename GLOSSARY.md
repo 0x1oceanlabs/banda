@@ -319,7 +319,7 @@ to the modules there are.
 | `keys` | Keys | Banda's actions and the keys that bind them. |
 | `look` | Look | How Banda looks on a machine: its theme and `look.toml`. |
 | `machines` | Machines | A machine's name and icon, and keeping it awake while its Agents work. |
-| `network` | Network | The Person's machines and devices, and who is let in at the door. |
+| `network` | Network | The Person's machines and devices, how each reaches the others (a door, a relay), and who is let in at the door. |
 | `notifications` | Notifications | Toasts, the desktop's notifications and the bell. |
 | `problems` | Problems | What broke in Banda, and Banda's issues on GitHub. |
 | `screen` | Screen | A picture of the machine's screen, for an Agent. |
