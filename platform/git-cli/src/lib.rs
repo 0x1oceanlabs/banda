@@ -567,8 +567,8 @@ pub const INSTALL: &str = if cfg!(windows) {
 /// is a stub that opens Apple's installer when it runs, and counts only
 /// once Apple's tools are there ([`stub`]).
 pub fn found() -> Option<PathBuf> {
-    let found = banda_kernel::host::programs(NAME.as_ref(), &banda_kernel::host::path());
-    found.into_iter().find(|path| !stub(path))
+    banda_kernel::host::programs(NAME.as_ref(), &banda_kernel::host::path())
+        .find(|path| !stub(path))
 }
 
 /// Whether `path` is macOS's `/usr/bin/git` while Apple's tools are not
@@ -579,14 +579,14 @@ fn stub(path: &Path) -> bool {
     if !cfg!(target_os = "macos") || path != Path::new("/usr/bin/git") {
         return false;
     }
-    let chosen = std::env::var_os("DEVELOPER_DIR").map(PathBuf::from);
+    let chosen = std::env::var_os("DEVELOPER_DIR");
     let tools = [
         "/Library/Developer/CommandLineTools",
         "/Applications/Xcode.app/Contents/Developer",
         "/var/db/xcode_select_link",
-    ]
-    .map(PathBuf::from);
-    !(chosen.into_iter().chain(tools)).any(|tools| tools.join("usr/bin/git").is_file())
+    ];
+    !(chosen.iter().map(Path::new).chain(tools.map(Path::new)))
+        .any(|folder| folder.join("usr/bin/git").is_file())
 }
 
 /// git in `dir` as every git starts: as [`EVERY`] says, taking nothing
