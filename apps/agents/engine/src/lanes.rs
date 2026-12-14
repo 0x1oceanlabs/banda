@@ -350,7 +350,7 @@ fn next(said: LaneState, works: bool, cut: Option<Cut>, harness: &str) -> Next {
         LaneState::Idle(IdleWhy::Cancelled) if !works => Next::Keep,
         // What Banda cut off stops as cancelled: why it did wins.
         LaneState::Idle(IdleWhy::Cancelled) => match cut {
-            Some(cut) => Next::Is(SubagentState::Lost, Some(cut_words(&cut, harness))),
+            Some(cut) => Next::Is(SubagentState::Lost, Some(cut.words(harness))),
             None => Next::Is(SubagentState::Stopped, None),
         },
         LaneState::Idle(IdleWhy::Error(said)) if said.is_empty() => {
@@ -366,15 +366,6 @@ fn next(said: LaneState, works: bool, cut: Option<Cut>, harness: &str) -> Next {
             Some(format!("{harness} cannot say how it goes.")),
         ),
         LaneState::Other => Next::Keep,
-    }
-}
-
-/// Why a lane Banda cut off is Lost.
-fn cut_words(cut: &Cut, harness: &str) -> String {
-    match cut {
-        Cut::Trust => "Stopped when you changed the Project's trust.".to_owned(),
-        Cut::Account => format!("Stopped when {harness}'s account changed."),
-        Cut::Moved(to) => format!("Stopped when the Task moved to {to}."),
     }
 }
 
@@ -694,7 +685,7 @@ impl Lane {
         }
         let harness = &self.hearer.harness;
         let why = match self.hearer.live.cut(self.record.id) {
-            Some(cut) => cut_words(&cut, harness),
+            Some(cut) => cut.words(harness),
             None => format!("{harness} stopped while it worked."),
         };
         let now = Subagent {

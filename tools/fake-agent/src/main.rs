@@ -29,6 +29,8 @@
 //! - `quit`: ends the turn as cancelled, though nobody stopped it.
 //! - `slow`: replies in forty pieces, fifty milliseconds apart, and stops
 //!   early when cancelled.
+//! - `deaf`: says it works, then never ends the turn, a cancel too, as a
+//!   Harness that hangs does.
 //! - `toil`: makes forty tool calls, each started and ended with what it
 //!   read, with thoughts and paragraphs between, then replies in markdown,
 //!   as a real turn of work does; `toil 200` makes two hundred. `paced`,
@@ -962,6 +964,14 @@ async fn turn(
         let notice = Notice::new(NoticeSeverity::Warning, "The model is busy.")
             .description("The Harness tries again.");
         say(&cx, &session, SessionUpdate::Notice(notice))?;
+    }
+    if words.contains("deaf") {
+        say(
+            &cx,
+            &session,
+            SessionUpdate::AgentMessageChunk(text("working ")),
+        )?;
+        std::future::pending::<()>().await;
     }
     if words.contains("slow") {
         for piece in 0..40 {

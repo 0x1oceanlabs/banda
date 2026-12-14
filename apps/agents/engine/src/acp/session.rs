@@ -199,6 +199,19 @@ impl Session {
         self.connection.routes.waits(&self.id)
     }
 
+    /// The Harness process it runs in.
+    pub fn connection(&self) -> &Arc<Connection> {
+        &self.connection
+    }
+
+    /// Whether other work goes on in its process: another session's prompt
+    /// or work in the background, or a server or a trial an Agent started
+    /// there.
+    pub fn shared(&self) -> bool {
+        let connection = &self.connection;
+        connection.routes.busy_besides(Some(&self.id)) || connection.process.serving()
+    }
+
     /// Hears what the session says between the engine's turns, from now on;
     /// `None` while someone already hears it. Nobody hears it any more once
     /// the Harness is gone.

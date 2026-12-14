@@ -60,6 +60,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::{Notify, oneshot};
 
+/// How long Banda waits, once a Person stopped a turn, for its Harness to
+/// end it: twice the thirty seconds after which the Claude Code adapter
+/// gives up a cancel itself (ADR 0109, decision 4).
+pub const STOP_GRACE: Duration = Duration::from_secs(60);
+
 pub struct Live {
     hosts: Arc<Hosts<Connection>>,
     turns: Mutex<Turns>,
@@ -74,6 +79,9 @@ pub struct Live {
     /// hand it to `banda`, by Project and Harness entry, held while the
     /// Project is open.
     passes: Mutex<HashMap<(ProjectId, String), ProcessPass>>,
+    /// How long a turn its Person stopped waits for its Harness to end it
+    /// ([`STOP_GRACE`]).
+    grace: Duration,
     /// The file each running turn works on now.
     touches: Arc<Touches>,
     /// What each running turn does now.
@@ -140,6 +148,9 @@ struct Turns {
     /// What Persons typed in secret fields, until it goes to the Harness.
     /// Only memory holds it.
     secrets: HashMap<ItemId, Values>,
+    /// Stopped turns whose Harness was no longer waited for (ADR 0109,
+    /// decision 4).
+    given_up: HashSet<TurnId>,
     /// The sub-agents at work.
     lanes: HashMap<SubagentId, LaneHeld>,
     /// The Crews at work, held as a lane is, with no child session.
@@ -180,6 +191,22 @@ pub enum Cut {
     Account,
     /// Its Thread moved to another Harness entry, by its name.
     Moved(String),
+    /// Its Thread's turn was stopped, and the Harness did not end it in
+    /// time (ADR 0109, decision 4).
+    Unanswered,
+}
+
+impl Cut {
+    /// Why a sub-agent or a Crew Banda cut off is Lost, its Harness named
+    /// `harness`.
+    pub fn words(&self, harness: &str) -> String {
+        match self {
+            Cut::Trust => "Stopped when you changed the Project's trust.".to_owned(),
+            Cut::Account => format!("Stopped when {harness}'s account changed."),
+            Cut::Moved(to) => format!("Stopped when the Task moved to {to}."),
+            Cut::Unanswered => "Stopped with its Task's turn.".to_owned(),
+        }
+    }
 }
 
 impl Turns {
@@ -278,6 +305,7 @@ impl Live {
             turns: Mutex::default(),
             changed: Notify::new(),
             quiet,
+            grace: STOP_GRACE,
             pipe,
             passes: Mutex::default(),
             touches: Arc::default(),
@@ -287,6 +315,86 @@ impl Live {
             offers,
             agents_file,
         }
+    }
+
+    /// Waits `grace` for a stopped turn's Harness to end it, instead of
+    /// [`STOP_GRACE`]: a test's clock.
+    pub fn stops_after(self, grace: Duration) -> Live {
+        Live { grace, ..self }
+    }
+
+    /// Returns once `turn` of `thread` in `project` was stopped and its
+    /// Harness, which heard so, has not ended it within the grace since
+    /// (ADR 0109, decision 4), having given it up: its session and its
+    /// sub-agents at work are let go, and so is its process, as the hung
+    /// prompt holds it, unless other work goes on there. A turn nobody
+    /// stopped is never timed (decision 5), and the grace starts only once
+    /// its prompt went, as a stop reaches the Harness then.
+    pub async fn unanswered(self: &Arc<Self>, project: ProjectId, thread: ThreadId, turn: TurnId) {
+        // Its prompt still runs in its session, unanswered.
+        let heard = |turns: &Turns| {
+            let stopped = turns.cancelled.contains(&turn);
+            let session = stopped.then(|| turns.running.get(&turn)).flatten();
+            session.filter(|session| session.prompting()).cloned()
+        };
+        // Still so once the grace passed, or timed again.
+        let session = loop {
+            self.until(heard).await;
+            tokio::time::sleep(self.grace).await;
+            let mut turns = self.turns.lock().unwrap();
+            if let Some(session) = heard(&turns) {
+                turns.given_up.insert(turn);
+                break session;
+            }
+        };
+        // Whole once begun, even if the Harness ends the turn meanwhile.
+        let live = self.clone();
+        let given =
+            tokio::spawn(async move { live.give_up(project, thread, turn, &session).await });
+        let _ = given.await;
+    }
+
+    async fn give_up(&self, project: ProjectId, thread: ThreadId, turn: TurnId, session: &Session) {
+        let harness = session.harness();
+        self.cut_off(&Cut::Unanswered, |held| {
+            (held.project, held.thread) == (project, thread) && held.harness == harness
+        });
+        let process = session.connection();
+        let others = {
+            let turns = self.turns.lock().unwrap();
+            // A turn another Thread's Agent went on with sends no prompt.
+            let turned = (turns.running.iter())
+                .any(|(other, running)| *other != turn && running.runs_in(process));
+            let lane = (turns.lanes.values().chain(turns.crews.values())).any(|held| {
+                let there = held.session.upgrade().is_some_and(|it| it.runs_in(process));
+                held.thread != thread && there
+            });
+            turned || lane
+        };
+        // Read with no lock held: whether it serves looks at the system.
+        let shared = others || session.shared();
+        // Only the process its slot holds now: one let go already may
+        // have a new one there.
+        let running = self.hosts.running(project).await;
+        let held = (running.iter()).any(|(id, host)| id == harness && session.runs_in(host));
+        if held && !shared {
+            self.hosts.let_go(project, Some(harness));
+        }
+        // Closed within its time: the Thread's next turn opens one again.
+        process.forget_thread(thread).await;
+    }
+
+    /// Cuts off the sub-agents and Crews `whose` names, for `cut`, and
+    /// stops those their Harness lets Banda stop alone, before their
+    /// Thread's session closes (ADR 0103, decision 11).
+    fn cut_off(&self, cut: &Cut, whose: impl Fn(&LaneHeld) -> bool) {
+        let stopped = {
+            let mut turns = self.turns.lock().unwrap();
+            let cut = turns.cut(cut, whose);
+            turns.stop_lanes(&cut)
+        };
+        self.changed.notify_waiters();
+        drop(stopped);
     }
 
     /// What each Harness entry last offered on this machine.
@@ -444,16 +552,10 @@ impl Live {
                 continue;
             }
             let moved = Cut::Moved(keep.name.clone());
-            let stopped = {
-                let mut turns = self.turns.lock().unwrap();
-                let cut = turns.cut(&moved, |held| {
-                    (held.project, held.thread) == (project, thread) && held.harness == harness
-                });
-                turns.stop_lanes(&cut)
-            };
-            self.changed.notify_waiters();
+            self.cut_off(&moved, |held| {
+                (held.project, held.thread) == (project, thread) && held.harness == harness
+            });
             // Theirs is the Thread's session, which closes now.
-            drop(stopped);
             connection.forget_thread(thread).await;
         }
     }
@@ -737,6 +839,18 @@ pub struct TurnRun {
 }
 
 impl TurnRun {
+    /// Whether its Harness was no longer waited for, as it did not end
+    /// the turn a grace after its stop: it ends so, whatever the Harness
+    /// says after.
+    pub fn given_up(&self) -> bool {
+        self.live
+            .turns
+            .lock()
+            .unwrap()
+            .given_up
+            .contains(&self.turn)
+    }
+
     /// The prompt went to the Harness in `session`, or the session went on
     /// with the turn by itself. A turn the session ran before no longer
     /// holds it, so a stop of that turn misses this one. If the turn was
@@ -802,6 +916,7 @@ impl Drop for TurnRun {
         turns.running.remove(&self.turn);
         turns.steered.remove(&self.turn);
         turns.cancelled.remove(&self.turn);
+        turns.given_up.remove(&self.turn);
         turns.release(self.turn);
         self.live.changed.notify_waiters();
     }

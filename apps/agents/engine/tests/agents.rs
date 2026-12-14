@@ -927,6 +927,91 @@ async fn a_turn_its_harness_cancels_unasked_fails_rather_than_stops() {
     );
 }
 
+/// A Person's Stop always ends (ADR 0109, decision 4): a Harness that
+/// does not end a stopped turn is no longer waited for once the grace
+/// passed. The turn ends as stopped with what it said, its end says why,
+/// and the Task takes its next message in a new process.
+#[tokio::test]
+async fn a_stop_its_harness_never_answers_ends_after_the_grace() {
+    let root = tempfile::tempdir().unwrap();
+    let agents = Agents::new(harnesses()).stop_ends_after(Duration::from_millis(300));
+    let world = World::new_with(root.path(), agents).await;
+    let (task, view) = world.finish(None, "which session").await;
+    let before = last_reply(&view);
+    stop_deaf(&world, &task, || async {}).await;
+
+    let after = world.finish(Some(&task), "which session").await.1;
+    assert_ne!(process(&last_reply(&after)), process(&before), "{before}");
+}
+
+/// A process another Task's turn works in is kept, as a stopped turn its
+/// Harness did not end is let go there: that turn ends as its own, and
+/// the stopped Task's next message runs in the same process.
+#[tokio::test]
+async fn a_stop_never_answered_keeps_the_process_another_task_works_in() {
+    let root = tempfile::tempdir().unwrap();
+    let agents = Agents::new(harnesses()).stop_ends_after(Duration::from_millis(300));
+    let world = World::new_with(root.path(), agents).await;
+    let (task, view) = world.finish(None, "which session").await;
+    let before = last_reply(&view);
+    let other = std::cell::OnceCell::new();
+    stop_deaf(&world, &task, || async {
+        let slow = world.send(None, "slow please").await;
+        world
+            .until(&slow["task"], |v| {
+                state(v, &slow["turn"]) == Some(TurnState::Running)
+            })
+            .await;
+        other.set(slow).unwrap();
+    })
+    .await;
+
+    let other = other.get().unwrap();
+    world
+        .until(&other["task"], |v| {
+            state(v, &other["turn"]) == Some(TurnState::Done)
+        })
+        .await;
+    let after = world.finish(Some(&task), "which session").await.1;
+    assert_eq!(process(&last_reply(&after)), process(&before), "{before}");
+}
+
+/// The process a `which session` reply names.
+fn process(reply: &str) -> String {
+    reply.rsplit(' ').next().unwrap().to_owned()
+}
+
+/// Sends `deaf` into `task`, does `meanwhile` once it works, stops it, and
+/// sees it end as stopped with what it said, and its end say why.
+async fn stop_deaf<F: Future<Output = ()>>(
+    world: &World,
+    task: &Value,
+    meanwhile: impl FnOnce() -> F,
+) {
+    let deaf = world.send(Some(task), "deaf please").await;
+    world
+        .until(task, |v| texts(v).iter().any(|t| t == "message: working "))
+        .await;
+    meanwhile().await;
+    let stop = json!({ "turn": deaf["turn"] });
+    world
+        .call(world.person(), "agents.stop", stop)
+        .await
+        .unwrap();
+    let view = world
+        .until(task, |v| {
+            state(v, &deaf["turn"]) == Some(TurnState::Stopped)
+        })
+        .await;
+    assert!(
+        texts(&view).contains(&"message: working ".to_owned()),
+        "it kept what it said"
+    );
+    let ended = (view.turns.iter()).find(|turn| json!(turn.id) == deaf["turn"]);
+    let said = ended.unwrap().reason.as_deref().unwrap_or_default();
+    assert!(said.starts_with("The Agent did not stop in time"), "{said}");
+}
+
 #[tokio::test]
 async fn turns_wait_in_order_and_stop_before_or_while_they_run() {
     let root = tempfile::tempdir().unwrap();

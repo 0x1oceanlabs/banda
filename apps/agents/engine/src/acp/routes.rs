@@ -138,11 +138,19 @@ impl Routes {
     /// goes on in the background that is not Claude's own housekeeping
     /// (ADR 0103, decision 11).
     pub(super) fn busy(&self) -> bool {
-        if !self.turns.lock().unwrap().is_empty() {
+        self.busy_besides(None)
+    }
+
+    /// Whether [`busy`](Self::busy), counting nothing of `session`'s.
+    pub(super) fn busy_besides(&self, session: Option<&acp::SessionId>) -> bool {
+        let other = |on: &acp::SessionId| Some(on) != session;
+        if self.turns.lock().unwrap().keys().any(other) {
             return true;
         }
         let background = self.background.lock().unwrap();
-        background.values().flatten().any(|task| !task.ambient)
+        (background.iter().filter(|(on, _)| other(on)))
+            .flat_map(|(_, tasks)| tasks)
+            .any(|task| !task.ambient)
     }
 
     /// Whether a command of `session`'s goes on in the background. No

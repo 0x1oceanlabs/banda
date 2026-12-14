@@ -19,7 +19,7 @@
 //! every Crew at work when Banda restarts.
 
 use crate::acp::{self, CrewSaid, Notified, Progress, Sdk, Started, TaskEnd, TaskKind};
-use crate::live::{CrewRun, Cut, Live};
+use crate::live::{CrewRun, Live};
 use crate::model::{
     Body, Crew, CrewAgent, CrewBrief, CrewId, CrewState, Fact, Item, ItemId, SubagentState,
     ThreadId, ToolStatus, TurnId,
@@ -453,15 +453,6 @@ fn ended_as(end: Option<TaskEnd>) -> CrewState {
     }
 }
 
-/// Why a Crew Banda cut off is Lost (ADR 0103, decision 3).
-fn cut_words(cut: &Cut, harness: &str) -> String {
-    match cut {
-        Cut::Trust => "Stopped when you changed the Project's trust.".to_owned(),
-        Cut::Account => format!("Stopped when {harness}'s account changed."),
-        Cut::Moved(to) => format!("Stopped when the Task moved to {to}."),
-    }
-}
-
 /// The most of a Crew's output file Banda reads: Claude writes there its
 /// whole tree beside its result, more than the Result keeps.
 const OUTPUT: u64 = 4 * 1024 * 1024;
@@ -565,7 +556,7 @@ impl Hearer {
         // The Harness says no more of them: those still at work are Lost.
         for (_, track) in crews {
             let why = match self.live.crew_cut(track.record.id) {
-                Some(cut) => cut_words(&cut, &self.harness),
+                Some(cut) => cut.words(&self.harness),
                 None => format!("{} stopped while it worked.", self.harness),
             };
             let now = Crew {

@@ -435,7 +435,15 @@ PR.
 - **A turn runs until its Harness ends it or a Person stops it.** Starting
   a Harness and opening a session have time limits; a turn has none. A turn
   the Harness cancels when no Person asked fails, so nobody reads a stop
-  that no Person made.
+  that no Person made. A Person's stop always ends (ADR 0109, decision 4):
+  a Harness that has not ended the turn a minute after it is no longer
+  waited for (`drive`, `Live::unanswered`; the grace starts once the stop
+  reached the Harness). The turn ends stopped with what it said kept, and
+  its end says why. Its Thread's session and sub-agents are let go, and so
+  is its process, unless other work goes on there (another Thread's turn,
+  sub-agent or background command, or a server an Agent started): its next
+  message then starts a new one. A turn the Agent went on with by itself
+  is not timed so: once stopped, quiet ends it, a call it never ended too.
 - **A failed turn says why, and what can be done.** Its class is one of:
   sign-in needed, usage limit (with when it resets, if the Harness says),
   Harness stopped, or provider error. The Thread's latest turn that failed

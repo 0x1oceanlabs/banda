@@ -209,7 +209,9 @@ impl Listener {
                             Some(Failure::HarnessStopped),
                         ),
                     },
-                    () = tokio::time::sleep(quiet) => if !calls.running() && !asking() {
+                    // Stopped, a call it never ended keeps it no longer
+                    // (ADR 0109, decision 4).
+                    () = tokio::time::sleep(quiet) => if stopped() || (!calls.running() && !asking()) {
                         if waits() && waited < PATIENCE {
                             // It waits: its silence is not an Agent stuck.
                             waited += 1;
@@ -225,7 +227,10 @@ impl Listener {
                 }
             }
         };
-        let ending = drive(&run, transcript, &mut written, forward).await;
+        // A stop sends no prompt's cancel here: quiet ends it, so no grace
+        // bounds it.
+        let never = std::future::pending();
+        let ending = drive(&run, transcript, &mut written, forward, never).await;
         // Memory lets go of the turn before its end is written. Stopped,
         // if a Person asked, however the Harness ended it: the rules read
         // that from the turn.
