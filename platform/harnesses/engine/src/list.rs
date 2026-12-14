@@ -1064,7 +1064,7 @@ impl Harnesses {
         match self.find(id) {
             Some(harness) if harness.enabled && harness.retired.is_none() => Ok(harness),
             Some(harness) => Err(format!("{} is turned off in harnesses.toml.", harness.name)),
-            None => Err(format!("This computer has no Harness named \"{id}\".")),
+            None => Err(format!("This computer has no Agent named \"{id}\".")),
         }
     }
 }

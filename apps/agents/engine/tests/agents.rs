@@ -923,7 +923,7 @@ async fn a_turn_its_harness_cancels_unasked_fails_rather_than_stops() {
         .await;
     assert_eq!(
         view.turns[0].reason.as_deref(),
-        Some("The Harness ended the turn by itself.")
+        Some("The Agent's program ended the turn by itself.")
     );
 }
 
@@ -1022,7 +1022,7 @@ fn a_thread_on_a_harness_this_computer_lacks_fails_plainly() {
             .unwrap_err();
         assert_eq!(
             refused.message,
-            "This computer has no Harness named \"elsewhere\"."
+            "This computer has no Agent named \"elsewhere\"."
         );
         let (thread, _) = world.finish(None, "hello").await;
         (world.owner, world.project, thread)
@@ -1047,7 +1047,7 @@ fn a_thread_on_a_harness_this_computer_lacks_fails_plainly() {
             .await;
         assert_eq!(
             view.turns[1].reason.as_deref(),
-            Some("This computer has no Harness named \"fake\".")
+            Some("This computer has no Agent named \"fake\".")
         );
     });
 }
@@ -1532,7 +1532,7 @@ async fn a_failed_turn_says_what_kind_of_failure_it_was() {
         (
             "quit now",
             Failure::Provider,
-            "The Harness ended the turn by itself.",
+            "The Agent's program ended the turn by itself.",
         ),
     ] {
         let (_, view) = failing(&world, text).await;
@@ -3111,7 +3111,7 @@ async fn a_sign_in_whose_harness_did_not_start_runs_when_sent_again() {
     };
     let refused = sign_in().await.unwrap_err();
     assert_eq!(refused.code, Code::Internal, "{refused:?}");
-    assert!(refused.message.contains("Harness"), "{}", refused.message);
+    assert!(refused.message.starts_with("Fake "), "{}", refused.message);
 
     // Its program is there now, as after an install that was still going.
     #[cfg(unix)]
@@ -16993,7 +16993,7 @@ async fn a_machine_with_no_such_harness_takes_no_thread_and_it_stays_where_it_wa
     assert_eq!(refused.code, Code::Conflict, "{refused:?}");
     assert_eq!(
         refused.message,
-        "devbox has no claude-a: add it there, or move the Task to another Harness first."
+        "devbox has no claude-a: add it there, or move the Task to another Agent first."
     );
     assert!(m1pro.lists(&thread).await && !devbox.lists(&thread).await);
 }

@@ -24,7 +24,7 @@ impl Recording {
             .map(|file| Recording(Mutex::new(file)))
             .map_err(|error| {
                 format!(
-                    "Banda cannot record the Harness in {}: {error}",
+                    "Banda cannot record what the Agent's program says in {}: {error}",
                     path.display()
                 )
             })

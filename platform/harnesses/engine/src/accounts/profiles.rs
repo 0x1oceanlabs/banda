@@ -205,7 +205,7 @@ impl Profiles {
                 .is_some_and(|h| h.of.as_deref() == Some(id))
         }) {
             return Err(Refusal::conflict(
-                "Other Accounts inherit this Harness. Remove those Accounts first.",
+                "Other accounts are set up on this Agent. Remove them first.",
             ));
         }
         self.store

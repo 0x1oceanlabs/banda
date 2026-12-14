@@ -220,6 +220,10 @@ pub struct Agents {
 /// system prompt: where its Task is, and its Person's words (ADR 0165).
 pub const TOLD_VARIABLE: &str = "BANDA_TOLD";
 
+/// A Task whose Harness is gone, as the Person reads it: what to do next.
+pub(crate) const GONE: &str =
+    "This Task's Agent is gone: move the Task to another Agent, or add it again in Settings.";
+
 /// How an Agent reaches Banda from its session: the engine's own program
 /// runs as `banda mcp` and talks to the engine's API (ADR 0019, decision
 /// 1). Without it, a session gets no Banda.
@@ -545,7 +549,7 @@ impl Agents {
         let (harness, settings, prompt) =
             found.ok_or_else(|| Refusal::not_found("There is no such Task."))?;
         if harness.is_empty() {
-            return Err(Refusal::conflict("This Task's Harness is gone."));
+            return Err(Refusal::conflict(GONE));
         }
         let connection = self.running(project, &harness).await?;
         let name = connection.process().name().to_owned();
@@ -1869,7 +1873,7 @@ impl Agents {
             }
         };
         if harness.is_empty() {
-            return Err(Refusal::conflict("This Task's Harness is gone."));
+            return Err(Refusal::conflict(GONE));
         }
         let connection = self.running(call.project(), &harness).await?;
         // Where the Task works, its Copy's folder or its Project's; a run
