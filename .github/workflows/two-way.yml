@@ -1,0 +1,69 @@
+# The last Stable against this Banda, both ways (ADR 0183, decision 8;
+# P4-3c, #3387): ci/two-way.sh runs the Stable's `banda` as the engine
+# and this one's as its caller, then the other way. It gates no merge:
+# scripts/promote.mjs refuses a Dev whose run here is not green, and
+# scripts/due.mjs proposes none.
+name: two-way
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/two-way.yml
+      - ci/two-way.sh
+      - kernel/**
+      - engine/**
+      - sdk/contract/src/generated/**
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: two-way-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  two-way:
+    name: two-way (the last Stable against this Banda)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      # As `check`: no check reads the debug info.
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      # The first-parent line counts this build's version (scripts/version.mjs);
+      # no trees but the commit's own.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: tree:0
+      - run: rustup toolchain install
+      # `check`'s cache: main's `rust` saves it, a superset of this.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: linux
+          save-if: false
+          cache-on-failure: true
+      # A version as a release of this commit would have: above the Stable,
+      # so the new `banda` says which Banda to update.
+      - run: |
+          count=$(git rev-list --count --first-parent HEAD)
+          major=$(sed -n 's/^major = //p' .github/release.toml)
+          from=$(sed -n 's/^from = //p' .github/release.toml)
+          echo "BANDA_VERSION=$major.$((count - from + 1)).0" >> "$GITHUB_ENV"
+      - run: cargo build --quiet -p banda
+      - name: The last Stable's banda
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          echo "the Stable is $tag"
+          mkdir -p "$RUNNER_TEMP/stable"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/stable" \
+            --pattern "banda-${tag#v}-engine-linux-x86_64.tar.gz"
+          tar -xzf "$RUNNER_TEMP/stable"/*.tar.gz -C "$RUNNER_TEMP/stable" banda
+      - run: ci/two-way.sh target/debug "$RUNNER_TEMP/stable"
