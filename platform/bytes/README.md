@@ -11,8 +11,12 @@ PR.
 The bytes behind those URLs are the engine's (`platform/bytes`; ADR
 0106, decision 6). A Pane asks the engine of its session for a token,
 `bytes.issue {path, use}`, with the right and the reach `files.read`
-asks, and one function in `@banda/ui/hooks/use-file-url` makes the URL
-that names it, as the device port says (`Device.bytes`, P1-3): on the
+asks: held to the Project's folder unless its caller reaches the
+machine's own, by the kernel's one rule (`Reach`,
+`Call::reaches_whole`). A module's own file (`Bytes::page`,
+`Bytes::file`) is its own to give, and asks no wall. One function in
+`@banda/ui/hooks/use-file-url` makes the URL that names it, as the
+device port says (`Device.bytes`, P1-3): on the
 desktop `app://files/<token>`, or `app://preview/<token>` for a page; in
 a browser `<door>/b/<token>` and `<door>/p/<token>` at the door of the
 machine whose engine gave it, the one that served the page or one it was
