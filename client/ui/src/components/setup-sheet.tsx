@@ -112,6 +112,7 @@ export function SetupSheet({
               key={step.id}
               step={step}
               note={step.note !== head.says}
+              holdsNothing={step.id === alone}
               // Ready without it, the step that holds back nothing is run
               // alone from its own row: the sheet's button is Done then
               // (#3359).
@@ -189,19 +190,26 @@ const MARK = {
 function Step({
   step,
   note,
+  holdsNothing,
   again,
   busy,
 }: {
   step: StepOf
   note: boolean
+  /** Whether the rest goes on without it: failed, it is not kept, which
+   * no one need mend now, so it calls the Person as asking does, and is
+   * not drawn broken (#3359). */
+  holdsNothing: boolean
   /** Runs it alone, where it can be. */
   again?: () => void
   busy: boolean
 }) {
-  const word = stepWord(step)
+  const kept = !(holdsNothing && step.state === "failed")
+  const looks = kept ? step.state : "asks"
+  const word = kept ? stepWord(step) : "Not kept"
   return (
     <li className="flex gap-3 py-2.5 [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0">
-      {MARK[step.state]}
+      {MARK[looks]}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex items-baseline justify-between gap-3">
           <span
@@ -216,8 +224,8 @@ function Step({
             <span
               className={cn(
                 "shrink-0 text-meta text-muted-foreground",
-                step.state === "asks" && "text-attention",
-                step.state === "failed" && "text-destructive"
+                looks === "asks" && "text-attention",
+                looks === "failed" && "text-destructive"
               )}
             >
               {word}
@@ -236,7 +244,7 @@ function Step({
           <span
             className={cn(
               "mt-1.5 text-meta text-muted-foreground",
-              step.state === "failed" && "text-destructive"
+              looks === "failed" && "text-destructive"
             )}
           >
             {step.note}
