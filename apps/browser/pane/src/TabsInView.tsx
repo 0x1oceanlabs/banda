@@ -189,8 +189,8 @@ const NEXT = {
 } as const satisfies Record<Tabs, readonly [Tabs, string, unknown]>
 
 /** Where the Pane draws its tabs: a place this window does not know, from
- * a newer engine, is on top. */
-export const knownPlace = (tabs: Tabs): Tabs => (tabs in NEXT ? tabs : "top")
+ * a newer engine, is the default, a row of their own. */
+export const knownPlace = (tabs: Tabs): Tabs => (tabs in NEXT ? tabs : "row")
 
 /** The switch that moves the tabs from `now` to the next place, into
  * `browser.toml`; the look brings it back. */

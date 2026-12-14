@@ -21,10 +21,11 @@ use ts_rs::TS;
 #[serde(rename_all = "lowercase")]
 #[ts(export, export_to = "browser/")]
 pub enum Tabs {
-    /// A row above the page, beside the address: the default.
-    #[default]
+    /// A row above the page, beside the address.
     Top,
-    /// A row of their own, under the address, the whole Pane wide.
+    /// A row of their own, under the address, the whole Pane wide: the
+    /// default, where the tabs keep their titles in a narrow Tile (#291).
+    #[default]
     Row,
     /// A rail of icons beside the page, opening to titles on hover.
     Left,
@@ -263,9 +264,9 @@ mod tests {
     }
 
     #[test]
-    fn no_file_is_tabs_on_top_and_duckduckgo() {
+    fn no_file_is_tabs_in_a_row_and_duckduckgo() {
         let (browser, problems) = resolved(None);
-        assert_eq!(browser.tabs, Tabs::Top);
+        assert_eq!(browser.tabs, Tabs::Row);
         assert_eq!(browser.search, SEARCH);
         assert!(browser.blocker);
         assert!(problems.is_empty());
@@ -274,7 +275,7 @@ mod tests {
     #[test]
     fn the_template_is_the_defaults() {
         let (browser, problems) = resolved(Some(TEMPLATE));
-        assert_eq!((browser.tabs, browser.search.as_str()), (Tabs::Top, SEARCH));
+        assert_eq!((browser.tabs, browser.search.as_str()), (Tabs::Row, SEARCH));
         assert!(problems.is_empty());
     }
 
@@ -317,15 +318,15 @@ mod tests {
     }
 
     #[test]
-    fn the_tabs_take_a_row_of_their_own() {
-        let (browser, problems) = resolved(Some("tabs = \"row\"\n"));
-        assert_eq!((browser.tabs, problems.len()), (Tabs::Row, 0));
+    fn the_tabs_go_on_top() {
+        let (browser, problems) = resolved(Some("tabs = \"top\"\n"));
+        assert_eq!((browser.tabs, problems.len()), (Tabs::Top, 0));
     }
 
     #[test]
     fn an_unknown_key_or_side_is_a_problem() {
         let (browser, problems) = resolved(Some("tabs = \"right\"\n"));
-        assert_eq!(browser.tabs, Tabs::Top);
+        assert_eq!(browser.tabs, Tabs::Row);
         assert_eq!(problems.len(), 1);
         let (_, problems) = resolved(Some("tab = \"left\"\n"));
         assert_eq!(problems.len(), 1);

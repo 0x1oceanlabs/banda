@@ -454,7 +454,7 @@ test("a browser page is kept apart from Banda", async () => {
   expect(await inPages(app, "location.href")).toEqual([`${address}/`])
 })
 
-test("tabs open, show and close as Chrome's, on top, in a row or on the left", async () => {
+test("tabs open, show and close as Chrome's, in a row, on the left or on top", async () => {
   const address = await serve({
     "/": '<title>Alpha</title><a id="beta" href="/beta" target="_blank">Beta</a><a id="file" href="/notes.bin">Notes</a>',
     "/beta": "<title>Beta</title>",
@@ -498,23 +498,18 @@ test("tabs open, show and close as Chrome's, on top, in a row or on the left", a
   await pressInPage(app, "T", ["control", "shift"])
   await expect(tab("Gamma")).toHaveAttribute("aria-selected", "true")
 
-  await page.screenshot({ path: "test-results/browser-tabs-top.png" })
+  // By default the tabs are in a row of their own, under the address.
+  const inHeader = page.locator("header").getByRole("tablist", { name: "Tabs" })
+  await expect(inHeader).toHaveCount(0)
+  await page.screenshot({ path: "test-results/browser-tabs-row.png" })
   // A click shows a tab; the page under the row is its page.
   await tab("Alpha").click()
   await expect(tab("Alpha")).toHaveAttribute("aria-selected", "true")
   await expect(bar).toHaveValue(address.replace("http://", ""))
 
-  // The switch puts the tabs in a row of their own under the address,
-  // then on the left, in browser.toml.
+  // The switch puts the tabs on the left, on top, and back in a row, in
+  // browser.toml.
   const file = join(dir, "config/browser.toml")
-  await page.getByRole("button", { name: "Tabs in a row of their own" }).click()
-  await expect.poll(() => textOf(file)).toMatch(/^tabs = "row"/m)
-  await expect(
-    page.locator("header").getByRole("tablist", { name: "Tabs" })
-  ).toHaveCount(0)
-  await expect(tabs).toBeVisible()
-  await expect(tab("Alpha")).toHaveAttribute("aria-selected", "true")
-  await page.screenshot({ path: "test-results/browser-tabs-row.png" })
   await page.getByRole("button", { name: "Tabs on the left" }).click()
   await expect.poll(() => textOf(file)).toMatch(/^tabs = "left"/m)
   await expect(tabs).toHaveAttribute("aria-orientation", "vertical")
@@ -531,7 +526,12 @@ test("tabs open, show and close as Chrome's, on top, in a row or on the left", a
   await expect(tab("Beta")).toHaveAttribute("aria-selected", "true")
   await page.getByRole("button", { name: "Tabs on top" }).click()
   await expect.poll(() => textOf(file)).toMatch(/^tabs = "top"/m)
-  await expect(tabs).not.toHaveAttribute("aria-orientation", "vertical")
+  await expect(inHeader).toHaveCount(1)
+  await page.screenshot({ path: "test-results/browser-tabs-top.png" })
+  await page.getByRole("button", { name: "Tabs in a row of their own" }).click()
+  await expect.poll(() => textOf(file)).toMatch(/^tabs = "row"/m)
+  await expect(inHeader).toHaveCount(0)
+  await expect(tab("Beta")).toHaveAttribute("aria-selected", "true")
 
   // A download goes to Downloads, and the row shows it.
   const downloads = join(dir, "downloads")
@@ -560,7 +560,10 @@ test("tabs on top keep their titles in a narrow tile: the address gives way firs
       names.map((name) => [`/${name}`, `<title>${name} page</title>`])
     )
   )
-  window = await startWindow()
+  // Tabs on top, as browser.toml says; the default is a row of their own.
+  window = await startWindow({
+    files: { "config/browser.toml": 'tabs = "top"\n' },
+  })
   const { app, page } = window
   await expect((await firstThread(page)).thread).toBeVisible()
   // A window of 1440 px: the browser beside the Task is a tile of some

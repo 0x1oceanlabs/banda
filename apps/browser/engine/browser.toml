@@ -7,7 +7,7 @@
 # Where the tabs are: "top", beside the address; "row", a row of their
 # own under it; or "left", a rail of icons beside the page that opens to
 # titles on hover.
-tabs = "top"
+tabs = "row"
 
 # Where words that are not an address go: an address with %s where the
 # words go.
