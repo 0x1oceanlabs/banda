@@ -214,11 +214,11 @@ test("it tells the page's dialog, which the Person answers, and that it went (#3
     url: "https://a.test/",
     default_prompt: "Ada",
   }
-  say({ kind: "dialog", watch: 4, dialog })
+  say({ kind: "state", driver: null, asks: null, dialog, watch: 4 })
   expect(watch.told.dialog).toEqual(dialog)
   // Before any frame: the Person answers it under that watch.
   expect(watch.watch).toBe(4)
-  say({ kind: "dialog", watch: 4, dialog: null })
+  say({ kind: "state", driver: null, asks: null })
   expect(watch.told.dialog).toBeNull()
 })
 

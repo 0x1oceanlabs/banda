@@ -90,7 +90,7 @@ export type Told = {
   typing: boolean
   /** The page's dialog, which the Person answers over the picture
    * (#3502); none from a machine of before it. */
-  dialog?: Dialog | null
+  dialog?: Dialog | null | undefined
   /** Why the machine refused the watch, in its words. */
   refused?: string
 }
@@ -258,22 +258,21 @@ export class Watching {
           ...said.driver,
           turn: this.#around.turnOf(said.driver.agent),
         }
+        // A dialog names the watch, which a page it stops may picture
+        // no frame of: the Person answers it under that watch.
+        if (said.watch) opened.id ??= said.watch
         return this.#say({
           driver,
           asks: said.asks,
           question: said.question,
           stopped: said.stopped,
           handed: said.handed,
+          dialog: said.dialog ?? null,
         })
       }
       case "typing":
         opened.typing = true
         return this.#say({ typing: said.on })
-      case "dialog":
-        // It names the watch, which a page it stops may picture no
-        // frame of: the Person answers it under that watch.
-        if (said.watch) opened.id ??= said.watch
-        return this.#say({ dialog: said.dialog })
       case "copied":
         return this.#around.copied(said.text)
       case "ended":

@@ -1269,20 +1269,25 @@ async fn the_person_acts_in_a_machine_s_tab_and_its_agent_hears_once_that_they_d
     let more = tokio::time::timeout(std::time::Duration::from_millis(200), beside.recv());
     assert!(more.await.is_err(), "the copy is the other watch's alone");
 
-    // The Person answers the page's dialog: every watcher hears it went
-    // (#3502).
+    // The page shows a dialog: every watcher hears it with who drives,
+    // under its own watch, and the Person's answer passes (#3502).
     let answer = json!([{ "kind": "dialog", "dialog": "d1", "accept": true, "text": "Ada" }]);
     let acts = json!({ "tab": tab, "watch": id, "inputs": answer });
     machine.person("browser.input", acts).await.unwrap();
-    let went = |watch| {
-        Some(Watched::Dialog {
-            watch,
-            dialog: None,
-        })
+    let Some(Watched::State {
+        dialog: Some(shown),
+        watch: Some(under),
+        ..
+    }) = told(&mut watch).await
+    else {
+        panic!("the watch hears the page's dialog");
     };
-    assert_eq!(told(&mut watch).await, went(id));
-    let Some(Watched::Dialog { watch: other, .. }) = told(&mut beside).await else {
-        panic!("the other watch hears the dialog went");
+    assert_eq!((shown.id.as_str(), under), ("d1", id));
+    let Some(Watched::State {
+        watch: Some(other), ..
+    }) = told(&mut beside).await
+    else {
+        panic!("the other watch hears it too");
     };
     assert_ne!(other, id, "each watch hears it under its own id");
 
@@ -1866,6 +1871,8 @@ fn waits(driver: Option<Driving>, stopped: Option<AgentId>, handed: Option<Hande
         question: None,
         stopped: stopped.map(|agent| agent.to_string()),
         handed,
+        dialog: None,
+        watch: None,
     }
 }
 
@@ -2133,6 +2140,8 @@ async fn a_watch_says_the_site_its_agent_asks_for() {
             }),
             stopped: None,
             handed: None,
+            dialog: None,
+            watch: None,
         })
     };
     assert_eq!(told(&mut watch).await, state(None));

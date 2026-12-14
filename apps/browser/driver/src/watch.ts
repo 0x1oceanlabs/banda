@@ -15,7 +15,7 @@
  * still, a watcher whose screen is finer gets one sharp picture more,
  * at its scale.
  */
-import type { Driving, Watched as Told } from "@banda/contract/browser"
+import type { Dialog, Driving, Watched as Told } from "@banda/contract/browser"
 import type { CDPSession, Page } from "playwright-core"
 import { EDGE } from "./capture"
 import type { Heard } from "./dialogs"
@@ -37,10 +37,9 @@ export type Viewer = {
 export type Watching =
   | Omit<Extract<Told, { kind: "frame" }>, "watch">
   | Extract<Told, { kind: "page" }>
-  | { kind: "state"; driver: Driving | null }
+  | { kind: "state"; driver: Driving | null; dialog?: Dialog }
   | Extract<Told, { kind: "typing" }>
   | Extract<Told, { kind: "copied" }>
-  | Omit<Extract<Told, { kind: "dialog" }>, "watch">
   | { kind: "ended"; why: "closed" }
 
 /** Where a tab's page is, as its `page` news says it. */
@@ -149,8 +148,8 @@ type Watcher = {
 /** A tab's watchers, while it has any. */
 export type Watched = {
   /** A new watcher, by its id: it hears where the page is, who drives
-   * it, that its focus is where one types when it is, the page's dialog
-   * or none, and its picture, at once. */
+   * it and its dialog, that its focus is where one types when it is, and
+   * its picture, at once. */
   add(watch: number): void
   /** The watcher `watch` drew the frame `frame`. */
   ack(watch: number, frame: number): void
@@ -204,6 +203,15 @@ export async function watched(
   let over = false
   /** How many frames in a row were of another shape than their page. */
   let staled = 0
+
+  /** Who drives the tab, `now`, and the dialog its page shows, which
+   * stops it until it is answered (#3502). */
+  const stated = (now: Driving | null): Watching => {
+    const dialog = dialogs.current()
+    return dialog
+      ? { kind: "state", driver: now, dialog }
+      : { kind: "state", driver: now }
+  }
 
   /** A tab that closed answers nothing more. */
   const quiet = (sent: Promise<unknown>) => void sent.catch(() => {})
@@ -364,7 +372,7 @@ export async function watched(
   await casting()
   // The page's dialog, as it opens and is answered: the Person answers
   // it over the picture, which shows none (#3502).
-  const unhear = dialogs.changed((dialog) => all({ kind: "dialog", dialog }))
+  const unhear = dialogs.changed(() => all(stated(driver())))
 
   /** Starts the screencast again, which pictures the page at once. */
   function recast() {
@@ -392,9 +400,8 @@ export async function watched(
     add: (watch) => {
       watchers.set(watch, { flying: undefined, seen: 0 })
       say(watch, { kind: "page", ...at })
-      say(watch, { kind: "state", driver: driver() })
+      say(watch, stated(driver()))
       if (typing()) say(watch, { kind: "typing", on: true })
-      say(watch, { kind: "dialog", dialog: dialogs.current() })
       offer()
     },
     ack: (watch, frame) => {
@@ -417,7 +424,7 @@ export async function watched(
       rest()
     },
     again: recast,
-    drive: (driver) => all({ kind: "state", driver }),
+    drive: (driver) => all(stated(driver)),
     typing: (on) => all({ kind: "typing", on }),
     end: () => {
       all({ kind: "ended", why: "closed" })

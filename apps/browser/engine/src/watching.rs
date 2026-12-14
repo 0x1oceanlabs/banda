@@ -117,21 +117,23 @@ pub enum Watched {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         handed: Option<Handed>,
+        /// The page's dialog, which stops it until it is answered, by
+        /// the Person on any device or by an Agent (#3502). The Person
+        /// answers it with `Input::Dialog`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        dialog: Option<crate::Dialog>,
+        /// The watch, as its frames name it, which the Person answers
+        /// the dialog under: said with a dialog, as a page it stops may
+        /// send no frame to name it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        watch: Option<u32>,
     },
     /// Whether the page's focus is where one types: a text field, or
     /// text one may edit. First when it is, and as it changes: a phone's
     /// Pane shows its keyboard meanwhile.
     Typing { on: bool },
-    /// The page's dialog, which stops it until it is answered: the one
-    /// it shows as the watch begins, none, and each that opens or is
-    /// answered, by the Person on any device or by an Agent (#3502). The
-    /// Person answers it with `Input::Dialog`, under `watch`: a page a
-    /// dialog stops may send no frame to name it.
-    Dialog {
-        #[serde(default)]
-        watch: u32,
-        dialog: Option<crate::Dialog>,
-    },
     /// The text the Person copied or cut in the page, with Ctrl or Meta
     /// and C or X: for their own device's clipboard. Only the watch that
     /// pressed the keys hears it.
@@ -215,6 +217,8 @@ pub(crate) async fn follow(
     };
     let (mut asked, mut waited) = (asks.changes(), tabs.changes());
     let (mut driving, mut url) = (None::<Driving>, String::new());
+    // The page's dialog, as the driver said it with who drives.
+    let mut showing = None::<crate::Dialog>;
     // Whether the driver said who drives yet: no state is said before.
     let mut stated = false;
     // The site its Agent's Task asks for, with its Question, and who
@@ -242,8 +246,8 @@ pub(crate) async fn follow(
                 hears.send(event).await.map_err(|_| Gone)?;
             } else if !event.is_null() {
                 match serde_json::from_value(event) {
-                    Ok(Watched::State { driver, .. }) => {
-                        driving = driver;
+                    Ok(Watched::State { driver, dialog, .. }) => {
+                        (driving, showing) = (driver, dialog);
                         (state, stated) = (true, true);
                     }
                     Ok(Watched::Ended { why, .. }) => {
@@ -255,9 +259,6 @@ pub(crate) async fn follow(
                         if let Watched::Page { url: at, .. } = page {
                             url = at;
                         }
-                    }
-                    Ok(Watched::Dialog { dialog, .. }) => {
-                        say(&Watched::Dialog { watch, dialog }).await?;
                     }
                     Ok(said @ (Watched::Typing { .. } | Watched::Copied { .. })) => {
                         say(&said).await?;
@@ -271,12 +272,15 @@ pub(crate) async fn follow(
                 let (asking, Waits { stopped, handed }) = waiting.clone();
                 let (asks, question) = asking.unzip();
                 let driver = driving.clone();
+                let dialog = showing.clone();
                 say(&Watched::State {
                     driver,
                     asks,
                     question,
                     stopped,
                     handed,
+                    watch: dialog.is_some().then_some(watch),
+                    dialog,
                 })
                 .await?;
             }
