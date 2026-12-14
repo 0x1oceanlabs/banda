@@ -33,7 +33,8 @@ PR.
   version and when the kernel last stepped or copied a store
   (`banda_kernel::stepped_at`, which beats inside a long step too), and
   the guard waits while that beat is under a minute old, up to 30
-  minutes from the move. Banda Dev
+  minutes from the move. A copy that ran its two minutes is never put
+  back by the guard. Banda Dev
   reads every Dev, Banda only a Stable (`feed.rs`); the window's app
   reads the release it found newest. A release holds both apps' files,
   Banda's packed beside Banda Dev's from the one commit (ADR 0092, step

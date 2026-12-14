@@ -1088,14 +1088,17 @@ fn migrate_in(
     if done == steps.len() {
         return Ok(());
     }
-    // It beats while it steps, inside one long statement too.
+    // It beats while it steps, inside one long statement too, and once
+    // each step's commit, which writes with no beat, is done.
     beat::along(sql, true).map_err(stuck(None))?;
+    beat::beat();
     let stepped = (1_i64..)
         .zip(steps.iter())
         .skip(done)
         .try_for_each(|(step, script)| {
+            apply(sql, ledger, step, script, module).map_err(stuck(Some(step)))?;
             beat::beat();
-            apply(sql, ledger, step, script, module).map_err(stuck(Some(step)))
+            Ok(())
         });
     let quiet = beat::along(sql, false);
     stepped.and(quiet.map_err(stuck(None)))
