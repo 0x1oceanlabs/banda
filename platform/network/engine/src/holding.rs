@@ -769,7 +769,10 @@ mod tests {
             relay: Some(relay.to_owned()),
         };
         let dialler = &here.0.dialler;
-        let port = (dialler.port_kept(seed.clone(), &host_key, relay, None).await).unwrap();
+        let port = (dialler
+            .port_kept(seed.clone(), &host_key, relay, None)
+            .await)
+            .unwrap();
         let answered = tokio::time::timeout(Duration::from_secs(20), get(port)).await;
         assert!(answered.expect("the door answers").ends_with("the door"));
         assert_eq!(kept(dialler).await, 1, "the go's connection is kept");
