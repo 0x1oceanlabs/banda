@@ -367,17 +367,19 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     // says so with the kernel's beat, for the update's guard (#3373).
     let beating = tokio::spawn(say_opening(places.state.clone()));
     let opening = builder.open();
-    let kernel = tokio::select! {
-        opened = opening => opened.map_err(Failure::broken)?,
-        () = terminated(&mut term) => {
-            tracing::info!("the engine stops as it opens");
-            run.left(Left::Stopping);
-            #[cfg(unix)]
-            crate::hold::stopping(holders, handover.clone(), &places, with_parent).await;
-            return Ok(());
-        }
+    let opened = tokio::select! {
+        opened = opening => Some(opened),
+        () = terminated(&mut term) => None,
     };
     beating.abort();
+    let Some(opened) = opened else {
+        tracing::info!("the engine stops as it opens");
+        run.left(Left::Stopping);
+        #[cfg(unix)]
+        crate::hold::stopping(holders, handover.clone(), &places, with_parent).await;
+        return Ok(());
+    };
+    let kernel = opened.map_err(Failure::broken)?;
     // What the last engine handed over in a Project that did not open.
     #[cfg(unix)]
     crate::hold::stop(handover.leftovers());

@@ -174,9 +174,11 @@ pub enum Guard {
 /// `running`, and the copy that opens says `opening`, at `now`. A move
 /// onto a copy already marked `bad` was put back, by the guard or by the
 /// engine as it came back from it: put back again, it would stop the copy
-/// before as it starts, again and again. Past [`GRACE_MS`], the copy
-/// moved onto that says it steps its stores is waited for while its beat
-/// moves, up to [`HISTORY_MS`] whole (#3373).
+/// before as it starts, again and again. A copy that arrived ran its
+/// [`GRACE_MS`] already. Past [`GRACE_MS`], the copy moved onto that says
+/// it steps its stores is waited for while its beat moves, up to
+/// [`HISTORY_MS`] whole; a beat that stood still is no step, and a move
+/// older than that with none is history (#3373).
 pub fn guard(
     moved: &Moved,
     running: Option<&str>,
@@ -186,13 +188,13 @@ pub fn guard(
 ) -> Guard {
     let past = running
         .is_some_and(|running| running == moved.to || crate::feed::is_above(running, &moved.to));
-    let opening = opening.filter(|said| said.version == moved.to && said.beat >= moved.at);
+    let stepping = opening.is_some_and(|said| {
+        said.version == moved.to && said.beat >= moved.at && now - said.beat < STILL_MS
+    });
     let waited = now - moved.at;
-    if past || bad.contains(&moved.to) || (waited >= HISTORY_MS && opening.is_none()) {
+    if past || moved.arrived || bad.contains(&moved.to) || (waited >= HISTORY_MS && !stepping) {
         Guard::Fine
-    } else if waited < GRACE_MS
-        || opening.is_some_and(|said| waited < HISTORY_MS && now - said.beat < STILL_MS)
-    {
+    } else if waited < GRACE_MS || (stepping && waited < HISTORY_MS) {
         Guard::Wait
     } else {
         Guard::PutBack
@@ -282,6 +284,15 @@ mod tests {
         // Not past the whole of a move's wait, though it still beats.
         let end = 1_000 + HISTORY_MS;
         assert_eq!(at(&beat("0.1.0-dev.12", end - 1), end), Guard::PutBack);
+        // Days on, a start whose beat stood still since is no hang: the
+        // move is history. And a copy that arrived is fine whenever.
+        let days = 1_000 + 3 * 24 * 60 * 60 * 1000;
+        assert_eq!(at(&beat("0.1.0-dev.12", late), days), Guard::Fine);
+        let arrived = Moved {
+            arrived: true,
+            ..moved.clone()
+        };
+        assert_eq!(guard(&arrived, None, &[], None, late), Guard::Fine);
         // Once it answers, it is fine.
         let said = beat("0.1.0-dev.12", late);
         assert_eq!(

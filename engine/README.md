@@ -190,7 +190,7 @@ same PR.
   half started. Meanwhile it writes the kernel's beat of a store it steps
   to `opening.json` beside it, for an update's guard (#3373):
   `{"version": "<its version>", "beat": <ms since the epoch>}`, written
-  whole each 5 s while a store steps, never removed, and read only while
+  whole each 5 s while it opens once a store stepped, never removed, and read only while
   the move to that version waits for its answer. A guard from before it
   ignores the file, and puts a copy back after two minutes as it did. A client waits 3 s at most for the engine it names to
   say welcome.
