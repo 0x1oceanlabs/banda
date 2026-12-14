@@ -748,15 +748,22 @@ async fn kinds(kernel: &Kernel, project: &ProjectSummary) -> Vec<String> {
     events.into_iter().map(|e| e.kind).collect()
 }
 
-/// How the effect its module settled was lost, as the `lost` event says.
-async fn lost_how(kernel: &Kernel, project: &ProjectSummary) -> Value {
+/// What the `lost` events say of the effects their module settled, in
+/// the order they were.
+async fn lost(kernel: &Kernel, project: &ProjectSummary) -> Vec<Value> {
     let project = kernel.project(project.id).await.unwrap();
     let events = project
         .events_after(0, Default::default(), 100)
         .await
         .unwrap();
-    let lost = events.into_iter().find(|e| e.kind == "lost");
-    lost.expect("an effect was settled").payload["how"].clone()
+    let lost = events.into_iter().filter(|e| e.kind == "lost");
+    lost.map(|e| e.payload).collect()
+}
+
+/// How the effect its module settled was lost, as the `lost` event says.
+async fn lost_how(kernel: &Kernel, project: &ProjectSummary) -> Value {
+    let lost = lost(kernel, project).await.into_iter().next();
+    lost.expect("an effect was settled")["how"].clone()
 }
 
 #[tokio::test]
@@ -2592,14 +2599,11 @@ async fn effects_behind_a_held_one_end_as_not_delivered_with_it_in_their_order()
     kernel.others_are(&["devbox-key".to_owned()]).await;
     assert!(!kinds(&kernel, &project).await.contains(&"lost".to_owned()));
     kernel.others_are(&["mac-key".to_owned()]).await;
-    let events = (kernel.project(project.id).await.unwrap())
-        .events_after(0, Default::default(), 100)
-        .await
-        .unwrap();
-    let lost = events.into_iter().filter(|e| e.kind == "lost");
-    let lost: Vec<_> = lost.map(|e| e.payload).collect();
     let left = "failed: the machine it was held for is in your network no more";
-    assert_eq!(lost, THREE.map(|kind| json!({ "kind": kind, "how": left })));
+    assert_eq!(
+        lost(&kernel, &project).await,
+        THREE.map(|kind| json!({ "kind": kind, "how": left }))
+    );
     none_ready(&worker_of(&posts), &THREE).await;
 }
 
