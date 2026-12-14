@@ -18,7 +18,6 @@
  */
 import { DOES } from "./generated/does"
 import { NEEDS } from "./generated/network/NEEDS"
-import { NONE } from "./generated/NONE"
 import { OLDER } from "./generated/OLDER"
 import { above } from "./version"
 import type { EngineFrame } from "./generated/EngineFrame"
@@ -33,13 +32,10 @@ const MINE = (import.meta as { env?: { BANDA_VERSION?: string } }).env
   ?.BANDA_VERSION
 
 /** Whether `refusal` says its engine has no method `method`: one older
- * than it (ADR 0183, decision 4). It names it as `unknown`, or, from
- * before that, in `none`'s words alone. */
+ * than it (ADR 0183, decision 4). It names it as `unknown`, as every
+ * Stable since 0.2705 does; its words are never read (P4-3, #3387). */
 export function lacks(refusal: Refusal, method: string): boolean {
-  return (
-    refusal.code === "invalid" &&
-    (refusal.unknown === method || refusal.message === `${NONE}${method}".`)
-  )
+  return refusal.code === "invalid" && refusal.unknown === method
 }
 
 export class Needs {
@@ -59,20 +55,16 @@ export class Needs {
     this.#door = door
   }
 
-  /** `refusal` as this window says it: a call an engine older than it
-   * does not take says which Banda to update (decision 4). A method this
-   * window does not know stays the engine's: no Banda has it. It names
-   * what the engine does not take, where its words from before `unknown`
-   * did. */
-  said(refusal: Refusal, mine = MINE): Refusal {
+  /** `refusal` of a call of `method` as this window says it: a call an
+   * engine older than it does not take says which Banda to update
+   * (decision 4). A method this window does not know stays the engine's:
+   * no Banda has it. */
+  said(refusal: Refusal, method: string, mine = MINE): Refusal {
     const theirs = this.#said?.version
     if (!mine || !theirs || !above(mine, theirs)) return refusal
-    const { message } = refusal
-    const none = message.startsWith(NONE) && message.endsWith('".')
-    const named = none ? message.slice(NONE.length, -2) : undefined
-    if (named !== undefined && !Object.hasOwn(DOES, named)) return refusal
-    const unknown = refusal.unknown ?? (refusal.code === "invalid" && named)
+    const { unknown } = refusal
     if (!unknown) return refusal
+    if (unknown === method && !Object.hasOwn(DOES, method)) return refusal
     const here = this.#door ? "that machine" : "this machine"
     const machine = this.#said?.named?.name ?? here
     return {

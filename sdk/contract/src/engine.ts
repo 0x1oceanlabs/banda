@@ -247,6 +247,8 @@ export async function outcome<T>(act: Promise<T>): Promise<Outcome<T>> {
 }
 
 type Pending = {
+  /** The method called, which a refusal may say the engine has not. */
+  method: string
   resolve: (result: Result) => void
   reject: (error: Error) => void
   /** A command's, which may have run once it went. */
@@ -648,6 +650,7 @@ export class Engine {
     const id = this.#nextId++
     const answer = new Promise<Result>((resolve, reject) =>
       this.#pending.set(id, {
+        method,
         resolve,
         reject,
         command,
@@ -1364,7 +1367,9 @@ export class Engine {
         if (pending) {
           this.#pending.delete(frame.id)
           if (frame.error)
-            pending.reject(new Refused(this.#needs.said(frame.error)))
+            pending.reject(
+              new Refused(this.#needs.said(frame.error, pending.method))
+            )
           else pending.resolve(frame)
           break
         }

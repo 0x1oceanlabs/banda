@@ -137,15 +137,13 @@ impl Peers {
     }
 }
 
-/// What an engine from before a call asked of one Project says to one:
-/// that it is a command and needs a command's ID, in an engine's words
-/// before #3093 or since.
+/// What an engine asked a call of one Project says where it is a command
+/// there and needs a command's ID: `wants`, or Stable 0.3159's words.
 fn asks_an_id(refusal: &Refusal) -> bool {
     refusal.code == banda_kernel::Code::Invalid
-        && (refusal.message.ends_with("needs a command ID.")
-            || refusal
-                .message
-                .starts_with("This device's Banda is older than this machine's"))
+        && (refusal.wants == Some(banda_base::Wants::Command)
+            // fallback: Stable 0.3159.0
+            || refusal.message.starts_with("This device's Banda is older than this machine's"))
 }
 
 #[async_trait::async_trait]

@@ -381,7 +381,10 @@ Stable, with `ci`, `tests (Windows)` and `macos` green at its commit and
 promote's dry run whole. It keeps one open issue labelled `stable-due`
 (and `waits-roma`), with that Dev, each run's line and the dry run: it
 opens one, writes a newer Dev into it, and closes it once the Stable is
-at its Dev or above. It promotes nothing: Roma's yes does.
+at its Dev or above. It promotes nothing: Roma's yes does. Its second
+job, `fallbacks outlived`, runs `scripts/fallbacks.mjs`: code that reads
+an older Stable's form is marked `fallback: Stable <version>`, and the
+job is red once the Stable is above it, until the fallback goes (#3387).
 
 `node scripts/withdraw.mjs 1781 "<why>"` takes a bad release back (ADR
 0092, decision 10): it deletes that release and every one above it, on

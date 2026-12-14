@@ -253,12 +253,18 @@ pub fn methods(name: Option<String>, json: bool, installed: Option<&Path>) -> Re
     Ok(())
 }
 
-/// What `banda call` says after the engine's words that a name is no
+/// Whether `refusal` says its engine has no method `method`: it names it
+/// as `unknown` (ADR 0183, decision 4; every Stable since 0.2705).
+pub fn lacks(refusal: &Refusal, method: &str) -> bool {
+    refusal.code == banda_kernel::Code::Invalid && refusal.unknown.as_deref() == Some(method)
+}
+
+/// What `banda call` says after the engine says a name is no
 /// method (ADR 0171, decision 7): the methods near it. Any other refusal
 /// is left as it is, and so is one for a name these tables hold, which
 /// that engine or Project does not serve.
 pub fn next_step(method: &str, mut refusal: Refusal, installed: Option<&Path>) -> Refusal {
-    if !banda_kernel::methods::is_none(&refusal) {
+    if !lacks(&refusal, method) {
         return refusal;
     }
     let known = known(installed);

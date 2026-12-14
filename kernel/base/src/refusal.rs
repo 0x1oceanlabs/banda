@@ -18,6 +18,24 @@ pub struct Refusal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub unknown: Option<String>,
+    /// What the call should have been, where it was refused `invalid` for
+    /// its form (P4-3, #3387): a client acts on this, never on the words.
+    /// An engine from before says none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub wants: Option<Wants>,
+}
+
+/// What a call refused for its form should have been: a closed list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Wants {
+    /// The method is a stream: hear it, do not call it.
+    Stream,
+    /// The method is a command: send it with a command ID, as a Banda as
+    /// new as this machine's does.
+    Command,
 }
 
 /// Why a call was not done. A caller decides what to do by this alone.
@@ -101,14 +119,7 @@ impl Refusal {
             code,
             message: message.into(),
             unknown: None,
-        }
-    }
-
-    /// This refusal, naming what the engine does not take.
-    pub fn unknown(self, unknown: impl Into<String>) -> Self {
-        Self {
-            unknown: Some(unknown.into()),
-            ..self
+            wants: None,
         }
     }
 
@@ -185,7 +196,10 @@ pub fn decode_strictly<T: serde::de::DeserializeOwned>(
     let refusal = unfit(format!("{error}the method takes {takes}"));
     match names.is_empty() {
         true => Err(refusal),
-        false => Err(refusal.unknown(names.join(", "))),
+        false => Err(Refusal {
+            unknown: Some(names.join(", ")),
+            ..refusal
+        }),
     }
 }
 

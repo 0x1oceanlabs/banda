@@ -46,3 +46,26 @@ jobs:
       - run: node scripts/due.mjs
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # A fallback for a Stable a newer one outlived goes (#3387): the run is
+  # red, each day, until it has. No PR waits for it.
+  fallbacks:
+    name: fallbacks outlived
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - id: node
+        run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - run: node --test scripts/fallbacks.test.mjs
+      - run: node scripts/fallbacks.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
