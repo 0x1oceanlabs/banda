@@ -168,14 +168,6 @@ test("a tab lent from the window shows the Question its Agent's Task asks, until
   expect(lentAsk(project, 8)).toBeUndefined()
   expect(lentAsk(project, null)).toBeUndefined()
   expect(ids(await readMachineTabs(arc.engine, project))).toEqual([1])
-  // Of two on one tab, the newer, which comes last.
-  const newer = {
-    ...asking,
-    asks: "github.com",
-    question: { thread: "t1", ask: "q2" },
-  }
-  arc.streams[0]!.say([asking, newer])
-  expect(lentAsk(project, 7)).toEqual(newer)
   // Answered, here or in the Task, it asks no more.
   arc.streams[0]!.say([tab(1)])
   expect(lentAsk(project, 7)).toBeUndefined()

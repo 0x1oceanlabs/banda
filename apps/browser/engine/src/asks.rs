@@ -263,7 +263,8 @@ impl Asks {
 
     /// Each tab the Person lent from their window in `project` on which a
     /// site's Question is open (#3027): the tab, the Agent that asked, the
-    /// site and the Question, for the tab's pill to show.
+    /// site and the Question, for the tab's pill to show; of two on one
+    /// tab, the newer, as the page has most likely gone on to its site.
     pub(crate) fn lent_asking(&self, project: ProjectId) -> Vec<(u32, AgentId, String, Question)> {
         let state = self.state();
         let mut asking: Vec<_> = (state.open.iter())
@@ -286,9 +287,10 @@ impl Asks {
             })
             .flatten()
             .collect();
-        // By tab, and on one tab the newest last: an ask's ID is a v7 UUID.
-        asking.sort_by(|a, b| (a.0, &a.3.ask).cmp(&(b.0, &b.3.ask)));
-        asking
+        // The newest last, an ask's ID being a v7 UUID, so it stays.
+        asking.sort_by(|a, b| a.3.ask.cmp(&b.3.ask));
+        let newest: BTreeMap<_, _> = asking.into_iter().map(|one| (one.0, one)).collect();
+        newest.into_values().collect()
     }
 
     /// Tells of each Question that begins to wait, or stops.

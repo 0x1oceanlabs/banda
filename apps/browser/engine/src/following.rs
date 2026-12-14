@@ -80,6 +80,8 @@ pub(crate) async fn follow(
             tracing::warn!(%refused, "the browser's driver did not list its tabs to follow");
             said.clone().unwrap_or_default()
         });
+        // The last list said, standing in for one not read, has the lent
+        // tabs too: they are said anew.
         now.retain(|tab| tab.place == TabPlace::Machine);
         now.extend(lent_asking(&asks, project));
         if said.as_ref() != Some(&now) {

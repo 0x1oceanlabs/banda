@@ -64,10 +64,11 @@ function put(
   lent: readonly SeenTab[] = one.lent
 ): void {
   const same = (a: readonly SeenTab[], b: readonly SeenTab[]) =>
-    JSON.stringify(a) === JSON.stringify(b)
-  if (same(tabs, one.tabs) && same(lent, one.lent)) return
-  one.tabs = same(tabs, one.tabs) ? one.tabs : tabs
-  one.lent = same(lent, one.lent) ? one.lent : lent
+    a === b || JSON.stringify(a) === JSON.stringify(b)
+  const [sameTabs, sameLent] = [same(tabs, one.tabs), same(lent, one.lent)]
+  if (sameTabs && sameLent) return
+  if (!sameTabs) one.tabs = tabs
+  if (!sameLent) one.lent = lent
   for (const heard of [...one.listening]) heard()
 }
 
@@ -150,6 +151,15 @@ export function readMachineTabs(
   return one.reading
 }
 
+/** Hears each change of `project`'s lists, for `useSyncExternalStore`. */
+const subscribe = (project: ProjectId) => (heard: () => void) => {
+  const { listening } = of(project)
+  listening.add(heard)
+  return () => {
+    listening.delete(heard)
+  }
+}
+
 /** The machine's tabs of `project`, followed while this is drawn and
  * drawn again as they change. */
 export function useMachineTabs(
@@ -157,30 +167,21 @@ export function useMachineTabs(
   project: ProjectId
 ): readonly SeenTab[] {
   useEffect(() => followMachineTabs(engine, project), [engine, project])
-  return useSyncExternalStore(
-    (heard) => {
-      const { listening } = of(project)
-      listening.add(heard)
-      return () => listening.delete(heard)
-    },
-    () => of(project).tabs
-  )
+  return useSyncExternalStore(subscribe(project), () => of(project).tabs)
 }
 
 /**
  * The tab lent from this window whose page is `contents` (its web
  * contents' ID), as the machine of `project` says it while an Agent's
  * Task asks the Person for its site there (#3027): its Agent, the site
- * and the Question; of two on one tab, the newer, as the page has most
- * likely gone on to its site. None while nothing asks, or no list is
- * followed.
+ * and the Question. None while nothing asks, or no list is followed.
  */
 export function lentAsk(
   project: ProjectId,
   contents: number | null
 ): SeenTab | undefined {
   if (contents === null) return undefined
-  return of(project).lent.findLast((tab) => tab.id === contents)
+  return of(project).lent.find((tab) => tab.id === contents)
 }
 
 /** `lentAsk`, drawn again as it changes. */
@@ -188,12 +189,7 @@ export function useLentAsk(
   project: ProjectId,
   contents: number | null
 ): SeenTab | undefined {
-  return useSyncExternalStore(
-    (heard) => {
-      const { listening } = of(project)
-      listening.add(heard)
-      return () => listening.delete(heard)
-    },
-    () => lentAsk(project, contents)
+  return useSyncExternalStore(subscribe(project), () =>
+    lentAsk(project, contents)
   )
 }

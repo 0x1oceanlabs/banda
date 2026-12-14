@@ -2197,9 +2197,48 @@ async fn the_person_follows_a_lent_tab_s_question_until_they_answer() {
     // An Agent reads the lent tab 7, on a site it has no rule for: its
     // Task asks, and the Person's list says so of the tab.
     let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+    let caller = Caller::agent(by, machine.project).in_thread(thread);
+    read_lent(kernel, owner, &mut hear, &caller, "https://gitlab.com/x").await;
+    let [question] = &machine.facts("browser.asked").await[..] else {
+        panic!("one Question is asked");
+    };
+    let ask = question.payload["ask"].clone();
+    let lent = |site: &str, ask: &Value| {
+        json!([{
+            "id": 7, "url": "", "title": "", "driven": false, "lent": true,
+            "place": "window", "driving": { "agent": by, "step": "" },
+            "asks": site, "question": { "thread": thread, "ask": ask },
+        }])
+    };
+    assert_eq!(listed(&mut following).await, lent("gitlab.com", &ask));
+
+    // The tab went on to another site, and the Agent reads it again: of
+    // the two Questions, the tab's list says the newer.
+    read_lent(kernel, owner, &mut hear, &caller, "https://github.com/y").await;
+    let [_, newer] = &machine.facts("browser.asked").await[..] else {
+        panic!("two Questions are asked");
+    };
+    let newer = newer.payload["ask"].clone();
+    assert_eq!(listed(&mut following).await, lent("github.com", &newer));
+
+    // The Person answers each: the tab asks no more.
+    (machine.says("question.answered", thread, &newer, Some("once"))).await;
+    assert_eq!(listed(&mut following).await, lent("gitlab.com", &ask));
+    (machine.says("question.answered", thread, &ask, Some("once"))).await;
+    assert_eq!(listed(&mut following).await, json!([]));
+}
+
+/// `caller` reads the lent tab 7, at `url` as the window says, and is
+/// refused: its Task asks the Person for the site.
+async fn read_lent(
+    kernel: &Arc<Kernel>,
+    owner: PersonId,
+    hear: &mut Stream,
+    caller: &Caller,
+    url: &str,
+) {
     let reading = {
-        let kernel = kernel.clone();
-        let caller = Caller::agent(by, machine.project).in_thread(thread);
+        let (kernel, caller) = (kernel.clone(), caller.clone());
         tokio::spawn(async move {
             let one = json!({ "tab": 7 });
             (kernel.call(caller, "browser.snapshot", None, None, one)).await
@@ -2207,30 +2246,8 @@ async fn the_person_follows_a_lent_tab_s_question_until_they_answer() {
     };
     let asked = hear.recv().await.unwrap();
     assert_eq!(asked["method"], "browser.where");
-    answer(
-        kernel,
-        owner,
-        &asked,
-        json!({ "url": "https://gitlab.com/x" }),
-    )
-    .await;
+    answer(kernel, owner, &asked, json!({ "url": url })).await;
     assert_eq!(reading.await.unwrap().unwrap_err().code, Code::Forbidden);
-    let [question] = &machine.facts("browser.asked").await[..] else {
-        panic!("one Question is asked");
-    };
-    let ask = question.payload["ask"].clone();
-    assert_eq!(
-        listed(&mut following).await,
-        json!([{
-            "id": 7, "url": "", "title": "", "driven": false, "lent": true,
-            "place": "window", "driving": { "agent": by, "step": "" },
-            "asks": "gitlab.com", "question": { "thread": thread, "ask": ask },
-        }])
-    );
-
-    // The Person answers: the tab asks no more.
-    (machine.says("question.answered", thread, &ask, Some("once"))).await;
-    assert_eq!(listed(&mut following).await, json!([]));
 }
 
 /// The Person's Pane follows the Project's machine tabs: the whole list,
