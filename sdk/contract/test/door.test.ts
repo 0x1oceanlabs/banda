@@ -360,7 +360,11 @@ test("at a door, the window asks strictly, and a role goes to no engine without 
   socket.say({
     type: "result",
     id: asked.id,
-    error: { code: "invalid", message: 'There is no method "members.list".' },
+    error: {
+      code: "invalid",
+      message: 'There is no method "members.list".',
+      unknown: "members.list",
+    },
   })
   await expect(invited).rejects.toMatchObject({
     refusal: {

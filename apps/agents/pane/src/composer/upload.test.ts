@@ -53,9 +53,13 @@ test("bytes go up by a token the engine gives for at most their size, and the co
 
 test("an engine before agents.upload, and a session this device does not read, take base64", async () => {
   const sent = host()
-  // As 0.2697 says it, and as a newer window or engine names it.
+  // As an engine names it, and as a newer window says it.
   for (const refusal of [
-    { code: "invalid", message: 'There is no method "agents.upload".' },
+    {
+      code: "invalid",
+      message: 'There is no method "agents.upload".',
+      unknown: "agents.upload",
+    },
     { code: "invalid", message: "Update Banda.", unknown: "agents.upload" },
   ] as const) {
     const older = session(() => {
