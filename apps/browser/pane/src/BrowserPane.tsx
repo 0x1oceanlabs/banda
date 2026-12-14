@@ -73,6 +73,7 @@ import type { Download, Driver, Point, SiteAnswer, Wait } from "./desktop"
 import { browserHost, downloadsNow, usePageKeys, watchDownloads } from "./host"
 import { HELD, typed, useCovered, writes } from "./keyboard"
 import { readMachineTabs, useLentAsk, useMachineTabs } from "./machine-tabs"
+import { MoreTabs, useOutOfView } from "./TabsInView"
 import {
   actionOf,
   BROWSER,
@@ -734,15 +735,16 @@ function Browser({
           </>
         )}
         <div
-          // Beside the tabs it gives way to them; alone it fills the row.
+          // Beside the tabs it gives way first, to about 7 characters, and
+          // they keep theirs (#291); alone it fills the row.
           className={cn(
             "@container mx-1 flex h-7 items-center gap-1 rounded-control pr-1 hover:bg-muted has-[input:focus]:bg-muted",
             left || phone
               ? "min-w-32 flex-1"
               : // A machine's name at its end leaves the address its place.
                 machine === undefined
-                ? "w-56 min-w-24 shrink-[4]"
-                : "w-56 min-w-44 shrink-[4]"
+                ? "w-56 min-w-24 shrink-64"
+                : "w-56 min-w-44 shrink-64"
           )}
         >
           <Address
@@ -1621,6 +1623,8 @@ function TabStrip({
   side,
 }: TabsProps & { side: "top" | "left" | "titles" }) {
   const top = side === "top"
+  const row = useRef<HTMLDivElement>(null)
+  const out = useOutOfView(row, args.tabs.length, top ? args.shown : -1)
   return (
     <div
       className={cn(
@@ -1629,13 +1633,20 @@ function TabStrip({
       )}
     >
       <div
+        ref={row}
         role="tablist"
         aria-label="Tabs"
         aria-orientation={top ? undefined : "vertical"}
         className={cn(
           "flex min-w-0 gap-0.5",
-          top ? "items-center overflow-hidden" : "flex-col overflow-y-auto p-1"
+          top
+            ? "scroll-fade-x items-center overflow-x-auto [scrollbar-width:none]"
+            : "flex-col overflow-y-auto p-1"
         )}
+        onWheel={(event) => {
+          if (top && !event.deltaX)
+            event.currentTarget.scrollLeft += event.deltaY
+        }}
       >
         {args.tabs.map((tab, at) => (
           <TabItem
@@ -1647,10 +1658,11 @@ function TabStrip({
             onShow={() => onShow(at)}
             onClose={() => onClose(at)}
             iconOnly={side === "left"}
-            className={top ? "h-7 w-44 min-w-9 shrink" : "h-8 w-full shrink-0"}
+            className={top ? "h-7 w-44 min-w-28 shrink" : "h-8 w-full shrink-0"}
           />
         ))}
       </div>
+      {top && <MoreTabs tabs={args.tabs} out={out} onShow={onShow} />}
       <div
         className={cn(
           !top && "mt-auto p-1",

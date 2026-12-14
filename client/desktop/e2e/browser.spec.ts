@@ -544,6 +544,74 @@ test("tabs open, show and close as Chrome's, on top or on the left", async () =>
   await expect(tab("Alpha")).toHaveAttribute("aria-selected", "true")
 })
 
+test("tabs on top keep their titles in a narrow tile: the address gives way first, and the rest scroll or are listed (#291)", async () => {
+  const names = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta"]
+  const address = await serve(
+    Object.fromEntries(
+      names.map((name) => [`/${name}`, `<title>${name} page</title>`])
+    )
+  )
+  window = await startWindow()
+  const { app, page } = window
+  await expect((await firstThread(page)).thread).toBeVisible()
+  // A window of 1000 px: the browser beside the Task is a narrow tile.
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]!.setContentSize(1000, 700)
+  )
+  await page.setViewportSize({ width: 1000, height: 700 })
+  await page.keyboard.press("Alt+Shift+Enter")
+  const bar = addressBar(page)
+  const tabs = page.getByRole("tablist", { name: "Tabs" })
+  const tab = (name: string) =>
+    tabs.getByRole("tab", { name: `${name} page`, exact: true })
+  for (const [at, name] of names.entries()) {
+    if (at > 0)
+      await page.getByRole("button", { name: "New tab", exact: true }).click()
+    await bar.fill(`${address}/${name}`)
+    await bar.press("Enter")
+    await expect(tab(name)).toHaveAttribute("aria-selected", "true")
+  }
+  const inView = (name: string) =>
+    tabs.evaluate((list, label) => {
+      const one = [...list.children].find(
+        (each) => each.getAttribute("aria-label") === label
+      )
+      if (!one) return false
+      const row = list.getBoundingClientRect()
+      const { left, right } = one.getBoundingClientRect()
+      return left >= row.left - 1 && right <= row.right + 1
+    }, `${name} page`)
+
+  // Each tab keeps about 112 px, some seven letters of its title; the
+  // address gave its room first.
+  for (const name of names)
+    expect((await tab(name).boundingBox())!.width).toBeGreaterThanOrEqual(111)
+  expect((await bar.boundingBox())!.width).toBeLessThan(140)
+  // The shown tab is in view; the ones that are not are counted, and
+  // listed under the count.
+  expect(await inView("Zeta")).toBe(true)
+  const out: string[] = []
+  for (const name of names) if (!(await inView(name))) out.push(name)
+  expect(out.length).toBeGreaterThan(0)
+  await page.screenshot({ path: "test-results/browser-tabs-narrow.png" })
+  const more = page.getByRole("button", { name: `${out.length} more tabs` })
+  await more.click()
+  const listed = page.getByRole("menuitem")
+  await expect(listed).toHaveText(out.map((name) => `${name} page`))
+  await page.screenshot({ path: "test-results/browser-tabs-more.png" })
+  // One picked from the list shows, and comes into view.
+  await listed.first().click()
+  await expect(tab(out[0]!)).toHaveAttribute("aria-selected", "true")
+  await expect.poll(() => inView(out[0]!)).toBe(true)
+
+  // The wheel scrolls the row sideways.
+  const scrolled = () => tabs.evaluate((list) => list.scrollLeft)
+  const was = await scrolled()
+  await tabs.hover()
+  await page.mouse.wheel(0, was > 0 ? -400 : 400)
+  await expect.poll(scrolled).not.toBe(was)
+})
+
 test("the Banda menu opens an address in a browser, and a file of the focused Project in Files", async () => {
   const address = await serve({ "/": "<title>Alpha</title>" })
   window = await startWindow()
