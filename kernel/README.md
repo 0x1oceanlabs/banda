@@ -985,6 +985,9 @@ command (with its ID)
   the engine implements none of its traits but the hello it lends
   (`banda_network::Hello`): two lists that only fall
   (`iroh-outside-adapter`, `network-traits-in-engine`; #3045).
+  A pull request's or an issue's page is named only by `platform/forge`,
+  which writes their one form: what names one elsewhere is a list that
+  only falls (`forge-path-elsewhere`; #3484).
   Two more lists only fall (R4-02, R4-03): the crates the kernel and
   `kernel/base` build with (`kernel-dependencies`, here), and the methods
   that act and are no command, so they have no command ID and leave no

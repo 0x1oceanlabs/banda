@@ -5,22 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// A pull request, by where it lives: `github.com`, `owner/name`, `595`.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "pulls/")]
-pub struct PullRef {
-    pub host: String,
-    /// `owner/name`.
-    pub repo: String,
-    pub number: u32,
-}
-
-impl PullRef {
-    /// Its page: `https://github.com/owner/name/pull/595`.
-    pub fn url(&self) -> String {
-        format!("https://{}/{}/pull/{}", self.host, self.repo, self.number)
-    }
-}
+pub use banda_forge::PullRef;
 
 /// Who linked a pull request to a Thread.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

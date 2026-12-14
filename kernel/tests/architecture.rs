@@ -1887,6 +1887,40 @@ fn the_count_sees_a_network_trait_implemented_and_not_the_hello() {
     assert_eq!(implements_network(test), 0);
 }
 
+/// Where the engine's Rust names a pull request's or an issue's path on a
+/// forge, outside `platform/forge`, by file and how often (#3484): that
+/// crate alone reads and writes their one form, so two spellings of one
+/// subject never meet. A grep of a page's path, so it holds the plain
+/// roads, not GitHub's API's. A list that only falls.
+// list: forge-path-elsewhere
+const FORGE_PATH_ELSEWHERE: &[(&str, usize)] = &[
+    // `"pull"` is git's own command, which they run.
+    ("apps/git/engine/src/act.rs", 1),
+    ("apps/git/engine/src/run.rs", 1),
+    // Banda's own issues, by GitHub's API and its new-issue page: Banda's
+    // repository, never a Project's reference.
+    ("platform/problems/engine/src/found.rs", 1),
+    ("platform/problems/engine/src/issue.rs", 3),
+];
+
+#[test]
+fn only_the_forge_crate_names_a_pull_request_s_or_an_issue_s_path() {
+    let roots =
+        ["apps", "platform", "engine/src", "kernel/src"].map(|root| repository().join(root));
+    let parts = ["/pull/", "/issues", "\"pull\"", "\"issues\""];
+    let found = counted(&roots, |name, _, code| {
+        match name.starts_with("platform/forge/") {
+            true => 0,
+            false => holds(&cut::spoken(code), &parts),
+        }
+    });
+    falls(
+        found,
+        FORGE_PATH_ELSEWHERE,
+        "what names a forge page's path outside platform/forge",
+    );
+}
+
 /// Where the network module's crate names iroh outside its relay's
 /// adapter (`dialled.rs`, `relayed.rs`), by file and how often (#3045,
 /// 3b-2): what crosses the relay is a pipe, and a key is the kernel's

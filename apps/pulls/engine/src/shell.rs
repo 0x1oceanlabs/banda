@@ -1,52 +1,9 @@
-//! Reading a pull request out of words: the Person's URL or `#42`, and an
+//! Reading a pull request out of words: the Person's `#42`, and an
 //! Agent's shell call that made one with `gh pr create`, as T3 Code reads
-//! it (ADR 0076, decision 1).
+//! it (ADR 0076, decision 1). Its URL is `banda_forge`'s to read.
 
 use crate::model::PullRef;
-
-/// A pull request's URL, `https://github.com/owner/name/pull/595`, with
-/// anything after its number.
-pub fn parse_url(text: &str) -> Option<PullRef> {
-    parse_at(text, "pull")
-}
-
-/// An issue's URL, `https://github.com/owner/name/issues/595`, with
-/// anything after its number.
-pub fn parse_issue_url(text: &str) -> Option<PullRef> {
-    parse_at(text, "issues")
-}
-
-/// The URL of a numbered thing of a repository, under `kind` in its path.
-fn parse_at(text: &str, kind: &str) -> Option<PullRef> {
-    let rest = text.trim().strip_prefix("https://")?;
-    let mut parts = rest.split('/');
-    let host = parts.next()?;
-    let owner = parts.next()?;
-    let name = parts.next()?;
-    if parts.next()? != kind {
-        return None;
-    }
-    let digits: String = parts
-        .next()?
-        .chars()
-        .take_while(char::is_ascii_digit)
-        .collect();
-    let number = digits.parse().ok().filter(|n| *n > 0)?;
-    let named = |part: &str| {
-        !part.is_empty()
-            && part
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
-    };
-    if !named(host) || !named(owner) || !named(name) {
-        return None;
-    }
-    Some(PullRef {
-        host: host.to_ascii_lowercase(),
-        repo: format!("{owner}/{name}"),
-        number,
-    })
-}
+use banda_forge::parse_url;
 
 /// `#42` or `42`: a number in the Project's own repository.
 pub fn parse_number(text: &str) -> Option<u32> {
@@ -214,15 +171,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_a_pull_request_s_url_and_number() {
-        let pull = parse_url("https://github.com/0x1oceanlabs/banda/pull/595/files").unwrap();
-        assert_eq!(pull.host, "github.com");
-        assert_eq!(pull.repo, "0x1oceanlabs/banda");
-        assert_eq!(pull.number, 595);
-        assert_eq!(pull.url(), "https://github.com/0x1oceanlabs/banda/pull/595");
-        assert!(parse_url("https://github.com/a/b/issues/3").is_none());
-        assert!(parse_url("http://github.com/a/b/pull/3").is_none());
-        assert!(parse_url("https://github.com/a/b\"){x}/pull/3").is_none());
+    fn reads_a_number() {
         assert_eq!(parse_number("#42"), Some(42));
         assert_eq!(parse_number(" 7 "), Some(7));
         assert_eq!(parse_number("#0"), None);
