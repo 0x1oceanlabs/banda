@@ -10427,14 +10427,17 @@ async fn a_quiet_tell_is_a_line_that_opens_no_turn_and_is_read_before_the_next_m
     let agent_a = agent_of(&va);
     let code = |told: Result<Value, banda_kernel::Refusal>| told.unwrap_err().code;
     let quiet = |task: &Value, text: &str| json!({ "task": task, "text": text, "quiet": true });
-    let line = "Task \"hello\" tells you: noted, the build is green";
+    let id = a.as_str().unwrap();
+    let line = format!("Task \"hello\" ({id}) tells you: noted, the build is green");
+    let far =
+        format!("Task \"hello\" ({id}) of Project \"Work\" tells you: noted, the build is green");
 
     // A Task of its own Project: the line shows, and no turn opens.
     let note = quiet(&c, "noted, the build is green");
     let told = work.call(agent_a, "agents.tell", note.clone()).await;
     assert_eq!(told.unwrap(), json!({ "task": c }));
     let view = work.until(&c, |view| !notices(view).is_empty()).await;
-    assert_eq!(notices(&view), [line]);
+    assert_eq!(notices(&view), std::slice::from_ref(&line));
     assert_eq!(view.turns.len(), 1, "it opens no turn");
     // Its Agent reads it before the next message it gets, as no request.
     let (_, view) = work.finish(Some(&c), "go on").await;
@@ -10452,11 +10455,11 @@ async fn a_quiet_tell_is_a_line_that_opens_no_turn_and_is_read_before_the_next_m
     let told = work.call(agent_a, "agents.tell", there.clone()).await;
     assert_eq!(told.unwrap()["task"], b);
     let view = home.until(&b, |view| !notices(view).is_empty()).await;
-    assert_eq!(notices(&view), [line]);
+    assert_eq!(notices(&view), std::slice::from_ref(&far));
     assert_eq!(view.turns.len(), 1, "it opens no turn there");
 
     // Only an Agent, not its own Task, to a Task there is, in one line
-    // of three hundred characters.
+    // of 299 characters, with no break of any kind.
     let person = work.call(work.person(), "agents.tell", note.clone()).await;
     assert_eq!(code(person), Code::Invalid);
     let own = work.call(agent_a, "agents.tell", quiet(&a, "noted")).await;
@@ -10466,17 +10469,19 @@ async fn a_quiet_tell_is_a_line_that_opens_no_turn_and_is_read_before_the_next_m
         code(work.call(agent_a, "agents.tell", none).await),
         Code::NotFound
     );
-    for text in ["two\nlines", &"long ".repeat(61)] {
+    for text in [
+        "two\nlines",
+        "two\rlines",
+        "two\u{2028}lines",
+        &"long".repeat(75),
+    ] {
         let told = work.call(agent_a, "agents.tell", quiet(&c, text)).await;
         assert_eq!(code(told), Code::Invalid, "{text}");
     }
 
-    // A hundred tells in a row, and no more: a quiet one goes still, and
-    // is none of the row.
+    // A hundred tells in a row, and no more: a quiet one goes still.
     let plain = json!({ "task": c, "text": "the build is green" });
     for _ in 0..100 {
-        let quietly = work.call(agent_a, "agents.tell", note.clone()).await;
-        quietly.unwrap();
         work.call(agent_a, "agents.tell", plain.clone())
             .await
             .unwrap();
@@ -10484,6 +10489,18 @@ async fn a_quiet_tell_is_a_line_that_opens_no_turn_and_is_read_before_the_next_m
     let more = work.call(agent_a, "agents.tell", plain).await;
     assert_eq!(code(more), Code::Conflict);
     work.call(agent_a, "agents.tell", note).await.unwrap();
+    // Its own bound is a hundred lines no message took yet: a loop too,
+    // until that Task's next message takes them.
+    let (d, _) = work.finish(None, "rest").await;
+    let quietly = quiet(&d, "noted");
+    for _ in 0..100 {
+        let told = work.call(agent_a, "agents.tell", quietly.clone()).await;
+        told.unwrap();
+    }
+    let more = work.call(agent_a, "agents.tell", quietly.clone()).await;
+    assert_eq!(code(more), Code::Conflict);
+    work.finish(Some(&d), "go on").await;
+    work.call(agent_a, "agents.tell", quietly).await.unwrap();
 
     // From a Project its Person has not trusted it waits for their yes,
     // as a tell does, and let in it is a line still.
@@ -10498,7 +10515,7 @@ async fn a_quiet_tell_is_a_line_that_opens_no_turn_and_is_read_before_the_next_m
         .await
         .unwrap();
     let view = home.until(&b, |view| notices(view).len() == 2).await;
-    assert_eq!(notices(&view)[1], line);
+    assert_eq!(notices(&view)[1], far);
     assert_eq!(view.turns.len(), 1, "let in, it opens no turn");
 }
 

@@ -19,6 +19,6 @@ project?: ProjectId | null,
  */
 text: string, 
 /**
- * One line, and no turn: "noted".
+ * One short line, and no turn: "noted".
  */
 quiet?: boolean, };

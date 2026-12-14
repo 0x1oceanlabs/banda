@@ -707,10 +707,9 @@ banda_kernel::methods! {
         /// Tells a Task, of this Project or another of your Person's on
         /// any machine, what asks for no reply. Its Agent reads it as from
         /// your Task's Agent, not its Person, in a turn of its own, or
-        /// with `quiet` before its next message. For an answer, `send`.
-        /// Not your own Task; one told a hundred times in a row takes no
-        /// more.
-        command tell(Tell) -> Sent, Write, tool "tell";
+        /// with `quiet` before its next message. Not your own Task; one
+        /// told a hundred times in a row takes no more.
+        command tell(talk::Tell) -> Sent, Write, tool "tell";
         /// What another Project's Agent asks a Task of this Project,
         /// carried here by its engine (ADR 0166): it arrives from no one
         /// else.
@@ -1141,26 +1140,6 @@ struct OneSubagent {
 struct OneCrew {
     /// The Crew's ID, as its Thread's `crews` lists it.
     crew: CrewId,
-}
-
-/// What an Agent tells a Task, with no reply asked.
-#[derive(Deserialize, TS, JsonSchema)]
-#[ts(export_to = "agents/")]
-struct Tell {
-    /// The Task to tell, as `tasks` lists it.
-    #[serde(rename = "task", alias = "thread")]
-    #[ts(rename = "thread")]
-    thread: ThreadId,
-    /// That Task's Project, as `tasks` names it.
-    #[serde(default)]
-    #[ts(optional = nullable)]
-    project: Option<ProjectId>,
-    /// What you tell it.
-    text: String,
-    /// One line, and no turn: "noted".
-    #[serde(default)]
-    #[ts(optional, as = "Option<bool>")]
-    quiet: bool,
 }
 
 /// A message in a Task, or the first one of a new Task on a Harness.
@@ -1616,37 +1595,8 @@ impl Agents {
         Ok(cards::list(&call, &listing, at, threads, went, arcs, (cards, asked)).await)
     }
 
-    async fn tell(&self, call: Call, tell: Tell) -> Result<Sent, Refusal> {
-        let Tell {
-            thread,
-            project,
-            text,
-            quiet,
-        } = tell;
-        let Participant::Agent(agent) = call.participant() else {
-            return Err(Refusal::invalid(
-                "An Agent tells a Task: its Person writes in it.",
-            ));
-        };
-        if quiet {
-            let to = (project, thread);
-            return talk::note(&call, agent, to, text, self.machine_named()).await;
-        }
-        rules::message::may_send(&text, &[])?;
-        let message = Message {
-            text,
-            images: Vec::new(),
-        };
-        let named = self.machine_named();
-        talk::write(
-            &call,
-            agent,
-            (project, thread),
-            message,
-            Opener::Tell,
-            named,
-        )
-        .await
+    async fn tell(&self, call: Call, tell: talk::Tell) -> Result<Sent, Refusal> {
+        talk::tell(&call, tell, self.machine_named()).await
     }
 
     async fn decisions(
