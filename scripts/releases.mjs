@@ -108,6 +108,21 @@ export async function orNone(call) {
   }
 }
 
+/** The `banda` cask in `tap`, Banda's: its text, the version it is at
+ * and its `sha`, or nothing where there is none yet. */
+export async function caskIn(github, tap) {
+  const kept = await orNone(
+    github("GET", `/repos/${tap}/contents/Casks/banda.rb`)
+  )
+  if (!kept) return undefined
+  const text = Buffer.from(kept.content, "base64").toString()
+  return {
+    text,
+    version: /^\s*version "(.+)"$/m.exec(text)?.[1],
+    sha: kept.sha,
+  }
+}
+
 /** The bytes of `asset`, a release's file, read through the API, so a
  * private repository's is read too. */
 export async function bytesOf(token, repo, asset) {

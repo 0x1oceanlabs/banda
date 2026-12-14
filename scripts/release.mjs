@@ -16,8 +16,8 @@
 // GITHUB_TOKEN and GITHUB_REPOSITORY come from the workflow.
 //
 // It publishes no Stable: a Stable is no longer the release of a tag
-// pushed by hand. Banda is a Dev promoted on Roma's word, by
-// scripts/promote.mjs (ADR 0092, step 2; ADR 0141, decision 2).
+// pushed by hand. Banda is a Dev promoted each morning, or on Roma's
+// word, by scripts/promote.mjs (ADR 0092, step 2; ADR 0194).
 import { execFileSync } from "node:child_process"
 import { appendFileSync, readFileSync, statSync } from "node:fs"
 import { basename } from "node:path"

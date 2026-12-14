@@ -1,7 +1,8 @@
-// Promotes a Dev to Banda, the Stable, on Roma's word (ADR 0141, decision
-// 2; ADR 0092, decisions 4, 7 and 10):
+// Promotes a Dev to Banda, the Stable, each morning by scripts/due.mjs or
+// on Roma's word (ADR 0194; ADR 0141, decision 2; ADR 0092, decisions 4,
+// 7 and 10):
 //
-//   node scripts/promote.mjs [--dry-run] <number>
+//   node scripts/promote.mjs [--dry-run] [--cask-to <file>] <number>
 //
 // <number> is the Dev's as a Person reads it, `1780`, or its version,
 // `0.1780.0`. With none it refuses, and lists the Devs that could be
@@ -17,7 +18,9 @@
 //   its prerelease mark off and marks it Latest, which is how Banda finds
 //   it (`feed::Which::takes`), and writes into its notes the PRs main
 //   took since the Stable before;
-// - writes the `banda` cask into the tap from the release's zip;
+// - writes the `banda` cask into the tap from the release's zip, or with
+//   `--cask-to` into that file, for a run whose token cannot write the
+//   tap, which pushes it with the tap's key (`ci/tap.sh`, due.yml);
 // - says what `tests (Windows)` and `macos`, no merge gate, said at the
 //   Dev's commit (`saidAt`), and refuses nothing for it: whether a red
 //   one holds is Roma's word (#2663);
@@ -50,6 +53,7 @@ import {
   STABLE_FEEDS,
   TAP,
   bytesOf,
+  caskIn,
   everyRelease,
   feedIn,
   fileOf,
@@ -72,13 +76,14 @@ function refuse(why) {
   process.exit(1)
 }
 
-const USAGE = "promote.mjs [--dry-run] <number>"
+const USAGE = "promote.mjs [--dry-run] [--cask-to <file>] <number>"
 /** The run of the last Stable against a Dev, both ways (ci/two-way.sh). */
 const TWO_WAY = "two-way.yml"
 let said
 try {
   said = told(process.argv.slice(2), {
     "dry-run": { type: "boolean" },
+    "cask-to": { type: "string" },
     repo: { type: "string" },
     tap: { type: "string" },
   })
@@ -112,13 +117,12 @@ const CASK = "Casks/banda.rb"
 async function lineNow() {
   const [latest, kept] = await Promise.all([
     orNone(github("GET", `/repos/${repo}/releases/latest`)),
-    orNone(github("GET", `/repos/${tap}/contents/${CASK}`)),
+    caskIn(github, tap),
   ])
-  const text = kept && Buffer.from(kept.content, "base64").toString()
   return {
     stable: latest && versionOf(latest),
-    cask: text && /^\s*version "(.+)"$/m.exec(text)?.[1],
-    text,
+    cask: kept?.version,
+    text: kept?.text,
     sha: kept?.sha,
   }
 }
@@ -292,7 +296,10 @@ if (latest.tag_name !== tag) {
 }
 console.log(`${name} is out, and Latest: ${latest.html_url}`)
 
-if (now.text === cask) {
+if (said["cask-to"] !== undefined) {
+  writeFileSync(said["cask-to"], cask)
+  console.log(`${CASK} for ${tap} is in ${said["cask-to"]}, at ${version}.`)
+} else if (now.text === cask) {
   console.log(`${CASK} in ${tap} is at ${version} already.`)
 } else {
   await github("PUT", `/repos/${tap}/contents/${CASK}`, {

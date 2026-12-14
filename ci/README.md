@@ -380,8 +380,8 @@ release without Banda's files; the Dev's own files are out all the same.
 
 ## A Stable
 
-Banda is a Dev promoted on Roma's word, by no run here (ADR 0141,
-decision 2): `node scripts/promote.mjs 1781`, with `--dry-run` to check
+Banda is a Dev promoted each morning by `due.yml` (ADR 0194, below), or
+at once on Roma's word (ADR 0141): `node scripts/promote.mjs 1781`, with `--dry-run` to check
 all of it and see what it would do. It builds nothing and moves no tag.
 It refuses a Dev that is not out, one below the Stable that is out or the
 `banda` cask, one from before Banda told a Stable by its tag (1781), one
@@ -401,13 +401,14 @@ within a day; where none ran there, as `macos` runs only when its paths
 change, the newest that finished on an earlier one. Nor can it stop a
 promotion: whether a red run holds is Roma's word (#2663).
 
-`.github/workflows/due.yml` proposes one each day (#3110):
-`scripts/due.mjs` names the newest Dev out a day or more, above the
-Stable, with `ci`, `tests (Windows)` and `macos` green at its commit and
-promote's dry run whole. It keeps one open issue labelled `stable-due`
-(and `waits-roma`), with that Dev, each run's line and the dry run: it
-opens one, writes a newer Dev into it, and closes it once the Stable is
-at its Dev or above. It promotes nothing: Roma's yes does. Its second
+`.github/workflows/due.yml` promotes one each morning by itself (ADR
+0194, #3110): `scripts/due.mjs` takes the newest Dev out 12 hours or
+more, above the Stable, with `ci`, `tests (Windows)`, `macos` and
+`two-way` green at its commit and promote's dry run whole, and promotes
+it with `--cask-to`; `ci/tap.sh` pushes that cask with `TAP_KEY`, as
+`release.yml` pushes a Dev's. An open issue or PR labelled `hold-stable`
+holds it, and none is promoted that day. `node scripts/due.mjs
+--dry-run` names the Dev it would take and changes nothing. Its second
 job, `fallbacks outlived`, runs `scripts/fallbacks.mjs`: code that reads
 an older Stable's form is marked `fallback: Stable <version>`, and the
 job is red once the Stable is above it, until the fallback goes (#3387).
@@ -416,8 +417,8 @@ job is red once the Stable is above it, until the fallback goes (#3387).
 0092, decision 10): it deletes that release and every one above it, on
 Roma's yes, and keeps their tags. It puts Latest on the Stable before,
 which GitHub does not do by itself; the casks stay, and an issue labelled
-`hold-stable` and `hold-dev` says why. No publish reads a hold yet, nor
-refuses a tag that has no release (ADR 0092, step 5a): the next merge is
+`hold-stable` and `hold-dev` says why: the morning's promotion reads
+`hold-stable`, and no Dev's publish reads `hold-dev` yet, nor refuses a tag that has no release (ADR 0092, step 5a): the next merge is
 a Dev all the same, and a withdrawn commit's release run is not run
 again. Both scripts are tried in a scratch repository, with `--repo` and
 `--tap`.
