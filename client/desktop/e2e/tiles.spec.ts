@@ -304,10 +304,15 @@ test("a terminal and a browser's page take each size their Tile gives them, and 
   }
   await expect.poll(() => fitted(page)).toBe(true)
 
-  // The tabs on the left, as browser.toml says, take the slot's left
-  // inside the Tile; and back on top.
+  // The tabs in a row of their own, as browser.toml says, take the
+  // slot's top inside the Tile, and on the left its left; and back on top.
   const tabs = page.getByRole("tablist", { name: "Tabs" })
   const file = join(dir, "config/browser.toml")
+  writeFileSync(file, 'tabs = "row"\n')
+  await expect(
+    page.locator("header").getByRole("tablist", { name: "Tabs" })
+  ).toHaveCount(0)
+  await expect.poll(() => fitted(page)).toBe(true)
   writeFileSync(file, 'tabs = "left"\n')
   await expect(tabs).toHaveAttribute("aria-orientation", "vertical")
   await expect.poll(() => fitted(page)).toBe(true)

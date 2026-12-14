@@ -21,9 +21,11 @@ use ts_rs::TS;
 #[serde(rename_all = "lowercase")]
 #[ts(export, export_to = "browser/")]
 pub enum Tabs {
-    /// A row above the page.
+    /// A row above the page, beside the address: the default.
     #[default]
     Top,
+    /// A row of their own, under the address, the whole Pane wide.
+    Row,
     /// A rail of icons beside the page, opening to titles on hover.
     Left,
 }
@@ -83,7 +85,8 @@ pub const SEARCH: &str = "https://duckduckgo.com/?q=%s";
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct BrowserSettings {
-    /// Where the tabs are: a row above the page, or a rail beside it.
+    /// Where the tabs are: beside the address, in a row of their own
+    /// under it, or in a rail beside the page.
     #[schemars(extend("x-person" = true))]
     pub tabs: Option<Tabs>,
     /// Where words that are not an address go: an http or https address
@@ -311,6 +314,12 @@ mod tests {
             ]
         );
         assert_eq!(problems.len(), 1);
+    }
+
+    #[test]
+    fn the_tabs_take_a_row_of_their_own() {
+        let (browser, problems) = resolved(Some("tabs = \"row\"\n"));
+        assert_eq!((browser.tabs, problems.len()), (Tabs::Row, 0));
     }
 
     #[test]

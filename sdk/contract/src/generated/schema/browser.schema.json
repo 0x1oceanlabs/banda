@@ -5,7 +5,7 @@
   "type": "object",
   "properties": {
     "tabs": {
-      "description": "Where the tabs are: a row above the page, or a rail beside it.",
+      "description": "Where the tabs are: beside the address, in a row of their own\nunder it, or in a rail beside the page.",
       "x-person": true,
       "$ref": "#/$defs/Tabs",
       "x-class": "device"
@@ -45,9 +45,14 @@
       "description": "Where a browser Pane shows its tabs.",
       "oneOf": [
         {
-          "description": "A row above the page.",
+          "description": "A row above the page, beside the address: the default.",
           "type": "string",
           "const": "top"
+        },
+        {
+          "description": "A row of their own, under the address, the whole Pane wide.",
+          "type": "string",
+          "const": "row"
         },
         {
           "description": "A rail of icons beside the page, opening to titles on hover.",

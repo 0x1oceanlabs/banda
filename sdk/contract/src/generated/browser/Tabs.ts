@@ -3,4 +3,4 @@
 /**
  * Where a browser Pane shows its tabs.
  */
-export type Tabs = "top" | "left";
+export type Tabs = "top" | "row" | "left";

@@ -15,7 +15,7 @@ import {
   PARTITION,
 } from "@banda/browser-pane/desktop"
 import type { JsonValue } from "@banda/contract"
-import { BROWSER_FILE } from "@banda/contract/browser"
+import { BROWSER_FILE, type Tabs as Where } from "@banda/contract/browser"
 import { fileOf } from "@banda/contract/look"
 import { Context, Effect, FiberSet, Layer, Schema, Stream } from "effect"
 import {
@@ -56,8 +56,9 @@ export class Browser extends Context.Service<
     /** Lets `contents`, Banda's page, show browser pages and nothing
      * else; the extensions hear of each page as a tab. */
     host(contents: WebContents): Effect.Effect<void>
-    /** Shows the tabs on top of the pages or left of them. */
-    tabs(where: "top" | "left"): Changes
+    /** Shows the tabs beside the address, in a row under it, or left of
+     * the pages. */
+    tabs(where: Where): Changes
     /** Pins the extension `id` to the browser's row, or takes it off. */
     pin(id: string, pinned: boolean): Changes
     /** Removes the extension `id`, once the Person says so, and its
@@ -299,7 +300,7 @@ export const browserAnswers: Answers<
   Browser | Extensions | Tabs | Cdp | Drive | Dialogs
 > = {
   tabs: [
-    Schema.Tuple([Schema.Literals(["top", "left"])]),
+    Schema.Tuple([Schema.Literals(["top", "row", "left"])]),
     ([where]) => Browser.use((browser) => browser.tabs(where)),
   ],
   reveal: [text, ([path]) => Browser.use((browser) => browser.reveal(path))],
