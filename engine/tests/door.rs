@@ -1698,6 +1698,43 @@ async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_th
     assert_eq!(goodbye["reason"]["code"], "revoked", "{goodbye}");
 }
 
+/// A member is given a byte token for a file inside a Project, and none
+/// for one outside it, as Files holds them (#1264, #3112); the owner, who
+/// administers the machine, names the machine's own.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_member_is_given_no_byte_token_for_a_file_outside_the_project() {
+    let engine = Engine::start_served();
+    let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
+    let work = made["ok"]["id"].as_str().unwrap().to_owned();
+    let folder = std::path::PathBuf::from(made["ok"]["folder"].as_str().unwrap());
+    std::fs::write(folder.join("inside.png"), "the Project's").unwrap();
+    let outside = folder.parent().unwrap().join("secret.png");
+    std::fs::write(&outside, "the machine's").unwrap();
+    let (_, _, mut session) = a_member_comes_in(&engine, &key()).await;
+    let ask = |path: &str| json!({ "path": path, "use": "media" });
+
+    for path in [outside.to_str().unwrap(), "../secret.png"] {
+        let refused = commanded(&mut session, "bytes.issue", Some(&work), ask(path)).await;
+        let said = refused["error"]["message"].as_str().unwrap_or_default();
+        assert!(
+            said.contains("is outside the Project's folder"),
+            "{path}: {refused}"
+        );
+        let owners = engine.banda(&[
+            "call",
+            "bytes.issue",
+            "--params",
+            &ask(path).to_string(),
+            "--project",
+            &work,
+        ]);
+        assert!(owners["ok"]["token"].is_string(), "{path}: {owners}");
+    }
+    let given = commanded(&mut session, "bytes.issue", Some(&work), ask("inside.png")).await;
+    assert!(given["ok"]["token"].is_string(), "{given}");
+}
+
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_task_a_members_device_started_is_theirs_and_its_agent_administers_nothing() {

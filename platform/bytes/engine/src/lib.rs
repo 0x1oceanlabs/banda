@@ -204,9 +204,11 @@ impl Bytes {
             &call,
             "A token for a file's bytes is for a window to draw it: an Agent reads a file with files.read.",
         )?;
-        let folder = call.project().folder();
+        // Held to the Project's folder as Files holds its caller: only the
+        // machine's admin names a path outside it.
+        let (folder, walled) = (call.project().folder(), !call.reaches_whole());
         let now = (self.clock)();
-        let claim = tokio::task::spawn_blocking(move || claim_of(&folder, &ask, now))
+        let claim = tokio::task::spawn_blocking(move || claim_of(&folder, walled, &ask, now))
             .await
             .map_err(|_| Refusal::internal())??;
         self.give(claim, now)
@@ -296,8 +298,8 @@ async fn pinned(
 /// The claim on `ask.path` of the Person's call in the Project at
 /// `folder`, as the window's byte host made one: a path it looks at only
 /// on this machine, of a kind the use serves, through a link only to a
-/// file of the kind it names, and a file.
-fn claim_of(folder: &Path, ask: &Issue, now: i64) -> Result<Claim, Refusal> {
+/// file of the kind it names, and a file; inside `folder` where `walled`.
+fn claim_of(folder: &Path, walled: bool, ask: &Issue, now: i64) -> Result<Claim, Refusal> {
     let Issue { path: asked, used } = ask;
     let used = *used;
     let elsewhere = || {
@@ -317,7 +319,7 @@ fn claim_of(folder: &Path, ask: &Issue, now: i64) -> Result<Claim, Refusal> {
     };
     // Its links followed once, now, as `realpath` did: the token serves
     // the file they lead to, and never follows one again.
-    let path = Reach::resolve(folder, asked, false)?.into_path();
+    let path = Reach::resolve(folder, asked, walled)?.into_path();
     if !on_this_machine(&path) {
         return Err(elsewhere());
     }
@@ -366,10 +368,11 @@ banda_kernel::methods! {
     Bytes(Call) as "BytesMethods" in "bytes/" {
         /// A token for a window to draw the file at `path` in the Project
         /// with, relative to its folder or whole, as the Person reads it;
-        /// an Agent is given none. `file` serves any file's bytes at
-        /// `/b/<token>`, and `media` a picture's, a video's or a sound's
-        /// alone; `page` serves an HTML or SVG page at `/p/<token>`, into
-        /// a frame alone and sandboxed. The token serves that file, as it
+        /// only a caller who reaches the machine's own, its admin, names
+        /// one outside the folder, and an Agent is given none. `file`
+        /// serves any file's bytes at `/b/<token>`, and `media` a
+        /// picture's, a video's or a sound's alone; `page` serves an HTML
+        /// or SVG page at `/p/<token>`, into a frame alone and sandboxed. The token serves that file, as it
         /// is now, until `until`, an hour.
         call issue(Issue) -> Issued, Read;
     }

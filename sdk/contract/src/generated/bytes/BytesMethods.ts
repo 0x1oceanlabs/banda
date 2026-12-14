@@ -7,10 +7,11 @@ export type BytesMethods = {
 /**
  * A token for a window to draw the file at `path` in the Project
  * with, relative to its folder or whole, as the Person reads it;
- * an Agent is given none. `file` serves any file's bytes at
- * `/b/<token>`, and `media` a picture's, a video's or a sound's
- * alone; `page` serves an HTML or SVG page at `/p/<token>`, into
- * a frame alone and sandboxed. The token serves that file, as it
+ * only a caller who reaches the machine's own, its admin, names
+ * one outside the folder, and an Agent is given none. `file`
+ * serves any file's bytes at `/b/<token>`, and `media` a
+ * picture's, a video's or a sound's alone; `page` serves an HTML
+ * or SVG page at `/p/<token>`, into a frame alone and sandboxed. The token serves that file, as it
  * is now, until `until`, an hour.
  */
 issue: CallMethod<Issue, Issued>, };
