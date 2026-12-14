@@ -693,8 +693,10 @@ The kernel holds only what every module needs, and it names no module.
   that calls it (`window::SESSION`, which the API's session sets around
   each call), at the engine's time, in memory. A window from before says
   no `can` and is taken as both, and never touches. One that lets a
-  request go unanswered in time loses its touch, as one whose connection
-  went dead unseen: the next goes to another. With no window that
+  request go unanswered within its time (the `within` its asker gave)
+  loses its touch, as one whose connection went dead unseen: the request
+  itself still ends as `may_have_run` and is never asked of another
+  window, and the next request goes to another. With no window that
   can, or none that answers in time, the ask is refused, and says what is
   missing or whether the work may have run. Each request carries that
   time, and the window stops its handler past it, so what the handler
