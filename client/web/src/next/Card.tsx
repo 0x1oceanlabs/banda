@@ -45,7 +45,7 @@ import type { Closing } from "../window/closing"
 import { useNarrow } from "../window/narrow"
 import { Asks } from "./Asks"
 import { AGENT_WIDTH, Border, widthOf } from "./Border"
-import { Opens, Side, Whole } from "./Panel"
+import { Doors, Opens, Side, Whole } from "./Panel"
 import { CardTabs } from "./Tabs"
 
 /** The Agent's column at its least, in rem, as `--agent-width` has it
@@ -92,6 +92,7 @@ export const Card = memo(function Card({
   closing,
   covered,
   inset,
+  zoomed,
 }: {
   modules: readonly string[]
   projectOf: (project: ProjectId) => ProjectSummary | undefined
@@ -109,6 +110,8 @@ export const Card = memo(function Card({
   covered: boolean
   /** How wide the sidebar beside it is, in rem; 0 with none. */
   inset: number
+  /** The Pane over the whole window, the card's room alone (row 97). */
+  zoomed?: string
 }) {
   const workspaces = useTiled(asIs)
   // Every Pane there is: each stays drawn, and an App lists what it shows.
@@ -161,10 +164,13 @@ export const Card = memo(function Card({
   // 38), a line between the two. A Pane alone has no tab: its header
   // names it. A side the view keeps whole has the card to itself: the
   // Agent's, as the Person hid the panel, or the panel's (row 38).
-  const sides = thread !== undefined && panes.length > 0
+  // A Pane over the whole window has the card's room alone, under its
+  // own header: no tabs, no Agent beside it (row 97).
+  const zoom = every.some((entry) => entry.id === zoomed) ? zoomed : undefined
+  const sides = zoom === undefined && thread !== undefined && panes.length > 0
   const hides = whole === "agent"
   const beside = sides && whole === undefined
-  const tabs = !hides && (sides || panes.length > 1)
+  const tabs = zoom === undefined && !hides && (sides || panes.length > 1)
   const side = beside ? "col-start-2 border-l" : undefined
   // The Agent's Thread has a place in the side panel, its first tab, for
   // its Task details (row 44; the kit's `Aside`): the Thread draws them
@@ -199,16 +205,18 @@ export const Card = memo(function Card({
     beside,
     focus === agentId
   )
-  const places = new Map([
-    [
-      whole === "panel" ? undefined : thread?.id,
-      "col-start-1 row-span-2 row-start-1",
-    ],
-    [
-      hides || details ? undefined : panes[front]?.id,
-      cn(side, tabs ? "row-start-2" : "row-span-2"),
-    ],
-  ])
+  const places = zoom
+    ? new Map([[zoom, "row-span-2"]])
+    : new Map([
+        [
+          whole === "panel" ? undefined : thread?.id,
+          "col-start-1 row-span-2 row-start-1",
+        ],
+        [
+          hides || details ? undefined : panes[front]?.id,
+          cn(side, tabs ? "row-start-2" : "row-span-2"),
+        ],
+      ])
   // A question whose Pane the card shows no more goes with it: another
   // Task come to, its side hidden, or the Pane closed by someone else.
   const lost = asked !== undefined && !places.has(asked.entry)
@@ -365,17 +373,29 @@ export const Card = memo(function Card({
                 // the card shown, so going between Tasks draws it no more.
                 mixed={place !== undefined && !tabs}
                 frame={own}
-                actions={place && entry === lead && !tabs ? head : undefined}
+                actions={
+                  place && entry === lead && !tabs && !zoom ? (
+                    head
+                  ) : place && (entry !== thread || entry.id === zoom) ? (
+                    <Doors
+                      entry={entry.id}
+                      zoomed={entry.id === zoom}
+                      frame={own}
+                    />
+                  ) : undefined
+                }
                 hidden={!place}
                 noRoom={one}
                 card={
                   !place
                     ? "tab"
-                    : entry === lead
-                      ? "lead"
-                      : tabs
-                        ? "tab"
-                        : "whole"
+                    : entry.id === zoom
+                      ? "whole"
+                      : entry === lead
+                        ? "lead"
+                        : tabs
+                          ? "tab"
+                          : "whole"
                 }
               />
             </Aside>

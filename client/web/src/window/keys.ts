@@ -67,13 +67,16 @@ export function useKeys(next = false) {
  * last back. The others come back with what they move. The key of a
  * column the whole screen wide gives the card's side in focus the card
  * whole, or takes it back, as the action itself runs there
- * (`column.maximize`): what the side panel's buttons do.
+ * (`column.maximize`): what the side panel's buttons do. The zoom's key
+ * gives the Pane in focus the whole window, the sidebar's room too, and
+ * takes it back (row 97).
  */
 const IN_CARD: ReadonlySet<string> = new Set([
   "pane.new",
   "pane.close",
   "pane.reopen",
   "column.maximize",
+  "pane.zoom",
 ])
 /**
  * The Tiling's actions built for the new window, which the one the
