@@ -69,7 +69,7 @@ What an Agent in a Task may call as a tool of `banda mcp`:
 
 ## Browser (`browser`)
 
-Chromium pages in the window: the Person's tabs, and each Project's Agents' in a profile of their own; extensions, and a blocker of ads and trackers.
+Chromium pages: the Person's tabs in the window, with extensions and a blocker of ads and trackers, and an Agent's tabs in a Chromium of its Project's machine, which any client watches.
 
 Its settings: `browser.toml`.
 
