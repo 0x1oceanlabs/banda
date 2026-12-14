@@ -556,10 +556,11 @@ mod tests {
     #[test]
     fn the_glossary_names_each_module_as_its_manifest_does() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../GLOSSARY.md");
-        let text = std::fs::read_to_string(&path).unwrap();
+        let text = (std::fs::read_to_string(&path))
+            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         let rows = (text.lines())
-            .skip_while(|line| !line.starts_with("| Module | The Person calls it |"))
-            .skip(2)
+            .skip_while(|line| !line.starts_with("<!-- The table of modules:"))
+            .skip(4)
             .take_while(|line| line.starts_with('|'));
         let table: BTreeMap<String, String> = rows
             .map(|row| {

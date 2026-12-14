@@ -302,6 +302,8 @@ it. The window's own part is the one whose folder is another,
 `client/web` (ADR 0087, decision 1). The engine's tests hold this table
 to the modules there are.
 
+<!-- The table of modules: engine/src/modules.rs holds it to each app.toml. -->
+
 | Module | The Person calls it | What it owns |
 | --- | --- | --- |
 | `agents` | Tasks | Tasks with their Agents: what each says and does, and what it asks the Person. |
