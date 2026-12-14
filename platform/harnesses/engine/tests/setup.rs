@@ -160,7 +160,7 @@ async fn an_installer_that_installs_nothing_fails_its_step_and_one_stopped_fails
         .unwrap();
     let after = ended(&kernel, owner).await;
     assert_eq!(states(&after), ["done", "failed", "waiting"]);
-    assert_eq!(after["steps"][1]["note"], "You stopped it.");
+    assert_eq!(after["steps"][1]["note"], "It was stopped.");
 }
 
 #[tokio::test]

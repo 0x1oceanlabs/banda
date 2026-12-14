@@ -96,8 +96,9 @@ card (decision 6). A terminal is the part such a Person cannot read.
    with who is signed in. It shows where 0059 said: New Thread until one
    Harness is ready, Settings, and a Thread whose turn needs it.
    _Amended 2026-12-14 (Roma, #3378): stopped, the row is calm, with
-   what is left and the next act: "One step left · Sign in" (Sign in
-   again), in no colour of alarm._
+   what is left and the next act: "One step left" (Sign in again), in
+   no colour of alarm. A step stopped by the Person says "It was
+   stopped."; the history's step, stopped, waits as before it ran._
 
 7. **Set up opens a sheet of the steps**, on the Top layer. _This
    replaces ADR 0059's decision 5, "no wizard"._

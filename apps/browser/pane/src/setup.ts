@@ -6,7 +6,7 @@
  * sheet only draw it.
  */
 import type { Setup } from "@banda/contract/browser"
-import { leftAt, stepsLeft, stoppedAt, type Tone } from "@banda/ui/lib/setup"
+import { stepsLeft, stoppedAt, type Tone } from "@banda/ui/lib/setup"
 
 export type RowWords = {
   line: string
@@ -33,7 +33,8 @@ export function rowOf(setup: Setup): RowWords {
   const stopped = stoppedAt(setup)
   if (stopped)
     return {
-      line: leftAt(setup, stopped),
+      // What is left, calm; its sheet says why (#3378).
+      line: stepsLeft(setup),
       button: "Try again",
     }
   return { line: "Not set up on this computer", button: "Set up" }

@@ -206,7 +206,7 @@ function Step({
           <span
             className={cn(
               "text-ui font-medium",
-              step.state === "waiting" && "text-muted-foreground"
+              looks === "waiting" && "text-muted-foreground"
             )}
           >
             {step.name}
