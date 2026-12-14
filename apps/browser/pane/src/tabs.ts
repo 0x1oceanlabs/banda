@@ -97,6 +97,25 @@ export function withChanged(args: BrowserArgs, next: Tab): BrowserArgs {
   return { ...args, tabs: args.tabs.with(at, next) }
 }
 
+/**
+ * `args` with the tab `id` back at `was`, the page it showed before an
+ * address it was given showed elsewhere, as a file in Files (#2763). A
+ * tab that showed none is a new tab again, as `fresh`, so its page goes
+ * and nothing loads the address again as Banda starts.
+ */
+export function withTabBack(
+  args: BrowserArgs,
+  id: string,
+  was: string,
+  fresh: string
+): BrowserArgs {
+  const at = args.tabs.findIndex((tab) => tab.id === id)
+  const now = args.tabs[at]
+  if (!now) return args
+  if (was) return withChanged(args, { ...now, url: was })
+  return { ...args, tabs: args.tabs.with(at, blankTab(fresh)) }
+}
+
 /** The tabs closed lately, for Ctrl+Shift+T: the browser's, not a Pane's. */
 const closed: Tab[] = []
 const KEPT_CLOSED = 25

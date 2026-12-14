@@ -115,6 +115,8 @@ export class Page {
    * the page never sees it. */
   readonly over: HTMLDivElement
   private ready = false
+  /** The address it showed last; none before it showed any. */
+  private shownAt = ""
   /** Its web contents' ID, by which the desktop names it; none until it
    * attached. */
   contents: number | null = null
@@ -244,6 +246,14 @@ export class Page {
         bubbles: true,
       })
     )
+  }
+
+  /** Goes back to the page it showed last, where a load went elsewhere,
+   * as a file shown in Files does (#2763): its address, or none where it
+   * showed none. */
+  stay(): string {
+    this.set({ url: this.shownAt, loading: false })
+    return this.shownAt
   }
 
   load(url: string): void {
@@ -437,12 +447,15 @@ export class Page {
     view.addEventListener("did-stop-loading", () =>
       this.set({ loading: false, ...this.moves() })
     )
-    view.addEventListener("did-navigate", (event) =>
-      this.set({ url: (event as Navigated).url })
-    )
+    view.addEventListener("did-navigate", (event) => {
+      this.shownAt = (event as Navigated).url
+      this.set({ url: this.shownAt })
+    })
     view.addEventListener("did-navigate-in-page", (event) => {
       const { url, isMainFrame } = event as Navigated
-      if (isMainFrame) this.set({ url, ...this.moves() })
+      if (!isMainFrame) return
+      this.shownAt = url
+      this.set({ url, ...this.moves() })
     })
     view.addEventListener("page-title-updated", (event) =>
       this.set({ title: (event as Event & { title: string }).title })
@@ -605,9 +618,10 @@ export type Holder = {
   watch: (machine: number, url?: string) => void
   show: (id: string) => void
   close: (id: string) => void
-  /** Shows the local file `path` in Banda, where something does; whether
-   * it did. */
-  file: (path: string) => boolean
+  /** Shows the local file `path` the tab `id` downloads in Banda, where
+   * something does, and the tab goes back to what it showed; whether it
+   * did. */
+  file: (path: string, id: string) => boolean
   /** Its tabs now, and which one shows. */
   args: () => BrowserArgs
   /** Gives its Pane the focus, where a workspace shows it: on a phone,
@@ -813,7 +827,7 @@ hearNews((news) => {
   if (news.kind === "file") {
     // The tab's Pane shows the file its page downloads, or it is saved.
     const page = byContents.get(news.from)
-    const shown = (page && held.get(page.id)?.file(news.file)) ?? false
+    const shown = (page && held.get(page.id)?.file(news.file, page.id)) ?? false
     return browserHost()?.file(news.download, shown)
   }
   hear(news)

@@ -14,6 +14,7 @@ import {
   withChanged,
   withoutTab,
   withTab,
+  withTabBack,
 } from "./tabs"
 
 const tab = (id: string): Tab => ({ id, url: `https://${id}.test/`, title: id })
@@ -53,6 +54,28 @@ test("a tab's change is kept only when it changed", () => {
   expect(withChanged(args, { ...tab("b"), title: "B" }).tabs[1]?.title).toBe(
     "B"
   )
+})
+
+test("a tab whose address showed in Files goes back to what it showed, and keeps no file to load as Banda starts", () => {
+  const file = "file:///home/person/code/app.tsx"
+  // A tab that showed a page shows it again, at its address.
+  const before = of("ab", 1)
+  const gone = withChanged(before, { ...tab("b"), url: file })
+  const back = withTabBack(gone, "b", "https://b.test/", "fresh")
+  expect(back.tabs[1]).toEqual(tab("b"))
+  expect(back.shown).toBe(1)
+  // A new tab is a new tab again, as another, so its page goes.
+  const typed = withTab(of("a", 0), { id: "n", url: file, title: "" })
+  const blank = withTabBack(typed, "n", "", "fresh")
+  expect(blank).toEqual({
+    tabs: [tab("a"), { id: "fresh", url: "", title: "" }],
+    shown: 1,
+  })
+  // What a restart reads holds no file's address.
+  for (const args of [back, blank])
+    expect(readArgs(args).tabs.map((each) => each.url)).not.toContain(file)
+  // A tab gone by then is left as it is.
+  expect(withTabBack(before, "x", "", "fresh")).toBe(before)
 })
 
 test("a closed tab opens again, the last first; a blank one is not kept", () => {
