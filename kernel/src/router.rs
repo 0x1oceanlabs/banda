@@ -82,9 +82,10 @@ const POWER: &str = "machine.power";
 /// (ADR 0105): refused `expired` once past it.
 fn in_time(not_after: Option<i64>) -> Result<(), Refusal> {
     match not_after {
-        Some(at) if crate::now_ms() > at => {
-            Err(Refusal::new(crate::Code::Expired, "Its time had passed, so it did not run."))
-        }
+        Some(at) if crate::now_ms() > at => Err(Refusal::new(
+            crate::Code::Expired,
+            "Its time had passed, so it did not run.",
+        )),
         _ => Ok(()),
     }
 }

@@ -1041,7 +1041,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/src/https", 2),
     ("kernel/src/ids", 10),
     ("kernel/src/kernel", 37),
-    ("kernel/src/lib", 39),
+    ("kernel/src/lib", 38),
     ("kernel/src/listens", 3),
     ("kernel/src/members", 17),
     ("kernel/src/methods", 51),

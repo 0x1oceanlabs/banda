@@ -22,7 +22,11 @@ pub struct Refusal {
     /// its form (P4-3, #3387): a client acts on this, never on the words.
     /// An engine from before says none, and one newer may say what this
     /// one does not know: that is read as none, so its refusal still reads.
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "known")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "known"
+    )]
     #[ts(optional)]
     pub wants: Option<Wants>,
 }
@@ -244,7 +248,10 @@ mod tests {
         let read = |said| serde_json::from_value::<Refusal>(said).unwrap().wants;
         let said = json!({"code": "invalid", "message": "No.", "wants": "stream"});
         assert_eq!(read(said), Some(Wants::Stream));
-        assert_eq!(read(json!({"code": "invalid", "message": "No.", "wants": "later"})), None);
+        assert_eq!(
+            read(json!({"code": "invalid", "message": "No.", "wants": "later"})),
+            None
+        );
         assert_eq!(read(json!({"code": "invalid", "message": "No."})), None);
     }
 

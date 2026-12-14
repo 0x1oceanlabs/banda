@@ -556,7 +556,6 @@ dependencies = [
  "axum",
  "banda-agents",
  "banda-apps",
- "banda-base",
  "banda-browser",
  "banda-bytes",
  "banda-environments",
