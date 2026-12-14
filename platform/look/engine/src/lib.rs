@@ -43,7 +43,9 @@ pub use banda_theme::{Listed, Origin, Places, path_of};
 pub use file::{Class, OneFile, SettingsFile};
 use motion::Motion;
 use serde::Serialize;
-use settings::{Corner, Material, ModeChoice, Settings, SidebarStyle, ThemeChoice, ThemeFile};
+use settings::{
+    Corner, MacMaterial, Material, ModeChoice, Settings, SidebarStyle, ThemeChoice, ThemeFile,
+};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -124,6 +126,8 @@ pub struct Desk {
     pub glass: bool,
     pub material: Material,
     pub sidebar: SidebarStyle,
+    /// Which of macOS's materials the system's glass is there.
+    pub mac_material: MacMaterial,
     /// The picture Banda's glass is made of: when the desktop's wallpaper
     /// changes, so does this.
     #[ts(optional)]
@@ -814,6 +818,7 @@ pub fn resolve(
                 glass,
                 material,
                 sidebar: desk.sidebar.unwrap_or(SidebarStyle::Panel),
+                mac_material: desk.mac_material.unwrap_or(MacMaterial::Popover),
                 wallpaper,
                 wallpaper_dark,
             },

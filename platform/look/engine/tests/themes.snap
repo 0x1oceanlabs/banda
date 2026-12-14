@@ -56,6 +56,7 @@ themes.3.preview.tile_radius = 20.0
 [banda mode=light glass=on]
 mode = light
 desk.glass = true
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 desk.wallpaper.from = look.toml
@@ -322,6 +323,7 @@ settings.tokens.sidebar-border.value = border
 [banda mode=light glass=off]
 mode = light
 desk.glass = false
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 vars.--bar-height = 36px
@@ -567,6 +569,7 @@ settings.tokens.sidebar-border.value = border
 [banda mode=dark glass=on]
 mode = dark
 desk.glass = true
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 desk.wallpaper.from = look.toml
@@ -833,6 +836,7 @@ settings.tokens.sidebar-border.value = border
 [banda mode=dark glass=off]
 mode = dark
 desk.glass = false
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 vars.--bar-height = 36px
@@ -1130,6 +1134,7 @@ themes.3.preview.tile_radius = 20.0
 [macos mode=light glass=on]
 mode = light
 desk.glass = true
+desk.mac_material = popover
 desk.material = system
 desk.sidebar = panel
 vars.--bar-height = 38px
@@ -1385,6 +1390,7 @@ settings.tokens.sidebar-border.value = border
 [macos mode=light glass=off]
 mode = light
 desk.glass = false
+desk.mac_material = popover
 desk.material = system
 desk.sidebar = panel
 vars.--bar-height = 38px
@@ -1622,6 +1628,7 @@ settings.tokens.sidebar-border.value = border
 [macos mode=dark glass=on]
 mode = dark
 desk.glass = true
+desk.mac_material = popover
 desk.material = system
 desk.sidebar = panel
 vars.--bar-height = 38px
@@ -1877,6 +1884,7 @@ settings.tokens.sidebar-border.value = border
 [macos mode=dark glass=off]
 mode = dark
 desk.glass = false
+desk.mac_material = popover
 desk.material = system
 desk.sidebar = panel
 vars.--bar-height = 38px
@@ -2178,6 +2186,7 @@ themes.4.preview.tile_radius = 20.0
 [omarchy-dark mode=light glass=on]
 mode = dark
 desk.glass = true
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 desk.wallpaper.from = look.toml
@@ -2340,6 +2349,7 @@ settings.tile.dim-inactive.value = 0.4
 [omarchy-dark mode=light glass=off]
 mode = dark
 desk.glass = false
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 vars.--bar-height = 36px
@@ -2490,6 +2500,7 @@ settings.tile.dim-inactive.value = 0.4
 [omarchy-dark mode=dark glass=on]
 mode = dark
 desk.glass = true
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 desk.wallpaper.from = look.toml
@@ -2652,6 +2663,7 @@ settings.tile.dim-inactive.value = 0.4
 [omarchy-dark mode=dark glass=off]
 mode = dark
 desk.glass = false
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 vars.--bar-height = 36px
@@ -2866,6 +2878,7 @@ themes.4.preview.tile_radius = 20.0
 [omarchy-light mode=light glass=on]
 mode = light
 desk.glass = true
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 desk.wallpaper.from = look.toml
@@ -3028,6 +3041,7 @@ settings.tile.dim-inactive.value = 0.4
 [omarchy-light mode=light glass=off]
 mode = light
 desk.glass = false
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 vars.--bar-height = 36px
@@ -3178,6 +3192,7 @@ settings.tile.dim-inactive.value = 0.4
 [omarchy-light mode=dark glass=on]
 mode = light
 desk.glass = true
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 desk.wallpaper.from = look.toml
@@ -3340,6 +3355,7 @@ settings.tile.dim-inactive.value = 0.4
 [omarchy-light mode=dark glass=off]
 mode = light
 desk.glass = false
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 vars.--bar-height = 36px
@@ -3542,6 +3558,7 @@ themes.3.preview.tile_radius = 20.0
 [banda-on-a-mac mode=light glass=on]
 mode = light
 desk.glass = true
+desk.mac_material = popover
 desk.material = system
 desk.sidebar = panel
 vars.--bar-height = 36px
@@ -3805,6 +3822,7 @@ settings.tokens.sidebar-border.value = border
 [banda-on-a-mac mode=light glass=off]
 mode = light
 desk.glass = false
+desk.mac_material = popover
 desk.material = system
 desk.sidebar = panel
 vars.--bar-height = 36px
@@ -4050,6 +4068,7 @@ settings.tokens.sidebar-border.value = border
 [banda-on-a-mac mode=dark glass=on]
 mode = dark
 desk.glass = true
+desk.mac_material = popover
 desk.material = system
 desk.sidebar = panel
 vars.--bar-height = 36px
@@ -4313,6 +4332,7 @@ settings.tokens.sidebar-border.value = border
 [banda-on-a-mac mode=dark glass=off]
 mode = dark
 desk.glass = false
+desk.mac_material = popover
 desk.material = system
 desk.sidebar = panel
 vars.--bar-height = 36px
@@ -4610,6 +4630,7 @@ themes.3.preview.tile_radius = 20.0
 [macos-on-linux mode=light glass=on]
 mode = light
 desk.glass = true
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 desk.wallpaper.from = look.toml
@@ -4868,6 +4889,7 @@ settings.tokens.sidebar-border.value = border
 [macos-on-linux mode=light glass=off]
 mode = light
 desk.glass = false
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 vars.--bar-height = 38px
@@ -5105,6 +5127,7 @@ settings.tokens.sidebar-border.value = border
 [macos-on-linux mode=dark glass=on]
 mode = dark
 desk.glass = true
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 desk.wallpaper.from = look.toml
@@ -5363,6 +5386,7 @@ settings.tokens.sidebar-border.value = border
 [macos-on-linux mode=dark glass=off]
 mode = dark
 desk.glass = false
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 vars.--bar-height = 38px
@@ -5664,6 +5688,7 @@ themes.4.preview.tile_radius = 20.0
 [pair mode=light glass=on]
 mode = light
 desk.glass = true
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 desk.wallpaper.from = look.toml
@@ -5916,6 +5941,7 @@ settings.tile.dim-inactive.value = 0.4
 [pair mode=light glass=off]
 mode = light
 desk.glass = false
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 vars.--bar-height = 36px
@@ -6147,6 +6173,7 @@ settings.tile.dim-inactive.value = 0.4
 [pair mode=dark glass=on]
 mode = dark
 desk.glass = true
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 desk.wallpaper.from = look.toml
@@ -6414,6 +6441,7 @@ settings.tokens.sidebar-border.value = border
 [pair mode=dark glass=off]
 mode = dark
 desk.glass = false
+desk.mac_material = popover
 desk.material = banda
 desk.sidebar = panel
 vars.--bar-height = 36px
