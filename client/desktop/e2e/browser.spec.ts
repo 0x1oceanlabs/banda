@@ -561,45 +561,49 @@ test("tabs open, show and close as Chrome's, in a row, on the left or on top", a
 })
 
 test("a local file typed in the Person's own tab opens in Files in a Project, and before No Project's Task is made it is saved, with no error (#2763, #3477)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "banda-local-file-"))
-  const file = join(dir, "conf.toml")
+  const folder = mkdtempSync(join(tmpdir(), "banda-local-file-"))
+  const file = join(folder, "conf.toml")
   writeFileSync(file, "x = 1\n")
-  window = await startWindow()
-  const { app, page } = window
-  const downloads = join(window.dir, "downloads")
-  mkdirSync(downloads)
-  await app.evaluate(
-    ({ app }, path) => app.setPath("downloads", path),
-    downloads
-  )
-  const bar = addressBar(page)
-  const typed = async () => {
-    await page.keyboard.press("Alt+Shift+Enter")
-    await bar.last().fill(`file://${file}`)
-    await bar.last().press("Enter")
+  /** A window whose downloads go to a folder of its own, which it names. */
+  const started = async () => {
+    window = await startWindow()
+    const downloads = join(window.dir, "downloads")
+    mkdirSync(downloads)
+    await window.app.evaluate(
+      ({ app }, path) => app.setPath("downloads", path),
+      downloads
+    )
+    return downloads
   }
+  /** The file's address typed in a new browser's tab. */
+  const typed = async (page: Page) => {
+    await page.keyboard.press("Alt+Shift+Enter")
+    const bar = addressBar(page)
+    await bar.fill(`file://${file}`)
+    await bar.press("Enter")
+  }
+
+  // In a Project it opens in Files beside the tab, and nothing is saved.
+  let downloads = await started()
+  await firstThread(window.page)
+  await typed(window.page)
+  await expect(
+    window.page.getByRole("region", { name: "conf.toml" }).getByText("x = 1")
+  ).toBeVisible()
+  expect(readdirSync(downloads)).toEqual([])
+  await window.close()
 
   // No Project's Task, before its first message, has no Project made
   // yet, where Files could show it: the file is saved, as before #2763,
   // and nothing says the Project is not there.
+  downloads = await started()
+  const { page } = window
   await expect(
     page.getByRole("button", { name: "Project: No Project", exact: true })
   ).toBeVisible()
-  await typed()
+  await typed(page)
   await expect.poll(() => existsSync(join(downloads, "conf.toml"))).toBe(true)
   await expect(page.getByText("There is no such Project")).toHaveCount(0)
-
-  // In a Project it opens in Files beside the tab, and nothing more is
-  // saved. The window takes the keys back from the page first.
-  await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0]!.webContents.focus()
-  )
-  await firstThread(page)
-  await typed()
-  await expect(
-    page.getByRole("region", { name: "conf.toml" }).getByText("x = 1")
-  ).toBeVisible()
-  expect(readdirSync(downloads)).toEqual(["conf.toml"])
 })
 
 test("tabs on top keep their titles in a narrow tile: the address gives way first, and the rest scroll or are listed (#291)", async () => {
