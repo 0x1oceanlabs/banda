@@ -218,6 +218,11 @@ ts() {
 
   step "The contract still works for the last Dev's windows (ADR 0119, decision 6)"
   node scripts/contract.mjs ${BANDA_CONTRACT_BASE:+"$BANDA_CONTRACT_BASE"}
+  # ci's `ts` names the last Stable; a check here without it has none.
+  if [[ -n ${BANDA_CONTRACT_STABLE:-} ]]; then
+    step "The contract still works for the last Stable's Bandas (ADR 0183, decision 7)"
+    node scripts/contract.mjs --stable "$BANDA_CONTRACT_STABLE"
+  fi
 
   step "What Banda ships is under a license it may ship (ADR 0038, decision 1)"
   node scripts/licenses.mjs
