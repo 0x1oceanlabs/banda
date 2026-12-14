@@ -114,9 +114,8 @@ impl History {
         how: "It keeps it with Git, a free tool. Banda installs it from your system’s packages, \
               and your system asks for your password once.",
         doing: "Your system asks for your password to install Git. It may take a while.",
-        refused: "Not kept: Git was not installed from your system’s packages. The Agent works \
-                  without it, and you cannot undo its changes. Try again, or install Git with \
-                  your package manager.",
+        refused: "Not kept: Git was not installed. The Agent works without it, and you cannot \
+                  undo its changes. Try again asks your system once more.",
     };
     /// This system's.
     const HERE: History = if cfg!(windows) {
