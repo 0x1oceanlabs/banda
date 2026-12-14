@@ -6,7 +6,7 @@
  * sheet only draw it.
  */
 import type { Setup } from "@banda/contract/browser"
-import { stoppedAt, type Tone } from "@banda/ui/lib/setup"
+import { stepsLeft, stoppedAt, type Tone } from "@banda/ui/lib/setup"
 
 export type RowWords = {
   line: string
@@ -55,14 +55,14 @@ export function headOf(setup: Setup): { title: string; says: string } {
       title: "The browser for Agents is ready",
       says: "Agents open pages in it when no window is open.",
     }
-  const left = setup.steps.filter((step) => step.state !== "done").length
   const stopped = stoppedAt(setup)
   // What is, not what broke: nothing is lost (#3369).
   if (stopped)
     return {
-      title: left === 1 ? "One step left" : `${left} steps left`,
+      title: stepsLeft(setup),
       says: stopped.note ?? `${stopped.name} did not finish. Nothing is lost.`,
     }
+  const left = setup.steps.filter((step) => step.state !== "done").length
   return {
     title: "Set up the browser for Agents",
     says: `${left === 1 ? "One step" : `${left} steps`}, under a minute. Agents open pages in it when no window is open.`,

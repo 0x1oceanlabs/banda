@@ -55,6 +55,18 @@ export function stoppedAt<S extends StepOf>(
   )
 }
 
+/** How many steps a stopped setup has left, as its head says it: "One
+ * step left". `alone`, the step that holds back nothing, is not one. */
+export function stepsLeft(
+  setup: Pick<SetupOf, "steps">,
+  alone?: string
+): string {
+  const left = setup.steps.filter(
+    (step) => step.state !== "done" && step.id !== alone
+  ).length
+  return left === 1 ? "One step left" : `${left} steps left`
+}
+
 /** What a step says of itself at its right; nothing while it waits. */
 export function stepWord(step: StepOf): string | undefined {
   if (step.word) return step.word
