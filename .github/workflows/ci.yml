@@ -61,13 +61,11 @@ jobs:
       # A PR's checkout is its merge with main, whose first parent is main;
       # a merge group's is its PRs on main, at the group's base. A push
       # runs every part.
-      # `code` is all but the Markdown at the top and in docs/, and
-      # banda.so's own files (site/, its vercel.json): a skill page is
+      # `code` is all but the Markdown at the top and in docs/ (`DOCS`),
+      # and banda.so's own files (site/, its vercel.json): a skill page is
       # compiled into banda, a part's README may be read by a test, and
-      # docs/' mocks and kit are formatted, linted and read by the look
-      # check (#344). So every other README runs the checks too, the price
-      # of one rule. `reviewed` asks no review of documents nor of tests
-      # (scripts/reviewed.mjs). `rust` is the Rust and what builds
+      # docs/' mocks are formatted and linted (#344). `reviewed` asks no
+      # review of documents nor of tests (scripts/reviewed.mjs). `rust` is the Rust and what builds
       # it, all `windows` and `fence` check. `site` is what banda.so is
       # built of, as vercel.json's ignoreCommand lists it.
       - id: diff
@@ -80,11 +78,12 @@ jobs:
             *) base= ;;
           esac
           changes() { [[ -z $base ]] || ! git diff --quiet "$base" HEAD -- "$@"; }
-          if changes . ':(exclude,glob)*.md' ':(exclude,glob)docs/**/*.md' ':!site/' ':!vercel.json'; then code=true; else code=false; fi
+          DOCS=(':(exclude,glob)*.md' ':(exclude,glob)docs/**/*.md')
+          if changes . "${DOCS[@]}" ':!site/' ':!vercel.json'; then code=true; else code=false; fi
           if changes site/ vercel.json client/ui/src/styles/theme.css sdk/contract/src/generated/look/tokens.css docs/design/kit/mark.js \
             pnpm-lock.yaml pnpm-workspace.yaml .github/workflows/ci.yml scripts/check.sh; then site=true; else site=false; fi
           if changes '*.rs' '*Cargo.toml' Cargo.lock rust-toolchain.toml .cargo/ \
-            '*skill/*.md' kernel/README.md apps/agents/README.md \
+            '*.md' "${DOCS[@]}" \
             .github/workflows/ci.yml scripts/check.sh ci/server.sh; then rust=true; else rust=false; fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
