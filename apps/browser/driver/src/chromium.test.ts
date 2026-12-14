@@ -85,7 +85,7 @@ const ACT = `<meta name="viewport" content="width=device-width, initial-scale=1"
 <p id="moved" style="top: 200px"></p>
 <button style="top: 240px" onclick="navigator.clipboard.writeText('git clone arc')">Copy link</button>
 <button style="top: 280px" onclick="const t = document.createElement('textarea'); t.value = 'npm i banda'; document.body.append(t); t.select(); document.execCommand('copy'); t.remove()">Copy code</button>
-<button style="top: 320px" onclick="addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', 'banda up'); e.preventDefault() }, { once: true }); document.execCommand('copy')">Copy command</button>
+<button style="top: 320px" onclick="document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', 'banda up'); e.preventDefault() }, { once: true }); document.execCommand('copy')">Copy command</button>
 <button style="top: 360px" onclick="setTimeout(() => navigator.clipboard.writeText('too late'), 1500)">Copy late</button>
 <script>
   const file = document.querySelector("#file")
