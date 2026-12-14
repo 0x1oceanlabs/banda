@@ -1624,7 +1624,7 @@ function TabStrip({
 }: TabsProps & { side: "top" | "left" | "titles" }) {
   const top = side === "top"
   const row = useRef<HTMLDivElement>(null)
-  const out = useOutOfView(row, args.tabs.length, top ? args.shown : -1)
+  const out = useOutOfView(row, top, args.tabs.length, args.shown)
   return (
     <div
       className={cn(
@@ -1640,13 +1640,9 @@ function TabStrip({
         className={cn(
           "flex min-w-0 gap-0.5",
           top
-            ? "scroll-fade-x items-center overflow-x-auto [scrollbar-width:none]"
+            ? "scroll-fade-x items-center overflow-x-auto [scrollbar-width:none] scroll-fade-4"
             : "flex-col overflow-y-auto p-1"
         )}
-        onWheel={(event) => {
-          if (top && !event.deltaX)
-            event.currentTarget.scrollLeft += event.deltaY
-        }}
       >
         {args.tabs.map((tab, at) => (
           <TabItem

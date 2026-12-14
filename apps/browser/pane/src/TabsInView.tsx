@@ -13,28 +13,36 @@ import {
 } from "@banda/ui/components/dropdown-menu"
 import { GlobeIcon } from "lucide-react"
 import { type RefObject, useEffect, useState } from "react"
+import { pageAt } from "./pages"
 import { type Tab, titleOf } from "./tabs"
+
+/** How far the row fades at an edge it can scroll past, in px: its
+ * class `scroll-fade-4`. A tab under the fade is not wholly in view. */
+const FADE = 16
 
 /**
  * The places of the tabs in `row` (its children) that are not wholly in
- * its view, measured again as it scrolls, changes size or its `count` of
- * tabs changes; and the tab at `shown` is scrolled into view, in the row
- * alone, as it changes.
+ * its view, but the shown one at `shown`, measured again as it scrolls,
+ * changes size or its `count` of tabs changes. The wheel scrolls it
+ * sideways, and the shown tab comes into view as it changes, in the row
+ * alone. Nothing while it is not `on`.
  */
 export function useOutOfView(
   row: RefObject<HTMLElement | null>,
+  on: boolean,
   count: number,
   shown: number
 ): readonly number[] {
   const [out, setOut] = useState<readonly number[]>([])
   useEffect(() => {
     const strip = row.current
-    if (!strip) return
+    if (!strip || !on) return
     const measure = () => {
-      const { left, right } = strip.getBoundingClientRect()
+      const [left, right] = view(strip)
       const next = [...strip.children].flatMap((tab, at) => {
         const of = tab.getBoundingClientRect()
-        return of.left < left - 1 || of.right > right + 1 ? [at] : []
+        const whole = of.left >= left - 1 && of.right <= right + 1
+        return whole || at === shown ? [] : [at]
       })
       setOut((was) =>
         was.length === next.length && was.every((at, i) => at === next[i])
@@ -45,24 +53,47 @@ export function useOutOfView(
     measure()
     const sized = new ResizeObserver(measure)
     sized.observe(strip)
+    // The larger of the two ways, so a swipe that drifts still scrolls;
+    // none of it goes on to what holds the row.
+    const wheel = (event: WheelEvent) => {
+      const by =
+        Math.abs(event.deltaX) > Math.abs(event.deltaY)
+          ? event.deltaX
+          : event.deltaY
+      if (strip.scrollWidth <= strip.clientWidth || !by) return
+      event.preventDefault()
+      strip.scrollBy({ left: by })
+    }
     strip.addEventListener("scroll", measure, { passive: true })
+    strip.addEventListener("wheel", wheel, { passive: false })
     return () => {
       sized.disconnect()
       strip.removeEventListener("scroll", measure)
+      strip.removeEventListener("wheel", wheel)
     }
-  }, [row, count])
+  }, [row, on, count, shown])
   useEffect(() => {
     const strip = row.current
     const tab = strip?.children[shown]
-    if (!strip || !tab) return
+    if (!strip || !tab || !on) return
     // Not `scrollIntoView`, which would scroll the tiles' strip too.
-    const was = strip.getBoundingClientRect()
+    const [left, right] = view(strip)
     const now = tab.getBoundingClientRect()
-    if (now.left < was.left) strip.scrollBy({ left: now.left - was.left })
-    else if (now.right > was.right)
-      strip.scrollBy({ left: now.right - was.right })
-  }, [row, shown, count])
+    if (now.left < left) strip.scrollBy({ left: now.left - left })
+    else if (now.right > right) strip.scrollBy({ left: now.right - right })
+  }, [row, on, shown])
   return out
+}
+
+/** Where `strip` shows its tabs whole: its box, but the fade at an edge
+ * it can scroll past. */
+function view(strip: HTMLElement): [number, number] {
+  const { left, right } = strip.getBoundingClientRect()
+  const { scrollLeft, scrollWidth, clientWidth } = strip
+  return [
+    left + (scrollLeft > 0 ? FADE : 0),
+    right - (scrollLeft + clientWidth < scrollWidth - 1 ? FADE : 0),
+  ]
 }
 
 /** `+N`, the tabs of `tabs` at the places `out`, which shows the one
@@ -99,7 +130,9 @@ export function MoreTabs({
             tab && (
               <DropdownMenuItem key={tab.id} onClick={() => onShow(at)}>
                 <GlobeIcon />
-                <span className="truncate">{titleOf(tab)}</span>
+                <span className="truncate">
+                  {pageAt(tab.id)?.state?.title || titleOf(tab)}
+                </span>
               </DropdownMenuItem>
             )
           )
