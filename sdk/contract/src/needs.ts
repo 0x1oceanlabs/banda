@@ -5,9 +5,9 @@
  *   parameter, is said in the newer side's words where the engine is
  *   older: which Banda to update (decision 4).
  * - An engine refuses a method it has not, and a parameter it does not
- *   take, `invalid`, never `not_found`: a caller that falls back for an
- *   older engine asks `lacks`, or the `invalid` of that one call (0.2697,
- *   #3267).
+ *   take, `invalid`, never `not_found`, and names it `unknown`, as every
+ *   Stable since 0.2705 does: a caller that falls back for an older
+ *   engine asks `lacks`, which reads that name, never the words (#3387).
  * - The client asks every engine strictly, so a parameter a method does
  *   not take is refused, never dropped; but an engine from before that
  *   drops the parameters it does not read, at a door, where it reads no

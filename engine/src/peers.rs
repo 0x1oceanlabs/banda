@@ -141,7 +141,7 @@ impl Peers {
 /// there and needs a command's ID: `wants`, or Stable 0.3159's words.
 fn asks_an_id(refusal: &Refusal) -> bool {
     refusal.code == banda_kernel::Code::Invalid
-        && (refusal.wants == Some(banda_base::Wants::Command)
+        && (refusal.wants == Some(banda_kernel::Wants::Command)
             // fallback: Stable 0.3159.0
             || refusal.message.starts_with("This device's Banda is older than this machine's"))
 }

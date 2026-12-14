@@ -1032,7 +1032,6 @@ why ("Banda did not update this store: …"), as a newer store does.
 The IDs, the `id!` macro and a call's refusal (`Refusal`, `Code`) are
 written in `kernel/base`, a crate of its own (`banda-base`), and
 the kernel hands them on under its own name: an engine's crate takes them
-from `banda-kernel`, but for `Wants`, what a refused call should have been,
-which the engine alone reads and takes from `banda-base`. Code that runs in a client too, the Tiling's model,
+from `banda-kernel`. Code that runs in a client too, the Tiling's model,
 depends on that crate alone. Its feature `engine`, which the kernel turns
 on, is what makes an ID text in SQLite and `new()` make one by the clock.

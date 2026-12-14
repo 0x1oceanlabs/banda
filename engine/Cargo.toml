@@ -30,7 +30,6 @@ banda-sharing = { path = "../platform/sharing/engine" }
 banda-network = { path = "../platform/network/engine" }
 banda-workspaces = { path = "../platform/workspaces/engine" }
 banda-kernel = { path = "../kernel" }
-banda-base = { path = "../kernel/base" }
 banda-look = { path = "../platform/look/engine" }
 banda-settings = { path = "../platform/settings/engine" }
 banda-skill = { path = "../platform/skill" }

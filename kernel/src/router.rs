@@ -83,7 +83,7 @@ const POWER: &str = "machine.power";
 fn in_time(not_after: Option<i64>) -> Result<(), Refusal> {
     match not_after {
         Some(at) if crate::now_ms() > at => {
-            Err(Refusal::expired("Its time had passed, so it did not run."))
+            Err(Refusal::new(crate::Code::Expired, "Its time had passed, so it did not run."))
         }
         _ => Ok(()),
     }

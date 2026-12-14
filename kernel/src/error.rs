@@ -1,4 +1,4 @@
-pub use banda_base::{Code, Refusal};
+pub use banda_base::{Code, Refusal, Wants};
 
 /// A failure inside the engine, as opposed to a refusal of the call. It is
 /// logged in full and reaches a caller only as [`Refusal::internal`].
