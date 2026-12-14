@@ -26,7 +26,11 @@ PR.
     preload supplies synchronous `prompt` (ADR 0060); a site asks
     before it uses the camera, the location or another program, and
     downloads go to the Person's Downloads
-    (`apps/browser/desktop/src/profile.ts`). The extensions live in
+    (`apps/browser/desktop/src/profile.ts`). A local file Chromium does
+    not show, typed in the Person's own tab, waits for the tab's Pane,
+    which shows it with `show.file@1` where that runs; it is saved only
+    where none shows it, and never asked for a tab lent to a Thread or a
+    site's download (#2763). The extensions live in
     that profile (`Extensions`, ADR 0020). What a Banda before slice 4
     kept of an Agent's tab in a Pane's args, a tab that names its
     Project as `agents` or an address alone, is left out as the args

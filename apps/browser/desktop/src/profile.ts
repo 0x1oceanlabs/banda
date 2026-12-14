@@ -24,6 +24,7 @@ import {
   type DownloadItem,
   type PermissionRequest,
   type Session,
+  type WebContents,
   type WebPreferences,
 } from "electron"
 
@@ -73,12 +74,14 @@ export function attaching(
 
 /**
  * Sets up `profile`, the browser's: what sites may do, and where
- * downloads go. `window` hears of downloads; `confirm` asks the Person.
+ * downloads go. `window` hears of downloads; `confirm` asks the Person;
+ * `mine` says whether a page is the Person's alone, no Agent's reach.
  */
 export function keepProfile(
   profile: Session,
   window: Window["Service"]["now"],
-  confirm: (ask: Ask) => Promise<boolean>
+  confirm: (ask: Ask) => Promise<boolean>,
+  mine: (page: WebContents) => boolean
 ): void {
   // Sites see Chrome: some, as Google's sign-in, refuse what says Electron.
   const agent = profile.getUserAgent()
@@ -110,27 +113,81 @@ export function keepProfile(
       })
     }
   )
-  profile.on("will-download", (_event, item) => {
+  profile.on("will-download", (_event, item, from) => {
     const path = free(join(app.getPath("downloads"), item.getFilename()))
     item.setSavePath(path)
-    saved.add(path)
     const id = randomUUID()
-    const tell = () =>
-      tellPage(window()?.webContents, BROWSER_BRIDGE.listen, {
-        kind: "download",
-        download: downloadOf(id, path, item),
-      })
-    // Chromium says it on every piece received: the row hears it at most
-    // a few times a second, and always at the end.
-    let told = 0
-    tell()
-    item.on("updated", () => {
-      if (Date.now() - told < TELL_EVERY) return
-      told = Date.now()
-      tell()
+    const file = localFile(item.getURL())
+    if (!file || !mine(from)) return keep(window, id, path, item)
+    // A local file Chromium will not show, from the Person's own tab: its
+    // Pane shows it in Banda where it can, and it is saved where it does
+    // not, or no Pane answers in time (#2763).
+    item.pause()
+    const answer = (shown: boolean) => {
+      clearTimeout(late)
+      asked.delete(id)
+      if (!shown) return keep(window, id, path, item, true)
+      item.cancel()
+    }
+    const late = setTimeout(() => answer(false), ANSWER_IN)
+    asked.set(id, answer)
+    tellPage(window()?.webContents, BROWSER_BRIDGE.listen, {
+      kind: "file",
+      from: from.id,
+      file,
+      download: id,
     })
-    item.once("done", tell)
   })
+}
+
+/** The Pane's answer to the download `id` of a local file: whether it
+ * showed the file. Nothing for a download that waits no more. */
+export function fileShown(id: string, shown: boolean): void {
+  asked.get(id)?.(shown)
+}
+
+/** The downloads of local files that wait for their Pane's answer. */
+const asked = new Map<string, (shown: boolean) => void>()
+
+/** How long a download of a local file waits for its Pane, in ms. */
+const ANSWER_IN = 2000
+
+/** Saves the download `item` at `path`, as `id`, going on with it if it
+ * waited: `window` hears how it goes. */
+function keep(
+  window: Window["Service"]["now"],
+  id: string,
+  path: string,
+  item: DownloadItem,
+  waited = false
+): void {
+  saved.add(path)
+  const tell = () =>
+    tellPage(window()?.webContents, BROWSER_BRIDGE.listen, {
+      kind: "download",
+      download: downloadOf(id, path, item),
+    })
+  // Chromium says it on every piece received: the row hears it at most
+  // a few times a second, and always at the end.
+  let told = 0
+  tell()
+  item.on("updated", () => {
+    if (Date.now() - told < TELL_EVERY) return
+    told = Date.now()
+    tell()
+  })
+  item.once("done", tell)
+  if (waited) item.resume()
+}
+
+/** The path of a `file:` address; none for any other. */
+function localFile(url: string): string | undefined {
+  if (!url.startsWith("file:")) return undefined
+  try {
+    return fileURLToPath(url)
+  } catch {
+    return undefined
+  }
 }
 
 /** Whether Banda saved `path` this run: the only files it shows in their

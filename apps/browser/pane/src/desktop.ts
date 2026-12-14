@@ -73,6 +73,10 @@ export type BrowserNews =
   /** A page's icon, as a data URL: Banda's page shows no other images. */
   | { kind: "icon"; from: number; icon: string }
   | { kind: "download"; download: Download }
+  /** The Person's own tab downloads `file`, a local file Chromium will not
+   * show, as a `.ts` (#2763): the tab's Pane shows it in Banda where it
+   * can, and answers `file` with the download's ID. Until then it waits. */
+  | { kind: "file"; from: number; file: string; download: string }
   /** An extension opens a tab. A Pane takes it, and answers `created`
    * with its page's ID. */
   | { kind: "create"; request: string; url: string }
@@ -161,6 +165,9 @@ export const BROWSER_BRIDGE = {
   tabs: invoke<[where: Tabs]>(),
   /** Shows a finished download in its folder. */
   reveal: send<[path: string]>(),
+  /** Whether the Pane showed the local file a download waits on: shown, it
+   * is not saved; not shown, it is, as any download. */
+  file: send<[download: string, shown: boolean]>(),
   /** Calls `listener` with each piece of news; returns how to stop. */
   listen: push<BrowserNews>(),
   /** The page the Person looks at, for the extensions' active tab. */

@@ -177,6 +177,7 @@ function BrowserPane({
   open,
   update,
   close,
+  run,
   runs,
 }: PaneProps<KeptArgs>) {
   // Main gives the window a page's keys in force (ADR 0071, decision 4).
@@ -186,9 +187,9 @@ function BrowserPane({
   const version = useSyncExternalStore(watchPages, pagesVersion)
   const [first] = useState(newId)
   const args = readArgs(kept)
-  const now = useRef({ args, kept, update, close, open })
+  const now = useRef({ args, kept, update, close, open, run, runs })
   useEffect(() => {
-    now.current = { args, kept, update, close, open }
+    now.current = { args, kept, update, close, open, run, runs }
   })
 
   useEffect(() => {
@@ -235,6 +236,15 @@ function BrowserPane({
       close: (id) => {
         const i = at(id)
         if (i >= 0) change(closing(now.current.args, i))
+      },
+      // A local file Chromium does not show is shown where Banda shows
+      // one (#2763): whoever answers the verb says what it can draw.
+      file: (file) => {
+        const { run, runs } = now.current
+        const asked = { file, project }
+        if (!run || runs?.("show.file@1", asked).runs === false) return false
+        run("show.file@1", asked)
+        return true
       },
       args: () => now.current.args,
       // A Pane already shown only gets the focus: this one, by the args
