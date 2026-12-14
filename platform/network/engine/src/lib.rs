@@ -3484,12 +3484,8 @@ mod tests {
             door: Some(door("old")),
             ..at_mac
         };
-        arc.hand(
-            crate::invited::Owner::machine(),
-            phone.id,
-            vec![before.clone()],
-        )
-        .unwrap();
+        arc.hand(crate::invited::Owner::machine(), phone.id, vec![before])
+            .unwrap();
         let reaches = arc.reached(Some(phone.id));
         assert_eq!(reaches.len(), 1);
         let by = (reaches[0].name.as_str(), &reaches[0].door);
@@ -3498,17 +3494,6 @@ mod tests {
             ("Roma's Mac", &Some(door("m1pro"))),
             "by the name it knows"
         );
-        // Handed as the device that machine paired, it is reached as that
-        // one, which its door knows though it never let this machine's
-        // devices in (#3352).
-        let paired_there = DeviceId::new();
-        let handed = Machine {
-            device: paired_there,
-            ..before
-        };
-        arc.hand(crate::invited::Owner::machine(), phone.id, vec![handed])
-            .unwrap();
-        assert_eq!(arc.reached(Some(phone.id))[0].device, paired_there);
         // The network's first has no name another gave it: its door's.
         mac.take(crate::invited::Owner::machine(), arc.entries())
             .unwrap();
@@ -3591,6 +3576,54 @@ mod tests {
             .unwrap();
         assert!(arc.reached(Some(phone.id)).is_empty(), "nor handed again");
         assert_eq!(arc.machines().len(), 1);
+    }
+
+    /// #3352: Add pairs the window at the new machine and hands it, then
+    /// admits it here. Where the new machine missed the rest, it is a
+    /// member here that never let this machine's devices in, so its door
+    /// knows the window only as the device it paired there: the window
+    /// reaches it as that one. Handed an id that machine never paired, the
+    /// window reaches it as that one, which its door refuses as before.
+    #[test]
+    fn a_member_that_never_let_the_devices_in_is_reached_as_the_device_it_paired() {
+        use banda_kernel::devices::Devices as _;
+        let (at_arc, at_mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let arc = Paired::open(at_arc.path(), PersonId::new()).unwrap();
+        let mac = Paired::open(at_mac.path(), PersonId::new()).unwrap();
+        let owner = crate::invited::Owner::machine;
+        let key = URL_SAFE_NO_PAD.encode([9; 32]);
+        let here = arc.add_as(add(&key, "Window"), None, arc.0.owner).unwrap();
+        let there = mac.add_as(add(&key, "Window"), None, mac.0.owner).unwrap();
+        let handed = Machine {
+            name: "m1pro".to_owned(),
+            host_key: mac.host_key_text(),
+            door: None,
+            relay: Some("https://relay.example.net".to_owned()),
+            device: there.id,
+        };
+        arc.hand(owner(), here.id, vec![handed.clone()]).unwrap();
+        let admit = Admit {
+            host_key: mac.host_key_text(),
+            name: "m1pro".to_owned(),
+        };
+        arc.admit(owner(), admit, None).unwrap();
+        assert!(
+            (arc.machines().iter()).any(|one| one.host_key == mac.host_key_text()),
+            "a member here, and it never joined"
+        );
+        let reached = arc.reached(Some(here.id));
+        assert_eq!(reached.len(), 1);
+        assert_eq!(reached[0].device, there.id, "as it paired the window");
+        assert!(mac.device(there.id).is_some(), "which its door knows");
+        assert!(mac.device(here.id).is_none(), "not as the window is here");
+        let never = DeviceId::new();
+        let wrong = Machine {
+            device: never,
+            ..handed
+        };
+        arc.hand(owner(), here.id, vec![wrong]).unwrap();
+        assert_eq!(arc.reached(Some(here.id))[0].device, never);
+        assert!(mac.device(never).is_none(), "refused there as before");
     }
 
     #[test]

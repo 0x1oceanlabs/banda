@@ -336,7 +336,7 @@ impl Holding {
         // The record changed while it went: a road it no longer has is
         // not said.
         if self.machine().as_ref() != Some(machine) {
-            carried.release().await;
+            carried.changed(self.machine().as_ref()).await;
             return self.changed();
         }
         self.held_at(road, address, why, machine);
@@ -367,6 +367,7 @@ impl Holding {
                     }
                 }
                 changed = record.changed() => if !changed || self.machine().as_ref() != Some(machine) {
+                    carried.changed(self.machine().as_ref()).await;
                     break self.changed();
                 },
                 () = sleep_until(door.map_or_else(Instant::now, |(_, at)| at)), if door.is_some() => {
@@ -474,6 +475,17 @@ struct Carried {
 }
 
 impl Carried {
+    /// The record changed: a relay it still names keeps its connection,
+    /// which the page's session rides (`port_kept`) and the next go takes
+    /// again, so what the page asks there meanwhile, as Add's, is not cut
+    /// (#3352). Another relay, or none, lets it go.
+    async fn changed(&mut self, now: Option<&Machine>) {
+        match now.is_some_and(|now| now.relay == self.relay) {
+            true => self.relay = None,
+            false => self.release().await,
+        }
+    }
+
     async fn release(&mut self) {
         if let Some(relay) = self.relay.take() {
             let dialler = &self.paired.0.dialler;
