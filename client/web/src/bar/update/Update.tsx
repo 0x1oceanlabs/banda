@@ -53,6 +53,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from "react"
@@ -197,6 +198,25 @@ export function UpdateWidget({ engine }: { engine: Engine }) {
   )
   // The look the Person asked for runs.
   const [checking, setChecking] = useState(false)
+  const engineFor = useEngineFor(engine)
+  const check = (machine: MachineUpdates) =>
+    engineFor(machine.host)
+      .call("updates.check", {})
+      .catch(() => {})
+  // Nothing looks while a machine installs or restarts.
+  const busy = rows.some(({ row }) => row.kind === "updating")
+  // Each machine's engine looks, and this machine's app reads what its
+  // engine found; the bar turns while they do, and none looks twice.
+  const checkAll = () => {
+    if (checking || busy) return
+    setChecking(true)
+    void Promise.all(
+      rows
+        .filter(({ machine }) => !machine.away)
+        .map(({ machine }) => check(machine))
+    ).finally(() => setChecking(false))
+  }
+  const asked = useEffectEvent(checkAll)
   const worst = worstOf(app, rows, checking)
   const [open, setOpen] = useState(false)
   const { opened } = useKeptUpdates()
@@ -205,8 +225,10 @@ export function UpdateWidget({ engine }: { engine: Engine }) {
   useEffect(
     () =>
       opened.subscribe(() => {
-        setLit(opened.get().host)
+        const { host, check } = opened.get()
+        setLit(host)
         setOpen(true)
+        if (check) asked()
       }),
     [opened]
   )
@@ -270,11 +292,13 @@ export function UpdateWidget({ engine }: { engine: Engine }) {
             app={app}
             machines={machines}
             rows={rows}
-            engine={engine}
+            engineFor={engineFor}
             lit={lit}
             now={now}
             act={act}
-            setChecking={setChecking}
+            check={check}
+            checkAll={checkAll}
+            busy={busy}
           />
         </PopoverContent>
       </Popover>
@@ -327,45 +351,32 @@ function About({
   app,
   machines,
   rows,
-  engine,
+  engineFor,
   lit,
   now,
   act,
-  setChecking,
+  check,
+  checkAll,
+  busy,
 }: {
   /** Its rows and foot, where the keys start. */
   acts: RefObject<HTMLDivElement | null>
   app: AppUpdate | undefined
   machines: readonly MachineUpdates[]
   rows: readonly { machine: MachineUpdates; row: Row }[]
-  engine: Engine
+  engineFor: (host: string | undefined) => Engine
   lit?: string
   now: number
   act: (host: string | undefined, next?: Acted) => void
-  setChecking: (checking: boolean) => void
+  check: (machine: MachineUpdates) => Promise<unknown>
+  checkAll: () => void
+  busy: boolean
 }) {
-  const engineFor = useEngineFor(engine)
   const known = knownOf(app, machines, now)
   const { title, say, prs } = titleOf(rows, newestOf(app, machines), known)
   const updating = useUpdateThere(engineFor, (machine, next) =>
     act(machine.host, next)
   )
-  // Nothing looks while a machine installs or restarts.
-  const busy = rows.some(({ row }) => row.kind === "updating")
-  const check = (machine: MachineUpdates) =>
-    engineFor(machine.host)
-      .call("updates.check", {})
-      .catch(() => {})
-  // Each machine's engine looks, and this machine's app reads what its
-  // engine found; the bar turns while they do.
-  const checkAll = () => {
-    setChecking(true)
-    void Promise.all(
-      rows
-        .filter(({ machine }) => !machine.away)
-        .map(({ machine }) => check(machine))
-    ).finally(() => setChecking(false))
-  }
   const retry = (machine: MachineUpdates) => {
     act(machine.host)
     void check(machine)

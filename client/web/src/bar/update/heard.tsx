@@ -35,15 +35,18 @@ export type Heard = { said?: UpdateState; refused?: boolean }
 /** What the Window keeps of the updates for its life, one per Window
  * (#863): what each machine said, by machine (`""` for this one, a host
  * by its key), and the last ask to open the widget at a machine, with a
- * count, so the same machine asked again opens it again. */
+ * count, so the same machine asked again opens it again, and whether it
+ * asked every machine to look, as Check for updates does. */
 export type KeptUpdates = {
   heard: Store<ReadonlyMap<string, Heard>>
-  opened: Store<{ host?: string; n: number }>
+  opened: Store<Opened>
 }
+
+type Opened = { host?: string; n: number; check?: boolean }
 
 const keptUpdates = (): KeptUpdates => ({
   heard: new Store<ReadonlyMap<string, Heard>>(new Map()),
-  opened: new Store<{ host?: string; n: number }>({ n: 0 }),
+  opened: new Store<Opened>({ n: 0 }),
 })
 
 const UpdatesContext = createContext<KeptUpdates | null>(null)
@@ -97,8 +100,15 @@ export const useHeard = (): ReadonlyMap<string, Heard> =>
 /** Opens the bar's widget, at host `host`'s row, as the sidebar's "other
  * build" does (ADR 0119, decision 7). */
 export function useOpenUpdates() {
-  const { opened } = useKeptUpdates()
-  return (host?: string) => opened.set({ host, n: opened.get().n + 1 })
+  const kept = useKeptUpdates()
+  return (host?: string) => openUpdates(kept, { host })
+}
+
+/** Opens the bar's widget, which shows in Banda too while it is open:
+ * at `host`'s row, and with `check` every machine looks, as its Check now
+ * does, as Check for updates asks. */
+export function openUpdates({ opened }: KeptUpdates, ask: Omit<Opened, "n">) {
+  opened.set({ ...ask, n: opened.get().n + 1 })
 }
 
 /**
@@ -111,7 +121,8 @@ export function useOpenUpdates() {
 export function useUpdateThere(
   host: string | undefined
 ): (() => void) | undefined {
-  const { heard, opened } = useKeptUpdates()
+  const kept = useKeptUpdates()
+  const { heard } = kept
   const shown = useShownOf(host)
   const ready = useStore(
     heard,
@@ -123,11 +134,8 @@ export function useUpdateThere(
   )
   const other = shown !== undefined && otherBuild(shown.state) !== undefined
   return useMemo(
-    () =>
-      ready && other
-        ? () => opened.set({ host, n: opened.get().n + 1 })
-        : undefined,
-    [ready, other, opened, host]
+    () => (ready && other ? () => openUpdates(kept, { host }) : undefined),
+    [ready, other, kept, host]
   )
 }
 

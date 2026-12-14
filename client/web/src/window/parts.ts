@@ -34,6 +34,7 @@ import type { Closing } from "./closing"
 import type { useDocked } from "./docked"
 import type { useDrawer } from "./Drawer"
 import type { useKeptHere } from "./here"
+import { openUpdates, useKeptUpdates } from "../bar/update/heard"
 import { byHand } from "./keys"
 import type { useMenuOpening } from "./menu"
 import { openerOf, sightNow } from "./opening"
@@ -121,6 +122,7 @@ export function useParts({
   const { settings } = sheet
   const engineOf = useEngineOf()
   const kept = useContext(HostsContext)
+  const updates = useKeptUpdates()
   const orderNow = useOrderNow()
   // A Pane picked opens on the host its Project is on (ADR 0081).
   const paneOn = usePaneOn()
@@ -237,6 +239,7 @@ export function useParts({
       lookingInto(engine, machine, (verb, thread) =>
         runAction(parts, verb, thread)
       )(fingerprint),
+    checkUpdates: () => openUpdates(updates, { check: true }),
     run: (action, args, from) =>
       void runAction(parts, byHand(action, here.get().next), args, from),
     engine,
