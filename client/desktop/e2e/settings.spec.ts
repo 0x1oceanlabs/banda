@@ -336,8 +336,8 @@ test("Agents show each account as a card, its page who is signed in, and write h
   await fake.getByRole("button", { name: "Accounts", exact: true }).click()
 
   // A new entry, and taking it out.
-  await settings.getByRole("button", { name: /Add a Harness/ }).click()
-  const adding = page.getByRole("dialog", { name: "Add a Harness" })
+  await settings.getByRole("button", { name: /Add an Agent/ }).click()
+  const adding = page.getByRole("dialog", { name: "Add an Agent" })
   await adding.getByLabel("Name").fill("Other Agent")
   await expect(adding.getByLabel("ID")).toHaveValue("other-agent")
   await adding.getByLabel("Command").fill("other-acp --stdio 'a b'")

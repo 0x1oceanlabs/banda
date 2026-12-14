@@ -619,7 +619,7 @@ function NewThreads({
         variant="ghost"
         size="icon-xs"
         aria-label={`${harness.name}'s own`}
-        title="The Harness's own"
+        title="The Agent's own"
         onClick={() => change(agents.reset(start))}
       >
         <Undo2Icon />

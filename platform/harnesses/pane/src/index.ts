@@ -13,7 +13,7 @@ export type { UsageArgs } from "./UsagePane"
 const openUsage: Action = {
   id: "harnesses.usage",
   title: "Usage",
-  section: "Harnesses",
+  section: "Agents",
   run: (window) =>
     window.open(paneOf(usagePane, usagePane.start!), undefined, {
       again: false,
@@ -30,7 +30,7 @@ export const harnesses = defineModule({
     {
       id: "harnesses.limits",
       about:
-        "The room left of each Harness's best account; click for each account's limits.",
+        "The room left of each Agent's best account; click for each account's limits.",
       Widget: LimitsWidget,
     },
   ],

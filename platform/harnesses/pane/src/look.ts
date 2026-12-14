@@ -17,7 +17,7 @@ export const LOOKS: readonly { look: LimitsLook; words: string }[] = [
   { look: "icon", words: "Icon" },
   { look: "meter", words: "Meter and share" },
   { look: "number", words: "Share" },
-  { look: "providers", words: "Share of each Harness" },
+  { look: "providers", words: "Share of each Agent" },
 ]
 
 /** What a pick came to: written, or refused with the settings' words. */
@@ -33,7 +33,7 @@ export const picked = new Store<Picked | null>(null)
 export const pickLook: Action = {
   id: "harnesses.limits.look",
   title: "Show the usage limits as",
-  section: "Harnesses",
+  section: "Agents",
   unlisted: true,
   args: takes(
     {

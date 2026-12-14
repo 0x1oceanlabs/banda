@@ -10,13 +10,13 @@
     {
       "id": "harnesses.usage",
       "title": "Usage",
-      "section": "Harnesses",
+      "section": "Agents",
       "keys": []
     },
     {
       "id": "harnesses.limits.look",
       "title": "Show the usage limits as",
-      "section": "Harnesses",
+      "section": "Agents",
       "keys": [],
       "unlisted": true,
       "args": {
@@ -39,7 +39,7 @@
   "bar": [
     {
       "id": "harnesses.limits",
-      "about": "The room left of each Harness's best account; click for each account's limits."
+      "about": "The room left of each Agent's best account; click for each account's limits."
     }
   ]
 }

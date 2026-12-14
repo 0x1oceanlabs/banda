@@ -44,12 +44,15 @@ _Avoid_: user (outside code that talks to the operating system).
 
 **Agent**:
 The AI at work in one Task, through that Task's Harness. Each Task has
-its own Agent, with no name or settings of its own (ADR 0006).
+its own Agent, with no name or settings of its own (ADR 0006). In the
+window the Person reads Agent for the Harness too (below).
 
 **Harness**:
 The agent program a Task runs on, for example Claude Code or Codex. The
 engine reaches it through an adapter, ACP first. It reads what a Harness can
-do from the Harness's declared capabilities.
+do from the Harness's declared capabilities. The Person reads Agent in
+the window for it: Harness stays the word of code, methods, this page and
+what an Agent reads (Roma, 2026-12-14).
 
 **Account**:
 One sign-in of a Harness: a subscription, an API key or a gateway. In

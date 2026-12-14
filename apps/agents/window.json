@@ -303,7 +303,7 @@
     },
     {
       "id": "agents.task.account-previous",
-      "title": "Move the Task to the previous account of its Harness",
+      "title": "Move the Task to the previous account of its Agent",
       "section": "Task",
       "keys": [
         {
@@ -316,7 +316,7 @@
     },
     {
       "id": "agents.task.account-next",
-      "title": "Move the Task to the next account of its Harness",
+      "title": "Move the Task to the next account of its Agent",
       "section": "Task",
       "keys": [
         {
