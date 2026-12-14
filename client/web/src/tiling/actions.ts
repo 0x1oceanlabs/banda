@@ -55,7 +55,8 @@ import {
   reopening,
   sayRefused,
 } from "./opening"
-import { besiding, dropBeside, shownFrom } from "./beside"
+import { besiding, dropBeside } from "./beside"
+import { shownFrom } from "./card"
 import {
   across,
   carry,

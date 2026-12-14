@@ -11,11 +11,10 @@
 import type { ProjectId } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
 import type { Step } from "./arrange"
-import { besideIn, hostOf } from "./card"
+import { besideIn, hostOf, shownFrom } from "./card"
 import {
   current,
   type Entry,
-  find,
   focusEntry,
   focused,
   runOf,
@@ -92,14 +91,4 @@ export function inSight(state: Workspaces, entry: string): boolean {
     return true
   // Its host's Group, while the Thread beside is in front.
   return shown !== state && on(workspace)
-}
-
-/** `state` as the card shows it: with the focus on a Thread beside
- * another's, the focus on that one, the Group the card draws; else
- * `state`. What acts on the Group in focus, as a reopen, reads this. */
-export function shownFrom(state: Workspaces): Workspaces {
-  const now = focused(state)?.id
-  const pair = state.beside?.find((one) => one.thread === now)
-  if (!pair || !find(state, pair.host)) return state
-  return { ...focusEntry(state, pair.host), beside: state.beside }
 }
