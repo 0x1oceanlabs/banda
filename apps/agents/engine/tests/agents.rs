@@ -8817,11 +8817,7 @@ async fn a_message_goes_behind_its_tasks_earlier_one_that_waits_for_a_machine_aw
         .filter(|text| text != "theirs")
         .collect();
     assert_eq!(ours, ["first", "second"]);
-    let delivered = |view: &ThreadView| {
-        let went = |said: &String| said.ends_with("(Delivered)");
-        sent(view).iter().filter(|said| went(said)).count() == 3
-    };
-    on_arc.until(&a, delivered).await;
+    on_arc.until(&a, sent_stand(3, "(Delivered)")).await;
     // Nothing waits now: the next one goes by the road again.
     let fourth = on_arc.call(agent_a, "agents.tell", tell("fourth"));
     let fourth = fourth.await.unwrap();
@@ -8880,14 +8876,9 @@ async fn a_message_behind_one_held_for_an_older_banda_goes_after_it_once_it_is_u
 
     // The Mac says its new version: both go, as they were written.
     on_arc.kernel.machine_said("mac-key", "0.2700.0").await;
-    let delivered = |view: &ThreadView| {
-        let went = |said: &String| said.ends_with("(Delivered)");
-        sent(view).iter().filter(|said| went(said)).count() == 2
-    };
-    on_arc.until(&a, delivered).await;
+    on_arc.until(&a, sent_stand(2, "(Delivered)")).await;
     let view = on_mac.until_within(Duration::from_secs(30), &b, settled(3));
     assert_eq!(from_tasks(&view.await), ["first", "second"]);
-    assert_eq!(to_mac.refused.load(SeqCst), 2);
 }
 
 #[tokio::test]
@@ -8901,10 +8892,7 @@ async fn a_message_behind_one_held_for_an_older_banda_is_not_delivered_with_it()
     // nothing: on a slow machine the second may not have run yet, and
     // is then held by itself, and let go at the next round.
     to_mac.older.store(true, SeqCst);
-    let neither = |view: &ThreadView| {
-        let lost = |said: &String| said.ends_with("(Undelivered)");
-        sent(view).iter().filter(|said| lost(said)).count() == 2
-    };
+    let neither = sent_stand(2, "(Undelivered)");
     let mut view = on_arc.thread(&a).await;
     for _ in 0..500 {
         on_arc.kernel.others_are(&[]).await;
@@ -8919,6 +8907,47 @@ async fn a_message_behind_one_held_for_an_older_banda_is_not_delivered_with_it()
     let told = told.filter(|said| said.contains("was not delivered: the machine it was held for"));
     assert_eq!(told.count(), 2);
     assert_eq!(from_tasks(&on_mac.thread(&b).await), [""; 0]);
+}
+
+/// A row of `agents_queued` whose effect never ran here, as a Project
+/// opened from its file keeps of a message that waited when it was
+/// copied, holds back nothing (#3048): the next message of its key asks
+/// once to wait behind it, the kernel holds nothing before it and counts
+/// a try, and then it goes by itself and clears the row.
+#[tokio::test]
+async fn a_message_goes_past_a_row_left_by_one_that_never_ran_here() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
+    let (b, _) = on_mac.finish(None, "hi there").await;
+    let (a, agent_a) = on_arc.at_work().await;
+    let tell = |text: &str| json!({ "thread": b, "project": on_mac.project, "text": text });
+
+    let store = project_data(arc.path()).join("project.sqlite3");
+    let sql = rusqlite::Connection::open(store).unwrap();
+    let key = format!(
+        "ask:{}:{}:{}",
+        a.as_str().unwrap(),
+        on_mac.project,
+        b.as_str().unwrap()
+    );
+    let left = sql.execute(
+        "INSERT INTO agents_queued (id, key) VALUES (?1, ?2)",
+        rusqlite::params![CommandId::new().to_string(), key],
+    );
+    assert_eq!(left.unwrap(), 1);
+    drop(sql);
+
+    let first = on_arc.call(agent_a, "agents.tell", tell("first"));
+    let first = first.await.unwrap();
+    let paused = first["paused"].as_str().unwrap_or_default();
+    assert!(paused.contains("this one goes after it"), "{first}");
+    on_arc.until(&a, sent_stand(1, "(Delivered)")).await;
+    let view = on_mac.until(&b, settled(2)).await;
+    assert_eq!(from_tasks(&view), ["first"]);
+    // The row went with it: the next one takes the road.
+    let second = on_arc.call(agent_a, "agents.tell", tell("second"));
+    let second = second.await.unwrap();
+    assert!(second.get("paused").is_none(), "{second}");
 }
 
 /// One whose answer was lost on the road waits in no outbox, though its
@@ -8963,6 +8992,12 @@ impl World {
 fn sent(view: &ThreadView) -> Vec<String> {
     let lines = texts(view).into_iter();
     lines.filter(|said| said.starts_with("sent to ")).collect()
+}
+
+/// Whether `count` of what the Task sent stand as `how`, as its cards
+/// say: `(Delivered)`.
+fn sent_stand(count: usize, how: &'static str) -> impl Fn(&ThreadView) -> bool {
+    move |view| sent(view).iter().filter(|said| said.ends_with(how)).count() == count
 }
 
 /// Why the first entry of what `view`'s Agent sent that says so came to

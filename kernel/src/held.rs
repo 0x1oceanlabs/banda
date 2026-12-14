@@ -7,10 +7,9 @@
 //! its deadline counted from then; once that machine is in the network
 //! no more ([`Kernel::others_are`]) it ends as not delivered.
 //!
-//! A later effect of the same key may ask to wait behind it, ending its
-//! run as [`Outcome::Behind`]: then it holds as that one does, wakes with
-//! it and goes after it, and ends as not delivered with it. The kernel
-//! holds back none that does not ask.
+//! A later effect of the same key may ask to wait behind it
+//! ([`Outcome::Behind`], [`behind`]): the kernel holds back none that
+//! does not ask.
 //!
 //! [`Outcome::Held`]: crate::Outcome::Held
 //! [`Outcome::Behind`]: crate::Outcome::Behind
@@ -31,14 +30,19 @@ const NEVER: i64 = i64::MAX;
 /// machine is in the network no more.
 pub const LEFT: &str = "the machine it was held for is in your network no more";
 
+/// What holding writes on an effect that runs, whoever it is held for,
+/// with [`NEVER`] bound first: pending, due never, counting no try.
+const AT_REST: &str = "state = 'pending', boot = NULL, lease_until = NULL, attempts = 0,
+     late_from = NULL, next_at = ?1";
+
 /// Holds the effect `claim` holds for `older`, if that claim still holds
 /// it.
 pub(crate) fn hold(sql: &Connection, claim: Claim, older: &Older) -> Result<bool, Error> {
     Ok(sql.execute(
-        "UPDATE kernel_outbox SET state = 'pending', boot = NULL, lease_until = NULL,
-           attempts = 0, late_from = NULL, next_at = ?1, error = ?2, held_host = ?3,
-           held_version = ?4
-         WHERE id = ?5 AND claim = ?6 AND state = 'running'",
+        &format!(
+            "UPDATE kernel_outbox SET {AT_REST}, error = ?2, held_host = ?3, held_version = ?4
+             WHERE id = ?5 AND claim = ?6 AND state = 'running'"
+        ),
         params![
             NEVER,
             older.words(),
@@ -58,16 +62,17 @@ pub(crate) fn hold(sql: &Connection, claim: Claim, older: &Older) -> Result<bool
 /// writes: none is held for a version its machine said since.
 pub(crate) fn behind(sql: &Connection, claim: Claim) -> Result<bool, Error> {
     Ok(sql.execute(
-        "UPDATE kernel_outbox SET state = 'pending', boot = NULL, lease_until = NULL,
-           attempts = 0, late_from = NULL, next_at = ?1, error = held.error,
-           held_host = held.held_host, held_version = held.held_version
-         FROM (SELECT p.error, p.held_host, p.held_version
-               FROM kernel_outbox p JOIN kernel_outbox o
-                 ON p.module = o.module AND p.key = o.key AND p.id < o.id
-               WHERE o.id = ?2 AND p.state = 'pending' AND p.held_host IS NOT NULL
-               ORDER BY p.id DESC LIMIT 1) AS held
-         WHERE kernel_outbox.id = ?2 AND kernel_outbox.claim = ?3
-           AND kernel_outbox.state = 'running'",
+        &format!(
+            "UPDATE kernel_outbox SET {AT_REST}, error = held.error,
+               held_host = held.held_host, held_version = held.held_version
+             FROM (SELECT p.error, p.held_host, p.held_version
+                   FROM kernel_outbox p JOIN kernel_outbox o
+                     ON p.module = o.module AND p.key = o.key AND p.id < o.id
+                   WHERE o.id = ?2 AND p.state = 'pending' AND p.held_host IS NOT NULL
+                   ORDER BY p.id DESC LIMIT 1) AS held
+             WHERE kernel_outbox.id = ?2 AND kernel_outbox.claim = ?3
+               AND kernel_outbox.state = 'running'"
+        ),
         params![NEVER, claim.effect, claim.token],
     )? == 1)
 }
@@ -219,7 +224,7 @@ mod tests {
         sql.execute(
             "INSERT INTO kernel_outbox (module, kind, key, payload, state, next_at, created_at,
                claim, attempts, error, held_host, held_version)
-             VALUES (?1, 'ask', ?2, '{}', ?3, ?4, 0, 1, 2, ?5, ?5, ?6)",
+             VALUES (?1, 'ask', ?2, '{}', ?3, ?4, 0, 1, 2, ?5 || ' is older', ?5, ?6)",
             rusqlite::params![module, key, state, next_at, host, host.map(|_| "0.2690.0")],
         )
         .unwrap();
@@ -258,6 +263,12 @@ mod tests {
         assert_eq!(held_for(&sql, asks), (None, 0, 2));
         assert!(behind(&sql, asks).unwrap());
         assert_eq!(held_for(&sql, asks), (Some("devbox".to_owned()), NEVER, 0));
+        let words = sql.query_row(
+            "SELECT error FROM kernel_outbox WHERE id = ?1",
+            [asks.effect],
+            |row| row.get::<_, String>(0),
+        );
+        assert_eq!(words.unwrap(), "devbox is older");
         // Held, it is running no more: asked again, nothing is written.
         assert!(!behind(&sql, asks).unwrap());
         // Held, it is one to wait behind, and wakes with the one it is

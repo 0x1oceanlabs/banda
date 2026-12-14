@@ -59,9 +59,11 @@ pub(crate) fn behind(
 
 /// The message queued under the command `id` waits no more: it was
 /// carried, or came to nothing. Nor does what was queued under its key
-/// before it: the outbox carries a key in order, so an earlier row is of
-/// an effect that never ran here, as a Project opened from its file
-/// drops them.
+/// before it: the outbox carries a key in order, and one behind a held
+/// one waits with it ([`carry`]), so an earlier row is of an effect that
+/// never ran here, as a Project opened from its file drops them. Where
+/// one went by itself past a held one, by [`carry`]'s limit, that one's
+/// row goes too, and the next takes the road.
 fn gone(tx: &mut Tx<'_>, id: CommandId) -> Result<(), Error> {
     tx.sql().execute(
         "DELETE FROM agents_queued WHERE key = (SELECT key FROM agents_queued WHERE id = ?1)
@@ -131,8 +133,10 @@ fn after_another(sql: &Connection, id: CommandId) -> Result<bool, Error> {
 /// runs it again, and then it goes: so a row an effect that never ran
 /// here left, as in a Project opened from its file, holds back nothing.
 /// A read that fails asks too: the kernel holds it only behind one that
-/// is held. One limit: a run cut short counts a try as well, so one the
-/// engine restarted under as it asked goes by itself.
+/// is held. One limit: a try is counted too for a run cut short, and for
+/// one whose held message woke as it ran. So one the engine restarted
+/// under as it asked, or whose earlier one woke then and was held again,
+/// goes by itself.
 pub(crate) async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
     let Ok(Ask {
         id,

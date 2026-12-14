@@ -331,7 +331,7 @@ pub(crate) const CLAIMED: &str = "o.module, o.id, o.kind, o.key, o.payload, o.at
 /// its key running, whoever runs it. One held for an older machine holds
 /// back no other: what comes after it for that machine is held too. A
 /// later one of its key that must not go before it asks to wait behind it
-/// ([`Outcome::Behind`]): the kernel holds back none that does not ask.
+/// ([`Outcome::Behind`]).
 const FIRST_OF_ITS_KEY: &str = "o.id = (SELECT MIN(p.id) FROM kernel_outbox p
                  WHERE p.module = o.module AND p.key = o.key AND p.state = 'pending'
                    AND p.held_host IS NULL)
