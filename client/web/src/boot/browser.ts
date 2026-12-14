@@ -194,6 +194,7 @@ const solid = (look: Look): Look => ({
     glass: false,
     material: look.desk.material,
     sidebar: look.desk.sidebar,
+    mac_material: look.desk.mac_material,
   },
 })
 

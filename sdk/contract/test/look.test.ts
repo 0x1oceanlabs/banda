@@ -28,7 +28,12 @@ const look = (mode: Look["mode"], schemes: Look["schemes"]): Look => ({
   mode,
   schemes,
   vars: {},
-  desk: { glass: false, material: "banda", sidebar: "panel" },
+  desk: {
+    glass: false,
+    material: "banda",
+    sidebar: "panel",
+    mac_material: "popover",
+  },
   motion: DEFAULT_MOTION,
   columns: DEFAULT_COLUMNS,
   bar: DEFAULT_BAR,
