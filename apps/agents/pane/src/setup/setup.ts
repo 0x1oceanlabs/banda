@@ -42,7 +42,6 @@ export function rowOf(setup: Setup): RowWords {
   const stopped = stoppedAt(setup, HISTORY)
   if (stopped)
     return {
-      // Its first sentence: the sheet says the rest.
       // What is left, calm: the sheet says why (#3378).
       line: `${stepsLeft(setup, HISTORY)} · ${stopped.name}`,
       // The next act, as the sheet's button says it too.

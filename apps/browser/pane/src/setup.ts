@@ -33,9 +33,8 @@ export function rowOf(setup: Setup): RowWords {
   const stopped = stoppedAt(setup)
   if (stopped)
     return {
-      // A row has room for why, not for what follows from it.
-      line: `Stopped · ${(stopped.note ?? stopped.name).split(": ")[0]!.replace(/\.$/, "")}`,
-      tone: "failed",
+      // What is left, calm: the sheet says why (#3378).
+      line: `${stepsLeft(setup)} · ${stopped.name}`,
       button: "Try again",
     }
   return { line: "Not set up on this computer", button: "Set up" }

@@ -59,8 +59,7 @@ test("the row says where the setup is, and has one button or none", () => {
     step("download", "waiting"),
   ])
   expect(rowOf(stopped)).toEqual({
-    line: "Stopped · Ubuntu showed no password window",
-    tone: "failed",
+    line: "2 steps left · Allow",
     button: "Try again",
   })
   expect(rowOf(setup([]))).toEqual({ line: "Not on this system yet" })

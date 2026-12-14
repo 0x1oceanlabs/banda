@@ -31,14 +31,13 @@ export type SetupOf = {
   output: string
 }
 
-/** Who a row's colour calls: the Person, or no one, as it is broken or
- * ready. */
-export type Tone = "asks" | "failed" | "ready"
+/** Who a row's colour calls: the Person, or no one, as it is ready. A
+ * setup is never drawn as broken (#3378). */
+export type Tone = "asks" | "ready"
 
 /** The class of each tone. */
 export const TONE: Readonly<Record<Tone, string>> = {
   asks: "text-attention",
-  failed: "text-destructive",
   ready: "text-added",
 }
 

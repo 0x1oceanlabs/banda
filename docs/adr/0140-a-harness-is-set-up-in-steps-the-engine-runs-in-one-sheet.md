@@ -95,6 +95,9 @@ card (decision 6). A terminal is the part such a Person cannot read.
    Older than Banda needs (Update), Can't tell (Check again), and ready,
    with who is signed in. It shows where 0059 said: New Thread until one
    Harness is ready, Settings, and a Thread whose turn needs it.
+   _Amended 2026-12-14 (Roma, #3378): stopped, the row is calm, with
+   what is left and the next act: "One step left · Sign in" (Sign in
+   again), in no colour of alarm._
 
 7. **Set up opens a sheet of the steps**, on the Top layer. _This
    replaces ADR 0059's decision 5, "no wizard"._
@@ -102,6 +105,11 @@ card (decision 6). A terminal is the part such a Person cannot read.
      line. One button starts them all. Nothing asks for Next.
    - Colour is for calls alone: orange on the step that waits for the
      Person, red on one that failed, green on one that is done.
+     _Amended 2026-12-14 (Roma, #3378): no step is drawn as broken. One
+     that did not finish waits as before it ran ("Not yet"), with its
+     reason in a grey line; the history's step is "Off for now"; the head
+     says what is left and that nothing is lost. Orange stays for the
+     step that waits for the Person._
    - Closing the sheet stops nothing: the row says where the setup is,
      and Show opens it again.
    - Ready, its button is "Write the first message".
@@ -109,7 +117,8 @@ card (decision 6). A terminal is the part such a Person cannot read.
 8. **What an installer prints is under Details**, in the sheet. _This
    replaces ADR 0059's decision 6, the terminal Pane beside the card._
    It opens by itself on a step that failed, under one sentence of why,
-   with Copy details. A Person who would rather run the command reads it
+   with Copy details. _Amended 2026-12-14 (Roma, #3369): it stays closed
+   until the Person opens it._ A Person who would rather run the command reads it
    there.
 
 9. **The window knows no Harness.** It draws the steps the engine gave,
