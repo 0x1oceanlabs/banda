@@ -54,6 +54,9 @@ fail() {
   cat "$BANDA_STATE/logs/engine.log" >&2 || true
   exit 1
 }
+# The engine a round started, stopped however the script ends.
+served=
+trap '[[ -z $served ]] || kill "$served" 2>/dev/null || true' EXIT
 # An answer's field, by name, with no jq: the image has none.
 field() { grep -o "\"$1\":\"[^\"]*\"" | head -1 | cut -d'"' -f4; }
 # The methods a `banda` has, a name a line, as it lists them without an
@@ -71,7 +74,7 @@ round() {
   export BANDA_STATE=$HOME/$1/state BANDA_CONFIG=$HOME/$1/config BANDA_CACHE=$HOME/$1/cache
   mkdir -p "$BANDA_STATE" "$BANDA_CONFIG" "$BANDA_CACHE"
   "$engine" serve >"$HOME/$1.out" 2>&1 &
-  local served=$!
+  served=$!
   for _ in $(seq 120); do
     [[ -f $BANDA_STATE/engine.json ]] && break
     kill -0 $served 2>/dev/null || fail "banda serve ended: $(cat "$HOME/$1.out")"
@@ -82,9 +85,11 @@ round() {
   "$caller" status >"$HOME/$1.status" || fail "the $2 banda opens no session with the $1 engine"
   echo "a session: $(field version <"$HOME/$1.status") serves, $(field channel <"$HOME/$1.status")"
 
-  local project
-  project=$("$caller" call projects.create "{\"name\":\"Work $1\"}" | field id)
-  [[ -n $project ]] || fail "projects.create named no Project"
+  local made project
+  made=$("$caller" call projects.create "{\"name\":\"Work $1\"}" 2>&1) ||
+    fail "projects.create was refused: $made"
+  project=$(field id <<<"$made")
+  [[ -n $project ]] || fail "projects.create named no Project: $made"
   "$caller" call agents.tasks '{}' --project "$project" | grep -q '"tasks"' ||
     fail "agents.tasks listed no Tasks"
   echo "a Project made and its Tasks listed"
@@ -103,7 +108,10 @@ round() {
   fi
 
   "$engine" stop --force
-  wait $served || fail "banda serve ended with $?: $(cat "$HOME/$1.out")"
+  local code=0
+  wait "$served" || code=$?
+  served=
+  ((code == 0)) || fail "banda serve ended with $code: $(cat "$HOME/$1.out")"
 }
 
 round old new
