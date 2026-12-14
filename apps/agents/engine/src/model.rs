@@ -1426,8 +1426,9 @@ pub struct TaskCard {
     #[ts(optional, as = "Option<Vec<String>>")]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waits_on: Vec<String>,
-    /// Banda opens it no turn more until its Person writes: it took as
-    /// many in a row as Banda opens (`waits::quiet`). Left out when not.
+    /// Banda opens it no turn more for news, having opened as many in a
+    /// row as it does (`waits::quiet`): the news is only posted there
+    /// until its Person or a Task writes to it. Left out when not.
     #[ts(optional, as = "Option<bool>")]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quiet: bool,
@@ -1483,14 +1484,16 @@ pub struct ThreadList {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub went: Vec<Went>,
     /// With `short`: this Project's Tasks as cards, the latest first, at
-    /// most 50, those archived left out.
+    /// most 50, those archived left out; with `task` or `started`, those
+    /// asked for, cut by no count.
     #[ts(as = "Option<Vec<TaskCard>>", optional)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cards: Vec<TaskCard>,
     /// With `scope: person`: the Tasks of your Person's other Projects, of
     /// this machine and their others, as cards, the latest first: 50, or
-    /// with `waits` all that wait; none archived (ADR 0166 d4); a card of
-    /// another machine says it (`machine`).
+    /// with `waits` all that wait, or all asked for by `task` or
+    /// `started`; none archived (ADR 0166 d4); a card of another machine
+    /// says it (`machine`).
     #[ts(as = "Option<Vec<TaskCard>>", optional)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub elsewhere: Vec<TaskCard>,
@@ -1499,8 +1502,8 @@ pub struct ThreadList {
     #[ts(as = "Option<Vec<String>>", optional)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub away: Vec<String>,
-    /// With `waits`: the machines that answered but did not say they gave
-    /// every Task that waits, so some may be missing.
+    /// With `waits`, `task` or `started`: the machines that answered but
+    /// did not say they gave every Task asked for, so some may be missing.
     #[ts(as = "Option<Vec<String>>", optional)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub partly: Vec<String>,

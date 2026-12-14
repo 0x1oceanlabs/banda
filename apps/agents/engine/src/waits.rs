@@ -53,6 +53,7 @@
 //! with no other turn between, the news is only shown, and the Task is
 //! the Person's again.
 
+use crate::cards::CARDS;
 use crate::model::{
     Body, Fact, Item, ItemId, ListedThread, Opener, ThreadId, TurnId, TurnState, WaitsOn,
 };
@@ -770,26 +771,33 @@ fn told_waits(latest: &[(Opener, TurnState)]) -> bool {
         .any(|&(opener, state)| opener == Opener::Told && state == TurnState::Queued)
 }
 
-/// Whether Banda opens `thread` no turn more until its Person writes: its
-/// latest [`IN_A_ROW`] turns are all Banda's news, or all tells. Its card
-/// says so (#3447), so one who leads sees it before a refusal.
+/// Whether Banda opens `thread` no turn more for news: it opened its
+/// latest [`IN_A_ROW`] by telling its Agent news, and only posts the next
+/// ([`tell`]) until a turn of another kind comes, as its Person's word or
+/// a Task's message. Its card says so (#3447), so one who leads sees it.
 pub fn quiet(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
     let openers = store::latest_openers(sql, thread, IN_A_ROW)?;
-    let tells = (openers.iter()).take_while(|&&(opener, _)| opener == Opener::Tell);
-    Ok(told_in_a_row(&openers) >= IN_A_ROW || tells.count() >= IN_A_ROW)
+    Ok(told_in_a_row(&openers) >= IN_A_ROW)
 }
 
 /// Those of `threads` a card is made of (`asked` keeps it, none archived)
-/// that are [`quiet`].
+/// that are [`quiet`]. With no Task named and not what waits, only the
+/// latest [`CARDS`] and the pinned are read for it, as only they get a
+/// card: one behind them is cut whatever it says.
 pub fn quiet_of(
     sql: &Connection,
     threads: &[ListedThread],
     asked: crate::cards::CardsOf,
 ) -> Result<HashSet<ThreadId>, Error> {
-    let mut found = HashSet::new();
+    let all = asked.waits || asked.chosen();
+    let (mut found, mut at) = (HashSet::new(), 0);
     for task in threads {
         let id = task.thread.id;
-        if !task.is_archived() && asked.keeps(id, task.parent) && quiet(sql, id)? {
+        if task.is_archived() || !asked.keeps(id, task.parent) {
+            continue;
+        }
+        at += 1;
+        if (all || at <= CARDS || task.pinned.is_some()) && quiet(sql, id)? {
             found.insert(id);
         }
     }

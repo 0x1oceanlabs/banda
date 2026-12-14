@@ -14,14 +14,16 @@ export type ThreadList = { at: number, tasks: Array<ListedThread>,
 went?: Array<Went>, 
 /**
  * With `short`: this Project's Tasks as cards, the latest first, at
- * most 50, those archived left out.
+ * most 50, those archived left out; with `task` or `started`, those
+ * asked for, cut by no count.
  */
 cards?: Array<TaskCard>, 
 /**
  * With `scope: person`: the Tasks of your Person's other Projects, of
  * this machine and their others, as cards, the latest first: 50, or
- * with `waits` all that wait; none archived (ADR 0166 d4); a card of
- * another machine says it (`machine`).
+ * with `waits` all that wait, or all asked for by `task` or
+ * `started`; none archived (ADR 0166 d4); a card of another machine
+ * says it (`machine`).
  */
 elsewhere?: Array<TaskCard>, 
 /**
@@ -30,8 +32,8 @@ elsewhere?: Array<TaskCard>,
  */
 away?: Array<string>, 
 /**
- * With `waits`: the machines that answered but did not say they gave
- * every Task that waits, so some may be missing.
+ * With `waits`, `task` or `started`: the machines that answered but
+ * did not say they gave every Task asked for, so some may be missing.
  */
 partly?: Array<string>, 
 /**

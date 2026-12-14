@@ -1578,29 +1578,18 @@ fn write_fact(
 /// The handlers of the module's methods, one each (ADR 0014).
 impl Agents {
     async fn tasks(&self, call: Call, listing: Listing) -> Result<ThreadList, Refusal> {
-        // The Tasks one started come as cards, as one named with `short` does.
-        let short = listing.short || listing.started;
-        let whole = !short && !listing.waits;
-        let alone = whole && listing.limit.is_none() && listing.scope == model::Scope::Project;
-        if listing.task.is_some() && !short && !alone {
-            return Err(Refusal::invalid(
-                "`task` alone reads one Task's row as the list has it; with `short`, its card, with `scope` too.",
-            ));
-        }
         let agent = call.participant().agent();
-        if listing.started && agent.is_none() {
-            return Err(Refusal::invalid(
-                "`started` is an Agent's: the Tasks its own Task started.",
-            ));
-        }
+        let short = cards::asked_short(&listing, agent.is_some())?;
+        let whole = !short && !listing.waits;
         let doing = self.live.doings().now(call.project().id());
         // Cut after: the cards leave the archived out first, `waits` all but those that wait.
         let read = listing.limit.filter(|_| whole);
-        let only = listing.task.filter(|_| !short);
+        // One Task's row or card reads that Task alone.
+        let only = listing.task;
         let (task, waits) = (listing.task.filter(|_| short), listing.waits);
         let listed = move |sql: &_| {
             let threads = listing::listed(sql, &doing, only, read)?;
-            let went = if only.is_some() {
+            let went = if only.is_some_and(|_| !short) {
                 Vec::new()
             } else {
                 store::left(sql)?

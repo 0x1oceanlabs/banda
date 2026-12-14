@@ -12,4 +12,9 @@ waits: boolean, cards: Array<TaskCard>,
 /**
  * It had more than [`WAITING`], and gave the latest.
  */
-cut: boolean, };
+cut: boolean, 
+/**
+ * Asked for Tasks by name too, it kept only those: an engine from
+ * before does not, and says no such word.
+ */
+chosen?: boolean, };
