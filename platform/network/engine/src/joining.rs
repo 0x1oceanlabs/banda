@@ -102,7 +102,7 @@ impl From<Refusal> for Stop {
 /// The other machine, asked on the session a hold keeps there, which it
 /// keeps heard, so the hold lasts while a unite asks.
 pub(crate) struct Far {
-    asks: mpsc::UnboundedSender<AskedThere>,
+    asks: mpsc::Sender<AskedThere>,
     _heard: watch::Receiver<Held>,
 }
 
@@ -119,16 +119,17 @@ impl Far {
             params,
             answer,
         };
-        if self.asks.send(asked).is_err() {
-            return Err(Stop::Unanswered(method));
-        }
-        match tokio::time::timeout(ASK_MOST, answered).await {
-            Ok(Ok(Ok(value))) => serde_json::from_value(value).map_err(|error| {
+        let asked = async {
+            self.asks.send(asked).await.ok()?;
+            answered.await.ok()
+        };
+        match tokio::time::timeout(ASK_MOST, asked).await {
+            Ok(Some(Ok(value))) => serde_json::from_value(value).map_err(|error| {
                 Stop::There(Refusal::invalid(format!(
                     "it answered {method} in a form this Banda does not read: {error}"
                 )))
             }),
-            Ok(Ok(Err(Some(refusal)))) => Err(Stop::There(refusal)),
+            Ok(Some(Err(Some(refusal)))) => Err(Stop::There(refusal)),
             _ => Err(Stop::Unanswered(method)),
         }
     }
@@ -586,7 +587,7 @@ mod tests {
     /// The machine `there`, as a hold there asks it: each method asked is
     /// kept, and answered as `answers` says.
     fn far(there: &Paired, answers: Answers) -> (Far, Arc<Mutex<Vec<&'static str>>>) {
-        let (asks, mut asked) = mpsc::unbounded_channel::<AskedThere>();
+        let (asks, mut asked) = mpsc::channel::<AskedThere>(crate::holding::ASKS_MOST);
         let (there, said) = (there.clone(), Arc::new(Mutex::new(Vec::new())));
         let kept = said.clone();
         tokio::spawn(async move {
