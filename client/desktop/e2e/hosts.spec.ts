@@ -1869,10 +1869,12 @@ test("with arc away, the Banda menu's words for a new Thread on arc are refused 
 })
 
 /** A time the window wrote, as a pattern that holds across midnight: the
- * weekday `clock()` writes for another day may come or go, "Mon 00:05" or
- * "00:05" (#1723, #1397). */
-const anyDay = (said: string): string =>
-  `(\\w{3} )?${said.replace(/^\w{3} /, "")}`
+ * weekday `clock()` writes for another day, in the system's words, may
+ * come or go, "Mon 00:05" or "00:05" (#1723, #1397). */
+const anyDay = (said: string): string => {
+  const time = said.replace(/^[^\s\d]+,? /, "")
+  return `([^\\s\\d]+,? )?${time.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`
+}
 
 /** `at` today as the page's clock says it by 24 hours: "14:02". */
 const clockAt = (page: Page, at: number): Promise<string> =>
@@ -2327,7 +2329,10 @@ test("what waits for arc is this device's: the window started again with arc awa
   const waits = thread.getByRole("list", { name: "Waiting for arc" })
   await expect(waits.getByRole("listitem")).toHaveCount(1)
   await expect(waits).toContainText(words)
-  await expect(waits).toContainText(`Waits for arc · ${until}`)
+  const waitsUntil = new RegExp(
+    `Waits for arc · until ${anyDay(until.slice("until ".length))}`
+  )
+  await expect(waits).toContainText(waitsUntil)
   await expect(waits.getByRole("button", { name: "Edit" })).toBeVisible()
   await expect(waits.getByRole("button", { name: "Cancel" })).toBeVisible()
   // Nothing above it: the window has not read the Thread from arc.
@@ -2357,9 +2362,7 @@ test("what waits for arc is this device's: the window started again with arc awa
   await expect(pill).toHaveText("arc is away · 1 waiting", { timeout: 30_000 })
   await page.clock.fastForward("03:00")
   await expect(pill).toHaveText("arc is away · 1 waiting")
-  await expect(waits).toContainText(
-    new RegExp(`Waits for arc · until ${anyDay(until.slice("until ".length))}`)
-  )
+  await expect(waits).toContainText(waitsUntil)
   await shot(page, "h5e-7")
 
   // arc back: it goes once, by the ID it was queued with, and arc's
