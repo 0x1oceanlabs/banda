@@ -257,7 +257,9 @@ export class Page {
     return this.shownAt
   }
 
-  /** Downloads `url` from the page, as a link to it would. */
+  /** Downloads `url` from the page, as a link to it would: a local file
+   * the desktop refused, downloaded again within its 2 s, is saved
+   * (`apps/browser/desktop/src/profile.ts`, `AGAIN_IN`). */
   download(url: string): void {
     // Attached, as a page the desktop told of is.
     try {
