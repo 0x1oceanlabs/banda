@@ -164,15 +164,19 @@ pub fn moved(engine: &Path) -> Option<Moved> {
 
 /// The copy the engine that runs `version` moved onto and came back
 /// from, at `now`: the last move went from `version`, less than
-/// [`HISTORY_MS`] ago, and its copy never said it arrived. It crashed as
-/// it started, and the engine's unit, or job, started the copy before
-/// again. A move older than that is history: what runs now came some
-/// other way.
+/// [`BACK_MS`] ago, and its copy never said it arrived. It crashed as it
+/// started, or the guard put it back, and the copy before started again.
+/// A move older than that is history: what runs now came some other way.
 pub fn came_back(engine: &Path, version: &str, now: i64) -> Option<String> {
     let moved = moved(engine)?;
     let back = moved.from == version && moved.to != version && !moved.arrived;
-    (back && now - moved.at < HISTORY_MS).then_some(moved.to)
+    (back && now - moved.at < BACK_MS).then_some(moved.to)
 }
+
+/// How long after a move the copy before, started again, came back from
+/// it: twice the longest the guard waits ([`HISTORY_MS`]), so one it put
+/// back at the end of that wait is still a come-back.
+const BACK_MS: i64 = 2 * HISTORY_MS;
 
 /// Says in `engine/moved` that the copy that runs `version` arrived, when
 /// the last move went onto it: whole or not at all.
@@ -493,7 +497,7 @@ mod tests {
         assert!(!opened(root.path(), ONE, None).await);
         assert_eq!(kept_aside([machine.clone()], to), Vec::<PathBuf>::new());
         assert_eq!(
-            came_back(&engine, "0.1.0", 1_000 + HISTORY_MS),
+            came_back(&engine, "0.1.0", 1_000 + BACK_MS),
             None,
             "history"
         );

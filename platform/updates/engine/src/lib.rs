@@ -300,6 +300,9 @@ struct Held {
     /// The copy this start came back from, and the machine's folder: what
     /// it says while it runs ([`Updates::came_back_words`]).
     came_back: std::sync::OnceLock<(String, PathBuf)>,
+    /// The stores the kernel set aside then, and when they were last
+    /// looked for: at most once a minute, as a look's lines come often.
+    kept_aside: std::sync::Mutex<(i64, Vec<PathBuf>)>,
     /// How it moves onto a copy, and what it waits for; none in a test
     /// that only looks.
     restarting: Option<Restarting>,
@@ -373,6 +376,7 @@ impl Updates {
             looking: tokio::sync::Mutex::new(()),
             started: AtomicBool::new(false),
             came_back: std::sync::OnceLock::new(),
+            kept_aside: std::sync::Mutex::new((i64::MIN, Vec::new())),
             restarting: None,
             program: None,
             lacks: false,
@@ -795,6 +799,7 @@ impl Updates {
         }
         let bad = guard::bad(&self.0.banda.engine);
         let stale = (said.ready.as_ref()).is_some_and(|ready| bad.contains(ready));
+        let back = self.came_back_words();
         self.0.state.send_modify(|state| {
             state.newest.clone_from(&said.newest);
             state.looked = said.looked;
@@ -802,7 +807,10 @@ impl Updates {
             state.ready = said.ready.clone().filter(|_| !stale);
             state.chosen.clone_from(&said.chosen);
             if !stale {
-                state.failed = self.came_back_words().or_else(|| said.failed.clone());
+                state.failed = match (back, &said.failed) {
+                    (Some(back), Some(failed)) => Some(format!("{back}. {failed}")),
+                    (back, failed) => back.or_else(|| failed.clone()),
+                };
             }
             state.off.clone_from(&said.off);
             state.published = said.published;
@@ -838,14 +846,22 @@ impl Updates {
 
     /// What this start says while it runs, when it came back from a copy:
     /// that the copy did not start, and where the kernel kept what it
-    /// wrote, as it set aside each store that copy stepped. Read again
-    /// each time, as the Projects open after the machine.
+    /// wrote, as it set aside each store that copy stepped. Looked for
+    /// again at most once a minute, as the Projects open after the machine.
     fn came_back_words(&self) -> Option<String> {
         let (to, machine) = self.0.came_back.get()?;
-        let projects =
-            (self.0.banda.engine.parent()).and_then(|data| data.join("projects").read_dir().ok());
-        let folders = (projects.into_iter().flatten().flatten()).map(|entry| entry.path());
-        let kept = guard::kept_aside(std::iter::once(machine.clone()).chain(folders), to);
+        let now = banda_kernel::now_ms();
+        let mut kept = (self.0.kept_aside.lock()).unwrap_or_else(|poisoned| poisoned.into_inner());
+        if now.saturating_sub(kept.0) >= 60_000 {
+            let projects = (self.0.banda.engine.parent())
+                .and_then(|data| data.join("projects").read_dir().ok());
+            let folders = (projects.into_iter().flatten().flatten()).map(|entry| entry.path());
+            *kept = (
+                now,
+                guard::kept_aside(std::iter::once(machine.clone()).chain(folders), to),
+            );
+        }
+        let kept = &kept.1;
         let running = &self.0.banda.version;
         let mut said = format!("{to} did not start: Banda went back to {running}");
         if !kept.is_empty() {
@@ -1761,7 +1777,9 @@ mod tests {
         // dev.11 ran, said so, and stopped; dev.10 was started after it.
         moved_onto_the_copy(&machine);
         guard::keep_arrived(&machine.engine, "0.1.0-dev.11");
-        machine.updates.back_from_a_copy(&machine.engine);
+        machine
+            .updates
+            .back_from_a_copy(tempfile::tempdir().unwrap().path());
         let state = machine.updates.watch().borrow().clone();
         assert_eq!(state.ready.as_deref(), Some("0.1.0-dev.11"));
         assert_eq!(state.failed, None);

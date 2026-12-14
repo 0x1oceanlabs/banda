@@ -54,9 +54,10 @@ impl KernelBuilder {
         self
     }
 
-    /// That this start comes back from `version`, a newer build that did
-    /// not start: a store it stepped is set aside, and the copy from
-    /// before its steps opens in its place (`store/before.rs`, #3373).
+    /// That this start comes back from `version`, a newer build: a store
+    /// it stepped past what this build knows is set aside, and what was
+    /// kept of it before those steps opens in its place
+    /// (`store/before.rs`, #3373).
     pub fn back_from(mut self, version: impl Into<String>) -> Self {
         self.back_from = Some(version.into());
         self

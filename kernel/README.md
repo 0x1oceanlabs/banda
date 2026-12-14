@@ -1089,9 +1089,10 @@ copy was not, the kernel:
 Nothing is deleted. A move that fails puts back those made before it, and
 the store is refused with where it is; one a crash cut short is finished
 as the store next opens, so no store opens empty in the place of one set
-aside. Without both conditions, a store a
-newer build stepped is refused, or opens with its newer modules off, as
-before; so is one whose copy does not fit, refused in words that name it.
+aside. Without both, a come-back and a store stepped past what this build
+knows, a store a newer build stepped is refused, or opens with its newer
+modules off, as before; so is one whose copy does not fit, refused in
+words that name it.
 
 To go back by hand:
 

@@ -2142,10 +2142,10 @@ mod tests {
     /// The stores in `dir`, by name, without SQLite's files beside them.
     fn stores_in(dir: &tempfile::TempDir) -> Vec<String> {
         let names = std::fs::read_dir(dir.path()).unwrap().flatten();
-        let mut names: Vec<String> = (names
-            .map(|entry| entry.file_name().to_string_lossy().into_owned()))
-        .filter(|name| !name.ends_with("-wal") && !name.ends_with("-shm"))
-        .collect();
+        let mut names: Vec<String> = names
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| !name.ends_with("-wal") && !name.ends_with("-shm"))
+            .collect();
         names.sort();
         names
     }

@@ -112,15 +112,16 @@ pub(super) fn back_by(
         return Ok(());
     };
     let was = beside(path);
-    if !was.exists() || !matches!(ahead(&was, modules), Ok(None)) {
-        if !kernel_ahead {
-            return Ok(());
-        }
-        return Err(Refusal::conflict(format!(
-            "Banda {from} did not start and Banda came back from it, but this store was stepped by it, and what was kept of it from before, {}, is not what this Banda opens. A Banda newer than {from} that starts here opens the store.",
-            was.display()
-        ))
-        .into());
+    let fits = was.exists() && matches!(ahead(&was, modules), Ok(None));
+    if !fits {
+        return match kernel_ahead {
+            false => Ok(()),
+            true => Err(Refusal::conflict(format!(
+                "This store was stepped by Banda {from}, past what this Banda knows, and what was kept of it from before, {}, is not what this Banda opens. A Banda newer than {from} opens the store.",
+                was.display()
+            ))
+            .into()),
+        };
     }
     let aside = named(path, &format!(".from-{}-{}", cleaned(from), stamp(at)));
     // The store first, then its log and index beside it, so a log never
@@ -139,7 +140,7 @@ pub(super) fn back_by(
                 Err(_) => format!("it is at {}", aside.display()),
             };
             return Err(Refusal::conflict(format!(
-                "Banda {from} did not start, and this store could not be taken back to what it was before it ({error}): {state}. Start Banda again once that is put right."
+                "This store, stepped by Banda {from}, could not be taken back to what it was before ({error}): {state}. Start Banda again once that is put right."
             ))
             .into());
         }
@@ -177,8 +178,9 @@ pub(super) fn finish(path: &Path) -> Result<(), Error> {
         return Ok(());
     };
     for suffix in ["-wal", "-shm"] {
-        if named(path, suffix).exists() {
-            crate::host::rename(&named(path, suffix), &named(&aside, suffix))?;
+        let beside_it = named(path, suffix);
+        if beside_it.exists() {
+            crate::host::rename(&beside_it, &named(&aside, suffix))?;
         }
     }
     crate::host::rename(&was, path)?;
