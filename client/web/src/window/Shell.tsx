@@ -54,7 +54,7 @@ import { KeysInForce } from "@banda/ui/hooks/use-key-of"
 import { ThreadMenus } from "../titles/ThreadMenu"
 import { device } from "../boot"
 import { bare, PhoneForm } from "../phone"
-import { Card, Side } from "../next"
+import { Card, Side, sidesOf } from "../next"
 import { useWhich } from "./which"
 import { PushTap } from "../devices/PushTap"
 import { useKeyRouter, useKeys } from "./keys"
@@ -157,15 +157,11 @@ export function Shell({
   // The new window draws its own list, kept shown as the docked one is.
   const docks = narrow ? over || bare(workspaces) : sidebar
   const sidebarShown = docks && !zoomed && !next
-  // Narrow, the new window shows one at a time: the list across, or the
-  // card, and the list where nothing is focused (#2742, row 95).
-  const single = next && narrow
-  const sideShown =
-    next && !zoomed && (single ? over || focusedId === undefined : sidebar)
-  const overCard = single && sideShown
+  // The new window's own list beside its card (`next/sides.ts`).
+  const sides = sidesOf(next, narrow, over, sidebar, !!zoomed, !!focusedId)
   // Where the Person is (ADR 0087, decision 4), and what the Apps list,
   // as the Apps' code reads them.
-  const sided = sidebarShown || sideShown
+  const sided = sidebarShown || sides.shown
   const around = { sidebar: sided, next, home, machine, flow, projects }
   const here = useKeptHere(drawnNow, around, showsOf)
   // The Panes in windows of their own (ADR 0025, decision 9): main keeps
@@ -239,7 +235,7 @@ export function Shell({
   // What draws the Panes takes, the layout the Person knows and the new.
   const tiles = { modules, projectOf, shows, marked, away, frame }
   const covered = overview || drawer.shown
-  const sideWidth = sideShown && !overCard ? sidebarWidth : 0
+  const sideWidth = sides.shown && !sides.across ? sidebarWidth : 0
   // What is asked from outside the window, it does, as for its own.
   useAsked(parts, frame.open)
   return (
@@ -250,7 +246,7 @@ export function Shell({
         tiled={{ store: tiling.store, aside, flow, menus, names: tiling.names }}
         run={parts.run}
       >
-        <PhoneForm projects={projects} single={single}>
+        <PhoneForm projects={projects} single={sides.single}>
           <ThreadMenus engine={engine} projects={projects}>
             <TopPart shell={parts} />
             <PushTap projects={projects} />
@@ -267,12 +263,12 @@ export function Shell({
                 className="relative flex min-h-0 flex-1"
                 data-sidebar-shown={(sidebarShown && !narrow) || undefined}
               >
-                {sideShown && (
+                {sides.shown && (
                   <Side
                     docked={docked}
                     engine={engine}
                     projects={projects}
-                    across={overCard}
+                    across={sides.across}
                   />
                 )}
                 {sidebarShown && (
@@ -294,7 +290,7 @@ export function Shell({
                       {...tiles}
                       closing={closing}
                       // The list across it keeps the keys from it.
-                      covered={covered || overCard}
+                      covered={covered || sides.across}
                       inset={sideWidth}
                       zoomed={zoomed}
                     />

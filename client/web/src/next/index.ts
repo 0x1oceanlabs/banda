@@ -10,3 +10,4 @@
  */
 export { Card } from "./Card"
 export { Side } from "./Side"
+export { sidesOf } from "./sides"
