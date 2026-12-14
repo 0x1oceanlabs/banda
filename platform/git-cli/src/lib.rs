@@ -974,11 +974,14 @@ mod tests {
             run.wait().unwrap();
             None
         };
+        // One that ends returns at once; its wait is long, as each tick
+        // runs `pgrep`, which a loaded runner makes slow (#3517).
+        let ending = 30.0;
         // Closed with no Git: refused, once it has been gone a while.
-        assert_eq!(ends("closed", Some(0.8), None, 5.0), Some(3));
+        assert_eq!(ends("closed", Some(0.8), None, ending), Some(3));
         // Git comes while it runs, or soon after it ends: done.
-        assert_eq!(ends("installed", Some(1.0), Some(0.3), 5.0), Some(0));
-        assert_eq!(ends("after", Some(0.2), Some(0.4), 5.0), Some(0));
+        assert_eq!(ends("installed", Some(1.0), Some(0.3), ending), Some(0));
+        assert_eq!(ends("after", Some(0.2), Some(0.4), ending), Some(0));
         // Still running, however long: it waits.
         assert_eq!(ends("slow", Some(3.0), None, 1.5), None);
         // Never seen: it waits, as before.
