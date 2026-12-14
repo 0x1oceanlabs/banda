@@ -120,17 +120,18 @@ export function keepProfile(
     if (!file || !page || !mine(from)) return keep(window, item)
     // The tab's Pane could not show it, and downloads it again: saved.
     const again = `${from.id} ${url}`
+    const now = Date.now()
     const until = told.get(again) ?? 0
     told.delete(again)
-    if (until > Date.now()) return keep(window, item)
+    if (until > now) return keep(window, item)
     // A local file Chromium will not show, from the Person's own tab: its
     // Pane shows it in Banda where it can, and nothing is written; where
     // it cannot, it downloads it again from the tab (#2763). Chromium may
     // have written a small file whole before a pause, so it is refused
     // here rather than held.
     event.preventDefault()
-    for (const [each, by] of told) if (by <= Date.now()) told.delete(each)
-    told.set(again, Date.now() + AGAIN_IN)
+    for (const [each, by] of told) if (by <= now) told.delete(each)
+    told.set(again, now + AGAIN_IN)
     tellPage(page, BROWSER_BRIDGE.listen, {
       kind: "file",
       from: from.id,
@@ -163,11 +164,11 @@ function keep(window: Window["Service"]["now"], item: DownloadItem): void {
     })
   // Chromium says it on every piece received: the row hears it at most
   // a few times a second, and always at the end.
-  let told = 0
+  let last = 0
   tell()
   item.on("updated", () => {
-    if (Date.now() - told < TELL_EVERY) return
-    told = Date.now()
+    if (Date.now() - last < TELL_EVERY) return
+    last = Date.now()
     tell()
   })
   item.once("done", tell)
