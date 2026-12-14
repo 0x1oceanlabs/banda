@@ -183,7 +183,7 @@ pub struct ChangedLines {
     pub removed: u32,
 }
 
-/// What `tasks` takes. None at all lists this Project's.
+/// What `tasks` takes.
 #[derive(Clone, Copy, Debug, Default, Serialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "agents/")]
 pub struct Listing {
@@ -194,7 +194,7 @@ pub struct Listing {
     #[ts(optional)]
     #[serde(default)]
     pub limit: Option<u16>,
-    /// As short cards in `cards`, none archived: a few words each.
+    /// As short cards.
     #[ts(optional, as = "Option<bool>")]
     #[serde(default)]
     pub short: bool,
@@ -202,15 +202,19 @@ pub struct Listing {
     #[ts(optional, as = "Option<bool>")]
     #[serde(default)]
     pub waits: bool,
-    /// That one Task alone: its row as the whole list has it, with the
-    /// Arcs' sum, which a list reads again of one row (P4-1b): no row
-    /// where this Project has no such Task, as one deleted. Refused beside
-    /// `scope`, `limit`, `short` or `waits`.
-    /// A window's: an Agent's `tasks` says it not.
+    // With `short`, its card, wherever it is with `scope: person`.
+    // Without, its row as the whole list has it, of this Project only,
+    // which a window reads again of one row (P4-1b): no row where it has
+    // no such Task, and refused beside `scope`, `limit` or `waits`. The
+    // tools' words have a budget, so the tool says the short of it.
+    /// That Task; with `short`, its card.
     #[ts(optional)]
     #[serde(default)]
-    #[schemars(skip)]
     pub task: Option<ThreadId>,
+    /// Only those you started, as cards.
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default)]
+    pub started: bool,
 }
 
 /// Read from `null` too, as the CLI sends a call with no parameters.
@@ -228,6 +232,8 @@ impl<'de> Deserialize<'de> for Listing {
             waits: Option<bool>,
             #[serde(default)]
             task: Option<ThreadId>,
+            #[serde(default)]
+            started: Option<bool>,
         }
         let given = Option::<Given>::deserialize(deserializer)?.unwrap_or_default();
         Ok(Listing {
@@ -236,6 +242,7 @@ impl<'de> Deserialize<'de> for Listing {
             short: given.short.unwrap_or_default(),
             waits: given.waits.unwrap_or_default(),
             task: given.task,
+            started: given.started.unwrap_or_default(),
         })
     }
 }

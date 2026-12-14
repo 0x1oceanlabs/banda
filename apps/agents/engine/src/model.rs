@@ -1369,7 +1369,7 @@ pub struct WhySupervised {
     pub fence: banda_kernel::Fence,
 }
 
-/// Whose Tasks `tasks` lists.
+/// Whose Tasks.
 // ADR 0166, decision 4.
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema,
@@ -1380,7 +1380,7 @@ pub enum Scope {
     /// This Project's.
     #[default]
     Project,
-    /// Your Person's other Projects' too, on any machine, in `elsewhere`.
+    /// Your Person's other Projects' too, in `elsewhere`.
     Person,
 }
 
@@ -1408,6 +1408,34 @@ pub struct TaskCard {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
+    /// Its Plan's standing, each a step's line (#3447): the step its Agent
+    /// does `now`, the first it has not begun, `next`, and what the step
+    /// that waits `needs` of its Person. One who leads reads these in
+    /// place of a report.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub now: Option<String>,
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<String>,
+    /// What it waits on, by each wait's label: "#595", "09:00 every day",
+    /// a Task's title (ADR 0168).
+    #[ts(optional, as = "Option<Vec<String>>")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waits_on: Vec<String>,
+    /// Banda opens it no turn more until its Person writes: it took as
+    /// many in a row as Banda opens (`waits::quiet`). Left out when not.
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub quiet: bool,
+    /// The Task whose Agent started it, as its row says
+    /// (`ListedThread::parent`): the one that leads it.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<ThreadId>,
     /// When it last changed, in milliseconds since the epoch.
     #[ts(type = "number")]
     pub updated_at: i64,

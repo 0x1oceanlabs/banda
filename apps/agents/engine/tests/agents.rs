@@ -1935,8 +1935,13 @@ async fn one_task_s_row_is_the_whole_list_s_with_the_arcs_sum() {
         let read = home.call(person, "agents.tasks", one).await.unwrap();
         assert_eq!(read["tasks"], json!([]), "{task}");
     }
+    // With `short` it is that Task's card (#3447); beside the rest the
+    // row is refused.
+    let card = json!({ "short": true, "task": arc });
+    let read = home.call(person, "agents.tasks", card).await.unwrap();
+    assert_eq!(read["cards"][0]["task"], arc, "{read}");
+    assert_eq!(read["tasks"], json!([]), "{read}");
     for beside in [
-        json!({ "short": true }),
         json!({ "waits": true }),
         json!({ "limit": 5 }),
         json!({ "scope": "person" }),
@@ -2313,8 +2318,13 @@ async fn news_joins_a_told_turn_that_waits_and_a_hundred_in_a_row_is_the_most() 
         .await;
     assert_eq!(view.turns.len(), 101, "the hundred and first opens no turn");
     assert!(last_reply(&view).ends_with("this one stays with you."));
+    // Its card says so, to whoever looks before it tells (#3447).
+    let asked = json!({ "short": true, "task": thread });
+    let card = || world.call(world.person(), "agents.tasks", asked.clone());
+    assert_eq!(card().await.unwrap()["cards"][0]["quiet"], true);
     // Its Person writes, and Banda may tell it again.
     world.finish(Some(&thread), "go on").await;
+    assert!(card().await.unwrap()["cards"][0].get("quiet").is_none());
     say("Update on #102: merged.").await.unwrap();
     world.until(&thread, |v| v.turns.len() == 103).await;
 }
@@ -7519,11 +7529,10 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
                 "method": "agents.tasks",
                 "kind": "call",
                 "does": "read",
-                "description": "The Tasks of this Project, the latest first: each one's ID, \
-                    title, Harness, last ask, how its latest turn stands and the Questions it \
-                    waits on. With `scope: person`, your Person's other Projects' too, on any \
-                    machine, as short cards to `send` to. In a Project your Person has not \
-                    trusted you get no cards: ask them for a Task's ID, or to trust it.",
+                "description": "The Tasks of this Project, the latest first, and how each \
+                    stands. With `scope: person`, your Person's other Projects' too, on any \
+                    machine, as short cards. In a Project your Person has not trusted you get \
+                    no cards: ask them for a Task's ID.",
                 "schema": {
                     "type": "object",
                     "properties": {
@@ -7538,28 +7547,37 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
                         },
                         "short": {
                             "type": "boolean",
-                            "description": "As short cards in `cards`, none archived: a few words \
-                                each.",
+                            "description": "As short cards.",
                             "default": false
                         },
                         "waits": {
                             "type": "boolean",
                             "description": "Only those waiting for your Person.",
                             "default": false
+                        },
+                        "task": {
+                            "type": ["string", "null"],
+                            "format": "uuid",
+                            "description": "That Task; with `short`, its card.",
+                            "default": null
+                        },
+                        "started": {
+                            "type": "boolean",
+                            "description": "Only those you started, as cards.",
+                            "default": false
                         }
                     },
-                    "description": "What `tasks` takes. None at all lists this Project's.",
+                    "description": "What `tasks` takes.",
                     "$defs": { "Scope": {
                         "oneOf": [
                             { "type": "string", "const": "project", "description": "This Project's." },
                             {
                                 "type": "string",
                                 "const": "person",
-                                "description": "Your Person's other Projects' too, on any \
-                                    machine, in `elsewhere`."
+                                "description": "Your Person's other Projects' too, in `elsewhere`."
                             }
                         ],
-                        "description": "Whose Tasks `tasks` lists."
+                        "description": "Whose Tasks."
                     } }
                 },
                 "was": ["threads"]
@@ -8264,6 +8282,94 @@ async fn an_agent_finds_the_tasks_of_its_persons_other_projects() {
     // In its own Project alone it asked for nothing more, and is told none.
     let own = work.call(agent_a, "agents.tasks", json!({})).await.unwrap();
     assert!(own.get("withheld").is_none(), "{own}");
+}
+
+/// One who leads reads where the Tasks it started stand, with no report
+/// from them (#3447): a card says its Plan's now, next and what it needs,
+/// what it waits on and who started it, and `tasks` answers for one Task
+/// or for those the asker started, before any count cuts.
+#[tokio::test]
+async fn a_card_says_its_plans_standing_and_tasks_answers_for_those_one_started() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (a, va) = work.finish(None, "hello").await;
+    let lead = agent_of(&va);
+    // The lead starts one; another Task here and Home's are their Person's.
+    let sent = work.write(lead, None, "look around").await.unwrap();
+    let here = sent["task"].clone();
+    work.until(&here, settled(1)).await;
+    work.until(&a, settled(2)).await;
+    // Its own Agent, not the lead, whose message is its first entry.
+    let its = Participant::Agent(work.listed(&here).await.agent);
+    let (other, _) = work.finish(None, "good day").await;
+    let (far, _) = home.finish(None, "hi there").await;
+
+    // The started Task keeps its Plan and waits on a pull request.
+    let steps = json!([
+        { "text": "Write the note", "state": "done" },
+        { "text": "Build the engine", "state": "in_progress" },
+        { "text": "Show the pictures", "state": "waits", "needs": "Look at the two pictures" },
+        { "text": "Open the PR", "state": "pending" },
+        { "text": "Try it on devbox", "state": "pending" },
+    ]);
+    let plan = json!({ "steps": steps });
+    work.call(its, "agents.plan", plan).await.unwrap();
+    let pull = "https://github.com/acme/app/pull/7";
+    let wait = json!({ "subject": pull, "thread": here, "waits": true, "label": "#7" });
+    work.call(work.person(), "pulls.say", wait).await.unwrap();
+
+    // Those it started, and no other: the card says the Plan's standing.
+    let started = json!({ "started": true });
+    let listed = work.call(lead, "agents.tasks", started.clone());
+    let listed = listed.await.unwrap();
+    assert_eq!(listed["tasks"], json!([]), "{listed}");
+    let cards = listed["cards"].as_array().unwrap();
+    assert_eq!(cards.len(), 1, "{listed}");
+    let card = &cards[0];
+    assert_eq!(card["task"], here);
+    assert_eq!(card["parent"], a);
+    assert_eq!(card["now"], "Build the engine");
+    assert_eq!(card["next"], "Open the PR");
+    assert_eq!(card["needs"], "Look at the two pictures");
+    assert_eq!(card["plan"], "Show the pictures");
+    assert_eq!(card["waits_on"], json!(["#7"]));
+    assert!(card.get("quiet").is_none(), "{card}");
+    // One it did not start says no parent, and nothing it does not have.
+    let one = json!({ "short": true, "task": other });
+    let listed = work.call(lead, "agents.tasks", one).await.unwrap();
+    let cards = listed["cards"].as_array().unwrap();
+    assert_eq!((cards.len(), &cards[0]["task"]), (1, &other), "{listed}");
+    for none in ["parent", "now", "next", "needs", "waits_on"] {
+        assert!(cards[0].get(none).is_none(), "{none}: {listed}");
+    }
+    // One Task of another Project, by its ID, with the Person's scope.
+    let one = json!({ "short": true, "task": far, "scope": "person" });
+    let listed = work.call(lead, "agents.tasks", one).await.unwrap();
+    assert!(listed.get("cards").is_none(), "{listed}");
+    let cards = listed["elsewhere"].as_array().unwrap();
+    assert_eq!((cards.len(), &cards[0]["task"]), (1, &far), "{listed}");
+    assert!(listed.get("partly").is_none(), "{listed}");
+    // Named, it is found behind the latest fifty.
+    for n in 0..50 {
+        work.finish(None, &format!("task {n}")).await;
+    }
+    let short = work.call(lead, "agents.tasks", json!({ "short": true }));
+    let latest = short.await.unwrap();
+    let ids: Vec<_> = (latest["cards"].as_array().unwrap().iter())
+        .map(|card| card["task"].clone())
+        .collect();
+    assert!(!ids.contains(&here), "it is behind the cut");
+    let listed = work.call(lead, "agents.tasks", started.clone());
+    let listed = listed.await.unwrap();
+    assert_eq!(listed["cards"][0]["task"], here, "{listed}");
+
+    // Alone, `task` is the row of the whole list, as a window reads it.
+    let row = work.call(lead, "agents.tasks", json!({ "task": here }));
+    assert_eq!(row.await.unwrap()["tasks"][0]["id"], here);
+    // A Person started none through Banda: `started` is an Agent's.
+    let person = work.call(work.person(), "agents.tasks", started);
+    assert_eq!(person.await.unwrap_err().code, Code::Invalid);
 }
 
 #[tokio::test]

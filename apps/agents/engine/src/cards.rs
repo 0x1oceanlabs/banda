@@ -11,13 +11,17 @@
 //! engine from before `waits`, which sends its 50 latest, or one that had
 //! more waiting than [`WAITING`].
 
-use crate::counts;
-use crate::model::{ArcsUnread, ListedThread, Listing, Scope, TaskCard, ThreadList, Went};
+use crate::model::TaskStep;
+use crate::model::{
+    ArcsUnread, ListedThread, Listing, Scope, TaskCard, ThreadId, ThreadList, Went,
+};
 use crate::rules::message::{ANOTHER, machine_said};
+use crate::{counts, plans};
 use banda_kernel::{Call, ModuleProject, decode};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
+use std::collections::HashSet;
 use ts_rs::TS;
 
 /// What `away` and `partly` call this machine.
@@ -48,13 +52,36 @@ fn cut<T>(list: &mut Vec<T>, n: usize, pinned: impl Fn(&T) -> bool) {
 pub const WAITING: usize = 500;
 
 /// What `cards` takes.
-#[derive(Clone, Copy, Debug, Default, Serialize, TS, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, TS, JsonSchema)]
 #[ts(export, export_to = "agents/")]
 pub struct CardsOf {
     /// Only the Tasks that wait for their Person, all of them.
     #[ts(optional, as = "Option<bool>")]
     #[serde(default)]
     pub waits: bool,
+    /// Only that Task (#3447).
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<ThreadId>,
+    /// Only the Tasks that Task's Agent started: those it leads.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started: Option<ThreadId>,
+}
+
+impl CardsOf {
+    /// Whether it names Tasks: one, or those one started.
+    pub fn chosen(&self) -> bool {
+        self.task.is_some() || self.started.is_some()
+    }
+
+    /// Whether it keeps `task`, which `parent`'s Agent started: every
+    /// Task where it names none.
+    pub fn keeps(&self, task: ThreadId, parent: Option<ThreadId>) -> bool {
+        let named = self.task.is_some_and(|only| only == task);
+        let led = self.started.is_some() && self.started == parent;
+        !self.chosen() || named || led
+    }
 }
 
 /// Read from `null` too, as an engine from before `waits` asks.
@@ -64,20 +91,41 @@ impl<'de> Deserialize<'de> for CardsOf {
         struct Given {
             #[serde(default)]
             waits: bool,
+            #[serde(default)]
+            task: Option<ThreadId>,
+            #[serde(default)]
+            started: Option<ThreadId>,
         }
         let given = Option::<Given>::deserialize(deserializer)?.unwrap_or_default();
-        Ok(CardsOf { waits: given.waits })
+        Ok(CardsOf {
+            waits: given.waits,
+            task: given.task,
+            started: given.started,
+        })
     }
 }
 
-/// What `cards` answers: the latest, as every engine does, or, asked
-/// with `waits`, what waits, saying so.
+/// What `cards` answers: the latest, as every engine does; asked with
+/// `waits`, what waits, saying so; or, asked for Tasks it names and not
+/// for what waits, those, saying so.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(untagged)]
 #[ts(export, export_to = "agents/")]
 pub enum Cards {
     Waiting(WaitingCards),
+    Chosen(ChosenCards),
     Latest(Vec<TaskCard>),
+}
+
+/// The Tasks of a Project that were asked for by name, or as those a Task
+/// started: all of them, the latest first, no count cutting any.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct ChosenCards {
+    /// Always true: it says the Project kept only those asked for, which
+    /// an engine from before does not, sending its latest.
+    pub chosen: bool,
+    pub cards: Vec<TaskCard>,
 }
 
 /// A Project's Tasks that wait for their Person, the latest first.
@@ -95,17 +143,25 @@ pub struct WaitingCards {
 /// not archived, at `now`; one whose Plan waits for its Person is theirs
 /// once seen, where `holds` (`counts::counted`). With `waits`, only those
 /// that wait, the latest [`WAITING`], saying whether more did; else the
-/// latest [`CARDS`] and every pinned one.
+/// latest [`CARDS`] and every pinned one. Asked for Tasks it names
+/// (`asked.task`, `asked.started`), only those, before any count cuts.
+/// `quiet`: those Banda opens no turn more ([`crate::waits::quiet`]).
 pub fn of(
     project: &ModuleProject,
     threads: &[ListedThread],
     (now, holds): (i64, bool),
-    waits: bool,
+    asked: CardsOf,
+    quiet: &HashSet<ThreadId>,
 ) -> Cards {
     let (id, name) = (project.id(), project.name());
-    let kept = threads.iter().filter(|task| !task.is_archived());
+    let waits = asked.waits;
+    let kept = (threads.iter())
+        .filter(|task| !task.is_archived() && asked.keeps(task.thread.id, task.parent));
     let card = |task: &ListedThread| {
-        let plan = crate::plans::stands(&task.thread.plan);
+        let steps = &task.thread.plan;
+        let plan = plans::stands(steps);
+        let line = |step: Option<&TaskStep>| step.map(|step| step.text.clone());
+        let waiting = plans::waits(steps);
         TaskCard {
             task: task.thread.id,
             title: counts::shown_title(task).to_owned(),
@@ -113,7 +169,13 @@ pub fn of(
             project_name: name.clone(),
             harness: task.thread.harness.clone(),
             stands: counts::counted(task, now, holds),
-            plan: plan.map(|step| step.text.clone()),
+            plan: line(plan),
+            now: line(plans::now(steps)),
+            next: line(plans::next(steps)),
+            needs: waiting.map(|step| step.needs.clone().unwrap_or_else(|| step.text.clone())),
+            waits_on: task.waits.iter().map(|on| on.label.clone()).collect(),
+            quiet: quiet.contains(&task.thread.id),
+            parent: task.parent,
             updated_at: task.thread.updated_at,
             machine: None,
             kind: task.thread.kind,
@@ -122,6 +184,12 @@ pub fn of(
             pinned: task.pinned,
         }
     };
+    if !waits && asked.chosen() {
+        return Cards::Chosen(ChosenCards {
+            chosen: true,
+            cards: kept.map(card).collect(),
+        });
+    }
     if !waits {
         let mut kept: Vec<_> = kept.collect();
         cut(&mut kept, CARDS, |task| task.pinned.is_some());
@@ -144,6 +212,7 @@ impl Cards {
     pub fn cards_mut(&mut self) -> &mut Vec<TaskCard> {
         match self {
             Cards::Waiting(waiting) => &mut waiting.cards,
+            Cards::Chosen(chosen) => &mut chosen.cards,
             Cards::Latest(cards) => cards,
         }
     }
@@ -163,13 +232,14 @@ pub struct Found {
 /// The Tasks of every other open Project, of this machine and the others
 /// of the Person's network, as cards, the latest first, those archived
 /// left out: the latest [`CARDS`] and every pinned one, or, with `waits`,
-/// all that wait. Each Project makes its own (`agents.cards`), as
+/// all that wait, or all of those `asked` names. Each Project makes its own (`agents.cards`), as
 /// `read_everywhere` reaches them there; one that moves or changes its Apps
 /// now, or is slow to answer, is left out. An Agent of a Project its Person has not trusted
 /// gets none, as it is told of no turn of theirs
 /// ([`crate::elsewhere::watched`]), and `withheld` says so: it writes to a
 /// Task whose ID its Person gave it.
-pub async fn everywhere(call: &Call, scope: Scope, waits: bool) -> Found {
+pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
+    let waits = asked.waits;
     let (here, author) = (call.project(), call.participant());
     if scope == Scope::Project {
         return Found::default();
@@ -180,29 +250,39 @@ pub async fn everywhere(call: &Call, scope: Scope, waits: bool) -> Found {
             ..Found::default()
         };
     }
-    let params = if waits {
-        json!({ "waits": true })
-    } else {
+    // An engine from before `waits` reads nothing but `null`.
+    let params = if asked == CardsOf::default() {
         Value::Null
+    } else {
+        serde_json::to_value(asked).unwrap_or(Value::Null)
     };
     let read = here.read_everywhere("cards", author, params).await;
     // What one Project gave, and whether it is whole: one that gave none
-    // (null) or amiss is not, nor one asked `waits` that sent its latest,
-    // which is sorted here, nor one that had more than it gave.
-    let read_one = |read: Value| match decode::<Cards>(read) {
-        Ok(Cards::Waiting(read)) => (read.cards, !read.cut),
-        Ok(Cards::Latest(cards)) if waits => (
-            cards
-                .into_iter()
-                .filter(|card| counts::for_person(card.stands))
-                .collect(),
-            false,
-        ),
-        Ok(Cards::Latest(cards)) => (cards, true),
-        Err(refusal) => {
-            tracing::info!(%refusal, "a Project gave no cards");
-            (Vec::new(), false)
-        }
+    // (null) or amiss is not, nor one asked `waits` or for Tasks by name
+    // that sent its latest, which is sorted here, nor one that had more
+    // than it gave. What an engine from before did not sort out by name
+    // is sorted here, whatever it sent.
+    let read_one = |read: Value| {
+        let (cards, whole) = match decode::<Cards>(read) {
+            Ok(Cards::Waiting(read)) => (read.cards, !read.cut),
+            Ok(Cards::Chosen(read)) => (read.cards, true),
+            Ok(Cards::Latest(cards)) if waits => (
+                cards
+                    .into_iter()
+                    .filter(|card| counts::for_person(card.stands))
+                    .collect(),
+                false,
+            ),
+            Ok(Cards::Latest(cards)) => (cards, !asked.chosen()),
+            Err(refusal) => {
+                tracing::info!(%refusal, "a Project gave no cards");
+                (Vec::new(), false)
+            }
+        };
+        let kept = cards
+            .into_iter()
+            .filter(|card| asked.keeps(card.task, card.parent));
+        (kept.collect::<Vec<_>>(), whole)
     };
     // Each machine's, whole or not: this one's first, whose cards say no
     // machine; each of another says it, whatever that one said.
@@ -226,14 +306,14 @@ pub async fn everywhere(call: &Call, scope: Scope, waits: bool) -> Found {
                 found.cards.push(card);
             }
         }
-        if !whole && waits {
+        if !whole && (waits || asked.chosen()) {
             found.partly.push(name());
         }
     }
     found
         .cards
         .sort_by_key(|card| std::cmp::Reverse(card.updated_at));
-    if !waits {
+    if !waits && !asked.chosen() {
         cut(&mut found.cards, CARDS, |card| card.pinned.is_some());
     }
     found
@@ -241,7 +321,8 @@ pub async fn everywhere(call: &Call, scope: Scope, waits: bool) -> Found {
 
 /// What `tasks` answers: this Project's Tasks and cards, read at `at`,
 /// with the cards of the Person's other Projects and machines, each cut at
-/// the listing's limit but for those pinned.
+/// the listing's limit but for those pinned. `cards`: this Project's, as
+/// `asked` kept them, which the other Projects are asked the same.
 pub async fn list(
     call: &Call,
     listing: &Listing,
@@ -249,9 +330,9 @@ pub async fn list(
     mut threads: Vec<ListedThread>,
     went: Vec<Went>,
     arcs: ArcsUnread,
-    mut cards: Vec<TaskCard>,
+    (mut cards, asked): (Vec<TaskCard>, CardsOf),
 ) -> ThreadList {
-    let mut found = everywhere(call, listing.scope, listing.waits).await;
+    let mut found = everywhere(call, listing.scope, asked).await;
     if let Some(limit) = listing.limit.map(usize::from) {
         cut(&mut threads, limit, |task| task.pinned.is_some());
         cut(&mut cards, limit, |card| card.pinned.is_some());
@@ -273,6 +354,7 @@ pub async fn list(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     /// An engine from before `waits` and this one read each other: it asks
     /// with nothing and gets the list it always did, and its list reads

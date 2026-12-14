@@ -610,12 +610,10 @@ impl Agents {
 
 banda_kernel::methods! {
     Agents(Call) as "AgentsMethods" in "agents/" {
-        /// The Tasks of this Project, the latest first: each one's ID, title,
-        /// Harness, last ask, how its latest turn stands and the Questions
-        /// it waits on. With `scope: person`, your Person's other Projects'
-        /// too, on any machine, as short cards to `send` to. In a Project
-        /// your Person has not trusted you get no cards: ask them for a
-        /// Task's ID, or to trust it.
+        /// The Tasks of this Project, the latest first, and how each stands.
+        /// With `scope: person`, your Person's other Projects' too, on any
+        /// machine, as short cards. In a Project your Person has not
+        /// trusted you get no cards: ask them for a Task's ID.
         call tasks(Listing) -> ThreadList, Read, tool "tasks", was "threads";
         /// This Project's Tasks as short cards, the latest 50 not archived and
         /// every pinned one, or all that wait: what another of its Person's
@@ -1580,17 +1578,26 @@ fn write_fact(
 /// The handlers of the module's methods, one each (ADR 0014).
 impl Agents {
     async fn tasks(&self, call: Call, listing: Listing) -> Result<ThreadList, Refusal> {
-        let whole = !listing.short && !listing.waits;
+        // The Tasks one started come as cards, as one named with `short` does.
+        let short = listing.short || listing.started;
+        let whole = !short && !listing.waits;
         let alone = whole && listing.limit.is_none() && listing.scope == model::Scope::Project;
-        if listing.task.is_some() && !alone {
+        if listing.task.is_some() && !short && !alone {
             return Err(Refusal::invalid(
-                "`task` reads one Task's row as the list has it: give it alone, without `scope`, `limit`, `short` or `waits`.",
+                "`task` alone reads one Task's row as the list has it; with `short`, its card, with `scope` too.",
+            ));
+        }
+        let agent = call.participant().agent();
+        if listing.started && agent.is_none() {
+            return Err(Refusal::invalid(
+                "`started` is an Agent's: the Tasks its own Task started.",
             ));
         }
         let doing = self.live.doings().now(call.project().id());
         // Cut after: the cards leave the archived out first, `waits` all but those that wait.
         let read = listing.limit.filter(|_| whole);
-        let only = listing.task;
+        let only = listing.task.filter(|_| !short);
+        let (task, waits) = (listing.task.filter(|_| short), listing.waits);
         let listed = move |sql: &_| {
             let threads = listing::listed(sql, &doing, only, read)?;
             let went = if only.is_some() {
@@ -1598,13 +1605,31 @@ impl Agents {
             } else {
                 store::left(sql)?
             };
-            Ok((threads, went, arcs::unread(sql)?))
+            // Whose Tasks `started` asks for: the asking Agent's own Task.
+            let own = match agent.filter(|_| listing.started) {
+                Some(agent) => store::thread_of(sql, agent)?,
+                None => None,
+            };
+            let asked = cards::CardsOf {
+                waits,
+                task,
+                started: own,
+            };
+            let quiet = if short {
+                waits::quiet_of(sql, &threads, asked)?
+            } else {
+                Default::default()
+            };
+            Ok((threads, went, arcs::unread(sql)?, asked, quiet))
         };
-        let (at, (mut threads, went, arcs)) = call.project().view(listed).await?;
+        let (at, (mut threads, went, arcs, asked, quiet)) = call.project().view(listed).await?;
+        if listing.started && asked.started.is_none() {
+            return Err(Refusal::invalid("`started` is asked from your own Task."));
+        }
         let mut cards = Vec::new();
-        if listing.short {
+        if short {
             let taken = std::mem::take(&mut threads);
-            cards = std::mem::take(self.cards_of(&call, &taken, listing.waits).cards_mut());
+            cards = std::mem::take(self.cards_of(&call, &taken, asked, &quiet).cards_mut());
         } else {
             let now = banda_kernel::now_ms();
             let holds = (self.config.as_deref()).is_none_or(sending::waits_in_inbox);
@@ -1613,7 +1638,7 @@ impl Agents {
             }
             threads.retain(|thread| !listing.waits || counts::for_person(thread.stands));
         }
-        Ok(cards::list(&call, &listing, at, threads, went, arcs, cards).await)
+        Ok(cards::list(&call, &listing, at, threads, went, arcs, (cards, asked)).await)
     }
 
     async fn tell(&self, call: Call, tell: Tell) -> Result<Sent, Refusal> {
@@ -1666,9 +1691,13 @@ impl Agents {
 
     async fn cards(&self, call: Call, of: cards::CardsOf) -> Result<cards::Cards, Refusal> {
         let doing = self.live.doings().now(call.project().id());
-        let listed = move |sql: &_| listing::threads(sql, &doing);
-        let (_, threads) = call.project().view(listed).await?;
-        let mut cards = self.cards_of(&call, &threads, of.waits);
+        let listed = move |sql: &_| {
+            let threads = listing::threads(sql, &doing)?;
+            let quiet = waits::quiet_of(sql, &threads, of)?;
+            Ok((threads, quiet))
+        };
+        let (_, (threads, quiet)) = call.project().view(listed).await?;
+        let mut cards = self.cards_of(&call, &threads, of, &quiet);
         // Read from another machine, each says this one.
         if call.delivered_from_machine().is_some() {
             (cards.cards_mut().iter_mut()).for_each(|card| card.machine = self.machine_named());
@@ -1677,10 +1706,16 @@ impl Agents {
     }
 
     /// `threads` of the call's Project as its short cards, as they stand now (`cards::of`).
-    fn cards_of(&self, call: &Call, threads: &[model::ListedThread], waits: bool) -> cards::Cards {
+    fn cards_of(
+        &self,
+        call: &Call,
+        threads: &[model::ListedThread],
+        asked: cards::CardsOf,
+        quiet: &std::collections::HashSet<ThreadId>,
+    ) -> cards::Cards {
         let holds = (self.config.as_deref()).is_none_or(sending::waits_in_inbox);
         let at = (banda_kernel::now_ms(), holds);
-        cards::of(call.project(), threads, at, waits)
+        cards::of(call.project(), threads, at, asked, quiet)
     }
 
     async fn task(&self, call: Call, ask: pages::TaskAsk) -> Result<ThreadView, Refusal> {

@@ -53,7 +53,9 @@
 //! with no other turn between, the news is only shown, and the Task is
 //! the Person's again.
 
-use crate::model::{Body, Fact, Item, ItemId, Opener, ThreadId, TurnId, TurnState, WaitsOn};
+use crate::model::{
+    Body, Fact, Item, ItemId, ListedThread, Opener, ThreadId, TurnId, TurnState, WaitsOn,
+};
 use crate::notices::post;
 use crate::rules::Event;
 use crate::rules::message::own_thread;
@@ -64,6 +66,7 @@ use banda_kernel::{AgentId, Call, Error, Participant, ProjectId, Refusal, Tx};
 use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use ts_rs::TS;
 
 /// How long a wait lasts with no news of its subject, in milliseconds:
@@ -765,6 +768,32 @@ fn told_waits(latest: &[(Opener, TurnState)]) -> bool {
     latest
         .iter()
         .any(|&(opener, state)| opener == Opener::Told && state == TurnState::Queued)
+}
+
+/// Whether Banda opens `thread` no turn more until its Person writes: its
+/// latest [`IN_A_ROW`] turns are all Banda's news, or all tells. Its card
+/// says so (#3447), so one who leads sees it before a refusal.
+pub fn quiet(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    let openers = store::latest_openers(sql, thread, IN_A_ROW)?;
+    let tells = (openers.iter()).take_while(|&&(opener, _)| opener == Opener::Tell);
+    Ok(told_in_a_row(&openers) >= IN_A_ROW || tells.count() >= IN_A_ROW)
+}
+
+/// Those of `threads` a card is made of (`asked` keeps it, none archived)
+/// that are [`quiet`].
+pub fn quiet_of(
+    sql: &Connection,
+    threads: &[ListedThread],
+    asked: crate::cards::CardsOf,
+) -> Result<HashSet<ThreadId>, Error> {
+    let mut found = HashSet::new();
+    for task in threads {
+        let id = task.thread.id;
+        if !task.is_archived() && asked.keeps(id, task.parent) && quiet(sql, id)? {
+            found.insert(id);
+        }
+    }
+    Ok(found)
 }
 
 /// How many of a Task's `latest` turns, the newest first, Banda opened

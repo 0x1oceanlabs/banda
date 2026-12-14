@@ -1113,7 +1113,17 @@ PR.
   writes to a Task whose ID its Person gave it. With `short`,
   `tasks` says this Project's Tasks as the same cards, in `cards`, and
   none whole; with `limit`, at most so many in each list and every
-  pinned one, read no further than those.
+  pinned one, read no further than those. A card says where its Task's
+  work stands with no report from it (#3447): its Plan's `now`, `next`
+  and what it `needs` of its Person (`plans.rs`, the Plan's one reader),
+  the labels of what it waits on (`waits_on`), `quiet` once Banda opens
+  it no turn more (`waits::quiet`), and `parent`, the Task whose Agent
+  started it. `tasks` answers for few: `task` with `short` is that
+  Task's card, wherever it is with `scope: person`, and `started` the
+  cards of the Tasks the asking Agent's Task started. Each Project
+  keeps only those before any count cuts and says so (`ChosenCards`);
+  an older Banda's latest 50 are sorted here, and `partly` names its
+  machine.
 - **`tell`: a message with no reply asked** (ADR 0166, decision 5), to a
   Task of this Project or of another, by the same roads as `send`. Its
   turn's opener is `tell`: nothing goes back as it ends, the Task that

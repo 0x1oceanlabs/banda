@@ -3,7 +3,7 @@ import type { Scope } from "./Scope";
 import type { ThreadId } from "./ThreadId";
 
 /**
- * What `tasks` takes. None at all lists this Project's.
+ * What `tasks` takes.
  */
 export type Listing = { scope?: Scope, 
 /**
@@ -11,7 +11,7 @@ export type Listing = { scope?: Scope,
  */
 limit?: number, 
 /**
- * As short cards in `cards`, none archived: a few words each.
+ * As short cards.
  */
 short?: boolean, 
 /**
@@ -19,10 +19,10 @@ short?: boolean,
  */
 waits?: boolean, 
 /**
- * That one Task alone: its row as the whole list has it, with the
- * Arcs' sum, which a list reads again of one row (P4-1b): no row
- * where this Project has no such Task, as one deleted. Refused beside
- * `scope`, `limit`, `short` or `waits`.
- * A window's: an Agent's `tasks` says it not.
+ * That Task; with `short`, its card.
  */
-task?: ThreadId, };
+task?: ThreadId, 
+/**
+ * Only those you started, as cards.
+ */
+started?: boolean, };
