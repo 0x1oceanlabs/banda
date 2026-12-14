@@ -9,14 +9,14 @@ import type { LineProps } from "./types"
  * line: how long it took, what it did and how much it changed. */
 export function FoldLine({ line, facts }: LineProps<"fold">) {
   const { turn, lines } = line
-  const Icon = turn.state === "stopped" ? CircleSlashIcon : CircleCheckIcon
+  const Icon = line.stopped ? CircleSlashIcon : CircleCheckIcon
   const done = did(workOf(lines), turn.state)
   return (
     <Folded
       icon={<Icon />}
       title={
         <>
-          {foldTitle(turn)}
+          {foldTitle(line)}
           {done.kinds.length > 0 && (
             <>
               {" · "}

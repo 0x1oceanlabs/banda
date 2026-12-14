@@ -39,6 +39,16 @@ const tool = (item: string, tool = "execute", turn = "u") =>
     content: [],
   })
 
+/** What a Person sends into the turn that runs, at `at`. */
+const steer = (item: string, at: number) => ({
+  ...event(
+    "message.steered",
+    { item, turn: "u", text: "also this", images: [] },
+    { author: person }
+  ),
+  at,
+})
+
 const reply = (item: string, turn = "u") =>
   event("reply.grew", { item, turn, text: "Done." })
 
@@ -120,25 +130,70 @@ test("a turn that ended folds its work, and its last reply stays", () => {
   ])
 })
 
-test("what a Person sent into a turn by Steer stays out of its fold (ADR 0170)", () => {
+test("what a Person sent into a turn by Steer parts its fold, each part with its own time (ADR 0170)", () => {
   const state = play(
     asked(),
-    event("turn.started", { turn: "u" }),
+    { ...event("turn.started", { turn: "u" }), at: 1_000 },
     tool("a"),
-    event(
-      "message.posted",
-      { item: "s", turn: "u", text: "also this", images: [] },
-      { author: person }
-    ),
+    steer("s1", 41_000),
     tool("b"),
-    reply("r"),
-    event("turn.ended", { turn: "u", state: "done" })
+    tool("c"),
+    // A part with no work stays open, as a turn with none does.
+    steer("s2", 61_000),
+    reply("r1"),
+    steer("s3", 62_000),
+    tool("d"),
+    reply("r2"),
+    // One sent after the last reply parts nothing.
+    steer("s4", 70_000),
+    { ...event("turn.ended", { turn: "u", state: "stopped" }), at: 71_000 }
   )
-  expect(shape(timeline(state, "Claude"))).toEqual([
+  const lines = timeline(state, "Claude")
+  expect(shape(lines)).toEqual([
     "m",
-    { fold: ["a", "b"] },
-    "s",
-    "r",
+    { fold: ["a"] },
+    "s1",
+    { fold: ["b", "c"] },
+    "s2",
+    "r1",
+    "s3",
+    { fold: ["d"] },
+    "r2",
+    "s4",
+  ])
+  const folds = lines.filter((line) => line.kind === "fold")
+  // Only the last part says how the turn ended.
+  expect(folds.map(foldTitle)).toEqual([
+    "Worked for 40s",
+    "Worked for 20s",
+    "You stopped after 9s",
+  ])
+  expect(new Set(folds.map((line) => line.id)).size).toBe(3)
+})
+
+test("a turn stopped right after a steered message says so in its last part with work; one that waited keeps its parts' times in order", () => {
+  const state = play(
+    asked(),
+    { ...event("turn.started", { turn: "u" }), at: 10_000 },
+    tool("a"),
+    // Written before the turn started, and sent into it later.
+    steer("s1", 4_000),
+    tool("b"),
+    steer("s2", 30_000),
+    { ...event("turn.ended", { turn: "u", state: "stopped" }), at: 40_000 }
+  )
+  const lines = timeline(state, "Claude")
+  expect(shape(lines)).toEqual([
+    "m",
+    { fold: ["a"] },
+    "s1",
+    { fold: ["b"] },
+    "s2",
+  ])
+  const folds = lines.filter((line) => line.kind === "fold")
+  expect(folds.map(foldTitle)).toEqual([
+    "Worked for 0s",
+    "You stopped after 20s",
   ])
 })
 
@@ -653,14 +708,10 @@ test("a thought took until the next thing its turn did, or until the turn ended"
 })
 
 test("a folded turn says how long it took, or that a Person stopped it", () => {
-  const turn: TurnView = { id: "u", message: "m", state: "done", can: NOTHING }
-  expect(foldTitle({ ...turn, started: 0, ended: 65_000 })).toBe(
-    "Worked for 1m 05s"
-  )
-  expect(foldTitle(turn)).toBe("Worked")
-  expect(
-    foldTitle({ ...turn, state: "stopped", started: 0, ended: 8000 })
-  ).toBe("You stopped after 8s")
+  expect(foldTitle({ took: 65_000, stopped: false })).toBe("Worked for 1m 05s")
+  expect(foldTitle({ stopped: false })).toBe("Worked")
+  expect(foldTitle({ took: 8000, stopped: true })).toBe("You stopped after 8s")
+  expect(foldTitle({ stopped: true })).toBe("You stopped it")
 })
 
 test("a turn that ended and changed files says which, after its reply", () => {

@@ -62,7 +62,17 @@ export type Line =
   | { kind: "subagents"; id: string; turn?: string; items: Item[] }
   /** What a turn that ended did before its last reply, its lines of work
    * opened into their calls: one list. */
-  | { kind: "fold"; id: string; turn: TurnView; lines: Line[] }
+  | {
+      kind: "fold"
+      id: string
+      turn: TurnView
+      lines: Line[]
+      /** How long it took, where that is known: the turn, or the part of
+       * it between what its Person sent into it. */
+      took?: number
+      /** Its Person stopped the turn here. */
+      stopped: boolean
+    }
   /** The turn that runs, after what it has done: what it does now. */
   | { kind: "working"; turn: TurnView; doing?: Doing }
   /** No turn runs and sub-agents still work: the live line, with no
@@ -337,15 +347,53 @@ function fold(lines: Line[], turns: TurnView[]): Line[] {
     const folded = own.filter(
       (at) => (reply === undefined || at < reply) && at !== planned
     )
-    if (!folded.some((at) => lines[at].kind === "work" || isWork(lines[at])))
-      continue
-    starts.set(folded[0], {
-      kind: "fold",
-      id: `fold-${turn.id}`,
-      turn,
-      lines: folded.flatMap((at) => opened(lines[at])),
-    })
-    for (const at of folded) gone.add(at)
+    // What its Person sent into it parts the fold, so each part reads where
+    // it was done: before the message or after it (ADR 0170). One sent
+    // after the last reply parts nothing: no work folds there.
+    const cuts: { at: number; when: number; id: string }[] = []
+    for (const at of its) {
+      const line = lines[at]
+      if (line.kind !== "item" || !steered(line.item)) continue
+      if (reply !== undefined && at > reply) continue
+      // One that waited before it was sent now keeps when it was written,
+      // so its time is held between the cut before it and the turn's end.
+      const after = cuts.at(-1)?.when ?? turn.started ?? 0
+      const when = Math.min(
+        Math.max(line.item.at, after),
+        turn.ended ?? Infinity
+      )
+      cuts.push({ at, when, id: line.item.id })
+    }
+    const parts = [undefined, ...cuts]
+      .map((from, n) => {
+        const to = cuts.at(n)
+        return {
+          from,
+          to,
+          rows: folded.filter(
+            (at) => (!from || at > from.at) && (!to || at < to.at)
+          ),
+        }
+      })
+      .filter(({ rows }) =>
+        rows.some((at) => lines[at].kind === "work" || isWork(lines[at]))
+      )
+    if (parts.length === 0) continue
+    for (const [n, { from, to, rows }] of parts.entries()) {
+      const started = from?.when ?? turn.started
+      const until = to?.when ?? turn.ended
+      starts.set(rows[0], {
+        kind: "fold",
+        id: from ? `fold-${turn.id}-${from.id}` : `fold-${turn.id}`,
+        turn,
+        lines: rows.flatMap((at) => opened(lines[at])),
+        ...(started !== undefined &&
+          until !== undefined && { took: until - started }),
+        // Only the last part says how the turn ended.
+        stopped: turn.state === "stopped" && n === parts.length - 1,
+      })
+      for (const at of rows) gone.add(at)
+    }
     if (turn.state === "stopped") {
       const ended = lines.findIndex(
         (line) => line.kind === "ended" && line.turn.id === turn.id
@@ -694,12 +742,11 @@ export function workOf(lines: Line[]): Item[] {
 }
 
 /** What a folded turn says about itself. */
-export function foldTitle(turn: TurnView): string {
-  const took =
-    turn.started !== undefined && turn.ended !== undefined
-      ? duration(turn.ended - turn.started)
-      : undefined
-  if (turn.state === "stopped")
-    return took ? `You stopped after ${took}` : "You stopped it"
-  return took ? `Worked for ${took}` : "Worked"
+export function foldTitle({
+  took,
+  stopped,
+}: Pick<Line & { kind: "fold" }, "took" | "stopped">): string {
+  const time = took === undefined ? undefined : duration(took)
+  if (stopped) return time ? `You stopped after ${time}` : "You stopped it"
+  return time ? `Worked for ${time}` : "Worked"
 }
