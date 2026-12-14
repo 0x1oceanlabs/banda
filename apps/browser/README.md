@@ -218,8 +218,8 @@ PR.
     out for the watcher who acted last. A watch also says `typing`,
     whether the page's focus is where one types, and `copied`, the text
     the Person copied or cut, to the watch that did, and what the page
-    copied itself (`navigator.clipboard`, `execCommand("copy")`) on
-    that watch's act, as a browser's user activation lets it; on an
+    copied itself (`navigator.clipboard`, `execCommand("copy")`, text
+    only, up to 1 MiB) within a second of that watch's act; on an
     Agent's act, or from another site's frame, it goes to no one (#3544). Each Agent that
     called on the tab hears once, in its next answer, that the Person
     acted. `browser.stop` stops the Agent whose call came to the tab
