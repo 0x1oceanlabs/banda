@@ -261,6 +261,35 @@ impl Asks {
         sites.flatten().copied().collect()
     }
 
+    /// Each tab the Person lent from their window in `project` on which a
+    /// site's Question is open (#3027): the tab, the Agent that asked, the
+    /// site and the Question, for the tab's pill to show.
+    pub(crate) fn lent_asking(&self, project: ProjectId) -> Vec<(u32, AgentId, String, Question)> {
+        let state = self.state();
+        let mut asking: Vec<_> = (state.open.iter())
+            .filter_map(|(ask, open)| match open {
+                Open::Site {
+                    project: of,
+                    agent,
+                    thread,
+                    site,
+                    yours: true,
+                    tabs,
+                } if *of == project => Some(tabs.keys().map(move |tab| {
+                    let question = Question {
+                        thread: thread.clone(),
+                        ask: ask.clone(),
+                    };
+                    (*tab, *agent, site.clone(), question)
+                })),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        asking.sort_by_key(|(tab, ..)| *tab);
+        asking
+    }
+
     /// Tells of each Question that begins to wait, or stops.
     pub(crate) fn changes(&self) -> watch::Receiver<u64> {
         self.changed.subscribe()

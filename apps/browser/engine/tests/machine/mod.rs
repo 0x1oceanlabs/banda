@@ -2182,6 +2182,57 @@ fn followed(tab: u64, url: &str, by: AgentId, step: &str, more: Value) -> Value 
     seen
 }
 
+/// A tab the Person lent from their window, on a site its Agent's Task
+/// asks them for, is in what they follow, with that Question, for its
+/// pill to show as a machine's tab's does; their answer, there or in the
+/// Task, closes it (#3027).
+#[tokio::test]
+async fn the_person_follows_a_lent_tab_s_question_until_they_answer() {
+    let machine = with_tasks().await;
+    let (kernel, owner) = (&machine.kernel, machine.owner);
+    let mut following = machine.follow().await;
+    assert_eq!(listed(&mut following).await, json!([]));
+    let mut hear = window(kernel, owner).await;
+
+    // An Agent reads the lent tab 7, on a site it has no rule for: its
+    // Task asks, and the Person's list says so of the tab.
+    let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+    let reading = {
+        let kernel = kernel.clone();
+        let caller = Caller::agent(by, machine.project).in_thread(thread);
+        tokio::spawn(async move {
+            let one = json!({ "tab": 7 });
+            (kernel.call(caller, "browser.snapshot", None, None, one)).await
+        })
+    };
+    let asked = hear.recv().await.unwrap();
+    assert_eq!(asked["method"], "browser.where");
+    answer(
+        kernel,
+        owner,
+        &asked,
+        json!({ "url": "https://gitlab.com/x" }),
+    )
+    .await;
+    assert_eq!(reading.await.unwrap().unwrap_err().code, Code::Forbidden);
+    let [question] = &machine.facts("browser.asked").await[..] else {
+        panic!("one Question is asked");
+    };
+    let ask = question.payload["ask"].clone();
+    assert_eq!(
+        listed(&mut following).await,
+        json!([{
+            "id": 7, "url": "", "title": "", "driven": false, "lent": true,
+            "place": "window", "driving": { "agent": by, "step": "" },
+            "asks": "gitlab.com", "question": { "thread": thread, "ask": ask },
+        }])
+    );
+
+    // The Person answers: the tab asks no more.
+    (machine.says("question.answered", thread, &ask, Some("once"))).await;
+    assert_eq!(listed(&mut following).await, json!([]));
+}
+
 /// The Person's Pane follows the Project's machine tabs: the whole list,
 /// first at once and then as it changes, with who drives each tab and
 /// who waits there, and with no watch of any (ADR 0132; #2030).

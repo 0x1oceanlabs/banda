@@ -11,17 +11,48 @@
 //! (`driver.rs`). Changes that come while it reads make one more read,
 //! not one each.
 //!
+//! It says too each tab the Person lent from their window on which an
+//! Agent's Task asks them for a site (#3027), as `place: window` with
+//! that Question: the tab's pill shows it, as a machine's tab's does, and
+//! an answer there or in the Task closes both.
+//!
 //! Following starts no driver, takes no picture and lays no page out. It
 //! ends when its stream is dropped.
 
-use crate::SeenTab;
 use crate::asks::Asks;
 use crate::machine::Tabs;
+use crate::{Driving, SeenTab, TabPlace};
 use banda_kernel::ProjectId;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::mpsc;
+
+/// The tabs the Person lent from their window in `project` on which an
+/// Agent's Task asks them for a site (#3027): each with that Agent, the
+/// site and the Question, for its pill to show as a machine's tab's.
+fn lent_asking(asks: &Asks, project: ProjectId) -> Vec<SeenTab> {
+    let asking = asks.lent_asking(project).into_iter();
+    asking
+        .map(|(id, agent, site, question)| SeenTab {
+            id,
+            url: String::new(),
+            title: String::new(),
+            driven: false,
+            lent: true,
+            place: TabPlace::Window,
+            driving: Some(Driving {
+                agent: agent.to_string(),
+                step: String::new(),
+                at: None,
+            }),
+            asks: Some(site),
+            question: Some(question),
+            stopped: None,
+            handed: None,
+        })
+        .collect()
+}
 
 /// Says the machine's tabs of `project`, whose profile is in `profile`,
 /// to `hears` as they change, until it goes.
@@ -45,10 +76,12 @@ pub(crate) async fn follow(
         // A list the driver did not give leaves the last one standing,
         // and the first one empty: its end, or its next change, has it
         // read again.
-        let now = read.unwrap_or_else(|refused| {
+        let mut now = read.unwrap_or_else(|refused| {
             tracing::warn!(%refused, "the browser's driver did not list its tabs to follow");
             said.clone().unwrap_or_default()
         });
+        now.retain(|tab| tab.place == TabPlace::Machine);
+        now.extend(lent_asking(&asks, project));
         if said.as_ref() != Some(&now) {
             let Ok(list) = serde_json::to_value(&now) else {
                 return;
