@@ -1701,9 +1701,8 @@ async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_th
     assert_eq!(goodbye["reason"]["code"], "revoked", "{goodbye}");
 }
 
-/// A member is given a byte token for a file inside a Project, and none
-/// for one outside it, as Files holds them (#1264, #3112); the owner, who
-/// administers the machine, names the machine's own.
+/// A gateway account's key is the machine admin's to read, and its own
+/// Harness's: an invited member is refused it (#3371).
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_gateway_accounts_key_is_read_by_the_admin_not_by_a_member() {
@@ -1728,6 +1727,9 @@ async fn a_gateway_accounts_key_is_read_by_the_admin_not_by_a_member() {
     assert_eq!(owners["ok"], "sk-or-secret", "{owners}");
 }
 
+/// A member is given a byte token for a file inside a Project, and none
+/// for one outside it, as Files holds them (#1264, #3112); the owner, who
+/// administers the machine, names the machine's own.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_member_is_given_no_byte_token_for_a_file_outside_the_project() {
