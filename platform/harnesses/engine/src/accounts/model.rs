@@ -127,6 +127,11 @@ pub struct AccountStatus {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub signed_in_as: Option<crate::model::SignedInAs>,
+    /// The sign-in that runs for it now, by any way: a window that comes
+    /// back to it, as after a reload, watches it on (ADR 0186).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub login: Option<LoginStatus>,
 }
 
 /// A sign-in choice without its program or environment.

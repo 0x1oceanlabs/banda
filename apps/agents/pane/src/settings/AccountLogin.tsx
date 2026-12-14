@@ -46,8 +46,11 @@ export function AccountLogin({
       [engine, harness, round]
     )
   )
-  const output = loginOutput(job?.output ?? "")
-  const login = job?.login
+  // The one this card started, or one that ran before it came, as
+  // after a reload: it is watched on, and a Task's turn goes again.
+  const shown = job ?? (read.state === "ready" ? read.value.login : undefined)
+  const output = loginOutput(shown?.output ?? "")
+  const login = shown?.login
   useEffect(
     () => onRunning?.(busy || login !== undefined),
     [busy, login, onRunning]
@@ -125,7 +128,7 @@ export function AccountLogin({
           {notice}
         </p>
       )}
-      {job ? (
+      {login ? (
         <>
           <p className="text-ui text-muted-foreground">
             Complete the provider’s sign-in below. You can open its verification
@@ -150,7 +153,7 @@ export function AccountLogin({
               if (!reply || busy) return
               void act(async () => {
                 await engine.call("harnesses.login_input", {
-                  login: job.login,
+                  login,
                   text: `${reply}\n`,
                 })
                 setReply("")
@@ -173,9 +176,7 @@ export function AccountLogin({
             disabled={busy}
             onClick={() =>
               void act(async () => {
-                await engine.call("harnesses.login_cancel", {
-                  login: job.login,
-                })
+                await engine.call("harnesses.login_cancel", { login })
               })
             }
           >

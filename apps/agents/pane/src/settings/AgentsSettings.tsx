@@ -73,6 +73,10 @@ export type SettingsFile = {
 
 export type Props = {
   engine: Engine
+  /** The machine it shows, by name, when it is another than this
+   * window's: a sign-in there shows only its ways that work from this
+   * computer (ADR 0186, decision 1). */
+  there?: string
   /** A Project, where there is one: what a new Thread starts with is
    * offered in it, and a sign-in in a terminal runs there. */
   project?: ProjectId
@@ -234,6 +238,7 @@ export function AgentsSettings({
           away={signing.away}
           omarchy={signing.omarchy}
           on={here}
+          far={props.there !== undefined}
           onClose={() => setSigning(undefined)}
         />
       )}
@@ -242,6 +247,7 @@ export function AgentsSettings({
           engine={engine}
           base={list.find((one) => one.harness === adding.of!.harness)!}
           answer={answer}
+          there={props.there}
           onClose={() => setAdding(undefined)}
         />
       ) : (

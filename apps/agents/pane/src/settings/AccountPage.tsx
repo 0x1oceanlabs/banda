@@ -341,6 +341,7 @@ function Reading(props: PageProps) {
  * email shows here and on the card, never in a Thread (decision 6). */
 function AccountState({
   engine,
+  there,
   project,
   harness,
   signsIn,
@@ -371,7 +372,7 @@ function AccountState({
           : `${harness.name} does not say who is signed in.`}
       </p>
       {signsIn ? (
-        <AccountLogin engine={engine} harness={harness.id} />
+        <AccountLogin engine={engine} harness={harness.id} on={there} />
       ) : (
         <Ways
           engine={engine}
