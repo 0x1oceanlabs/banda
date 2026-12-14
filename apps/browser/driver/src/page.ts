@@ -24,14 +24,22 @@ export const SETTLING = 300
 export const HISTORY = new Set(["back", "forward", "reload"])
 
 /** Where a tab's history goes from its page, as Chromium's
- * `Page.getNavigationHistory` answers. */
-export const goesFrom = (history: {
+ * `Page.getNavigationHistory` answers. A blank page is nowhere: a tab
+ * opened at an address may keep the blank page it began on, or not, as
+ * its first load raced it (#3502). */
+export const goesFrom = ({
+  currentIndex,
+  entries,
+}: {
   currentIndex: number
-  entries: unknown[]
-}) => ({
-  back: history.currentIndex > 0,
-  forward: history.currentIndex < history.entries.length - 1,
-})
+  entries: { url: string }[]
+}) => {
+  const somewhere = (entry: { url: string }) => entry.url !== "about:blank"
+  return {
+    back: entries.slice(0, currentIndex).some(somewhere),
+    forward: entries.slice(currentIndex + 1).some(somewhere),
+  }
+}
 
 /** Whether a tab has somewhere to go back or forward to. */
 export type History = {

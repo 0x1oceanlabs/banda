@@ -52,9 +52,10 @@ test.afterEach(async () => {
 const TITLE = "doing fetch pulls"
 
 /** A page with a button, a field and a button that asks a name, each at
- * a place a test knows: the title says what the Person did there. */
+ * a place a test knows: the title says what the Person did there, and
+ * the last button the name it was told. */
 const page = (title: string) =>
-  `<!doctype html><title>${title}</title><meta name="viewport" content="width=device-width"><body style="margin:0;font:16px sans-serif"><button style="position:absolute;left:40px;top:40px;width:200px;height:60px" onclick="document.title='Merged'">Merge</button><input aria-label="Name" style="position:absolute;left:40px;top:140px;width:200px;height:40px" oninput="document.title='Typed '+this.value"><button style="position:absolute;left:280px;top:40px;width:120px;height:60px" onclick="document.title='Named '+prompt('Your name?','Ada')">Name</button><h1 style="padding:200px 24px 0">${title}</h1>`
+  `<!doctype html><title>${title}</title><meta name="viewport" content="width=device-width"><body style="margin:0;font:16px sans-serif"><button style="position:absolute;left:40px;top:40px;width:200px;height:60px" onclick="document.title='Merged'">Merge</button><input aria-label="Name" style="position:absolute;left:40px;top:140px;width:200px;height:40px" oninput="document.title='Typed '+this.value"><button style="position:absolute;left:280px;top:40px;width:120px;height:60px" onclick="this.textContent='Named '+prompt('Your name?','Ada')">Name</button><h1 style="padding:200px 24px 0">${title}</h1>`
 
 /** The pages of the test's site that are titled by their paths. */
 const TITLES: Record<string, string> = {
@@ -304,7 +305,7 @@ test("the Person acts in arc's tab from the Pane and from the Task's card: a cli
   await response.fill("Roma")
   await asked.getByRole("button", { name: "OK" }).click()
   await expect(asked).toHaveCount(0)
-  await reads("Title: Named Roma")
+  await reads("Named Roma")
 
   // The Agent drives it: Stop stops it there, in the window's words,
   // until the Person lets it drive again. The Pane's pill and the Task's
