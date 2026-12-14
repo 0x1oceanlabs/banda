@@ -212,8 +212,8 @@ mod tests {
         assert_eq!(retry.late_from(None, 0, claimed.queued, now + 1), None);
     }
 
-    /// An effect of the key `a` at rest: pending and held for `host` at
-    /// 0.2690.0, or running under its first claim.
+    /// An effect of `module` and `key` at rest, after two tries: pending
+    /// and held for `host` at 0.2690.0, or running under its first claim.
     fn queued(sql: &Connection, module: &str, key: &str, host: Option<&str>) -> Claim {
         let (state, next_at) = host.map_or(("running", 0), |_| ("pending", NEVER));
         sql.execute(
@@ -260,12 +260,18 @@ mod tests {
         assert_eq!(held_for(&sql, asks), (Some("devbox".to_owned()), NEVER, 0));
         // Held, it is running no more: asked again, nothing is written.
         assert!(!behind(&sql, asks).unwrap());
-        // It wakes with the one it is behind, and is one to wait behind.
+        // Held, it is one to wait behind, and wakes with the one it is
+        // behind: the next one then holds as the nearest still held.
         let next = queued(&sql, "notes", "a", None);
-        assert_eq!(woken(&sql, 7, "devbox", "0.2700.0").unwrap(), 2);
-        assert_eq!(held_for(&sql, asks), (None, 7, 0));
+        sql.execute("DELETE FROM kernel_outbox WHERE held_host = 'later'", [])
+            .unwrap();
         assert!(behind(&sql, next).unwrap());
-        assert_eq!(held_for(&sql, next).0, Some("mac".to_owned()));
+        assert_eq!(held_for(&sql, next).0, Some("devbox".to_owned()));
+        assert_eq!(woken(&sql, 7, "devbox", "0.2700.0").unwrap(), 3);
+        assert_eq!(held_for(&sql, asks), (None, 7, 0));
+        let last = queued(&sql, "notes", "a", None);
+        assert!(behind(&sql, last).unwrap());
+        assert_eq!(held_for(&sql, last).0, Some("mac".to_owned()));
     }
 
     #[test]
