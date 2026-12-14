@@ -85,6 +85,6 @@ export const agentsSection: Section = {
     { name: "screen.toml", title: "The screen" },
   ],
   about:
-    "The Agents Banda starts Tasks with, what a message written while an Agent works does, your words every Agent reads, and what your Agents sign.",
+    "Claude Code, Codex and the other Agents Banda starts Tasks with, what a message written while an Agent works does, your words every Agent reads, and what your Agents sign.",
   Body: Agents,
 }
