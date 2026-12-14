@@ -61,11 +61,13 @@ pub fn known(installed: Option<&Path>) -> Vec<Known> {
 }
 
 /// Whether `method` keeps a receipt, so a call of it that broke off can
-/// be repeated under its ID: a command of Banda's own tables. One the CLI
-/// does not know, as an installed App's, counts as keeping none, as MCP
-/// counts a tool with no kind.
+/// be repeated under its ID: a command, of Banda's own tables or of an
+/// App installed here. One the CLI does not know counts as keeping none,
+/// as MCP counts a tool with no kind.
 pub fn keeps_receipt(method: &str) -> bool {
-    (known(None).iter()).any(|known| known.method == method && known.line.kind == Kind::Command)
+    let installed = crate::places::Places::from_env().ok().map(|places| places.installed());
+    (known(installed.as_deref()).iter())
+        .any(|known| known.method == method && known.line.kind == Kind::Command)
 }
 
 /// A word of the contract as it is written in JSON: `command`, `read`.

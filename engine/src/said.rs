@@ -185,10 +185,10 @@ fn exit_code(code: Code) -> u8 {
 /// says, in the CLI and in MCP alike: it was not sent again.
 pub fn may_have_run(method: &str, broke: &str) -> String {
     format!(
-        "{method} may have run: the connection to Banda broke before it \
-         answered, and it was not sent again, as it keeps no receipt and a \
-         second send could run it twice. Look before you call it again. \
-         How it broke: {broke}"
+        "{method} may have run: Banda's answer to it did not come whole, and \
+         it was not sent again, as it keeps no receipt and a second send \
+         could run it twice. Look before you call it again. How it broke: \
+         {broke}"
     )
 }
 
