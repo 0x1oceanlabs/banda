@@ -299,11 +299,10 @@ impl Setups {
                     .iter_mut()
                     .find(|step| matches!(step.state, StepState::Running | StepState::Asks));
                 match (at, ended) {
-                    (Some(step), Err(Some(why))) => {
+                    // Stopped, it did not finish either, and says so.
+                    (Some(step), Err(why)) => {
+                        let why = why.unwrap_or_else(|| STOPPED.to_owned());
                         (step.state, step.note) = (StepState::Failed, Some(why));
-                    }
-                    (Some(step), Err(None)) => {
-                        (step.state, step.note) = (StepState::Failed, Some(STOPPED.to_owned()));
                     }
                     (Some(step), Ok(())) => step.state = StepState::Waiting,
                     (None, Err(Some(why))) => {
