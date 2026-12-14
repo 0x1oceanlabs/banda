@@ -48,11 +48,13 @@ export function written(bar: Layout, shown: Layout, after: Layout): Layout {
     let last = ""
     for (const id of bar[part])
       if (drawn.has(id)) last = id
-      else behind.set(last, [...(behind.get(last) ?? []), id])
+      else if (behind.has(last)) behind.get(last)!.push(id)
+      else behind.set(last, [id])
+    const stays = new Set(after[part])
     const ids = [...(behind.get("") ?? [])]
     for (const id of after[part]) ids.push(id, ...(behind.get(id) ?? []))
     for (const [anchor, kept] of behind)
-      if (anchor !== "" && !after[part].includes(anchor)) ids.push(...kept)
+      if (anchor !== "" && !stays.has(anchor)) ids.push(...kept)
     next[part] = [...new Set(ids)]
   }
   return next
