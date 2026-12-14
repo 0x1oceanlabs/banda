@@ -2,8 +2,9 @@
 //! `Starters`, which the engine wires as it wires git's `Copier`. A Task's
 //! row keeps its author from its first step; one an Agent started is the
 //! Person's of the Task whose Agent did, by `parent` or by that Agent's
-//! own Task, up the chain. Each other who wrote a message into it, or up
-//! that chain, counts too. The kernel asks at each call of its Agent's,
+//! own Task, up the chain. Each other who wrote a message into it, changed
+//! one while it waited (#3407) or answered one of its Questions, in it or
+//! up that chain, counts too. The kernel asks at each call of its Agent's,
 //! and its Agent stands as the lowest role among them; where that fell,
 //! the Task says so once.
 
@@ -75,19 +76,23 @@ fn said_last(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error
         .optional()?)
 }
 
-/// Who wrote into one Task: who started it, the authors of its messages
-/// and who answered its Questions, each by its index
-/// (`agents_items_by_writer`, `agents_items_by_answerer`), never by the
-/// Task's every item: it is read before each of its Agent's calls.
+/// Who wrote into one Task: who started it, the authors of its messages,
+/// who changed one while it waited and who answered its Questions, each
+/// by its index (`agents_items_by_writer`, `agents_items_by_editor`,
+/// `agents_items_by_answerer`), never by the Task's every item: it is
+/// read before each of its Agent's calls.
 const AUTHORS: &str = "SELECT author FROM agents_threads WHERE id = ?1 \
      UNION SELECT author FROM agents_items \
      WHERE thread = ?1 AND json_extract(body, '$.kind') = 'message' \
      UNION SELECT json_extract(body, '$.answered_by') FROM agents_items \
-     WHERE thread = ?1 AND json_extract(body, '$.answered_by') IS NOT NULL";
+     WHERE thread = ?1 AND json_extract(body, '$.answered_by') IS NOT NULL \
+     UNION SELECT edited.value FROM agents_items, json_each(body, '$.edited_by') AS edited \
+     WHERE thread = ?1 AND json_extract(body, '$.edited_by') IS NOT NULL";
 
 /// Whom `thread` is for: the Person who started it first ([`acts_for`]),
-/// then each other who wrote a message into it, or answered one of its
-/// Questions, in it or in a Task up its chain, an Agent as the Persons of
+/// then each other who wrote a message into it, changed one while it
+/// waited (#3407), or answered one of its Questions, in it or in a Task
+/// up its chain, an Agent as the Persons of
 /// its own Task; none in place of one not known here, as an Agent whose
 /// Task this Project does not keep, a machine's message, an author it
 /// cannot read, or a starter it cannot name. A notice
@@ -306,6 +311,7 @@ mod tests {
             answers: false,
             tells: false,
             from: None,
+            edited_by: Vec::new(),
         };
         let (owner, ann, bo, carl, dan) = (
             PersonId::new(),
@@ -375,6 +381,31 @@ mod tests {
             read(first),
             sorted(vec![Some(owner), Some(ann), None, Some(dan)])
         );
+        // Who changed a waiting message counts as who wrote it (#3407).
+        let eve = PersonId::new();
+        put(
+            first,
+            Participant::Person(owner),
+            crate::model::Body::Message {
+                text: "hi".to_owned(),
+                images: Vec::new(),
+                answers: false,
+                tells: false,
+                from: None,
+                edited_by: vec![Participant::Person(eve), Participant::Agent(bos)],
+            },
+        );
+        assert_eq!(
+            read(first),
+            sorted(vec![
+                Some(owner),
+                Some(ann),
+                None,
+                Some(dan),
+                Some(eve),
+                Some(bo)
+            ])
+        );
         assert_eq!(writers(&sql, ThreadId::new()).unwrap(), vec![None]);
         // An author this build cannot read is one not known here.
         let odd = thread(Participant::Person(owner), AgentId::new());
@@ -407,6 +438,7 @@ mod tests {
         let plan = plan.join("\n");
         assert!(plan.contains("agents_items_by_writer"), "{plan}");
         assert!(plan.contains("agents_items_by_answerer"), "{plan}");
+        assert!(plan.contains("agents_items_by_editor"), "{plan}");
     }
 
     /// A fall is said again once another was said after it: the last line

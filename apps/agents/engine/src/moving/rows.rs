@@ -301,19 +301,25 @@ impl ThreadRows {
     /// These rows, all a Person wrote or asked in them `person`'s
     /// instead: each machine is its own Person, so a Thread that comes
     /// from another is this one's here (ADR 0116, decision 5). What an
-    /// Agent wrote stays its own.
+    /// Agent wrote stays its own. So do the Persons an item's body names:
+    /// who answered a Question, and who changed a message (#3407).
     pub fn persons_as(mut self, person: Participant) -> Result<ThreadRows, Error> {
         use rusqlite::types::Value;
         let here = json(&person)?;
+        let whole = serde_json::to_value(person).map_err(Error::from)?;
         for table in &mut self.0 {
-            let Some(at) = table.columns.iter().position(|named| named == "author") else {
-                continue;
-            };
+            let column = |name: &str| table.columns.iter().position(|named| named == name);
+            let (author, body) = (column("author"), column("body"));
             for row in &mut table.rows {
-                if let Some(Value::Text(author)) = row.get_mut(at)
+                if let Some(Value::Text(author)) = author.and_then(|at| row.get_mut(at))
                     && matches!(serde_json::from_str(author), Ok(Participant::Person(_)))
                 {
                     author.clone_from(&here);
+                }
+                if let Some(Value::Text(body)) = body.and_then(|at| row.get_mut(at))
+                    && let Some(named) = named_as(body, &whole)
+                {
+                    *body = named;
                 }
             }
         }
@@ -385,6 +391,39 @@ pub struct ImageRow {
     author: String,
     added_at: i64,
     pub(crate) item: Option<ItemId>,
+}
+
+/// `body`, each Person it names as who answered or changed it being
+/// `person` instead, each once; none where it names no Person, or is no
+/// body this build reads.
+fn named_as(body: &str, person: &serde_json::Value) -> Option<String> {
+    // Most bodies name neither, and are read no further: a quote in their
+    // text is escaped.
+    if !body.contains("\"answered_by\"") && !body.contains("\"edited_by\"") {
+        return None;
+    }
+    let is_person = |one: &serde_json::Value| one["kind"] == "person";
+    let mut read: serde_json::Value = serde_json::from_str(body).ok()?;
+    let mut named = false;
+    if let Some(answered) = read.get_mut("answered_by").filter(|one| is_person(one)) {
+        answered.clone_from(person);
+        named = true;
+    }
+    if let Some(edited) = read.get_mut("edited_by").and_then(|all| all.as_array_mut())
+        && edited.iter().any(is_person)
+    {
+        // Each Person is this one here: kept once, where the first was.
+        let mut first = true;
+        edited.retain_mut(|one| {
+            if !is_person(one) {
+                return true;
+            }
+            one.clone_from(person);
+            std::mem::take(&mut first)
+        });
+        named = true;
+    }
+    named.then(|| read.to_string())
 }
 
 impl ImageRow {
@@ -478,6 +517,7 @@ mod tests {
                 answers: false,
                 tells: false,
                 from: None,
+                edited_by: Vec::new(),
             };
             Value::Text(json(&body).unwrap())
         };
@@ -529,5 +569,51 @@ mod tests {
                 Value::Text("[]".to_owned())
             ]]
         );
+    }
+
+    /// A Thread from another machine names its Persons as this one's: its
+    /// authors, who answered its Questions and who changed its messages
+    /// (#3407). An Agent's stays its own.
+    #[test]
+    fn a_thread_from_another_machine_names_its_persons_as_this_ones() {
+        use rusqlite::types::Value;
+        let (there, other) = (banda_kernel::PersonId::new(), banda_kernel::PersonId::new());
+        let agent = Participant::Agent(AgentId::new());
+        let here = Participant::Person(banda_kernel::PersonId::new());
+        let text = |value: serde_json::Value| Value::Text(value.to_string());
+        let person = |id| serde_json::json!({ "kind": "person", "id": id });
+        let rows = ThreadRows(vec![TableRows {
+            table: "agents_items",
+            columns: vec!["author".to_owned(), "body".to_owned()],
+            rows: vec![
+                vec![
+                    text(serde_json::json!(agent)),
+                    text(serde_json::json!({
+                        "kind": "message",
+                        "text": "hi",
+                        "edited_by": [person(there), agent, person(other)],
+                    })),
+                ],
+                vec![
+                    text(serde_json::json!(agent)),
+                    text(serde_json::json!({ "kind": "question", "answered_by": person(there) })),
+                ],
+                vec![
+                    text(person(there)),
+                    text(serde_json::json!({ "kind": "tool" })),
+                ],
+            ],
+        }]);
+        let moved = rows.persons_as(here).unwrap();
+        let read = |row: usize, column: usize| match &moved.0[0].rows[row][column] {
+            Value::Text(text) => serde_json::from_str::<serde_json::Value>(text).unwrap(),
+            other => panic!("{other:?}"),
+        };
+        let here = serde_json::json!(here);
+        assert_eq!(read(0, 0), serde_json::json!(agent));
+        assert_eq!(read(0, 1)["edited_by"], serde_json::json!([here, agent]));
+        assert_eq!(read(1, 1)["answered_by"], here);
+        assert_eq!(read(2, 0), here);
+        assert_eq!(read(2, 1), serde_json::json!({ "kind": "tool" }));
     }
 }

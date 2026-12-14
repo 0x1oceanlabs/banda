@@ -145,6 +145,7 @@ export function namedBy(fact: Fact): string | undefined {
     case "question.closed":
     case "subagent.messaged":
     case "message.sent":
+    case "message.edited":
       return fact.payload.item
     default:
       return undefined
@@ -213,6 +214,13 @@ function changedBody(body: Body, fact: Fact, event: Event): Body {
         values: values ?? body.values,
         ...(steers && { answered_by: event.author }),
       }
+    }
+    // A waiting message's new words, and who changed it besides its
+    // author, as the engine keeps them (#3407).
+    case "message.edited": {
+      if (body.kind !== "message") return body
+      const { text, edited_by } = fact.payload
+      return { ...body, text, ...(edited_by && { edited_by }) }
     }
     // Given again, it says how it stands now, and whom it went to.
     case "message.sent": {

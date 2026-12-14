@@ -304,6 +304,7 @@ mod tests {
                 answers: false,
                 tells: false,
                 from: None,
+                edited_by: Vec::new(),
             },
         )
     }

@@ -656,6 +656,13 @@ pub enum Body {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Box<FromTask>>,
+        /// Each other than its author who changed it while it waited: its
+        /// Task's Agent counts them among those who wrote to it (#3407).
+        /// A Person it names is named anew as a Task moves between machines
+        /// (`moving::rows::named_as`), as `answered_by` is.
+        #[ts(as = "Option<Vec<Participant>>", optional)]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        edited_by: Vec<Participant>,
     },
     Thought {
         text: String,
@@ -1810,9 +1817,16 @@ pub enum Fact {
         #[serde(default)]
         images: Vec<Image>,
     },
-    /// A waiting message's text, changed before its turn ran.
+    /// A waiting message's text, changed before its turn ran, and who
+    /// changed it besides its author, as the message keeps them (#3407).
     #[serde(rename = "message.edited")]
-    MessageEdited { item: ItemId, text: String },
+    MessageEdited {
+        item: ItemId,
+        text: String,
+        #[ts(as = "Option<Vec<Participant>>", optional)]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        edited_by: Vec<Participant>,
+    },
     /// The turn runs. Its message reads after what the Thread showed
     /// before, unless an earlier turn ran it.
     #[serde(rename = "turn.started")]

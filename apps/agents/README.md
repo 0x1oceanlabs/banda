@@ -115,12 +115,13 @@ PR.
   A Task's row keeps its author from its first step; one an Agent started
   is the Person's of the Task whose Agent did, by `parent` or by that
   Agent's own Task, up the chain (`starters.rs`). Each other who wrote a
-  message into it or answered one of its Questions (an App's Question,
+  message into it, changed one of its waiting messages (the message keeps
+  them, `edited_by`, #3407) or answered one of its Questions (an App's Question,
   which its Agent never hears, aside), in it or up that chain, counts
   too: an Agent as its own Task's, and one whose Task this Project does
   not keep, of another Project or deleted, or a machine's message, as no
-  one known (#3374). Who answered a Question is kept from this build on;
-  one answered before counts for no one. The kernel asks before each of the Agent's calls,
+  one known (#3374). Who answered a Question, or changed a message, is
+  kept from the build that keeps it on; one before counts for no one. The kernel asks before each of the Agent's calls,
   and its Agent stands as the lowest role among them. Each time that
   fell, the Task says so, in a line its Agent reads too.
 

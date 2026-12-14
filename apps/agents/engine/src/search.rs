@@ -373,6 +373,7 @@ mod tests {
                 answers: false,
                 tells: false,
                 from: None,
+                edited_by: Vec::new(),
             },
         }
     }
@@ -575,6 +576,7 @@ mod tests {
             answers: false,
             tells: false,
             from: None,
+            edited_by: Vec::new(),
         };
         store::set_body(&sql, item, &edited).unwrap();
         assert_eq!(found_threads(&sql, "second"), [at]);
@@ -591,6 +593,7 @@ mod tests {
             answers: false,
             tells: false,
             from: None,
+            edited_by: Vec::new(),
         };
         store::put(&sql, at, &reply, None, None).unwrap();
         assert_eq!(
@@ -643,6 +646,7 @@ mod tests {
             answers: false,
             tells: false,
             from: None,
+            edited_by: Vec::new(),
         };
         store::put(&sql, at, &reply, None, lane).unwrap();
         post(&sql, at, "the Task's own otter", 2);
@@ -957,6 +961,7 @@ mod tests {
                 answers: false,
                 tells: false,
                 from: None,
+                edited_by: Vec::new(),
             };
             sql.execute_batch("BEGIN").unwrap();
             store::put(&sql, at, &reply, None, None).unwrap();

@@ -345,6 +345,7 @@ fn said(body: &Body, kept: &Kept) -> Option<Said> {
             answers,
             tells,
             from,
+            ..
         } => {
             let (text, left_out) = middle_out(text, TEXT);
             Said::Message {
