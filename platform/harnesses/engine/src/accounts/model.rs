@@ -127,8 +127,10 @@ pub struct AccountStatus {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub signed_in_as: Option<crate::model::SignedInAs>,
-    /// The sign-in that runs for it now, by any way: a window that comes
-    /// back to it, as after a reload, watches it on (ADR 0186).
+    /// The sign-in that runs for it now, by any way: the Person's window
+    /// that comes back to it, as after a reload, watches it on (ADR
+    /// 0186). Only the Person's: an Agent reads its output, a code or a
+    /// link, only by the login it started.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub login: Option<LoginStatus>,
@@ -177,6 +179,10 @@ pub struct LoginInput {
 pub struct LoginStatus {
     pub login: String,
     pub harness: String,
+    /// The way it signs in by; none for an install, which runs here too.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub way: Option<String>,
     /// The last 64 KiB of terminal output. No credential files are read.
     pub output: String,
     /// How many bytes of output there were in all, the cut ones too: a

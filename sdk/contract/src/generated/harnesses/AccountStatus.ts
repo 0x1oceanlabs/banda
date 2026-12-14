@@ -8,7 +8,9 @@ import type { SignedInAs } from "./SignedInAs";
  */
 export type AccountStatus = { harness: string, ways: Array<AccountWay>, signed_in_as?: SignedInAs, 
 /**
- * The sign-in that runs for it now, by any way: a window that comes
- * back to it, as after a reload, watches it on (ADR 0186).
+ * The sign-in that runs for it now, by any way: the Person's window
+ * that comes back to it, as after a reload, watches it on (ADR
+ * 0186). Only the Person's: an Agent reads its output, a code or a
+ * link, only by the login it started.
  */
 login?: LoginStatus, };
