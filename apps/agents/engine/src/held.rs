@@ -1,6 +1,7 @@
 //! What another Project's Agent writes a Task of this one, held for its
 //! Person's yes (ADR 0166, decision 3): a message from a Project they
-//! have not trusted, and the answer of a Task of one too. The Task asks
+//! have not trusted, and the answer of a Task of one too, or of one
+//! whose engine does not say (#3097). The Task asks
 //! its Person, as an App asks (`asks.rs`), and their answer lets it in
 //! or refuses it ([`decided`]); a day with no answer lets it go
 //! ([`let_go`]), and so does its Task as it is deleted ([`left`]); one
