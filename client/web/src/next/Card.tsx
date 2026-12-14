@@ -132,6 +132,12 @@ export const Card = memo(function Card({
     [workspaces]
   )
   const every = useMemo(() => entries(workspaces), [workspaces])
+  // What the overview draws, read only while it is open.
+  const overviewOpen = overview?.overviewState === "open"
+  const groups = useMemo(
+    () => (overviewOpen ? groupsOf(workspaces, leads) : []),
+    [overviewOpen, workspaces]
+  )
   // The overview has no move away: closing, it is gone at once.
   const closingOverview = overview?.overviewState === "closing"
   useEffect(() => {
@@ -434,9 +440,9 @@ export const Card = memo(function Card({
           )
         })}
       </div>
-      {overview?.overviewState === "open" && (
+      {overviewOpen && overview && (
         <Overview
-          groups={groupsOf(workspaces, leads)}
+          groups={groups}
           called={called}
           projectOf={projectOf}
           frame={frame}

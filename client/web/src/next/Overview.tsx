@@ -16,7 +16,13 @@ import { projectLabel } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
 import type { Chime } from "@banda/ui/sound"
 import { SearchIcon } from "lucide-react"
-import { type KeyboardEvent, useMemo, useRef, useState } from "react"
+import {
+  type KeyboardEvent,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { nameOf, useSaid } from "../registry"
 import type { Group } from "../tiling/card"
 import { useKeptNames } from "../tiling/kept"
@@ -43,28 +49,27 @@ export function Overview({
   const said = useSaid()
   const names = useKeptNames()
   const key = useKeyLabel()("overview.toggle")
-  const label = (entry: Entry) =>
-    nameOf(entry.pane, said.get(entry.id), names.get(entry.id))
+  const label = useCallback(
+    (entry: Entry) =>
+      nameOf(entry.pane, said.get(entry.id), names.get(entry.id)),
+    [said, names]
+  )
   const [find, setFind] = useState("")
-  const found = useMemo(() => {
+  // The Tasks first, then the Panes of none, as the two sections stand.
+  const { found, tasks } = useMemo(() => {
     const words = find.trim().toLowerCase()
     const finds = (group: Group) =>
       !words ||
       [group.lead, ...group.panes].some(
-        (entry) =>
-          entry &&
-          nameOf(entry.pane, said.get(entry.id), names.get(entry.id))
-            .title.toLowerCase()
-            .includes(words)
+        (entry) => entry && label(entry).title.toLowerCase().includes(words)
       )
     const shown = groups.filter(finds)
-    // The Tasks first, then the Panes of none, as the two sections stand.
-    return [
-      ...shown.filter((group) => group.lead),
-      ...shown.filter((group) => !group.lead),
-    ]
-  }, [groups, find, said, names])
-  const tasks = found.filter((group) => group.lead).length
+    const led = shown.filter((group) => group.lead)
+    return {
+      found: [...led, ...shown.filter((group) => !group.lead)],
+      tasks: led.length,
+    }
+  }, [groups, find, label])
   const [picked, setPicked] = useState(() =>
     Math.max(
       0,
