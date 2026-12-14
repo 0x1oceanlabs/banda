@@ -467,9 +467,7 @@ impl Accounts {
                     "Only this Account's own Harness reads its key.",
                 ));
             }
-            _ => (call.allowed(Right::Administer).await).map_err(|_| {
-                Refusal::forbidden("Only an admin of this machine reads an Account's key.")
-            })?,
+            _ => call.allowed(Right::Administer).await?,
         }
         self.gateway(id)?;
         self.secrets()?.get(id).await

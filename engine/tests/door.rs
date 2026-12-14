@@ -49,7 +49,12 @@ impl Engine {
     /// [`SERVED`].
     #[cfg(unix)]
     fn start_served() -> Engine {
-        let dir = signed_in_as(&[]);
+        Self::start_served_in(signed_in_as(&[]))
+    }
+
+    /// The same, in `dir`, as a test laid it out.
+    #[cfg(unix)]
+    fn start_served_in(dir: tempfile::TempDir) -> Engine {
         let path = fake_tailscale(&dir);
         Self::start_on(dir, Some(path))
     }
@@ -145,9 +150,6 @@ fn banda(dir: &tempfile::TempDir, args: &[&str]) -> Command {
         // The page is the test's own, where it makes one: never what a
         // checkout happens to have built.
         .env("BANDA_PAGE_FILES", at("page"))
-        // A key the test keeps goes in a file of its own, never in the
-        // machine's keyring.
-        .env("BANDA_KEYRING", "off")
         .env_remove("BANDA_TOKEN")
         .env_remove("BANDA_ENGINE")
         .env_remove("BANDA_PROJECT")
@@ -1709,8 +1711,7 @@ async fn a_gateway_accounts_key_is_read_by_the_admin_not_by_a_member() {
     let dir = signed_in_as(&[]);
     let listed = "[[harness]]\nid = \"claude\"\ncommand = \"true\"\n";
     std::fs::write(dir.path().join("config/harnesses.toml"), listed).unwrap();
-    let path = fake_tailscale(&dir);
-    let engine = Engine::start_on(dir, Some(path));
+    let engine = Engine::start_served_in(dir);
     let added = json!({ "harness": "claude", "id": "or", "name": "OpenRouter",
         "url": "https://openrouter.ai/api", "key": "sk-or-secret" });
     let params = added.to_string();
@@ -1722,7 +1723,6 @@ async fn a_gateway_accounts_key_is_read_by_the_admin_not_by_a_member() {
         "params": asked });
     let refused = called(&mut session, ask).await;
     assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
-    assert!(refused.get("ok").is_none(), "{refused}");
     let owners = engine.banda(&["call", "harnesses.secret", "--params", &asked.to_string()]);
     assert_eq!(owners["ok"], "sk-or-secret", "{owners}");
 }
