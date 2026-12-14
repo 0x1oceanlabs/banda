@@ -2,8 +2,8 @@
  * The old way to a Stable is closed (ADR 0092, step 2): no workflow here
  * starts on a tag, devbox fails a tag's jobs, which an older commit's
  * release.yml still starts, and no tag changes a Dev's number. The release
- * workflow packs and publishes only Banda Dev. Banda is a Dev promoted on
- * Roma's word: `scripts/promote.mjs` changes the release and pushes no
+ * workflow packs and publishes only Banda Dev. Banda is a Dev promoted
+ * each morning, or on Roma's word (ADR 0194): `scripts/promote.mjs` changes the release and pushes no
  * tag, and refuses a Dev whose set of Banda's files is not whole (ADR
  * 0141, decision 2; ADR 0092, step 6).
  */
@@ -462,7 +462,8 @@ test("promote says what a workflow said at the Dev: at it, after a cancelled run
   )
 })
 
-test("each day the newest Dev that held is proposed to Roma in one issue, which closes once it is the Stable (#3110)", async () => {
+test("each morning the newest Dev that held is promoted by itself, unless a hold-stable holds it (ADR 0194)", async () => {
+  type Did = { ok: boolean; text?: string }
   const { due } = (await import(resolve(root, "scripts/due.mjs"))) as {
     due: (
       github: (
@@ -472,7 +473,7 @@ test("each day the newest Dev that held is proposed to Roma in one issue, which 
       ) => Promise<unknown>,
       repo: string,
       now: number,
-      tried: (number: string) => { ok: boolean; text?: string }
+      promote: (number: string) => Did
     ) => Promise<string>
   }
   const now = Date.parse("2026-12-13T07:00:00Z")
@@ -484,34 +485,35 @@ test("each day the newest Dev that held is proposed to Roma in one issue, which 
     prerelease,
     published_at: hours(ago),
   })
-  type Issue = { number: number; state: string; body: string }
-  const issue = (state: string, version: string): Issue => ({
-    number: 5,
-    state,
-    body: `<!-- stable-due ${version} -->`,
-  })
-  // 2697 is the Stable; 2760 is red on Windows; 2777 is not a day out;
-  // 2740's tag does not read.
-  const world = (issues: Issue[]) => {
-    const releases = [
-      release(2777, 3),
-      release(2760, 30),
-      release(2752, 40),
-      release(2740, 45),
-      release(2730, 50),
-      release(2697, 60, false),
-    ]
+  // 2697 is the Stable; 2777 is not 12 hours out; 2760 is red on
+  // Windows; 2740's tag does not read.
+  const releases = [
+    release(2777, 3),
+    release(2760, 14),
+    release(2752, 20),
+    release(2740, 45),
+    release(2730, 50),
+    release(2697, 60, false),
+  ]
+  const world = (holds: { number: number }[], cask: string) => {
     const wrote: string[] = []
     const github = async (method: string, path: string, body?: unknown) => {
       const url = new URL(path, "https://api")
       if (method !== "GET") {
         wrote.push(`${method} ${url.pathname} ${JSON.stringify(body)}`)
-        return { number: 9 }
+        return {}
       }
       if (url.pathname.endsWith("/releases")) {
         return url.searchParams.get("page") === "1" ? releases : []
       }
-      if (url.pathname.endsWith("/issues")) return issues
+      if (url.pathname.endsWith("/issues")) {
+        expect(url.searchParams.get("labels")).toBe("hold-stable")
+        return holds
+      }
+      if (url.pathname.endsWith("/contents/Casks/banda.rb")) {
+        const text = `cask "banda" do\n  version "${cask}"\nend\n`
+        return { content: Buffer.from(text).toString("base64") }
+      }
       const tag = /\/commits\/(v[\d.]+)$/.exec(url.pathname)?.[1]
       if (tag === "v0.2740.0") throw new Error("502")
       if (tag) return { sha: tag, commit: { committer: { date: hours(1) } } }
@@ -531,44 +533,54 @@ test("each day the newest Dev that held is proposed to Roma in one issue, which 
     }
     return { github, wrote }
   }
-  const tried = (number: string): { ok: boolean; text?: string } => ({
-    ok: true,
-    text: `dry ${number}`,
-  })
-  const run = async (issues: Issue[], dry = tried) => {
-    const { github, wrote } = world(issues)
-    return { did: await due(github, "o/r", now, dry), wrote }
+  // What promote says of each Dev: it took it, or refused it.
+  const took = (number: string): Did => ({ ok: true, text: `took ${number}` })
+  const run = async (
+    holds: { number: number }[] = [],
+    promote = took,
+    cask = "0.2697.0"
+  ) => {
+    const { github, wrote } = world(holds, cask)
+    const promoted: string[] = []
+    const did = await due(github, "o/r", now, (number) => {
+      promoted.push(number)
+      return promote(number)
+    })
+    return { did, promoted, wrote }
   }
 
-  // None open: one opens for 2752, the newest that held.
-  const none = await run([])
-  expect(none.did).toBe("opened #9 for 0.2752.0")
-  expect(none.wrote).toHaveLength(1)
-  expect(none.wrote[0]).toContain('"labels":["stable-due","waits-roma"]')
-  expect(none.wrote[0]).toContain("<!-- stable-due 0.2752.0 -->")
-  expect(none.wrote[0]).toContain("dry 2752")
-  // One open with it already: nothing is written.
-  const same = await run([issue("open", "0.2752.0")])
-  expect(same).toEqual({ did: "#5 has 0.2752.0 already", wrote: [] })
-  // One open with an older Dev: the newer is written into it.
-  expect((await run([issue("open", "0.2730.0")])).did).toBe(
-    "wrote 0.2752.0 into #5"
+  // 2752, the newest that held, is promoted, and nothing else is written.
+  const one = await run()
+  expect(one.promoted).toEqual(["2752"])
+  expect(one.wrote).toEqual([])
+  expect(one.did).toContain("Banda Dev 2752 held:")
+  expect(one.did).toContain(
+    "windows.yml: success at it, https://runs/v0.2752.0"
   )
-  // One open with a Dev withdrawn: the one that holds takes its place.
-  expect((await run([issue("open", "0.2755.0")])).did).toBe(
-    "wrote 0.2752.0 into #5"
-  )
-  // Roma closed the issue on 2752: it is not proposed again, nor 2740,
-  // whose tag does not read, and 2730 below it neither.
-  expect((await run([issue("closed", "0.2752.0")])).did).toBe("no Dev held")
-  // A dry run promote refuses is passed over: then 2740 does not read,
-  // and 2730 is the one.
+  expect(one.did).toContain("took 2752")
+  // A hold-stable holds it: nothing is promoted.
+  const held = await run([{ number: 5 }, { number: 7 }])
+  expect(held).toEqual({
+    did: "held by #5, #7: no Stable today",
+    promoted: [],
+    wrote: [],
+  })
+  // One promote refuses is passed over: then 2740 does not read, and 2730
+  // is the one.
   const refused = await run([], (number) =>
-    number === "2752" ? { ok: false } : tried(number)
+    number === "2752" ? { ok: false } : took(number)
   )
-  expect(refused.did).toBe("opened #9 for 0.2730.0")
-  // The Stable is at its Dev: it closes.
-  const done = await run([issue("open", "0.2697.0")])
-  expect(done.did).toBe("closed #5: Banda Dev 2697 is out: done.")
-  expect(done.wrote.at(-1)).toContain('"state":"closed"')
+  expect(refused.promoted).toEqual(["2752", "2730"])
+  // None held: none is promoted.
+  const none = await run([], () => ({ ok: false }))
+  expect(none.did).toBe("no Dev held: no Stable today")
+  expect(none.wrote).toEqual([])
+  // A cask a run left below the Stable: the Stable is promoted again
+  // first, which writes it, and no Dev that morning.
+  const behind = await run([], took, "0.2680.0")
+  expect(behind.promoted).toEqual(["2697"])
+  expect(behind.did).toBe("Banda Dev 2697's cask was at 0.2680.0:\ntook 2697")
+  await expect(run([], () => ({ ok: false }), "0.2680.0")).rejects.toThrow(
+    "Banda Dev 2697's cask was not written"
+  )
 })

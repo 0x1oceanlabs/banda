@@ -1,6 +1,7 @@
-# Each day, the newest Dev that held is proposed to Roma as the Stable:
-# scripts/due.mjs keeps one open issue labelled `stable-due` (#3110, slice
-# 4 of #3095). It promotes nothing: Roma's yes does (ADR 0141, decision 2).
+# Each morning the newest Dev that held becomes the Stable by itself
+# (ADR 0194; #3110, slice 4 of #3095): scripts/due.mjs promotes it, unless
+# an open issue or PR labelled `hold-stable` holds it, and ci/tap.sh
+# writes its cask with the tap's key.
 name: stable due
 
 on:
@@ -20,15 +21,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
-      contents: read
+      # The release's title, its notes and its Latest mark.
+      contents: write
       actions: read
-      issues: write
+      issues: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
           sparse-checkout: |
             ci/Dockerfile
+            ci/tap.sh
             .github/release.toml
             client/desktop/src/channel.ts
             scripts/cask.mjs
@@ -43,9 +47,22 @@ jobs:
         with:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
-      - run: node scripts/due.mjs
+      - run: node scripts/due.mjs --cask-to "$RUNNER_TEMP/banda.rb"
         env:
           GH_TOKEN: ${{ github.token }}
+      # Pushed with the tap's deploy key, in the secret TAP_KEY, as this
+      # run's token writes only this repository.
+      - name: the cask in the tap
+        env:
+          TAP_KEY: ${{ secrets.TAP_KEY }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          cask=$RUNNER_TEMP/banda.rb
+          [[ -f $cask ]] || exit 0
+          ci/tap.sh banda < "$cask"
 
   # A fallback for a Stable a newer one outlived goes (#3387): the run is
   # red, each day, until it has. No PR waits for it.

@@ -20,7 +20,8 @@
 # No Stable is published here, and a tag pushed by hand ships nothing (ADR
 # 0092, step 2): nothing here starts on a tag, and a run by hand publishes
 # nothing.
-# Banda will be promoted from a Dev on Roma's word (ADR 0141, decision 2).
+# Banda is promoted from a Dev each morning by due.yml, or on Roma's word
+# (ADR 0194).
 #
 # A PR that changes how Banda is packed packs both apps for all three,
 # publishing nothing, as a run by hand does on any branch, to try a Mac or Windows
@@ -529,17 +530,5 @@ jobs:
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: |
-          key=$RUNNER_TEMP/tap-key
-          tap=$RUNNER_TEMP/tap
-          printf '%s\n' "$TAP_KEY" > "$key" && chmod 600 "$key"
-          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
-          git clone -q --depth 1 git@github.com:0x1oceanlabs/homebrew-banda.git "$tap"
           name=$([[ $CHANNEL == dev ]] && echo banda-dev || echo banda)
-          mkdir -p "$tap/Casks"
-          node scripts/cask.mjs "$CHANNEL" "$VERSION" "$MAC"/*.zip > "$tap/Casks/$name.rb"
-          cd "$tap"
-          git add Casks
-          git diff --cached --quiet && exit 0
-          git commit -q -m "$name $VERSION"
-          # Another push to the tap in between: this one goes on top.
-          git push -q || { git pull -q --rebase && git push -q; }
+          node scripts/cask.mjs "$CHANNEL" "$VERSION" "$MAC"/*.zip | ci/tap.sh "$name"
