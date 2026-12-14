@@ -1,5 +1,6 @@
-/** A page's dialog, centered in its own view (ADR 0060). Only that view
- * is blocked: the Person can still move to another Pane or tab. */
+/** A page's dialog, centered in its own view (ADR 0060): of the Person's
+ * own tab, or of a machine's (#3502). Only that view is blocked: the
+ * Person can still move to another Pane or tab. */
 import { useEffect, useId, useRef, useState } from "react"
 import type { Dialog } from "@banda/contract/browser"
 import { Button } from "@banda/ui/components/button"
@@ -42,20 +43,23 @@ export function PageDialogOver({
   )
 }
 
-function PageDialog({
+/** `dialog` and its answers, drawn over the whole of its view: what
+ * the Person types in a prompt starts as `initialText`, the prompt's own
+ * by default, and each change is told `onText`. */
+export function PageDialog({
   dialog,
   focused,
   onAnswer,
   onDone,
-  initialText,
+  initialText = dialog.default_prompt,
   onText,
 }: {
   dialog: Dialog
   focused: boolean
   onAnswer: (accept: boolean, text?: string) => Promise<void>
   onDone: () => void
-  initialText: string
-  onText: (text: string) => void
+  initialText?: string
+  onText?: (text: string) => void
 }) {
   const title = useId()
   const message = useId()
@@ -123,7 +127,7 @@ function PageDialog({
             value={text}
             onChange={(event) => {
               setText(event.target.value)
-              onText(event.target.value)
+              onText?.(event.target.value)
             }}
             disabled={busy}
           />

@@ -10,6 +10,7 @@
  */
 import type { Refusal } from "@banda/contract"
 import type {
+  Dialog,
   Driving,
   Handed,
   Point,
@@ -87,6 +88,9 @@ export type Told = {
   handed?: Handed | undefined
   /** Whether the page's focus is where one types. */
   typing: boolean
+  /** The page's dialog, which the Person answers over the picture
+   * (#3502); none from a machine of before it. */
+  dialog?: Dialog | null
   /** Why the machine refused the watch, in its words. */
   refused?: string
 }
@@ -265,6 +269,8 @@ export class Watching {
       case "typing":
         opened.typing = true
         return this.#say({ typing: said.on })
+      case "dialog":
+        return this.#say({ dialog: said.dialog })
       case "copied":
         return this.#around.copied(said.text)
       case "ended":

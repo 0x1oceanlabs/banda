@@ -62,6 +62,16 @@ pub enum Input {
     },
     /// Text typed, pasted or composed, put in where the caret is.
     Text { text: String },
+    /// The Person's answer to the page's dialog `dialog`, by its id as
+    /// the watch told it: OK (`accept`), with a prompt's `text`, or
+    /// Cancel. Refused when that dialog is no longer open (#3502).
+    Dialog {
+        dialog: String,
+        accept: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        text: Option<String>,
+    },
     /// Fingers on a phone's page. `points` are those on it after this,
     /// as DOM's `TouchEvent.touches`: none once the last one lifted.
     Touch {

@@ -31,6 +31,7 @@ import {
   Stopped,
   Words,
 } from "./Glass"
+import { PageDialog } from "./PageDialog"
 import { useTitleOf } from "./threads"
 import { type Watch } from "./use-watch"
 import { gettingWords, overWords, placed } from "./watching"
@@ -54,8 +55,9 @@ import { gettingWords, overWords, placed } from "./watching"
  * keys and the browser's work over the picture as over a page.
  */
 export function Watched({
-  watch: { told, fit, picture, did },
+  watch: { told, fit, picture, did, answer },
   machine,
+  focused,
   away,
   driving,
   keys,
@@ -70,6 +72,8 @@ export function Watched({
   watch: Watch
   /** The name of the machine the tab is open on. */
   machine: string
+  /** Whether the Pane has the focus: the page's dialog takes it. */
+  focused: boolean
   away: boolean
   /** The Agent that drives the tab now, while its turn runs. */
   driving: Driver | false
@@ -306,6 +310,18 @@ export function Watched({
           onCompositionEnd={() => acts && wrote(false)}
         />
       </div>
+      {told.dialog && (
+        // Over the picture and apart from it: its clicks and keys are
+        // the dialog's, not the page's. Once answered, the page's keys
+        // have the focus again.
+        <PageDialog
+          key={told.dialog.id}
+          dialog={told.dialog}
+          focused={focused}
+          onAnswer={(accept, text) => answer(told.dialog!.id, accept, text)}
+          onDone={() => field.current?.focus({ preventScroll: true })}
+        />
+      )}
       {told.handed ? (
         // Under a phone's keyboard it would cover what the Person types.
         !keyboard && (

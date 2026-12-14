@@ -202,6 +202,24 @@ test("it tells where the page is, who drives it and what its Task asks", () => {
   expect(watch.told).toMatchObject({ back: true, forward: undefined })
 })
 
+test("it tells the page's dialog, which the Person answers, and that it went (#3502)", () => {
+  const { watch, opened } = watching()
+  watch.shown(LOOKS)
+  const [{ say }] = opened as [(typeof opened)[0]]
+  expect(watch.told.dialog).toBeUndefined()
+  const dialog = {
+    id: "d1",
+    kind: "prompt",
+    message: "Name?",
+    url: "https://a.test/",
+    default_prompt: "Ada",
+  }
+  say({ kind: "dialog", dialog })
+  expect(watch.told.dialog).toEqual(dialog)
+  say({ kind: "dialog", dialog: null })
+  expect(watch.told.dialog).toBeNull()
+})
+
 test("it tells what waits for the Person there: a stop, a handoff, the Question to answer", () => {
   const { watch, opened } = watching()
   watch.shown(LOOKS)

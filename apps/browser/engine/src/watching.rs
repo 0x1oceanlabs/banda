@@ -122,6 +122,11 @@ pub enum Watched {
     /// text one may edit. First when it is, and as it changes: a phone's
     /// Pane shows its keyboard meanwhile.
     Typing { on: bool },
+    /// The page's dialog, which stops it until it is answered: the one
+    /// it shows as the watch begins, none, and each that opens or is
+    /// answered, by the Person on any device or by an Agent (#3502). The
+    /// Person answers it with `Input::Dialog`.
+    Dialog { dialog: Option<crate::Dialog> },
     /// The text the Person copied or cut in the page, with Ctrl or Meta
     /// and C or X: for their own device's clipboard. Only the watch that
     /// pressed the keys hears it.
@@ -246,7 +251,11 @@ pub(crate) async fn follow(
                             url = at;
                         }
                     }
-                    Ok(said @ (Watched::Typing { .. } | Watched::Copied { .. })) => {
+                    Ok(
+                        said @ (Watched::Typing { .. }
+                        | Watched::Copied { .. }
+                        | Watched::Dialog { .. }),
+                    ) => {
                         say(&said).await?;
                     }
                     _ => tracing::warn!("the browser's driver told a watch what is no event"),
