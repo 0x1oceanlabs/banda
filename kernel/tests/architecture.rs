@@ -697,10 +697,31 @@ fn a_test_item_is_cut_to_its_end_and_what_follows_it_is_kept() {
 }
 
 /// How often `code` makes a channel with no bound: tokio's
-/// `unbounded_channel(` and std's `mpsc::channel()`, which takes no
-/// capacity. A bounded one, `mpsc::channel(16)`, is not counted.
+/// `unbounded_channel`, and std's `mpsc::channel`, which takes no
+/// capacity, each with its type written out or not (#3377). A bounded
+/// one, `mpsc::channel(16)` or `mpsc::channel::<T>(16)`, is not counted.
 fn unbounded(code: &str) -> usize {
-    holds(&cut::code(code), &["unbounded_channel(", "mpsc::channel()"])
+    let lines = cut::code(code);
+    let typed = |line: &&str| {
+        let at = line.match_indices("mpsc::channel::<");
+        at.filter(|(at, _)| {
+            let rest = &line[at + "mpsc::channel::".len()..];
+            // The type's generics end where its angle brackets close.
+            let mut depth = 0;
+            let close = rest.char_indices().find(|&(_, c)| {
+                depth += match c {
+                    '<' => 1,
+                    '>' => -1,
+                    _ => 0,
+                };
+                depth == 0
+            });
+            close.is_some_and(|(end, _)| rest[end + 1..].starts_with("()"))
+        })
+        .count()
+    };
+    holds(&lines, &["unbounded_channel(", "unbounded_channel::<", "mpsc::channel()"])
+        + lines.iter().map(typed).sum::<usize>()
 }
 
 /// Where Rust outside a `tests/` makes a channel with no bound, by file
@@ -747,6 +768,11 @@ fn the_count_sees_an_unbounded_channel_and_no_comment_nor_test() {
     assert_eq!(unbounded("let (a, b) = mpsc::unbounded_channel();"), 1);
     assert_eq!(unbounded("let (a, b) = std::sync::mpsc::channel();"), 1);
     assert_eq!(unbounded("let (a, b) = mpsc::channel(16);"), 0);
+    // With its type written out, as with none (#3377).
+    assert_eq!(unbounded("let (a, b) = mpsc::unbounded_channel::<String>();"), 1);
+    assert_eq!(unbounded("let (a, b) = std::sync::mpsc::channel::<()>();"), 1);
+    assert_eq!(unbounded("let (a, b) = mpsc::channel::<Vec<u8>>();"), 1);
+    assert_eq!(unbounded("let (a, b) = mpsc::channel::<Outgoing>(1024);"), 0);
     let code = "// mpsc::unbounded_channel()\n#[cfg(test)]\nmod tests {\n    fn t() { mpsc::channel(); }\n}\nlet (a, b) = mpsc::channel();";
     assert_eq!(unbounded(code), 1);
 }

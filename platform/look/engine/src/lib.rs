@@ -1260,10 +1260,11 @@ pub fn follow(
     manifests: &keys::Manifests,
     mut emit: impl FnMut(&Look) -> bool,
 ) {
-    let (tell, changes) = std::sync::mpsc::channel::<()>();
+    // One reload waiting is as good as many: the look is read once.
+    let (tell, changes) = std::sync::mpsc::sync_channel::<()>(1);
     if let Some(hyprland) = &hyprland {
         hyprland.on_reload(move || {
-            let _ = tell.send(());
+            let _ = tell.try_send(());
         });
     }
     let windows = || hyprland.as_ref().and_then(|h| h.windows().ok());
