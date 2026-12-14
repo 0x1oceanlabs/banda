@@ -929,8 +929,9 @@ mod tests {
                 &marker[1..],
                 git.display()
             );
+            // Given by the environment, so no line but the stand-in's holds it.
             if let Some(lives) = installer {
-                line += &format!("(sh -c 'sleep {lives}' {marker} &); sleep 0.1; ");
+                line += &format!("(sh -c 'sleep {lives}' \"$MARK\" &); sleep 0.1; ");
             }
             if let Some(at) = git_at {
                 line += &format!("(sleep {at}; touch '{}') & ", git.display());
@@ -938,6 +939,7 @@ mod tests {
             line += apple_wait!();
             let mut run = std::process::Command::new("sh")
                 .args(["-c", &line])
+                .env("MARK", &marker)
                 .spawn()
                 .unwrap();
             let since = Instant::now();
