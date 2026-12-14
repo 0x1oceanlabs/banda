@@ -376,9 +376,9 @@ function keepIfFailed(dir: string, debug: readonly string[]) {
   }
   if (info.status === info.expectedStatus) return
   const log = read(join(dir, "state/logs/window.log"))
-  const kept = { "window.log": log, "page-debug.log": debug.join("\n") }
-  for (const [name, body] of Object.entries(kept))
-    if (body) writeFileSync(info.outputPath(name), body)
+  if (log) writeFileSync(info.outputPath("window.log"), log)
+  if (debug.length > 0)
+    writeFileSync(info.outputPath("page-debug.log"), debug.join("\n"))
 }
 
 /**
