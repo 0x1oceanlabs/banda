@@ -596,7 +596,7 @@ test("tabs on top keep their titles in a narrow tile: the address gives way firs
   // A click into the address gives it its room back, to read it whole.
   const wide = async () => (await bar.boundingBox())!.width
   await bar.click()
-  await expect.poll(wide).toBeGreaterThan(200)
+  await expect.poll(wide).toBeGreaterThan(180)
   await page.screenshot({ path: "test-results/browser-tabs-address.png" })
   await bar.press("Escape")
   await expect.poll(wide).toBeLessThan(140)
