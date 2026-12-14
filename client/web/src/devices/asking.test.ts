@@ -151,6 +151,9 @@ test("a device not allowed where it asked is paired nowhere", async () => {
 function holding(name: string, devices: PairedDevice[], door?: string) {
   const paired = [...devices]
   const command = vi.fn(async (method: string, params: unknown) => {
+    // Its engine makes it one network with none of these, as with one
+    // from before the network.
+    if (method === "network.unite") return { united: false }
     if (method !== "network.add") return null
     const one = {
       ...(params as Omit<PairedDevice, "id" | "added_at" | "here">),

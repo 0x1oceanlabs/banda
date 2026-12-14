@@ -48,6 +48,17 @@ once, with what the device invited and where its pushes went. Only what
 follows the log's first entry, signed, is taken, and more than a log
 holds is refused.
 
+`network.unite` takes those steps itself (`joining.rs`, #3381): the
+engine of the window's machine asks the other machine on the session
+the window's device holds there (`network.hold`), as that device, and
+the one alone in its network joins the other's. Each run starts from
+both logs, so one cut between two steps is ended by asking again, and it
+holds no lock across them. It waits at most two pings for that hold to
+be live, and says at once one away or refused there; a step the other
+machine does not answer in time is said as `at`, for the next ask. There it asks only
+`network.list`, `admit`, `join` and `take`, which every engine since the
+last Stable answers.
+
 `network.shown` is the network for whoever may read, the tool `network`
 and so `banda network`: the machines with their names and doors, the
 devices with their names and kinds, and the relay `machine.toml` names,

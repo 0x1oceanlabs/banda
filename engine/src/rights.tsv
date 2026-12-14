@@ -247,6 +247,7 @@ network.take	administer	act	command	-	-	-	-
 network.team_door	administer	act	call	-	-	-	yes
 network.unhand	administer	act	command	-	-	-	-
 network.uninvite	read	act	command	-	-	-	-
+network.unite	administer	act	command	-	-	-	-
 network.unmet	read	read	stream	-	-	-	-
 problems.find_issues	read	read	call	find_issues	-	-	-
 problems.list	read	read	call	problems	-	-	-

@@ -1587,7 +1587,8 @@ function AddMachine({
       const others = reachedNow(kept, engine).filter(
         (one) => one.engine !== there
       )
-      const did = await bringIn({ engine: there, name: named }, others)
+      const bySsh = entry.ssh !== undefined
+      const did = await bringIn({ engine: there, name: named, bySsh }, others)
       setAdded({ name, ...done, brought: broughtWords(named, did) })
     })()
   }

@@ -161,8 +161,14 @@ export async function besides(
  * join, as where its answer was lost, joins now. Says whether they are
  * one network now, and what went wrong, with the machine that said it;
  * nothing where one of them is from before the network.
+ *
+ * Only for a machine main keeps by ssh, which no engine holds until
+ * #3380: there the page takes the three steps itself, and one cut
+ * between two of them leaves the half state of #3352 until asked again.
+ * Every other machine is made one network by this machine's engine
+ * (`network.unite`, #3381).
  */
-export async function unite(
+export async function uniteBySsh(
   x: Reached & { listed: Listed },
   home: Reached & { listed: Listed }
 ): Promise<{ united: boolean; why?: string }> {

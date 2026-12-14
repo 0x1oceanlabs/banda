@@ -41,6 +41,8 @@ import type { Shown } from "./Shown";
 import type { Step } from "./Step";
 import type { TeamAt } from "./TeamAt";
 import type { Unhand } from "./Unhand";
+import type { Unite } from "./Unite";
+import type { United } from "./United";
 import type { Unmet } from "./Unmet";
 
 export type NetworkMethods = { 
@@ -92,6 +94,18 @@ join: CommandMethod<Entries, Joining>,
  * holds here at once.
  */
 take: CommandMethod<Entries, Array<Entry>>, 
+/**
+ * Makes this machine and the machine of `host_key` one network,
+ * at that machine as the calling device, on the session its hold
+ * keeps there (`network.hold`), or as this machine's window there
+ * for a program on it, as the CLI: the one alone in its network
+ * joins the other's, as `admit`, `join` and `take` do, here and
+ * there. Each run starts from both logs, so one cut short is
+ * ended by asking again: `at` says the step that machine gave
+ * no answer to in time. Two machines each in a network with
+ * others are refused.
+ */
+unite: CommandMethod<Unite, United>, 
 /**
  * Said by another machine of this machine's network, come to
  * its door by its host key (ADR 0164, decision 6): takes in the
