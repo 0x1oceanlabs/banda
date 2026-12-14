@@ -15,8 +15,6 @@ struct Login {
         Option<std::sync::Arc<tokio::sync::Mutex<Box<dyn tokio::io::AsyncWrite + Send + Unpin>>>>,
     cancel: Option<tokio::sync::oneshot::Sender<()>>,
     born: std::time::Instant,
-    /// The way it signs in by; none for an install, which runs here too.
-    way: Option<String>,
 }
 /// The sign-in of `harness` that has not ended, of `all`: one at a time.
 fn running_in<'a>(
@@ -41,7 +39,8 @@ impl Logins {
         let all = self.0.lock().unwrap();
         (running_in(&all, harness))
             .filter(|job| {
-                (job.way.as_deref()).is_some_and(|its| way.is_none_or(|asked| asked == its))
+                (job.status.borrow().way.as_deref())
+                    .is_some_and(|its| way.is_none_or(|asked| asked == its))
             })
             .map(|job| job.status.borrow().clone())
     }
@@ -72,6 +71,7 @@ impl Logins {
         let status = LoginStatus {
             login: login.clone(),
             harness: harness.into(),
+            way: way.map(str::to_owned),
             output: String::new(),
             written: 0,
             done: false,
@@ -85,7 +85,6 @@ impl Logins {
                 input: None,
                 cancel: Some(cancel),
                 born: std::time::Instant::now(),
-                way: way.map(str::to_owned),
             },
         );
         Ok((status, receiver))

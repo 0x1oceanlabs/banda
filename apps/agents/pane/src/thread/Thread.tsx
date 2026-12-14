@@ -461,7 +461,9 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         harness={harness}
         turn={turn.id}
         open={open}
-        elsewhere={on === undefined ? undefined : { on, name: short }}
+        elsewhere={
+          host === undefined ? undefined : { on: on ?? host, name: short }
+        }
         onSignedIn={() => retry(turn)}
       />
     ),
@@ -929,7 +931,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                 <WhoPicker
                   who={who}
                   engine={engine}
-                  on={on ?? at?.key ?? THIS_COMPUTER}
+                  on={on ?? at?.key ?? host ?? THIS_COMPUTER}
                   far={!here}
                   disabled={acting}
                   onPick={choice.pickWho}

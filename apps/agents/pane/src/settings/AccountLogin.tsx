@@ -47,8 +47,14 @@ export function AccountLogin({
     )
   )
   // The one this card started, or one that ran before it came, as
-  // after a reload: it is watched on, and a Task's turn goes again.
-  const shown = job ?? (read.state === "ready" ? read.value.login : undefined)
+  // after a reload: it is watched on, and a Task's turn goes again. On
+  // another machine, one by a way that works only there stays its own.
+  const status = read.state === "ready" ? read.value : undefined
+  const running = status?.login
+  const theirs =
+    on !== undefined &&
+    status?.ways.find((way) => way.id === running?.way)?.anywhere === false
+  const shown = job ?? (theirs ? undefined : running)
   const output = loginOutput(shown?.output ?? "")
   const login = shown?.login
   useEffect(
@@ -59,11 +65,15 @@ export function AccountLogin({
   // only watches it (ADR 0108, decision 5).
   useEffect(() => {
     if (!login) return
+    let first = true
     return engine.stream(
       undefined,
       "harnesses.login_watch",
       { login },
       (next) => {
+        // Watched again after a broken watch: its problem is gone.
+        if (first) setRefused(undefined)
+        first = false
         if (!next.done) return setJob(next)
         setJob(undefined)
         if (next.succeeded) signedIn()
@@ -185,7 +195,11 @@ export function AccountLogin({
         </>
       ) : (
         <>
-          {ways?.length === 0 ? (
+          {theirs ? (
+            <p className="text-ui text-muted-foreground">
+              A sign-in runs on {on}: finish it there, then check again.
+            </p>
+          ) : ways?.length === 0 ? (
             <p className="text-ui text-muted-foreground">
               {none || on === undefined
                 ? "It has no sign-in to run here: its key is changed in Settings."

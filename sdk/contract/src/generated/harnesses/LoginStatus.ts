@@ -2,6 +2,10 @@
 
 export type LoginStatus = { login: string, harness: string, 
 /**
+ * The way it signs in by; none for an install, which runs here too.
+ */
+way?: string, 
+/**
  * The last 64 KiB of terminal output. No credential files are read.
  */
 output: string, 
