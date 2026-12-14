@@ -8445,6 +8445,13 @@ test("No Project keeps its first attachment and message in one folder", async ()
     .setInputFiles({ name: "shot.png", mimeType: "image/png", buffer: shot })
   await expect.poll(() => existsSync(join(dir, "root", "scratch"))).toBe(true)
   await composer.fill("image from scratch")
+  // Send waits for the image's upload to end; Enter before it sends
+  // nothing (#3429).
+  await expect(
+    page
+      .getByRole("region", { name: "New Task" })
+      .getByRole("button", { name: "Send" })
+  ).toBeEnabled()
   await composer.press("Enter")
   await openWork(page.getByRole("region", { name: "image from scratch" }))
   await expect(page.getByText("I see 1 image: image/png.")).toBeVisible()
