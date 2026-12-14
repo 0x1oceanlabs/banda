@@ -1425,7 +1425,10 @@ fn nothing_is_told_by_a_messages_words_but_what_the_list_holds() {
 #[test]
 fn the_count_sees_a_message_read_and_no_comment_nor_test() {
     assert_eq!(reads_words("if r.message.starts_with(\"No\") {}"), 1);
-    assert_eq!(reads_words("r.message.ends_with(\".\") || r.message.contains(\"x\")"), 2);
+    assert_eq!(
+        reads_words("r.message.ends_with(\".\") || r.message.contains(\"x\")"),
+        2
+    );
     assert_eq!(reads_words("if r.unknown.as_deref() == Some(\"x\") {}"), 0);
     let code = "// r.message.contains(\"x\")\n#[cfg(test)]\nmod tests {\n    fn t() { r.message.contains(\"x\"); }\n}\nr.message.contains(\"x\");";
     assert_eq!(reads_words(code), 1);

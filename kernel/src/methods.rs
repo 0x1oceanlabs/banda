@@ -839,7 +839,11 @@ mod tests {
             Refusal {
                 unknown: Some("role".to_owned()),
                 ..param.clone()
-            }, "arc", "0.2554.0", mine);
+            },
+            "arc",
+            "0.2554.0",
+            mine,
+        );
         assert_eq!(said.message, words);
         assert_eq!(older(param.clone(), "arc", "0.2554.0", mine), param);
         let other = Refusal::not_found("There is no method \"x\".");
