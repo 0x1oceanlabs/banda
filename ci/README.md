@@ -11,8 +11,11 @@ took twice another's time. A new test counts 5 seconds until
 runs the specs `client/desktop/playwright.config.ts` lists in
 `AT_THE_DOOR` once more, the page at the door of an engine no window
 started, in `BANDA_CHROMIUM`'s browser: a second client shows the same.
-One status, `ci`, sums them up. A PR that changes only Markdown or
-`docs/` passes it without running them. The ruleset requires `ci` and
+One status, `ci`, sums them up. A PR that changes only `docs/` (but
+for the design kit's sheets), the Markdown at the repository's top or
+banda.so's own files passes it without running them. A part's
+`README.md` and the skill's pages run them: a build or a test reads them
+(#344). The ruleset requires `ci` and
 `not waiting for Roma` (`waits.yml`, which says why).
 
 `site`, `scripts/check.sh site`, checks banda.so (ADR 0128): the format
