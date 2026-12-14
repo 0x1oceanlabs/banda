@@ -28,9 +28,10 @@ import { firstFrame } from "../look"
  * under the whole window on macOS, acrylic on Windows 11 from 22H2 (build
  * 22621), and on Linux a transparent window for the compositor to blur.
  * Windows 10 has no material: `null`, and the desk is solid there.
+ * `kind` is the material the look asks for (`mac-material` on macOS);
  * `made` is what the window is made with; `set` changes it while the
- * window shows, so the glass follows the look, even one that comes after
- * the window opened, as on a Mac's first start. Linux's transparent window
+ * window shows, `null` for none, so the glass follows the look, even one
+ * that comes after the window opened, as on a Mac's first start. Linux's transparent window
  * is made once: turning it on shows from the next start. `version` is the
  * system's, asked on Windows alone.
  */
@@ -38,14 +39,21 @@ export function systemMaterial(
   platform: NodeJS.Platform,
   version: () => string
 ): {
-  made: BrowserWindowConstructorOptions
-  set?: (shown: BrowserWindow, on: boolean) => void
+  kind: (now: LookValue | null) => string
+  made: (kind: string) => BrowserWindowConstructorOptions
+  set?: (shown: BrowserWindow, kind: string | null) => void
   always?: true
 } | null {
   return platform === "darwin"
     ? {
-        made: { vibrancy: "under-window" },
-        set: (shown, on) => shown.setVibrancy(on ? "under-window" : null),
+        kind: (now) => now?.desk.mac_material ?? "popover",
+        // Bright while the window is not in front too: macOS greys an
+        // inactive window's material, and the desk would go dull.
+        made: (kind) => ({
+          vibrancy: kind as Vibrancy,
+          visualEffectState: "active",
+        }),
+        set: (shown, kind) => shown.setVibrancy(kind as Vibrancy | null),
         // macOS makes a window's compositor see-through only as the
         // window is made: vibrancy set later leaves it opaque, and what
         // scrolls leaves its old frames behind. So the main window is
@@ -54,15 +62,18 @@ export function systemMaterial(
         always: true,
       }
     : platform !== "win32"
-      ? { made: { transparent: true } }
+      ? { kind: () => "transparent", made: () => ({ transparent: true }) }
       : Number(version().split(".")[2]) >= 22621
         ? {
-            made: { backgroundMaterial: "acrylic" },
-            set: (shown, on) =>
-              shown.setBackgroundMaterial(on ? "acrylic" : "none"),
+            kind: () => "acrylic",
+            made: () => ({ backgroundMaterial: "acrylic" }),
+            set: (shown, kind) =>
+              shown.setBackgroundMaterial(kind ? "acrylic" : "none"),
           }
         : null
 }
+
+type Vibrancy = NonNullable<Parameters<BrowserWindow["setVibrancy"]>[0]>
 
 /** The background of a window that lets the system's material through. */
 const CLEAR = "#00000000"
@@ -131,6 +142,8 @@ export class Material extends Context.Service<
         /** The window that lets the desktop through, if one does (ADR
          * 0023). */
         let clear: BrowserWindow | null = null
+        /** The material `clear` shows, by its `kind`. */
+        let shows: string | null = null
         /** The windows that show the page, the main one and each Pane's
          * own. */
         const windows = new Set<BrowserWindow>()
@@ -159,13 +172,14 @@ export class Material extends Context.Service<
           const background = firstFrame(now, nativeTheme.shouldUseDarkColors)
           // The main window's material follows the look where it can; a
           // Pane's own window is solid.
-          const glass = systemGlass(now)
+          const kind = material && systemGlass(now) ? material.kind(now) : null
           const set = material?.set
           if (main && ownFrame) main.setWindowButtonPosition(buttonsAt(now))
-          if (main && set && glass !== (main === clear)) {
-            clear = glass ? main : null
-            set(main, glass)
-            if (glass) main.setBackgroundColor(CLEAR)
+          if (main && set && kind !== (main === clear ? shows : null)) {
+            clear = kind ? main : null
+            shows = kind
+            set(main, kind)
+            if (kind) main.setBackgroundColor(CLEAR)
           }
           for (const shown of windows) {
             if (background && shown !== clear)
@@ -197,7 +211,8 @@ export class Material extends Context.Service<
                     titleBarStyle: "hidden",
                     trafficLightPosition: buttonsAt(now),
                   }),
-                ...((glass || (isMain && material?.always)) && material?.made),
+                ...((glass || (isMain && material?.always)) &&
+                  material?.made(material.kind(now))),
                 backgroundColor: glass
                   ? CLEAR
                   : ((now &&
@@ -205,10 +220,13 @@ export class Material extends Context.Service<
                     (nativeTheme.shouldUseDarkColors ? "#0a0a0a" : "#ffffff")),
               })
               if (isMain && !glass && material?.always)
-                material.set?.(opened, false)
+                material.set?.(opened, null)
               windows.add(opened)
               if (isMain) main = opened
-              if (glass) clear = opened
+              if (glass) {
+                clear = opened
+                shows = material.kind(now)
+              }
               if (isMain && ownFrame) {
                 // In full screen the system hides the window buttons: the
                 // bar takes back their room.

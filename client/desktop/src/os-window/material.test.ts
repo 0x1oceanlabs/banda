@@ -124,15 +124,20 @@ const asks = (window: BrowserWindow) => {
 
 it("each system has its material: vibrancy, acrylic from Windows 11 22H2, a transparent window, or none (ADR 0030)", () => {
   const mac = systemMaterial("darwin", () => "")
-  expect(mac?.made).toEqual({ vibrancy: "under-window" })
+  // The look's material, bright while the window is behind others.
+  expect(mac?.kind(null)).toBe("popover")
+  expect(mac?.made("hud")).toEqual({
+    vibrancy: "hud",
+    visualEffectState: "active",
+  })
   // Made with it always, so `set` must take it off where there is no glass.
   expect(mac?.always).toBe(true)
   expect(mac?.set).toBeDefined()
   const linux = systemMaterial("linux", () => "")
-  expect(linux?.made).toEqual({ transparent: true })
+  expect(linux?.made("transparent")).toEqual({ transparent: true })
   // Made once: turning it on shows from the next start.
   expect(linux?.set).toBeUndefined()
-  expect(systemMaterial("win32", () => "10.0.22621")?.made).toEqual({
+  expect(systemMaterial("win32", () => "10.0.22621")?.made("acrylic")).toEqual({
     backgroundMaterial: "acrylic",
   })
   expect(systemMaterial("win32", () => "10.0.19045")).toBeNull()
@@ -154,7 +159,8 @@ it.live(
         expect(main.made).toEqual({
           titleBarStyle: "hidden",
           trafficLightPosition: { x: 12, y: 11 },
-          vibrancy: "under-window",
+          vibrancy: "popover",
+          visualEffectState: "active",
           backgroundColor: "#00000000",
         })
         const pane = yield* open(false)
@@ -194,7 +200,7 @@ it.live(
         expect(main.made.backgroundColor).toBe("#fafafa")
         // Made with its vibrancy, taken off at once: macOS makes the
         // compositor see-through only as the window is made.
-        expect(main.made.vibrancy).toBe("under-window")
+        expect(main.made.vibrancy).toBe("popover")
         expect(main.set).toEqual([["vibrancy", null]])
         expect(pane.made.vibrancy).toBeUndefined()
         yield* settle
@@ -208,13 +214,26 @@ it.live(
         expect(electron.theme.themeSource).toBe("dark")
         expect(main.set).toEqual([
           ["buttons", { x: 12, y: 13 }],
-          ["vibrancy", "under-window"],
+          ["vibrancy", "popover"],
           ["background", "#00000000"],
         ])
         expect(main.told).toEqual([["look.listen", dark]])
         expect(pane.set).toEqual([["background", "#101010"]])
         expect(pane.told).toEqual([
           ["look.listen", { ...dark, desk: { ...dark.desk, glass: false } }],
+        ])
+        // Another of macOS's materials shows at once.
+        main.set.length = 0
+        const hud = lookOf(
+          { glass: true, material: "system", mac_material: "hud" },
+          "dark",
+          "40px"
+        )
+        yield* change(hud)
+        expect(main.set).toEqual([
+          ["buttons", { x: 12, y: 13 }],
+          ["vibrancy", "hud"],
+          ["background", "#00000000"],
         ])
         // And back: the window is solid again, in the look's colour.
         main.set.length = 0

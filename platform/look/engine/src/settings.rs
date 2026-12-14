@@ -203,6 +203,10 @@ pub struct Desk {
     /// to 1 (the darkest).
     #[schemars(range(min = 0, max = 1))]
     pub sidebar_shadow: Option<f64>,
+    /// Which of macOS's materials the system's glass is, the clearest
+    /// first: `"hud"` (always dark), `"popover"`, `"under-window"`,
+    /// `"fullscreen-ui"`, `"sidebar"`. Unset, `"popover"`. Only macOS.
+    pub mac_material: Option<MacMaterial>,
 }
 
 impl Desk {
@@ -219,6 +223,7 @@ impl Desk {
             opacity: self.opacity.or(under.opacity),
             sidebar: self.sidebar.or(under.sidebar),
             sidebar_shadow: self.sidebar_shadow.or(under.sidebar_shadow),
+            mac_material: self.mac_material.or(under.mac_material),
         }
     }
 }
@@ -230,6 +235,19 @@ impl Desk {
 pub enum SidebarStyle {
     Panel,
     Desk,
+}
+
+/// A material of macOS's for the system's glass: its vibrancy, as
+/// Electron names it.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, JsonSchema, TS)]
+#[serde(rename_all = "kebab-case")]
+#[ts(export, export_to = "look/")]
+pub enum MacMaterial {
+    Hud,
+    Popover,
+    UnderWindow,
+    FullscreenUi,
+    Sidebar,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
@@ -753,6 +771,7 @@ impl Settings {
                 opacity: Some(material.tint()),
                 sidebar: Some(SidebarStyle::Panel),
                 sidebar_shadow: Some(0.45),
+                mac_material: Some(MacMaterial::Popover),
             },
             tile: Tile {
                 radius: None,
