@@ -605,6 +605,9 @@ export type Holder = {
   watch: (machine: number, url?: string) => void
   show: (id: string) => void
   close: (id: string) => void
+  /** Shows the local file `path` in Banda, where something does; whether
+   * it did. */
+  file: (path: string) => boolean
   /** Its tabs now, and which one shows. */
   args: () => BrowserArgs
   /** Gives its Pane the focus, where a workspace shows it: on a phone,
@@ -807,10 +810,16 @@ browserHost()?.swipe(({ page, ...swiped }) =>
 hearNews((news) => {
   if (news.kind === "create") return create(news.request, news.url)
   if (news.kind === "download") return
+  if (news.kind === "file") {
+    // The tab's Pane shows the file its page downloads, or it is saved.
+    const page = byContents.get(news.from)
+    const shown = (page && held.get(page.id)?.file(news.file)) ?? false
+    return browserHost()?.file(news.download, shown)
+  }
   hear(news)
 })
 
-type PageNews = Exclude<BrowserNews, { kind: "create" | "download" }>
+type PageNews = Exclude<BrowserNews, { kind: "create" | "download" | "file" }>
 
 /** News of a page the desktop knows before this window does: the page
  * hears it once it attached. */

@@ -44,7 +44,7 @@ import { Drive } from "./drive"
 import { BoxArg, Extensions } from "./extensions"
 import { keepInForce, keys } from "./keys"
 import { swipes } from "./swipes"
-import { attaching, downloaded, keepProfile } from "./profile"
+import { attaching, downloaded, fileShown, keepProfile } from "./profile"
 import { Tabs } from "./tabs"
 
 /** Changes `browser.toml`; refused when the value is not one it takes. */
@@ -79,8 +79,12 @@ export class Browser extends Context.Service<
       const blocker = new Blocker()
       // What a site's question runs stops with the layer.
       const run = yield* FiberSet.makeRuntimePromise()
-      keepProfile(session.fromPartition(PARTITION), window.now, (asked) =>
-        run(confirm(window.now(), asked))
+      keepProfile(
+        session.fromPartition(PARTITION),
+        window.now,
+        (asked) => run(confirm(window.now(), asked)),
+        // An Agent reaches a tab of the Person's only through a lend.
+        (page) => !tabs.lentTo(page) && !tabs.byHands(page.id)
       )
       // The blocker follows browser.toml, a change at a time, in order.
       yield* Effect.forkScoped(
@@ -295,6 +299,10 @@ export const browserAnswers: Answers<
     ([where]) => Browser.use((browser) => browser.tabs(where)),
   ],
   reveal: [text, ([path]) => Browser.use((browser) => browser.reveal(path))],
+  file: [
+    Schema.Tuple([Schema.String, Schema.Boolean]),
+    ([download, shown]) => Effect.sync(() => fileShown(download, shown)),
+  ],
   keys: [
     Schema.Tuple([
       Schema.Struct({
