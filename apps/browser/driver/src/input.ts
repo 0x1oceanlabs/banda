@@ -320,16 +320,14 @@ export const SELECTED = `(() => {
 export const COPYING = "bandaCopied"
 
 /** The script before each page's own: what the page copies itself, by
- * `navigator.clipboard` or `execCommand("copy")`, goes to the driver
- * (#3544): from a frame a browser lets copy now, the one the act was
- * in, and with text in it. On `execCommand` the page's own copy event
- * may say the text, or else it is what is selected. The headless
- * Chromium's own clipboard is no one's. */
+ * `navigator.clipboard` or `execCommand("copy")` (its copy event's text,
+ * or else the selection), goes to the driver from a frame the act
+ * activated (#3544). */
 export const COPIES = `(() => {
   const tell = (text) => {
     const to = globalThis.${COPYING}
     if (typeof to === "function" && text && navigator.userActivation?.isActive !== false)
-      void to(String(text))
+      void to(String(text).slice(0, ${COPIED}))
   }
   const clipboard = globalThis.navigator?.clipboard
   if (clipboard) {
@@ -351,13 +349,12 @@ export const COPIES = `(() => {
       if (kind === "text/plain" || kind === "text") set = String(data)
       return setData.call(this, type, data)
     }
-    const selected = ${SELECTED}
     try {
       exec.call(this, command, ...rest)
     } finally {
       DataTransfer.prototype.setData = setData
     }
-    tell(set ?? selected)
+    tell(set ?? ${SELECTED})
     return true
   }
 })()`

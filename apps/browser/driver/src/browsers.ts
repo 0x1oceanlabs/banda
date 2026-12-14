@@ -114,8 +114,8 @@ const ACTIVE = 5_000
 
 /** Whether `a` and `b` are of one origin, and not an opaque one. */
 const sameOrigin = (a: string, b: string) => {
-  const origin = URL.canParse(a) ? new URL(a).origin : "null"
-  return origin !== "null" && URL.canParse(b) && new URL(b).origin === origin
+  const origin = URL.parse(a)?.origin
+  return !!origin && origin !== "null" && URL.parse(b)?.origin === origin
 }
 
 /** What answers the driver's requests. */
@@ -180,10 +180,10 @@ type Tab = {
   /** Whether its page's focus is where one types, as its watchers were
    * told last. */
   typing: boolean
-  /** The watch whose act in the page came last, when, and whether the
-   * page copied on it: what it copies within `ACTIVE` goes to that
-   * watch's device (#3544). */
-  acted: { watch: number; at: number; copied: boolean } | undefined
+  /** Whose act in the page came last, a watch's or an Agent's (`null`),
+   * until when what the page copies is theirs, and whether it copied
+   * (#3544). */
+  actor: { watch: number | null; until: number; copied: boolean } | undefined
 }
 
 /** A name in `folder` no file has, as `name` or with a number after it,
@@ -319,7 +319,7 @@ export function browsers(options: Options, log = console.error): Calls {
       viewed: Promise.resolve(),
       acting: Promise.resolve(),
       typing: false,
-      acted: undefined,
+      actor: undefined,
     }
     pages.set(page, tab)
     tabs.set(tab.id, tab)
@@ -668,9 +668,11 @@ export function browsers(options: Options, log = console.error): Calls {
     let moved: boolean
     try {
       const point = pointed && tab.watch ? pointer(tab) : undefined
-      moved = await during(page, dialogs, () =>
-        act(page, keyboard(page), what, point)
-      )
+      moved = await during(page, dialogs, () => {
+        // What the page copies on an Agent's act is no Person's.
+        acting(tab, null)
+        return act(page, keyboard(page), what, point)
+      })
     } finally {
       tab.downloading.delete(downloading)
     }
@@ -827,21 +829,22 @@ export function browsers(options: Options, log = console.error): Calls {
         : error
     })
 
-  /** What the page of `page` copied itself, `text`: for the device of
-   * the watch whose act came within `ACTIVE` before, as a browser lets
-   * a page copy on a Person's act. On none, or on an Agent's, it
-   * reaches no one, nor what another site's frame in it copies: the
-   * page's own script may be that site's (#3544). */
+  /** What `page` copied itself, `text`, from `frame`: for the watch
+   * that acted last, unless another site's frame copied it (#3544). */
   const copiedBy = (page: Page, frame: Frame, text: unknown) => {
     const tab = pages.get(page)
-    const acted = tab?.acted
-    if (!acted || typeof text !== "string" || !text) return
+    const actor = tab?.actor
+    if (actor?.watch == null || typeof text !== "string" || !text) return
     if (frame !== page.mainFrame() && !sameOrigin(frame.url(), page.url()))
       return
-    if (Date.now() - acted.at > ACTIVE || watching.get(acted.watch) !== tab)
-      return
-    acted.copied = true
-    say(acted.watch, { kind: "copied", text: text.slice(0, COPIED) })
+    if (Date.now() > actor.until || watching.get(actor.watch) !== tab) return
+    actor.copied = true
+    say(actor.watch, { kind: "copied", text: text.slice(0, COPIED) })
+  }
+
+  /** `watch`, or an Agent's (`null`), acts in `tab` now (#3544). */
+  const acting = (tab: Tab, watch: number | null) => {
+    tab.actor = { watch, until: Date.now() + ACTIVE, copied: false }
   }
 
   /** Does `inputs`, the Person's acts from the watch `watch`, in `tab`,
@@ -875,11 +878,11 @@ export function browsers(options: Options, log = console.error): Calls {
       // An answer after an act in the page is to a dialog gone by.
       if (input.kind === "dialog") break
       const copied = copies(input) ? await said<string>(tab, SELECTED) : ""
-      if (activates(input)) tab.acted = { watch, at: Date.now(), copied: false }
+      if (activates(input)) acting(tab, watch)
       const done = await unlessDialog(tab, () => dispatch(session, input))
       if ("dialog" in done) break
       // A page that copied on the keys itself said what it copied.
-      if (copied && !tab.acted?.copied)
+      if (copied && !tab.actor?.copied)
         say(watch, { kind: "copied", text: copied })
       refocused ||= refocuses(input)
     }
@@ -926,8 +929,6 @@ export function browsers(options: Options, log = console.error): Calls {
         text(params, "by")
         return inTurn(tab, () => {
           steps(tab, params, stepOf(tab.tree, what))
-          // What the page copies on an Agent's act is no Person's.
-          tab.acted = undefined
           return acted(tab, what, params.agent === true)
         })
       }
