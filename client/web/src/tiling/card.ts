@@ -16,6 +16,7 @@ import {
   current,
   entries,
   find,
+  focusEntry,
   focused,
   focusedColumn,
   free,
@@ -159,6 +160,16 @@ export function hostOf(
   const { start, end } = runOf(workspace.columns, workspace.focus)
   const run = workspace.columns.slice(start, end)
   return run.flatMap((column) => column.entries).find(leads)
+}
+
+/** `state` as the card shows it: with the focus on a Thread beside
+ * another's, the focus on that one, the Group the card draws; else
+ * `state`. What acts on the Group in focus, as a reopen, reads this. */
+export function shownFrom(state: Workspaces): Workspaces {
+  const now = focused(state)?.id
+  const pair = state.beside?.find((one) => one.thread === now)
+  if (!pair || !find(state, pair.host)) return state
+  return { ...focusEntry(state, pair.host), beside: state.beside }
 }
 
 /**
