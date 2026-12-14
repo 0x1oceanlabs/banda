@@ -438,6 +438,31 @@ The kernel holds only what every module needs, and it names no module.
     marks it `signed`, the machine's own word to what it sent, and acts
     on no other.
 
+  Before a key is proved the door holds two bounds, by every road
+  (#3376, `kernel/src/devices/bounds.rs`). Both of the engine's door
+  listeners, its TCP port and the pipes a road hands it, are `Pipes`,
+  which says what it knows of a connection as its connect info
+  (`devices::Knock`).
+  - **Bytes.** From its WebSocket upgrade until `admit` welcomes it, a
+    connection may send 64 KiB (`FIRST_MOST`): its `hello` or `ask`, and
+    the pings that keep an asking connection alive. Past that it ends.
+    The upgrade's own head is bounded by the HTTP server's buffer, and
+    the door's other routes, a page's files and an upload, by nothing of
+    the door's. Once welcomed, the session's own bounds hold, and a frame
+    takes up to 32 MiB for a window before P4-2.
+  - **Count.** At most 128 sessions wait unproved at once (`UNPROVED_MOST`),
+    and 2 of one stranger, where its road says a key this machine has not
+    paired brought them (`STRANGER_MOST`). The relay lets in 16 strangers,
+    so they hold 32 places at most, and the rest wait for the Person's
+    own devices. The TCP door has no stranger to name: it listens on
+    loopback, reached only through `tailscale serve`.
+  - One more gets a `goodbye` `busy`, "try again in a moment". A place is
+    given back however its session ends: welcomed, refused, out of
+    time, hung up; and as it asks to be paired, as it then waits in the
+    engine's asking, which has bounds of its own. A client takes a `busy`
+    before the challenge, signed by no key, as a connection lost, and
+    comes again.
+
   A device's session acts as the Person who paired it, and a module reads
   the device as `Call::device`. Removing a device ends its sessions at
   once, each told `revoked`: the port says each removal

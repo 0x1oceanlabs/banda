@@ -334,8 +334,17 @@ async fn world() -> World {
         .unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let door = devices::router(kernel.clone(), paired.clone(), "test");
-    tokio::spawn(async move { axum::serve(listener, door).await.unwrap() });
+    // An upload beside it, as the engine serves a file's bytes there.
+    let up = axum::routing::post(|body: axum::body::Bytes| async move { body.len().to_string() });
+    let door = devices::router(kernel.clone(), paired.clone(), "test").route("/up", up);
+    // As the engine serves it: its TCP port as `Pipes`, held to the
+    // door's bounds before a key is proved (#3376).
+    let door = door.into_make_service_with_connect_info::<devices::Knock>();
+    tokio::spawn(async move {
+        axum::serve(devices::Pipes::from(listener), door)
+            .await
+            .unwrap()
+    });
     let key = key();
     let device = paired.pair(&key, owner, Some(WINDOW));
     World {
@@ -351,14 +360,21 @@ async fn world() -> World {
 
 /// A connection to the door from a page of `origin`, and its challenge.
 async fn knock(address: std::net::SocketAddr, origin: Option<&str>) -> (Socket, Value) {
+    let (socket, challenge) = knocked(address, origin).await;
+    assert_eq!(challenge["type"], "challenge");
+    (socket, challenge)
+}
+
+/// The first frame a new connection to the door at `address`, from a
+/// page of `origin`, hears: a challenge, or a goodbye.
+async fn knocked(address: std::net::SocketAddr, origin: Option<&str>) -> (Socket, Value) {
     let mut request = format!("ws://{address}/ws").into_client_request().unwrap();
     if let Some(origin) = origin {
         (request.headers_mut()).insert("origin", origin.parse().unwrap());
     }
     let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
-    let challenge = next(&mut socket).await;
-    assert_eq!(challenge["type"], "challenge");
-    (socket, challenge)
+    let first = next(&mut socket).await;
+    (socket, first)
 }
 
 const NONCE: &str = "a-nonce-of-the-device";
@@ -1459,4 +1475,219 @@ async fn a_device_s_touch_marks_its_own_road_in_memory_and_writes_no_fact() {
     assert_eq!(refused["error"]["code"], "conflict", "{refused}");
     let words = refused["error"]["message"].as_str().unwrap();
     assert!(words.contains("holds no road"), "{words}");
+}
+
+/// The next text frame a socket over any stream hears, as `next` does
+/// over TCP.
+async fn heard<S>(socket: &mut tokio_tungstenite::WebSocketStream<S>) -> Value
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
+    loop {
+        let message = tokio::time::timeout(Duration::from_secs(5), socket.next()).await;
+        match message.expect("a frame in time") {
+            Some(Ok(Message::Text(text))) => return serde_json::from_str(&text).unwrap(),
+            Some(Ok(_)) => {}
+            closed => panic!("closed: {closed:?}"),
+        }
+    }
+}
+
+/// Whether `frame` is the door's `busy`, in words one acts on.
+fn busy(frame: &Value) -> bool {
+    frame["type"] == "goodbye"
+        && frame["reason"]["code"] == "busy"
+        && (frame["reason"]["message"].as_str())
+            .is_some_and(|said| said.contains("try again in a moment"))
+}
+
+/// A connection `knock` opens that the door lets in, once a place is free
+/// again: its socket and challenge.
+async fn let_in<S>(
+    knock: impl AsyncFn() -> (tokio_tungstenite::WebSocketStream<S>, Value),
+) -> (tokio_tungstenite::WebSocketStream<S>, Value) {
+    for _ in 0..100 {
+        let (socket, first) = knock().await;
+        if first["type"] == "challenge" {
+            return (socket, first);
+        }
+        assert!(busy(&first), "{first}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("no place came back");
+}
+
+/// #3376, #3190: the door holds 128 sessions at most that proved no key
+/// yet, by every road. One more is told `busy`, and a place comes back
+/// however a session leaves it: hung up, or welcomed.
+#[tokio::test]
+async fn the_door_holds_few_unproved_sessions_and_a_place_comes_back_however_one_ends() {
+    let world = world().await;
+    let mut waiting = Vec::new();
+    for _ in 0..128 {
+        waiting.push(knock(world.address, Some(WINDOW)).await);
+    }
+    let (_, more) = knocked(world.address, Some(WINDOW)).await;
+    assert!(busy(&more), "{more}");
+
+    // One that hangs up gives its place back.
+    drop(waiting.pop());
+    let (mut asking, challenge) = let_in(async || knocked(world.address, Some(WINDOW)).await).await;
+    // So does one that asks to be paired: it waits in the engine's asking,
+    // bounded there, and holds no place a device that proves its key needs.
+    say(
+        &mut asking,
+        ask(&key(), "a phone", "phone", &challenge, WINDOW),
+    )
+    .await;
+    assert_eq!(next(&mut asking).await["type"], "asked");
+    let (mut socket, challenge) = let_in(async || knocked(world.address, Some(WINDOW)).await).await;
+    let (_, more) = knocked(world.address, Some(WINDOW)).await;
+    assert!(busy(&more), "full again: {more}");
+
+    // So does one welcomed, which is a session now and no longer waits.
+    say(
+        &mut socket,
+        hello(world.device, &world.key, &challenge, WINDOW),
+    )
+    .await;
+    let said = next(&mut socket).await;
+    assert_eq!(said["type"], "welcome", "{said}");
+    let_in(async || knocked(world.address, Some(WINDOW)).await).await;
+}
+
+/// #3376: a stranger the road names holds 2 unproved sessions at most,
+/// and pairs at that bound; its third is told `busy`, while a member of
+/// the Person's network comes in beside it, as another stranger does.
+#[tokio::test]
+async fn a_stranger_holds_two_unproved_sessions_at_most() {
+    let world = world().await;
+    let (to_door, pipes) = devices::pipes();
+    let door = devices::router(world.kernel.clone(), world.paired.clone(), "test");
+    let door = door.into_make_service_with_connect_info::<devices::Knock>();
+    tokio::spawn(async move { axum::serve(pipes, door).await });
+    let came = async |stranger: Option<[u8; 32]>| {
+        let (ours, theirs) = tokio::io::duplex(64 << 10);
+        to_door.send((Box::new(theirs), stranger)).await.unwrap();
+        let mut request = "ws://door/ws".into_client_request().unwrap();
+        (request.headers_mut()).insert("origin", WINDOW.parse().unwrap());
+        let (mut socket, _) = tokio_tungstenite::client_async(request, ours)
+            .await
+            .unwrap();
+        let first = heard(&mut socket).await;
+        (socket, first)
+    };
+    let said = async |socket: &mut tokio_tungstenite::WebSocketStream<_>, frame: Value| {
+        use futures::SinkExt;
+        socket.send(Message::text(frame.to_string())).await.unwrap();
+        heard(socket).await
+    };
+    let one = came(Some([1; 32])).await;
+    assert_eq!(one.1["type"], "challenge");
+    // Each held open while the next comes.
+    let (mut two, asked_by) = came(Some([1; 32])).await;
+    assert_eq!(asked_by["type"], "challenge");
+    let (_, three) = came(Some([1; 32])).await;
+    assert!(busy(&three), "{three}");
+    assert_eq!(came(Some([2; 32])).await.1["type"], "challenge");
+
+    // A member's device, which its road brought by a key it paired, comes
+    // in: no stranger holds its place.
+    let (mut member, challenge) = came(None).await;
+    let welcome = said(
+        &mut member,
+        hello(world.device, &world.key, &challenge, WINDOW),
+    )
+    .await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+
+    // And the stranger pairs at its bound: it asks, and waits for the Person.
+    let asks = ask(&key(), "a phone", "phone", &asked_by, WINDOW);
+    assert_eq!(said(&mut two, asks).await["type"], "asked");
+
+    // Its place comes back as one of its own hangs up.
+    drop(one);
+    let_in(async || came(Some([1; 32])).await).await;
+}
+
+/// What the door at `address` says to `sent`, to its end, where it ends
+/// the connection `within`; none where it waits longer. What is sent may
+/// be cut short as the door ends the connection.
+async fn said_to(address: std::net::SocketAddr, sent: &[u8], within: Duration) -> Option<String> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut tcp = tokio::net::TcpStream::connect(address).await.unwrap();
+    let _ = tcp.write_all(sent).await;
+    let mut heard = Vec::new();
+    let read = tokio::time::timeout(within, tcp.read_to_end(&mut heard)).await;
+    read.ok()
+        .map(|_| String::from_utf8_lossy(&heard).into_owned())
+}
+
+/// A client's WebSocket upgrade at the door at `address`, then `frame`.
+fn upgrade_then(address: std::net::SocketAddr, frame: &[u8]) -> Vec<u8> {
+    let asked = format!(
+        "GET /ws HTTP/1.1\r\nHost: {address}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+         Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    );
+    [asked.as_bytes(), frame].concat()
+}
+
+/// A client's frame head, masked as a client's is, for a text frame of
+/// `length` bytes, of which none is sent yet.
+fn frame_head(length: u64) -> Vec<u8> {
+    let mut head = vec![0x81, 0x80 | 127];
+    head.extend(length.to_be_bytes());
+    head.extend([1, 2, 3, 4]);
+    head
+}
+
+/// #3376, #3190: from its WebSocket upgrade until `admit` welcomes it, a
+/// connection sends the door 64 KiB at most; past that the door ends it at
+/// once, where it would wait for the rest. Welcomed, a session takes a
+/// frame far larger, and what is no session's, an upload, is not bounded
+/// by the door.
+#[tokio::test]
+async fn what_a_connection_sends_before_its_welcome_is_bounded_and_a_session_s_is_not() {
+    let world = world().await;
+    let address = world.address;
+    // Half a first frame, within the bound: the door waits for the rest,
+    // where it would end the connection at once.
+    let half = upgrade_then(
+        address,
+        &[frame_head(100 << 10), vec![0; 32 << 10]].concat(),
+    );
+    let waits = said_to(address, &half, Duration::from_millis(500)).await;
+    assert!(waits.is_none(), "waits within the bound");
+    // Past it: ended at once. What the HTTP server read ahead with the
+    // upgrade's head, before the bound holds, is no more than its buffer.
+    let past = upgrade_then(
+        address,
+        &[frame_head(200 << 10), vec![0; 100 << 10]].concat(),
+    );
+    let ends = said_to(address, &past, Duration::from_secs(3)).await;
+    assert!(ends.is_some(), "a first frame past the bound");
+    // An upload past it is the upload's own.
+    let mut upload = format!(
+        "POST /up HTTP/1.1\r\nHost: {address}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        200 << 10
+    )
+    .into_bytes();
+    upload.extend(vec![b'u'; 200 << 10]);
+    let answered = said_to(address, &upload, Duration::from_secs(5)).await;
+    assert!(answered.unwrap().ends_with("204800"));
+
+    // Welcomed, a session takes a frame of 1 MiB.
+    let (mut socket, challenge) = knock(address, Some(WINDOW)).await;
+    say(
+        &mut socket,
+        hello(world.device, &world.key, &challenge, WINDOW),
+    )
+    .await;
+    assert_eq!(next(&mut socket).await["type"], "welcome");
+    let large = json!({
+        "type": "call", "id": 1, "method": "seen.device", "params": { "pad": "x".repeat(1 << 20) }
+    });
+    say(&mut socket, large).await;
+    let answered = next(&mut socket).await;
+    assert_eq!(answered["id"], 1, "{answered}");
 }

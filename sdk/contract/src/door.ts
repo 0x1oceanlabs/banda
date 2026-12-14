@@ -239,6 +239,11 @@ export class AtDoor {
       return { refused: NOT_A_DOOR }
     }
     if (this.#said === undefined) {
+      // A door that holds as many connections as it may before their keys
+      // are proved says `busy` before its challenge, signed by no key: no
+      // word of the machine's, only one to come again, as when lost (#3376).
+      if (frame?.type === "goodbye" && frame.reason.code === "busy")
+        return "lost"
       if (frame?.type !== "challenge") return { refused: NOT_A_DOOR }
       return this.#answer(frame)
     }

@@ -21,6 +21,7 @@ use banda_kernel::{
 };
 use banda_network::Pinged;
 use futures::{SinkExt, StreamExt};
+use serde::Deserialize;
 use serde_json::Value;
 use std::path::PathBuf;
 use tokio_tungstenite::tungstenite::Message;
@@ -118,6 +119,11 @@ type Proves<'a> = dyn Fn(&Refusal, Option<&str>) -> bool + Sync + 'a;
 pub(crate) const NOT_PROVED: &str = "The door there does not prove the host key this device \
      paired with. Nothing was said to it. If Banda was set up anew there, pair again: banda pair \
      <machine>";
+
+/// What a door that holds as many connections as it may, before their
+/// keys are proved, says to one more (#3376).
+const BUSY: &str = "That machine has too many connections that have not said who they are yet: \
+     try again in a moment.";
 
 /// Who comes to another machine's door by [`Client::at_door`]: how its
 /// hello reads, and what it takes of the door's answer.
@@ -296,7 +302,15 @@ impl Client {
             .await
             .map_err(|_| Failure::Away(nowhere.to_owned()))?;
         let mut client = Client::over(socket);
-        let challenge: DoorFrame = client.read().await?;
+        // A door full of connections with no key proved says `busy` before
+        // its challenge, signed by no key: a word to come again (#3376).
+        let first: Value = client.read().await?;
+        if let Ok(EngineFrame::Goodbye { reason, .. }) = EngineFrame::deserialize(&first)
+            && reason.code == Code::Busy
+        {
+            return Err(Failure::Away(BUSY.to_owned()));
+        }
+        let challenge: DoorFrame = serde_json::from_value(first).map_err(Failure::broken)?;
         let DoorFrame::Challenge {
             nonce: door_nonce,
             host_key,
@@ -892,7 +906,7 @@ fn here(places: &Places) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Client, Comes, NOT_PROVED, knows};
+    use super::{BUSY, Client, Comes, NOT_PROVED, knows};
     use crate::Failure;
     use crate::there::Kept;
     use banda_kernel::api::APP_ORIGIN;
@@ -976,6 +990,34 @@ mod tests {
         assert_eq!(said.code, Code::Revoked);
     }
 
+    /// A door full of connections that proved no key says `busy` before
+    /// its challenge: whoever comes hears to come again, and no refusal
+    /// of that machine's (#3376).
+    #[tokio::test]
+    async fn a_door_that_is_busy_before_its_challenge_is_away_for_now() {
+        for comes in [Comes::Device, Comes::Hand] {
+            let (mine, theirs) = tokio::io::duplex(1 << 16);
+            tokio::spawn(async move {
+                let mut door = tokio_tungstenite::accept_async(theirs).await.unwrap();
+                let reason = Refusal::new(Code::Busy, "Try again in a moment.");
+                let goodbye = EngineFrame::Goodbye { reason, sig: None };
+                let text = serde_json::to_string(&goodbye).unwrap();
+                door.send(Message::text(text)).await.unwrap();
+            });
+            let kept = crate::there::Kept {
+                host_key: URL_SAFE_NO_PAD.encode([1; 32]),
+                device: DeviceId::new(),
+                door: 0,
+            };
+            let sign = |_: &[u8]| vec![7; 64];
+            let at = Client::at_door(Box::new(mine), &kept, &sign, "none", comes).await;
+            let Err(Failure::Away(said)) = at else {
+                panic!("not away")
+            };
+            assert_eq!(said, BUSY);
+        }
+    }
+
     /// A session as `comes`, at `door`'s machine, as a device of its own:
     /// paired from the window's page for a device's go, else as a program.
     async fn session(door: &crate::peers::tests::Machine, comes: Comes) -> Client {
@@ -994,7 +1036,7 @@ mod tests {
             door: 0,
         };
         let (here, there) = tokio::io::duplex(1 << 16);
-        door.door.send(Box::new(there)).await.unwrap();
+        door.door.send((Box::new(there), None)).await.unwrap();
         let sign = |said: &[u8]| mine.sign(said).as_ref().to_vec();
         let Ok(client) = Client::at_door(Box::new(here), &kept, &sign, "none", comes).await else {
             panic!("not welcomed")

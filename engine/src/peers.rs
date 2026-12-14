@@ -208,6 +208,9 @@ pub(crate) mod tests {
     use serde_json::json;
     use tokio::sync::mpsc;
 
+    /// Where a pipe goes to a door, with no stranger that brought it.
+    type ToDoor = mpsc::Sender<(Box<dyn Pipe>, Option<[u8; 32]>)>;
+
     /// A machine of the test's own: its kernel, its network, and its
     /// door served on the pipes handed to it.
     pub(crate) struct Machine {
@@ -215,7 +218,7 @@ pub(crate) mod tests {
         kernel: Arc<Kernel>,
         pub(crate) paired: Paired,
         owner: PersonId,
-        pub(crate) door: mpsc::Sender<Box<dyn Pipe>>,
+        pub(crate) door: ToDoor,
     }
 
     pub(crate) async fn machine(owner: PersonId) -> Machine {
@@ -265,13 +268,13 @@ pub(crate) mod tests {
 
     /// The engine's own hello, its door on the tailnet a pipe in memory
     /// to the other machine's door.
-    struct InMemory(mpsc::Sender<Box<dyn Pipe>>);
+    struct InMemory(ToDoor);
 
     #[async_trait::async_trait]
     impl banda_network::Hello for InMemory {
         async fn tailnet(&self, _: &str) -> Option<Box<dyn Pipe>> {
             let (here, there) = tokio::io::duplex(1 << 16);
-            self.0.send(Box::new(there)).await.ok()?;
+            self.0.send((Box::new(there), None)).await.ok()?;
             Some(Box::new(here))
         }
 
