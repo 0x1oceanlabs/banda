@@ -28,6 +28,19 @@ pub fn code(code: &str) -> Vec<&str> {
         .collect()
 }
 
+/// The lines of [`code`], each without a comment after its code: what
+/// runs, with its strings whole.
+pub fn spoken(code: &str) -> Vec<&str> {
+    let mut kept = Vec::new();
+    for (line, at) in walk(code) {
+        if !(at == Inside::Code && comment(line)) {
+            let mut inside = at;
+            kept.push(&line[..scan(line, &mut inside).code]);
+        }
+    }
+    kept
+}
+
 /// The lines of [`code`], each with what a string or a character holds
 /// and a comment after its code blanked: what is left is code alone.
 pub fn plain(code: &str) -> Vec<String> {

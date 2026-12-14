@@ -925,7 +925,11 @@ command (with its ID)
 
 ## Checks
 
-- **Architecture tests.** The kernel names no module, no module reads
+- **Architecture tests.** The kernel names no module, and the words of
+  the product it says as it runs (Thread, Task, Copy, Harness, Pane,
+  terminal…, by the parts of names and the words of strings) a list that
+  only falls holds by file, `kernel-product-words` (ADR 0189, decision 7).
+  No module reads
   another's tables, and a Pane imports only the API, `@banda/ui`, React and
   its icons, and the core only as `@banda/core/react`; what one imports
   beyond, as the terminal's Ghostty, a list that only falls holds, in one
