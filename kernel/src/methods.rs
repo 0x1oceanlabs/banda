@@ -829,12 +829,7 @@ mod tests {
         assert_eq!(older(unnamed.clone(), "arc", "0.2554.0", mine), unnamed);
         let param =
             Refusal::invalid("The call's parameters do not fit: the method takes no `role`.");
-        let said = older(
-            param.clone().unknown("role"),
-            "arc",
-            "0.2554.0",
-            mine,
-        );
+        let said = older(param.clone().unknown("role"), "arc", "0.2554.0", mine);
         assert_eq!(said.message, words);
         assert_eq!(older(param.clone(), "arc", "0.2554.0", mine), param);
         let other = Refusal::not_found("There is no method \"x\".");
