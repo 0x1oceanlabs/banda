@@ -1,11 +1,12 @@
 import type { ProjectId } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
 import { expect, test } from "vitest"
-import { dropBeside, inSight, putBeside } from "./beside"
+import { dropBeside, inSight, putBeside, shownFrom } from "./beside"
 import { besideIn, cardOf, sized } from "./card"
 import {
   type Column,
   type Entry,
+  focused,
   sideWhole,
   type Workspace,
   type Workspaces,
@@ -338,4 +339,17 @@ test("a Pane takes the focus where it is in sight: on the workspace on screen, o
   const there = { ...state, current: 1 }
   expect(inSight(there, "files")).toBe(true)
   expect(inSight({ ...there, beside: [] }, "files")).toBe(false)
+  // What acts on the Group in focus, as a reopen, acts on A's then.
+  expect(focused(shownFrom(there))?.id).toBe("ta")
+  expect(shownFrom(there).beside).toEqual(there.beside)
+  // Another Task's card in front: B is in no card that shows.
+  const c = column("c", [entry("tc", "agents.thread")], { group: "C" })
+  const away = {
+    ...state,
+    list: [
+      { ...state.list[0], columns: [...state.list[0].columns, c], focus: 2 },
+      b,
+    ],
+  }
+  expect(inSight(away, "tb")).toBe(false)
 })

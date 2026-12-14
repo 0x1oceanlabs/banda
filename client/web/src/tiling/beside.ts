@@ -18,6 +18,7 @@ import {
   find,
   focusEntry,
   focused,
+  runOf,
   type Workspace,
   type Workspaces,
 } from "./model"
@@ -40,10 +41,15 @@ export function besiding(
   const shown = besideIn(workspaces, leads)
   const host = hostOf(shown.workspace, leads)
   const step = picking(workspaces, project, pane, placing)
-  if (!host || !step) return step
+  // Only a Task's Thread stands beside another's: a Pane of a Group, or
+  // an Item's, is only gone to.
+  if (!host || !step || !leads({ id: "", project, pane })) return step
   if ("command" in step) return { ...step, beside: host.id }
   const now = focused(step)
-  return now && now.id !== host.id ? putBeside(step, host.id, now.id) : step
+  if (!now || now.id === host.id) return step
+  // The model's steps build the workspaces anew: the pairs are these.
+  const kept = { ...step, beside: step.beside ?? workspaces.beside }
+  return putBeside(kept, host.id, now.id)
 }
 
 /** `state` with the Thread `thread` put beside `host`'s, last: what the
@@ -74,10 +80,26 @@ export function inSight(state: Workspaces, entry: string): boolean {
   const on = (workspace?: Workspace) =>
     !!workspace?.columns.some((c) => c.entries.some((e) => e.id === entry))
   if (on(current(state))) return true
+  // A Thread beside, while the card it is a tab of shows.
   const pairs = state.beside ?? []
-  if (pairs.some((pair) => pair.thread === entry)) return true
+  const shown = shownFrom(state)
+  const workspace = current(shown)
+  const { start, end } = runOf(workspace.columns, workspace.focus)
+  const group = workspace.columns.slice(start, end).flatMap((c) => c.entries)
+  if (
+    pairs.some((p) => p.thread === entry && group.some((e) => e.id === p.host))
+  )
+    return true
+  // Its host's Group, while the Thread beside is in front.
+  return shown !== state && on(workspace)
+}
+
+/** `state` as the card shows it: with the focus on a Thread beside
+ * another's, the focus on that one, the Group the card draws; else
+ * `state`. What acts on the Group in focus, as a reopen, reads this. */
+export function shownFrom(state: Workspaces): Workspaces {
   const now = focused(state)?.id
-  const host = pairs.find((pair) => pair.thread === now)?.host
-  const spot = host === undefined ? undefined : find(state, host)
-  return spot !== undefined && on(state.list[spot.workspace])
+  const pair = state.beside?.find((one) => one.thread === now)
+  if (!pair || !find(state, pair.host)) return state
+  return { ...focusEntry(state, pair.host), beside: state.beside }
 }
