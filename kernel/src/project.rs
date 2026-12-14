@@ -1403,9 +1403,9 @@ impl ModuleProject {
     }
 
     /// Asks a window that can do `need` `what`, under this module's name,
-    /// for `by` in this Project (ADR 0029, decision 2): a call's, or the
-    /// module's own work, as sharing asks the window to post what waits
-    /// (ADR 0039).
+    /// for `by` in this Project (ADR 0029, decision 2): a window of the
+    /// Person `by` stands as ([`Members::own`]: an Agent's, the Person who
+    /// started what it works on), never another member's (#3375).
     pub async fn ask_window(
         &self,
         by: Participant,
@@ -1415,8 +1415,9 @@ impl ModuleProject {
         within: Duration,
     ) -> Result<Value, Refusal> {
         let method = format!("{}.{what}", self.module);
+        let whose = self.project.members().own(&by)?;
         let window = &self.project.window;
-        (window.ask(need, method, self.project.id, by, params, within)).await
+        (window.ask(need, method, self.project.id, by, whose, params, within)).await
     }
 
     /// Watches `dirs`, each by itself, until the [`Watch`](crate::Watch)

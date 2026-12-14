@@ -637,7 +637,9 @@ impl Kernel {
             no_copy(method, copy)?;
             guest_only(guest, false, method)?;
             self.members.allows(&participant, right, false)?;
-            return self.window.call(participant, own, params).await.map(plain);
+            // A window is its Person's, by the name this machine knows.
+            let by = crate::Participant::Person(self.members.own(&participant)?);
+            return self.window.call(by, own, params).await.map(plain);
         }
         if let Some(name) = method.strip_prefix("members.")
             && let Some(right) = Members::method_right(name)
@@ -861,7 +863,8 @@ impl Kernel {
             && let Some(right) = Window::method_right(own)
         {
             self.members.allows(&participant, right, false)?;
-            return self.window.stream(participant, own, params).await;
+            let by = crate::Participant::Person(self.members.own(&participant)?);
+            return self.window.stream(by, own, params).await;
         }
         if method == NAMED
             && let Some(named) = &self.named
