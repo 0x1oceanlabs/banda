@@ -963,7 +963,24 @@ PR.
   that it goes then, so the Agent does not send it twice; it waits,
   with no deadline, until that machine says another version, and is
   not delivered once that machine leaves the network. The sent card
-  stands as Waits meanwhile (#3028). One from a Project its Person has not trusted is
+  stands as Waits meanwhile (#3028). While one waits so, the next
+  message of that Task to the same Task takes no road of its own: it
+  goes behind it, under the same outbox key, `ask:<from>:<Project>:<to>`
+  (`queued.rs`, which holds the queued message whole: `keep`, `carry`,
+  `settle`), `paused` says it goes after the earlier one, and the
+  outbox carries them in the order they were written (#3048). Which
+  wait is `agents_queued`, a row by the message's command with its
+  outbox key, written as one is queued and cleared as it is carried or
+  comes to nothing, with what was queued under its key before it, by
+  `queued.rs` alone: one on
+  the road, or whose card stayed Waits with nothing queued, holds
+  nothing back, nor does a message to another Task or another Task's.
+  Two limits: the order is of messages sent one after another, as two
+  sent at once take the road together; and a message held for an older
+  Banda holds back no other effect of its key (ADR 0183, decision 5),
+  so the next one may still arrive first once that machine is updated.
+  One
+  from a Project its Person has not trusted is
   held (decision 3): the Task asks its Person, as an App asks
   (`asks::write`, the Question's `app` is `agents`), in its turn that
   runs or its latest, with who wrote and the start of what, and the

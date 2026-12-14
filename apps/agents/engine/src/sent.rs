@@ -90,7 +90,8 @@ impl From<&Asker> for SentTo {
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "agents/")]
 pub enum SentState {
-    /// It waits for that Task's machine, which does not answer now.
+    /// It waits for that Task's machine, which does not answer now, or
+    /// behind an earlier message to that Task that does.
     Waits,
     /// It waits there for that Task's Person to let it in.
     Held,
@@ -342,6 +343,30 @@ pub fn arrived(
     Ok(Arrived { sent, to: Some(to) })
 }
 
+/// Shows `asked`, a message `from` sends a Task of `project`, in the
+/// sender's Task as it waits, in a change of its own: one whose entry
+/// cannot be written goes all the same. One that names no entry shows
+/// nowhere.
+pub(crate) async fn waiting(
+    here: &ModuleProject,
+    from: (ThreadId, AgentId),
+    project: ProjectId,
+    asked: &Asked,
+) {
+    let Some(entry) = asked.asker.sent else {
+        return;
+    };
+    let to = SentTo {
+        project: Some(project),
+        ..SentTo::of(asked.thread, String::new())
+    };
+    let said = (asked.text.clone(), asked.tells);
+    shown(
+        here.write(move |tx| write(tx, from, entry, to, said, SentState::Waits))
+            .await,
+    );
+}
+
 /// Delivers `asked` to `project` by `delivering`, shown in the sender's
 /// Task `from` as it goes: written before, so its answer, however soon it
 /// comes, finds it there, then as it arrived or did not. One whose machine
@@ -352,21 +377,10 @@ pub async fn going(
     (project, asked): (ProjectId, &Asked),
     delivering: impl Future<Output = Result<Value, Undelivered>>,
 ) -> Result<Value, Undelivered> {
-    let thread = asked.thread;
-    let Some(entry) = asked.asker.sent else {
-        return delivering.await;
-    };
-    let to = SentTo {
-        project: Some(project),
-        ..SentTo::of(thread, String::new())
-    };
-    let said = (asked.text.clone(), asked.tells);
-    shown(
-        here.write(move |tx| write(tx, from, entry, to, said, SentState::Waits))
-            .await,
-    );
+    waiting(here, from, project, asked).await;
     let sent = delivering.await;
-    if let Some(went) = went(&sent) {
+    if let (Some(entry), Some(went)) = (asked.asker.sent, went(&sent)) {
+        let thread = asked.thread;
         shown(here.write(move |tx| stands(tx, entry, thread, went)).await);
     }
     sent

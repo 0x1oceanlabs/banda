@@ -25,8 +25,9 @@ turn?: TurnId, item?: ItemId,
  */
 held?: boolean, 
 /**
- * Why the message waits, when that Task's queue is paused, or its
- * machine does not answer now: said in words to the Agent that
- * wrote, as no tool's text has room for it (ADR 0173, decision 5).
+ * Why the message waits, when that Task's queue is paused, its
+ * machine does not answer now, or your earlier one to it waits
+ * still: said in words to the Agent that wrote, as no tool's text
+ * has room for it (ADR 0173, decision 5).
  */
 paused?: string, };

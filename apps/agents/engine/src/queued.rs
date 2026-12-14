@@ -1,0 +1,182 @@
+//! A message to another Project's Task that waits in this Project's
+//! outbox (ADR 0166, decision 6): its machine does not answer now, its
+//! Banda is older (ADR 0183, decision 5), or an earlier message of its
+//! Task to that one waits still (#3048). Those of one Task to another go
+//! under one key, so the outbox carries them in the order they were
+//! written; as one arrives, or does not within [`elsewhere::WAITS_FOR`],
+//! its Agent is told. `agents_queued` says which wait, written and cleared
+//! here alone: by it the next one goes now or behind ([`behind`]). The
+//! order is of messages sent one after another: two sent at once take
+//! the road together, as ever.
+
+use crate::elsewhere::{self, Asked, MINUTES};
+use crate::model::ThreadId;
+use crate::{Sent, sent, waits};
+use banda_kernel::{
+    AgentId, Call, Code, CommandId, Effect, Error, ModuleProject, Outcome, ProjectId, Refusal,
+    Settled, Tx, Undelivered,
+};
+use rusqlite::{Connection, params};
+use serde::{Deserialize, Serialize};
+
+/// The effect that carries an Agent's message to a Task whose machine did
+/// not answer as it was sent.
+pub(crate) const ASK: &str = "ask-elsewhere";
+
+/// The [`ASK`] effect: `asked`, for the Project `to`, by `agent`, under
+/// the command `id` it was sent with, so it arrives once.
+#[derive(Deserialize, Serialize)]
+struct Ask {
+    id: CommandId,
+    agent: AgentId,
+    to: ProjectId,
+    asked: Asked,
+}
+
+/// The outbox key of what the Task `from` wrote `to`, a Task as its
+/// Project names it.
+fn key(from: ThreadId, (project, to): (ProjectId, ThreadId)) -> String {
+    format!("ask:{from}:{project}:{to}")
+}
+
+/// Whether a message the Task `from` sent `to`, a Task as its Project
+/// names it, waits in the outbox still: the next one to it goes behind
+/// it, never before (#3048). One on the road waits nowhere, and one to
+/// another Task, or of another Task, holds nothing back.
+pub(crate) fn behind(
+    sql: &Connection,
+    from: ThreadId,
+    to: (ProjectId, ThreadId),
+) -> Result<bool, Error> {
+    Ok(sql.query_row(
+        "SELECT EXISTS (SELECT 1 FROM agents_queued WHERE key = ?1)",
+        params![key(from, to)],
+        |row| row.get(0),
+    )?)
+}
+
+/// The message queued under the command `id` waits no more: it was
+/// carried, or came to nothing. Nor does what was queued under its key
+/// before it: the outbox carries a key in order, so an earlier row is of
+/// an effect that never ran here, as a Project opened from its file
+/// drops them.
+fn gone(tx: &mut Tx<'_>, id: CommandId) -> Result<(), Error> {
+    tx.sql().execute(
+        "DELETE FROM agents_queued WHERE key = (SELECT key FROM agents_queued WHERE id = ?1)
+            AND rowid <= (SELECT rowid FROM agents_queued WHERE id = ?1)",
+        params![id.to_string()],
+    )?;
+    Ok(())
+}
+
+/// Queues `asked`, which `agent` sent a Task of `to` under the command
+/// `id`, behind what its Task wrote that Task before, and answers what
+/// its Agent is told: why it `waits`.
+pub(crate) async fn keep(
+    call: &Call,
+    (id, agent, to): (CommandId, AgentId, ProjectId),
+    asked: Asked,
+    waits: String,
+) -> Result<Sent, Refusal> {
+    let thread = asked.thread;
+    let key = key(asked.asker.place.thread, (to, thread));
+    let ask = Ask {
+        id,
+        agent,
+        to,
+        asked,
+    };
+    call.command(move |tx| {
+        tx.sql().execute(
+            "INSERT OR REPLACE INTO agents_queued (id, key) VALUES (?1, ?2)",
+            params![id.to_string(), key],
+        )?;
+        tx.enqueue(ASK, &key, &ask)
+    })
+    .await?;
+    Ok(Sent {
+        thread,
+        turn: None,
+        item: None,
+        held: false,
+        paused: Some(waits),
+    })
+}
+
+/// Carries a message that waits for its machine. As it arrives, or is
+/// refused there, the Agent that wrote is told so in its Task. It goes
+/// with its Project's trust as it stands now, under the command it was
+/// sent with: one whose answer was lost on the way goes again under it,
+/// and that machine keeps it once.
+pub(crate) async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
+    let Ok(Ask {
+        id,
+        agent,
+        to,
+        mut asked,
+    }) = serde_json::from_value(effect.payload.clone())
+    else {
+        return Outcome::Fail("a message for another machine's Task that reads amiss".into());
+    };
+    asked.trusted = project.trusted();
+    let (thread, from, entry) = (asked.thread, asked.asker.place.thread, asked.asker.sent);
+    let Ok(params) = serde_json::to_value(&asked) else {
+        return Outcome::Fail("a message that cannot be written".into());
+    };
+    let carried =
+        elsewhere::deliver_once_more(&project, to, (id, Some(id)), "asked", agent, params).await;
+    let went = sent::went(&carried);
+    let says = match carried {
+        Ok(sent) => {
+            let waits = match serde_json::from_value::<Sent>(sent) {
+                Ok(Sent { held: true, .. }) => {
+                    " It waits there for that Task's Person to let it in."
+                }
+                Ok(Sent {
+                    paused: Some(_), ..
+                }) => " That Task's queue is paused.",
+                _ => "",
+            };
+            format!(
+                "Your message to the Task {thread} was delivered: its machine answers again.{waits}"
+            )
+        }
+        Err(Undelivered::Held(older)) => return Outcome::Held(older),
+        Err(Undelivered::Refused(refused)) if refused.code == Code::MayHaveRun => format!(
+            "Your message to the Task {thread} may not have been delivered: {}",
+            refused.message
+        ),
+        Err(Undelivered::Refused(refused)) if refused.code.is_final() => format!(
+            "Your message to the Task {thread} was not delivered: {}",
+            refused.message
+        ),
+        Err(Undelivered::Refused(refused)) => return Outcome::Retry(refused.message),
+    };
+    let told = move |tx: &mut Tx<'_>| {
+        gone(tx, id)?;
+        if let (Some(entry), Some(went)) = (entry, went) {
+            sent::stands(tx, entry, thread, went)?;
+        }
+        waits::tell(tx, from, &says)
+    };
+    match project.write(told).await {
+        Ok(()) => Outcome::Done,
+        Err(error) => Outcome::Retry(error.to_string()),
+    }
+}
+
+/// Tells the Agent whose message did not arrive, past
+/// [`elsewhere::WAITS_FOR`] or held for a machine that left the network,
+/// that it was not delivered.
+pub(crate) fn settle(tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Result<(), Error> {
+    let Ok(Ask { id, asked, .. }) = serde_json::from_value::<Ask>(effect.payload.clone()) else {
+        return Ok(());
+    };
+    gone(tx, id)?;
+    let why = sent::unanswered(tx, &asked, settled, MINUTES)?;
+    let says = format!(
+        "Your message to the Task {} was not delivered: {why}.",
+        asked.thread
+    );
+    waits::tell(tx, asked.asker.place.thread, &says)
+}

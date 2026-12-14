@@ -8538,6 +8538,109 @@ async fn a_message_to_an_older_machine_is_held_until_it_is_updated_and_goes_once
     assert_eq!(asked.count(), 1, "{said:?}");
 }
 
+/// What `view`, a Task, was told by other Tasks' Agents, in order.
+fn from_tasks(view: &ThreadView) -> Vec<String> {
+    let told = |item: &Item| match &item.body {
+        Body::Message {
+            text,
+            from: Some(_),
+            ..
+        } => Some(text.clone()),
+        _ => None,
+    };
+    view.items.iter().filter_map(told).collect()
+}
+
+/// A message an Agent sends a Task while its earlier one to that Task
+/// waits here for a machine away goes behind it, never before (#3048): it
+/// takes no road of its own as that machine answers again, and the Task
+/// there reads them as they were written. What the same Agent writes
+/// another Task meanwhile, and what another Task writes that one, go at
+/// once.
+#[tokio::test]
+async fn a_message_goes_behind_its_tasks_earlier_one_that_waits_for_a_machine_away() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, Switches { away, .. }) = two_machines(arc.path(), mac.path()).await;
+    let (home, _) = on_arc.beside("Home").await;
+    let (b, _) = on_mac.finish(None, "hi there").await;
+    let (c, _) = home.finish(None, "good day").await;
+    let (a, agent_a) = on_arc.at_work().await;
+    let (other, agent_other) = on_arc.at_work().await;
+    let tell = |text: &str| json!({ "thread": b, "project": on_mac.project, "text": text });
+
+    away.store(true, SeqCst);
+    let first = on_arc.call(agent_a, "agents.tell", tell("first"));
+    let first = first.await.unwrap();
+    let paused = first["paused"].as_str().unwrap_or_default();
+    assert!(paused.contains("waits here up to 10 minutes"), "{first}");
+    assert_eq!(sent(&on_arc.thread(&a).await), ["sent to : first (Waits)"]);
+
+    // The Mac answers again before the outbox tried the first once more:
+    // the next one would arrive at once by the road, and waits behind.
+    away.store(false, SeqCst);
+    let second = on_arc.call(agent_a, "agents.tell", tell("second"));
+    let second = second.await.unwrap();
+    match second["paused"].as_str() {
+        Some(paused) => assert_eq!(
+            paused,
+            "Your earlier message to that Task waits still: this one goes after it, and \
+             Banda tells you how it went."
+        ),
+        // The outbox carried the first one meanwhile: nothing waits.
+        None => assert_eq!(from_tasks(&on_mac.thread(&b).await).len(), 2),
+    }
+    // One to another Task is held back by nothing, nor is another Task's.
+    let elsewhere = json!({ "thread": c, "project": home.project, "text": "third" });
+    let third = on_arc.call(agent_a, "agents.tell", elsewhere);
+    let third = third.await.unwrap();
+    assert!(third.get("paused").is_none(), "{third}");
+    let theirs = on_arc.call(agent_other, "agents.tell", tell("theirs"));
+    let theirs = theirs.await.unwrap();
+    assert!(theirs.get("paused").is_none(), "{theirs}");
+    assert_eq!(sent(&on_arc.thread(&other).await).len(), 1);
+
+    // Read once its turns ended: a message moves down as its turn starts.
+    let view = on_mac.until_within(Duration::from_secs(30), &b, settled(4));
+    let view = view.await;
+    let ours: Vec<String> = (from_tasks(&view).into_iter())
+        .filter(|text| text != "theirs")
+        .collect();
+    assert_eq!(ours, ["first", "second"]);
+    let delivered = |view: &ThreadView| {
+        let went = |said: &String| said.ends_with("(Delivered)");
+        sent(view).iter().filter(|said| went(said)).count() == 3
+    };
+    on_arc.until(&a, delivered).await;
+    // Nothing waits now: the next one goes by the road again.
+    let fourth = on_arc.call(agent_a, "agents.tell", tell("fourth"));
+    let fourth = fourth.await.unwrap();
+    assert!(fourth.get("paused").is_none(), "{fourth}");
+}
+
+/// One whose answer was lost on the road waits in no outbox, though its
+/// card stands as Waits: the next one to that Task goes by the road, as
+/// ever (#3048).
+#[tokio::test]
+async fn a_message_that_may_have_arrived_holds_the_next_one_back_by_nothing() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, Switches { cut, .. }) = two_machines(arc.path(), mac.path()).await;
+    let (b, _) = on_mac.finish(None, "hi there").await;
+    let (a, agent_a) = on_arc.at_work().await;
+    let tell = |text: &str| json!({ "thread": b, "project": on_mac.project, "text": text });
+
+    cut.store(true, SeqCst);
+    let first = on_arc.call(agent_a, "agents.tell", tell("first"));
+    let lost = first.await.unwrap_err();
+    assert_eq!(lost.code, Code::MayHaveRun, "{lost:?}");
+    assert_eq!(sent(&on_arc.thread(&a).await), ["sent to : first (Waits)"]);
+
+    let second = on_arc.call(agent_a, "agents.tell", tell("second"));
+    let second = second.await.unwrap();
+    assert!(second.get("paused").is_none(), "{second}");
+    let view = on_mac.until(&b, settled(3)).await;
+    assert_eq!(from_tasks(&view), ["first", "second"]);
+}
+
 impl World {
     /// A Task whose Agent is at work, its turn waiting: what it sends
     /// shows there.

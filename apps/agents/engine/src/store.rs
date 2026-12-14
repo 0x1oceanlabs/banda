@@ -5256,7 +5256,10 @@ mod tests {
         // And whether the engine drains: the Project's, of no Task.
         // And what an Arc was woken for: kept so it is woken once, and a
         // week at most; one that moves is woken anew where it lands.
-        const APART: [&str; 11] = [
+        // And what waits in the outbox for another Project's Task: the
+        // Project's outbox carries it, wherever its Task went.
+        const APART: [&str; 12] = [
+            "agents_queued",
             "agents_woken",
             "agents_drains",
             "agents_sent",
