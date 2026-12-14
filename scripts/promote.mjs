@@ -255,24 +255,15 @@ console.log(
 )
 // No merge gate, yet a Stable is promoted knowing what they said.
 const { sha, commit } = await github("GET", `/repos/${repo}/commits/${tag}`)
-const aside = ["windows.yml", "macos.yml"]
-const saids = await Promise.all(
-  aside.map((workflow) =>
-    saidAt(github, repo, { sha, date: commit.committer.date }, workflow)
-  )
-)
-aside.forEach((workflow, at) => console.log(`  ${workflow}: ${saids[at].said}`))
-// The last Stable against this Dev, both ways (ADR 0183, decision 8): the
-// one run whose red refuses, as a Banda must understand the Stable before.
-// A Dev from before the workflow has its run by hand:
-// `gh workflow run two-way.yml --ref <tag>`.
 const at = { sha, date: commit.committer.date }
-let twoWay = await saidAt(github, repo, at, TWO_WAY)
-if (twoWay.conclusion !== "success") {
-  const byHand = await saidAt(github, repo, at, TWO_WAY, "workflow_dispatch")
-  if (byHand.conclusion) twoWay = byHand
-}
-console.log(`  ${TWO_WAY}: ${twoWay.said}`)
+// The last Stable against this Dev, both ways (ADR 0183, decision 8), is
+// the one whose red refuses, as a Banda must understand the Stable before.
+const runs = ["windows.yml", "macos.yml", TWO_WAY]
+const saids = await Promise.all(
+  runs.map((workflow) => saidAt(github, repo, at, workflow))
+)
+runs.forEach((workflow, i) => console.log(`  ${workflow}: ${saids[i].said}`))
+const twoWay = saids[runs.indexOf(TWO_WAY)]
 if (twoWay.conclusion !== "success")
   refuse(
     `${tag} is not promoted: ${TWO_WAY}, the last Stable against it both ways, is not green at it (${twoWay.said}).`
