@@ -1296,19 +1296,3 @@ function isEntry(value: unknown): value is Entry {
 function isObject(value: unknown): value is { [key: string]: unknown } {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
-
-/** `state` with the Thread `thread` put beside `host`'s, last: what the
- * model's `look` keeps of it, it says (one Thread, one place). */
-export function putBeside(
-  state: Workspaces,
-  host: string,
-  thread: string
-): Workspaces {
-  return { ...state, beside: [...(state.beside ?? []), { host, thread }] }
-}
-
-/** `state` with the Thread `thread` beside no other's. */
-export function dropBeside(state: Workspaces, thread: string): Workspaces {
-  const beside = (state.beside ?? []).filter((one) => one.thread !== thread)
-  return beside.length === state.beside?.length ? state : { ...state, beside }
-}

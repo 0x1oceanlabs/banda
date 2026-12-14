@@ -35,7 +35,8 @@ import {
   useState,
 } from "react"
 import { identityOf, leads } from "../registry"
-import { besideIn, cardOf, closedIn, sized } from "../tiling/card"
+import { besideIn } from "../tiling/beside"
+import { cardOf, closedIn, sized } from "../tiling/card"
 import { useTiled } from "../tiling/kept"
 import { entries, type Entry, type Workspaces } from "../tiling/model"
 import { type Frame, PaneFrame } from "../tiling/PaneFrame"

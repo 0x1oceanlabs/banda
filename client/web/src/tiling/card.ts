@@ -3,7 +3,7 @@
  * the Group the focus is in, as the engine arranged it (ADR 0065, ADR
  * 0134). Its Thread stands at the left, the Agent's column; every other
  * Pane of the Group is a tab at the right, one in front, and the Thread
- * this device put beside it, last (row 96; `besideIn`). A pure reader of
+ * this device put beside it, last (row 96; `beside.ts`). A pure reader of
  * the Tiling's workspace: it places nothing, and keeps nothing. The card
  * draws by it (`next/Card.tsx`).
  */
@@ -12,17 +12,7 @@ import type { Args } from "@banda/ui/module"
 import type { PaneState } from "@banda/ui/pane"
 import type { Plan } from "./arrange"
 import type { Entry, Identity, Workspace, Workspaces } from "./model"
-import {
-  current,
-  entries,
-  find,
-  focused,
-  focusedColumn,
-  free,
-  runOf,
-  samePane,
-  share,
-} from "./model"
+import { entries, focusedColumn, free, runOf, samePane, share } from "./model"
 
 type InCard = {
   /** The Group's Thread, its Agent's column: the Pane that leads it.
@@ -121,45 +111,6 @@ export function cardOf(
 /** What the card draws from: the workspace with its focus on the Group
  * it shows, the Thread beside that Group, and whether the focus is on it. */
 export type Shown = { workspace: Workspace; beside?: Entry; on?: boolean }
-
-/**
- * The Group the card shows and the Thread beside it (row 96; #3426):
- * the Group the focus is in, or, with the focus on a Thread beside
- * another's, that one's Group, the Thread beside in front. The pairs are
- * this device's (`Workspaces.beside`), as the model's `look` kept them.
- * `leads` says which Pane leads a Group.
- */
-export function besideIn(
-  workspaces: Workspaces,
-  leads: (entry: Entry) => boolean
-): Shown {
-  const workspace = current(workspaces)
-  const pairs = workspaces.beside ?? []
-  const now = focused(workspaces)
-  const hosted = pairs.find((pair) => pair.thread === now?.id)
-  const spot = hosted && find(workspaces, hosted.host)
-  if (now && spot) {
-    const host = workspaces.list[spot.workspace]
-    return { workspace: { ...host, focus: spot.column }, beside: now, on: true }
-  }
-  const lead = hostOf(workspace, leads)
-  const pair = pairs.find((one) => one.host === lead?.id)
-  const beside = pair && entries(workspaces).find((e) => e.id === pair.thread)
-  return beside ? { workspace, beside } : { workspace }
-}
-
-/** The Thread that leads the Group in focus on `workspace`, if it is in
- * one. */
-export function hostOf(
-  workspace: Workspace,
-  leads: (entry: Entry) => boolean
-): Entry | undefined {
-  const at = workspace.columns[workspace.focus]
-  if (at?.group === undefined) return undefined
-  const { start, end } = runOf(workspace.columns, workspace.focus)
-  const run = workspace.columns.slice(start, end)
-  return run.flatMap((column) => column.entries).find(leads)
-}
 
 /**
  * What the Group in focus closed last, while one call brings it back

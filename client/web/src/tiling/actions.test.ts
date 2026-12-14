@@ -46,6 +46,7 @@ import {
   placingOf,
   strayedIn,
 } from "./opening"
+import { besiding } from "./beside"
 import { hear, look, predict, unseen } from "./unheard"
 import { uid } from "./testing"
 import { factsOf } from "./useTiling"
@@ -970,6 +971,7 @@ test("pane.beside brings what an Item carries beside the Pane in focus, and what
     uncover,
     placing: () => placingOf("free", noProjectOf(projects)),
     projectOf: lookupOf(projects),
+    here: { get: () => ({}) } as Tiling["here"],
   })
   run(tiling, "pane.beside", { project: uid("a"), pane })
   run(tiling, "pane.beside", { project: uid("a") })
@@ -984,6 +986,31 @@ test("pane.beside brings what an Item carries beside the Pane in focus, and what
     bringing(empty, uid("a"), pane, tiling.placing(), tiling.projectOf)
   )
   expect(how(empty)).toBeDefined()
+})
+
+test("pane.beside in the new window puts the Task as a tab of the card in front; its ×, pane.unbeside, takes it out (row 96, #3426)", () => {
+  const pane = thread("t1")
+  const projects = projectsOf({ [uid("a")]: "Banda" })
+  const change = vi.fn()
+  const tiling = tilingOf({
+    change,
+    uncover: vi.fn(() => true),
+    placing: () => placingOf("free", noProjectOf(projects)),
+    projectOf: lookupOf(projects),
+    here: { get: () => ({ next: true }) } as Tiling["here"],
+  })
+  run(tiling, "pane.beside", { project: uid("a"), pane })
+  run(tiling, "pane.unbeside", { thread: "t1" })
+  const [beside, unbeside] = change.mock.calls.map(([how]) => how as Change)
+  const empty: Workspaces = {
+    list: [{ id: uid("bottom"), columns: [], focus: 0 }],
+    current: 0,
+  }
+  expect(beside(empty)).toEqual(
+    besiding(empty, uid("a"), pane, tiling.placing(), () => false)
+  )
+  const paired = { ...empty, beside: [{ host: "h", thread: "t1" }] }
+  expect(unbeside(paired)).toEqual({ ...empty, beside: [] })
 })
 
 test("Arrange by Project names every Project its Panes are of, as a Pane opens, and with one Project only it (ADR 0102, decisions 7 and 9)", () => {
