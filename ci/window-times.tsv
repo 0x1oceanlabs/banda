@@ -42,7 +42,8 @@ door.spec.ts:186	6.1
 door.spec.ts:279	9.0
 effort.spec.ts:11	6.4
 files-agent.spec.ts:29	12.9
-files-edit.spec.ts:130	14.4
+files-edit.spec.ts:135	14.4
+files-edit.spec.ts:44	10.0
 files-ops.spec.ts:101	5.2
 files-ops.spec.ts:204	4.3
 files-ops.spec.ts:370	5.3

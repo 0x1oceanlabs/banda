@@ -10,7 +10,7 @@
 //! read every folder again; when it has no watch left to give (inotify's
 //! `max_user_watches`), it says which folders it could not watch.
 
-use notify_debouncer_full::notify::event::{AccessKind, MetadataKind, ModifyKind};
+use notify_debouncer_full::notify::event::{AccessKind, AccessMode, MetadataKind, ModifyKind};
 use notify_debouncer_full::notify::{self, EventKind, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{DebounceEventResult, Debouncer, NoCache, new_debouncer_opt};
 use std::collections::{HashMap, HashSet};
@@ -363,10 +363,13 @@ fn told<'a>(
 }
 
 /// Whether a change changes what a listing shows: reading a file or a
-/// folder does not, nor does its time of last reading.
+/// folder does not, nor does its time of last reading. A file closed
+/// after a write is one; closed after a read it is none, though inotify
+/// tells that too: a Pane that lists its folder as it hears of a change
+/// would be told of its own reading, and read again without end.
 fn touches(kind: &EventKind) -> bool {
     match kind {
-        EventKind::Access(AccessKind::Close(_)) => true,
+        EventKind::Access(AccessKind::Close(AccessMode::Write)) => true,
         EventKind::Access(_) => false,
         EventKind::Modify(ModifyKind::Metadata(MetadataKind::AccessTime)) => false,
         _ => true,
@@ -466,6 +469,22 @@ mod tests {
                 Changed::Again(_) => panic!("the system lost track"),
             }
         }
+    }
+
+    /// A read is not heard as a change, though inotify tells of it (#1730).
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn reading_a_folder_and_a_file_in_it_is_not_heard() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = dunce::canonicalize(root.path()).unwrap();
+        std::fs::write(dir.join("a.txt"), "a").unwrap();
+        let mut watch = watch([dir.clone()]).unwrap();
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        assert_eq!(std::fs::read(dir.join("a.txt")).unwrap(), b"a");
+        let read = timeout(QUIET * 3, watch.next()).await;
+        assert!(read.is_err(), "a read was heard as a change: {read:?}");
+        std::fs::write(dir.join("a.txt"), "b").unwrap();
+        assert_eq!(heard(&mut watch).await, Changed::Dirs(vec![dir]));
     }
 
     #[tokio::test]
@@ -578,6 +597,12 @@ mod tests {
     fn reading_is_no_change() {
         assert!(!touches(&EventKind::Access(AccessKind::Open(
             notify::event::AccessMode::Read
+        ))));
+        assert!(!touches(&EventKind::Access(AccessKind::Close(
+            AccessMode::Read
+        ))));
+        assert!(touches(&EventKind::Access(AccessKind::Close(
+            AccessMode::Write
         ))));
         assert!(touches(&EventKind::Create(notify::event::CreateKind::File)));
     }
