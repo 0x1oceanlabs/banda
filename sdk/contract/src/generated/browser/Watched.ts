@@ -57,7 +57,7 @@ stopped?: string,
  * The Agent that handed the tab to the Person, and for what,
  * until they hand it back.
  */
-handed?: Handed, } | { "kind": "typing", on: boolean, } | { "kind": "dialog", dialog: Dialog | null, } | { "kind": "copied", text: string, } | { "kind": "ended", why: WatchEnd, 
+handed?: Handed, } | { "kind": "typing", on: boolean, } | { "kind": "dialog", watch: number, dialog: Dialog | null, } | { "kind": "copied", text: string, } | { "kind": "ended", why: WatchEnd, 
 /**
  * It in words.
  */
