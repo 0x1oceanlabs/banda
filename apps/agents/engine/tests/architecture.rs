@@ -248,6 +248,7 @@ fn the_store_and_the_model_call_no_rule() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     for (file, may) in [
         ("store.rs", &["model", "search"][..]),
+        ("store/migrations.rs", &[][..]),
         ("model.rs", &[][..]),
         ("model/list.rs", &[][..]),
         ("model/later.rs", &[][..]),
