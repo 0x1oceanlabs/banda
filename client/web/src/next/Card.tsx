@@ -146,13 +146,14 @@ export const Card = memo(function Card({
       new Map(
         every.map((entry) => [
           entry.id,
-          <Doors
-            key={entry.id}
-            entry={entry.id}
-            zoomed={entry.id === zoomed}
-            away={away.has(entry.id)}
-            frame={own}
-          />,
+          away.has(entry.id) ? undefined : (
+            <Doors
+              key={entry.id}
+              entry={entry.id}
+              zoomed={entry.id === zoomed}
+              frame={own}
+            />
+          ),
         ])
       ),
     [every, zoomed, away, own]
