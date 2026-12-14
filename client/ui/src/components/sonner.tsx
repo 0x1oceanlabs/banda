@@ -17,14 +17,22 @@ const TOKENS = {
   "--border-radius": "var(--card-radius)",
 } as CSSProperties
 
+/** A toast's button, which wraps rather than leave the toast. */
+const ANSWER =
+  "h-auto! min-h-6 max-w-full py-1! text-left whitespace-normal! wrap-anywhere"
+
 /** The edge says each toast's kind at a glance, as the Mark's colours do:
  * an error is `failed`'s, a warning `asking`'s. A toast floats, as the
- * Top layer does (ADR 0113, decision 4), its focus a ring over it.
- * Sonner's own rules outrank a class, hence the `!`. */
+ * Top layer does (ADR 0113, decision 4), its focus a ring over it. Its
+ * row wraps: short buttons stay beside the words, a long one goes below
+ * and wraps inside the toast (#1385). Sonner's own rules outrank a
+ * class, hence the `!`. */
 const OPTIONS: ToasterProps["toastOptions"] = {
   classNames: {
     toast:
-      "border-l-4! text-left shadow-float! focus-visible:ring-2 focus-visible:ring-ring/50",
+      "flex-wrap! border-l-4! text-left shadow-float! focus-visible:ring-2 focus-visible:ring-ring/50 [&>[data-content]]:min-w-0 [&>[data-content]]:flex-[1_1_12rem]",
+    actionButton: ANSWER,
+    cancelButton: ANSWER,
     default: "border-l-foreground!",
     warning: "border-l-attention!",
     error: "border-l-destructive!",
