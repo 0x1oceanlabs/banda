@@ -25,7 +25,8 @@ const files = [
 const NAMES =
   /\b(?:Claude|Codex|Antigravity|Gemini|Grok|Anthropic|OpenAI|Google|ChatGPT|xAI)\b/
 
-/** `source` without its comments. */
+/** `source` without its comments, roughly: a `//` or `/*` inside a
+ * string is taken for one too, which the setup's code does not write. */
 const code = (source: string) =>
   source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1")
 
