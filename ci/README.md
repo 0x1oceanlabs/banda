@@ -241,6 +241,19 @@ runner, free for a public repository. It is not a merge gate.
 - By hand: `gh workflow run macos.yml --ref <branch>`, the whole
   workspace.
 
+## The last Stable, both ways
+
+`.github/workflows/two-way.yml` runs `ci/two-way.sh` (ADR 0183, decision
+8): the last Stable's `banda`, from its release, serves and this commit's
+calls it, then the other way, in ci/Dockerfile's Ubuntu. Each way a
+session opens, a Project's Tasks are listed, and a method the engine
+lacks is refused with words that say which Banda to update. It runs on
+each push to main and on a PR that changes the kernel, the engine or the
+generated contract. It is not a merge gate: `scripts/promote.mjs` refuses
+a Dev whose run is not green at its commit, and `scripts/due.mjs`
+proposes none. By hand, with both `banda`s:
+`ci/two-way.sh <folder of the new> <folder of the old>`.
+
 ## Flaky tests
 
 A test that fails now and then on the same code is no reason to run a

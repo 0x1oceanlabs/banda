@@ -28,9 +28,10 @@ import {
 
 /** How long a Dev is out before it is proposed. */
 const HELD = 24 * 3600 * 1000
-/** The runs a proposed Dev is green in: `ci` is the merge gate, the other
- * two are not, so a Dev can be out with one red. */
-const RUNS = ["ci.yml", "windows.yml", "macos.yml"]
+/** The runs a proposed Dev is green in: `ci` is the merge gate, the others
+ * are not, so a Dev can be out with one red. `two-way`, the last Stable
+ * against it both ways, is one promote.mjs refuses without. */
+const RUNS = ["ci.yml", "windows.yml", "macos.yml", "two-way.yml"]
 /** The Devs looked at, newest first: a day's are some twenty. */
 const LOOKED = 30
 const LABEL = "stable-due"
@@ -74,7 +75,7 @@ function bodyOf({ release, runs, dry }) {
   const version = versionOf(release)
   const number = numberOf(version)
   return [
-    `${release.name} has been out a day, with \`ci\`, \`tests (Windows)\` and \`macos\` green at its commit: it can be the Stable.`,
+    `${release.name} has been out a day, with \`ci\`, \`tests (Windows)\`, \`macos\` and \`two-way\` green at its commit: it can be the Stable.`,
     "",
     ...RUNS.map((workflow, at) => `- \`${workflow}\`: ${runs[at].said}`),
     "",

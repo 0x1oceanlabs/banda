@@ -20,7 +20,9 @@
 // - writes the `banda` cask into the tap from the release's zip;
 // - says what `tests (Windows)` and `macos`, no merge gate, said at the
 //   Dev's commit (`saidAt`), and refuses nothing for it: whether a red
-//   one holds is Roma's word (#2663).
+//   one holds is Roma's word (#2663);
+// - refuses a Dev whose `two-way` run, the last Stable against it both
+//   ways (ci/two-way.sh), is not green at its commit (ADR 0183, decision 8).
 //
 // The release stays a Dev: its tag, its files and Banda Dev's update
 // files are as they were, and Banda Dev takes every release. Promoting
@@ -71,6 +73,8 @@ function refuse(why) {
 }
 
 const USAGE = "promote.mjs [--dry-run] <number>"
+/** The run of the last Stable against a Dev, both ways (ci/two-way.sh). */
+const TWO_WAY = "two-way.yml"
 let said
 try {
   said = told(process.argv.slice(2), {
@@ -258,6 +262,19 @@ const saids = await Promise.all(
   )
 )
 aside.forEach((workflow, at) => console.log(`  ${workflow}: ${saids[at].said}`))
+// The last Stable against this Dev, both ways (ADR 0183, decision 8): the
+// one run whose red refuses, as a Banda must understand the Stable before.
+const twoWay = await saidAt(
+  github,
+  repo,
+  { sha, date: commit.committer.date },
+  TWO_WAY
+)
+console.log(`  ${TWO_WAY}: ${twoWay.said}`)
+if (twoWay.conclusion !== "success")
+  refuse(
+    `${tag} is not promoted: ${TWO_WAY}, the last Stable against it both ways, is not green at it (${twoWay.said}).`
+  )
 if (dry) {
   console.log("A dry run: nothing was changed.")
   process.exit(0)
