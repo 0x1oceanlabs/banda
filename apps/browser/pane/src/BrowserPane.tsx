@@ -238,7 +238,9 @@ function BrowserPane({
         if (i >= 0) change(closing(now.current.args, i))
       },
       // A local file Chromium does not show is shown where Banda shows
-      // one (#2763): whoever answers the verb says what it can draw.
+      // one (#2763): whoever answers the verb says what it can draw. Its
+      // page is a tab of this device, which only a Pane of this machine's
+      // Project holds (`elsewhere`), so the file is the Project's machine's.
       file: (file) => {
         const { run, runs } = now.current
         const asked = { file, project }
