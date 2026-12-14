@@ -69,7 +69,7 @@ What an Agent in a Task may call as a tool of `banda mcp`:
 
 What an Agent does seldom, each a command by its name, `banda <name> --help`, and a tool in Codex alone:
 
-- `decisions`: What your Person decided in this Project: the latest 50 Questions its Agents asked with `ask`, open or answered, with its Task, what it is about, the answers offered, what they answered, who and when; with `on`, those on that pull request's or issue's page. Read an answer here, rather than have it typed to you again.
+- `decisions`: What your Person decided in this Project: the latest 50 Questions its Agents asked with `ask`, open or answered, with its Task, what it is about, the answers offered, what they answered, who and when; with `on`, those on that pull request's or issue's page; with `answered`, only those answered, the latest answered first. Read an answer here, rather than have it typed to you again.
 
 ## Browser (`browser`)
 

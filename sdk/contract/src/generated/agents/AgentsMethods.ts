@@ -583,7 +583,8 @@ ask: CommandMethod<AskPerson, string>,
  * Questions its Agents asked with `ask`, open or answered, with
  * its Task, what it is about, the answers offered, what they
  * answered, who and when; with `on`, those on that pull
- * request's or issue's page. Read an answer here, rather than
+ * request's or issue's page; with `answered`, only those
+ * answered, the latest answered first. Read an answer here, rather than
  * have it typed to you again.
  */
 decisions: CallMethod<DecisionsAsk, Decisions>, 

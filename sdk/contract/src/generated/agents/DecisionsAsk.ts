@@ -7,4 +7,8 @@ export type DecisionsAsk = {
 /**
  * Only those on this pull request's or issue's page.
  */
-on?: string, };
+on?: string, 
+/**
+ * Only those answered, the latest answered first.
+ */
+answered?: boolean, };

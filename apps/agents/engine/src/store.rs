@@ -1418,17 +1418,19 @@ pub(crate) fn read_item(row: &Row<'_>) -> rusqlite::Result<Item> {
 /// The latest `most` Questions `app` asked in this Project's Tasks, the
 /// latest first, each with its Task and that Task's title; with `on`,
 /// those that decide it, its case aside, as a forge's page reads alike in
-/// any (`decisions::subject`). A fork's copy of one is left out while its
+/// any (`decisions::subject`); `answered`, only those answered, the
+/// latest answered first. A fork's copy of one is left out while its
 /// source holds the same Question, asked at the same time, and the fork
 /// answered none of it after it was made.
 pub fn asked_by(
     sql: &Connection,
     app: &str,
     on: Option<&str>,
+    answered: bool,
     most: u32,
 ) -> Result<Vec<(ThreadId, String, Item)>, Error> {
     let mut asked = sql.prepare(ASKED_BY_APP)?;
-    let rows = asked.query_map(params![app, most, on], |row| {
+    let rows = asked.query_map(params![app, most, on, answered], |row| {
         Ok((row.get(5)?, row.get(6)?, read_item(row)?))
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -1948,7 +1950,7 @@ pub fn turn_calls(
 }
 
 /// The Questions `?1` asked, the latest `?2` first, on `?3` if it is
-/// bound; see [`asked_by`]. It names the kind in the words of the index
+/// bound, only those answered and by when if `?4`; see [`asked_by`]. It names the kind in the words of the index
 /// of questions, which it scans so, and finds a source's copy by that
 /// index too.
 const ASKED_BY_APP: &str = "SELECT i.id, i.turn, i.author, i.at, i.body, i.thread, t.title \
@@ -1956,12 +1958,14 @@ const ASKED_BY_APP: &str = "SELECT i.id, i.turn, i.author, i.at, i.body, i.threa
      WHERE json_extract(i.body, '$.kind') = 'question' \
      AND json_extract(i.body, '$.app') = ?1 \
      AND (?3 IS NULL OR json_extract(i.body, '$.on') = ?3 COLLATE NOCASE) \
+     AND (NOT ?4 OR json_extract(i.body, '$.state') = 'answered') \
      AND NOT (t.forked_from IS NOT NULL \
           AND COALESCE(json_extract(i.body, '$.answered_at'), 0) <= t.created_at \
           AND EXISTS (SELECT 1 FROM agents_items s WHERE s.thread = t.forked_from \
                AND json_extract(s.body, '$.kind') = 'question' AND s.at = i.at \
                AND json_extract(s.body, '$.title') = json_extract(i.body, '$.title'))) \
-     ORDER BY i.at DESC, i.id DESC LIMIT ?2";
+     ORDER BY CASE WHEN ?4 THEN COALESCE(json_extract(i.body, '$.answered_at'), i.at) END DESC, \
+          i.at DESC, i.id DESC LIMIT ?2";
 
 /// An item that is a Question still waiting for an answer, with `?2`
 /// bound to [`open_word`].
@@ -3173,8 +3177,13 @@ mod tests {
         let read = plan(&asked, &[&"t", &"open"]);
         assert!(read.contains("agents_items_questions"), "{read}");
         // The decisions of a Project, by the same index alone.
-        let read = plan(ASKED_BY_APP, &[&"agents.asks", &50, &None::<String>]);
-        assert!(read.contains("agents_items_questions"), "{read}");
+        for answered in [false, true] {
+            let read = plan(
+                ASKED_BY_APP,
+                &[&"agents.asks", &50, &None::<String>, &answered],
+            );
+            assert!(read.contains("agents_items_questions"), "{read}");
+        }
         let read = plan(LATEST_MESSAGE, &[&"t"]);
         assert!(read.contains("agents_turns_by_thread"), "{read}");
         assert!(read.contains("sqlite_autoindex_agents_items_1"), "{read}");

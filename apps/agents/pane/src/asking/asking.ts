@@ -6,6 +6,7 @@
  */
 import type {
   Choice,
+  Decision,
   Item,
   OptionChoice,
   ToolKind,
@@ -289,4 +290,15 @@ export function keyAnswer(press: Press): "decline" | "main" | undefined {
 /** The choice key `key` picks, 1–9 in the Harness's order. */
 export function choiceAt(choices: Choice[], key: string): Choice | undefined {
   return /^[1-9]$/.test(key) ? choices[Number(key) - 1] : undefined
+}
+
+/** What such an answer says under the Question's title: the answer by its
+ * name, the Person's own words, or that they skipped it, and in which
+ * Task. */
+export function beforeLine(decision: Decision): string {
+  const { answer, words, task_title: task } = decision
+  const told = firstLine(words)
+  const said = [answer, told && `“${told}”`].filter(Boolean)
+  const what = said.length > 0 ? said.join(", ") : "skipped"
+  return `Answered before in ${task || "a Task"}: ${what}`
 }

@@ -1,8 +1,16 @@
-import { Fragment, useImperativeHandle, useMemo, useRef, useState } from "react"
-import type { Engine } from "@banda/contract"
+import {
+  Fragment,
+  useCallback,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
+import type { Engine, ProjectId } from "@banda/contract"
 import type { Choice, ToolKind } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import { Satellite } from "@banda/ui/components/satellite"
+import { useRead } from "@banda/ui/hooks/use-read"
 import { FIELDS } from "@banda/ui/lib/keys"
 import { short } from "@banda/ui/lib/words"
 import {
@@ -39,6 +47,7 @@ import { ProposedPlan } from "../entries/parts/ProposedPlan"
 import {
   aboutWords,
   answersOf,
+  beforeLine,
   choiceAt,
   type Folded,
   foldedOf,
@@ -166,6 +175,7 @@ function FoldedLine({ folded }: { folded: Folded }) {
  */
 export function QuestionDrawer({
   engine,
+  project,
   item,
   about,
   asker,
@@ -175,8 +185,11 @@ export function QuestionDrawer({
   onAnswer,
   keys,
 }: {
-  /** The engine of its Task's machine, which reads a move's limits. */
+  /** The engine of its Task's machine, which reads a move's limits and
+   * what was decided before. */
   engine: Engine
+  /** Its Task's Project, where what was decided before is read. */
+  project: ProjectId
   item: Asked
   /** The kind of tool call it asks about, if any. */
   about?: ToolKind
@@ -191,8 +204,28 @@ export function QuestionDrawer({
   keys?: React.Ref<AnswerKeys>
 }) {
   // `told`: what it is about, in the asker's words (ADR 0191).
-  const { title, choices, form, start, note, moves_to, about: told } = item.body
+  const {
+    title,
+    choices,
+    form,
+    start,
+    note,
+    moves_to,
+    about: told,
+    on,
+  } = item.body
   const [folded, setFolded] = useState(false)
+  // What the Person answered last on the page it decides (#3445): the
+  // engine's pick, read once as it opens, and nothing while it reads.
+  const readBefore = useCallback(
+    () => engine.call("agents.decisions", { on, answered: true }, { project }),
+    [engine, project, on]
+  )
+  const decided = useRead(on ? readBefore : null)
+  // The engine's pick, if answered: one older than `answered` sends all.
+  const first =
+    decided.state === "ready" ? decided.value.decisions[0] : undefined
+  const before = first?.state === "answered" ? first : undefined
   const { words, detail } = wordsOf(item.body, about, name)
   const answers = answersOf(choices)
   // A form's Enter goes to its field shown: Next, or Submit on the last.
@@ -284,6 +317,11 @@ export function QuestionDrawer({
           {note && (
             <p className="mt-1 text-meta wrap-break-word text-muted-foreground">
               {note}
+            </p>
+          )}
+          {before && (
+            <p className="mt-1 truncate text-meta text-muted-foreground">
+              {beforeLine(before)}
             </p>
           )}
           {told && <About>{told}</About>}
