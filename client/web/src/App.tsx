@@ -24,7 +24,6 @@ import { AskToShare } from "./sharing/AskToShare"
 import { DevicesAsking } from "./devices/AskingDialog"
 import { Looking, PushKept, SealKept } from "./devices/PushAsk"
 import { relayBytesFrom } from "@banda/ui/hooks/use-file-url"
-import { keepsRelay } from "./devices/network"
 import { Updates } from "./bar/update/heard"
 
 /**
@@ -53,7 +52,6 @@ export function App({ engine }: { engine: Engine }) {
           waiting: onDevice(() => localStorage, window),
           directory: DIRECTORY,
           relay: relayBytesFrom,
-          opened: device.has("webview") ? keepsRelay : undefined,
           asOf: AS_OF.rows,
         }
       )

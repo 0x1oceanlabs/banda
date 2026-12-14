@@ -368,7 +368,6 @@ export class KeptHosts implements Readable<readonly Shown[]> {
    * to pair anew, until its engine opens. */
   readonly #repairing = new Set<string>()
   readonly #relay: (engine: Engine, name: string) => void
-  readonly #opened: (engine: Engine, name: string) => void
   /** Each host's Projects as its engine listed them last. */
   readonly #listed = new Map<string, readonly ProjectSummary[]>()
   #ourIds: ReadonlySet<ProjectId> = new Set()
@@ -441,7 +440,6 @@ export class KeptHosts implements Readable<readonly Shown[]> {
       drains = true,
       directory = inWindow(),
       relay = () => undefined,
-      opened = () => undefined,
       asOf = () => undefined,
     }: {
       waiting?: WaitingStorage
@@ -450,14 +448,11 @@ export class KeptHosts implements Readable<readonly Shown[]> {
       /** Tells the desktop's byte relay of each host's engine as it is
        * made, by its name in `hosts.toml` (ADR 0106, step 4c). */
       relay?: (engine: Engine, name: string) => void
-      /** Each time a host's engine opens, by its name (#3034). */
-      opened?: (engine: Engine, name: string) => void
       asOf?: (host: HostState) => RowsAsOf | undefined
     } = {}
   ) {
     this.#asOf = asOf
     this.#relay = relay
-    this.#opened = opened
     this.#device = device
     this.#names = names
     this.#here = here
@@ -824,7 +819,6 @@ export class KeptHosts implements Readable<readonly Shown[]> {
             this.take(this.#told)
         }
         if (status.machine) this.#scope(name, status.machine)
-        this.#opened(made, name)
         this.#sendWaiting()
       })
       this.#hearPowers()

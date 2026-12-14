@@ -122,7 +122,6 @@ import {
   type Wrote,
 } from "./machines"
 import { bringIn } from "../devices/asking"
-import { learnDoor } from "../devices/network"
 import { reachedNow } from "../devices/reached"
 import {
   buildWords,
@@ -1590,12 +1589,6 @@ function AddMachine({
       )
       const did = await bringIn({ engine: there, name: named }, others)
       setAdded({ name, ...done, brought: broughtWords(named, did) })
-      // One joined through its relay learns its door on the tailnet
-      // there, which this device then goes by first where it answers
-      // (ADR 0177, decision 5); written last, as it reaches the machine
-      // again.
-      if (entry.relay !== undefined && entry.door === undefined)
-        await learnDoor(there, entry.name)
     })()
   }
   // The machine Install set up and Add added, by its address: what its

@@ -267,7 +267,7 @@ mapTable(BRIDGE, (_, path) => leaves.push(path))
  * the count to it.
  */
 // list: desktop-bridge-leaves
-const BRIDGE_LEAVES = 77
+const BRIDGE_LEAVES = 76
 
 test("the bridge does not grow, and its count follows it down", () => {
   expect(
@@ -300,7 +300,6 @@ const KNOWING = [
   "hostStop", // runs `banda stop` on a machine over ssh (P1-5)
   "sshSuggestions", // reads ~/.ssh/config against hosts.toml
   "hostDoor", // reads a door's line and checks it against hosts.toml
-  "hostLearn", // probes a door and keeps it in the pairings' file
   "hostJoin", // writes a joined machine into hosts.toml
   "sidebar.edit", // writes sidebar.toml from its template
   "browser.tabs", // writes browser.toml outside the settings' road
@@ -328,7 +327,6 @@ const JUDGES: Record<string, readonly string[]> = {
     "doorAnswers",
     "doorKept",
     "doorsKept",
-    "relayKept",
     "silent",
   ],
   "client/desktop/src/joined.ts": [
@@ -339,7 +337,6 @@ const JUDGES: Record<string, readonly string[]> = {
   ],
   "client/core/src/hosts.ts": ["#judgeHere", "#shownNow", "notAnswered"],
   "client/web/src/settings/machines.ts": ["numbered"],
-  "client/web/src/devices/network.ts": ["keepsRelay", "learnDoor", "roadsHere"],
 }
 
 /** The files and calls only a judge of reach names. */
@@ -356,12 +353,10 @@ const REACH_JUDGED_IN_WINDOW: Record<string, readonly string[]> = {
   "client/desktop/src/forward.ts": ["host-keys.json"],
   "client/desktop/src/hosts.ts": [
     "addedAs",
-    "doorAnswers",
     "doorsKept",
     "handedFrom",
     "joinedOf",
     "nameFrom",
-    "relayKept",
   ],
   "client/desktop/src/joined.ts": [
     "addedAs",
@@ -376,12 +371,8 @@ const REACH_JUDGED_IN_WINDOW: Record<string, readonly string[]> = {
     "doorKept",
     "doorsKept",
     "host-doors.json",
-    "relayKept",
     "silent",
   ],
-  "client/web/src/App.tsx": ["keepsRelay"],
-  "client/web/src/devices/network.ts": ["keepsRelay", "learnDoor", "roadsHere"],
-  "client/web/src/settings/MachinesSettings.tsx": ["learnDoor"],
   "client/web/src/settings/machines.ts": ["numbered"],
   "client/web/src/sidebar/list/MachinesPopover.tsx": ["notAnswered"],
 }
