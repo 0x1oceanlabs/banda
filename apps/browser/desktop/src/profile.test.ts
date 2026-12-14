@@ -110,6 +110,12 @@ it("the browser's profile says Chrome, asks the Person once a site, and saves to
   fake.events.emit("will-download", {}, item, { id: 7 })
   expect(item.saved).toBe("/home/person/Downloads/notes.bin")
   expect(downloaded(item.saved)).toBe(true)
+  // With no window to show it in, a local file is saved too.
+  const local = fakeItem("file:///home/person/code/main.ts")
+  fake.events.emit("will-download", { preventDefault: () => {} }, local, {
+    id: 7,
+  })
+  expect(local.saved).toBe("/home/person/Downloads/main.ts")
 
   // It loads the Person's files: no scheme is taken from it.
   expect(fake.handled.size).toBe(0)

@@ -113,22 +113,25 @@ export function keepProfile(
       })
     }
   )
-  profile.on("will-download", (event, item, from?: WebContents) => {
+  profile.on("will-download", (event, item, from) => {
     const url = item.getURL()
     const file = localFile(url)
-    if (!file || !from || !mine(from)) return keep(window, item)
+    const page = window()?.webContents
+    if (!file || !page || !mine(from)) return keep(window, item)
     // The tab's Pane could not show it, and downloads it again: saved.
     const again = `${from.id} ${url}`
-    if (told.delete(again)) return keep(window, item)
+    const until = told.get(again) ?? 0
+    told.delete(again)
+    if (until > Date.now()) return keep(window, item)
     // A local file Chromium will not show, from the Person's own tab: its
     // Pane shows it in Banda where it can, and nothing is written; where
     // it cannot, it downloads it again from the tab (#2763). Chromium may
     // have written a small file whole before a pause, so it is refused
     // here rather than held.
     event.preventDefault()
-    told.add(again)
-    setTimeout(() => told.delete(again), AGAIN_IN)
-    tellPage(window()?.webContents, BROWSER_BRIDGE.listen, {
+    for (const [each, by] of told) if (by <= Date.now()) told.delete(each)
+    told.set(again, Date.now() + AGAIN_IN)
+    tellPage(page, BROWSER_BRIDGE.listen, {
       kind: "file",
       from: from.id,
       file,
@@ -138,8 +141,9 @@ export function keepProfile(
 }
 
 /** The local files the Person's tabs were told of, each by its tab and
- * address: downloaded again from that tab soon after, it is saved. */
-const told = new Set<string>()
+ * address, until when: downloaded again from that tab by then, it is
+ * saved. */
+const told = new Map<string, number>()
 
 /** How long a tab may download a local file again once it was told of
  * it, in ms. */
