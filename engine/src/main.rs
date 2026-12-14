@@ -1520,6 +1520,15 @@ fn look(what: Option<LookCommand>, follow: bool) -> ExitCode {
     }
 }
 
+/// Whether `refusal` says the method called is a stream, which `banda
+/// call` then hears: `wants`, or Stable 0.3159's words.
+fn is_stream(refusal: &banda_kernel::Refusal) -> bool {
+    refusal.code == banda_kernel::Code::Invalid
+        && (refusal.wants == Some(banda_base::Wants::Stream)
+            // fallback: Stable 0.3159.0
+            || refusal.message.ends_with(" is a stream."))
+}
+
 #[cfg(test)]
 mod tests {
     use super::version_said;
@@ -1545,13 +1554,4 @@ mod tests {
         // says none.
         assert_eq!(version_said(None, None, &[]).lines().next(), Some(version));
     }
-}
-
-/// Whether `refusal` says the method called is a stream, which `banda
-/// call` then hears: `wants`, or Stable 0.3159's words.
-fn is_stream(refusal: &banda_kernel::Refusal) -> bool {
-    refusal.code == banda_kernel::Code::Invalid
-        && (refusal.wants == Some(banda_base::Wants::Stream)
-            // fallback: Stable 0.3159.0
-            || refusal.message.ends_with(" is a stream."))
 }
