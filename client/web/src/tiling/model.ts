@@ -24,7 +24,7 @@ import {
   DEFAULT_COLUMNS,
   type Display,
 } from "@banda/contract/look"
-import type { Beside, Closed } from "@banda/contract/workspaces"
+import type { Closed, ThreadBeside } from "@banda/contract/workspaces"
 import type { PaneState, Place } from "@banda/ui/pane"
 
 /**
@@ -120,7 +120,7 @@ export type Workspaces = {
   /** The Threads this device shows beside another's, a tab of its card
    * in the new window (`View.beside`, whose rule is the model's `look`:
    * one Thread, one place, the pair put last winning; #3426). */
-  beside?: readonly Beside[]
+  beside?: readonly ThreadBeside[]
 }
 
 export type Direction = "left" | "right" | "up" | "down"

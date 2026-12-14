@@ -109,14 +109,14 @@ pub struct View {
     /// IDs, the pair put last last. Left out, none: an older page or view
     /// draws as before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[ts(as = "Option<Vec<Beside>>", optional)]
-    pub beside: Vec<Beside>,
+    #[ts(as = "Option<Vec<ThreadBeside>>", optional)]
+    pub beside: Vec<ThreadBeside>,
 }
 
 /// A Thread shown beside another's: `thread` is a tab of `host`'s card.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, TS)]
 #[ts(export, export_to = "workspaces/")]
-pub struct Beside {
+pub struct ThreadBeside {
     pub host: String,
     pub thread: String,
 }
@@ -255,10 +255,10 @@ fn whole_in<'a>(
 
 /// The pairs of the view that hold now: both Panes stand, each Pane in
 /// one pair at most, the one put last winning, in the order they were put.
-fn beside_of(shape: &Shape, view: &View) -> Vec<Beside> {
+fn beside_of(shape: &Shape, view: &View) -> Vec<ThreadBeside> {
     let stands = |pane: &str| shape.0.iter().any(|w| place_in(w, pane).is_some());
     let mut taken: Vec<&str> = Vec::new();
-    let mut kept: Vec<Beside> = Vec::new();
+    let mut kept: Vec<ThreadBeside> = Vec::new();
     for pair in view.beside.iter().rev() {
         let (host, thread) = (pair.host.as_str(), pair.thread.as_str());
         let free = !taken.contains(&host) && !taken.contains(&thread);
@@ -592,7 +592,7 @@ mod tests {
     /// `view` with `thread` put beside `host`, as a client's gesture puts it.
     fn put(view: &View, host: &str, thread: &str) -> View {
         let mut beside = view.beside.clone();
-        beside.push(Beside {
+        beside.push(ThreadBeside {
             host: host.into(),
             thread: thread.into(),
         });
