@@ -701,28 +701,15 @@ fn a_test_item_is_cut_to_its_end_and_what_follows_it_is_kept() {
 /// capacity, each with its type written out or not (#3377). A bounded
 /// one, `mpsc::channel(16)` or `mpsc::channel::<T>(16)`, is not counted.
 fn unbounded(code: &str) -> usize {
-    let lines = cut::code(code);
-    // Read whole, as a type rustfmt wraps spans lines.
-    let whole = lines.join("\n");
-    let typed = whole.match_indices("mpsc::channel::<").filter(|(at, _)| {
-        let rest = &whole[at + "mpsc::channel::".len()..];
-        // The type's generics end where its angle brackets close; the `>`
-        // of an `->` closes none.
-        let (mut depth, mut before) = (0, ' ');
-        let close = rest.char_indices().find(|&(_, c)| {
-            depth += match (before, c) {
-                (_, '<') => 1,
-                ('-', '>') => 0,
-                (_, '>') => -1,
-                _ => 0,
-            };
-            before = c;
-            depth == 0
-        });
-        close.is_some_and(|(end, _)| rest[end + 1..].trim_start().starts_with("()"))
+    // Read whole, as a type rustfmt wraps spans lines. In code rustfmt
+    // keeps, `>(` is where a turbofish's type ends at its call: `>()`
+    // takes no capacity.
+    let whole = cut::code(code).join("\n");
+    let typed = whole.match_indices("mpsc::channel::<").filter(|&(at, _)| {
+        (whole[at..].find(">(")).is_some_and(|end| whole[at + end..].starts_with(">()"))
     });
     holds(
-        &lines,
+        &[&whole],
         &[
             "unbounded_channel(",
             "unbounded_channel::<",
