@@ -109,7 +109,12 @@ PR.
   the Person goes to shows, one closed that sends the focus back shows
   the two sides, and a Pane an Agent opens behind a hidden panel moves
   no focus and is a dot on ◨, which then stands in the Agent's head. A
-  column `full` is the old window's alone. A Thread and a Pane stacked
+  column `full` is the old window's alone. A Pane's header in the card
+  ends with its two doors (`Doors` of `next/Panel.tsx`, rows 97 and 98):
+  over the whole window and back (`pane.zoom`, Alt+Shift+F, the
+  window's `useZoom`: the Pane alone in the card's room, the sidebar
+  gone, the Bar kept), and in a window of its own (`pane.pop-out`), whose
+  place in the card says so and offers "Back here". A Thread and a Pane stacked
   in one column have no ⤢ and no ◨: one column cannot say which side
   has the card. The panel's first tab, pinned and with no ×, is the Task
   details (row 44): the Agent's Thread owns that card, and the card of
