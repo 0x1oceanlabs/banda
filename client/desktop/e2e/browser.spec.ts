@@ -590,7 +590,10 @@ test("a local file typed in the Person's own tab opens in Files in a Project, an
   await expect(page.getByText("There is no such Project")).toHaveCount(0)
 
   // In a Project it opens in Files beside the tab, and nothing more is
-  // saved.
+  // saved. The window takes the keys back from the page first.
+  await page
+    .getByRole("complementary", { name: "Sidebar" })
+    .click({ position: { x: 10, y: 400 } })
   await firstThread(page)
   await typed()
   await expect(
