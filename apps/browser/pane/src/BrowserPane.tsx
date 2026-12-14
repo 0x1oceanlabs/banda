@@ -51,8 +51,6 @@ import {
   DownloadIcon,
   GlobeIcon,
   MousePointer2Icon,
-  PanelLeftIcon,
-  PanelTopIcon,
   RotateCwIcon,
   SquareIcon,
   XIcon,
@@ -73,7 +71,14 @@ import type { Download, Driver, Point, SiteAnswer, Wait } from "./desktop"
 import { browserHost, downloadsNow, usePageKeys, watchDownloads } from "./host"
 import { HELD, typed, useCovered, writes } from "./keyboard"
 import { readMachineTabs, useLentAsk, useMachineTabs } from "./machine-tabs"
-import { MoreTabs, TabIcon, TOP_ROW, TOP_TAB, wordsOf } from "./TabsInView"
+import {
+  MoreTabs,
+  TabIcon,
+  TabsSwitch,
+  TOP_ROW,
+  TOP_TAB,
+  wordsOf,
+} from "./TabsInView"
 import {
   actionOf,
   BROWSER,
@@ -661,6 +666,7 @@ function Browser({
 
   // A phone has one Pane and no tabs of its own: no row of them.
   const left = settings.tabs === "left" && !phone
+  const under = settings.tabs === "row" && !phone
   const marked = {
     ...tabs,
     machine: at?.named,
@@ -674,11 +680,11 @@ function Browser({
       driven: driving !== false,
       onStop: () => there("browser.stop", { tab: machine }),
     }
-  // The tabs going to the left or back on top size the slot inside the
-  // Tile, which no Configure says: the page follows before the frame shows.
+  // The tabs moving size the slot inside the Tile, which no Configure
+  // says: the page follows before the frame shows.
   useLayoutEffect(() => {
     page?.relaid()
-  }, [left, page])
+  }, [left, under, page])
   return (
     <div
       ref={root}
@@ -695,7 +701,7 @@ function Browser({
         onClose={close}
         className="gap-1 bg-tile px-1.5"
       >
-        {!left && !phone && <TabStrip {...marked} side="top" />}
+        {!left && !under && !phone && <TabStrip {...marked} side="top" />}
         {phone ? (
           <TabIcon state={page?.state} getting={marked.watched?.getting} />
         ) : (
@@ -740,7 +746,7 @@ function Browser({
           // (#291); alone it fills the row.
           className={cn(
             "@container mx-1 flex h-7 items-center gap-1 rounded-control pr-1 hover:bg-muted has-[input:focus]:bg-muted",
-            left || phone
+            left || under || phone
               ? "min-w-32 flex-1"
               : // A machine's name at its end leaves the address its place.
                 cn(
@@ -827,19 +833,13 @@ function Browser({
           />
         )}
         <Downloads />
-        {!phone && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={left ? "Tabs on top" : "Tabs on the left"}
-            title={left ? "Tabs on top" : "Tabs on the left"}
-            className="shrink-0"
-            onClick={() => void browserHost()?.tabs(left ? "top" : "left")}
-          >
-            {left ? <PanelTopIcon /> : <PanelLeftIcon />}
-          </Button>
-        )}
+        {!phone && <TabsSwitch now={settings.tabs} />}
       </PaneHeader>
+      {under && (
+        <div className="flex h-9 shrink-0 items-center border-b bg-tile px-1.5">
+          <TabStrip {...marked} side="top" />
+        </div>
+      )}
       <div className="flex min-h-0 flex-1">
         {left && <LeftTabs {...marked} />}
         <div

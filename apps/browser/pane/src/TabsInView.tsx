@@ -1,8 +1,9 @@
 /**
- * The top row's tabs where they do not all fit (#291): each keeps a
- * width that shows its title, the row scrolls sideways with the wheel,
- * and `+N` lists the tabs that are not wholly in view. The shown tab is
- * always in view.
+ * The tabs in a row, beside the address or under it, where they do not
+ * all fit (#291): each keeps a width that shows its title, the row
+ * scrolls sideways with the wheel, and `+N` lists the tabs that are not
+ * wholly in view. The shown tab is always in view. And the switch that
+ * moves the tabs.
  */
 import { Button } from "@banda/ui/components/button"
 import {
@@ -13,8 +14,10 @@ import {
 } from "@banda/ui/components/dropdown-menu"
 import { Spinner } from "@banda/ui/components/spinner"
 import { pixels } from "@banda/ui/lib/swipe"
-import { GlobeIcon } from "lucide-react"
+import type { Tabs } from "@banda/contract/browser"
+import { GlobeIcon, PanelLeftIcon, PanelTopIcon, Rows3Icon } from "lucide-react"
 import { type RefObject, useEffect, useState } from "react"
+import { browserHost } from "./host"
 import { type PageState, pageAt } from "./pages"
 import { type Tab, titleOf } from "./tabs"
 
@@ -174,5 +177,31 @@ export function MoreTabs({
         })}
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/** Where the switch puts the tabs next, round the three, and how it says
+ * so. */
+const NEXT = {
+  top: ["row", "Tabs in a row of their own", Rows3Icon],
+  row: ["left", "Tabs on the left", PanelLeftIcon],
+  left: ["top", "Tabs on top", PanelTopIcon],
+} as const
+
+/** The switch that moves the tabs from `now` to the next place, into
+ * `browser.toml`; the look brings it back. */
+export function TabsSwitch({ now }: { now: Tabs }) {
+  const [next, label, Icon] = NEXT[now]
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      aria-label={label}
+      title={label}
+      className="shrink-0"
+      onClick={() => void browserHost()?.tabs(next)}
+    >
+      <Icon />
+    </Button>
   )
 }
