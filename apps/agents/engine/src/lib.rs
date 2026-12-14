@@ -64,6 +64,7 @@ mod plans;
 mod questions;
 mod queue;
 mod retirements;
+mod rewinding;
 mod rules;
 mod search;
 pub mod sending;
@@ -114,11 +115,12 @@ use marks::{ImportMarks, Imported, PinAsk, ReadAsk};
 use model::{
     AccountUse, Body, CrewId, CrewView, Fact, Fit, Image, ImageId, Item, ItemId, Listing, Offer,
     Opener, Settings, SubagentId, SubagentView, ThreadId, ThreadList, ThreadSummary, ThreadView,
-    TurnId, TurnState, VERSION, VisualId, WrittenFrom,
+    TurnId, VERSION, VisualId, WrittenFrom,
 };
 use moving::{MoveTo, Moving};
 use notes::Notify;
 use plans::PlanAsk;
+use rewinding::{rewind, rewinds_to};
 use rules::Event;
 use schemars::JsonSchema;
 use search::{Found, SearchAsk};
@@ -3110,44 +3112,6 @@ fn fork(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<Forked, Er
     });
     store::set_evidence(tx.sql(), thread, &forked)?;
     Ok(Forked { thread, title })
-}
-
-/// The Thread `turn` is of and the reply its session goes back to, none
-/// before its first message, when it may go back to before `turn`'s
-/// message; else why it may not.
-fn rewinds_to(
-    sql: &rusqlite::Connection,
-    turn: TurnId,
-) -> Result<(ThreadId, Option<String>), Error> {
-    let found =
-        store::turn(sql, turn)?.ok_or_else(|| Refusal::not_found("There is no such turn."))?;
-    let thread = found.thread;
-    let turns = store::turns(sql, thread)?;
-    let lanes = store::lanes_at_work(sql, thread)?;
-    rules::may_rewind(turn, &turns, &store::openers(sql, thread)?, lanes)?;
-    // Its session goes back to the last reply before the message, or
-    // starts anew before the first.
-    let reply = store::named_reply_before(sql, thread, found.message)?;
-    let ran_before = (turns.iter().take_while(|one| one.id != turn))
-        .any(|one| one.state != TurnState::Withdrawn);
-    if reply.is_none() && ran_before {
-        let cannot = "Its Agent named no reply before this message to go back to.";
-        return Err(Refusal::conflict(cannot).into());
-    }
-    Ok((thread, reply))
-}
-
-fn rewind(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<(), Error> {
-    let (thread, reply) = rewinds_to(tx.sql(), turn)?;
-    if let Some(evidence) = store::evidence::<acp::Evidence>(tx.sql(), thread)? {
-        let back = evidence.forked_at(acp::ForkAt { message: reply });
-        store::set_evidence(tx.sql(), thread, &back)?;
-    }
-    store::rewind(tx.sql(), thread, turn, tx.now())?;
-    // A held message whose Question went with those entries is refused.
-    held::left(tx, thread, true)?;
-    emit(tx, author, thread, &Fact::ThreadRewound { thread, turn })?;
-    Ok(())
 }
 
 /// What a Thread is as it starts, and stays: its Harness, its first

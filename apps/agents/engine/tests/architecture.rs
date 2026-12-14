@@ -357,6 +357,7 @@ const CONTEXTS: &[(&str, &[&str])] = &[
     ("issues", &["issues", "notes"]),
     ("upload", &["upload"]),
     ("pages", &["pages"]),
+    ("rewinding", &["rewinding"]),
 ];
 
 /// The edges between the module's contexts, the core left out: which
@@ -382,6 +383,8 @@ const EDGES: &[(&str, &str)] = &[
     ("moving", "visuals"),    // a moved Task takes its Visuals
     ("moving", "waits"),      // a moved Task's waits end with it
     ("questions", "lanes"),   // a Crew's Question moves with its Crew
+    ("rewinding", "acp"),     // rewind sets the way back by the Harness's evidence of its session
+    ("rewinding", "between"), // a held message whose Question went is refused (held::left)
     ("standing", "later"),    // a Task put off sleeps: Later outranks where it stands
     ("standing", "live"),     // a Task at work stands by what it does now
     ("standing", "plan"),     // a Plan's step that waits for its Person holds the Task theirs
