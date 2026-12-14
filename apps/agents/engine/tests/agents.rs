@@ -8822,6 +8822,77 @@ async fn a_message_goes_behind_its_tasks_earlier_one_that_waits_for_a_machine_aw
     assert!(fourth.get("paused").is_none(), "{fourth}");
 }
 
+/// Two messages of one Task to a Task on the Mac, the first held for its
+/// older Banda and the second sent once the Mac was updated and had not
+/// said so: by the road it would arrive at once, and by the outbox ahead
+/// of the first, which holds back nothing while it is held. It waits
+/// behind the first instead, as that one does (#3048; ADR 0183,
+/// decision 5). The Task that wrote, and the one written to.
+async fn two_for_an_older_mac(
+    on_arc: &World,
+    on_mac: &World,
+    older: &AtomicBool,
+) -> (Value, Value) {
+    let (b, _) = on_mac.finish(None, "hi there").await;
+    let (a, agent_a) = on_arc.at_work().await;
+    let tell = |text: &str| json!({ "thread": b, "project": on_mac.project, "text": text });
+
+    older.store(true, SeqCst);
+    let first = on_arc.call(agent_a, "agents.tell", tell("first"));
+    let first = first.await.unwrap();
+    let paused = first["paused"].as_str().unwrap_or_default();
+    assert!(paused.contains("held until m1pro is updated"), "{first}");
+    older.store(false, SeqCst);
+    let second = on_arc.call(agent_a, "agents.tell", tell("second"));
+    let second = second.await.unwrap();
+    let paused = second["paused"].as_str().unwrap_or_default();
+    assert!(paused.contains("this one goes after it"), "{second}");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(from_tasks(&on_mac.thread(&b).await), [""; 0]);
+    assert_eq!(
+        sent(&on_arc.thread(&a).await),
+        ["sent to : first (Waits)", "sent to : second (Waits)"]
+    );
+    (a, b)
+}
+
+#[tokio::test]
+async fn a_message_behind_one_held_for_an_older_banda_goes_after_it_once_it_is_updated() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, Switches { older, .. }) = two_machines(arc.path(), mac.path()).await;
+    let (a, b) = two_for_an_older_mac(&on_arc, &on_mac, &older).await;
+
+    // The Mac says its new version: both go, as they were written.
+    on_arc.kernel.machine_said("mac-key", "0.2700.0").await;
+    let delivered = |view: &ThreadView| {
+        let went = |said: &String| said.ends_with("(Delivered)");
+        sent(view).iter().filter(|said| went(said)).count() == 2
+    };
+    on_arc.until(&a, delivered).await;
+    let view = on_mac.until_within(Duration::from_secs(30), &b, settled(3));
+    assert_eq!(from_tasks(&view.await), ["first", "second"]);
+}
+
+#[tokio::test]
+async fn a_message_behind_one_held_for_an_older_banda_is_not_delivered_with_it() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, Switches { older, .. }) = two_machines(arc.path(), mac.path()).await;
+    let (a, b) = two_for_an_older_mac(&on_arc, &on_mac, &older).await;
+
+    // The Mac is in the network no more: neither goes, and the Agent
+    // hears so of each.
+    on_arc.kernel.others_are(&[]).await;
+    let neither = |view: &ThreadView| {
+        let lost = |said: &String| said.ends_with("(Undelivered)");
+        sent(view).iter().filter(|said| lost(said)).count() == 2
+    };
+    let view = on_arc.until(&a, neither).await;
+    let told = texts(&view).into_iter();
+    let told = told.filter(|said| said.contains("was not delivered: the machine it was held for"));
+    assert_eq!(told.count(), 2);
+    assert_eq!(from_tasks(&on_mac.thread(&b).await), [""; 0]);
+}
+
 /// One whose answer was lost on the road waits in no outbox, though its
 /// card stands as Waits: the next one to that Task goes by the road, as
 /// ever (#3048).

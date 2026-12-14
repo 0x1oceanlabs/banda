@@ -1006,10 +1006,14 @@ PR.
   `queued.rs` alone: one on
   the road, or whose card stayed Waits with nothing queued, holds
   nothing back, nor does a message to another Task or another Task's.
-  Two limits: the order is of messages sent one after another, as two
-  sent at once take the road together; and a message held for an older
-  Banda holds back no other effect of its key (ADR 0183, decision 5),
-  so the next one may still arrive first once that machine is updated.
+  A message held for an older Banda holds back no other effect of its
+  key (ADR 0183, decision 5), so the one behind it asks to wait as it
+  does: `carry` answers `Outcome::Behind` at its first try while an
+  earlier row of its key is in `agents_queued`, and carries nothing.
+  It wakes with the held one and goes after it, and is not delivered
+  with it once that machine leaves the network. One limit: the order is
+  of messages sent one after another, as two sent at once take the road
+  together.
   One
   from a Project its Person has not trusted is
   held (decision 3): the Task asks its Person, as an App asks

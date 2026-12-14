@@ -6,6 +6,8 @@
 //! written; as one arrives, or does not within [`elsewhere::WAITS_FOR`],
 //! its Agent is told. `agents_queued` says which wait, written and cleared
 //! here alone: by it the next one goes now or behind ([`behind`]). The
+//! outbox holds back nothing for one held for an older Banda, so the one
+//! behind it asks to wait as it does ([`carry`], `Outcome::Behind`). The
 //! order is of messages sent one after another: two sent at once take
 //! the road together, as ever.
 
@@ -103,11 +105,31 @@ pub(crate) async fn keep(
     })
 }
 
+/// Whether a message of the key of the one queued under the command
+/// `id` was queued before it and waits still.
+fn after_another(sql: &Connection, id: CommandId) -> Result<bool, Error> {
+    Ok(sql.query_row(
+        "SELECT EXISTS (SELECT 1 FROM agents_queued this JOIN agents_queued earlier
+           ON earlier.key = this.key AND earlier.rowid < this.rowid
+           WHERE this.id = ?1)",
+        params![id.to_string()],
+        |row| row.get(0),
+    )?)
+}
+
 /// Carries a message that waits for its machine. As it arrives, or is
 /// refused there, the Agent that wrote is told so in its Task. It goes
 /// with its Project's trust as it stands now, under the command it was
 /// sent with: one whose answer was lost on the way goes again under it,
 /// and that machine keeps it once.
+///
+/// One with an earlier message of its key waiting still carries nothing
+/// and waits behind it (#3048). The outbox runs a key in order, so that
+/// earlier one is held for an older Banda, which may be updated by now
+/// and not have said so: this one would arrive first. It asks at its
+/// first try only. With none held before it the kernel counts a try and
+/// runs it again, and then it goes: so a row an effect that never ran
+/// here left, as in a Project opened from its file, holds back nothing.
 pub(crate) async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
     let Ok(Ask {
         id,
@@ -118,6 +140,13 @@ pub(crate) async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
     else {
         return Outcome::Fail("a message for another machine's Task that reads amiss".into());
     };
+    if effect.attempts == 0 {
+        match project.read(move |sql| after_another(sql, id)).await {
+            Ok(true) => return Outcome::Behind,
+            Ok(false) => {}
+            Err(error) => return Outcome::Retry(error.to_string()),
+        }
+    }
     asked.trusted = project.trusted();
     let (thread, from, entry) = (asked.thread, asked.asker.place.thread, asked.asker.sent);
     let Ok(params) = serde_json::to_value(&asked) else {

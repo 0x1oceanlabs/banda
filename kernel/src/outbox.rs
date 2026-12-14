@@ -98,6 +98,13 @@ pub enum Outcome {
     /// [`Kernel::machine_said`]: crate::Kernel::machine_said
     /// [`Kernel::others_are`]: crate::Kernel::others_are
     Held(Box<crate::Older>),
+    /// It waits behind the nearest effect before it of its key that is
+    /// held so: it holds as that one does, for its machine and version,
+    /// wakes with it and runs after it, and ends as not delivered with
+    /// it. Where none is held before it, it is taken as a
+    /// [`Outcome::Retry`]: a try counted, so one that asks with nothing
+    /// to wait behind neither spins nor waits for ever.
+    Behind,
 }
 
 impl Outcome {
@@ -322,7 +329,9 @@ pub(crate) const CLAIMED: &str = "o.module, o.id, o.kind, o.key, o.payload, o.at
 
 /// A pending effect that may run now: the first of its key, with nothing of
 /// its key running, whoever runs it. One held for an older machine holds
-/// back no other: what comes after it for that machine is held too.
+/// back no other: what comes after it for that machine is held too. A
+/// later one of its key that must not go before it asks to wait behind it
+/// ([`Outcome::Behind`]): the kernel holds back none that does not ask.
 const FIRST_OF_ITS_KEY: &str = "o.id = (SELECT MIN(p.id) FROM kernel_outbox p
                  WHERE p.module = o.module AND p.key = o.key AND p.state = 'pending'
                    AND p.held_host IS NULL)
@@ -818,6 +827,10 @@ pub(crate) fn take(sql: &Connection, claimed: &mut Claimed, boot: &str) -> Resul
     Ok(())
 }
 
+/// Why an effect that asked to wait behind a held one tries again
+/// instead: its [`Outcome::Retry`] reason.
+const NONE_HELD: &str = "what it waited behind waits no more";
+
 /// Records how a run ended, as its kind's [`Retry`] says, if its claim
 /// still holds it: false, writing nothing, once the effect was taken again
 /// or settled.
@@ -864,6 +877,9 @@ fn finish(
             settle(tx, module, claimed, Settled::Failed(reason.clone()))
         }
         Outcome::Held(older) => crate::held::hold(&tx.kernel(), claimed.claim(), older),
+        Outcome::Behind if crate::held::behind(&tx.kernel(), claimed.claim())? => Ok(true),
+        // None is held before it, as one that woke while this ran.
+        Outcome::Behind => finish(tx, module, claimed, &Outcome::Retry(NONE_HELD.to_owned())),
     }
 }
 
