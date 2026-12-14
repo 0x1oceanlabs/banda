@@ -313,7 +313,7 @@ test("the Person acts in arc's tab from the Pane and from the Task's card: a cli
   await expect
     .poll(() => window!.app.evaluate(({ clipboard }) => clipboard.readText()))
     .toBe("git clone arc")
-  await address.click()
+  await address.selectText()
   await shown.keyboard.press("ControlOrMeta+V")
   await expect(address).toHaveValue("git clone arc")
   await shown.screenshot({ path: "test-results/browser-watch-copied.png" })
