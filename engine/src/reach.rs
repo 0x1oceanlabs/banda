@@ -19,7 +19,7 @@
 //! The device that asked is never a road: it may be gone.
 
 use crate::Failure;
-use crate::client::{Client, Pipe};
+use crate::client::{Client, Comes, Pipe};
 use crate::there;
 use banda_agents::moving::{Carried, Carrier, Stayed, There, Watch};
 use banda_kernel::{
@@ -135,16 +135,7 @@ impl Reach {
             door: to.port.unwrap_or_default(),
         };
         let sign = self.paired.signer();
-        Client::at_door(
-            pipe,
-            &kept,
-            &*sign,
-            "",
-            "No door answers there.",
-            false,
-            false,
-        )
-        .await
+        Client::at_door(pipe, &kept, &*sign, "No door answers there.", Comes::Engine).await
     }
 
     /// One method of this engine, in `project` seen in its Copy `copy`,

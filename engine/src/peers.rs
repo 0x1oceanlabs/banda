@@ -200,7 +200,7 @@ impl Machines for Peers {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use banda_kernel::devices::{self, Pipe};
     use banda_kernel::{Carried, Participant, PersonId};
@@ -210,15 +210,15 @@ mod tests {
 
     /// A machine of the test's own: its kernel, its network, and its
     /// door served on the pipes handed to it.
-    struct Machine {
+    pub(crate) struct Machine {
         _dir: tempfile::TempDir,
         kernel: Arc<Kernel>,
-        paired: Paired,
+        pub(crate) paired: Paired,
         owner: PersonId,
-        door: mpsc::Sender<Box<dyn Pipe>>,
+        pub(crate) door: mpsc::Sender<Box<dyn Pipe>>,
     }
 
-    async fn machine(owner: PersonId) -> Machine {
+    pub(crate) async fn machine(owner: PersonId) -> Machine {
         let dir = tempfile::tempdir().unwrap();
         let paired = Paired::open(&dir.path().join("state"), owner).unwrap();
         let root = dir.path().join("kernel");
@@ -241,7 +241,7 @@ mod tests {
     }
 
     impl Machine {
-        async fn call(&self, method: &str, params: Value) -> Value {
+        pub(crate) async fn call(&self, method: &str, params: Value) -> Value {
             let person = Participant::Person(self.owner);
             let command = Some(banda_kernel::CommandId::new());
             (self.kernel.call(person, method, None, command, params))

@@ -13,7 +13,7 @@
 
 use crate::Failure;
 use crate::places::{self, Places};
-use banda_kernel::api::{ClientFrame, EngineFrame};
+use banda_kernel::api::{APP_ORIGIN, ClientFrame, EngineFrame};
 use banda_kernel::{
     Bring, Carried, Code, CommandId, ENGINE_VARIABLE, Event, EventFilter, Gather, PROTOCOL,
     ProjectId, Refusal, TOKEN_VARIABLE,
@@ -118,6 +118,28 @@ pub(crate) const NOT_PROVED: &str = "The door there does not prove the host key 
      paired with. Nothing was said to it. If Banda was set up anew there, pair again: banda pair \
      <machine>";
 
+/// Who comes to another machine's door by [`Client::at_door`]: how its
+/// hello reads, and what it takes of the door's answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Comes {
+    /// A device's go, as the engine's hold of a machine (#3045), with the
+    /// app's origin, as the page's hello says it. It is strict; it takes
+    /// the door's goodbye as that machine's only signed by its host key,
+    /// and a door that proves none, or signs none, as away
+    /// ([`NOT_PROVED`]), as only a signed `revoked` refuses it there. And
+    /// it says it answers pings, so one gone silent is ended there: a
+    /// session it holds open is pinged within the minute, as the hold
+    /// pings its own every `PINGS_EVERY` (#3382).
+    Device,
+    /// What a hand wrote, as `banda --host`: strict, so a parameter a
+    /// method does not take is refused (ADR 0183, decision 9).
+    Hand,
+    /// This engine to another, as a machine of its network: neither. An
+    /// older engine drops a field it has not yet, and a session idle
+    /// between asks is not ended for its silence.
+    Engine,
+}
+
 impl Client {
     /// Connects to this machine's engine: under the pass the environment
     /// hands this program, when it hands one, else as the owner, to the
@@ -220,25 +242,16 @@ impl Client {
     /// decision 3): a device's own, or this machine's host key where it
     /// comes as a guest (ADR 0125). The door
     /// must prove the host key kept, in its challenge and in its welcome,
-    /// before and after this device says who it is. `origin` is the page's
-    /// the device was paired from, which its hello says, as a door holds a
-    /// device to it: the empty line for a program's. `nowhere` says that
-    /// no door answers there. `strict` asks the door to refuse a parameter
-    /// a method does not take, for what a hand wrote (ADR 0183, decision
-    /// 9); an engine's own calls to another are not, so an older engine
-    /// drops a field it has not yet, as before. `signed` takes the door's
-    /// goodbye as its own only signed by its host key, and a door that
-    /// proves no host key or signs no goodbye as away ([`NOT_PROVED`]): a
-    /// device's go asks it (#3045), as only a signed `revoked` refuses one
-    /// there.
+    /// before and after this device says who it is. `nowhere` says that
+    /// no door answers there. Who comes (`Comes`) says how its hello reads,
+    /// with the origin a door holds a device paired from the page to, and
+    /// what it takes of the door's answer.
     pub(crate) async fn at_door(
         pipe: Box<dyn Pipe>,
         kept: &crate::there::Kept,
         sign: &(dyn Fn(&[u8]) -> Vec<u8> + Sync),
-        origin: &str,
         nowhere: &str,
-        strict: bool,
-        signed: bool,
+        comes: Comes,
     ) -> Result<Client, Failure> {
         use banda_kernel::devices::{
             DeviceFrame, DoorFrame, Protocols, challenge_message, goodbye_message, hello_message,
@@ -248,6 +261,9 @@ impl Client {
         use base64::engine::general_purpose::URL_SAFE_NO_PAD;
         use ring::rand::SecureRandom;
         use ring::signature::{ED25519, UnparsedPublicKey};
+        let strict = comes != Comes::Engine;
+        let device = comes == Comes::Device;
+        let (signed, origin) = (device, if device { APP_ORIGIN } else { "" });
         // No word of that machine's: what a go hears as none, what a Person
         // reads as a refusal.
         let another = || match signed {
@@ -319,7 +335,7 @@ impl Client {
             nonce: nonce.clone(),
             sig: URL_SAFE_NO_PAD.encode(sign(said.as_bytes())),
             strict,
-            pongs: false,
+            pongs: device,
         };
         client.write(&hello).await?;
         // Where `signed`, its goodbye is its own only as the host key
@@ -881,23 +897,27 @@ fn here(places: &Places) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Client, NOT_PROVED, knows};
+    use super::{Client, Comes, NOT_PROVED, knows};
     use crate::Failure;
+    use crate::there::Kept;
+    use banda_kernel::api::APP_ORIGIN;
     use banda_kernel::api::EngineFrame;
     use banda_kernel::devices::{
         DeviceFrame, DoorFrame, PROTOCOLS, challenge_message, goodbye_message,
     };
     use banda_kernel::methods::none;
     use banda_kernel::{Code, DeviceId, Refusal};
+    use banda_network::{PINGS_EVERY, Pinged};
     use base64::Engine as _;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use futures::{SinkExt, StreamExt};
     use ring::signature::{Ed25519KeyPair, KeyPair};
+    use std::time::Duration;
     use tokio_tungstenite::tungstenite::Message;
 
     /// A door that proves its host key, then says goodbye `revoked`,
     /// signed by it where `signs`; and what a device's go hears of it.
-    async fn goodbye(signs: bool, asks: bool) -> Failure {
+    async fn goodbye(signs: bool, comes: Comes) -> Failure {
         let rng = ring::rand::SystemRandom::new();
         let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
         let host = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
@@ -934,15 +954,7 @@ mod tests {
             door: 0,
         };
         let sign = |_: &[u8]| vec![7; 64];
-        let at = Client::at_door(
-            Box::new(mine),
-            &kept,
-            &sign,
-            "app://banda",
-            "none",
-            true,
-            asks,
-        );
+        let at = Client::at_door(Box::new(mine), &kept, &sign, "none", comes);
         match at.await {
             Ok(_) => panic!("welcomed"),
             Err(failure) => failure,
@@ -953,20 +965,77 @@ mod tests {
     /// over the hello it answers: no pipe on the way says one (#3045).
     #[tokio::test]
     async fn a_goodbye_the_host_key_did_not_sign_is_no_word_of_that_machine_s() {
-        let Failure::Refused(signed) = goodbye(true, true).await else {
+        let Failure::Refused(signed) = goodbye(true, Comes::Device).await else {
             panic!("not refused")
         };
         assert_eq!(signed.code, Code::Revoked);
-        let Failure::Away(unsigned) = goodbye(false, true).await else {
+        let Failure::Away(unsigned) = goodbye(false, Comes::Device).await else {
             panic!("not away")
         };
         assert_eq!(unsigned, NOT_PROVED);
         // Who does not ask it hears the door's words, as a door from
         // before 7c43bd48e signs none.
-        let Failure::Refused(said) = goodbye(false, false).await else {
+        let Failure::Refused(said) = goodbye(false, Comes::Hand).await else {
             panic!("not refused")
         };
         assert_eq!(said.code, Code::Revoked);
+    }
+
+    /// A session as `comes`, at `door`'s machine, as a device of its own:
+    /// paired from the window's page for a device's go, else as a program.
+    async fn session(door: &crate::peers::tests::Machine, comes: Comes) -> Client {
+        let rng = ring::rand::SystemRandom::new();
+        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
+        let mine = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+        let origin = (comes == Comes::Device).then_some(APP_ORIGIN);
+        let add = serde_json::json!({
+            "key": URL_SAFE_NO_PAD.encode(mine.public_key().as_ref()),
+            "name": "window", "kind": "desktop", "origin": origin,
+        });
+        let added = door.call("network.add", add).await;
+        let kept = Kept {
+            host_key: door.paired.host_key_text(),
+            device: serde_json::from_value(added["id"].clone()).unwrap(),
+            door: 0,
+        };
+        let (here, there) = tokio::io::duplex(1 << 16);
+        door.door.send(Box::new(there)).await.unwrap();
+        let sign = |said: &[u8]| mine.sign(said).as_ref().to_vec();
+        let Ok(client) = Client::at_door(Box::new(here), &kept, &sign, "none", comes).await else {
+            panic!("not welcomed")
+        };
+        client
+    }
+
+    /// A device's go, the hold's, says it answers pings: kept while it
+    /// pings as the hold does, past the minute a session may be silent,
+    /// and ended at the door once it says nothing for that minute. This
+    /// engine's own, which reads only while it asks, is kept however long
+    /// it says nothing (#3382).
+    #[tokio::test]
+    async fn a_device_s_go_that_goes_silent_is_ended_at_the_door_and_an_engine_s_idle_one_is_not() {
+        let door = crate::peers::tests::machine(banda_kernel::PersonId::new()).await;
+        let mut held = session(&door, Comes::Device).await;
+        let mut engine = session(&door, Comes::Engine).await;
+        let minute = Duration::from_secs(61);
+        tokio::time::pause();
+        let until = tokio::time::Instant::now() + minute;
+        while tokio::time::Instant::now() < until {
+            tokio::time::sleep(PINGS_EVERY).await;
+            let pinged = held.ping(PINGS_EVERY).await;
+            assert_eq!(pinged, Pinged::Answered, "kept while it pings");
+        }
+        tokio::time::sleep(minute).await;
+        assert_ne!(
+            held.ping(PINGS_EVERY).await,
+            Pinged::Answered,
+            "ended once silent"
+        );
+        assert_eq!(
+            engine.ping(PINGS_EVERY).await,
+            Pinged::Answered,
+            "an idle engine's is kept"
+        );
     }
 
     /// Only what this banda takes is said to want a newer Banda: a name
