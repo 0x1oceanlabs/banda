@@ -55,5 +55,6 @@ export function dropBeside(state: Workspaces, thread: string): Workspaces {
   if (!pair) return state
   const beside = state.beside!.filter((one) => one !== pair)
   const left = { ...state, beside }
-  return focused(state)?.id === thread ? focusEntry(left, pair.host) : left
+  if (focused(state)?.id !== thread) return left
+  return { ...focusEntry(left, pair.host), beside }
 }
