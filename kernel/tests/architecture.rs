@@ -885,16 +885,19 @@ fn a_test_item_is_cut_to_its_end_and_what_follows_it_is_kept() {
 /// capacity, each with its type written out or not (#3377). A bounded
 /// one, `mpsc::channel(16)` or `mpsc::channel::<T>(16)`, is not counted.
 fn unbounded(code: &str) -> usize {
-    // Read whole, as a type rustfmt wraps spans lines. In code rustfmt
-    // keeps, `>(` is where a turbofish's type ends at its call: `>()`
-    // takes no capacity.
-    let whole = cut::code(code).join("\n");
-    // A file that takes std's `channel` by its bare name calls it so.
-    let bare = (whole.match_indices("use std::sync::mpsc::"))
-        .filter_map(|(at, _)| whole[at..].split(';').next())
-        .any(|used| {
-            used.split(|c: char| !(c.is_alphanumeric() || c == '_'))
-                .any(|w| w == "channel")
+    // Read whole, as a type rustfmt wraps spans lines, and plain, so a
+    // string or a comment after code says no call. In code rustfmt keeps,
+    // `>(` is where a turbofish's type ends at its call: `>()` takes no
+    // capacity.
+    let whole = cut::plain(code).join("\n");
+    // A file that takes std's `channel` by its bare name, or all of
+    // `mpsc`, calls it so.
+    let bare = (whole.match_indices("use std::"))
+        .filter_map(|(at, _)| whole[at..].split(';').next()?.split_once("mpsc"))
+        .any(|(_, after)| {
+            after.starts_with("::*")
+                || (after.split(|c: char| !(c.is_alphanumeric() || c == '_')))
+                    .any(|w| w == "channel")
         });
     let calls = whole.match_indices("channel").filter(|&(at, word)| {
         let (before, after) = (&whole[..at], &whole[at + word.len()..]);
@@ -990,6 +993,14 @@ fn the_count_sees_an_unbounded_channel_and_no_comment_nor_test() {
     // std's `channel` taken by its bare name (#3397), and no other's.
     let bare = "use std::sync::mpsc::{\n    Sender,\n    channel,\n};\nlet (a, b) = channel::<Piece>();\nlet (c, d) = channel();\nlet (e, f) = oneshot::channel();\nlet (g, h) = sync_channel(1);";
     assert_eq!(unbounded(bare), 2);
+    let grouped = "use std::sync::{Mutex, mpsc::channel};\nlet (a, b) = channel();";
+    assert_eq!(unbounded(grouped), 1);
+    assert_eq!(
+        unbounded("use std::sync::mpsc::*;\nlet (a, b) = channel();"),
+        1
+    );
+    let said = "use std::sync::mpsc::{SyncSender, channel};\nlet a = \"channel()\"; // channel()";
+    assert_eq!(unbounded(said), 0);
     assert_eq!(
         unbounded("use tokio::sync::oneshot::channel;\nlet (a, b) = channel();"),
         0

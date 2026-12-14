@@ -7,8 +7,8 @@
 use std::cell::Cell;
 use std::io;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 use std::sync::mpsc::{SyncSender, sync_channel};
-use std::sync::{Mutex, OnceLock};
 
 /// A piece of work a walled thread hands [`outside`].
 type Piece = Box<dyn FnOnce() + Send>;
@@ -16,7 +16,7 @@ type Piece = Box<dyn FnOnce() + Send>;
 /// The one thread that does, for walled threads, what reaches past their
 /// Project: started by an engine thread, so no wall is on it. A thread a
 /// walled one starts is walled too, so this one is never started there.
-static OUTSIDE: OnceLock<Mutex<SyncSender<Piece>>> = OnceLock::new();
+static OUTSIDE: OnceLock<SyncSender<Piece>> = OnceLock::new();
 
 thread_local! {
     /// Whether this thread is kept to its Project's folder.
@@ -54,7 +54,7 @@ pub fn spawn(folders: Vec<PathBuf>, work: impl FnOnce() + Send + 'static) -> io:
             .name("banda-outside".to_owned())
             .spawn(move || pieces.into_iter().for_each(|piece| piece()));
         if started.is_ok() {
-            let _ = OUTSIDE.set(Mutex::new(give));
+            let _ = OUTSIDE.set(give);
         }
     }
     let thread = std::thread::Builder::new().name("banda-walled".to_owned());
@@ -80,7 +80,7 @@ pub fn outside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> 
         return Some(work());
     }
     let (done, answer) = sync_channel(1);
-    let give = OUTSIDE.get()?.lock().ok()?.clone();
+    let give = OUTSIDE.get()?.clone();
     give.send(Box::new(move || {
         let _ = done.send(work());
     }))
