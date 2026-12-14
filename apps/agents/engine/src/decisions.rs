@@ -23,6 +23,10 @@ pub struct DecisionsAsk {
     #[ts(optional)]
     #[serde(default)]
     pub on: Option<String>,
+    /// Only those answered, the latest answered first.
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default)]
+    pub answered: bool,
 }
 
 /// The decisions of a Project, the latest asked first.
@@ -77,9 +81,20 @@ pub struct Decision {
 }
 
 /// Every Question asked with `ask` in this Project; with `on`, made whole
-/// by [`subject`], those that decide it.
-pub fn read(sql: &Connection, on: Option<&str>) -> Result<Decisions, Error> {
-    let asked = store::asked_by(sql, own_asks::APP, on, MOST)?;
+/// by [`subject`], those that decide it; `answered`, only those answered,
+/// the latest answered first.
+pub fn read(sql: &Connection, on: Option<&str>, answered: bool) -> Result<Decisions, Error> {
+    read_most(sql, on, answered, MOST)
+}
+
+/// [`read`], the latest `most` of them.
+fn read_most(
+    sql: &Connection,
+    on: Option<&str>,
+    answered: bool,
+    most: u32,
+) -> Result<Decisions, Error> {
+    let asked = store::asked_by(sql, own_asks::APP, on, answered, most)?;
     let decisions = (asked.into_iter())
         .filter_map(|(task, task_title, item)| {
             let Body::Question {
@@ -144,10 +159,10 @@ pub fn subject(on: &str) -> Result<String, Refusal> {
 /// they gave it, as a line that tells it, or none: what an Agent that
 /// asks again is told.
 pub fn answered_before(sql: &Connection, on: &str) -> Result<Option<String>, Error> {
-    let decisions = read(sql, Some(on))?.decisions;
-    let Some(last) = (decisions.into_iter())
-        .filter(|decision| decision.state == QuestionState::Answered)
-        .max_by_key(|decision| decision.answered.unwrap_or(decision.asked))
+    let Some(last) = read_most(sql, Some(on), true, 1)?
+        .decisions
+        .into_iter()
+        .next()
     else {
         return Ok(None);
     };

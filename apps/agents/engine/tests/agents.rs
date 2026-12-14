@@ -13055,7 +13055,21 @@ async fn a_decision_is_read_by_what_it_is_on() {
     for (item, answer) in [(later, "1"), (item, "2")] {
         let answer = json!({ "item": item, "choice": "accept", "values": { "answer": answer } });
         (world.call(world.person(), "agents.answer", answer).await).unwrap();
+        // The next is answered once the clock passed this one's answer, so
+        // the two are told apart by when (a millisecond each).
+        let given = banda_kernel::now_ms();
+        while banda_kernel::now_ms() <= given {
+            tokio::task::yield_now().await;
+        }
     }
+    let read = world.call(
+        agent,
+        "agents.decisions",
+        json!({ "on": on, "answered": true }),
+    );
+    let last = read.await.unwrap()["decisions"].clone();
+    assert_eq!(last[0]["title"], "Merge it?", "by when answered");
+    assert_eq!(last[1]["title"], "Merge now?");
     let third =
         json!({ "title": "Merge at last?", "about": "Green.", "choices": choices, "on": on });
     let told = (world.call(agent, "agents.ask", third).await).unwrap();

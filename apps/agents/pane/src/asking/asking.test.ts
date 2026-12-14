@@ -1,9 +1,10 @@
-import type { Choice, Item } from "@banda/contract/agents"
+import type { Choice, Decision, Item } from "@banda/contract/agents"
 import { expect, test } from "vitest"
 import {
   aboutWords,
   aboutOf,
   answersOf,
+  beforeLine,
   choiceAt,
   foldedOf,
   headline,
@@ -526,4 +527,30 @@ test("an issue's number starts words, and a link reads as its words", () => {
   expect(
     leadOf("See [the note](https://example.com/n) ![both](/a.png) first.")
   ).toBe("See the note first.")
+})
+
+/** A decision as `agents.decisions` reads it, answered "Merge". */
+const decided = (more: Partial<Decision> = {}): Decision => ({
+  task: "01a2",
+  task_title: "Release notes",
+  item: "a",
+  title: "Merge it?",
+  answers: ["Merge", "Wait"],
+  state: "answered",
+  answer: "Merge",
+  answered: 2,
+  asked: 1,
+  ...more,
+})
+
+test("what was answered before says the answer, the Person's words or a skip, and where", () => {
+  expect(beforeLine(decided())).toBe("Answered before in Release notes: Merge")
+  const both = decided({ words: "after the release\nand tell Anna" })
+  expect(beforeLine(both)).toBe(
+    "Answered before in Release notes: Merge, “after the release”"
+  )
+  const own = decided({ answer: undefined, words: "not yet" })
+  expect(beforeLine(own)).toBe("Answered before in Release notes: “not yet”")
+  const skipped = decided({ answer: undefined, task_title: "" })
+  expect(beforeLine(skipped)).toBe("Answered before in a Task: skipped")
 })

@@ -853,6 +853,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               // A new Question opens afresh.
               key={drawer.id}
               engine={engine}
+              project={project}
               item={drawer}
               about={state && aboutOf(state.items, drawer)}
               asker={

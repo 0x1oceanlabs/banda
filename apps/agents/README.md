@@ -696,7 +696,10 @@ PR.
   A Question says what it decides with `on`, a pull request's or an
   issue's page, made whole by `banda_forge` (`PullRef::url`, an issue's
   as a pull request's) and refused in any other form, a bare `#12` too;
-  `decisions { on }` reads those on it, its case aside. One asked again
+  `decisions { on }` reads those on it, its case aside, and with
+  `answered` only those answered, the latest answered first: the
+  Question's drawer draws that one under its title, "Answered before in
+  ‹Task›: ‹answer›". One asked again
   on the same page is asked all the same, and `ask` tells the Agent the
   answer given last on it: the latest stands.
 - **A Question is one module** (`questions.rs`): asking it, its answer and

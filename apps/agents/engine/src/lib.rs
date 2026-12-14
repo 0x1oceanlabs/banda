@@ -960,7 +960,8 @@ banda_kernel::methods! {
         /// Questions its Agents asked with `ask`, open or answered, with
         /// its Task, what it is about, the answers offered, what they
         /// answered, who and when; with `on`, those on that pull
-        /// request's or issue's page. Read an answer here, rather than
+        /// request's or issue's page; with `answered`, only those
+        /// answered, the latest answered first. Read an answer here, rather than
         /// have it typed to you again.
         call decisions(decisions::DecisionsAsk) -> decisions::Decisions, Read, tool "decisions", seldom;
         /// Goes on with a turn a usage limit stopped on account `harness`,
@@ -1609,8 +1610,9 @@ impl Agents {
         call: Call,
         ask: decisions::DecisionsAsk,
     ) -> Result<decisions::Decisions, Refusal> {
-        let on = ask.on.as_deref().map(decisions::subject).transpose()?;
-        let read = move |sql: &rusqlite::Connection| decisions::read(sql, on.as_deref());
+        let decisions::DecisionsAsk { on, answered } = ask;
+        let on = on.as_deref().map(decisions::subject).transpose()?;
+        let read = move |sql: &rusqlite::Connection| decisions::read(sql, on.as_deref(), answered);
         Ok(call.project().view(read).await?.1)
     }
 
