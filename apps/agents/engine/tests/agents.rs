@@ -1798,6 +1798,66 @@ async fn a_wait_that_lasted_its_time_with_no_news_ends_and_its_agent_reports() {
     assert!(world.listed(&thread).await.waits.is_empty());
 }
 
+/// A list reads one row again (P4-1b): `agents.tasks {task}` answers that
+/// Task's row exactly as the whole list has it, an Arc's and one that
+/// waits, with the
+/// Arcs' sum; a Task this Project has not reads no row, whether it is
+/// unknown or another's, and `task` goes alone.
+#[tokio::test]
+async fn one_task_s_row_is_the_whole_list_s_with_the_arcs_sum() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (arc, _) = home.finish(None, "keep it in view").await;
+    make_arc(&home, &arc, None).await;
+    let (waits, view) = home.finish(None, "hello").await;
+    let wait = json!({ "after": "1h" });
+    (home.call(agent_of(&view), "agents.wait", wait))
+        .await
+        .unwrap();
+    let person = home.person();
+    let whole = || home.call(person, "agents.tasks", json!({}));
+    for task in [&arc, &waits] {
+        let one = || home.call(person, "agents.tasks", json!({ "task": task }));
+        // The Arc hears of the others' turns as they end: the row and the
+        // list are compared once the list stood still around the read.
+        let (before, read) = loop {
+            let (before, read) = (whole().await.unwrap(), one().await.unwrap());
+            if whole().await.unwrap() == before {
+                break (before, read);
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        };
+        assert!(before["arcs"]["unread"].as_u64().unwrap() > 0, "{before}");
+        let row = (before["tasks"].as_array().unwrap().iter())
+            .find(|row| row["id"] == *task)
+            .unwrap();
+        assert_eq!(read["tasks"], json!([row]), "{task}");
+        assert_eq!(read["arcs"], before["arcs"], "{task}");
+    }
+    assert_eq!(home.listed(&waits).await.waits.len(), 1);
+
+    // Unknown and another Project's alike: no row, as one deleted.
+    let (elsewhere, _) = work.finish(None, "hello").await;
+    let unknown = json!("01a27000-0000-7000-8000-000000000000");
+    for task in [unknown, elsewhere] {
+        let one = json!({ "task": task });
+        let read = home.call(person, "agents.tasks", one).await.unwrap();
+        assert_eq!(read["tasks"], json!([]), "{task}");
+    }
+    for beside in [
+        json!({ "short": true }),
+        json!({ "waits": true }),
+        json!({ "limit": 5 }),
+        json!({ "scope": "person" }),
+    ] {
+        let mut one = beside.clone();
+        one["task"] = arc.clone();
+        let refused = home.call(person, "agents.tasks", one).await.unwrap_err();
+        assert_eq!(refused.code, Code::Invalid, "{beside}");
+    }
+}
+
 /// A wait on a time (#3300): any Task's Agent asks for one, it stands
 /// Waits on with its words until then, and as its moment comes Banda
 /// tells the Agent in a turn of its own. One that comes once then ends.

@@ -40,6 +40,12 @@ PR.
   `tasks` says the sum of the Project's Arcs not archived, whatever its
   limit, as `arcs` `{unread, of}` (`model::ArcsUnread`): the Arcs' folder
   adds every list's, of each Project and machine, and counts nothing.
+  `tasks {task}`, a window's alone, reads one Task's row as the whole
+  list has it, with that sum, and no row for a Task this Project has
+  not: the list (`pane/src/list/list.ts`, `readRow`) reads one row again
+  after a fact only the engine can tell of that Task, and reads whole
+  only for marks moved, a Task that came, a new title others wait on and
+  an Arc deleted.
 
 - **A Person has one main Arc** (ADR 0187; `arcs.rs`), the others under
   it: `agents_threads.main`, `main` on the card and `agents.arcs`. It is

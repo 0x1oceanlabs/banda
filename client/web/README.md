@@ -19,7 +19,9 @@ PR.
   workspaces keep them, each Pane with its Project.
 - **A Pane reads a view, then follows.** `useLive` reads the view once,
   applies each event after its `at`, and reads again when the engine says
-  so. Events that arrive within one frame render once.
+  so, or reads one part again (`readPart`, as a list's one row) while the
+  events that come wait for it. Events that arrive within one frame
+  render once.
 - **The Window** (`client/web/src/window/`, its root `Shell.tsx`) puts the
   areas together: the Bar on top, the Sidebar docked on the left, the Top
   layer over them (the Banda menu, the Drawer, Quick Look, dialogs and

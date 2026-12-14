@@ -21,13 +21,37 @@ export type Source<S extends { at: number }> = {
   filter: EventFilter
   /**
    * The view after one event. Return the same object when nothing changed,
-   * and `READ_AGAIN` when only a fresh read can tell.
+   * `READ_AGAIN` when only a fresh read can tell, and `readPart(…)` when a
+   * read of a part of it can.
    */
-  apply: (state: S, event: Event) => S | typeof READ_AGAIN
+  apply: (state: S, event: Event) => S | typeof READ_AGAIN | ReadPart<S>
 }
 
 /** What `apply` returns when the view must be read again. */
 export const READ_AGAIN = Symbol("read again")
+
+const PART = Symbol("read a part")
+
+/** What a read of a part answers: how the view changes, and which of
+ * the events that came while it read it holds already, which are not
+ * applied again. */
+export type Part<S> = {
+  view: (view: S) => S
+  covers: (event: Event) => boolean
+}
+
+/** A read of a part of the view, as one row of a list. While it reads,
+ * the events that come wait, and are applied after it in their order;
+ * one that fails reads the view whole. */
+export type ReadPart<S> = { readonly [PART]: () => Promise<Part<S>> }
+
+/** What `apply` returns when a read of a part of the view can tell. */
+export const readPart = <S>(read: () => Promise<Part<S>>): ReadPart<S> => ({
+  [PART]: read,
+})
+
+const isPart = <S>(next: unknown): next is ReadPart<S> =>
+  typeof next === "object" && next !== null && PART in next
 
 export type Live<S> =
   | { state: "loading" }
@@ -169,18 +193,43 @@ export function useLive<S extends { at: number }>(
         return true
       }
       hold({ state: "ready", view, change })
+      // The events that came while a part was read, applied after it.
+      let waiting: Event[] | null = null
+      const hear = (event: Event) => {
+        if (waiting) {
+          waiting.push(event)
+          return
+        }
+        const next = source.apply(view, event)
+        if (next === READ_AGAIN) {
+          void start()
+          return
+        }
+        if (!isPart<S>(next)) {
+          take(next)
+          return
+        }
+        waiting = []
+        next[PART]().then(
+          ({ view: how, covers }) => {
+            if (stale()) return
+            const after = waiting!
+            waiting = null
+            take(how(view))
+            for (const event of after) {
+              // One that read the view whole again ends these.
+              if (stale()) return
+              if (!covers(event)) hear(event)
+            }
+          },
+          () => void (stale() || start())
+        )
+      }
       unfollow = engine.follow(
         project,
         view.at,
         source.filter,
-        (event) => {
-          const next = source.apply(view, event)
-          if (next === READ_AGAIN) {
-            void start()
-            return
-          }
-          take(next)
-        },
+        hear,
         (refusal) => {
           if (stale()) return
           // What waits to be drawn is older than the refusal.
