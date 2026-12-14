@@ -3,8 +3,8 @@
 //   node scripts/due.mjs
 //
 // It names the newest Dev that held: out, above the Stable, published a
-// day ago or more, with `ci`, `tests (Windows)` and `macos` green at its
-// commit (`saidAt`), and promote's own dry run whole. It keeps one open
+// day ago or more, with `ci`, `tests (Windows)`, `macos` and `two-way`
+// green at its commit (`saidAt`), and promote's own dry run whole. It keeps one open
 // issue, labelled `stable-due`: it opens one, writes a newer Dev into the
 // one open, or one in place of a Dev withdrawn, and closes it once the
 // Stable is at its Dev or above. A Dev in an issue Roma closed is not

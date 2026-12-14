@@ -266,19 +266,19 @@ export function lacks(release, version, feeds) {
  * same code. Each named as such. It throws nothing: what it cannot read,
  * it says (#2663). Its `conclusion` is that run's, none where no run
  * finished. */
-export async function saidAt(github, repo, commit, workflow) {
+export async function saidAt(github, repo, commit, workflow, event = "push") {
   try {
-    return await runAt(github, repo, commit, workflow)
+    return await runAt(github, repo, commit, workflow, event)
   } catch (error) {
     return { said: `could not be read: ${error.message}` }
   }
 }
 
-async function runAt(github, repo, { sha, date }, workflow) {
+async function runAt(github, repo, { sha, date }, workflow, event) {
   const runs = `/repos/${repo}/actions/workflows/${workflow}/runs`
   // A scratch repository's trial may have no such workflow.
   const asked = await orNone(
-    github("GET", `${runs}?head_sha=${sha}&event=push&per_page=100`)
+    github("GET", `${runs}?head_sha=${sha}&event=${event}&per_page=100`)
   )
   if (!asked) return { said: `${repo} has no such workflow` }
   const here = asked.workflow_runs
@@ -293,6 +293,9 @@ async function runAt(github, repo, { sha, date }, workflow) {
     }
   const running = here.find((run) => run.status !== "completed")
   if (running) return { said: `still running at it, ${running.html_url}` }
+  // A run by hand counts at its commit alone: main's pushes around it are
+  // what the push runs say.
+  if (event !== "push") return { said: `no ${event} run at it` }
   // GitHub reads a time with no fraction of a second.
   const stamp = (time) => new Date(time).toISOString().replace(/\.\d+Z$/, "Z")
   const cancelled = here[0] && Date.parse(here[0].created_at)

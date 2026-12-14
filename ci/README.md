@@ -248,11 +248,19 @@ runner, free for a public repository. It is not a merge gate.
 calls it, then the other way, in ci/Dockerfile's Ubuntu. Each way a
 session opens, a Project's Tasks are listed, and a method the engine
 lacks is refused with words that say which Banda to update. It runs on
-each push to main and on a PR that changes the kernel, the engine or the
-generated contract. It is not a merge gate: `scripts/promote.mjs` refuses
-a Dev whose run is not green at its commit, and `scripts/due.mjs`
-proposes none. By hand, with both `banda`s:
-`ci/two-way.sh <folder of the new> <folder of the old>`.
+each push to main and on a PR that changes the kernel, the engine, an
+App, the platform or the generated contract. It is not a merge gate:
+`scripts/promote.mjs` refuses a Dev whose run is not green at its
+commit, and `scripts/due.mjs` proposes none.
+
+- A Dev from before the workflow, or one whose run is missing, gets its
+  run by hand: `gh workflow run two-way.yml --ref v<version>`, which
+  promote counts at that commit alone.
+- A run says the Stable it tried against; promote does not yet check it
+  is today's, so a Stable promoted since a Dev's run is no check of it
+  against that Dev: run it again by hand.
+- By hand, with both `banda`s, the new one built with `BANDA_VERSION`
+  above the old: `ci/two-way.sh <folder of the new> <folder of the old>`.
 
 ## Flaky tests
 

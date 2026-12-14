@@ -360,7 +360,8 @@ test("promote says what a workflow said at the Dev: at it, after a cancelled run
       github: (method: string, path: string) => Promise<unknown>,
       repo: string,
       commit: { sha: string; date: string },
-      workflow: string
+      workflow: string,
+      event?: string
     ) => Promise<{ conclusion?: string; said: string }>
   }
   type Run = { head_sha: string; status: string; conclusion: string | null }
@@ -434,6 +435,13 @@ test("promote says what a workflow said at the Dev: at it, after a cancelled run
   expect(await saidAt(github, "o/r", dev, "nope.yml")).toEqual({
     said: "could not be read: 403",
   })
+  // A run by hand counts at its commit alone, never a push beside it.
+  expect(
+    await saidAt(github, "o/r", dev, "two-way.yml", "workflow_dispatch")
+  ).toEqual({ said: "no workflow_dispatch run at it" })
+  expect(asked).toContainEqual(
+    expect.stringContaining("head_sha=dev&event=workflow_dispatch")
+  )
 })
 
 test("each day the newest Dev that held is proposed to Roma in one issue, which closes once it is the Stable (#3110)", async () => {
