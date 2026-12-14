@@ -554,11 +554,12 @@ test("tabs on top keep their titles in a narrow tile: the address gives way firs
   window = await startWindow()
   const { app, page } = window
   await expect((await firstThread(page)).thread).toBeVisible()
-  // A window of 1000 px: the browser beside the Task is a narrow tile.
+  // A window of 1200 px: the browser beside the Task is a tile of some
+  // 560 px, as the mock drew it.
   await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0]!.setContentSize(1000, 700)
+    BrowserWindow.getAllWindows()[0]!.setContentSize(1200, 760)
   )
-  await page.setViewportSize({ width: 1000, height: 700 })
+  await page.setViewportSize({ width: 1200, height: 760 })
   await page.keyboard.press("Alt+Shift+Enter")
   const bar = addressBar(page)
   const tabs = page.getByRole("tablist", { name: "Tabs" })
