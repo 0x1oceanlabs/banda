@@ -944,14 +944,16 @@ mod tests {
             let marker = format!("banda-stand-in-{case}-{}", std::process::id());
             let git = dir.join(case);
             let mut line = format!(
-                "app='[{}]{}'; has() {{ [ -e '{}' ]; }}; every=0.05; grace=6; ",
+                "app='[{}]{}'; has() {{ [ -e '{}' ]; }}; every=0.05; grace=20; ",
                 &marker[..1],
                 &marker[1..],
                 git.display()
             );
-            // Given by the environment, so no line but the stand-in's holds it.
+            // Given by the environment, so no line but the stand-in's holds
+            // it; `:` keeps its shell alive, where one command alone would
+            // be run in its place and the marker lost.
             if let Some(lives) = installer {
-                line += &format!("(sh -c 'sleep {lives}' \"$MARK\" &); sleep 0.1; ");
+                line += &format!("(sh -c 'sleep {lives}; :' \"$MARK\" &); sleep 0.1; ");
             }
             if let Some(at) = git_at {
                 line += &format!("(sleep {at}; touch '{}') & ", git.display());

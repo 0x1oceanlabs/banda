@@ -499,8 +499,14 @@ impl Going {
             self.set(INSTALL, StepState::Done);
         }
         let project = self.project()?;
-        if done(SIGN_IN) || signed_in(&self.accounts, &project, &self.harness).await == Some(true) {
+        let now = signed_in(&self.accounts, &project, &self.harness).await;
+        if done(SIGN_IN) || now == Some(true) {
             self.set(SIGN_IN, StepState::Done);
+            return Ok(());
+        }
+        // Ready already, as one that does not say who is signed in is: its
+        // history's step was tried again alone, and no sign-in is asked.
+        if now.is_none() && self.state.borrow().ready {
             return Ok(());
         }
         self.set(SIGN_IN, StepState::Running);

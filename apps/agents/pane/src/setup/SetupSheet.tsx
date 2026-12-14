@@ -45,6 +45,8 @@ export function SetupSheet({
       onStart={() => engine.call("harnesses.setup_start", { harness })}
       onStop={() => engine.call("harnesses.setup_cancel", { harness })}
       done={done}
+      // Git's: a Harness runs without it.
+      alone="git"
       foot={setup.login ? "Banda never sees your password." : undefined}
     >
       {(act, busy) =>

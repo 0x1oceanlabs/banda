@@ -50,6 +50,7 @@ export function SetupSheet({
   onStop,
   done = "Done",
   foot,
+  alone,
   children,
 }: {
   /** What stands for the thing it sets up, beside its title. */
@@ -69,6 +70,9 @@ export function SetupSheet({
   done?: string
   /** A quiet line beside the button. */
   foot?: string
+  /** The step that holds back nothing, by its id: once the rest is
+   * ready, its own row runs it again. */
+  alone?: string
   /** What a step asks of the Person in the sheet itself, under the steps. */
   children?: (act: SetupAct, busy: boolean) => ReactNode
 }) {
@@ -108,10 +112,14 @@ export function SetupSheet({
               key={step.id}
               step={step}
               note={step.note !== head.says}
-              // Ready without it, a step not done is run alone from its
-              // own row: the sheet's button is Done then (#3359).
+              // Ready without it, the step that holds back nothing is run
+              // alone from its own row: the sheet's button is Done then
+              // (#3359).
               again={
-                setup.ready && !setup.running && step.state !== "done"
+                step.id === alone &&
+                setup.ready &&
+                !setup.running &&
+                step.state !== "done"
                   ? () => void act(onStart)
                   : undefined
               }
