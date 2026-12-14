@@ -868,6 +868,8 @@ function Browser({
             />
           </DrawnIn>
         )}
+        {/* One thing over the page: a wait of the tab's own, as a stop,
+            comes first, and the Question stays in the Task meanwhile. */}
         {page && !shown && !state.driver && asked?.question && asked.asks && (
           <DrawnIn element={page.over}>
             <AskSite
