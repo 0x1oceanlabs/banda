@@ -30,6 +30,9 @@ pub fn on(config: &Path) -> Command {
         .env("BANDA_OMARCHY", "")
         .env("XDG_CURRENT_DESKTOP", "")
         .env("BANDA_FONTCONFIG", "")
+        // A key a test keeps goes in a file of its own, never in the
+        // machine's keyring.
+        .env("BANDA_KEYRING", "off")
         .env_remove("HYPRLAND_INSTANCE_SIGNATURE");
     // The test's own files, as their owner, wherever the tests run: in an
     // Agent's shell too, which hands `banda` a pass and names its Project.
