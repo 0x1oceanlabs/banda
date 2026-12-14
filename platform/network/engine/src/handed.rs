@@ -160,12 +160,13 @@ pub(crate) fn keep<'a>(
 impl crate::Paired {
     /// The other machines `device` reaches beside this one: those of this
     /// machine's network that say a door or a relay, at the first door
-    /// each says in the log, where it is the device it is here, or the one
-    /// that machine paired where it was handed; then
-    /// those it was handed that are none of them, as machines from before
-    /// the network and members that say no road. A member it was handed keeps the name
-    /// it was handed by, which the device knows it by. None for one this
-    /// machine lets in no more, and for a caller that is no device.
+    /// each says in the log, as the device it is here; then those it was
+    /// handed that are none of them, as machines from before the network
+    /// and members that say no road. A member it was handed keeps the name
+    /// it was handed by, which the device knows it by, and one that said no
+    /// road in the log yet, as it never joined, the device that machine
+    /// paired too. None for one this machine lets in no more, and for a
+    /// caller that is no device.
     pub(crate) fn reached(&self, device: Option<DeviceId>) -> Vec<Machine> {
         let known = self.0.known.lock().unwrap();
         let it = |one: &&PairedDevice| Some(one.id) == device && one.removed_at.is_none();
@@ -192,9 +193,14 @@ impl crate::Paired {
                     host_key: one.host_key.clone(),
                     door,
                     relay,
-                    // As it paired the device, which its door knows even
-                    // where it never let this machine's devices in (#3352).
-                    device: had.map_or(device.id, |had| had.device),
+                    // One that joined says its roads, and has the device
+                    // as the network does; one admitted here that never
+                    // joined, as Add's join was lost, knows it only as it
+                    // paired it (#3352).
+                    device: match had {
+                        Some(had) if one.doors.is_empty() && one.relay.is_none() => had.device,
+                        _ => device.id,
+                    },
                 })
                 .filter(Machine::has_road)
             })
