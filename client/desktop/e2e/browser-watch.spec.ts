@@ -276,10 +276,19 @@ test("the Person acts in arc's tab from the Pane and from the Task's card: a cli
     await shown.keyboard.type(to)
     await shown.keyboard.press("Enter")
   }
+  // Back and Forward are dimmed where the tab's history goes nowhere
+  // (#3479).
+  const back = browser.getByRole("button", { name: "Back" })
+  const forward = browser.getByRole("button", { name: "Forward" })
+  await expect(back).toBeDisabled()
   await go(`${host}/next`)
   await expect(shown.getByTitle("Next page · on arc")).toBeVisible()
-  await browser.getByRole("button", { name: "Back" }).click()
+  await expect(back).toBeEnabled()
+  await expect(forward).toBeDisabled()
+  await back.click()
   await expect(address).toHaveValue(`${host}/`)
+  await expect(forward).toBeEnabled()
+  await expect(back).toBeDisabled()
 
   // The Agent drives it: Stop stops it there, in the window's words,
   // until the Person lets it drive again. The Pane's pill and the Task's
