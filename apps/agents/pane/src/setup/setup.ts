@@ -5,7 +5,7 @@
  * tests cover it; the row and the sheet only draw it.
  */
 import type { Setup, SetupStep } from "@banda/contract/harnesses"
-import { stoppedAt, type Tone } from "@banda/ui/lib/setup"
+import { stepsLeft, stoppedAt, type Tone } from "@banda/ui/lib/setup"
 
 export type RowWords = {
   line: string
@@ -45,7 +45,8 @@ export function rowOf(setup: Setup): RowWords {
       // Its first sentence: the sheet says the rest.
       line: `Stopped · ${stopped.note?.split(/(?<=[.!?]) /)[0] ?? stopped.name}`,
       tone: "failed",
-      button: "Try again",
+      // The next act, as the sheet's button says it too.
+      button: AGAIN[stopped.id] ?? "Try again",
     }
   const installed = steps.some(
     (step) => step.id === "install" && step.state === "done"
@@ -76,29 +77,20 @@ export function headOf(setup: Setup): { title: string; says: string } {
   }
   if (setup.ready)
     return { title: `${name} is ready`, says: "You can write to it now." }
-  const left = setup.steps.filter((step) => step.state !== "done")
   const stopped = stoppedAt(setup, HISTORY)
   // What is, not what broke: the Person has lost nothing (#3369).
-  if (stopped) {
-    const more = left.filter((step) => step.id !== HISTORY).length
+  if (stopped)
     return {
-      title: more === 1 ? "One step left" : `${more} steps left`,
+      title: stepsLeft(setup, HISTORY),
       says: `${stopped.name} did not finish. Nothing is lost.`,
     }
-  }
+  const left = setup.steps.filter((step) => step.state !== "done")
   const steps = left.length === 1 ? "One step" : `${left.length} steps`
   // Git's install asks the system, in its own window (#3359).
   const asks = left.some((step) => step.id === HISTORY)
     ? "Banda runs them: you answer your system once, and sign in."
     : "Banda runs them, and asks you only to sign in."
   return { title: `Set up ${name}`, says: `${steps}, a few minutes. ${asks}` }
-}
-
-/** What the sheet's button says: the next act, once a step stopped it. */
-export function startOf(setup: Setup): string {
-  const stopped = stoppedAt(setup, HISTORY)
-  if (stopped) return AGAIN[stopped.id] ?? "Try again"
-  return rowOf(setup).button ?? "Set up"
 }
 
 const AGAIN: Readonly<Record<string, string>> = {

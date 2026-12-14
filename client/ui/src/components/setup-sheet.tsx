@@ -74,7 +74,7 @@ export function SetupSheet({
 }) {
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<string>()
-  const [details, setDetails] = useState<boolean>()
+  const [details, setDetails] = useState(false)
   const act: SetupAct = async (run) => {
     setBusy(true)
     setRefused(undefined)
@@ -195,7 +195,7 @@ function Step({
   // Not finished, it calls the Person as asking does (#3369).
   const looks = step.state === "failed" ? "asks" : step.state
   const word =
-    step.state === "failed" && holdsNothing ? "Not kept" : stepWord(step)
+    looks !== step.state && holdsNothing ? "Not kept" : stepWord(step)
   return (
     <li className="flex gap-3 py-2.5 [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0">
       {MARK[looks]}
