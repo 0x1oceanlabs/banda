@@ -451,7 +451,7 @@ export function rechip(
 }
 
 /** What a leaf writes into the text: a chip what it points at. */
-function sourceOf(leaf: Node): string {
+export function sourceOf(leaf: Node): string {
   const { kind, value } = leaf.attrs
   return kind in KINDS ? KINDS[kind as ChipKind].write(String(value)) : ""
 }
