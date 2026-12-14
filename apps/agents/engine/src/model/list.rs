@@ -2,7 +2,7 @@
 //! it does now, the lines it changed and whether its lanes work. Kept apart
 //! from `model.rs` for its size; the model's, as the rest.
 
-use super::Scope;
+use super::{Scope, ThreadId};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -202,6 +202,15 @@ pub struct Listing {
     #[ts(optional, as = "Option<bool>")]
     #[serde(default)]
     pub waits: bool,
+    /// That one Task alone: its row as the whole list has it, with the
+    /// Arcs' sum, which a list reads again of one row (P4-1b): no row
+    /// where this Project has no such Task, as one deleted. Refused beside
+    /// `scope`, `limit`, `short` or `waits`.
+    /// A window's: an Agent's `tasks` says it not.
+    #[ts(optional)]
+    #[serde(default)]
+    #[schemars(skip)]
+    pub task: Option<ThreadId>,
 }
 
 /// Read from `null` too, as the CLI sends a call with no parameters.
@@ -217,6 +226,8 @@ impl<'de> Deserialize<'de> for Listing {
             short: Option<bool>,
             #[serde(default)]
             waits: Option<bool>,
+            #[serde(default)]
+            task: Option<ThreadId>,
         }
         let given = Option::<Given>::deserialize(deserializer)?.unwrap_or_default();
         Ok(Listing {
@@ -224,6 +235,7 @@ impl<'de> Deserialize<'de> for Listing {
             limit: given.limit,
             short: given.short.unwrap_or_default(),
             waits: given.waits.unwrap_or_default(),
+            task: given.task,
         })
     }
 }

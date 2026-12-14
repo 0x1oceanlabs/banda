@@ -1,16 +1,24 @@
-import type { Engine, ProjectId, Refusal } from "@banda/contract"
+import {
+  type Engine,
+  type ProjectId,
+  type Refusal,
+  Refused,
+} from "@banda/contract"
 import type {
   ListedThread,
   ThreadList,
   ThreadsDoing,
 } from "@banda/contract/agents"
+import { READ_AGAIN } from "@banda/ui/hooks/use-live"
 import { expect, test, vi } from "vitest"
 import {
   applyThreads,
   leftOf,
   type Doings,
   hearDoing,
+  readRow,
   readsAgain,
+  rowOf,
   subagentsKept,
   THREADS_FILTER,
   threadsSource,
@@ -859,4 +867,128 @@ test("the list keeps where the engine says a Task stands, and a mark of its Pers
   const renamed = about("thread.renamed", { title: "One, again", was: "One" })
   expect(applyThreads(said, renamed).tasks[1].stands).toEqual(stands)
   expect(THREADS_FILTER.kinds).toContain("thread.stands")
+})
+
+/** An engine whose `agents.tasks {task}` answers `answer`, and says what
+ * it was asked. */
+function rowEngine(answer: () => Promise<ThreadList>) {
+  const asked: object[] = []
+  const engine = {
+    call: async (_method: string, params: object) => {
+      asked.push(params)
+      return answer()
+    },
+  } as unknown as Engine
+  return { engine, asked }
+}
+
+const row = (id: string, updated_at: number): ListedThread => ({
+  id,
+  agent: "a",
+  harness: "fake",
+  title: id,
+  updated_at,
+  asking: [],
+})
+
+const three: ThreadList = {
+  at: 5,
+  tasks: [row("t3", 30), row("t2", 20), row("t1", 10)],
+  arcs: { unread: 1, of: [] },
+}
+
+test("a fact the list cannot tell reads one Task's row, and the list whole only where more than that row may change", () => {
+  const on = (kind: string, payload: object = {}, subject = "t1") =>
+    event(kind, { thread: subject, ...payload }, { subject })
+  expect(rowOf(on("wait.set"))).toBe("t1")
+  expect(rowOf(on("turn.ended", { turn: "u1", state: "done" }))).toBe("t1")
+  expect(rowOf(on("thread.kind", { kind: "arc" }))).toBe("t1")
+  // A rewind names its Task in its payload.
+  expect(
+    rowOf(event("thread.rewound", { thread: "t2" }, { subject: "x" }))
+  ).toBe("t2")
+  for (const kind of [
+    "marks.moved",
+    "thread.arrived",
+    "thread.renamed",
+    "thread.deleted",
+  ])
+    expect([kind, rowOf(on(kind))]).toEqual([kind, undefined])
+})
+
+test("a row read again takes its place by its time, then its ID, the latest first, with the Arcs' sum beside it", async () => {
+  const arcs = { unread: 4, of: ["t1"] }
+  const moved = { ...row("t1", 25), title: "moved" }
+  const { engine, asked } = rowEngine(async () => ({
+    at: 9,
+    tasks: [moved],
+    arcs,
+  }))
+  const how = await readRow(engine, "p" as ProjectId, "t1", 7)
+  expect(asked).toEqual([{ task: "t1" }])
+  const next = how.view(three)
+  expect(next.tasks.map((t) => t.id)).toEqual(["t3", "t1", "t2"])
+  expect(next.tasks[1]).toBe(moved)
+  expect(next.arcs).toBe(arcs)
+  expect(next.at).toBe(9)
+  // The row holds the facts of its Task the read came after, not
+  // another's, nor those after it.
+  const of = (subject: string) =>
+    event("turn.started", { turn: "u" }, { subject })
+  const [before, other] = [of("t1"), of("t2")]
+  expect(how.covers({ ...before, seq: 8 })).toBe(true)
+  expect(how.covers({ ...other, seq: 8 })).toBe(false)
+  expect(how.covers({ ...before, seq: 10 })).toBe(false)
+  // At the same time, the greater ID goes first, as the engine orders.
+  const tied = await readRow(
+    rowEngine(async () => ({ at: 9, tasks: [row("t9", 20)] })).engine,
+    "p" as ProjectId,
+    "t9",
+    7
+  )
+  expect(tied.view(three).tasks.map((t) => t.id)).toEqual([
+    "t3",
+    "t9",
+    "t2",
+    "t1",
+  ])
+  expect(tied.view(three).arcs).toBe(three.arcs)
+})
+
+test("a Task the engine reads no row of leaves the list, and nothing else is read", async () => {
+  const { engine, asked } = rowEngine(async () => ({ at: 9, tasks: [] }))
+  const how = await readRow(engine, "p" as ProjectId, "t2", 7)
+  expect(asked).toHaveLength(1)
+  const next = how.view(three)
+  expect(next.tasks.map((t) => t.id)).toEqual(["t3", "t1"])
+  expect(next.arcs).toBe(three.arcs)
+})
+
+test("an engine from before, which lists them all for `task`, or a refusal, has the list read whole", async () => {
+  const before = rowEngine(async () => three)
+  await expect(
+    readRow(before.engine, "p" as ProjectId, "t1", 7)
+  ).rejects.toThrow()
+  const refused = rowEngine(async () => {
+    throw new Refused({ code: "not_found", message: "No such Project." })
+  })
+  await expect(
+    readRow(refused.engine, "p" as ProjectId, "t1", 7)
+  ).rejects.toBeInstanceOf(Refused)
+})
+
+test("the source reads one row where it can, and the list whole where it must", () => {
+  const source = threadsSource(
+    rowEngine(async () => one).engine,
+    "p" as ProjectId
+  )
+  const waits = event("wait.set", { thread: "t1" }, { subject: "t1" })
+  const part = source.apply(one, waits)
+  expect(typeof part === "object" && part !== null && !("tasks" in part)).toBe(
+    true
+  )
+  const moved = event("marks.moved", { marks: [] }, { subject: "t1" })
+  expect(source.apply(one, moved)).toBe(READ_AGAIN)
+  const posted = event("message.posted", { text: "hi" }, { subject: "t1" })
+  expect(source.apply(one, posted)).toEqual(applyThreads(one, posted))
 })

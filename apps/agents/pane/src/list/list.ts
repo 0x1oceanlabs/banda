@@ -13,7 +13,12 @@ import {
   type ThreadsDoing,
 } from "@banda/contract/agents"
 import { sameData } from "@banda/core/react"
-import { READ_AGAIN, type Source } from "@banda/ui/hooks/use-live"
+import {
+  type Part,
+  READ_AGAIN,
+  readPart,
+  type Source,
+} from "@banda/ui/hooks/use-live"
 import type { Left } from "@banda/ui/pane"
 import { markSaid, mayArchive } from "@banda/ui/status"
 import { waiting } from "../thread/plan"
@@ -91,9 +96,85 @@ export function threadsSource(
   return {
     read: () => readThreads(engine, project),
     filter: THREADS_FILTER,
-    apply: (state, event) =>
-      readsAgain(state, event) ? READ_AGAIN : applyThreads(state, event),
+    apply: (state, event) => {
+      if (!readsAgain(state, event)) return applyThreads(state, event)
+      const task = rowOf(event)
+      return task
+        ? readPart(() => readRow(engine, project, task, event.seq))
+        : READ_AGAIN
+    },
   }
+}
+
+/**
+ * The one Task whose row is read again after `event`, which `readsAgain`
+ * said the list cannot tell: the rest of the list stands as it was. None
+ * where the list is read whole: the marks moved to the host, a Task that
+ * came from another Project, another's new title, which the rows that
+ * wait on it say, or an Arc deleted, whose row goes and the Arcs' sum
+ * with it.
+ */
+export function rowOf(event: Event): string | undefined {
+  const fact = decodeFact(event)
+  switch (fact?.kind) {
+    case "marks.moved":
+    case "thread.arrived":
+    case "thread.renamed":
+    case "thread.deleted":
+      return undefined
+    case "thread.rewound":
+      return fact.payload.thread
+    default:
+      return event.subject ?? undefined
+  }
+}
+
+/**
+ * Reads `task`'s row as the list has it (`agents.tasks {task}`), and says
+ * how the list takes it at `seq`: the row in its place by its time, the
+ * latest first, with the Arcs' sum read beside it, and holding the facts
+ * of it that came before the read. A Task the engine has no row of, as
+ * one deleted since, leaves the list. An engine from before, which knows
+ * no `task` and lists them all, fails it, as a refusal does: the list is
+ * read whole.
+ */
+export async function readRow(
+  engine: Engine,
+  project: ProjectId,
+  task: string,
+  seq: number
+): Promise<Part<ThreadList>> {
+  const read = await engine.call("agents.tasks", { task }, { project })
+  const [row, ...more] = read.tasks
+  if (more.length > 0 || (row && row.id !== task))
+    throw new Error(`agents.tasks read no row of its own for ${task}`)
+  const at = Math.max(seq, read.at)
+  return {
+    view: (view) => {
+      const tasks = view.tasks.filter((thread) => thread.id !== task)
+      if (row) tasks.splice(placeOf(tasks, row), 0, row)
+      const arcs = read.arcs ?? view.arcs
+      return {
+        ...view,
+        tasks,
+        ...(arcs && { arcs }),
+        at: Math.max(view.at, at),
+      }
+    },
+    covers: (event) => event.seq <= at && rowOf(event) === task,
+  }
+}
+
+/** Where `row` goes among `tasks`, the latest first, as the engine orders
+ * them (`store::thread_rows`' `ORDER BY`): by `updated_at`, then by ID,
+ * both descending. */
+function placeOf(tasks: readonly ListedThread[], row: ListedThread): number {
+  const after = tasks.findIndex(
+    (thread) =>
+      thread.updated_at < row.updated_at ||
+      (thread.updated_at === row.updated_at && thread.id < row.id)
+  )
+  return after === -1 ? tasks.length : after
 }
 
 /** The facts that may move how many messages an Arc's Person has not

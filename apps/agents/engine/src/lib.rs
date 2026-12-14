@@ -1552,12 +1552,25 @@ fn write_fact(
 /// The handlers of the module's methods, one each (ADR 0014).
 impl Agents {
     async fn tasks(&self, call: Call, listing: Listing) -> Result<ThreadList, Refusal> {
+        let whole = !listing.short && !listing.waits;
+        let alone = whole && listing.limit.is_none() && listing.scope == model::Scope::Project;
+        if listing.task.is_some() && !alone {
+            return Err(Refusal::invalid(
+                "`task` reads one Task's row as the list has it: give it alone, without `scope`, `limit`, `short` or `waits`.",
+            ));
+        }
         let doing = self.live.doings().now(call.project().id());
         // Cut after: the cards leave the archived out first, `waits` all but those that wait.
-        let read = listing.limit.filter(|_| !listing.short && !listing.waits);
+        let read = listing.limit.filter(|_| whole);
+        let only = listing.task;
         let listed = move |sql: &_| {
-            let threads = listing::listed(sql, &doing, None, read)?;
-            Ok((threads, store::left(sql)?, arcs::unread(sql)?))
+            let threads = listing::listed(sql, &doing, only, read)?;
+            let went = if only.is_some() {
+                Vec::new()
+            } else {
+                store::left(sql)?
+            };
+            Ok((threads, went, arcs::unread(sql)?))
         };
         let (at, (mut threads, went, arcs)) = call.project().view(listed).await?;
         let mut cards = Vec::new();
