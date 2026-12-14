@@ -5,21 +5,21 @@
  * which is the sidebar's own (`Sections`) and only placed here; and the
  * gear, Banda's settings. The Window's root draws it while the sidebar is
  * kept shown, beside the card; in a window too narrow for both, across
- * over it, one at a time (row 95): a pick gives the card back. It is the sidebar to what reads the page
- * by `data-sidebar`: with no motion it jumps, its fields keep their keys,
+ * over it, one at a time (row 95): what opens a Pane or the menu gives
+ * the card back. It is the sidebar to what reads the page by
+ * `data-sidebar`: with no motion it jumps, its fields keep their keys,
  * and a cut title's tip stands beside it. It is drawn again as its
  * Projects change, not at each change of the Tiling. Its edge is dragged
  * to size it, as the old window's is.
  */
 import type { Engine, ProjectSummary } from "@banda/contract"
-import { useRun } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
 import { PlusIcon, SearchIcon, SettingsIcon } from "lucide-react"
 import { memo } from "react"
 import { useLookSidebar } from "../look"
-import { Dismiss, Edge, Sections } from "../sidebar"
+import { Dismiss, Edge, Sections, useOpen } from "../sidebar"
 import { AskedTrust } from "../trust/TrustCard"
 
 /** What the Window keeps of its sidebar's width, this device's (the
@@ -85,7 +85,8 @@ const List = memo(function List({
   across: boolean
 }) {
   const look = useLookSidebar()
-  const run = useRun()
+  // Over the card, what opens lets the list go first, as its rows do.
+  const run = useOpen()
   const keyFor = useKeyLabel()
   const key = keyFor("pane.new")
   return (
