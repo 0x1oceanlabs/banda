@@ -297,7 +297,7 @@ test("a Thread put beside another's is that card's last tab; the focus on it kee
   })
 })
 
-test("with no pair, or the pair taken out, each Thread has its own card", () => {
+test("with no pair each Thread has its own card; the pair taken out from its tab, the focus goes back to the card it stood in", () => {
   expect(drawn(twoTasks(2))).toEqual({
     thread: "tb",
     panes: [],
@@ -306,5 +306,13 @@ test("with no pair, or the pair taken out, each Thread has its own card", () => 
   })
   const back = dropBeside(putBeside(twoTasks(2), "ta", "tb"), "tb")
   expect(back.beside).toEqual([])
-  expect(drawn(back)?.thread).toBe("tb")
+  expect(drawn(back)).toEqual({
+    thread: "ta",
+    panes: ["files"],
+    front: "files",
+    focus: "ta",
+  })
+  // The focus on the host, it stays there.
+  const away = dropBeside(putBeside(twoTasks(), "ta", "tb"), "tb")
+  expect(drawn(away)?.focus).toBe("ta")
 })
