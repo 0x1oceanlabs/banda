@@ -73,7 +73,7 @@ import type { Download, Driver, Point, SiteAnswer, Wait } from "./desktop"
 import { browserHost, downloadsNow, usePageKeys, watchDownloads } from "./host"
 import { HELD, typed, useCovered, writes } from "./keyboard"
 import { readMachineTabs, useLentAsk, useMachineTabs } from "./machine-tabs"
-import { MoreTabs, useOutOfView } from "./TabsInView"
+import { MoreTabs, TOP_TAB, useOutOfView } from "./TabsInView"
 import {
   actionOf,
   BROWSER,
@@ -1658,7 +1658,7 @@ function TabStrip({
             onShow={() => onShow(at)}
             onClose={() => onClose(at)}
             iconOnly={side === "left"}
-            className={top ? "h-7 w-44 min-w-28 shrink" : "h-8 w-full shrink-0"}
+            className={top ? TOP_TAB : "h-8 w-full shrink-0"}
           />
         ))}
       </div>

@@ -16,6 +16,10 @@ import { type RefObject, useEffect, useState } from "react"
 import { pageAt } from "./pages"
 import { type Tab, titleOf } from "./tabs"
 
+/** A tab of the top row: some 7 letters of its title at the least, about
+ * 112 px, and the shown one as many beside its close button. */
+export const TOP_TAB = "h-7 w-44 min-w-28 shrink aria-selected:min-w-36"
+
 /** How far the row fades at an edge it can scroll past, in px: its
  * class `scroll-fade-4`. A tab under the fade is not wholly in view. */
 const FADE = 16
