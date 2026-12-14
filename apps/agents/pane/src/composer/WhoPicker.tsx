@@ -33,6 +33,7 @@ export function WhoPicker({
   who,
   engine,
   on,
+  far,
   disabled,
   onPick,
 }: {
@@ -40,6 +41,8 @@ export function WhoPicker({
   /** The Task's machine's engine, and that machine's name. */
   engine: Engine
   on: string
+  /** That machine is another than this window's. */
+  far: boolean
   disabled: boolean
   /** An account of the Thread's Harness, or another Harness's. */
   onPick: (move: Move) => void
@@ -96,6 +99,7 @@ export function WhoPicker({
           accounts={accounts}
           away={signing}
           on={on}
+          far={far}
           onClose={() => setSigning(undefined)}
         />
       )}

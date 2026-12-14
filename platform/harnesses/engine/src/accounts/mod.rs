@@ -687,6 +687,7 @@ impl Accounts {
             }
         }
         Ok(AccountStatus {
+            login: self.logins.running(&harness, None),
             harness,
             ways,
             signed_in_as: account.account.signed_in_as,

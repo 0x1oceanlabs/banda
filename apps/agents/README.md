@@ -464,8 +464,11 @@ PR.
     `AccountLogin`, which runs the way by `harnesses.login_account` and
     streams its output, link and reply. Once it ended well, the Task
     tries the turn that needed it again (`agents.retry`). A second ask
-    for the same way answers the sign-in that runs.
-  - On another machine's window only the ways that work from this
+    for the same way answers the sign-in that runs, and `account_status`
+    says the one that runs (`login`): a card that comes back to it, as
+    after a reload, watches it on and still sends the turn again.
+  - For another machine, in its Task or in Settings for it, only the
+    ways that work from this
     computer show, as `account_status` marks them (`anywhere`): each of
     Claude's and Antigravity's, which run in a terminal there whose
     link opens here and whose code is typed back, and Codex's device

@@ -20,7 +20,15 @@ import { FENCE_LINK } from "./fence"
  * row lit (ADR 0165, decision 4). */
 export const WORDS_LINK = "agents/instructions"
 
-function Agents({ engine, lit, run, writer, reveal, open }: SectionProps) {
+function Agents({
+  engine,
+  there,
+  lit,
+  run,
+  writer,
+  reveal,
+  open,
+}: SectionProps) {
   // A machine's settings file, which keeps the mode the Person chooses
   // for a Harness's new Threads: only Full access chosen here counts
   // where the fence does not hold (ADR 0083).
@@ -46,6 +54,7 @@ function Agents({ engine, lit, run, writer, reveal, open }: SectionProps) {
   return (
     <AgentsSettings
       engine={engine}
+      there={there}
       project={project}
       open={(pane) => project && open(pane, project)}
       harnesses={files.harnesses}

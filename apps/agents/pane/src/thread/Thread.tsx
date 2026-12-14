@@ -930,6 +930,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                   who={who}
                   engine={engine}
                   on={on ?? at?.key ?? THIS_COMPUTER}
+                  far={!here}
                   disabled={acting}
                   onPick={choice.pickWho}
                 />

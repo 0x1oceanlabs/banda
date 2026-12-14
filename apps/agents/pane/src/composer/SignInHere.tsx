@@ -30,6 +30,7 @@ export function SignInHere({
   accounts,
   away,
   on,
+  far,
   omarchy,
   onClose,
 }: {
@@ -39,6 +40,9 @@ export function SignInHere({
   away: LoginElsewhere
   /** The Task's machine's name. */
   on: string
+  /** That machine is another than this window's: only its ways that
+   * work from this computer show (ADR 0186, decision 1). */
+  far?: boolean
   /** It is a login an Account of Omarchy's holds (ADR 0158, decision 2). */
   omarchy?: boolean
   onClose: () => void
@@ -101,6 +105,7 @@ export function SignInHere({
           <AccountLogin
             engine={engine}
             harness={made.id}
+            on={far ? on : undefined}
             onRunning={setRunning}
           />
         )}

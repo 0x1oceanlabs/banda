@@ -111,12 +111,15 @@ export function AccountSetup({
   engine,
   base,
   answer,
+  there,
   onClose,
 }: {
   engine: Engine
   base: HarnessView
   /** What its machine says of its Accounts: what a new one is called. */
   answer: AccountList
+  /** That machine, by name, when it is another than this window's. */
+  there?: string
   onClose: () => void
 }) {
   const of = answer.harnesses.find((one) => one.id === base.harness)
@@ -365,6 +368,7 @@ export function AccountSetup({
               <AccountLogin
                 engine={engine}
                 harness={made.id}
+                on={there}
                 onRunning={setRunning}
               />
             </>
