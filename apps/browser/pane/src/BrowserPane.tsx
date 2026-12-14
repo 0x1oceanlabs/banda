@@ -556,7 +556,8 @@ function Browser({
     else if (!page && (machine === undefined || !tab.url))
       address.current?.focus()
     // A phone's keyboard comes up only where the page takes text.
-    else if (machine !== undefined && !phone)
+    // A dialog over a machine's page keeps the focus it took.
+    else if (machine !== undefined && !phone && !told.dialog)
       field.current?.focus({ preventScroll: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as the tab or the focus changes
   }, [focused, page, tab.id, machine])
@@ -754,7 +755,9 @@ function Browser({
             onLeave={() =>
               page
                 ? page.focus()
-                : !phone && field.current?.focus({ preventScroll: true })
+                : !phone &&
+                  !told.dialog &&
+                  field.current?.focus({ preventScroll: true })
             }
           />
           {machine !== undefined ? (

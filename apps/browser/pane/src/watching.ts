@@ -270,6 +270,9 @@ export class Watching {
         opened.typing = true
         return this.#say({ typing: said.on })
       case "dialog":
+        // It names the watch, which a page it stops may picture no
+        // frame of: the Person answers it under that watch.
+        if (said.watch) opened.id ??= said.watch
         return this.#say({ dialog: said.dialog })
       case "copied":
         return this.#around.copied(said.text)

@@ -786,12 +786,33 @@ export function browsers(options: Options, log = console.error): Calls {
     return turn
   }
 
+  /** The Person answers the page's dialog as an Agent does, and the
+   * page runs on for the acts after it (#3502). One answered already,
+   * by an Agent or on another device, is refused in their words. */
+  const answered = async (
+    tab: Tab,
+    answer: Extract<Input, { kind: "dialog" }>
+  ) => {
+    const { dialog, accept, text } = answer
+    if (tab.dialogs.current()?.id !== dialog)
+      throw new Refusal({ message: "The page's dialog was answered already." })
+    await tab.dialogs.answer(dialog, accept, text)
+  }
+
   /** Does `inputs`, the Person's acts from the watch `watch`, in `tab`,
    * in order. The page is laid out for that watch first, when it is for
    * another: for the one who acted last. A dialog the page opens stops
    * it, and the acts left with it; one that answers it is done as the
    * Agent's answer is. */
   const put = async (tab: Tab, watch: number, inputs: Input[]) => {
+    // An answer to the page's dialog first, as the page waits for it: it
+    // is no act in the page, which is not laid out anew for it.
+    while (inputs[0]?.kind === "dialog") {
+      const [answer, ...rest] = inputs
+      await answered(tab, answer)
+      inputs = rest
+    }
+    if (!inputs.length) return null
     const viewer = tab.viewers.get(watch)
     if (viewer && JSON.stringify(viewer) !== JSON.stringify(tab.layout))
       await viewing(tab, async () => {
@@ -806,10 +827,8 @@ export function browsers(options: Options, log = console.error): Calls {
     const session = await tab.session()
     let refocused = false
     for (const input of inputs) {
-      // The Person answers the page's dialog as an Agent does, and the
-      // page runs on for the acts after it (#3502).
       if (input.kind === "dialog") {
-        await tab.dialogs.answer(input.dialog, input.accept, input.text)
+        await answered(tab, input)
         continue
       }
       const copied = copies(input) ? await said<string>(tab, SELECTED) : ""

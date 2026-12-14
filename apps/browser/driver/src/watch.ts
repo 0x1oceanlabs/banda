@@ -40,7 +40,7 @@ export type Watching =
   | { kind: "state"; driver: Driving | null }
   | Extract<Told, { kind: "typing" }>
   | Extract<Told, { kind: "copied" }>
-  | Extract<Told, { kind: "dialog" }>
+  | Omit<Extract<Told, { kind: "dialog" }>, "watch">
   | { kind: "ended"; why: "closed" }
 
 /** Where a tab's page is, as its `page` news says it. */
@@ -350,9 +350,6 @@ export async function watched(
   const changed = ({ targetInfo }: { targetInfo: typeof own }) => {
     if (targetInfo.targetId === own.targetId) placed(targetInfo)
   }
-  // The page's dialog, as it opens and is answered: the Person answers
-  // it over the picture, which shows none (#3502).
-  const unhear = dialogs.changed((dialog) => all({ kind: "dialog", dialog }))
   session.on("Page.screencastFrame", framed)
   session.on("Target.targetInfoChanged", changed)
   await session.send("Target.setDiscoverTargets", { discover: true })
@@ -365,6 +362,9 @@ export async function watched(
       maxHeight: EDGE,
     })
   await casting()
+  // The page's dialog, as it opens and is answered: the Person answers
+  // it over the picture, which shows none (#3502).
+  const unhear = dialogs.changed((dialog) => all({ kind: "dialog", dialog }))
 
   /** Starts the screencast again, which pictures the page at once. */
   function recast() {

@@ -1092,12 +1092,14 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     // Text comes in where the caret is: a paste, or a phone's keyboard.
     await put(calls, tab, 2, { kind: "text", text: " и Рома" })
     expect(await tree(calls, tab)).toMatch(/textbox "Name".*: Romа и Рома$/m)
-    // One who comes now hears it with the page and who drives.
+    // One who comes now hears it with the page, who drives and that
+    // no dialog shows.
     await seen.watch(tab, 3)
     expect(seen.of(3).map((event) => event.kind)).toEqual([
       "page",
       "state",
       "typing",
+      "dialog",
       "frame",
     ])
     // The wheel scrolls the page.
@@ -1281,10 +1283,10 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     expect(dialogs(2)).toEqual([null, shown, null])
     await until(() => heard(seen, 2, "typing").length === 1)
     expect((await snapshot(calls, tab)).dialog).toBeNull()
-    // An answer to it again finds it no longer open.
+    // An answer to it again finds it answered.
     await expect(
       put(calls, tab, 1, { kind: "dialog", dialog: shown!.id, accept: false })
-    ).rejects.toThrow("That page dialog is no longer open.")
+    ).rejects.toThrow("The page's dialog was answered already.")
   }, 30_000)
 
   test("a batch too large, an input that is none, and a watch of another tab are refused", async () => {

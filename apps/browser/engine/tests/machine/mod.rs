@@ -1274,9 +1274,17 @@ async fn the_person_acts_in_a_machine_s_tab_and_its_agent_hears_once_that_they_d
     let answer = json!([{ "kind": "dialog", "dialog": "d1", "accept": true, "text": "Ada" }]);
     let acts = json!({ "tab": tab, "watch": id, "inputs": answer });
     machine.person("browser.input", acts).await.unwrap();
-    let went = Some(Watched::Dialog { dialog: None });
-    assert_eq!(told(&mut watch).await, went);
-    assert_eq!(told(&mut beside).await, went);
+    let went = |watch| {
+        Some(Watched::Dialog {
+            watch,
+            dialog: None,
+        })
+    };
+    assert_eq!(told(&mut watch).await, went(id));
+    let Some(Watched::Dialog { watch: other, .. }) = told(&mut beside).await else {
+        panic!("the other watch hears the dialog went");
+    };
+    assert_ne!(other, id, "each watch hears it under its own id");
 
     // A watch that is none of the tab's acts in none.
     let acts = json!({ "tab": tab, "watch": id + 100, "inputs": click() });

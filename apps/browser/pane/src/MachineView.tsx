@@ -310,7 +310,7 @@ export function Watched({
           onCompositionEnd={() => acts && wrote(false)}
         />
       </div>
-      {told.dialog && (
+      {told.dialog && !away && (
         // Over the picture and apart from it: its clicks and keys are
         // the dialog's, not the page's. Once answered, the page's keys
         // have the focus again.
@@ -319,7 +319,11 @@ export function Watched({
           dialog={told.dialog}
           focused={focused}
           onAnswer={(accept, text) => answer(told.dialog!.id, accept, text)}
-          onDone={() => field.current?.focus({ preventScroll: true })}
+          // A phone's keyboard comes back only where the page takes text.
+          onDone={() =>
+            (!phone || keyboard) &&
+            field.current?.focus({ preventScroll: true })
+          }
         />
       )}
       {told.handed ? (
