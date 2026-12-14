@@ -862,8 +862,8 @@ _Avoid_: composer (that is the tiling).
 
 **Tab**:
 One page of a browser Pane, with its own address and history. A Pane
-keeps its tabs on top of its row or on the left beside the page, as
-`browser.toml` says.
+keeps its tabs in its row, in a row of their own under it, or on the
+left beside the page, as `browser.toml` says.
 
 **Extension**:
 A Chrome extension in the Person's browser profile, added from the Chrome

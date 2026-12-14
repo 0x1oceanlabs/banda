@@ -204,7 +204,7 @@ export class Page {
   }
 
   /** Its slot took another size inside its Tile, as its Pane laid its own
-   * parts out again (its tabs on the left or on top): no Configure says
+   * parts out again (its tabs moved): no Configure says
    * so, and the page takes it before the frame shows it. */
   relaid(): void {
     if (this.slot) resized()
