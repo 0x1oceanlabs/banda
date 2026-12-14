@@ -789,15 +789,18 @@ export function browsers(options: Options, log = console.error): Calls {
   /** The Person answers the page's dialog as an Agent does, and the
    * page runs on for the acts after it (#3502). One answered already,
    * by an Agent or on another device, is refused in their words. */
-  const answered = async (
+  const answered = (
     tab: Tab,
-    answer: Extract<Input, { kind: "dialog" }>
-  ) => {
-    const { dialog, accept, text } = answer
-    if (tab.dialogs.current()?.id !== dialog)
-      throw new Refusal({ message: "The page's dialog was answered already." })
-    await tab.dialogs.answer(dialog, accept, text)
-  }
+    { dialog, accept, text }: Extract<Input, { kind: "dialog" }>
+  ) =>
+    tab.dialogs.answer(dialog, accept, text).catch((error: unknown) => {
+      throw error instanceof Refusal && error.code === "conflict"
+        ? new Refusal({
+            code: "conflict",
+            message: "The page's dialog was answered already.",
+          })
+        : error
+    })
 
   /** Does `inputs`, the Person's acts from the watch `watch`, in `tab`,
    * in order. The page is laid out for that watch first, when it is for
@@ -827,10 +830,8 @@ export function browsers(options: Options, log = console.error): Calls {
     const session = await tab.session()
     let refocused = false
     for (const input of inputs) {
-      if (input.kind === "dialog") {
-        await answered(tab, input)
-        continue
-      }
+      // An answer after an act in the page is to a dialog gone by.
+      if (input.kind === "dialog") break
       const copied = copies(input) ? await said<string>(tab, SELECTED) : ""
       const done = await unlessDialog(tab, () => dispatch(session, input))
       if ("dialog" in done) break

@@ -68,8 +68,11 @@ export function held(page: Page): Heard & {
         reply: (accept: boolean, text: string) => Promise<void>
       }
     | undefined
-  const watchers = new Set<(dialog: Dialog) => void>()
   const hearing = new Set<(dialog: Dialog | null) => void>()
+  const changed = (heard: (dialog: Dialog | null) => void) => {
+    hearing.add(heard)
+    return () => void hearing.delete(heard)
+  }
   page.on("dialog", (opened) => {
     // A page shows one dialog at a time: another is dismissed.
     if (pending) return void opened.dismiss().catch(() => {})
@@ -87,7 +90,6 @@ export function held(page: Page): Heard & {
           ? opened.accept(dialog.kind === "prompt" ? text : undefined)
           : opened.dismiss(),
     }
-    for (const heard of watchers) heard(dialog)
     for (const heard of hearing) heard(dialog)
   })
   // A page that closed took its dialog with it.
@@ -95,17 +97,13 @@ export function held(page: Page): Heard & {
   return {
     current: () => pending?.dialog ?? null,
     watch: () => {
-      let heard: (dialog: Dialog) => void
+      let stop = () => {}
       const opened = new Promise<Dialog>((resolve) => {
-        heard = resolve
+        stop = changed((dialog) => dialog && resolve(dialog))
       })
-      watchers.add(heard!)
-      return { opened, stop: () => watchers.delete(heard!) }
+      return { opened, stop }
     },
-    changed: (heard) => {
-      hearing.add(heard)
-      return () => hearing.delete(heard)
-    },
+    changed,
     answer: async (id, accept, text) => {
       const refusal = unanswerable(pending?.dialog ?? null, id, accept, text)
       if (refusal) throw refusal

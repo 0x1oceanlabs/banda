@@ -204,12 +204,7 @@ export function useWatch(
         const watch = watching.current?.watch
         if (tab === undefined || watch === undefined)
           throw new Error("This tab is not shown here any more.")
-        const input: Input = {
-          kind: "dialog",
-          dialog,
-          accept,
-          ...(text === undefined ? {} : { text }),
-        }
+        const input: Input = { kind: "dialog", dialog, accept, text }
         await engine.call(
           "browser.input",
           { tab, watch, inputs: [input] },
