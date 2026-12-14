@@ -3621,9 +3621,21 @@ mod tests {
             device: never,
             ..handed
         };
-        arc.hand(owner(), here.id, vec![wrong]).unwrap();
+        arc.hand(owner(), here.id, vec![wrong.clone()]).unwrap();
         assert_eq!(arc.reached(Some(here.id))[0].device, never);
         assert!(mac.device(never).is_none(), "refused there as before");
+        // Once it joins, it has the window as the network does, and says
+        // its roads: reached so, whatever it was handed before.
+        mac.served_at(vec!["https://m1pro.example.ts.net".to_owned()]);
+        let joining = mac.join(owner(), arc.entries(), None).unwrap();
+        arc.take(owner(), joining.entries).unwrap();
+        assert!(
+            mac.device(here.id).is_some(),
+            "the window, as the network has it"
+        );
+        assert!(mac.device(there.id).is_none(), "as it paired it no more");
+        arc.hand(owner(), here.id, vec![wrong]).unwrap();
+        assert_eq!(arc.reached(Some(here.id))[0].device, here.id);
     }
 
     #[test]
