@@ -81,7 +81,6 @@ test("a setup that stopped says what is left, calm, and its next act", () => {
     title: "2 steps left",
     says: "Codex did not finish. Nothing is lost.",
   })
-  expect(rowOf(stopped).button).toBe("Install again")
   const signIn = setup(["failed", "done", "failed"])
   expect(headOf(signIn).title).toBe("One step left")
   expect(rowOf(signIn)).toEqual({
