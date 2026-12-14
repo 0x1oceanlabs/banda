@@ -117,12 +117,13 @@ says which test holds which border.
   reason. A standing ADR Roma accepted that asks for the rise is his word:
   `List-Raise: <name>, ADR <n>, accepted by Roma <date>`. Roma reads each
   week's.
-- One list has a lead's word (Roma, 2026-12-13): `kernel-lines` may rise
-  by up to 100 lines for one slice on the central session's word, given
-  on the slice's note, which counts its kernel lines before code:
-  `List-Raise: kernel-lines, central <date>, +<n> (#<the note's issue>)`.
-  More than 100, and any rise of another list, `kernel-pub-items` among
-  them, is Roma's word as above. The week's digest says the sum.
+- Two lists are a signal and no budget (Roma, 2026-12-14): `kernel-lines`
+  and `engine-lines` stand well above the lines there are. Never cut,
+  press or move code to fit under one: a slice's note says why its lines
+  are the kernel's (a mechanism every App needs, not one App's rule), and
+  code made dense for a count is a review's finding. What holds the
+  kernel's shape is who imports whom and `kernel-pub-items`, which only
+  falls. A ceiling reached is Roma's to move.
 - A new border comes with its check, in the same PR.
 - A rule you find held only in words, here or in an ADR, becomes a check
   or an issue.
