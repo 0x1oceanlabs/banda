@@ -21,7 +21,7 @@ data: string,
  * in. The JPEG has as many pixels while the page moves, and
  * more once it is still, for a finer screen.
  */
-width: number, height: number, } | { "kind": "page", url: string, title: string, } | { "kind": "state", 
+width: number, height: number, } | { "kind": "page", url: string, title: string, back?: boolean, forward?: boolean, } | { "kind": "state", 
 /**
  * The Agent whose call came to the tab last, and its step. It
  * stays after that Agent's turn ended: the watcher knows which

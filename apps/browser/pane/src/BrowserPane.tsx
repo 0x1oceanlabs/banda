@@ -714,7 +714,11 @@ function Browser({
               size="icon-xs"
               aria-label="Back"
               title="Back (Ctrl+[)"
-              disabled={machine === undefined ? !state.back : !live}
+              disabled={
+                machine === undefined
+                  ? !state.back
+                  : !live || told.back === false
+              }
               onClick={() => (page ? page.back() : go("back"))}
             >
               <ArrowLeftIcon />
@@ -724,7 +728,11 @@ function Browser({
               size="icon-xs"
               aria-label="Forward"
               title="Forward (Ctrl+])"
-              disabled={machine === undefined ? !state.forward : !live}
+              disabled={
+                machine === undefined
+                  ? !state.forward
+                  : !live || told.forward === false
+              }
               onClick={() => (page ? page.forward() : go("forward"))}
             >
               <ArrowRightIcon />

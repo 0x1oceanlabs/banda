@@ -68,6 +68,10 @@ export type Told = {
   phase: Phase
   url: string
   title: string
+  /** Whether Back and Forward go anywhere: not known from a machine of
+   * before #3479, and then the buttons stay lit. */
+  back?: boolean | undefined
+  forward?: boolean | undefined
   /** The Agent whose call came to the tab last, and the turn its Task
    * ran then (`turn`), by when it began: the Pane shows it only while
    * that turn still runs (`drives`). */
@@ -241,8 +245,10 @@ export class Watching {
   #hear(said: Watched, opened: Opened): void {
     const mine = () => this.#open === opened
     switch (said.kind) {
-      case "page":
-        return this.#say({ url: said.url, title: said.title })
+      case "page": {
+        const { url, title, back, forward } = said
+        return this.#say({ url, title, back, forward })
+      }
       case "state": {
         const driver = said.driver && {
           ...said.driver,

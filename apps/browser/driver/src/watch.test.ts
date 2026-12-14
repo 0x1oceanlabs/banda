@@ -21,9 +21,13 @@ function tab() {
           targetInfo: { targetId: "T", url: "https://a.test/", title: "A" },
         }
       if (method === "Page.captureScreenshot") return { data: "sharp" }
+      if (method === "Page.getNavigationHistory")
+        return { currentIndex: history.at, entries: [...Array(history.of)] }
       return {}
     },
   } as unknown as CDPSession
+  /** The tab's history: how many pages, and which it is on. */
+  const history = { at: 0, of: 1 }
   const told: [number, Watching][] = []
   let dialog = false
   const dialogs = { current: () => (dialog ? {} : null) } as Dialogs
@@ -41,16 +45,21 @@ function tab() {
       })
       return frames
     },
-    titled: (targetId: string, title: string) =>
+    /** A new title, or address, as Chromium tells it. */
+    titled: (targetId: string, title: string, url = "https://a.test/") =>
       events.emit("Target.targetInfoChanged", {
-        targetInfo: { targetId, url: "https://a.test/", title },
+        targetInfo: { targetId, url, title },
       }),
+    history,
     asks: (open: boolean) => (dialog = open),
     /** The methods it was sent, without those that only ask. */
     did: () =>
       sent
         .map(([method]) => method)
-        .filter((m) => m !== "Target.getTargetInfo"),
+        .filter(
+          (m) =>
+            m !== "Target.getTargetInfo" && m !== "Page.getNavigationHistory"
+        ),
     /** Chromium's frames that were acked, by their ids. */
     acked: () =>
       sent
@@ -85,7 +94,16 @@ test("a watcher hears the page, who drives it and its picture at once, and the n
   const first = chromium.frame("one")
   watch.add(7)
   expect(chromium.told).toEqual([
-    [7, { kind: "page", url: "https://a.test/", title: "A" }],
+    [
+      7,
+      {
+        kind: "page",
+        url: "https://a.test/",
+        title: "A",
+        back: false,
+        forward: false,
+      },
+    ],
     [7, { kind: "state", driver }],
     [7, { kind: "frame", frame: 1, data: "one", width: 390, height: 844 }],
   ])
@@ -178,10 +196,20 @@ test("a page's new title is told, another tab's is not, and a tab that closes en
   chromium.titled("other", "Elsewhere")
   chromium.titled("T", "A")
   chromium.titled("T", "B")
+  await sleep(0)
   watch.drive({ agent: "a1", step: "Going back", at: { x: 3, y: 4 } })
   watch.end()
   expect(chromium.told).toEqual([
-    [1, { kind: "page", url: "https://a.test/", title: "B" }],
+    [
+      1,
+      {
+        kind: "page",
+        url: "https://a.test/",
+        title: "B",
+        back: false,
+        forward: false,
+      },
+    ],
     [
       1,
       {
@@ -275,4 +303,34 @@ test("a page is laid out no longer than a picture is, at a scale no finer than i
   expect(pane(9000, 10, 0.5)).toMatchObject({ width: 1280, height: 200 })
   // It is never laid out coarser than its own pixels.
   expect(pane(600, 400, 0.5).scale).toBe(1)
+})
+
+test("a watcher hears where the tab's history goes from its page, as it goes there (#3479)", async () => {
+  const chromium = tab()
+  const watch = await watched(
+    chromium.session,
+    chromium.dialogs,
+    () => null,
+    chromium.say
+  )
+  watch.add(1)
+  const pages = () =>
+    chromium.told.flatMap(([, event]) =>
+      event.kind === "page" ? [[event.url, event.back, event.forward]] : []
+    )
+  // A second page, then back to the first: the same address and title
+  // as before, and only the history tells it apart.
+  chromium.history.at = 1
+  chromium.history.of = 2
+  chromium.titled("T", "B", "https://b.test/")
+  await sleep(0)
+  chromium.history.at = 0
+  chromium.titled("T", "A")
+  await sleep(0)
+  expect(pages()).toEqual([
+    ["https://a.test/", false, false],
+    ["https://b.test/", true, false],
+    ["https://a.test/", false, true],
+  ])
+  watch.end()
 })
