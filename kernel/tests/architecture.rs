@@ -889,17 +889,24 @@ fn unbounded(code: &str) -> usize {
     // keeps, `>(` is where a turbofish's type ends at its call: `>()`
     // takes no capacity.
     let whole = cut::code(code).join("\n");
-    let typed = whole.match_indices("mpsc::channel::<").filter(|&(at, _)| {
-        (whole[at..].find(">(")).is_some_and(|end| whole[at + end..].starts_with(">()"))
+    // A file that takes std's `channel` by its bare name calls it so.
+    let bare = (whole.match_indices("use std::sync::mpsc::"))
+        .filter_map(|(at, _)| whole[at..].split(';').next())
+        .any(|used| {
+            used.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .any(|w| w == "channel")
+        });
+    let calls = whole.match_indices("channel").filter(|&(at, word)| {
+        let (before, after) = (&whole[..at], &whole[at + word.len()..]);
+        let named = before.ends_with("mpsc::")
+            || bare && !before.ends_with(|c: char| c.is_alphanumeric() || "_:.".contains(c));
+        let typed = || {
+            after.starts_with("::<")
+                && (after.find(">(")).is_some_and(|end| after[end..].starts_with(">()"))
+        };
+        named && (after.starts_with("()") || typed())
     });
-    holds(
-        &[&whole],
-        &[
-            "unbounded_channel(",
-            "unbounded_channel::<",
-            "mpsc::channel()",
-        ],
-    ) + typed.count()
+    holds(&[&whole], &["unbounded_channel(", "unbounded_channel::<"]) + calls.count()
 }
 
 /// Where Rust outside a `tests/` makes a channel with no bound, by file
@@ -979,6 +986,13 @@ fn the_count_sees_an_unbounded_channel_and_no_comment_nor_test() {
     assert_eq!(
         unbounded("let (a, b) = mpsc::channel::<\n    Long<T>,\n>();"),
         1
+    );
+    // std's `channel` taken by its bare name (#3397), and no other's.
+    let bare = "use std::sync::mpsc::{\n    Sender,\n    channel,\n};\nlet (a, b) = channel::<Piece>();\nlet (c, d) = channel();\nlet (e, f) = oneshot::channel();\nlet (g, h) = sync_channel(1);";
+    assert_eq!(unbounded(bare), 2);
+    assert_eq!(
+        unbounded("use tokio::sync::oneshot::channel;\nlet (a, b) = channel();"),
+        0
     );
     let code = "// mpsc::unbounded_channel()\n#[cfg(test)]\nmod tests {\n    fn t() { mpsc::channel(); }\n}\nlet (a, b) = mpsc::channel();";
     assert_eq!(unbounded(code), 1);
