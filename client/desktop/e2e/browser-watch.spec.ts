@@ -299,6 +299,8 @@ test("the Person acts in arc's tab from the Pane and from the Task's card: a cli
   await expect(response).toBeFocused()
   await expect(response).toHaveValue("Ada")
   await shot(shown, "act-dialog")
+  // Kept with the run's traces, for the PR that changes how it looks.
+  await shown.screenshot({ path: "test-results/browser-watch-dialog.png" })
   await response.fill("Roma")
   await asked.getByRole("button", { name: "OK" }).click()
   await expect(asked).toHaveCount(0)
