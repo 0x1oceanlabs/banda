@@ -191,8 +191,8 @@ add_gateway: CommandMethod<AddGateway, GatewayAdded>,
  */
 set_key: CommandMethod<AccountKey, Kept>, 
 /**
- * A gateway account's key, for the Person and for that account's
- * own Harness process, as its `banda secret get` asks.
+ * A gateway account's key, for the machine's admin and for that
+ * account's own Harness process, as its `banda secret get` asks.
  */
 secret: CallMethod<OneHarness, string>, 
 /**

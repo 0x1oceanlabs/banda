@@ -145,6 +145,9 @@ fn banda(dir: &tempfile::TempDir, args: &[&str]) -> Command {
         // The page is the test's own, where it makes one: never what a
         // checkout happens to have built.
         .env("BANDA_PAGE_FILES", at("page"))
+        // A key the test keeps goes in a file of its own, never in the
+        // machine's keyring.
+        .env("BANDA_KEYRING", "off")
         .env_remove("BANDA_TOKEN")
         .env_remove("BANDA_ENGINE")
         .env_remove("BANDA_PROJECT")
@@ -1701,6 +1704,30 @@ async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_th
 /// A member is given a byte token for a file inside a Project, and none
 /// for one outside it, as Files holds them (#1264, #3112); the owner, who
 /// administers the machine, names the machine's own.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_gateway_accounts_key_is_read_by_the_admin_not_by_a_member() {
+    let dir = signed_in_as(&[]);
+    let listed = "[[harness]]\nid = \"claude\"\ncommand = \"true\"\n";
+    std::fs::write(dir.path().join("config/harnesses.toml"), listed).unwrap();
+    let path = fake_tailscale(&dir);
+    let engine = Engine::start_on(dir, Some(path));
+    let added = json!({ "harness": "claude", "id": "or", "name": "OpenRouter",
+        "url": "https://openrouter.ai/api", "key": "sk-or-secret" });
+    let params = added.to_string();
+    engine.banda(&["call", "harnesses.add_gateway", "--params", &params]);
+    let (_, _, mut session) = a_member_comes_in(&engine, &key()).await;
+    let asked = json!({ "harness": "or" });
+
+    let ask = json!({ "type": "call", "id": 1, "method": "harnesses.secret",
+        "params": asked });
+    let refused = called(&mut session, ask).await;
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    assert!(refused.get("ok").is_none(), "{refused}");
+    let owners = engine.banda(&["call", "harnesses.secret", "--params", &asked.to_string()]);
+    assert_eq!(owners["ok"], "sk-or-secret", "{owners}");
+}
+
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_member_is_given_no_byte_token_for_a_file_outside_the_project() {

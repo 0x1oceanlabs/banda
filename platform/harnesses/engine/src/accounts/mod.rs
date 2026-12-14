@@ -23,7 +23,9 @@ use agent_client_protocol::Client;
 use agent_client_protocol::schema::v1 as acp;
 pub use ahead::{Ending, Word};
 pub use answer::{AccountList, HarnessOf, NewAccount};
-use banda_kernel::{Call, Environment, EventFilter, ModuleProject, Participant, Refusal, Stream};
+use banda_kernel::{
+    Call, Environment, EventFilter, ModuleProject, Participant, Refusal, Right, Stream,
+};
 use banda_network::{MachineLogins, Paired};
 use logins::Logins;
 pub use model::*;
@@ -450,17 +452,23 @@ impl Accounts {
     }
 
     /// The key of the gateway account `id`, for its Harness's `banda secret
-    /// get`: only the Person gets it, and a pass that account runs, of its
-    /// own process or of a session in it, which its Claude Code and Codex
-    /// ask with, and which its Agents' shells share.
+    /// get`: only the machine's admin gets it, and a pass that account
+    /// runs, of its own process or of a session in it, which its Claude
+    /// Code and Codex ask with, and which its Agents' shells share. The
+    /// method is `Read` for that pass, whatever its Person's role and
+    /// trust; anyone else is asked the admin's right here (#3371).
     pub(crate) async fn secret(&self, call: &Call, id: &str) -> Result<String, Refusal> {
         self.gateway(id)?;
-        if let Participant::Agent(_) = call.participant()
-            && call.runs() != Some(id)
-        {
-            return Err(Refusal::forbidden(
-                "Only this Account's own Harness reads its key.",
-            ));
+        match call.participant() {
+            Participant::Agent(_) if call.runs() == Some(id) => {}
+            Participant::Agent(_) => {
+                return Err(Refusal::forbidden(
+                    "Only this Account's own Harness reads its key.",
+                ));
+            }
+            _ => (call.allowed(Right::Administer).await).map_err(|_| {
+                Refusal::forbidden("Only an admin of this machine reads an Account's key.")
+            })?,
         }
         self.secrets()?.get(id).await
     }

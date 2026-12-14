@@ -210,8 +210,8 @@ banda_kernel::methods! {
         command add_gateway(AddGateway) -> GatewayAdded, Administer;
         /// Keeps a new key for a gateway account.
         command set_key(AccountKey) -> Kept, Administer;
-        /// A gateway account's key, for the Person and for that account's
-        /// own Harness process, as its `banda secret get` asks.
+        /// A gateway account's key, for the machine's admin and for that
+        /// account's own Harness process, as its `banda secret get` asks.
         call secret(OneHarness) -> String, Read, pass;
         /// Signs a Codex account in with an OpenAI API key, which Codex
         /// keeps.
