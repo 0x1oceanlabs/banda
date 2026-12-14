@@ -182,7 +182,7 @@ pub(crate) async fn let_go(project: &Arc<Project>, others: String) -> Result<usi
 
 #[cfg(test)]
 mod tests {
-    use super::{NEVER, behind, woken};
+    use super::{AT_ONCE, NEVER, behind, woken};
     use crate::outbox::{CLAIMED, Claim, Retry, next_due, read_claimed};
     use crate::store::{KERNEL, KERNEL_MIGRATIONS, migrate};
     use rusqlite::Connection;
