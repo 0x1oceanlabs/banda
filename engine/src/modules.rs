@@ -563,9 +563,13 @@ mod tests {
             .take_while(|line| line.starts_with('|'));
         let table: BTreeMap<String, String> = rows
             .map(|row| {
-                let cells: Vec<&str> = row.split(" | ").collect();
-                let id = cells[0].trim_start_matches("| ").trim_matches('`');
-                (id.to_owned(), cells[1].to_owned())
+                let cells: Vec<&str> = row.split('|').map(str::trim).collect();
+                match cells[..] {
+                    ["", id, name, _, ""] => (id.trim_matches('`').to_owned(), name.to_owned()),
+                    _ => {
+                        panic!("GLOSSARY.md's table of modules: a row of three cells, not {row:?}")
+                    }
+                }
             })
             .collect();
         let modules: BTreeMap<String, String> = (offers().into_iter())

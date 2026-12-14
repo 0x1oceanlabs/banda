@@ -119,28 +119,47 @@ const PRODUCT_WORDS: [&str; 18] = [
 
 /// What Rust and the kernel's libraries call so, which names no part of
 /// Banda.
-const NOT_THE_PRODUCT: [&str; 9] = [
+const NOT_THE_PRODUCT: [&str; 10] = [
     "std::thread",
-    "thread::",
     "thread_local!",
     // A `JoinHandle`'s.
     ".thread()",
     // A step of the Windows process wrapper's start, as it names it.
     "resume_threads",
     "tokio::task",
-    "task::",
     "fs::copy",
+    // The trait, as a bound.
+    ": Copy",
+    "+ Copy",
+    "Copy +",
     // sysinfo's, for a process's threads.
     "without_tasks",
 ];
 
+/// Where a file of the kernel says a word of the product and means
+/// another thing: each word there is left out of its count.
+const MEANS_ANOTHER: [(&str, &str); 8] = [
+    // A file's copy, made beneath a folder: no Task's Copy.
+    ("kernel/src/host/beneath.rs", "copy"),
+    ("kernel/src/host.rs", "copy"),
+    // A Project's data copied whole into another folder, and the copy of
+    // a database that a store's change starts from.
+    ("kernel/src/old.rs", "copy"),
+    ("kernel/src/store.rs", "copy"),
+    ("kernel/src/store/before.rs", "copy"),
+    ("kernel/src/outbox.rs", "copy"),
+    // A Project kept on two machines, in a refusal: "keep one copy".
+    ("kernel/src/handed.rs", "copy"),
+    // A subscription's tokio task.
+    ("kernel/src/api.rs", "task"),
+];
+
 /// How often `code` says a word of the product as it runs: each part of
 /// a name (`ProjectCopy`, `in_thread`, `PANE_VARIABLE`) and each word of
-/// a string, not a comment's, nor a `#[derive(…)]`'s `Copy`. A Copy and
-/// a Task are counted as their names are written, capital: a lower `copy`
-/// is as often a file's or a database's, a `task` tokio's.
-fn product_words(code: &str) -> usize {
-    let mut whole = cut::code(code).join("\n");
+/// a string, not a comment's, nor a `#[derive(…)]`'s `Copy`; and not the
+/// words in `apart`, with their plurals.
+fn product_words(code: &str, apart: &[&str]) -> usize {
+    let mut whole = cut::spoken(code).join("\n");
     while let Some(at) = whole.find("#[derive(") {
         let end = whole[at..]
             .find(")]")
@@ -153,13 +172,19 @@ fn product_words(code: &str) -> usize {
     (whole.split(|c: char| !(c.is_alphanumeric() || c == '_')))
         .flat_map(|name| name.split('_'))
         .flat_map(parts)
-        .filter(|part| {
-            let word = part.to_lowercase();
-            PRODUCT_WORDS.contains(&word.as_str())
-                && (!matches!(word.as_str(), "copy" | "copies" | "task" | "tasks")
-                    || part.starts_with(char::is_uppercase))
-        })
+        .map(|part| part.to_lowercase())
+        .filter(|word| PRODUCT_WORDS.contains(&word.as_str()))
+        .filter(|word| !apart.iter().any(|apart| singular(word) == *apart))
         .count()
+}
+
+/// A product word without its plural.
+fn singular(word: &str) -> &str {
+    match word {
+        "copies" => "copy",
+        "harnesses" => "harness",
+        word => word.strip_suffix('s').unwrap_or(word),
+    }
 }
 
 /// The words of a name in camel case: `ProjectCopy` is `Project` and
@@ -188,35 +213,51 @@ fn parts(name: &str) -> Vec<String> {
 /// kernel for the module that owns it (ADR 0189, decision 8).
 // list: kernel-product-words
 const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
-    // A Task's Copy (ADR 0145): where the kernel makes, keeps, carries and
-    // reaches one, and a Task in No Project in its refusals.
-    ("kernel/src/copies.rs", 9),
-    ("kernel/src/project.rs", 22),
-    ("kernel/src/projects.rs", 29),
-    ("kernel/src/router.rs", 13),
-    ("kernel/src/scopes.rs", 4),
-    ("kernel/src/backup.rs", 1),
-    // The Thread a caller and a pass act for, and whose Person it acts as.
-    ("kernel/src/access.rs", 9),
-    ("kernel/src/passes.rs", 14),
-    ("kernel/src/kernel.rs", 5),
-    ("kernel/src/module.rs", 5),
-    ("kernel/src/members.rs", 1),
-    // Whose a process is, a Harness's or a terminal's, and the terminals
-    // a machine keeps.
-    ("kernel/src/environment.rs", 14),
-    ("kernel/src/started.rs", 2),
-    ("kernel/src/started/unix.rs", 5),
-    ("kernel/src/pty.rs", 3),
-    ("kernel/src/hands.rs", 7),
-    // A Pane's variable and a Copy's names, at the crate's door.
-    ("kernel/src/lib.rs", 7),
-    // A window's hold that lets it drive the browser.
-    ("kernel/src/window.rs", 2),
-    // A Harness's own folders, which a box keeps foreign.
-    ("kernel/src/foreign.rs", 2),
+    // The Thread and the Copy a caller acts in, and a Harness's and a
+    // Task's caller.
+    ("kernel/src/access.rs", 16),
+    // The Copy a call and a stream act in.
+    ("kernel/src/api.rs", 8),
+    // A Project's Copies, left out of a bundle and carried with it.
+    ("kernel/src/backup.rs", 18),
+    // A Task's Copy (ADR 0145): made, named and found.
+    ("kernel/src/copies.rs", 17),
     // A Task a machine brings, in a refusal.
     ("kernel/src/devices.rs", 1),
+    // Whose a process is: a Harness's, its probe's or a terminal's.
+    ("kernel/src/environment.rs", 14),
+    // A Harness's own folders, which a box keeps foreign.
+    ("kernel/src/foreign.rs", 2),
+    // The terminals a machine keeps running.
+    ("kernel/src/hands.rs", 7),
+    // The Copies a Project keeps, and the Thread a pass acts for.
+    ("kernel/src/kernel.rs", 17),
+    // A Pane's variable, a Copy's names and a terminal, at the crate's
+    // door.
+    ("kernel/src/lib.rs", 12),
+    // The Thread whose Person a member acts as.
+    ("kernel/src/members.rs", 1),
+    // The Thread and the Copy a module's call comes from.
+    ("kernel/src/module.rs", 10),
+    // The Thread and the Copy a pass is for.
+    ("kernel/src/passes.rs", 24),
+    // A Project's Copies: made, kept, removed and their work counted; and
+    // the Thread that starts in one.
+    ("kernel/src/project.rs", 111),
+    // A Project's Copies and a Task in No Project, in its refusals; a Pane
+    // in another Project's.
+    ("kernel/src/projects.rs", 53),
+    // A terminal kept running.
+    ("kernel/src/pty.rs", 3),
+    // The Copy and the Thread a call is routed in, and a Task's refusals.
+    ("kernel/src/router.rs", 48),
+    // The Copies of a Project's scope.
+    ("kernel/src/scopes.rs", 10),
+    // A process started on a terminal.
+    ("kernel/src/started.rs", 2),
+    ("kernel/src/started/unix.rs", 5),
+    // A window's hold that lets it drive the browser.
+    ("kernel/src/window.rs", 2),
 ];
 
 #[test]
@@ -224,7 +265,13 @@ fn the_kernel_says_the_products_words_only_where_the_list_holds() {
     let kernel = repository().join("kernel");
     let found = counted(
         &[kernel.join("src"), kernel.join("base/src")],
-        |_, _, code| product_words(code),
+        |name, _, code| {
+            let apart: Vec<&str> = (MEANS_ANOTHER.iter())
+                .filter(|(file, _)| *file == name)
+                .map(|(_, word)| *word)
+                .collect();
+            product_words(code, &apart)
+        },
     );
     falls(
         found,
@@ -237,18 +284,23 @@ fn the_kernel_says_the_products_words_only_where_the_list_holds() {
 fn the_count_sees_the_products_words_in_names_and_strings_alone() {
     assert_eq!(parts("ProjectCopy"), ["Project", "Copy"]);
     assert_eq!(parts("HTTPServer"), ["HTTP", "Server"]);
-    assert_eq!(product_words("let a = in_thread(PANE_VARIABLE);"), 2);
-    assert_eq!(product_words(r#"let a = "A Task works in its Copy.";"#), 2);
+    let words = |code| product_words(code, &[]);
+    assert_eq!(words("let a = in_thread(PANE_VARIABLE);"), 2);
+    assert_eq!(words(r#"let a = "A Task works in its Copy.";"#), 2);
+    assert_eq!(words("let threads = return_turn(); let b = TurnedOff;"), 2);
+    // A word is counted lower too; one a file means otherwise is left.
+    assert_eq!(words("let own_copy = COPIES.join(copies);"), 3);
     assert_eq!(
-        product_words("let threads = return_turn(); let b = TurnedOff;"),
-        2
+        product_words("let copy = Copies; task.abort();", &["copy"]),
+        1
     );
-    assert_eq!(product_words("let copy = COPIES.join(copy_whole(own));"), 1);
-    assert_eq!(product_words("task.abort(); let a = TaskId;"), 1);
-    let rust = "thread_local! {}\nlet a = writer.thread().id();\n#[derive(\n    Clone,\n    Copy,\n)]\nstruct A;\nstd::thread::spawn(f);\ntokio::task::spawn_blocking(g);\nstd::fs::copy(a, b);";
-    assert_eq!(product_words(rust), 0);
+    // A comment after code says nothing; a string's `//` is no comment.
+    assert_eq!(words(r#"let a = 1; // a Thread"#), 0);
+    assert_eq!(words(r#"let a = "https://a/Pane";"#), 1);
+    let rust = "thread_local! {}\nlet a = writer.thread().id();\n#[derive(\n    Clone,\n    Copy,\n)]\nstruct A;\nstd::thread::spawn(f);\ntokio::task::spawn_blocking(g);\nstd::fs::copy(a, b);\nfn f<T: Copy + Eq>() {}";
+    assert_eq!(words(rust), 0);
     let quiet = "// a Thread\nlet a = 1;\n#[cfg(test)]\nmod tests {\n    fn t() { \"Task\"; }\n}";
-    assert_eq!(product_words(quiet), 0);
+    assert_eq!(words(quiet), 0);
 }
 
 /// A module writes its own tables only: the event log, the receipts and the
