@@ -14,9 +14,10 @@ started, in `BANDA_CHROMIUM`'s browser: a second client shows the same.
 One status, `ci`, sums them up. A PR that changes only Markdown at the
 repository's top or in `docs/`, or banda.so's own files, passes it
 without running them. Any other Markdown runs them: a build or a test
-reads a part's `README.md` and the skill's pages (#344). That no code
-reads the Markdown it skips, `scripts/skipped.mjs` holds, in `what
-changed` (#3344). The ruleset requires `ci` and
+reads a part's `README.md` and the skill's pages (#344). Of the
+Markdown it skips, what a test reads is code all the same (`READ`, as
+`docs/sharing.md`), and `scripts/skipped.mjs` fails, in `what changed`,
+on a read of one that `READ` does not name (#3344). The ruleset requires `ci` and
 `not waiting for Roma` (`waits.yml`, which says why).
 
 `site`, `scripts/check.sh site`, checks banda.so (ADR 0128): the format

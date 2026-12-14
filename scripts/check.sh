@@ -213,6 +213,9 @@ ts() {
   quiet pnpm -r typecheck
   quiet pnpm -r test
 
+  step "No build or test reads the Markdown that ci's changes step skips (#3344)"
+  node scripts/skipped.mjs
+
   step "The contract still works for the last Dev's windows (ADR 0119, decision 6)"
   node scripts/contract.mjs ${BANDA_CONTRACT_BASE:+"$BANDA_CONTRACT_BASE"}
 
