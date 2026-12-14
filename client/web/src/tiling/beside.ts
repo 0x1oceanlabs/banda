@@ -5,22 +5,14 @@
  * (`Workspaces.beside`, `View.beside`), and the rule that keeps them,
  * one Thread in one place and gone with either Pane, is the model's
  * `look` (`platform/tiling/src/view.rs`). Here: how a pair is put and
- * taken out, and which Group the card shows by them.
+ * taken out; which Group the card shows by them is the card's
+ * (`besideIn` of `card.ts`).
  */
 import type { ProjectId } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
 import type { Step } from "./arrange"
-import type { Shown } from "./card"
-import {
-  current,
-  entries,
-  type Entry,
-  find,
-  focused,
-  runOf,
-  type Workspace,
-  type Workspaces,
-} from "./model"
+import { besideIn, hostOf } from "./card"
+import { type Entry, focused, type Workspaces } from "./model"
 import { picking, type Placing } from "./opening"
 
 /**
@@ -44,45 +36,6 @@ export function besiding(
   if ("command" in step) return { ...step, beside: host.id }
   const now = focused(step)
   return now && now.id !== host.id ? putBeside(step, host.id, now.id) : step
-}
-
-/**
- * The Group the card shows and the Thread beside it (row 96; #3426):
- * the Group the focus is in, or, with the focus on a Thread beside
- * another's, that one's Group, the Thread beside in front. The pairs are
- * this device's (`Workspaces.beside`), as the model's `look` kept them.
- * `leads` says which Pane leads a Group.
- */
-export function besideIn(
-  workspaces: Workspaces,
-  leads: (entry: Entry) => boolean
-): Shown {
-  const workspace = current(workspaces)
-  const pairs = workspaces.beside ?? []
-  const now = focused(workspaces)
-  const hosted = pairs.find((pair) => pair.thread === now?.id)
-  const spot = hosted && find(workspaces, hosted.host)
-  if (now && spot) {
-    const host = workspaces.list[spot.workspace]
-    return { workspace: { ...host, focus: spot.column }, beside: now, on: true }
-  }
-  const lead = hostOf(workspace, leads)
-  const pair = pairs.find((one) => one.host === lead?.id)
-  const beside = pair && entries(workspaces).find((e) => e.id === pair.thread)
-  return beside ? { workspace, beside } : { workspace }
-}
-
-/** The Thread that leads the Group in focus on `workspace`, if it is in
- * one. */
-export function hostOf(
-  workspace: Workspace,
-  leads: (entry: Entry) => boolean
-): Entry | undefined {
-  const at = workspace.columns[workspace.focus]
-  if (at?.group === undefined) return undefined
-  const { start, end } = runOf(workspace.columns, workspace.focus)
-  const run = workspace.columns.slice(start, end)
-  return run.flatMap((column) => column.entries).find(leads)
 }
 
 /** `state` with the Thread `thread` put beside `host`'s, last: what the
