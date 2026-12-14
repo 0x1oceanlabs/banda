@@ -46,9 +46,7 @@ export function besiding(
   if ("command" in step) return { ...step, beside: host.id }
   const now = focused(step)
   if (!now || now.id === host.id) return step
-  // The model's steps build the workspaces anew: the pairs are these.
-  const kept = { ...step, beside: step.beside ?? workspaces.beside }
-  return putBeside(kept, host.id, now.id)
+  return putBeside(step, host.id, now.id)
 }
 
 /** `state` with the Thread `thread` put beside `host`'s, last: what the
@@ -69,7 +67,7 @@ export function dropBeside(state: Workspaces, thread: string): Workspaces {
   const beside = state.beside!.filter((one) => one !== pair)
   const left = { ...state, beside }
   if (focused(state)?.id !== thread) return left
-  return { ...focusEntry(left, pair.host), beside }
+  return focusEntry(left, pair.host)
 }
 
 /** Whether `entry` is in sight to take the focus: on the workspace on

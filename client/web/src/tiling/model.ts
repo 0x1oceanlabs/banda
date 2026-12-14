@@ -535,7 +535,7 @@ export function focusEntry(state: Workspaces, id: string): Workspaces {
       active: spot.entry,
     }),
   })
-  return normalize({ list, current: spot.workspace })
+  return normalize({ ...state, list, current: spot.workspace })
 }
 
 export type Opening = {
@@ -1197,7 +1197,7 @@ export function normalize(state: Workspaces): Workspaces {
     list = [...list, reused ? spare : blank()]
   }
   const at = list.indexOf(now)
-  const next = { list, current: at >= 0 ? at : list.length - 1 }
+  const next = { ...state, list, current: at >= 0 ? at : list.length - 1 }
   return same(state, next) ? state : next
 }
 

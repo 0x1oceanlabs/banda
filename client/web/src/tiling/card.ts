@@ -169,7 +169,7 @@ export function shownFrom(state: Workspaces): Workspaces {
   const now = focused(state)?.id
   const pair = state.beside?.find((one) => one.thread === now)
   if (!pair || !find(state, pair.host)) return state
-  return { ...focusEntry(state, pair.host), beside: state.beside }
+  return focusEntry(state, pair.host)
 }
 
 /**
