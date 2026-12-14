@@ -580,7 +580,10 @@ impl Browser {
     /// The tabs in the call's reach: the window's, as it keeps its reach
     /// (ADR 0083, decision 4), and the machine's of its Project.
     async fn tabs(&self, call: Call, _: Nothing) -> Result<Vec<SeenTab>, Refusal> {
-        let mut tabs: Vec<SeenTab> = if call.project().window_open(Can::Browser) {
+        let mut tabs: Vec<SeenTab> = if call
+            .project()
+            .window_open(Can::Browser, Some(&call.participant()))
+        {
             call.ask_window(Can::Browser, "tabs", &Value::Null, LISTING)
                 .await?
         } else {

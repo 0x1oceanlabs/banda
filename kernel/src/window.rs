@@ -21,6 +21,7 @@
 //! may have been done, and no other is asked in its place. Nothing here
 //! is kept: a request lives while its asker waits, and a touch in memory.
 
+use crate::access::Members;
 use crate::{Nothing, Participant, PersonId, ProjectId, Refusal, Stream};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -128,6 +129,14 @@ struct Holder {
     touched: Option<Instant>,
     send: mpsc::Sender<Value>,
     waiting: HashMap<u64, Answered>,
+}
+
+impl Holder {
+    /// Whether it is `whose`'s, by the name this machine knows its Person
+    /// by now, which a network joined may have changed since it held.
+    fn is(&self, members: &Members, whose: PersonId) -> bool {
+        members.named(self.person) == whose
+    }
 }
 
 #[derive(Default)]
@@ -277,20 +286,27 @@ impl Window {
     }
 
     /// Whether a window that can do `need` holds the road and hears it
-    /// still.
-    pub(crate) fn open(&self, need: Can) -> bool {
+    /// still: anyone's, or with `by`, one of the Person it stands as
+    /// ([`Members::own`]), whom [`Window::ask`] would ask.
+    pub(crate) fn open(&self, need: Can, members: &Members, by: Option<&Participant>) -> bool {
+        let whose = match by.map(|by| members.own(by)) {
+            Some(Ok(whose)) => Some(whose),
+            Some(Err(_)) => return false,
+            None => None,
+        };
         let mut state = self.0.lock().unwrap();
-        state
-            .hearing()
-            .iter()
-            .any(|holder| holder.can.contains(&need))
+        state.hearing().iter().any(|holder| {
+            holder.can.contains(&need) && whose.is_none_or(|whose| holder.is(members, whose))
+        })
     }
 
-    /// Asks the one window of `whose` that can do `need`, touched last or
-    /// else the newest, and waits for its answer, at most `within`.
+    /// Asks the one window that can do `need` of the Person `by` stands as
+    /// ([`Members::own`]), touched last or else the newest, and waits for
+    /// its answer, at most `within`. Refused where `by`'s Person is not
+    /// known, with no window asked.
     #[expect(
         clippy::too_many_arguments,
-        reason = "a request as its asker makes it, and whose"
+        reason = "a request as its asker makes it, and who the members are"
     )]
     pub(crate) async fn ask(
         &self,
@@ -298,17 +314,18 @@ impl Window {
         method: String,
         project: ProjectId,
         by: Participant,
-        whose: PersonId,
+        members: &Members,
         params: Value,
         within: Duration,
     ) -> Result<Value, Refusal> {
+        let whose = members.own(&by)?;
         let (id, send, answer) = {
             let mut state = self.0.lock().unwrap();
             let id = state.next;
             state.next += 1;
             // Touched last, else the newest: a touch outranks none.
             let holder = (state.hearing().iter_mut().enumerate())
-                .filter(|(_, holder)| holder.person == whose && holder.can.contains(&need))
+                .filter(|(_, holder)| holder.is(members, whose) && holder.can.contains(&need))
                 .max_by_key(|(at, holder)| (holder.touched, *at))
                 .map(|(_, holder)| holder);
             let holder = holder.ok_or_else(not_open)?;
@@ -374,7 +391,7 @@ mod tests {
             "notes.show".into(),
             ProjectId::new(),
             by,
-            *ANN,
+            &Members::of(*ANN),
             params,
             within,
         ))
@@ -663,6 +680,13 @@ mod tests {
         drop(anns);
         let none = ask(&window, SOON).await;
         assert_eq!(none, Err(not_open()), "Bob's window is no window of Ann's");
+        let members = Members::of(*ANN);
+        assert!(
+            !window.open(Can::Act, &members, Some(&person())),
+            "none of Ann's"
+        );
+        assert!(window.open(Can::Act, &members, Some(&bob)), "Bob's");
+        assert!(window.open(Can::Act, &members, None), "anyone's");
     }
 
     #[tokio::test]

@@ -321,8 +321,8 @@ impl Members {
         self.stands_as(participant).ok_or_else(|| {
             Refusal::forbidden(
                 "This Agent's Person is not known, and this machine has more than one member: \
-                 call from the Agent's own session, whose pass names what it works on and so \
-                 whom it works for, not from a shell of its program.",
+                 call from the Agent's own session, whose pass names what it works on, \
+                 or ask the Person to do this.",
             )
         })
     }

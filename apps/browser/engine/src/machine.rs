@@ -581,7 +581,13 @@ impl Machine {
                 Ok(Place::Machine(driver.clone()))
             }
             (Some(_), _) => Err(no_tab(tab)),
-            (None, _) if call.project().window_open(Can::Browser) => Ok(Place::Window),
+            (None, _)
+                if call
+                    .project()
+                    .window_open(Can::Browser, Some(&call.participant())) =>
+            {
+                Ok(Place::Window)
+            }
             (None, _) => Err(no_tab(tab)),
         }
     }
