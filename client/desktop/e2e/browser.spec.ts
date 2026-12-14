@@ -593,6 +593,13 @@ test("tabs on top keep their titles in a narrow tile: the address gives way firs
   for (const name of names)
     expect((await tab(name).boundingBox())!.width).toBeGreaterThanOrEqual(111)
   expect((await bar.boundingBox())!.width).toBeLessThan(140)
+  // A click into the address gives it its room back, to read it whole.
+  const wide = async () => (await bar.boundingBox())!.width
+  await bar.click()
+  await expect.poll(wide).toBeGreaterThan(200)
+  await page.screenshot({ path: "test-results/browser-tabs-address.png" })
+  await bar.press("Escape")
+  await expect.poll(wide).toBeLessThan(140)
   // The shown tab is in view; the ones that are not are counted, and
   // listed under the count.
   await expect.poll(() => inView("Zeta")).toBe(true)

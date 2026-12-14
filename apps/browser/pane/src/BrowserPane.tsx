@@ -736,15 +736,16 @@ function Browser({
         )}
         <div
           // Beside the tabs it gives way first, to about 7 characters, and
-          // they keep theirs (#291); alone it fills the row.
+          // they keep theirs, but takes its room back while it is typed in
+          // (#291); alone it fills the row.
           className={cn(
             "@container mx-1 flex h-7 items-center gap-1 rounded-control pr-1 hover:bg-muted has-[input:focus]:bg-muted",
             left || phone
               ? "min-w-32 flex-1"
               : // A machine's name at its end leaves the address its place.
                 machine === undefined
-                ? "w-56 min-w-24 shrink-64"
-                : "w-56 min-w-44 shrink-64"
+                ? "w-56 min-w-24 shrink-64 has-[input:focus]:min-w-56"
+                : "w-56 min-w-44 shrink-64 has-[input:focus]:min-w-56"
           )}
         >
           <Address
