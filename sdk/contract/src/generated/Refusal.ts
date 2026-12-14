@@ -17,6 +17,7 @@ unknown?: string,
 /**
  * What the call should have been, where it was refused `invalid` for
  * its form (P4-3, #3387): a client acts on this, never on the words.
- * An engine from before says none.
+ * An engine from before says none, and one newer may say what this
+ * one does not know: that is read as none, so its refusal still reads.
  */
 wants?: Wants, };

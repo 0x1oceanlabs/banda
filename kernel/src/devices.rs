@@ -777,7 +777,7 @@ async fn asked(
         answer = answer => match answer {
             Ok(Ok(device)) => Ok(device),
             Ok(Err(reason)) => Err(Some(reason)),
-            Err(_) => Err(Some(Refusal::new(Code::Expired, 
+            Err(_) => Err(Some(Refusal::new(Code::Expired,
                 "This device asks no more here: it asked again, or its time ran out.",
             ))),
         },
