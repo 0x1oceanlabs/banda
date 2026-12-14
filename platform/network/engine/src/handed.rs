@@ -197,10 +197,8 @@ impl crate::Paired {
                     // as the network does; one admitted here that never
                     // joined, as Add's join was lost, knows it only as it
                     // paired it (#3352).
-                    device: match had {
-                        Some(had) if one.doors.is_empty() && one.relay.is_none() => had.device,
-                        _ => device.id,
-                    },
+                    device: (had.filter(|_| one.doors.is_empty() && one.relay.is_none()))
+                        .map_or(device.id, |had| had.device),
                 })
                 .filter(Machine::has_road)
             })

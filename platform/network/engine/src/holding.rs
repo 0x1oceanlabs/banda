@@ -339,16 +339,13 @@ impl Holding {
         machine: &Machine,
         why: Option<String>,
     ) -> Reach {
-        let mut carried = Carried {
-            paired: self.paired.clone(),
-            seed: self.seed.clone(),
-            host_key: self.host_key.clone(),
-            relay: machine.relay.clone().filter(|_| road == Road::Relay),
-        };
+        let mut carried = self.carried(machine.relay.clone().filter(|_| road == Road::Relay));
         // The record changed while it went: a road it no longer has is
         // not said.
-        if self.machine().as_ref() != Some(machine) {
-            self.left = carried.changed(self.machine().as_ref()).await;
+        let now = self.machine();
+        if now.as_ref() != Some(machine) {
+            self.leave(&mut carried, now.as_ref());
+            carried.release().await;
             return self.changed();
         }
         self.held_at(road, address, why, machine);
@@ -378,13 +375,13 @@ impl Holding {
                         Err(_) => break self.ended(road, since, "it took no ping"),
                     }
                 }
-                changed = record.changed() => if !changed || self.machine().as_ref() != Some(machine) {
+                changed = record.changed() => {
                     // A record kept no more keeps nothing for a next go.
-                    match changed {
-                        true => self.left = carried.changed(self.machine().as_ref()).await,
-                        false => carried.release().await,
+                    let now = changed.then(|| self.machine()).flatten();
+                    if now.as_ref() != Some(machine) {
+                        self.leave(&mut carried, now.as_ref());
+                        break self.changed();
                     }
-                    break self.changed();
                 },
                 () = sleep_until(door.map_or_else(Instant::now, |(_, at)| at)), if door.is_some() => {
                     let again = (self.paired)
@@ -417,6 +414,27 @@ impl Holding {
         }
         carried.release().await;
         ended
+    }
+
+    /// What a road on `relay` carries: the relay's connection, kept for it.
+    fn carried(&self, relay: Option<String>) -> Carried {
+        Carried {
+            paired: self.paired.clone(),
+            seed: self.seed.clone(),
+            host_key: self.host_key.clone(),
+            relay,
+        }
+    }
+
+    /// The record changed to `now` while `carried` held: a relay it still
+    /// names keeps its connection, which the page's session rides
+    /// (`port_kept`), for the next go to take again ([`Holding::left`]), so
+    /// what the page asks there meanwhile, as Add's, is not cut (#3352).
+    /// Another relay, or none, leaves it to `carried` to let go of.
+    fn leave(&mut self, carried: &mut Carried, now: Option<&Machine>) {
+        if carried.relay.is_some() && now.is_some_and(|now| now.relay == carried.relay) {
+            self.left = Some(self.carried(carried.relay.take()));
+        }
     }
 
     /// Says the device live there on `road`, at `address`; at the door on
@@ -491,24 +509,6 @@ struct Carried {
 }
 
 impl Carried {
-    /// The record changed: a relay it still names keeps its connection,
-    /// which the page's session rides (`port_kept`), for the next go to
-    /// take again ([`Holding::left`]), so what the page asks there
-    /// meanwhile, as Add's, is not cut (#3352). Another relay, or none,
-    /// lets it go now.
-    async fn changed(&mut self, now: Option<&Machine>) -> Option<Carried> {
-        if self.relay.is_some() && now.is_some_and(|now| now.relay == self.relay) {
-            return Some(Carried {
-                paired: self.paired.clone(),
-                seed: self.seed.clone(),
-                host_key: self.host_key.clone(),
-                relay: self.relay.take(),
-            });
-        }
-        self.release().await;
-        None
-    }
-
     async fn release(&mut self) {
         if let Some(relay) = self.relay.take() {
             let dialler = &self.paired.0.dialler;
@@ -778,28 +778,31 @@ mod tests {
 
     /// #3352: as a record changes, as Add's hand changes it, a relay it
     /// still names keeps the connection the hold carried, which the
-    /// page's session rides; another relay lets it go.
+    /// page's session rides, until a next go takes it or not; another
+    /// relay lets it go.
     #[tokio::test]
     async fn a_record_that_changed_keeps_the_relay_s_connection_it_still_names() {
         use crate::dialled::tests::{a_door_near, get, kept, near_here};
         let (_held, _door, near, host_key) = a_door_near().await;
         let (_dir, here) = near_here(&near);
-        let relay = "http://127.0.0.1:9";
-        let seed = Seed([9; 32]);
-        let carried = |relay: &str| Carried {
-            paired: here.clone(),
-            seed: seed.clone(),
+        let (relay, seed) = ("http://127.0.0.1:9", Seed([9; 32]));
+        let mut held = Holding {
             host_key: host_key.clone(),
-            relay: Some(relay.to_owned()),
+            seed: seed.clone(),
+            ..unheard(&here, DeviceId::new())
         };
         let dialler = &here.0.dialler;
-        let port = (dialler
-            .port_kept(seed.clone(), &host_key, relay, None)
-            .await)
-            .unwrap();
-        let answered = tokio::time::timeout(Duration::from_secs(20), get(port)).await;
-        assert!(answered.expect("the door answers").ends_with("the door"));
-        assert_eq!(kept(dialler).await, 1, "the go's connection is kept");
+        let open = || async {
+            let port = dialler.port_kept(seed.clone(), &host_key, relay, None);
+            let answered = tokio::time::timeout(Duration::from_secs(20), get(port.await.unwrap()));
+            assert!(
+                answered
+                    .await
+                    .expect("the door answers")
+                    .ends_with("the door")
+            );
+            assert_eq!(kept(dialler).await, 1, "the go's connection is kept");
+        };
         let machine = |relay: Option<&str>| Machine {
             name: "devbox".to_owned(),
             host_key: host_key.clone(),
@@ -807,13 +810,16 @@ mod tests {
             relay: relay.map(str::to_owned),
             device: DeviceId::new(),
         };
+        open().await;
         // Its device changed, its relay did not: the connection stays, for
         // the next go to take again.
-        let left = carried(relay).changed(Some(&machine(Some(relay)))).await;
+        let mut carried = held.carried(Some(relay.to_owned()));
+        held.leave(&mut carried, Some(&machine(Some(relay))));
+        drop(carried);
         tokio::task::yield_now().await;
         assert_eq!(kept(dialler).await, 1, "kept for the next go");
-        // One that does not take it, as it went by the door, lets it go.
-        drop(left.expect("left for the next go"));
+        // A next go that does not take it, as it went by the door, lets it go.
+        held.left = None;
         let gone = async {
             while kept(dialler).await > 0 {
                 tokio::task::yield_now().await;
@@ -821,20 +827,12 @@ mod tests {
         };
         let gone = tokio::time::timeout(Duration::from_secs(5), gone).await;
         gone.expect("let go of as nobody takes it");
-        // Its relay went: the connection goes with it at once.
-        let port = (dialler
-            .port_kept(seed.clone(), &host_key, relay, None)
-            .await)
-            .unwrap();
-        let answered = tokio::time::timeout(Duration::from_secs(20), get(port)).await;
-        assert!(
-            answered
-                .expect("the door answers again")
-                .ends_with("the door")
-        );
-        assert_eq!(kept(dialler).await, 1);
-        let left = carried(relay).changed(Some(&machine(None))).await;
-        assert!(left.is_none());
+        // Its relay went: the road lets the connection go as it ends.
+        open().await;
+        let mut carried = held.carried(Some(relay.to_owned()));
+        held.leave(&mut carried, Some(&machine(None)));
+        assert!(held.left.is_none(), "nothing left for a next go");
+        carried.release().await;
         assert_eq!(kept(dialler).await, 0, "let go of");
     }
 
