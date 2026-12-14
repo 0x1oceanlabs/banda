@@ -140,6 +140,23 @@ export const Card = memo(function Card({
     }),
     [frame]
   )
+  // Each Pane's doors, made once for what they say (rows 97 and 98).
+  const doors = useMemo(
+    () =>
+      new Map(
+        every.map((entry) => [
+          entry.id,
+          <Doors
+            key={entry.id}
+            entry={entry.id}
+            zoomed={entry.id === zoomed}
+            away={away.has(entry.id)}
+            frame={own}
+          />,
+        ])
+      ),
+    [every, zoomed, away, own]
+  )
   const asked = useSelected(closing.subscribe, closing.get)
   // Each tile is told whether it shows, as the Strip tells its own (ADR
   // 0088, decision 4): a Pane behind another tab draws nothing.
@@ -374,25 +391,25 @@ export const Card = memo(function Card({
                 mixed={place !== undefined && !tabs}
                 frame={own}
                 actions={
-                  place && entry === lead && !tabs && !zoom ? (
-                    head
-                  ) : place && (entry !== thread || entry.id === zoom) ? (
-                    <Doors
-                      entry={entry.id}
-                      zoomed={entry.id === zoom}
-                      frame={own}
-                    />
-                  ) : undefined
+                  !place
+                    ? undefined
+                    : entry === lead
+                      ? zoom
+                        ? doors.get(entry.id)
+                        : tabs
+                          ? undefined
+                          : head
+                      : doors.get(entry.id)
                 }
                 hidden={!place}
                 noRoom={one}
                 card={
                   !place
                     ? "tab"
-                    : entry.id === zoom
-                      ? "whole"
-                      : entry === lead
-                        ? "lead"
+                    : entry === lead
+                      ? "lead"
+                      : entry.id === zoom
+                        ? "whole"
                         : tabs
                           ? "tab"
                           : "whole"

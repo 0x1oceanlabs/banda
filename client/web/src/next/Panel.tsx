@@ -37,7 +37,7 @@ import { othersOf } from "../launcher"
 import { KINDS, nameOf } from "../registry"
 import { paneOf } from "../tiling/card"
 import type { Entry } from "../tiling/model"
-import { type Frame, handleOf } from "../tiling/PaneFrame"
+import { type Frame, handleOf, menuOf } from "../tiling/PaneFrame"
 
 /** +: a menu of the Panes a Person can start, but a new Task, which is
  * New's; the list New's start offers as "or open" (`othersOf`). What
@@ -193,41 +193,44 @@ export function Side({
 /**
  * The Pane's own two doors in its header, in the new window (rows 97 and
  * 98): over the whole window, the sidebar and the card, and back
- * (`pane.zoom`, the window's zoom); in a window of its own
+ * (`pane.zoom`, the window's zoom); in a window of its own and back
  * (`pane.pop-out`). Each runs its key's action on the Pane, given the
- * focus first.
+ * focus first (`menuOf`). A Pane away has only the way back.
  */
 export function Doors({
   entry,
   zoomed,
+  away,
   frame,
 }: {
   entry: string
   zoomed: boolean
+  away: boolean
   frame: Frame
 }) {
   const keyOf = useKeyLabel()
-  const run = (action: string) =>
-    void Promise.resolve(frame.focus(entry)).then(() => frame.run(action))
+  const { run } = useMemo(() => menuOf(frame, entry), [frame, entry])
   const said = (words: string, action: string) => {
     const key = keyOf(action)
     return key ? `${words} · ${key}` : words
   }
   return (
     <>
+      {!away && (
+        <Tool
+          says={said(
+            zoomed ? "Back in the card" : "Over the whole window",
+            "pane.zoom"
+          )}
+          pressed={zoomed}
+          onClick={() => run("pane.zoom")}
+        >
+          {zoomed ? <ShrinkIcon /> : <ExpandIcon />}
+        </Tool>
+      )}
       <Tool
-        says={said(
-          zoomed ? "Back in the card" : "Over the whole window",
-          "pane.zoom"
-        )}
-        pressed={zoomed}
-        onClick={() => run("pane.zoom")}
-      >
-        {zoomed ? <ShrinkIcon /> : <ExpandIcon />}
-      </Tool>
-      <Tool
-        says="In a window of its own"
-        pressed={false}
+        says={away ? "Back here" : "In a window of its own"}
+        pressed={away}
         onClick={() => run("pane.pop-out")}
       >
         <SquareArrowOutUpRightIcon />
