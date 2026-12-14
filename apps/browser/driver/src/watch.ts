@@ -19,6 +19,7 @@ import type { Driving, Watched as Told } from "@banda/contract/browser"
 import type { CDPSession, Page } from "playwright-core"
 import { EDGE } from "./capture"
 import type { Dialogs } from "./dialogs"
+import { goesFrom } from "./page"
 
 /** What a watcher's Pane is: its size in CSS pixels, its screen's scale,
  * and whether it is a phone's. */
@@ -329,10 +330,10 @@ export async function watched(
       const history = await session
         .send("Page.getNavigationHistory")
         .catch(() => undefined)
-      const now: Place = { url: info.url, title }
-      if (history) {
-        now.back = history.currentIndex > 0
-        now.forward = history.currentIndex < history.entries.length - 1
+      const now: Place = {
+        url: info.url,
+        title,
+        ...(history && goesFrom(history)),
       }
       if (over || same(now, at)) return
       at = now

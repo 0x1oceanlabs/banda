@@ -23,6 +23,16 @@ export const SETTLING = 300
 /** Where `browser_navigate` goes in a tab's history, not to an address. */
 export const HISTORY = new Set(["back", "forward", "reload"])
 
+/** Where a tab's history goes from its page, as Chromium's
+ * `Page.getNavigationHistory` answers. */
+export const goesFrom = (history: {
+  currentIndex: number
+  entries: unknown[]
+}) => ({
+  back: history.currentIndex > 0,
+  forward: history.currentIndex < history.entries.length - 1,
+})
+
 /** Whether a tab has somewhere to go back or forward to. */
 export type History = {
   canGoBack(): boolean | Promise<boolean>
