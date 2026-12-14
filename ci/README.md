@@ -245,9 +245,10 @@ runner, free for a public repository. It is not a merge gate.
 
 `.github/workflows/two-way.yml` runs `ci/two-way.sh` (ADR 0183, decision
 8): the last Stable's `banda`, from its release, serves and this commit's
-calls it, then the other way, in ci/Dockerfile's Ubuntu. Each way a
-session opens, a Project's Tasks are listed, and a method the engine
-lacks is refused with words that say which Banda to update. It runs on
+calls it, then the other way. No method of the Stable's may be gone;
+each way a session opens and a Project's Tasks are listed; and a method
+the Stable's engine lacks is refused with words that say which Banda to
+update. It runs on
 each push to main and on a PR that changes the kernel, the engine, an
 App, the platform or the generated contract. It is not a merge gate:
 `scripts/promote.mjs` refuses a Dev whose run is not green at its

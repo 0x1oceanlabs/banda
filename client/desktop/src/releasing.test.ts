@@ -360,13 +360,23 @@ test("promote says what a workflow said at the Dev: at it, after a cancelled run
       github: (method: string, path: string) => Promise<unknown>,
       repo: string,
       commit: { sha: string; date: string },
-      workflow: string,
-      event?: string
+      workflow: string
     ) => Promise<{ conclusion?: string; said: string }>
   }
-  type Run = { head_sha: string; status: string; conclusion: string | null }
-  const run = (head_sha: string, conclusion: string | null, at: string) => ({
+  type Run = {
+    head_sha: string
+    status: string
+    conclusion: string | null
+    event: string
+  }
+  const run = (
+    head_sha: string,
+    conclusion: string | null,
+    at: string,
+    event = "push"
+  ) => ({
     head_sha,
+    event,
     status: conclusion ? "completed" : "in_progress",
     conclusion,
     created_at: at,
@@ -435,12 +445,20 @@ test("promote says what a workflow said at the Dev: at it, after a cancelled run
   expect(await saidAt(github, "o/r", dev, "nope.yml")).toEqual({
     said: "could not be read: 403",
   })
-  // A run by hand counts at its commit alone, never a push beside it.
+  // A run by hand at it counts, as a push's does; a PR's never.
   expect(
-    await saidAt(github, "o/r", dev, "two-way.yml", "workflow_dispatch")
-  ).toEqual({ said: "no workflow_dispatch run at it" })
-  expect(asked).toContainEqual(
-    expect.stringContaining("head_sha=dev&event=workflow_dispatch")
+    await at(
+      run("a", "failure", "1"),
+      run("dev", "success", "2", "workflow_dispatch")
+    )
+  ).toBe("success at it, https://runs/dev")
+  expect(
+    await at(
+      run("a", "failure", "1"),
+      run("dev", "success", "2", "pull_request")
+    )
+  ).toBe(
+    "failure at a, 1 commit before, as it did not run at it: https://runs/a"
   )
 })
 
@@ -503,6 +521,7 @@ test("each day the newest Dev that held is proposed to Roma in one issue, which 
         workflow_runs: [
           {
             head_sha: sha,
+            event: "push",
             status: "completed",
             conclusion: red ? "failure" : "success",
             html_url: `https://runs/${sha}`,

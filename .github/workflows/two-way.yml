@@ -50,13 +50,21 @@ jobs:
           shared-key: linux
           save-if: false
           cache-on-failure: true
-      # A version as a release of this commit would have: above the Stable,
-      # so the new `banda` says which Banda to update.
-      - run: |
-          count=$(git rev-list --count --first-parent HEAD)
-          major=$(sed -n 's/^major = //p' .github/release.toml)
-          from=$(sed -n 's/^from = //p' .github/release.toml)
-          echo "BANDA_VERSION=$major.$((count - from + 1)).0" >> "$GITHUB_ENV"
+      - id: node
+        run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      # The version a release of this commit has (sdk/contract/src/version.ts):
+      # above the Stable, so the new `banda` says which Banda to update.
+      - run: >-
+          node --input-type=module -e "
+          import { readFileSync } from 'node:fs';
+          import { numbersIn, versionAt } from './sdk/contract/src/version.ts';
+          const numbers = numbersIn(readFileSync('.github/release.toml', 'utf8'));
+          console.log('BANDA_VERSION=' + versionAt(Number(process.argv[1]), numbers))"
+          "$(git rev-list --count --first-parent HEAD)" >> "$GITHUB_ENV"
       - run: cargo build --quiet -p banda
       - name: The last Stable's banda
         env:
