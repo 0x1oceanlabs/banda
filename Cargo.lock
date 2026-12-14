@@ -868,14 +868,12 @@ dependencies = [
  "async-trait",
  "axum",
  "banda-base",
+ "banda-system",
  "base64 0.23.1",
  "dirs",
  "dunce",
  "futures",
  "getrandom 0.4.4",
- "notify-debouncer-full",
- "process-wrap",
- "reqwest 0.12.28",
  "ring",
  "rusqlite",
  "rustix",
@@ -893,9 +891,6 @@ dependencies = [
  "tracing",
  "ts-rs",
  "uuid",
- "windows",
- "windows-registry",
- "zbus",
  "zeroize",
  "zstd",
 ]
@@ -1132,6 +1127,26 @@ version = "0.1.0"
 dependencies = [
  "dunce",
  "tempfile",
+]
+
+[[package]]
+name = "banda-system"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "dunce",
+ "notify-debouncer-full",
+ "process-wrap",
+ "reqwest 0.12.28",
+ "rustix",
+ "sysinfo",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+ "windows",
+ "windows-registry",
+ "zbus",
 ]
 
 [[package]]

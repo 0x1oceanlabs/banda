@@ -63,8 +63,9 @@ const NOT_THE_MODULE: [(&str, &str); 1] = [
 #[test]
 fn the_kernel_names_no_module() {
     let mut files = Vec::new();
-    // `base` is the kernel's too: its words that run without it.
-    for part in ["src", "base/src"] {
+    // `base` and `system` are the kernel's too: its words that run
+    // without it, and the system layer under it.
+    for part in ["src", "base/src", "system/src"] {
         sources(
             &Path::new(env!("CARGO_MANIFEST_DIR")).join(part),
             &mut files,
@@ -206,8 +207,8 @@ const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
     // The terminals a machine keeps running.
     ("kernel/src/hands.rs", 7),
     // A file's copy, made beneath a folder: no Task's Copy.
-    ("kernel/src/host.rs", 1),
-    ("kernel/src/host/beneath.rs", 17),
+    ("kernel/system/src/host.rs", 1),
+    ("kernel/system/src/host/beneath.rs", 17),
     // The Copies a Project keeps, and the Thread a pass acts for.
     ("kernel/src/kernel.rs", 13),
     // A Pane's variable, a Copy's names and a terminal, at the crate's
@@ -235,8 +236,8 @@ const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
     // The Copies of a Project's scope.
     ("kernel/src/scopes.rs", 10),
     // A process started on a terminal.
-    ("kernel/src/started.rs", 2),
-    ("kernel/src/started/unix.rs", 5),
+    ("kernel/system/src/started.rs", 2),
+    ("kernel/system/src/started/unix.rs", 5),
     // The copy of a database a store's change starts from: no Copy.
     ("kernel/src/store.rs", 4),
     ("kernel/src/store/before.rs", 10),
@@ -248,7 +249,11 @@ const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
 fn the_kernel_says_the_products_words_only_where_the_list_holds() {
     let kernel = repository().join("kernel");
     let found = counted(
-        &[kernel.join("src"), kernel.join("base/src")],
+        &[
+            kernel.join("src"),
+            kernel.join("base/src"),
+            kernel.join("system/src"),
+        ],
         |_, _, code| product_words(code),
     );
     falls(
@@ -727,14 +732,12 @@ const KERNEL_DEPENDENCIES: &[&str] = &[
     "async-trait",
     "axum",
     "banda-base",
+    "banda-system",
     "base64",
     "dirs",
     "dunce",
     "futures",
     "getrandom",
-    "notify-debouncer-full",
-    "process-wrap",
-    "reqwest",
     "ring",
     "rusqlite",
     "rustix",
@@ -751,15 +754,35 @@ const KERNEL_DEPENDENCIES: &[&str] = &[
     "tracing",
     "ts-rs",
     "uuid",
-    "windows",
-    "windows-registry",
-    "zbus",
     "zeroize",
     "zstd",
 ];
 
-#[test]
-fn the_kernel_builds_with_the_crates_listed_alone() {
+/// The crates the system layer builds with (#3391), on every system, by
+/// their packages' names: what the kernel built with for the files that
+/// came out of it, and none of Banda's, which
+/// `the_system_layer_depends_on_no_crate_of_banda` holds. A list that only
+/// falls.
+// list: system-dependencies
+const SYSTEM_DEPENDENCIES: &[&str] = &[
+    "dirs",
+    "dunce",
+    "notify-debouncer-full",
+    "process-wrap",
+    "reqwest",
+    "rustix",
+    "sysinfo",
+    "tokio",
+    "tracing",
+    "uuid",
+    "windows",
+    "windows-registry",
+    "zbus",
+];
+
+/// The crates the manifests of `crates` build with, on every system, by
+/// their packages' names, sorted and once each.
+fn built_with(crates: &[&str]) -> Vec<String> {
     // The crates a table of dependencies names, by package.
     let names = |table: Option<&toml::Value>| -> Vec<String> {
         (table.and_then(toml::Value::as_table).into_iter())
@@ -771,7 +794,7 @@ fn the_kernel_builds_with_the_crates_listed_alone() {
             .collect()
     };
     let mut found = Vec::new();
-    for crate_ in ["kernel", "kernel/base"] {
+    for crate_ in crates {
         let manifest = repository().join(crate_).join("Cargo.toml");
         let manifest =
             toml::Value::Table(std::fs::read_to_string(manifest).unwrap().parse().unwrap());
@@ -786,10 +809,35 @@ fn the_kernel_builds_with_the_crates_listed_alone() {
     }
     found.sort();
     found.dedup();
+    found
+}
+
+#[test]
+fn the_kernel_builds_with_the_crates_listed_alone() {
     assert_eq!(
-        found, KERNEL_DEPENDENCIES,
+        built_with(&["kernel", "kernel/base"]),
+        KERNEL_DEPENDENCIES,
         "a crate the kernel takes on is a module's first, or Roma's word; one it drops leaves the list"
     );
+}
+
+#[test]
+fn the_system_layer_builds_with_the_crates_listed_alone() {
+    assert_eq!(
+        built_with(&["kernel/system"]),
+        SYSTEM_DEPENDENCIES,
+        "a crate the system layer takes on is Roma's word; one it drops leaves the list"
+    );
+}
+
+/// The system layer is under the kernel (#3391): it takes no crate of
+/// Banda's, so neither the kernel nor a module's word reaches into it.
+#[test]
+fn the_system_layer_depends_on_no_crate_of_banda() {
+    let banda: Vec<String> = (built_with(&["kernel/system"]).into_iter())
+        .filter(|name| name.starts_with("banda"))
+        .collect();
+    assert_eq!(banda, Vec::<String>::new(), "kernel/system/Cargo.toml");
 }
 
 /// Only the network module's engine crate depends on iroh (ADR 0177,
@@ -941,7 +989,7 @@ const UNBOUNDED_CHANNELS: &[(&str, usize)] = &[
     // wait. A bound would hold an async task on a thread's queue (#3377).
     ("kernel/src/store.rs", 1),
     // What a watch of folders hears changed, to its hearer.
-    ("kernel/src/watching.rs", 1),
+    ("kernel/system/src/watching.rs", 1),
     // The lines to an App's server's stdin: an ask that awaits its
     // answer, a tell, or an answer to the server's own ask. A bound would
     // make the stdout reader wait on a full queue while the child waits
@@ -1046,7 +1094,7 @@ fn connects(code: &str) -> usize {
 // list: kernel-connections-out
 const CONNECTIONS_OUT: &[(&str, usize)] = &[
     // The engine's one HTTPS client, which the rest take.
-    ("kernel/src/https.rs", 1),
+    ("kernel/system/src/https.rs", 1),
     // The Chromium the browser module downloads.
     ("apps/browser/engine/src/chromium.rs", 1),
     // GitHub's GraphQL API, for pull requests.
@@ -1293,15 +1341,12 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/src/export", 1),
     ("kernel/src/fence", 8),
     ("kernel/src/foreign", 5),
-    ("kernel/src/gh", 5),
     ("kernel/src/handed", 6),
     ("kernel/src/hands", 10),
     ("kernel/src/held", 1),
-    ("kernel/src/host", 63),
-    ("kernel/src/https", 2),
     ("kernel/src/ids", 10),
     ("kernel/src/kernel", 37),
-    ("kernel/src/lib", 37),
+    ("kernel/src/lib", 40),
     ("kernel/src/listens", 3),
     ("kernel/src/members", 17),
     ("kernel/src/methods", 51),
@@ -1310,7 +1355,6 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/src/outbox", 22),
     ("kernel/src/passes", 4),
     ("kernel/src/peers", 24),
-    ("kernel/src/processes", 6),
     ("kernel/src/project", 115),
     ("kernel/src/projects", 18),
     ("kernel/src/pty", 16),
@@ -1319,24 +1363,57 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/src/router", 11),
     ("kernel/src/scopes", 18),
     ("kernel/src/sign", 16),
-    ("kernel/src/started", 15),
     ("kernel/src/store", 16),
     ("kernel/src/tables", 5),
-    ("kernel/src/watching", 6),
     ("kernel/src/window", 8),
     ("kernel/src/working", 10),
 ];
 
-#[test]
-fn the_kernels_modules_show_no_more_than_the_list_holds() {
-    let kernel = ["kernel/src", "kernel/base/src"].map(|folder| repository().join(folder));
+/// The system layer's surface (#3391), by module as the kernel's is: it
+/// came out of the kernel whole, so it starts at what it showed there,
+/// and only falls. The kernel shows the same names again till modules
+/// take them from `banda-system` itself.
+// list: system-pub-items
+const SYSTEM_PUB_ITEMS: &[(&str, usize)] = &[
+    ("kernel/system/src/gh", 5),
+    ("kernel/system/src/host", 65),
+    ("kernel/system/src/https", 2),
+    ("kernel/system/src/lib", 8),
+    ("kernel/system/src/processes", 6),
+    ("kernel/system/src/started", 15),
+    ("kernel/system/src/watching", 9),
+];
+
+/// The names each module of `folders` shows, by module: a file with the
+/// folder of its children.
+fn shown(folders: &[&str]) -> BTreeMap<String, usize> {
+    let folders: Vec<PathBuf> = folders
+        .iter()
+        .map(|folder| repository().join(folder))
+        .collect();
     let mut found = BTreeMap::new();
-    for (file, shown) in counted(&kernel, |_, _, code| pub_items(code)) {
+    for (file, shown) in counted(&folders, |_, _, code| pub_items(code)) {
         let (folder, rest) = file.split_at(file.find("/src/").unwrap() + 5);
         let module = rest.split(['/', '.']).next().unwrap();
         *found.entry(format!("{folder}{module}")).or_default() += shown;
     }
+    found
+}
+
+#[test]
+fn the_kernels_modules_show_no_more_than_the_list_holds() {
+    let found = shown(&["kernel/src", "kernel/base/src"]);
     falls(found, PUB_ITEMS, "the names the kernel's modules show");
+}
+
+#[test]
+fn the_system_layers_modules_show_no_more_than_the_list_holds() {
+    let found = shown(&["kernel/system/src"]);
+    falls(
+        found,
+        SYSTEM_PUB_ITEMS,
+        "the names the system layer's modules show",
+    );
 }
 
 #[test]
@@ -1462,8 +1539,8 @@ const FILE_WRITES: &[(&str, usize)] = &[
     // data moved once, a store as it was before an update's steps
     // (#3215), and the host's writes the rest take.
     ("kernel/src/backup.rs", 2),
-    ("kernel/src/host.rs", 9),
-    ("kernel/src/host/beneath.rs", 5),
+    ("kernel/system/src/host.rs", 9),
+    ("kernel/system/src/host/beneath.rs", 5),
     ("kernel/src/old.rs", 9),
     ("kernel/src/passes.rs", 4),
     ("kernel/src/project.rs", 10),
@@ -1615,7 +1692,7 @@ const HOME_READERS: &[(&str, usize)] = &[
     // The kernel: `~` in a new Project's path, and gh's config, which
     // says whose a folder's code is.
     ("kernel/src/foreign.rs", 1),
-    ("kernel/src/gh.rs", 1),
+    ("kernel/system/src/gh.rs", 1),
     ("kernel/src/projects.rs", 1),
     // The Harnesses: each one's home, CLI and journals in the Person's.
     ("platform/harnesses/engine/src/accounts/omarchy.rs", 1),
@@ -1797,7 +1874,7 @@ fn each_file_of_the_kernel_has_its_line() {
         .filter_map(|line| line.strip_prefix("| `")?.split_once('`'))
         .map(|(name, _)| name.to_owned())
         .collect();
-    assert!(modules.len() > 40, "kernel/src/lib.rs declares its modules");
+    assert!(modules.len() > 30, "kernel/src/lib.rs declares its modules");
     modules.sort();
     assert_eq!(
         lines, modules,

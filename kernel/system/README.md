@@ -1,0 +1,37 @@
+# The system layer
+
+`banda-system`: the machine's ways where the engine needs them alike on
+every system, under the kernel. It knows no Project and no module, and
+takes no crate of Banda's; the kernel depends on it, never the other way
+(#3391). [The kernel's page](../README.md) is the part it serves.
+
+It came out of the kernel whole, and the kernel shows its names as they
+were (`banda_kernel::host`, `banda_kernel::Started`, …), so a module
+reaches it as before. Modules taking it from `banda-system` itself, and
+the kernel's re-exports going, is the next step.
+
+## Its files
+
+| File | What it holds |
+|---|---|
+| `lib.rs` | The crate's names, `BANDA_BIN`'s variable, and Banda's version as the engine tells it |
+| `gh.rs` | gh's sign-in as gh keeps it: the account and token a trusted Project's Harnesses get |
+| `host.rs` | The host system's ways, alike on each (ADR 0090): PATH, starts, paths, whole writes; `host/beneath.rs` copies beneath Banda's folders through no link, `host/windows.rs` holds Windows' ways |
+| `https.rs` | The one HTTPS client for the requests the engine makes itself: TLS, proxies |
+| `processes.rs` | This user's processes, each known by number and start, so none another took is signalled (Unix) |
+| `started.rs` | What an environment hands back for each program it starts, and the handle that stops it; `started/` per system |
+| `watching.rs` | One watcher of folders for the whole engine (ADR 0073) |
+
+## Checks
+
+`kernel/tests/architecture.rs` holds it:
+
+- **What it builds with.** The crates it builds with are a list that only
+  falls (`system-dependencies`), and none of them is Banda's
+  (`the_system_layer_depends_on_no_crate_of_banda`).
+- **What its modules show.** Each module's `pub` names are a list that
+  only falls (`system-pub-items`), as the kernel's are.
+- **The kernel's lists.** It is counted in them as the kernel is: its
+  lines (`kernel-lines`), the product's words, and the repository's lists
+  of what writes files, connects out, reads the home or makes an
+  unbounded channel.

@@ -31,11 +31,9 @@
 //! - [`Reach`] is the path guard: where a path a call names is, and
 //!   whether its caller may reach it. [`ModuleProject::watch`] watches
 //!   folders (ADR 0073, decision 14).
-//! - [`https`] is the one client for the requests the engine makes itself.
-//! - [`gh`] reads gh's sign-in where gh keeps it, with no program run.
-//! - [`host`] is the host system's ways where the engine needs them alike:
-//!   the PATH a program is found on, how paths compare, the names Windows
-//!   refuses, a file renamed into place (ADR 0090, decision 3).
+//! - [`host`], [`https`], [`gh`], [`processes`], [`Started`] and
+//!   [`Watch`] are the system layer, `banda-system` (`kernel/system`),
+//!   shown here as they were (#3391).
 //! - [`Environment`] is the port every program a Project runs starts
 //!   through ([`ModuleProject::environment`], ADR 0084). It hands back
 //!   the handle that stops what it started ([`Started`]), and a
@@ -61,12 +59,9 @@ mod events;
 mod export;
 mod fence;
 mod foreign;
-pub mod gh;
 mod handed;
 mod hands;
 mod held;
-pub mod host;
-pub mod https;
 mod ids;
 mod kernel;
 mod listens;
@@ -79,7 +74,6 @@ mod outbox;
 mod passes;
 mod peers;
 #[cfg(unix)]
-pub mod processes;
 mod project;
 mod projects;
 mod pty;
@@ -88,10 +82,8 @@ mod registry;
 mod router;
 mod scopes;
 mod sign;
-mod started;
 mod store;
 mod tables;
-mod watching;
 mod window;
 mod working;
 
@@ -99,6 +91,12 @@ pub use access::{Caller, Carried, Right};
 pub use apps::{App, AppMethods};
 pub use backup::{Contents, FORMAT, Held, Landing, Opening, SealedFor, Sealer, Sealing, Wrapped};
 pub use banda_base::{decode, decode_strictly, id};
+// The system layer, moved out whole (#3391): what a module reaches of it
+// is as it was. Its own module goes the next step.
+use banda_system::watching;
+pub use banda_system::{
+    BANDA_VARIABLE, Changed, Started, Watch, gh, host, https, processes, set_version, version,
+};
 pub use copies::{
     Bundled, Copier, Left, LeftOut, Lost, Made, ProjectCopy, copy_at, named as copy_named,
 };
@@ -134,10 +132,8 @@ pub use router::{NO_COPY, takes_copy};
 pub use schemars;
 pub use scopes::KernelBuilder;
 pub use sign::{PictureKind, Sign, SignColor, SignKind, SignPick};
-pub use started::Started;
 pub use store::{Answer, Tx, stepped_at, try_steps};
 pub use tables::module_name;
-pub use watching::{Changed, Watch};
 pub use window::{Can, WindowRequest};
 pub use working::{AtWork, Drains, Working};
 
@@ -194,14 +190,6 @@ pub const TOKEN_VARIABLE: &str = "BANDA_TOKEN";
 /// The variable that says where the engine that gave the pass listens.
 pub const ENGINE_VARIABLE: &str = "BANDA_ENGINE";
 
-/// The variable that names this Banda's own `banda` to what the engine
-/// starts, a terminal's program or a Harness's process, which all they
-/// start inherits: a Banda's command among the Person's runs it when it is
-/// called as `banda`, so inside a Banda `banda` is the Banda one is in
-/// even where a shell put another first on its PATH (ADR 0141, decision
-/// 4; [`host::inside`]).
-pub const BANDA_VARIABLE: &str = "BANDA_BIN";
-
 /// The variables that hand `banda` `pass`, from the engine at `engine`.
 pub fn pass_env(pass: String, engine: String) -> [(&'static str, String); 2] {
     [(TOKEN_VARIABLE, pass), (ENGINE_VARIABLE, engine)]
@@ -212,20 +200,6 @@ pub fn pass_env(pass: String, engine: String) -> [(&'static str, String); 2] {
 /// contract takes it from here, `generated/PROTOCOL.ts`, and copies it
 /// nowhere by hand (ADR 0082, decision 14).
 pub(crate) const PROTOCOL: u32 = 1;
-
-static VERSION: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
-
-/// Banda's version, as its app says it (ADR 0033, decision 2): the one
-/// the engine was built with (`engine/build.rs`), told as it starts, so a
-/// new version rebuilds the engine alone. The workspace's until then.
-pub fn version() -> &'static str {
-    VERSION.get().copied().unwrap_or(env!("CARGO_PKG_VERSION"))
-}
-
-/// Tells the modules Banda's version; the engine does, once, as it starts.
-pub fn set_version(version: &'static str) {
-    let _ = VERSION.set(version);
-}
 
 /// Which Banda an engine is, as `BANDA_CHANNEL` named it when it was built
 /// (ADR 0033, decision 1): Banda, Banda Dev, or a build from a checkout.
