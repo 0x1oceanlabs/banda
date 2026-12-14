@@ -21,6 +21,10 @@ export const markOf = (chime: Chime) => (
   <BandaMark variant="agent" state={chime} playful={0} news />
 )
 
+/** A toast's answer, which wraps rather than leave the toast. */
+const ANSWER =
+  "h-auto! min-h-6 max-w-full py-1! text-left whitespace-normal! wrap-anywhere"
+
 /**
  * Shows a notice in Sonner's toast (ADR 0048, ADR 0056, decision 2): its
  * Mark, its code line and words, and its buttons, each running its
@@ -42,16 +46,16 @@ export function toastTold(
     testId: String(id),
     duration: LIFE[told.kind],
     closeButton: told.close === true,
+    // A row that wraps: short answers stay beside the text, a long one
+    // goes below it and wraps inside the toast (#1385).
     className: [
-      "grid! grid-cols-[auto_minmax(0,1fr)] items-start! [&>[data-content]]:col-start-2 [&>[data-content]]:min-w-0",
+      "flex-wrap! [&>[data-content]]:min-w-0 [&>[data-content]]:flex-[1_1_12rem]",
       opens ? "cursor-pointer" : "",
     ].join(" "),
     classNames: {
       description: "line-clamp-3 whitespace-pre-line wrap-anywhere",
-      actionButton:
-        "col-start-2 ml-0! h-auto! min-h-6 max-w-full justify-self-end py-1! text-left whitespace-normal! wrap-anywhere",
-      cancelButton:
-        "col-start-2 ml-0! h-auto! min-h-6 max-w-full justify-self-end py-1! text-left whitespace-normal! wrap-anywhere",
+      actionButton: ANSWER,
+      cancelButton: ANSWER,
     },
     icon: markOf(told.kind),
     description: (
