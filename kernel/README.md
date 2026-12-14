@@ -729,8 +729,14 @@ The kernel holds only what every module needs, and it names no module.
   Person touched it. All need the right to run as the Person, so no
   Agent holds, answers or touches them. Many windows hold the road at
   once, one for each session; a session that takes it again ends its
-  own earlier hold. A request goes to the window touched last among
-  those that can, else to the newest that can, and to that one only:
+  own earlier hold. A window is its Person's, by the name the machine
+  knows them by, and a request goes only to a window of the Person its
+  caller stands as (`Members::own`: an Agent's, the Person who started
+  its Task; refused where that is not known on a machine of more than
+  one member), never another member's (#3375). Among theirs it goes to
+  the window touched last of those that can, else to the newest that
+  can, and to that one only; only that window, in its session, answers
+  it:
   one that stops hearing refuses what it was asked, which may have run,
   and no other is asked in its place. `touched` marks only the session
   that calls it (`window::SESSION`, which the API's session sets around

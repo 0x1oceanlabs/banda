@@ -1415,9 +1415,8 @@ impl ModuleProject {
         within: Duration,
     ) -> Result<Value, Refusal> {
         let method = format!("{}.{what}", self.module);
-        let whose = self.project.members().own(&by)?;
-        let window = &self.project.window;
-        (window.ask(need, method, self.project.id, by, whose, params, within)).await
+        let (window, members) = (&self.project.window, self.project.members());
+        (window.ask(need, method, self.project.id, by, members, params, within)).await
     }
 
     /// Watches `dirs`, each by itself, until the [`Watch`](crate::Watch)
@@ -1429,9 +1428,10 @@ impl ModuleProject {
 
     /// Whether a window that can do `need` is open to ask: a module's own
     /// work that only a window does, or that only a window shows, waits
-    /// for one.
-    pub fn window_open(&self, need: crate::Can) -> bool {
-        self.project.window.open(need)
+    /// for one, anyone's; a call's asks of `by`'s, the one
+    /// [`Call::ask_window`] asks (#3375).
+    pub fn window_open(&self, need: crate::Can, by: Option<&crate::Participant>) -> bool {
+        (self.project.window).open(need, self.project.members(), by)
     }
 
     /// Takes for `worker`, a worker outside the engine, the first ready
