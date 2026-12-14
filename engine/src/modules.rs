@@ -571,7 +571,10 @@ mod tests {
         let modules: BTreeMap<String, String> = (offers().into_iter())
             .map(|offer| (offer.manifest.id, offer.manifest.name))
             .collect();
-        assert_eq!(table, modules, "GLOSSARY.md's table of modules, and their app.toml");
+        assert_eq!(
+            table, modules,
+            "GLOSSARY.md's table of modules, and their app.toml"
+        );
     }
 
     /// The kernel lets a module's SQL reach the legacy prefixes its engine
