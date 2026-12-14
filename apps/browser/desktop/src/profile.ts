@@ -113,10 +113,12 @@ export function keepProfile(
       })
     }
   )
-  profile.on("will-download", (event, item, from) => {
+  // A download made again comes from no page (`downloadURL`).
+  profile.on("will-download", (event, item, from?: WebContents) => {
     const url = item.getURL()
     const file = localFile(url)
-    if (!file || passing.delete(url) || !mine(from)) return keep(window, item)
+    if (!file || !from || passing.delete(url) || !mine(from))
+      return keep(window, item)
     // A local file Chromium will not show, from the Person's own tab: its
     // Pane shows it in Banda where it can, and nothing is written; where
     // it cannot, or no Pane answers in time, it is downloaded again and
