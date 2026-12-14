@@ -1,7 +1,7 @@
 import { Node } from "@tiptap/core"
 import { closeHistory } from "@tiptap/pm/history"
 import type { Transaction } from "@tiptap/pm/state"
-import { type ChipKind, KINDS } from "@banda/ui/lib/prompt"
+import { type ChipKind, KINDS, sourceOf } from "@banda/ui/lib/prompt"
 
 /**
  * A chip in a prompt (ADR 0015, decision 2): one atom, which the caret
@@ -32,6 +32,12 @@ export const Chip = Node.create({
   },
   parseHTML() {
     return [{ tag: "span[data-chip]" }]
+  },
+  // Where the document is drawn outside the editor's view, as a copy, a
+  // drag or a send takes it (#495): what the chip writes, as the text
+  // copy says it.
+  renderHTML({ node, HTMLAttributes }) {
+    return ["span", HTMLAttributes, sourceOf(node)]
   },
   // However it goes, a chip's removal is a step of its own to undo, apart
   // from the typing before and after it.
