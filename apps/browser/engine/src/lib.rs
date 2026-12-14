@@ -1100,9 +1100,12 @@ banda_kernel::methods! {
         /// the one said last. Each tab says where its page is, the Agent
         /// whose call came to it last and its step, the Question that
         /// asks for a site, the Agent the Person stopped, and the Agent
-        /// that handed them the tab. It starts no browser: while none
-        /// runs the list is empty. It takes no pictures and lays no page
-        /// out. Dropping the stream ends it. Only the Person follows.
+        /// that handed them the tab. It says too each tab the Person lent
+        /// from their window whose site an Agent's Task asks for, as
+        /// `place: window` with that Question (#3027). It starts no
+        /// browser: while none runs it lists no machine tab. It takes no
+        /// pictures and lays no page out. Dropping the stream ends it.
+        /// Only the Person follows.
         stream following(Nothing) -> Vec<SeenTab>, Read;
         /// The Pane drew a frame of its watch, so the latest there is
         /// then comes next: a slow watcher misses frames, and none waits

@@ -233,7 +233,10 @@ PR.
     (`apps/browser/engine/src/following.rs`). To the Person, each tab
     in it, and in `browser.tabs`, says `driving`, the Agent whose call
     came to it last and its step, `asks` and `question`, `stopped` and
-    `handed`; an Agent's list says none of them. It starts no driver,
+    `handed`; an Agent's list says none of them. It says too each tab
+    the Person lent from their window whose site an Agent's Task asks
+    for, as `place: window` with that Question, which the tab's pill
+    shows and answers as a machine tab's does (#3027). It starts no driver,
     takes no picture and lays no page out. The engine reads the list
     again when what it keeps of the tabs changed, when a site's
     Question began or ended, and when the driver says
