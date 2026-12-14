@@ -25,7 +25,7 @@ mod beneath;
 mod windows;
 
 pub use beneath::copy_beneath;
-pub(crate) use beneath::{Dir, Found};
+pub use beneath::{Dir, Found};
 
 /// What each program the engine starts on Windows starts with:
 /// `CREATE_NEW_PROCESS_GROUP`, and no `CREATE_NO_WINDOW`.
@@ -577,7 +577,7 @@ fn beside(path: &Path, temporary: &Path) -> io::Result<std::fs::File> {
 }
 
 /// Makes the folder `path`, and those above it, where they are not.
-pub(crate) fn folder_made(path: &Path) -> io::Result<()> {
+pub fn folder_made(path: &Path) -> io::Result<()> {
     std::fs::create_dir_all(path)
 }
 

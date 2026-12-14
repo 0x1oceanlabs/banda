@@ -61,7 +61,7 @@ holds are in [`kernel/README.md`](../kernel/README.md).
 | Tables by prefix | A module's SQL reaches only the tables of its own name | `tables.rs` |
 | Identity | A port: which Participant a connection's token names | `api.rs` |
 | Devices | A port for the door: this machine's host key and the devices it paired | `devices.rs` |
-| Environment | A port: where a Project's programs run, and the handle that stops them | `environment.rs`, `started.rs` |
+| Environment | A port: where a Project's programs run, and the handle that stops them | `environment.rs`; `Started` in `kernel/system` |
 | Copies | A Project's Copies, folders made from its own for a Task to work in apart; a call may name one, and a port makes and removes them | `copies.rs` |
 | The fence | What a Harness's programs run behind on Linux, and what its probe found | `fence.rs`, `platform/fence` |
 | Passes | An Agent's token: its Project, its Thread and when it ends | `passes.rs` |
@@ -193,7 +193,7 @@ The detail of each part is beside its code:
 
 ```
 banda/
-  kernel/             Rust: Project, event log, access, registry, API; base/ its IDs and refusal, for code that runs without it
+  kernel/             Rust: Project, event log, access, registry, API; base/ its IDs and refusal, for code that runs without it; system/ the system layer under it: files, processes, watching, HTTPS
   engine/             the banda program: serve (the kernel and its modules), call, follow, look, skill, mcp, menu
   apps/               each App's module, one folder each (ADR 0062, decision 11): the table under Modules
   platform/           what the Apps stand on; it names no App (ADR 0062): its modules are in that table, and beside them

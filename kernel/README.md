@@ -787,12 +787,9 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `export.rs` | An App's export: its events and tables as lines (ADR 0085, decision 10) |
 | `fence.rs` | Whether the fence around a Harness's programs holds where they run (ADR 0083) |
 | `foreign.rs` | Whether a folder looks like code the Person did not write, which decides a new Project's trust |
-| `gh.rs` | gh's sign-in as gh keeps it: the account and token a trusted Project's Harnesses get |
 | `handed.rs` | A Project handed to another machine, as its log says it (ADR 0184, decision 7) |
 | `hands.rs` | What the Person has in hand on this host: open terminals, running commands, the last key |
 | `held.rs` | What waits for an older machine, held until it is newer (ADR 0183, decision 5) |
-| `host.rs` | The host system's ways, alike on each (ADR 0090): PATH, starts, paths, whole writes; `host/beneath.rs` copies beneath Banda's folders through no link, `host/windows.rs` holds Windows' ways |
-| `https.rs` | The one HTTPS client for the requests the engine makes itself: TLS, proxies |
 | `ids.rs` | Who acts: the IDs every part says, from `banda-base` |
 | `kernel.rs` | The kernel: this machine's Projects and the modules that serve them |
 | `listens.rs` | What a module hears of another, as its manifest declares (ADR 0082, decision 2) |
@@ -804,7 +801,6 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `outbox.rs` | Side effects, run from the outbox in order, never from a live subscription |
 | `passes.rs` | An Agent's pass: its Project, its Thread and when it ends |
 | `peers.rs` | The road to the Person's other machines, for what a module carries there (ADR 0166) |
-| `processes.rs` | This user's processes, each known by number and start, so none another took is signalled (Unix) |
 | `project.rs` | A Project: its folder, its data in the engine's, and what is delivered to it |
 | `projects.rs` | The kernel's `projects.*`: Projects added, made, trusted, changed, located, removed |
 | `pty.rs` | The terminal a program runs on, as the environment hands it back |
@@ -813,12 +809,18 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `router.rs` | The router: a call, command, stream or follow to its module, past the wall and the access decision |
 | `scopes.rs` | The scopes: the machine's and each Project's, and where a module's method runs |
 | `sign.rs` | A Project's sign: picked, found in its folder, or letters (ADR 0070) |
-| `started.rs` | What an environment hands back for each program it starts, and the handle that stops it; `started/` per system |
 | `store.rs` | A Project's SQLite with one writer; `store/` holds what runs once its connections close, the fence of a Project handed on, a module turned off in it, and the copy kept before an update's steps |
 | `tables.rs` | Each module reaches only its own tables, by a SQLite authorizer |
-| `watching.rs` | One watcher of folders for the whole engine (ADR 0073) |
 | `window.rs` | The road from a module to the window, for the window's work (ADR 0029) |
 | `working.rs` | How many Turns run on this host, so the engine keeps its machine awake (ADR 0097) |
+
+The system layer under the kernel is a crate of its own, `banda-system`
+in `kernel/system/` (#3391): the host's ways (`host`), gh's sign-in
+(`gh`), the one HTTPS client (`https`), this user's processes
+(`processes`), the handle that stops a started program (`Started`) and
+the one watcher of folders (`watching`). It moved out whole, and the
+kernel shows the same names as before (`banda_kernel::host`, …), so a
+module reaches what it did; [its page](system/README.md) has its files.
 
 ## The command path
 
@@ -1033,10 +1035,12 @@ command (with its ID)
   which writes their one form: what names one elsewhere is a list that
   only falls (`forge-path-elsewhere`; #3484).
   Two more lists only fall (R4-02, R4-03): the crates the kernel and
-  `kernel/base` build with (`kernel-dependencies`, here), and the methods
+  `kernel/base` build with (`kernel-dependencies`, here; the system
+  layer's are `system-dependencies`, none of them Banda's), and the methods
   that act and are no command, so they have no command ID and leave no
   receipt (`acting-without-receipt`, in `engine/src/apps.rs`). Beside
-  them there, the lines of the kernel, with `kernel/base`, and of
+  them there, the lines of the kernel, with `kernel/base` and
+  `kernel/system`, and of
   `engine/src` without their tests each stand under a ceiling well above
   them (`kernel-lines`, `engine-lines`): a signal of growth and no budget
   a slice is pressed under, neither lowered to follow the lines nor
@@ -1045,7 +1049,8 @@ command (with its ID)
   names it shows by `pub` (items, fields, re-exports), a module being a
   file of `kernel/src` or `kernel/base/src` with its children's folder
   (`kernel-pub-items`, #3168): a module grows deeper behind what it
-  shows, and a split that shows more rises it.
+  shows, and a split that shows more rises it. The system layer's
+  modules have their own list (`system-pub-items`, #3391).
   Each check that reads Rust reads it without its tests by one cutter,
   `kernel/tests/cut/mod.rs`, which every crate's check takes in by
   `#[path]`: an item under `#[cfg(test)]` or `#[cfg(all(test, …))]` is cut

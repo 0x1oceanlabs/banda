@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["apps/agents/engine", "apps/browser/engine", "apps/files/engine", "apps/git/engine", "apps/pulls/engine", "apps/terminal/engine", "client/desktop/setup", "engine", "kernel", "kernel/base", "platform/apps/engine", "platform/bytes/engine", "platform/environments", "platform/fence", "platform/forge", "platform/git-cli", "platform/harnesses/engine", "platform/keys/engine", "platform/look/engine", "platform/machines/engine", "platform/network/engine", "platform/problems/engine", "platform/screen/engine", "platform/settings/engine", "platform/sharing/engine", "platform/skill", "platform/theme", "platform/tiling", "platform/tiling/wasm", "platform/updates/engine", "platform/workspaces/engine", "tools/fake-agent"]
+members = ["apps/agents/engine", "apps/browser/engine", "apps/files/engine", "apps/git/engine", "apps/pulls/engine", "apps/terminal/engine", "client/desktop/setup", "engine", "kernel", "kernel/base", "kernel/system", "platform/apps/engine", "platform/bytes/engine", "platform/environments", "platform/fence", "platform/forge", "platform/git-cli", "platform/harnesses/engine", "platform/keys/engine", "platform/look/engine", "platform/machines/engine", "platform/network/engine", "platform/problems/engine", "platform/screen/engine", "platform/settings/engine", "platform/sharing/engine", "platform/skill", "platform/theme", "platform/tiling", "platform/tiling/wasm", "platform/updates/engine", "platform/workspaces/engine", "tools/fake-agent"]
 
 [workspace.package]
 version = "0.1.0"
@@ -97,7 +97,7 @@ rusqlite = { version = "0.41.1", features = ["bundled"] }
 # The few requests the engine makes itself, from its host: Claude Code's
 # limits and what sharing sends (ADR 0043, ADR 0039, ADR 0062 decision 3).
 # rustls with the system's certificates, and the proxy the variables name,
-# or on macOS the system's settings (kernel/src/https.rs).
+# or on macOS the system's settings (kernel/system/src/https.rs).
 reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls-native-roots", "system-proxy"] }
 # Ed25519, for the host key and the devices' keys at the door (ADR 0124):
 # the one rustls already brings.
@@ -154,7 +154,7 @@ windows = { version = "0.62.2", default-features = false, features = ["Win32_Sys
 # is looked for (ADR 0090, decision 3).
 windows-registry = "0.6.1"
 # The Secret Service on the session bus, where gh keeps the Person's GitHub
-# token on Linux: read with no program run (ADR 0083, kernel/src/gh.rs).
+# token on Linux: read with no program run (ADR 0083, kernel/system/src/gh.rs).
 # logind's locks and UPower on the system bus, which keep a machine awake
 # while its Agents work (ADR 0097).
 zbus = { version = "5.19.0", default-features = false, features = ["tokio"] }

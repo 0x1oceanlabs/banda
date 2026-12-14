@@ -2110,7 +2110,8 @@ mod tests {
 
     /// The kernel and the engine's crate say when they have grown much
     /// (R4-03): the lines of their sources without their tests, the
-    /// kernel's with `kernel/base`'s, have a ceiling well above them. It
+    /// kernel's with `kernel/base`'s and `kernel/system`'s (#3391, which
+    /// moved, and shrank nothing), have a ceiling well above them. It
     /// is a signal and no budget (Roma 2026-12-14): a slice is not cut or
     /// pressed to fit under it, and none follows the lines down. What
     /// holds the kernel's shape is who imports whom and what each module
@@ -2139,7 +2140,7 @@ mod tests {
         let wrong: Vec<String> = [
             (
                 "the kernel",
-                lines(&["kernel/src", "kernel/base/src"]),
+                lines(&["kernel/src", "kernel/base/src", "kernel/system/src"]),
                 KERNEL_LINES,
             ),
             ("engine/src", lines(&["engine/src"]), ENGINE_LINES),

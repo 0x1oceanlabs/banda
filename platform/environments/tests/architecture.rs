@@ -71,10 +71,10 @@ const ON_THE_HOST: [(&str, usize); 30] = [
     // The one start under the kernel's `Started::spawn`, on Unix, which
     // every environment's program and Banda's bookkeeping git go through: a
     // process group of its own (ADR 0090, decision 3).
-    ("kernel/src/started/unix.rs", 1),
+    ("kernel/system/src/started/unix.rs", 1),
     // The one start under the kernel's `Started::spawn`, on Windows: a Job
     // Object of its own (ADR 0090, decision 3).
-    ("kernel/src/started/windows.rs", 1),
+    ("kernel/system/src/started/windows.rs", 1),
     // Starts and stops the engine itself as the session's systemd user unit,
     // and asks the login shell its PATH for it, as a client does before any
     // engine runs and as macOS's launchd job does as it starts (ADR 0086,
@@ -132,7 +132,7 @@ const ON_THE_HOST: [(&str, usize); 30] = [
     // Reads the Person's GitHub token with their `gh` on macOS and Windows,
     // where Banda has no fence yet; on Linux the engine reads it where gh
     // keeps it, and runs no `gh` (ADR 0083).
-    ("kernel/src/gh.rs", 1),
+    ("kernel/system/src/gh.rs", 1),
     // Reads pull requests from GitHub with the Person's `gh`, whose sign-in
     // stays on the host, where the fence does not hold; where it holds, it
     // asks GitHub's API itself (ADR 0084, decision 8; ADR 0083).

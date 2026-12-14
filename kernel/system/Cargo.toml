@@ -1,0 +1,39 @@
+[package]
+name = "banda-system"
+description = "The system layer under the kernel: the machine's files, processes and their pipes, watched folders, HTTPS and gh's sign-in, the same on every system."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# It depends on no crate of Banda's: the kernel depends on it, never the
+# other way (kernel/tests/architecture.rs, `system-dependencies`).
+[dependencies]
+dirs.workspace = true
+dunce.workspace = true
+notify-debouncer-full.workspace = true
+reqwest.workspace = true
+rustix = { workspace = true, features = ["fs"] }
+sysinfo.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid = { workspace = true, features = ["v4"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+process-wrap.workspace = true
+windows.workspace = true
+windows-registry.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+# A keyring on a socket of a test's own (src/gh.rs).
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { workspace = true, features = ["p2p"] }
+
+[lints]
+workspace = true

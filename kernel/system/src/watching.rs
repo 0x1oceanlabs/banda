@@ -106,7 +106,7 @@ pub fn watch(dirs: impl IntoIterator<Item = PathBuf>) -> std::io::Result<Watch> 
 /// as it is about to move: Windows moves no folder a watch holds, and
 /// elsewhere one would go on under the old name. Whoever watched one still
 /// does, till it moved ([`Released::moved`]).
-pub(crate) fn let_go_under(folder: &Path) -> Released {
+pub fn let_go_under(folder: &Path) -> Released {
     let dirs = WATCHER.get().map(|watcher| watcher.unwatch_under(folder));
     Released {
         dirs: dirs.unwrap_or_default(),
@@ -115,14 +115,14 @@ pub(crate) fn let_go_under(folder: &Path) -> Released {
 
 /// The folders [`let_go_under`] let go of. Dropped before they moved, as
 /// when a move fails, each still heard is watched again.
-pub(crate) struct Released {
+pub struct Released {
     dirs: Vec<PathBuf>,
 }
 
 impl Released {
     /// They moved: whoever watched one hears to read it again, where it is
     /// gone, and watches it no more.
-    pub(crate) fn moved(mut self) {
+    pub fn moved(mut self) {
         let dirs = std::mem::take(&mut self.dirs);
         if let Some(watcher) = WATCHER.get() {
             watcher.moved(&dirs);
