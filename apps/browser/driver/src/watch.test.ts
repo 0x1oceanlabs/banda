@@ -32,12 +32,21 @@ function tab() {
         }
       if (method === "Page.captureScreenshot") return { data: "sharp" }
       if (method === "Page.getNavigationHistory")
-        return { currentIndex: history.at, entries: [...Array(history.of)] }
+        return {
+          currentIndex: history.at,
+          entries: Array.from({ length: history.of }, (_, at) => ({
+            url:
+              history.blank && at === 0
+                ? "about:blank"
+                : `https://a.test/${at}`,
+          })),
+        }
       return {}
     },
   } as unknown as CDPSession
-  /** The tab's history: how many pages, and which it is on. */
-  const history = { at: 0, of: 1 }
+  /** The tab's history: how many pages, which it is on, and whether
+   * the first is the blank page it began on. */
+  const history = { at: 0, of: 1, blank: false }
   const told: [number, Watching][] = []
   let dialog: Dialog | null = null
   const hearing = new Set<(dialog: Dialog | null) => void>()
@@ -352,6 +361,13 @@ test("a watcher hears where the tab's history goes from its page, as it goes the
   chromium.titled("T", "A")
   await sleep(0)
   expect(last()).toEqual(["https://a.test/", false, true])
+  // A tab that kept the blank page it began on goes nowhere back to it
+  // (#3502).
+  chromium.history.blank = true
+  chromium.history.at = 1
+  chromium.titled("T", "B", "https://b.test/")
+  await sleep(0)
+  expect(last()).toEqual(["https://b.test/", false, false])
   watch.end()
 })
 
