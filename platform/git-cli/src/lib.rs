@@ -596,17 +596,15 @@ fn stub(path: &Path) -> bool {
 /// by itself: it takes the git [`found`] takes, and with none, git is not
 /// there, as on a Linux without git, and Agent setup says so (#449).
 fn base(dir: &Path) -> io::Result<Command> {
-    let mut git = banda_kernel::host::own(NAME)?;
+    // In the Person's words, with no command, on every system: any of
+    // Banda's gits may pass it on to them, inside a sentence of its own.
+    let missing = || io::Error::new(io::ErrorKind::NotFound, "Git is not installed yet");
+    let mut git = banda_kernel::host::own(NAME).map_err(|error| match error.kind() {
+        io::ErrorKind::NotFound => missing(),
+        _ => error,
+    })?;
     if stub(Path::new(git.as_std().get_program())) {
-        let found = found().ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                // In the Person's words, with no command: it may reach
-                // them, in the sentence of any of Banda's gits.
-                "Git is not installed yet",
-            )
-        })?;
-        git = banda_kernel::host::own(found)?;
+        git = banda_kernel::host::own(found().ok_or_else(missing)?)?;
     }
     git.current_dir(dir).envs(EVERY);
     for name in ELSEWHERE {
