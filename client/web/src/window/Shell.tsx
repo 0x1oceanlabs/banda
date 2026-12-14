@@ -160,8 +160,8 @@ export function Shell({
   // Narrow, the new window shows one at a time: the list across, or the
   // card, and the list where nothing is focused (#2742, row 95).
   const single = next && narrow
-  const sideShown =
-    next && (single ? over || focused(workspaces) === undefined : sidebar)
+  const sideShown = next && (single ? over || focusedId === undefined : sidebar)
+  const overCard = single && sideShown
   // Where the Person is (ADR 0087, decision 4), and what the Apps list,
   // as the Apps' code reads them.
   const sided = sidebarShown || sideShown
@@ -238,7 +238,7 @@ export function Shell({
   // What draws the Panes takes, the layout the Person knows and the new.
   const tiles = { modules, projectOf, shows, marked, away, frame }
   const covered = overview || drawer.shown
-  const sideWidth = sideShown && !single ? sidebarWidth : 0
+  const sideWidth = sideShown && !overCard ? sidebarWidth : 0
   // What is asked from outside the window, it does, as for its own.
   useAsked(parts, frame.open)
   return (
@@ -271,7 +271,7 @@ export function Shell({
                     docked={docked}
                     engine={engine}
                     projects={projects}
-                    across={single}
+                    across={overCard}
                   />
                 )}
                 {sidebarShown && (
@@ -293,7 +293,7 @@ export function Shell({
                       {...tiles}
                       closing={closing}
                       // The list across it keeps the keys from it.
-                      covered={covered || (single && sideShown)}
+                      covered={covered || overCard}
                       inset={sideWidth}
                     />
                   )}
