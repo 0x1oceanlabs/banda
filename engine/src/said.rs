@@ -100,14 +100,14 @@ impl Failure {
         }
     }
 
-    /// A call of `method` that broke off may have run. A command keeps a
-    /// receipt, so it is repeated safely under the same ID; any other is
-    /// not, and its caller looks before calling it again (#3372).
-    pub fn cut_short(self, method: &str, command: CommandId) -> Failure {
+    /// A call of `method` that broke off may have run. One that keeps a
+    /// `receipt`, a command, is repeated safely under the same ID; any
+    /// other is not, and its caller looks before calling it again (#3372).
+    pub fn cut_short(self, method: &str, command: CommandId, receipt: bool) -> Failure {
         match self {
-            Failure::Broken(words) if crate::methods::keeps_receipt(method) => Failure::Broken(
-                format!("{words} The call may have run: repeat it safely with --command {command}"),
-            ),
+            Failure::Broken(words) if receipt => Failure::Broken(format!(
+                "{words} The call may have run: repeat it safely with --command {command}"
+            )),
             Failure::Broken(words) => Failure::Broken(may_have_run(method, &words)),
             other => other,
         }
@@ -200,13 +200,17 @@ mod tests {
     fn a_broken_call_is_said_safe_to_repeat_only_of_a_command() {
         let broke = || Failure::Broken("The engine closed the connection.".into());
         let command = CommandId::new();
-        let again = broke().cut_short("agents.send", command).words();
+        let cut = |method| {
+            let receipt = crate::methods::keeps_receipt(method, None);
+            broke().cut_short(method, command, receipt).words()
+        };
+        let again = cut("agents.send");
         assert!(
             again.contains(&format!("safely with --command {command}")),
             "{again}"
         );
         for method in ["git.act", "an.app_of_its_own"] {
-            let said = broke().cut_short(method, command).words();
+            let said = cut(method);
             assert!(!said.contains("safely"), "{said}");
             assert!(said.contains("Look before you call it again"), "{said}");
         }
