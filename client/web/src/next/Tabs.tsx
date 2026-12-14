@@ -38,6 +38,7 @@ export function CardTabs({
   details,
   focused,
   lead,
+  beside,
   called,
   marked,
   frame,
@@ -54,6 +55,9 @@ export function CardTabs({
   focused: boolean
   /** The Group's Thread, by its id, where it is a tab. */
   lead: string | undefined
+  /** The Thread put beside the Group's, by its id: its × takes it out of
+   * the card and leaves its Task as it was (row 96). */
+  beside: string | undefined
   called: (entry: Entry) => Chime | undefined
   /** An Agent opened it, and the Person has not looked at it yet. */
   marked: (entry: Entry) => boolean
@@ -106,7 +110,10 @@ export function CardTabs({
         const closes = entry.id !== lead
         // The hand's close, the action the key runs: it asks first
         // where the Pane says what closing it ends (`closing.ts`).
-        const close = () => frame.run("pane.close", { entry: entry.id })
+        const close = () =>
+          entry.id === beside
+            ? frame.run("pane.unbeside", { thread: entry.id })
+            : frame.run("pane.close", { entry: entry.id })
         return (
           <div
             key={entry.id}

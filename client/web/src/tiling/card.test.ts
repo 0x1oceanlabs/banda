@@ -1,8 +1,16 @@
 import type { ProjectId } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
 import { expect, test } from "vitest"
-import { cardOf, sized } from "./card"
-import { type Column, type Entry, sideWhole, type Workspace } from "./model"
+import { besideIn, cardOf, sized } from "./card"
+import {
+  type Column,
+  dropBeside,
+  type Entry,
+  putBeside,
+  sideWhole,
+  type Workspace,
+  type Workspaces,
+} from "./model"
 
 const entry = (id: string, kind = "a.a"): Entry => ({
   id,
@@ -255,4 +263,49 @@ test("the border asks for the Agent's column a share of the card wide, in the en
     method: "workspaces.size",
     params: { column: "c1" },
   })
+})
+
+/** Two Tasks on one workspace, each a Group: A with its Files, B alone;
+ * the focus on A's Thread. */
+function twoTasks(focus = 0): Workspaces {
+  const columns = [
+    column("a", [entry("ta", "agents.thread")], { group: "A" }),
+    column("af", [entry("files")], { group: "A" }),
+    column("b", [entry("tb", "agents.thread")], { group: "B" }),
+  ]
+  return { list: [workspace(columns, focus)], current: 0 }
+}
+
+const drawn = (state: Workspaces) => {
+  const at = besideIn(state, isThread)
+  return said(cardOf(at.workspace, isThread, false, at))
+}
+
+test("a Thread put beside another's is that card's last tab; the focus on it keeps the card, it in front", () => {
+  const state = putBeside(twoTasks(), "ta", "tb")
+  expect(drawn(state)).toEqual({
+    thread: "ta",
+    panes: ["files", "tb"],
+    front: "files",
+    focus: "ta",
+  })
+  // The focus gone to it, by its tab: the same card, it in front.
+  expect(drawn({ ...state, list: [{ ...state.list[0], focus: 2 }] })).toEqual({
+    thread: "ta",
+    panes: ["files", "tb"],
+    front: "tb",
+    focus: "tb",
+  })
+})
+
+test("with no pair, or the pair taken out, each Thread has its own card", () => {
+  expect(drawn(twoTasks(2))).toEqual({
+    thread: "tb",
+    panes: [],
+    front: undefined,
+    focus: "tb",
+  })
+  const back = dropBeside(putBeside(twoTasks(2), "ta", "tb"), "tb")
+  expect(back.beside).toEqual([])
+  expect(drawn(back)?.thread).toBe("tb")
 })

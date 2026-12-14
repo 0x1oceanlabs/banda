@@ -2,7 +2,8 @@
  * What the new window's one card shows (#2742, rows 35 and 37; ADR 0188):
  * the Group the focus is in, as the engine arranged it (ADR 0065, ADR
  * 0134). Its Thread stands at the left, the Agent's column; every other
- * Pane of the Group is a tab at the right, one in front. A pure reader of
+ * Pane of the Group is a tab at the right, one in front, and the Thread
+ * this device put beside it, last (row 96; `besideIn`). A pure reader of
  * the Tiling's workspace: it places nothing, and keeps nothing. The card
  * draws by it (`next/Card.tsx`).
  */
@@ -11,7 +12,17 @@ import type { Args } from "@banda/ui/module"
 import type { PaneState } from "@banda/ui/pane"
 import type { Plan } from "./arrange"
 import type { Entry, Identity, Workspace, Workspaces } from "./model"
-import { entries, focusedColumn, free, runOf, samePane, share } from "./model"
+import {
+  current,
+  entries,
+  find,
+  focused,
+  focusedColumn,
+  free,
+  runOf,
+  samePane,
+  share,
+} from "./model"
 
 type InCard = {
   /** The Group's Thread, its Agent's column: the Pane that leads it.
@@ -21,8 +32,11 @@ type InCard = {
   /** The Group's Thread wherever it stands, at the left or as the first
    * tab: its Agent's head, which has no close, as a Task has none. */
   lead?: Entry
-  /** The other Panes, in the columns' order: the card's tabs. */
+  /** The other Panes, in the columns' order, then the Thread beside: the
+   * card's tabs. */
   panes: readonly Entry[]
+  /** The Thread this device put beside the Group's, its last tab. */
+  beside?: Entry
   /** Which of `panes` is in front: the one in focus, else the one its
    * column shows. */
   front: number
@@ -50,12 +64,14 @@ type InCard = {
  * `leads` says a Pane is a Group's lead, its Agent's Thread, by its kind
  * (`leads` of the registry), so the side a Pane stands on does not wait
  * for what an App lists. With room for `one` side only, every Pane is a
- * tab, the Thread first.
+ * tab, the Thread first. `beside` is the Thread this device put beside
+ * the Group's, `on` whether the focus is on it (`besideIn`).
  */
 export function cardOf(
   workspace: Workspace,
   leads: (entry: Entry) => boolean,
-  one = false
+  one = false,
+  { beside, on }: Omit<Shown, "workspace"> = {}
 ): InCard | undefined {
   const { columns } = workspace
   const at = columns[workspace.focus]
@@ -65,8 +81,11 @@ export function cardOf(
   const entries = run.flatMap((column) => column.entries)
   const lead = at.group === undefined ? undefined : entries.find(leads)
   const thread = one ? undefined : lead
-  const panes = entries.filter((entry) => entry !== thread)
-  const focus = at.entries[at.active]
+  const panes = [
+    ...entries.filter((entry) => entry !== thread),
+    ...(beside ? [beside] : []),
+  ]
+  const focus = on ? beside : at.entries[at.active]
   // In focus at the right, it is in front; with the focus on the Thread,
   // the first column of the right shows the one it showed last. A Group
   // of the engine's own making has one column there, its Deck.
@@ -78,12 +97,15 @@ export function cardOf(
   const columnOf = (entry: Entry | undefined) =>
     entry && run.find((column) => column.entries.includes(entry))
   const agent = columnOf(thread)
-  const panel = columnOf(panes[front])
+  // The Thread beside stands in a Group of its own: in front, the panel
+  // is the Group's own first column on the right, as wide.
+  const panel = columnOf(panes[front]) ?? (beside && first)
   const two = agent !== undefined && panel !== undefined && agent !== panel
   return {
     thread,
     lead,
     panes,
+    ...(beside && { beside }),
     front,
     focus: focus?.id,
     ...(two && {
@@ -94,6 +116,49 @@ export function cardOf(
       ...(agent.width !== undefined && { width: share(agent.width) }),
     }),
   }
+}
+
+/** What the card draws from: the workspace with its focus on the Group
+ * it shows, the Thread beside that Group, and whether the focus is on it. */
+export type Shown = { workspace: Workspace; beside?: Entry; on?: boolean }
+
+/**
+ * The Group the card shows and the Thread beside it (row 96; #3426):
+ * the Group the focus is in, or, with the focus on a Thread beside
+ * another's, that one's Group, the Thread beside in front. The pairs are
+ * this device's (`Workspaces.beside`), as the model's `look` kept them.
+ * `leads` says which Pane leads a Group.
+ */
+export function besideIn(
+  workspaces: Workspaces,
+  leads: (entry: Entry) => boolean
+): Shown {
+  const workspace = current(workspaces)
+  const pairs = workspaces.beside ?? []
+  const now = focused(workspaces)
+  const hosted = pairs.find((pair) => pair.thread === now?.id)
+  const spot = hosted && find(workspaces, hosted.host)
+  if (now && spot) {
+    const host = workspaces.list[spot.workspace]
+    return { workspace: { ...host, focus: spot.column }, beside: now, on: true }
+  }
+  const lead = hostOf(workspace, leads)
+  const pair = pairs.find((one) => one.host === lead?.id)
+  const beside = pair && entries(workspaces).find((e) => e.id === pair.thread)
+  return beside ? { workspace, beside } : { workspace }
+}
+
+/** The Thread that leads the Group in focus on `workspace`, if it is in
+ * one. */
+export function hostOf(
+  workspace: Workspace,
+  leads: (entry: Entry) => boolean
+): Entry | undefined {
+  const at = workspace.columns[workspace.focus]
+  if (at?.group === undefined) return undefined
+  const { start, end } = runOf(workspace.columns, workspace.focus)
+  const run = workspace.columns.slice(start, end)
+  return run.flatMap((column) => column.entries).find(leads)
 }
 
 /**

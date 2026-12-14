@@ -128,7 +128,14 @@ PR.
   double-click gives the look's back. Every Pane of every workspace stays
   drawn, hidden but the ones the card shows, as the Strips keep theirs,
   so a Task left and come back to is built once. With no room for two
-  sides every Pane is a tab, the Thread first. Under the drawer or the
+  sides every Pane is a tab, the Thread first. "Open beside" a Task
+  (`pane.beside`) puts its Thread as the last tab of the card in front
+  (row 96): a pair of this device's view (`View.beside`), whose rule is
+  `look`'s, one place a Thread and gone with either Pane. The focus on
+  it keeps the host's card, it in front (`besideIn` of `tiling/card.ts`);
+  its tab's × takes it out (`pane.unbeside`) and closes nothing. The old
+  window's `pane.beside` brings the Pane to the focused column as before:
+  the action does two things by window until that one goes. Under the drawer or the
   overview it is inert. Its Panes stand on no workspace the Person sees,
   so a tile there has no Pane menu of the Tiling's moves; and what is in
   sight there is what the card drew, each Tile not hidden (`sightNow`, by

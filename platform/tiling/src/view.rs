@@ -26,6 +26,13 @@
 //!   the focus gone to another Group keeps it. What an Agent opens moves
 //!   no focus (law 1), so a panel hidden stays hidden.
 //!
+//! - **A Thread beside** (ADR 0188; #3426, row 96). A Thread the Person
+//!   put beside another's stays a tab of that one's card while both
+//!   stand. One Thread, one place: a Thread is a host or beside, never
+//!   both, beside one host at most, and never beside itself; the pair put
+//!   last wins, so one put beside while beside another moves, and one put
+//!   beside while it hosts lets its own go.
+//!
 //! It reads the arrangement by its IDs alone, as text ([`Shape`]), so it
 //! asks nothing of what a Pane shows, and a client hands it no more.
 
@@ -98,6 +105,20 @@ pub struct View {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<String>>", optional)]
     pub whole: Vec<String>,
+    /// The Threads shown beside another's in its card, by their Panes'
+    /// IDs, the pair put last last. Left out, none: an older page or view
+    /// draws as before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Beside>>", optional)]
+    pub beside: Vec<Beside>,
+}
+
+/// A Thread shown beside another's: `thread` is a tab of `host`'s card.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, TS)]
+#[ts(export, export_to = "workspaces/")]
+pub struct Beside {
+    pub host: String,
+    pub thread: String,
 }
 
 /// How many Panes a workspace's trail remembers.
@@ -153,6 +174,7 @@ pub fn look(shape: &Shape, view: &View, aim: Option<&str>) -> View {
         }
         next.whole.extend(whole_in(workspace, view, focus));
     }
+    next.beside = beside_of(shape, view);
     next.current = (shape.0.get(current)).map(|workspace| Held {
         id: workspace.id.clone(),
         at: current,
@@ -229,6 +251,24 @@ fn whole_in<'a>(
                 && !(columns.get(focus)).is_some_and(|at| beside(column, at))
         })
         .map(|column| column.id.clone())
+}
+
+/// The pairs of the view that hold now: both Panes stand, each Pane in
+/// one pair at most, the one put last winning, in the order they were put.
+fn beside_of(shape: &Shape, view: &View) -> Vec<Beside> {
+    let stands = |pane: &str| shape.0.iter().any(|w| place_in(w, pane).is_some());
+    let mut taken: Vec<&str> = Vec::new();
+    let mut kept: Vec<Beside> = Vec::new();
+    for pair in view.beside.iter().rev() {
+        let (host, thread) = (pair.host.as_str(), pair.thread.as_str());
+        let free = !taken.contains(&host) && !taken.contains(&thread);
+        if host != thread && free && stands(host) && stands(thread) {
+            taken.extend([host, thread]);
+            kept.push(pair.clone());
+        }
+    }
+    kept.reverse();
+    kept
 }
 
 /// Where a held ID stands among `len` things, each named by `id`: where
@@ -547,5 +587,64 @@ mod tests {
             workspace("v", &[&["p"], &["q"]]),
         ]);
         assert_eq!(focused(&look(&closed, &view, None)), "q");
+    }
+
+    /// `view` with `thread` put beside `host`, as a client's gesture puts it.
+    fn put(view: &View, host: &str, thread: &str) -> View {
+        let mut beside = view.beside.clone();
+        beside.push(Beside {
+            host: host.into(),
+            thread: thread.into(),
+        });
+        View {
+            beside,
+            ..view.clone()
+        }
+    }
+
+    fn pairs(view: &View) -> Vec<(&str, &str)> {
+        (view.beside.iter())
+            .map(|one| (one.host.as_str(), one.thread.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn a_view_with_no_beside_reads_as_none_and_says_none() {
+        // A page or a view older than the pairs: drawn as before.
+        let view: View = serde_json::from_str(r#"{"focus":{},"active":{}}"#).unwrap();
+        assert!(view.beside.is_empty());
+        let said = serde_json::to_string(&View::default()).unwrap();
+        assert!(!said.contains("beside"));
+    }
+
+    #[test]
+    fn a_thread_beside_stays_while_both_stand() {
+        let shape = Shape(vec![
+            workspace("w", &[&["a"], &["b"]]),
+            workspace("v", &[&["c"]]),
+        ]);
+        let view = put(&after(&shape, &["a"]), "a", "c");
+        let looked = look(&shape, &view, None);
+        assert_eq!(pairs(&looked), [("a", "c")]);
+        // Its Thread closed, the pair goes with it.
+        let gone = Shape(vec![workspace("w", &[&["a"], &["b"]])]);
+        assert!(look(&gone, &looked, None).beside.is_empty());
+    }
+
+    #[test]
+    fn one_thread_one_place_the_pair_put_last_winning() {
+        let shape = one(&[&["a"], &["b"], &["c"]]);
+        let view = after(&shape, &["a"]);
+        // Never beside itself.
+        assert!(look(&shape, &put(&view, "a", "a"), None).beside.is_empty());
+        // Beside another host: it moves.
+        let moved = put(&put(&view, "a", "c"), "b", "c");
+        assert_eq!(pairs(&look(&shape, &moved, None)), [("b", "c")]);
+        // Put beside while it hosts one: its own goes.
+        let hosts = put(&put(&view, "a", "b"), "c", "a");
+        assert_eq!(pairs(&look(&shape, &hosts, None)), [("c", "a")]);
+        // A host put beside: the Thread beside it is let go.
+        let host = put(&put(&view, "a", "b"), "b", "c");
+        assert_eq!(pairs(&look(&shape, &host, None)), [("b", "c")]);
     }
 }

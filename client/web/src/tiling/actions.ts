@@ -45,6 +45,7 @@ import { isFlow, nextFlow } from "./flow"
 import { filling, grouping, regrouping, shiftingInside } from "./groups"
 import { floorsOf, roomLeft } from "./layout"
 import {
+  besiding,
   bringing,
   closing,
   closingShown,
@@ -67,6 +68,7 @@ import {
   even,
   fill,
   focusEntry,
+  dropBeside,
   focused,
   focusedColumn,
   fresh,
@@ -786,19 +788,35 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     section: "Panes",
     title: "Bring a Pane beside the one in focus",
     unlisted: true,
+    // In the new window (ADR 0188) it does another thing until the old
+    // one goes: one card shows one Group, so the Task comes as a tab of
+    // the card, which this device's view keeps (`besiding`, row 96).
     run: (tiling, args) => {
       const picked = pickOf(args)
       if (!picked) return
       tiling.uncover()
+      const { project, pane } = picked
       tiling.change((w) =>
-        bringing(
-          w,
-          picked.project,
-          picked.pane,
-          tiling.placing(),
-          tiling.projectOf
-        )
+        tiling.here.get().next
+          ? besiding(w, project, pane, tiling.placing(), leads)
+          : bringing(w, project, pane, tiling.placing(), tiling.projectOf)
       )
+    },
+  },
+  {
+    // The Thread put beside another's leaves its card (row 96): the tab's
+    // ×. Its Task stays as it was.
+    id: "pane.unbeside",
+    section: "Panes",
+    title: "Take the Task beside out of the card",
+    unlisted: true,
+    args: takes({ thread: "the Thread's Pane, by its ID; the one in focus" }),
+    run: (tiling, args) => {
+      const thread = typeof args?.thread === "string" ? args.thread : undefined
+      tiling.change((w) => {
+        const id = thread ?? focused(w)?.id
+        return id === undefined ? undefined : dropBeside(w, id)
+      })
     },
   },
   ...NUMBERS.map((n) => ({
