@@ -181,6 +181,10 @@ One change, one branch, one PR. Nothing is pushed straight to `main`.
    for which). In Claude Code a hook of the repository's goes before:
    it refuses `gh pr create`, and `gh pr merge` of your branch's PR, until
    `/code-review` at its level and `/simplify` after it ran on the branch.
+   Never wait on its checks: Banda wakes your Task as they end. Every
+   session shares one GitHub token, and another hook refuses
+   `gh run watch` and a loop that asks GitHub again and again
+   ([`scripts/polls.mjs`](scripts/polls.mjs)).
 8. **Remove the worktree you made** once its PR is merged. A Copy goes
    when its Task is deleted, by Banda.
 
