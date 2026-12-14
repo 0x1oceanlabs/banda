@@ -17,20 +17,20 @@
     "@banda/browser-pane": "workspace:*",
     "@banda/contract": "workspace:*",
     "@banda/desktop-kit": "workspace:*",
-    "@effect/platform-node": "4.1.1",
+    "@effect/platform-node": "4.2.1",
     "@ghostery/adblocker-electron": "catalog:",
-    "effect": "4.1.1",
+    "effect": "4.2.1",
     "electron-chrome-extensions": "catalog:",
     "electron-chrome-web-store": "catalog:",
     "playwright-core": "catalog:",
-    "tldts-experimental": "7.4.19"
+    "tldts-experimental": "7.6.6"
   },
   "devDependencies": {
     "@banda/ui": "workspace:*",
-    "@effect/vitest": "4.1.1",
+    "@effect/vitest": "4.2.1",
     "@types/chrome": "^0.3.7",
     "@types/node": "^24",
-    "electron": "45.1.0",
+    "electron": "45.7.0",
     "typescript": "~6.0.2",
     "vitest": "^5.0.5"
   }
