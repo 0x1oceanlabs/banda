@@ -51,11 +51,11 @@ test.afterEach(async () => {
  * the call answered, and then on. */
 const TITLE = "doing fetch pulls"
 
-/** A page with a button, a field and a button that asks a name, each at
- * a place a test knows: the title says what the Person did there, and
- * the last button the name it was told. */
+/** A page with a button, a field, a button that asks a name and one
+ * that copies, each at a place a test knows: the title says what the
+ * Person did there, and the name button the name it was told. */
 const page = (title: string) =>
-  `<!doctype html><title>${title}</title><meta name="viewport" content="width=device-width"><body style="margin:0;font:16px sans-serif"><button style="position:absolute;left:40px;top:40px;width:200px;height:60px" onclick="document.title='Merged'">Merge</button><input aria-label="Name" style="position:absolute;left:40px;top:140px;width:200px;height:40px" oninput="document.title='Typed '+this.value"><button style="position:absolute;left:280px;top:40px;width:120px;height:60px" onclick="this.textContent='Named '+prompt('Your name?','Ada')">Name</button><h1 style="padding:200px 24px 0">${title}</h1>`
+  `<!doctype html><title>${title}</title><meta name="viewport" content="width=device-width"><body style="margin:0;font:16px sans-serif"><button style="position:absolute;left:40px;top:40px;width:200px;height:60px" onclick="document.title='Merged'">Merge</button><input aria-label="Name" style="position:absolute;left:40px;top:140px;width:200px;height:40px" oninput="document.title='Typed '+this.value"><button style="position:absolute;left:280px;top:40px;width:120px;height:60px" onclick="this.textContent='Named '+prompt('Your name?','Ada')">Name</button><button style="position:absolute;left:280px;top:140px;width:120px;height:40px" onclick="navigator.clipboard.writeText('git clone arc')">Copy</button><h1 style="padding:200px 24px 0">${title}</h1>`
 
 /** The pages of the test's site that are titled by their paths. */
 const TITLES: Record<string, string> = {
@@ -306,6 +306,19 @@ test("the Person acts in arc's tab from the Pane and from the Task's card: a cli
   await asked.getByRole("button", { name: "OK" }).click()
   await expect(asked).toHaveCount(0)
   await reads("Named Roma")
+
+  // The page's own Copy button copies to this device (#3544): pasted in
+  // the address, and the address left as it was.
+  await watched.click({ position: { x: 340, y: 160 } })
+  await expect
+    .poll(() => window!.app.evaluate(({ clipboard }) => clipboard.readText()))
+    .toBe("git clone arc")
+  await address.click()
+  await shown.keyboard.press("ControlOrMeta+V")
+  await expect(address).toHaveValue("git clone arc")
+  await shown.screenshot({ path: "test-results/browser-watch-copied.png" })
+  await shown.keyboard.press("Escape")
+  await expect(address).toHaveValue(`${host}/`)
 
   // The Agent drives it: Stop stops it there, in the window's words,
   // until the Person lets it drive again. The Pane's pill and the Task's

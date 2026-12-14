@@ -18,7 +18,7 @@ import { type Fields, fieldsOf, invalid } from "./decode"
 export const MOST = 256
 export const TEXT = 64 * 1024
 /** The most a copy carries. */
-const COPIED = 1024 * 1024
+export const COPIED = 1024 * 1024
 
 /** CDP's bits for the keys held. */
 const CTRL = 2
@@ -266,6 +266,14 @@ export const copies = (input: Input) =>
   (input.mods & (CTRL | META)) !== 0 &&
   /^[cx]$/i.test(input.key)
 
+/** Whether `input` is what lets a page copy, as a browser's user
+ * activation has it: a press or a lift, of a key, a button or a finger,
+ * not a move or a wheel (#3544). */
+export const activates = (input: Input) =>
+  (input.kind === "key" && input.what === "down") ||
+  (input.kind === "pointer" && input.what !== "move") ||
+  (input.kind === "touch" && input.what === "end")
+
 /** Whether `input` may move the page's focus. */
 export const refocuses = (input: Input) =>
   input.kind === "key" ||
@@ -306,4 +314,34 @@ export const SELECTED = `(() => {
     } catch {}
   } else text = String(at?.ownerDocument?.getSelection() ?? getSelection() ?? "")
   return text.slice(0, ${COPIED})
+})()`
+
+/** What a page hands its copies to, as the driver binds it in each. */
+export const COPYING = "bandaCopied"
+
+/** The script before each page's own: what the page copies itself, by
+ * `navigator.clipboard` or `execCommand("copy")`, goes to the driver
+ * (#3544). The headless Chromium's own clipboard is no one's. */
+export const COPIES = `(() => {
+  const tell = (text) => {
+    const to = globalThis.${COPYING}
+    if (typeof to === "function") void to(String(text))
+  }
+  const clipboard = globalThis.navigator?.clipboard
+  if (clipboard) {
+    clipboard.writeText = async (text) => tell(text)
+    clipboard.write = async (items) => {
+      for (const item of items ?? [])
+        if (item?.types?.includes("text/plain"))
+          return tell(await (await item.getType("text/plain")).text())
+    }
+  }
+  const exec = Document.prototype.execCommand
+  Document.prototype.execCommand = function (command, ...rest) {
+    if (String(command).toLowerCase() !== "copy")
+      return exec.call(this, command, ...rest)
+    tell(${SELECTED})
+    exec.call(this, command, ...rest)
+    return true
+  }
 })()`

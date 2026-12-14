@@ -41,7 +41,11 @@ import {
 import { held, waitsFor } from "./dialogs"
 import { act, type Pointing, timedOut, waitFor } from "./hands"
 import {
+  activates,
+  COPIED,
   copies,
+  COPIES,
+  COPYING,
   dispatch,
   inputsOf,
   refocuses,
@@ -102,6 +106,10 @@ export type Options = {
 /** How long a page has to say what is read from it for the Person: one
  * that is busy holds up none of their acts. */
 const SAYING = 1_000
+
+/** How long after a Person's act in a page what it copies is theirs, as
+ * a browser's user activation lasts (#3544). */
+const ACTIVE = 1_000
 
 /** What answers the driver's requests. */
 export type Calls = {
@@ -165,6 +173,10 @@ type Tab = {
   /** Whether its page's focus is where one types, as its watchers were
    * told last. */
   typing: boolean
+  /** The watch whose act in the page came last, when, and whether the
+   * page copied on it: what it copies within `ACTIVE` goes to that
+   * watch's device (#3544). */
+  acted: { watch: number; at: number; copied: boolean } | undefined
 }
 
 /** A name in `folder` no file has, as `name` or with a number after it,
@@ -300,6 +312,7 @@ export function browsers(options: Options, log = console.error): Calls {
       viewed: Promise.resolve(),
       acting: Promise.resolve(),
       typing: false,
+      acted: undefined,
     }
     pages.set(page, tab)
     tabs.set(tab.id, tab)
@@ -379,6 +392,11 @@ export function browsers(options: Options, log = console.error): Calls {
           message: `Banda's browser for Agents did not start: ${messageOf(error)}`,
         })
       })
+    // What a page copies itself reaches the Person who just acted there.
+    await context.exposeBinding(COPYING, ({ page }, text: unknown) =>
+      copiedBy(page, text)
+    )
+    await context.addInitScript(COPIES)
     // The page it starts with is no tab.
     await Promise.all(context.pages().map((page) => page.close()))
     const profile: Profile = {
@@ -802,6 +820,20 @@ export function browsers(options: Options, log = console.error): Calls {
         : error
     })
 
+  /** What the page of `page` copied itself, `text`: for the device of
+   * the watch whose act came within `ACTIVE` before, as a browser lets
+   * a page copy on a Person's act. On none, or on an Agent's, it
+   * reaches no one (#3544). */
+  const copiedBy = (page: Page, text: unknown) => {
+    const tab = pages.get(page)
+    const acted = tab?.acted
+    if (!acted || typeof text !== "string") return
+    if (Date.now() - acted.at > ACTIVE || watching.get(acted.watch) !== tab)
+      return
+    acted.copied = true
+    say(acted.watch, { kind: "copied", text: text.slice(0, COPIED) })
+  }
+
   /** Does `inputs`, the Person's acts from the watch `watch`, in `tab`,
    * in order. The page is laid out for that watch first, when it is for
    * another: for the one who acted last. A dialog the page opens stops
@@ -833,9 +865,12 @@ export function browsers(options: Options, log = console.error): Calls {
       // An answer after an act in the page is to a dialog gone by.
       if (input.kind === "dialog") break
       const copied = copies(input) ? await said<string>(tab, SELECTED) : ""
+      if (activates(input)) tab.acted = { watch, at: Date.now(), copied: false }
       const done = await unlessDialog(tab, () => dispatch(session, input))
       if ("dialog" in done) break
-      if (copied) say(watch, { kind: "copied", text: copied })
+      // A page that copied on the keys itself said what it copied.
+      if (copied && !tab.acted?.copied)
+        say(watch, { kind: "copied", text: copied })
       refocused ||= refocuses(input)
     }
     if (refocused) await typed(tab)
@@ -881,6 +916,8 @@ export function browsers(options: Options, log = console.error): Calls {
         text(params, "by")
         return inTurn(tab, () => {
           steps(tab, params, stepOf(tab.tree, what))
+          // What the page copies on an Agent's act is no Person's.
+          tab.acted = undefined
           return acted(tab, what, params.agent === true)
         })
       }
