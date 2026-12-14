@@ -37,7 +37,8 @@ describe("a widget moved with Alt", () => {
     expect(written(bar, shown, after)).toEqual({
       left: ["window.flow"],
       center: ["sidebar.counts", "workspaces.list"],
-      right: ["terminal.ports", "harnesses.limits", "git.branch"],
+      // Not shown, the branch stays after the ports it stood after.
+      right: ["terminal.ports", "git.branch", "harnesses.limits"],
     })
   })
 
