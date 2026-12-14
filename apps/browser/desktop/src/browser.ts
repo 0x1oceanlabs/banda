@@ -293,6 +293,10 @@ async function iconOf(page: WebContents, url: string): Promise<string | null> {
 
 const page = Schema.Tuple([Schema.Number])
 
+/** Each place of the tabs the contract's `Tabs` has, once: one it adds
+ * and this misses, or one it does not have, is a type error here (#3436). */
+const PLACES = { top: 0, row: 0, left: 0 } satisfies Record<Where, 0>
+
 /** How main answers the browser's channels (ADR 0028), which main takes
  * in through its `modules.ts` without naming them. */
 export const browserAnswers: Answers<
@@ -300,7 +304,7 @@ export const browserAnswers: Answers<
   Browser | Extensions | Tabs | Cdp | Drive | Dialogs
 > = {
   tabs: [
-    Schema.Tuple([Schema.Literals(["top", "row", "left"])]),
+    Schema.Tuple([Schema.Literals(Object.keys(PLACES) as Where[])]),
     ([where]) => Browser.use((browser) => browser.tabs(where)),
   ],
   reveal: [text, ([path]) => Browser.use((browser) => browser.reveal(path))],
