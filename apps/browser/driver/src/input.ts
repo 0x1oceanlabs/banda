@@ -110,7 +110,7 @@ export function inputsOf(from: Fields): Input[] {
           kind: "dialog",
           dialog: string("dialog"),
           accept: input.accept === true,
-          ...(input.text === undefined ? {} : { text: string("text") }),
+          text: input.text === undefined ? undefined : string("text"),
         }
       case "touch": {
         const { points } = input
