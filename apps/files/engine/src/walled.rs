@@ -80,11 +80,11 @@ pub fn outside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> 
         return Some(work());
     }
     let (done, answer) = sync_channel(1);
-    let give = OUTSIDE.get()?.clone();
-    give.send(Box::new(move || {
-        let _ = done.send(work());
-    }))
-    .ok()?;
+    (OUTSIDE.get()?)
+        .send(Box::new(move || {
+            let _ = done.send(work());
+        }))
+        .ok()?;
     answer.recv().ok()
 }
 

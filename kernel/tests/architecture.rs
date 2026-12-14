@@ -905,7 +905,7 @@ fn unbounded(code: &str) -> usize {
             || bare && !before.ends_with(|c: char| c.is_alphanumeric() || "_:.".contains(c));
         let typed = || {
             after.starts_with("::<")
-                && (after.find(">(")).is_some_and(|end| after[end..].starts_with(">()"))
+                && (after.split_once(">(")).is_some_and(|(_, rest)| rest.starts_with(')'))
         };
         named && (after.starts_with("()") || typed())
     });
