@@ -176,7 +176,9 @@ crate::methods! {
 /// machine does ([`crate::Members::own`]). `Run` lets no one else here.
 fn person(by: Participant) -> Result<PersonId, Refusal> {
     let Participant::Person(person) = by else {
-        return Err(Refusal::forbidden("Only a Person's window holds the road to it."));
+        return Err(Refusal::forbidden(
+            "Only a Person's window holds the road to it.",
+        ));
     };
     Ok(person)
 }
