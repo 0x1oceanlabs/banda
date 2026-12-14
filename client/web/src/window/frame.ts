@@ -10,7 +10,6 @@ import { sheetsOf, showsOf } from "../registry"
 import { targetsOf } from "../tiling/actions"
 import { floorsOf } from "../tiling/layout"
 import {
-  current,
   displayOf,
   find,
   focusEntry,
@@ -18,6 +17,7 @@ import {
   share,
   widthIn,
 } from "../tiling/model"
+import { inSight } from "../tiling/beside"
 import { closing, openingFrom } from "../tiling/opening"
 import type { Frame } from "../tiling/PaneFrame"
 import type { useTiling } from "../tiling/useTiling"
@@ -44,14 +44,10 @@ export function useFrame({
 }): Frame {
   return useMemo(
     () => ({
-      // A tile takes the focus as the DOM gives it, on the workspace on
-      // screen; by its turn, the Person may have gone to another.
+      // A tile takes the focus as the DOM gives it, where it is in sight;
+      // by its turn, the Person may have gone to another workspace.
       focus: (entry) =>
-        change((w) =>
-          current(w).columns.some((c) => c.entries.some((e) => e.id === entry))
-            ? focusEntry(w, entry)
-            : undefined
-        ),
+        change((w) => (inSight(w, entry) ? focusEntry(w, entry) : undefined)),
       // A Pane that comes as the Sheet comes so, asked for from a tile too.
       open: (project, pane, ...asked) =>
         sheetsOf(pane)

@@ -12,7 +12,15 @@ import type { ProjectId } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
 import type { Step } from "./arrange"
 import { besideIn, hostOf } from "./card"
-import { type Entry, focusEntry, focused, type Workspaces } from "./model"
+import {
+  current,
+  type Entry,
+  find,
+  focusEntry,
+  focused,
+  type Workspace,
+  type Workspaces,
+} from "./model"
 import { picking, type Placing } from "./opening"
 
 /**
@@ -57,4 +65,19 @@ export function dropBeside(state: Workspaces, thread: string): Workspaces {
   const left = { ...state, beside }
   if (focused(state)?.id !== thread) return left
   return { ...focusEntry(left, pair.host), beside }
+}
+
+/** Whether `entry` is in sight to take the focus: on the workspace on
+ * screen, or in the card a Thread beside another's shows, its own tab
+ * or its host's Group, which stand on another workspace. */
+export function inSight(state: Workspaces, entry: string): boolean {
+  const on = (workspace?: Workspace) =>
+    !!workspace?.columns.some((c) => c.entries.some((e) => e.id === entry))
+  if (on(current(state))) return true
+  const pairs = state.beside ?? []
+  if (pairs.some((pair) => pair.thread === entry)) return true
+  const now = focused(state)?.id
+  const host = pairs.find((pair) => pair.thread === now)?.host
+  const spot = host === undefined ? undefined : find(state, host)
+  return spot !== undefined && on(state.list[spot.workspace])
 }
