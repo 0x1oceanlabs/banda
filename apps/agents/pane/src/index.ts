@@ -194,10 +194,10 @@ export const agents = defineModule({
     // move the Pane (ADR 0078, decision 11).
     thread(
       "account-previous",
-      "Move the Task to the previous account of its Harness",
+      "Move the Task to the previous account of its Agent",
       { code: "ArrowUp", primary: true, shift: true }
     ),
-    thread("account-next", "Move the Task to the next account of its Harness", {
+    thread("account-next", "Move the Task to the next account of its Agent", {
       code: "ArrowDown",
       primary: true,
       shift: true,

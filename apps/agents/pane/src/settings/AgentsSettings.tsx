@@ -225,7 +225,7 @@ export function AgentsSettings({
         onClick={() => setAdding({})}
       >
         <PlusIcon />
-        Add a Harness: any agent that speaks ACP
+        Add an Agent: any that speaks ACP
       </Button>
       {signing && (
         <SignInHere
@@ -299,7 +299,7 @@ function StartAccounts({
         </Row>
         <Row
           title="Fallback"
-          about="Where a new Task starts while the default is out of its limits, if it has room. It may be another Harness's."
+          about="Where a new Task starts while the default is out of its limits, if it has room. It may be another Agent's."
         >
           <AccountSelect
             label="Fallback account"
@@ -392,7 +392,7 @@ function AddEntry({
   const wrong = !/^[a-z0-9][a-z0-9-]*$/.test(wanted)
     ? "An ID is small letters, digits and dashes."
     : taken.some((h) => h.id === wanted)
-      ? `There is a Harness with the ID ${wanted} already.`
+      ? `There is an Agent with the ID ${wanted} already.`
       : undefined
   const ready =
     !wrong && (of !== undefined || command !== undefined) && name.trim() !== ""
@@ -413,7 +413,7 @@ function AddEntry({
   }
   const title = of
     ? `Add ${/^[aeiou]/i.test(of.name) ? "an" : "a"} ${of.name} account`
-    : "Add a Harness"
+    : "Add an Agent"
   return (
     <Dialog
       open={adding !== undefined}
