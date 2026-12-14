@@ -42,16 +42,17 @@ export function PhoneForm({
   children: ReactNode
 }) {
   const phone = usePhone()
+  const one = phone || single
   const [calls, setCalls] = useState(0)
   useEffect(() => {
     document.documentElement.toggleAttribute("data-phone", phone)
   }, [phone])
   return (
-    <Calls value={phone || single ? calls : 0}>
+    <Calls value={one ? calls : 0}>
       {/* Counted where it shows one at a time, beside the window, which stays the
           one it was as the form changes. */}
-      {(phone || single) && <Counted projects={projects} onCount={setCalls} />}
-      <Single value={phone || single}>{children}</Single>
+      {one && <Counted projects={projects} onCount={setCalls} />}
+      <Single value={one}>{children}</Single>
     </Calls>
   )
 }
