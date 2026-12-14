@@ -196,7 +196,6 @@ impl KernelBuilder {
             .await
             .map_err(|_| Error::Closed)??;
         tokio::spawn(passes::renewing(Arc::downgrade(&passes)));
-        let window = Arc::<Window>::default();
         let projects = Projects::default();
         let mut found: Vec<PathBuf> = std::fs::read_dir(&projects_data)?
             .filter_map(|entry| entry.ok().map(|e| e.path()))
@@ -208,6 +207,7 @@ impl KernelBuilder {
         let ids: Arc<[Option<crate::ProjectId>]> = found.iter().map(named).collect();
         peers.tried(&ids, 0);
         let members = Arc::new(access::Members::of(self.owner));
+        let window = Arc::new(Window::of(members.clone()));
         let machine = if of_machine.is_empty() {
             None
         } else {
