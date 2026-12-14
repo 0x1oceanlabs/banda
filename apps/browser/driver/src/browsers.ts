@@ -50,7 +50,16 @@ import {
 } from "./input"
 import { keyboard } from "./keys"
 import { checkVisual, measureVisual } from "./laying"
-import { ANSWERING, during, go, HISTORY, read, SETTLING, shown } from "./page"
+import {
+  ANSWERING,
+  during,
+  go,
+  goesFrom,
+  HISTORY,
+  read,
+  SETTLING,
+  shown,
+} from "./page"
 import { messageOf, noTab, Refusal } from "./refusal"
 import { goingTo, opening, POINTING, READING, stepOf } from "./steps"
 import {
@@ -478,11 +487,8 @@ export function browsers(options: Options, log = console.error): Calls {
       return session.send("Page.getNavigationHistory")
     }
     return {
-      canGoBack: async () => (await entries()).currentIndex > 0,
-      canGoForward: async () => {
-        const { currentIndex, entries: all } = await entries()
-        return currentIndex < all.length - 1
-      },
+      canGoBack: async () => goesFrom(await entries()).back,
+      canGoForward: async () => goesFrom(await entries()).forward,
     }
   }
 
