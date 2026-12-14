@@ -32,7 +32,8 @@ strength"), and of 2026-12-13 for `ux`, the fifth:
 | **`ux`** | full strength, since 2026-12-13: the new window is built beside the old one, behind a switch, a narrow first slice first ([ADR 0188](adr/0188-the-new-window-is-built-beside-the-old-one-behind-a-switch-and-the-old-one-goes-after.md)); what is not chosen yet still comes by mocks | [#2742](https://github.com/0x1oceanlabs/banda/issues/2742) |
 | **`phone`** | no code but a spike: how a client with no UDP reaches a machine, and what the first version holds | [#2993](https://github.com/0x1oceanlabs/banda/issues/2993) |
 | **`arc`** | Arc Main, by Roma's choice of 2026-12-12, in three slices: it answers what waits, then it hears, then its place in the window; each with its note first, the second with its ADR, the third with its mock | [#2748](https://github.com/0x1oceanlabs/banda/issues/2748) |
-| **`terminal`**, **`browser`** | beside 1.0: one slice at a time, bugs first | [#3007](https://github.com/0x1oceanlabs/banda/issues/3007), [#2573](https://github.com/0x1oceanlabs/banda/issues/2573) |
+| **`browser`** | beside 1.0: one slice at a time, bugs first | [#2573](https://github.com/0x1oceanlabs/banda/issues/2573) |
+| **`terminal`** | no code, put off until 1.0 by Roma on 2026-12-14: it has no lead, and a breakage that cannot wait is the `client` track's | [#3007](https://github.com/0x1oceanlabs/banda/issues/3007) |
 
 - In a track at full strength a slice is closed once it was tried, on two
   machines where it crosses them.
@@ -57,7 +58,7 @@ strength"), and of 2026-12-13 for `ux`, the fifth:
 Everything else. No session starts it without Roma's word.
 
 - A track's code where the table above says "no code", and a second
-  slice at once in `terminal` or `browser`.
+  slice at once in `browser`.
 - What is not in 1.0: Agents of other makers (A2A), one place for access
   to MCP servers and accounts, traces by OpenTelemetry, a browser's tab
   through the relay, hosting in Banda Cloud. Each stays an idea until 1.0
