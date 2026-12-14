@@ -417,13 +417,16 @@ impl Transcript {
         self.written.subscribe()
     }
 
-    /// Writes what the Harness says until it ends the turn.
+    /// Writes what the Harness says until it ends the turn, or until `cut`
+    /// comes while it still talks: what came on `hear` by then is written,
+    /// and no more is heard.
     pub async fn listen(
         &mut self,
         holder: Holder<'_>,
         hear: &mut mpsc::UnboundedReceiver<Said>,
+        cut: impl Future<Output = ()>,
     ) -> Result<(), String> {
-        let listened = self.write_all(holder, hear).await;
+        let listened = self.write_all(holder, hear, cut).await;
         self.written.send_replace(usize::MAX);
         listened
     }
@@ -432,7 +435,10 @@ impl Transcript {
         &mut self,
         holder: Holder<'_>,
         hear: &mut mpsc::UnboundedReceiver<Said>,
+        cut: impl Future<Output = ()>,
     ) -> Result<(), String> {
+        let mut cut = std::pin::pin!(cut);
+        let mut was_cut = false;
         loop {
             let due = self.due;
             let gathered = until(due);
@@ -449,6 +455,12 @@ impl Transcript {
                     }
                     None => break,
                 },
+                // Between two things it said, so none is written in part:
+                // what came by then is written, and no more comes.
+                () = &mut cut, if !was_cut => {
+                    was_cut = true;
+                    hear.close();
+                }
                 () = gathered => self.write_gathered().await?,
                 () = saying => if let Some(doer) = &mut self.doer {
                     doer.say();

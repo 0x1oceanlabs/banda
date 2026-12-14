@@ -830,7 +830,9 @@ async fn work(
         done.await
             .unwrap_or_else(|_| unplanned("The turn's task ended.".to_owned()))
     };
-    let ending = drive(&run, transcript, &mut hear, ended).await;
+    // A stopped turn always ends (ADR 0109, decision 4).
+    let unanswered = live.unanswered(project.id(), thread, turn.id);
+    let ending = drive(&run, transcript, &mut hear, ended, unanswered).await;
     if handed && ending.state == TurnState::Done {
         project
             .write(move |tx| store::set_arrival(tx.sql(), thread, None::<&Arrived>))

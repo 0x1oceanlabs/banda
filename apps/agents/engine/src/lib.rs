@@ -192,6 +192,7 @@ pub struct Agents {
     idle: Duration,
     quiet: Duration,
     stuck: Duration,
+    grace: Duration,
     reads_on: Duration,
     pipe: Option<Pipe>,
     /// The count each running turn holds one of: the engine's, which keeps
@@ -339,6 +340,7 @@ impl Agents {
             idle: IDLE,
             quiet: between::QUIET,
             stuck: STUCK,
+            grace: live::STOP_GRACE,
             reads_on: arcs::READ_ON,
             pipe: None,
             working,
@@ -441,8 +443,14 @@ impl Agents {
         Self { stuck, ..self }.live_again()
     }
 
+    /// Ends a turn its Person stopped, and its Harness did not end, after
+    /// `grace` instead of a minute: a test's clock.
+    pub fn stop_ends_after(self, grace: Duration) -> Self {
+        Self { grace, ..self }.live_again()
+    }
+
     fn live_again(mut self) -> Self {
-        self.live = Arc::new(Live::new(
+        let live = Live::new(
             self.idle,
             self.quiet,
             self.stuck,
@@ -450,7 +458,8 @@ impl Agents {
             self.working.clone(),
             self.offers.clone(),
             self.agents_file(),
-        ));
+        );
+        self.live = Arc::new(live.stops_after(self.grace));
         self
     }
 

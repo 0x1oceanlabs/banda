@@ -61,6 +61,17 @@ impl Ending {
         }
     }
 
+    /// A turn its Person stopped and its Harness did not end within the
+    /// grace (ADR 0109, decision 4): the turn's end says so, in its place.
+    pub fn unanswered() -> Ending {
+        Ending::new(
+            TurnState::Stopped,
+            Some(
+                "The Agent did not stop in time, so Banda ended this turn. The next message starts it again.",
+            ),
+        )
+    }
+
     /// A turn a restart cut short.
     pub fn cut_short() -> Ending {
         Ending::new(
