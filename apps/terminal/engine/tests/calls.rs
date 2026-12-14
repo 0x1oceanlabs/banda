@@ -8,7 +8,7 @@ mod common;
 use banda_kernel::Stream;
 use banda_terminal::Terminals;
 use banda_terminal::model::{Calls, Look, TerminalId};
-use common::{World, found, marks_commands, until as shown_until};
+use common::{World, found, marks_commands};
 use serde_json::json;
 use std::time::Duration;
 
@@ -96,7 +96,7 @@ async fn a_long_command_in_a_marked_shell_calls_as_it_ends_named_as_it_ran() {
     let typed = "true; sleep 2; false\r";
     // Its marked prompt first, so the line is the shell's.
     let mut watching = world.watch(terminal).await;
-    shown_until(&mut watching, |screen| screen.contains("\x1b]133;A")).await;
+    common::until(&mut watching, |screen| screen.contains("\x1b]133;A")).await;
     let write = json!({ "terminal": terminal, "data": typed });
     world.call("terminal.write", write).await.unwrap();
     // Once it ran a while it says since when, and calls no one (decision
