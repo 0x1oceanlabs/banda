@@ -14,6 +14,7 @@
 //! - A host that started without the GitHub token its Project gets, as
 //!   `gh` signed in later, goes the next time it is asked for with nothing
 //!   to do and nothing serving, so its next start has it.
+//!   The same goes for a host that can resume after a CLI update.
 //!   One that was starting then is let go the next time it is asked for,
 //!   so letting go never waits on a start (ADR 0040, decision 4).
 //! - A host's process runs in its own process group, or its own Job Object
@@ -103,6 +104,10 @@ pub trait Host: Send + Sync + Sized + 'static {
     /// that serves is not idle, so what it started goes on.
     fn serving(&self) -> bool {
         false
+    }
+    /// Whether this host can pick up an updated CLI and keep its sessions.
+    fn cli_changed(&self, _harness: &Harness) -> impl Future<Output = bool> + Send {
+        std::future::ready(false)
     }
 }
 
@@ -198,13 +203,21 @@ impl<H: Host> Hosts<H> {
             let current = slot.harness.as_ref() == Some(harness) && !stale;
             let late = (slot.harness.as_ref())
                 .is_some_and(|had| had.credentials.lacks_what(&harness.credentials));
-            let quiet = host.idle_since().is_some() && !host.serving();
-            if host.alive() && current && !(late && quiet) {
+            // A caller may have got the host but not held its activity yet.
+            // Work may also have begun while the CLI answered.
+            let idle = || Arc::strong_count(host) == 1 && host.idle_since().is_some();
+            let updated = current
+                && !late
+                && host.alive()
+                && idle()
+                && host.cli_changed(harness).await
+                && idle();
+            let replace = (updated || (late && host.idle_since().is_some())) && !host.serving();
+            if host.alive() && current && !replace {
                 return Ok(host.clone());
             }
             if host.alive() {
-                // The entry or its account changed: the old host goes, and
-                // its sessions with it.
+                // A deliberate replacement is not a crash.
                 slot.host = None;
                 slot.deaths = 0;
             } else {

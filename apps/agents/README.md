@@ -382,7 +382,9 @@ PR.
   a session in that process. The engine starts it on the first turn, one
   start at a time; starts it again after a growing pause if it keeps dying;
   and lets it go after 30 minutes with nothing to do. It runs in its own
-  process group and dies with the engine.
+  process group and dies with the engine. A Harness that can resume or
+  load sessions also picks up [CLI updates](../../platform/harnesses/README.md)
+  when the pool next needs its quiet process.
 - **A Claude session of a Task takes no message from another session**
   (ADR 0166, decision 9): each opens with
   `_meta.claudeCode.options.settings: { crossSessionInbound: "refuse" }`,

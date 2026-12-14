@@ -23,28 +23,84 @@ use banda_kernel::{Environment, Input, Program, host};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
 use tokio::time::timeout;
 
 /// How long a CLI may take to say its version.
 const ASKING: Duration = Duration::from_secs(5);
+/// A launcher can stay put while the CLI behind it changes.
+const RECHECK: Duration = Duration::from_secs(60);
 
 /// The version each CLI said, by its path, at the latest look: a fact of
 /// this computer, whichever process looked. So a Person who updated it and
 /// checked again sees every Thread on it stop warning.
 static SAID: Mutex<BTreeMap<String, Option<String>>> = Mutex::new(BTreeMap::new());
 
-/// Where a Harness's CLI was found, and the least version its entry asks
-/// for: what tells, at each look, whether it is old.
+/// What the process started with. A later account check can change the
+/// warning in SAID without changing the version this process runs.
 pub struct Located {
     pub path: String,
     minimum: Option<String>,
+    version: Option<String>,
+    checked: Mutex<Check>,
+}
+
+struct Check {
+    at: Instant,
+    file: Option<(SystemTime, u64)>,
+}
+
+fn stamp(path: &str) -> Option<(SystemTime, u64)> {
+    let file = std::fs::metadata(path).ok()?;
+    Some((file.modified().ok()?, file.len()))
 }
 
 impl Located {
-    pub fn new(path: String, harness: &Harness) -> Self {
+    pub(crate) fn new(cli: CliView, harness: &Harness) -> Self {
         let minimum = harness.cli.as_ref().and_then(|cli| cli.minimum.clone());
-        Self { path, minimum }
+        Self {
+            checked: Mutex::new(Check {
+                at: Instant::now(),
+                file: stamp(&cli.path),
+            }),
+            path: cli.path,
+            version: cli.version,
+            minimum,
+        }
+    }
+
+    /// Ask again on a changed file, or occasionally through an unchanged
+    /// launcher. Only a different reported version warrants a restart.
+    pub(crate) async fn changed(&self, environment: &dyn Environment, harness: &Harness) -> bool {
+        let (Some(started), Some(cli)) = (&self.version, &harness.cli) else {
+            return false;
+        };
+        let file = stamp(&self.path);
+        {
+            let mut checked = self.checked.lock().unwrap();
+            // An installer can briefly remove the old file. Give it time
+            // before considering another installation on PATH.
+            if checked.file.is_some() && file.is_none() {
+                *checked = Check {
+                    at: Instant::now(),
+                    file,
+                };
+                return false;
+            }
+            if checked.file == file && checked.at.elapsed() < RECHECK {
+                return false;
+            }
+        }
+        if let Ok((_, Some(version))) = lookup(environment, harness, cli).await
+            && version != *started
+        {
+            return true;
+        }
+        *self.checked.lock().unwrap() = Check {
+            at: Instant::now(),
+            file,
+        };
+        false
     }
 
     /// Why it is old, for the Harness `name`, as the latest look found.
@@ -67,6 +123,47 @@ fn warning(name: &str, path: &str, version: &str, minimum: &str) -> Option<Strin
     })
 }
 
+/// Resolve and probe without updating the shared warning on a failed recheck.
+async fn lookup(
+    environment: &dyn Environment,
+    harness: &Harness,
+    cli: &crate::Cli,
+) -> Result<(String, Option<String>), Failed> {
+    let mut unstartable = None;
+    for candidate in candidates(&cli.program) {
+        let path = candidate.display().to_string();
+        let Some(handed) = handed(&cli.program, &candidate) else {
+            tracing::warn!(cli = %path, "its adapter cannot start this script, and it is passed over");
+            unstartable.get_or_insert(path);
+            continue;
+        };
+        let said = said_by(environment, &path, harness).await;
+        if said
+            .as_ref()
+            .is_some_and(|(text, _)| !claims(&cli.program, text))
+        {
+            tracing::warn!(cli = %path, "this is not the CLI its name says, and is passed over");
+            continue;
+        }
+        let handed = handed.display().to_string();
+        let version = said
+            .filter(|(_, ok)| *ok)
+            .and_then(|(text, _)| version_in(&text));
+        return Ok((handed, version));
+    }
+    match unstartable {
+        Some(script) => Err(Failed::Lasting(format!(
+            "{} runs `{}`, which is on this computer only as {script}, a script its \
+             adapter cannot start on Windows: install its own build, then check again.",
+            harness.name, cli.program
+        ))),
+        None => Err(Failed::Lasting(format!(
+            "{} runs `{}`, which is not installed on this computer: install it, then check again.",
+            harness.name, cli.program
+        ))),
+    }
+}
+
 /// Finds the CLI `harness` names, and the version it says in
 /// `environment`. The entry it returns sets the adapter's variable to the
 /// CLI's path. A CLI that is not installed stays so until the Person
@@ -78,46 +175,11 @@ pub async fn find(
     let Some(cli) = &harness.cli else {
         return Ok((harness.clone(), None));
     };
-    let not_installed = || {
-        Failed::Lasting(format!(
-            "{} runs `{}`, which is not installed on this computer: install it, then check again.",
-            harness.name, cli.program
-        ))
-    };
-    let mut found = None;
-    let mut unstartable = None;
-    for candidate in candidates(&cli.program) {
-        let path = candidate.display().to_string();
-        let Some(handed) = handed(&cli.program, &candidate) else {
-            tracing::warn!(cli = %path, "its adapter cannot start this script, and it is passed over");
-            unstartable.get_or_insert(path);
-            continue;
-        };
-        let said = said_by(environment, &path, harness).await;
-        if said
-            .as_deref()
-            .is_some_and(|said| !claims(&cli.program, said))
-        {
-            tracing::warn!(cli = %path, "this is not the CLI its name says, and is passed over");
-            continue;
-        }
-        let handed = handed.display().to_string();
-        found = Some((handed, said.as_deref().and_then(version_in)));
-        break;
-    }
-    let (path, version) = match (found, unstartable) {
-        (Some(found), _) => found,
-        (None, Some(script)) => {
-            return Err(Failed::Lasting(format!(
-                "{} runs `{}`, which is on this computer only as {script}, a script its \
-                 adapter cannot start on Windows: install its own build, then check again.",
-                harness.name, cli.program
-            )));
-        }
-        (None, None) => return Err(not_installed()),
-    };
+    let (path, version) = lookup(environment, harness, cli).await?;
     SAID.lock().unwrap().insert(path.clone(), version.clone());
-    let outdated = Located::new(path.clone(), harness).outdated(&harness.name);
+    let outdated = version
+        .as_deref()
+        .and_then(|version| warning(&harness.name, &path, version, cli.minimum.as_deref()?));
     let mut started = harness.clone();
     if cli.variable.is_empty() {
         if started.command == cli.program {
@@ -257,7 +319,11 @@ pub(crate) async fn probe(
 /// What the CLI at `path` says to `--version`, in `environment`; none when
 /// it did not start, or said nothing within [`ASKING`]: then it cannot
 /// tell, which is not "not installed" (ADR 0059, decision 3).
-async fn said_by(environment: &dyn Environment, path: &str, harness: &Harness) -> Option<String> {
+async fn said_by(
+    environment: &dyn Environment,
+    path: &str,
+    harness: &Harness,
+) -> Option<(String, bool)> {
     let said = probe(
         environment,
         path,
@@ -266,7 +332,10 @@ async fn said_by(environment: &dyn Environment, path: &str, harness: &Harness) -
         ASKING,
     )
     .await?;
-    Some(String::from_utf8_lossy(&said.stdout).into_owned())
+    Some((
+        String::from_utf8_lossy(&said.stdout).into_owned(),
+        said.status.success(),
+    ))
 }
 
 /// The first word of `said` that reads as a version: `2.1.316` in
@@ -313,6 +382,43 @@ fn older(version: &str, minimum: &str) -> bool {
 mod tests {
     use super::{claims, older, version_in};
 
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_unchanged_launcher_can_start_a_new_cli() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let launcher = folder.path().join("launcher");
+        let release = folder.path().join("release");
+        std::fs::write(&launcher, "#!/bin/sh\n. \"${0%/*}/release\"\n").unwrap();
+        std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut harness = crate::Harnesses::known().find("codex").unwrap();
+        harness.cli.as_mut().unwrap().program = launcher.display().to_string();
+        let env = &banda_environments::Local;
+        std::fs::write(&release, "echo 1.0").unwrap();
+        let (_, cli) = super::find(env, &harness).await.unwrap();
+        let mut started = super::Located::new(cli.unwrap(), &harness);
+        std::fs::write(&release, "echo 2.0\nexit 1").unwrap();
+        started.checked.get_mut().unwrap().at -= super::RECHECK;
+        assert!(!started.changed(env, &harness).await, "failed probe");
+        std::fs::write(&release, "echo 2.0").unwrap();
+        assert!(
+            !started.changed(env, &harness).await,
+            "too soon to ask again"
+        );
+        started.checked.get_mut().unwrap().at -= super::RECHECK;
+        assert!(started.changed(env, &harness).await, "same launcher");
+
+        let moved = folder.path().join("new-launcher");
+        std::fs::rename(&launcher, &moved).unwrap();
+        harness.cli.as_mut().unwrap().program = moved.display().to_string();
+        assert!(
+            !started.changed(env, &harness).await,
+            "old path just vanished"
+        );
+        started.checked.get_mut().unwrap().at -= super::RECHECK;
+        assert!(started.changed(env, &harness).await);
+    }
+
     /// A CLI as npm installs one on Windows, a `.cmd`, found by its name
     /// and asked its version through the environment a Harness's starts
     /// in, as `banda call` asks it.
@@ -333,7 +439,8 @@ mod tests {
         let harness = crate::Harnesses::known().find("claude").unwrap();
         let path = found.display().to_string();
         let said = super::said_by(&banda_environments::Local, &path, &harness).await;
-        let said = said.expect("it said its version");
+        let (said, ok) = said.expect("it said its version");
+        assert!(ok);
         assert!(claims("claude", &said), "{said}");
         assert_eq!(version_in(&said).as_deref(), Some("2.1.316"));
     }

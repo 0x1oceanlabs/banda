@@ -3127,10 +3127,52 @@ async fn every_harness_process_starts_in_its_projects_environment() {
 #[cfg(unix)]
 fn fake_cli(folder: &Path) -> PathBuf {
     let cli = folder.join("fake-cli");
-    std::fs::write(&cli, "#!/bin/sh\necho '9.9.9 (Fake CLI)'\n").unwrap();
-    use std::os::unix::fs::PermissionsExt as _;
-    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+    install_cli(&cli, "9.9.9");
     cli
+}
+
+#[cfg(unix)]
+fn install_cli(cli: &Path, version: &str) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let next = cli.with_extension("new");
+    std::fs::write(&next, format!("#!/bin/sh\necho '{version} (Fake CLI)'\n")).unwrap();
+    std::fs::set_permissions(&next, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::rename(next, cli).unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_updated_cli_waits_for_other_tasks_then_resumes_the_same_session() {
+    let root = tempfile::tempdir().unwrap();
+    let cli = fake_cli(root.path());
+    let world = World::new_with(root.path(), with_cli(cli.to_str().unwrap())).await;
+    let (thread, (session, process)) = ask_session(&world, None).await;
+    let other = world.send(None, "please ask first").await;
+    let view = world.until(&other["task"], asking).await;
+    let (question, _) = open(&view).unwrap();
+
+    install_cli(&cli, "9.10.0");
+    let (_, (_, busy)) = ask_session(&world, Some(&thread)).await;
+    assert_eq!(process, busy, "the other Task still waits for an answer");
+    world
+        .call(
+            world.person(),
+            "agents.answer",
+            json!({ "item": question, "choice": "allow" }),
+        )
+        .await
+        .unwrap();
+    world
+        .until(&other["task"], |v| {
+            state(v, &other["turn"]) == Some(TurnState::Done)
+        })
+        .await;
+
+    let (_, (again, fresh)) = ask_session(&world, Some(&thread)).await;
+    assert_ne!(process, fresh);
+    assert_eq!(session, again);
+    let (_, (_, kept)) = ask_session(&world, Some(&thread)).await;
+    assert_eq!(fresh, kept, "one replacement");
 }
 
 // Its CLI is a `sh` script that runs by its exec bit.
@@ -3148,8 +3190,8 @@ async fn a_cli_older_than_its_harness_supports_runs_and_its_threads_warn() {
     assert_eq!(view.turns[0].state, TurnState::Done, "it still runs");
     assert_eq!(view.offer.outdated.as_deref(), Some(warning));
 
-    // The Person updates it and checks again; the Harness keeps running.
-    std::fs::write(&cli, "#!/bin/sh\necho '9.10.0 (Fake CLI)'\n").unwrap();
+    // The Person updates it and checks again.
+    install_cli(Path::new(&cli), "9.10.0");
     let account = world.account().await;
     assert_eq!(account["cli"]["version"], "9.10.0");
     assert!(account["cli"].get("outdated").is_none(), "{account}");
