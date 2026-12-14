@@ -134,6 +134,7 @@ pub fn ask(
         start: start.map(Box::new),
         app: None,
         moves_to: None,
+        answered_by: None,
         note: None,
         held: None,
     };
@@ -182,6 +183,15 @@ pub fn answer(
     let (thread, mut found) = store::item(tx.sql(), item)?
         .ok_or_else(|| Refusal::not_found("There is no such Question."))?;
     let filled = fill(&mut found.body, &choice, values)?;
+    // An App's Question steers no Agent: its answer goes to the App alone.
+    if let Body::Question {
+        answered_by,
+        app: None,
+        ..
+    } = &mut found.body
+    {
+        *answered_by = Some(author);
+    }
     store::set_body(tx.sql(), item, &found.body)?;
     let fact = Fact::QuestionAnswered {
         item,
@@ -703,6 +713,7 @@ mod tests {
             start: None,
             app: None,
             moves_to: None,
+            answered_by: None,
             note: None,
             held: None,
         }

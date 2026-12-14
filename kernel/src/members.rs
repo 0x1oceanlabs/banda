@@ -453,20 +453,36 @@ async fn say(machine: &Project, author: Participant, changed: MemberChanged) -> 
         .await
 }
 
-/// Who started a Task (ADR 0179, decision 21): the port the kernel asks
-/// once for each Agent, as its pass first comes, and keeps the answer in
-/// [`Members`]. The module that keeps Tasks answers it from its own
-/// tables, which it alone writes; the kernel names no module, as it takes
+/// Whom an Agent's subject is for (ADR 0179, decision 21; #3374): the
+/// port the kernel asks at each call of the Agent's, and keeps the answer
+/// in [`Members`]. The module that keeps those subjects answers it from
+/// its own tables, which it alone writes, so what was written is the one
+/// truth, after a restart too; the kernel names no module, as it takes
 /// [`Copier`](crate::Copier).
 #[async_trait::async_trait]
 pub trait Starters: Send + Sync + 'static {
     /// The module whose tables say it.
     fn module(&self) -> &'static str;
 
-    /// The Person the Task `thread` acts for, as `project` keeps it: the
-    /// one who started it, or the Person of the Task whose Agent did. None
-    /// for one it cannot say.
-    async fn acts_for(&self, project: &ModuleProject, thread: Uuid) -> Option<PersonId>;
+    /// The Persons an Agent's `subject` is for, the id its pass names, as
+    /// `project` keeps it: first the one who began it, then each other who
+    /// wrote to it, an Agent as the Persons of its own; none in place of
+    /// one whose Person is not known here, as another Project's Agent. None
+    /// at all where it cannot read them. What a subject is, the module
+    /// says: the kernel keeps its id and knows no more of it (ADR 0189).
+    async fn acts_for(
+        &self,
+        project: &ModuleProject,
+        subject: Uuid,
+    ) -> Option<Vec<Option<PersonId>>>;
+
+    /// The standing of the Agent whose `subject` it is fell to `now`, as
+    /// someone of a lower role, or one not known here, wrote to it: none
+    /// stands as no member. The module says so in it, in its own words,
+    /// once.
+    async fn fell(&self, project: &ModuleProject, subject: Uuid, now: Option<Role>) {
+        let _ = (project, subject, now);
+    }
 }
 
 #[cfg(test)]

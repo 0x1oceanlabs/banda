@@ -3595,6 +3595,7 @@ mod tests {
                     start: None,
                     app: None,
                     moves_to: None,
+                    answered_by: None,
                     note: None,
                     held: None,
                 },
@@ -3971,6 +3972,7 @@ mod tests {
             start: None,
             app: None,
             moves_to: None,
+            answered_by: None,
             note: None,
             held: None,
         }

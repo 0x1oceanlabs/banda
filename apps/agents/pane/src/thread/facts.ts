@@ -148,14 +148,14 @@ export function namedBy(fact: Fact): string | undefined {
   }
 }
 
-/** `item` as `fact` changes it; `item` itself when the fact does not
- * change an entry of its kind. */
-export function changedBy(item: Item, fact: Fact): Item {
-  const body = changedBody(item.body, fact)
+/** `item` as `fact`, of `event`, changes it; `item` itself when the fact
+ * does not change an entry of its kind. */
+export function changedBy(item: Item, fact: Fact, event: Event): Item {
+  const body = changedBody(item.body, fact, event)
   return body === item.body ? item : { ...item, body }
 }
 
-function changedBody(body: Body, fact: Fact): Body {
+function changedBody(body: Body, fact: Fact, event: Event): Body {
   switch (fact.kind) {
     case "reply.grew":
     case "thought.grew": {
@@ -200,11 +200,15 @@ function changedBody(body: Body, fact: Fact): Body {
       if (body.kind !== "question") return body
       const answered = fact.kind === "question.answered"
       const { choice, values } = answered ? fact.payload : {}
+      // Who answered steers the Agent, as the engine keeps it (#3374): an
+      // App's Question steers none.
+      const steers = answered && !body.app
       return {
         ...body,
         state: answered ? "answered" : "closed",
         answer: choice ?? body.answer,
         values: values ?? body.values,
+        ...(steers && { answered_by: event.author }),
       }
     }
     // Given again, it says how it stands now, and whom it went to.
@@ -234,17 +238,17 @@ export function changeOne<T extends { id: string }>(
 
 /** `items` with the entry `fact` names changed by it; `items` itself when
  * it names none of them. */
-export function changedIn(items: Item[], fact: Fact): Item[] {
+export function changedIn(items: Item[], fact: Fact, event: Event): Item[] {
   const id = namedBy(fact)
   return id !== undefined && items.some((item) => item.id === id)
-    ? changeOne(items, id, (item) => changedBy(item, fact))
+    ? changeOne(items, id, (item) => changedBy(item, fact, event))
     : items
 }
 
 /** `items` after `fact`: the entry it changes changed, or the one it
  * starts after the others. The same list when it does neither. */
 export function grown(items: Item[], fact: Fact, event: Event): Item[] {
-  const changed = changedIn(items, fact)
+  const changed = changedIn(items, fact, event)
   if (changed !== items) return changed
   const started = startedBy(fact, event)
   return started ? [...items, started] : items

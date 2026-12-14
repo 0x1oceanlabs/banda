@@ -198,13 +198,21 @@ The kernel holds only what every module needs, and it names no module.
   every subscription passes through it, before any module code runs. A
   role says what a Person may do (ADR 0179, decision 3): an admin
   everything, a member all but administer the machine, a viewer read; a
-  Person with no role, nothing. An Agent stands as the Person who
-  started its Task, and never above them. The kernel asks the port
-  `Starters` once for each Agent, as its pass first says hello, and keeps
-  the answer in `Members`, so a call reads only memory, and a Person
-  removed takes their Agents' rights with them at once. The agents module
-  answers it from its own rows (`author`, then `parent`, up the chain;
-  ADR 0179, decision 21), and the engine wires it as it wires `Copier`.
+  Person with no role, nothing. An Agent stands as the lowest role among
+  the Persons its subject is for: who began it, and each other who wrote
+  to it (#3374). The kernel asks the port `Starters` at the hello of the
+  Agent's pass and before each of its calls and streams is decided, and
+  keeps the answer in `Members`, added to what it learned before in the
+  run, so the standing only falls. Access fails closed: where that read
+  fails or comes late, and the Agent stands above one not known here (a
+  member, or the one member's role), the call is refused as `busy`, to
+  be tried again; nothing is kept of it and nothing is said. A Person
+  removed takes their Agents' rights with them at once. Where the
+  standing fell, it tells the port, and the module says so, unless the
+  last line it said of it was the same. The agents module answers from
+  its own rows (`author`, then `parent`, up the chain, the authors of
+  messages and who answered Questions; ADR 0179, decision 21), and the
+  engine wires it as it wires `Copier`.
   An Agent whose Person is not known, as a Harness process's shells',
   whose pass names no Task, stands as the owner while the owner is the
   machine's one member, and as a member once it has more (#2813). An Agent reads and changes the work, changes the

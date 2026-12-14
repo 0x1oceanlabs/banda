@@ -76,7 +76,7 @@ function hear(
     const was = heard?.get(sub)
     const latest =
       was !== undefined && was.id === namedBy(fact)
-        ? changedBy(was, fact)
+        ? changedBy(was, fact, event)
         : startedBy(fact, event)
     if (latest === undefined || latest === was) return heard
     return new Map(heard).set(sub, latest)
@@ -86,7 +86,7 @@ function hear(
   if (id !== undefined) {
     for (const [lane, item] of heard)
       if (item.id === id) {
-        const latest = changedBy(item, fact)
+        const latest = changedBy(item, fact, event)
         return latest === item ? heard : new Map(heard).set(lane, latest)
       }
     return heard

@@ -854,6 +854,11 @@ pub enum Body {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         moves_to: Option<String>,
+        /// Who answered it (#3374): their word steers the Agent, as a
+        /// message does, so its Task stands as them too.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        answered_by: Option<Participant>,
     },
     /// A line from Banda about the Thread, such as a session the
     /// Harness could not continue.

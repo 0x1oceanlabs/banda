@@ -239,6 +239,7 @@ pub(crate) fn write(
             note,
             held,
             moves_to,
+            answered_by: None,
         },
     };
     store::insert_item(tx.sql(), thread, &item, None)?;

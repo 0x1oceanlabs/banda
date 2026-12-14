@@ -1,13 +1,16 @@
-//! Who started a Task (ADR 0179, decision 21): the kernel's port
+//! Whom a Task is for (ADR 0179, decision 21; #3374): the kernel's port
 //! `Starters`, which the engine wires as it wires git's `Copier`. A Task's
 //! row keeps its author from its first step; one an Agent started is the
 //! Person's of the Task whose Agent did, by `parent` or by that Agent's
-//! own Task, up the chain. The kernel asks once for each Agent, and its
-//! Agent stands as that Person.
+//! own Task, up the chain. Each other who wrote a message into it, or up
+//! that chain, counts too. The kernel asks at each call of its Agent's,
+//! and its Agent stands as the lowest role among them; where that fell,
+//! the Task says so once.
 
 use crate::model::{ArcOf, ThreadId};
-use crate::store;
-use banda_kernel::{AgentId, Error, ModuleProject, Participant, PersonId, ProjectId};
+use crate::{notices, store};
+use banda_kernel::access::Role;
+use banda_kernel::{AgentId, Error, ModuleProject, Participant, PersonId, ProjectId, Tx};
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// The port the kernel asks.
@@ -19,12 +22,142 @@ impl banda_kernel::Starters for Starters {
         "agents"
     }
 
-    async fn acts_for(&self, project: &ModuleProject, thread: uuid::Uuid) -> Option<PersonId> {
-        let thread: ThreadId = thread.to_string().parse().ok()?;
-        let read = project.read(move |sql| acts_for(sql, thread)).await;
+    async fn acts_for(
+        &self,
+        project: &ModuleProject,
+        thread: uuid::Uuid,
+    ) -> Option<Vec<Option<PersonId>>> {
+        let thread = thread.to_string().parse::<ThreadId>().ok()?;
+        let read = project.read(move |sql| writers(sql, thread)).await;
         read.inspect_err(|error| tracing::warn!(%error, "whom a Task acts for is not read"))
             .ok()
-            .flatten()
+    }
+
+    async fn fell(&self, project: &ModuleProject, thread: uuid::Uuid, now: Option<Role>) {
+        let Ok(thread) = thread.to_string().parse::<ThreadId>() else {
+            return;
+        };
+        let said = project.write(move |tx| {
+            // Why, from what was written: one not known here, or a role.
+            let unknown = writers(tx.sql(), thread)?[1..].contains(&None);
+            say(tx, thread, fell_to(now, unknown))
+        });
+        if let Err(error) = said.await {
+            tracing::warn!(%error, "that a Task's standing fell is not said");
+        }
+    }
+}
+
+/// Says `line` in `thread`, for the Person and for its Agent's next
+/// prompt, unless the last line said of its standing was this one: each
+/// fall is said once, after a restart too, and a fall after a rise again.
+fn say(tx: &mut Tx<'_>, thread: ThreadId, line: &str) -> Result<(), Error> {
+    let Some(agent) = store::agent_of(tx.sql(), thread)? else {
+        return Ok(());
+    };
+    if said_last(tx.sql(), thread)?.as_deref() == Some(line) {
+        return Ok(());
+    }
+    notices::post(tx, Participant::Agent(agent), thread, line)
+}
+
+/// The last line `thread` said of its standing, if it said one.
+fn said_last(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error> {
+    Ok(sql
+        .query_row(
+            "SELECT json_extract(body, '$.text') FROM agents_items WHERE thread = ?1 \
+             AND json_extract(body, '$.kind') = 'notice' \
+             AND json_extract(body, '$.text') IN (SELECT value FROM json_each(?2)) \
+             ORDER BY at DESC, id DESC LIMIT 1",
+            params![thread, serde_json::to_string(&FELL)?],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
+/// Who wrote into one Task: who started it, the authors of its messages
+/// and who answered its Questions, each by its index
+/// (`agents_items_by_writer`, `agents_items_by_answerer`), never by the
+/// Task's every item: it is read before each of its Agent's calls.
+const AUTHORS: &str = "SELECT author FROM agents_threads WHERE id = ?1 \
+     UNION SELECT author FROM agents_items \
+     WHERE thread = ?1 AND json_extract(body, '$.kind') = 'message' \
+     UNION SELECT json_extract(body, '$.answered_by') FROM agents_items \
+     WHERE thread = ?1 AND json_extract(body, '$.answered_by') IS NOT NULL";
+
+/// Whom `thread` is for: the Person who started it first ([`acts_for`]),
+/// then each other who wrote a message into it, or answered one of its
+/// Questions, in it or in a Task up its chain, an Agent as the Persons of
+/// its own Task; none in place of one not known here, as an Agent whose
+/// Task this Project does not keep, a machine's message, an author it
+/// cannot read, or a starter it cannot name. A notice
+/// a Person's act left, as a card's step, counts for no one.
+fn writers(sql: &Connection, thread: ThreadId) -> Result<Vec<Option<PersonId>>, Error> {
+    let mut writers = vec![acts_for(sql, thread)?];
+    let (mut tasks, mut passed) = (vec![thread], std::collections::HashSet::new());
+    let mut authors = sql.prepare_cached(AUTHORS)?;
+    let mut parents = sql.prepare_cached("SELECT parent FROM agents_threads WHERE id = ?1")?;
+    while let Some(task) = tasks.pop() {
+        if !passed.insert(task) {
+            continue;
+        }
+        let parent = (parents.query_row(params![task], |row| row.get::<_, Option<ThreadId>>(0)))
+            .optional()?
+            .flatten();
+        tasks.extend(parent);
+        let read = authors.query_map(params![task], |row| row.get::<_, String>(0))?;
+        for author in read {
+            let one = match serde_json::from_str::<Participant>(&author?) {
+                Ok(Participant::Person(person)) => Some(person),
+                Ok(Participant::Agent(agent)) => match store::thread_of(sql, agent)? {
+                    Some(of) => {
+                        tasks.push(of);
+                        continue;
+                    }
+                    None => None,
+                },
+                // A machine's word, which has no role (ADR 0182), or an
+                // author this build cannot read: one not known here.
+                Ok(Participant::Machine(_)) | Err(_) => None,
+            };
+            // One not known among the writers is kept though the starter,
+            // first, is not known either.
+            let seen = if one.is_some() {
+                &writers[..]
+            } else {
+                &writers[1..]
+            };
+            if !seen.contains(&one) {
+                writers.push(one);
+            }
+        }
+    }
+    Ok(writers)
+}
+
+/// What a Task says once its standing fell (#3374): why, and what to do.
+/// The lines `say` knows as its own.
+const FELL: [&str; 4] = [
+    "A member wrote in this Task, so its Agent now works with a member's rights. For admin \
+     work, start a new Task.",
+    "Banda could not tell who wrote in this Task, so its Agent now works with a member's \
+     rights. For admin work, start a new Task.",
+    "A viewer wrote in this Task, so its Agent now only reads. To change anything, start a \
+     new Task.",
+    "Someone who is not a member of this machine wrote in this Task, so its Agent can no \
+     longer act. To go on, start a new Task.",
+];
+
+/// The line a Task says once its standing fell to `role`, or, as
+/// `by_unknown`, as one whose Person is not known here wrote (another
+/// Project's Agent, a deleted Task's, an author it cannot read). It only
+/// falls, so never to an admin's.
+fn fell_to(role: Option<Role>, by_unknown: bool) -> &'static str {
+    match role {
+        Some(Role::Admin | Role::Member) if by_unknown => FELL[1],
+        Some(Role::Admin | Role::Member) => FELL[0],
+        Some(Role::Viewer) => FELL[2],
+        None => FELL[3],
     }
 }
 
@@ -103,31 +236,28 @@ mod tests {
         sql
     }
 
+    /// A new Task in `sql`, that `author` started, of `agent`.
+    fn task(sql: &Connection, author: Participant, agent: AgentId) -> ThreadId {
+        let summary = ThreadSummary {
+            kind: Default::default(),
+            main: false,
+            id: ThreadId::new(),
+            harness: "fake".to_owned(),
+            title: "Work".to_owned(),
+            updated_at: 0,
+            was: None,
+            copy: None,
+            plan: Vec::new(),
+        };
+        let settings = crate::model::Settings::default();
+        store::insert_thread(sql, &summary, agent, author, &settings).unwrap();
+        summary.id
+    }
+
     #[test]
     fn a_task_acts_for_the_person_who_started_it_or_who_started_the_one_that_did() {
         let sql = migrated();
-        let thread = |author: Participant, agent: AgentId| {
-            let summary = ThreadSummary {
-                kind: Default::default(),
-                main: false,
-                id: ThreadId::new(),
-                harness: "fake".to_owned(),
-                title: "Work".to_owned(),
-                updated_at: 0,
-                was: None,
-                copy: None,
-                plan: Vec::new(),
-            };
-            store::insert_thread(
-                &sql,
-                &summary,
-                agent,
-                author,
-                &crate::model::Settings::default(),
-            )
-            .unwrap();
-            summary.id
-        };
+        let thread = |author, agent| task(&sql, author, agent);
         let person = PersonId::new();
         let (first_agent, child_agent, sent_agent) =
             (AgentId::new(), AgentId::new(), AgentId::new());
@@ -150,5 +280,161 @@ mod tests {
         thread(Participant::Agent(a_agent), b_agent);
         assert_eq!(acts_for(&sql, a).unwrap(), None);
         assert_eq!(acts_for(&sql, ThreadId::new()).unwrap(), None);
+    }
+
+    /// A Task is for the one who started it, then each other who wrote a
+    /// message in it or answered its Question, in it or up its chain, an
+    /// Agent as its own Task's, another Project's Agent as no one known
+    /// (#3374). A notice counts for no one.
+    #[test]
+    fn a_task_is_for_everyone_who_wrote_a_message_in_it_or_up_its_chain() {
+        let sql = migrated();
+        let thread = |author, agent| task(&sql, author, agent);
+        let put = |thread: ThreadId, author: Participant, body: crate::model::Body| {
+            let item = crate::model::Item {
+                id: crate::model::ItemId::new(),
+                turn: None,
+                author,
+                at: 0,
+                body,
+            };
+            store::insert_item(&sql, thread, &item, None).unwrap();
+        };
+        let message = || crate::model::Body::Message {
+            text: "hi".to_owned(),
+            images: Vec::new(),
+            answers: false,
+            tells: false,
+            from: None,
+        };
+        let (owner, ann, bo, carl, dan) = (
+            PersonId::new(),
+            PersonId::new(),
+            PersonId::new(),
+            PersonId::new(),
+            PersonId::new(),
+        );
+        let (owners, child_agent, bos) = (AgentId::new(), AgentId::new(), AgentId::new());
+        let first = thread(Participant::Person(owner), owners);
+        let child = thread(Participant::Agent(owners), child_agent);
+        store::set_parent(&sql, child, first).unwrap();
+        thread(Participant::Person(bo), bos);
+        // The one who started it first; the others in no order.
+        let read = |task| {
+            let mut found = writers(&sql, task).unwrap();
+            found[1..].sort();
+            found
+        };
+        let sorted = |mut these: Vec<Option<PersonId>>| {
+            these[1..].sort();
+            these
+        };
+        assert_eq!(read(child), sorted(vec![Some(owner)]));
+
+        put(first, Participant::Person(ann), message());
+        put(first, Participant::Agent(owners), message());
+        put(
+            first,
+            Participant::Person(carl),
+            crate::model::Body::Notice {
+                text: "a card's step".to_owned(),
+            },
+        );
+        put(child, Participant::Agent(bos), message());
+        assert_eq!(read(first), sorted(vec![Some(owner), Some(ann)]));
+        assert_eq!(read(child), sorted(vec![Some(owner), Some(bo), Some(ann)]));
+        put(first, Participant::Agent(AgentId::new()), message());
+        assert_eq!(read(first), sorted(vec![Some(owner), Some(ann), None]));
+        // Who answered a Question counts as who writes.
+        let question = crate::model::Item {
+            id: crate::model::ItemId::new(),
+            turn: None,
+            author: Participant::Agent(owners),
+            at: 0,
+            body: crate::model::Body::Question {
+                title: "Go on?".to_owned(),
+                choices: Vec::new(),
+                form: None,
+                plan: None,
+                state: crate::model::QuestionState::Answered,
+                answer: Some("yes".to_owned()),
+                values: None,
+                sub: None,
+                crew: None,
+                start: None,
+                app: None,
+                note: None,
+                held: None,
+                moves_to: None,
+                answered_by: Some(Participant::Person(dan)),
+            },
+        };
+        store::insert_item(&sql, first, &question, None).unwrap();
+        assert_eq!(
+            read(first),
+            sorted(vec![Some(owner), Some(ann), None, Some(dan)])
+        );
+        assert_eq!(writers(&sql, ThreadId::new()).unwrap(), vec![None]);
+        // An author this build cannot read is one not known here.
+        let odd = thread(Participant::Person(owner), AgentId::new());
+        sql.execute(
+            "INSERT INTO agents_items (id, thread, author, at, body) \
+             VALUES (?1, ?2, '{\"kind\":\"martian\"}', 0, '{\"kind\":\"message\"}')",
+            params![crate::model::ItemId::new(), odd],
+        )
+        .unwrap();
+        assert_eq!(read(odd), vec![Some(owner), None]);
+        // A machine's message, which has no role, as well.
+        let carried = thread(Participant::Person(owner), AgentId::new());
+        put(
+            carried,
+            Participant::Machine(banda_kernel::DeviceId::new()),
+            message(),
+        );
+        assert_eq!(read(carried), vec![Some(owner), None]);
+        // A starter not known keeps the writer not known after it.
+        let orphan = thread(Participant::Agent(AgentId::new()), AgentId::new());
+        put(orphan, Participant::Agent(AgentId::new()), message());
+        assert_eq!(read(orphan), vec![None, None]);
+        // Read by its indexes, never by every item of the Task.
+        let mut plan = sql
+            .prepare(&format!("EXPLAIN QUERY PLAN {AUTHORS}"))
+            .unwrap();
+        let plan: Vec<String> = (plan.query_map(params!["t"], |row| row.get(3)).unwrap())
+            .map(Result::unwrap)
+            .collect();
+        let plan = plan.join("\n");
+        assert!(plan.contains("agents_items_by_writer"), "{plan}");
+        assert!(plan.contains("agents_items_by_answerer"), "{plan}");
+    }
+
+    /// A fall is said again once another was said after it: the last line
+    /// of its standing is the one that counts, and no other notice.
+    #[test]
+    fn the_last_line_of_a_task_s_standing_is_the_one_said_last() {
+        let sql = migrated();
+        let task = task(&sql, Participant::Person(PersonId::new()), AgentId::new());
+        let at = std::cell::Cell::new(0);
+        let notice = |text: &str| {
+            at.set(at.get() + 1);
+            let item = crate::model::Item {
+                id: crate::model::ItemId::new(),
+                turn: None,
+                author: Participant::Agent(AgentId::new()),
+                at: at.get(),
+                body: crate::model::Body::Notice {
+                    text: text.to_owned(),
+                },
+            };
+            store::insert_item(&sql, task, &item, None).unwrap();
+        };
+        assert_eq!(said_last(&sql, task).unwrap(), None);
+        notice(FELL[0]);
+        notice("Committed 1 file on main.");
+        assert_eq!(said_last(&sql, task).unwrap().as_deref(), Some(FELL[0]));
+        notice(FELL[2]);
+        assert_eq!(said_last(&sql, task).unwrap().as_deref(), Some(FELL[2]));
+        notice(FELL[0]);
+        assert_eq!(said_last(&sql, task).unwrap().as_deref(), Some(FELL[0]));
     }
 }

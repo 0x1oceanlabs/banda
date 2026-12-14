@@ -538,6 +538,10 @@ impl Kernel {
         params: Value,
     ) -> Result<Answer, Refusal> {
         let plain = |value| Answer { value, at: None };
+        let caller = caller.into();
+        // An Agent stands as whoever wrote to its subject until now
+        // (#3374), read before each of its calls is decided.
+        self.learn(&caller).await?;
         let Caller {
             participant,
             only,
@@ -549,7 +553,7 @@ impl Kernel {
             network,
             carried,
             strict,
-        } = caller.into();
+        } = caller;
         if let Some(carried) = carried {
             // Only a machine of the Person's network brings one, and the
             // machine it is from is the one whose key opened the session.
@@ -798,6 +802,9 @@ impl Kernel {
         copy: Option<&str>,
         params: Value,
     ) -> Result<Stream, Refusal> {
+        let caller = caller.into();
+        // As a call is (#3374): a stream is decided by the standing read now.
+        self.learn(&caller).await?;
         let Caller {
             participant,
             only,
@@ -808,7 +815,7 @@ impl Kernel {
             guest,
             strict,
             ..
-        } = caller.into();
+        } = caller;
         guest_only(guest, false, method)?;
         if let Some(own) = method.strip_prefix("window.")
             && let Some(right) = Window::method_right(own)

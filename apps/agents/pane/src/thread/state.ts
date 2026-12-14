@@ -263,11 +263,12 @@ export type Asked = Item & { body: QuestionBody }
  * a sub-agent's call among its edits, where that is kept. */
 function changeNamed(
   state: ThreadState,
-  fact: Fact
+  fact: Fact,
+  event: Event
 ): Pick<ThreadState, "items" | "edits"> {
   const id = namedBy(fact)
   if (id === undefined) return { items: state.items, edits: state.edits }
-  const change = (item: Item) => changedBy(item, fact)
+  const change = (item: Item) => changedBy(item, fact, event)
   const edits = state.edits.some((item) => item.id === id)
     ? changeOne(state.edits, id, change)
     : state.edits
@@ -573,7 +574,7 @@ function project(state: ThreadState, event: Event): ThreadState {
     case "thought.grew":
       // A reply or a thought grows the entry it started, if it has.
       return state.items.some((i) => i.id === fact.payload.item)
-        ? { ...next, ...changeNamed(state, fact) }
+        ? { ...next, ...changeNamed(state, fact, event) }
         : { ...next, items: started() }
     case "tool.started":
     case "question.asked":
@@ -584,14 +585,14 @@ function project(state: ThreadState, event: Event): ThreadState {
     case "question.answered":
     case "question.closed":
     case "plan.changed":
-      return { ...next, ...changeNamed(state, fact) }
+      return { ...next, ...changeNamed(state, fact, event) }
     // What the Agent wrote to a sub-agent after its brief (ADR 0103,
     // decision 25), or sent another Task (ADR 0166, decision 11): given
     // again, it changes the one it started.
     case "subagent.messaged":
     case "message.sent":
       return state.items.some((i) => i.id === fact.payload.item)
-        ? { ...next, ...changeNamed(state, fact) }
+        ? { ...next, ...changeNamed(state, fact, event) }
         : { ...next, items: started() }
     case "thread.used":
       return { ...next, usage: fact.payload.usage }
