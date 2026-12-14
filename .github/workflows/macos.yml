@@ -142,7 +142,7 @@ jobs:
         run: >-
           cargo test --no-fail-fast -p banda-files -p banda-terminal -p banda -p banda-environments
           -p banda-harnesses -p banda-keys -p banda-look -p banda-machines
-          -p banda-kernel -- $SKIP
+          -p banda-kernel -p banda-system -- $SKIP
       - name: test the workspace
         if: github.event_name != 'pull_request'
         run: cargo test --no-fail-fast --workspace -- $SKIP

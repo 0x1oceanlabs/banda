@@ -12,9 +12,12 @@ the kernel's re-exports going, is the next step.
 
 ## Its files
 
+`lib.rs` names the crate's parts, `BANDA_BIN`'s variable and Banda's
+version as the engine tells it, and `beneath`: what the kernel alone
+takes, which it shows no module again.
+
 | File | What it holds |
 |---|---|
-| `lib.rs` | The crate's names, `BANDA_BIN`'s variable, and Banda's version as the engine tells it |
 | `gh.rs` | gh's sign-in as gh keeps it: the account and token a trusted Project's Harnesses get |
 | `host.rs` | The host system's ways, alike on each (ADR 0090): PATH, starts, paths, whole writes; `host/beneath.rs` copies beneath Banda's folders through no link, `host/windows.rs` holds Windows' ways |
 | `https.rs` | The one HTTPS client for the requests the engine makes itself: TLS, proxies |
@@ -31,6 +34,8 @@ the kernel's re-exports going, is the next step.
   (`the_system_layer_depends_on_no_crate_of_banda`).
 - **What its modules show.** Each module's `pub` names are a list that
   only falls (`system-pub-items`), as the kernel's are.
+- **Its files.** Each has its line here
+  (`each_file_of_the_kernel_has_its_line`).
 - **The kernel's lists.** It is counted in them as the kernel is: its
   lines (`kernel-lines`), the product's words, and the repository's lists
   of what writes files, connects out, reads the home or makes an

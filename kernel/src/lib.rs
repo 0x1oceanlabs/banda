@@ -73,7 +73,6 @@ mod old;
 mod outbox;
 mod passes;
 mod peers;
-#[cfg(unix)]
 mod project;
 mod projects;
 mod pty;
@@ -93,9 +92,11 @@ pub use backup::{Contents, FORMAT, Held, Landing, Opening, SealedFor, Sealer, Se
 pub use banda_base::{decode, decode_strictly, id};
 // The system layer, moved out whole (#3391): what a module reaches of it
 // is as it was. Its own module goes the next step.
+#[cfg(unix)]
+pub use banda_system::processes;
 use banda_system::watching;
 pub use banda_system::{
-    BANDA_VARIABLE, Changed, Started, Watch, gh, host, https, processes, set_version, version,
+    BANDA_VARIABLE, Changed, Started, Watch, gh, host, https, set_version, version,
 };
 pub use copies::{
     Bundled, Copier, Left, LeftOut, Lost, Made, ProjectCopy, copy_at, named as copy_named,

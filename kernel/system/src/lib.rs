@@ -14,11 +14,20 @@
 pub mod gh;
 pub mod host;
 pub mod https;
+#[cfg(unix)]
 pub mod processes;
 mod started;
 pub mod watching;
 
 pub use started::Started;
+
+/// What the kernel alone takes of this layer, and shows no module again
+/// (#3391): a folder read beneath Banda's own through no link, and a
+/// folder made. They were the kernel's own before the move.
+pub mod beneath {
+    pub use crate::host::beneath::{Dir, Found};
+    pub use crate::host::made::folder_made;
+}
 pub use watching::{Changed, Watch};
 
 /// The variable that names this Banda's own `banda` to what the engine
