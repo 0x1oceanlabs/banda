@@ -119,8 +119,7 @@ export function calls(command) {
     // A heredoc's body is words, to the line that ends it: its `<<` is
     // read where it is not quoted, its name as written.
     const from = kept.indexOf("<<")
-    const heredoc =
-      from >= 0 && /^<<-?\s*(['"]?)(\w+)\1/.exec(line.slice(from))
+    const heredoc = from >= 0 && /^<<-?\s*(['"]?)(\w+)\1/.exec(line.slice(from))
     if (heredoc) {
       const close = lines.findIndex(
         (next, n) => n > at && next.trim() === heredoc[2]
