@@ -1195,8 +1195,8 @@ The bytes behind those URLs are in
   rows (P5-2, #3118): a Task's rows for a move are `moving/rows.rs`'s,
   and no file outside `moving` names them. And the module's
   contexts (a Task's turns, the adapter, Questions, sub-agents and Crews,
-  Visuals, moving, between Projects, the Plan, Arcs, standing, waits, Later and
-  marks, the live view, search, issues) reach each other only as the list
+  Visuals, moving, going back in a Task, between Projects, the Plan, Arcs,
+  standing, waits, Later and marks, the live view, search, issues) reach each other only as the list
   `agents-context-edges` says, which only falls.
 - **Adapter tests** run the real engine. Only the Harness's transport is
   replayed: the fake agent plays a recorded conversation
