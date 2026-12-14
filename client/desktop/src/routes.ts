@@ -234,9 +234,6 @@ export const toHold = (host: Listed, run: Run): Effect.Effect<Door | Ended> =>
   Effect.gen(function* () {
     if (run.key === undefined)
       return refused("a window served for development pairs with no machine")
-    // As that machine paired this device: the engine's hold goes as the
-    // network's id there once it joined this network (#2804), and says
-    // which (`Held.device`; #3352).
     const kept = doorKept(host, run)
     if (kept === undefined)
       return refused(
@@ -341,7 +338,7 @@ const follow = (
     let said = false
     let held = first ?? (yield* hearing.next)
     for (; held !== undefined; held = yield* hearing.next) {
-      const { reach, address, why } = held
+      const { reach, address, why, device: went } = held
       if (reach.state === "live" && address !== undefined) {
         live = true
         const route = reach.road === "door" ? "tailnet" : "relay"
@@ -349,7 +346,7 @@ const follow = (
         // The page comes there as the device the engine's hold went as,
         // which that machine knows it by now, as it joined this network
         // or not (#3352); else as this device keeps it there.
-        const device = held.device ?? kept.device
+        const device = went ?? kept.device
         yield* set(
           { state: "live", build, version, own, route },
           { url: address, door: { device, hostKey } }
