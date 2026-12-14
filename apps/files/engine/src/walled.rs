@@ -52,7 +52,7 @@ pub fn spawn(folders: Vec<PathBuf>, work: impl FnOnce() + Send + 'static) -> io:
         let (give, pieces) = sync_channel::<Piece>(1);
         let started = std::thread::Builder::new()
             .name("banda-outside".to_owned())
-            .spawn(move || pieces.into_iter().for_each(|piece| piece()));
+            .spawn(move || pieces.into_iter().for_each(run_once));
         if started.is_ok() {
             let _ = OUTSIDE.set(give);
         }
@@ -74,7 +74,8 @@ pub fn spawn(folders: Vec<PathBuf>, work: impl FnOnce() + Send + 'static) -> io:
 /// that one is walled, and then on the one thread outside. For what the
 /// system's Trash does, which reads the system's mounts and writes the
 /// Trash's folder, for a path in the Project. `None` when the thread
-/// outside is gone.
+/// outside is gone, or `work` panicked on it; on a thread with no wall a
+/// panic goes on up, as any other.
 pub fn outside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
     if !WALLED.get() {
         return Some(work());
@@ -86,6 +87,14 @@ pub fn outside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> 
         }))
         .ok()?;
     answer.recv().ok()
+}
+
+/// Runs one piece on the thread outside: a piece that panics ends, its
+/// caller gets `None`, and the thread goes on to the next (#3451).
+fn run_once(piece: Piece) {
+    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(piece)).is_err() {
+        tracing::warn!("a piece of work outside the wall panicked");
+    }
 }
 
 /// Keeps this thread, and what it starts, to `folders`, and to reading
@@ -202,11 +211,13 @@ mod tests {
             let trash = trash.clone();
             move || {
                 let walled = std::fs::write(trash.join("walled"), "x").is_err();
+                // A piece that panics ends alone: the next is done.
+                let panicked = outside::<()>(|| panic!("an odd mount"));
                 let outside = outside(move || std::fs::write(trash.join("outside"), "x"));
-                (walled, outside.map(|wrote| wrote.is_ok()))
+                (walled, panicked, outside.map(|wrote| wrote.is_ok()))
             }
         });
-        assert_eq!(wrote.await.unwrap(), (true, Some(true)));
+        assert_eq!(wrote.await.unwrap(), (true, None, Some(true)));
         // And on a thread with no wall, right where it is called.
         let here = std::thread::current().id();
         assert_eq!(outside(|| std::thread::current().id()), Some(here));
