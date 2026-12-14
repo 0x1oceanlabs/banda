@@ -107,6 +107,13 @@ before reads the file whole after a rollback (`handed.rs`). It keeps no
 relay, so a machine handed by its relay alone has no road once it writes
 the file, and is reached by none until it is handed again. `network.unhand` lets a
 device go of one it was handed, as the Person removes it from a window.
+A machine handed that is no member and was handed a road short is asked
+by its hold, once live, the roads it says itself (`network.shown` there):
+its first door and its relay, of the forms a window hands, kept in
+`said.json` by its host key (`Said`, #3045 PR 5). It is reached by such a
+road only where it was handed none: what a window handed it proved, or
+the Person wrote. Only a hold writes `said.json`, never `network.hand`,
+and it keeps only machines some device is handed.
 
 A device this machine has not paired asks at its door, and the Person
 allows it by its code; or they make an invitation first

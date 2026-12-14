@@ -122,6 +122,8 @@ const DEVICES: &str = "devices.json";
 
 /// The machines each device was handed, in the engine's state.
 const HANDED: &str = "handed.json";
+/// What the machines handed say of their own roads (`handed::Said`).
+const SAID: &str = "said.json";
 
 /// The guests' file in the engine's state.
 const GUESTS: &str = "guests.json";
@@ -369,6 +371,10 @@ struct Kept {
     phrased: Mutex<Option<(String, Option<i64>)>>,
     /// Where what each device was handed is kept.
     handed_file: PathBuf,
+    /// What the machines handed say of their own roads, as `said_file`
+    /// keeps it (`handed::Said`).
+    says: Mutex<handed::Says>,
+    said_file: PathBuf,
     /// The devices as the log has them, with what each was handed: the
     /// door reads them on every connection, so a change is put here only
     /// once it is written.
@@ -474,6 +480,8 @@ impl Paired {
             log: Mutex::new(log),
             phrased: Mutex::default(),
             handed_file,
+            says: Mutex::new(read_or_none(&state.join(SAID))),
+            said_file: state.join(SAID),
             known: Mutex::new(known),
             guests: Mutex::new(guests),
             guests_file,
@@ -805,11 +813,9 @@ impl Paired {
             }
             // Kept as its origin, as the log keeps one.
             if let Some(relay) = &mut machine.relay {
-                *relay = (log::relay_said(relay))
-                    .filter(|origin| origin.len() <= ORIGIN_MOST)
-                    .ok_or_else(|| {
-                        Refusal::invalid("A machine's relay is an http or https address.")
-                    })?;
+                *relay = relay_origin(relay).ok_or_else(|| {
+                    Refusal::invalid("A machine's relay is an http or https address.")
+                })?;
             }
         }
         let _changing = self.0.changing.lock().unwrap();
@@ -1549,6 +1555,12 @@ fn begun(
 /// is kept apart.
 fn left(at: i64) -> String {
     format!("{at}.left")
+}
+
+/// A machine's relay as it is kept, its origin; none for one that is no
+/// http or https address, or too long.
+fn relay_origin(relay: &str) -> Option<String> {
+    log::relay_said(relay).filter(|origin| origin.len() <= ORIGIN_MOST)
 }
 
 fn internal(error: impl std::fmt::Display) -> Refusal {
