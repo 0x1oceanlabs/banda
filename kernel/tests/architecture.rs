@@ -185,8 +185,9 @@ const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
     // The Thread and the Copy a caller acts in, and a Harness's and a
     // Task's caller.
     ("kernel/src/access.rs", 16),
-    // The Copy a call and a stream act in.
-    ("kernel/src/api.rs", 8),
+    // The Copy a call and a stream act in; and a subscription's tokio
+    // task, no Task.
+    ("kernel/src/api.rs", 14),
     // A Project's Copies, left out of a bundle and carried with it.
     ("kernel/src/backup.rs", 18),
     // A Task's Copy (ADR 0145): made, named and found.
@@ -197,8 +198,14 @@ const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
     ("kernel/src/environment.rs", 14),
     // A Harness's own folders, which a box keeps foreign.
     ("kernel/src/foreign.rs", 2),
+    // A Project kept on two machines, in a refusal: "keep one copy", no
+    // Copy.
+    ("kernel/src/handed.rs", 1),
     // The terminals a machine keeps running.
     ("kernel/src/hands.rs", 7),
+    // A file's copy, made beneath a folder: no Task's Copy.
+    ("kernel/src/host.rs", 1),
+    ("kernel/src/host/beneath.rs", 17),
     // The Copies a Project keeps, and the Thread a pass acts for.
     ("kernel/src/kernel.rs", 17),
     // A Pane's variable, a Copy's names and a terminal, at the crate's
@@ -208,6 +215,11 @@ const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
     ("kernel/src/members.rs", 1),
     // The Thread and the Copy a module's call comes from.
     ("kernel/src/module.rs", 10),
+    // A Project's data copied whole into another folder: no Copy.
+    ("kernel/src/old.rs", 3),
+    // A store's copy a Project's file carries, its effects abandoned: no
+    // Copy.
+    ("kernel/src/outbox.rs", 3),
     // The Thread and the Copy a pass is for.
     ("kernel/src/passes.rs", 24),
     // A Project's Copies: made, kept, removed and their work counted; and
@@ -225,6 +237,9 @@ const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
     // A process started on a terminal.
     ("kernel/src/started.rs", 2),
     ("kernel/src/started/unix.rs", 5),
+    // The copy of a database a store's change starts from: no Copy.
+    ("kernel/src/store.rs", 4),
+    ("kernel/src/store/before.rs", 10),
     // A window's hold that lets it drive the browser.
     ("kernel/src/window.rs", 2),
 ];
