@@ -34,6 +34,7 @@
 //   LIST_RAISE="<trailers>" node scripts/lists.mjs …   the trailers' values, a line each
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
+import { dayOf } from "../sdk/contract/src/version.ts"
 
 const git = (...args) =>
   execFileSync("git", args, { encoding: "utf8" }).trimEnd()
@@ -155,31 +156,37 @@ const COMMENT_LINK =
   /^https:\/\/github\.com\/0x1oceanlabs\/banda\/(?:issues|pull)\/\d+#issuecomment-\d+\b/
 
 /** Why `word`, a List-Raise trailer's after its list's name, is no word of
- * Roma's; none when it is one. `index` is docs/adr/README.md's text. */
+ * Roma's; none when it is one. `index` gives docs/adr/README.md's text,
+ * read only for an ADR. */
 export function notRomas(word, index) {
   if (COMMENT_LINK.test(word)) return undefined
   const dated = DATED.exec(word)
+  if (dated) return noDay(dated[1])
   const adr = ADR.exec(word)
-  const day = (dated ?? adr)?.[adr ? 2 : 1]
-  // A day that rolls over, as 02-30 to March, is none either.
-  const real = (day) =>
-    !Number.isNaN(Date.parse(day)) &&
-    new Date(`${day}T00:00:00Z`).toISOString().startsWith(day)
-  if (day && !real(day)) return `${day} is no day`
-  if (dated) return undefined
-  if (adr) {
-    const n = adr[1].padStart(4, "0")
-    const row = index.split("\n").find((line) => line.startsWith(`| [${n}]`))
-    if (!row) return `ADR ${n} is not in docs/adr/README.md`
-    // Its status is the row's third cell, not a note that quotes one.
-    if (row.split("|")[3]?.trim() !== "**standing**")
-      return `ADR ${n} is not standing`
-    return undefined
-  }
-  return "it is in none of the three forms"
+  if (!adr) return "it is in none of the three forms"
+  const n = adr[1].padStart(4, "0")
+  const row = index()
+    .split("\n")
+    .find((line) => line.startsWith(`| [${n}]`))
+  if (!row) return `ADR ${n} is not in docs/adr/README.md`
+  // Its status is the row's third cell, not a note that quotes one.
+  if (row.split("|")[3]?.trim() !== "**standing**")
+    return `ADR ${n} is not standing`
+  return noDay(adr[2])
 }
 
-if (import.meta.main) main()
+/** Of a list's words, of every commit that names it, the one of Roma's;
+ * or why none is, the last one's reason. */
+export function wordOf(words, index) {
+  let why
+  for (const word of words) {
+    why = notRomas(word, index)
+    if (!why) return { word }
+  }
+  return { why }
+}
+
+const noDay = (day) => (dayOf(day) ? undefined : `${day} is no day`)
 
 function main() {
   const args = process.argv.slice(2)
@@ -192,17 +199,17 @@ function main() {
   )
 
   // Each list's words, of every commit that names it.
+  // Each list's words, of every commit that names it.
   const said = new Map()
   for (const value of (process.env.LIST_RAISE ?? "").split("\n")) {
     const [name, ...word] = value.split(",")
-    if (name.trim())
-      said.set(name.trim(), [
-        ...(said.get(name.trim()) ?? []),
-        word.join(",").trim(),
-      ])
+    const key = name.trim()
+    if (key) said.set(key, [...(said.get(key) ?? []), word.join(",").trim()])
   }
-  // The index as the base has it: a PR's own ADR is no word yet.
-  const index = git("show", `${rev}:docs/adr/README.md`)
+  // The index as the base has it, a PR's own ADR no word yet; read once,
+  // and only for a word that names an ADR.
+  let read
+  const index = () => (read ??= git("show", `${rev}:docs/adr/README.md`))
 
   const shown = (list) =>
     Object.entries(list.measures)
@@ -211,12 +218,11 @@ function main() {
   let refused = 0
   function raised(list, what) {
     const words = said.get(list.name) ?? []
-    const word = words.find((word) => !notRomas(word, index))
-    if (words.length && !word) {
+    const { word, why } = wordOf(words, index)
+    if (words.length && why) {
       refused++
-      const not = notRomas(words.at(-1), index)
       console.log(
-        `::error file=${list.path},line=${list.line}::List ${list.name} ${what}, but its List-Raise names no word of Roma's: ${not}. Say it as "Roma <YYYY-MM-DD>, <where>", "ADR <n>, accepted by Roma <YYYY-MM-DD>" or a link to the comment where he gave it (scripts/lists.mjs)`
+        `::error file=${list.path},line=${list.line}::List ${list.name} ${what}, but its List-Raise names no word of Roma's: ${why}. Say it as "Roma <YYYY-MM-DD>, <where>", "ADR <n>, accepted by Roma <YYYY-MM-DD>" or a link to the comment where he gave it (scripts/lists.mjs)`
       )
       return
     }
@@ -250,3 +256,5 @@ function main() {
   }
   process.exit(refused ? 1 : 0)
 }
+
+if (import.meta.main) main()
