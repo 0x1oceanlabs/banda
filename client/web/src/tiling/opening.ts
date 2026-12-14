@@ -31,18 +31,16 @@ import {
   refusable,
   type Step,
 } from "./arrange"
-import { besideIn, closedIn, hostOf } from "./card"
+import { closedIn } from "./card"
 import type { RowRefusal } from "./engine"
 import {
   bring,
   current,
   entries,
-  type Entry,
   focusEntry,
   focused,
   open,
   type Opening,
-  putBeside,
   refusalOf,
   samePane,
   showing,
@@ -213,29 +211,6 @@ export function bringing(
   return refusable(workspaces, plan, factsOf(placing.flow), (refused) =>
     sayRefused(refused, false, projectOf, placing.scratch)
   )
-}
-
-/**
- * Puts the Task picked beside the Thread the card shows (`pane.beside`
- * in the new window; row 96, #3426): goes to its Thread as `picking`
- * does, and once it stands, it is a tab of that one's card. The pair is
- * this device's view; the model's `look` keeps one Thread in one place.
- * With no Thread in the card, it only goes there.
- */
-export function besiding(
-  workspaces: Workspaces,
-  project: ProjectId,
-  pane: PaneState,
-  placing: Placing,
-  leads: (entry: Entry) => boolean
-): Step {
-  const shown = besideIn(workspaces, leads)
-  const host = hostOf(shown.workspace, leads)
-  const step = picking(workspaces, project, pane, placing)
-  if (!host || !step) return step
-  if ("command" in step) return { ...step, beside: host.id }
-  const now = focused(step)
-  return now && now.id !== host.id ? putBeside(step, host.id, now.id) : step
 }
 
 /**

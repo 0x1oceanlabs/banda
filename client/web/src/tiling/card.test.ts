@@ -1,12 +1,11 @@
 import type { ProjectId } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
 import { expect, test } from "vitest"
-import { besideIn, cardOf, sized } from "./card"
+import { besideIn, dropBeside, putBeside } from "./beside"
+import { cardOf, sized } from "./card"
 import {
   type Column,
-  dropBeside,
   type Entry,
-  putBeside,
   sideWhole,
   type Workspace,
   type Workspaces,

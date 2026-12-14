@@ -45,7 +45,6 @@ import { isFlow, nextFlow } from "./flow"
 import { filling, grouping, regrouping, shiftingInside } from "./groups"
 import { floorsOf, roomLeft } from "./layout"
 import {
-  besiding,
   bringing,
   closing,
   closingShown,
@@ -56,6 +55,7 @@ import {
   reopening,
   sayRefused,
 } from "./opening"
+import { besiding, dropBeside } from "./beside"
 import {
   across,
   carry,
@@ -68,7 +68,6 @@ import {
   even,
   fill,
   focusEntry,
-  dropBeside,
   focused,
   focusedColumn,
   fresh,
