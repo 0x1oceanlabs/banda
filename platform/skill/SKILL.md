@@ -284,12 +284,12 @@ Your Person's other Tasks are yours to reach, in this Project and
 others: `tasks` lists them (`scope: person`: every Project), with
 `started` those you started, by their Plans: read them before asking
 for a report. `read` reads one. `send` asks a Task, and its answer
-opens your turn; `tell` asks for no reply; `wait` has Banda tell you
-as its turn ends, or at a time (`at`, `after`, `every`), which `later`
-never does. End your turn meanwhile; never poll. Reach another session
-by these, never by your Harness's own messages: your Person sees what
-goes through Banda. Your sub-agents and teammates stay yours to write
-to.
+opens your turn; `tell` asks for no reply, and with `quiet` no turn;
+`wait` has Banda tell you as its turn ends, or at a time (`at`,
+`after`, `every`), which `later` never does. End your turn meanwhile;
+never poll. Reach another session by these, never by your Harness's
+own messages: your Person sees what goes through Banda. Your
+sub-agents and teammates stay yours to write to.
 
 <!-- brief -->
 ## Waiting

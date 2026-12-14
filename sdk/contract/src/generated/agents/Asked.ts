@@ -10,4 +10,9 @@ export type Asked = { thread: ThreadId, text: string, asker: Asker, trusted: boo
 /**
  * It tells, and waits for no reply.
  */
-tells?: boolean, };
+tells?: boolean, 
+/**
+ * What it tells is a line that opens no turn (`talk::noted`). An
+ * older Banda reads none, and opens one.
+ */
+quiet?: boolean, };

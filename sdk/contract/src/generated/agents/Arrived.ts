@@ -15,7 +15,8 @@ export type Arrived = { to?: SentTo,
 task: ThreadId, 
 /**
  * The turn that runs it, and the message; none while it waits for
- * that Task's machine, whose to make they are.
+ * that Task's machine, whose to make they are, and none of a quiet
+ * `tell`, which opens no turn.
  */
 turn?: TurnId, item?: ItemId, 
 /**

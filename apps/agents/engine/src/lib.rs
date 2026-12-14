@@ -704,13 +704,12 @@ banda_kernel::methods! {
         /// as they have not trusted your Project or hold its messages, and so
         /// does its answer by your Person's rule: Banda tells you a refusal.
         command send(Send) -> Sent, Write, tool "send";
-        /// Tells a Task something, of this Project or of another of your
-        /// Person's Projects on any machine, with no reply asked: none
-        /// comes back. Its Agent reads
-        /// that it is from your Task's Agent, not its Person, in a turn
-        /// of its own, behind the one that runs. To get an answer, `send`.
-        /// Not your own Task; one told a hundred times in a row with
-        /// nothing between takes no more: a loop.
+        /// Tells a Task, of this Project or another of your Person's on
+        /// any machine, what asks for no reply. Its Agent reads it as from
+        /// your Task's Agent, not its Person, in a turn of its own, or
+        /// with `quiet` before its next message. For an answer, `send`.
+        /// Not your own Task; one told a hundred times in a row takes no
+        /// more.
         command tell(Tell) -> Sent, Write, tool "tell";
         /// What another Project's Agent asks a Task of this Project,
         /// carried here by its engine (ADR 0166): it arrives from no one
@@ -1152,12 +1151,16 @@ struct Tell {
     #[serde(rename = "task", alias = "thread")]
     #[ts(rename = "thread")]
     thread: ThreadId,
-    /// The Project of that Task, as its card in `tasks` names it.
+    /// That Task's Project, as `tasks` names it.
     #[serde(default)]
     #[ts(optional = nullable)]
     project: Option<ProjectId>,
     /// What you tell it.
     text: String,
+    /// One line, and no turn: "noted".
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    quiet: bool,
 }
 
 /// A message in a Task, or the first one of a new Task on a Harness.
@@ -1496,7 +1499,8 @@ pub struct Sent {
     #[serde(rename = "task", alias = "thread")]
     pub thread: ThreadId,
     /// The turn that runs it, and the message; none while it waits for
-    /// that Task's machine, whose to make they are.
+    /// that Task's machine, whose to make they are, and none of a quiet
+    /// `tell`, which opens no turn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub turn: Option<TurnId>,
@@ -1617,12 +1621,17 @@ impl Agents {
             thread,
             project,
             text,
+            quiet,
         } = tell;
         let Participant::Agent(agent) = call.participant() else {
             return Err(Refusal::invalid(
                 "An Agent tells a Task: its Person writes in it.",
             ));
         };
+        if quiet {
+            let to = (project, thread);
+            return talk::note(&call, agent, to, text, self.machine_named()).await;
+        }
         rules::message::may_send(&text, &[])?;
         let message = Message {
             text,

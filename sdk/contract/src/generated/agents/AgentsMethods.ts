@@ -229,13 +229,12 @@ doing: StreamMethod<Nothing, ThreadsDoing>,
  */
 send: CommandMethod<Send, Sent>, 
 /**
- * Tells a Task something, of this Project or of another of your
- * Person's Projects on any machine, with no reply asked: none
- * comes back. Its Agent reads
- * that it is from your Task's Agent, not its Person, in a turn
- * of its own, behind the one that runs. To get an answer, `send`.
- * Not your own Task; one told a hundred times in a row with
- * nothing between takes no more: a loop.
+ * Tells a Task, of this Project or another of your Person's on
+ * any machine, what asks for no reply. Its Agent reads it as from
+ * your Task's Agent, not its Person, in a turn of its own, or
+ * with `quiet` before its next message. For an answer, `send`.
+ * Not your own Task; one told a hundred times in a row takes no
+ * more.
  */
 tell: CommandMethod<Tell, Sent>, 
 /**
