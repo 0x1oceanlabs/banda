@@ -23,7 +23,7 @@
 //! crate speaks no client.
 
 use crate::dialled::TeamDoor;
-use crate::going::{Coming, Hello, Road, Ways, door_pipe, first_road};
+use crate::going::{At, Coming, Gone, Hello, Road, Ways, door_pipe, first_road};
 use crate::quiet::ends;
 use crate::{Carried, Carry, Paired, Quiet, Quieted};
 use async_trait::async_trait;
@@ -133,8 +133,15 @@ async fn to(paired: &Paired, doors: &dyn Hello, door: &TeamDoor, quiet: Quiet) -
         doors,
         door,
         params,
+        signed: None,
     };
-    let said = (first_road(&roads, &mut by).await)
+    let went = first_road(&roads, &mut by).await;
+    // Removed there: what its device keeps there closes, as a stranger's
+    // connection holds its key's one place at that door (#3337).
+    if let (Err(Gone::Refused(_)), Some(at)) = (&went, &by.signed) {
+        paired.0.dialler.refused(at).await;
+    }
+    let said = went
         .map(|(_, said)| said)
         .map_err(|gone| gone.refusal().ok());
     match said {
@@ -155,6 +162,8 @@ struct Quieting<'a> {
     doors: &'a dyn Hello,
     door: &'a TeamDoor,
     params: Value,
+    /// The device's key its last hello signed with, at that machine.
+    signed: Option<At>,
 }
 
 #[async_trait]
@@ -173,7 +182,8 @@ impl Ways for Quieting<'_> {
 
     async fn hello(&mut self, pipe: Box<dyn Pipe>) -> Result<Self::Welcome, Option<Refusal>> {
         let (dialler, door) = (&self.paired.0.dialler, self.door);
-        let sign = dialler.team_signer(&door.host_key).ok_or(None)?;
+        let (sign, at) = dialler.team_signer(&door.host_key).ok_or(None)?;
+        self.signed = Some(at);
         let coming = Coming {
             device: door.device,
             sign,
@@ -269,6 +279,39 @@ mod tests {
         };
         assert_eq!(taken(ours, answer(Some(off))), Carry::Later);
         assert_eq!(taken(ours, answer(None)), Carry::Later);
+    }
+
+    /// #3337: a team machine whose door says the carry's device was
+    /// removed keeps no connection of it through the relay, as a go's
+    /// refused there keeps none (#3234): its key is a stranger's there.
+    /// The carry asks there again only for another Quiet.
+    #[tokio::test]
+    async fn a_carry_its_door_revokes_keeps_no_connection_through_the_relay() {
+        use crate::dialled::tests::{Revokes, a_door_near, kept, near_here};
+        let (_held, _door, near, host_key) = a_door_near().await;
+        let (_dir, here) = near_here(&near);
+        let team = crate::DialledTeam {
+            device: banda_kernel::DeviceId::new(),
+            name: "team".to_owned(),
+        };
+        let seed = crate::dialled::Seed([8; 32]);
+        (here
+            .0
+            .dialler
+            .port(seed, &host_key, "http://127.0.0.1:9", Some(team)))
+        .await
+        .unwrap();
+        let door = here.0.dialler.team_doors().borrow()[0].clone();
+        let quiet = Quiet { until: None, at: 7 };
+        let carried = to(&here, &Revokes, &door, quiet).await;
+        assert!(matches!(carried, Carry::Refused { .. }), "{carried:?}");
+        let reached = here.0.dialler.team_doors().borrow()[0].reached;
+        assert_eq!(reached, 1, "it went through the relay");
+        assert_eq!(kept(&here.0.dialler).await, 0);
+        // It writes no reach there: a go is the reach's one writer, and a
+        // Person admitted again is dialled again.
+        let (_, at) = here.0.dialler.team_signer(&host_key).unwrap();
+        assert_eq!(here.0.dialler.reaches.of(&at), None);
     }
 
     /// The road the carry took: the door it asked on the tailnet, and

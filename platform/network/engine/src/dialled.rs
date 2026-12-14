@@ -607,11 +607,12 @@ impl Dialler {
     }
 
     /// What signs as the device of the [`TeamDoor`] of `host_key`, by its
-    /// key; none for a machine main said nothing of.
-    pub(crate) fn team_signer(&self, host_key: &str) -> Option<Signer> {
+    /// key, and that key at that machine; none for a machine main said
+    /// nothing of.
+    pub(crate) fn team_signer(&self, host_key: &str) -> Option<(Signer, crate::going::At)> {
         let host = host_of(host_key).ok()?;
         let (seed, _) = self.teams.lock().unwrap().get(&host).cloned()?;
-        Some(seed.signer())
+        Some((seed.signer(), (seed.secret().public(), host)))
     }
 
     /// One pipe to the door of the [`TeamDoor`] of `host_key` through its
@@ -859,6 +860,25 @@ pub(crate) mod tests {
         open
     }
 
+    /// A door that answers every hello: this device was removed here.
+    pub(crate) struct Revokes;
+
+    #[async_trait::async_trait]
+    impl crate::going::Hello for Revokes {
+        async fn tailnet(&self, _: &str) -> Option<Box<dyn Pipe>> {
+            None
+        }
+        async fn hello(
+            &self,
+            _: Box<dyn Pipe>,
+            _: &str,
+            _: crate::going::Coming,
+        ) -> Result<Box<dyn crate::going::Welcomed>, Option<Refusal>> {
+            let removed = "This device was removed from this machine.";
+            Err(Some(Refusal::new(banda_kernel::Code::Revoked, removed)))
+        }
+    }
+
     /// What a door near holds while it serves.
     pub(crate) struct Held {
         _dir: tempfile::TempDir,
@@ -899,22 +919,6 @@ pub(crate) mod tests {
     /// no ping by it would reach the hello that says it was removed.
     #[tokio::test]
     async fn a_go_refused_through_the_relay_keeps_no_connection_there() {
-        struct Revokes;
-        #[async_trait::async_trait]
-        impl crate::going::Hello for Revokes {
-            async fn tailnet(&self, _: &str) -> Option<Box<dyn Pipe>> {
-                None
-            }
-            async fn hello(
-                &self,
-                _: Box<dyn Pipe>,
-                _: &str,
-                _: crate::going::Coming,
-            ) -> Result<Box<dyn crate::going::Welcomed>, Option<Refusal>> {
-                let removed = "This device was removed from this machine.";
-                Err(Some(Refusal::new(banda_kernel::Code::Revoked, removed)))
-            }
-        }
         let (_held, _door, near, host_key) = a_door_near().await;
         let (_dir, here) = near_here(&near);
         let relay = "http://127.0.0.1:9";
@@ -1104,7 +1108,7 @@ pub(crate) mod tests {
         assert_eq!(said[0].reached, 0);
 
         let mut pipe = dialler.to_team(&host_key).await.expect("its door answers");
-        let sign = dialler.team_signer(&host_key).expect("its device signs");
+        let sign = dialler.team_signer(&host_key).expect("its device signs").0;
         pipe.write_all(b"GET / HTTP/1.1\r\nHost: door\r\nConnection: close\r\n\r\n")
             .await
             .unwrap();
@@ -1147,7 +1151,7 @@ pub(crate) mod tests {
         assert_eq!(said[0].reached, 2, "each go live there counts");
         // It signs as the device whose seed main handed, and has no relay
         // line to dial.
-        let sign = dialler.team_signer(&host_key).expect("its device signs");
+        let sign = dialler.team_signer(&host_key).expect("its device signs").0;
         let public = SecretKey::from_bytes(&[9; 32]).public();
         let door_reads =
             ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, public.as_bytes());
