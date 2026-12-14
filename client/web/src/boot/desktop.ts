@@ -167,10 +167,6 @@ export const device = {
       name: string,
       change: { ssh?: string; banda?: string }
     ): Promise<HostEntry> => desktop()?.hostSet(name, change) ?? elsewhere(),
-    learn: (
-      name: string,
-      roads: { door?: string; relay?: string }
-    ): Promise<void> => desktop()?.hostLearn(name, roads) ?? elsewhere(),
     /** Takes host `name` out of `hosts.toml`; its Projects stay there. */
     remove: (name: string): Promise<void> =>
       desktop()?.hostRemove(name) ?? elsewhere(),

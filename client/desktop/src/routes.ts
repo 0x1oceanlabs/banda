@@ -126,30 +126,13 @@ export const whereOf = (host: Listed) => host.ssh ?? host.door ?? host.name
  * joined there before it got an ssh address. */
 export const doorKept = (host: Listed, run: Run): Door | undefined => {
   const kept = doorsKept(run)
-  const door =
+  return (
     host.handed ??
     kept[whereOf(host)] ??
     (host.door === undefined ? undefined : kept[host.door]) ??
     // One joined through its relay is kept by its name.
     (host.relay === undefined ? undefined : kept[host.name])
-  // The relay one said once joined at its door is kept by its name (C2),
-  // laid only over the same machine's pairing.
-  const named = kept[host.name]
-  return door && named?.relay && !door.relay && named.hostKey === door.hostKey
-    ? { ...door, relay: named.relay }
-    : door
-}
-
-/** Keeps the relay `host`'s machine says (C2), under its name beside its
- * pairing, or forgets it for `""`; none for one reached by ssh, or one
- * that is no relay's address. */
-export const relayKept = (host: Listed, relay: string, run: Run) => {
-  const was = host.ssh === undefined ? doorKept(host, run) : undefined
-  const now = relay || undefined
-  // One its hosts.toml names already goes by that.
-  if (!was || was.relay === now || host.relay === relay) return
-  if (now === undefined || RELAY.test(now))
-    doorsKept(run, { [host.name]: { ...was, relay: now } })
+  )
 }
 
 /** A relay's address, as `hosts.toml` names it: http or https, a host
@@ -239,7 +222,7 @@ export const toHold = (host: Listed, run: Run): Effect.Effect<Door | Ended> =>
       return refused(
         "this device keeps no pairing with it: remove it and add it again"
       )
-    // The door it learned last, as `learn` keeps it, before the file's.
+    // The door its pairing keeps, before the file's.
     const door = kept.door ?? host.door
     const relay = host.relay ?? kept.relay
     if (door === undefined && relay === undefined)
@@ -1051,8 +1034,10 @@ export type Door = {
   build: string | null
   version: string | null
   door?: string
-  /** The relay it is reached at by its host key, as it said once joined
-   * at its door (ADR 0177, decision 4): its entry's `relay` goes first. */
+  /** The relay it is reached at by its host key, as a build before #3045
+   * PR 5 learned it once joined at its door (ADR 0177, decision 4): its
+   * entry's `relay` goes first. Read only, until 4c removes the file: the
+   * engine's hold hears that relay itself now. */
   relay?: string
 }
 

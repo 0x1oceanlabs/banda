@@ -56,7 +56,6 @@ import { Program, versionOf } from "./program"
 import {
   cleaned,
   DEVICE,
-  doorAnswers,
   doorsKept,
   type Door,
   HOST_KEY,
@@ -70,11 +69,9 @@ import {
   probe,
   provedKept,
   RELAY,
-  relayKept,
   type Run,
   stopThere,
   type Tell,
-  toHold,
   type Times,
   TIMES,
   whereOf,
@@ -703,13 +700,6 @@ export class Hosts extends Context.Service<
       name: string,
       change: { ssh?: string; banda?: string }
     ) => Effect.Effect<HostEntry, Refused>
-    /** Keeps the `relay` host `name` says, or forgets it for `""`, but for
-     * one reached by ssh (`relayKept`); and its `door` on the tailnet,
-     * refused where it does not answer from here. */
-    readonly learn: (
-      name: string,
-      roads: { door?: string; relay?: string }
-    ) => Effect.Effect<void, Refused>
     /** Takes host `name` out of `hosts.toml`, the rest as it was, and ends
      * its ssh. One this machine's engine hands this device is let go of
      * there too, by `unhand` and its host key, as it would come back. */
@@ -1297,31 +1287,6 @@ export class Hosts extends Context.Service<
                   ...(to.ssh ? { ssh: to.ssh } : {}),
                 })
               )
-            }),
-          learn: (name, { door, relay }) =>
-            Effect.gen(function* () {
-              const entry = reached.get(name)?.entry
-              if (entry && relay !== undefined) relayKept(entry, relay, run)
-              if (door !== undefined) {
-                // Only a door that answers from here with the key this
-                // device was paired by, so a go never waits on one it
-                // cannot reach.
-                const kept = doorsKept(run)[name]
-                const socket = isDoor(door) ? doorSocket(door) : undefined
-                const answers =
-                  kept !== undefined &&
-                  socket !== undefined &&
-                  (yield* doorAnswers(socket, kept.hostKey, times.door))
-                if (!answers)
-                  return yield* new Refused({
-                    message: `${name} does not answer at ${door} from this device.`,
-                  })
-                if (kept.door !== door)
-                  doorsKept(run, { [name]: { ...kept, door } })
-              }
-              // What it learned, the engine that holds it learns too, with
-              // no wait on it.
-              if (entry) yield* Effect.forkIn(toHold(entry, run), scope)
             }),
           remove: (name, unhand) =>
             Effect.gen(function* () {

@@ -8,7 +8,6 @@
 import { type Engine, Refused } from "@banda/contract"
 import type { Listed } from "@banda/contract/network"
 import { problem } from "@banda/ui/lib/words"
-import { device } from "../boot"
 import type { Reached } from "./asking"
 
 /** The most characters a machine's name holds in the network's log. */
@@ -202,60 +201,3 @@ export async function unite(
     return { united, why: `${at}: ${problem(error)}` }
   }
 }
-
-/**
- * The roads `engine`'s machine says it has now: its door on the tailnet,
- * from its own row of `network.shown`, and the relay it is reached at by
- * its host key, which a member's device reads too (#2835); `network.list`'s,
- * an admin's, from an engine from before `network.shown`. Each none where
- * it says none.
- */
-export async function roadsHere(
-  engine: Engine
-): Promise<{ door?: string; relay?: string }> {
-  try {
-    const { machines, relay } = await engine.call("network.shown", {})
-    return { door: machines.find((one) => one.here)?.doors[0], relay }
-  } catch (error) {
-    const unknown =
-      error instanceof Refused &&
-      (error.refusal.code === "invalid" || error.refusal.code === "not_found")
-    if (!unknown) throw error
-    const { doors, relay } = await engine.call("network.list", {})
-    return { door: doors[0], relay }
-  }
-}
-
-/** Keeps in the pairing of the machine `name`, just joined through its
- * relay, the door on the tailnet it says it has (`roadsHere`), where it
- * answers from here; its relay `keepsRelay` keeps. One it cannot keep is
- * told, and it is reached through its relay alone. */
-export async function learnDoor(there: Engine, name: string): Promise<void> {
-  try {
-    const { door } = await roadsHere(there)
-    if (door !== undefined) await device.hosts.learn(name, { door })
-  } catch (error) {
-    console.warn(`${name} is reached through its relay alone:`, error)
-  }
-}
-
-/** Keeps the relay host `name` says it has, as its engine opens, and
- * forgets one it names no more (`""`): one joined at its door before
- * #3034 learns it so, with no new join. Main keeps it only for a machine
- * with no ssh. It goes with the engine's one record of a machine's roads
- * (#3045). */
-export function keepsRelay(engine: Engine, name: string): void {
-  roadsHere(engine)
-    .then(async ({ relay = "" }) => {
-      if (said.get(name) === relay) return
-      await device.hosts.learn(name, { relay })
-      said.set(name, relay)
-    })
-    .catch((error: unknown) => {
-      console.warn(`${name} keeps the relay it had:`, error)
-    })
-}
-
-/** The relay each host was last said to have, so an engine that opens
- * again with the same one asks main nothing. */
-const said = new Map<string, string>()
