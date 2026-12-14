@@ -18,9 +18,8 @@ import {
 } from "react"
 import { type Engine, newId, type ProjectId } from "@banda/contract"
 import { BROWSER_FILE, type Browser as Settings } from "@banda/contract/browser"
-import type { Question, SeenTab } from "@banda/contract/browser"
+import type { SeenTab } from "@banda/contract/browser"
 import { useMachineOf } from "@banda/core/react"
-import { BandaMark } from "@banda/ui/components/banda-mark"
 import { PageDialogOver } from "./PageDialog"
 import { Button } from "@banda/ui/components/button"
 import {
@@ -29,19 +28,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@banda/ui/components/dropdown-menu"
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-} from "@banda/ui/components/empty"
 import { MachineMark } from "@banda/ui/components/machine-icon"
 import { PaneHeader } from "@banda/ui/components/pane-header"
 import { RingMeter } from "@banda/ui/components/ring-meter"
 import { toast } from "@banda/ui/components/sonner"
-import { Spinner } from "@banda/ui/components/spinner"
 import { DrawnIn, TopLayer } from "@banda/ui/components/top-layer"
 import { useFile } from "@banda/ui/lib/look"
-import { isMac } from "@banda/ui/lib/keys"
 import { cn } from "@banda/ui/lib/utils"
 import { problem } from "@banda/ui/lib/words"
 import { definePane, HOLDS, type Listed, type PaneProps } from "@banda/ui/pane"
@@ -51,26 +43,15 @@ import {
   BotIcon,
   DownloadIcon,
   GlobeIcon,
-  MousePointer2Icon,
   RotateCwIcon,
   SquareIcon,
   XIcon,
 } from "lucide-react"
-import {
-  buttonOf,
-  Clicks,
-  inPage,
-  keyOf,
-  modsOf,
-  pastes,
-  pointsOf,
-  textOf,
-} from "./acting"
 import { addressOf, siteOf } from "./address"
 import { Extensions, WEB_STORE } from "./Extensions"
-import type { Download, Driver, Point, SiteAnswer, Wait } from "./desktop"
+import type { Download, SiteAnswer, Wait } from "./desktop"
 import { browserHost, downloadsNow, usePageKeys, watchDownloads } from "./host"
-import { HELD, typed, useCovered, writes } from "./keyboard"
+import { useCovered } from "./keyboard"
 import { readMachineTabs, useLentAsk, useMachineTabs } from "./machine-tabs"
 import {
   knownPlace,
@@ -89,7 +70,9 @@ import {
   isTabKey,
   LEND,
 } from "./keys"
+import { AskSite, Driving, HandedOver, Stopped, Words } from "./Glass"
 import { LendButton, LentChip, LentMark } from "./Lend"
+import { Watched } from "./MachineView"
 import { MachineSheet, NewTab } from "./MachineTabs"
 import {
   allowSite,
@@ -99,8 +82,6 @@ import {
   isOpen,
   threadOf,
   useLentTo,
-  useThreadOf,
-  useTitleOf,
   useTurnOf,
 } from "./threads"
 import {
@@ -137,8 +118,8 @@ import {
   withoutTab,
   withTab,
 } from "./tabs"
-import { useWatch, type Watch } from "./use-watch"
-import { drives, gettingWords, openedTab, overWords, placed } from "./watching"
+import { useWatch } from "./use-watch"
+import { drives, openedTab } from "./watching"
 import { usePhone } from "@banda/ui/hooks/use-phone"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { zoomHandlers } from "@banda/ui/hooks/use-zoom"
@@ -946,632 +927,6 @@ function Browser({
   )
 }
 
-/**
- * What Banda draws over a page a Thread drives (ADR 0029, decision 4), in
- * the page's own layer and not in it: a soft glow round it, and a glass
- * pill at its foot with the Thread, the step it takes, and Stop, which
- * stops that Thread there alone. A click on the title goes to the Thread.
- * Its cursor, labelled with the Thread, goes where its hands go before
- * they act.
- */
-function Driving({
-  driver,
-  onThread,
-  onStop,
-}: {
-  driver: Driver
-  onThread: (agent: string) => void
-  onStop: () => void
-}) {
-  const title = useTitleOf(driver.agent)
-  return (
-    <>
-      <Glow />
-      {driver.at && <Cursor at={driver.at} title={title} />}
-      <DrivingPill driver={driver} onThread={onThread} onStop={onStop} />
-    </>
-  )
-}
-
-/** The pill of a page a Thread drives: the Thread, its step, and Stop. */
-function DrivingPill({
-  driver,
-  onThread,
-  onStop,
-}: {
-  driver: Driver
-  onThread: (agent: string) => void
-  onStop: () => void
-}) {
-  const title = useTitleOf(driver.agent)
-  return (
-    <Pill label={`${title} drives this tab`} className="pl-2 ring-border">
-      <Drives driver={driver} onThread={onThread} />
-      <Button
-        variant="secondary"
-        size="xs"
-        className="shrink-0 rounded-full"
-        aria-label={`Stop ${title} in this tab`}
-        onClick={onStop}
-      >
-        Stop
-      </Button>
-    </Pill>
-  )
-}
-
-/** The soft glow round a page an Agent drives. */
-function Glow() {
-  return (
-    <div
-      aria-hidden
-      className="pointer-events-none absolute inset-0 shadow-[inset_0_0_30px_color-mix(in_srgb,var(--primary)_40%,transparent)]"
-    />
-  )
-}
-
-/** Who drives a page, in its pill: its Task's mark, its title, which
- * goes to the Task, and the step it takes. */
-function Drives({
-  driver,
-  onThread,
-}: {
-  driver: Driver
-  onThread: (agent: string) => void
-}) {
-  const thread = useThreadOf(driver.agent)
-  return (
-    <>
-      <BandaMark
-        state={thread?.mark ?? "working"}
-        variant="agent"
-        playful={0}
-        className="size-4"
-      />
-      <ThreadLink
-        title={thread?.title ?? "An Agent"}
-        onClick={() => onThread(driver.agent)}
-        className="min-w-0 truncate"
-      />
-      <span className="min-w-0 truncate opacity-70">· {driver.step}</span>
-    </>
-  )
-}
-
-/**
- * A machine's tab, drawn from the frames of its watch (ADR 0132, decision
- * 6): the picture fitted whole into the Pane, never stretched, and over
- * it what the window draws over a page an Agent drives or that waits for
- * the Person, the same glow, cursor, pills and card. Before the first
- * frame, and once the tab is gone, words in its place. While its machine
- * is away the last picture stays, dimmed, under the pill every Pane of
- * that machine has.
- *
- * What the Person does over the picture goes to the page (slice 3): the
- * pointer, the wheel and fingers by where they are in the page, and the
- * keys while the picture has the focus, which a click gives it. The
- * focus is in a field nobody sees, `field`: a real key goes as it is
- * pressed, a paste as the clipboard's text, and what an input method or
- * a phone's keyboard writes there as text. A key the window takes never
- * comes here: its router hears it first (`window/keys.ts`), so Banda's
- * keys and the browser's work over the picture as over a page.
- */
-function Watched({
-  watch: { told, fit, picture, did },
-  machine,
-  away,
-  driving,
-  keys,
-  phone,
-  onThread,
-  onGone,
-  onStop,
-  onLet,
-  onSite,
-  onHandBack,
-}: {
-  watch: Watch
-  /** The name of the machine the tab is open on. */
-  machine: string
-  away: boolean
-  /** The Agent that drives the tab now, while its turn runs. */
-  driving: Driver | false
-  /** Hears the field that takes the page's keys, which the Pane gives
-   * the focus. */
-  keys: (element: HTMLTextAreaElement | null) => void
-  phone: boolean
-  onThread: (agent: string) => void
-  /** Takes the tab, gone from its machine, out of the Pane. */
-  onGone: () => void
-  /** Stops the Agent that drives the tab there, and lets it again. */
-  onStop: () => void
-  onLet: () => void
-  /** The Person's answer to the Question that asks for the page's site. */
-  onSite: (question: Question, answer: SiteAnswer) => void
-  /** The Person is done with what an Agent handed them in the tab. */
-  onHandBack: () => void
-}) {
-  const title = useTitleOf(told.driver?.agent ?? "")
-  const place = useRef<HTMLDivElement>(null)
-  const field = useRef<HTMLTextAreaElement | null>(null)
-  const [clicks] = useState(() => new Clicks())
-  /** The keys the page heard go down, each by where it is, with its
-   * name: it hears each lift, as the focus leaves too. */
-  const down = useRef(new Map<string, string>())
-  /** What the field held as it was read last. */
-  const held = useRef(HELD)
-  const acts = told.phase === "live" && !away && fit !== null
-  // A phone's keyboard comes up while the page's focus is where one
-  // types, and goes as it leaves (slice 3, pick 3).
-  const keyboard = phone && told.typing && acts
-  useEffect(() => {
-    if (!phone) return
-    if (keyboard) field.current?.focus({ preventScroll: true })
-    else field.current?.blur()
-  }, [phone, keyboard])
-
-  const over = overWords(told, machine)
-  if (over)
-    return (
-      <Words
-        action={
-          <Button variant="outline" size="sm" onClick={onGone}>
-            Close tab
-          </Button>
-        }
-      >
-        {over}
-      </Words>
-    )
-
-  /** Where a pointer or a finger is in the page; `kept`, the nearest
-   * place in it. */
-  const corner = () => {
-    const box = place.current!.getBoundingClientRect()
-    return { x: box.left, y: box.top }
-  }
-  const at = (event: { clientX: number; clientY: number }, kept: boolean) => {
-    const from = corner()
-    return inPage(
-      { x: event.clientX - from.x, y: event.clientY - from.y },
-      fit!,
-      kept
-    )
-  }
-  const pointer = (event: React.PointerEvent, what: "move" | "down" | "up") => {
-    // A finger goes as a touch.
-    if (!acts || event.pointerType === "touch") return
-    const to = at(event, what === "up" || event.buttons !== 0)
-    if (!to) return
-    const button = what === "move" ? "none" : buttonOf(event.button)
-    const count =
-      what === "down"
-        ? clicks.down(button, to, event.timeStamp)
-        : what === "up"
-          ? clicks.count
-          : 0
-    did({
-      kind: "pointer",
-      what,
-      ...to,
-      button,
-      buttons: event.buttons,
-      count,
-      mods: modsOf(event),
-    })
-  }
-  const touch = (
-    event: React.TouchEvent,
-    what: "start" | "move" | "end" | "cancel"
-  ) => {
-    if (!acts) return
-    did({ kind: "touch", what, points: pointsOf(event.touches, corner(), fit) })
-    // In the Person's own gesture, where a phone asks for one.
-    if (what === "end" && keyboard)
-      field.current?.focus({ preventScroll: true })
-  }
-
-  /** Empties the field of what was typed and sent. */
-  const fresh = () => {
-    const input = field.current
-    if (!input) return
-    input.value = held.current = HELD
-    input.setSelectionRange(HELD.length, HELD.length)
-  }
-  /** Sends what the field took since it was read; `composing`, an input
-   * method still writes there, and the field keeps it. */
-  const wrote = (composing: boolean) => {
-    const now = field.current?.value ?? HELD
-    did(...typed(held.current, now))
-    held.current = now
-    if (!composing) fresh()
-  }
-  /** The page hears every key it heard go down lift. */
-  const lifted = () => {
-    for (const [code, key] of down.current)
-      did({ kind: "key", what: "up", key, code, mods: 0, repeat: false })
-    down.current.clear()
-  }
-  return (
-    <div
-      ref={place}
-      data-watched={told.phase}
-      className="absolute inset-0 bg-tile"
-    >
-      {told.phase !== "live" && (
-        <Words>
-          <span className="flex items-center gap-2">
-            <Spinner className="size-4" />
-            {gettingWords(machine)}
-          </span>
-        </Words>
-      )}
-      <div
-        className={cn("absolute touch-none", !fit && "invisible")}
-        style={
-          fit
-            ? {
-                left: fit.left,
-                top: fit.top,
-                width: fit.width,
-                height: fit.height,
-              }
-            : undefined
-        }
-        onPointerDown={(event) => {
-          if (!acts) return
-          if (event.pointerType !== "touch") {
-            event.currentTarget.setPointerCapture(event.pointerId)
-            field.current?.focus({ preventScroll: true })
-          }
-          pointer(event, "down")
-        }}
-        onPointerMove={(event) => pointer(event, "move")}
-        onPointerUp={(event) => pointer(event, "up")}
-        // The focus stays in the field, and the picture is not dragged.
-        onMouseDown={(event) => event.preventDefault()}
-        // The right button is the page's.
-        onContextMenu={(event) => event.preventDefault()}
-        onWheel={(event) => {
-          const to = acts && at(event, false)
-          if (!to) return
-          // A wheel that turns by lines says so.
-          const by = (event.deltaMode === 1 ? LINE : 1) / fit!.scale
-          did({
-            kind: "wheel",
-            ...to,
-            dx: event.deltaX * by,
-            dy: event.deltaY * by,
-            mods: modsOf(event),
-          })
-        }}
-        onTouchStart={(event) => touch(event, "start")}
-        onTouchMove={(event) => touch(event, "move")}
-        onTouchEnd={(event) => touch(event, "end")}
-        onTouchCancel={(event) => touch(event, "cancel")}
-      >
-        <img
-          ref={picture}
-          alt={told.title || "The page"}
-          draggable={false}
-          className={cn(
-            "size-full select-none",
-            away && "opacity-50 grayscale"
-          )}
-        />
-        {driving && <Glow />}
-        {driving && driving.at && fit && (
-          <Cursor
-            at={placed(driving.at, { ...fit, left: 0, top: 0 })}
-            title={title}
-          />
-        )}
-        <textarea
-          ref={(element) => {
-            field.current = element
-            keys(element)
-          }}
-          aria-label="Keys to the page"
-          defaultValue={HELD}
-          tabIndex={-1}
-          autoCapitalize="off"
-          autoComplete="off"
-          autoCorrect="off"
-          spellCheck={false}
-          className="pointer-events-none absolute top-0 left-0 size-px resize-none opacity-0"
-          onFocus={fresh}
-          onBlur={lifted}
-          onKeyDown={(event) => {
-            // A paste's key is not the page's: its text comes.
-            if (!acts || writes(event.nativeEvent) || pastes(event)) return
-            event.preventDefault()
-            const key = keyOf(event, "down", isMac)
-            // An Apple device says no lift of a key held with ⌘.
-            if (isMac && event.metaKey && event.key !== "Meta")
-              return did(key, { ...key, what: "up", repeat: false })
-            down.current.set(event.code, event.key)
-            did(key)
-          }}
-          onKeyUp={(event) => {
-            if (down.current.delete(event.code)) did(keyOf(event, "up", isMac))
-          }}
-          onPaste={(event) => {
-            event.preventDefault()
-            if (acts) did(...textOf(event.clipboardData.getData("text/plain")))
-          }}
-          // An input method's draft stays in the field until it is
-          // composed; a phone's keyboard composes every word, so there
-          // the page has each letter as it is typed.
-          onInput={(event) => {
-            const { isComposing } = event.nativeEvent as InputEvent
-            if (acts && (phone || !isComposing)) wrote(isComposing)
-          }}
-          onCompositionEnd={() => acts && wrote(false)}
-        />
-      </div>
-      {told.handed ? (
-        // Under a phone's keyboard it would cover what the Person types.
-        !keyboard && (
-          <HandedOver
-            agent={told.handed.agent}
-            why={told.handed.why}
-            onThread={onThread}
-            onDone={onHandBack}
-          />
-        )
-      ) : told.asks && told.driver ? (
-        told.question ? (
-          <AskSite
-            agent={told.driver.agent}
-            site={told.asks}
-            onThread={onThread}
-            onAnswer={(answer) => onSite(told.question!, answer)}
-          />
-        ) : (
-          // A machine of before slice 3 names no Question to answer.
-          <Pill
-            label={`${title} asks to use ${told.asks}`}
-            className="pl-3 ring-attention/60"
-          >
-            <span className="size-1.5 shrink-0 rounded-full bg-attention" />
-            <span className="min-w-0 truncate">
-              Asks to use <b>{told.asks}</b>
-            </span>
-            <Button
-              variant="outline"
-              size="xs"
-              className="shrink-0 rounded-full"
-              onClick={() => onThread(told.driver!.agent)}
-            >
-              Answer in the Task
-            </Button>
-          </Pill>
-        )
-      ) : driving ? (
-        <DrivingPill driver={driving} onThread={onThread} onStop={onStop} />
-      ) : (
-        told.stopped && (
-          <Stopped agent={told.stopped} onThread={onThread} onLet={onLet} />
-        )
-      )}
-    </div>
-  )
-}
-
-/** How many of the page's pixels a wheel that turns by lines turns a
- * line. */
-const LINE = 16
-
-/** Where Banda's glass over a page goes: a pill at its foot, or a card
- * across its foot. */
-const PLACES = {
-  foot: "bottom-3 left-1/2 max-w-[calc(100%-24px)] -translate-x-1/2 gap-2 rounded-full py-1 pr-1 whitespace-nowrap",
-  card: "inset-x-3 bottom-3 flex-wrap gap-2.5 rounded-control py-2 pr-2 pl-3",
-}
-
-/** Banda's glass over a page, which says what a Thread does there or
- * waits for. */
-function Pill({
-  label,
-  at = "foot",
-  className,
-  children,
-}: {
-  label: string
-  at?: keyof typeof PLACES
-  className: string
-  children: React.ReactNode
-}) {
-  return (
-    <div
-      role="status"
-      aria-label={label}
-      className={cn(
-        "pointer-events-auto absolute flex items-center bg-popover text-meta text-popover-foreground shadow-float ring-1",
-        PLACES[at],
-        className
-      )}
-    >
-      {children}
-    </div>
-  )
-}
-
-/** A Thread's title, which goes to the Thread. */
-function ThreadLink({
-  title,
-  onClick,
-  className,
-}: {
-  title: string
-  onClick: () => void
-  className?: string
-}) {
-  return (
-    <button
-      type="button"
-      title="Go to the Task"
-      onClick={onClick}
-      className={cn("font-semibold hover:underline", className)}
-    >
-      {title}
-    </button>
-  )
-}
-
-/**
- * What Banda draws over a page where the Person stopped a Thread (ADR
- * 0029, decision 6): a pill with the Thread, ringed as what waits for the
- * Person, and the answer that lets it drive there again.
- */
-function Stopped({
-  agent,
-  onThread,
-  onLet,
-}: {
-  agent: string
-  onThread: (agent: string) => void
-  onLet: () => void
-}) {
-  const title = useTitleOf(agent)
-  return (
-    <Pill
-      label={`${title} is stopped in this tab`}
-      className="pl-3 ring-attention/60"
-    >
-      <span className="min-w-0 truncate">
-        Stopped <ThreadLink title={title} onClick={() => onThread(agent)} />
-      </span>
-      <Button
-        variant="outline"
-        size="xs"
-        className="shrink-0 rounded-full"
-        onClick={onLet}
-      >
-        Let drive again
-      </Button>
-    </Pill>
-  )
-}
-
-/** A site's answers, as its pill says them. */
-const ANSWERS: [SiteAnswer, string][] = [
-  ["once", "Once"],
-  ["always", "Always"],
-  ["deny", "Deny"],
-]
-
-/**
- * What Banda draws over a page whose site a Thread may not use yet (ADR
- * 0029, decision 7, B): a pill that asks the Person whether it may, ringed
- * as what waits for them.
- */
-function AskSite({
-  agent,
-  site,
-  onThread,
-  onAnswer,
-}: {
-  agent: string
-  site: string
-  onThread: (agent: string) => void
-  onAnswer: (answer: SiteAnswer) => void
-}) {
-  const title = useTitleOf(agent)
-  return (
-    <Pill
-      label={`${title} asks to use ${site}`}
-      className="pl-3 ring-attention/60"
-    >
-      <span className="size-1.5 shrink-0 rounded-full bg-attention" />
-      <span className="min-w-0 truncate">
-        Let <ThreadLink title={title} onClick={() => onThread(agent)} /> use{" "}
-        <b>{site}</b>?
-      </span>
-      {ANSWERS.map(([answer, words]) => (
-        <Button
-          key={answer}
-          variant={answer === "once" ? "default" : "outline"}
-          size="xs"
-          className={cn(
-            "shrink-0 rounded-full",
-            answer === "once" &&
-              "bg-attention text-popover hover:bg-attention/90"
-          )}
-          onClick={() => onAnswer(answer)}
-        >
-          {words}
-        </Button>
-      ))}
-    </Pill>
-  )
-}
-
-/**
- * What Banda draws over a page a Thread handed to the Person (ADR 0029,
- * decisions 6 and 7, E; ADR 0049): a card at its foot, ringed as what
- * waits for the Person, that says what is theirs to do there, and hands
- * the tab back once they are done.
- */
-function HandedOver({
-  agent,
-  why,
-  onThread,
-  onDone,
-}: {
-  agent: string
-  why: string
-  onThread: (agent: string) => void
-  onDone: () => void
-}) {
-  const title = useTitleOf(agent)
-  return (
-    <Pill
-      label={`${title} handed this tab to you`}
-      at="card"
-      className="ring-attention/60"
-    >
-      <p className="min-w-0 flex-1 leading-snug">
-        <b className="text-attention">Your turn.</b> {why}.{" "}
-        <span className="opacity-70">
-          <ThreadLink title={title} onClick={() => onThread(agent)} /> waits
-          until you hand back the tab.
-        </span>
-      </p>
-      <Button
-        size="xs"
-        className="shrink-0 bg-attention text-popover hover:bg-attention/90"
-        onClick={onDone}
-      >
-        Done — hand back
-      </Button>
-    </Pill>
-  )
-}
-
-/** The cursor of a Thread's hands at `at`, labelled with the Thread: it
- * glides there, as the hands wait for it to. */
-function Cursor({ at, title }: { at: Point; title: string }) {
-  return (
-    <div
-      aria-hidden
-      data-cursor={title}
-      className="absolute top-0 left-0 flex items-start transition-transform duration-300 ease-out motion-reduce:transition-none"
-      style={{ transform: `translate(${at.x}px, ${at.y}px)` }}
-    >
-      <MousePointer2Icon
-        fill="var(--primary)"
-        stroke="white"
-        strokeWidth={1.6}
-        className="-mt-[3px] -ml-[3px] size-[18px] drop-shadow-[0_1px_2px_rgb(0_0_0_/_0.3)]"
-      />
-      <span className="mt-3 -ml-1 max-w-40 truncate rounded-control bg-primary px-1.5 py-px text-small font-semibold text-primary-foreground">
-        {title}
-      </span>
-    </div>
-  )
-}
-
 /** How long the pointer rests on the rail before it opens to titles. */
 const OPENING = 250
 
@@ -1980,21 +1335,5 @@ function Notice({
         ? "This page crashed."
         : `Could not open ${siteOf(state.url)}: ${state.failed}`}
     </Words>
-  )
-}
-
-/** Words in the empty slot, and what to do under them. */
-function Words({
-  children,
-  action,
-}: {
-  children: React.ReactNode
-  action?: React.ReactNode
-}) {
-  return (
-    <Empty className="h-full bg-tile">
-      <EmptyDescription>{children}</EmptyDescription>
-      {action && <EmptyContent>{action}</EmptyContent>}
-    </Empty>
   )
 }

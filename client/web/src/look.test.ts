@@ -116,7 +116,7 @@ const LISTED: Listed[] = [
   {
     rule: "design.4",
     why: "Stays: the Agent's pointer over a web page, outlined in white to read on any page.",
-    cases: ["apps/browser/pane/src/BrowserPane.tsx: white"],
+    cases: ["apps/browser/pane/src/Glass.tsx: white"],
   },
   {
     rule: "design.4",
@@ -241,8 +241,8 @@ const LISTED: Listed[] = [
     rule: "design.11",
     why: "Stays: what an Agent's hand draws over a page it drives, which is no height: the glow at the browser's edge, in the primary's colour, says the page is driven; the shadow under the Agent's pointer follows the pointer's shape, as the system's pointer has its own, and a box's shadow cannot.",
     cases: [
-      "apps/browser/pane/src/BrowserPane.tsx: drop-shadow-[0_1px_2px_rgb(0_0_0_/_0.3)]",
-      "apps/browser/pane/src/BrowserPane.tsx: shadow-[inset_0_0_30px_color-mix(in_srgb,var(--primary)_40%,transparent)]",
+      "apps/browser/pane/src/Glass.tsx: drop-shadow-[0_1px_2px_rgb(0_0_0_/_0.3)]",
+      "apps/browser/pane/src/Glass.tsx: shadow-[inset_0_0_30px_color-mix(in_srgb,var(--primary)_40%,transparent)]",
     ],
   },
 
@@ -335,9 +335,9 @@ const LISTED: Listed[] = [
     cases: [
       "apps/agents/pane/src/lines/limit.tsx: w-[1.5px]",
       "apps/agents/pane/src/settings/ThreadSettings.tsx: px-[7px]",
-      "apps/browser/pane/src/BrowserPane.tsx: -ml-[3px]",
-      "apps/browser/pane/src/BrowserPane.tsx: -mt-[3px]",
-      "apps/browser/pane/src/BrowserPane.tsx: size-[18px]",
+      "apps/browser/pane/src/Glass.tsx: -ml-[3px]",
+      "apps/browser/pane/src/Glass.tsx: -mt-[3px]",
+      "apps/browser/pane/src/Glass.tsx: size-[18px]",
       "client/ui/src/components/input-group.tsx: ml-[-0.15rem]",
       "client/ui/src/components/input-group.tsx: ml-[-0.3rem]",
       "client/ui/src/components/input-group.tsx: mr-[-0.15rem]",
