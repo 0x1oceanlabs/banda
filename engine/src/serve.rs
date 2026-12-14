@@ -331,6 +331,13 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         .starters(apps::starters())
         .own(places.own())
         .passes(places.passes());
+    // A start that comes back from a copy that did not start takes back
+    // the stores that copy stepped (#3373).
+    let copies = places.data.join("engine");
+    let builder = match banda_updates::guard::came_back(&copies, banda_kernel::version()) {
+        Some(from) => builder.back_from(from),
+        None => builder,
+    };
     // The tokens the bytes module gives, which the engine serves beside
     // its API (ADR 0106, step 4a).
     let bytes = banda_bytes::Bytes::new();

@@ -1071,7 +1071,27 @@ last did (#3373).
 An engine started again over a step that failed keeps the copy
 it had, while the store took no step of any ledger since; the next
 update with a step writes over it. A backup leaves it out.
-To go back:
+
+An engine that comes back from a newer build that did not start takes
+the copy back itself (`KernelBuilder::back_from`, #3373). The engine says
+so when an update's move went from its version and the build moved onto
+never ran its two minutes (`guard::came_back`). Then, as each store
+opens, where that store was stepped past what this build knows and its
+copy was not, the kernel:
+
+1. sets the store aside whole, by rename and with its `-wal` and `-shm`,
+   as `project.sqlite3.from-<version>-<time>`. `<version>` is the newer
+   build's, with nothing but ASCII letters, digits, `.`, `-` and `+`, and
+   `<time>` is UTC as `20261214T101500Z`. This name is a contract: the
+   updates module finds the files by it and names them to the Person;
+2. renames the copy into the store's place, and opens it.
+
+Nothing is deleted. A move that fails puts back those made before it, and
+the store is refused with where it is. Without both conditions, a store a
+newer build stepped is refused, or opens with its newer modules off, as
+before; so is one whose copy does not fit, refused in words that name it.
+
+To go back by hand:
 
 1. Stop the engine.
 2. For each store with a copy beside it, move the copy to the place of

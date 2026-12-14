@@ -33,6 +33,7 @@ mod closed;
 mod fence;
 mod off;
 pub use beat::stepped_at;
+pub(crate) use before::back;
 use closed::Closed;
 pub(crate) use off::Off;
 
@@ -2118,6 +2119,153 @@ mod tests {
             "{refused:?}"
         );
         assert_eq!(steps(&copy), (2, 1));
+    }
+
+    /// A store a newer build stepped, and the copy beside it from before
+    /// those steps: `notes` written before the update, then `newer` by
+    /// the build with one step more. Answers the store's path.
+    fn stepped_by_a_newer_build(dir: &tempfile::TempDir) -> std::path::PathBuf {
+        let path = dir.path().join("project.sqlite3");
+        let write = |text: &str| {
+            let sql = Connection::open(&path).unwrap();
+            sql.execute("INSERT INTO notes_items (text) VALUES (?1)", [text])
+                .unwrap();
+        };
+        drop(Store::open(&path, &tables_of_notes(&NOTES[..1])).unwrap());
+        write("before");
+        drop(Store::open(&path, &tables_of_notes(&NOTES[..2])).unwrap());
+        write("newer");
+        path
+    }
+
+    /// The stores in `dir`, by name, without SQLite's files beside them.
+    fn stores_in(dir: &tempfile::TempDir) -> Vec<String> {
+        let names = std::fs::read_dir(dir.path()).unwrap().flatten();
+        let mut names: Vec<String> = (names
+            .map(|entry| entry.file_name().to_string_lossy().into_owned()))
+        .filter(|name| !name.ends_with("-wal") && !name.ends_with("-shm"))
+        .collect();
+        names.sort();
+        names
+    }
+
+    fn texts(path: &Path) -> Vec<String> {
+        let sql = Connection::open(path).unwrap();
+        let mut read = sql.prepare("SELECT text FROM notes_items").unwrap();
+        let texts = read.query_map([], |row| row.get(0)).unwrap();
+        texts.map(Result::unwrap).collect()
+    }
+
+    /// #3373: a start that comes back from a build that did not start
+    /// takes back the copy from before its steps, and keeps the store it
+    /// stepped aside, whole and by name; done once, it is done.
+    #[tokio::test]
+    async fn a_start_that_comes_back_takes_the_copy_back_and_keeps_the_newer_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = stepped_by_a_newer_build(&dir);
+        let notes = tables_of_notes(&NOTES[..1]);
+        let at = 1_781_431_200_000; // 2026-06-14T10:00:00Z
+        before::back_by(
+            &path,
+            &notes,
+            "0.2.0-dev.3/../x",
+            at,
+            &mut crate::host::rename,
+        )
+        .unwrap();
+        let aside = dir
+            .path()
+            .join("project.sqlite3.from-0.2.0-dev.3..x-20260614T100000Z");
+        assert_eq!(texts(&aside), ["before", "newer"]);
+        assert_eq!(steps_of(&aside, "notes"), 2);
+        assert_eq!(texts(&path), ["before"]);
+        assert!(!before::beside(&path).exists(), "the copy is the store now");
+        let store = Store::open(&path, &notes).unwrap();
+        assert!(store.off().is_empty(), "the store is this build's");
+        drop(store);
+        before::back(&path, &notes, "0.2.0-dev.3").unwrap();
+        let kept = [
+            "project.sqlite3",
+            "project.sqlite3.from-0.2.0-dev.3..x-20260614T100000Z",
+        ];
+        assert_eq!(stores_in(&dir), kept, "nothing more is set aside");
+    }
+
+    /// #3373: without both a newer store and a start that comes back,
+    /// nothing is taken back: a store a newer kernel stepped is refused,
+    /// and so it is with no copy that fits, in words that name it; one
+    /// whose module alone is newer opens with that module off.
+    #[tokio::test]
+    async fn without_a_come_back_and_a_copy_that_fits_nothing_is_taken_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = stepped_by_a_newer_build(&dir);
+        let notes = tables_of_notes(&NOTES[..1]);
+        let store = Store::open(&path, &notes).unwrap();
+        assert_eq!(store.off().len(), 1, "no come-back: as before");
+        drop(store);
+        let sql = Connection::open(&path).unwrap();
+        sql.execute(
+            "INSERT INTO kernel_migrations (ledger, step, at) VALUES ('kernel', 100000, 0)",
+            [],
+        )
+        .unwrap();
+        drop(sql);
+        let refused = Store::open(&path, &notes).err().unwrap();
+        assert!(
+            format!("{refused:?}").contains("newer Banda"),
+            "{refused:?}"
+        );
+        // The copy is gone: a come-back has none that fits.
+        std::fs::remove_file(before::beside(&path)).unwrap();
+        let refused = before::back(&path, &notes, "0.2.0-dev.3").err().unwrap();
+        let said = format!("{refused:?}");
+        assert!(said.contains("project.sqlite3.before-update"), "{said}");
+        assert_eq!(texts(&path), ["before", "newer"]);
+        // A store this build knows whole is left as it is.
+        let fresh = dir.path().join("fresh.sqlite3");
+        drop(Store::open(&fresh, &notes).unwrap());
+        before::back(&fresh, &notes, "0.2.0-dev.3").unwrap();
+        assert_eq!(stores_in(&dir), ["fresh.sqlite3", "project.sqlite3"]);
+    }
+
+    /// #3373: a take-back cut after its first move puts that move back,
+    /// so the newer store stays where it was and is refused or opened as
+    /// without it; one whose way back fails too names where the store is,
+    /// and the store does not open empty in its place.
+    #[tokio::test]
+    async fn a_take_back_cut_after_its_first_move_loses_no_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = stepped_by_a_newer_build(&dir);
+        let notes = tables_of_notes(&NOTES[..1]);
+        // Each move by its count: the first sets the store aside, the
+        // second takes the copy in, a third puts the first back.
+        let failing = |fails: fn(usize) -> bool| {
+            let mut made = 0;
+            move |from: &Path, to: &Path| {
+                made += 1;
+                if fails(made) {
+                    return Err(std::io::Error::other("the disk went away"));
+                }
+                crate::host::rename(from, to)
+            }
+        };
+        let cut = before::back_by(&path, &notes, "0.2.0-dev.3", 0, &mut failing(|n| n == 2));
+        let said = format!("{:?}", cut.err().unwrap());
+        assert!(said.contains("it is as it was"), "{said}");
+        assert_eq!(texts(&path), ["before", "newer"]);
+        assert_eq!(
+            stores_in(&dir),
+            ["project.sqlite3", "project.sqlite3.before-update"]
+        );
+        // The way back is cut too: the store is aside, and said so.
+        let cut = before::back_by(&path, &notes, "0.2.0-dev.3", 0, &mut failing(|n| n >= 2));
+        let said = format!("{:?}", cut.err().unwrap());
+        let aside = dir
+            .path()
+            .join("project.sqlite3.from-0.2.0-dev.3-19700101T000000Z");
+        assert!(said.contains(&aside.display().to_string()), "{said}");
+        assert_eq!(texts(&aside), ["before", "newer"]);
+        assert!(!path.exists(), "no store opens empty in its place");
     }
 
     /// #3215: a copy that cannot be made keeps the store as it was, with

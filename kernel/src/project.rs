@@ -263,6 +263,9 @@ pub(crate) struct Shared {
     /// The road to the Person's other machines, for the machine itself
     /// only.
     pub peers: Option<Arc<crate::peers::Peers>>,
+    /// The newer build this start came back from, whose steps a store
+    /// takes back ([`KernelBuilder::back_from`](crate::KernelBuilder::back_from)).
+    pub(crate) back_from: Option<String>,
 }
 
 /// Puts a Project's data in place as `projects/<id>/`, whole or not at all:
@@ -394,6 +397,7 @@ impl Project {
             machine,
             projects,
             peers,
+            back_from,
         } = engine;
         let folder = manifest.folder.clone();
         if !folder.is_dir() {
@@ -406,9 +410,14 @@ impl Project {
         let lock = locked(&data.join(LOCK))?;
         let tables: Vec<_> = modules.iter().map(|m| Tables::of(&**m)).collect();
         let path = data.join(DATABASE);
-        let store = tokio::task::spawn_blocking(move || Store::open(&path, &tables))
-            .await
-            .map_err(|_| Error::Closed)??;
+        let store = tokio::task::spawn_blocking(move || {
+            if let Some(from) = &back_from {
+                crate::store::back(&path, &tables, from)?;
+            }
+            Store::open(&path, &tables)
+        })
+        .await
+        .map_err(|_| Error::Closed)??;
         for off in store.off() {
             tracing::error!(
                 module = off.module, data = %data.display(), why = %off.words(),

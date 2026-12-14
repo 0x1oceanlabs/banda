@@ -38,6 +38,7 @@ pub struct KernelBuilder {
     added: Vec<&'static str>,
     /// Banda's own folders, besides its data ([`KernelBuilder::own`]).
     own: Vec<PathBuf>,
+    back_from: Option<String>,
 }
 
 impl KernelBuilder {
@@ -50,6 +51,14 @@ impl KernelBuilder {
     /// engine's state folder's `machine`. A module of the machine needs it.
     pub fn machine(mut self, folder: impl Into<PathBuf>) -> Self {
         self.machine = Some(folder.into());
+        self
+    }
+
+    /// That this start comes back from `version`, a newer build that did
+    /// not start: a store it stepped is set aside, and the copy from
+    /// before its steps opens in its place (`store/before.rs`, #3373).
+    pub fn back_from(mut self, version: impl Into<String>) -> Self {
+        self.back_from = Some(version.into());
         self
     }
 
@@ -229,6 +238,7 @@ impl KernelBuilder {
                 machine: None,
                 projects: Some(Arc::downgrade(&projects)),
                 peers: Some(peers.clone()),
+                back_from: self.back_from.clone(),
             };
             Some(Project::open(data, manifest, modules, engine, &boot).await?)
         };
@@ -253,6 +263,7 @@ impl KernelBuilder {
             window,
             environment: self.environment,
             copier: self.copier,
+            back_from: self.back_from,
             sealer: self.sealer,
             starters: self.starters,
             named: self.named,
@@ -382,6 +393,7 @@ impl Kernel {
             registry: None,
             added: Vec::new(),
             own: Vec::new(),
+            back_from: None,
         }
     }
 
@@ -465,6 +477,7 @@ impl Kernel {
             machine: self.machine.clone(),
             projects: None,
             peers: None,
+            back_from: self.back_from.clone(),
         };
         let modules = self.runs().in_projects.clone();
         Project::open(data, manifest, modules, engine, &self.boot).await

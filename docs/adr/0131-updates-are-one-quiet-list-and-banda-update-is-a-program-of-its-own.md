@@ -78,6 +78,15 @@ minimal and clear for the user".
      answer on the new version. One that does not is marked bad in
      `<data>/engine/`, never taken again, and the engine goes back to the
      copy it ran.
+     _Amended on 2026-12-14 (#3373), as central accepted with Roma's word
+     on the kernel's door:_ a copy still stepping its stores is waited for
+     while the kernel's beat moves, up to 30 minutes. And going back takes
+     the stores back: the engine tells the kernel it comes back from the
+     newer version, and the kernel sets each store that version stepped
+     aside by name, `project.sqlite3.from-<version>-<time>`, and opens the
+     copy it kept before the steps. Nothing is deleted, and the Person is
+     told where what the newer copy wrote is kept (`kernel/README.md`,
+     "Going back a build").
    - `banda update` and the widget's Check now and Update reach it
      through the engine, whose `updates.*` methods keep their shape.
 3. **The contract stays.** `updates.state`, `updates.check` and

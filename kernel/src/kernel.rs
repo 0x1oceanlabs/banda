@@ -52,6 +52,9 @@ pub struct Kernel {
     pub(crate) environment: Arc<dyn Environment>,
     /// What makes the Projects' Copies (ADR 0145).
     pub(crate) copier: Option<Arc<dyn crate::Copier>>,
+    /// The newer build this start came back from
+    /// ([`KernelBuilder::back_from`](crate::KernelBuilder::back_from)).
+    pub(crate) back_from: Option<String>,
     /// What seals a Project's file and opens it (ADR 0184, decision 5).
     pub(crate) sealer: Option<Arc<dyn crate::Sealer>>,
     /// What says who started a Task (ADR 0179, decision 21).

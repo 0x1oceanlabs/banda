@@ -28,10 +28,8 @@ const BEFORE: &str = ".before-update";
 /// name. One that cannot be made keeps the store as it is: no step runs,
 /// and the store does not open, with why in words.
 pub(super) fn keep(sql: &Connection, path: &Path, modules: &[Tables]) -> Result<(), Error> {
-    let ledgers = [(KERNEL, KERNEL_MIGRATIONS.len())].into_iter();
-    let ledgers = ledgers.chain(modules.iter().map(|t| (t.kept(), t.migrations.len())));
     sql.busy_timeout(Duration::from_secs(5))?;
-    let seen = seen(sql, ledgers)?;
+    let seen = seen(sql, ledgers(modules))?;
     // A store a newer kernel stepped is refused after this; its way back
     // stays as it is. A module a newer build stepped only turns off.
     let newer = (seen.iter()).any(|(ledger, done, known)| *ledger == KERNEL && done > known);
@@ -75,6 +73,116 @@ pub(super) fn keep(sql: &Connection, path: &Path, modules: &[Tables]) -> Result<
         "the store as it was before this update's steps is kept beside it"
     );
     Ok(())
+}
+
+/// The kernel's ledger and each of `modules`', with how many steps this
+/// engine knows of each.
+fn ledgers(modules: &[Tables]) -> impl Iterator<Item = (&str, usize)> {
+    let kernel = [(KERNEL, KERNEL_MIGRATIONS.len())].into_iter();
+    kernel.chain(modules.iter().map(|t| (t.kept(), t.migrations.len())))
+}
+
+/// Takes the store at `path` back to what it was before an update's
+/// steps, as an engine that comes back `from` a newer build that did not
+/// start opens it (#3373): only where the store was stepped past what
+/// this engine knows and what was kept beside it was not. The newer store is set aside whole, by
+/// name, as `<store>.from-<from>-<time>` with its `-wal` and `-shm`,
+/// and nothing is deleted. Where what was kept does not fit, a store whose
+/// kernel ledger is newer is refused in words, and one whose modules
+/// alone are newer opens with them off, as without a come-back.
+pub(crate) fn back(path: &Path, modules: &[Tables], from: &str) -> Result<(), Error> {
+    back_by(
+        path,
+        modules,
+        from,
+        crate::now_ms(),
+        &mut crate::host::rename,
+    )
+}
+
+/// [`back`] at `at`, each move made by `moved`.
+pub(super) fn back_by(
+    path: &Path,
+    modules: &[Tables],
+    from: &str,
+    at: i64,
+    moved: &mut dyn FnMut(&Path, &Path) -> std::io::Result<()>,
+) -> Result<(), Error> {
+    let Some(kernel_ahead) = ahead(path, modules)? else {
+        return Ok(());
+    };
+    let was = beside(path);
+    if !was.exists() || !matches!(ahead(&was, modules), Ok(None)) {
+        if !kernel_ahead {
+            return Ok(());
+        }
+        return Err(Refusal::conflict(format!(
+            "Banda {from} did not start and Banda came back from it, but this store was stepped by it, and what was kept of it from before, {}, is not what this Banda opens. Start Banda {from} or a newer one.",
+            was.display()
+        ))
+        .into());
+    }
+    let aside = named(path, &format!(".from-{}-{}", cleaned(from), stamp(at)));
+    // The store first, then its log and index beside it, so a log never
+    // stays with a store it is not of; then what was kept into its place. A
+    // move that fails puts back those made before it, in reverse.
+    let mut made: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let moves = ["", "-wal", "-shm"].map(|suffix| (named(path, suffix), named(&aside, suffix)));
+    let moves = (moves.into_iter())
+        .filter(|(here, _)| here.exists())
+        .chain([(was, path.to_owned())]);
+    for (from_here, to) in moves {
+        if let Err(error) = moved(&from_here, &to) {
+            let undone = (made.iter().rev()).try_for_each(|(was, now)| moved(now, was));
+            let state = match undone {
+                Ok(()) => format!("it is as it was at {}", path.display()),
+                Err(_) => format!("it is at {}", aside.display()),
+            };
+            return Err(Refusal::conflict(format!(
+                "Banda {from} did not start, and this store could not be taken back to what it was before it ({error}): {state}. Start Banda again once that is put right."
+            ))
+            .into());
+        }
+        made.push((from_here, to));
+    }
+    tracing::warn!(
+        store = %path.display(), aside = %aside.display(), from,
+        "the store a build that did not start stepped is set aside, and it is as it was before"
+    );
+    Ok(())
+}
+
+/// Whether the store at `path` took more steps of a ledger than this
+/// engine knows: none where it did not, or is not there; else whether
+/// the kernel's ledger is one of them.
+fn ahead(path: &Path, modules: &[Tables]) -> Result<Option<bool>, Error> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    let sql = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let seen = seen(&sql, ledgers(modules))?;
+    let ahead: Vec<&str> = (seen.into_iter())
+        .filter(|(_, done, known)| done > known)
+        .map(|(ledger, ..)| ledger)
+        .collect();
+    Ok((!ahead.is_empty()).then(|| ahead.contains(&KERNEL)))
+}
+
+/// `version` with nothing but what a version holds, for a file's name:
+/// letters, digits, `.`, `-` and `+`.
+fn cleaned(version: &str) -> String {
+    let kept = version
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'));
+    kept.take(64).collect()
+}
+
+/// `at` as a file's name holds it: `20261214T101500Z`, by UTC.
+fn stamp(at: i64) -> String {
+    let second = at.rem_euclid(86_400_000) / 1000;
+    let (hour, minute, second) = (second / 3600, second / 60 % 60, second % 60);
+    let date = crate::utc_date(at).replace('-', "");
+    format!("{date}T{hour:02}{minute:02}{second:02}Z")
 }
 
 /// What the disk must have free beyond the copy, for the steps after it.

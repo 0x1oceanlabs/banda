@@ -40,7 +40,7 @@ use feed::{Feed, Notes, Release, Which};
 use restart::{Drained, Facts, Next, Refused, Restart, Waits};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -809,8 +809,10 @@ impl Updates {
     /// Marks the copy this engine moved onto and came back from as one
     /// that did not start, before anything moves: it crashed, and the
     /// engine's unit, or job, started this copy again, which else moves
-    /// onto it again, and again (`guard::came_back`).
-    fn back_from_a_copy(&self) {
+    /// onto it again, and again (`guard::came_back`). And says where the
+    /// kernel kept what that copy wrote, as it set aside each store it
+    /// stepped: the machine's, in `machine`, and each Project's.
+    fn back_from_a_copy(&self, machine: &Path) {
         let banda = &self.0.banda;
         let Some(to) = guard::came_back(&banda.engine, &banda.version) else {
             return;
@@ -821,12 +823,22 @@ impl Updates {
             // Unmarked, it is still not moved onto while this engine runs.
         }
         let ready = in_place(banda).filter(|ready| *ready != to);
+        // What the kernel set aside of each store it stepped, as it opened.
+        let projects =
+            (banda.engine.parent()).and_then(|data| data.join("projects").read_dir().ok());
+        let folders = (projects.into_iter().flatten().flatten()).map(|entry| entry.path());
+        let kept = guard::kept_aside(std::iter::once(machine.to_owned()).chain(folders), &to);
+        let mut failed = format!("{to} did not start: Banda went back to {}", banda.version);
+        if !kept.is_empty() {
+            let kept: Vec<_> = kept.iter().map(|path| path.display().to_string()).collect();
+            failed.push_str(&format!(
+                ". What {to} wrote before it stopped is kept, not lost: {}. A newer Banda that starts here can take it back, which an Agent can do for you; if you do not need it, delete it",
+                kept.join(", ")
+            ));
+        }
         self.0.state.send_modify(|state| {
             state.ready = ready;
-            state.failed = Some(format!(
-                "{to} did not start: Banda went back to {}",
-                banda.version
-            ));
+            state.failed = Some(failed);
         });
     }
 
@@ -1443,11 +1455,11 @@ impl Module for Updates {
 
     /// Looks a minute after the engine starts, then each hour, and
     /// moves onto a copy ready once nothing runs.
-    async fn opened(&self, _: ModuleProject) -> Result<(), banda_kernel::Error> {
+    async fn opened(&self, machine: ModuleProject) -> Result<(), banda_kernel::Error> {
         if self.0.started.swap(true, Ordering::SeqCst) {
             return Ok(());
         }
-        self.back_from_a_copy();
+        self.back_from_a_copy(machine.data());
         // A copy that ran this long arrived: a later start of the copy
         // before is not read as its crash.
         let (engine, version) = (self.0.banda.engine.clone(), self.0.banda.version.clone());
@@ -1662,11 +1674,31 @@ mod tests {
         let machine = machine(Moves::Itself);
         // dev.11 crashed as it started, and the unit started dev.10 again.
         moved_onto_the_copy(&machine);
-        machine.updates.back_from_a_copy();
+        // The machine's store dev.11 stepped, as the kernel set it aside.
+        let folder = tempfile::tempdir().unwrap();
+        let aside = folder
+            .path()
+            .join("project.sqlite3.from-0.1.0-dev.11-20261214T101500Z");
+        std::fs::write(&aside, "").unwrap();
+        std::fs::write(
+            folder
+                .path()
+                .join("project.sqlite3.from-0.1.0-dev.1-20261214T101500Z"),
+            "",
+        )
+        .unwrap();
+        machine.updates.back_from_a_copy(folder.path());
         let state = machine.updates.watch().borrow().clone();
         assert_eq!(state.ready, None);
         let failed = state.failed.expect("it says why");
         assert!(failed.contains("0.1.0-dev.11 did not start"), "{failed}");
+        // Where what it wrote is kept, and what the Person does with it.
+        let said = format!("kept, not lost: {}. ", aside.display());
+        assert!(failed.contains(&said), "{failed}");
+        assert!(
+            failed.contains("if you do not need it, delete it"),
+            "{failed}"
+        );
         assert_eq!(guard::bad(&machine.engine), ["0.1.0-dev.11"]);
         // What banda-update kept of its last look, from before the move,
         // still names it ready: as the engine reads it once it starts.
@@ -1703,7 +1735,7 @@ mod tests {
         // dev.11 ran, said so, and stopped; dev.10 was started after it.
         moved_onto_the_copy(&machine);
         guard::keep_arrived(&machine.engine, "0.1.0-dev.11");
-        machine.updates.back_from_a_copy();
+        machine.updates.back_from_a_copy(&machine.engine);
         let state = machine.updates.watch().borrow().clone();
         assert_eq!(state.ready.as_deref(), Some("0.1.0-dev.11"));
         assert_eq!(state.failed, None);
