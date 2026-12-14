@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { Setup, SetupStep } from "@banda/contract/harnesses"
 import { stepWord, stoppedAt } from "@banda/ui/lib/setup"
-import { headOf, rowOf } from "./setup"
+import { headOf, rowOf, startOf } from "./setup"
 
 const step = (
   id: string,
@@ -76,10 +76,15 @@ test("a setup that stopped says why, in the step's own words", () => {
     tone: "failed",
     button: "Try again",
   })
+  // The head says what is, and the button the next act (#3369).
   expect(headOf(stopped)).toEqual({
-    title: "Setting up stopped",
-    says: "Codex did not finish. You can try again.",
+    title: "2 steps left",
+    says: "Codex did not finish. Nothing is lost.",
   })
+  expect(startOf(stopped)).toBe("Install again")
+  const signIn = setup(["failed", "done", "failed"])
+  expect(headOf(signIn).title).toBe("One step left")
+  expect(startOf(signIn)).toBe("Sign in again")
   // A row says a long note's first sentence: the sheet says the rest.
   stopped.steps[1] = step("install", "failed", "It ended. Try again.")
   expect(rowOf(stopped).line).toBe("Stopped · It ended.")

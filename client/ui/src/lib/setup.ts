@@ -66,7 +66,7 @@ export function stepWord(step: StepOf): string | undefined {
     case "asks":
       return "Waits for you"
     case "failed":
-      return "Stopped"
+      return "Not yet"
     default:
       return undefined
   }

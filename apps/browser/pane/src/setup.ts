@@ -55,14 +55,14 @@ export function headOf(setup: Setup): { title: string; says: string } {
       title: "The browser for Agents is ready",
       says: "Agents open pages in it when no window is open.",
     }
+  const left = setup.steps.filter((step) => step.state !== "done").length
   const stopped = stoppedAt(setup)
+  // What is, not what broke: nothing is lost (#3369).
   if (stopped)
     return {
-      title: "Setting up stopped",
-      says:
-        stopped.note ?? `${stopped.name} did not finish. You can try again.`,
+      title: left === 1 ? "One step left" : `${left} steps left`,
+      says: stopped.note ?? `${stopped.name} did not finish. Nothing is lost.`,
     }
-  const left = setup.steps.filter((step) => step.state !== "done").length
   return {
     title: "Set up the browser for Agents",
     says: `${left === 1 ? "One step" : `${left} steps`}, under a minute. Agents open pages in it when no window is open.`,

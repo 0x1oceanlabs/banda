@@ -76,17 +76,32 @@ export function headOf(setup: Setup): { title: string; says: string } {
   }
   if (setup.ready)
     return { title: `${name} is ready`, says: "You can write to it now." }
-  const stopped = stoppedAt(setup, HISTORY)
-  if (stopped)
-    return {
-      title: "Setting up stopped",
-      says: `${stopped.name} did not finish. You can try again.`,
-    }
   const left = setup.steps.filter((step) => step.state !== "done")
+  const stopped = stoppedAt(setup, HISTORY)
+  // What is, not what broke: the Person has lost nothing (#3369).
+  if (stopped) {
+    const more = left.filter((step) => step.id !== HISTORY).length
+    return {
+      title: more === 1 ? "One step left" : `${more} steps left`,
+      says: `${stopped.name} did not finish. Nothing is lost.`,
+    }
+  }
   const steps = left.length === 1 ? "One step" : `${left.length} steps`
   // Git's install asks the system, in its own window (#3359).
   const asks = left.some((step) => step.id === HISTORY)
     ? "Banda runs them: you answer your system once, and sign in."
     : "Banda runs them, and asks you only to sign in."
   return { title: `Set up ${name}`, says: `${steps}, a few minutes. ${asks}` }
+}
+
+/** What the sheet's button says: the next act, once a step stopped it. */
+export function startOf(setup: Setup): string {
+  const stopped = stoppedAt(setup, HISTORY)
+  if (stopped) return AGAIN[stopped.id] ?? "Try again"
+  return rowOf(setup).button ?? "Set up"
+}
+
+const AGAIN: Readonly<Record<string, string>> = {
+  install: "Install again",
+  sign_in: "Sign in again",
 }

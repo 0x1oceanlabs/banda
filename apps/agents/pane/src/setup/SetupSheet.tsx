@@ -12,7 +12,7 @@ import { Emblem, type EmblemOf } from "@banda/ui/components/emblem"
 import { Input } from "@banda/ui/components/input"
 import { SetupSheet as Sheet } from "@banda/ui/components/setup-sheet"
 import { loginOutput } from "../settings/login-output"
-import { HISTORY, headOf, rowOf } from "./setup"
+import { HISTORY, headOf, startOf } from "./setup"
 
 export function SetupSheet({
   engine,
@@ -41,7 +41,7 @@ export function SetupSheet({
       output={output.text}
       open={open}
       onOpenChange={onOpenChange}
-      start={rowOf(setup).button ?? "Set up"}
+      start={startOf(setup)}
       onStart={() => engine.call("harnesses.setup_start", { harness })}
       onStop={() => engine.call("harnesses.setup_cancel", { harness })}
       done={done}

@@ -3,18 +3,14 @@
  * list, each with its mark, and one button that runs what is left. The
  * engine runs it; closed, it goes on, and its row says where it is. What
  * its programs print, or what a step that stopped leaves the Person to
- * do, stays under Details. It knows no Harness and no App: who draws it
- * gives its head, its words and its calls.
+ * do, stays under Details, closed until the Person opens them. A step
+ * that did not finish is drawn as one that asks, never as broken: the
+ * Person has lost nothing (#3369). It knows no Harness and no App: who
+ * draws it gives its head, its words and its calls.
  */
 import { type ReactNode, useState } from "react"
-import {
-  ChevronRightIcon,
-  CircleAlertIcon,
-  CircleCheckIcon,
-  CircleIcon,
-  CircleXIcon,
-} from "lucide-react"
-import { type SetupOf, type StepOf, stepWord, stoppedAt } from "../lib/setup"
+import { CircleAlertIcon, CircleCheckIcon, CircleIcon } from "lucide-react"
+import { type SetupOf, type StepOf, stepWord } from "../lib/setup"
 import { cn } from "../lib/utils"
 import { problem } from "../lib/words"
 import { Button } from "./button"
@@ -79,7 +75,6 @@ export function SetupSheet({
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<string>()
   const [details, setDetails] = useState<boolean>()
-  const stopped = stoppedAt(setup, alone)
   const act: SetupAct = async (run) => {
     setBusy(true)
     setRefused(undefined)
@@ -130,13 +125,9 @@ export function SetupSheet({
         </ol>
         {children?.(act, busy)}
         {output && (
-          <Collapsible
-            open={details ?? stopped !== undefined}
-            onOpenChange={setDetails}
-          >
-            <CollapsibleTrigger className="group flex items-center gap-1 rounded-control text-meta text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-              <ChevronRightIcon className="size-3.5 group-data-panel-open:rotate-90" />
-              Details
+          <Collapsible open={details} onOpenChange={setDetails}>
+            <CollapsibleTrigger className="self-start rounded-control text-meta text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+              {details ? "Hide details" : "Show details"}
             </CollapsibleTrigger>
             <CollapsibleContent>
               <div className="mt-2 flex flex-col items-end gap-1">
@@ -184,7 +175,6 @@ const MARK = {
   running: <Spinner className="text-muted-foreground" />,
   asks: <CircleAlertIcon className="text-attention" />,
   done: <CircleCheckIcon className="text-added" />,
-  failed: <CircleXIcon className="text-destructive" />,
 } as const
 
 function Step({
@@ -196,17 +186,16 @@ function Step({
 }: {
   step: StepOf
   note: boolean
-  /** Whether the rest goes on without it: failed, it is not kept, which
-   * no one need mend now, so it calls the Person as asking does, and is
-   * not drawn broken (#3359). */
+  /** Whether the rest goes on without it: failed, it is not kept (#3359). */
   holdsNothing: boolean
   /** Runs it alone, where it can be. */
   again?: () => void
   busy: boolean
 }) {
-  const kept = !(holdsNothing && step.state === "failed")
-  const looks = kept ? step.state : "asks"
-  const word = kept ? stepWord(step) : "Not kept"
+  // Not finished, it calls the Person as asking does (#3369).
+  const looks = step.state === "failed" ? "asks" : step.state
+  const word =
+    step.state === "failed" && holdsNothing ? "Not kept" : stepWord(step)
   return (
     <li className="flex gap-3 py-2.5 [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0">
       {MARK[looks]}
@@ -224,8 +213,7 @@ function Step({
             <span
               className={cn(
                 "shrink-0 text-meta text-muted-foreground",
-                looks === "asks" && "text-attention",
-                looks === "failed" && "text-destructive"
+                looks === "asks" && "text-attention"
               )}
             >
               {word}
@@ -241,12 +229,7 @@ function Step({
           />
         )}
         {note && step.note && (
-          <span
-            className={cn(
-              "mt-1.5 text-meta text-muted-foreground",
-              looks === "failed" && "text-destructive"
-            )}
-          >
+          <span className="mt-1.5 text-meta text-muted-foreground">
             {step.note}
           </span>
         )}
