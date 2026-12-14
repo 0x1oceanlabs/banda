@@ -47,7 +47,7 @@ account.
    | Field | What it is |
    | --- | --- |
    | `by` | `call`: a call through the API or the door. `engine`: the engine's own change, an effect run from the outbox, a module's timer, the engine as it starts |
-   | `member` | the `PersonId` the change acts for, never a name. A Person's call: that Person. An Agent's: the Person who began its subject (ADR 0179, decision 21) |
+   | `member` | the `PersonId` the change acts for, never a name. A Person's call: that Person. An Agent's: whom the Agent stands as, as `access::Members` decides at the call (ADR 0179, decision 21; #3374). It is the standing, not the hand that typed: who wrote a message is that message's author (P3-14), not its source |
    | `device` | the device whose key opened the session at the door (`DeviceId`) |
    | `session` | the id the kernel gives an API session at its `hello`, a v7 UUID, one for each connection. It ties together what one session wrote |
    | `subject` | the id an Agent's pass names, as the kernel keeps it (`Caller.thread` today). For the agents module it is a Task |
@@ -106,8 +106,8 @@ account.
 
 - **Where a source is shown.** No window shows one in this slice. The
   first that does is a slice of its own, with a mock first.
-- **The roles' vocabulary**, whether a machine has an owner, and the
-  viewer role. They wait for Roma.
+- **The roles' vocabulary**, the machine's owner, and the viewer role:
+  an ADR of its own, by central.
 - **Accounts.** What an account is, and which field names it.
 
 ## What it costs
