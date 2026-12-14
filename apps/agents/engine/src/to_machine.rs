@@ -518,7 +518,7 @@ fn settled(
 ) -> Result<(ThreadRows, Option<Pending>), Refusal> {
     let entry = entry_here(harnesses, ran).ok_or_else(|| {
         Refusal::conflict(format!(
-            "{here} has no {}: add it there, or move the Task to another Harness first.",
+            "{here} has no {}: add it there, or move the Task to another Agent first.",
             ran.name
         ))
     })?;

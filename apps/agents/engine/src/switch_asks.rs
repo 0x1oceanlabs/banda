@@ -262,7 +262,7 @@ fn moved(
     }
     if !gone.is_empty() {
         says.push(format!(
-            "These were gone or on another Harness by then, and did not move: {}.",
+            "These were gone or on another Agent by then, and did not move: {}.",
             gone.join(", ")
         ));
     }

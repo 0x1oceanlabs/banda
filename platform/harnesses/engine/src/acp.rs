@@ -99,6 +99,7 @@ impl Process {
     {
         // The entry as it starts, with its CLI's path when it runs one.
         let (harness, cli) = crate::cli::find(&*environment, harness).await?;
+        let name = harness.name.clone();
         let recording = match &harness.record {
             Some(folder) => Some(Recording::start(folder, &harness.id).map_err(Failed::Passing)?),
             None => None,
@@ -127,22 +128,20 @@ impl Process {
         let (told, account) = watch::channel(None);
         let shows = shows.auth(acp::AuthCapabilities::new().terminal(true));
         let driver = tokio::spawn(async move {
-            drive(process, client, shows, told, ready).await;
+            drive(process, client, shows, told, ready, name).await;
             ended();
         });
         let (cx, mut answer) = match timeout(STARTING, started).await {
             Ok(Ok(Ok(started))) => started,
             Ok(Ok(Err(failed))) => return Err(failed),
             Ok(Err(_)) => {
-                return Err(Failed::Passing(
-                    "The Harness stopped while it started.".to_owned(),
-                ));
+                let said = format!("{} stopped while it started.", harness.name);
+                return Err(Failed::Passing(said));
             }
             Err(_) => {
                 driver.abort();
-                return Err(Failed::Passing(
-                    "The Harness did not start within two minutes.".to_owned(),
-                ));
+                let said = format!("{} did not start within two minutes.", harness.name);
+                return Err(Failed::Passing(said));
             }
         };
         let capabilities = &answer.agent_capabilities;
@@ -214,6 +213,7 @@ async fn drive<H, R, C>(
     shows: acp::ClientCapabilities,
     told: watch::Sender<Option<AuthStatus>>,
     ready: oneshot::Sender<Result<Started, Failed>>,
+    name: String,
 ) where
     H: HandleDispatchFrom<Agent>,
     R: RunWithConnectionTo<Agent>,
@@ -239,14 +239,16 @@ async fn drive<H, R, C>(
                     let _ = ready.send(Ok((cx.clone(), answer)));
                 }
                 Ok(answer) => {
+                    let protocol = answer.protocol_version;
+                    let banda = ProtocolVersion::V1;
+                    tracing::warn!(harness = %name, ?protocol, ?banda, "a Harness speaks another ACP version than Banda");
                     let _ = ready.send(Err(Failed::Lasting(format!(
-                        "The Harness speaks ACP {:?}; Banda speaks version 1.",
-                        answer.protocol_version
+                        "{name} and Banda do not speak the same version: update one of them."
                     ))));
                     return Ok(());
                 }
                 Err(error) => {
-                    let said = format!("The Harness did not start: {error}");
+                    let said = format!("{name} did not start: {error}");
                     let _ = ready.send(Err(Failed::Passing(said)));
                     return Ok(());
                 }

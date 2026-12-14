@@ -615,13 +615,13 @@ async fn work(
         .await
         .map_err(|e| unplanned(plain(e)))?
         .map(|summary| (summary.harness, summary.copy))
-        .unwrap_or_default();
+        .ok_or_else(|| unplanned("There is no such Task.".to_owned()))?;
     let (harness_id, copy) = harness_id;
     let there =
         (works_in(project, copy.as_deref()).await).map_err(|refused| unplanned(refused.message))?;
     let folder = there.folder();
     let harness = match harness_id.as_str() {
-        "" => Err("This Task names no Harness: its Agent's file is gone.".to_owned()),
+        "" => Err(crate::GONE.to_owned()),
         id => harnesses.get(id),
     }
     .map_err(unplanned)?;

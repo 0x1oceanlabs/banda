@@ -273,7 +273,7 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
                 // A Harness that cancels a turn nobody stopped failed it, so
                 // nobody reads a stop that no one made.
                 Stopped if !turn.stopping => Ending::failed(
-                    "The Harness ended the turn by itself.",
+                    "The Agent's program ended the turn by itself.",
                     Some(Failure::Provider),
                 ),
                 _ => ending,

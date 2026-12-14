@@ -101,7 +101,7 @@ pub fn ask(
         return Ok(Asked::ByMode(once.to_owned()));
     }
     if choices.is_empty() {
-        return Err("The Harness asked without offering any answer.".to_owned());
+        return Err("The Agent's program asked without offering any answer.".to_owned());
     }
     let title = title.unwrap_or_else(|| "The Agent asks before it goes on.".to_owned());
     let item = ItemId::new();

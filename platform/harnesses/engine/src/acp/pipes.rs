@@ -83,7 +83,9 @@ impl ConnectTo<Client> for Pipes {
             started.stdout.take(),
             started.stderr.take(),
         ) else {
-            return Err(internal_error("The Harness's pipes did not open."));
+            return Err(internal_error(
+                "Banda could not reach the Agent's program: its pipes did not open.",
+            ));
         };
         let tail = Tail::default();
         let (heard_all, stderr_ended) = oneshot::channel();
@@ -235,7 +237,7 @@ async fn write(
             true => timeout(GRACE, writing).await.unwrap_or_else(|_| {
                 Err(io::Error::new(
                     io::ErrorKind::TimedOut,
-                    "The Harness closed its stdout and did not read what was left to send.",
+                    "The Agent's program closed its stdout and did not read what was left to send.",
                 ))
             }),
         },
