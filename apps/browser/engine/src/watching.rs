@@ -122,7 +122,7 @@ pub enum Watched {
         /// answers it with `Input::Dialog`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
-        dialog: Option<crate::Dialog>,
+        dialog: Option<Box<crate::Dialog>>,
         /// The watch, as its frames name it, which the Person answers
         /// the dialog under: said with a dialog, as a page it stops may
         /// send no frame to name it.
@@ -218,7 +218,7 @@ pub(crate) async fn follow(
     let (mut asked, mut waited) = (asks.changes(), tabs.changes());
     let (mut driving, mut url) = (None::<Driving>, String::new());
     // The page's dialog, as the driver said it with who drives.
-    let mut showing = None::<crate::Dialog>;
+    let mut showing = None::<Box<crate::Dialog>>;
     // Whether the driver said who drives yet: no state is said before.
     let mut stated = false;
     // The site its Agent's Task asks for, with its Question, and who
