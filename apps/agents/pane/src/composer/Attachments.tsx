@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react"
 import type { Image } from "@banda/contract/agents"
-import { DialogTrigger } from "@banda/ui/components/dialog"
 import { Spinner } from "@banda/ui/components/spinner"
 import {
   Thumbnail,
@@ -20,7 +19,7 @@ import {
   UNNAMED,
 } from "./images"
 import { type ImageReader, useUrl } from "../entries/parts/MessageImages"
-import { ImagePreview } from "@banda/ui/components/image-preview"
+import { useLookImage } from "../image/look"
 import { imageGone, useDraftImages } from "./drafts"
 
 /** One image a Person added, for `agents.attach`: its kind, its name and
@@ -206,6 +205,7 @@ function Attachment({
   const read = useUrl(reader, image?.id)
   const url = given ?? read
   const called = name || UNNAMED
+  const look = useLookImage()
   return (
     <Thumbnail
       title={url === null ? `${called} could not be shown.` : called}
@@ -213,16 +213,23 @@ function Attachment({
         url === null && "flex items-center justify-center text-muted-foreground"
       )}
     >
-      {url && (
-        <ImagePreview name={called} url={url}>
-          <DialogTrigger
-            aria-label={`Open ${called}`}
+      {url &&
+        // Looked at once the engine keeps it, by its id: a URL here is the
+        // whole picture in base64, too much for a Pane's args.
+        (look && image ? (
+          <button
+            type="button"
+            aria-label={`Quick Look ${called}`}
+            onClick={() =>
+              look({ image: image.id, name: called, mime: image.mime })
+            }
             className="block size-full cursor-zoom-in rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             <ThumbnailImage src={url} alt={called} />
-          </DialogTrigger>
-        </ImagePreview>
-      )}
+          </button>
+        ) : (
+          <ThumbnailImage src={url} alt={called} />
+        ))}
       {(!image || url === undefined) && (
         <ThumbnailBusy>
           <Spinner />

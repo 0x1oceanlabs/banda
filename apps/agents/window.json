@@ -19,6 +19,11 @@
       "kind": "agents.visual",
       "icon": "ChartLine",
       "elsewhere": true
+    },
+    {
+      "kind": "agents.image",
+      "icon": "Image",
+      "elsewhere": true
     }
   ],
   "actions": [
@@ -389,6 +394,44 @@
         }
       ],
       "scope": "visual"
+    },
+    {
+      "id": "agents.image.show",
+      "title": "Show an image of a Task",
+      "section": "Tasks",
+      "keys": [],
+      "unlisted": true,
+      "args": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string",
+            "description": "the image's id, as the engine keeps it"
+          },
+          "name": {
+            "type": "string",
+            "description": "its name"
+          },
+          "mime": {
+            "type": "string",
+            "description": "its kind, as image/png"
+          },
+          "project": {
+            "type": "string",
+            "description": "the Project of its Task"
+          },
+          "keep": {
+            "type": "boolean",
+            "description": "true: as a Pane beside, not in Quick Look"
+          }
+        },
+        "required": [
+          "image",
+          "name",
+          "mime"
+        ],
+        "additionalProperties": false
+      }
     },
     {
       "id": "task.rename",

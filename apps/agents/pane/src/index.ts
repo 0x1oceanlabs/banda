@@ -18,6 +18,7 @@ import type { Key } from "@banda/ui/lib/keys"
 import { COMPOSER, CREW, SUBAGENT, THREAD, VISUAL } from "./scopes"
 import { paneOf } from "@banda/ui/pane"
 import { threadPane } from "./ThreadPane"
+import { imagePane, showImage } from "./image/ImagePane"
 import { visualPane } from "./visual/VisualPane"
 import { openBeside, subagentPane } from "./thread/SubagentPane"
 import { crewPane, openCrew } from "./thread/CrewPane"
@@ -149,7 +150,7 @@ const crew = own(CREW, "Crew")
 export const agents = defineModule({
   id: "agents",
   engine: true,
-  panes: [threadPane, subagentPane, crewPane, visualPane],
+  panes: [threadPane, subagentPane, crewPane, visualPane, imagePane],
   watches: [threadsWatch],
   actions: [
     newThread,
@@ -213,6 +214,7 @@ export const agents = defineModule({
       { code: "Escape" }
     ),
     ...zoomActions(VISUAL, "agents.visual", "the Visual", "Visual preview"),
+    showImage,
   ],
   scopes: [
     { id: COMPOSER, title: "Composer", field: true },
