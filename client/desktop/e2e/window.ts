@@ -368,9 +368,13 @@ async function keepIfFailed(dir: string, debug: readonly string[]) {
   }
   if (info.status === info.expectedStatus) return
   const log = read(join(dir, "state/logs/window.log"))
-  const kept = { "window.log": log, "page debug.log": debug.join("\n") }
-  for (const [name, body] of Object.entries(kept))
-    if (body) await info.attach(name, { body, contentType: "text/plain" })
+  const kept = { "window.log": log, "page-debug.log": debug.join("\n") }
+  for (const [name, body] of Object.entries(kept)) {
+    if (!body) continue
+    const path = info.outputPath(name)
+    writeFileSync(path, body)
+    await info.attach(name, { path, contentType: "text/plain" })
+  }
 }
 
 /**
