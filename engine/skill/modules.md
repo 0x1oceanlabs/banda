@@ -32,8 +32,8 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - Find in the Task (`agents.task.find`), Ctrl+F, `[binds.task]`
 - Go to your message before (`agents.task.message-previous`), Ctrl+Up, `[binds.task]`
 - Go to your next message, or to the Task's end (`agents.task.message-next`), Ctrl+Down, `[binds.task]`
-- Move the Task to the previous account of its Harness (`agents.task.account-previous`), Ctrl+Shift+Up, `[binds.task]`
-- Move the Task to the next account of its Harness (`agents.task.account-next`), Ctrl+Shift+Down, `[binds.task]`
+- Move the Task to the previous account of its Agent (`agents.task.account-previous`), Ctrl+Shift+Up, `[binds.task]`
+- Move the Task to the next account of its Agent (`agents.task.account-next`), Ctrl+Shift+Down, `[binds.task]`
 - Go back up, to the sub-agent that started this one or to its Task (`agents.subagent.up`), Escape, `[binds.subagent]`
 - Close the agent's detail, or go back to the Task from its Crew (`agents.crew.back`), Escape, `[binds.crew]`
 - Zoom the Visual in (`agents.visual.zoom-in`), Ctrl+= or Ctrl+Shift+=, `[binds.visual]`
@@ -230,7 +230,7 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 
 Its widgets on the bar, which `[bar]` in look.toml places by id:
 
-- `harnesses.limits`: The room left of each Harness's best account; click for each account's limits.
+- `harnesses.limits`: The room left of each Agent's best account; click for each account's limits.
 
 Its methods, `banda call harnesses.<method>`: `list`, `accounts`, `sign_ins`, `starts_on`, `keep_login`, `word_ahead`, `account_profiles`, `connect_account`, `update_account`, `set_start`, `set_models`, `account`, `account_status`, `login_account`, `login_status`, `login_watch`, `login_input`, `login_cancel`, `remove_account`, `login_finish`, `setup`, `setup_start`, `setup_watch`, `setup_cancel`, `sign_in`, `sign_out`, `add_gateway`, `set_key`, `secret`, `api_key`, `limits`, `usage`.
 
