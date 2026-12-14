@@ -784,6 +784,23 @@
       "unlisted": true
     },
     {
+      "id": "pane.unbeside",
+      "title": "Take the Task beside out of the card",
+      "section": "Panes",
+      "keys": [],
+      "unlisted": true,
+      "args": {
+        "type": "object",
+        "properties": {
+          "thread": {
+            "type": "string",
+            "description": "the Thread's Pane, by its ID; the one in focus"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
       "id": "pane.send-1",
       "title": "Move the Pane to workspace 1",
       "section": "Panes",
