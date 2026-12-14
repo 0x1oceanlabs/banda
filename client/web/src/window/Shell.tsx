@@ -158,7 +158,8 @@ export function Shell({
   const docks = narrow ? over || bare(workspaces) : sidebar
   const sidebarShown = docks && !zoomed && !next
   // The new window's own list beside its card (`next/sides.ts`).
-  const sides = sidesOf(next, narrow, over, sidebar, !!zoomed, !!focusedId)
+  const on = focusedId !== undefined
+  const sides = sidesOf(next, narrow, over, sidebar, !!zoomed, on)
   // Where the Person is (ADR 0087, decision 4), and what the Apps list,
   // as the Apps' code reads them.
   const sided = sidebarShown || sides.shown
