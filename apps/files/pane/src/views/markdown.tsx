@@ -11,7 +11,11 @@ import { useCallback, useMemo } from "react"
 import { usePlaced } from "@banda/core/react"
 import { Markdown } from "@banda/ui/components/markdown"
 import { MarkdownLinks } from "@banda/ui/components/markdown-link"
-import { MarkdownMedia } from "@banda/ui/components/markdown-media"
+import {
+  MarkdownMedia,
+  type ShowPicture,
+  showFile,
+} from "@banda/ui/components/markdown-media"
 import { MarkdownTasks, type Tick } from "@banda/ui/components/markdown-task"
 import { InHeader } from "@banda/ui/components/pane-header"
 import { useFileMint } from "@banda/ui/hooks/use-file-url"
@@ -203,8 +207,19 @@ export function MarkdownIn({
     },
     [machine, runs]
   )
+  // A picture beside the file is looked at as any file (ADR 0193): in
+  // Quick Look, or as its own Pane; one the notebook holds has no path.
+  const show = useMemo<ShowPicture | undefined>(
+    () =>
+      run &&
+      ((src) => {
+        const path = pictures?.[src] ? null : besideFile(file, src)
+        return path ? showFile(run, project, path) : null
+      }),
+    [run, project, file, pictures]
+  )
   return (
-    <MarkdownMedia resolve={resolve}>
+    <MarkdownMedia resolve={resolve} show={show}>
       <MarkdownLinks open={open} hint={hint}>
         <Markdown>{text}</Markdown>
       </MarkdownLinks>

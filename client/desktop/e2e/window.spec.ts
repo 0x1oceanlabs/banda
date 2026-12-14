@@ -1845,14 +1845,14 @@ test("a message carries images to its Agent", async () => {
   await openWork(thread)
   await expect(thread.getByText("I see 1 image: image/png.")).toBeVisible()
   await expect(waiting).toBeHidden()
-  const sent = thread.getByRole("button", { name: "Open shot.png" })
+  const sent = thread.getByRole("button", { name: "Quick Look shot.png" })
   await expect(sent.getByRole("img", { name: "shot.png" })).toBeVisible()
   await page.screenshot({ path: "test-results/14-images.png" })
 
-  // A press shows the image whole.
+  // A press shows the image whole, in Quick Look (ADR 0193).
   await sent.click()
-  const whole = page.getByRole("dialog", { name: "shot.png" })
-  await expect(whole.getByRole("img", { name: "shot.png" })).toBeVisible()
+  const whole = page.getByRole("region", { name: "Quick Look: shot.png" })
+  await expect(whole.getByRole("img")).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(whole).toBeHidden()
 
@@ -1871,7 +1871,7 @@ test("a message carries images to its Agent", async () => {
   await expect(composer).toHaveText("")
   await thread.getByRole("button", { name: "Send" }).click()
   await expect(
-    thread.getByRole("button", { name: "Open shot.png" })
+    thread.getByRole("button", { name: "Quick Look shot.png" })
   ).toHaveCount(2)
 
   // An image dropped anywhere on the Thread joins the message, and one
@@ -1890,14 +1890,18 @@ test("a message carries images to its Agent", async () => {
   await transcript.dispatchEvent("dragover", { dataTransfer: wide })
   await transcript.dispatchEvent("drop", { dataTransfer: wide })
   await expect(waiting.getByRole("img", { name: "wide.png" })).toBeVisible()
-  await waiting.getByRole("button", { name: "Open wide.png" }).click()
-  await expect(page.getByRole("dialog", { name: "wide.png" })).toBeVisible()
+  await waiting.getByRole("button", { name: "Quick Look wide.png" }).click()
+  await expect(
+    page.getByRole("region", { name: "Quick Look: wide.png" })
+  ).toBeVisible()
   await page.keyboard.press("Escape")
   await composer.fill("wide")
   await composer.press("Enter")
   await expect(thread.getByText("You said: wide")).toBeVisible()
-  await thread.getByRole("button", { name: "Open wide.png" }).click()
-  const shown = page.getByRole("dialog", { name: "wide.png" }).getByRole("img")
+  await thread.getByRole("button", { name: "Quick Look wide.png" }).click()
+  const shown = page
+    .getByRole("region", { name: "Quick Look: wide.png" })
+    .getByRole("img")
   await expect
     .poll(() => shown.evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBe(2000)
@@ -8212,7 +8216,9 @@ test("markdown shows local images, video and audio, with an image preview and wo
   ].join("\n\n")
   await composer.fill(markdown)
   await composer.press("Enter")
-  const picture = thread.getByRole("button", { name: "Open Sample picture" })
+  const picture = thread.getByRole("button", {
+    name: "Quick Look Sample picture",
+  })
   await expect(picture).toBeVisible()
   await expect
     .poll(() =>
@@ -8262,11 +8268,13 @@ test("markdown shows local images, video and audio, with an image preview and wo
       .toBeCloseTo(0.1)
   }
   await page.screenshot({ path: "test-results/19-markdown-media.png" })
+  // A picture from the Project's folder is a file, looked at in Quick
+  // Look (ADR 0193).
   await picture.click()
-  const preview = page.getByRole("dialog", { name: "Sample picture" })
-  await expect(
-    preview.getByRole("img", { name: "Sample picture" })
-  ).toBeVisible()
+  const preview = page.getByRole("region", {
+    name: "Quick Look: a picture.png",
+  })
+  await expect(preview.getByRole("img")).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(preview).toBeHidden()
 })
@@ -8591,7 +8599,7 @@ test("a tool's images show under its line, enlarge on a click, and remain after 
       exact: true,
     })
     const images = thread.getByRole("button", {
-      name: "Open An image",
+      name: "Quick Look An image",
       exact: true,
     })
     // The pictures show before the line is opened; its text once it is.
@@ -8611,7 +8619,7 @@ test("a tool's images show under its line, enlarge on a click, and remain after 
       )
       .toBeGreaterThan(0)
     await images.first().click()
-    const preview = page.getByRole("dialog", { name: "An image", exact: true })
+    const preview = page.getByRole("region", { name: "Quick Look: An image" })
     await expect(
       preview.getByRole("img", { name: "An image", exact: true })
     ).toBeVisible()
@@ -8636,13 +8644,13 @@ test("a look at the screen is a line with its picture under it, out of its turn'
     thread.getByText("Looked at the screen · 2880 × 1800")
   ).toBeVisible()
   const picture = thread.getByRole("button", {
-    name: "Open An image",
+    name: "Quick Look An image",
     exact: true,
   })
   await expect(picture).toBeVisible()
   await picture.click()
   await expect(
-    page.getByRole("dialog", { name: "An image", exact: true })
+    page.getByRole("region", { name: "Quick Look: An image" })
   ).toBeVisible()
 })
 

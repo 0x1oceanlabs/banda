@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { Refused, type Engine, type ProjectId } from "@banda/contract"
 import type { Image, ImageId } from "@banda/contract/agents"
-import { DialogTrigger } from "@banda/ui/components/dialog"
 import { Spinner } from "@banda/ui/components/spinner"
 import {
   Thumbnail,
@@ -11,7 +10,7 @@ import {
 import { ImageOffIcon } from "lucide-react"
 import { readsTokensOf, tokenUrl } from "@banda/ui/hooks/use-file-url"
 import { UNNAMED, urlOf } from "../../composer/images"
-import { ImagePreview } from "@banda/ui/components/image-preview"
+import { useLookImage } from "../../image/look"
 
 /** Shows the images a Thread's messages carry. */
 export type ImageReader = {
@@ -125,8 +124,8 @@ const blobAt = (url: string): Promise<Blob | null> =>
     () => null
   )
 
-/** The images a message carries, above its text: a press shows one
- * whole. */
+/** The images a message carries, above its text: a press looks at one
+ * whole, in Quick Look (ADR 0193). */
 export function MessageImages({
   images,
   reader,
@@ -146,7 +145,7 @@ export function MessageImages({
   )
 }
 
-/** An image of a Thread, small: a press shows it whole. `wide`, as wide
+/** An image of a Thread, small: a press looks at it whole. `wide`, as wide
  * as a picture a tool call answered shows, in its own shape. */
 export function ThreadImage({
   image,
@@ -158,6 +157,7 @@ export function ThreadImage({
   size?: "lg" | "wide"
 }) {
   const url = useUrl(reader, image.id)
+  const look = useLookImage()
   const name = image.name ?? UNNAMED
   if (url === null)
     return (
@@ -177,18 +177,24 @@ export function ThreadImage({
         </ThumbnailBusy>
       </Thumbnail>
     )
-  return (
-    <ImagePreview name={name} url={url}>
-      <Thumbnail
-        render={<DialogTrigger />}
-        aria-label={`Open ${name}`}
-        title={name}
-        size={size}
-        className="cursor-zoom-in"
-      >
-        <ThumbnailImage src={url} alt={name} />
+  const picture = <ThumbnailImage src={url} alt={name} />
+  if (!look)
+    return (
+      <Thumbnail title={name} size={size}>
+        {picture}
       </Thumbnail>
-    </ImagePreview>
+    )
+  return (
+    <Thumbnail
+      render={<button type="button" />}
+      aria-label={`Quick Look ${name}`}
+      title={name}
+      size={size}
+      className="cursor-zoom-in"
+      onClick={() => look({ image: image.id, name, mime: image.mime })}
+    >
+      {picture}
+    </Thumbnail>
   )
 }
 

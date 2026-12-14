@@ -841,6 +841,14 @@ PR.
   that takes no images (ACP's `promptCapabilities.image`) says so in what
   it offers, and the window offers no images; a message with images gets
   the text alone, with a notice, and one of images alone fails its turn.
+- **An image is looked at whole in Quick Look, and kept as a Pane** (ADR
+  0193). A message's, an attachment's once the engine keeps it, and a
+  tool's are the Pane `agents.image` (its id, name and kind), which the action
+  `agents.image.show` peeks over the desk, or opens beside with `keep`. It
+  is drawn by the window's picture previewer, Files', which fits, zooms
+  at the pointer and pans; with none, the picture fitted. A reply's
+  picture by a whole path is a file, shown through `show.file@1` the same
+  two ways, its buttons above it; the chat draws no viewer of its own.
 - **One function moves a turn** (`rules::next`, ADR 0018): given what the
   engine knows of a turn and what happened (queued, opened by the Agent,
   started, stopped, changed, taken back, steered, tried again, ended,

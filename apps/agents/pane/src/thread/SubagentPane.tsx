@@ -421,7 +421,7 @@ export function SubagentBody({
             <Spinner />
           </Centered>
         ) : (
-          <ThreadMedia engine={engine} project={project}>
+          <ThreadMedia engine={engine} project={project} run={run}>
             <PaneLinks pane={{ run, runs, engine }} project={project}>
               <MarkdownFiles key={sub} host={files}>
                 <ThreadAroundProvider

@@ -12,13 +12,13 @@ import {
   Suspense,
   useCallback,
   useEffect,
-  useRef,
   useState,
 } from "react"
 import type { Engine, JsonValue, ProjectId } from "@banda/contract"
 import { FILES_FILE, type Stat } from "@banda/contract/files"
 import { useDark } from "@banda/ui/hooks/use-dark"
 import { useFileUrl } from "@banda/ui/hooks/use-file-url"
+import { useSignal } from "@banda/ui/hooks/use-signal"
 import { useFile as useLookFile } from "@banda/ui/lib/look"
 import { nameAndFolder } from "@banda/ui/lib/paths"
 import {
@@ -235,28 +235,4 @@ function useHead(
   }, [url, length])
   if (url === null) return null
   return url !== undefined && head?.url === url ? head.bytes : undefined
-}
-
-/** A signal aborted once `key` changes, or the view goes. */
-function useSignal(key: string): AbortSignal {
-  const [held, setHeld] = useState(() => ({
-    key,
-    controller: new AbortController(),
-  }))
-  if (held.key !== key) setHeld({ key, controller: new AbortController() })
-  // Aborted a moment after its effect goes, unless it comes again at
-  // once, as React's strict mode has it do.
-  const going = useRef<{ controller: AbortController; timer: number }>(null)
-  useEffect(() => {
-    const { controller } = held
-    if (going.current?.controller === controller)
-      clearTimeout(going.current.timer)
-    return () => {
-      going.current = {
-        controller,
-        timer: window.setTimeout(() => controller.abort()),
-      }
-    }
-  }, [held])
-  return held.controller.signal
 }

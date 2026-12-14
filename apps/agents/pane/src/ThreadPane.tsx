@@ -62,7 +62,7 @@ function ThreadPane(props: PaneProps<ThreadArgs>) {
   )
   const args = useMemo(() => threadArgs(props.args), [props.args])
   return (
-    <ThreadMedia engine={engine} project={project}>
+    <ThreadMedia engine={engine} project={project} run={run}>
       <PaneLinks pane={props} project={project}>
         <MarkdownShell run={runLine}>
           <Thread {...props} args={args} project={project} />

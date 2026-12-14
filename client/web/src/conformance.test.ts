@@ -231,6 +231,13 @@ const GIVEN: Record<
       method === "agents.visual_link" ? { token: "t", until: 0 } : undefined,
     gestures: {},
   },
+  // A message's image looked at whole (ADR 0193): it draws the picture's
+  // previewer, and the Person zooms and pans it, no gesture of the kit's.
+  "agents.image": {
+    modules: ["agents"],
+    args: { image: "i", name: "shot.png", mime: "image/png" },
+    gestures: {},
+  },
   // A tab arc's Agent opened on arc, watched: its page, who drives it,
   // and its close, which closes it on arc.
   "browser.browser": {

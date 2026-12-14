@@ -1,20 +1,46 @@
+import type { JsonValue, ProjectId } from "@banda/contract"
 import { type Mint, useMinted } from "../hooks/use-file-url"
 import { localPath } from "../lib/file-links"
-import { createContext, useContext, useState } from "react"
-import { DialogTrigger } from "./dialog"
-import { ImagePreview } from "./image-preview"
+import { Maximize2Icon, PanelRightIcon } from "lucide-react"
+import { createContext, useContext, useMemo, useState } from "react"
+import { Button } from "./button"
+
+/** How a local picture, by its path as written, is looked at whole (ADR
+ * 0193): in Quick Look, or kept as a Pane beside; none where the host
+ * cannot show that path. */
+export type ShowPicture = (
+  path: string
+) => { look: () => void; keep?: () => void } | null
+
+/** A whole path looked at as any file is (ADR 0193): in Quick Look, or
+ * kept as its own Pane, through `show.file@1`. */
+export function showFile(
+  run: (action: string, args: { [key: string]: JsonValue }) => void,
+  project: ProjectId,
+  file: string
+) {
+  return {
+    look: () => run("show.file@1", { file, project, peek: true }),
+    keep: () => run("show.file@1", { file, project }),
+  }
+}
 
 /** The engine gives a token for a local path, which the Pane names as a
- * URL; markdown never reads the filesystem. */
-const Resolver = createContext<Mint | null>(null)
+ * URL; markdown never reads the filesystem. The host says how a picture
+ * is looked at whole, as its Pane runs actions; without that, it opens
+ * nothing. */
+const Host = createContext<{ resolve: Mint; show?: ShowPicture } | null>(null)
 export function MarkdownMedia({
   resolve,
+  show,
   children,
 }: {
   resolve: Mint
+  show?: ShowPicture
   children: React.ReactNode
 }) {
-  return <Resolver value={resolve}>{children}</Resolver>
+  const host = useMemo(() => ({ resolve, show }), [resolve, show])
+  return <Host value={host}>{children}</Host>
 }
 
 function kindOf(src: string) {
@@ -53,7 +79,8 @@ export function MarkdownImage({
 /** An embedded local file. A refusal stays readable as a file link;
  * playback is always the Person's, never automatic. */
 function LocalMedia({ path, alt }: { path: string; alt: string }) {
-  const resolve = useContext(Resolver)
+  const host = useContext(Host)
+  const resolve = host?.resolve ?? null
   const kind = kindOf(path)
   // Renewed while mounted; a persisted reply never keeps an expired URL.
   const given = useMinted(kind ? resolve : null, path)
@@ -104,20 +131,52 @@ function LocalMedia({ path, alt }: { path: string; alt: string }) {
         />
       </span>
     )
+  const picture = (
+    <img
+      src={url}
+      alt={alt}
+      onError={unavailable}
+      loading="lazy"
+      className="max-h-96 max-w-full rounded-control object-contain"
+    />
+  )
+  const shown = host?.show?.(path)
+  if (!shown) return <span className="my-2 block w-fit">{picture}</span>
+  const { look, keep } = shown
+  // Its buttons above it, always shown (ADR 0193, decision 2); a click on
+  // it is Quick Look too.
   return (
-    <ImagePreview name={name} url={url} alt={alt}>
-      <DialogTrigger
-        aria-label={`Open ${name}`}
-        className="my-2 block max-w-full cursor-zoom-in rounded-control focus-visible:ring-2 focus-visible:ring-ring"
+    <span className="my-2 flex w-fit max-w-full flex-col items-end gap-0.5">
+      <span className="flex gap-0.5">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Quick Look"
+          title="Quick Look"
+          onClick={look}
+        >
+          <Maximize2Icon />
+        </Button>
+        {keep && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Open as Pane"
+            title="Open as Pane"
+            onClick={keep}
+          >
+            <PanelRightIcon />
+          </Button>
+        )}
+      </span>
+      <button
+        type="button"
+        aria-label={`Quick Look ${name}`}
+        onClick={look}
+        className="block max-w-full cursor-zoom-in rounded-control focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <img
-          src={url}
-          alt={alt}
-          onError={unavailable}
-          loading="lazy"
-          className="max-h-96 max-w-full rounded-control object-contain"
-        />
-      </DialogTrigger>
-    </ImagePreview>
+        {picture}
+      </button>
+    </span>
   )
 }
