@@ -52,7 +52,7 @@ const ASKS = new RegExp(
 )
 
 /** The road, as the refusal says it. */
-export const ROAD =
+const ROAD =
   "Banda wakes your Task when its pull request's checks end, it conflicts, someone comments or reviews, or it is merged or closed: end your turn. For anything else slow, put the Task off with `later`. Asking GitHub again and again spends the one token every session shares (#3457)."
 
 /** Why `said` waits on GitHub by asking it again and again, or null. */
@@ -82,7 +82,7 @@ export function polls(said) {
  * `command` with its words blanked: what is in single quotes, a heredoc's
  * body, and what is in double quotes but a `$(…)` there, which runs.
  */
-export function calls(command) {
+function calls(command) {
   const lines = command.split("\n")
   const out = []
   let quote = null
@@ -94,8 +94,10 @@ export function calls(command) {
     for (let i = 0; i < line.length; i++) {
       const c = line[i]
       if (quote === "'") {
-        if (c === "'") quote = null
-        kept += c === "'" ? c : " "
+        if (c === "'") {
+          quote = null
+          kept += c
+        } else kept += " "
       } else if (quote === '"' && inner === 0) {
         if (c === "\\") {
           kept += "  "
