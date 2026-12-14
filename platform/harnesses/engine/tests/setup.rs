@@ -147,7 +147,7 @@ async fn an_installer_that_installs_nothing_fails_its_step_and_one_stopped_fails
     let note = after["steps"][1]["note"].as_str().unwrap();
     assert!(note.contains("still not on this computer"), "{note}");
 
-    // Stopped by the Person, the step waits again and says nothing.
+    // Stopped by the Person, the step did not finish, and says so.
     let root = tempfile::tempdir().unwrap();
     let kernel = open(root.path(), owner, "echo slow; sleep 30").await;
     ask(&kernel, owner, "harnesses.setup_start", "codex")
@@ -159,8 +159,8 @@ async fn an_installer_that_installs_nothing_fails_its_step_and_one_stopped_fails
         .await
         .unwrap();
     let after = ended(&kernel, owner).await;
-    assert_eq!(states(&after), ["done", "waiting", "waiting"]);
-    assert!(after["steps"][1]["note"].is_null());
+    assert_eq!(states(&after), ["done", "failed", "waiting"]);
+    assert_eq!(after["steps"][1]["note"], "You stopped it.");
 }
 
 #[tokio::test]
@@ -201,7 +201,7 @@ async fn a_git_that_does_not_install_fails_its_step_and_holds_back_no_other() {
     assert_eq!(states(&after), ["failed", "done", "failed"]);
     // Its words say why, and that the Agent works without it (#3359).
     let note = after["steps"][0]["note"].as_str().unwrap();
-    assert!(note.starts_with("Off for now"), "{note}");
+    assert!(note.contains("works without it"), "{note}");
 }
 
 #[tokio::test]

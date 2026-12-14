@@ -11,13 +11,7 @@
  */
 import { type ReactNode, useState } from "react"
 import { CircleAlertIcon, CircleCheckIcon, CircleIcon } from "lucide-react"
-import {
-  type SetupOf,
-  type StepOf,
-  stepsLeft,
-  stepWord,
-  stoppedAt,
-} from "../lib/setup"
+import { type SetupOf, type StepOf, stepWord } from "../lib/setup"
 import { cn } from "../lib/utils"
 import { problem } from "../lib/words"
 import { Button } from "./button"
@@ -82,22 +76,6 @@ export function SetupSheet({
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<string>()
   const [details, setDetails] = useState(false)
-  // Stopped by the Person, its steps wait as before they ran: the sheet
-  // says so, as nothing else does (#3378).
-  const [stopped, setStopped] = useState(false)
-  // A run started anew, from here or elsewhere, is not the one stopped.
-  const [running, setRunning] = useState(setup.running)
-  if (setup.running !== running) {
-    setRunning(setup.running)
-    if (setup.running) setStopped(false)
-  }
-  const said =
-    stopped && !setup.running && !setup.ready && !stoppedAt(setup, alone)
-      ? {
-          title: stepsLeft(setup, alone),
-          says: "You stopped it. Nothing is lost.",
-        }
-      : head
   const act: SetupAct = async (run) => {
     setBusy(true)
     setRefused(undefined)
@@ -119,8 +97,8 @@ export function SetupSheet({
             {icon}
           </span>
           <div className="flex min-w-0 flex-col gap-1.5">
-            <DialogTitle>{said.title}</DialogTitle>
-            <DialogDescription>{said.says}</DialogDescription>
+            <DialogTitle>{head.title}</DialogTitle>
+            <DialogDescription>{head.says}</DialogDescription>
           </div>
         </DialogHeader>
         <ol className="flex flex-col divide-y">
@@ -129,7 +107,7 @@ export function SetupSheet({
             <Step
               key={step.id}
               step={step}
-              note={step.note !== said.says}
+              note={step.note !== head.says}
               holdsNothing={step.id === alone}
               // Ready without it, the step that holds back nothing is run
               // alone from its own row: the sheet's button is Done then
@@ -176,9 +154,7 @@ export function SetupSheet({
             <Button
               variant="outline"
               disabled={busy}
-              onClick={() =>
-                void act(onStop).then((done) => done && setStopped(true))
-              }
+              onClick={() => void act(onStop)}
             >
               Stop
             </Button>
@@ -221,7 +197,7 @@ function Step({
   // Not finished, it waits as it did before it ran (#3378).
   const looks = step.state === "failed" ? "waiting" : step.state
   const word =
-    looks !== step.state && holdsNothing ? "Off for now" : stepWord(step)
+    step.state === "failed" && holdsNothing ? "Off for now" : stepWord(step)
   return (
     <li className="flex gap-3 py-2.5 [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0">
       {MARK[looks]}
@@ -239,7 +215,7 @@ function Step({
             <span
               className={cn(
                 "shrink-0 text-meta text-muted-foreground",
-                looks === "asks" && "text-attention"
+                step.state === "asks" && "text-attention"
               )}
             >
               {word}
