@@ -302,6 +302,7 @@ pub fn post(
             answers,
             tells,
             from: from.clone(),
+            edited_by: Vec::new(),
         },
     };
     store::insert_item(tx.sql(), thread, &item, None)?;
@@ -369,7 +370,10 @@ pub fn edit(tx: &mut Tx<'_>, author: Participant, turn: TurnId, text: String) ->
         return Err(Refusal::not_found("There is no such message.").into());
     };
     let Body::Message {
-        text: was, images, ..
+        text: was,
+        images,
+        edited_by,
+        ..
     } = &mut message.body
     else {
         return Err(Refusal::invalid("Only a message can be changed.").into());
@@ -380,8 +384,20 @@ pub fn edit(tx: &mut Tx<'_>, author: Participant, turn: TurnId, text: String) ->
         return Ok(());
     }
     was.clone_from(&text);
+    // The editor's words are for its Agent: it counts them as a writer
+    // (#3407), for good, though the message be taken back, as a standing
+    // only falls.
+    if author != message.author && !edited_by.contains(&author) {
+        edited_by.push(author);
+    }
+    let edited_by = edited_by.clone();
     store::set_body(tx.sql(), item, &message.body)?;
-    emit(tx, author, thread, &Fact::MessageEdited { item, text })?;
+    let edited = Fact::MessageEdited {
+        item,
+        text,
+        edited_by,
+    };
+    emit(tx, author, thread, &edited)?;
     Ok(())
 }
 

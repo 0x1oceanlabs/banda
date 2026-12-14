@@ -496,4 +496,5 @@ INSERT INTO agents_answers SELECT a.answers, t.thread FROM agents_askers a
     "ALTER TABLE agents_turns ADD COLUMN news TEXT;", // the wait whose news opened the turn, by its label (#3300; `waits.rs`)
     "CREATE INDEX agents_items_by_writer ON agents_items (thread, author) WHERE json_extract(body, '$.kind') = 'message'; CREATE INDEX agents_items_by_answerer ON agents_items (thread, json_extract(body, '$.answered_by')) WHERE json_extract(body, '$.answered_by') IS NOT NULL;", // who wrote into a Task, read before each of its Agent's calls (#3374; `starters.rs`)
     "CREATE TABLE agents_queued (id TEXT PRIMARY KEY, key TEXT NOT NULL);", // a message that waits in the outbox for another Project's Task: its command, and its outbox key (#3048; `queued.rs`)
+    "CREATE INDEX agents_items_by_editor ON agents_items (thread) WHERE json_extract(body, '$.edited_by') IS NOT NULL;", // who changed a waiting message, a writer too (#3407; `starters.rs`)
 ];

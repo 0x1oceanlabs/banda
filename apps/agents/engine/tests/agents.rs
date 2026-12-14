@@ -4710,6 +4710,12 @@ async fn a_waiting_message_changes_goes_and_waits_after_a_stop() {
         )
     };
     edit(&second["turn"], "second, changed").await.unwrap();
+    // One who is not its author is kept with it, once (#3407).
+    let other = world.agent();
+    for text in ["second, an Agent's", "second, changed"] {
+        let changed = json!({ "turn": second["turn"].clone(), "text": text });
+        world.call(other, "agents.edit", changed).await.unwrap();
+    }
     world
         .on_turn("agents.withdraw", &third["turn"])
         .await
@@ -4725,6 +4731,13 @@ async fn a_waiting_message_changes_goes_and_waits_after_a_stop() {
     let view = world.thread(&thread).await;
     assert_eq!(state(&view, &second["turn"]), Some(TurnState::Queued));
     assert_eq!(state(&view, &third["turn"]), Some(TurnState::Withdrawn));
+    let editors = view.items.iter().find_map(|item| match &item.body {
+        Body::Message {
+            text, edited_by, ..
+        } if text == "second, changed" => Some(edited_by.clone()),
+        _ => None,
+    });
+    assert_eq!(editors, Some(vec![other]), "its author is no editor");
 
     world.on_turn("agents.stop", &wait["turn"]).await.unwrap();
     world

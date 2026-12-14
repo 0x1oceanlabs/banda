@@ -439,18 +439,12 @@ function project(state: ThreadState, event: Event): ThreadState {
       const { item: id, turn, text, images } = fact.payload
       // A waiting message sent now keeps who wrote it and when.
       const was = state.items.find((i) => i.id === id)
-      const body: Body = { kind: "message", text, images }
+      // It keeps the rest of its body, as the engine does: who changed
+      // it (#3407), whom it answers or tells.
+      const kept = was?.body.kind === "message" ? was.body : undefined
+      const body: Body = { ...kept, kind: "message", text, images }
       const steered = was ? { ...was, turn, body } : item(id, body, turn)
       return { ...next, items: moveLast(state.items, steered) }
-    }
-    case "message.edited": {
-      const { item: id, text } = fact.payload
-      return {
-        ...next,
-        items: changeItem(state, id, (i) =>
-          i.body.kind === "message" ? { ...i, body: { ...i.body, text } } : i
-        ),
-      }
     }
     case "turn.started": {
       const started = state.turns.find((t) => t.id === fact.payload.turn)
@@ -586,6 +580,7 @@ function project(state: ThreadState, event: Event): ThreadState {
     case "question.answered":
     case "question.closed":
     case "plan.changed":
+    case "message.edited":
       return { ...next, ...changeNamed(state, fact, event) }
     // What the Agent wrote to a sub-agent after its brief (ADR 0103,
     // decision 25), or sent another Task (ADR 0166, decision 11): given

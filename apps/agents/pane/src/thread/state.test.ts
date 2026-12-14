@@ -591,6 +591,24 @@ test("a waiting message shows after the Thread until its turn starts", () => {
   ])
   expect(ids(changed)).toEqual(["m1", "r1"])
 
+  // Who changed it besides its author, as the engine says it (#3407).
+  const other: Participant = { kind: "person", id: "ann" }
+  const byOther = [
+    event(
+      "message.edited",
+      { item: "m2", text: "Ann's", edited_by: [other] },
+      { author: other }
+    ),
+    event(
+      "message.edited",
+      { item: "m2", text: "mine", edited_by: [other] },
+      { author: person }
+    ),
+  ].reduce(apply, changed)
+  expect(waiting(byOther).map(({ item }) => item.body)).toEqual([
+    { kind: "message", text: "mine", edited_by: [other] },
+  ])
+
   const started = [
     event("turn.ended", { turn: "u1", state: "done" }),
     event("turn.started", { turn: "u2" }),

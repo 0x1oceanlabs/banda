@@ -38,7 +38,14 @@ tells?: boolean,
 /**
  * The Task of another Project whose Agent wrote it (ADR 0166).
  */
-from?: FromTask, } | { "kind": "thought", text: string, } | { "kind": "tool", title: string, 
+from?: FromTask, 
+/**
+ * Each other than its author who changed it while it waited: its
+ * Task's Agent counts them among those who wrote to it (#3407).
+ * A Person it names is named anew as a Task moves between machines
+ * (`moving::rows::named_as`), as `answered_by` is.
+ */
+edited_by?: Array<Participant>, } | { "kind": "thought", text: string, } | { "kind": "tool", title: string, 
 /**
  * What a command does in its Harness's own words, as Claude Code
  * describes one; the Thread's line says it in place of the
