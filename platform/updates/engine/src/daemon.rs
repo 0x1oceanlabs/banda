@@ -70,6 +70,7 @@ pub async fn run(serves: Serves) {
                 &moved,
                 version.as_deref(),
                 &guard::bad(&serves.engine),
+                guard::opening(&serves.state).as_ref(),
                 banda_kernel::now_ms(),
             ) {
                 Guard::Fine => guarded = Some(moved.at),

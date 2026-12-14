@@ -2,18 +2,57 @@
 //! decision 2): the copies that did not start, which nothing takes again,
 //! and the state of its last look, which the engine reads. And the guard
 //! of a move: once the engine moved onto a copy, that copy must answer on
-//! its version within [`GRACE_MS`], or it is put back.
+//! its version within [`GRACE_MS`], or it is put back. A copy that says
+//! it still steps its stores ([`Opening`]) has longer, while its beat
+//! moves (#3373).
 
 use crate::UpdateState;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 /// How long a copy the engine moved onto has to answer on its version.
 pub const GRACE_MS: i64 = 2 * 60 * 1000;
 
 /// A move older than this is history: what runs now came some other way,
-/// as a window's newer app.
+/// as a window's newer app. And the longest a copy that still steps its
+/// stores is waited for.
 const HISTORY_MS: i64 = 30 * 60 * 1000;
+
+/// How long the beat of a copy that steps its stores may stand still
+/// before it is taken as hung. A step that rewrites a 4 GB store's table
+/// took 80 s on devbox's disk (#3373), and it beats inside that step.
+pub const STILL_MS: i64 = 60 * 1000;
+
+/// The file in the state folder, beside `engine.json`, where a copy says
+/// it opens.
+pub const OPENING: &str = "opening.json";
+
+/// What a copy says while it opens, before it answers on its version: its
+/// version, and when the kernel last stepped or copied a store in it
+/// ([`banda_kernel::stepped_at`]).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Opening {
+    pub version: String,
+    pub beat: i64,
+}
+
+/// What `opening.json` in `state` says.
+pub fn opening(state: &Path) -> Option<Opening> {
+    serde_json::from_slice(&std::fs::read(state.join(OPENING)).ok()?).ok()
+}
+
+/// Says `opening` in `state`: whole or not at all.
+pub fn keep_opening(state: &Path, opening: &Opening) -> std::io::Result<()> {
+    put(state, OPENING, &serde_json::to_vec(opening)?)
+}
+
+/// Writes `text` as `name` in `dir`, whole or not at all: beside it first,
+/// then over it.
+fn put(dir: &Path, name: &str, text: &[u8]) -> std::io::Result<()> {
+    let fresh = dir.join(format!(".{name}.new"));
+    std::fs::write(&fresh, text)?;
+    std::fs::rename(&fresh, dir.join(name))
+}
 
 /// The file in `engine/` that lists the versions that did not start, one a
 /// line.
@@ -42,9 +81,7 @@ pub fn mark_bad(engine: &Path, version: &str) -> std::io::Result<()> {
         return Ok(());
     }
     listed.push(version.to_owned());
-    let fresh = engine.join(format!(".{BAD}.new"));
-    std::fs::write(&fresh, format!("{}\n", listed.join("\n")))?;
-    std::fs::rename(&fresh, engine.join(BAD))
+    put(engine, BAD, format!("{}\n", listed.join("\n")).as_bytes())
 }
 
 /// Keeps `state` as the last look's, whole or not at all.
@@ -52,10 +89,7 @@ pub fn keep_state(engine: &Path, state: &UpdateState) {
     let Ok(text) = serde_json::to_vec(state) else {
         return;
     };
-    let fresh = engine.join(format!(".{STATE}.new"));
-    let kept = std::fs::create_dir_all(engine)
-        .and_then(|()| std::fs::write(&fresh, text))
-        .and_then(|()| std::fs::rename(&fresh, engine.join(STATE)));
+    let kept = std::fs::create_dir_all(engine).and_then(|()| put(engine, STATE, &text));
     if let Err(error) = kept {
         tracing::warn!(%error, "the updates' state is not kept");
     }
@@ -108,10 +142,7 @@ pub fn keep_arrived(engine: &Path, version: &str) {
         return;
     }
     said["arrived"] = true.into();
-    let fresh = engine.join(format!(".{}.new", crate::MOVED));
-    let kept =
-        std::fs::write(&fresh, said.to_string()).and_then(|()| std::fs::rename(&fresh, &path));
-    if let Err(error) = kept {
+    if let Err(error) = put(engine, crate::MOVED, said.to_string().as_bytes()) {
         tracing::warn!(%error, "that the engine arrived is not kept");
     }
 }
@@ -140,15 +171,28 @@ pub enum Guard {
 }
 
 /// What the guard does about `moved`, as the engine that answers says
-/// `running`, at `now`. A move onto a copy already marked `bad` was put
-/// back, by the guard or by the engine as it came back from it: put back
-/// again, it would stop the copy before as it starts, again and again.
-pub fn guard(moved: &Moved, running: Option<&str>, bad: &[String], now: i64) -> Guard {
+/// `running`, and the copy that opens says `opening`, at `now`. A move
+/// onto a copy already marked `bad` was put back, by the guard or by the
+/// engine as it came back from it: put back again, it would stop the copy
+/// before as it starts, again and again. Past [`GRACE_MS`], the copy
+/// moved onto that says it steps its stores is waited for while its beat
+/// moves, up to [`HISTORY_MS`] whole (#3373).
+pub fn guard(
+    moved: &Moved,
+    running: Option<&str>,
+    bad: &[String],
+    opening: Option<&Opening>,
+    now: i64,
+) -> Guard {
     let past = running
         .is_some_and(|running| running == moved.to || crate::feed::is_above(running, &moved.to));
-    if past || bad.contains(&moved.to) || now - moved.at >= HISTORY_MS {
+    let opening = opening.filter(|said| said.version == moved.to && said.beat >= moved.at);
+    let waited = now - moved.at;
+    if past || bad.contains(&moved.to) || (waited >= HISTORY_MS && opening.is_none()) {
         Guard::Fine
-    } else if now - moved.at < GRACE_MS {
+    } else if waited < GRACE_MS
+        || opening.is_some_and(|said| waited < HISTORY_MS && now - said.beat < STILL_MS)
+    {
         Guard::Wait
     } else {
         Guard::PutBack
@@ -168,36 +212,86 @@ mod tests {
             arrived: false,
         };
         assert_eq!(
-            guard(&moved, Some("0.1.0-dev.12"), &[], 1_000 + GRACE_MS * 2),
+            guard(
+                &moved,
+                Some("0.1.0-dev.12"),
+                &[],
+                None,
+                1_000 + GRACE_MS * 2
+            ),
             Guard::Fine
         );
-        assert_eq!(guard(&moved, None, &[], 1_000 + 5_000), Guard::Wait);
+        assert_eq!(guard(&moved, None, &[], None, 1_000 + 5_000), Guard::Wait);
         assert_eq!(
-            guard(&moved, Some("0.1.0-dev.11"), &[], 1_000 + 5_000),
+            guard(&moved, Some("0.1.0-dev.11"), &[], None, 1_000 + 5_000),
             Guard::Wait
         );
-        assert_eq!(guard(&moved, None, &[], 1_000 + GRACE_MS), Guard::PutBack);
+        assert_eq!(
+            guard(&moved, None, &[], None, 1_000 + GRACE_MS),
+            Guard::PutBack
+        );
         // Newer than the copy, or long ago: it came some other way.
         assert_eq!(
-            guard(&moved, Some("0.1.0-dev.13"), &[], 1_000 + GRACE_MS),
+            guard(&moved, Some("0.1.0-dev.13"), &[], None, 1_000 + GRACE_MS),
             Guard::Fine
         );
         assert_eq!(
-            guard(&moved, None, &[], 1_000 + 60 * 60 * 1000),
+            guard(&moved, None, &[], None, 1_000 + 60 * 60 * 1000),
             Guard::Fine
         );
         assert_eq!(
-            guard(&moved, Some("0.1.0-dev.11"), &[], 1_000 + GRACE_MS),
+            guard(&moved, Some("0.1.0-dev.11"), &[], None, 1_000 + GRACE_MS),
             Guard::PutBack
         );
         // Put back already: the copy before runs, or is starting, and
         // stays.
         let bad = ["0.1.0-dev.12".to_owned()];
-        assert_eq!(guard(&moved, None, &bad, 1_000 + GRACE_MS), Guard::Fine);
         assert_eq!(
-            guard(&moved, Some("0.1.0-dev.11"), &bad, 1_000 + GRACE_MS),
+            guard(&moved, None, &bad, None, 1_000 + GRACE_MS),
             Guard::Fine
         );
+        assert_eq!(
+            guard(&moved, Some("0.1.0-dev.11"), &bad, None, 1_000 + GRACE_MS),
+            Guard::Fine
+        );
+    }
+
+    /// A copy that says it steps its stores is waited for while its beat
+    /// moves, and no longer than the move's history (#3373).
+    #[test]
+    fn a_copy_that_steps_its_stores_is_waited_for_while_its_beat_moves() {
+        let moved = Moved {
+            to: "0.1.0-dev.12".into(),
+            from: "0.1.0-dev.11".into(),
+            at: 1_000,
+            arrived: false,
+        };
+        let beat = |version: &str, beat| Opening {
+            version: version.into(),
+            beat,
+        };
+        let late = 1_000 + GRACE_MS * 3;
+        let at = |said: &Opening, now| guard(&moved, None, &[], Some(said), now);
+        assert_eq!(at(&beat("0.1.0-dev.12", late - 5_000), late), Guard::Wait);
+        // Its beat stood still: it hangs.
+        let still = beat("0.1.0-dev.12", late - STILL_MS);
+        assert_eq!(at(&still, late), Guard::PutBack);
+        // Another copy's word, or one from before this move, is no beat.
+        assert_eq!(at(&beat("0.1.0-dev.11", late), late), Guard::PutBack);
+        assert_eq!(at(&beat("0.1.0-dev.12", 500), late), Guard::PutBack);
+        // Not past the whole of a move's wait, though it still beats.
+        let end = 1_000 + HISTORY_MS;
+        assert_eq!(at(&beat("0.1.0-dev.12", end - 1), end), Guard::PutBack);
+        // Once it answers, it is fine.
+        let said = beat("0.1.0-dev.12", late);
+        assert_eq!(
+            guard(&moved, Some("0.1.0-dev.12"), &[], Some(&said), late),
+            Guard::Fine
+        );
+        let state = tempfile::tempdir().unwrap();
+        assert_eq!(opening(state.path()), None);
+        keep_opening(state.path(), &said).unwrap();
+        assert_eq!(opening(state.path()), Some(said));
     }
 
     #[test]
