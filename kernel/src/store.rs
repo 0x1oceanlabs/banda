@@ -364,6 +364,7 @@ impl Store {
     /// kernel's own must, or it does not open. Before a step runs, the
     /// store as it was is kept beside it, or it does not open (`before.rs`).
     pub(crate) fn open(path: &Path, modules: &[Tables]) -> Result<Store, Error> {
+        before::finish(path)?;
         let mut writer = Connection::open(path)?;
         before::keep(&writer, path, modules)?;
         let writer_authorizer = ready(&mut writer, modules)?;
@@ -2231,7 +2232,7 @@ mod tests {
     /// #3373: a take-back cut after its first move puts that move back,
     /// so the newer store stays where it was and is refused or opened as
     /// without it; one whose way back fails too names where the store is,
-    /// and the store does not open empty in its place.
+    /// and is finished as the store next opens, never opened empty.
     #[tokio::test]
     async fn a_take_back_cut_after_its_first_move_loses_no_store() {
         let dir = tempfile::tempdir().unwrap();
@@ -2265,7 +2266,12 @@ mod tests {
             .join("project.sqlite3.from-0.2.0-dev.3-19700101T000000Z");
         assert!(said.contains(&aside.display().to_string()), "{said}");
         assert_eq!(texts(&aside), ["before", "newer"]);
-        assert!(!path.exists(), "no store opens empty in its place");
+        // As after a crash between the moves: the next open finishes it,
+        // and no store opens empty in the place of the one set aside.
+        assert!(!path.exists());
+        drop(Store::open(&path, &notes).unwrap());
+        assert_eq!(texts(&path), ["before"]);
+        assert_eq!(texts(&aside), ["before", "newer"]);
     }
 
     /// #3215: a copy that cannot be made keeps the store as it was, with

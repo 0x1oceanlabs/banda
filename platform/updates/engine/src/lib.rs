@@ -297,6 +297,9 @@ struct Held {
     looking: tokio::sync::Mutex<()>,
     /// The looks run from the first `opened`, once.
     started: AtomicBool,
+    /// The copy this start came back from, and the machine's folder: what
+    /// it says while it runs ([`Updates::came_back_words`]).
+    came_back: std::sync::OnceLock<(String, PathBuf)>,
     /// How it moves onto a copy, and what it waits for; none in a test
     /// that only looks.
     restarting: Option<Restarting>,
@@ -369,6 +372,7 @@ impl Updates {
             state: watch::Sender::new(state),
             looking: tokio::sync::Mutex::new(()),
             started: AtomicBool::new(false),
+            came_back: std::sync::OnceLock::new(),
             restarting: None,
             program: None,
             lacks: false,
@@ -798,7 +802,7 @@ impl Updates {
             state.ready = said.ready.clone().filter(|_| !stale);
             state.chosen.clone_from(&said.chosen);
             if !stale {
-                state.failed.clone_from(&said.failed);
+                state.failed = self.came_back_words().or_else(|| said.failed.clone());
             }
             state.off.clone_from(&said.off);
             state.published = said.published;
@@ -814,7 +818,8 @@ impl Updates {
     /// stepped: the machine's, in `machine`, and each Project's.
     fn back_from_a_copy(&self, machine: &Path) {
         let banda = &self.0.banda;
-        let Some(to) = guard::came_back(&banda.engine, &banda.version) else {
+        let now = banda_kernel::now_ms();
+        let Some(to) = guard::came_back(&banda.engine, &banda.version, now) else {
             return;
         };
         tracing::warn!(%to, running = %banda.version, "the new engine did not start: Banda went back");
@@ -823,23 +828,34 @@ impl Updates {
             // Unmarked, it is still not moved onto while this engine runs.
         }
         let ready = in_place(banda).filter(|ready| *ready != to);
-        // What the kernel set aside of each store it stepped, as it opened.
+        let _ = self.0.came_back.set((to, machine.to_owned()));
+        let failed = self.came_back_words();
+        self.0.state.send_modify(|state| {
+            state.ready = ready;
+            state.failed = failed;
+        });
+    }
+
+    /// What this start says while it runs, when it came back from a copy:
+    /// that the copy did not start, and where the kernel kept what it
+    /// wrote, as it set aside each store that copy stepped. Read again
+    /// each time, as the Projects open after the machine.
+    fn came_back_words(&self) -> Option<String> {
+        let (to, machine) = self.0.came_back.get()?;
         let projects =
-            (banda.engine.parent()).and_then(|data| data.join("projects").read_dir().ok());
+            (self.0.banda.engine.parent()).and_then(|data| data.join("projects").read_dir().ok());
         let folders = (projects.into_iter().flatten().flatten()).map(|entry| entry.path());
-        let kept = guard::kept_aside(std::iter::once(machine.to_owned()).chain(folders), &to);
-        let mut failed = format!("{to} did not start: Banda went back to {}", banda.version);
+        let kept = guard::kept_aside(std::iter::once(machine.clone()).chain(folders), to);
+        let running = &self.0.banda.version;
+        let mut said = format!("{to} did not start: Banda went back to {running}");
         if !kept.is_empty() {
             let kept: Vec<_> = kept.iter().map(|path| path.display().to_string()).collect();
-            failed.push_str(&format!(
-                ". What {to} wrote before it stopped is kept, not lost: {}. A newer Banda that starts here can take it back, which an Agent can do for you; if you do not need it, delete it",
+            said.push_str(&format!(
+                ". What {to} wrote before it stopped is kept, not lost: {}. Banda {running} cannot open it; once a newer Banda runs here, an Agent can put it back in its place for you. If you do not need it, delete it",
                 kept.join(", ")
             ));
         }
-        self.0.state.send_modify(|state| {
-            state.ready = ready;
-            state.failed = Some(failed);
-        });
+        Some(said)
     }
 
     /// Starts `banda-update run` as its own service, where the engine is
@@ -1664,7 +1680,10 @@ mod tests {
     fn moved_onto_the_copy(machine: &Machine) {
         std::fs::write(
             machine.engine.join(MOVED),
-            r#"{"to":"0.1.0-dev.11","from":"0.1.0-dev.10","at":1000,"idle":true}"#,
+            format!(
+                r#"{{"to":"0.1.0-dev.11","from":"0.1.0-dev.10","at":{},"idle":true}}"#,
+                banda_kernel::now_ms()
+            ),
         )
         .unwrap();
     }
@@ -1696,7 +1715,7 @@ mod tests {
         let said = format!("kept, not lost: {}. ", aside.display());
         assert!(failed.contains(&said), "{failed}");
         assert!(
-            failed.contains("if you do not need it, delete it"),
+            failed.contains("If you do not need it, delete it"),
             "{failed}"
         );
         assert_eq!(guard::bad(&machine.engine), ["0.1.0-dev.11"]);
@@ -1711,6 +1730,13 @@ mod tests {
         let state = machine.updates.watch().borrow().clone();
         assert_eq!(state.ready, None, "a copy that did not start is not ready");
         assert!(state.failed.is_some(), "and why stays said");
+        // A look that says nothing failed leaves where it is kept said.
+        machine.updates.heard(&UpdateState {
+            running: "0.1.0-dev.10".into(),
+            ..UpdateState::default()
+        });
+        let failed = machine.updates.watch().borrow().failed.clone();
+        assert!(failed.is_some_and(|failed| failed.contains(&said)));
         // Nor is it moved onto, whoever says it is ready.
         let restarting = machine.updates.0.restarting.as_ref().unwrap();
         machine

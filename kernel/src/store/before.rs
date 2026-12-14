@@ -117,7 +117,7 @@ pub(super) fn back_by(
             return Ok(());
         }
         return Err(Refusal::conflict(format!(
-            "Banda {from} did not start and Banda came back from it, but this store was stepped by it, and what was kept of it from before, {}, is not what this Banda opens. Start Banda {from} or a newer one.",
+            "Banda {from} did not start and Banda came back from it, but this store was stepped by it, and what was kept of it from before, {}, is not what this Banda opens. A Banda newer than {from} that starts here opens the store.",
             was.display()
         ))
         .into());
@@ -149,6 +149,40 @@ pub(super) fn back_by(
         store = %path.display(), aside = %aside.display(), from,
         "the store a build that did not start stepped is set aside, and it is as it was before"
     );
+    Ok(())
+}
+
+/// Finishes a take-back cut between its moves ([`back`]), as the store at
+/// `path` opens: where the store is not there, and both what was kept
+/// before the steps and a store set aside are, that store's `-wal` and
+/// `-shm` go to the newest set aside, and what was kept takes the
+/// store's place. No store opens empty in the place of one set aside.
+pub(super) fn finish(path: &Path) -> Result<(), Error> {
+    let was = beside(path);
+    if path.exists() || !was.exists() {
+        return Ok(());
+    }
+    let start = format!(
+        "{}.from-",
+        path.file_name().unwrap_or_default().to_string_lossy()
+    );
+    let folder = path.parent().unwrap_or(Path::new("."));
+    let newest = (folder.read_dir()?.flatten())
+        .filter(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            name.starts_with(&start) && !name.ends_with("-wal") && !name.ends_with("-shm")
+        })
+        .max_by_key(|entry| entry.metadata().and_then(|meta| meta.modified()).ok());
+    let Some(aside) = newest.map(|entry| entry.path()) else {
+        return Ok(());
+    };
+    for suffix in ["-wal", "-shm"] {
+        if named(path, suffix).exists() {
+            crate::host::rename(&named(path, suffix), &named(&aside, suffix))?;
+        }
+    }
+    crate::host::rename(&was, path)?;
+    tracing::warn!(store = %path.display(), aside = %aside.display(), "a take-back cut short is finished");
     Ok(())
 }
 
