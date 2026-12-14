@@ -100,12 +100,15 @@ impl Failure {
         }
     }
 
-    /// A command that broke off may have run: say how to repeat it safely.
-    pub fn cut_short(self, command: CommandId) -> Failure {
+    /// A call of `method` that broke off may have run. A command keeps a
+    /// receipt, so it is repeated safely under the same ID; any other is
+    /// not, and its caller looks before calling it again (#3372).
+    pub fn cut_short(self, method: &str, command: CommandId) -> Failure {
         match self {
-            Failure::Broken(words) => Failure::Broken(format!(
-                "{words} The call may have run: repeat it safely with --command {command}"
-            )),
+            Failure::Broken(words) if crate::methods::keeps_receipt(method) => Failure::Broken(
+                format!("{words} The call may have run: repeat it safely with --command {command}"),
+            ),
+            Failure::Broken(words) => Failure::Broken(may_have_run(method, &words)),
             other => other,
         }
     }
@@ -178,9 +181,36 @@ fn exit_code(code: Code) -> u8 {
     }
 }
 
+/// What a call of `method` that keeps no receipt and broke off as `broke`
+/// says, in the CLI and in MCP alike: it was not sent again.
+pub fn may_have_run(method: &str, broke: &str) -> String {
+    format!(
+        "{method} may have run: the connection to Banda broke before it \
+         answered, and it was not sent again, as it keeps no receipt and a \
+         second send could run it twice. Look before you call it again. \
+         How it broke: {broke}"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_broken_call_is_said_safe_to_repeat_only_of_a_command() {
+        let broke = || Failure::Broken("The engine closed the connection.".into());
+        let command = CommandId::new();
+        let again = broke().cut_short("agents.send", command).words();
+        assert!(
+            again.contains(&format!("safely with --command {command}")),
+            "{again}"
+        );
+        for method in ["git.act", "an.app_of_its_own"] {
+            let said = broke().cut_short(method, command).words();
+            assert!(!said.contains("safely"), "{said}");
+            assert!(said.contains("Look before you call it again"), "{said}");
+        }
+    }
 
     /// The files that print a result with no word to this module, each
     /// with its reason. The list only falls.

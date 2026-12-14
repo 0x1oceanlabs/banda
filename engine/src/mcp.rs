@@ -749,13 +749,7 @@ fn left(name: &str) -> Value {
 /// not a command: with no receipt to answer a resend from, it was not sent
 /// again, and its Agent looks before it asks again.
 fn cut_short(name: &str, broke: &str) -> Value {
-    let text = format!(
-        "{name} may have run: the connection to Banda broke before it \
-         answered, and it was not sent again, as it keeps no receipt and a \
-         second send could run it twice. Look before you call it again. \
-         How it broke: {broke}"
-    );
-    said(text, true)
+    said(crate::said::may_have_run(name, broke), true)
 }
 
 /// A tool as MCP lists it. What it says of the tool comes from its line
