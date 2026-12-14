@@ -16,6 +16,13 @@ const Calls = createContext(0)
  * Bar's counts say it. */
 export const useCalls = (): number => useContext(Calls)
 
+/** Whether the window shows one at a time, the list or a Pane, each the
+ * whole width: a phone, or the new window too narrow for both (#2742,
+ * row 95). Its Pane then has a way back to the list (`back.tsx`). */
+const Single = createContext(false)
+
+export const useSingle = (): boolean => useContext(Single)
+
 /**
  * Says to the page's styles that the window has the phone's form
  * (`data-phone` on the root, read in Banda UI's styles): no bar, the
@@ -26,9 +33,12 @@ export const useCalls = (): number => useContext(Calls)
  */
 export function PhoneForm({
   projects,
+  single = false,
   children,
 }: {
   projects: readonly ProjectSummary[]
+  /** The new window, too narrow for the list and the card side by side. */
+  single?: boolean
   children: ReactNode
 }) {
   const phone = usePhone()
@@ -41,7 +51,7 @@ export function PhoneForm({
       {/* Counted on a phone alone, beside the window, which stays the
           one it was as the form changes. */}
       {phone && <Counted projects={projects} onCount={setCalls} />}
-      {children}
+      <Single value={phone || single}>{children}</Single>
     </Calls>
   )
 }

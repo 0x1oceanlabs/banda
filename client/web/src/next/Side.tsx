@@ -4,8 +4,8 @@
  * its right, each an action there is (row 31); the list in its sections,
  * which is the sidebar's own (`Sections`) and only placed here; and the
  * gear, Banda's settings. The Window's root draws it while the sidebar is
- * kept shown, in a window wide enough for it and the card: a phone's
- * draws the card alone for now. It is the sidebar to what reads the page
+ * kept shown, beside the card; in a window too narrow for both, across
+ * over it, one at a time (row 95): a pick gives the card back. It is the sidebar to what reads the page
  * by `data-sidebar`: with no motion it jumps, its fields keep their keys,
  * and a cut title's tip stands beside it. It is drawn again as its
  * Projects change, not at each change of the Tiling. Its edge is dragged
@@ -19,7 +19,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { PlusIcon, SearchIcon, SettingsIcon } from "lucide-react"
 import { memo } from "react"
 import { useLookSidebar } from "../look"
-import { Edge, Sections } from "../sidebar"
+import { Dismiss, Edge, Sections } from "../sidebar"
 import { AskedTrust } from "../trust/TrustCard"
 
 /** What the Window keeps of its sidebar's width, this device's (the
@@ -33,21 +33,33 @@ type Docked = {
   setSidebarWidth: (rem: number) => void
   hideSidebar: () => void
   setHiding: (hiding: boolean) => void
+  /** The list across the card let go: the card shows. */
+  hideOver: () => void
 }
 
 /** The sidebar with the edge that sizes and hides it, the one the old
  * window's has (`Edge`; #2742, row 52): one part, one width kept. */
 export function Side({
   docked,
+  across,
   ...list
 }: {
   docked: Docked
   engine: Engine
   projects: ProjectSummary[]
+  /** Too narrow for the card beside it: the list across, over the card,
+   * which a pick gives back (#2742, row 95). */
+  across: boolean
 }) {
+  if (across)
+    return (
+      <Dismiss value={docked.hideOver}>
+        <List {...list} hiding={false} across />
+      </Dismiss>
+    )
   return (
     <>
-      <List {...list} hiding={docked.hiding} />
+      <List {...list} hiding={docked.hiding} across={false} />
       <Edge
         width={docked.sidebarWidth}
         columnMin={docked.columnMin}
@@ -64,11 +76,13 @@ const List = memo(function List({
   engine,
   projects,
   hiding,
+  across,
 }: {
   engine: Engine
   projects: ProjectSummary[]
   /** Letting the edge go now would hide it: it is drawn faint. */
   hiding: boolean
+  across: boolean
 }) {
   const look = useLookSidebar()
   const run = useRun()
@@ -80,7 +94,10 @@ const List = memo(function List({
       data-sidebar=""
       aria-label="Sidebar"
       className={cn(
-        "flex w-(--sidebar-width) shrink-0 flex-col pb-1 pl-1",
+        "flex shrink-0 flex-col pb-1 pl-1",
+        across
+          ? "absolute inset-0 z-sidebar bg-desk pr-1"
+          : "w-(--sidebar-width)",
         hiding && "*:opacity-40"
       )}
     >

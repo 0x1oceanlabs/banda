@@ -11,6 +11,7 @@ import { afterEach, expect, test, vi } from "vitest"
 import { newStores, StoresContext } from "../../calls/stores"
 import { NamingContext } from "../../tiling/kept"
 import { ThreadMenus } from "../../titles/ThreadMenu"
+import { Dismiss } from "./open"
 import { Sections } from "./Sections"
 import { askTab } from "./showing"
 
@@ -87,7 +88,8 @@ function Named({ children }: { children: React.ReactNode }) {
 async function draw(
   open: string,
   run: Run = () => undefined,
-  held: Lists = lists
+  held: Lists = lists,
+  dismiss?: () => void
 ) {
   const flags = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
   flags.IS_REACT_ACT_ENVIRONMENT = true
@@ -120,16 +122,18 @@ async function draw(
           <RunContext value={run}>
             <ThreadMenus engine={engine} projects={[work]}>
               <Named>
-                <Sections
-                  engine={engine}
-                  projects={[work]}
-                  look={{
-                    ...DEFAULT_SIDEBAR,
-                    // The list in sections shows them whatever these say.
-                    group: "project",
-                    inbox: { ...DEFAULT_SIDEBAR.inbox, open: false },
-                  }}
-                />
+                <Dismiss value={dismiss}>
+                  <Sections
+                    engine={engine}
+                    projects={[work]}
+                    look={{
+                      ...DEFAULT_SIDEBAR,
+                      // The list in sections shows them whatever these say.
+                      group: "project",
+                      inbox: { ...DEFAULT_SIDEBAR.inbox, open: false },
+                    }}
+                  />
+                </Dismiss>
               </Named>
             </ThreadMenus>
           </RunContext>
@@ -202,4 +206,15 @@ test("asked for a tab, as by the small inbox's “at work ›”, the list in se
   expect(document.activeElement?.getAttribute("role")).toBe("listbox")
   expect(document.activeElement?.getAttribute("aria-label")).toBe("Tasks")
   expect(document.querySelector("[role=tabpanel]")).toBeNull()
+})
+
+test("over the card of a narrow window, a pick lets the list go first, as its place says", async () => {
+  const said: string[] = []
+  const run: Run = (action) => void said.push(action)
+  await draw("Seen", run, lists, () => said.push("let go"))
+  const asks = [...document.querySelectorAll<HTMLElement>("[data-card]")].find(
+    (card) => card.getAttribute("aria-label")?.startsWith("Asks")
+  )!
+  await act(async () => asks.click())
+  expect(said).toEqual(["let go", "pane.pick"])
 })

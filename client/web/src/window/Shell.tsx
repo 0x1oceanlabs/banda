@@ -157,7 +157,11 @@ export function Shell({
   // The new window draws its own list, kept shown as the docked one is.
   const docks = narrow ? over || bare(workspaces) : sidebar
   const sidebarShown = docks && !zoomed && !next
-  const sideShown = next && sidebar && !narrow
+  // Narrow, the new window shows one at a time: the list across, or the
+  // card, and the list where nothing is focused (#2742, row 95).
+  const single = next && narrow
+  const sideShown =
+    next && (single ? over || focused(workspaces) === undefined : sidebar)
   // Where the Person is (ADR 0087, decision 4), and what the Apps list,
   // as the Apps' code reads them.
   const sided = sidebarShown || sideShown
@@ -234,7 +238,7 @@ export function Shell({
   // What draws the Panes takes, the layout the Person knows and the new.
   const tiles = { modules, projectOf, shows, marked, away, frame }
   const covered = overview || drawer.shown
-  const sideWidth = sideShown ? sidebarWidth : 0
+  const sideWidth = sideShown && !single ? sidebarWidth : 0
   // What is asked from outside the window, it does, as for its own.
   useAsked(parts, frame.open)
   return (
@@ -245,7 +249,7 @@ export function Shell({
         tiled={{ store: tiling.store, aside, flow, menus, names: tiling.names }}
         run={parts.run}
       >
-        <PhoneForm projects={projects}>
+        <PhoneForm projects={projects} single={single}>
           <ThreadMenus engine={engine} projects={projects}>
             <TopPart shell={parts} />
             <PushTap projects={projects} />
@@ -263,7 +267,12 @@ export function Shell({
                 data-sidebar-shown={(sidebarShown && !narrow) || undefined}
               >
                 {sideShown && (
-                  <Side docked={docked} engine={engine} projects={projects} />
+                  <Side
+                    docked={docked}
+                    engine={engine}
+                    projects={projects}
+                    across={single}
+                  />
                 )}
                 {sidebarShown && (
                   <DockedList

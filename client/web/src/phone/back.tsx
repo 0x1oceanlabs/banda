@@ -1,5 +1,6 @@
 /**
- * The way back, in the header of the one Pane a phone shows (SE6): from
+ * The way back, in the header of the one Pane a phone shows (SE6), or a
+ * new window too narrow for the list beside it (`useSingle`): from
  * a Thread to the list; from a Pane opened from a Thread, as its Diff, to
  * what was there before it, by closing it. A phone has no key and no bar
  * for either. Beside the way to the list, how many call the Person there,
@@ -11,14 +12,13 @@ import { Button } from "@banda/ui/components/button"
 import type { Filler, HeaderProps } from "@banda/ui/slots"
 import { ChevronLeftIcon } from "lucide-react"
 import { groupedOf } from "../registry"
-import { useCalls } from "./Form"
-import { usePhone } from "./is"
+import { useCalls, useSingle } from "./Form"
 
 function Back({ at, pane }: HeaderProps) {
   const run = useRun()
-  const phone = usePhone()
+  const single = useSingle()
   const calls = useCalls()
-  if (!phone || at !== "start") return null
+  if (!single || at !== "start") return null
   // A Pane that is a Group of its own, as a Thread: what opens from it
   // joins its Group, and goes back to it.
   const toList = groupedOf(pane)
