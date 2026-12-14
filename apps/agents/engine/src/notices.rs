@@ -74,7 +74,8 @@ pub fn post(tx: &mut Tx<'_>, by: Participant, thread: ThreadId, text: &str) -> R
     store::keep_notice(tx.sql(), thread, item)
 }
 
-/// How many notices of `thread` no message of its Agent's took yet.
+/// How many notices of `thread` no message took yet. Here and not with
+/// the store's other reads of them: `store.rs` stands at its ceiling.
 pub fn unread(sql: &rusqlite::Connection, thread: ThreadId) -> Result<usize, Error> {
     let count = "SELECT COUNT(*) FROM agents_notices WHERE thread = ?1 AND taken_by IS NULL";
     let count: i64 = sql.query_row(count, rusqlite::params![thread], |row| row.get(0))?;

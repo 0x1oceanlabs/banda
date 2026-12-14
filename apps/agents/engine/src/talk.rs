@@ -12,7 +12,7 @@ use crate::model::{FromTask, ItemId, Opener, ThreadId, TurnState};
 use crate::rules::message::own_thread;
 use crate::rules::title::{a_line, one_line, start};
 use crate::rules::to_thread;
-use crate::{Message, Sent, Target, Waiting, elsewhere, held, notices, send, sent, store, waits};
+use crate::{Message, Sent, Target, Waiting, elsewhere, notices, send, sent, store, waits};
 use banda_kernel::{AgentId, Call, Error, Fence, Participant, ProjectId, Refusal, Tx};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -97,7 +97,7 @@ pub async fn write(
 ) -> Result<Sent, Refusal> {
     if let Some(project) = other(call, project) {
         let to = (project, thread);
-        return elsewhere::write_to(call, agent, to, message, (opener, false), named).await;
+        return elsewhere::write_to(call, agent, to, message, opener, false, named).await;
     }
     let author = call.participant();
     let fence = call.project().environment().fence();
@@ -145,8 +145,14 @@ pub async fn tell(call: &Call, tell: Tell, named: Option<String>) -> Result<Sent
             "An Agent tells a Task: its Person writes in it.",
         ));
     };
-    let (to, text) = ((tell.project, tell.thread), tell.text);
-    if tell.quiet {
+    let Tell {
+        thread,
+        project,
+        text,
+        quiet,
+    } = tell;
+    let to = (project, thread);
+    if quiet {
         return note(call, agent, to, text, named).await;
     }
     crate::rules::message::may_send(&text, &[])?;
@@ -164,11 +170,12 @@ pub async fn tell(call: &Call, tell: Tell, named: Option<String>) -> Result<Sent
 
 /// How long what a quiet tell says may be, as much as a Question shows
 /// of one held for the Person's yes, and how much of its sender's title
-/// and of its Project's name go before it, in characters: together one
-/// notice ([`notices::NOTICE`]).
-pub const QUIET: usize = held::TEXT;
+/// and of its Project's name go before it, in characters: with the 72
+/// of the line's own words and the sender's ID, one notice.
+const QUIET: usize = 299;
 const FROM: usize = 80;
 const PROJECT: usize = 40;
+const _: () = assert!(72 + FROM + PROJECT + QUIET <= notices::NOTICE);
 
 /// What a quiet tell says, when it is one line of [`QUIET`] characters
 /// with no break of any kind in it: it goes into a list of lines.
@@ -195,7 +202,7 @@ async fn note(
         let text = quiet_line(&text)?.to_owned();
         let (to, images) = ((project, thread), Vec::new());
         let message = Message { text, images };
-        return elsewhere::write_to(call, agent, to, message, (Opener::Tell, true), named).await;
+        return elsewhere::write_to(call, agent, to, message, Opener::Tell, true, named).await;
     }
     let author = call.participant();
     call.command(move |tx| {
@@ -216,8 +223,7 @@ async fn note(
 /// there at once, read by its Agent before the next message it gets
 /// ([`notices::post`]), and no turn. So nothing of it counts toward the
 /// turns in a row, and a Task at that bound takes it; its own bound is
-/// as many lines ([`to_thread::IN_A_ROW`]) that no message took yet,
-/// which is a loop too. One's own Task and no Task are refused.
+/// [`to_thread::may_note`]'s. No Task is refused.
 pub(crate) fn noted(
     tx: &mut Tx<'_>,
     author: Participant,
@@ -229,15 +235,7 @@ pub(crate) fn noted(
     let Some(of) = store::title(tx.sql(), to)? else {
         return Err(Refusal::not_found("There is no such Task.").into());
     };
-    to_thread::may_tell(from, to, &of, &[])?;
-    if notices::unread(tx.sql(), to)? >= to_thread::IN_A_ROW {
-        return Err(Refusal::conflict(format!(
-            "Task \"{of}\" has {} lines its Agent has not read yet, which looks like a loop: \
-             tell it nothing more quietly.",
-            to_thread::IN_A_ROW
-        ))
-        .into());
-    }
+    to_thread::may_note(from, to, &of, notices::unread(tx.sql(), to)?)?;
     let title = start(&one_line(title), FROM);
     let project =
         project.map(|name| format!(" of Project \"{}\"", start(&one_line(name), PROJECT)));
