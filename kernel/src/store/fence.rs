@@ -29,11 +29,13 @@ impl Store {
     ) -> Result<Option<T>, Error> {
         let (published, outbox) = (self.published.clone(), self.outbox.clone());
         let (authorizer, fence) = (self.writer_authorizer.clone(), self.fence.clone());
+        // Read here, in the task that asks: the writer's thread is none.
+        let source = crate::events::current();
         self.on_writer(move |sql| {
             if !go(module, &fence.lock().unwrap())? {
                 return Ok(None);
             }
-            let (value, emitted, enqueued) = transact(sql, &authorizer, module, change)?;
+            let (value, emitted, enqueued) = transact(sql, &authorizer, module, source, change)?;
             if let Some(set) = sets(&value) {
                 *fence.lock().unwrap() = set;
                 // What waited behind it may run again.

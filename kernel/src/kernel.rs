@@ -318,7 +318,7 @@ impl Kernel {
     pub fn caller(&self, pass: &str) -> Option<Caller> {
         let holder = self.passes.named(pass, Audience::Ws)?;
         Some(Caller {
-            thread: holder.thread,
+            subject: holder.thread,
             runs: holder.runs,
             copy: holder.copy,
             ..Caller::agent(holder.agent, holder.project)
@@ -341,7 +341,7 @@ impl Kernel {
     /// reads again.
     pub(crate) async fn learn(&self, caller: &Caller) -> Result<(), Refusal> {
         let (Participant::Agent(agent), Some(project), Some(subject)) =
-            (caller.participant, caller.only, caller.thread)
+            (caller.participant, caller.only, caller.subject)
         else {
             return Ok(());
         };

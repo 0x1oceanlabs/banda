@@ -12,7 +12,7 @@
 //! [`Tx`], in a module's transaction or its own, goes through
 //! [`Tx::kernel`].
 
-use crate::events::{self, Event};
+use crate::events::{self, Event, Source};
 use crate::outbox::Claim;
 use crate::tables::{AsKernel, Authorizer, Tables};
 use crate::{CommandId, Error, EventId, Participant, Refusal, now_ms};
@@ -168,6 +168,13 @@ ALTER TABLE kernel_outbox ADD COLUMN held_version TEXT;
 ALTER TABLE kernel_outbox ADD COLUMN woke_at INTEGER;
 CREATE INDEX kernel_outbox_held ON kernel_outbox (held_host) WHERE held_host IS NOT NULL;
 "#,
+    // Where each fact and each receipt came from (ADR 0190): a `Source`
+    // as JSON. A row from before has none, and keeps none: the log is
+    // never rewritten.
+    r#"
+ALTER TABLE kernel_events ADD COLUMN source TEXT;
+ALTER TABLE kernel_receipts ADD COLUMN source TEXT;
+"#,
 ];
 
 type Job = Box<dyn FnOnce(&mut Connection) + Send>;
@@ -220,6 +227,8 @@ pub struct Tx<'c> {
     /// [`kept`](crate::tables::kept).
     kept: &'static str,
     now: i64,
+    /// Where the change came from, written on each fact it emits.
+    source: Source,
     emitted: Vec<Event>,
     enqueued: bool,
 }
@@ -261,6 +270,7 @@ impl Tx<'_> {
             author,
             at: self.now,
             payload: serde_json::to_value(payload)?,
+            source: Some(self.source.clone()),
         };
         events::append(&self.kernel(), &mut event)?;
         self.emitted.push(event);
@@ -678,11 +688,12 @@ fn run(job: Job, writer: &mut Connection) {
 }
 
 /// Runs `change` as `module` in one transaction, which the kernel begins
-/// and ends.
+/// and ends, from `source`.
 fn transact<T>(
     sql: &mut Connection,
     authorizer: &Authorizer,
     module: &'static str,
+    source: Source,
     change: impl FnOnce(&mut Tx<'_>) -> Result<T, Error>,
 ) -> Result<(T, Vec<Event>, bool), Error> {
     let tx = sql.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -692,6 +703,7 @@ fn transact<T>(
         module,
         kept: authorizer.kept(module),
         now: now_ms(),
+        source,
         emitted: Vec::new(),
         enqueued: false,
     };
@@ -826,6 +838,8 @@ pub(crate) struct Receipt {
     pub(crate) author: Participant,
     /// [`Receipt::hash`] of its params.
     pub(crate) params: String,
+    /// Where the command came from (ADR 0190).
+    pub(crate) source: Source,
 }
 
 impl Receipt {
@@ -870,10 +884,15 @@ impl Receipt {
     /// the log, if it has one.
     fn insert(&self, sql: &Connection, ok: Option<(&Value, Option<i64>)>) -> Result<(), Error> {
         let (answered, seq) = (ok.is_some(), ok.and_then(|(_, seq)| seq));
+        // A receipt is its command: its source names none (ADR 0190).
+        let source = Source {
+            command: None,
+            ..self.source.clone()
+        };
         sql.execute(
             "INSERT INTO kernel_receipts
-                 (command, module, method, author_kind, author_id, params, answered, ok, seq, at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                 (command, module, method, author_kind, author_id, params, answered, ok, seq, at, source)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 self.command,
                 self.kept,
@@ -884,7 +903,8 @@ impl Receipt {
                 answered,
                 ok.map(|(value, _)| value.to_string()),
                 seq,
-                now_ms()
+                now_ms(),
+                serde_json::json!(source).to_string()
             ],
         )?;
         Ok(())
@@ -1355,6 +1375,7 @@ mod tests {
             method: method.to_owned(),
             author,
             params: Receipt::hash(params),
+            source: Source::engine(),
         }
     }
 
@@ -1676,6 +1697,42 @@ mod tests {
             matches!(kept(done), Some(Kept::Answered(Ok(value), Some(7))) if value == 1),
             "a resend, the same place"
         );
+    }
+
+    /// A fact from before the kernel kept where each came from reads as
+    /// none, and is never filled in; one written now says it (ADR 0190).
+    #[test]
+    fn a_fact_from_before_the_source_says_none_and_one_now_says_it() {
+        let mut sql = Connection::open_in_memory().unwrap();
+        let step = KERNEL_MIGRATIONS
+            .iter()
+            .position(|text| text.contains("kernel_events ADD COLUMN source"))
+            .expect("the step that adds `source`");
+        migrate(&mut sql, KERNEL, &KERNEL_MIGRATIONS[..step]).unwrap();
+        let who = author();
+        sql.execute(
+            "INSERT INTO kernel_events (id, module, kind, version, subject, author_kind, author_id, at, payload)
+             VALUES (?1, 'notes', 'added', 1, NULL, ?2, ?3, 0, '{}')",
+            params![EventId::new(), who.kind(), who.id()],
+        )
+        .unwrap();
+        migrate(&mut sql, KERNEL, KERNEL_MIGRATIONS).unwrap();
+        let mut now = Event {
+            seq: 0,
+            id: EventId::new(),
+            module: "notes".into(),
+            kind: "added".into(),
+            version: 1,
+            subject: None,
+            author: who,
+            at: 1,
+            payload: Value::Null,
+            source: Some(Source::engine()),
+        };
+        events::append(&sql, &mut now).unwrap();
+        let read = events::after(&sql, 0, &Default::default(), 10, &Default::default()).unwrap();
+        let sources: Vec<_> = read.into_iter().map(|event| event.source).collect();
+        assert_eq!(sources, [None, Some(Source::engine())]);
     }
 
     #[tokio::test]

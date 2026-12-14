@@ -6673,6 +6673,82 @@ async fn the_members_are_facts_of_this_machines_log_and_keep_an_admin() {
     assert_eq!(list[0]["role"], "admin", "{list}");
 }
 
+/// Every record says where it came from (ADR 0190): what an Agent's call
+/// wrote, its fact and its receipt, says the call, the member it acts for,
+/// its session, its subject and its command; what the engine wrote of its
+/// own, as it settled an effect, says the engine.
+#[tokio::test]
+async fn a_record_says_where_it_came_from() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let person = Participant::Person(owner);
+    let data = root.path().join(".data");
+    let notes = Notes::default();
+    (notes.script.lock().unwrap()).push_back(Outcome::Fail("the feed is gone".into()));
+    let kernel = Kernel::builder(root.path(), &data, owner)
+        .module(notes.clone())
+        .module(Desk)
+        .starters(notes.clone())
+        .machine(root.path().join(".machine"))
+        .open()
+        .await
+        .unwrap();
+    let work = create(&kernel, owner, "Work").await;
+    let address = serve(&kernel, owner).await;
+    let task = Uuid::now_v7();
+    (notes.started.lock().unwrap()).insert(task, owner);
+    let ask = json!({ "agent": AgentId::new(), "thread": task });
+    let pass = (kernel.call(person, "notes.pass", Some(work.id), None, ask))
+        .await
+        .unwrap();
+    let hello = json!({ "type": "hello", "protocol": 1, "token": pass });
+    let mut socket = connect(address, hello).await.0;
+    let command = CommandId::new();
+    let frame = json!({
+        "type": "call", "id": 1, "method": "notes.add", "project": work.id,
+        "command": command, "params": { "text": "by a call" }
+    });
+    socket.send(Message::text(frame.to_string())).await.unwrap();
+    let answered = next(&mut socket).await;
+    assert!(answered["error"].is_null(), "{answered}");
+    eventually(|| async { kinds(&kernel, &work).await.contains(&"lost".to_owned()) }).await;
+
+    let project = kernel.project(work.id).await.unwrap();
+    let events = project
+        .events_after(0, Default::default(), 100)
+        .await
+        .unwrap();
+    let source_of = |kind: &str| {
+        let event = events.iter().find(|event| event.kind == kind).unwrap();
+        serde_json::to_value(&event.source).unwrap()
+    };
+    let called = source_of("added");
+    assert_eq!(called["by"], "call", "{called}");
+    assert_eq!(called["member"], json!(owner), "{called}");
+    assert_eq!(called["subject"], json!(task), "{called}");
+    assert_eq!(called["command"], json!(command), "{called}");
+    assert!(called["session"].is_string(), "{called}");
+    assert!(
+        called.get("device").is_none(),
+        "no door opened it: {called}"
+    );
+    assert_eq!(source_of("lost"), json!({ "by": "engine" }));
+
+    // Its receipt says the same, but for the command it is.
+    let path = data.join(format!("projects/{}/project.sqlite3", work.id));
+    let sql = rusqlite::Connection::open(path).unwrap();
+    let kept: String = sql
+        .query_row(
+            "SELECT source FROM kernel_receipts WHERE command = ?1",
+            [command.to_string()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let mut said = called.clone();
+    said.as_object_mut().unwrap().remove("command");
+    assert_eq!(serde_json::from_str::<Value>(&kept).unwrap(), said);
+}
+
 #[tokio::test]
 async fn an_agent_stands_as_the_person_who_started_its_task_and_one_of_no_task_as_a_member() {
     let root = tempfile::tempdir().unwrap();

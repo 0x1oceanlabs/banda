@@ -254,6 +254,7 @@ mod tests {
             author: Participant::Agent(AgentId::new()),
             at: 0,
             payload,
+            source: None,
         }
     }
 
