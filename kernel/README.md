@@ -1087,7 +1087,9 @@ copy was not, the kernel:
 2. renames the copy into the store's place, and opens it.
 
 Nothing is deleted. A move that fails puts back those made before it, and
-the store is refused with where it is. Without both conditions, a store a
+the store is refused with where it is; one a crash cut short is finished
+as the store next opens, so no store opens empty in the place of one set
+aside. Without both conditions, a store a
 newer build stepped is refused, or opens with its newer modules off, as
 before; so is one whose copy does not fit, refused in words that name it.
 

@@ -163,12 +163,15 @@ pub fn moved(engine: &Path) -> Option<Moved> {
 }
 
 /// The copy the engine that runs `version` moved onto and came back
-/// from: the last move went from `version`, and its copy never said it
-/// arrived. It crashed as it started, and the engine's unit, or job,
-/// started the copy before again.
-pub fn came_back(engine: &Path, version: &str) -> Option<String> {
+/// from, at `now`: the last move went from `version`, less than
+/// [`HISTORY_MS`] ago, and its copy never said it arrived. It crashed as
+/// it started, and the engine's unit, or job, started the copy before
+/// again. A move older than that is history: what runs now came some
+/// other way.
+pub fn came_back(engine: &Path, version: &str, now: i64) -> Option<String> {
     let moved = moved(engine)?;
-    (moved.from == version && moved.to != version && !moved.arrived).then_some(moved.to)
+    let back = moved.from == version && moved.to != version && !moved.arrived;
+    (back && now - moved.at < HISTORY_MS).then_some(moved.to)
 }
 
 /// Says in `engine/moved` that the copy that runs `version` arrived, when
@@ -352,19 +355,27 @@ mod tests {
     fn a_copy_the_engine_came_back_from_is_one_that_never_arrived() {
         let engine = tempfile::tempdir().unwrap();
         let (old, new) = ("0.1.0-dev.11", "0.1.0-dev.12");
-        assert_eq!(came_back(engine.path(), old), None, "it never moved");
+        assert_eq!(came_back(engine.path(), old, 2_000), None, "it never moved");
         std::fs::write(
             engine.path().join(crate::MOVED),
             format!(r#"{{"to":"{new}","from":"{old}","at":1000,"idle":true}}"#),
         )
         .unwrap();
-        assert_eq!(came_back(engine.path(), old).as_deref(), Some(new));
-        assert_eq!(came_back(engine.path(), new), None, "the copy itself");
+        assert_eq!(came_back(engine.path(), old, 2_000).as_deref(), Some(new));
+        assert_eq!(
+            came_back(engine.path(), new, 2_000),
+            None,
+            "the copy itself"
+        );
         // The copy before says nothing for the one moved onto.
         keep_arrived(engine.path(), old);
-        assert_eq!(came_back(engine.path(), old).as_deref(), Some(new));
+        assert_eq!(came_back(engine.path(), old, 2_000).as_deref(), Some(new));
         keep_arrived(engine.path(), new);
-        assert_eq!(came_back(engine.path(), old), None, "it ran, and stopped");
+        assert_eq!(
+            came_back(engine.path(), old, 2_000),
+            None,
+            "it ran, and stopped"
+        );
         let kept = moved(engine.path()).unwrap();
         assert!(kept.arrived);
         assert_eq!(
@@ -481,7 +492,12 @@ mod tests {
         // The build before refuses the store the newer one stepped.
         assert!(!opened(root.path(), ONE, None).await);
         assert_eq!(kept_aside([machine.clone()], to), Vec::<PathBuf>::new());
-        let back = came_back(&engine, "0.1.0");
+        assert_eq!(
+            came_back(&engine, "0.1.0", 1_000 + HISTORY_MS),
+            None,
+            "history"
+        );
+        let back = came_back(&engine, "0.1.0", 2_000);
         assert_eq!(back.as_deref(), Some(to));
         assert!(opened(root.path(), ONE, back).await);
         let kept = kept_aside([machine.clone()], to);
