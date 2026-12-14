@@ -70,7 +70,10 @@ PR.
   one card. The Window's root draws one layout or the other over the same
   hooks, Bar and Top layer, by a switch that is this device's view
   (`window/which.ts`): the action `window.next`, and Settings → General.
-  Here says which is drawn (`next`). Its sidebar is the sidebar's own
+  Here says which is drawn (`next`). Its Bar leaves out the Pager and
+  the Flow's picker, which go to Workspaces it does not show: it takes
+  them as off (`OLD_ONLY` of `bar/layout/Widgets.tsx`), and a widget
+  moved there keeps them where they stood for the old one. Its sidebar is the sidebar's own
   list in sections (`Sections`, `sidebar/README.md`), under "+ New" and
   Search and over the gear, each an action there is. Its card
   (`next/Card.tsx`) draws the Group the focus is in, as the engine

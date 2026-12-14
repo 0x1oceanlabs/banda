@@ -55,4 +55,15 @@ describe("a widget moved with Alt", () => {
       right: ["terminal.ports", "harnesses.limits"],
     })
   })
+
+  it("keeps one not shown where it stood, as the Pager in the new window", () => {
+    const bar = { ...shown, left: ["workspaces.list", "window.flow"] }
+    const drawnNow = { ...shown, left: [] }
+    const after = moved(drawnNow, "harnesses.limits", "left", 0)
+    expect(written(bar, drawnNow, after)).toEqual({
+      left: ["workspaces.list", "window.flow", "harnesses.limits"],
+      center: ["sidebar.counts"],
+      right: ["terminal.ports"],
+    })
+  })
 })

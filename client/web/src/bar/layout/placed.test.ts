@@ -53,7 +53,7 @@ describe("the bar's widgets", () => {
 
   it("leave out one of their own the window says is off, as the new window says of the Pager", () => {
     const { parts, problems } = placed(
-      { ...DEFAULT_BAR, center: [] },
+      { ...DEFAULT_BAR, center: [], right: [] },
       known({ "workspaces.list": "off", "window.flow": "off" })
     )
     expect(parts.left).toEqual([])

@@ -31,10 +31,10 @@ export type Known = "shown" | "off" | undefined
 
 /** What the bar takes an id for: one of `ALWAYS` is drawn unless the
  * window says it is off, as the new window says of the Tiling's. */
-const alwaysOr = (id: string, known: (id: string) => Known): Known =>
-  known(id) !== "off" && ALWAYS.some((one) => one.id === id)
-    ? "shown"
-    : known(id)
+function alwaysOr(id: string, known: (id: string) => Known): Known {
+  const is = known(id)
+  return is !== "off" && ALWAYS.some((one) => one.id === id) ? "shown" : is
+}
 
 /**
  * Each part's ids the bar draws, in order and each once, and a Problem at
