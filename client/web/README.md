@@ -75,7 +75,12 @@ PR.
   them as off (`OLD_ONLY` of `bar/layout/Widgets.tsx`), and a widget
   moved there keeps them where they stood for the old one. Its sidebar is the sidebar's own
   list in sections (`Sections`, `sidebar/README.md`), under "+ New" and
-  Search and over the gear, each an action there is. Its card
+  Search and over the gear, each an action there is. A window too narrow
+  for it and the card side by side shows one at a time (row 95): the list
+  across over the card while `docked.ts` says it shows over the rest, or
+  while nothing is focused, and a pick lets it go (`Dismiss`); the Pane
+  in front then has the phone's way back at its header's start
+  (`phone/back.tsx`, shown where `useSingle` holds). Its card
   (`next/Card.tsx`) draws the Group the focus is in, as the engine
   arranged it and `tiling/card.ts` reads it: the Group's Thread, its
   Agent's column, at the left, and every other Pane of the Group as a tab

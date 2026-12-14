@@ -1,7 +1,8 @@
-import { useMemo } from "react"
+import { useContext, useMemo } from "react"
 import type { Engine, ProjectSummary } from "@banda/contract"
 import { ScrollArea } from "@banda/ui/components/scroll-area"
 import { DeleteDialog } from "./CardMenu"
+import { Dismiss } from "./open"
 import { PickList, useSidebarKeys } from "./PickList"
 import { ProjectRows } from "./ProjectMenu"
 import { SectionView } from "./SectionView"
@@ -22,7 +23,9 @@ const NONE: ReadonlySet<string> = new Set()
  * no tabs, no groups and no other machine's part: each card ends with its
  * Project's sign. `look` is `sidebar.toml` as the Window resolves it.
  * Which card is the open one it reads from Here (`useCurrent`); it is
- * handed no verb.
+ * handed no verb. Over the card, in a window too narrow for both, it
+ * lets itself go as the list over the Strip does, by the `Dismiss` its
+ * place gives, for its keys as for its rows.
  */
 export function Sections({
   engine,
@@ -42,7 +45,7 @@ export function Sections({
     ordering,
     view,
     isCurrent,
-    undefined
+    useContext(Dismiss)
   )
   return (
     <ViewContext value={view}>
