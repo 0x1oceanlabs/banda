@@ -81,7 +81,7 @@ jobs:
           DOCS=(':(exclude,glob)*.md' ':(exclude,glob)docs/**/*.md')
           # Of those, what a test reads, which is code all the same
           # (scripts/skipped.mjs).
-          READ=(docs/sharing.md)
+          READ=(docs/sharing.md GLOSSARY.md)
           if changes . "${DOCS[@]}" ':!site/' ':!vercel.json' || changes "${READ[@]}"; then code=true; else code=false; fi
           if changes site/ vercel.json client/ui/src/styles/theme.css sdk/contract/src/generated/look/tokens.css docs/design/kit/mark.js \
             pnpm-lock.yaml pnpm-workspace.yaml .github/workflows/ci.yml scripts/check.sh; then site=true; else site=false; fi
