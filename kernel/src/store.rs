@@ -318,9 +318,11 @@ impl Tx<'_> {
         payload: &impl Serialize,
     ) -> Result<(), Error> {
         let payload = serde_json::to_string(payload)?;
+        // Due at once, by any clock: a wall clock that steps back after the
+        // change would otherwise hold a new effect until it caught up (#3543).
         self.kernel().execute(
             "INSERT INTO kernel_outbox (module, kind, key, payload, state, next_at, created_at, runner)
-             VALUES (?1, ?2, ?3, ?4, 'pending', ?5, ?5, ?6)",
+             VALUES (?1, ?2, ?3, ?4, 'pending', 0, ?5, ?6)",
             params![self.kept, kind, key, payload, self.now, runner],
         )?;
         self.enqueued = true;
@@ -2339,6 +2341,16 @@ mod tests {
         ]);
         let store = Store::open(&path, &mended).unwrap();
         assert!(store.off().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_new_effect_is_due_however_the_clock_stepped_after_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(&dir);
+        let queued = store.write("notes", |tx| Ok(tx.enqueue("publish", "feed", &"kept")?));
+        queued.await.unwrap();
+        let due = |sql: &Connection| crate::outbox::next_due(sql, "this boot", 0, r#"["notes"]"#);
+        assert_eq!(store.read(due).await.unwrap(), (Some(0), None));
     }
 
     #[tokio::test]
