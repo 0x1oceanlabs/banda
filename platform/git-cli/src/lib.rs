@@ -583,7 +583,7 @@ pub const INSTALL: &str = if cfg!(windows) {
         apple_wait!()
     )
 } else {
-    "say() { echo \"Install Git with your system's package manager, then try again.\"; exit 1; }; \
+    "say() { echo \"Banda cannot install Git on this system by itself.\"; exit 1; }; \
      command -v pkexec >/dev/null || say; \
      if command -v apt-get >/dev/null; then pkexec apt-get install -y git; \
      elif command -v dnf >/dev/null; then pkexec dnf install -y git; \
