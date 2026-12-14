@@ -7,7 +7,13 @@
 //! its deadline counted from then; once that machine is in the network
 //! no more ([`Kernel::others_are`]) it ends as not delivered.
 //!
+//! A later effect of the same key may ask to wait behind it, ending its
+//! run as [`Outcome::Behind`]: then it holds as that one does, wakes with
+//! it and goes after it, and ends as not delivered with it. The kernel
+//! holds back none that does not ask.
+//!
 //! [`Outcome::Held`]: crate::Outcome::Held
+//! [`Outcome::Behind`]: crate::Outcome::Behind
 //! [`Kernel::machine_said`]: crate::Kernel::machine_said
 //! [`Kernel::others_are`]: crate::Kernel::others_are
 
@@ -41,6 +47,28 @@ pub(crate) fn hold(sql: &Connection, claim: Claim, older: &Older) -> Result<bool
             claim.effect,
             claim.token
         ],
+    )? == 1)
+}
+
+/// Holds the effect `claim` holds as the nearest held one before it of
+/// its module and key is held: for that one's machine and version, with
+/// its words. So it is a held effect like any other, which [`wake`] and
+/// [`let_go`] take with it. False, writing nothing, where none is held
+/// before it, or that claim holds it no more. One statement finds and
+/// writes: none is held for a version its machine said since.
+pub(crate) fn behind(sql: &Connection, claim: Claim) -> Result<bool, Error> {
+    Ok(sql.execute(
+        "UPDATE kernel_outbox SET state = 'pending', boot = NULL, lease_until = NULL,
+           attempts = 0, late_from = NULL, next_at = ?1, error = held.error,
+           held_host = held.held_host, held_version = held.held_version
+         FROM (SELECT p.error, p.held_host, p.held_version
+               FROM kernel_outbox p JOIN kernel_outbox o
+                 ON p.module = o.module AND p.key = o.key AND p.id < o.id
+               WHERE o.id = ?2 AND p.state = 'pending' AND p.held_host IS NOT NULL
+               ORDER BY p.id DESC LIMIT 1) AS held
+         WHERE kernel_outbox.id = ?2 AND kernel_outbox.claim = ?3
+           AND kernel_outbox.state = 'running'",
+        params![NEVER, claim.effect, claim.token],
     )? == 1)
 }
 
@@ -145,8 +173,8 @@ pub(crate) async fn let_go(project: &Arc<Project>, others: String) -> Result<usi
 
 #[cfg(test)]
 mod tests {
-    use super::{NEVER, woken};
-    use crate::outbox::{CLAIMED, Retry, next_due, read_claimed};
+    use super::{NEVER, behind, woken};
+    use crate::outbox::{CLAIMED, Claim, Retry, next_due, read_claimed};
     use crate::store::{KERNEL, KERNEL_MIGRATIONS, migrate};
     use rusqlite::Connection;
     use std::time::Duration;
@@ -182,5 +210,72 @@ mod tests {
         assert_eq!(claimed.queued, now);
         let retry = Retry::within(Duration::from_secs(600));
         assert_eq!(retry.late_from(None, 0, claimed.queued, now + 1), None);
+    }
+
+    /// An effect of the key `a` at rest: pending and held for `host` at
+    /// 0.2690.0, or running under its first claim.
+    fn queued(sql: &Connection, module: &str, key: &str, host: Option<&str>) -> Claim {
+        let (state, next_at) = host.map_or(("running", 0), |_| ("pending", NEVER));
+        sql.execute(
+            "INSERT INTO kernel_outbox (module, kind, key, payload, state, next_at, created_at,
+               claim, attempts, error, held_host, held_version)
+             VALUES (?1, 'ask', ?2, '{}', ?3, ?4, 0, 1, 2, ?5, ?5, ?6)",
+            rusqlite::params![module, key, state, next_at, host, host.map(|_| "0.2690.0")],
+        )
+        .unwrap();
+        Claim {
+            effect: sql.last_insert_rowid(),
+            token: 1,
+        }
+    }
+
+    /// For whom the effect of `claim` is held, when it is due and how
+    /// many tries it counts.
+    fn held_for(sql: &Connection, claim: Claim) -> (Option<String>, i64, u32) {
+        sql.query_row(
+            "SELECT held_host, next_at, attempts FROM kernel_outbox WHERE id = ?1",
+            [claim.effect],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn an_effect_behind_holds_as_the_nearest_held_one_before_it_of_its_key() {
+        let mut sql = Connection::open_in_memory().unwrap();
+        migrate(&mut sql, KERNEL, KERNEL_MIGRATIONS).unwrap();
+        queued(&sql, "notes", "a", Some("mac"));
+        queued(&sql, "notes", "a", Some("devbox"));
+        // Not one of another key, of another module, or after it.
+        queued(&sql, "notes", "b", Some("b"));
+        queued(&sql, "posts", "a", Some("posts"));
+        let asks = queued(&sql, "notes", "a", None);
+        queued(&sql, "notes", "a", Some("later"));
+
+        // A claim that holds it no more writes nothing.
+        let late = Claim { token: 2, ..asks };
+        assert!(!behind(&sql, late).unwrap());
+        assert_eq!(held_for(&sql, asks), (None, 0, 2));
+        assert!(behind(&sql, asks).unwrap());
+        assert_eq!(held_for(&sql, asks), (Some("devbox".to_owned()), NEVER, 0));
+        // Held, it is running no more: asked again, nothing is written.
+        assert!(!behind(&sql, asks).unwrap());
+        // It wakes with the one it is behind, and is one to wait behind.
+        let next = queued(&sql, "notes", "a", None);
+        assert_eq!(woken(&sql, 7, "devbox", "0.2700.0").unwrap(), 2);
+        assert_eq!(held_for(&sql, asks), (None, 7, 0));
+        assert!(behind(&sql, next).unwrap());
+        assert_eq!(held_for(&sql, next).0, Some("mac".to_owned()));
+    }
+
+    #[test]
+    fn an_effect_behind_one_that_just_woke_is_not_held() {
+        let mut sql = Connection::open_in_memory().unwrap();
+        migrate(&mut sql, KERNEL, KERNEL_MIGRATIONS).unwrap();
+        queued(&sql, "notes", "a", Some("devbox"));
+        let asks = queued(&sql, "notes", "a", None);
+        assert_eq!(woken(&sql, 7, "devbox", "0.2700.0").unwrap(), 1);
+        assert!(!behind(&sql, asks).unwrap());
+        assert_eq!(held_for(&sql, asks), (None, 0, 2));
     }
 }

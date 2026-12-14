@@ -2529,6 +2529,129 @@ async fn a_held_effect_ends_as_not_delivered_once_its_machine_leaves_the_network
     none_ready(&worker, &["post"]).await;
 }
 
+/// Queues three effects of one key, of the kinds `first`, `second` and
+/// `third`: the first is held for devbox at 0.2690.0, the second asks to
+/// wait behind it, and the third behind that one.
+async fn three_behind(kernel: &Kernel, owner: PersonId, project: &ProjectSummary, posts: &Posts) {
+    let worker = worker_of(posts);
+    for kind in THREE {
+        post(kernel, owner, project, kind, "a").await;
+    }
+    let lease = leased(&worker, "w", &THREE).await;
+    assert_eq!(lease.effect.kind, "first");
+    let held = Outcome::Held(Box::new(older("devbox-key", "0.2690.0")));
+    worker.finish(lease.claim, held).await.unwrap();
+    for kind in &THREE[1..] {
+        let lease = leased(&worker, "w", &THREE).await;
+        assert_eq!(lease.effect.kind, *kind);
+        worker.finish(lease.claim, Outcome::Behind).await.unwrap();
+    }
+    none_ready(&worker, &THREE).await;
+}
+
+const THREE: [&str; 3] = ["first", "second", "third"];
+
+#[tokio::test]
+async fn effects_behind_a_held_one_wake_with_it_and_run_after_it_in_their_order() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, posts) = (PersonId::new(), Posts::default());
+    let kernel = open_posts(root.path(), owner, &posts).await;
+    let project = create(&kernel, owner, "Work").await;
+    let worker = worker_of(&posts);
+    three_behind(&kernel, owner, &project, &posts).await;
+
+    // The version it said before wakes none of them; another wakes all
+    // three, and each runs once the one before it ended, counting no try.
+    kernel.machine_said("devbox-key", "0.2690.0").await;
+    none_ready(&worker, &THREE).await;
+    kernel.machine_said("devbox-key", "0.2700.0").await;
+    for kind in THREE {
+        let lease = leased(&worker, "w", &THREE).await;
+        assert_eq!(
+            (lease.effect.kind.as_str(), lease.effect.attempts),
+            (kind, 0)
+        );
+        none_ready(&worker, &THREE).await;
+        let person = Participant::Person(owner);
+        worker
+            .finish(lease.claim, posted(kind, person))
+            .await
+            .unwrap();
+    }
+    assert_eq!(posted_by(&kernel, &project).await, THREE.map(Value::from));
+}
+
+#[tokio::test]
+async fn effects_behind_a_held_one_end_as_not_delivered_with_it_in_their_order() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, posts) = (PersonId::new(), Posts::default());
+    let kernel = open_posts(root.path(), owner, &posts).await;
+    let project = create(&kernel, owner, "Work").await;
+    three_behind(&kernel, owner, &project, &posts).await;
+
+    kernel.others_are(&["devbox-key".to_owned()]).await;
+    assert!(!kinds(&kernel, &project).await.contains(&"lost".to_owned()));
+    kernel.others_are(&["mac-key".to_owned()]).await;
+    let events = (kernel.project(project.id).await.unwrap())
+        .events_after(0, Default::default(), 100)
+        .await
+        .unwrap();
+    let lost = events.into_iter().filter(|e| e.kind == "lost");
+    let lost: Vec<_> = lost.map(|e| e.payload).collect();
+    let left = "failed: the machine it was held for is in your network no more";
+    assert_eq!(lost, THREE.map(|kind| json!({ "kind": kind, "how": left })));
+    none_ready(&worker_of(&posts), &THREE).await;
+}
+
+#[tokio::test]
+async fn an_effect_that_asks_to_wait_behind_with_none_held_before_it_tries_again() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, posts) = (PersonId::new(), Posts::default());
+    let kernel = open_posts(root.path(), owner, &posts).await;
+    let project = create(&kernel, owner, "Work").await;
+    let worker = worker_of(&posts);
+    let person = Participant::Person(owner);
+
+    // The held one woke while the one behind it ran: that one is not
+    // held for a version said already. It counts a try and runs again,
+    // after the one it waited behind.
+    post(&kernel, owner, &project, "first", "a").await;
+    post(&kernel, owner, &project, "second", "a").await;
+    let first = leased(&worker, "w", &THREE).await;
+    let held = Outcome::Held(Box::new(older("devbox-key", "0.2690.0")));
+    worker.finish(first.claim, held).await.unwrap();
+    let second = leased(&worker, "w", &THREE).await;
+    assert_eq!(second.effect.kind, "second");
+    kernel.machine_said("devbox-key", "0.2700.0").await;
+    worker.finish(second.claim, Outcome::Behind).await.unwrap();
+    for (kind, tries) in [("first", 0), ("second", 1)] {
+        let lease = leased(&worker, "w", &THREE).await;
+        assert_eq!(
+            (lease.effect.kind.as_str(), lease.effect.attempts),
+            (kind, tries)
+        );
+        worker
+            .finish(lease.claim, posted(kind, person))
+            .await
+            .unwrap();
+    }
+    assert_eq!(posted_by(&kernel, &project).await, ["first", "second"]);
+
+    // One that asks with nothing before it gives up as its kind's tries
+    // say: a ping's three.
+    post(&kernel, owner, &project, "ping", "a").await;
+    for tries in 0..3 {
+        let lease = leased(&worker, "w", &["ping"]).await;
+        assert_eq!(lease.effect.attempts, tries);
+        worker.finish(lease.claim, Outcome::Behind).await.unwrap();
+    }
+    assert_eq!(
+        lost_how(&kernel, &project).await,
+        "failed: what it waited behind waits no more"
+    );
+    none_ready(&worker, &["ping"]).await;
+}
+
 #[tokio::test]
 async fn a_lease_its_worker_does_not_renew_outlives_one_restart_only() {
     let root = tempfile::tempdir().unwrap();

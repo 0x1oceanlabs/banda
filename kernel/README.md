@@ -943,6 +943,13 @@ command (with its ID)
   counted from then, and is held again if refused so again. It survives a
   restart. `Kernel::others_are`, from the network's rounds, ends it as
   not delivered (`LEFT`) once its machine is in the network no more.
+  It holds back no other effect of its key. A later one that must not go
+  before it asks to wait behind it (`Outcome::Behind`): the kernel holds
+  it as the nearest held one before it of its key is held, for that
+  machine and version, in the statement that finds it, so it wakes with
+  it, runs after it, and ends as not delivered with it. With none held
+  before it, as one that woke while this ran, it is taken as a `Retry`:
+  a try counted, so it neither spins nor waits for ever.
 - A worker outside the engine runs the effects queued for one
   (`Tx::enqueue_for_worker`), under a lease (ADR 0082, A6): it takes one
   with `ModuleProject::lease`, keeps it with `renew` and settles it with
