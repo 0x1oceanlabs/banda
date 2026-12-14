@@ -11,48 +11,58 @@ function welcomed(version: string): Needs {
   return needs
 }
 
-test("a call an older engine does not take says which Banda to update, by its name or by its words from before (ADR 0183, decision 4)", () => {
+test("a call an older engine does not take says which Banda to update, by the name it gives (ADR 0183, decision 4)", () => {
   const needs = welcomed("0.2554.0")
   const param = {
     code: "invalid" as const,
     message: "The call's parameters do not fit: the method takes no `role`.",
     unknown: "role",
   }
-  expect(needs.said(param, "0.2700.0")).toEqual({ ...param, message: WORDS })
-  // An engine from before `unknown` says the method in its words.
-  const before = {
+  expect(needs.said(param, "agents.tasks", "0.2700.0")).toEqual({
+    ...param,
+    message: WORDS,
+  })
+  const method = {
     code: "invalid" as const,
     message: 'There is no method "members.list".',
-  }
-  expect(needs.said(before, "0.2700.0")).toEqual({
-    code: "invalid",
-    message: WORDS,
     unknown: "members.list",
-  })
-  // A name no Banda has is the engine's to say: mistyped, say.
-  const typo = {
-    code: "invalid" as const,
-    message: 'There is no method "agnets.tasks".',
   }
-  expect(needs.said(typo, "0.2700.0")).toBe(typo)
+  expect(needs.said(method, "members.list", "0.2700.0")).toEqual({
+    ...method,
+    message: WORDS,
+  })
+  // Words alone are never read: a refusal that names nothing is as it
+  // came (P4-3, #3387).
+  const words = { code: "invalid" as const, message: method.message }
+  expect(needs.said(words, "members.list", "0.2700.0")).toBe(words)
+  // A method no Banda has is the engine's to say: mistyped, say.
+  const typo = { ...method, unknown: "agnets.tasks" }
+  expect(needs.said(typo, "agnets.tasks", "0.2700.0")).toBe(typo)
   // Any other refusal is as it came; so is one of an engine as new, and
   // any where this window's build says no version.
   const other = { code: "not_found" as const, message: "No such Task." }
-  expect(needs.said(other, "0.2700.0")).toBe(other)
-  expect(welcomed("0.2700.0").said(param, "0.2700.0")).toBe(param)
-  expect(needs.said(param, "")).toBe(param)
+  expect(needs.said(other, "agents.tasks", "0.2700.0")).toBe(other)
+  expect(welcomed("0.2700.0").said(param, "agents.tasks", "0.2700.0")).toBe(
+    param
+  )
+  expect(needs.said(param, "agents.tasks", "")).toBe(param)
 })
 
-test("an engine without a method says so by its name, or in its words from before `unknown`; a refusal of the method's own is not that", () => {
+test("an engine without a method says so by its name; its words, or a refusal of the method's own, are not that", () => {
   const none = 'There is no method "agents.upload".'
-  expect(lacks({ code: "invalid", message: none }, "agents.upload")).toBe(true)
   expect(
     lacks(
       { code: "invalid", message: "Update Banda.", unknown: "agents.upload" },
       "agents.upload"
     )
   ).toBe(true)
-  expect(lacks({ code: "invalid", message: none }, "agents.keep")).toBe(false)
+  expect(lacks({ code: "invalid", message: none }, "agents.upload")).toBe(false)
+  expect(
+    lacks(
+      { code: "invalid", message: none, unknown: "agents.upload" },
+      "agents.keep"
+    )
+  ).toBe(false)
   expect(
     lacks(
       { code: "invalid", message: "A file can be at most 20 MB." },

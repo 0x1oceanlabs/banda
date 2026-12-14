@@ -1018,8 +1018,8 @@ fn pub_items(code: &str) -> usize {
 // list: kernel-pub-items
 const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/base/src/ids", 4),
-    ("kernel/base/src/lib", 3),
-    ("kernel/base/src/refusal", 19),
+    ("kernel/base/src/lib", 4),
+    ("kernel/base/src/refusal", 20),
     ("kernel/src/access", 34),
     ("kernel/src/api", 14),
     ("kernel/src/apps", 7),
@@ -1044,7 +1044,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/src/lib", 38),
     ("kernel/src/listens", 3),
     ("kernel/src/members", 17),
-    ("kernel/src/methods", 53),
+    ("kernel/src/methods", 51),
     ("kernel/src/module", 30),
     ("kernel/src/named", 7),
     ("kernel/src/outbox", 22),
@@ -1389,6 +1389,46 @@ fn the_count_sees_the_home_read_and_no_comment_nor_test() {
     assert_eq!(reads_home("let h = places.root.join(\"x\");"), 0);
     let code = "// dirs::home_dir()\n#[cfg(test)]\nmod tests {\n    fn t() { dirs::home_dir(); }\n}\nlet h = dirs::home_dir();";
     assert_eq!(reads_home(code), 1);
+}
+
+/// How often `code` tells something by a message's words: what a refusal
+/// is, as what else, is told by its code and its fields (P4-3, #3387).
+fn reads_words(code: &str) -> usize {
+    holds(
+        &cut::code(code),
+        &[
+            ".message.starts_with(",
+            ".message.ends_with(",
+            ".message.contains(",
+        ],
+    )
+}
+
+/// Where Rust outside a `tests/` tells a message by its words, by file and
+/// how often: each a fallback for a Stable that does not say the field,
+/// marked `fallback: Stable <version>`, which `scripts/fallbacks.mjs`
+/// says to remove once a newer Stable is out. A list that only falls.
+// list: kernel-message-words
+const MESSAGE_WORDS: &[(&str, usize)] = &[
+    // A stream called as a call, from an engine without `wants`.
+    ("engine/src/main.rs", 1),
+    // A call that needs a command ID, from an engine without `wants`.
+    ("engine/src/peers.rs", 1),
+];
+
+#[test]
+fn nothing_is_told_by_a_messages_words_but_what_the_list_holds() {
+    let found = counted(&[repository()], |_, _, code| reads_words(code));
+    falls(found, MESSAGE_WORDS, "what tells a message by its words");
+}
+
+#[test]
+fn the_count_sees_a_message_read_and_no_comment_nor_test() {
+    assert_eq!(reads_words("if r.message.starts_with(\"No\") {}"), 1);
+    assert_eq!(reads_words("r.message.ends_with(\".\") || r.message.contains(\"x\")"), 2);
+    assert_eq!(reads_words("if r.unknown.as_deref() == Some(\"x\") {}"), 0);
+    let code = "// r.message.contains(\"x\")\n#[cfg(test)]\nmod tests {\n    fn t() { r.message.contains(\"x\"); }\n}\nr.message.contains(\"x\");";
+    assert_eq!(reads_words(code), 1);
 }
 
 /// The Harnesses' registry, where each Harness Banda knows is a row.
