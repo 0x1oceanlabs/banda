@@ -1261,7 +1261,7 @@ pub fn follow(
     mut emit: impl FnMut(&Look) -> bool,
 ) {
     // One reload waiting is as good as many: the look is read once.
-    let (tell, changes) = std::sync::mpsc::sync_channel::<()>(1);
+    let (tell, changes) = std::sync::mpsc::sync_channel(1);
     if let Some(hyprland) = &hyprland {
         hyprland.on_reload(move || {
             let _ = tell.try_send(());
