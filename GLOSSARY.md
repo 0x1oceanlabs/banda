@@ -333,7 +333,7 @@ to the modules there are.
 | `sharing` | Sharing | All Banda sends anywhere: reports and counts, each only while turned on. |
 | `updates` | Updates | Each machine's own updates of Banda. |
 | `workspaces` | Workspaces | How a machine's Panes are arranged, and the Tiling's actions and keys that move them. |
-| `window` | Window | The window's own actions: the sidebar, the Banda menu and the settings. |
+| `window` | Window | The window's own actions: the sidebar, the drawer, the Banda menu, Quiet, the settings, a Pane popped out, updating and quitting. |
 
 **Host part**:
 An App's code on its host: its handlers, its views, and for an App from

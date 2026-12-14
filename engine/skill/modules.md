@@ -448,7 +448,7 @@ What an Agent in a Task may call as a tool of `banda mcp`:
 
 ## Window (`window`)
 
-The window's own actions: the tiling of columns, Panes and workspaces, the sidebar, the Banda menu and the settings.
+The window's own actions: the sidebar, the drawer, the Banda menu, Quiet, the settings, going to what calls, a Pane popped out into a window of its own, updating and quitting. How the Panes are arranged in a workspace and moved there is `workspaces`'.
 
 Its actions, which `keys.toml` binds by id, with their keys under Banda's own mod, Alt; `keys.toml`'s `mod` moves them:
 

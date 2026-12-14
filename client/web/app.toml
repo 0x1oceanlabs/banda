@@ -6,7 +6,7 @@
 # the Window is neither, but a client's program (ADR 0087, decision 1).
 id = "window"
 name = "Window"
-about = "The window's own actions: the tiling of columns, Panes and workspaces, the sidebar, the Banda menu and the settings."
+about = "The window's own actions: the sidebar, the drawer, the Banda menu, Quiet, the settings, going to what calls, a Pane popped out into a window of its own, updating and quitting. How the Panes are arranged in a workspace and moved there is `workspaces`'."
 version = "0.1.0"
 from-banda = true
 settings = []
