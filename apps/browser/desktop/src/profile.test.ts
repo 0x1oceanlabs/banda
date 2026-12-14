@@ -116,45 +116,45 @@ it("the browser's profile says Chrome, asks the Person once a site, and saves to
 })
 
 /** A download of `url`, as Electron's item is, in short: where it was
- * saved, and what was done to it. */
+ * saved. */
 function fakeItem(url: string) {
-  const done: string[] = []
   const item = Object.assign(new EventEmitter(), {
     saved: "",
-    done,
     getURL: () => url,
     getFilename: () => url.split("/").at(-1)!,
     setSavePath: (path: string) => (item.saved = path),
     getState: () => "progressing",
     getReceivedBytes: () => 0,
     getTotalBytes: () => 0,
-    pause: () => done.push("pause"),
-    resume: () => done.push("resume"),
-    cancel: () => done.push("cancel"),
   })
   return item as typeof item & DownloadItem
 }
 
-/** A profile kept with `mine` as the Person's own pages, and what Banda's
- * page hears of its downloads. */
+/** A profile kept with `mine` as the Person's own pages; what Banda's page
+ * hears of its downloads, and each download of the profile's, refused or
+ * saved where. A download made again comes from no page. */
 function keptWith(mine: (page: { id: number }) => boolean) {
   const fake = fakeProfile()
   const heard: BrowserNews[] = []
+  const downloads: { url: string; refused: boolean; saved: string }[] = []
   const window = {
     webContents: { send: (_: string, news: BrowserNews) => heard.push(news) },
   } as unknown as BrowserWindow
+  const download = (url: string, page?: { id: number }) => {
+    const item = fakeItem(url)
+    let refused = false
+    const event = { preventDefault: () => (refused = true) }
+    fake.events.emit("will-download", event, item, page)
+    downloads.push({ url, refused, saved: item.saved })
+  }
+  Object.assign(fake.profile, { downloadURL: (url: string) => download(url) })
   keepProfile(
     fake.profile,
     () => window,
     async () => false,
     mine
   )
-  const download = (url: string, page = 7) => {
-    const item = fakeItem(url)
-    fake.events.emit("will-download", {}, item, { id: page })
-    return item
-  }
-  return { heard, download }
+  return { heard, downloads, download }
 }
 
 /** The download the first news heard says waits for its Pane. */
@@ -165,11 +165,13 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it("a local file the Person's own tab downloads waits for its Pane: shown, it is not saved; not shown, it is", () => {
-  const { heard, download } = keptWith(() => true)
+it("a local file the Person's own tab downloads waits for its Pane: shown, nothing is saved; not shown, it is", () => {
+  const { heard, downloads, download } = keptWith(() => true)
 
-  const shown = download("file:///home/person/code/main.ts")
-  expect(shown.done).toEqual(["pause"])
+  download("file:///home/person/code/main.ts", { id: 7 })
+  expect(downloads).toEqual([
+    { url: "file:///home/person/code/main.ts", refused: true, saved: "" },
+  ])
   expect(heard).toEqual([
     {
       kind: "file",
@@ -179,41 +181,60 @@ it("a local file the Person's own tab downloads waits for its Pane: shown, it is
     },
   ])
   fileShown(waiting(heard), true)
-  expect(shown.done).toEqual(["pause", "cancel"])
   // Answered once: a second answer finds it waits no more.
   fileShown(waiting(heard), false)
-  expect(shown.done).toEqual(["pause", "cancel"])
+  expect(downloads).toHaveLength(1)
   expect(heard).toHaveLength(1)
 
   heard.length = 0
-  const kept = download("file:///home/person/code/notes.ts")
+  downloads.length = 0
+  download("file:///home/person/code/notes.ts", { id: 7 })
   fileShown(waiting(heard), false)
-  expect(kept.done).toEqual(["pause", "resume"])
+  // Downloaded again, it is saved as it comes.
+  expect(downloads).toEqual([
+    { url: "file:///home/person/code/notes.ts", refused: true, saved: "" },
+    {
+      url: "file:///home/person/code/notes.ts",
+      refused: false,
+      saved: "/home/person/Downloads/notes.ts",
+    },
+  ])
   expect(heard.map((news) => news.kind)).toEqual(["file", "download"])
-  expect(downloaded(kept.saved)).toBe(true)
+  expect(downloaded(downloads[1]!.saved)).toBe(true)
 })
 
 it("a local file no Pane answers for is saved, once a moment passed", () => {
   vi.useFakeTimers()
-  const { heard, download } = keptWith(() => true)
-  const item = download("file:///home/person/code/late.ts")
-  expect(item.done).toEqual(["pause"])
+  const { heard, downloads, download } = keptWith(() => true)
+  download("file:///home/person/code/late.ts", { id: 7 })
+  expect(downloads.map((each) => each.refused)).toEqual([true])
   vi.advanceTimersByTime(2000)
-  expect(item.done).toEqual(["pause", "resume"])
+  expect(downloads.map((each) => each.saved)).toEqual([
+    "",
+    "/home/person/Downloads/late.ts",
+  ])
   expect(heard.map((news) => news.kind)).toEqual(["file", "download"])
 })
 
 it("no Agent's reach and no site's download asks to show a file: each is saved as it comes", () => {
   // A tab lent to a Thread, or one Banda's hands drive, is not the
   // Person's alone.
-  const { heard, download } = keptWith((page) => page.id === 7)
-  const lent = download("file:///home/person/code/main.ts", 8)
+  const { heard, downloads, download } = keptWith((page) => page.id === 7)
+  download("file:///home/person/code/lent.ts", { id: 8 })
   // A site's download, from the Person's own tab.
-  const site = download("https://a.test/main.ts")
-  for (const item of [lent, site]) {
-    expect(item.done).toEqual([])
-    expect(downloaded(item.saved)).toBe(true)
-  }
+  download("https://a.test/site.ts", { id: 7 })
+  expect(downloads).toEqual([
+    {
+      url: "file:///home/person/code/lent.ts",
+      refused: false,
+      saved: "/home/person/Downloads/lent.ts",
+    },
+    {
+      url: "https://a.test/site.ts",
+      refused: false,
+      saved: "/home/person/Downloads/site.ts",
+    },
+  ])
   expect(heard.map((news) => news.kind)).toEqual(["download", "download"])
 })
 
