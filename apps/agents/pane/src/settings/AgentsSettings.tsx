@@ -299,7 +299,7 @@ function StartAccounts({
         </Row>
         <Row
           title="Fallback"
-          about="Where a new Task starts while the default is out of its limits, if it has room. It may be another Agent's."
+          about="Where a new Task starts while the default is out of its limits, if it has room. It may be an account of another Agent, such as Codex."
         >
           <AccountSelect
             label="Fallback account"
