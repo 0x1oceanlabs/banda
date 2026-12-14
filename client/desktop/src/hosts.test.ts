@@ -1153,7 +1153,9 @@ function hostsOn(
 /** The roads this machine's engine holds each machine by, by host key:
  * as it was handed it, or as a test says, for a machine of its network
  * or one it handed on. */
-type Roads = Map<string, { door?: string; relay?: string }>
+/** The roads each machine was handed, and the device its hold goes as
+ * there where it says one (`as`). */
+type Roads = Map<string, { door?: string; relay?: string; as?: string }>
 
 /** This machine's engine, as the hosts use it: for a dial by host key,
  * the device this window is at a machine of its network, and a hold of
@@ -1178,7 +1180,8 @@ const ownEngine = (
     hand: (machine: Machine) =>
       Effect.sync(() => {
         const { door, relay } = machine
-        roads.set(machine.host_key, { door, relay })
+        const as = roads.get(machine.host_key)?.as
+        roads.set(machine.host_key, { door, relay, ...(as && { as }) })
       }),
     again: (hostKey: string) =>
       Effect.gen(function* () {
@@ -1252,7 +1255,14 @@ const fakeHold =
               )
               continue
             }
-            yield* say({ reach: { state: "live", road }, address: url, why })
+            const as = roads.get(hostKey)?.as
+            const device = as === undefined ? {} : { device: as }
+            yield* say({
+              reach: { state: "live", road },
+              address: url,
+              why,
+              ...device,
+            })
             let at: string = url
             while (true) {
               const near: Effect.Effect<string> =
@@ -3361,6 +3371,56 @@ it.live(
         )
         expect(kept.arc.device).toBe("device-here")
         expect(roads.get(key)).toEqual({ relay })
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          hostsOn(fake, {}, "", undefined, KEY, proved, dial, device, roads)
+        )
+      )
+    }).pipe(Effect.scoped),
+  20_000
+)
+
+it.live(
+  "the page comes to a machine as the device the engine's hold went as there, not the one this device keeps, as a machine Add admitted that never joined knows it only so (#3352)",
+  () =>
+    Effect.gen(function* () {
+      const key = "h".repeat(43)
+      const door = yield* doorOf(key)
+      const { port } = door.address() as AddressInfo
+      const relay = yield* relayOf
+      const dial = () => Effect.succeed({ port })
+      // The network moved this window there to the id it has here.
+      const device = (hostKey: string) =>
+        Effect.succeed(hostKey === key ? "device-here" : undefined)
+      // The engine's hold goes there as the device that machine paired,
+      // which it knows the window by, whatever this device keeps.
+      const roads: Roads = new Map([[key, { as: "device-paired-there" }]])
+      const fake = fakeSsh({})
+      const proved = join(fake.dir, "host-keys.json")
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        // Found a relay first, as the page asks.
+        yield* hosts.door(relay, key)
+        yield* hosts.join(
+          {
+            door: relay,
+            hostKey: key,
+            device: "device-9",
+            name: "Arc",
+          },
+          Effect.die("a relay's is not handed")
+        )
+        yield* reaches((host) => host.state === "live")
+        expect(yield* hosts.address("arc")).toMatchObject({
+          door: { device: "device-paired-there", hostKey: key },
+        })
+        const kept = JSON.parse(
+          readFileSync(join(fake.dir, "host-doors.json"), "utf8")
+        )
+        // What this device keeps stays its own; the page goes as the hold.
+        expect(kept.arc.device).toBe("device-here")
+        expect(roads.get(key)).toEqual({ relay, as: "device-paired-there" })
       }).pipe(
         Effect.scoped,
         Effect.provide(
