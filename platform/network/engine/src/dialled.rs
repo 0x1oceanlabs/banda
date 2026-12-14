@@ -671,6 +671,25 @@ impl Dialler {
         }
     }
 
+    /// Closes the connection kept to the machine of `host_key` at `relay`
+    /// for `seed`'s key, as its door refused that key: one being made is
+    /// waited for and closed too. The key is a stranger's there, and a
+    /// connection of it holds its key's one place in the door's pool for
+    /// as long as pairing takes, so no ping by it would reach the hello
+    /// that says it was removed (#3234). Its line dials no more: it is
+    /// refused (`stream`).
+    pub(crate) async fn refused_kept(&self, seed: &Seed, host_key: &str, relay: &str) {
+        let Ok(line) = line(seed, host_key, relay) else {
+            return;
+        };
+        let slot = self.connections.lock().await.get(&line).cloned();
+        if let Some(slot) = slot
+            && let Some(old) = slot.lock().await.take()
+        {
+            old.close(AGAIN, b"refused");
+        }
+    }
+
     /// The slot of `line`'s machine's connection.
     async fn slot(&self, line: &Line) -> Slot {
         let mut connections = self.connections.lock().await;
@@ -892,11 +911,18 @@ mod tests {
             .await
             .unwrap();
         assert!(matches!(reach, Reach::Refused { .. }), "{reach:?}");
-        let line = line(&seed, &host_key, relay).unwrap();
-        let kept = here.0.dialler.slot(&line).await.lock().await.clone();
+        // The door holds one connection of a key it does not know: the
+        // ping by that key is let in, as none of the go's is held.
+        let mut pipe = (near.ping_pipe(&seed, &host_key, relay).await).unwrap();
+        pipe.write_all(b"GET / HTTP/1.1\r\nHost: door\r\nConnection: close\r\n\r\n")
+            .await
+            .unwrap();
+        let mut answered = String::new();
+        let read = pipe.read_to_string(&mut answered);
+        let read = tokio::time::timeout(Duration::from_secs(20), read).await;
         assert!(
-            kept.is_none_or(|kept| kept.close_reason().is_some()),
-            "no open connection is kept for a door that refused"
+            read.is_ok_and(|read| read.is_ok()) && answered.ends_with("the door"),
+            "the ping reaches the door: {answered:?}"
         );
         drop(door);
     }

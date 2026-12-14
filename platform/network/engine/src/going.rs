@@ -395,12 +395,8 @@ impl Paired {
             told: None,
         };
         let went = self::go(by, &dialler.reaches, there, seed, retry).await?;
-        // Refused there, this device's key is a stranger's: the connection
-        // the go made would hold its key's one place in the door's pool
-        // for as long as pairing takes, and no ping would reach the hello
-        // that says so (#3234).
         if let (Reach::Refused { .. }, Some(relay)) = (&went.0, &machine.relay) {
-            dialler.forget_kept(seed, &machine.host_key, relay).await;
+            dialler.refused_kept(seed, &machine.host_key, relay).await;
         }
         Ok(went)
     }
