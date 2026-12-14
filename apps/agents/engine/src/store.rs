@@ -1415,16 +1415,19 @@ pub(crate) fn read_item(row: &Row<'_>) -> rusqlite::Result<Item> {
 }
 
 /// The latest `most` Questions `app` asked in this Project's Tasks, the
-/// latest first, each with its Task and that Task's title. A fork's copy
-/// of one is left out while its source holds the same Question, asked at
-/// the same time, and the fork answered none of it after it was made.
+/// latest first, each with its Task and that Task's title; with `on`,
+/// those that decide it, its case aside, as a forge's page reads alike in
+/// any (`decisions::subject`). A fork's copy of one is left out while its
+/// source holds the same Question, asked at the same time, and the fork
+/// answered none of it after it was made.
 pub fn asked_by(
     sql: &Connection,
     app: &str,
+    on: Option<&str>,
     most: u32,
 ) -> Result<Vec<(ThreadId, String, Item)>, Error> {
     let mut asked = sql.prepare(ASKED_BY_APP)?;
-    let rows = asked.query_map(params![app, most], |row| {
+    let rows = asked.query_map(params![app, most, on], |row| {
         Ok((row.get(5)?, row.get(6)?, read_item(row)?))
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -1943,13 +1946,15 @@ pub fn turn_calls(
     Ok((own, of(LANE_EDIT)?))
 }
 
-/// The Questions `?1` asked, the latest `?2` first; see [`asked_by`]. It
-/// names the kind in the words of the index of questions, which it scans
-/// so, and finds a source's copy by that index too.
+/// The Questions `?1` asked, the latest `?2` first, on `?3` if it is
+/// bound; see [`asked_by`]. It names the kind in the words of the index
+/// of questions, which it scans so, and finds a source's copy by that
+/// index too.
 const ASKED_BY_APP: &str = "SELECT i.id, i.turn, i.author, i.at, i.body, i.thread, t.title \
      FROM agents_items i JOIN agents_threads t ON t.id = i.thread \
      WHERE json_extract(i.body, '$.kind') = 'question' \
      AND json_extract(i.body, '$.app') = ?1 \
+     AND (?3 IS NULL OR json_extract(i.body, '$.on') = ?3 COLLATE NOCASE) \
      AND NOT (t.forked_from IS NOT NULL \
           AND COALESCE(json_extract(i.body, '$.answered_at'), 0) <= t.created_at \
           AND EXISTS (SELECT 1 FROM agents_items s WHERE s.thread = t.forked_from \
@@ -3162,7 +3167,7 @@ mod tests {
         let read = plan(&asked, &[&"t", &"open"]);
         assert!(read.contains("agents_items_questions"), "{read}");
         // The decisions of a Project, by the same index alone.
-        let read = plan(ASKED_BY_APP, &[&"agents.asks", &50]);
+        let read = plan(ASKED_BY_APP, &[&"agents.asks", &50, &None::<String>]);
         assert!(read.contains("agents_items_questions"), "{read}");
         let read = plan(LATEST_MESSAGE, &[&"t"]);
         assert!(read.contains("agents_turns_by_thread"), "{read}");
@@ -3632,6 +3637,7 @@ mod tests {
                     answered_by: None,
                     answered_at: None,
                     about: None,
+                    on: None,
                     note: None,
                     held: None,
                 },
@@ -4013,6 +4019,7 @@ mod tests {
             answered_by: None,
             answered_at: None,
             about: None,
+            on: None,
             note: None,
             held: None,
         }

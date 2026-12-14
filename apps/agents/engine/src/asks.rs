@@ -161,7 +161,7 @@ fn ask(tx: &mut Tx<'_>, event: &Event) -> Result<Option<&'static str>, Error> {
 /// What a Question an App or the engine asks says: its title, its quiet
 /// line, its answers, a form, a held message's line (`Asking::held`), the
 /// account it moves Tasks to (`switch_asks.rs`), and what it is about
-/// (`own_asks.rs`).
+/// and what it decides (`own_asks.rs`).
 #[derive(Default)]
 pub(crate) struct Ask {
     pub title: String,
@@ -171,6 +171,7 @@ pub(crate) struct Ask {
     pub held: Option<String>,
     pub moves_to: Option<String>,
     pub about: Option<String>,
+    pub on: Option<String>,
 }
 
 /// One answer of such a Question: `always` when it holds for next time.
@@ -200,6 +201,7 @@ pub(crate) fn write(
         held,
         moves_to,
         about,
+        on,
     } = asked;
     let app = Some(app);
     let fact = Fact::QuestionAsked {
@@ -218,6 +220,7 @@ pub(crate) fn write(
         note: note.clone(),
         moves_to: moves_to.clone(),
         about: about.clone(),
+        on: on.clone(),
     };
     let item = Item {
         id: ask,
@@ -242,6 +245,7 @@ pub(crate) fn write(
             answered_by: None,
             answered_at: None,
             about,
+            on,
         },
     };
     store::insert_item(tx.sql(), thread, &item, None)?;

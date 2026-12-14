@@ -612,6 +612,7 @@ dependencies = [
  "axum",
  "banda-bytes",
  "banda-environments",
+ "banda-forge",
  "banda-harnesses",
  "banda-kernel",
  "banda-look",

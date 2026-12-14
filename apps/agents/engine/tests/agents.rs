@@ -12575,7 +12575,7 @@ async fn another_task_reads_what_the_person_decided() {
 
     let (_, other) = world.finish(None, "hi there").await;
     let decisions = || async {
-        let read = world.call(agent_of(&other), "agents.decisions", Value::Null);
+        let read = world.call(agent_of(&other), "agents.decisions", json!({}));
         read.await.unwrap()["decisions"].clone()
     };
     let open = decisions().await;
@@ -12630,6 +12630,81 @@ async fn another_task_reads_what_the_person_decided() {
     assert_eq!(
         (&left[0]["task"], &left[0]["answer"]),
         (&forked["thread"], &json!("Three columns"))
+    );
+}
+
+/// A decision is on a pull request's or an issue's page, in its one form
+/// (#3445): another Task reads those on it, whatever the case it writes,
+/// and one that asks on it again is asked all the same and told the
+/// answer given before. Anything else is refused, a bare `#12` too.
+#[tokio::test]
+async fn a_decision_is_read_by_what_it_is_on() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, view) = world.finish(None, "remember apples").await;
+    let choices = json!([{ "name": "Merge" }, { "name": "Wait" }]);
+    let on = "https://github.com/Owner/Name/pull/12#issuecomment-1";
+    let first =
+        json!({ "title": "Merge it?", "about": "It is green.", "choices": choices, "on": on });
+    let told = (world.call(agent_of(&view), "agents.ask", first).await).unwrap();
+    assert!(!told.as_str().unwrap().contains("before"), "{told}");
+    let view = world.until(&task, |v| own_asked(v).is_some()).await;
+    let (item, ..) = own_asked(&view).unwrap();
+
+    let (other, view) = world.finish(None, "hi there").await;
+    let agent = agent_of(&view);
+    let decisions_on = |on: &str| {
+        let read = world.call(agent, "agents.decisions", json!({ "on": on }));
+        async { read.await.map(|read| read["decisions"].clone()) }
+    };
+    let found = decisions_on("https://github.com/owner/name/pull/12")
+        .await
+        .unwrap();
+    assert_eq!(found.as_array().unwrap().len(), 1, "{found}");
+    assert_eq!(found[0]["on"], "https://github.com/Owner/Name/pull/12");
+    let none = decisions_on("https://github.com/owner/name/issues/13")
+        .await
+        .unwrap();
+    assert_eq!(none, json!([]));
+    for bad in ["#12", "the merge"] {
+        let refused = decisions_on(bad).await.unwrap_err();
+        assert!(
+            refused.message.contains("pull request's or issue's page"),
+            "{refused:?}"
+        );
+        let ask = json!({ "title": "Merge?", "about": "Green.", "choices": choices, "on": bad });
+        assert!(
+            (world.call(agent, "agents.ask", ask).await).is_err(),
+            "{bad}"
+        );
+    }
+
+    // Asked again before either is answered, it is asked all the same;
+    // answered the later first, what the Person answered last stands.
+    let again = json!({ "title": "Merge now?", "about": "Still green.", "choices": choices,
+        "on": "https://github.com/owner/name/issues/12" });
+    (world.call(agent, "agents.ask", again).await).unwrap();
+    let view = world.until(&other, |v| own_asked(v).is_some()).await;
+    let (later, ..) = own_asked(&view).unwrap();
+    let both = decisions_on(on).await.unwrap();
+    assert_eq!(
+        both.as_array().unwrap().len(),
+        2,
+        "asked all the same: {both}"
+    );
+    assert_eq!(both[0]["title"], "Merge now?", "the latest first");
+    for (item, answer) in [(later, "1"), (item, "2")] {
+        let answer = json!({ "item": item, "choice": "accept", "values": { "answer": answer } });
+        (world.call(world.person(), "agents.answer", answer).await).unwrap();
+    }
+    let third =
+        json!({ "title": "Merge at last?", "about": "Green.", "choices": choices, "on": on });
+    let told = (world.call(agent, "agents.ask", third).await).unwrap();
+    let told = told.as_str().unwrap();
+    assert!(
+        told.starts_with("Asked before in the Task")
+            && told.contains("Your Person answered \"Merge it?\": Wait. The latest answer stands."),
+        "{told}"
     );
 }
 

@@ -637,6 +637,10 @@ pub struct Exit {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[ts(export, export_to = "agents/")]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a Question's asker fields grow it; boxed whole in #3530"
+)]
 pub enum Body {
     Message {
         text: String,
@@ -768,6 +772,12 @@ pub enum Body {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         about: Option<String>,
+        /// What it decides, by its one form: a pull request's or an
+        /// issue's page (`banda_forge`), so another Task finds it by that
+        /// (#3445).
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<String>,
     },
     /// A line from Banda about the Thread, such as a session the
     /// Harness could not continue.
@@ -2166,6 +2176,9 @@ pub enum Fact {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         about: Option<String>,
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<String>,
     },
     #[serde(rename = "question.answered")]
     QuestionAnswered {

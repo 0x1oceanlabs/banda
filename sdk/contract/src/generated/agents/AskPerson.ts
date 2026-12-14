@@ -7,8 +7,7 @@ import type { ThreadId } from "./ThreadId";
  */
 export type AskPerson = { 
 /**
- * The Task that asks, when a Person asks for it: an Agent's is its
- * own.
+ * The Task that asks, if a Person asks: an Agent's is its own.
  */
 task: ThreadId | null, 
 /**
@@ -17,12 +16,16 @@ task: ThreadId | null,
 title: string, 
 /**
  * What it is about, for one who read nothing of your Task: what is
- * decided, what each answer leads to. Markdown, as a reply: a table,
- * a picture by its path, a `mermaid` block.
+ * decided, what each answer leads to. Markdown: a table, a picture by
+ * its path, a `mermaid` block.
  */
 about: string, 
 /**
- * The answers, two to eight. Your Person may always answer in their
- * own words.
+ * Two to eight answers. Your Person may always answer in their own
+ * words.
  */
-choices: Array<AskChoice>, };
+choices: Array<AskChoice>, 
+/**
+ * Its PR's or issue's page.
+ */
+on?: string, };

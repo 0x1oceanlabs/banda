@@ -13,7 +13,7 @@ name: string,
  */
 note: string | null, 
 /**
- * What it looks like, in markdown: a mock's picture, a table, code.
+ * What it looks like, in markdown: a mock's picture, a table.
  */
 preview: string | null, 
 /**

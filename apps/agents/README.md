@@ -688,6 +688,12 @@ PR.
   the fork answered none of it. So another Task reads an answer, with
   `banda decisions`, rather than having it typed again: a tool an Agent
   uses seldom, which `banda mcp` does not list (the tools' budget).
+  A Question says what it decides with `on`, a pull request's or an
+  issue's page, made whole by `banda_forge` (`PullRef::url`, an issue's
+  as a pull request's) and refused in any other form, a bare `#12` too;
+  `decisions { on }` reads those on it, its case aside. One asked again
+  on the same page is asked all the same, and `ask` tells the Agent the
+  answer given last on it: the latest stands.
 - **A Question is one module** (`questions.rs`): asking it, its answer and
   its close, with their rules, writes and facts; `live.rs` holds the
   Harness's wait for the answer and a form's secrets.

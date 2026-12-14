@@ -36,6 +36,12 @@ pub fn parse_url(text: &str) -> Option<PullRef> {
     parse_at(text, "pull")
 }
 
+/// A pull request's or an issue's URL, either: what names a subject
+/// that may be either.
+pub fn parse_page(text: &str) -> Option<PullRef> {
+    parse_url(text).or_else(|| parse_issue_url(text))
+}
+
 /// An issue's URL, `https://github.com/owner/name/issues/595`, with
 /// anything after its number.
 pub fn parse_issue_url(text: &str) -> Option<PullRef> {
@@ -95,6 +101,10 @@ mod tests {
         let issue = parse_issue_url("https://github.com/O/r/issues/7#note").unwrap();
         assert_eq!((issue.repo.as_str(), issue.number), ("O/r", 7));
         assert_eq!(issue.url(), "https://github.com/O/r/pull/7");
+        assert_eq!(
+            parse_page("https://github.com/O/r/issues/7").as_ref(),
+            Some(&issue)
+        );
         assert_eq!(parse_url(&issue.url()), Some(issue));
         assert!(parse_issue_url("https://github.com/o/r/pull/7").is_none());
         assert!(parse_issue_url("https://github.com/o/r/issues/0").is_none());

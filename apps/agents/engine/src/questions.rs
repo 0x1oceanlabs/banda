@@ -122,6 +122,7 @@ pub fn ask(
         app: None,
         moves_to: None,
         about: None,
+        on: None,
         note: None,
     };
     let body = Body::Question {
@@ -140,6 +141,7 @@ pub fn ask(
         answered_by: None,
         answered_at: None,
         about: None,
+        on: None,
         note: None,
         held: None,
     };
@@ -741,6 +743,7 @@ mod tests {
             answered_by: None,
             answered_at: None,
             about: None,
+            on: None,
             note: None,
             held: None,
         }

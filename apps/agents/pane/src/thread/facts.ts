@@ -88,6 +88,7 @@ export function startedBy(fact: Fact, event: Event): Item | undefined {
         held,
         moves_to,
         about,
+        on,
       } = fact.payload
       const body: Body = {
         kind: "question",
@@ -111,6 +112,8 @@ export function startedBy(fact: Fact, event: Event): Item | undefined {
         ...(moves_to && { moves_to }),
         // What it is about, in the asker's words (ADR 0191).
         ...(about && { about }),
+        // What it decides, a pull request's or an issue's page (#3445).
+        ...(on && { on }),
       }
       return at(item, body, turn)
     }

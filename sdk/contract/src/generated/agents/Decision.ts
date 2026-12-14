@@ -21,6 +21,10 @@ item: ItemId, title: string,
  */
 about?: string, 
 /**
+ * What it decides: a pull request's or an issue's page.
+ */
+on?: string, 
+/**
  * The answers it offered, by name.
  */
 answers: Array<string>, 
