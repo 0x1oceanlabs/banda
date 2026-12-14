@@ -21,7 +21,16 @@ data: string,
  * in. The JPEG has as many pixels while the page moves, and
  * more once it is still, for a finer screen.
  */
-width: number, height: number, } | { "kind": "page", url: string, title: string, back?: boolean, forward?: boolean, } | { "kind": "state", 
+width: number, height: number, } | { "kind": "page", url: string, title: string, 
+/**
+ * Whether Back goes anywhere: not known from a driver older
+ * than #3479, and a Pane then keeps the button lit.
+ */
+back?: boolean, 
+/**
+ * Whether Forward goes anywhere, as `back`.
+ */
+forward?: boolean, } | { "kind": "state", 
 /**
  * The Agent whose call came to the tab last, and its step. It
  * stays after that Agent's turn ended: the watcher knows which
