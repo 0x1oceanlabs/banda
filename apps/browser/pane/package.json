@@ -4,7 +4,7 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-  "description": "The browser's Pane: Chromium pages in the window, for the Person and their Projects' Agents (ADR 0013, ADR 0083).",
+  "description": "The browser's Pane: the Person's tabs in the window, and the Agents' tabs a machine runs (ADR 0013, ADR 0083, ADR 0132).",
   "exports": {
     ".": "./src/index.ts",
     "./desktop": "./src/desktop.ts"

@@ -313,7 +313,7 @@ to the modules there are.
 | Module | The Person calls it | What it owns |
 | --- | --- | --- |
 | `agents` | Tasks | Tasks with their Agents: what each says and does, and what it asks the Person. |
-| `browser` | Browser | Chromium pages in the window: the Person's tabs, and each Project's Agents'. |
+| `browser` | Browser | Chromium pages: the Person's tabs in the window, and an Agent's tabs in a Chromium of its Project's machine, which any client watches. |
 | `clock` | Clock | The day and the time on the bar. |
 | `files` | Files | Any folder and its files: shown, previewed, edited, moved and found. |
 | `git` | Git | A Project's folder as git sees it: its changes, commits and branches. |
