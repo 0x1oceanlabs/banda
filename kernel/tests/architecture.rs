@@ -136,29 +136,10 @@ const NOT_THE_PRODUCT: [&str; 10] = [
     "without_tasks",
 ];
 
-/// Where a file of the kernel says a word of the product and means
-/// another thing: each word there is left out of its count.
-const MEANS_ANOTHER: [(&str, &str); 8] = [
-    // A file's copy, made beneath a folder: no Task's Copy.
-    ("kernel/src/host/beneath.rs", "copy"),
-    ("kernel/src/host.rs", "copy"),
-    // A Project's data copied whole into another folder, and the copy of
-    // a database that a store's change starts from.
-    ("kernel/src/old.rs", "copy"),
-    ("kernel/src/store.rs", "copy"),
-    ("kernel/src/store/before.rs", "copy"),
-    ("kernel/src/outbox.rs", "copy"),
-    // A Project kept on two machines, in a refusal: "keep one copy".
-    ("kernel/src/handed.rs", "copy"),
-    // A subscription's tokio task.
-    ("kernel/src/api.rs", "task"),
-];
-
 /// How often `code` says a word of the product as it runs: each part of
 /// a name (`ProjectCopy`, `in_thread`, `PANE_VARIABLE`) and each word of
-/// a string, not a comment's, nor a `#[derive(…)]`'s `Copy`; and not the
-/// words in `apart`, with their plurals.
-fn product_words(code: &str, apart: &[&str]) -> usize {
+/// a string, not a comment's, nor a `#[derive(…)]`'s `Copy`.
+fn product_words(code: &str) -> usize {
     let mut whole = cut::spoken(code).join("\n");
     while let Some(at) = whole.find("#[derive(") {
         let end = whole[at..]
@@ -169,22 +150,10 @@ fn product_words(code: &str, apart: &[&str]) -> usize {
     for name in NOT_THE_PRODUCT {
         whole = whole.replace(name, " ");
     }
-    (whole.split(|c: char| !(c.is_alphanumeric() || c == '_')))
-        .flat_map(|name| name.split('_'))
+    (whole.split(|c: char| !c.is_alphanumeric()))
         .flat_map(parts)
-        .map(|part| part.to_lowercase())
-        .filter(|word| PRODUCT_WORDS.contains(&word.as_str()))
-        .filter(|word| !apart.iter().any(|apart| singular(word) == *apart))
+        .filter(|part| PRODUCT_WORDS.contains(&part.to_lowercase().as_str()))
         .count()
-}
-
-/// A product word without its plural.
-fn singular(word: &str) -> &str {
-    match word {
-        "copies" => "copy",
-        "harnesses" => "harness",
-        word => word.strip_suffix('s').unwrap_or(word),
-    }
 }
 
 /// The words of a name in camel case: `ProjectCopy` is `Project` and
@@ -265,13 +234,7 @@ fn the_kernel_says_the_products_words_only_where_the_list_holds() {
     let kernel = repository().join("kernel");
     let found = counted(
         &[kernel.join("src"), kernel.join("base/src")],
-        |name, _, code| {
-            let apart: Vec<&str> = (MEANS_ANOTHER.iter())
-                .filter(|(file, _)| *file == name)
-                .map(|(_, word)| *word)
-                .collect();
-            product_words(code, &apart)
-        },
+        |_, _, code| product_words(code),
     );
     falls(
         found,
@@ -284,23 +247,21 @@ fn the_kernel_says_the_products_words_only_where_the_list_holds() {
 fn the_count_sees_the_products_words_in_names_and_strings_alone() {
     assert_eq!(parts("ProjectCopy"), ["Project", "Copy"]);
     assert_eq!(parts("HTTPServer"), ["HTTP", "Server"]);
-    let words = |code| product_words(code, &[]);
-    assert_eq!(words("let a = in_thread(PANE_VARIABLE);"), 2);
-    assert_eq!(words(r#"let a = "A Task works in its Copy.";"#), 2);
-    assert_eq!(words("let threads = return_turn(); let b = TurnedOff;"), 2);
-    // A word is counted lower too; one a file means otherwise is left.
-    assert_eq!(words("let own_copy = COPIES.join(copies);"), 3);
+    assert_eq!(product_words("let a = in_thread(PANE_VARIABLE);"), 2);
+    assert_eq!(product_words(r#"let a = "A Task works in its Copy.";"#), 2);
     assert_eq!(
-        product_words("let copy = Copies; task.abort();", &["copy"]),
-        1
+        product_words("let threads = return_turn(); let b = TurnedOff;"),
+        2
     );
+    // A word is counted lower too.
+    assert_eq!(product_words("let own_copy = COPIES.join(copies);"), 3);
     // A comment after code says nothing; a string's `//` is no comment.
-    assert_eq!(words(r#"let a = 1; // a Thread"#), 0);
-    assert_eq!(words(r#"let a = "https://a/Pane";"#), 1);
+    assert_eq!(product_words(r#"let a = 1; // a Thread"#), 0);
+    assert_eq!(product_words(r#"let a = "https://a/Pane";"#), 1);
     let rust = "thread_local! {}\nlet a = writer.thread().id();\n#[derive(\n    Clone,\n    Copy,\n)]\nstruct A;\nstd::thread::spawn(f);\ntokio::task::spawn_blocking(g);\nstd::fs::copy(a, b);\nfn f<T: Copy + Eq>() {}";
-    assert_eq!(words(rust), 0);
+    assert_eq!(product_words(rust), 0);
     let quiet = "// a Thread\nlet a = 1;\n#[cfg(test)]\nmod tests {\n    fn t() { \"Task\"; }\n}";
-    assert_eq!(words(quiet), 0);
+    assert_eq!(product_words(quiet), 0);
 }
 
 /// A module writes its own tables only: the event log, the receipts and the
