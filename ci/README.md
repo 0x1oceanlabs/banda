@@ -298,8 +298,10 @@ what GitHub leaves undone (#2563):
 
 ## Caches
 
-GitHub keeps 10 GB of Actions caches for the repository, and past that
-deletes those used least lately, main's too. The tests'
+GitHub keeps 50 GB of Actions caches for the repository (10 GB until
+2026-12-14; the limit is set on the enterprise, the organization and the
+repository, and what is kept above 10 GB is paid for by the GB), and past
+that deletes those used least lately, main's too. The tests'
 `Swatinem/rust-cache` entries (`macos-test`, `windows-test`,
 `windows-check`, and `linux`, which `check`'s `rust` saves and every
 Linux part reads) are saved only from main (`save-if`), and a PR's run
