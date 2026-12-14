@@ -565,27 +565,39 @@ pub const INSTALL: &str = if cfg!(windows) {
 
 /// A `git` on this computer, with none run to look: on macOS `/usr/bin/git`
 /// is a stub that opens Apple's installer when it runs, and counts only
-/// once Apple's tools are there.
+/// once Apple's tools are there ([`stub`]).
 pub fn found() -> Option<PathBuf> {
     let found = banda_kernel::host::programs(NAME.as_ref(), &banda_kernel::host::path());
-    let stub = |path: &Path| {
-        cfg!(target_os = "macos")
-            && path == Path::new("/usr/bin/git")
-            && ![
-                "/Library/Developer/CommandLineTools",
-                "/Applications/Xcode.app/Contents/Developer",
-            ]
-            .iter()
-            .any(|tools| Path::new(tools).join("usr/bin/git").is_file())
-    };
     found.into_iter().find(|path| !stub(path))
+}
+
+/// Whether `path` is macOS's `/usr/bin/git` while Apple's tools are not
+/// there: a stub that opens their installer when it runs, and runs no git.
+fn stub(path: &Path) -> bool {
+    cfg!(target_os = "macos")
+        && path == Path::new("/usr/bin/git")
+        && ![
+            "/Library/Developer/CommandLineTools",
+            "/Applications/Xcode.app/Contents/Developer",
+        ]
+        .iter()
+        .any(|tools| Path::new(tools).join("usr/bin/git").is_file())
 }
 
 /// git in `dir` as every git starts: as [`EVERY`] says, taking nothing
 /// [`ELSEWHERE`], found as the host finds the engine's own programs, and
 /// stopped once its caller lets go of it ([`banda_kernel::host::own`]).
+/// macOS's [`stub`] it never starts, so Banda's own git opens no installer
+/// by itself: it is not there, as on a Linux without git, and Agent setup
+/// says so (#449).
 fn base(dir: &Path) -> io::Result<Command> {
-    let mut git = banda_kernel::host::own("git")?;
+    let mut git = banda_kernel::host::own(NAME)?;
+    if stub(Path::new(git.as_std().get_program())) {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "git here is Apple's stand-in: the Command Line Tools are not installed.",
+        ));
+    }
     git.current_dir(dir).envs(EVERY);
     for name in ELSEWHERE {
         git.env_remove(name);
