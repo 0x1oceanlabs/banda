@@ -104,7 +104,19 @@ export function SetupSheet({
         <ol className="flex flex-col divide-y">
           {setup.steps.map((step) => (
             // Its head says why it stopped already, where it does.
-            <Step key={step.id} step={step} note={step.note !== head.says} />
+            <Step
+              key={step.id}
+              step={step}
+              note={step.note !== head.says}
+              // Ready without it, a step not done is run alone from its
+              // own row: the sheet's button is Done then (#3359).
+              again={
+                setup.ready && !setup.running && step.state !== "done"
+                  ? () => void act(onStart)
+                  : undefined
+              }
+              busy={busy}
+            />
           ))}
         </ol>
         {children?.(act, busy)}
@@ -166,7 +178,18 @@ const MARK = {
   failed: <CircleXIcon className="text-destructive" />,
 } as const
 
-function Step({ step, note }: { step: StepOf; note: boolean }) {
+function Step({
+  step,
+  note,
+  again,
+  busy,
+}: {
+  step: StepOf
+  note: boolean
+  /** Runs it alone, where it can be. */
+  again?: () => void
+  busy: boolean
+}) {
   const word = stepWord(step)
   return (
     <li className="flex gap-3 py-2.5 [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0">
@@ -202,7 +225,25 @@ function Step({ step, note }: { step: StepOf; note: boolean }) {
           />
         )}
         {note && step.note && (
-          <span className="text-meta text-destructive">{step.note}</span>
+          <span
+            className={cn(
+              "mt-1.5 text-meta text-muted-foreground",
+              step.state === "failed" && "text-destructive"
+            )}
+          >
+            {step.note}
+          </span>
+        )}
+        {again && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="mt-2 self-start"
+            disabled={busy}
+            onClick={again}
+          >
+            {step.state === "failed" ? "Try again" : "Set up"}
+          </Button>
         )}
       </div>
     </li>

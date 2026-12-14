@@ -79,8 +79,10 @@ export function headOf(setup: Setup): { title: string; says: string } {
       says: `${stopped.name} did not finish. You can try again.`,
     }
   const left = setup.steps.filter((step) => step.state !== "done")
-  return {
-    title: `Set up ${name}`,
-    says: `${left.length === 1 ? "One step" : `${left.length} steps`}, a few minutes. Banda runs them, and asks you only to sign in.`,
-  }
+  const steps = left.length === 1 ? "One step" : `${left.length} steps`
+  // Git's install asks the system, in its own window (#3359).
+  const asks = left.some((step) => step.id === "git")
+    ? "Banda runs them: you answer your system once, and sign in."
+    : "Banda runs them, and asks you only to sign in."
+  return { title: `Set up ${name}`, says: `${steps}, a few minutes. ${asks}` }
 }

@@ -539,11 +539,36 @@ pub fn remove_stale_lock(lock: &Path, started: SystemTime) -> bool {
 /// called.
 pub const NAME: &str = "git";
 
+/// How macOS's install waits for Apple's installer (#3359), in `sh`, given
+/// `app`, the installer's path as `pgrep -f` matches it (one letter in
+/// brackets, so it matches no shell that runs this, whose line holds it),
+/// `has`, whether Git is there, `every`, the
+/// seconds between two looks, and `grace`, how many looks it may be gone:
+/// it ends once Git is there; it fails once the installer was seen and has
+/// been gone `grace` looks in a row with no Git, as when the Person closed
+/// Apple's window; one never seen it waits for, as before, until Stop. The
+/// installer shows the download and the install until they end, so a slow
+/// one is never taken for a refusal.
+macro_rules! apple_wait {
+    () => {
+        "seen=; gone=0; until has; do \
+           if pgrep -f \"$app\" >/dev/null; then seen=1; gone=0; \
+           elif [ -n \"$seen\" ]; then gone=$((gone + 1)); \
+             if [ \"$gone\" -ge \"$grace\" ]; then \
+               echo 'Apple’s installer closed, and Git is not installed.'; exit 3; fi; \
+           fi; \
+           sleep \"$every\"; \
+         done"
+    };
+}
+
 /// Git's install on this system (ADR 0140, decision 5): the one step that
 /// may ask the system for a right, each in the system's own dialog.
 /// - Windows: winget, for the Person alone where it allows it, else for
 ///   the machine, which Windows asks to allow.
-/// - macOS: Apple's own tools, in Apple's dialog, waited for.
+/// - macOS: Apple's own tools, in Apple's dialog, waited for until they
+///   are there or the Person closed it ([`apple_wait`]): looked at every
+///   5 s, and gone a minute.
 /// - Linux: the system's package manager through `pkexec`, which asks for
 ///   the password in a dialog of its own.
 pub const INSTALL: &str = if cfg!(windows) {
@@ -551,8 +576,12 @@ pub const INSTALL: &str = if cfg!(windows) {
      '--accept-package-agreements','--accept-source-agreements','--disable-interactivity'; \
      winget @a --scope user; if ($LASTEXITCODE -ne 0) { winget @a }; exit $LASTEXITCODE"
 } else if cfg!(target_os = "macos") {
-    "xcode-select --install 2>&1; echo 'Waiting for Apple’s installer to finish.'; \
-     until [ -x \"$(xcode-select -p 2>/dev/null)/usr/bin/git\" ]; do sleep 5; done"
+    concat!(
+        "xcode-select --install 2>&1; echo 'Waiting for Apple’s installer to finish.'; \
+         app='/System/Library/CoreServices/[I]nstall Command Line Developer Tools.app/'; \
+         has() { [ -x \"$(xcode-select -p 2>/dev/null)/usr/bin/git\" ]; }; every=5; grace=12; ",
+        apple_wait!()
+    )
 } else {
     "say() { echo \"Install Git with your system's package manager, then try again.\"; exit 1; }; \
      command -v pkexec >/dev/null || say; \
@@ -880,6 +909,59 @@ fn os(bytes: Vec<u8>) -> io::Result<OsString> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// macOS's wait for Apple's installer (#3359), with a stand-in for it:
+    /// a process whose line holds its case's marker, alive as long as it is
+    /// given.
+    #[cfg(unix)]
+    #[test]
+    fn the_wait_for_apples_installer_ends_on_git_and_fails_only_once_it_closed() {
+        use std::time::{Duration, Instant};
+        let dir = std::env::temp_dir().join(format!("banda-apple-wait-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // How it ends: its code, or none when it still waits after `wait`.
+        let ends = |case: &str, installer: Option<f32>, git_at: Option<f32>, wait: f32| {
+            let marker = format!("banda-stand-in-{case}-{}", std::process::id());
+            let git = dir.join(case);
+            let mut line = format!(
+                "app='[{}]{}'; has() {{ [ -e '{}' ]; }}; every=0.05; grace=6; ",
+                &marker[..1],
+                &marker[1..],
+                git.display()
+            );
+            if let Some(lives) = installer {
+                line += &format!("(sh -c 'sleep {lives}' {marker} &); sleep 0.1; ");
+            }
+            if let Some(at) = git_at {
+                line += &format!("(sleep {at}; touch '{}') & ", git.display());
+            }
+            line += apple_wait!();
+            let mut run = std::process::Command::new("sh")
+                .args(["-c", &line])
+                .spawn()
+                .unwrap();
+            let since = Instant::now();
+            while since.elapsed() < Duration::from_secs_f32(wait) {
+                if let Some(status) = run.try_wait().unwrap() {
+                    return status.code();
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            run.kill().unwrap();
+            run.wait().unwrap();
+            None
+        };
+        // Closed with no Git: refused, once it has been gone a while.
+        assert_eq!(ends("closed", Some(0.3), None, 5.0), Some(3));
+        // Git comes while it runs, or soon after it ends: done.
+        assert_eq!(ends("installed", Some(1.0), Some(0.3), 5.0), Some(0));
+        assert_eq!(ends("after", Some(0.2), Some(0.4), 5.0), Some(0));
+        // Still running, however long: it waits.
+        assert_eq!(ends("slow", Some(3.0), None, 1.5), None);
+        // Never seen: it waits, as before.
+        assert_eq!(ends("unseen", None, None, 1.0), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     /// A listing as `git config --show-scope -z` writes it, the probe
     /// first.

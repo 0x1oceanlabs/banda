@@ -12,7 +12,8 @@ export type StepOf = {
   /** What it is for, in one line. */
   says: string
   state: "waiting" | "running" | "asks" | "done" | "failed"
-  /** Why it stopped. */
+  /** What it says of where it is: why it stopped, or what the Person
+   * does for it. */
   note?: string
   /** What it says of itself in place of its state's word. */
   word?: string
