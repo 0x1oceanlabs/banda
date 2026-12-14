@@ -19,13 +19,22 @@
 //
 // A list that rises, or whose marker goes, needs a commit of its PR with a
 // trailer that names it and Roma's word, where he gave it:
-// `List-Raise: <name>, <Roma's word>`.
+// `List-Raise: <name>, <Roma's word>`. The word is one of three forms, and
+// any other is refused (#3388):
+//
+// - `Roma <YYYY-MM-DD>, <where>` or `Roma <YYYY-MM-DD>: «<his words>» (<where>)`;
+// - `ADR <n>, accepted by Roma <YYYY-MM-DD>`, an ADR the index calls standing;
+// - a link to a comment on GitHub, `…/issues/<n>#issuecomment-<id>`.
+//
+// The check holds the word's form, not its truth: ci/watch.sh brings each
+// week's rises to Roma, who reads them.
 //
 //   node scripts/lists.mjs             against the merge base with origin/main
 //   node scripts/lists.mjs --base REV  against REV, as `ci` runs it (HEAD^1, main)
 //   LIST_RAISE="<trailers>" node scripts/lists.mjs …   the trailers' values, a line each
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 
 const git = (...args) =>
   execFileSync("git", args, { encoding: "utf8" }).trimEnd()
@@ -140,54 +149,93 @@ function lists(rev) {
   return found
 }
 
-const args = process.argv.slice(2)
-const at = args.indexOf("--base")
-if (at >= 0 && !args[at + 1]) throw new Error("--base needs a revision")
-const rev = git(
-  "rev-parse",
-  "--verify",
-  `${at >= 0 ? args[at + 1] : git("merge-base", "origin/main", "HEAD")}^{commit}`
-)
+const DATE = String.raw`\d{4}-\d{2}-\d{2}`
+const DATED = new RegExp(String.raw`^Roma,? (${DATE})[,:] *\S`)
+const ADR = new RegExp(String.raw`^ADR 0*(\d+), accepted by Roma (${DATE})\b`)
+const COMMENT_LINK =
+  /^https:\/\/github\.com\/0x1oceanlabs\/banda\/(?:issues|pull)\/\d+#issuecomment-\d+\b/
 
-const said = new Map()
-for (const value of (process.env.LIST_RAISE ?? "").split("\n")) {
-  const [name, ...word] = value.split(",")
-  if (name.trim()) said.set(name.trim(), word.join(",").trim())
-}
-
-const shown = (list) =>
-  Object.entries(list.measures)
-    .map(([what, n]) => (what === "value" ? `${n}` : `${n} ${what}`))
-    .join(", ")
-let refused = 0
-function raised(list, what) {
-  const word = said.get(list.name)
-  if (word) {
-    console.log(
-      `::notice file=${list.path},line=${list.line}::List ${list.name} ${what}, by Roma's word: ${word}`
-    )
-    return
+/** Why `word`, a List-Raise trailer's after its list's name, is no word of
+ * Roma's; none when it is one. `index` is docs/adr/README.md's text. */
+export function notRomas(word, index) {
+  if (COMMENT_LINK.test(word)) return undefined
+  const dated = DATED.exec(word)
+  const adr = ADR.exec(word)
+  const day = (dated ?? adr)?.[adr ? 2 : 1]
+  if (day && Number.isNaN(Date.parse(`${day}T00:00:00Z`)))
+    return `${day} is no day`
+  if (dated) return undefined
+  if (adr) {
+    const n = adr[1].padStart(4, "0")
+    const row = index.split("\n").find((line) => line.startsWith(`| [${n}]`))
+    if (!row) return `ADR ${n} is not in docs/adr/README.md`
+    if (!row.includes("**standing**")) return `ADR ${n} is not standing`
+    return undefined
   }
-  refused++
-  console.log(
-    `::error file=${list.path},line=${list.line}::List ${list.name} only falls, and ${what}. Take the other road (the registry, a fact, an intent, the kit), or, with Roma's word, say in a commit's trailer: List-Raise: ${list.name}, <where Roma said so>`
-  )
+  return "it is in none of the three forms"
 }
 
-const before = lists(rev)
-const after = lists(null)
-for (const [name, list] of after) {
-  const was = before.get(name)
-  const change = was && shown(was) !== shown(list) ? `${shown(was)} → ` : ""
-  console.log(`${name}\t${change}${shown(list)}\t${list.path}:${list.line}`)
-  const rose =
-    was &&
-    Object.entries(list.measures).some(
-      ([what, n]) => n > (was.measures[what] ?? n)
+if (process.argv[1] === fileURLToPath(import.meta.url)) main()
+
+function main() {
+  const args = process.argv.slice(2)
+  const at = args.indexOf("--base")
+  if (at >= 0 && !args[at + 1]) throw new Error("--base needs a revision")
+  const rev = git(
+    "rev-parse",
+    "--verify",
+    `${at >= 0 ? args[at + 1] : git("merge-base", "origin/main", "HEAD")}^{commit}`
+  )
+
+  const said = new Map()
+  for (const value of (process.env.LIST_RAISE ?? "").split("\n")) {
+    const [name, ...word] = value.split(",")
+    if (name.trim()) said.set(name.trim(), word.join(",").trim())
+  }
+
+  const shown = (list) =>
+    Object.entries(list.measures)
+      .map(([what, n]) => (what === "value" ? `${n}` : `${n} ${what}`))
+      .join(", ")
+  let refused = 0
+  function raised(list, what) {
+    const word = said.get(list.name)
+    const not =
+      word && notRomas(word, readFileSync("docs/adr/README.md", "utf8"))
+    if (word && not) {
+      refused++
+      console.log(
+        `::error file=${list.path},line=${list.line}::List ${list.name} ${what}, but its List-Raise names no word of Roma's: ${not}. Say it as "Roma <YYYY-MM-DD>, <where>", "ADR <n>, accepted by Roma <YYYY-MM-DD>" or a link to his comment (scripts/lists.mjs)`
+      )
+      return
+    }
+    if (word) {
+      console.log(
+        `::notice file=${list.path},line=${list.line}::List ${list.name} ${what}, by Roma's word: ${word}`
+      )
+      return
+    }
+    refused++
+    console.log(
+      `::error file=${list.path},line=${list.line}::List ${list.name} only falls, and ${what}. Take the other road (the registry, a fact, an intent, the kit), or, with Roma's word, say in a commit's trailer: List-Raise: ${list.name}, <where Roma said so>`
     )
-  if (rose) raised(list, `would rise from ${shown(was)} to ${shown(list)}`)
+  }
+
+  const before = lists(rev)
+  const after = lists(null)
+  for (const [name, list] of after) {
+    const was = before.get(name)
+    const change = was && shown(was) !== shown(list) ? `${shown(was)} → ` : ""
+    console.log(`${name}\t${change}${shown(list)}\t${list.path}:${list.line}`)
+    const rose =
+      was &&
+      Object.entries(list.measures).some(
+        ([what, n]) => n > (was.measures[what] ?? n)
+      )
+    if (rose) raised(list, `would rise from ${shown(was)} to ${shown(list)}`)
+  }
+  for (const [name, list] of before) {
+    if (!after.has(name)) raised(list, "would lose its marker")
+  }
+  process.exit(refused ? 1 : 0)
 }
-for (const [name, list] of before) {
-  if (!after.has(name)) raised(list, "would lose its marker")
-}
-process.exit(refused ? 1 : 0)
