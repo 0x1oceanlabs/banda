@@ -260,7 +260,15 @@ work runs: when the Person walks away, the work goes on.
 The small part of the engine that every App needs: scopes and their
 stores, the event log, receipts, the outbox, cursors, access, identity and
 passes, the registry, devices and the API (ADR 0062, ADR 0082). It names
-no App.
+no App. It gives mechanisms, and no rule of the product: a rule lives in
+a module (ADR 0189).
+
+**System layer**:
+What is under the kernel: files, processes, the PATH, the network, the
+watching of folders. It talks to the operating system and knows nothing
+of Banda; a module reaches it only by what the kernel hands it
+(ADR 0189).
+_Avoid_: host layer, host utilities (a host is a machine).
 
 **Platform**:
 Banda's shared services on a host, between the kernel and the Apps:
