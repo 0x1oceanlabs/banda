@@ -1,7 +1,14 @@
 import { createHash, generateKeyPairSync } from "node:crypto"
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs"
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   type ElectronApplication,
@@ -551,6 +558,45 @@ test("tabs open, show and close as Chrome's, in a row, on the left or on top", a
   await page.reload()
   await expect(tabs.getByRole("tab")).toHaveText(["Alpha", "Beta", "Gamma"])
   await expect(tab("Alpha")).toHaveAttribute("aria-selected", "true")
+})
+
+test("a local file typed in the Person's own tab opens in Files in a Project, and before No Project's Task is made it is saved, with no error (#2763, #3477)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "banda-local-file-"))
+  const file = join(dir, "conf.toml")
+  writeFileSync(file, "x = 1\n")
+  window = await startWindow()
+  const { app, page } = window
+  const downloads = join(window.dir, "downloads")
+  mkdirSync(downloads)
+  await app.evaluate(
+    ({ app }, path) => app.setPath("downloads", path),
+    downloads
+  )
+  const bar = addressBar(page)
+  const typed = async () => {
+    await page.keyboard.press("Alt+Shift+Enter")
+    await bar.last().fill(`file://${file}`)
+    await bar.last().press("Enter")
+  }
+
+  // No Project's Task, before its first message, has no Project made
+  // yet, where Files could show it: the file is saved, as before #2763,
+  // and nothing says the Project is not there.
+  await expect(
+    page.getByRole("button", { name: "Project: No Project", exact: true })
+  ).toBeVisible()
+  await typed()
+  await expect.poll(() => existsSync(join(downloads, "conf.toml"))).toBe(true)
+  await expect(page.getByText("There is no such Project")).toHaveCount(0)
+
+  // In a Project it opens in Files beside the tab, and nothing more is
+  // saved.
+  await firstThread(page)
+  await typed()
+  await expect(
+    page.getByRole("region", { name: "conf.toml" }).getByText("x = 1")
+  ).toBeVisible()
+  expect(readdirSync(downloads)).toEqual(["conf.toml"])
 })
 
 test("tabs on top keep their titles in a narrow tile: the address gives way first, and the rest scroll or are listed (#291)", async () => {
