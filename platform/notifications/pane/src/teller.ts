@@ -59,7 +59,8 @@ export function startTelling(
   let timer: ReturnType<typeof setTimeout> | undefined
   // What it did with a call, and why one was not told, at debug level,
   // which no log of a Person's window keeps: a window test that fails
-  // keeps it, to say why its toast never came (#1703).
+  // keeps the page's `banda: ` lines (`startWindow` in
+  // client/desktop/e2e/window.ts), to say why its toast never came (#1703).
   const traced = (what: string, key: string) =>
     console.debug(`banda: teller: ${what} ${key}`)
   // The toasts up, and the notices the desktop shows: one per thing, and
@@ -83,11 +84,10 @@ export function startTelling(
   // not told.
   const withdraw = (keys: readonly string[]) => {
     const had = summarized.size
-    gathered = gathered.filter((call) => {
-      const kept = !keys.includes(call.key)
-      if (!kept) traced("not told, gone or looked at as it gathered", call.key)
-      return kept
-    })
+    for (const call of gathered)
+      if (keys.includes(call.key))
+        traced("not told, gone or looked at as it gathered", call.key)
+    gathered = gathered.filter((call) => !keys.includes(call.key))
     for (const key of keys) {
       if (toasted.delete(key)) {
         traced("toast withdrawn", key)
@@ -179,8 +179,9 @@ export function startTelling(
     for (const call of news.values()) {
       const sight = window.sight(call)
       const telling = tell(call.chime, sight, notify, quiet, own)
-      const why = `no toast, ${sight}, quiet ${JSON.stringify(quiet)}`
-      traced(telling.toast ? "toasted" : why, call.key)
+      if (telling.toast) traced("toasted", call.key)
+      else
+        traced(`no toast, ${sight}, quiet ${JSON.stringify(quiet)}`, call.key)
       if (telling.sound) chimes.push(call.chime)
       const told = toldOfCall(call, notify.detail, projectNameOf(call.project))
       if (telling.toast || telling.system) keep(told)
