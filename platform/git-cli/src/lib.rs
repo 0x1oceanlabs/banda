@@ -601,9 +601,9 @@ fn base(dir: &Path) -> io::Result<Command> {
         let found = found().ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::NotFound,
-                // In the Person's words: it may reach them (#3359).
-                "Git is not installed yet: Agent setup installs it, for the history of your \
-                 files.",
+                // In the Person's words, with no command: it may reach
+                // them, in the sentence of any of Banda's gits.
+                "Git is not installed yet",
             )
         })?;
         git = banda_kernel::host::own(found)?;
