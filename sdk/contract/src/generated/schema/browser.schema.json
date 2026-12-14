@@ -45,12 +45,12 @@
       "description": "Where a browser Pane shows its tabs.",
       "oneOf": [
         {
-          "description": "A row above the page, beside the address: the default.",
+          "description": "A row above the page, beside the address.",
           "type": "string",
           "const": "top"
         },
         {
-          "description": "A row of their own, under the address, the whole Pane wide.",
+          "description": "A row of their own, under the address, the whole Pane wide: the\ndefault, where the tabs keep their titles in a narrow Tile (#291).",
           "type": "string",
           "const": "row"
         },
