@@ -1904,16 +1904,21 @@ async fn one_task_s_row_is_the_whole_list_s_with_the_arcs_sum() {
     let whole = || home.call(person, "agents.tasks", json!({}));
     for task in [&arc, &waits] {
         let one = || home.call(person, "agents.tasks", json!({ "task": task }));
-        // The Arc hears of the others' turns as they end: the row and the
-        // list are compared once the list stood still around the read.
+        // The Arc hears of the others' turns as they end, and has unread
+        // once its own turn on that news ended (#3474): the row and the
+        // list are compared once there is some and the list stood still
+        // around the read.
+        let mut tries = 0;
         let (before, read) = loop {
             let (before, read) = (whole().await.unwrap(), one().await.unwrap());
-            if whole().await.unwrap() == before {
+            let unread = before["arcs"]["unread"].as_u64().unwrap();
+            if unread > 0 && whole().await.unwrap() == before {
                 break (before, read);
             }
+            tries += 1;
+            assert!(tries < 200, "the Arc has no unread: {before}");
             tokio::time::sleep(Duration::from_millis(50)).await;
         };
-        assert!(before["arcs"]["unread"].as_u64().unwrap() > 0, "{before}");
         let row = (before["tasks"].as_array().unwrap().iter())
             .find(|row| row["id"] == *task)
             .unwrap();
