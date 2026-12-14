@@ -753,10 +753,21 @@ const UNBOUNDED_CHANNELS: &[(&str, usize)] = &[
     // One answer from a thread, waited for with a timeout (std's).
     ("engine/src/service.rs", 2),
     ("engine/src/window/windows.rs", 1),
+    // The store's write jobs, to its one writer thread: each is a call
+    // that awaits its answer, so the queue is as long as the calls that
+    // wait. A bound would hold an async task on a thread's queue (#3377).
+    ("kernel/src/store.rs", 1),
     // What a watch of folders hears changed, to its hearer.
     ("kernel/src/watching.rs", 1),
-    // An App worker's lines for one call, to that call.
-    ("platform/apps/engine/src/worker.rs", 1),
+    // The lines to an App's server's stdin: an ask that awaits its
+    // answer, a tell, or an answer to the server's own ask. A bound would
+    // make the stdout reader wait on a full queue while the child waits
+    // on its stdout (#3377).
+    ("platform/apps/engine/src/server.rs", 1),
+    // An App worker's lines for one call, to that call; and the lines to
+    // the worker's stdin, each a call that awaits its answer or an answer
+    // to a read the worker awaits, unbounded for the server's reason.
+    ("platform/apps/engine/src/worker.rs", 2),
     // The terminal holder's frames out and what is typed into a terminal.
     ("platform/environments/src/hold/client.rs", 2),
     ("platform/environments/src/hold/server.rs", 2),
