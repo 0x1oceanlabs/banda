@@ -17,11 +17,12 @@ import { followSites, type Sites } from "./machine-sites"
 const RULES = [{ value: "allow" }, { value: "deny" }]
 
 export function BrowserSites({ engine, lit, writer }: SectionProps) {
-  const all = Object.entries(useSites(engine))
+  const sites = useSites(engine)
+  const all = Object.entries(sites ?? {})
   return (
     <div className="flex flex-col gap-1.5">
       <Group title="Sites for Agents">
-        {all.length === 0 ? (
+        {sites === undefined ? null : all.length === 0 ? (
           <p className="px-4 py-3 text-ui text-muted-foreground">
             No sites yet: an Agent asks on the tab before it first uses one.
           </p>
@@ -85,14 +86,13 @@ function Site({
   )
 }
 
-/** The sites of `engine`'s machine, followed while drawn; none till read. */
-function useSites(engine: Engine): Sites {
+/** The sites of `engine`'s machine, followed while drawn; the last read
+ * while it is away, and none till the first. */
+function useSites(engine: Engine): Sites | undefined {
   const [read, setRead] = useState<{ engine: Engine; sites: Sites }>()
   useEffect(
     () => followSites(engine, (sites) => setRead({ engine, sites })),
     [engine]
   )
-  return read?.engine === engine ? read.sites : NONE
+  return read?.engine === engine ? read.sites : undefined
 }
-
-const NONE: Sites = {}
