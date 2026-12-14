@@ -36,6 +36,7 @@ import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { useRun } from "@banda/core/react"
 import type { Widget } from "@banda/ui/module"
 import { useFlow } from "../../tiling/kept"
+import { FLOW } from "../widget-ids"
 import {
   Columns3Icon,
   FolderInputIcon,
@@ -140,7 +141,7 @@ function FlowWidget() {
 /** The Flow's widget, the window's own, which its module lists. It has no
  * compact form: a narrow Bar reaches the Flow by its key, `flow.solo`. */
 export const flowWidget: Widget = {
-  id: "window.flow",
+  id: FLOW,
   about:
     "How the Agents' windows stand, free, in a row or solo, by its icon; click to pick one.",
   Widget: FlowWidget,
