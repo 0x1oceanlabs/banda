@@ -601,8 +601,9 @@ fn base(dir: &Path) -> io::Result<Command> {
         let found = found().ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::NotFound,
-                "git here is Apple's stand-in, which installs the Command Line Tools: \
-                 install them in Agent setup, or with `xcode-select --install`.",
+                // In the Person's words: it may reach them (#3359).
+                "Git is not installed yet: Agent setup installs it, for the history of your \
+                 files.",
             )
         })?;
         git = banda_kernel::host::own(found)?;
