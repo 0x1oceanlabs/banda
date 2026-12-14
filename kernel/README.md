@@ -944,7 +944,8 @@ command (with its ID)
   Three more lists only fall (R4-02, R4-03): the crates the kernel and
   `kernel/base` build with (`kernel-dependencies`, here); the lines of the
   kernel, with `kernel/base`, and of `engine/src` without their tests, each
-  under a ceiling that follows it down (`kernel-lines`, `engine-lines`);
+  under a ceiling well above it, a signal of growth and no budget a slice
+  is pressed under (`kernel-lines`, `engine-lines`; Roma 2026-12-14);
   and the methods that act and are no command, so they have no command ID
   and leave no receipt (`acting-without-receipt`), the last two in
   `engine/src/apps.rs`. One more holds each kernel module's surface, the

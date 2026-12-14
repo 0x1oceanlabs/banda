@@ -2097,19 +2097,18 @@ mod tests {
         );
     }
 
-    /// The kernel and the engine's crate stay narrow (R4-03): the lines
-    /// of their sources without their tests, the kernel's with
-    /// `kernel/base`'s, have a ceiling, `long_ceiling` of their lines, so
-    /// two PRs that each add a few do not meet at it (Roma 2026-12-13,
-    /// #3168). One over its ceiling fails, and so does one more than
-    /// `NARROW_SLACK` lines above the rule's, whose ceiling falls to it:
-    /// wide, so two PRs that each cut some do not redden `main` together.
-    /// What either gains belongs in a module, or a part of its own.
-    const NARROW_SLACK: usize = 950;
+    /// The kernel and the engine's crate say when they have grown much
+    /// (R4-03): the lines of their sources without their tests, the
+    /// kernel's with `kernel/base`'s, have a ceiling well above them. It
+    /// is a signal and no budget (Roma 2026-12-14): a slice is not cut or
+    /// pressed to fit under it, and none follows the lines down. What
+    /// holds the kernel's shape is who imports whom and what each module
+    /// shows (`kernel-pub-items`); a slice says why its lines are the
+    /// kernel's. One over its ceiling fails, and the ceiling is Roma's.
     // list: kernel-lines
-    const KERNEL_LINES: usize = 22_350;
+    const KERNEL_LINES: usize = 30_000;
     // list: engine-lines
-    const ENGINE_LINES: usize = 15_350;
+    const ENGINE_LINES: usize = 20_000;
 
     #[test]
     fn the_kernel_and_the_engine_crate_grow_by_no_more_than_their_ceilings() {
@@ -2125,7 +2124,6 @@ mod tests {
                 })
                 .sum()
         };
-        let road = "move a part into a module of its own, or ask Roma (R4-03)";
         let wrong: Vec<String> = [
             (
                 "the kernel",
@@ -2135,8 +2133,12 @@ mod tests {
             ("engine/src", lines(&["engine/src"]), ENGINE_LINES),
         ]
         .into_iter()
-        .filter_map(|(part, lines, ceiling)| {
-            against_ceiling(part, lines, ceiling, NARROW_SLACK, road)
+        .filter(|(_, lines, ceiling)| lines > ceiling)
+        .map(|(part, lines, ceiling)| {
+            format!(
+                "{part} has {lines} lines without its tests, over its ceiling {ceiling}: \
+                 say to Roma what grew and why it is here (R4-03)"
+            )
         })
         .collect();
         assert_eq!(wrong, Vec::<String>::new());
