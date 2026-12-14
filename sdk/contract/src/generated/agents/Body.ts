@@ -111,7 +111,13 @@ moves_to?: string,
  * Who answered it (#3374): their word steers the Agent, as a
  * message does, so its Task stands as them too.
  */
-answered_by?: Participant, } | { "kind": "notice", text: string, } | { "kind": "moved", from: string, to: string, how: Moved, } | { "kind": "visual", visual: VisualId, title: string, height: number, 
+answered_by?: Participant, 
+/**
+ * What it is about, in the asker's words, as markdown a reply is
+ * drawn with: enough to decide by with nothing else of the Task
+ * read (ADR 0191). An Agent's own `ask` says it (`own_asks.rs`).
+ */
+about?: string, } | { "kind": "notice", text: string, } | { "kind": "moved", from: string, to: string, how: Moved, } | { "kind": "visual", visual: VisualId, title: string, height: number, 
 /**
  * How tall the page laid out at each of several widths, as the
  * window found when it showed; none without a window.

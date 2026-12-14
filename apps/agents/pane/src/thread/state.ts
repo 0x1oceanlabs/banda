@@ -752,9 +752,8 @@ export function byOther(question: Pick<QuestionBody, "sub" | "crew">): boolean {
 }
 
 /** The Question the Agent waits on, if any: the first of its own still
- * open, or else the first a sub-agent asks (ADR 0103, decision 28). One
- * that holds a turn comes before one Banda keeps past its turn, which
- * waits beside it (ADR 0191). */
+ * open, or else the first a sub-agent asks (ADR 0103, decision 28); one
+ * Banda keeps past its turn waits beside those, after them (ADR 0191). */
 export function asked(state: ThreadState): Asked | undefined {
   const open = state.items.filter(
     (item): item is Asked =>
