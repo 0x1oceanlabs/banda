@@ -42,7 +42,7 @@ const REFUSE: &str = "refuse";
 /// with the name of the machine it came from, and that line fit what an
 /// App's Question may be (`asks.rs`).
 const FROM: usize = 58;
-pub(crate) const TEXT: usize = 299;
+const TEXT: usize = 299;
 /// And how much of the Project's name where the Question says the
 /// answer's machine has an older Banda, which takes more words: its title
 /// takes what is left.

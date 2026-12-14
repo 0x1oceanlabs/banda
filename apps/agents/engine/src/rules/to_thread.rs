@@ -67,6 +67,21 @@ pub fn may_tell(
     Ok(())
 }
 
+/// Whether the Agent of Thread `from` may tell Thread `to`, titled
+/// `title`, one line that opens no turn (#3447): as [`may_tell`], but its
+/// row is the `unread` lines of `to` that no message took yet, since a
+/// line is no turn. [`IN_A_ROW`] of them is a loop too.
+pub fn may_note(from: ThreadId, to: ThreadId, title: &str, unread: usize) -> Result<(), Refusal> {
+    may_write(from, to, title, false, &[])?;
+    if unread >= IN_A_ROW {
+        return Err(Refusal::conflict(format!(
+            "Task \"{title}\" has {IN_A_ROW} lines its Agent has not read yet, which looks like \
+             a loop: tell it nothing more quietly."
+        )));
+    }
+    Ok(())
+}
+
 /// How another Task's Agent wrote a message: what its turn's opener says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wrote {

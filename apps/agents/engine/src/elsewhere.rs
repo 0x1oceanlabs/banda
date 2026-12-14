@@ -158,7 +158,8 @@ pub async fn write_to(
     agent: AgentId,
     (project, thread): (ProjectId, ThreadId),
     message: Message,
-    (opener, quiet): (Opener, bool),
+    opener: Opener,
+    quiet: bool,
     named: Option<String>,
 ) -> Result<Sent, Refusal> {
     if !message.images.is_empty() {
@@ -476,14 +477,14 @@ pub(crate) fn let_in(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Resu
         quiet,
         ..
     } = asked;
-    if quiet && tells && asker.answers.is_none() {
-        let of = Some(asker.project_name.as_str());
-        let from = (asker.place.thread, asker.title.as_str(), of);
-        return crate::talk::noted(tx, author, from, thread, &text);
-    }
     // Whether it may is `send`'s to say, of the chain `asker` brought.
     let opener = match (asker.answers, tells) {
         (Some(_), _) => Opener::Answered,
+        (None, true) if quiet => {
+            let of = Some(asker.project_name.as_str());
+            let from = (asker.place.thread, asker.title.as_str(), of);
+            return crate::talk::noted(tx, author, from, thread, &text);
+        }
         (None, true) => Opener::Tell,
         (None, false) => Opener::Asked,
     };
