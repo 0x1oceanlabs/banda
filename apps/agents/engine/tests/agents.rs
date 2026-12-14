@@ -9605,6 +9605,35 @@ async fn an_answer_from_another_machine_not_trusted_is_held_once() {
     assert_eq!(questions.count(), 1);
 }
 
+/// A Project the Person trusts, and holds the messages of by name, is
+/// asked of as that: the Question says their own word, not that the
+/// Project is not trusted (#3098).
+#[tokio::test]
+async fn a_message_held_by_the_persons_word_of_its_project_is_asked_of_as_that() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let (_, agent_a) = work.at_work().await;
+    let hold = json!({ "project": work.project, "says": "hold" });
+    (home.call(home.person(), "agents.set_inbound", hold))
+        .await
+        .unwrap();
+
+    let ask = json!({ "thread": b, "project": home.project, "text": "count" });
+    let sent = work.call(agent_a, "agents.send", ask).await.unwrap();
+    assert_eq!(sent["held"], json!(true), "{sent}");
+    let view = home.until(&b, asking).await;
+    let Body::Question { title, .. } = &open_question(&view).unwrap().body else {
+        panic!("a Question")
+    };
+    assert!(title.starts_with("Let in a message from \""), "{title}");
+    assert!(
+        title.ends_with("\" in Work? You set this Project's messages to wait for you."),
+        "{title}"
+    );
+}
+
 /// An engine from before says nothing of its Project's trust as it
 /// carries an answer: this machine cannot know it, so the answer is held,
 /// and its Question says the other Banda is older, not that the Project
@@ -9700,6 +9729,37 @@ async fn an_answer_an_older_engine_carries_is_refused_where_its_project_is_by_na
         "{news:?}"
     );
     assert!(open_question(&view).is_none(), "{:?}", texts(&view));
+}
+
+/// An older engine's answer the Person holds by name waits by their own
+/// word, which the Question says, not that the other Banda is older
+/// (#3098).
+#[tokio::test]
+async fn an_answer_an_older_engine_carries_held_by_name_is_asked_of_as_the_persons_word() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, Switches { unsaid, .. }) = two_machines(arc.path(), mac.path()).await;
+    let (a, _) = on_arc.finish(None, "hello").await;
+    let (b, vb) = on_mac.finish(None, "hi there").await;
+    let hold = json!({ "project": on_arc.project, "says": "hold" });
+    (on_mac.call(on_mac.person(), "agents.set_inbound", hold))
+        .await
+        .unwrap();
+
+    unsaid.store(true, SeqCst);
+    let ask = json!({ "thread": a, "project": on_arc.project, "text": "count" });
+    on_mac
+        .call(agent_of(&vb), "agents.send", ask)
+        .await
+        .unwrap();
+    let view = on_mac.until(&b, asking).await;
+    let Body::Question { title, .. } = &open_question(&view).unwrap().body else {
+        panic!("a Question")
+    };
+    assert_eq!(
+        title,
+        "Let in the answer of \"hello\" in Work on arc? You set this Project's messages to wait \
+         for you."
+    );
 }
 
 /// A Task that holds an answer takes it along to another machine: the
