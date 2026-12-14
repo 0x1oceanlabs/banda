@@ -3,7 +3,7 @@
 # draws its file in the Agents section.
 id = "harnesses"
 kind = "platform"
-name = "Harnesses"
+name = "Agents"
 about = "The agent programs this computer can start, who is signed in to each, how much of its usage limits is spent, and the tokens and estimated API cost in its local journals."
 version = "0.1.0"
 # The major of the App API it is written to (ADR 0062, ADR 0082).
