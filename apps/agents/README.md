@@ -866,6 +866,11 @@ PR.
   at the pointer and pans; with none, the picture fitted. A reply's
   picture by a whole path is a file, shown through `show.file@1` the same
   two ways, its buttons above it; the chat draws no viewer of its own.
+- **A reply's table shows about ten rows in the Thread** (ADR 0193,
+  decision 1; `MarkdownTable` of `@banda/ui`): it scrolls inside, its
+  header and first column kept, Copy above it (TSV and HTML), and under a
+  longer one its size and Expand all rows, which grows it in place.
+  Streamdown's own table controls are off.
 - **One function moves a turn** (`rules::next`, ADR 0018): given what the
   engine knows of a turn and what happened (queued, opened by the Agent,
   started, stopped, changed, taken back, steered, tried again, ended,
