@@ -123,13 +123,14 @@ const said = (body, label) =>
     ?.toLowerCase()
 
 /**
- * Whether a line of `label:` says something: a word or a number, not
- * marks alone nor the form's own `<what>` left as it was.
+ * Whether what a line says is something: a word or a number, not marks
+ * alone nor the form's own `<what>` left as it was.
  */
-const has = (body, label) =>
-  lines(body, label).some(
-    (what) => !what.startsWith("<") && /[\p{L}\p{N}]/u.test(what)
-  )
+export const says = (what) =>
+  !what.startsWith("<") && /[\p{L}\p{N}]/u.test(what)
+
+/** Whether a line of `label:` says something. */
+const has = (body, label) => lines(body, label).some(says)
 
 /**
  * What `files` ask of a review: the first that changes what Banda does,
@@ -328,13 +329,14 @@ function hook(event) {
   }
 }
 
-if (process.argv[2] === "--hook") {
+const main = process.argv[1] === fileURLToPath(import.meta.url)
+if (main && process.argv[2] === "--hook") {
   try {
     hook(JSON.parse(readFileSync(0, "utf8")))
   } catch {
     // Out of git, gh or a branch, the hook cannot tell: CI's lines hold.
   }
-} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
+} else if (main) {
   const files = readFileSync(0, "utf8").split("\n").filter(Boolean)
   const labels = (process.env.LABELS ?? "").split("\n").filter(Boolean)
   const why = refusal(process.env.BODY ?? "", files, labels)
