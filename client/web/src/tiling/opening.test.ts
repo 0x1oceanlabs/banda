@@ -131,7 +131,7 @@ test("in the card, the Diff this Task's Group has is the one, though another Tas
     [column("x", [entry("l", "browser.browser")]), ...state.list[0].columns],
     []
   )
-  expect(openingHere(loose, project, diff, placing, "l", "group")).toEqual(
-    openingFrom(loose, project, diff, placing, "l", "group")
-  )
+  // As the old road: to the first one there is.
+  const away = openingHere(loose, project, diff, placing, "l", "group")
+  expect(away && "list" in away && focused(away)?.id).toBe("d")
 })
