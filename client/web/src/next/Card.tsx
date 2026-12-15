@@ -327,7 +327,7 @@ export const Card = memo(function Card({
         ref={card}
         data-next-card=""
         // Two sides, so one may have the card whole (`cardSides`).
-        data-card-sides={(columns !== undefined && sides) || undefined}
+        data-card-sides={columns !== undefined || undefined}
         inert={covered}
         className={cn(
           "absolute inset-x-2 top-0 bottom-2 grid grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile",

@@ -606,6 +606,7 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     run: (tiling) => {
       if (!tiling.here.get().next) tiling.change((w) => resized(w, maximize(w)))
       else if (cardSides()) tiling.change(sideWhole)
+      else tiling.change((w) => sideWhole(w, false))
     },
   },
   {

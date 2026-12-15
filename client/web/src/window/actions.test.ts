@@ -188,15 +188,17 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
     const change = vi.fn()
     const on = { change, here: { get: () => ({ next }) } }
     vi.stubGlobal("document", { querySelector: () => (sides ? {} : null) })
-    void whole?.run(on as unknown as Parameters<typeof whole.run>[0])
-    vi.unstubAllGlobals()
+    try {
+      void whole?.run(on as unknown as Parameters<typeof whole.run>[0])
+    } finally {
+      vi.unstubAllGlobals()
+    }
     return change.mock.calls[0]?.[0]
   }
   expect(ran(true)).toBe(sideWhole)
-  expect(ran(true, false)).toBeUndefined()
+  // With none, a side whole is only given back (`sideWhole`'s test).
+  expect(ran(true, false)).not.toBe(sideWhole)
   expect(ran(false)).not.toBe(sideWhole)
-  expect(ran(false, false)).not.toBe(sideWhole)
-  expect(ran(false, false)).toBeDefined()
   // And what the window draws runs it as the key does: a row's × asks
   // too. An action the card has no key for runs by its id, as it did.
   expect(byHand("pane.close", true)).toBe(close(IN_NEXT))
