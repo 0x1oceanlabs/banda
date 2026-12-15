@@ -726,8 +726,8 @@ mod tests {
         assert_eq!(stands(&stopped, 1_000, true).stand, Stand::Open);
     }
 
-    /// What a Task's call is, and what a tap on it opens, said once here
-    /// for every reader: the pusher, `banda status` and the window (#2745).
+    /// What a Task's call is, and what a tap on it opens, said here and
+    /// not in the engine's pusher (#2745).
     #[test]
     fn a_call_says_what_it_is_from_where_the_task_stands() {
         let row = |stands, held_message| CountedThread {
