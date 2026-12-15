@@ -1460,6 +1460,9 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     await expect(
       put(calls, tab, 1, drop(425, notes, join(folder, "none.txt")))
     ).rejects.toThrow("none.txt is no file on this machine.")
+    await expect(put(calls, tab, 1, drop(425, folder))).rejects.toThrow(
+      `${basename(folder)} is a folder: a page takes files.`
+    )
     await expect(put(calls, tab, 1, drop(425))).rejects.toThrow(
       "A drop has a file at least."
     )

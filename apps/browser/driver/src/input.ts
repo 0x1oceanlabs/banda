@@ -225,19 +225,21 @@ const typedBy = (key: string, mods: number): string | undefined => {
  * be read: a page is given none that is not. */
 export async function onMachine(files: readonly string[]): Promise<void> {
   const found = await Promise.all(
-    files.map((path) =>
-      stat(path).then(
-        (found) => found.isFile(),
-        () => false
-      )
-    )
+    files.map((path) => stat(path).catch(() => null))
   )
-  const missing = files.find((_, at) => !found[at])
-  if (missing !== undefined)
-    throw new Refusal({
-      code: "not_found",
-      message: `${basename(missing)} is no file on this machine.`,
-    })
+  for (const [at, one] of found.entries()) {
+    const name = basename(files[at]!)
+    if (one?.isDirectory())
+      throw new Refusal({
+        code: "invalid",
+        message: `${name} is a folder: a page takes files.`,
+      })
+    if (!one?.isFile())
+      throw new Refusal({
+        code: "not_found",
+        message: `${name} is no file on this machine.`,
+      })
+  }
 }
 
 /** What answers what the page waits for: its dialog, or its file
