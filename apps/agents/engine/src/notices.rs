@@ -66,7 +66,17 @@ pub async fn follow(mut heard: Listener, waits: bool) {
 /// Posts `text` in `thread`, for its Agent's next prompt; nothing in a
 /// Thread that is not there.
 pub fn post(tx: &mut Tx<'_>, by: Participant, thread: ThreadId, text: &str) -> Result<(), Error> {
-    let text = a_line(text, NOTICE, "notice")?;
+    put(tx, by, thread, a_line(text, NOTICE, "notice")?)
+}
+
+/// [`post`] of a line of Banda's own, made of parts each bounded where it
+/// is made, as news and an Agent's words of a wait ([`waits`]): whole.
+pub(crate) fn put(
+    tx: &mut Tx<'_>,
+    by: Participant,
+    thread: ThreadId,
+    text: &str,
+) -> Result<(), Error> {
     if store::thread(tx.sql(), thread)?.is_none() {
         return Ok(());
     }

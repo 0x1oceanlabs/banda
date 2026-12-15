@@ -2035,9 +2035,9 @@ async fn a_wait_on_a_time_opens_one_turn_at_its_moment_and_ends() {
 }
 
 /// A wait's words come back in the news of its end, in its Task alone
-/// (#3446): of a time as it comes, of a Task as its turn ends, and of a
-/// wait that lasted its time with no news. Another Task that waits on the
-/// same with no words reads none, and no fact carries them.
+/// (#3446): of a time as it comes, of a Task as its turn ends or answers
+/// the Task that asked it. Another Task that waits on the same with no
+/// words reads none, and no wait's fact carries them.
 #[tokio::test]
 async fn a_waits_words_come_back_in_its_news_line_and_in_its_task_alone() {
     let root = tempfile::tempdir().unwrap();
@@ -2085,13 +2085,29 @@ async fn a_waits_words_come_back_in_its_news_line_and_in_its_task_alone() {
     // Its label, which an Arc's wake says, has none of them.
     let set = world.events_of(&thread, "wait.set").await;
     assert!(!set[0].to_string().contains("look at"), "{}", set[0]);
+
+    // A Task its Agent asked answers by itself, and its words come beside.
+    let (c, vc) = world.finish(None, "ask").await;
+    (world.write(agent_of(&vc), Some(&on), "count slowly"))
+        .await
+        .unwrap();
+    wait(&vc, json!({ "task": on, "to": "merge the count" }))
+        .await
+        .unwrap();
+    let answered = |view: &ThreadView| notices(view).iter().any(|n| n.contains("answered you"));
+    let view = world.until(&c, answered).await;
+    let news = notices(&view)
+        .into_iter()
+        .find(|n| n.contains("answered you"));
+    let news = news.unwrap();
+    assert!(news.ends_with(" You meant to: merge the count."), "{news}");
 }
 
 /// `wait` with nothing asked reads the Task's own waits, each by what it
 /// is on, its words, since when and until when (#3446), and no other
 /// Task's. Words are one line of at most 200 characters, refused past
-/// that in words that say the bound; a wait asked again with none keeps
-/// them, and with others takes those.
+/// that in words that say the bound; a wait asked again takes the words
+/// it gives, or none.
 #[tokio::test]
 async fn wait_with_nothing_asked_reads_the_tasks_own_waits_and_no_others() {
     let root = tempfile::tempdir().unwrap();
@@ -2117,10 +2133,9 @@ async fn wait_with_nothing_asked_reads_the_tasks_own_waits_and_no_others() {
     wait(&va, json!({ "after": "1h", "to": "x".repeat(200) }))
         .await
         .unwrap();
-    wait(&va, json!({ "after": "1h", "to": "tell Roma." }))
+    wait(&va, json!({ "after": "1h", "to": "tell\rRoma." }))
         .await
         .unwrap();
-    wait(&va, json!({ "after": "1h" })).await.unwrap();
     wait(&va, json!({ "task": b })).await.unwrap();
     wait(&vb, json!({ "after": "2h", "to": "b's own" }))
         .await
@@ -2138,6 +2153,12 @@ async fn wait_with_nothing_asked_reads_the_tasks_own_waits_and_no_others() {
             "{one}"
         );
     }
+    // Asked again with none, it has none.
+    wait(&va, json!({ "after": "1h" })).await.unwrap();
+    assert_eq!(read(&va).await[0].get("to"), None);
+    wait(&va, json!({ "after": "1h", "to": "tell Roma." }))
+        .await
+        .unwrap();
     let theirs = read(&vb).await;
     assert_eq!(theirs.as_array().unwrap().len(), 1, "{theirs}");
     assert_eq!(theirs[0]["to"], "b's own");
