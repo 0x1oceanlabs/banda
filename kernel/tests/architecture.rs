@@ -1056,11 +1056,11 @@ fn a_block_comment_is_a_comment_and_a_c_string_a_string() {
     let beside = "a(); /* w(\n w( */ b(\"/* s\"); /* w( */ c(); // w(";
     assert_eq!(
         cut::spoken(beside),
-        ["a();      ", "       b(\"/* s\");           c(); "]
+        ["a();      ", "       b(\"/* s\");          c(); "]
     );
     assert_eq!(
         cut::plain(beside),
-        ["a();      ", "       b(\"     );           c(); "]
+        ["a();      ", "       b(\"     );          c(); "]
     );
     // What it says ends no test's item, before its code or after.
     let gated = "#[cfg(test)]\n/* a;\n b, */ fn d(\n    a: u8, /* { */\n) {\n} /* e */\nfn f() {}";
