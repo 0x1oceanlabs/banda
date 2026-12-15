@@ -154,9 +154,11 @@ export class Quitting extends Context.Service<
         let poweringOff = false
         /** Set while the icon's Quit Banda asks the app to quit. */
         let byIcon = false
-        /** Set while Quit and reopen stops the engine: it quits once it
-         * knows the engine is gone, and opens Banda again first. */
+        /** Set while Quit and reopen stops the engine: heard to stop, it
+         * opens Banda again, then quits as Quit Banda does. */
         let reopening = false
+        /** Why Banda could not open again, as the engine stopped. */
+        let notReopened: string | undefined
 
         const closing = (): Closing => ({
           platform: app.platform,
@@ -227,36 +229,31 @@ export class Quitting extends Context.Service<
                 return "On Windows Banda cannot do this for you yet: quit Banda, then open it again."
               if (!(yield* confirmQuit(app, yield* working, () => null)))
                 return undefined
-              // Held until Banda is told to open again, so the engine's
-              // stop does not quit it first.
+              // Banda opens again and quits as the engine is heard to stop,
+              // where Quit Banda quits (`engineStopped`), never before.
               reopening = true
-              const reopened = Effect.gen(function* () {
-                if (!(yield* stop.engine))
-                  return "Banda here could not be stopped. Quit Banda, then open it again."
-                return yield* Effect.try({
-                  try: () => {
-                    app.relaunch()
-                    leave()
-                    return undefined
-                  },
-                  catch: (error) =>
-                    `Banda could not open again: ${error instanceof Error ? error.message : String(error)}`,
-                })
-              })
-              return yield* reopened.pipe(
-                Effect.ensuring(
-                  Effect.sync(() => {
-                    reopening = false
-                  })
-                ),
-                Effect.catch((why) => Effect.succeed(why))
-              )
+              notReopened = undefined
+              if (!(yield* stop.engine)) {
+                reopening = false
+                return "Banda here could not be stopped. Quit Banda, then open it again."
+              }
+              return notReopened
             }),
           updating: () => {
             updating = true
           },
           engineStopped: () => {
-            if (!updating && !reopening) leave()
+            if (updating) return
+            if (reopening) {
+              reopening = false
+              try {
+                app.relaunch()
+              } catch (error) {
+                notReopened = `Banda could not open again: ${error instanceof Error ? error.message : String(error)}`
+                return
+              }
+            }
+            leave()
           },
         }
       })

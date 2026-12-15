@@ -16,12 +16,20 @@ import { POWERING_OFF, quitAnswer, Quitting } from "./quitting"
 function on(
   platform: NodeJS.Platform,
   icon = true,
-  { agents = 0, yes = false, stops = true } = {}
+  { agents = 0, yes = false, stops = true, relaunches = true } = {}
 ) {
   const fake = fakeApp(platform, yes, { icon })
+  const app = relaunches
+    ? fake.app
+    : {
+        ...fake.app,
+        relaunch: () => {
+          throw new Error("no helper to start it")
+        },
+      }
   /** What happens while `banda stop` runs, as the engine heard to stop. */
   const meanwhile: { run?: () => void } = {}
-  const layer = Quitting.layer(fake.app).pipe(
+  const layer = Quitting.layer(app).pipe(
     Layer.provideMerge(
       Layer.succeed(Stop)({
         engine: Effect.sync(() => {
@@ -72,8 +80,10 @@ it.effect(
 it.effect(
   "Quit and reopen, from a window its engine has not let in, quits as Quit Banda does and opens Banda again",
   () => {
-    const { did, layer } = on("linux")
+    const { did, layer, meanwhile } = on("linux")
     return Effect.gen(function* () {
+      // The engine heard to stop, as its follower hears it.
+      meanwhile.run = (yield* Quitting).engineStopped
       const said = yield* quitAnswer[1]([true], {} as IpcMainEvent)
       expect(said).toBeUndefined()
       expect(did).toEqual(["banda stop --force", "relaunch", "quit"])
@@ -82,14 +92,14 @@ it.effect(
 )
 
 it.effect(
-  "Quit and reopen opens Banda again even where the engine is heard to stop before `banda stop` returns",
+  "Quit and reopen that cannot open Banda again quits nothing: the engine is stopped, and it says why",
   () => {
-    const { did, layer, meanwhile } = on("linux")
+    const { did, layer, meanwhile } = on("linux", true, { relaunches: false })
     return Effect.gen(function* () {
-      const quitting = yield* Quitting
-      meanwhile.run = quitting.engineStopped
-      yield* quitAnswer[1]([true], {} as IpcMainEvent)
-      expect(did).toEqual(["banda stop --force", "relaunch", "quit"])
+      meanwhile.run = (yield* Quitting).engineStopped
+      const said = yield* quitAnswer[1]([true], {} as IpcMainEvent)
+      expect(said).toBe("Banda could not open again: no helper to start it")
+      expect(did).toEqual(["banda stop --force"])
     }).pipe(Effect.provide(layer))
   }
 )
