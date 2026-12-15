@@ -9,8 +9,7 @@
 // `Banda Dev 1763 · 1 Dec`; its notes say the commit's day and a line for
 // each PR main took since the Dev before it, which Banda reads to say what
 // an update holds (ADR 0092, step 4). The last 20 Dev releases are kept,
-// and any younger than 36 hours, as the morning's Stable is one out 12
-// hours (scripts/due.mjs, ADR 0194).
+// and any the morning's Stable may still take (`KEEP_DEV_FOR`).
 // `add` puts the Mac's or Windows' files on a release already out (ADR
 // 0033, decision 6; ADR 0090, step 6), and Banda's, packed beside the
 // Dev's (ADR 0092, step 5b), and says `added=true` to the workflow.
@@ -29,13 +28,13 @@ import {
   notesOf,
   saidOf,
 } from "../sdk/contract/src/version.ts"
-import { everyRelease, githubWith, prsBetween } from "./releases.mjs"
+import { HELD, everyRelease, githubWith, prsBetween } from "./releases.mjs"
 
 const KEEP_DEV = 20
-/** The hours a Dev younger is kept past the last `KEEP_DEV`: the
- * morning's Stable is one out 12 hours or more (scripts/due.mjs, ADR
- * 0194), and some twenty Devs come in eight hours. */
-const KEEP_DEV_HOURS = 36
+/** A Dev younger is kept past the last `KEEP_DEV`, some eight hours of
+ * merges: out `HELD`, the morning's run may promote it (scripts/due.mjs,
+ * ADR 0194), and a day more covers a morning late or missed. */
+const KEEP_DEV_FOR = HELD + 24 * 3600 * 1000
 const [channel, version, ...files] = process.argv.slice(2)
 const adding = channel === "add"
 const commit = adding ? "" : files.shift()
@@ -57,7 +56,6 @@ const github = githubWith(token)
 
 const tag = `v${version}`
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim()
-// Every page: Devs kept 36 hours are more than one page of 100.
 const listed = () => everyRelease(github, repo)
 const releases = await listed()
 
@@ -220,9 +218,7 @@ const old = releases
   .sort((a, b) => b.created_at.localeCompare(a.created_at))
   .slice(KEEP_DEV - 1)
   // Out as long as due.mjs counts it: from its publishing.
-  .filter(
-    (r) => Date.now() - Date.parse(r.published_at) > KEEP_DEV_HOURS * 3600_000
-  )
+  .filter((r) => Date.now() - Date.parse(r.published_at) > KEEP_DEV_FOR)
 for (const r of old) {
   // One promoted since the list was read is a Stable now, and stays
   // (scripts/promote.mjs).
@@ -231,6 +227,6 @@ for (const r of old) {
   await github("DELETE", `/repos/${repo}/releases/${r.id}`)
   await github("DELETE", `/repos/${repo}/git/refs/tags/${r.tag_name}`)
   console.log(
-    `${r.tag_name}: removed, older than the last ${KEEP_DEV} and than ${KEEP_DEV_HOURS} hours`
+    `${r.tag_name}: removed, older than the last ${KEEP_DEV} and than ${KEEP_DEV_FOR / 3600_000} hours`
   )
 }

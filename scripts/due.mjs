@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url"
 
 import { above, numberOf } from "../sdk/contract/src/version.ts"
 import {
+  HELD,
   REPO,
   TAP,
   caskIn,
@@ -30,9 +31,6 @@ import {
   versionOf,
 } from "./releases.mjs"
 
-/** How long a Dev is out before it is promoted: the day's merges until
- * the evening are in the next morning's Stable. */
-const HELD = 12 * 3600 * 1000
 /** The runs a promoted Dev is green in: `ci` is the merge gate, the others
  * are not, so a Dev can be out with one red. `two-way`, the last Stable
  * against it both ways, is one promote.mjs refuses without. */
