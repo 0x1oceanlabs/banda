@@ -46,8 +46,7 @@
 // starts. A command the Person types, as `/code-review high`, is no
 // Skill call and leaves none, nor does a review with no level named or
 // of another PR. A review counts for the code that came after it on the
-// branch too, and a line of a quoted text that begins as `gh pr merge`
-// reads as a call. Records go by the branch's name, so a renamed branch
+// branch too. Records go by the branch's name, so a renamed branch
 // has none and a name used again keeps the old ones; the hook reads the
 // folder the session is in, not one a command `cd`s to. A hook that
 // cannot tell, out of git or gh, lets the call go. A record is not tied
@@ -64,6 +63,7 @@ import { execFileSync } from "node:child_process"
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { calls, GH, START } from "./calls.mjs"
 
 const LEVELS = ["low", "medium", "high", "xhigh", "max", "ultra"]
 
@@ -230,21 +230,29 @@ export function unready(files, records) {
   return undefined
 }
 
+/** A call that opens a PR or arms a merge, at the start of a command. */
+const GATES = new RegExp(
+  `${START}${GH}pr\\s+(create|merge)\\b([^;&|\`)\\n]*)`,
+  "g"
+)
+
 /**
  * Each call in a Bash command that opens a PR or arms a merge (`gh pr
  * create`, `gh pr merge` but `--disable-auto`), at the start of a command
- * of its own: the PR it names, as a number, a link or a branch, or "" for
- * the branch's own.
+ * of its own and not in quoted text or a heredoc's body ([`calls`]): the
+ * PR it names, as a number, a link or a branch, or "" for the branch's
+ * own.
  */
 export function gates(command) {
-  const calls = command.matchAll(
-    /(?:^|[;&|(`]|\n)\s*(?:\w+=\S*\s+)*(?:(?:env|command)\s+)?gh\s+(?:-{1,2}[\w-]+(?:[= ]\S+)?\s+)*pr\s+(create|merge)\b([^;&|`)\n]*)/g
-  )
-  return [...calls]
+  return [...calls(command).matchAll(GATES)]
+    .map(({ 0: call, 1: verb, 2: rest, index }) => {
+      const end = index + call.length
+      return [verb, command.slice(end - rest.length, end)]
+    })
     .filter(
-      ([, verb, rest]) => verb === "create" || !/--disable-auto\b/.test(rest)
+      ([verb, rest]) => verb === "create" || !/--disable-auto\b/.test(rest)
     )
-    .map(([, verb, rest]) => ({ pr: verb === "merge" ? named(rest) : "" }))
+    .map(([verb, rest]) => ({ pr: verb === "merge" ? named(rest) : "" }))
 }
 
 /** gh pr merge's flags that take a value. */

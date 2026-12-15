@@ -167,6 +167,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             ci/Dockerfile
+            scripts/calls.mjs
             scripts/reviewed.mjs
             scripts/reviewed.test.mjs
           sparse-checkout-cone-mode: false

@@ -139,6 +139,18 @@ test("the hook stops opening a PR and arming a merge, not their other calls", ()
   assert.deepEqual(gates("gh pr view 2983 && gh pr list"), [])
   assert.deepEqual(gates("git commit -m 'run gh pr merge --auto'"), [])
   assert.deepEqual(gates('gh pr edit 1 --body "then gh pr create"'), [])
+  // Where a command starts, and what is words (#3546).
+  assert.deepEqual(gates("if x; then gh pr merge 5 --auto; fi"), [{ pr: "5" }])
+  assert.deepEqual(gates("timeout 60 gh pr create --fill"), [{ pr: "" }])
+  assert.deepEqual(gates("echo `gh pr create --fill`"), [{ pr: "" }])
+  assert.deepEqual(gates('echo "a\ngh pr merge 3 --auto\nb"'), [])
+  assert.deepEqual(gates('gh pr merge 9 --body "a; b" --auto'), [{ pr: "9" }])
+  assert.deepEqual(
+    gates(
+      "cat <<'EOF' > body.md\ngh pr merge 1 --auto\nEOF\ngh pr merge 7 --auto"
+    ),
+    [{ pr: "7" }]
+  )
 })
 
 test("a review's record names its level, and one of another target is none", () => {
