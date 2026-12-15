@@ -19,15 +19,15 @@ import {
 export const REPO = "0x1oceanlabs/banda"
 export const TAP = "0x1oceanlabs/homebrew-banda"
 
-/** The first version whose Banda tells a Stable by its tag and by not
- * being a prerelease (#2003). A Banda built before it takes a Stable only
- * when its release is titled `Banda <version>`, which no promotion
- * writes: installed from an older Dev, it would never update. */
 /** How long a Dev is out before the morning's run promotes it
  * (scripts/due.mjs, ADR 0194): the day's merges until the evening are in
  * the next morning's Stable. */
 export const HELD = 12 * 3600 * 1000
 
+/** The first version whose Banda tells a Stable by its tag and by not
+ * being a prerelease (#2003). A Banda built before it takes a Stable only
+ * when its release is titled `Banda <version>`, which no promotion
+ * writes: installed from an older Dev, it would never update. */
 export const FIRST_STABLE = "0.1781.0"
 
 const API = "https://api.github.com"
