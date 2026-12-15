@@ -46,7 +46,12 @@ import type {
   Machine,
   PairedDevice,
 } from "@banda/contract/network"
-import { type EngineAt, NOT_JOINED_HERE, STOPPED_HERE } from "@banda/core"
+import {
+  type EngineAt,
+  type HereState,
+  type NotLetIn,
+  STOPPED_HERE,
+} from "@banda/core"
 import { Engine, Refused as Refusing } from "@banda/desktop-kit"
 import {
   Console,
@@ -140,11 +145,26 @@ export class EngineStopped extends Data.TaggedError("EngineStopped")<{
   readonly message: string
 }> {}
 
-/** This window was not let in at its own engine's door, in the words
- * the page shows (P1-12). */
+/** How the page's words begin while Banda here has not let this window
+ * in at its door (P1-12). */
+const NOT_JOINED_HERE = "Banda on this machine has not let this window in"
+
+/** This window was not let in at its own engine's door, why, and in the
+ * words the page shows (P1-12). */
 export class NotJoined extends Data.TaggedError("NotJoined")<{
+  readonly why: NotLetIn
   readonly message: string
 }> {}
+
+/** Why a try at pairing this window at its engine's door failed, and in
+ * which words: its key is paired there already, as another device, or
+ * anything else. */
+export const notLetIn = (error: unknown): [NotLetIn, string] => [
+  error instanceof EngineRefused && error.refusal.code === "conflict"
+    ? "taken"
+    : "other",
+  error instanceof Error ? error.message : String(error),
+]
 
 /** This machine's engine as the page's own connection reaches it, beside
  * what main and its modules read of it (`Engine`). */
@@ -159,6 +179,11 @@ export class OwnEngine extends Context.Service<
     /** Where it is reached once this window is paired there, which it
      * waits for; but why not while the engine is stopped. */
     readonly joined: Effect.Effect<EngineAt, EngineStopped>
+    /** How the engine is for the page now (#3583), and each time it
+     * changes: what the page shows of this machine, asked of main and
+     * not guessed from its own connection. */
+    readonly here: Effect.Effect<HereState>
+    readonly heres: Stream.Stream<HereState>
     /** Starts an engine that was stopped; running, it changes nothing. */
     readonly start: Effect.Effect<void>
     /** Pairs this window with the running engine anew, as at its start,
@@ -276,8 +301,8 @@ export const engineLayer = (
       const pairing = yield* FiberHandle.make()
       /** Says why this window is not paired, and `then` what to do, to
        * the page and, once for each new why, to the log. */
-      const notPaired = (why: string, then = TRIES_AGAIN) => {
-        const message = `${NOT_JOINED_HERE}: ${why.replace(/\.?$/, ".")} ${then}`
+      const notPaired = (why: NotLetIn, words: string, then = TRIES_AGAIN) => {
+        const message = `${NOT_JOINED_HERE}: ${words.replace(/\.?$/, ".")} ${then}`
         return SubscriptionRef.get(forPage).pipe(
           Effect.flatMap((was) =>
             Option.exists(
@@ -288,7 +313,7 @@ export const engineLayer = (
               : Effect.andThen(
                   SubscriptionRef.set(
                     forPage,
-                    Option.some(new NotJoined({ message }))
+                    Option.some(new NotJoined({ why, message }))
                   ),
                   Console.error(`banda: ${message}`)
                 )
@@ -328,20 +353,24 @@ export const engineLayer = (
         const { door: port, host_key: proves } = said
         if (port === undefined || proves === undefined)
           return notPaired(
+            "older",
             "its engine is older than this window",
             "Quit Banda and open it again."
           )
         hostKey = proves
         return Effect.tryPromise({
           try: (given) => paired(clientNow(), key.public, given),
-          catch: (error) =>
-            error instanceof Error ? error.message : String(error),
+          catch: notLetIn,
         }).pipe(
           Effect.timeoutOrElse({
             duration: PAIRS_WITHIN,
-            orElse: () => Effect.fail("its engine did not answer."),
+            orElse: () =>
+              Effect.fail<[NotLetIn, string]>([
+                "silent",
+                "its engine did not answer.",
+              ]),
           }),
-          Effect.tapError(notPaired),
+          Effect.tapError(([why, words]) => notPaired(why, words)),
           // Its schedule never ends: the run's end interrupts it.
           Effect.retry({ schedule: PAIRED_AGAIN }),
           Effect.orDie,
@@ -467,6 +496,31 @@ export const engineLayer = (
         ),
         whenDown
       )
+      const hereOf = (
+        stopped: boolean,
+        at: Option.Option<EngineAt | NotJoined>
+      ): HereState =>
+        stopped
+          ? { state: "stopped" }
+          : Option.match(at, {
+              onNone: () => ({ state: "starting" }),
+              onSome: (at) =>
+                at instanceof NotJoined
+                  ? { state: "not-let-in", why: at.why, words: at.message }
+                  : { state: "live" },
+            })
+      const here = Effect.zipWith(
+        SubscriptionRef.get(down),
+        SubscriptionRef.get(forPage),
+        hereOf
+      )
+      const heres = Stream.zipLatestWith(
+        SubscriptionRef.changes(down),
+        SubscriptionRef.changes(forPage),
+        hereOf
+      ).pipe(
+        Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b))
+      )
       /** Asks `ask` of the engine as this window's device; refused with
        * `words` and the engine's. */
       const asDevice = <A>(
@@ -485,6 +539,8 @@ export const engineLayer = (
       const own = {
         reached,
         joined,
+        here,
+        heres,
         // No longer stopped at once, so the address asked next waits.
         start: SubscriptionRef.set(down, false),
         pair: Effect.suspend(() => {

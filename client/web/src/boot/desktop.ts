@@ -22,6 +22,7 @@ import {
   follow,
   type DoorFound,
   type RelayRefused,
+  type HereDevice,
   type HostEntry,
   type HostState,
   type HostTest,
@@ -93,6 +94,17 @@ export const device = {
      * browser's, with no desktop to say. */
     get alone(): boolean {
       return !desktop()
+    },
+    /** This machine's engine as the desktop says it (#3583); none in a
+     * browser. */
+    get here(): HereDevice | undefined {
+      const here = desktop()?.here
+      return (
+        here && {
+          now: () => here.current(),
+          follow: (take) => here.listen(take),
+        }
+      )
     },
     /** Hands `take` the hosts now, then each time one changes, until it
      * is stopped. A change told while the first answer was on its way is

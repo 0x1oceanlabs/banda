@@ -35,7 +35,7 @@ import {
   type Power,
 } from "@banda/contract/machines"
 import { isReleased, numberOf } from "@banda/contract/version"
-import type { HostState } from "./device"
+import type { HereState, HostState } from "./device"
 import { type DirectoryMemory, inWindow, type Placed } from "./directory"
 import { HERE, paneHost, type PaneState, withHost } from "./pane"
 import { clock, tickingClock } from "./time"
@@ -59,6 +59,16 @@ export type HostsDevice = {
   /** No one but a host's own connection says whether it answers, as in
    * a browser, with no desktop to say so: one that stays lost is away. */
   alone?: boolean
+  /** This machine's engine as the desktop says it (#3583): `now`, and
+   * `follow`, which hands `take` each change and returns how to stop.
+   * None in a browser, whose page only its connection tells. */
+  here?: HereDevice
+}
+
+/** How the desktop tells the page of this machine's engine. */
+export type HereDevice = {
+  now: () => Promise<HereState>
+  follow: (take: (state: HereState) => void) => () => void
 }
 
 /**
@@ -109,16 +119,6 @@ const RESTARTING = "Banda is restarting on this machine"
  * address, and the page knows it by them. */
 export const STOPPED_HERE = "Banda is stopped on this machine"
 
-/** Why it is while Banda here has not let this window in at its door
- * (P1-12): the device says it in words that begin so, and tries again. */
-export const NOT_JOINED_HERE =
-  "Banda on this machine has not let this window in"
-
-/** How soon the page asks again for an engine it was not let in at: as
- * main tries again, sooner first, then every 30 s. */
-const JOIN_FIRST = 5_000
-const JOIN_LONGEST = 30_000
-
 /**
  * This machine's engine, as a window makes it (ADR 0124): where `address`
  * says it listens. No one else says whether it is in reach, so its own
@@ -128,37 +128,27 @@ const JOIN_LONGEST = 30_000
  * this machine's words. Its session ended as revoked, as after this
  * machine joined a network, which knows this device by another id
  * (ADR 0164), the desktop pairs it anew (`pair`) and it connects again,
- * as another machine's does.
+ * as another machine's does. Where the desktop refuses its address, it
+ * says why (`here`): stopped, it is away until the Person starts it
+ * (`KeptHosts.start`); not let in, until the desktop says it is live
+ * (`KeptHosts.follow` wakes it).
  */
 export const ownEngine = (
   address: () => Promise<Address>,
-  pair?: () => Promise<void>
+  pair?: () => Promise<void>,
+  here?: HereDevice
 ): Engine => {
   const away = (why: string) =>
     new Unreachable(HERE, why, { machine: THIS_MACHINE.name })
-  // The page's next ask while not let in, and the wait before the one
-  // after: away, the engine asks nothing by itself.
-  let again: ReturnType<typeof setTimeout> | undefined
-  let wait = JOIN_FIRST
-  // Stopped, as the device says in refusing its address, it is away until
-  // the Person starts it (`KeptHosts.start`).
-  const reached = () => {
-    clearTimeout(again)
-    return address()
-      .then((at) => {
-        wait = JOIN_FIRST
-        return at
-      })
-      .catch((error: unknown) => {
-        const said = String(error)
-        if (said.includes(STOPPED_HERE)) throw away(STOPPED_HERE)
-        const notJoined = said.indexOf(NOT_JOINED_HERE)
-        if (notJoined < 0) throw error
-        again = setTimeout(() => engine.wake(), wait)
-        wait = Math.min(wait * 2, JOIN_LONGEST)
-        throw away(said.slice(notJoined))
-      })
-  }
+  // The desktop says how it is before it refuses, so asked after, it
+  // says why.
+  const reached = () =>
+    address().catch(async (error: unknown) => {
+      const now = await here?.now().catch(() => undefined)
+      if (now?.state === "stopped") throw away(STOPPED_HERE)
+      if (now?.state === "not-let-in") throw away(now.words)
+      throw error
+    })
   const engine: Engine = new Engine(reached, {
     ping: PING,
     staleOnLoss: true,
@@ -620,12 +610,19 @@ export class KeptHosts implements Readable<readonly Shown[]> {
       if (status.state === "open") this.#sendWaiting()
     })
     const stale = engine?.watchStale(() => this.#judgeHere())
+    // As the desktop says its engine changed, but stopped, which waits
+    // for the Person, it is asked again at once: let in, it connects; not
+    // let in, it says the desktop's new why.
+    const said = this.#device.here?.follow((now) => {
+      if (now.state !== "stopped") engine?.wake()
+    })
     return () => {
       hosts?.()
       waiting()
       named?.()
       status?.()
       stale?.()
+      said?.()
     }
   }
 
