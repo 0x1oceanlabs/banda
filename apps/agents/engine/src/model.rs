@@ -200,7 +200,7 @@ pub struct Offer {
 }
 
 /// What the Harness runs when a message starts with `/` and its name.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct SlashCommand {
     /// Its name, without the `/`.
@@ -214,7 +214,7 @@ pub struct SlashCommand {
 }
 
 /// What the Harness can do as a message asks with `$` and its name.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct Skill {
     /// Its name, without the `$`.
