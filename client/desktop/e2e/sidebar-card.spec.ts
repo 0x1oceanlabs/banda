@@ -747,6 +747,7 @@ process.exit(1)
     if (token === undefined) delete process.env.GH_TOKEN
     else process.env.GH_TOKEN = token
   }
+  await firstThread(window.page)
   try {
     call(window, "pulls.page", { pull: "https://github.com/o/r/pull/1" })
   } catch {
