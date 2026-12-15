@@ -104,29 +104,31 @@ const HIGH = [
 ]
 
 /**
- * The first word after `label:` on a line of its own, as `Review: high`,
- * `- **Simplify:** done` or `Design: #3022`: a quote, a list's mark and bold may come before
- * it, but not a box unticked, and the word is on the label's line.
+ * What `body` says after `label:` on each line of the label's own, as
+ * `Review: high`, `- **Simplify:** done` or `Design: #3022`, its marks of
+ * bold taken out: a quote, a list's mark and bold may come before the
+ * label, but not a box unticked, and what it says is on the label's line.
  */
-function said(body, label) {
-  const line = new RegExp(
-    `^[ \\t>*_-]*${label}[*_]*:[ \\t*_]*([a-z]+|#\\d+)`,
-    "im"
+export function lines(body, label) {
+  const line = new RegExp(`^[ \\t>*_-]*${label}[*_]*:(.*)$`, "gim")
+  return [...body.matchAll(line)].map(([, what]) =>
+    what.replace(/[*_]/g, "").trim()
   )
-  return body.match(line)?.[1]?.toLowerCase()
 }
 
+/** The first word `body` says after `label:`, as `high` or `#3022`. */
+const said = (body, label) =>
+  lines(body, label)[0]
+    ?.match(/^([a-z]+|#\d+)/i)?.[1]
+    ?.toLowerCase()
+
 /**
- * Whether `body` has a line `label: <what>` of the label's own, as
- * `said` reads one, whose `<what>` says something: a word or a number,
- * not marks alone nor the form's own `<what>` left as it was.
+ * Whether a line of `label:` says something: a word or a number, not
+ * marks alone nor the form's own `<what>` left as it was.
  */
 const has = (body, label) =>
-  [...body.matchAll(new RegExp(`^[ \\t>*_-]*${label}[*_]*:(.*)$`, "gim"))].some(
-    ([, what]) => {
-      const text = what.replace(/[*_]/g, "").trim()
-      return !text.startsWith("<") && /[\p{L}\p{N}]/u.test(text)
-    }
+  lines(body, label).some(
+    (what) => !what.startsWith("<") && /[\p{L}\p{N}]/u.test(what)
   )
 
 /**
@@ -183,7 +185,7 @@ export function refusal(body, files, labels = []) {
   }
   if (!has(body, "Tried") || !has(body, "Not tried")) {
     why.push(
-      'Its description does not say what was tried and what was not, a line for each thing: `Tried: <what>, <machine>, <build or commit>` (a hand try names who tried) and `Not tried: <what>`, or `Not tried: nothing`. A slice is done when it was tried (AGENTS.md, "What is in play").'
+      "Its description does not say what was tried: it has no lines `Tried: <what>, <machine>, <build or commit>` and `Not tried: <what>` (or `nothing`)."
     )
   }
   return why

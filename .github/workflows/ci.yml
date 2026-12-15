@@ -140,10 +140,9 @@ jobs:
         if: github.event_name == 'pull_request'
         run: node scripts/skipped.mjs
 
-  # A PR that changes what Banda does names its review and its simplify
-  # (AGENTS.md, "Workflow", steps 4 and 5) and what was tried and what was
-  # not (`Tried:`, `Not tried:`), and a slice's PR its design
-  # (AGENTS.md, "What is in play"; scripts/reviewed.mjs). A job of
+  # A PR's description has the lines AGENTS.md asks for, as
+  # scripts/reviewed.mjs reads them ("What is in play"; "Workflow",
+  # steps 4, 5 and 7). A job of
   # its own, so a description put right reruns it alone, with `ci`, once
   # the run has ended: `gh run rerun <run> --failed`. It reads the description as it is then,
   # not as the run's event had it. Renovate's PRs are let through: an
@@ -175,7 +174,7 @@ jobs:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
       - run: node --test scripts/reviewed.test.mjs
-      - name: Its design, its review, its simplify and what was tried are named
+      - name: Its description has the lines AGENTS.md asks for
         # bash -o pipefail: files GitHub did not give are no PR of none.
         shell: bash
         env:

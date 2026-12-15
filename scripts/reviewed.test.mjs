@@ -4,7 +4,8 @@ import { test } from "node:test"
 import { gates, refusal, skillOf, unready } from "./reviewed.mjs"
 
 const TRIED = "Tried: its tests, devbox, abc1234\nNot tried: nothing"
-const BOTH = `Review: medium, 2 found, 2 fixed\nSimplify: done\n${TRIED}`
+const LINES = "Review: medium, 2 found, 2 fixed\nSimplify: done"
+const BOTH = `${LINES}\n${TRIED}`
 
 test("documents, mocks and tests alone need no line", () => {
   const files = [
@@ -161,14 +162,13 @@ test("a review's record names its level, and one of another target is none", () 
 
 test("a change to what Banda does says what was tried and what was not", () => {
   const files = ["client/web/src/thread.tsx"]
-  const lines = "Review: medium, 0 found\nSimplify: done"
   const none = /does not say what was tried/
-  assert.match(refusal(lines, files)[0], none)
-  assert.match(refusal(`${lines}\nTried: its tests, devbox`, files)[0], none)
-  assert.match(refusal(`${lines}\nNot tried: a Mac`, files)[0], none)
+  assert.match(refusal(LINES, files)[0], none)
+  assert.match(refusal(`${LINES}\nTried: its tests, devbox`, files)[0], none)
+  assert.match(refusal(`${LINES}\nNot tried: a Mac`, files)[0], none)
   // A heading and an empty line are no line of what was tried.
   assert.match(
-    refusal(`${lines}\n## Tried\nTried:\nNot tried:`, files)[0],
+    refusal(`${LINES}\n## Tried\nTried:\nNot tried:`, files)[0],
     none
   )
   // Bold with nothing after it, marks alone, and the form left unfilled.
@@ -177,11 +177,11 @@ test("a change to what Banda does says what was tried and what was not", () => {
     "Tried: -\nNot tried: --",
     "Tried: <what>, <machine>, <build or commit>\nNot tried: <what>",
   ]) {
-    assert.match(refusal(`${lines}\n${empty}`, files)[0], none, empty)
+    assert.match(refusal(`${LINES}\n${empty}`, files)[0], none, empty)
   }
   assert.deepEqual(
     refusal(
-      `${lines}\n- **Tried:** by Roma, arc, 0.3159\n- Not tried: nothing`,
+      `${LINES}\n- **Tried:** by Roma, arc, 0.3159\n- Not tried: nothing`,
       files
     ),
     []
