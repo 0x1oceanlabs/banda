@@ -87,15 +87,16 @@ export function Overview({
   }
   // Up and down go to the card nearest above or below, as the grid
   // draws them, its sections' headings between.
+  const cards = () => [
+    ...(grid.current?.querySelectorAll("[data-overview-card]") ?? []),
+  ]
   const row = (down: boolean) => {
-    const cards = [
-      ...(grid.current?.querySelectorAll("[data-overview-card]") ?? []),
-    ].map((card) => card.getBoundingClientRect())
-    const from = cards[at]
+    const rects = cards().map((card) => card.getBoundingClientRect())
+    const from = rects[at]
     if (!from) return at
     let best = at
     let near = Infinity
-    cards.forEach((card, c) => {
+    rects.forEach((card, c) => {
       const by = down ? card.top - from.top : from.top - card.top
       if (by <= 0) return
       const far = by * 1e4 + Math.abs(card.left - from.left)
@@ -115,8 +116,7 @@ export function Overview({
       const next = Math.max(0, Math.min(found.length - 1, to()))
       setPicked(next)
       // A card the keys pick is in sight; one the mouse picks is already.
-      const cards = grid.current?.querySelectorAll("[data-overview-card]")
-      cards?.[next]?.scrollIntoView({ block: "nearest" })
+      cards()[next]?.scrollIntoView({ block: "nearest" })
     } else if (event.key === "Enter") {
       event.preventDefault()
       go(found[at])
@@ -185,6 +185,18 @@ export function Overview({
     )
   }
 
+  const section = (heading: string, from: number, to: number) =>
+    to > from && (
+      <section className="flex flex-col gap-3">
+        <h3 className="text-meta text-muted-foreground">
+          {heading} · {to - from}
+        </h3>
+        <div className="grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3">
+          {found.slice(from, to).map((group, g) => card(group, from + g))}
+        </div>
+      </section>
+    )
+
   return (
     <div
       role="dialog"
@@ -225,26 +237,9 @@ export function Overview({
       {/* Every card of a section is as tall as its tallest, so a row
           stands even and so does the next (#3590). */}
       <div ref={grid} className="flex flex-col gap-3">
-        {tasks > 0 && (
-          <section className="flex flex-col gap-3">
-            <h3 className="text-meta text-muted-foreground">Open · {tasks}</h3>
-            <div className={CARDS}>{found.slice(0, tasks).map(card)}</div>
-          </section>
-        )}
-        {found.length > tasks && (
-          <section className="mt-1 flex flex-col gap-3">
-            <h3 className="text-meta text-muted-foreground">
-              Panes of no Task · {found.length - tasks}
-            </h3>
-            <div className={CARDS}>
-              {found.slice(tasks).map((group, g) => card(group, tasks + g))}
-            </div>
-          </section>
-        )}
+        {section("Open", 0, tasks)}
+        {section("Panes of no Task", tasks, found.length)}
       </div>
     </div>
   )
 }
-
-const CARDS =
-  "grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3"
