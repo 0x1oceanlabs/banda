@@ -95,17 +95,26 @@ export const showImage: Action = {
       mime: "its kind, as image/png",
       project: "the Project of its Task",
       keep: { flag: "true: as a Pane beside, not in Quick Look" },
+      whole: {
+        flag: "true, in Quick Look: over the whole window, as from a chat",
+      },
     },
     ["image", "name", "mime"]
   ),
   run: (window, args = {}) => {
-    const { image, name, mime, project, keep } = args
+    const { image, name, mime, project, keep, whole } = args
     if (
       typeof image !== "string" ||
       typeof name !== "string" ||
       typeof mime !== "string"
     )
       return
-    peekOrKeep(window, paneOf(imagePane, { image, name, mime }), project, keep)
+    peekOrKeep(
+      window,
+      paneOf(imagePane, { image, name, mime }),
+      project,
+      keep,
+      whole
+    )
   },
 }

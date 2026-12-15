@@ -44,13 +44,19 @@ export function MarkdownDiagrams({
 export const SHOW_DIAGRAM = "show.diagram@1"
 
 /** A host's look at a diagram through `show.diagram@1`, as an Agent or
- * the CLI would ask it. */
+ * the CLI would ask it; a chat's over the whole window (`whole`,
+ * #3671). */
 export function showDiagram(
   run: (action: string, args: { [key: string]: JsonValue }) => void,
-  project: ProjectId
+  project: ProjectId,
+  whole = false
 ): ShowDiagram {
   return (source, keep) =>
-    run(SHOW_DIAGRAM, { source, project, ...(!keep && { peek: true }) })
+    run(SHOW_DIAGRAM, {
+      source,
+      project,
+      ...(!keep && { peek: true, ...(whole && { whole }) }),
+    })
 }
 
 /** A Pane's look at its Markdown's diagrams: through `show.diagram@1`,
@@ -59,14 +65,15 @@ export function useShowDiagram(
   run:
     ((action: string, args: { [key: string]: JsonValue }) => void) | undefined,
   runs: ((action: string) => { runs: boolean }) | undefined,
-  project: ProjectId
+  project: ProjectId,
+  whole = false
 ): ShowDiagram | null {
   return useMemo(
     () =>
       run && (runs?.(SHOW_DIAGRAM).runs ?? true)
-        ? showDiagram(run, project)
+        ? showDiagram(run, project, whole)
         : null,
-    [run, runs, project]
+    [run, runs, project, whole]
   )
 }
 

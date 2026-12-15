@@ -36,5 +36,5 @@ export function lookThrough(
 ): LookImage | null {
   if (!run) return null
   return ({ image, name, mime }) =>
-    run("agents.image.show", { image, name, mime, project })
+    run("agents.image.show", { image, name, mime, project, whole: true })
 }

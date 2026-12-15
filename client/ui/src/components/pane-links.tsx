@@ -53,14 +53,17 @@ export function usePaneLinks(
 export function PaneLinks({
   pane,
   project,
+  whole = false,
   children,
 }: {
   pane: Held
   project: ProjectId
+  /** Its diagrams' Quick Look over the whole window, as a chat's (#3671). */
+  whole?: boolean
   children: ReactNode
 }) {
   const { links, card, named } = usePaneLinks(pane, project)
-  const diagram = useShowDiagram(pane.run, pane.runs, project)
+  const diagram = useShowDiagram(pane.run, pane.runs, project, whole)
   return (
     <MarkdownLinks
       open={links.open}

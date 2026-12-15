@@ -68,6 +68,9 @@ export const INTENTS = {
         source: "the diagram's Mermaid source",
         project: "the Project it is shown in",
         peek: { flag: "true: in Quick Look, over the desk" },
+        whole: {
+          flag: "true, in Quick Look: over the whole window, as from a chat",
+        },
       },
       ["source"]
     ),

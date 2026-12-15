@@ -5,6 +5,7 @@
  * through it alone.
  */
 import { type Dispatch, type SetStateAction, useContext, useState } from "react"
+import { takeLooked } from "@banda/ui/components/look-buttons"
 import {
   atWork,
   type AtWork,
@@ -208,7 +209,9 @@ export function useParts({
     pickFlow: (to) => writeFlow(onThisDevice.set, pickFlow(to)),
     switchWindow,
     closing,
-    peek: (pane, project, how) =>
+    peek: (pane, project, how) => {
+      // The block that asked for it, if one did: ← and → step from it.
+      const from = pane && takeLooked()
       setPeek((was) =>
         pane
           ? {
@@ -216,9 +219,11 @@ export function useParts({
               project: project ?? projectIn(drawnNow()) ?? home,
               fill: was?.fill ?? false,
               whole: how?.whole === true,
+              from,
             }
           : null
-      ),
+      )
+    },
     route,
     ownKeys: () => {
       own()

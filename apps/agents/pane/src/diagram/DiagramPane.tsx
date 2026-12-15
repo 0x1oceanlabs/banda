@@ -108,8 +108,14 @@ export const showDiagram: Action = {
   section: "Panes",
   unlisted: true,
   run: (window, args = {}) => {
-    const { source, project, peek } = args
+    const { source, project, peek, whole } = args
     if (typeof source !== "string" || source.length > DIAGRAM_MOST) return
-    peekOrKeep(window, paneOf(diagramPane, { source }), project, peek !== true)
+    peekOrKeep(
+      window,
+      paneOf(diagramPane, { source }),
+      project,
+      peek !== true,
+      whole
+    )
   },
 }
