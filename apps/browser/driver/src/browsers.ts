@@ -43,6 +43,8 @@ import { held, waitsFor } from "./dialogs"
 import { act, type Pointing, timedOut, waitFor } from "./hands"
 import {
   activates,
+  type Answer,
+  answers,
   COPIED,
   copies,
   COPIES,
@@ -279,37 +281,24 @@ export function browsers(options: Options, log = console.error): Calls {
     })
   }
 
-  /** No Person picks a file on the machine yet: a chooser `tab`'s page
-   * opens is cancelled, as the page hears, from now on. */
-  const unchosen = async (tab: Tab) => {
-    try {
-      const session = await tab.session()
-      await session.send("Page.setInterceptFileChooserDialog", {
-        enabled: true,
-        cancel: true,
-      })
-    } catch {
-      // A tab that closed opens none.
-    }
-  }
-
   /** `page` of `profile` as a tab: with the next id, when it is none
    * yet. */
   const keep = (profile: Profile, page: Page): Tab => {
     const kept = pages.get(page)
     if (kept) return kept
-    let session: Promise<CDPSession> | undefined
+    let opened: Promise<CDPSession> | undefined
+    const session = () =>
+      (opened ??= profile.context.newCDPSession(page).catch((error) => {
+        // One that did not open is asked for again.
+        opened = undefined
+        throw error
+      }))
     const tab: Tab = {
       id: next++,
       page,
       profile,
-      dialogs: held(page),
-      session: () =>
-        (session ??= profile.context.newCDPSession(page).catch((error) => {
-          // One that did not open is asked for again.
-          session = undefined
-          throw error
-        })),
+      dialogs: held(page, session),
+      session,
       downloading: new Set(),
       last: Promise.resolve(),
       tree: "",
@@ -335,7 +324,6 @@ export function browsers(options: Options, log = console.error): Calls {
     page.on("download", (download) => save(tab, download))
     // A new page has its focus elsewhere.
     page.on("domcontentloaded", () => void typed(tab))
-    void unchosen(tab)
     page.on("close", () => {
       gone(tab)
       rest(profile)
@@ -751,6 +739,8 @@ export function browsers(options: Options, log = console.error): Calls {
     tab.watch.sharpen(viewer.scale)
     tab.watch.add(watch)
     tab.viewers.set(watch, viewer)
+    // The Person watching answers the page's file chooser (#3559).
+    void tab.dialogs.hold(true)
     void typed(tab)
     return null
   }
@@ -765,6 +755,7 @@ export function browsers(options: Options, log = console.error): Calls {
     if (tab.watch.remove(watch)) {
       tab.watch = undefined
       tab.typing = false
+      await tab.dialogs.hold(false)
       return null
     }
     const viewer = [...tab.viewers.values()].at(-1)
@@ -816,12 +807,13 @@ export function browsers(options: Options, log = console.error): Calls {
 
   /** The Person answers the page's dialog as an Agent does, and the
    * page runs on for the acts after it (#3502). One answered already,
-   * by an Agent or on another device, is refused in their words. */
-  const answered = (
-    tab: Tab,
-    { dialog, accept, text }: Extract<Input, { kind: "dialog" }>
-  ) =>
-    tab.dialogs.answer(dialog, accept, text).catch((error: unknown) => {
+   * by an Agent or on another device, is refused in their words. Or
+   * they answer its file chooser with files of this machine (#3559). */
+  const answered = async (tab: Tab, answer: Answer) => {
+    if (answer.kind === "files")
+      return tab.dialogs.choose(answer.chooser, answer.files)
+    const { dialog, accept, text } = answer
+    return tab.dialogs.answer(dialog, accept, text).catch((error: unknown) => {
       throw error instanceof Refusal && error.code === "conflict"
         ? new Refusal({
             code: "conflict",
@@ -829,6 +821,7 @@ export function browsers(options: Options, log = console.error): Calls {
           })
         : error
     })
+  }
 
   /** What `page` copied itself, `text`, from `frame`: for the watch
    * that acted last, unless another site's frame copied it (#3544). */
@@ -854,9 +847,9 @@ export function browsers(options: Options, log = console.error): Calls {
    * it, and the acts left with it; one that answers it is done as the
    * Agent's answer is. */
   const put = async (tab: Tab, watch: number, inputs: Input[]) => {
-    // An answer to the page's dialog first, as the page waits for it: it
-    // is no act in the page, which is not laid out anew for it.
-    while (inputs[0]?.kind === "dialog") {
+    // An answer to what the page waits for first: it is no act in the
+    // page, which is not laid out anew for it.
+    while (inputs[0] && answers(inputs[0])) {
       const [answer, ...rest] = inputs
       await answered(tab, answer)
       inputs = rest
@@ -876,8 +869,8 @@ export function browsers(options: Options, log = console.error): Calls {
     const session = await tab.session()
     let refocused = false
     for (const input of inputs) {
-      // An answer after an act in the page is to a dialog gone by.
-      if (input.kind === "dialog") break
+      // An answer after an act in the page is to one gone by.
+      if (answers(input)) break
       const copied = copies(input) ? await said<string>(tab, SELECTED) : ""
       if (activates(input)) acting(tab, watch)
       const done = await unlessDialog(tab, () => dispatch(session, input))

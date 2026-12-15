@@ -19,7 +19,7 @@ import {
 import { type Engine, newId, type ProjectId } from "@banda/contract"
 import { BROWSER_FILE, type Browser as Settings } from "@banda/contract/browser"
 import type { SeenTab } from "@banda/contract/browser"
-import { useMachineOf } from "@banda/core/react"
+import { type ProjectFile, useMachineOf } from "@banda/core/react"
 import { PageDialogOver } from "./PageDialog"
 import { Button } from "@banda/ui/components/button"
 import {
@@ -119,7 +119,7 @@ import {
   withTab,
 } from "./tabs"
 import { useWatch } from "./use-watch"
-import { drives, openedTab } from "./watching"
+import { drives, openedTab, waits } from "./watching"
 import { usePhone } from "@banda/ui/hooks/use-phone"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { zoomHandlers } from "@banda/ui/hooks/use-zoom"
@@ -170,6 +170,7 @@ function BrowserPane({
   close,
   run,
   runs,
+  device: here,
 }: PaneProps<KeptArgs>) {
   // Main gives the window a page's keys in force (ADR 0071, decision 4).
   usePageKeys()
@@ -342,6 +343,7 @@ function BrowserPane({
       // A Pane of another machine's Project holds no tab of this device:
       // none is opened in it, and none lent from it.
       device={runs?.(LEND).runs ?? true}
+      across={(file) => here?.across(file, project)}
       tab={tab}
       tabs={tabs}
       settings={settings}
@@ -416,6 +418,7 @@ function Browser({
   engine,
   project,
   device,
+  across,
   tab,
   tabs,
   settings,
@@ -439,6 +442,9 @@ function Browser({
   /** Whether the Pane holds tabs of this device: one of this machine's
    * Project does. */
   device: boolean
+  /** Why a file of Files cannot go to a page of the Pane's machine, in
+   * the Person's words; none when it can. */
+  across: (file: ProjectFile) => string | undefined
   tab: Tab
   tabs: TabsProps
   settings: Settings
@@ -556,8 +562,8 @@ function Browser({
     else if (!page && (machine === undefined || !tab.url))
       address.current?.focus()
     // A phone's keyboard comes up only where the page takes text.
-    // A dialog over a machine's page keeps the focus it took.
-    else if (machine !== undefined && !phone && !told.dialog)
+    // A dialog or a chooser over a machine's page keeps the focus it took.
+    else if (machine !== undefined && !phone && !waits(told))
       field.current?.focus({ preventScroll: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as the tab or the focus changes
   }, [focused, page, tab.id, machine])
@@ -756,7 +762,7 @@ function Browser({
               page
                 ? page.focus()
                 : !phone &&
-                  !told.dialog &&
+                  !waits(told) &&
                   field.current?.focus({ preventScroll: true })
             }
           />
@@ -848,6 +854,7 @@ function Browser({
           ) : (
             <Watched
               watch={watch}
+              across={across}
               machine={at?.named.name ?? "its machine"}
               focused={focused}
               away={at !== undefined && at.state.state !== "live"}

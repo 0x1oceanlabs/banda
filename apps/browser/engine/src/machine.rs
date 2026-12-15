@@ -16,7 +16,7 @@
 //! waits are kept here with the tab, and an Agent's call that meets one
 //! is refused in the window's words for it.
 
-use crate::acting::{Acts, Handed};
+use crate::acting::{Acts, Handed, Input};
 use crate::asks::{Asks, Write};
 use crate::chromium::Chromium;
 use crate::driver::{Driver, PROGRAM};
@@ -837,12 +837,13 @@ impl Machine {
     /// driver does in order, laying the page out for their watch first:
     /// no switch of `browser.toml` and no site's rule is asked, which are
     /// for Agents.
-    pub(crate) async fn input(&self, call: &Call, acts: &Acts) -> Result<(), Refusal> {
+    pub(crate) async fn input(&self, call: &Call, mut acts: Acts) -> Result<(), Refusal> {
         let driver = self.actor(call, acts.tab)?;
         if acts.inputs.is_empty() {
             return Ok(());
         }
-        let params = serde_json::to_value(acts).map_err(|_| Refusal::internal())?;
+        acts.reach(call)?;
+        let params = serde_json::to_value(&acts).map_err(|_| Refusal::internal())?;
         let () = self
             .asked(
                 Some(call.project()),
@@ -854,7 +855,7 @@ impl Machine {
                 true,
             )
             .await?;
-        if acts.inputs.iter().any(crate::acting::Input::touches) {
+        if acts.inputs.iter().any(Input::touches) {
             self.touched(acts.tab);
         }
         Ok(())

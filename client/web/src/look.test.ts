@@ -265,7 +265,6 @@ const LISTED: Listed[] = [
       "apps/agents/pane/src/thread/Details.tsx: z-10",
       "apps/agents/pane/src/thread/Minimap.tsx: z-10",
       "apps/agents/pane/src/thread/Quote.tsx: z-20",
-      "apps/browser/pane/src/PageDialog.tsx: z-10",
       "apps/files/pane/src/PathBar.tsx: z-20",
       "apps/files/pane/src/views/hex.tsx: z-20",
       "apps/files/pane/src/views/pdf.css: z-index: 1",

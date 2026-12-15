@@ -230,7 +230,11 @@ PR.
     watch's `state` says `stopped` and `handed`, and the `question` to
     answer for a site. `browser.close`, the tool `browser_close`,
     closes a machine's tab for everyone. A file chooser a page opens
-    there is cancelled.
+    there waits in the driver, as its dialog does, and a watch's
+    `state` says it (`chooser`): the Pane asks over the picture for
+    rows of Files of the tab's Project on its machine, and
+    `Input::Files` gives the page those, read as Files reads them for
+    the Person, or none, which cancels it (#3559).
   - The driver lays a Visual's page out too (ADR 0132, decision 7;
     `apps/browser/driver/src/laying.ts`): `heights` and `lay_out`, in a Chromium with no profile that
     starts on the first and quits a minute after the last. Each page

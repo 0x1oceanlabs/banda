@@ -222,6 +222,19 @@ test("it tells the page's dialog, which the Person answers, and that it went (#3
   expect(watch.told.dialog).toBeNull()
 })
 
+test("it tells the page's file chooser, which the Person gives files, and that it went (#3559)", () => {
+  const { watch, opened } = watching()
+  watch.shown(LOOKS)
+  const [{ say }] = opened as [(typeof opened)[0]]
+  expect(watch.told.chooser).toBeUndefined()
+  const chooser = { id: "c1", multiple: true }
+  say({ kind: "state", driver: null, asks: null, chooser, watch: 5 })
+  expect(watch.told.chooser).toEqual(chooser)
+  expect(watch.watch).toBe(5)
+  say({ kind: "state", driver: null, asks: null })
+  expect(watch.told.chooser).toBeNull()
+})
+
 test("it tells what waits for the Person there: a stop, a handoff, the Question to answer", () => {
   const { watch, opened } = watching()
   watch.shown(LOOKS)

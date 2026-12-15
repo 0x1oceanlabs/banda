@@ -8,6 +8,7 @@
 //! frame's `width` and `height` are. `mods` are the keys held meanwhile,
 //! in CDP's bits: Alt 1, Ctrl 2, Meta 4, Shift 8.
 
+use banda_kernel::{Call, Reach, Refusal};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -72,6 +73,10 @@ pub enum Input {
         #[ts(optional)]
         text: Option<String>,
     },
+    /// The Person's answer to the page's file chooser `chooser`, by its
+    /// id as the watch told it: the machine's `files`, which the engine
+    /// reads as Files does for them, or none, which cancels it (#3559).
+    Files { chooser: String, files: Vec<String> },
     /// Fingers on a phone's page. `points` are those on it after this,
     /// as DOM's `TouchEvent.touches`: none once the last one lifted.
     Touch {
@@ -128,6 +133,26 @@ pub struct TouchPoint {
     pub id: u32,
     pub x: f64,
     pub y: f64,
+}
+
+impl Acts {
+    /// Reads the files a page's chooser is given as Files reads them for
+    /// the Person who calls (#3559): inside the Project's folder, but for
+    /// an admin, and whole.
+    pub(crate) fn reach(&mut self, call: &Call) -> Result<(), Refusal> {
+        for input in &mut self.inputs {
+            let Input::Files { files, .. } = input else {
+                continue;
+            };
+            for file in files.iter_mut() {
+                let path = Reach::of(call, &*file)?.into_path();
+                *file = path.into_os_string().into_string().map_err(|_| {
+                    Refusal::invalid("A file whose name is not UTF-8 goes to no page yet.")
+                })?;
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Input {

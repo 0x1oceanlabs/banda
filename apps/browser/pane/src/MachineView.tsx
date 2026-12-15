@@ -4,6 +4,7 @@
  * to the page on its machine.
  */
 import { useEffect, useRef, useState } from "react"
+import type { ProjectFile } from "@banda/core/react"
 import type { Question } from "@banda/contract/browser"
 import { Button } from "@banda/ui/components/button"
 import { Spinner } from "@banda/ui/components/spinner"
@@ -31,6 +32,7 @@ import {
   Stopped,
   Words,
 } from "./Glass"
+import { PageChooser } from "./PageChooser"
 import { PageDialog } from "./PageDialog"
 import { useTitleOf } from "./threads"
 import { type Watch } from "./use-watch"
@@ -56,6 +58,7 @@ import { gettingWords, overWords, placed } from "./watching"
  */
 export function Watched({
   watch: { told, fit, picture, did, answer },
+  across,
   machine,
   focused,
   away,
@@ -70,6 +73,9 @@ export function Watched({
   onHandBack,
 }: {
   watch: Watch
+  /** Why a file of Files cannot go to the page's machine; none when it
+   * can. */
+  across: (file: ProjectFile) => string | undefined
   /** The name of the machine the tab is open on. */
   machine: string
   /** Whether the Pane has the focus: the page's dialog takes it. */
@@ -110,6 +116,10 @@ export function Watched({
     if (keyboard) field.current?.focus({ preventScroll: true })
     else field.current?.blur()
   }, [phone, keyboard])
+  /** Gives the page's keys the focus back once its dialog or chooser is
+   * answered: a phone's keyboard comes back only where it takes text. */
+  const refocus = () =>
+    (!phone || keyboard) && field.current?.focus({ preventScroll: true })
 
   const over = overWords(told, machine)
   if (over)
@@ -318,12 +328,28 @@ export function Watched({
           key={told.dialog.id}
           dialog={told.dialog}
           focused={focused}
-          onAnswer={(accept, text) => answer(told.dialog!.id, accept, text)}
-          // A phone's keyboard comes back only where the page takes text.
-          onDone={() =>
-            (!phone || keyboard) &&
-            field.current?.focus({ preventScroll: true })
+          onAnswer={(accept, text) =>
+            answer({ kind: "dialog", dialog: told.dialog!.id, accept, text })
           }
+          onDone={refocus}
+        />
+      )}
+      {told.chooser && !told.dialog && !away && (
+        <PageChooser
+          key={told.chooser.id}
+          chooser={told.chooser}
+          url={told.url}
+          across={across}
+          machine={machine}
+          focused={focused}
+          onFiles={(files) =>
+            answer({
+              kind: "files",
+              chooser: told.chooser!.id,
+              files: [...files],
+            })
+          }
+          onDone={refocus}
         />
       )}
       {told.handed ? (
