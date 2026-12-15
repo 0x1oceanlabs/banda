@@ -128,10 +128,12 @@ pub fn offered(
     if before == offer {
         return Ok(());
     }
-    let commands = told_apart(&before.slash_commands, &offer.slash_commands, |c| &c.name);
-    let skills = told_apart(&before.skills, &offer.skills, |s| &s.name);
-    if commands.is_some() || skills.is_some() {
-        tracing::debug!(%thread, ?commands, ?skills, "the offer changed");
+    if tracing::enabled!(tracing::Level::DEBUG) {
+        let commands = told_apart(&before.slash_commands, &offer.slash_commands, |c| &c.name);
+        let skills = told_apart(&before.skills, &offer.skills, |s| &s.name);
+        if commands.is_some() || skills.is_some() {
+            tracing::debug!(%thread, ?commands, ?skills, "the offer changed");
+        }
     }
     store::set_offer(tx.sql(), thread, &offer)?;
     emit(tx, agent, thread, &Fact::ThreadOffered { thread, offer })
@@ -153,7 +155,8 @@ fn kept<T: Clone + Ord>(before: &[T], said: &[T]) -> Vec<T> {
 /// The names of what `now` has that `before` had not (`+`), had and has
 /// not (`-`), and has told otherwise (`~`), or none where the two hold
 /// the same: names alone, never a command's text, so the engine's log
-/// says which comes and goes (#3533).
+/// says which comes and goes (#3533). A name said twice is read as its
+/// first.
 fn told_apart<T: PartialEq>(
     before: &[T],
     now: &[T],
