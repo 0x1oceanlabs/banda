@@ -136,12 +136,12 @@ pub fn offered(
 /// same in another order: a Harness that says its commands again in a new
 /// order writes no offer (#3533).
 fn kept<T: Clone + Ord>(before: &[T], said: &[T]) -> Vec<T> {
-    let sorted = |list: &[T]| {
+    fn sorted<T: Ord>(list: &[T]) -> Vec<&T> {
         let mut list = list.iter().collect::<Vec<_>>();
         list.sort();
         list
-    };
-    let same = before.len() == said.len() && sorted(before) == sorted(said);
+    }
+    let same = before == said || sorted(before) == sorted(said);
     if same { before } else { said }.to_vec()
 }
 
