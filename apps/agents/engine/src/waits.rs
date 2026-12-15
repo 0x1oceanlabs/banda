@@ -37,7 +37,7 @@
 //! [`TASK`], and as a turn of it ends its Agent is told how, once
 //! ([`turn_ended`]). A Task of another Project of this machine is waited
 //! on so too: its Project keeps who watches it and carries the news here
-//! ([`crate::elsewhere`], which calls [`on_task_elsewhere`] and
+//! ([`crate::elsewhere`], which calls [`on_a_task`] and
 //! [`ended_elsewhere`]).
 //!
 //! A Task waits on a time so too (#3300): its Agent asks with `wait`
@@ -134,14 +134,14 @@ pub fn on_task(
     if store::thread(tx.sql(), on)?.is_none() {
         return Err(Refusal::not_found("There is no such Task in this Project.").into());
     }
-    on_task_elsewhere(tx, by, thread, on, to)?;
+    on_a_task(tx, by, thread, on, to)?;
     store::goes_on(tx.sql(), on)
 }
 
-/// `thread`'s Agent waits for a turn of `on`, a Task of another Project,
-/// which keeps that it is watched and carries its news here; what it
-/// means to do then, `to`, stays here.
-pub fn on_task_elsewhere(
+/// `thread`'s Agent waits for a turn of `on`, a Task of this Project or
+/// of another, which keeps that it is watched and carries its news here;
+/// what it means to do then, `to`, stays here.
+pub fn on_a_task(
     tx: &mut Tx<'_>,
     by: Participant,
     thread: ThreadId,
@@ -154,8 +154,8 @@ pub fn on_task_elsewhere(
 }
 
 /// `thread` waits on `on`, a Task of another Project, no more, and is
-/// told nothing: no one watches there, as the refusal its Agent gets
-/// says.
+/// told nothing: [`ended_elsewhere`] without its line, as no one watches
+/// there and the refusal its Agent gets says so.
 pub fn unwatched(
     tx: &mut Tx<'_>,
     by: Participant,
@@ -253,10 +253,7 @@ impl WaitAsk {
         // A field a Harness sends blank is none.
         let given = |text: Option<String>| text.filter(|text| !text.trim().is_empty());
         let (at, after, every, to) = (given(at), given(after), given(every), given(to));
-        let to = match to {
-            Some(to) => Some(one_line(a_line(&to, TO, "wait's `to`")?)),
-            None => None,
-        };
+        let to = (to.map(|to| a_line(&to, TO, "wait's `to`").map(one_line))).transpose()?;
         let timed = at.is_some() || after.is_some() || every.is_some();
         match (thread, project, timed, off) {
             (Some(thread), project, false, false) => Ok(Asked::Task(project, thread, to)),
@@ -425,15 +422,14 @@ pub fn ended_elsewhere(
     on: ThreadId,
     news: Option<&str>,
 ) -> Result<(), Error> {
+    if store::thread(tx.sql(), on)?.is_some() {
+        return Ok(());
+    }
     let subject = on.to_string();
-    let here = store::thread(tx.sql(), on)?.is_some();
     let waiting = store::waiting(tx.sql(), TASK, &subject)?;
     let Some((.., to)) = waiting.into_iter().find(|(w, ..)| *w == thread) else {
         return Ok(());
     };
-    if here {
-        return Ok(());
-    }
     let meant = meant(None, to.as_deref());
     match news {
         Some(news) => tell_news(tx, thread, news, &meant, None)?,
@@ -674,11 +670,10 @@ pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
     };
     let labels: Vec<&str> = up.iter().map(|(on, ..)| on.label.as_str()).collect();
     let (labels, hours) = (labels.join(", "), (lasted / HOUR).max(1));
-    // What its Agent meant to do, by its label where more than one ended.
-    let many = up.len() > 1;
-    let meant: String = (up.iter())
-        .map(|(on, .., to)| meant(many.then_some(&on.label), to.as_deref()))
-        .collect();
+    let meant = meant_each(
+        up.iter()
+            .map(|(on, .., to)| (on.label.as_str(), to.as_deref())),
+    );
     let news = format!(
         "No news of {labels} for {hours} h: Banda no longer watches it for your Task. {rest}"
     );
@@ -759,7 +754,7 @@ fn came(
     let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
     let archived = store::archived(tx.sql(), thread)?.is_some();
     let quiet = told_waits(&openers) || stays(&openers) || archived;
-    let (mut lines, mut labels, mut words) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut lines, mut ended) = (Vec::new(), Vec::new());
     for (on, every, due, to) in up {
         let line = match every {
             0 => {
@@ -787,17 +782,18 @@ fn came(
             false => String::new(),
         };
         lines.push(format!("{line}{late}"));
-        labels.push(on.label);
-        words.push(to);
+        ended.push((on.label, to));
     }
     if lines.is_empty() {
         return Ok(());
     }
     let says = format!("Your time came: {}", lines.join(" "));
-    let many = labels.len() > 1;
-    let meant: String = (labels.iter().zip(&words))
-        .map(|(label, to)| meant(many.then_some(label), to.as_deref()))
-        .collect();
+    let labels: Vec<&str> = ended.iter().map(|(label, _)| label.as_str()).collect();
+    let meant = meant_each(
+        ended
+            .iter()
+            .map(|(label, to)| (label.as_str(), to.as_deref())),
+    );
     tell_news(tx, thread, &says, &meant, Some(&labels.join(", ")))
 }
 
@@ -947,6 +943,15 @@ pub fn of_latest(sql: &Connection, turn: TurnId) -> Result<(bool, bool), Error> 
 /// too long to tell whole is told short, never dropped.
 fn short(says: &str) -> String {
     start(&one_line(says), NEWS)
+}
+
+/// [`meant`] of each wait that `ended` at once, by its label and words:
+/// by its label where more than one did.
+fn meant_each<'a>(ended: impl ExactSizeIterator<Item = (&'a str, Option<&'a str>)>) -> String {
+    let many = ended.len() > 1;
+    ended
+        .map(|(label, to)| meant(many.then_some(label), to))
+        .collect()
 }
 
 /// What an Agent meant to do as its wait called `label` ended, in its
