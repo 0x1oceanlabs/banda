@@ -157,17 +157,15 @@ impl Kernel {
         crate::access::within(ask.only, Some(landed.project))?;
         let _arriving = self.arriving.lock().await;
         drop(self.adding.lock().await);
-        let here = match self.projects.read().await.contains_key(&landed.project) {
-            true => {
-                let (epoch, to) = (landed.epoch as i64, self.sealer()?.host_key());
-                let moved = (KERNEL, HANDED_OFF, epoch, to);
-                let held =
-                    move |sql: &Connection| Ok(sql.query_row(MOVED_HERE, moved, |row| row.get(0))?);
-                let here = self.project(landed.project).await?;
-                here.store().read(held).await?
-            }
-            false => false,
-        };
+        if !self.projects.read().await.contains_key(&landed.project) {
+            self.unwaited(landed.project);
+            return Ok(false);
+        }
+        let (epoch, to) = (landed.epoch as i64, self.sealer()?.host_key());
+        let moved = (KERNEL, HANDED_OFF, epoch, to);
+        let held = move |sql: &Connection| Ok(sql.query_row(MOVED_HERE, moved, |row| row.get(0))?);
+        let here = self.project(landed.project).await?;
+        let here: bool = here.store().read(held).await?;
         if !here {
             self.unwaited(landed.project);
         }

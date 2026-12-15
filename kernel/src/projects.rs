@@ -1499,7 +1499,7 @@ mod tests {
     use super::*;
 
     /// A guest, a machine expected for one move, reaches of the kernel's
-    /// own methods a Project's move's two alone (#3064): one more is a
+    /// own methods a Project's move's three alone (#3064): one more is a
     /// door opened to another machine, and this set says so.
     #[test]
     fn a_guest_reaches_the_kernels_move_alone() {

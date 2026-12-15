@@ -13,6 +13,7 @@
 //!   by [`MOST`] bytes and a [`DAY`], and land by this machine's own key.
 use crate::backup::{Landing, Mover, Opening, SealedFor};
 use crate::kernel::Kernel;
+use crate::project::Project;
 use crate::projects::{Own, from_home};
 use crate::{Error, LeftOut, Participant, ProjectId, ProjectSummary, Refusal};
 use base64::Engine as _;
@@ -119,18 +120,15 @@ impl Kernel {
             }
         }
         let trusted = matches!(by, Participant::Person(_)) && project.summary().trusted;
-        let folder = match self.bundles(&project).await {
-            true => None,
-            false => Some(None),
-        };
         let mut moved = Moved {
             stays: self.stays()?,
             held,
-            left_out: crate::backup::left_out(&project, folder),
+            left_out: Vec::new(),
             trusted,
             epoch: None,
         };
         if to.check == Some(true) {
+            moved.left_out = self.would_leave(&project).await;
             return Ok(moved);
         }
         if !moved.held.is_empty() {
@@ -144,6 +142,7 @@ impl Kernel {
             match self.landed_there(&*mover, &to, fence.epoch).await {
                 Ok(true) => {
                     moved.epoch = Some(fence.epoch);
+                    moved.left_out = self.would_leave(&project).await;
                     return Ok(moved);
                 }
                 Ok(false) => self.take_back(to.project, fence.epoch, by).await?,
@@ -156,8 +155,11 @@ impl Kernel {
         let file = waiting(&self.moves(), to.project, &id);
         sweep(&self.moves(), SystemTime::now());
         // Nothing left here before the carry: the fence is lifted.
-        let carried = match self.packed(&to, (&id, &file), &mut moved).await {
-            Ok(arrive) => mover.carry(&to.door, &id, &file, arrive).await,
+        let carried = match self.packed(&to, &project, trusted, (&id, &file)).await {
+            Ok((arrive, left_out)) => {
+                moved.left_out = left_out;
+                mover.carry(&to.door, &id, &file, arrive).await
+            }
             Err(refused) => {
                 let _ = crate::host::remove_left(&file);
                 self.take_back(to.project, epoch, by).await?;
@@ -185,14 +187,25 @@ impl Kernel {
         }
     }
 
-    /// The move's file, sealed to the target alone, and what lands it
-    /// there; what it left out, said in `moved`.
+    /// What a move of `project` would leave here, before its file is
+    /// made: only whether its folder goes.
+    async fn would_leave(&self, project: &Project) -> Vec<LeftOut> {
+        let folder = match self.bundles(project).await {
+            true => None,
+            false => Some(None),
+        };
+        crate::backup::left_out(project, folder)
+    }
+
+    /// The move's file, sealed to the target alone; what lands it there,
+    /// and what it left out.
     async fn packed(
         &self,
         to: &MoveTo,
+        project: &Project,
+        trusted: bool,
         (id, file): (&str, &Path),
-        moved: &mut Moved,
-    ) -> Result<Value, Refusal> {
+    ) -> Result<(Value, Vec<LeftOut>), Refusal> {
         let new = crate::host::NewFile::at(file).map_err(Error::from)?;
         let made = new.writer().map_err(Error::from)?;
         let sealed = SealedFor::Machine(to.seal.clone());
@@ -202,8 +215,7 @@ impl Kernel {
             .into_iter()
             .next()
             .and_then(|held| held.folder);
-        let project = self.project(to.project).await?;
-        moved.left_out = crate::backup::left_out(&project, Some(folder));
+        let left_out = crate::backup::left_out(project, Some(folder));
         let path = file.to_owned();
         let sha256 = tokio::task::spawn_blocking(move || {
             new.keep()?;
@@ -213,13 +225,14 @@ impl Kernel {
             .await
             .map_err(|_| Error::Closed)?
             .map_err(Error::from)?;
-        Ok(json!({
+        let arrive = json!({
             "project": to.project,
             "move": id,
             "sha256": sha256,
             "folder": to.folder,
-            "trusted": moved.trusted,
-        }))
+            "trusted": trusted,
+        });
+        Ok((arrive, left_out))
     }
 
     /// Whether the target says the move of `epoch` landed there.
@@ -242,15 +255,15 @@ impl Kernel {
     pub(crate) async fn take_piece(&self, ask: Own<'_>, piece: TakePiece) -> Result<(), Refusal> {
         guests_alone(&ask)?;
         crate::access::within(ask.only, Some(piece.project))?;
-        let data = base64::engine::general_purpose::STANDARD.decode(&piece.data);
-        let data = data.map_err(|_| Refusal::invalid("A piece is base64."))?;
-        if data.len() > PIECE {
-            return Err(Refusal::invalid("A piece is 512 KiB at most."));
-        }
         let (moves, id, at) = (self.moves(), named(&piece.id)?, piece.at);
-        let project = piece.project;
-        let kept =
-            tokio::task::spawn_blocking(move || keep(&moves, (project, &id), at, &data, MOST));
+        let kept = tokio::task::spawn_blocking(move || {
+            let data = base64::engine::general_purpose::STANDARD.decode(&piece.data);
+            let data = data.map_err(|_| Refusal::invalid("A piece is base64."))?;
+            if data.len() > PIECE {
+                return Err(Refusal::invalid("A piece is 512 KiB at most."));
+            }
+            keep(&moves, (piece.project, &id), at, &data, MOST)
+        });
         kept.await.map_err(|_| Error::Closed)?
     }
 
@@ -376,8 +389,8 @@ fn named(id: &str) -> Result<String, Refusal> {
 
 /// Keeps `piece` at byte `at` of the move `id` of `project` in `moves`:
 /// the next one, or one kept already. A file past `most`, or one that
-/// waited a [`DAY`] for its rest, is no more: what waits longer, and
-/// another move of its Project, are dropped first.
+/// waited a [`DAY`] for its rest, is no more: as a move's first piece
+/// comes, what waits longer, and another move of its Project, go.
 fn keep(
     moves: &Path,
     (project, id): (ProjectId, &str),
@@ -385,10 +398,12 @@ fn keep(
     piece: &[u8],
     most: u64,
 ) -> Result<(), Refusal> {
-    sweep(moves, SystemTime::now());
-    banda_system::kernel::folder_made(moves).map_err(Error::from)?;
     let path = &waiting(moves, project, id);
-    others(moves, project, Some(path));
+    if at == 0 {
+        sweep(moves, SystemTime::now());
+        banda_system::kernel::folder_made(moves).map_err(Error::from)?;
+        others(moves, project, Some(path));
+    }
     let mut file = (File::options().create(true).append(true).open(path)).map_err(Error::from)?;
     let size = file.metadata().map_err(Error::from)?.len();
     let end = at.saturating_add(piece.len() as u64);
@@ -435,15 +450,10 @@ fn sha256_of(path: &Path) -> io::Result<String> {
     let (mut hash, mut buffer) = (Sha256::new(), vec![0; 64 * 1024]);
     loop {
         match file.read(&mut buffer)? {
-            0 => break,
+            0 => return Ok(format!("{:x}", hash.finalize())),
             n => hash.update(&buffer[..n]),
         }
     }
-    Ok(hash
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect())
 }
 
 #[cfg(test)]
