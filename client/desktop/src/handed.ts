@@ -8,7 +8,7 @@
  * Main reads them itself, with no page between: they are reached before
  * the window draws, and while it shows another machine's Tasks. Its
  * client is a program on the machine, so it names the device the window
- * is there, as the engine paired it (`OwnEngine.reached`); a window that
+ * is there, as the engine paired it (`OwnEngine.joined`); a window that
  * was not paired is no device, and is handed none. The stream is heard
  * again from each boot of the engine; one that ends it, as an engine
  * from before it said them does, hands none until its next.
@@ -58,7 +58,7 @@ export const handedLayer = Layer.effectDiscard(
       )
     /** The device the window is at this boot's door, once it is paired;
      * none where it is not, or the engine was stopped meanwhile. */
-    const device = deviceOf(own.reached).pipe(
+    const device = deviceOf(own.joined).pipe(
       Effect.catch(() => Effect.succeed(undefined))
     )
     yield* Effect.forkScoped(

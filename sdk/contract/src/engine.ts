@@ -1007,11 +1007,16 @@ export class Engine {
   away(why: Unreachable): void {
     // One that said goodbye tries no more: it stays refused.
     if (this.#closed || this.#status.state === "refused") return
+    const was = this.#why?.message
     this.#why = why
     // Away, it is no more stale: the client that reaches it says why.
     this.#stale = false
     this.#found()
-    if (this.#status.state === "away") return
+    // Away already, only its watchers hear the new words.
+    if (this.#status.state === "away") {
+      if (why.message !== was) this.#set(this.#status)
+      return
+    }
     this.#go++
     clearTimeout(this.#next)
     this.#cut(why)
@@ -1121,7 +1126,7 @@ export class Engine {
    * one that may have run, where it `went`.
    */
   #gone(went: boolean, why?: Unreachable): Error {
-    const away = this.#status.state === "away" ? this.#why : undefined
+    const away = this.why
     const words =
       why ?? away ?? (this.#closed ? undefined : this.#unreachable?.())
     if (!words) return new Lost({ may_have_run: went })

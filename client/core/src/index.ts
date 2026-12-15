@@ -66,7 +66,6 @@ export {
   ownEngine,
   NOT_JOINED_HERE,
   STOPPED_HERE,
-  TRIES_AGAIN,
   waitedName,
   THIS_MACHINE,
   unreachedWords,

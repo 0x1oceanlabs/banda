@@ -114,13 +114,10 @@ export const STOPPED_HERE = "Banda is stopped on this machine"
 export const NOT_JOINED_HERE =
   "Banda on this machine has not let this window in"
 
-/** How the device ends those words while it tries again: only then does
- * the page ask again too. */
-export const TRIES_AGAIN =
-  "It tries again; if this stays, quit Banda and open it again."
-
-/** How soon the page asks again for an engine it was not let in at. */
-const JOIN_AGAIN = 5_000
+/** How soon the page asks again for an engine it was not let in at: as
+ * main tries again, sooner first, then every 30 s. */
+const JOIN_FIRST = 5_000
+const JOIN_LONGEST = 30_000
 
 /**
  * This machine's engine, as a window makes it (ADR 0124): where `address`
@@ -139,22 +136,28 @@ export const ownEngine = (
 ): Engine => {
   const away = (why: string) =>
     new Unreachable(HERE, why, { machine: THIS_MACHINE.name })
-  // Not let in yet, it is away in the device's words, and asked again
-  // later, as the device tries again: away, it asks nothing by itself.
+  // The page's next ask while not let in, and the wait before the one
+  // after: away, the engine asks nothing by itself.
   let again: ReturnType<typeof setTimeout> | undefined
+  let wait = JOIN_FIRST
   // Stopped, as the device says in refusing its address, it is away until
   // the Person starts it (`KeptHosts.start`).
   const reached = () => {
     clearTimeout(again)
-    return address().catch((error: unknown) => {
-      const said = String(error)
-      if (said.includes(STOPPED_HERE)) throw away(STOPPED_HERE)
-      const notJoined = said.indexOf(NOT_JOINED_HERE)
-      if (notJoined < 0) throw error
-      if (said.endsWith(TRIES_AGAIN))
-        again = setTimeout(() => engine.wake(), JOIN_AGAIN)
-      throw away(said.slice(notJoined))
-    })
+    return address()
+      .then((at) => {
+        wait = JOIN_FIRST
+        return at
+      })
+      .catch((error: unknown) => {
+        const said = String(error)
+        if (said.includes(STOPPED_HERE)) throw away(STOPPED_HERE)
+        const notJoined = said.indexOf(NOT_JOINED_HERE)
+        if (notJoined < 0) throw error
+        again = setTimeout(() => engine.wake(), wait)
+        wait = Math.min(wait * 2, JOIN_LONGEST)
+        throw away(said.slice(notJoined))
+      })
   }
   const engine: Engine = new Engine(reached, {
     ping: PING,
@@ -510,7 +513,8 @@ export class KeptHosts implements Readable<readonly Shown[]> {
    * connection, which no one else watches: away while that answers
    * nothing, as it restarts (`Engine.stale`), with its rows as of when it
    * was last heard; stopped, as the device says where it refuses its
-   * address (`ownEngine`); refused once it said goodbye; connecting on
+   * address (`ownEngine`), or away in the device's words where it has
+   * not let this window in; refused once it said goodbye; connecting on
    * its way back from any of those; else live, while it first connects
    * too, as a window that starts is in reach of its own machine. Its
    * build is this window's own, so it says none.
@@ -520,6 +524,8 @@ export class KeptHosts implements Readable<readonly Shown[]> {
     if (!engine) return
     const was = this.#hereShown.get()
     const { status } = engine
+    // Away in the device's words where it was not let in; else stopped.
+    const why = engine.why?.message
     const entry = { name: HERE, ssh: "" }
     const none = { build: null, version: null }
     // On its way back after it was out of reach, it is not live yet.
@@ -529,9 +535,9 @@ export class KeptHosts implements Readable<readonly Shown[]> {
       : status.state === "refused"
         ? { ...entry, state: "refused", why: status.refusal.message }
         : status.state === "away"
-          ? engine.why && engine.why.message !== STOPPED_HERE
-            ? { ...entry, state: "away", why: engine.why.message }
-            : { ...entry, state: "stopped" }
+          ? why === undefined || why === STOPPED_HERE
+            ? { ...entry, state: "stopped" }
+            : { ...entry, state: "away", why }
           : back
             ? { ...entry, state: "connecting" }
             : { ...entry, state: "live", ...none, own: none }

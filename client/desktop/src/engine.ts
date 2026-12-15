@@ -46,12 +46,7 @@ import type {
   Machine,
   PairedDevice,
 } from "@banda/contract/network"
-import {
-  type EngineAt,
-  NOT_JOINED_HERE,
-  STOPPED_HERE,
-  TRIES_AGAIN,
-} from "@banda/core"
+import { type EngineAt, NOT_JOINED_HERE, STOPPED_HERE } from "@banda/core"
 import { Engine, Refused as Refusing } from "@banda/desktop-kit"
 import {
   Console,
@@ -87,6 +82,10 @@ const Running = Schema.fromJsonString(
     host_key: Schema.optional(Schema.String),
   })
 )
+
+/** What the page is told to do while main tries to pair it again. */
+const TRIES_AGAIN =
+  "It tries again; if this stays, quit Banda and open it again."
 
 /** How long one try at pairing may take. */
 const PAIRS_WITHIN = "10 seconds"
@@ -141,9 +140,8 @@ export class EngineStopped extends Data.TaggedError("EngineStopped")<{
   readonly message: string
 }> {}
 
-/** This window was not let in at its own engine's door, and why, with
- * what to do: main tries again meanwhile (P1-12). Its message is what
- * the page says of it. */
+/** This window was not let in at its own engine's door, in the words
+ * the page shows (P1-12). */
 export class NotJoined extends Data.TaggedError("NotJoined")<{
   readonly message: string
 }> {}
@@ -158,6 +156,9 @@ export class OwnEngine extends Context.Service<
      * stopped, or once a try at pairing failed, so the page's Panes say
      * so and nothing waits longer than that try. */
     readonly reached: Effect.Effect<EngineAt, EngineStopped | NotJoined>
+    /** Where it is reached once this window is paired there, which it
+     * waits for; but why not while the engine is stopped. */
+    readonly joined: Effect.Effect<EngineAt, EngineStopped>
     /** Starts an engine that was stopped; running, it changes nothing. */
     readonly start: Effect.Effect<void>
     /** Pairs this window with the running engine anew, as at its start,
@@ -207,17 +208,13 @@ export class OwnEngine extends Context.Service<
   }
 >()("banda/OwnEngine") {}
 
-/** The device this window is on its own machine, as `reached` says it
- * once it is paired there, which it waits for; refused where its engine
- * stopped. */
-export const deviceOf = (reached: OwnEngine["Service"]["reached"]) =>
+/** The device this window is on its own machine, once it is paired
+ * there (`joined`); refused where its engine stopped. */
+export const deviceOf = (joined: OwnEngine["Service"]["joined"]) =>
   Effect.gen(function* () {
-    const at = yield* reached.pipe(
-      Effect.retry({
-        while: (why) => why._tag === "NotJoined",
-        schedule: Schedule.spaced("2 seconds"),
-      }),
-      Effect.mapError((stopped) => new Refusing(stopped))
+    const at = yield* Effect.mapError(
+      joined,
+      (stopped) => new Refusing(stopped)
     )
     if (!("door" in at))
       return yield* new Refusing({
@@ -277,25 +274,27 @@ export const engineLayer = (
       )
       // The pairing of the running engine, one at a time.
       const pairing = yield* FiberHandle.make()
-      /** Says why this window is not paired, to the page and, once for
-       * each new why, to the log. */
-      const notPaired = (why: string, again = true) =>
-        SubscriptionRef.getAndSet(
-          forPage,
-          Option.some(
-            new NotJoined({
-              message: `${NOT_JOINED_HERE}: ${why.replace(/\.?$/, ".")} ${again ? TRIES_AGAIN : "Quit Banda and open it again."}`,
-            })
-          )
-        ).pipe(
+      /** Says why this window is not paired, and `then` what to do, to
+       * the page and, once for each new why, to the log. */
+      const notPaired = (why: string, then = TRIES_AGAIN) => {
+        const message = `${NOT_JOINED_HERE}: ${why.replace(/\.?$/, ".")} ${then}`
+        return SubscriptionRef.get(forPage).pipe(
           Effect.flatMap((was) =>
-            Option.isSome(was) &&
-            was.value instanceof NotJoined &&
-            was.value.message.includes(why)
+            Option.exists(
+              was,
+              (at) => at instanceof NotJoined && at.message === message
+            )
               ? Effect.void
-              : Console.error(`banda: ${NOT_JOINED_HERE}: ${why}`)
+              : Effect.andThen(
+                  SubscriptionRef.set(
+                    forPage,
+                    Option.some(new NotJoined({ message }))
+                  ),
+                  Console.error(`banda: ${message}`)
+                )
           )
         )
+      }
       // The host key the running engine proves at its door.
       let hostKey: string | undefined
       // What the running engine said as it started, which the page's
@@ -328,7 +327,10 @@ export const engineLayer = (
           )
         const { door: port, host_key: proves } = said
         if (port === undefined || proves === undefined)
-          return notPaired("its engine is older than this window", false)
+          return notPaired(
+            "its engine is older than this window",
+            "Quit Banda and open it again."
+          )
         hostKey = proves
         return Effect.tryPromise({
           try: (given) => paired(clientNow(), key.public, given),
@@ -457,13 +459,21 @@ export const engineLayer = (
         ),
         whenDown
       )
+      const joined = Effect.raceFirst(
+        known(forPage).pipe(
+          Stream.filter((at): at is EngineAt => !(at instanceof NotJoined)),
+          Stream.runHead,
+          Effect.map(Option.getOrThrow)
+        ),
+        whenDown
+      )
       /** Asks `ask` of the engine as this window's device; refused with
        * `words` and the engine's. */
       const asDevice = <A>(
         words: string,
         ask: (device: string) => Promise<A>
       ) =>
-        Effect.flatMap(deviceOf(reached), (device) =>
+        Effect.flatMap(deviceOf(joined), (device) =>
           Effect.tryPromise({
             try: () => ask(device),
             catch: (error) =>
@@ -474,6 +484,7 @@ export const engineLayer = (
         )
       const own = {
         reached,
+        joined,
         // No longer stopped at once, so the address asked next waits.
         start: SubscriptionRef.set(down, false),
         pair: Effect.suspend(() => {
