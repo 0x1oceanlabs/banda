@@ -350,7 +350,11 @@ export const engineLayer = (
        */
       const forThePage = (said: typeof Running.Type) => {
         // Only a test's window has none: main always gives one.
-        if (!key) return notPaired("this window has no key of its own")
+        if (!key)
+          return notPaired({
+            cause: "other",
+            said: "this window has no key of its own",
+          })
         const { door: port, host_key: proves } = said
         if (port === undefined || proves === undefined)
           return notPaired(
