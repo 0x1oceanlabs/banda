@@ -214,14 +214,7 @@ fn no_hooks() -> io::Result<Vec<u8>> {
 
 #[cfg(windows)]
 fn no_hooks() -> io::Result<Vec<u8>> {
-    let folder = match NO_HOOKS.get() {
-        Some(folder) => folder,
-        None => {
-            let folder = std::env::temp_dir().join("banda-no-hooks");
-            emptied(&folder)?;
-            NO_HOOKS.get_or_init(|| folder)
-        }
-    };
+    let folder = once(&NO_HOOKS, || std::env::temp_dir().join("banda-no-hooks"))?;
     let text = folder.to_str().map(|text| text.as_bytes().to_vec());
     text.ok_or_else(unreadable)
 }
@@ -229,6 +222,30 @@ fn no_hooks() -> io::Result<Vec<u8>> {
 /// The empty folder [`no_hooks`] names on Windows.
 #[cfg(windows)]
 static NO_HOOKS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// `cell`'s folder, `folder` made empty the first time, by one thread: a
+/// test's threads each start their first git at once, and Windows refuses
+/// a folder made while another thread removes it, or removed while it is
+/// made, with "Access is denied" (#2548).
+#[cfg(windows)]
+fn once(
+    cell: &std::sync::OnceLock<PathBuf>,
+    folder: impl FnOnce() -> PathBuf,
+) -> io::Result<&PathBuf> {
+    static MAKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    if let Some(made) = cell.get() {
+        return Ok(made);
+    }
+    let _making = MAKING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(made) = cell.get() {
+        return Ok(made);
+    }
+    let folder = folder();
+    emptied(&folder)?;
+    Ok(cell.get_or_init(|| folder))
+}
 
 /// Makes `folder` the hooks folder of every bookkeeping git on Windows,
 /// made there and emptied: the engine names one in its state as it
@@ -930,6 +947,38 @@ fn os(bytes: Vec<u8>) -> io::Result<OsString> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The hooks folder, asked for by many threads at once as a test's
+    /// threads ask for their first git, is made once, and each takes it
+    /// made and empty: none meets Windows' "Access is denied" of a folder
+    /// another thread removes or makes (#2548).
+    #[cfg(windows)]
+    #[test]
+    fn the_hooks_folder_asked_for_at_once_is_made_once_and_each_takes_it() {
+        use std::sync::{Barrier, OnceLock};
+        let dir = tempfile::tempdir().unwrap();
+        let wanted = dir.path().join("no-hooks");
+        std::fs::create_dir_all(&wanted).unwrap();
+        std::fs::write(wanted.join("left"), "a hook").unwrap();
+        let cell = OnceLock::new();
+        let threads = 16;
+        let gate = Barrier::new(threads);
+        let named: Vec<PathBuf> = std::thread::scope(|scope| {
+            let asks: Vec<_> = (0..threads)
+                .map(|_| {
+                    scope.spawn(|| {
+                        gate.wait();
+                        once(&cell, || wanted.clone()).map(PathBuf::clone)
+                    })
+                })
+                .collect();
+            asks.into_iter()
+                .map(|ask| ask.join().unwrap().unwrap())
+                .collect()
+        });
+        assert!(named.iter().all(|folder| *folder == wanted), "{named:?}");
+        assert_eq!(std::fs::read_dir(&wanted).unwrap().count(), 0);
+    }
 
     /// macOS's wait for Apple's installer (#3359), with a stand-in for it
     /// alive as long as it is given. The wait looks for it by a `pgrep` of
