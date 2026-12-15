@@ -214,37 +214,40 @@ fn no_hooks() -> io::Result<Vec<u8>> {
 
 #[cfg(windows)]
 fn no_hooks() -> io::Result<Vec<u8>> {
-    let folder = once(&NO_HOOKS, || std::env::temp_dir().join("banda-no-hooks"))?;
+    let folder = named(&NO_HOOKS, None)?;
     let text = folder.to_str().map(|text| text.as_bytes().to_vec());
     text.ok_or_else(unreadable)
 }
 
-/// The empty folder [`no_hooks`] names on Windows.
+/// The empty folder [`no_hooks`] names on Windows, once made. Its lock
+/// keeps a process's threads from emptying it at once, as a test's each
+/// start their first git together: Windows refuses a file removed while
+/// another thread removes it with "Access is denied" (#2548).
 #[cfg(windows)]
-static NO_HOOKS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+static NO_HOOKS: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
 
-/// `cell`'s folder, `folder` made empty the first time, by one thread: a
-/// test's threads each start their first git at once, and Windows refuses
-/// a file removed while another thread removes it with "Access is denied"
-/// (#2548).
+/// `named`'s folder: `folder`, made empty, where it is given; else the one
+/// made already, or `banda-no-hooks` in the temporary folder, made empty.
 #[cfg(windows)]
-fn once(
-    cell: &std::sync::OnceLock<PathBuf>,
-    folder: impl FnOnce() -> PathBuf,
-) -> io::Result<&PathBuf> {
-    static MAKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    if let Some(made) = cell.get() {
-        return Ok(made);
-    }
-    let _making = MAKING
+fn named(cell: &std::sync::Mutex<Option<PathBuf>>, folder: Option<&Path>) -> io::Result<PathBuf> {
+    let mut made = cell
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some(made) = cell.get() {
-        return Ok(made);
+    if let (None, Some(made)) = (folder, made.as_ref()) {
+        return Ok(made.clone());
     }
-    let folder = folder();
-    emptied(&folder)?;
-    Ok(cell.get_or_init(|| folder))
+    let folder = folder.map_or_else(
+        || std::env::temp_dir().join("banda-no-hooks"),
+        Path::to_owned,
+    );
+    emptied(&folder).map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!("the hooks folder {}: {error}", folder.display()),
+        )
+    })?;
+    *made = Some(folder.clone());
+    Ok(folder)
 }
 
 /// Makes `folder` the hooks folder of every bookkeeping git on Windows,
@@ -252,9 +255,7 @@ fn once(
 /// starts, before any git.
 #[cfg(windows)]
 pub fn no_hooks_in(folder: &Path) -> io::Result<()> {
-    emptied(folder)?;
-    let _ = NO_HOOKS.set(folder.to_owned());
-    Ok(())
+    named(&NO_HOOKS, Some(folder)).map(drop)
 }
 
 /// Makes `folder`, empty. The folder itself stays where it is a folder:
@@ -275,13 +276,15 @@ fn emptied(folder: &Path) -> io::Result<()> {
 }
 
 /// Removes `path`, a folder with what is in it, or a file or a link
-/// itself; one gone already is gone.
+/// itself, tried a few seconds while another program holds it; one gone
+/// already is gone.
 #[cfg(windows)]
 fn gone(path: &Path) -> io::Result<()> {
+    use banda_system::host::{remove_all, remove_left};
     let removed = match std::fs::symlink_metadata(path) {
-        Ok(found) if found.is_dir() => std::fs::remove_dir_all(path),
+        Ok(found) if found.is_dir() => remove_all(path),
         // A link to a folder goes as a folder does on Windows.
-        _ => std::fs::remove_file(path).or_else(|_| std::fs::remove_dir(path)),
+        _ => remove_left(path).or_else(|_| std::fs::remove_dir(path)),
     };
     match removed {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
@@ -970,39 +973,49 @@ fn os(bytes: Vec<u8>) -> io::Result<OsString> {
 mod tests {
     use super::*;
 
-    /// The hooks folder, asked for by many threads at once as a test's
-    /// threads ask for their first git, is made once, and each takes it
-    /// made and empty: none meets Windows' "Access is denied" of a folder
-    /// another thread removes or makes (#2548).
+    /// The hooks folder, emptied by many threads at once as a test's
+    /// threads each name it for their first git, is emptied one at a time:
+    /// none meets Windows' "Access is denied" of a file another thread
+    /// removes (#2548). Once named, it is taken as it is, not emptied
+    /// again.
     #[cfg(windows)]
     #[test]
-    fn the_hooks_folder_asked_for_at_once_is_made_once_and_each_takes_it() {
-        use std::sync::{Barrier, OnceLock};
+    fn the_hooks_folder_named_at_once_is_emptied_one_at_a_time_then_taken_as_it_is() {
+        use std::sync::{Barrier, Mutex};
         let dir = tempfile::tempdir().unwrap();
         let wanted = dir.path().join("no-hooks");
-        std::fs::create_dir_all(&wanted).unwrap();
-        std::fs::write(wanted.join("left"), "a hook").unwrap();
         std::fs::create_dir_all(wanted.join("hooks")).unwrap();
-        std::fs::write(wanted.join("hooks").join("pre-commit"), "a hook").unwrap();
-        let cell = OnceLock::new();
+        for at in 0..64 {
+            std::fs::write(wanted.join(format!("hook-{at}")), "a hook").unwrap();
+            std::fs::write(wanted.join("hooks").join(format!("{at}")), "a hook").unwrap();
+        }
+        let cell = Mutex::new(None);
         let threads = 16;
         let gate = Barrier::new(threads);
-        let named: Vec<PathBuf> = std::thread::scope(|scope| {
+        std::thread::scope(|scope| {
             let asks: Vec<_> = (0..threads)
                 .map(|_| {
                     scope.spawn(|| {
                         gate.wait();
-                        once(&cell, || wanted.clone()).map(PathBuf::clone)
+                        named(&cell, Some(&wanted))
                     })
                 })
                 .collect();
-            asks.into_iter()
-                .map(|ask| ask.join().unwrap().unwrap())
-                .collect()
+            for ask in asks {
+                assert_eq!(ask.join().unwrap().unwrap(), wanted);
+            }
         });
-        assert!(named.iter().all(|folder| *folder == wanted), "{named:?}");
         assert_eq!(std::fs::read_dir(&wanted).unwrap().count(), 0);
-        // A file in its place goes, and the folder is made.
+        std::fs::write(wanted.join("late"), "a hook").unwrap();
+        assert_eq!(named(&cell, None).unwrap(), wanted);
+        assert!(wanted.join("late").exists());
+    }
+
+    /// A file in the hooks folder's place goes, and the folder is made.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_in_the_hooks_folder_s_place_goes_and_the_folder_is_made() {
+        let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("a-file");
         std::fs::write(&file, "not a folder").unwrap();
         emptied(&file).unwrap();
