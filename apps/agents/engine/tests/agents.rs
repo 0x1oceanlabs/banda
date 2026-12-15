@@ -2064,7 +2064,10 @@ async fn a_waits_words_come_back_in_its_news_line_and_in_its_task_alone() {
         for kind in ["wait.set", "wait.ended", "notice.posted"] {
             for said in world.events_of(thread, kind).await {
                 let elsewhere = thread != &a || kind != "notice.posted";
-                assert!(!elsewhere || !said.to_string().contains(to), "{kind}: {said}");
+                assert!(
+                    !elsewhere || !said.to_string().contains(to),
+                    "{kind}: {said}"
+                );
             }
         }
     }
@@ -2100,20 +2103,28 @@ async fn wait_with_nothing_asked_reads_the_tasks_own_waits_and_no_others() {
     assert_eq!(read(&va).await, json!([]));
 
     let long = "x".repeat(201);
-    let refused = wait(&va, json!({ "after": "1h", "to": long })).await.unwrap_err();
+    let refused = wait(&va, json!({ "after": "1h", "to": long }))
+        .await
+        .unwrap_err();
     assert_eq!(refused.code, Code::Invalid);
     assert!(refused.message.contains("200"), "{}", refused.message);
-    let refused = wait(&va, json!({ "after": "1h", "to": "a\nb" })).await.unwrap_err();
+    let refused = wait(&va, json!({ "after": "1h", "to": "a\nb" }))
+        .await
+        .unwrap_err();
     assert!(refused.message.contains("one line"), "{}", refused.message);
     assert_eq!(read(&va).await, json!([]), "nothing kept of a refusal");
 
     wait(&va, json!({ "after": "1h", "to": "x".repeat(200) }))
         .await
         .unwrap();
-    wait(&va, json!({ "after": "1h", "to": "tell Roma." })).await.unwrap();
+    wait(&va, json!({ "after": "1h", "to": "tell Roma." }))
+        .await
+        .unwrap();
     wait(&va, json!({ "after": "1h" })).await.unwrap();
     wait(&va, json!({ "task": b })).await.unwrap();
-    wait(&vb, json!({ "after": "2h", "to": "b's own" })).await.unwrap();
+    wait(&vb, json!({ "after": "2h", "to": "b's own" }))
+        .await
+        .unwrap();
 
     let waits = read(&va).await;
     let waits = waits.as_array().unwrap();
@@ -2122,16 +2133,26 @@ async fn wait_with_nothing_asked_reads_the_tasks_own_waits_and_no_others() {
     assert_eq!(waits[1]["on"], "good day");
     assert_eq!(waits[1].get("to"), None, "no words given");
     for one in waits {
-        assert!(one["since"].as_str().is_some() && one["ends"].as_str().is_some(), "{one}");
+        assert!(
+            one["since"].as_str().is_some() && one["ends"].as_str().is_some(),
+            "{one}"
+        );
     }
     let theirs = read(&vb).await;
     assert_eq!(theirs.as_array().unwrap().len(), 1, "{theirs}");
     assert_eq!(theirs[0]["to"], "b's own");
     // The list and the card say the label, and no words.
     let listed = world.listed(&a).await;
-    assert!(!serde_json::to_string(&listed.waits).unwrap().contains("tell Roma"));
+    assert!(
+        !serde_json::to_string(&listed.waits)
+            .unwrap()
+            .contains("tell Roma")
+    );
     let card = json!({ "short": true, "task": a });
-    let read = world.call(world.person(), "agents.tasks", card).await.unwrap();
+    let read = world
+        .call(world.person(), "agents.tasks", card)
+        .await
+        .unwrap();
     assert!(!read.to_string().contains("tell Roma"), "{read}");
 }
 
