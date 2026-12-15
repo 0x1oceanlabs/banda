@@ -417,6 +417,7 @@ export function Table({
   ): ReactNode =>
     widths.map((width, column) => {
       const text = cells?.[column] ?? ""
+      const sorts = head && onSort !== undefined
       const sorted = head && sort?.column === column ? sort : null
       const Arrow = sorted?.down ? ArrowDownIcon : ArrowUpIcon
       return (
@@ -424,7 +425,7 @@ export function Table({
           key={column}
           role={head ? "columnheader" : "cell"}
           aria-sort={
-            head && onSort
+            sorts
               ? sorted
                 ? sorted.down
                   ? "descending"
@@ -438,10 +439,10 @@ export function Table({
             "shrink-0 truncate border-r border-border/50 px-2",
             numeric[column] && "text-right",
             numeric[column] && !head && "tabular-nums",
-            head && onSort && "self-stretch p-0"
+            sorts && "self-stretch p-0"
           )}
         >
-          {head && onSort ? (
+          {sorts ? (
             <button
               type="button"
               onClick={() => onSort(column)}
