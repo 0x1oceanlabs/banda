@@ -27,6 +27,7 @@ import {
   type Page,
   test,
 } from "@playwright/test"
+import { apart } from "../../../sdk/contract/test/built"
 
 const repository = resolve(import.meta.dirname, "../../..")
 const desktop = resolve(import.meta.dirname, "..")
@@ -220,8 +221,7 @@ export async function startWindow({
   // The test's window and `banda` are its own engine's owner's, wherever
   // the tests run: an Agent's shell hands `banda` a pass of its own.
   const outside: NodeJS.ProcessEnv = { ...process.env }
-  delete outside.BANDA_TOKEN
-  delete outside.BANDA_ENGINE
+  apart(outside, join(dir, "gh"))
   const variables = {
     ...outside,
     BANDA_ROOT: join(dir, "root"),

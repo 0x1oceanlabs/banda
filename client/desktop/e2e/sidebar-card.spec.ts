@@ -36,7 +36,14 @@
  * engine reads them through a `gh` of the test's own. Shot as
  * `sidebar-f2-chips-*`.
  */
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
@@ -719,6 +726,61 @@ process.stdout.write(JSON.stringify({ data }))
   chmodSync(join(bin, "gh"), 0o755)
   return bin
 }
+
+// The engine, and the gh it runs, are not the Person's on GitHub: a token
+// in the tests' own shell, as an Agent's in a trusted Project has, never
+// reaches them, nor does the machine's gh sign-in (#3665).
+test("a test's engine runs gh with no GitHub token of the shell's and gh's folder the test's own, so no test acts on GitHub as the Person (#3665)", async () => {
+  const bin = mkdtempSync(join(tmpdir(), "banda-gh-"))
+  const said = join(bin, "env.json")
+  const names = [
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "GH_ENTERPRISE_TOKEN",
+    "GITHUB_ENTERPRISE_TOKEN",
+  ]
+  writeFileSync(
+    join(bin, "gh"),
+    `#!${process.execPath}
+const names = ${JSON.stringify(["GH_CONFIG_DIR", ...names])}
+require("node:fs").writeFileSync(${JSON.stringify(said)}, JSON.stringify(
+  Object.fromEntries(names.map((name) => [name, process.env[name] ?? null]))
+))
+process.exit(1)
+`,
+    { mode: 0o755 }
+  )
+  // Set after the run's setup took them out, as a spec of its own might.
+  const before = names.map((name) => [name, process.env[name]] as const)
+  for (const name of names) process.env[name] = "ghp_the_shell_s"
+  try {
+    window = await startWindow({
+      env: { PATH: `${bin}:${process.env.PATH ?? ""}` },
+    })
+  } finally {
+    for (const [name, value] of before)
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+  }
+  const project = JSON.parse(window.banda("project", "add", bin)).ok.id
+  const pull = JSON.stringify({ pull: "https://github.com/o/r/pull/1" })
+  let refused = "nothing"
+  try {
+    window.banda("call", "pulls.page", "--project", project, "--params", pull)
+  } catch (error) {
+    // The stand-in answers nothing: only what it was run with counts.
+    refused = String(error)
+  }
+  try {
+    expect(existsSync(said), `gh never ran; Pulls said ${refused}`).toBe(true)
+    expect(JSON.parse(readFileSync(said, "utf8"))).toEqual({
+      GH_CONFIG_DIR: join(window.dir, "gh"),
+      ...Object.fromEntries(names.map((name) => [name, null])),
+    })
+  } finally {
+    rmSync(bin, { recursive: true, force: true })
+  }
+})
 
 // F2: line 2's right of a Thread that links a pull request (ADR 0098,
 // decision 8; ADR 0076).

@@ -48,6 +48,7 @@ import {
 import { tmpdir } from "node:os"
 import { dirname, join, relative, resolve } from "node:path"
 import { expect, type Locator, type Page } from "@playwright/test"
+import { apart } from "../../../sdk/contract/test/built"
 import { read, startWindow, toastsOf } from "./window"
 
 const repository = resolve(import.meta.dirname, "../../..")
@@ -554,8 +555,7 @@ printf yes > "$FAKE_AGENT_HOME/signed-in"
     BANDA_FENCE: "off",
     BANDA_AUTO_TITLE: "off",
   }
-  delete env.BANDA_TOKEN
-  delete env.BANDA_ENGINE
+  apart(env, at("arc/gh"))
   const banda = (...args: string[]) => {
     const { file, args: all } = run(program, args)
     return execFileSync(file, all, { env, encoding: "utf8" })

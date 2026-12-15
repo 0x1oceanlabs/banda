@@ -55,6 +55,7 @@ import {
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
+import { apart } from "../../../sdk/contract/test/built"
 import type { Host } from "../src/bridge"
 import { service, serviceFor } from "./arc"
 import {
@@ -205,8 +206,7 @@ function newArc({ mac = false } = {}): Arc {
     BANDA_FENCE: "off",
     BANDA_AUTO_TITLE: "off",
   }
-  delete env.BANDA_TOKEN
-  delete env.BANDA_ENGINE
+  apart(env, at("gh"))
   const served = serviceFor(at("bin"), () =>
     spawn(program, ["serve"], { env, stdio: "ignore" })
   )
