@@ -41,6 +41,7 @@ import {
   sortAfter,
   sortedRows,
   sortOf,
+  WIDEST,
   widthsOf,
 } from "../table"
 import { countWords } from "../words"
@@ -58,8 +59,6 @@ const KEPT = 64
 const HEIGHT = 26
 /** The most columns drawn. */
 const MOST_COLUMNS = 500
-/** The widest a column is drawn, in px, as `widthsOf` draws it. */
-const WIDEST = 360
 /** The room a sort's arrow takes beside a header's name, in px. */
 const ARROW = 18
 /** The largest table sorted, in bytes: it is read and sorted whole. */
@@ -98,15 +97,23 @@ type Found =
 function Csv({ file, read, kept, keep }: PreviewProps) {
   const found = useRowStarts(file, read)
   const rows = useRows(found, read)
-  const sort = sortOf(kept.sort)
+  // The sort clicked here, of this file: a look that keeps nothing, as
+  // Columns' last column, sorts too.
+  const [clicked, setClicked] = useState<{
+    path: string
+    sort: Sort | null
+  } | null>(null)
+  const sort = clicked?.path === file.path ? clicked.sort : sortOf(kept.sort)
   // A table is sorted once it is read whole, and if it is small enough.
-  const sortable =
+  const whole =
     found !== null &&
     "done" in found &&
     found.done >= 1 &&
     !found.starts.full &&
     (file.size ?? 0) <= SORT_MOST
-  const sorted = useSorted(found, read, sortable ? sort : null)
+  const sorted = useSorted(found, read, whole ? sort : null)
+  const sortable = whole && sorted !== "unread"
+  const shown = sorted === "unread" ? null : sorted
   if (found === null) return <Loading />
   if ("refused" in found)
     return (
@@ -124,14 +131,18 @@ function Csv({ file, read, kept, keep }: PreviewProps) {
   return (
     <Table
       label={file.name}
-      count={count}
-      row={sorted ? (index) => sorted[index] : rows.row}
-      want={sorted ? noWant : rows.want}
+      count={shown ? shown.length : count}
+      row={shown ? (index) => shown[index] : rows.row}
+      want={shown ? noWant : rows.want}
       first={rows.first}
-      sort={sorted && sort}
+      sort={shown && sort}
       onSort={
         sortable
-          ? (column) => keep({ ...kept, sort: sortAfter(sort, column) })
+          ? (column) => {
+              const next = sortAfter(sort, column)
+              setClicked({ path: file.path, sort: next })
+              keep({ ...kept, sort: next })
+            }
           : undefined
       }
       foot={
@@ -159,12 +170,13 @@ function Csv({ file, read, kept, keep }: PreviewProps) {
 }
 
 /** The rows of a table the view is asked to sort: read whole once, then
- * sorted, the header first; none while it is read, or if it is not. */
+ * sorted, the header first; none while they are read, and `unread` when
+ * they cannot be, so the table is shown as it is. */
 function useSorted(
   found: Found | null,
   read: PreviewProps["read"],
   sort: Sort | null
-): string[][] | null {
+): string[][] | null | "unread" {
   const reader = useRef(read)
   useEffect(() => {
     reader.current = read
@@ -175,10 +187,11 @@ function useSorted(
   // The rows read whole, of the table they were read for.
   const [whole, setWhole] = useState<{
     starts: RowStarts
-    rows: string[][]
+    rows: string[][] | "unread"
   } | null>(null)
+  const have = whole?.starts === starts
   useEffect(() => {
-    if (!asked || !starts) return
+    if (!asked || !starts || have) return
     let gone = false
     reader.current().then(
       (bytes) =>
@@ -187,25 +200,22 @@ function useSorted(
           starts,
           rows: parseRows(new TextDecoder().decode(bytes), delimiter),
         }),
-      // A table that cannot be read whole is shown as it is.
-      () => {}
+      () => gone || setWhole({ starts, rows: "unread" })
     )
     return () => {
       gone = true
     }
-  }, [asked, starts, delimiter])
-  const rows = whole?.starts === starts ? whole.rows : null
+  }, [asked, starts, delimiter, have])
+  const rows = have ? whole.rows : null
   const column = sort?.column
   const down = sort?.down
   return useMemo(
     () =>
-      rows && column !== undefined
-        ? sortedRows(
-            rows,
-            { column, down: down === true },
-            numericColumns(rows)[column] ?? false
-          )
-        : null,
+      rows === "unread"
+        ? rows
+        : rows && column !== undefined
+          ? sortedRows(rows, { column, down: down === true })
+          : null,
     [rows, column, down]
   )
 }
@@ -372,20 +382,23 @@ export function Table({
   onSort?: (column: number) => void
 }) {
   const measure = useMeasure()
+  const sortable = onSort !== undefined
   const widths = useMemo(
     () =>
       first
         ? widthsOf(first, measure)
             .slice(0, MOST_COLUMNS)
-            // A header has room beside its name for its sort's arrow.
+            // A header that sorts has room beside its name for its arrow.
             .map((width, column) =>
-              Math.max(
-                width,
-                Math.min(WIDEST, measure(first[0]?.[column] ?? "") + ARROW)
-              )
+              !sortable
+                ? width
+                : Math.max(
+                    width,
+                    Math.min(WIDEST, measure(first[0]?.[column] ?? "") + ARROW)
+                  )
             )
         : [],
-    [first, measure]
+    [first, measure, sortable]
   )
   const numeric = useMemo(() => (first ? numericColumns(first) : []), [first])
   // The row numbers' column, as wide as the last's.

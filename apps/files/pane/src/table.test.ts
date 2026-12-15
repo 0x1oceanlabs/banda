@@ -138,7 +138,7 @@ test("a column of numbers sorts by their values, empty cells last, the header fi
     ["e", "9"],
   ]
   const names = (sorted: string[][]) => sorted.map((row) => row[0])
-  expect(names(sortedRows(rows, { column: 1, down: false }, true))).toEqual([
+  expect(names(sortedRows(rows, { column: 1, down: false }))).toEqual([
     "name",
     "c",
     "e",
@@ -146,7 +146,7 @@ test("a column of numbers sorts by their values, empty cells last, the header fi
     "a",
     "b",
   ])
-  expect(names(sortedRows(rows, { column: 1, down: true }, true))).toEqual([
+  expect(names(sortedRows(rows, { column: 1, down: true }))).toEqual([
     "name",
     "a",
     "d",
@@ -160,7 +160,14 @@ test("a column of numbers sorts by their values, empty cells last, the header fi
 test("a column of words sorts as words go, with numbers in them in order, rows alike keeping theirs", () => {
   const rows = [["file"], ["item10"], ["Item2"], ["item1"], ["b"], ["B"]]
   expect(
-    sortedRows(rows, { column: 0, down: false }, false).map((row) => row[0])
+    sortedRows(rows, { column: 0, down: false }).map((row) => row[0])
   ).toEqual(["file", "b", "B", "item1", "Item2", "item10"])
-  expect(sortedRows([], { column: 0, down: false }, false)).toEqual([])
+  expect(sortedRows([], { column: 0, down: false })).toEqual([])
+})
+
+test("in a column of numbers and words the numbers come first, by their values", () => {
+  const rows = [["amount"], ["n/a"], ["45"], ["1,200"], ["9"]]
+  expect(
+    sortedRows(rows, { column: 0, down: false }).map((row) => row[0])
+  ).toEqual(["amount", "9", "45", "1,200", "n/a"])
 })
