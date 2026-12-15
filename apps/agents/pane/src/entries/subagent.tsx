@@ -10,7 +10,6 @@
  * sub-agents and manages none of them (ADR 0103, call 11), so a row offers
  * no Stop.
  */
-import { useState } from "react"
 import { ArrowRightIcon, LayersIcon, PanelRightIcon } from "lucide-react"
 import type { Item } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
@@ -235,30 +234,17 @@ function Opened({ row: { lane, said, asker } }: { row: SubagentRow }) {
   )
 }
 
-/** "Claude asked" and the brief, in two full lines until "more" shows it
- * all, as it was written. */
+/** "Claude asked" and the brief, in two lines until "Show more" shows it
+ * all, as it was written: as a long message folds (#3655). */
 function Brief({ asker, text }: { asker: string; text: string }) {
-  const [all, setAll] = useState(false)
+  const clamp = useClamp("max-h-10")
   return (
-    <div data-clamp-scope className="flex min-w-0 items-end gap-2 text-ui">
-      <p
-        data-clamped={all ? undefined : "brief"}
-        className={cn(
-          "min-w-0 flex-1",
-          all ? "whitespace-pre-wrap" : "max-h-10 overflow-hidden"
-        )}
-      >
+    <div {...clamp.scope} className="flex min-w-0 flex-col text-ui">
+      <p {...clamp.box("min-w-0 whitespace-pre-wrap")}>
         <span className="mr-1 font-medium text-foreground">{asker} asked</span>
         {text}
       </p>
-      <button
-        type="button"
-        data-clamp-more={all ? undefined : ""}
-        onClick={() => setAll(!all)}
-        className="shrink-0 cursor-pointer rounded-control text-meta text-muted-foreground/80 underline decoration-current/35 underline-offset-3 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        {all ? "less" : "more"}
-      </button>
+      {clamp.toggle}
     </div>
   )
 }
