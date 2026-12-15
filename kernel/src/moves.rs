@@ -136,6 +136,7 @@ impl Kernel {
         if !moved.held.is_empty() {
             return Err(Refusal::conflict(moved.held.join(" ")));
         }
+        let _moving = self.moving.lock().await;
         // A move before to the same machine that was not heard of is
         // settled first, by asking it there.
         let fence = project.store().read(crate::handed::fence_of).await?;
@@ -152,10 +153,17 @@ impl Kernel {
         let epoch = (self.hand_off(to.project, to.to.clone(), to.name.clone(), by)).await?;
         moved.epoch = Some(epoch);
         let id = uuid::Uuid::new_v4().to_string();
-        let file = self.moves().join(format!("{id}.banda"));
-        let carried = self
-            .packed_and_carried(&*mover, &to, (&id, &file), &mut moved)
-            .await;
+        let file = waiting(&self.moves(), to.project, &id);
+        sweep(&self.moves(), SystemTime::now());
+        // Nothing left here before the carry: the fence is lifted.
+        let carried = match self.packed(&to, (&id, &file), &mut moved).await {
+            Ok(arrive) => mover.carry(&to.door, &id, &file, arrive).await,
+            Err(refused) => {
+                let _ = crate::host::remove_left(&file);
+                self.take_back(to.project, epoch, by).await?;
+                return Err(refused);
+            }
+        };
         let _ = crate::host::remove_left(&file);
         let Err(cut) = carried else {
             return Ok(moved);
@@ -177,15 +185,14 @@ impl Kernel {
         }
     }
 
-    /// The move's file, sealed to the target alone, carried there and
-    /// landed; what it left out, said in `moved`.
-    async fn packed_and_carried(
+    /// The move's file, sealed to the target alone, and what lands it
+    /// there; what it left out, said in `moved`.
+    async fn packed(
         &self,
-        mover: &dyn Mover,
         to: &MoveTo,
         (id, file): (&str, &Path),
         moved: &mut Moved,
-    ) -> Result<(), Refusal> {
+    ) -> Result<Value, Refusal> {
         let new = crate::host::NewFile::at(file).map_err(Error::from)?;
         let made = new.writer().map_err(Error::from)?;
         let sealed = SealedFor::Machine(to.seal.clone());
@@ -206,14 +213,13 @@ impl Kernel {
             .await
             .map_err(|_| Error::Closed)?
             .map_err(Error::from)?;
-        let arrive = json!({
+        Ok(json!({
             "project": to.project,
             "move": id,
             "sha256": sha256,
             "folder": to.folder,
             "trusted": moved.trusted,
-        });
-        mover.carry(&to.door, id, file, arrive).await
+        }))
     }
 
     /// Whether the target says the move of `epoch` landed there.
@@ -242,7 +248,9 @@ impl Kernel {
             return Err(Refusal::invalid("A piece is 512 KiB at most."));
         }
         let (moves, id, at) = (self.moves(), named(&piece.id)?, piece.at);
-        let kept = tokio::task::spawn_blocking(move || keep(&moves, &id, at, &data, MOST));
+        let project = piece.project;
+        let kept =
+            tokio::task::spawn_blocking(move || keep(&moves, (project, &id), at, &data, MOST));
         kept.await.map_err(|_| Error::Closed)?
     }
 
@@ -256,7 +264,8 @@ impl Kernel {
     ) -> Result<ProjectSummary, Refusal> {
         guests_alone(&ask)?;
         crate::access::within(ask.only, Some(arrive.project))?;
-        let file = self.moves().join(format!("{}.banda", named(&arrive.id)?));
+        let _arriving = self.arriving.lock().await;
+        let file = waiting(&self.moves(), arrive.project, &named(&arrive.id)?);
         let path = file.clone();
         let sha256 = tokio::task::spawn_blocking(move || sha256_of(&path));
         let sha256 = match sha256.await.map_err(|_| Error::Closed)? {
@@ -292,6 +301,12 @@ impl Kernel {
     /// engine's data.
     fn moves(&self) -> PathBuf {
         self.projects_data.with_file_name("moves")
+    }
+
+    /// Drops what waits here of a move of `project`: its target said it
+    /// never landed, so it never will.
+    pub(crate) fn unwaited(&self, project: ProjectId) {
+        others(&self.moves(), project, None);
     }
 
     /// What carries a move, or why none is made here.
@@ -332,25 +347,54 @@ fn guests_alone(ask: &Own<'_>) -> Result<(), Refusal> {
     }
 }
 
+/// Where the move `id` of `project` waits in `moves`.
+fn waiting(moves: &Path, project: ProjectId, id: &str) -> PathBuf {
+    moves.join(format!("{project}-{id}.banda"))
+}
+
+/// Drops the moves of `project` waiting in `moves`, but the file `but`: a
+/// Project waits on one move at a time.
+fn others(moves: &Path, project: ProjectId, but: Option<&Path>) {
+    let Ok(entries) = std::fs::read_dir(moves) else {
+        return;
+    };
+    let of = format!("{project}-");
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let named = entry.file_name().to_string_lossy().starts_with(&of);
+        if named && but != Some(path.as_path()) {
+            let _ = crate::host::remove_left(&path);
+        }
+    }
+}
+
 /// A move's id, as a file's name: a UUID.
 fn named(id: &str) -> Result<String, Refusal> {
     let id = uuid::Uuid::parse_str(id).map_err(|_| Refusal::invalid("A move's id is a UUID."))?;
     Ok(id.to_string())
 }
 
-/// Keeps `piece` at byte `at` of the move `id`'s file in `moves`: the
-/// next one, or one kept already. A file past `most`, or one that waited
-/// a [`DAY`] for its rest, is no more: what waits longer is swept first.
-fn keep(moves: &Path, id: &str, at: u64, piece: &[u8], most: u64) -> Result<(), Refusal> {
+/// Keeps `piece` at byte `at` of the move `id` of `project` in `moves`:
+/// the next one, or one kept already. A file past `most`, or one that
+/// waited a [`DAY`] for its rest, is no more: what waits longer, and
+/// another move of its Project, are dropped first.
+fn keep(
+    moves: &Path,
+    (project, id): (ProjectId, &str),
+    at: u64,
+    piece: &[u8],
+    most: u64,
+) -> Result<(), Refusal> {
     sweep(moves, SystemTime::now());
     banda_system::kernel::folder_made(moves).map_err(Error::from)?;
-    let path = moves.join(format!("{id}.banda"));
-    let mut file = (File::options().create(true).append(true).open(&path)).map_err(Error::from)?;
+    let path = &waiting(moves, project, id);
+    others(moves, project, Some(path));
+    let mut file = (File::options().create(true).append(true).open(path)).map_err(Error::from)?;
     let size = file.metadata().map_err(Error::from)?.len();
     let end = at.saturating_add(piece.len() as u64);
     if end > most {
         drop(file);
-        let _ = crate::host::remove_left(&path);
+        let _ = crate::host::remove_left(path);
         return Err(Refusal::conflict(format!(
             "A Project's move carries {} GiB at most, and this one is more: back the Project \
              up, and restore its file there instead.",
@@ -408,6 +452,10 @@ mod tests {
 
     const ID: &str = "0190c9f0-0000-7000-8000-000000000001";
 
+    fn p() -> ProjectId {
+        ID.parse().unwrap()
+    }
+
     /// A move's pieces fill it to its bound, and the piece past it is
     /// refused in words that say what to do, its file gone.
     #[test]
@@ -415,25 +463,25 @@ mod tests {
         let moves = tempfile::tempdir().unwrap();
         let piece = vec![7; 1024];
         for at in [0, 1024, 2048, 3072] {
-            keep(moves.path(), ID, at, &piece, 4096).unwrap();
+            keep(moves.path(), (p(), ID), at, &piece, 4096).unwrap();
         }
-        let refused = keep(moves.path(), ID, 4096, &piece, 4096).unwrap_err();
+        let refused = keep(moves.path(), (p(), ID), 4096, &piece, 4096).unwrap_err();
         assert!(
             refused.message.contains("back the Project up"),
             "{refused:?}"
         );
-        assert!(!moves.path().join(format!("{ID}.banda")).exists());
+        assert!(!waiting(moves.path(), p(), ID).exists());
     }
 
     /// A piece sent again is kept once; one past the next is refused.
     #[test]
     fn a_piece_sent_again_is_kept_once_and_one_ahead_is_refused() {
         let moves = tempfile::tempdir().unwrap();
-        keep(moves.path(), ID, 0, b"ab", MOST).unwrap();
-        keep(moves.path(), ID, 0, b"ab", MOST).unwrap();
-        let file = moves.path().join(format!("{ID}.banda"));
+        keep(moves.path(), (p(), ID), 0, b"ab", MOST).unwrap();
+        keep(moves.path(), (p(), ID), 0, b"ab", MOST).unwrap();
+        let file = waiting(moves.path(), p(), ID);
         assert_eq!(std::fs::read(&file).unwrap(), b"ab");
-        assert!(keep(moves.path(), ID, 5, b"cd", MOST).is_err());
+        assert!(keep(moves.path(), (p(), ID), 5, b"cd", MOST).is_err());
     }
 
     /// A move that waited a day for its rest is dropped as the next
@@ -441,13 +489,33 @@ mod tests {
     #[test]
     fn a_move_that_never_arrived_is_dropped_after_a_day() {
         let moves = tempfile::tempdir().unwrap();
-        keep(moves.path(), ID, 0, b"ab", MOST).unwrap();
-        let file = moves.path().join(format!("{ID}.banda"));
+        keep(moves.path(), (p(), ID), 0, b"ab", MOST).unwrap();
+        let file = waiting(moves.path(), p(), ID);
         let now = SystemTime::now();
         sweep(moves.path(), now + DAY - Duration::from_secs(60));
         assert!(file.exists(), "a younger move stays");
         sweep(moves.path(), now + DAY);
         assert!(!file.exists(), "it never arrived");
+    }
+
+    /// A Project waits on one move at a time: a new one drops the one
+    /// before, and its target's "never landed" drops the last.
+    #[test]
+    fn a_project_waits_on_one_move_at_a_time() {
+        let moves = tempfile::tempdir().unwrap();
+        let other = "0190c9f0-0000-7000-8000-000000000002";
+        keep(moves.path(), (p(), ID), 0, b"ab", MOST).unwrap();
+        keep(moves.path(), (p(), other), 0, b"cd", MOST).unwrap();
+        assert!(
+            !waiting(moves.path(), p(), ID).exists(),
+            "the move before goes"
+        );
+        assert!(waiting(moves.path(), p(), other).exists());
+        others(moves.path(), p(), None);
+        assert!(
+            !waiting(moves.path(), p(), other).exists(),
+            "it never landed"
+        );
     }
 
     /// A move's id names a file of `moves/` alone.

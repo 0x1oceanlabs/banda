@@ -151,18 +151,27 @@ impl Kernel {
     /// `projects.landed`: whether the Project's log here holds its move
     /// of `epoch` to this machine, as the move's file brought it. A
     /// landing under way is waited for; a Project here that did not open
-    /// is no answer, as it may have landed.
+    /// is no answer, as it may have landed. Where it says no, what of the
+    /// move waits here goes, so it never lands after.
     pub(crate) async fn landed(&self, ask: Own<'_>, landed: LandedAsk) -> Result<bool, Refusal> {
         crate::access::within(ask.only, Some(landed.project))?;
+        let _arriving = self.arriving.lock().await;
         drop(self.adding.lock().await);
-        if !self.projects.read().await.contains_key(&landed.project) {
-            return Ok(false);
+        let here = match self.projects.read().await.contains_key(&landed.project) {
+            true => {
+                let (epoch, to) = (landed.epoch as i64, self.sealer()?.host_key());
+                let moved = (KERNEL, HANDED_OFF, epoch, to);
+                let held =
+                    move |sql: &Connection| Ok(sql.query_row(MOVED_HERE, moved, |row| row.get(0))?);
+                let here = self.project(landed.project).await?;
+                here.store().read(held).await?
+            }
+            false => false,
+        };
+        if !here {
+            self.unwaited(landed.project);
         }
-        let (epoch, to) = (landed.epoch as i64, self.sealer()?.host_key());
-        let moved = (KERNEL, HANDED_OFF, epoch, to);
-        let held = move |sql: &Connection| Ok(sql.query_row(MOVED_HERE, moved, |row| row.get(0))?);
-        let here = self.project(landed.project).await?;
-        Ok(here.store().read(held).await?)
+        Ok(here)
     }
 
     /// Hands the Project `id` to the machine `to`, named `name`, by its
