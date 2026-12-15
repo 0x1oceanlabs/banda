@@ -713,28 +713,23 @@ mod tests {
         }
         let mut found = Vec::new();
         sources(&src, &mut found);
-        let mut named = Vec::new();
+        let quoted: Vec<(String, &String)> = (kinds.iter())
+            .map(|kind| (format!("\"{kind}\""), kind))
+            .collect();
+        let mut named = BTreeSet::new();
         for path in found {
             let text = std::fs::read_to_string(&path).unwrap();
             let file = path.strip_prefix(&src).unwrap().display().to_string();
-            // What runs, and the same with its strings blanked: a kind
-            // between quotes in code, not in a comment nor past a `'"'`.
-            let spoken = crate::cut::spoken(&text);
-            let plain = crate::cut::plain(&text);
-            for (line, blanked) in spoken.iter().zip(&plain) {
-                for kind in &kinds {
-                    let said = format!("\"{kind}\"");
-                    let inside =
-                        |(at, _): &(usize, &str)| blanked.as_bytes().get(at + 1) == Some(&b' ');
-                    if line.match_indices(&said).any(|at| inside(&at)) {
-                        named.push((file.clone(), kind.clone()));
+            // What runs: no test, nor a comment.
+            for line in crate::cut::spoken(&text) {
+                for (said, kind) in &quoted {
+                    if line.contains(said.as_str()) {
+                        named.insert((file.clone(), (*kind).clone()));
                     }
                 }
             }
         }
-        named.sort();
-        named.dedup();
-        let listed: Vec<(String, String)> = (NAMES_A_KIND.iter())
+        let listed: BTreeSet<(String, String)> = (NAMES_A_KIND.iter())
             .map(|(file, kind)| ((*file).to_owned(), (*kind).to_owned()))
             .collect();
         assert_eq!(named, listed, "ask the App that has the Pane");
