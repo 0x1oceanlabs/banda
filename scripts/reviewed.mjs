@@ -329,14 +329,16 @@ function hook(event) {
   }
 }
 
-const main = process.argv[1] === fileURLToPath(import.meta.url)
-if (main && process.argv[2] === "--hook") {
+// The hook is run as `reviewed.mjs --hook`, which no importer passes; it
+// is not read through `argv[1]`, which differs from this file's URL when
+// the script is reached through a link (#3625).
+if (process.argv[2] === "--hook") {
   try {
     hook(JSON.parse(readFileSync(0, "utf8")))
   } catch {
     // Out of git, gh or a branch, the hook cannot tell: CI's lines hold.
   }
-} else if (main) {
+} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const files = readFileSync(0, "utf8").split("\n").filter(Boolean)
   const labels = (process.env.LABELS ?? "").split("\n").filter(Boolean)
   const why = refusal(process.env.BODY ?? "", files, labels)
