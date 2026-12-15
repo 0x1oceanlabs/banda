@@ -775,7 +775,7 @@ pub async fn watch(
     let own = call
         .command(move |tx| {
             let own = rules::message::own_thread(store::thread_of(tx.sql(), agent)?)?;
-            waits::on_task_elsewhere(tx, author, own, thread, to.as_deref())?;
+            waits::on_a_task(tx, author, own, thread, to.as_deref())?;
             Ok(own)
         })
         .await?;
