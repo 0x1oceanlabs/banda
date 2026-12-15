@@ -9,6 +9,7 @@ import { join, resolve } from "node:path"
 import { promisify } from "node:util"
 import { _electron as electron, expect, test } from "@playwright/test"
 import type { ThreadView } from "@banda/contract/agents"
+import { apart } from "../../../sdk/contract/test/built"
 import { addProject, inUnit } from "../e2e/window"
 
 const run = promisify(execFile)
@@ -170,9 +171,8 @@ test(`real ${harness} exercises Banda's browser`, async () => {
   delete env.APPIMAGE
   delete env.APPDIR
   // Its `banda` is its own engine's owner's: an Agent's shell hands one a
-  // pass of its own.
-  delete env.BANDA_TOKEN
-  delete env.BANDA_ENGINE
+  // pass of its own, and its gh is signed out (#3665).
+  apart(env, join(dir, "gh"))
   const lab = fixture()
   await new Promise<void>((done) => lab.server.listen(0, "127.0.0.1", done))
   const port = (lab.server.address() as AddressInfo).port

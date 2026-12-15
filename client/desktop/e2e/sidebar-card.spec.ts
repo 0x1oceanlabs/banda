@@ -47,6 +47,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
+import { GITHUB } from "../../../sdk/contract/test/built"
 import { type Arc, newArc, put, withArc } from "./arc"
 import {
   agentSays,
@@ -695,9 +696,7 @@ type Look = "SUCCESS" | "FAILURE" | "RUNNING" | "MERGED"
  * request of `o/r` it is asked, as `looks` says that number stands.
  */
 function fakeGh(looks: Readonly<Record<number, Look>>): string {
-  const bin = mkdtempSync(join(tmpdir(), "banda-gh-"))
-  const script = String.raw`#!${process.execPath}
-const looks = ${JSON.stringify(looks)}
+  return standInGh(String.raw`const looks = ${JSON.stringify(looks)}
 const query = (process.argv.find((arg) => arg.startsWith("query=")) || "").slice(6)
 const now = new Date().toISOString()
 const node = (number, look) => ({
@@ -721,8 +720,14 @@ for (const [, r, p, n] of query.matchAll(/(r\d+): repository|(p\d+): pullRequest
   else repo[p] = node(Number(n), looks[n] || "SUCCESS")
 }
 process.stdout.write(JSON.stringify({ data }))
-`
-  writeFileSync(join(bin, "gh"), script)
+`)
+}
+
+/** A folder with a `gh` of the test's own, for the engine's PATH: a node
+ * program whose text is `script`. */
+function standInGh(script: string): string {
+  const bin = mkdtempSync(join(tmpdir(), "banda-gh-"))
+  writeFileSync(join(bin, "gh"), `#!${process.execPath}\n${script}`)
   chmodSync(join(bin, "gh"), 0o755)
   return bin
 }
@@ -731,28 +736,18 @@ process.stdout.write(JSON.stringify({ data }))
 // in the tests' own shell, as an Agent's in a trusted Project has, never
 // reaches them, nor does the machine's gh sign-in (#3665).
 test("a test's engine runs gh with no GitHub token of the shell's and gh's folder the test's own, so no test acts on GitHub as the Person (#3665)", async () => {
-  const bin = mkdtempSync(join(tmpdir(), "banda-gh-"))
-  const said = join(bin, "env.json")
-  const names = [
-    "GH_TOKEN",
-    "GITHUB_TOKEN",
-    "GH_ENTERPRISE_TOKEN",
-    "GITHUB_ENTERPRISE_TOKEN",
-  ]
-  writeFileSync(
-    join(bin, "gh"),
-    `#!${process.execPath}
-const names = ${JSON.stringify(["GH_CONFIG_DIR", ...names])}
-require("node:fs").writeFileSync(${JSON.stringify(said)}, JSON.stringify(
+  // It writes down what it was run with, beside itself.
+  const bin =
+    standInGh(`const names = ${JSON.stringify(["GH_CONFIG_DIR", ...GITHUB])}
+require("node:fs").writeFileSync(__dirname + "/env.json", JSON.stringify(
   Object.fromEntries(names.map((name) => [name, process.env[name] ?? null]))
 ))
 process.exit(1)
-`,
-    { mode: 0o755 }
-  )
+`)
+  const said = join(bin, "env.json")
   // Set after the run's setup took them out, as a spec of its own might.
-  const before = names.map((name) => [name, process.env[name]] as const)
-  for (const name of names) process.env[name] = "ghp_the_shell_s"
+  const before = GITHUB.map((name) => [name, process.env[name]] as const)
+  for (const name of GITHUB) process.env[name] = "ghp_the_shell_s"
   try {
     window = await startWindow({
       env: { PATH: `${bin}:${process.env.PATH ?? ""}` },
@@ -775,7 +770,7 @@ process.exit(1)
     expect(existsSync(said), `gh never ran; Pulls said ${refused}`).toBe(true)
     expect(JSON.parse(readFileSync(said, "utf8"))).toEqual({
       GH_CONFIG_DIR: join(window.dir, "gh"),
-      ...Object.fromEntries(names.map((name) => [name, null])),
+      ...Object.fromEntries(GITHUB.map((name) => [name, null])),
     })
   } finally {
     rmSync(bin, { recursive: true, force: true })
