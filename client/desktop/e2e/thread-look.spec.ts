@@ -54,7 +54,23 @@ test("Quick Look steps through a reply's picture, table and diagram on ← →, 
   await page.keyboard.press("ArrowLeft")
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
 
+  // Space on the block it shows closes it, and Space again opens it.
+  await expect(looks.nth(1)).toBeFocused()
+  await page.keyboard.press("Space")
+  await expect(peek).toBeHidden()
+  await page.keyboard.press("Space")
+  await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
+
+  // The composer keeps its own keys while Quick Look shows.
+  await composer.click()
+  await page.keyboard.type("a b")
+  await page.keyboard.press("ArrowLeft")
+  await page.keyboard.press("Space")
+  await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
+  await expect(composer).toHaveText("a  b")
+
   // ↵ keeps what it shows as a Pane beside the Thread.
+  await looks.nth(1).focus()
   await page.keyboard.press("Enter")
   await expect(peek).toBeHidden()
   await expect(
@@ -62,20 +78,4 @@ test("Quick Look steps through a reply's picture, table and diagram on ← →, 
       .locator("section[data-tile]")
       .filter({ has: page.getByRole("heading", { name: "Table" }) })
   ).toHaveCount(1)
-
-  // Space on a block's Quick Look opens it, and Space again closes it.
-  await looks.nth(2).focus()
-  await page.keyboard.press("Space")
-  await expect(peek).toHaveAttribute("aria-label", "Quick Look: Diagram")
-  await page.keyboard.press("Space")
-  await expect(peek).toBeHidden()
-
-  // The composer keeps its own keys while Quick Look shows.
-  await looks.nth(0).click()
-  await expect(peek).toHaveAttribute("aria-label", "Quick Look: dot.png")
-  await composer.click()
-  await page.keyboard.type("a b")
-  await page.keyboard.press("ArrowLeft")
-  await expect(peek).toHaveAttribute("aria-label", "Quick Look: dot.png")
-  await expect(composer).toHaveText("a b")
 })
