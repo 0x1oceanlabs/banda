@@ -14,7 +14,7 @@
 use crate::backup::{Landing, Mover, Opening, SealedFor};
 use crate::kernel::Kernel;
 use crate::projects::{Own, from_home};
-use crate::{Error, Participant, ProjectId, ProjectSummary, Refusal};
+use crate::{Error, LeftOut, Participant, ProjectId, ProjectSummary, Refusal};
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -68,6 +68,10 @@ pub(crate) struct Moved {
     stays: Vec<String>,
     /// Why it may not move now, each App's words; empty where it may.
     held: Vec<String>,
+    /// What its file leaves here: its folder, where no Copier bundles it,
+    /// or what its bundle left of it; and its Copies. A check knows only
+    /// whether its folder goes.
+    left_out: Vec<LeftOut>,
     /// Whether it lands trusted there: as it is here, where a Person
     /// moves it; never where an Agent does, which says so.
     trusted: bool,
@@ -115,9 +119,14 @@ impl Kernel {
             }
         }
         let trusted = matches!(by, Participant::Person(_)) && project.summary().trusted;
+        let folder = match self.bundles(&project).await {
+            true => None,
+            false => Some(None),
+        };
         let mut moved = Moved {
             stays: self.stays()?,
             held,
+            left_out: crate::backup::left_out(&project, folder),
             trusted,
             epoch: None,
         };
@@ -145,7 +154,7 @@ impl Kernel {
         let id = uuid::Uuid::new_v4().to_string();
         let file = self.moves().join(format!("{id}.banda"));
         let carried = self
-            .packed_and_carried(&*mover, &to, &id, &file, trusted)
+            .packed_and_carried(&*mover, &to, (&id, &file), &mut moved)
             .await;
         let _ = crate::host::remove_left(&file);
         let Err(cut) = carried else {
@@ -169,19 +178,25 @@ impl Kernel {
     }
 
     /// The move's file, sealed to the target alone, carried there and
-    /// landed.
+    /// landed; what it left out, said in `moved`.
     async fn packed_and_carried(
         &self,
         mover: &dyn Mover,
         to: &MoveTo,
-        id: &str,
-        file: &Path,
-        trusted: bool,
+        (id, file): (&str, &Path),
+        moved: &mut Moved,
     ) -> Result<(), Refusal> {
         let new = crate::host::NewFile::at(file).map_err(Error::from)?;
         let made = new.writer().map_err(Error::from)?;
         let sealed = SealedFor::Machine(to.seal.clone());
-        self.pack(to.project, sealed, made).await?;
+        let contents = self.pack(to.project, sealed, made).await?;
+        let folder = contents
+            .projects
+            .into_iter()
+            .next()
+            .and_then(|held| held.folder);
+        let project = self.project(to.project).await?;
+        moved.left_out = crate::backup::left_out(&project, Some(folder));
         let path = file.to_owned();
         let sha256 = tokio::task::spawn_blocking(move || {
             new.keep()?;
@@ -196,7 +211,7 @@ impl Kernel {
             "move": id,
             "sha256": sha256,
             "folder": to.folder,
-            "trusted": trusted,
+            "trusted": moved.trusted,
         });
         mover.carry(&to.door, id, file, arrive).await
     }

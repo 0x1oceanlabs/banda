@@ -24,7 +24,7 @@
 //!   which [`Held::data`] says the old of.
 
 use crate::kernel::Kernel;
-use crate::project::{DATABASE, LOCK, MANIFEST, Manifest, UNFINISHED};
+use crate::project::{DATABASE, LOCK, MANIFEST, Manifest, Project, UNFINISHED};
 use crate::projects::{Own, folder_to_be, from_home};
 use crate::projects::{SCRATCH_TRUSTED, folder_found, say_trust};
 use crate::{Bundled, LeftOut};
@@ -47,6 +47,26 @@ pub const FORMAT: u32 = 2;
 const CONTENTS: &str = "manifest.json";
 /// The store, in the file.
 const STORE: &str = "store.sqlite3";
+/// What stayed out of a Project's file: its folder whole, where it went
+/// unbundled (`folder` none), or what its bundle left of it; and each of
+/// its Copies. `folder` is unknown where the file is not made yet: a
+/// check says then only whether its folder goes.
+pub(crate) fn left_out(project: &Project, folder: Option<Option<Bundled>>) -> Vec<LeftOut> {
+    let mut left_out = match folder {
+        Some(Some(folder)) => folder.left_out,
+        Some(None) => vec![LeftOut {
+            path: project.folder().display().to_string(),
+            why: crate::Left::Folder,
+        }],
+        None => Vec::new(),
+    };
+    left_out.extend(project.copies().into_iter().map(|copy| LeftOut {
+        path: copy.name,
+        why: crate::Left::Copy,
+    }));
+    left_out
+}
+
 /// The data folder, in the file.
 const DATA: &str = "data";
 /// The Project's folder, as its Copier bundles it, in the file and, as a
@@ -253,10 +273,8 @@ impl Kernel {
         let bundling = Bundling::made(&data)?;
         let bundle = bundling.0.join(BUNDLE);
         let (of, environment) = (project.folder(), project.environment.clone());
-        let folder = match &self.copier {
-            Some(copier) if copier.takes(&of, environment.clone()).await.is_ok() => {
-                Some(copier.bundle(&of, environment, &bundle).await?)
-            }
+        let folder = match (&self.copier, self.bundles(&project).await) {
+            (Some(copier), true) => Some(copier.bundle(&of, environment, &bundle).await?),
             _ => None,
         };
         let bundled = folder.is_some().then(|| bundle.clone());
@@ -310,6 +328,15 @@ impl Kernel {
     pub(crate) fn sealer(&self) -> Result<Arc<dyn Sealer>, Refusal> {
         (self.sealer.clone())
             .ok_or_else(|| Refusal::invalid("This machine seals and opens no Project's file."))
+    }
+
+    /// Whether the Project's folder goes in its file: its Copier takes it.
+    pub(crate) async fn bundles(&self, project: &Project) -> bool {
+        let Some(copier) = &self.copier else {
+            return false;
+        };
+        let environment = project.environment.clone();
+        copier.takes(&project.folder(), environment).await.is_ok()
     }
 
     /// What every module this engine has, run in a Project or not, keeps
@@ -621,17 +648,7 @@ impl Kernel {
             })?;
         let project = self.project(backup.project).await?;
         let held = contents.projects.into_iter().next();
-        let mut left_out = match held.and_then(|held| held.folder) {
-            Some(folder) => folder.left_out,
-            None => vec![LeftOut {
-                path: project.folder().display().to_string(),
-                why: crate::Left::Folder,
-            }],
-        };
-        left_out.extend(project.copies().into_iter().map(|copy| LeftOut {
-            path: copy.name,
-            why: crate::Left::Copy,
-        }));
+        let left_out = left_out(&project, held.map(|held| held.folder));
         Ok(Backed { left_out, size })
     }
 
