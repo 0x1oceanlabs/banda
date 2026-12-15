@@ -80,7 +80,7 @@ pub fn of(
 /// it, the authors of its messages, who answered its Harness's Questions,
 /// when they answered, and who changed a waiting message, at that
 /// message's time (an edit keeps no time of its own). Each by its index
-/// (`agents_items_by_writer`, `agents_items_by_answerer`,
+/// (`agents_items_by_writer_at`, `agents_items_by_answerer`,
 /// `agents_items_by_editor`), as `starters::writers` reads who wrote,
 /// never by the Task's every item.
 const WRITTEN: &str = "SELECT author, max(at) FROM ( \
@@ -353,5 +353,25 @@ mod tests {
         // What her Agent tells unasked is hers.
         wrote(&sql, work, Participant::Agent(hers), 3);
         assert_eq!(read(), [(owner, Ring::Unread), (ann, Ring::Rings)]);
+    }
+
+    /// Whom a Task rings is read by its indexes, and the times of its
+    /// messages by the writer's index alone, never by every item of it.
+    #[test]
+    fn who_wrote_and_when_is_read_by_the_indexes() {
+        let sql = migrated();
+        let mut plan = sql
+            .prepare(&format!("EXPLAIN QUERY PLAN {WRITTEN}"))
+            .unwrap();
+        let plan: Vec<String> = (plan.query_map(params!["t"], |row| row.get(3)).unwrap())
+            .map(Result::unwrap)
+            .collect();
+        let plan = plan.join("\n");
+        assert!(
+            plan.contains("USING COVERING INDEX agents_items_by_writer_at"),
+            "{plan}"
+        );
+        assert!(plan.contains("agents_items_by_answerer"), "{plan}");
+        assert!(plan.contains("agents_items_by_editor"), "{plan}");
     }
 }
