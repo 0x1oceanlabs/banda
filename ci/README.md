@@ -443,3 +443,7 @@ built from nothing each time; the dependencies come from the
 What was the runners' is still here until it is removed: `ci/compose.yaml`,
 `ci/devbox.sh`, `ci/entrypoint.sh`, `ci/job-started.sh` and `ci/target.sh`.
 `ci/Dockerfile` stays while it pins the Node every job installs.
+
+devbox's AppArmor profile that lets a checkout's Electron sandbox, which
+the window's tests and trials need there, is written by devbox's own
+setup: `setup/1-system.sh` in 0x1ocean/devbox-setup.
