@@ -9,11 +9,11 @@ import { defineConfig } from "@playwright/test"
  * - `projects`, `roma-day`: a browser writes no machine's settings
  *   (`device.settings.writes`), so Group by and the Flow's free and row
  *   stay as they were;
- * - `safe`, `sidebar-panes`, `thread-open`: `workspaces.list` from the CLI
- *   reads the owner's arrangement, not the browser's (#2747); `safe`'s
- *   broken starts are main's too;
- * - `app-view`, `limits`: an App's screen and the limits widget draw
- *   nothing there (#3681);
+ * - `safe`, `sidebar-panes`: `workspaces.list` from the CLI reads the
+ *   owner's arrangement, not the browser's (#2747); `safe`'s broken
+ *   starts are main's too;
+ * - `app-view`, `limits`, `thread-open`: an App's screen and the limits
+ *   widget draw nothing there, and a Thread opened throws (#3681);
  * - `tiles`: one of its tests holds the Electron handle;
  * - `remote-*`, `same-path`: they need a second machine over ssh;
  * - `themes`: the glass is the desktop's.
