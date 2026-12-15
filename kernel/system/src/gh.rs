@@ -477,7 +477,7 @@ ghe.example.com:
         ));
         assert!(named_or_default(
             true,
-            "\"github.com\":\n    git_protocol: https\n",
+            "\"github.com\":\n    users:\n",
             GITHUB
         ));
         assert!(named_or_default(false, "", GITHUB));
