@@ -5,7 +5,7 @@
 //! named as Claude Code names them. No client reads it, as no client reads
 //! the host's disk (ADR 0062, decision 3), so the limits read with no
 //! window open too. It asks by the engine's one client
-//! ([`banda_kernel::https`]), which follows no redirect.
+//! ([`banda_system::https`]), which follows no redirect.
 //!
 //! The token lives only in that one request: it is kept nowhere, written
 //! in no log or Problem, sent nowhere but [`USAGE`], never renewed, and
@@ -14,7 +14,7 @@
 use super::{Failure, Found, WAIT, instant, window};
 use crate::Harness;
 use crate::model::{LimitWindow, WindowKind};
-use banda_kernel::https::{cause, client};
+use banda_system::https::{cause, client};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};

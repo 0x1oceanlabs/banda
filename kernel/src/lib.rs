@@ -93,12 +93,9 @@ pub use backup::{
     Contents, FORMAT, Held, Landing, Mover, Opening, SealedFor, Sealer, Sealing, Wrapped,
 };
 pub use banda_base::{decode, decode_strictly, id};
-// The system layer (#3391), shown as before it moved.
-#[cfg(unix)]
-pub use banda_system::processes;
-pub use banda_system::{
-    BANDA_VARIABLE, Changed, Started, Watch, gh, host, https, set_version, version,
-};
+// The system layer (#3391), for the kernel's own files: a module takes
+// it from `banda-system` itself (#3553).
+pub(crate) use banda_system::{Started, Watch, gh, host, version};
 pub use copies::{
     Bundled, Copier, Left, LeftOut, Lost, Made, ProjectCopy, copy_at, named as copy_named,
 };

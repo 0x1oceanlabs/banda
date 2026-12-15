@@ -7,7 +7,7 @@
 //! moves (#3373).
 
 use crate::UpdateState;
-use banda_kernel::host::write_private_unsynced;
+use banda_system::host::write_private_unsynced;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 

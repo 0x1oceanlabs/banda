@@ -17,7 +17,8 @@
 
 use agent_client_protocol::util::internal_error;
 use agent_client_protocol::{Agent, Client, ConnectTo, Lines};
-use banda_kernel::{Environment, Input, Program, Started};
+use banda_kernel::{Environment, Input, Program};
+use banda_system::Started;
 use std::collections::VecDeque;
 use std::io;
 use std::process::ExitStatus;

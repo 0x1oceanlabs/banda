@@ -24,9 +24,10 @@
 use crate::keys::Manifests;
 use crate::{Files, Hyprland, Listed, Look, Places, SettingsFile, kept};
 use banda_kernel::{
-    Call, Error, Kind, Module, ModuleProject, Nothing, Refusal, Right, Scope, Stream, Tool, Watch,
+    Call, Error, Kind, Module, ModuleProject, Nothing, Refusal, Right, Scope, Stream, Tool,
     WeakModuleProject,
 };
+use banda_system::Watch;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};

@@ -122,7 +122,7 @@ impl Pushes {
         };
         if next != *kept {
             let bytes = serde_json::to_vec_pretty(&next).map_err(crate::internal)?;
-            banda_kernel::host::write_private(&self.file, &bytes).map_err(crate::internal)?;
+            banda_system::host::write_private(&self.file, &bytes).map_err(crate::internal)?;
             *kept = next;
         }
         Ok(())
@@ -154,7 +154,7 @@ impl Pushes {
         let body = seal(&public, &auth, &plain).map_err(crate::internal)?;
         let signed = signed(&subscription, &signs, banda_kernel::now_ms() / 1000)
             .map_err(crate::internal)?;
-        let client = banda_kernel::https::client().map_err(crate::internal)?;
+        let client = banda_system::https::client().map_err(crate::internal)?;
         let sent = client
             .post(&subscription.endpoint)
             .header("authorization", signed)

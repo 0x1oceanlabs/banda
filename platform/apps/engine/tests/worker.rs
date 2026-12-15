@@ -5,10 +5,10 @@
 use banda_apps::Apps;
 use banda_apps::folder::Folder;
 use banda_apps::installed::{Installed, InstalledFrom};
-use banda_kernel::host::Node;
 use banda_kernel::{
     AgentId, Caller, Code, CommandId, Does, Kernel, Participant, PersonId, ProjectSummary, Refusal,
 };
+use banda_system::host::Node;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -16,7 +16,7 @@ use std::time::Duration;
 
 /// A Node on this machine's PATH, which the tests run workers on.
 fn node() -> Option<Node> {
-    let program = banda_kernel::host::find("node", &banda_kernel::host::path())?;
+    let program = banda_system::host::find("node", &banda_system::host::path())?;
     Some(Node {
         program,
         electron: false,

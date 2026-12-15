@@ -2,7 +2,8 @@
 //! then has another start it: for a test, to see that a module started a
 //! program through its Project's environment, and which.
 
-use banda_kernel::{Environment, Fence, Input, Program, Pty, PtySize, Started};
+use banda_kernel::{Environment, Fence, Input, Program, Pty, PtySize};
+use banda_system::Started;
 use std::io;
 use std::sync::{Arc, Mutex};
 

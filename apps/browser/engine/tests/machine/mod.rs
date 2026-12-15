@@ -6,10 +6,10 @@
 use super::{agent, answer, ask, open_with, project, window};
 use banda_browser::chromium::{Chromium, Pin};
 use banda_browser::{Browser, Driving, Handed, Question, WatchEnd, Watched};
-use banda_kernel::host::Node;
 use banda_kernel::{
     AgentId, Caller, Code, Kernel, Participant, PersonId, ProjectId, Refusal, Stream,
 };
+use banda_system::host::Node;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -21,9 +21,9 @@ const NO_TAB: &str = "There is no tab 100001: browser_tabs lists them.";
 
 /// The Node on PATH, which runs the tests' driver.
 fn node() -> Node {
-    let path = banda_kernel::host::path();
+    let path = banda_system::host::path();
     Node {
-        program: banda_kernel::host::find("node", &path).expect("node is on PATH"),
+        program: banda_system::host::find("node", &path).expect("node is on PATH"),
         electron: false,
     }
 }

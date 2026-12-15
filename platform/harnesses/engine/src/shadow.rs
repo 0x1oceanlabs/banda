@@ -150,7 +150,7 @@ pub fn forget_reasoning(home: &Path, session: &str) -> io::Result<bool> {
         .collect();
     let new = rollout.with_extension("jsonl.banda");
     std::fs::write(&new, written)?;
-    banda_kernel::host::rename(&new, &rollout)?;
+    banda_system::host::rename(&new, &rollout)?;
     Ok(true)
 }
 
@@ -221,7 +221,7 @@ pub fn take_journal(home: &Path, at: &Path, from: &Path, session: &str) -> io::R
     }
     let new = to.with_extension("jsonl.banda");
     std::fs::write(&new, coming)?;
-    banda_kernel::host::rename(&new, &to)
+    banda_system::host::rename(&new, &to)
 }
 
 /// A rollout's lines but its reasoning.

@@ -619,7 +619,7 @@ impl Updates {
             (take::get(&asset.browser_download_url).await?).text(),
         )
         .await?
-        .map_err(|e| format!("{feed_name}: {}", banda_kernel::https::cause(&e)))?;
+        .map_err(|e| format!("{feed_name}: {}", banda_system::https::cause(&e)))?;
         let Some(feed) = Feed::read(&text) else {
             tracing::warn!(%version, "{feed_name} names no file: not taken");
             return Ok(Err(format!("{version}'s {feed_name} names no file")));
@@ -644,13 +644,13 @@ impl Updates {
             Which::Stable => "/releases/latest".to_owned(),
         };
         let url = format!("{}{path}", self.0.releases);
-        let client = banda_kernel::https::client()?;
+        let client = banda_system::https::client()?;
         let response = (client.get(&url))
             .header(reqwest::header::ACCEPT, "application/vnd.github+json")
             .timeout(take::ANSWERS)
             .send()
             .await
-            .map_err(|e| format!("GitHub: {}", banda_kernel::https::cause(&e)))?;
+            .map_err(|e| format!("GitHub: {}", banda_system::https::cause(&e)))?;
         let status = response.status().as_u16();
         let header = |name: &str| {
             (response.headers().get(name)).and_then(|value| value.to_str().ok().map(str::to_owned))
@@ -667,7 +667,7 @@ impl Updates {
             return Err(format!("GitHub answered {status} for Banda's releases"));
         }
         let text = (response.text().await)
-            .map_err(|e| format!("GitHub: {}", banda_kernel::https::cause(&e)))?;
+            .map_err(|e| format!("GitHub: {}", banda_system::https::cause(&e)))?;
         match which {
             Which::Dev => serde_json::from_str(&text),
             Which::Stable => serde_json::from_str(&text).map(|one| vec![one]),
@@ -1267,13 +1267,13 @@ impl Updates {
             _ => Which::Dev,
         };
         let url = format!("{}/releases/tags/v{version}", self.0.releases);
-        let client = banda_kernel::https::client()?;
+        let client = banda_system::https::client()?;
         let response = (client.get(&url))
             .header(reqwest::header::ACCEPT, "application/vnd.github+json")
             .timeout(take::ANSWERS)
             .send()
             .await
-            .map_err(|e| format!("GitHub: {}", banda_kernel::https::cause(&e)))?;
+            .map_err(|e| format!("GitHub: {}", banda_system::https::cause(&e)))?;
         if response.status().as_u16() == 404 {
             return Err(format!("Banda has no release {version}"));
         }
@@ -1284,7 +1284,7 @@ impl Updates {
             ));
         }
         let text = (response.text().await)
-            .map_err(|e| format!("GitHub: {}", banda_kernel::https::cause(&e)))?;
+            .map_err(|e| format!("GitHub: {}", banda_system::https::cause(&e)))?;
         let release: Release = serde_json::from_str(&text)
             .map_err(|e| format!("GitHub's release {version} did not read: {e}"))?;
         if !which.takes(&release) {

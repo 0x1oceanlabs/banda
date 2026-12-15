@@ -44,7 +44,7 @@ impl Banda {
     /// This Banda, of `channel`.
     pub fn this(channel: &'static str) -> Self {
         Self {
-            version: banda_kernel::version().to_owned(),
+            version: banda_system::version().to_owned(),
             built: banda_kernel::built(),
             channel,
             os: std::env::consts::OS,

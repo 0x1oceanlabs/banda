@@ -224,7 +224,7 @@ fn key(places: &Places) -> Result<Ed25519KeyPair, Failure> {
         return read(&bytes);
     }
     let made = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).map_err(Failure::broken)?;
-    banda_kernel::host::write_private(&file, made.as_ref()).map_err(Failure::broken)?;
+    banda_system::host::write_private(&file, made.as_ref()).map_err(Failure::broken)?;
     read(made.as_ref())
 }
 
@@ -305,7 +305,7 @@ pub async fn pair(places: &Places, name: &str) -> Result<(), Failure> {
     };
     let all = held(kept(places), name, now.clone())?;
     let bytes = serde_json::to_vec_pretty(&all).map_err(Failure::broken)?;
-    banda_kernel::host::write_private(&places.state.join("cli-hosts.json"), &bytes)
+    banda_system::host::write_private(&places.state.join("cli-hosts.json"), &bytes)
         .map_err(Failure::broken)?;
     crate::say!(
         "{}",

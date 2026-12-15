@@ -14,7 +14,7 @@ use std::time::Duration;
 
 /// Where `name` is on the PATH, when it is.
 pub fn found(name: &str) -> Option<PathBuf> {
-    banda_kernel::host::find(name, &std::env::var_os("PATH")?)
+    banda_system::host::find(name, &std::env::var_os("PATH")?)
 }
 
 /// Whether `shell` marks where a command starts (C): each but a bash

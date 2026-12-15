@@ -140,7 +140,7 @@ fn write(file: &Path, modes: &BTreeMap<String, Mode>) -> io::Result<()> {
     aside.push(".new");
     let aside = Path::new(&aside);
     std::fs::write(aside, serde_json::to_vec_pretty(modes)?)?;
-    banda_kernel::host::rename(aside, file)
+    banda_system::host::rename(aside, file)
 }
 
 #[cfg(test)]

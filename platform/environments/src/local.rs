@@ -8,7 +8,8 @@
 //! and one to fence never does. Where the machine has no terminal, its
 //! caller makes it an act on pipes (`Program::on_pipes`).
 
-use banda_kernel::{Environment, Input, Program, Pty, PtySize, Started, Whose};
+use banda_kernel::{Environment, Input, Program, Pty, PtySize, Whose};
+use banda_system::Started;
 use std::io;
 use std::process::Stdio;
 

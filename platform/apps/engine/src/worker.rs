@@ -18,10 +18,9 @@
 //! have acted by itself. A refusal the method made is the caller's, as it
 //! is; what its code threw is `internal`, with its words.
 
-use banda_kernel::host::Node;
-use banda_kernel::{
-    Code, Environment, Error, Holes, Input, ModuleProject, Program, Refusal, Started,
-};
+use banda_kernel::{Code, Environment, Error, Holes, Input, ModuleProject, Program, Refusal};
+use banda_system::Started;
+use banda_system::host::Node;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, VecDeque};

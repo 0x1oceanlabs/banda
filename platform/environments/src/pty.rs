@@ -6,7 +6,8 @@
 
 #[cfg(unix)]
 use banda_kernel::PtyControl;
-use banda_kernel::{Program, Pty, PtySize, Started};
+use banda_kernel::{Program, Pty, PtySize};
+use banda_system::Started;
 use std::io;
 
 #[cfg(unix)]

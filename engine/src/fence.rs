@@ -82,9 +82,9 @@ fn probed(_spec_fd: Option<i32>, _build: Option<&str>) -> banda_fence::Probe {
 /// Harness's behind the fence where the probe over this Banda's base finds
 /// that it holds (ADR 0083, decision 1), which the log says. Where it
 /// holds, the engine's own programs are found where only root changes
-/// them ([`banda_kernel::host::guard`]), and its own git, which reads what
+/// them ([`banda_system::host::guard`]), and its own git, which reads what
 /// an Agent writes, starts behind the fence too
-/// ([`banda_kernel::host::fence_books`]). Where the fence was set up and
+/// ([`banda_system::host::fence_books`]). Where the fence was set up and
 /// failed, its programs are found so all the same: what failed may be
 /// what an Agent left. Until it is designed whole, the fence is off
 /// unless `BANDA_FENCE=on` turns it on (ADR 0115): Banda is written in
@@ -99,10 +99,10 @@ pub async fn environment(places: &crate::places::Places) -> banda_environments::
         ..
     } = fence
     {
-        banda_kernel::host::guard();
+        banda_system::host::guard();
     }
     if let Some(books) = environment.books() {
-        banda_kernel::host::fence_books(books);
+        banda_system::host::fence_books(books);
     }
     logged(&fence);
     environment
@@ -230,7 +230,7 @@ mod base {
         /// its name: `ssh-` in `/tmp`, and in `TMPDIR`.
         pub agent_folders: Vec<PathBuf>,
         /// gh's config folder, which holds its sign-in
-        /// ([`banda_kernel::gh::folder`]).
+        /// ([`banda_system::gh::folder`]).
         pub gh: Option<PathBuf>,
         /// Where the container and machine managers of this user take
         /// what they are told, beside the system's: Docker Desktop's,
@@ -327,7 +327,7 @@ mod base {
                 agent: set("SSH_AUTH_SOCK").map(PathBuf::from),
                 agents: agents.into_iter().filter_map(plain).collect(),
                 agent_folders: agent_folders.into_iter().filter_map(plain).collect(),
-                gh: banda_kernel::gh::folder(),
+                gh: banda_system::gh::folder(),
                 managers: managers.into_iter().filter_map(plain).collect(),
                 controls: controls.into_iter().filter_map(plain).collect(),
                 running: std::env::current_exe()?,

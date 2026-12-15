@@ -3,7 +3,7 @@
 //! Here too: its Accounts adopted into this machine's list once, then
 //! offered by the login each holds (ADR 0158, decision 2).
 use crate::Harness;
-use banda_kernel::host;
+use banda_system::host;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 

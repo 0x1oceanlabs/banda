@@ -821,15 +821,52 @@ fn the_system_layer_builds_with_the_crates_listed_alone() {
     );
 }
 
-/// The system layer is under the kernel (#3391): it takes no crate of
-/// Banda's, its tests' included, and the kernel alone takes it, so what
-/// `banda_system::kernel` holds reaches no module. Modules taking it
-/// themselves is the next step, which changes this line knowingly.
+/// The system layer is beneath every crate of Banda's (#3391): it takes
+/// none, its tests' included. The kernel and these crates take it
+/// themselves (#3553), and what `banda_system::kernel` holds is the
+/// kernel's alone: no file outside `kernel/` names it.
+// list: system-takers
+const SYSTEM_TAKERS: &[&str] = &[
+    "apps/agents/engine",
+    "apps/browser/engine",
+    "apps/files/engine",
+    "apps/git/engine",
+    "apps/pulls/engine",
+    "apps/terminal/engine",
+    "engine",
+    "kernel",
+    "platform/apps/engine",
+    "platform/bytes/engine",
+    "platform/environments",
+    "platform/git-cli",
+    "platform/harnesses/engine",
+    "platform/look/engine",
+    "platform/machines/engine",
+    "platform/network/engine",
+    "platform/problems/engine",
+    "platform/screen/engine",
+    "platform/settings/engine",
+    "platform/sharing/engine",
+    "platform/theme",
+    "platform/updates/engine",
+];
+
 #[test]
-fn the_system_layer_is_under_the_kernel_alone() {
+fn the_system_layer_is_beneath_banda_and_its_kernel_door_the_kernels() {
     let system = naming_crate("banda").contains(&"kernel/system".to_owned());
     assert!(!system, "kernel/system/Cargo.toml names a crate of Banda's");
-    assert_eq!(naming_crate("banda-system"), ["kernel"]);
+    let mut takers = naming_crate("banda-system");
+    takers.sort();
+    assert_eq!(takers, SYSTEM_TAKERS, "the crates that take banda-system");
+    let mut found = Vec::new();
+    sources(&repository(), &mut found);
+    let outside: Vec<_> = (found.into_iter())
+        .filter(|path| !path.starts_with(repository().join("kernel")))
+        .filter(|path| {
+            std::fs::read_to_string(path).is_ok_and(|code| code.contains("banda_system::kernel"))
+        })
+        .collect();
+    assert_eq!(outside, Vec::<PathBuf>::new(), "names banda_system::kernel");
 }
 
 /// Only the network module's engine crate depends on iroh (ADR 0177,
@@ -1053,7 +1090,7 @@ fn the_count_sees_an_unbounded_channel_and_no_comment_nor_test() {
 
 /// How often `code` opens a connection out of the machine: a TCP stream
 /// or a UDP socket, a WebSocket it dials, an HTTP client it builds or
-/// takes (the kernel's one, `banda_kernel::https::client`, once on each
+/// takes (the kernel's one, `banda_system::https::client`, once on each
 /// line that names it), and iroh's endpoint, counted by
 /// `Endpoint::builder`. A local socket is no way out, and is not counted:
 /// a Unix socket, or a `TcpListener::bind` that serves.
@@ -1122,9 +1159,9 @@ fn only_the_listed_parts_open_a_connection_out() {
 #[test]
 fn the_count_sees_a_connection_out_and_no_comment_nor_test() {
     assert_eq!(connects("let s = TcpStream::connect(at).await?;"), 1);
-    assert_eq!(connects("let c = banda_kernel::https::client()?;"), 1);
-    assert_eq!(connects("use banda_kernel::https::{cause, client};"), 1);
-    assert_eq!(connects("let e = banda_kernel::https::cause(&e);"), 0);
+    assert_eq!(connects("let c = banda_system::https::client()?;"), 1);
+    assert_eq!(connects("use banda_system::https::{cause, client};"), 1);
+    assert_eq!(connects("let e = banda_system::https::cause(&e);"), 0);
     assert_eq!(connects("let l = TcpListener::bind(at).await?;"), 0);
     assert_eq!(connects("let e = Endpoint::builder().bind().await?;"), 1);
     let code = "// TcpStream::connect(at)\n#[cfg(test)]\nmod tests {\n    fn t() { TcpStream::connect(at); }\n}\nTcpStream::connect(at);";
@@ -1338,7 +1375,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/src/held", 1),
     ("kernel/src/ids", 10),
     ("kernel/src/kernel", 37),
-    ("kernel/src/lib", 40),
+    ("kernel/src/lib", 30),
     ("kernel/src/listens", 3),
     ("kernel/src/members", 17),
     ("kernel/src/methods", 51),
@@ -1363,8 +1400,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
 
 /// The system layer's surface (#3391), by module as the kernel's is: it
 /// came out of the kernel whole, so it starts at what it showed there,
-/// and only falls. The kernel shows the same names again till modules
-/// take them from `banda-system` itself.
+/// and only falls.
 // list: system-pub-items
 const SYSTEM_PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/system/src/gh", 5),

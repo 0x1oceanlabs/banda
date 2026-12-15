@@ -213,7 +213,7 @@ impl Client {
             .write(&ClientFrame::Hello {
                 protocol: PROTOCOLS.min,
                 protocols: Some(PROTOCOLS),
-                version: Some(banda_kernel::version().to_owned()),
+                version: Some(banda_system::version().to_owned()),
                 build: banda_kernel::build().map(str::to_owned),
                 token,
                 // A hand wrote what this sends (ADR 0171, decision 4).
@@ -338,7 +338,7 @@ impl Client {
         let said = hello_message(&door_nonce, &host_key, origin, &nonce);
         let hello = DeviceFrame::Hello {
             protocol: PROTOCOLS,
-            version: Some(banda_kernel::version().to_owned()),
+            version: Some(banda_system::version().to_owned()),
             build: banda_kernel::build().map(str::to_owned),
             device: kept.device,
             nonce: nonce.clone(),

@@ -710,7 +710,7 @@ async fn browser_setup(places: &Places) -> Result<(), Failure> {
 }
 
 fn main() -> ExitCode {
-    banda_kernel::set_version(env!("BANDA_VERSION"));
+    banda_system::set_version(env!("BANDA_VERSION"));
     banda_kernel::set_channel(places::channel());
     // Where its build was told the commit it is from (`build.rs`).
     if !env!("BANDA_COMMIT").is_empty() {

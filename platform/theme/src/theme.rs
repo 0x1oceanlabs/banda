@@ -628,7 +628,7 @@ fn old_folder(name: &str, origin: Origin, folder: &Path, wrong: &mut Vec<Wrong>)
 }
 
 /// The system's program `name`, as the PATH finds it: on Linux one only
-/// root changes ([`banda_kernel::host::only_root_changes`]), as the look
+/// root changes ([`banda_system::host::only_root_changes`]), as the look
 /// runs it outside the fence.
 pub fn system_program(name: &str) -> Option<PathBuf> {
     system_program_on(name, &std::env::var_os("PATH")?)
@@ -640,7 +640,7 @@ fn system_program_on(name: &str, path: &std::ffi::OsStr) -> Option<PathBuf> {
         .map(|folder| folder.join(name))
         .filter(|program| program.is_file())
         .find(|program| {
-            !cfg!(target_os = "linux") || banda_kernel::host::only_root_changes(program)
+            !cfg!(target_os = "linux") || banda_system::host::only_root_changes(program)
         })
 }
 
@@ -658,7 +658,7 @@ mod tests {
         let system = ["/usr/bin", "/bin"].map(PathBuf::from).into_iter();
         let system = system
             .clone()
-            .find(|bin| banda_kernel::host::only_root_changes(&bin.join("sh")))
+            .find(|bin| banda_system::host::only_root_changes(&bin.join("sh")))
             .unwrap();
         let path = std::env::join_paths([folder.path(), &system]).unwrap();
         assert_eq!(system_program_on("sh", &path), Some(system.join("sh")));

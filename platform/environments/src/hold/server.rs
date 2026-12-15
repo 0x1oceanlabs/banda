@@ -4,7 +4,8 @@
 
 use super::TAIL;
 use super::wire::{self, Frame, Held, Hello, Kind, Left, Spawn, Spawned, VERSION, Welcome};
-use banda_kernel::{Pty, PtyControl, PtySize, Started};
+use banda_kernel::{Pty, PtyControl, PtySize};
+use banda_system::Started;
 use std::collections::{HashMap, VecDeque};
 use std::io;
 use std::os::unix::process::ExitStatusExt;

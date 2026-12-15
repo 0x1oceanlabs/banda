@@ -56,7 +56,8 @@
 //! that points it at another repository, as when the engine runs inside
 //! a git hook.
 
-use banda_kernel::{Program, Started};
+use banda_kernel::Program;
+use banda_system::Started;
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::io;
@@ -310,7 +311,7 @@ where
 /// git in `dir` running `args`, which name its subcommand, for Banda's
 /// own bookkeeping: it runs no program the repository names (the crate's
 /// doc says how far that holds), and where the fence holds it starts
-/// behind it ([`banda_kernel::host::books`]), so what it runs all the same
+/// behind it ([`banda_system::host::books`]), so what it runs all the same
 /// reaches no more than an Agent does. A fetch is the one that reaches a
 /// remote, over git's own transports with git's own upload-pack, and only
 /// on a git that takes `GIT_NO_LAZY_FETCH` ([`lazy_fetch_off`]). The
@@ -344,18 +345,18 @@ where
     let mut args: Vec<OsString> = args.into_iter().map(|a| a.as_ref().to_owned()).collect();
     let fetch = subcommand(&args).filter(|at| args[*at] == "fetch");
     let git_ssh = std::env::var_os("GIT_SSH");
-    let guarded = banda_kernel::host::guarded();
+    let guarded = banda_system::host::guarded();
     let config = overrides(&listed, git_ssh.as_deref(), guarded)?;
     let mut git = own(dir, guarded)?;
     configure(&mut git, config)?;
     if let Some(at) = fetch {
         lazy_fetch_needed().await?;
         args.insert(at + 1, UPLOAD_PACK.into());
-        let fenced = banda_kernel::host::books_fenced();
+        let fenced = banda_system::host::books_fenced();
         git.env("GIT_ALLOW_PROTOCOL", transports(guarded, fenced));
     }
     git.args(args);
-    banda_kernel::host::books(git, reads)
+    banda_system::host::books(git, reads)
 }
 
 /// The transports a bookkeeping fetch goes over: every one of git's own,
@@ -523,7 +524,7 @@ const TICK: Duration = Duration::from_millis(100);
 /// removed the creation time of the one before. A lock still held, by the
 /// real git behind Git for Windows' launcher as its Job Object ends, or
 /// by an antivirus reading it, is tried again for a few seconds
-/// ([`banda_kernel::host::remove_left`]). Says whether it removed it.
+/// ([`banda_system::host::remove_left`]). Says whether it removed it.
 pub fn remove_stale_lock(lock: &Path, started: SystemTime) -> bool {
     let made = std::fs::symlink_metadata(lock).and_then(|meta| {
         let modified = meta.modified()?;
@@ -532,7 +533,7 @@ pub fn remove_stale_lock(lock: &Path, started: SystemTime) -> bool {
             .map_or(modified, |created| created.max(modified)))
     });
     let since = started.checked_sub(TICK).unwrap_or(started);
-    made.is_ok_and(|made| made >= since) && banda_kernel::host::remove_left(lock).is_ok()
+    made.is_ok_and(|made| made >= since) && banda_system::host::remove_left(lock).is_ok()
 }
 
 /// The program's name, as the host finds it and as a setup's step is
@@ -596,7 +597,7 @@ pub const INSTALL: &str = if cfg!(windows) {
 /// is a stub that opens Apple's installer when it runs, and counts only
 /// once Apple's tools are there ([`stub`]).
 pub fn found() -> Option<PathBuf> {
-    banda_kernel::host::programs(NAME.as_ref(), &banda_kernel::host::path())
+    banda_system::host::programs(NAME.as_ref(), &banda_system::host::path())
         .find(|path| !stub(path))
 }
 
@@ -620,7 +621,7 @@ fn stub(path: &Path) -> bool {
 
 /// git in `dir` as every git starts: as [`EVERY`] says, taking nothing
 /// [`ELSEWHERE`], found as the host finds the engine's own programs, and
-/// stopped once its caller lets go of it ([`banda_kernel::host::own`]).
+/// stopped once its caller lets go of it ([`banda_system::host::own`]).
 /// macOS's [`stub`] it never starts, so Banda's own git opens no installer
 /// by itself: it takes the git [`found`] takes, and with none, git is not
 /// there, as on a Linux without git, and Agent setup says so (#449).
@@ -628,12 +629,12 @@ fn base(dir: &Path) -> io::Result<Command> {
     // In the Person's words, with no command, on every system: any of
     // Banda's gits may pass it on to them, inside a sentence of its own.
     let missing = || io::Error::new(io::ErrorKind::NotFound, "Git is not installed yet");
-    let mut git = banda_kernel::host::own(NAME).map_err(|error| match error.kind() {
+    let mut git = banda_system::host::own(NAME).map_err(|error| match error.kind() {
         io::ErrorKind::NotFound => missing(),
         _ => error,
     })?;
     if stub(Path::new(git.as_std().get_program())) {
-        git = banda_kernel::host::own(found().ok_or_else(missing)?)?;
+        git = banda_system::host::own(found().ok_or_else(missing)?)?;
     }
     git.current_dir(dir).envs(EVERY);
     for name in ELSEWHERE {
@@ -776,7 +777,7 @@ async fn configured(dir: &Path) -> io::Result<Vec<u8>> {
 /// What a bookkeeping git is configured with, as `GIT_CONFIG_KEY_<n>` and
 /// `GIT_CONFIG_VALUE_<n>` take it, after the config [`configured`] read;
 /// `git_ssh` is the engine's `GIT_SSH`. `guarded` says that the fence
-/// holds ([`banda_kernel::host::guard`]): then git reads none of the
+/// holds ([`banda_system::host::guard`]): then git reads none of the
 /// home's config ([`own`]), which is not taken as the Person's own, no more
 /// than the repository's, and only what [`CARRIED`] names of it is given
 /// back.

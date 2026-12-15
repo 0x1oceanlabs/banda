@@ -17,6 +17,7 @@ banda-bytes = { path = "../../../platform/bytes/engine" }
 banda-forge = { path = "../../../platform/forge" }
 banda-harnesses = { path = "../../../platform/harnesses/engine" }
 banda-kernel = { path = "../../../kernel" }
+banda-system = { path = "../../../kernel/system" }
 banda-tiling = { path = "../../../platform/tiling" }
 banda-look = { path = "../../../platform/look/engine" }
 rusqlite.workspace = true

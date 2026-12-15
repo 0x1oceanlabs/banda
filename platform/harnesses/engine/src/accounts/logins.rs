@@ -93,7 +93,7 @@ impl Logins {
     pub fn terminal(
         &self,
         id: &str,
-        process: banda_kernel::Started,
+        process: banda_system::Started,
         pty: banda_kernel::Pty,
         cancel: tokio::sync::oneshot::Receiver<()>,
         finish: impl Future<Output = ()> + Send + 'static,
@@ -110,7 +110,7 @@ impl Logins {
     pub fn piped(
         &self,
         id: &str,
-        mut process: banda_kernel::Started,
+        mut process: banda_system::Started,
         cancel: tokio::sync::oneshot::Receiver<()>,
         finish: impl Future<Output = ()> + Send + 'static,
         bound: std::time::Duration,
@@ -131,7 +131,7 @@ impl Logins {
     fn program(
         &self,
         id: &str,
-        mut process: banda_kernel::Started,
+        mut process: banda_system::Started,
         mut printed: tokio::sync::mpsc::Receiver<Vec<u8>>,
         input: Option<Box<dyn tokio::io::AsyncWrite + Send + Unpin>>,
         cancel: tokio::sync::oneshot::Receiver<()>,

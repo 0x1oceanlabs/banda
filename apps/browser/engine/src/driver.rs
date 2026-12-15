@@ -14,8 +14,8 @@
 //! (`apps/browser/driver/dist`), as the adapters are found
 //! (`platform/harnesses/engine/src/carried.rs`).
 
-use banda_kernel::host::Node;
 use banda_kernel::{Code, Refusal};
+use banda_system::host::Node;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -98,7 +98,7 @@ impl Driver {
         first_tab: u32,
         changed: watch::Sender<u64>,
     ) -> std::io::Result<Driver> {
-        let mut command = banda_kernel::host::command(&node.program)?;
+        let mut command = banda_system::host::command(&node.program)?;
         command
             .arg(program)
             .arg("--chromium")

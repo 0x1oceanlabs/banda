@@ -20,7 +20,7 @@ const GRACE: std::time::Duration = std::time::Duration::from_secs(2);
 /// else its version: a holder of another build drains (ADR 0175, decision
 /// 7).
 fn build() -> &'static str {
-    banda_kernel::build().unwrap_or(banda_kernel::version())
+    banda_kernel::build().unwrap_or(banda_system::version())
 }
 
 /// `banda hold`: holds terminals for the engine that owns `socket`.

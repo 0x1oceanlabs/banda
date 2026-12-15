@@ -25,7 +25,7 @@
 //! to let it go, and that work goes on here: a move that does not happen
 //! cuts nothing off.
 //! Its files go first, each through no link, as either Project's Agent may
-//! write its sessions ([`banda_kernel::host::copy_beneath`]): a session
+//! write its sessions ([`banda_system::host::copy_beneath`]): a session
 //! file there already is replaced only by one that goes on from it, so a
 //! fork that names its source's session never takes back what the source
 //! said since. Then its rows go into the new Project, then out of the old
@@ -251,7 +251,7 @@ pub(crate) fn copy_files(from: &Path, to: &Path, files: &Files) -> io::Result<()
             paths.push(sessions.join("keys").join(key).join(session));
         }
     }
-    banda_kernel::host::copy_beneath(from, to, &paths)
+    banda_system::host::copy_beneath(from, to, &paths)
 }
 
 /// The refusal of a copy that found a file of the Thread's gone another

@@ -581,7 +581,7 @@ pub(crate) fn write(path: &Path, text: &str) -> std::io::Result<()> {
     let name = target.file_name().unwrap_or_default().to_string_lossy();
     let beside = folder.join(format!(".{name}.{}.new", std::process::id()));
     std::fs::write(&beside, text)?;
-    banda_kernel::host::rename(&beside, &target).inspect_err(|_| {
+    banda_system::host::rename(&beside, &target).inspect_err(|_| {
         let _ = std::fs::remove_file(&beside);
     })
 }

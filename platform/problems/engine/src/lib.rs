@@ -285,7 +285,7 @@ impl Problems {
         _: Call,
         FindIssues { words }: FindIssues,
     ) -> Result<Found, Refusal> {
-        let token = banda_kernel::gh::token(banda_kernel::gh::GITHUB).await;
+        let token = banda_system::gh::token(banda_system::gh::GITHUB).await;
         found::find(issue::API, token, &words).await
     }
 
@@ -319,7 +319,7 @@ async fn take_panics(project: &ModuleProject, folder: &Path) -> Result<(), Error
 fn keep(tx: &mut Tx<'_>, record: Record, author: Participant) -> Result<Recorded, Error> {
     let record = record.cut();
     let fingerprint = record.fingerprint();
-    let version = banda_kernel::version();
+    let version = banda_system::version();
     let now = banda_kernel::now_ms();
     let before: Option<(String, i64)> = tx
         .sql()

@@ -5,7 +5,8 @@
 //! its own.
 
 use super::wire::{self, Frame, Hello, Kind, Left, Spawn, Spawned, VERSION, Welcome};
-use banda_kernel::{KeptTerminal, Program, Pty, PtyControl, PtySize, Started};
+use banda_kernel::{KeptTerminal, Program, Pty, PtyControl, PtySize};
+use banda_system::Started;
 use std::collections::HashMap;
 use std::io;
 use std::os::unix::process::ExitStatusExt;

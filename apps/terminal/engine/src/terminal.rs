@@ -20,9 +20,9 @@ use crate::marks::{Heard, Marks};
 use crate::model::{Calling, Drawn, Ended, Piece, Size, TerminalId, Title};
 use crate::servers::TERMINAL_VARIABLE;
 use banda_kernel::{
-    KeptTerminal, ModuleProject, PANE_VARIABLE, Program, ProjectId, PtyControl, Started, Stream,
-    project_env,
+    KeptTerminal, ModuleProject, PANE_VARIABLE, Program, ProjectId, PtyControl, Stream, project_env,
 };
+use banda_system::Started;
 use std::collections::BTreeMap;
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;

@@ -70,7 +70,7 @@ fn write(file: &Path, known: &BTreeMap<String, Offer>) -> std::io::Result<()> {
     aside.push(".new");
     let aside = Path::new(&aside);
     std::fs::write(aside, serde_json::to_vec(known)?)?;
-    banda_kernel::host::rename(aside, file)
+    banda_system::host::rename(aside, file)
 }
 
 #[cfg(test)]

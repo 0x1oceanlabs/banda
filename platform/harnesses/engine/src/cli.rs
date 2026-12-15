@@ -19,7 +19,8 @@
 
 use crate::model::CliView;
 use crate::{Failed, Harness};
-use banda_kernel::{Environment, Input, Program, host};
+use banda_kernel::{Environment, Input, Program};
+use banda_system::host;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -425,7 +426,7 @@ mod tests {
     #[cfg(windows)]
     #[tokio::test]
     async fn on_windows_a_cli_that_is_a_cmd_is_found_and_says_its_version() {
-        use banda_kernel::host;
+        use banda_system::host;
         let folder = tempfile::tempdir().unwrap();
         let apps = folder.path().join("WindowsApps");
         std::fs::create_dir(&apps).unwrap();
@@ -449,7 +450,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn on_windows_a_program_is_taken_before_a_cmd_on_any_folder_of_the_path() {
-        use banda_kernel::host;
+        use banda_system::host;
         let (npm, own) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         std::fs::write(npm.path().join("claude.cmd"), "").unwrap();
         std::fs::write(own.path().join("claude.exe"), "").unwrap();

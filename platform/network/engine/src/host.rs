@@ -30,7 +30,7 @@ pub(crate) fn key(file: &Path) -> std::io::Result<(Ed25519KeyPair, Option<[u8; 3
     }
     let made =
         Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).map_err(|error| other(&error))?;
-    banda_kernel::host::write_private(file, made.as_ref())?;
+    banda_system::host::write_private(file, made.as_ref())?;
     read(made.as_ref())
 }
 

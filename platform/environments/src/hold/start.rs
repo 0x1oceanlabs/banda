@@ -165,7 +165,7 @@ async fn met(socket: &Path) -> io::Result<(Holder, Vec<KeptTerminal>)> {
 /// The system's own program `name`, saying nothing: never one of its
 /// name an Agent could have put first on the PATH.
 fn quiet(name: &str) -> io::Result<Command> {
-    let program = banda_kernel::host::system(name)
+    let program = banda_system::host::system(name)
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("no {name} here")))?;
     Ok(silent(program))
 }

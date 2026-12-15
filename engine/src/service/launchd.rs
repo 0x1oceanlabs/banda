@@ -296,7 +296,7 @@ impl Plists {
         if let Some(folder) = here.parent() {
             std::fs::create_dir_all(folder)?;
         }
-        if banda_kernel::host::rename(other, here).is_err() {
+        if banda_system::host::rename(other, here).is_err() {
             std::fs::copy(other, here)?;
             gone(std::fs::remove_file(other))?;
         }

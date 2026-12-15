@@ -41,8 +41,9 @@
 
 use crate::places::{Places, write_private_unsynced};
 use crate::run::{Before, Left};
-use banda_kernel::processes::{ended_within, runs, send, starts};
-use banda_kernel::{Environment, Fence, Input, Program, Pty, PtySize, Started, Whose};
+use banda_kernel::{Environment, Fence, Input, Program, Pty, PtySize, Whose};
+use banda_system::Started;
+use banda_system::processes::{ended_within, runs, send, starts};
 use rustix::process::{Pid, Signal, getpgid, getsid};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};

@@ -15,7 +15,7 @@
 
 use crate::model::Locked;
 use crate::read::hash;
-use banda_kernel::host;
+use banda_system::host;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;

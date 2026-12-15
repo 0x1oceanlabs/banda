@@ -41,11 +41,11 @@ pub mod server;
 pub mod tree;
 mod worker;
 
-use banda_kernel::host::Node;
 use banda_kernel::{
     App, AppMethods, Call, Code, Kind, Module, Nothing, ProjectId, Reach, Refusal, Registry, Right,
     Scope, Stream, TurnedOff, now_ms,
 };
+use banda_system::host::Node;
 use folder::{Address, Folder};
 use installed::{Given, Install as Kept, Installed, InstalledFrom, Repository};
 use schemars::JsonSchema;
@@ -326,7 +326,7 @@ struct Fetched(PathBuf);
 
 impl Drop for Fetched {
     fn drop(&mut self) {
-        let _ = banda_kernel::host::remove_all(&self.0);
+        let _ = banda_system::host::remove_all(&self.0);
     }
 }
 

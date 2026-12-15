@@ -257,7 +257,7 @@ fn reader(value: &str) -> Option<(&'static str, Vec<String>)> {
 /// What `program` prints for a reference: its first line. The engine
 /// runs it on the host, as the Person's password manager is there.
 async fn read(program: &str, args: &[String]) -> Result<String, Refusal> {
-    let mut command = banda_kernel::host::own(program)
+    let mut command = banda_system::host::own(program)
         .map_err(|e| Refusal::conflict(format!("`{program}` could not run: {e}.")))?;
     let asked = command
         .args(args)
@@ -302,7 +302,7 @@ fn write_private(folder: &Path, file: &Path, value: &str) -> std::io::Result<()>
             .open(&fresh)?;
         written.write_all(value.as_bytes())?;
         written.sync_all()?;
-        banda_kernel::host::rename(&fresh, file)
+        banda_system::host::rename(&fresh, file)
     }
     #[cfg(not(unix))]
     {

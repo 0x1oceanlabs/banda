@@ -84,9 +84,9 @@ pub fn may_send(issue: &Issue) -> Result<(), Refusal> {
 /// GitHub's API ([`filed_api`]); without one signed in, the page that
 /// sends it from the browser.
 pub async fn send(gh: &Path, issue: &Issue) -> Sent {
-    let filed = match banda_kernel::host::guarded() {
+    let filed = match banda_system::host::guarded() {
         true => {
-            let token = banda_kernel::gh::token(banda_kernel::gh::GITHUB).await;
+            let token = banda_system::gh::token(banda_system::gh::GITHUB).await;
             filed_api(API, token, issue).await
         }
         false => filed(gh, issue).await,
@@ -109,7 +109,7 @@ const GH_WAIT: Duration = Duration::from_secs(30);
 /// comment's; none when it could not.
 async fn filed(gh: &Path, issue: &Issue) -> Option<String> {
     // Found on the host's PATH as it is now, as the engine finds its own.
-    let mut command = banda_kernel::host::own(gh).ok()?;
+    let mut command = banda_system::host::own(gh).ok()?;
     match issue.comment_on {
         Some(number) => command.args(["issue", "comment", &number.to_string()]),
         None => command.args(["issue", "create", "--title", &issue.title]),
@@ -162,7 +162,7 @@ async fn filed_api(api: &str, token: Option<String>, issue: &Issue) -> Option<St
             serde_json::json!({ "title": issue.title, "body": issue.body }),
         ),
     };
-    let client = banda_kernel::https::client().ok()?;
+    let client = banda_system::https::client().ok()?;
     let answer = client
         .post(url)
         .bearer_auth(token)
