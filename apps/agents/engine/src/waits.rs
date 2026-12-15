@@ -21,10 +21,12 @@
 //!
 //! With a wait on a Task or a time its Agent may give words, `to`, what
 //! it means to do as the wait ends (#3446): kept on the wait's row, and
-//! said back as Banda tells it the end ("You meant to: …", [`meant`]), in
-//! that Task alone. No fact, label, card or other Task's news carries
-//! them. `wait` with nothing asked reads the Task's waits with them
-//! ([`read`]), as its Agent does after a summary of its conversation.
+//! said back whole after Banda's news of its end ("You meant to: …",
+//! [`meant`]), even where the end brings no news of its own. Only that
+//! line, in that Task, carries them: no wait's fact, label, card or other
+//! Task's news. `wait` with nothing asked reads the Task's waits with
+//! them ([`read`]), as its Agent does after a summary of its
+//! conversation.
 //!
 //! A Task that waits on something, and that nothing calls its Person
 //! for, stands Waits on (ADR 0168): [`crate::counts::counted`] says when.
@@ -61,7 +63,7 @@
 //! the Person's again.
 
 use crate::model::{Body, Fact, Item, ItemId, Opener, ThreadId, TurnId, TurnState, WaitsOn, Wake};
-use crate::notices::post;
+use crate::notices::{post, put};
 use crate::rules::Event;
 use crate::rules::message::own_thread;
 use crate::rules::title::{a_line, one_line, start};
@@ -148,17 +150,19 @@ pub fn on_task_elsewhere(
 ) -> Result<(), Error> {
     let subject = on.to_string();
     wait(tx, by, thread, (TASK, &subject, None), Some(LASTS))?;
-    words(tx, thread, (TASK, &subject), to)
+    store::keep_words(tx.sql(), thread, (TASK, &subject), to)
 }
 
-/// Keeps `to`, what `thread`'s Agent means to do as its wait on `subject`
-/// of `source` ends, if it said: words asked again replace them, and a
-/// wait asked again with none keeps them.
-fn words(tx: &Tx<'_>, thread: ThreadId, on: (&str, &str), to: Option<&str>) -> Result<(), Error> {
-    match to {
-        Some(to) => store::keep_words(tx.sql(), thread, on, to),
-        None => Ok(()),
-    }
+/// `thread` waits on `on`, a Task of another Project, no more, and is
+/// told nothing: no one watches there, as the refusal its Agent gets
+/// says.
+pub fn unwatched(
+    tx: &mut Tx<'_>,
+    by: Participant,
+    thread: ThreadId,
+    on: ThreadId,
+) -> Result<(), Error> {
+    wait(tx, by, thread, (TASK, &on.to_string(), None), None)
 }
 
 /// `agent`'s own Task's waits, with its words (#3446): what an Agent
@@ -211,7 +215,8 @@ pub struct WaitAsk {
     #[serde(default)]
     #[ts(as = "Option<bool>", optional)]
     off: bool,
-    /// What you will do then, told back to you.
+    /// What you will do then, one line of 200 characters at most: told
+    /// back to you as it ends. Asked again, a wait takes these or none.
     #[serde(default)]
     #[ts(optional)]
     to: Option<String>,
@@ -249,7 +254,7 @@ impl WaitAsk {
         let given = |text: Option<String>| text.filter(|text| !text.trim().is_empty());
         let (at, after, every, to) = (given(at), given(after), given(every), given(to));
         let to = match to {
-            Some(to) => Some(a_line(&to, TO, "wait's `to`")?.to_owned()),
+            Some(to) => Some(one_line(a_line(&to, TO, "wait's `to`")?)),
             None => None,
         };
         let timed = at.is_some() || after.is_some() || every.is_some();
@@ -347,7 +352,7 @@ fn on_time(
         on,
         Some((time.every.unwrap_or(0), time.next)),
     )?;
-    words(tx, thread, (TIME, &time.subject), to.as_deref())?;
+    store::keep_words(tx.sql(), thread, (TIME, &time.subject), to.as_deref())?;
     Ok(Some(times::whole(time.next)))
 }
 
@@ -429,8 +434,16 @@ pub fn ended_elsewhere(
     if here {
         return Ok(());
     }
-    if let Some(news) = news {
-        tell(tx, thread, &meant(news, to.as_deref()))?;
+    let meant = meant(None, to.as_deref());
+    match news {
+        Some(news) => tell_news(tx, thread, news, &meant, None)?,
+        // Its answer came by itself, or what it replied is left out: what
+        // its Agent meant to do is told still.
+        None if !meant.is_empty() => {
+            let ended = format!("The watch on Task {on} ended.");
+            tell_news(tx, thread, &ended, &meant, None)?;
+        }
+        None => {}
     }
     wait(tx, by, thread, (TASK, &subject, None), None)
 }
@@ -466,8 +479,16 @@ pub fn turn_ended(
         watch_ended(tx, turn.thread, "ended its turn")?
     );
     for (waiter, _, to) in waiting {
-        if turn.answers() != Some(waiter) {
-            tell(tx, waiter, &meant(&news, to.as_deref()))?;
+        let meant = meant(None, to.as_deref());
+        match turn.answers() == Some(waiter) {
+            false => tell_news(tx, waiter, &news, &meant, None)?,
+            // Its answer comes whole by itself; what its Agent meant to do
+            // is told beside it.
+            true if !meant.is_empty() => {
+                let answered = watch_ended(tx, turn.thread, "answered you")?;
+                tell_news(tx, waiter, &answered, &meant, None)?;
+            }
+            true => {}
         }
         wait(tx, by, waiter, (TASK, &subject, None), None)?;
     }
@@ -503,7 +524,7 @@ pub fn task_gone(
     let news = watch_ended(tx, thread, how)?;
     for (waiter, _, to) in waiting {
         if store::archived(tx.sql(), waiter)?.is_none() {
-            tell(tx, waiter, &meant(&news, to.as_deref()))?;
+            tell_news(tx, waiter, &news, &meant(None, to.as_deref()), None)?;
         }
         wait(tx, by, waiter, (TASK, &subject, None), None)?;
     }
@@ -557,7 +578,8 @@ pub fn heard(tx: &mut Tx<'_>, event: &banda_kernel::Event) -> Result<(), Error> 
         (_, None, Some(news)) => {
             store::renew_waits(tx.sql(), source, subject, tx.now())?;
             for (thread, label, to) in store::waiting(tx.sql(), source, subject)? {
-                tell_news(tx, thread, &meant(news, to.as_deref()), label.as_deref())?;
+                let meant = meant(None, to.as_deref());
+                tell_news(tx, thread, news, &meant, label.as_deref())?;
             }
             Ok(())
         }
@@ -652,20 +674,15 @@ pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
     };
     let labels: Vec<&str> = up.iter().map(|(on, ..)| on.label.as_str()).collect();
     let (labels, hours) = (labels.join(", "), (lasted / HOUR).max(1));
-    // What its Agent meant to do, of each that it said it of, by its label.
+    // What its Agent meant to do, by its label where more than one ended.
+    let many = up.len() > 1;
     let meant: String = (up.iter())
-        .filter_map(|(on, .., to)| {
-            Some(format!(
-                " On {}, you meant to: {}",
-                on.label,
-                stop(to.as_deref()?)
-            ))
-        })
+        .map(|(on, .., to)| meant(many.then_some(&on.label), to.as_deref()))
         .collect();
     let news = format!(
-        "No news of {labels} for {hours} h: Banda no longer watches it for your Task.{meant} {rest}"
+        "No news of {labels} for {hours} h: Banda no longer watches it for your Task. {rest}"
     );
-    tell(tx, thread, &news)
+    tell_news(tx, thread, &news, &meant, None)
 }
 
 /// [`tell`], of a wake no one asked for, for an Arc whose Person bounds
@@ -742,7 +759,7 @@ fn came(
     let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
     let archived = store::archived(tx.sql(), thread)?.is_some();
     let quiet = told_waits(&openers) || stays(&openers) || archived;
-    let (mut lines, mut labels) = (Vec::new(), Vec::new());
+    let (mut lines, mut labels, mut words) = (Vec::new(), Vec::new(), Vec::new());
     for (on, every, due, to) in up {
         let line = match every {
             0 => {
@@ -769,14 +786,19 @@ fn came(
             ),
             false => String::new(),
         };
-        lines.push(meant(&format!("{line}{late}"), to.as_deref()));
+        lines.push(format!("{line}{late}"));
         labels.push(on.label);
+        words.push(to);
     }
     if lines.is_empty() {
         return Ok(());
     }
     let says = format!("Your time came: {}", lines.join(" "));
-    tell_news(tx, thread, &says, Some(&labels.join(", ")))
+    let many = labels.len() > 1;
+    let meant: String = (labels.iter().zip(&words))
+        .map(|(label, to)| meant(many.then_some(label), to.as_deref()))
+        .collect();
+    tell_news(tx, thread, &says, &meant, Some(&labels.join(", ")))
 }
 
 /// Tells `thread`'s Agent `says`: Banda's line in the Task, and a turn it
@@ -785,7 +807,7 @@ fn came(
 /// Nothing in a Task that is not there. Banda's word of another
 /// Project's Task goes so too (`sent::said`).
 pub(crate) fn tell(tx: &mut Tx<'_>, thread: ThreadId, says: &str) -> Result<(), Error> {
-    tell_news(tx, thread, says, None)
+    tell_news(tx, thread, says, "", None)
 }
 
 /// [`tell`], of news of a wait called `label`, an App's or a time's: the
@@ -793,13 +815,16 @@ pub(crate) fn tell(tx: &mut Tx<'_>, thread: ThreadId, says: &str) -> Result<(), 
 /// says which news that turn was on, in the App's word or the time's and
 /// none of the Task's (#3300).
 /// News joined into a turn that waits leaves that turn's as it was.
+/// What its Agent meant to do as the wait ended, `meant` ([`meant`]),
+/// goes after `says` whole: `says` is cut, never its words.
 fn tell_news(
     tx: &mut Tx<'_>,
     thread: ThreadId,
     says: &str,
+    meant: &str,
     label: Option<&str>,
 ) -> Result<(), Error> {
-    let says = &short(says);
+    let says = &format!("{}{meant}", short(says));
     let Some((_, agent)) = store::title_and_agent(tx.sql(), thread)? else {
         return Ok(());
     };
@@ -811,13 +836,13 @@ fn tell_news(
     let by = Participant::Agent(agent);
     let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
     if told_waits(&openers) {
-        return post(tx, by, thread, says);
+        return put(tx, by, thread, says);
     }
     if stays(&openers) {
         let stays = format!(
             "{says} Banda told the Agent {IN_A_ROW} times in a row: this one stays with you."
         );
-        return post(tx, by, thread, &stays);
+        return put(tx, by, thread, &stays);
     }
     let turn = store::Turn {
         id: TurnId::new(),
@@ -924,24 +949,21 @@ fn short(says: &str) -> String {
     start(&one_line(says), NEWS)
 }
 
-/// `news` of a wait, and what its Agent meant to do as it ends, `to`, if
-/// it said (#3446): its words go whole, and the news is cut before them.
-/// They are said in its Task alone: never in a fact, a label, or another
-/// Task's news.
-fn meant(news: &str, to: Option<&str>) -> String {
+/// What an Agent meant to do as its wait called `label` ended, in its
+/// words `to` (#3446), as a sentence [`tell_news`] says after the news:
+/// by its label where more than one ended at once; nothing with no words.
+fn meant(label: Option<&str>, to: Option<&str>) -> String {
     let Some(to) = to else {
-        return news.to_owned();
+        return String::new();
     };
-    let to = format!(" You meant to: {}", stop(to));
-    let room = NEWS.saturating_sub(to.chars().count() + 1);
-    format!("{}{to}", start(&one_line(news), room))
-}
-
-/// `words` as a sentence ends: with its own stop, or a full one.
-fn stop(words: &str) -> String {
-    match words.ends_with(['.', '!', '?', '…']) {
-        true => words.to_owned(),
-        false => format!("{words}."),
+    let stop = if to.ends_with(['.', '!', '?', '…']) {
+        ""
+    } else {
+        "."
+    };
+    match label {
+        Some(label) => format!(" On {label}, you meant to: {to}{stop}"),
+        None => format!(" You meant to: {to}{stop}"),
     }
 }
 

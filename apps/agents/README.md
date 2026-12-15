@@ -647,11 +647,14 @@ PR.
   once its Task waits on nothing more: that turn calls as Done.
 - **A wait keeps what its Agent meant to do** (#3446): `wait` on a Task
   or a time takes `to`, one line of at most 200 characters, kept on the
-  wait's row (`agents_waits.words`) and said back as Banda tells the end,
-  "You meant to: …" (`waits::meant`): a time come, a Task's turn ended
-  or gone, an App's news, a wait that lasted its time. They stay in that
-  Task: no fact, label, card, list entry, Arc's wake or other Task's
-  news carries them. `wait` with nothing asked reads the Task's own
+  wait's row (`agents_waits.words`) and said back whole after Banda's
+  news of the end, "You meant to: …" (`waits::meant`): a time come, a
+  Task's turn ended or gone, an App's news, a wait that lasted its time,
+  and an end with no news of its own, as the answer of a Task it asked.
+  A wait asked again takes the words it gives, or none. Only that line,
+  in that Task, carries them: no wait's fact, label, card, list entry,
+  Arc's wake or other Task's news. `wait` with nothing asked reads the
+  Task's own
   waits, each by its label, words, since and end (`waits::read`), as
   its Agent does after a summary of its conversation. A pull request's
   wait has no words yet: its link is `pulls`', whose fact others read.

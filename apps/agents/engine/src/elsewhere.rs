@@ -795,7 +795,7 @@ pub async fn watch(
         Ok(waiting) => serde_json::from_value(waiting).map_err(|_| Refusal::internal()),
         // No one watches there: it waits for nothing.
         Err(refused) => {
-            here.write(move |tx| waits::ended_elsewhere(tx, author, own, thread, None))
+            here.write(move |tx| waits::unwatched(tx, author, own, thread))
                 .await?;
             Err(refused.into())
         }
