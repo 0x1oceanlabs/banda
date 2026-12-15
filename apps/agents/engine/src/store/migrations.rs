@@ -513,4 +513,8 @@ CREATE TABLE agents_views (
     PRIMARY KEY (thread, person)
 );
 "#,
+    // Who wrote into a Task and when they last did, by its index alone,
+    // as `rings.rs` reads whom it rings (#3425); `starters.rs` reads its
+    // first two columns as before.
+    "DROP INDEX agents_items_by_writer; CREATE INDEX agents_items_by_writer ON agents_items (thread, author, at) WHERE json_extract(body, '$.kind') = 'message';",
 ];
