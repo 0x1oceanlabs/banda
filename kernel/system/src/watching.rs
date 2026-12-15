@@ -11,7 +11,9 @@
 //! `max_user_watches`), it says which folders it could not watch.
 
 use notify_debouncer_full::notify::event::{AccessKind, AccessMode, MetadataKind, ModifyKind};
-use notify_debouncer_full::notify::{self, EventKind, RecommendedWatcher, RecursiveMode};
+use notify_debouncer_full::notify::{
+    self, EventKind, EventKindMask, RecommendedWatcher, RecursiveMode,
+};
 use notify_debouncer_full::{Config, DebounceEventResult, Debouncer, NoCache, new_debouncer_opt};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -181,7 +183,9 @@ impl Watcher {
         let hearers = Arc::new(Mutex::<Hearers>::default());
         let told = hearers.clone();
         let system = new_debouncer_opt(
-            Config::default().with_timeout(QUIET),
+            Config::default()
+                .with_timeout(QUIET)
+                .with_notify_config(notify::Config::default().with_event_kinds(HEARD)),
             move |result: DebounceEventResult| tell(&held(&told), result),
             NoCache,
         )?;
@@ -360,11 +364,17 @@ fn told<'a>(
     [path].into_iter().chain(parent).collect()
 }
 
+/// What the system is asked to tell: what is made, removed or changed,
+/// and a file closed after a write, which a write through a mapping tells
+/// alone. Not a file opened, nor one closed after a read.
+const HEARD: EventKindMask = EventKindMask::CORE.union(EventKindMask::ACCESS_CLOSE);
+
 /// Whether a change changes what a listing shows: reading a file or a
 /// folder does not, nor does its time of last reading. A file closed
-/// after a write is one; closed after a read it is none, though inotify
-/// tells that too: a Pane that lists its folder as it hears of a change
-/// would be told of its own reading, and read again without end.
+/// after a write is one; closed after a read it is none. [`HEARD`] asks
+/// for no read, yet a system may still tell an access whose mode it does
+/// not know: a Pane that lists its folder as it hears of a change would be
+/// told of its own reading, and read again without end (#1730).
 fn touches(kind: &EventKind) -> bool {
     match kind {
         EventKind::Access(AccessKind::Close(AccessMode::Write)) => true,
@@ -482,6 +492,25 @@ mod tests {
         let read = timeout(QUIET * 3, watch.next()).await;
         assert!(read.is_err(), "a read was heard as a change: {read:?}");
         std::fs::write(dir.join("a.txt"), "b").unwrap();
+        assert_eq!(heard(&mut watch).await, Changed::Dirs(vec![dir]));
+    }
+
+    /// A file closed after it was opened to write is heard, though nothing
+    /// was written: inotify tells only that close, as for a write through a
+    /// mapping, and it is asked for ([`HEARD`]).
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_file_closed_after_it_was_opened_to_write_is_heard() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = dunce::canonicalize(root.path()).unwrap();
+        std::fs::write(dir.join("a.txt"), "a").unwrap();
+        let mut watch = watch([dir.clone()]).unwrap();
+        drop(
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(dir.join("a.txt"))
+                .unwrap(),
+        );
         assert_eq!(heard(&mut watch).await, Changed::Dirs(vec![dir]));
     }
 
