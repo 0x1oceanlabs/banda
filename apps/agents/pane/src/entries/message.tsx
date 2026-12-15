@@ -6,6 +6,7 @@ import type { EntryProps } from "./types"
 export function MessageEntry({
   item,
   live,
+  found,
   writer,
   forks,
   edits,
@@ -31,6 +32,7 @@ export function MessageEntry({
       text={body.text}
       at={item.at}
       live={live}
+      found={found}
       onFork={forks && (() => acts.fork(forks))}
       from={
         writer && (
