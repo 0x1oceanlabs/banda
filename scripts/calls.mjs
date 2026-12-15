@@ -47,6 +47,10 @@ export function calls(command) {
           kept += "$("
           i++
         } else kept += " "
+      } else if (quote === null && c === "\\") {
+        // An escaped character is itself, never a quote's start.
+        kept += line.slice(i, i + 2)
+        i++
       } else {
         if (quote === '"' && c === "(") inner++
         else if (quote === '"' && c === ")") inner--
@@ -56,16 +60,22 @@ export function calls(command) {
     }
     out.push(kept)
     // A heredoc's body is words, to the line that ends it: its `<<` is
-    // read where it is not quoted, its name as written.
+    // read where it is not quoted, its name as written. The line that
+    // ends it is the name alone, past tabs for `<<-`; with none, as a
+    // shift in `$((x<<y))`, it is no heredoc and its lines are read.
     const from = kept.indexOf("<<")
-    const heredoc = from >= 0 && /^<<-?\s*(['"]?)(\w+)\1/.exec(line.slice(from))
-    if (heredoc) {
-      const close = lines.findIndex(
-        (next, n) => n > at && next.trim() === heredoc[2]
-      )
-      const end = close < 0 ? lines.length : close
-      for (at++; at < end; at++) out.push(" ".repeat(lines[at].length))
-      if (close >= 0) out.push(lines[close])
+    const heredoc =
+      from >= 0 && /^<<(-?)\s*\\?(['"]?)([A-Za-z_]\w*)\2/.exec(line.slice(from))
+    const close = heredoc
+      ? lines.findIndex(
+          (next, n) =>
+            n > at &&
+            (heredoc[1] ? next.replace(/^\t+/, "") : next) === heredoc[3]
+        )
+      : -1
+    if (close >= 0) {
+      for (at++; at < close; at++) out.push(" ".repeat(lines[at].length))
+      out.push(lines[close])
     }
   }
   return out.join("\n")

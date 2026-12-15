@@ -245,14 +245,15 @@ const GATES = new RegExp(
  */
 export function gates(command) {
   return [...calls(command).matchAll(GATES)]
-    .map(({ 0: call, 1: verb, 2: rest, index }) => {
-      const end = index + call.length
-      return [verb, command.slice(end - rest.length, end)]
-    })
     .filter(
-      ([verb, rest]) => verb === "create" || !/--disable-auto\b/.test(rest)
+      ([, verb, rest]) => verb === "create" || !/--disable-auto\b/.test(rest)
     )
-    .map(([verb, rest]) => ({ pr: verb === "merge" ? named(rest) : "" }))
+    .map(({ 0: call, 1: verb, 2: rest, index }) => {
+      if (verb === "create") return { pr: "" }
+      // The PR it names, read as written where the call is.
+      const end = index + call.length
+      return { pr: named(command.slice(end - rest.length, end)) }
+    })
 }
 
 /** gh pr merge's flags that take a value. */

@@ -151,6 +151,16 @@ test("the hook stops opening a PR and arming a merge, not their other calls", ()
     ),
     [{ pr: "7" }]
   )
+  assert.deepEqual(gates("echo it\\'s; gh pr create --fill"), [{ pr: "" }])
+  assert.deepEqual(gates("echo $((1<<2))\ngh pr merge 5 --auto"), [{ pr: "5" }])
+  assert.deepEqual(gates('gh pr merge 5 --auto --body "no --disable-auto"'), [
+    { pr: "5" },
+  ])
+  assert.deepEqual(gates("cat <<\\EOF\ngh pr merge 1 --auto\nEOF"), [])
+  assert.deepEqual(
+    gates("cat <<EOF\n  EOF\ngh pr merge 1 --auto\nEOF\ngh pr create"),
+    [{ pr: "" }]
+  )
 })
 
 test("a review's record names its level, and one of another target is none", () => {

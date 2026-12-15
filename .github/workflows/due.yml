@@ -38,6 +38,7 @@ jobs:
             scripts/cask.mjs
             scripts/due.mjs
             scripts/promote.mjs
+            scripts/calls.mjs
             scripts/reviewed.mjs
             scripts/untried.mjs
             scripts/releases.mjs
