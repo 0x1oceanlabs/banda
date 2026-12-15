@@ -1294,12 +1294,19 @@ function Address({
         (whole ? url.replace(/^https?:\/\//, "") : url && siteOf(url))
       }
       onFocus={(event) => {
-        setEditing(url)
+        // The whole address is written in and selected at once, before a
+        // key can come: React then finds it written and leaves it, and
+        // the selection with it (#3602). A click puts its caret after
+        // the focus, so it is selected again a frame later, while the
+        // address still has the focus (select() takes it too) and no key
+        // has changed it.
         const input = event.currentTarget
-        // Selected once React wrote the whole address in; select() takes
-        // the focus too, so only while the address still has it.
+        input.value = url
+        input.select()
+        setEditing(url)
         requestAnimationFrame(() => {
-          if (document.activeElement === input) input.select()
+          if (document.activeElement === input && input.value === url)
+            input.select()
         })
       }}
       onBlur={() => setEditing(null)}

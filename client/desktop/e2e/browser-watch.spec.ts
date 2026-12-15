@@ -313,7 +313,10 @@ test("the Person acts in arc's tab from the Pane and from the Task's card: a cli
   await expect
     .poll(() => window!.app.evaluate(({ clipboard }) => clipboard.readText()))
     .toBe("git clone arc")
-  await address.fill("")
+  // The address takes the focus with its whole text selected, so the
+  // first key replaces it, however soon it comes (#3602).
+  await expect(address).not.toBeFocused()
+  await address.focus()
   await shown.keyboard.press("ControlOrMeta+V")
   await expect(address).toHaveValue("git clone arc")
   await shown.screenshot({ path: "test-results/browser-watch-copied.png" })
