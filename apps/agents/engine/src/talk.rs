@@ -252,20 +252,24 @@ pub(crate) fn noted(
 }
 
 /// `agent` waits for a turn of the Task `thread`, of `project` or of its
-/// own Project, to end (ADR 0166, decision 5).
+/// own Project, to end (ADR 0166, decision 5), to do what `to` says then.
 pub async fn wait(
     call: &Call,
     agent: AgentId,
-    (project, thread): (Option<ProjectId>, ThreadId),
+    (project, thread, to): (Option<ProjectId>, ThreadId, Option<String>),
 ) -> Result<Waiting, Refusal> {
     if let Some(project) = other(call, project) {
-        return elsewhere::watch(call, agent, project, thread).await;
+        return elsewhere::watch(call, agent, project, thread, to).await;
     }
     let author = call.participant();
     call.command(move |tx| {
         let own = own_thread(store::thread_of(tx.sql(), agent)?)?;
-        let goes_on = waits::on_task(tx, author, own, thread)?;
-        Ok(Waiting { goes_on, at: None })
+        let goes_on = waits::on_task(tx, author, own, thread, to.as_deref())?;
+        Ok(Waiting {
+            goes_on,
+            at: None,
+            waits: None,
+        })
     })
     .await
 }

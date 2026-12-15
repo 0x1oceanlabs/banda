@@ -517,4 +517,5 @@ CREATE TABLE agents_views (
     // as `rings.rs` reads whom it rings (#3425). A module drops no index,
     // so `agents_items_by_writer` stays beside it.
     "CREATE INDEX agents_items_by_writer_at ON agents_items (thread, author, at) WHERE json_extract(body, '$.kind') = 'message';",
+    "ALTER TABLE agents_waits ADD COLUMN words TEXT;", // what the Agent meant to do as its wait ends, its own words, said back in its Task alone; NULL where it said none (#3446; `waits.rs`)
 ];
