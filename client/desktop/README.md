@@ -25,7 +25,12 @@ page is one part of. A change to main changes this page in the same PR.
   a desktop, by this device's key), and nothing else, so the page holds
   no key and never the owner secret (P1-12, #3566). While it is not
   paired, main tries again, and after one try (10 s at most) the page
-  shows this machine away in its words, with what to do, and asks again.
+  shows this machine away in its words, with what to do. Main tells the
+  page this machine's own engine first of the hosts (`hosts.current`,
+  `hosts.listen`), as the host with no name (#3583): connecting, live,
+  stopped, or refused with those words and why (`older`, `taken`,
+  `silent`, `other`). The page reads why from it, not from an error's
+  words, and asks again as it changes.
   Only the page served for
   development (`pnpm --filter @banda/desktop dev`, Vite's own origin, in
   a window that is not packaged) has no key and gets the secret
