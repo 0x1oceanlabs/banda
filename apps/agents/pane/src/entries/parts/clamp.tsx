@@ -7,21 +7,23 @@ import { cn } from "@banda/ui/lib/utils"
  * end fades and "Show more" shows only while the text is more than its
  * box holds. The CSS in `@banda/ui`'s globals decides that from the box's
  * scroll, so nothing is measured or counted. Spread `scope` on what holds
- * both, `box` on the text's box, and put `toggle` under it. */
+ * both and `box(itsClasses)` on the text's box, and put `toggle` under it. */
 export function useClamp(height: string) {
   const [open, setOpen] = useState(false)
   return {
     scope: { "data-clamp-scope": "" },
-    box: {
-      "data-clamped": open ? undefined : "text",
+    box: (className?: string) => ({
+      "data-clamped": open ? undefined : "",
       // Its end fades only while it scrolls, as the clamp's button shows.
-      className: open
-        ? undefined
-        : cn(
+      className: cn(
+        className,
+        !open &&
+          cn(
             height,
             "scroll-fade-b overflow-hidden [--scroll-fade-reveal:1px] scroll-fade-b-10"
-          ),
-    },
+          )
+      ),
+    }),
     toggle: (
       <Button
         data-clamp-more={open ? undefined : ""}

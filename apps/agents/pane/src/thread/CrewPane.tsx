@@ -747,7 +747,7 @@ function ResultText({ result }: { result: Result }) {
   const clamp = useClamp("max-h-40")
   return (
     <div {...clamp.scope} className="flex flex-col">
-      <div {...clamp.box}>
+      <div {...clamp.box()}>
         {result.json ? (
           <pre className="rounded-control bg-raised px-3 py-2 font-mono text-code whitespace-pre-wrap">
             {result.text}

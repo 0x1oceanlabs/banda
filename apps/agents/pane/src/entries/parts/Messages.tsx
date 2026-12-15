@@ -98,11 +98,11 @@ export function PersonMessage({
             )}
           >
             <BubbleContent
-              {...clamp.box}
-              className={cn(
-                "whitespace-pre-wrap",
-                card && "border-0 px-4 py-2.5 text-pretty wrap-anywhere",
-                clamp.box.className
+              {...clamp.box(
+                cn(
+                  "whitespace-pre-wrap",
+                  card && "border-0 px-4 py-2.5 text-pretty wrap-anywhere"
+                )
               )}
             >
               {about ? <Chipped text={text} about={about} /> : text}

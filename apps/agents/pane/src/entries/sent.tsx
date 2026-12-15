@@ -74,14 +74,7 @@ export function SentEntry({ item, goesTo }: EntryProps<"sent">) {
       }
     >
       <CardBody className="gap-1" {...clamp.scope}>
-        <div
-          {...clamp.box}
-          className={cn(
-            "text-prose whitespace-pre-wrap",
-            THREAD_ZOOM,
-            clamp.box.className
-          )}
-        >
+        <div {...clamp.box(cn("text-prose whitespace-pre-wrap", THREAD_ZOOM))}>
           {text}
         </div>
         {clamp.toggle}

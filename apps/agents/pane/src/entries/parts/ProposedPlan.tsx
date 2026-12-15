@@ -1,7 +1,6 @@
 import { Button } from "@banda/ui/components/button"
 import { CopyButton } from "@banda/ui/components/copy-button"
 import { Markdown } from "@banda/ui/components/markdown"
-import { cn } from "@banda/ui/lib/utils"
 import { ListChecksIcon } from "lucide-react"
 import { Card, CardBody, Docked } from "./Card"
 import { useClamp } from "./clamp"
@@ -29,7 +28,7 @@ export function ProposedPlan({
       action={<CopyButton text={text} label="Copy the plan" />}
     >
       <CardBody {...clamp.scope}>
-        <div {...clamp.box} className={cn(THREAD_ZOOM, clamp.box.className)}>
+        <div {...clamp.box(THREAD_ZOOM)}>
           <Markdown
             // A plan starts with its heading at the card's top: the chat's
             // headings keep their margin even first.
