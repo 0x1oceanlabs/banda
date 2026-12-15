@@ -791,9 +791,9 @@ html[data-still] :is([data-slot="satellite"], [data-sat-motion]) {
  * Long text in a Thread clamped to a few lines (the agents module's
  * `useClamp`): its "Show more" shows only while there is more than shows.
  * A box that holds more than it shows can scroll, which turns its scroll
- * timeline on, and the timeline turns the button on; nothing measures it. Hidden, it stays
- * laid out of the flow and unseen, not `display: none`, which would run
- * no animation and so never show it.
+ * timeline on, and the timeline turns the button on; nothing measures it.
+ * Hidden, it stays laid out of the flow and unseen, not `display: none`,
+ * which would run no animation and so never show it.
  */
 [data-clamped] {
   scroll-timeline: --clamped block;

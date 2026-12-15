@@ -242,7 +242,7 @@ function Brief({ asker, text }: { asker: string; text: string }) {
   return (
     <div {...clamp.scope} className="flex min-w-0 flex-col text-ui">
       {/* Folded, its lines run on, so two show the most of it. */}
-      <p {...clamp.box(cn("min-w-0", clamp.open && "whitespace-pre-wrap"))}>
+      <p {...clamp.box("min-w-0 not-data-clamped:whitespace-pre-wrap")}>
         <span className="mr-1 font-medium text-foreground">{asker} asked</span>
         {text}
       </p>
