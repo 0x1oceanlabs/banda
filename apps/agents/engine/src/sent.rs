@@ -428,9 +428,11 @@ fn shown(written: Result<(), Error>) {
 }
 
 /// `asked` did not arrive, as `settled` says: its machine left the
-/// network while it was held for it (ADR 0183, decision 5), or did not
-/// answer within `minutes`. Its entry says it was not delivered, and why,
-/// which this answers.
+/// network while it was held for it (ADR 0183, decision 5); this Project
+/// came from a file, restored or moved, and it stays where the Project
+/// was as the file was made (#3555, #3653); or its machine did not answer
+/// within `minutes`. Its entry says it was not delivered, and why, which
+/// this answers.
 pub fn unanswered(
     tx: &mut Tx<'_>,
     asked: &Asked,
@@ -439,7 +441,10 @@ pub fn unanswered(
 ) -> Result<String, Error> {
     let why = match settled {
         Settled::Failed(why) if why == banda_kernel::LEFT => why.clone(),
-        _ => format!("its machine did not answer within {minutes} minutes"),
+        Settled::Abandoned => "this Project came from a file, and it stays where the Project \
+                               was as the file was made"
+            .to_owned(),
+        Settled::Failed(_) => format!("its machine did not answer within {minutes} minutes"),
     };
     let went = SentWent::because(SentState::Undelivered, why.clone());
     if let Some(entry) = asked.asker.sent {
