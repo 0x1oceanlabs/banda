@@ -141,29 +141,43 @@ fn value(hosts: &str, host: &str, key: &str) -> Option<String> {
     let mut inside = false;
     let mut own_indent = None;
     for line in hosts.lines() {
-        let content = line.trim_start();
-        if content.is_empty() || content.starts_with('#') {
-            continue;
-        }
-        let indent = line.len() - content.len();
-        let Some((name, rest)) = content.split_once(':') else {
-            continue;
-        };
-        if indent == 0 {
-            inside = unquoted(name).eq_ignore_ascii_case(host);
+        if let Some(name) = opened(line) {
+            inside = name.eq_ignore_ascii_case(host);
             own_indent = None;
             continue;
         }
-        if !inside {
+        let content = line.trim_start();
+        if !inside || content.is_empty() || content.starts_with('#') {
             continue;
         }
-        let own = *own_indent.get_or_insert(indent);
-        if indent == own && unquoted(name) == key {
+        let Some((name, rest)) = content.split_once(':') else {
+            continue;
+        };
+        let own = *own_indent.get_or_insert(line.len() - content.len());
+        if line.len() - content.len() == own && unquoted(name) == key {
             let found = unquoted(rest);
             return (!found.is_empty()).then_some(found);
         }
     }
     None
+}
+
+/// The host a line of gh's `hosts.yml` opens a block for: a name at the
+/// line's start, with its `:`.
+fn opened(line: &str) -> Option<String> {
+    if line.starts_with(char::is_whitespace) || line.starts_with('#') {
+        return None;
+    }
+    let (name, _) = line.split_once(':')?;
+    Some(unquoted(name))
+}
+
+/// Whether gh's `hosts.yml` has a block for `host`.
+fn names(hosts: &str, host: &str) -> bool {
+    hosts
+        .lines()
+        .filter_map(opened)
+        .any(|name| name.eq_ignore_ascii_case(host))
 }
 
 /// The token gh is signed in with on `host`: none when it is signed out
@@ -229,25 +243,15 @@ async fn read(host: &str) -> Result<String, Missing> {
     if let Some(token) = value(&hosts, host, "oauth_token") {
         return Ok(token);
     }
-    if !named_or_default(var("GH_CONFIG_DIR").is_some(), &hosts, host) {
+    // A gh folder `GH_CONFIG_DIR` names is gh's whole sign-in, as gh's
+    // commands but `auth` take it: a host it does not name is signed out.
+    // gh's own folder is not held to it: the engine, a service, may find
+    // it elsewhere than the Person's gh does, and the keyring still has it.
+    if var("GH_CONFIG_DIR").is_some() && !names(&hosts, host) {
         return Err(Missing::SignedOut);
     }
     let login = value(&hosts, host, "user");
     kept(host, login.as_deref()).await
-}
-
-/// Whether the keyring is asked for `host`: always for gh's own folder,
-/// and for a folder `GH_CONFIG_DIR` names (`named`) only when its
-/// `hosts.yml` names the host, as gh's commands but `auth` take it.
-fn named_or_default(named: bool, hosts: &str, host: &str) -> bool {
-    !named
-        || hosts.lines().any(|line| {
-            // A host's block opens at a line's start, as `value` reads it.
-            !line.starts_with([' ', '\t', '#'])
-                && line
-                    .split_once(':')
-                    .is_some_and(|(name, _)| unquoted(name).eq_ignore_ascii_case(host))
-        })
 }
 
 /// The token a variable of `var`'s names for `host`, as gh takes it.
@@ -461,28 +465,16 @@ ghe.example.com:
         assert_eq!(from_env(GITHUB, |_| None), None);
     }
 
-    /// A gh folder named for it is its whole sign-in: the keyring is asked
-    /// only for a host its `hosts.yml` names, so a trial's empty one is gh
-    /// signed out (#3661). gh's own folder asks it as before.
+    /// A host gh's `hosts.yml` names opens a block of its own: in a folder
+    /// `GH_CONFIG_DIR` names, the keyring is asked for no other, so a
+    /// trial's empty one is gh signed out (#3661).
     #[test]
-    fn a_named_gh_folder_asks_the_keyring_only_for_a_host_it_names() {
-        assert!(!named_or_default(true, "", GITHUB));
-        assert!(!named_or_default(
-            true,
-            "ghe.example.com:\n    user: ada\n",
-            GITHUB
-        ));
-        assert!(named_or_default(
-            true,
-            "github.com:\n    user: ada\n",
-            GITHUB
-        ));
-        assert!(named_or_default(
-            true,
-            "\"github.com\":\n    users:\n",
-            GITHUB
-        ));
-        assert!(named_or_default(false, "", GITHUB));
+    fn a_host_is_named_by_a_block_of_gh_s_hosts_file() {
+        assert!(!names("", GITHUB));
+        assert!(!names("ghe.example.com:\n    user: ada\n", GITHUB));
+        assert!(!names("# github.com:\n", GITHUB));
+        assert!(names("github.com:\n    user: ada\n", GITHUB));
+        assert!(names("\"github.com\":\n    users:\n", GITHUB));
     }
 
     #[test]
