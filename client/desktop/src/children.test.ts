@@ -221,7 +221,9 @@ it.live(
         expect((yield* Effect.flip(own.reached)).message).toBe(why.message)
         yield* Effect.sleep("300 millis")
         expect(runs()).toHaveLength(2)
-        // Started again, the address asked next waits for it.
+        // Started again, the address asked next waits for it: by the
+        // secret, as a window with no key is the page served for
+        // development's alone.
         yield* own.start
         expect(yield* own.reached).toEqual({
           url: "ws://127.0.0.1:4321/ws",
@@ -256,32 +258,36 @@ it("this device's key signs only a hello of Banda's page to the door that proves
 })
 
 it.live(
-  "an engine with no door is reached as before, and nothing is signed for it",
+  "a window with a key never gives its page the owner's secret: an engine with no door, or a door it is not paired at, is waited for, and nothing is signed for the first",
   () =>
     Effect.gen(function* () {
-      const program = script(
-        `echo '{"protocol":1,"port":4321,"secret":"s3","window":"/w"}'\n` +
-          "exec sleep 60"
-      )
-      const key = deviceKey(join(dirname(program), "device.key"))
-      yield* Effect.gen(function* () {
-        const own = yield* OwnEngine
-        expect(yield* own.reached).toEqual({
-          url: "ws://127.0.0.1:4321/ws",
-          secret: "s3",
-        })
-        const refused = yield* Effect.flip(
-          own.sign("banda-door/hello/1\nn\nH0ST\napp://banda\nm")
-        )
-        expect(refused.message).toContain("signs only its hello")
-      }).pipe(
-        Effect.provide(
-          engineLayer(Effect.succeed(Option.none()), {}, () => {}, key).pipe(
-            Layer.provide(Program.layer({ program })),
-            Layer.provide(NodeServices.layer)
+      const line = (door: string) =>
+        `echo '{"protocol":1,"port":4321,"secret":"s3","window":"/w"${door}}'\n` +
+        "exec sleep 60"
+      // No door; and a door with nothing there, so no pairing.
+      for (const door of ["", ',"door":1,"host_key":"H0ST"']) {
+        const program = script(line(door))
+        const key = deviceKey(join(dirname(program), "device.key"))
+        yield* Effect.gen(function* () {
+          const own = yield* OwnEngine
+          const given = yield* own.reached.pipe(
+            Effect.timeoutOption("1 second")
+          )
+          expect(given).toEqual(Option.none())
+          if (door) return
+          const refused = yield* Effect.flip(
+            own.sign("banda-door/hello/1\nn\nH0ST\napp://banda\nm")
+          )
+          expect(refused.message).toContain("signs only its hello")
+        }).pipe(
+          Effect.provide(
+            engineLayer(Effect.succeed(Option.none()), {}, () => {}, key).pipe(
+              Layer.provide(Program.layer({ program })),
+              Layer.provide(NodeServices.layer)
+            )
           )
         )
-      )
+      }
     })
 )
 
