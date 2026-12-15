@@ -50,6 +50,7 @@ test("Quick Look steps through a reply's picture, table and diagram on ← →, 
   await page.keyboard.press("ArrowRight")
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Diagram")
   await expect(looks.nth(2)).toBeFocused()
+  await expect(peek.locator('img[src^="data:image/svg+xml"]')).toBeVisible()
   await page.screenshot({ path: "test-results/thread-look-steps.png" })
   await page.keyboard.press("ArrowLeft")
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
