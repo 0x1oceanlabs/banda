@@ -25,11 +25,13 @@
  */
 import {
   existsSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
   statSync,
 } from "node:fs"
+import { tmpdir } from "node:os"
 import {
   basename,
   dirname,
@@ -62,6 +64,33 @@ const checked = new Map<string, string | null>()
  * its Person's own settings, not the test's (#2060). */
 const AGENTS = ["BANDA_TOKEN", "BANDA_ENGINE", "BANDA_PROJECT", "BANDA_SPACE"]
 
+/** Where gh takes a token from, as platform/harnesses/engine/src/github.rs
+ * names them: an Agent's shell in a trusted Project has its Person's. */
+const GITHUB = [
+  "GH_TOKEN",
+  "GITHUB_TOKEN",
+  "GH_ENTERPRISE_TOKEN",
+  "GITHUB_ENTERPRISE_TOKEN",
+]
+
+/** The empty gh folder of this run, once made. */
+let signedOut: string | undefined
+
+/**
+ * Keeps what a test starts apart from the Agent that runs the tests and
+ * from its Person: none of the Agent's variables, and gh signed out, with
+ * no token and an empty folder of its own, which
+ * kernel/system/src/gh.rs reads as signed out, as a trial without
+ * `--github` is (scripts/try.sh, #3665). So no engine of a test, nor the
+ * gh it runs, acts on GitHub as the Person; a stand-in gh on a test's
+ * PATH still answers.
+ */
+export function apart(env: NodeJS.ProcessEnv = process.env): void {
+  for (const variable of [...AGENTS, ...GITHUB]) delete env[variable]
+  signedOut ??= mkdtempSync(join(tmpdir(), "banda-tests-gh-"))
+  env.GH_CONFIG_DIR = signedOut
+}
+
 /** The path of target/debug/`name`, once this checkout's sources are what
  * it was built from; throws, saying how to build it, when they are not. */
 export function program(name: string): string {
@@ -71,7 +100,7 @@ export function program(name: string): string {
     name + (process.platform === "win32" ? ".exe" : "")
   )
   // Every test that starts a program asks for it here, before it does.
-  for (const variable of AGENTS) delete process.env[variable]
+  apart()
   if (!checked.has(path)) checked.set(path, stale(path, repository))
   const problem = checked.get(path)
   if (problem) throw new Error(problem)

@@ -1,6 +1,7 @@
 import {
   copyFileSync,
   linkSync,
+  readdirSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -10,7 +11,7 @@ import {
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { compiledAt, dependencies, stale } from "./built"
+import { apart, compiledAt, dependencies, stale } from "./built"
 
 let dir: string
 
@@ -308,4 +309,29 @@ test("when each crate was compiled is read from cargo's records beside the binar
   rmSync(join(debug, "banda"))
   copyFileSync(join(debug, `deps/banda-${own}`), join(debug, "banda"))
   expect(compiledAt(join(debug, "banda"))).toBeNull()
+})
+
+// What a test starts is not the Agent's, nor its Person's on GitHub: the
+// shell's pass and GitHub tokens are gone, and gh's folder is an empty one
+// of the run's, which the engine reads as signed out (#2060, #3665).
+test("a test's programs take none of the Agent's variables, and gh signed out of the Person's GitHub", () => {
+  const env: NodeJS.ProcessEnv = {
+    PATH: "/usr/bin",
+    BANDA_TOKEN: "the Agent's pass",
+    BANDA_ENGINE: "its engine",
+    GH_TOKEN: "ghp_the_shell_s",
+    GITHUB_TOKEN: "ghp_the_shell_s",
+    GH_ENTERPRISE_TOKEN: "ghp_the_shell_s",
+    GITHUB_ENTERPRISE_TOKEN: "ghp_the_shell_s",
+    GH_CONFIG_DIR: join(dir, "the Person's gh"),
+  }
+  apart(env)
+  const { GH_CONFIG_DIR: folder, ...rest } = env
+  expect(rest).toEqual({ PATH: "/usr/bin" })
+  expect(folder).not.toBe(join(dir, "the Person's gh"))
+  expect(readdirSync(folder!)).toEqual([])
+  // One folder for the run, however many programs it starts.
+  const again: NodeJS.ProcessEnv = {}
+  apart(again)
+  expect(again.GH_CONFIG_DIR).toBe(folder)
 })
