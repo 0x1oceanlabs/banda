@@ -5,7 +5,7 @@ import { expect, test } from "vitest"
 import { identityOf } from "../registry"
 import { TILING_ACTIONS, type Tiling } from "./actions"
 import { closedIn as closedBy } from "./card"
-import type { Column, Entry, Workspaces } from "./model"
+import { type Column, type Entry, focused, type Workspaces } from "./model"
 import { openingFrom, openingHere, reopening } from "./opening"
 
 /** As the card reads it, by the registry's identity. */
@@ -98,9 +98,8 @@ test("in the new window's card, + opens a Diff shown in another Task's Group aga
     []
   )
   // The old window's road goes to the one there.
-  expect(
-    openingFrom(state, project, diff, placing, "t", "group")
-  ).toMatchObject({ list: [{ focus: 2 }] })
+  const there = openingFrom(state, project, diff, placing, "t", "group")
+  expect(there && "list" in there && focused(there)?.id).toBe("d")
   // The card's opens it again, beside this Agent.
   const here = openingHere(state, project, diff, placing, "t", "group")
   expect(here).toMatchObject({
