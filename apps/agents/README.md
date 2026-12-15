@@ -853,9 +853,10 @@ PR.
   the owner's, and the old columns are emptied.
 - **Whom a Task calls** (#3425, slice 2). One module says it,
   `rings.rs`: `rung` gives each Person who wrote in a Task (its
-  messages, answers and edits, as `starters::AUTHORS` reads them;
-  another Task's Agent's as that Task's Person's, its own Agent's replies
-  as none) `Rings` or `Unread`, by `agents.toml`'s
+  messages, answers and edits, by their indexes, an edit at its message's
+  time; another Task's Agent's as that Task's Person's, but an answer
+  this Task's Agent asked it for, and its own Agent's replies, as none)
+  `Rings` or `Unread`, by `agents.toml`'s
   `rings`: `last-writer` (the default) calls the one who wrote last,
   `every-writer` each of them, `never` none. A Task no one known wrote
   in is the owner's. A list says how a Task reaches its reader
@@ -863,7 +864,9 @@ PR.
   `standing::stands` makes nothing of it their turn but where it calls:
   what it asks, its turn's end and a step that waits stay unread for a
   writer, with no call; one who never wrote sees no call and no mark,
-  its latest turn read as seen. The
+  its latest turn read as seen, unless they marked it unread by hand. A
+  list asks it only of a Task that asks, ended unseen or has a step that
+  waits. The
   bar's counts, the window's teller and the phone's push, which reads
   the owner's line, follow it. One Person alone wrote last, and is
   called as ever. An Arc's wake still goes to the Person the Task acts
