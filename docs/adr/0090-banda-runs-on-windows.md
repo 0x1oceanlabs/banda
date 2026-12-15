@@ -6,7 +6,9 @@ date: 2026-11-07
 # Banda runs on Windows
 
 _Proposed on 2026-11-07. Roma asked for Windows to be planned now and
-built later. Nothing here is built. Code is cited at `089cd164`.
+built later; he took it up the same day. Steps 0 to 6 are built since,
+and "Where it stands" below says what, and how it differs. The text
+after it is as proposed, and cites code at `089cd164`.
 Research: docs/research/2026-11-07-windows.md, which goes in with this
 ADR. It holds what five readers found in the engine, the window, the
 Harnesses, the release and the service, the critique of the first draft,
@@ -115,6 +117,67 @@ What Windows allows, checked on 2026-11-07:
 Roma, 2026-11-07: Windows is planned now and built later. He has an old
 laptop with Windows to try it on. Which version of Windows it runs is
 not known yet (Open questions, 1).
+
+**Where it stands, 2026-12-15.** Steps 0 to 6 are built, and the
+decisions below are accepted as this section amends them. What was built
+differently is the decision now; what is not built stays as written,
+for when Roma takes it up. Checked against `main` at `f91eef1a1`.
+
+| Decision | On `main` |
+|---|---|
+| 1. Windows 10 1809+, x64 first | Built. The installer refuses a build below 17763 (`client/desktop/installer.nsh`); x64 only. |
+| 2. A native host; WSL later | Native built. `wsl.exe`, `bash.exe` and `WindowsApps` are never run (`kernel/system/src/host/windows.rs`). A WSL2 host is not built; a Windows machine is not yet added as an ssh host (#1940). |
+| 3. Job Objects, no consoles, PATH, paths | Built (#721, #2983, #3558). **As built:** the port lives in the `kernel/system` crate (#3558); the `windows` crate is used through flags only; a start that fails names its step (#2983). |
+| 4. ConPTY terminals, servers | Not built. A terminal says it is not on Windows yet (`apps/terminal/engine/src/windows.rs`); #3003, after ADR 0175. |
+| 5. The engine belongs to the machine | Partly. The window's socket is a named pipe no other account may write to (#717); `node.exe` is pinned and packed (#718). **As built:** the engine is still the window's child, stopped as its stdin closes; `banda stop` refuses on Windows. After the last window closes, Banda keeps an icon in the notification area and hides the window (ADR 0136; #1871, #1901, #1914), so Agents go on. The detached engine is step 10. |
+| 6. No fence; Supervised by default | **Changed by ADR 0144:** where the fence does not hold, a new Task starts in Auto on a Harness with modes of its own, Supervised on one with none. The DPAPI warning and the admin and `docker-users` risks are not shown; the MXC spike is not started. |
+| 7. The window | Partly (#717): Ctrl-click never runs a program, UNC and device paths are refused, `.toml` opens in Notepad, the app id is set, notices carry Windows' sound, editors are found. **As built:** the glass is acrylic on 22621+ (ADR 0030), with no Mica choice. Not built: the title bar overlay, a `windows` theme base, AltGr and Super in keys, `C:\` paths in the page (#720). |
+| 8. NSIS installer, self-update, unsigned | Built (#718, #1778, #1790, #1909). **As built:** updates go through ADR 0119, 0131 and 0137 (the engine looks, the window installs, `banda-update.exe` packed); the installer shows Banda's own card (#1909), the uninstaller is NSIS's (#1920); Windows is a job of `release.yml`, as ADR 0092 asks below. Signing and winget are not built. |
+| 9. Checked from Linux, tested after merge | Built. **As built:** all CI moved to GitHub's runners, so ci's `windows` part runs `scripts/check.sh windows` on `windows-2025` and gates once main passed it; `tests (Windows)` runs on every push to main and on PRs touching Windows code, and is no merge gate (Roma, 2026-12-09, #2664). |
+| 10. One crate for unsafe Win32 calls | **As built:** no `platform/windows`. The workspace keeps `forbid(unsafe_code)`; four crates have lints of their own, held by `OWN_LINTS` in `engine/src/apps.rs`: the installer card (`client/desktop/setup`), `platform/fence`, `platform/machines/engine` (power, ADR 0097) and `platform/tiling/wasm`. |
+| 11. Built when Roma takes it up | Taken up the same day; steps 1 to 5 merged by 2026-11-08. |
+
+**ADR 0092 (decision 8's release), which this ADR takes:**
+- Windows is a job of `release.yml`, and both apps' files go into one draft, with `dev.yml` and `latest.yml`.
+- The file version is `MAJOR.N.PATCH.0`.
+- A withdrawn version is not installed.
+- Both apps are signed on every merge, once signing is built.
+- winget takes Banda at the promote, once winget is built.
+
+| Step | State |
+|---|---|
+| 0. The laptop's facts | Done, 2026-11-07 (question 1). |
+| 1. It compiles on Windows | Done: #694, #708. |
+| 2. The port's handles | Done: #715. |
+| 3. Processes and paths | Done: #721. |
+| 4. The window | Partly: #717; left in #720. |
+| 5. The installer | Done: #718, its card #1909. |
+| 6. Dev on every merge, and updates | Done: #1778, #1790, #1794. A Dev-to-Dev update was not tried by hand. |
+| 7. Terminals | Not started: #3003. |
+| 8. Servers | Not started. |
+| 9. The look | Not started as written (no Mica, overlay or `windows` base). |
+| 10. The engine outlives the window | Not started; the tray came by ADR 0136 instead (leftovers #1913). |
+| 11. Signing | Put off past 1.0 (Roma, 2026-12-13, #3095); #3158 waits. |
+| 12. Stable for Windows | Partly: Stable's installer is in each release (#1999, ADR 0141), promoted daily (ADR 0194). winget not built; each app's command on PATH is #1978. |
+| 13. arm64 | Not started. |
+
+| Open question | State |
+|---|---|
+| 1. The laptop | Answered (below). |
+| 2. Native first | Settled by what was built: native. |
+| 3. Supervised by default | Superseded by ADR 0144. |
+| 4. One unsafe crate | Built otherwise (decision 10 above). **For Roma:** accept that. |
+| 5. Detached engine or Task Scheduler | **Open**, for step 10. |
+| 6. Tray icon or exit | Answered by ADR 0136: the icon. |
+| 7. Title bar overlay | **Open**, for step 9. |
+| 8. Mica or acrylic | **Open**, for step 9; acrylic is what runs. |
+| 9. Who signs | Roma chose Azure Artifact Signing (2026-12-12), then put Windows signing past 1.0 (2026-12-13, #3095). |
+| 10. winget, Scoop | **Open**; ADR 0092 assumes winget at the promote. |
+| 11. arm64 | **Open**; later in fact. |
+| 12. Step 1 early | Moot: taken up the same day. |
+| 13. MXC SDK | **Open**, with the fence. |
+| 14. The CRT and SDK licence | cargo-xwin runs in `ci/Dockerfile` since step 1. **For Roma:** accept that. |
+| 15. App workers on Windows | **Open**. |
 
 **Decision.**
 
