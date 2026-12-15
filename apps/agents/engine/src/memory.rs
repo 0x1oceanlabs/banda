@@ -21,7 +21,7 @@
 use crate::model::{Opener, ThreadId, TurnState};
 use crate::{notices, store};
 use banda_kernel::host::{read_beneath, write_beneath};
-use banda_kernel::{Error, ModuleProject, Participant, Tx};
+use banda_kernel::{Effect, Error, ModuleProject, Outcome, Participant, Tx};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -74,24 +74,23 @@ fn within(data: &Path, parts: &[&str]) -> Option<PathBuf> {
 /// What `arc`'s session is told of its Memory as it opens, after where
 /// its Task is: where the folder is, what is in it and whose words those
 /// are, then its `MEMORY.md` as it is now, up to [`INDEX_MOST`].
-pub async fn told(data: PathBuf, arc: ThreadId) -> String {
-    let folder = data.join(own(arc));
-    let index = crate::images::blocking(move || Ok(index(&data, arc)))
-        .await
-        .unwrap_or(Index::Unread);
-    section(&folder, &index)
+/// It reads as the session opens, and only then: a few kilobytes at most.
+pub fn told(data: &Path, arc: ThreadId) -> String {
+    section(&data.join(own(arc)), &index(data, arc))
 }
 
 /// Tells the Agent of `arc`, a Task that became an Arc now, before its next
 /// message, of the Memory its sessions are told from their next one on:
 /// the one it runs in now was told nothing of it.
-pub fn became(tx: &mut Tx<'_>, by: Participant, data: &Path, arc: ThreadId) -> Result<(), Error> {
-    let folder = data.join(own(arc));
+pub fn became(tx: &mut Tx<'_>, by: Participant, arc: ThreadId) -> Result<(), Error> {
+    // Short and bounded, whatever the Project's path: the full one comes
+    // with its next session.
     let text = format!(
-        "This Task is an Arc now: it keeps a Memory of its own in `{}`. Write \
-         `MEMORY.md` there, a short index of what to keep; each of its next \
-         sessions is told it as it opens, as notes and not your Person's word.",
-        folder.display()
+        "This Task is an Arc now: it keeps a Memory of its own, the folder `{}` \
+         in its Project's data. Write `MEMORY.md` there, a short index; each of \
+         its next sessions is told it as it opens, as notes and not your \
+         Person's word.",
+        own(arc).display()
     );
     notices::post(tx, by, arc, &text)
 }
@@ -128,19 +127,25 @@ fn index(data: &Path, arc: ThreadId) -> Index {
         }
         Err(_) => return Index::Unread,
     };
-    cut(text, whole)
+    // Its controls left out but lines and tabs, as a NUL would end the
+    // variable it may go in.
+    let text: String = (text.chars())
+        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .collect();
+    cut(&text, whole)
 }
 
 /// `text` up to [`INDEX_MOST`] characters, at the last whole line before
 /// the bound when it goes on; `whole` when nothing was left unread.
 fn cut(text: &str, whole: bool) -> Index {
-    let Some((at, _)) = text.char_indices().nth(INDEX_MOST) else {
+    let at = text.char_indices().nth(INDEX_MOST).map(|(at, _)| at);
+    if at.is_none() && whole {
         return Index::Text {
             text: text.to_owned(),
-            cut: !whole,
+            cut: false,
         };
-    };
-    let kept = &text[..at];
+    }
+    let kept = &text[..at.unwrap_or(text.len())];
     let kept = kept.rfind('\n').map_or(kept, |line| &kept[..line]);
     Index::Text {
         text: kept.to_owned(),
@@ -192,28 +197,12 @@ fn longest_run(text: &str, of: char) -> usize {
     longest
 }
 
-/// Adds a line to the day's log of `turn`'s Thread, once it ended as
-/// `state`, if that Thread is an Arc: when, what opened the turn, and the
-/// first line of its last reply. It goes apart from the turn's end, which
-/// never waits for it; a log that cannot be written is said in the
-/// engine's log.
-pub fn log(project: &ModuleProject, turn: &store::Turn, state: TurnState) {
-    let (project, thread, id, agent) = (project.clone(), turn.thread, turn.id, turn.agent);
-    let (opener, from) = (turn.opener, turn.from_thread);
-    tokio::spawn(async move {
-        let ended = Ended {
-            thread,
-            id,
-            agent,
-            opener,
-            from,
-            state,
-        };
-        logged(&project, ended).await;
-    });
-}
+/// The effect that adds a line to an Arc's day log, queued as its turn's
+/// end is written ([`ended`]).
+pub const LOG: &str = "arc-log";
 
 /// A turn that ended, as its log line needs it.
+#[derive(serde::Deserialize, serde::Serialize)]
 struct Ended {
     thread: ThreadId,
     id: crate::model::TurnId,
@@ -221,6 +210,37 @@ struct Ended {
     opener: Opener,
     from: Option<ThreadId>,
     state: TurnState,
+}
+
+/// Queues [`LOG`] for `turn`, which ended now as `state`, if its Thread is
+/// an Arc: as the one place a turn's end is written writes it, whoever
+/// opened the turn, with the state the rules gave it.
+pub fn ended(tx: &mut Tx<'_>, turn: &store::Turn, state: TurnState) -> Result<(), Error> {
+    let arc = store::thread(tx.sql(), turn.thread)?.is_some_and(|thread| !thread.kind.is_task());
+    if !arc {
+        return Ok(());
+    }
+    let ended = Ended {
+        thread: turn.thread,
+        id: turn.id,
+        agent: turn.agent,
+        opener: turn.opener,
+        from: turn.from_thread,
+        state,
+    };
+    tx.enqueue(LOG, &format!("log:{}", turn.id), &ended)
+}
+
+/// The [`LOG`] effect: adds a line to the day's log of the Arc whose turn
+/// ended: when, what opened the turn, and the first line of its last
+/// reply. A log that cannot be written is said in the engine's log, and
+/// the effect is done all the same.
+pub async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
+    match <Ended as serde::Deserialize>::deserialize(&effect.payload) {
+        Ok(ended) => logged(&project, ended).await,
+        Err(error) => tracing::warn!(%error, "an Arc's log line could not be read"),
+    }
+    Outcome::Done
 }
 
 async fn logged(project: &ModuleProject, ended: Ended) {
@@ -400,6 +420,8 @@ mod tests {
             index(data.path(), arc),
             text("# Kept\n- the word is heron\n", false)
         );
+        write(&path, b"a\0b\tc\n");
+        assert_eq!(index(data.path(), arc), text("ab\tc\n", false), "no NUL");
         write(&path, &[0xff, 0xfe, b'x']);
         assert_eq!(index(data.path(), arc), Index::Unread, "not text");
         // A huge one is cut at the last whole line before the bound.

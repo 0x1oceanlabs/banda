@@ -453,10 +453,11 @@ impl Live {
             )));
         }
         // The Arcs' Memory, which every Task of the Project on this
-        // process may write: one process is the Project's (#3626).
+        // process may write: one process is the Project's (#3626). Only
+        // in a trusted one, where an Arc may be.
         let holes = Holes {
             reads: kept::roots(data),
-            writes: crate::memory::hole(data).into_iter().collect(),
+            writes: (crate::memory::hole(data).filter(|_| trusted).into_iter()).collect(),
             ..Holes::default()
         };
         // The Person's GitHub token, which `gh` behind the fence cannot
