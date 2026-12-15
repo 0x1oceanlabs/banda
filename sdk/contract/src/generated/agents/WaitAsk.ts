@@ -32,6 +32,6 @@ every?: string,
  */
 off?: boolean, 
 /**
- * What you will do then, told back to you.
+ * What you'll do then, told back: one line, 200 chars at most.
  */
 to?: string, };
