@@ -112,7 +112,11 @@ export function Overview({
     }[event.key]
     if (to) {
       event.preventDefault()
-      setPicked(Math.max(0, Math.min(found.length - 1, to())))
+      const next = Math.max(0, Math.min(found.length - 1, to()))
+      setPicked(next)
+      // A card the keys pick is in sight; one the mouse picks is already.
+      const cards = grid.current?.querySelectorAll("[data-overview-card]")
+      cards?.[next]?.scrollIntoView({ block: "nearest" })
     } else if (event.key === "Enter") {
       event.preventDefault()
       go(found[at])
