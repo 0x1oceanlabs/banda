@@ -48,7 +48,7 @@ import type {
   Machine,
   PairedDevice,
 } from "@banda/contract/network"
-import { type EngineAt, STOPPED_HERE } from "@banda/core"
+import { type EngineAt, NOT_JOINED_HERE, STOPPED_HERE } from "@banda/core"
 import { Engine, Refused as Refusing } from "@banda/desktop-kit"
 import {
   Console,
@@ -77,7 +77,8 @@ const Running = Schema.fromJsonString(
     port: Schema.Number,
     secret: Schema.String,
     window: Schema.String,
-    // Its door, and the host key it proves there, where it has one.
+    // Its door, and the host key it proves there: none from an engine
+    // older than the door, which the page is not joined to.
     door: Schema.optional(Schema.Number),
     host_key: Schema.optional(Schema.String),
   })
@@ -136,19 +137,26 @@ export class EngineStopped extends Data.TaggedError("EngineStopped")<{
   readonly message: string
 }> {}
 
+/** This window is not paired with its own engine yet, and why: main
+ * tries again meanwhile (P1-12). Its message is what the page says. */
+export class NotJoined extends Data.TaggedError("NotJoined")<{
+  readonly message: string
+}> {}
+
 /** This machine's engine as the page's own connection reaches it, beside
  * what main and its modules read of it (`Engine`). */
 export class OwnEngine extends Context.Service<
   OwnEngine,
   {
     /** Where the engine listens, as `Engine.address` says it; but it says
-     * why not while the engine is stopped, so the page's Panes say so and
-     * nothing waits. */
-    readonly reached: Effect.Effect<EngineAt, EngineStopped>
+     * why not while the engine is stopped, or while this window is not
+     * paired there, so the page's Panes say so and nothing waits. */
+    readonly reached: Effect.Effect<EngineAt, EngineStopped | NotJoined>
     /** Starts an engine that was stopped; running, it changes nothing. */
     readonly start: Effect.Effect<void>
     /** Pairs this window with the running engine anew, as at its start,
-     * and gives the page where it reaches it now: its session ended as
+     * and gives the page where it reaches it once that is done; it does
+     * not wait for it, and `reached` says meanwhile: its session ended as
      * revoked, as after this machine joined a network, which knows this
      * window's key by another id and as another machine's device (ADR
      * 0164). A window removed, here or on another machine, is paired
@@ -197,14 +205,11 @@ export class OwnEngine extends Context.Service<
  * refused where it is not paired there, or its engine stopped. */
 export const deviceOf = (reached: OwnEngine["Service"]["reached"]) =>
   Effect.gen(function* () {
-    const at = yield* Effect.mapError(
-      reached,
-      (stopped) => new Refusing(stopped)
-    )
+    const at = yield* Effect.mapError(reached, (why) => new Refusing(why))
     if (!("door" in at))
       return yield* new Refusing({
         message:
-          "This window is not paired with its own machine's engine, so it keeps no other machine: start Banda again.",
+          "The page served for development reaches its engine as its owner, not as a device, so it keeps no other machine.",
       })
     return at.door.device
   })
@@ -253,8 +258,20 @@ export const engineLayer = (
         onSome: (PATH) => ({ ...env, PATH }),
       })
       const address = yield* SubscriptionRef.make(Option.none<Address>())
-      // Where the page reaches it, once the window is paired or not.
+      // Where the page reaches it, once the window is paired there.
       const forPage = yield* SubscriptionRef.make(Option.none<EngineAt>())
+      // Why it is not paired there yet, while main tries again.
+      const notJoined = yield* SubscriptionRef.make(Option.none<string>())
+      /** Says why it is not paired, in the log once for each new why. */
+      const notPaired = (why: string) =>
+        SubscriptionRef.getAndSet(notJoined, Option.some(why)).pipe(
+          Effect.flatMap((was) =>
+            Option.getOrUndefined(was) === why
+              ? Effect.void
+              : Console.error(`banda: ${why}`)
+          )
+        )
+      const scope = yield* Effect.scope
       // The host key the running engine proves at its door.
       let hostKey: string | undefined
       // What the running engine said as it started, which the page's
@@ -289,8 +306,8 @@ export const engineLayer = (
           )
         const { door: port, host_key: proves } = said
         if (port === undefined || proves === undefined)
-          return Console.error(
-            "banda: this machine's engine has no door, so the window waits: start Banda again."
+          return notPaired(
+            `${NOT_JOINED_HERE}: its engine has no door, as one older than this window. Update Banda, then start it again.`
           )
         hostKey = proves
         return Effect.tryPromise((given) =>
@@ -298,26 +315,29 @@ export const engineLayer = (
         ).pipe(
           Effect.timeout(PAIRS_WITHIN),
           Effect.tapError((error) =>
-            Console.error(
-              "banda: the window was not paired with its engine, and tries again:",
-              error
+            notPaired(
+              `${NOT_JOINED_HERE}: ${error._tag === "TimeoutError" ? "its engine did not answer" : String(error.cause instanceof Error ? error.cause.message : error.cause)}. It tries again.`
             )
           ),
-          // Its schedule never ends, so nothing is left to fail.
-          Effect.retry({ schedule: PAIRED_AGAIN }),
-          Effect.orDie,
-          // A run that ended meanwhile is not this one's to say.
+          // Until it is paired, or this run ends.
+          Effect.retry({ schedule: PAIRED_AGAIN, while: () => run === said }),
           Effect.flatMap((device) =>
+            // A run that ended meanwhile is not this one's to say.
             run !== said
               ? Effect.void
-              : SubscriptionRef.set(
-                  forPage,
-                  Option.some<EngineAt>({
-                    url: `ws://127.0.0.1:${port}/ws`,
-                    door: { device, hostKey: proves },
-                  })
+              : Effect.andThen(
+                  SubscriptionRef.set(notJoined, Option.none()),
+                  SubscriptionRef.set(
+                    forPage,
+                    Option.some<EngineAt>({
+                      url: `ws://127.0.0.1:${port}/ws`,
+                      door: { device, hostKey: proves },
+                    })
+                  )
                 )
-          )
+          ),
+          // A run that ended is no one's to pair.
+          Effect.ignore
         )
       }
       /** The first line of a run: where it listens, and the door. */
@@ -365,10 +385,11 @@ export const engineLayer = (
             Effect.andThen(Effect.never),
             Effect.scoped,
             Effect.ensuring(
-              Effect.andThen(
+              Effect.all([
                 SubscriptionRef.set(address, Option.none()),
-                SubscriptionRef.set(forPage, Option.none())
-              ).pipe(
+                SubscriptionRef.set(forPage, Option.none()),
+                SubscriptionRef.set(notJoined, Option.none()),
+              ]).pipe(
                 Effect.andThen(
                   Effect.sync(() => {
                     hostKey = undefined
@@ -411,10 +432,17 @@ export const engineLayer = (
         )
       )
       yield* Effect.addFinalizer(() => Effect.sync(() => client?.close()))
-      const reached = Effect.raceFirst(
-        known(forPage).pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
-        whenDown
+      // Not paired yet: the page hears why, and asks again later.
+      const whenNotJoined = known(notJoined).pipe(
+        Stream.runHead,
+        Effect.map(Option.getOrThrow),
+        Effect.flatMap((message) => Effect.fail(new NotJoined({ message })))
       )
+      const reached = Effect.raceAllFirst([
+        known(forPage).pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
+        whenDown,
+        whenNotJoined,
+      ])
       /** Asks `ask` of the engine as this window's device; refused with
        * `words` and the engine's. */
       const asDevice = <A>(
@@ -439,7 +467,11 @@ export const engineLayer = (
           if (!key || now === undefined) return Effect.void
           // As at the start: it says it is this machine's own window again,
           // as the network had it as another's or removed it.
-          return forThePage(now)
+          // Asked again from here on, not with the old device.
+          return SubscriptionRef.set(forPage, Option.none()).pipe(
+            Effect.andThen(Effect.forkIn(forThePage(now), scope)),
+            Effect.asVoid
+          )
         }),
         sign: (message: string) =>
           key && hostKey !== undefined && helloTo(message, hostKey)

@@ -1743,6 +1743,35 @@ test("this machine's engine, stopped as the device says, shows stopped until the
   expect(wake).toHaveBeenCalledTimes(1)
 })
 
+test("a window's own engine it could not join yet is away in the device's words, and asked again soon, as the device tries again", async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal("WebSocket", Socket)
+  Socket.opened = []
+  const words =
+    "This window could not join Banda here: no network. It tries again."
+  let joined = false
+  const own = ownEngineOf(() =>
+    joined
+      ? Promise.resolve({ url: "ws://127.0.0.1:1/here", secret: "s" })
+      : Promise.reject(
+          new Error(
+            `Error invoking remote method 'engine': NotJoined: ${words}`
+          )
+        )
+  )
+  await vi.advanceTimersByTimeAsync(0)
+  expect(own.status.state).toBe("away")
+  await expect(
+    own.command("projects.create", { name: "Not now" })
+  ).rejects.toMatchObject({ name: "Unreachable", host: HERE, message: words })
+  // Joined meanwhile: asked again, it connects.
+  joined = true
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(Socket.opened).toHaveLength(1)
+  own.close()
+  vi.useRealTimers()
+})
+
 test("a window's own engine is away, in this machine's words, where the device says it is stopped; any other failure it tries again", async () => {
   vi.stubGlobal("WebSocket", Socket)
   const stopped = ownEngineOf(() =>
