@@ -51,6 +51,7 @@ import {
   type EngineAt,
   HERE,
   type HostState,
+  type NotLetIn,
   sameData,
   STOPPED_HERE,
 } from "@banda/core"
@@ -157,10 +158,21 @@ export class EngineStopped extends Data.TaggedError("EngineStopped")<{
 const NOT_JOINED_HERE = "Banda on this machine has not let this window in"
 
 /** This window was not let in at its own engine's door, in the words
- * the page shows (P1-12). */
+ * the page shows (P1-12), and why, for its card (#3591). */
 export class NotJoined extends Data.TaggedError("NotJoined")<{
   readonly message: string
+  readonly notLetIn: NotLetIn
 }> {}
+
+/** Why a try at pairing failed, by what failed it (#3591): a key
+ * paired already as another device is refused as a conflict. */
+export const notLetInBy = (error: unknown): NotLetIn => ({
+  cause:
+    error instanceof EngineRefused && error.refusal.code === "conflict"
+      ? "taken"
+      : "other",
+  said: error instanceof Error ? error.message : String(error),
+})
 
 /** This machine's engine as the page's own connection reaches it, beside
  * what main and its modules read of it (`Engine`). */
@@ -294,8 +306,8 @@ export const engineLayer = (
       const pairing = yield* FiberHandle.make()
       /** Says why this window is not paired, and `then` what to do, to
        * the page and, once for each new why, to the log. */
-      const notPaired = (why: string, then = TRIES_AGAIN) => {
-        const message = `${NOT_JOINED_HERE}: ${why.replace(/\.?$/, ".")} ${then}`
+      const notPaired = ({ cause, said }: NotLetIn, then = TRIES_AGAIN) => {
+        const message = `${NOT_JOINED_HERE}: ${said.replace(/\.?$/, ".")} ${then}`
         return SubscriptionRef.get(forPage).pipe(
           Effect.flatMap((was) =>
             Option.exists(
@@ -306,7 +318,9 @@ export const engineLayer = (
               : Effect.andThen(
                   SubscriptionRef.set(
                     forPage,
-                    Option.some(new NotJoined({ message }))
+                    Option.some(
+                      new NotJoined({ message, notLetIn: { cause, said } })
+                    )
                   ),
                   Console.error(`banda: ${message}`)
                 )
@@ -340,20 +354,23 @@ export const engineLayer = (
         const { door: port, host_key: proves } = said
         if (port === undefined || proves === undefined)
           return notPaired(
-            "its engine is older than this window",
+            { cause: "older", said: "its engine is older than this window" },
             "Quit Banda and open it again."
           )
         hostKey = proves
         return Effect.tryPromise({
           try: (given) => paired(clientNow(), key, given),
-          catch: (error) =>
-            error instanceof Error ? error.message : String(error),
+          catch: notLetInBy,
         }).pipe(
           Effect.timeoutOrElse({
             duration: PAIRS_WITHIN,
-            orElse: () => Effect.fail("its engine did not answer."),
+            orElse: () =>
+              Effect.fail<NotLetIn>({
+                cause: "silent",
+                said: "its engine did not answer.",
+              }),
           }),
-          Effect.tapError(notPaired),
+          Effect.tapError((why) => notPaired(why)),
           // Its schedule never ends: the run's end interrupts it.
           Effect.retry({ schedule: PAIRED_AGAIN }),
           Effect.orDie,
@@ -490,7 +507,12 @@ export const engineLayer = (
               onNone: (): HostState => ({ name: HERE, state: "connecting" }),
               onSome: (at): HostState =>
                 at instanceof NotJoined
-                  ? { name: HERE, state: "refused", why: at.message }
+                  ? {
+                      name: HERE,
+                      state: "refused",
+                      why: at.message,
+                      notLetIn: at.notLetIn,
+                    }
                   : { name: HERE, state: "live", ...none, own: none },
             })
       }
