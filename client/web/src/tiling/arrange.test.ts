@@ -153,8 +153,14 @@ describe("viewOf", () => {
       group: "g",
     }))
     const list = [{ ...current(state), columns }, ...state.list.slice(1)]
+    // A card with no two sides gives none whole (#3315).
+    expect(sideWhole({ ...state, list }, false)).toEqual({ ...state, list })
     // The focus is in the second column: it has the card.
     const whole = sideWhole({ ...state, list })
+    // Narrow, the card takes it back still.
+    expect(
+      current(sideWhole(whole, false)).columns.some((column) => column.whole)
+    ).toBe(false)
     expect(viewOf(whole).whole).toEqual([columns[1].id])
     const kept = drawn(whole)
     expect(current(kept).columns.map((column) => column.whole)).toEqual([
