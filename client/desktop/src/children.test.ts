@@ -291,9 +291,10 @@ it.live(
       )
       // The page is told so, why, and in the same words.
       expect(yield* own.here).toEqual({
-        state: "not-let-in",
-        why: "older",
-        words: why.message,
+        name: "",
+        state: "refused",
+        why: why.message,
+        cause: "older",
       })
       const refused = yield* Effect.flip(
         own.sign("banda-door/hello/1\nn\nH0ST\napp://banda\nm")
@@ -313,8 +314,9 @@ it.live(
       expect(why).toBeInstanceOf(NotJoined)
       expect(why.message).toContain("its engine did not answer.")
       expect(yield* own.here).toMatchObject({
-        state: "not-let-in",
-        why: "silent",
+        name: "",
+        state: "refused",
+        cause: "silent",
       })
       // What main asks as this device waits for the pairing instead.
       expect(
@@ -340,19 +342,20 @@ it("a pairing refused as the window's key is paired already is taken; any other 
 })
 
 it.live(
-  "the engine says how it is for the page as it changes: starting, then live once the page has its address",
+  "the engine is told to the page as this machine with no name: live once the page has its address",
   () =>
     Effect.gen(function* () {
       const own = yield* OwnEngine
-      const said = yield* Effect.forkChild(
-        own.heres.pipe(Stream.take(2), Stream.runCollect)
-      )
       yield* own.reached
-      expect(yield* Fiber.join(said)).toEqual([
-        { state: "starting" },
-        { state: "live" },
-      ])
-      expect(yield* own.here).toEqual({ state: "live" })
+      const live = {
+        name: "",
+        state: "live",
+        build: null,
+        version: null,
+        own: { build: null, version: null },
+      }
+      expect(yield* own.here).toEqual(live)
+      expect(yield* own.heres.pipe(Stream.runHead)).toEqual(Option.some(live))
     }).pipe(
       Effect.provide(
         engineLayer().pipe(

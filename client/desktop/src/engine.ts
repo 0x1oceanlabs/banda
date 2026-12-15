@@ -48,7 +48,8 @@ import type {
 } from "@banda/contract/network"
 import {
   type EngineAt,
-  type HereState,
+  HERE,
+  type HostState,
   type NotLetIn,
   STOPPED_HERE,
 } from "@banda/core"
@@ -179,11 +180,12 @@ export class OwnEngine extends Context.Service<
     /** Where it is reached once this window is paired there, which it
      * waits for; but why not while the engine is stopped. */
     readonly joined: Effect.Effect<EngineAt, EngineStopped>
-    /** How the engine is for the page now (#3583), and each time it
-     * changes: what the page shows of this machine, asked of main and
-     * not guessed from its own connection. */
-    readonly here: Effect.Effect<HereState>
-    readonly heres: Stream.Stream<HereState>
+    /** This machine's engine as the page is told it with the other
+     * machines, with no name (#3583), now and as it changes: starting
+     * (connecting), live, stopped, or refused as it has not let this
+     * window in, and why. Not guessed by the page from its connection. */
+    readonly here: Effect.Effect<HostState>
+    readonly heres: Stream.Stream<HostState>
     /** Starts an engine that was stopped; running, it changes nothing. */
     readonly start: Effect.Effect<void>
     /** Pairs this window with the running engine anew, as at its start,
@@ -499,16 +501,23 @@ export const engineLayer = (
       const hereOf = (
         stopped: boolean,
         at: Option.Option<EngineAt | NotJoined>
-      ): HereState =>
-        stopped
-          ? { state: "stopped" }
+      ): HostState => {
+        const none = { build: null, version: null }
+        return stopped
+          ? { name: HERE, state: "stopped" }
           : Option.match(at, {
-              onNone: () => ({ state: "starting" }),
+              onNone: () => ({ name: HERE, state: "connecting" }),
               onSome: (at) =>
                 at instanceof NotJoined
-                  ? { state: "not-let-in", why: at.why, words: at.message }
-                  : { state: "live" },
+                  ? {
+                      name: HERE,
+                      state: "refused",
+                      why: at.message,
+                      cause: at.why,
+                    }
+                  : { name: HERE, state: "live", ...none, own: none },
             })
+      }
       const here = Effect.zipWith(
         SubscriptionRef.get(down),
         SubscriptionRef.get(forPage),

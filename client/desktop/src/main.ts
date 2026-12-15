@@ -39,7 +39,7 @@ import { Effect, Layer, ManagedRuntime, Stream } from "effect"
 import { Engine, serve, tellPage } from "@banda/desktop-kit"
 import { actsAnswers } from "./acts"
 import { BRIDGE } from "./bridge"
-import { engineLayer, OwnEngine, Stop } from "./engine"
+import { engineLayer, Stop } from "./engine"
 import { windowKey } from "./key"
 import { loginPath } from "./login"
 import { firstLook, lookLayer } from "./look"
@@ -57,7 +57,7 @@ import { hasIcon } from "./tray"
 import { statusLayer } from "./status"
 import { forwardAnswer, reaching } from "./forward"
 import { Hosts, onBack } from "./hosts"
-import { machinesAnswers } from "./machines"
+import { machinesAnswers, machinesChanges } from "./machines"
 import { problemsAnswers, startLog, watchProblems } from "./problems"
 import { Editors } from "./editors"
 import { roadLayer } from "./road"
@@ -268,29 +268,15 @@ if (process.env.APPIMAGE_EXIT_AFTER_INSTALL === "true") {
 
 async function ready(): Promise<void> {
   listShortcut()
-  // Each window hears how the other machines are (hosts.ts).
+  // Each window hears how the other machines are (hosts.ts), and this
+  // one's own engine (#3583).
   runtime.runFork(
-    Hosts.use((hosts) =>
-      hosts.changes.pipe(
-        Stream.runForEach((now) =>
-          Effect.sync(() => {
-            for (const shown of [windows?.main(), ...(popped?.windows() ?? [])])
-              tellPage(shown?.webContents, BRIDGE.hosts.listen, now)
-          })
-        )
-      )
-    )
-  )
-  // And how this machine's engine is for them (#3583).
-  runtime.runFork(
-    OwnEngine.use((engine) =>
-      engine.heres.pipe(
-        Stream.runForEach((now) =>
-          Effect.sync(() => {
-            for (const shown of [windows?.main(), ...(popped?.windows() ?? [])])
-              tellPage(shown?.webContents, BRIDGE.here.listen, now)
-          })
-        )
+    machinesChanges.pipe(
+      Stream.runForEach((now) =>
+        Effect.sync(() => {
+          for (const shown of [windows?.main(), ...(popped?.windows() ?? [])])
+            tellPage(shown?.webContents, BRIDGE.hosts.listen, now)
+        })
       )
     )
   )

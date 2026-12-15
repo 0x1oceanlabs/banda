@@ -19,7 +19,6 @@ import type {
   EngineAt,
   DoorFound,
   RelayRefused,
-  HereState,
   HostEntry,
   HostState,
   HostTest,
@@ -42,15 +41,9 @@ export const BRIDGE = bridge({
   engine: invoke<[], EngineAt>(),
   /** This device's signature of the page's `hello` to that door. */
   sign: invoke<[message: string], string>(),
-  /** This machine's engine as main says it (#3583): starting, live,
-   * stopped, or not letting this window in, and why. */
-  here: {
-    current: invoke<[], HereState>(),
-    /** Calls `listener` with it each time it changes. */
-    listen: push<HereState>(),
-  },
   /** The other machines in `hosts.toml`, as the window reaches them over
-   * ssh (ADR 0081, decision 4), with no secret. */
+   * ssh (ADR 0081, decision 4), with no secret; first, this machine's
+   * own engine, with no name, as main has it (#3583). */
   hosts: {
     current: invoke<[], HostState[]>(),
     /** Calls `listener` with them each time one changes. */

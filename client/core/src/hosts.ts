@@ -35,7 +35,7 @@ import {
   type Power,
 } from "@banda/contract/machines"
 import { isReleased, numberOf } from "@banda/contract/version"
-import type { HereState, HostState } from "./device"
+import type { HostState } from "./device"
 import { type DirectoryMemory, inWindow, type Placed } from "./directory"
 import { HERE, paneHost, type PaneState, withHost } from "./pane"
 import { clock, tickingClock } from "./time"
@@ -59,16 +59,10 @@ export type HostsDevice = {
   /** No one but a host's own connection says whether it answers, as in
    * a browser, with no desktop to say so: one that stays lost is away. */
   alone?: boolean
-  /** This machine's engine as the desktop says it (#3583): `now`, and
-   * `follow`, which hands `take` each change and returns how to stop.
-   * None in a browser, whose page only its connection tells. */
-  here?: HereDevice
-}
-
-/** How the desktop tells the page of this machine's engine. */
-export type HereDevice = {
-  now: () => Promise<HereState>
-  follow: (take: (state: HereState) => void) => () => void
+  /** This machine's own engine as the desktop says it now (#3583),
+   * with the hosts it follows; none in a browser, whose page only its
+   * connection tells. */
+  here?: () => Promise<HostState | undefined>
 }
 
 /**
@@ -131,12 +125,12 @@ export const STOPPED_HERE = "Banda is stopped on this machine"
  * as another machine's does. Where the desktop refuses its address, it
  * says why (`here`): stopped, it is away until the Person starts it
  * (`KeptHosts.start`); not let in, until the desktop says it is live
- * (`KeptHosts.follow` wakes it).
+ * (`KeptHosts.take` wakes it).
  */
 export const ownEngine = (
   address: () => Promise<Address>,
   pair?: () => Promise<void>,
-  here?: HereDevice
+  here?: HostsDevice["here"]
 ): Engine => {
   const away = (why: string) =>
     new Unreachable(HERE, why, { machine: THIS_MACHINE.name })
@@ -144,9 +138,9 @@ export const ownEngine = (
   // says why.
   const reached = () =>
     address().catch(async (error: unknown) => {
-      const now = await here?.now().catch(() => undefined)
+      const now = await here?.().catch(() => undefined)
       if (now?.state === "stopped") throw away(STOPPED_HERE)
-      if (now?.state === "not-let-in") throw away(now.words)
+      if (now?.state === "refused") throw away(now.why)
       throw error
     })
   const engine: Engine = new Engine(reached, {
@@ -401,6 +395,8 @@ export class KeptHosts implements Readable<readonly Shown[]> {
   readonly #powers = new Map<string, { engine: Engine; stop: () => void }>()
   /** The hosts as the desktop told them last. */
   #told: readonly HostState[] = []
+  /** This machine's own engine as the desktop told it last. */
+  #hereTold: HostState | undefined
   /** The build each host's engine said of itself, as its welcome has it. */
   readonly #builds = new Map<
     string,
@@ -610,19 +606,12 @@ export class KeptHosts implements Readable<readonly Shown[]> {
       if (status.state === "open") this.#sendWaiting()
     })
     const stale = engine?.watchStale(() => this.#judgeHere())
-    // As the desktop says its engine changed, but stopped, which waits
-    // for the Person, it is asked again at once: let in, it connects; not
-    // let in, it says the desktop's new why.
-    const said = this.#device.here?.follow((now) => {
-      if (now.state !== "stopped") engine?.wake()
-    })
     return () => {
       hosts?.()
       waiting()
       named?.()
       status?.()
       stale?.()
-      said?.()
     }
   }
 
@@ -636,7 +625,17 @@ export class KeptHosts implements Readable<readonly Shown[]> {
    * (stale) shows away, as of when it was last heard, and its engine stays
    * open to hear it answer.
    */
-  take(hosts: readonly HostState[], at = Date.now()): void {
+  take(told: readonly HostState[], at = Date.now()): void {
+    // This machine's own, first where the desktop says it (#3583): as it
+    // changes, but to stopped, which waits for the Person, its engine is
+    // asked again at once: let in, it connects; not let in, it says the
+    // desktop's new why.
+    const here = told.find((one) => one.name === HERE)
+    if (here && !sameData(here, this.#hereTold)) {
+      this.#hereTold = here
+      if (here.state !== "stopped") this.#here?.wake()
+    }
+    const hosts = told.filter((one) => one.name !== HERE)
     this.#told = hosts
     const was = new Map(this.get().map((one) => [one.name, one]))
     const now = hosts

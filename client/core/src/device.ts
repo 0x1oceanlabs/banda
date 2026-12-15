@@ -91,7 +91,14 @@ export type HostState = {
     }
   | { state: "away"; why: string }
   | { state: "stopped" }
-  | { state: "refused"; why: string }
+  | {
+      state: "refused"
+      why: string
+      /** This machine's own, as the desktop tells it with the others
+       * (#3583): why it has not let this window in, which the desktop
+       * tries again by itself. */
+      cause?: NotLetIn
+    }
 )
 
 /** Why Banda on this machine has not let its own window in at its door
@@ -99,17 +106,6 @@ export type HostState = {
  * window's key is paired there as another device; it did not answer in
  * time; or it refused for another reason. */
 export type NotLetIn = "older" | "taken" | "silent" | "other"
-
-/** This machine's engine as the desktop says it to its page (#3583):
- * starting, or pairing this window; live, in the page's reach; stopped
- * as asked, until the Person starts it; or not letting this window in,
- * why, and in the words the page shows. Not let in, the desktop tries
- * again by itself. */
-export type HereState =
-  | { state: "starting" }
-  | { state: "live" }
-  | { state: "stopped" }
-  | { state: "not-let-in"; why: NotLetIn; words: string }
 
 /** A machine of `hosts.toml`: this device's key for it, where ssh goes
  * or where its door is served, one at least, and the `banda` it runs
