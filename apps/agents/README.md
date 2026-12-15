@@ -1089,7 +1089,11 @@ PR.
   does: `carry` answers `Outcome::Behind` at its first try while an
   earlier row of its key is in `agents_queued`, and carries nothing.
   It wakes with the held one and goes after it, and is not delivered
-  with it once that machine leaves the network. Two limits: the order
+  with it once that machine leaves the network. In a Project restored or
+  moved from its file, one that was queued as the file was made is not
+  delivered there: the kernel settles it as abandoned once, as the
+  Project lands (#3555), and its Agent is told it stays where the
+  Project was (#3653). Two limits: the order
   is of messages sent one after another, as two sent at once take the
   road together; and a message goes by itself where the engine
   restarted in the moment it asked, or the held one woke in that moment

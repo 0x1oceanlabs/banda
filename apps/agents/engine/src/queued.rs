@@ -199,8 +199,8 @@ pub(crate) async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
 }
 
 /// Tells the Agent whose message did not arrive, past
-/// [`elsewhere::WAITS_FOR`] or held for a machine that left the network,
-/// that it was not delivered.
+/// [`elsewhere::WAITS_FOR`], held for a machine that left the network, or
+/// left behind as its Project came from a file, that it was not delivered.
 pub(crate) fn settle(tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Result<(), Error> {
     let Ok(Ask { id, asked, .. }) = serde_json::from_value::<Ask>(effect.payload.clone()) else {
         return Ok(());
