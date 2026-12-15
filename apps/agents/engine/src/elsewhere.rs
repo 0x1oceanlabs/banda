@@ -766,15 +766,16 @@ pub async fn watch(
     agent: AgentId,
     project: ProjectId,
     thread: ThreadId,
+    to: Option<String>,
 ) -> Result<Waiting, Refusal> {
     let here = call.project();
     let author = call.participant();
     // Kept here first: news of a wait this Project has not kept yet is
-    // dropped as it arrives.
+    // dropped as it arrives. Its words stay here.
     let own = call
         .command(move |tx| {
             let own = rules::message::own_thread(store::thread_of(tx.sql(), agent)?)?;
-            waits::on_task_elsewhere(tx, author, own, thread)?;
+            waits::on_task_elsewhere(tx, author, own, thread, to.as_deref())?;
             Ok(own)
         })
         .await?;
@@ -828,7 +829,11 @@ pub async fn watched(call: Call, watched: Watched) -> Result<Waiting, Refusal> {
         }
         store::keep_watcher(tx.sql(), thread, watcher)?;
         let goes_on = store::goes_on(tx.sql(), thread)?;
-        Ok(Waiting { goes_on, at: None })
+        Ok(Waiting {
+            goes_on,
+            at: None,
+            waits: None,
+        })
     })
     .await
 }

@@ -2807,6 +2807,22 @@ pub fn keep_wait(
     Ok(changed > 0)
 }
 
+/// Keeps what `thread`'s Agent means to do as its wait on `subject` of
+/// `source`'s facts ends, its own words (#3446): said back to it then,
+/// in that Task alone.
+pub fn keep_words(
+    sql: &Connection,
+    thread: ThreadId,
+    (source, subject): (&str, &str),
+    words: &str,
+) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_waits SET words = ?4 WHERE thread = ?1 AND source = ?2 AND subject = ?3",
+        params![thread, source, subject, words],
+    )?;
+    Ok(())
+}
+
 /// News of `subject` of `source`'s facts came at `now`: the time of each
 /// wait on it starts again.
 pub fn renew_waits(sql: &Connection, source: &str, subject: &str, now: i64) -> Result<(), Error> {
@@ -2844,19 +2860,18 @@ pub fn waits(sql: &Connection, thread: ThreadId) -> Result<Vec<WaitsOn>, Error> 
     Ok(all.into_iter().map(|(on, ..)| on).collect())
 }
 
+/// One of a Task's waits: what it is on, how long it lasts and until
+/// when, in milliseconds, and what its Agent meant to do as it ends.
+pub type Wait = (WaitsOn, i64, i64, Option<String>);
+
 /// The waits of `thread` whose time is up at `now`, as [`waits`] says
-/// them, each with how long it lasted and when it was up, in
-/// milliseconds.
-pub fn waits_up(
-    sql: &Connection,
-    thread: ThreadId,
-    now: i64,
-) -> Result<Vec<(WaitsOn, i64, i64)>, Error> {
+/// them, each with how long it lasted, when it was up and its words.
+pub fn waits_up(sql: &Connection, thread: ThreadId, now: i64) -> Result<Vec<Wait>, Error> {
     let mut statement = sql.prepare_cached(
         "SELECT w.source, w.subject,
             COALESCE(w.label, NULLIF(t.title, ''),
                 CASE WHEN t.id IS NOT NULL THEN ?3 WHEN w.source = ?2 THEN ?4 ELSE w.subject END),
-            w.set_at, COALESCE(w.lasts, 0), COALESCE(w.until, 0)
+            w.set_at, COALESCE(w.lasts, 0), COALESCE(w.until, 0), w.words
          FROM agents_waits w
          LEFT JOIN agents_threads t ON w.source = ?2 AND t.id = w.subject
          WHERE w.thread = ?1 AND COALESCE(w.until, 0) <= ?5 ORDER BY w.set_at, w.rowid",
@@ -2871,18 +2886,19 @@ pub fn waits_up(
                 label: row.get(2)?,
                 since: row.get(3)?,
             };
-            Ok((on, row.get(4)?, row.get(5)?))
+            Ok((on, row.get(4)?, row.get(5)?, row.get(6)?))
         },
     )?;
     Ok(waits.collect::<Result<_, _>>()?)
 }
 
-pub type Waiter = (ThreadId, Option<String>);
+pub type Waiter = (ThreadId, Option<String>, Option<String>);
 /// The Tasks that wait on `subject` of `source`'s facts, the first to
-/// wait first, each with its wait's label, if its App gave one.
+/// wait first, each with its wait's label, if its App gave one, and what
+/// its Agent meant to do as it ends, if it said.
 pub fn waiting(sql: &Connection, source: &str, subject: &str) -> Result<Vec<Waiter>, Error> {
     let mut statement = sql.prepare(
-        "SELECT thread, label FROM agents_waits WHERE source = ?1 AND subject = ?2 ORDER BY set_at, rowid",
+        "SELECT thread, label, words FROM agents_waits WHERE source = ?1 AND subject = ?2 ORDER BY set_at, rowid",
     )?;
     let threads = statement.query_map(params![source, subject], |row| row.try_into())?;
     Ok(threads.collect::<Result<_, _>>()?)

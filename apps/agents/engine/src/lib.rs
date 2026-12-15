@@ -882,7 +882,7 @@ banda_kernel::methods! {
         /// poll. `goes_on`: a turn of it goes on now. What you `send` a
         /// Task answers by itself. Or a time (`at`, `after`, `every`; `off`
         /// ends them): Banda starts your turn then, which `later` never
-        /// does.
+        /// does. Asked nothing, it reads your waits: do after a summary.
         command wait(WaitAsk) -> Waiting, Write, tool "wait";
         /// Marks that its Person saw a Thread wake by itself, or dismissed
         /// that it did (ADR 0074): its row no longer says it woke, and,
@@ -2305,8 +2305,11 @@ impl Agents {
             ));
         };
         match wait.asked(banda_kernel::now_ms())? {
-            Asked::Task(project, thread) => talk::wait(&call, agent, (project, thread)).await,
+            Asked::Task(project, thread, to) => {
+                talk::wait(&call, agent, (project, thread, to)).await
+            }
             Asked::Time(time) => waits::timed(&call, agent, time).await,
+            Asked::Read => waits::read(&call, agent).await,
         }
     }
 
