@@ -25,26 +25,25 @@ import { Hosts } from "../hosts"
 
 /** The page's origin; the engine lets it in (kernel/src/api.rs, APP_ORIGIN). */
 const ORIGIN = "app://banda"
-/** The Vite server's own origin, as `pnpm --filter @banda/desktop dev`
- * starts it. */
+/** The Vite server's own origin: `server.port` in client/web's
+ * vite.config.ts, and `dev` in client/desktop's package.json. */
 const DEV_ORIGIN = "http://localhost:5173"
 
 /**
  * The page served for development: `page`, where the window is not
  * packaged and `page` is at the Vite server's own origin; else none, and
  * the window loads Banda's own page. Decided by the build, so a packaged
- * window ignores every variable: no other page ever gets the engine, and
- * only this one gets its owner's secret (`DevAt`, P1-12).
+ * window ignores every variable, and only this page gets the engine's
+ * owner secret (`DevAt`).
  */
 export function devPage(
   packaged: boolean,
   page: string | undefined
 ): string | undefined {
-  if (packaged || page === undefined || !URL.canParse(page)) return undefined
-  return new URL(page).origin === DEV_ORIGIN ? page : undefined
+  if (packaged || !page) return undefined
+  return URL.parse(page)?.origin === DEV_ORIGIN ? page : undefined
 }
 
-/** This window's page served for development, if any. */
 export const DEV_PAGE = devPage(app.isPackaged, process.env.BANDA_PAGE)
 /** Where the windows load the page from. */
 export const PAGE = DEV_PAGE ?? `${ORIGIN}/index.html`

@@ -64,7 +64,6 @@ export {
   shownOf,
   UNKNOWN,
   ownEngine,
-  NOT_JOINED_HERE,
   STOPPED_HERE,
   waitedName,
   THIS_MACHINE,

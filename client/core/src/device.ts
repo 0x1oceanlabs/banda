@@ -30,7 +30,7 @@ export type BytesUse = Params<"bytes.issue">["use"] | "upload"
 export type EngineAt = { url: string; latency?: number } & (DoorAt | DevAt)
 
 /** At the engine's door, as a device. */
-export type DoorAt = { door: { device: string; hostKey: string } }
+type DoorAt = { door: { device: string; hostKey: string } }
 
 /**
  * By the owner's secret: given only to the page served for development
