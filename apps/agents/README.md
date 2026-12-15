@@ -286,7 +286,9 @@ PR.
   Thread's steering), and what the Agent says of it follows it in the
   Thread. Queue has it wait for a turn of its own. Enter does one of the
   two, Send now unless `agents.toml` says `enter = "queue"` (the settings'
-  Agents writes it), and Ctrl+Enter the other. A
+  Agents writes it), and Ctrl+Enter the other. A click on the send
+  button follows Enter. Ctrl+click does the other, including on macOS
+  where Command+click also works. A
   message the turn cannot take, as when it just ended or a Person stopped
   it, waits for its own turn instead; a Harness that cannot steer stops its
   turn for it, and says so. A message sent into a turn whose Harness still
