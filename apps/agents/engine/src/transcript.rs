@@ -1153,11 +1153,10 @@ mod tests {
 
     #[test]
     fn what_comes_goes_and_is_told_otherwise_is_named_by_its_name_alone() {
-        let of = |list: &[(&str, &str)]| {
-            list.iter()
-                .map(|(name, text)| (name.to_string(), *text))
-                .collect::<Vec<_>>()
-        };
+        fn of(list: &[(&str, &str)]) -> Vec<(String, String)> {
+            let owned = |(name, text): &(&str, &str)| (name.to_string(), text.to_string());
+            list.iter().map(owned).collect()
+        }
         let before = of(&[("compact", "a"), ("review", "b"), ("init", "c")]);
         let now = of(&[("init", "c"), ("compact", "a2"), ("plan", "d")]);
         let names = told_apart(&before, &now, |(name, _)| name).unwrap();
