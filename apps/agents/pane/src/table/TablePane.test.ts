@@ -20,7 +20,8 @@ test("a reply's table is looked at in Quick Look, and kept as a Pane only when a
       kind: "agents.table",
       args: { thread: "t", entry: "e", nth: 1 },
     }),
-    R1
+    R1,
+    { whole: false }
   )
 
   const kept = windowOf()
@@ -59,11 +60,30 @@ test("a Thread looks at its tables through the action, as an Agent or the CLI wo
   look({ thread: "t", entry: "e", nth: 2 })
   look({ thread: "t", entry: "e", nth: 0 }, true)
   expect(run.mock.calls).toEqual([
-    ["agents.table.show", { thread: "t", entry: "e", nth: 2, project: R1 }],
+    [
+      "agents.table.show",
+      { thread: "t", entry: "e", nth: 2, project: R1, whole: true },
+    ],
     [
       "agents.table.show",
       { thread: "t", entry: "e", nth: 0, project: R1, keep: true },
     ],
   ])
   expect(tablesThrough(undefined, R1)).toBeNull()
+})
+
+test("a chat's table is looked at over the whole window, as its host asks (#3671)", () => {
+  const whole = windowOf()
+  showTable.run(whole.window, {
+    thread: "t",
+    entry: "e",
+    nth: 1,
+    project: R1,
+    whole: true,
+  })
+  expect(whole.peek).toHaveBeenCalledWith(
+    expect.objectContaining({ kind: "agents.table" }),
+    R1,
+    { whole: true }
+  )
 })
