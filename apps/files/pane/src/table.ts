@@ -273,19 +273,14 @@ export function sortedRows(rows: readonly string[][], sort: Sort): string[][] {
   if (header === undefined) return []
   const keyed = body.map((row) => {
     const cell = row[sort.column]?.trim() ?? ""
-    return { row, cell, value: NUMBER.test(cell) ? numberOf(cell) : NaN }
+    const number = NUMBER.test(cell)
+    return { row, cell, number, value: number ? numberOf(cell) : 0 }
   })
   const way = sort.down ? -1 : 1
   keyed.sort((a, b) => {
     if (!a.cell || !b.cell) return (a.cell ? 0 : 1) - (b.cell ? 0 : 1)
-    const numbers =
-      Number(Number.isNaN(a.value)) - Number(Number.isNaN(b.value))
-    const by =
-      numbers !== 0
-        ? numbers
-        : Number.isNaN(a.value)
-          ? words.compare(a.cell, b.cell)
-          : a.value - b.value
+    if (a.number !== b.number) return (a.number ? -1 : 1) * way
+    const by = a.number ? a.value - b.value : words.compare(a.cell, b.cell)
     return by * way
   })
   return [header, ...keyed.map(({ row }) => row)]
