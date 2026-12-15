@@ -112,7 +112,10 @@ export function Watched({
   /** What the field held as it was read last. */
   const held = useRef(HELD)
   const acts = told.phase === "live" && !away && fit !== null
-  const [dropping, dropped] = useDropping(acts)
+  // Rows of Files are dropped on the page, but not while it waits for a
+  // dialog's answer or a file: what waits takes them.
+  const drops = acts && !told.dialog && !told.chooser
+  const [dropping, dropped] = useDropping(drops)
   // A phone's keyboard comes up while the page's focus is where one
   // types, and goes as it leaves (slice 3, pick 3).
   const keyboard = phone && told.typing && acts
@@ -267,11 +270,11 @@ export function Watched({
         {...dropping}
         onDrop={(event) => {
           dropped(event)
-          const to = acts && at(event, false)
+          const to = drops && at(event, false)
           if (!to) return
           const files = filesOf(event.dataTransfer, machine, across)
           if ("why" in files) return void toast.warning(files.why)
-          void said(answer({ kind: "drop", ...to, files: [...files] }))
+          void said(answer({ kind: "drop", ...to, files }))
         }}
         onTouchStart={(event) => touch(event, "start")}
         onTouchMove={(event) => touch(event, "move")}
