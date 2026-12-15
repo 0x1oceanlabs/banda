@@ -22,7 +22,6 @@ import {
   follow,
   type DoorFound,
   type RelayRefused,
-  type HereDevice,
   type HostEntry,
   type HostState,
   type HostTest,
@@ -95,17 +94,10 @@ export const device = {
     get alone(): boolean {
       return !desktop()
     },
-    /** This machine's engine as the desktop says it (#3583); none in a
-     * browser. */
-    get here(): HereDevice | undefined {
-      const here = desktop()?.here
-      return (
-        here && {
-          now: () => here.current(),
-          follow: (take) => here.listen(take),
-        }
-      )
-    },
+    /** This machine's own engine as the desktop says it now, first of
+     * the hosts (#3583); none in a browser. */
+    here: async (): Promise<HostState | undefined> =>
+      (await desktop()?.hosts.current())?.find((one) => one.name === ""),
     /** Hands `take` the hosts now, then each time one changes, until it
      * is stopped. A change told while the first answer was on its way is
      * the newer, so it wins. */

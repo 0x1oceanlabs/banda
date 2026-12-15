@@ -5,7 +5,7 @@
  * starts and stops (hosts.ts, ADR 0081, ADR 0095). The root spreads them
  * into its table.
  */
-import { Effect, Schema } from "effect"
+import { Effect, Schema, Stream } from "effect"
 import {
   type Answers,
   Engine,
@@ -21,11 +21,30 @@ import { ownHands } from "./handed"
 import { Hosts } from "./hosts"
 import { terminalArgs } from "./ssh"
 
+/** The machines as the page is told them: this machine's own engine
+ * first, with no name (#3583), then the other machines. */
+export const machinesNow = Effect.zipWith(
+  OwnEngine.use((engine) => engine.here),
+  Hosts.use((hosts) => hosts.current),
+  (here, hosts) => [here, ...hosts]
+)
+
+/** The same, each time one changes. */
+export const machinesChanges = Stream.unwrap(
+  Effect.gen(function* () {
+    const { heres } = yield* OwnEngine
+    const { changes } = yield* Hosts
+    return Stream.zipLatestWith(heres, changes, (here, hosts) => [
+      here,
+      ...hosts,
+    ])
+  })
+)
+
 /** The parts of the bridge's table answered here. */
 type Machines = Pick<
   typeof BRIDGE,
   | "engine"
-  | "here"
   | "hosts"
   | "hostEngine"
   | "sign"
@@ -59,10 +78,9 @@ export function machinesAnswers(latency: number) {
   return {
     // Stopped, not by Quit Banda, it says so: the page's Panes do too.
     engine: [none, () => OwnEngine.use((engine) => late(engine.reached))],
-    here: { current: [none, () => OwnEngine.use((engine) => engine.here)] },
     // The other machines' engines, through ssh (hosts.ts, ADR 0081), as
     // far as this one's in a test.
-    hosts: { current: [none, () => Hosts.use((hosts) => hosts.current)] },
+    hosts: { current: [none, () => machinesNow] },
     hostEngine: [
       text,
       ([name]) => Hosts.use((hosts) => late(hosts.address(name))),
