@@ -191,7 +191,7 @@ const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
     // task, no Task.
     ("kernel/src/api.rs", 14),
     // A Project's Copies, left out of a bundle and carried with it.
-    ("kernel/src/backup.rs", 15),
+    ("kernel/src/backup.rs", 14),
     // A Task's Copy (ADR 0145): made, named and found.
     ("kernel/src/copies.rs", 17),
     // A Task a machine brings, in a refusal.
@@ -217,9 +217,6 @@ const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
     ("kernel/src/module.rs", 10),
     // A Project's data copied whole into another folder: no Copy.
     ("kernel/src/old.rs", 3),
-    // A store's copy a Project's file carries, its effects abandoned: no
-    // Copy.
-    ("kernel/src/outbox.rs", 3),
     // The Thread and the Copy a pass is for.
     ("kernel/src/passes.rs", 24),
     // A Project's Copies: made, kept, removed and their work counted; and

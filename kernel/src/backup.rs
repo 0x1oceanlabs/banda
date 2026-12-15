@@ -752,7 +752,7 @@ fn copy(path: &Path) -> Result<(i64, Connection), Error> {
         std::time::Duration::ZERO,
         None,
     )?;
-    crate::outbox::abandon_in_copy(&copy)?;
+    crate::outbox::abandon_carried(&copy)?;
     Ok((head, copy))
 }
 

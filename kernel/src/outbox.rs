@@ -36,6 +36,10 @@
 //! as its kind's [`Retry`] says. The rows of effects that settled, and the
 //! receipts, go once the kernel keeps them no longer (`Store::collect`).
 
+mod carried;
+
+pub(crate) use carried::abandon_carried;
+
 use crate::events::json_column;
 use crate::module::Module;
 use crate::project::Project;
@@ -365,7 +369,7 @@ enum Cut {
 /// boot's clock, once: a worker that still runs renews or settles under
 /// its claim, and one that went lets the term run out, or the next restart
 /// cut it short. Then each module hears what a Project's file abandoned
-/// of its effects ([`abandon_in_copy`]). Runs once, while the Project
+/// of its effects ([`carried`]). Runs once, while the Project
 /// opens, before its loop starts and before any worker can reach it.
 pub(crate) async fn recover(project: &Arc<Project>) -> Result<(), Error> {
     let boot = project.boot();
@@ -391,48 +395,7 @@ pub(crate) async fn recover(project: &Arc<Project>) -> Result<(), Error> {
     for claimed in cut {
         cut_short(project, claimed, Cut::Restart).await?;
     }
-    let unheard = project.store().read(unheard).await?;
-    for claimed in unheard {
-        heard(project, claimed).await;
-    }
-    Ok(())
-}
-
-/// The effects abandoned whose modules have not heard it: those a
-/// Project's file carried, which it abandons as it is made.
-fn unheard(sql: &Connection) -> Result<Vec<Claimed>, Error> {
-    claimed_where(sql, "o.state = 'abandoned' AND o.settled_at IS NULL", [])
-}
-
-/// Has the module of an effect abandoned in a Project's file write what
-/// that means here, once: it settles as the module hears it. One of a
-/// module this engine lacks or has turned off, or whose module cannot
-/// write it, stays unheard, for a later open: it holds back nothing, and
-/// never the Project's opening.
-async fn heard(project: &Arc<Project>, claimed: Claimed) {
-    let (id, kept) = (claimed.effect.id, claimed.module.clone());
-    let Some(module) = find(&project.modules(), &kept).cloned() else {
-        tracing::warn!(module = %kept, id, "an effect of a module this Project does not run stays unheard");
-        return;
-    };
-    let written = project
-        .store()
-        .write(module.name(), move |tx| {
-            let now = tx.now();
-            let first = tx.kernel().execute(
-                "UPDATE kernel_outbox SET settled_at = ?1
-                 WHERE id = ?2 AND state = 'abandoned' AND settled_at IS NULL",
-                params![now, id],
-            )? == 1;
-            if first {
-                module.settle(tx, &claimed.effect, &Settled::Abandoned)?;
-            }
-            Ok(())
-        })
-        .await;
-    if let Err(error) = written {
-        tracing::warn!(module = %kept, id, %error, "an effect its module cannot settle stays unheard");
-    }
+    carried::hear(project).await
 }
 
 /// Ends a run that was cut short: its module says whether the effect runs
@@ -794,20 +757,6 @@ pub(crate) fn lost_lease() -> Refusal {
         "This effect was taken again, as its lease ran out, or it was settled: \
          nothing was written.",
     )
-}
-
-/// Abandons every effect of a store's copy not run yet, as a Project's
-/// file carries it (ADR 0184, decision 6): it runs where it was queued,
-/// never again from the file. The copy is opened by no Project, so its
-/// modules do not hear it there: it stays unsettled, with no
-/// `settled_at`, and they hear it as the file's Project opens (#3555).
-pub(crate) fn abandon_in_copy(copy: &Connection) -> Result<usize, Error> {
-    Ok(copy.execute(
-        "UPDATE kernel_outbox SET state = 'abandoned', lease_until = NULL,
-           error = 'It was carried in a file: it runs where it was queued.'
-         WHERE state IN ('pending', 'running')",
-        [],
-    )?)
 }
 
 /// What runs under an earlier boot: the engine's runs, and the leases an

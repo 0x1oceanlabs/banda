@@ -801,7 +801,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `moves.rs` | A Project's move to another machine, both ends: `projects.move_to` here, the pieces and landing there, the only methods a guest reaches (ADR 0184, decision 7) |
 | `named.rs` | What a host is called and drawn by, the same in every window (ADR 0095) |
 | `old.rs` | What older engines kept, moved once to where this one keeps it |
-| `outbox.rs` | Side effects, run from the outbox in order, never from a live subscription |
+| `outbox.rs` | Side effects, run from the outbox in order, never from a live subscription; `outbox/carried.rs` has each module hear what a Project's file abandoned of them, once, as its Project opens (#3555) |
 | `passes.rs` | An Agent's pass: its Project, its Thread and when it ends |
 | `peers.rs` | The road to the Person's other machines, for what a module carries there (ADR 0166) |
 | `project.rs` | A Project: its folder, its data in the engine's, and what is delivered to it |
