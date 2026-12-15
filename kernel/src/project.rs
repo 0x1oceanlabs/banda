@@ -28,7 +28,7 @@ use std::fmt::Display;
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
 use tokio::sync::{broadcast, watch};
 use uuid::Uuid;
@@ -45,6 +45,10 @@ pub(crate) const UNFINISHED: &str = ".new";
 /// A removed Project's data until it is deleted: the engine opens none of
 /// these either, and clears them.
 pub(crate) const GONE: &str = ".gone";
+/// How long a Project may take to open, its steps and what the last boot
+/// left picked up, before the engine's log says how long each part took
+/// (#3528).
+const SLOW_OPEN: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Manifest {
@@ -408,6 +412,7 @@ impl Project {
             .into());
         }
         let lock = locked(&data.join(LOCK))?;
+        let began = Instant::now();
         let tables: Vec<_> = modules.iter().map(|m| Tables::of(&**m)).collect();
         let path = data.join(DATABASE);
         let store = tokio::task::spawn_blocking(move || {
@@ -418,6 +423,7 @@ impl Project {
         })
         .await
         .map_err(|_| Error::Closed)??;
+        let stepped = began.elapsed();
         for off in store.off() {
             tracing::error!(
                 module = off.module, data = %data.display(), why = %off.words(),
@@ -464,14 +470,29 @@ impl Project {
         // What the last boot left is the engine's to pick up, whoever's
         // call opened the Project (ADR 0190).
         let picked_up = async {
+            let recovering = Instant::now();
             outbox::recover(&project).await?;
+            let (recovered, opening) = (recovering.elapsed(), Instant::now());
             // Each module picks up what the last boot left before any effect runs.
             for module in project.modules().iter() {
                 module.opened(project.module(module.name())).await?;
             }
-            project.store.fence_as_logged().await
+            project.store.fence_as_logged().await?;
+            Ok::<_, Error>((recovered, opening.elapsed()))
         };
-        crate::events::within(crate::events::Source::engine(), picked_up).await?;
+        let (recovered, opened) =
+            crate::events::within(crate::events::Source::engine(), picked_up).await?;
+        // How long a Project took to open, where it took long (#3528):
+        // times and its id alone, so a log that is quiet stays so.
+        let took = began.elapsed();
+        if took > SLOW_OPEN {
+            let ms = |time: Duration| time.as_millis();
+            tracing::info!(
+                project = %project.id, total_ms = ms(took), steps_ms = ms(stepped),
+                recovery_ms = ms(recovered), modules_ms = ms(opened),
+                "a Project took long to open"
+            );
+        }
         tokio::spawn(outbox::work(Arc::downgrade(&project)));
         Ok(project)
     }
