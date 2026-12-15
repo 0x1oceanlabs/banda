@@ -51,6 +51,7 @@ test("Quick Look's Save puts a reply's table, as CSV, and its diagram, as SVG, w
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
   const save = peek.getByRole("button", { name: "Save", exact: true })
   await expect(save).toBeVisible()
+  await expect(peek.getByRole("table")).toBeVisible()
   await page.screenshot({ path: "test-results/thread-save.png" })
   await save.click()
   await expect
