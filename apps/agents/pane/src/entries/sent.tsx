@@ -20,13 +20,14 @@ import { Button } from "@banda/ui/components/button"
 import { cn } from "@banda/ui/lib/utils"
 import { useThreadAround } from "../thread/context"
 import { Card, CardBody } from "./parts/Card"
-import { THREAD_ZOOM, openElsewhere, useClamp } from "./parts/Messages"
+import { useClamp } from "./parts/clamp"
+import { THREAD_ZOOM, openElsewhere } from "./parts/Messages"
 import type { EntryProps } from "./types"
 
 export function SentEntry({ item, goesTo }: EntryProps<"sent">) {
   const { acts } = useThreadAround()
   const { to, text, tells = false, state } = item.body
-  const clamp = useClamp(text, "max-h-44", "Show full message")
+  const clamp = useClamp("max-h-44")
   const listed = goesTo && goesTo !== "gone" ? goesTo : undefined
   const name = to.title || listed?.title || "a Task"
   const where = [
@@ -72,12 +73,13 @@ export function SentEntry({ item, goesTo }: EntryProps<"sent">) {
         )
       }
     >
-      <CardBody className="gap-1">
+      <CardBody className="gap-1" {...clamp.scope}>
         <div
+          {...clamp.box}
           className={cn(
             "text-prose whitespace-pre-wrap",
             THREAD_ZOOM,
-            clamp.className
+            clamp.box.className
           )}
         >
           {text}

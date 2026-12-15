@@ -63,7 +63,7 @@ test("the Task card keeps the last reply's actions in reach and each writer with
     .getByRole("button", { name: /Worked for .*edited a file/ })
     .last()
   await expect(work).toBeVisible()
-  const expand = card.getByRole("button", { name: "Show full message" })
+  const expand = card.getByRole("button", { name: "Show more" })
   await expand.click()
   await card.getByRole("button", { name: "Show less" }).click()
   await expect(expand).toBeVisible()

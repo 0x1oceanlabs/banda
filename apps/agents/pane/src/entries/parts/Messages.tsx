@@ -36,7 +36,8 @@ import { clock } from "@banda/core/react"
 import { useThreadAround } from "../../thread/context"
 import { useLookTable } from "../../table/look"
 import { type ImageReader, MessageImages } from "./MessageImages"
-import { clamped, piecesOf } from "./messageText"
+import { piecesOf } from "./messageText"
+import { useClamp } from "./clamp"
 import { lookOf } from "../../thread/subagents"
 import { useMessageMenu } from "../../thread/ThreadMenu"
 import type { Listing } from "../../thread/state"
@@ -75,7 +76,7 @@ export function PersonMessage({
   files?: (() => Promise<number | null>) | undefined
 }) {
   const { card } = useThreadAround()
-  const clamp = useClamp(text, "max-h-44", "Show full message")
+  const clamp = useClamp("max-h-44")
   // The pencil and the Thread's menu ask the same question.
   const [asking, setAsking] = useState(false)
   const menu = useMessageMenu({
@@ -85,7 +86,7 @@ export function PersonMessage({
   })
   return (
     <Message align="end" ref={menu}>
-      <MessageContent>
+      <MessageContent {...clamp.scope}>
         <MessageImages images={images} reader={reader} />
         {text && (
           <Bubble
@@ -97,10 +98,11 @@ export function PersonMessage({
             )}
           >
             <BubbleContent
+              {...clamp.box}
               className={cn(
                 "whitespace-pre-wrap",
                 card && "border-0 px-4 py-2.5 text-pretty wrap-anywhere",
-                clamp.className
+                clamp.box.className
               )}
             >
               {about ? <Chipped text={text} about={about} /> : text}
@@ -122,7 +124,7 @@ export function PersonMessage({
             )
           }
         >
-          {clamp.toggle}
+          {text && clamp.toggle}
         </Meta>
       </MessageContent>
     </Message>
@@ -277,30 +279,6 @@ export function filesWords(back: Back | undefined): string {
   if (back.files === 0) return "Its copy is as it was before this message."
   const many = back.files === 1 ? "1 file" : `${back.files} files`
   return `Its copy goes back to how it was before this message: ${many} changed since.`
-}
-
-/** Long text clamped to `height` until its Person opens it, as in T3
- * Code: the class that clamps it, and the button that opens it, which says
- * `more`. Neither, for short text. */
-export function useClamp(text: string, height: string, more: string) {
-  const long = clamped(text)
-  const [open, setOpen] = useState(false)
-  return {
-    className:
-      long && !open
-        ? cn(height, "overflow-hidden mask-b-from-60% mask-b-to-100%")
-        : undefined,
-    toggle: long && (
-      <Button
-        variant="ghost"
-        size="xs"
-        className="self-start"
-        onClick={() => setOpen(!open)}
-      >
-        {open ? "Show less" : more}
-      </Button>
-    ),
-  }
 }
 
 /** The Agent's reply: markdown as prose, without a bubble; another
@@ -494,8 +472,8 @@ export function Writer({
  * Copy, the message's `actions` and the time, shown on hover or focus, and
  * always on a touch screen. In a Task card the actions take the space
  * between messages, and the latest reply keeps its buttons visible.
- * In the old window they float unless the message has its own controls
- * like Show full message (ADR 0058).
+ * In the old window they float, and its own controls, as Show more, sit
+ * over them (ADR 0058).
  */
 function Meta({
   at,
@@ -511,45 +489,48 @@ function Meta({
   children?: React.ReactNode
 }) {
   const { card } = useThreadAround()
-  const floats = !card && !children
+  const floats = !card
   return (
-    <div
-      data-slot="message-meta"
-      className={cn(
-        "flex h-6 items-center gap-1 text-meta text-muted-foreground [&_button_svg:not([class*='size-'])]:size-3.5",
-        floats
-          ? "absolute top-full z-10 -mt-0.5 pointer-coarse:relative pointer-coarse:top-auto pointer-coarse:-mt-1.5"
-          : "-mt-1.5",
-        card && "h-auto min-h-6 max-w-full flex-wrap",
-        card && (align === "end" ? "-mt-2.5 -mr-1" : "-ml-1"),
-        align === "end"
-          ? "end-0 flex-row-reverse self-end"
-          : "start-0 self-start"
-      )}
-    >
-      {children}
+    <>
+      {floats && children}
       <div
+        data-slot="message-meta"
         className={cn(
-          "pointer-events-none flex items-center gap-1 opacity-0 transition-opacity group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
-          card
-            ? "group-[:hover]/message:pointer-events-auto group-[:hover]/message:opacity-100 in-[[data-latest-reply]]:pointer-events-auto in-[[data-latest-reply]]:opacity-100 motion-reduce:transition-none"
-            : "group-hover/message:pointer-events-auto group-hover/message:opacity-100"
+          "flex h-6 items-center gap-1 text-meta text-muted-foreground [&_button_svg:not([class*='size-'])]:size-3.5",
+          floats
+            ? "absolute top-full z-10 -mt-0.5 pointer-coarse:relative pointer-coarse:top-auto pointer-coarse:-mt-1.5"
+            : "-mt-1.5",
+          card && "h-auto min-h-6 max-w-full flex-wrap",
+          card && (align === "end" ? "-mt-2.5 -mr-1" : "-ml-1"),
+          align === "end"
+            ? "end-0 flex-row-reverse self-end"
+            : "start-0 self-start"
         )}
       >
-        {text && <CopyButton text={text} label="Copy the message" />}
-        {actions}
-        <time
-          className={
+        {!floats && children}
+        <div
+          className={cn(
+            "pointer-events-none flex items-center gap-1 opacity-0 transition-opacity group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
             card
-              ? "tabular-nums opacity-0 group-focus-within/message:opacity-100 group-[:hover]/message:opacity-100 pointer-coarse:opacity-100"
-              : undefined
-          }
-          dateTime={new Date(at).toISOString()}
-          title={fullDate(at)}
+              ? "group-[:hover]/message:pointer-events-auto group-[:hover]/message:opacity-100 in-[[data-latest-reply]]:pointer-events-auto in-[[data-latest-reply]]:opacity-100 motion-reduce:transition-none"
+              : "group-hover/message:pointer-events-auto group-hover/message:opacity-100"
+          )}
         >
-          {clock(at)}
-        </time>
+          {text && <CopyButton text={text} label="Copy the message" />}
+          {actions}
+          <time
+            className={
+              card
+                ? "tabular-nums opacity-0 group-focus-within/message:opacity-100 group-[:hover]/message:opacity-100 pointer-coarse:opacity-100"
+                : undefined
+            }
+            dateTime={new Date(at).toISOString()}
+            title={fullDate(at)}
+          >
+            {clock(at)}
+          </time>
+        </div>
       </div>
-    </div>
+    </>
   )
 }
