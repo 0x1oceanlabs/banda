@@ -19,12 +19,15 @@ function on(
   { agents = 0, yes = false, stops = true } = {}
 ) {
   const fake = fakeApp(platform, yes, { icon })
+  /** What happens while `banda stop` runs, as the engine heard to stop. */
+  const meanwhile: { run?: () => void } = {}
   const layer = Quitting.layer(fake.app).pipe(
     Layer.provideMerge(
       Layer.succeed(Stop)({
         engine: Effect.sync(() => void fake.did.push("banda stop --force")),
         stopped: Effect.sync(() => {
           fake.did.push("banda stop --force")
+          meanwhile.run?.()
           return stops
         }),
         unlessWorking: Effect.succeed(false),
@@ -44,7 +47,7 @@ function on(
       })
     )
   )
-  return { ...fake, layer }
+  return { ...fake, layer, meanwhile }
 }
 
 it.effect(
@@ -75,6 +78,33 @@ it.effect(
       const said = yield* quitAnswer[1]([true], {} as IpcMainEvent)
       expect(said).toBeUndefined()
       expect(did).toEqual(["banda stop --force", "relaunch", "quit"])
+    }).pipe(Effect.provide(layer))
+  }
+)
+
+it.effect(
+  "Quit and reopen opens Banda again even where the engine is heard to stop before `banda stop` returns",
+  () => {
+    const { did, layer, meanwhile } = on("linux")
+    return Effect.gen(function* () {
+      const quitting = yield* Quitting
+      meanwhile.run = quitting.engineStopped
+      yield* quitAnswer[1]([true], {} as IpcMainEvent)
+      expect(did).toEqual(["banda stop --force", "relaunch", "quit"])
+    }).pipe(Effect.provide(layer))
+  }
+)
+
+it.effect(
+  "Quit and reopen on Windows, which has no `banda stop` yet, stops nothing and says to quit and open Banda by hand",
+  () => {
+    const { did, layer } = on("win32", true, { agents: 2 })
+    return Effect.gen(function* () {
+      const said = yield* quitAnswer[1]([true], {} as IpcMainEvent)
+      expect(said).toBe(
+        "On Windows Banda cannot do this for you yet: quit Banda, then open it again."
+      )
+      expect(did).toEqual([])
     }).pipe(Effect.provide(layer))
   }
 )

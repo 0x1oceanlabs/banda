@@ -85,7 +85,7 @@ export function NotLetInCard({ notLetIn }: { notLetIn: NotLetIn }) {
                 void act(async () => setNotReopened(await device.reopen()))
               }
             >
-              Quit and reopen Banda
+              {busy ? "Stopping Banda…" : "Quit and reopen Banda"}
             </Button>
           ) : (
             <Button
