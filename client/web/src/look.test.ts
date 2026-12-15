@@ -58,7 +58,6 @@ const LISTED: Listed[] = [
       "client/ui/src/components/banda-mark.tsx: #fff",
       "client/ui/src/components/project-sign.tsx: #000",
       "client/ui/src/lib/diagram-look.ts: #000",
-      "client/ui/src/styles/globals.css: #000",
     ],
   },
   {
