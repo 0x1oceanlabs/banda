@@ -13,7 +13,7 @@
 
 use crate::places::Places;
 use crate::status::{Reader, ReaderGone, Status};
-use banda_agents::counts::{Calls, CountedThread, Stands};
+use banda_agents::counts::{CountedThread, Stands};
 use banda_agents::model::ThreadId;
 use banda_kernel::now_ms;
 use banda_network::{Paired, Pushed};
@@ -104,16 +104,10 @@ fn began<'a>(
 }
 
 /// What a push says of `thread`, on the machine called `machine`; none
-/// for one that does not call its Person: it works, or only woke.
+/// for one that does not call its Person. What its call is, and what a
+/// tap opens, are the agents module's to say (`counts.rs`).
 fn pushed(thread: &CountedThread, machine: Option<&str>) -> Option<Pushed> {
-    let what = match thread.stands.calls? {
-        Calls::Asking if thread.held_message => "Held",
-        Calls::Asking => "Asks",
-        Calls::Done => "Done",
-        Calls::Failed => "Failed",
-        // A step that waits calls no one (ADR 0163, decision 6).
-        Calls::Woke | Calls::Held => return None,
-    };
+    let what = thread.call()?;
     let at = machine.map_or(String::new(), |machine| format!(" on {machine}"));
     let words = (thread.calls.as_deref()).map_or(String::new(), |words| format!(": {words}"));
     Some(Pushed {
@@ -121,29 +115,18 @@ fn pushed(thread: &CountedThread, machine: Option<&str>) -> Option<Pushed> {
         body: format!("{what}{at}{words}"),
         // A later call of the same Thread takes the place of this one.
         tag: thread.thread.to_string(),
-        to: Some(to(thread)),
+        // In base64url, as the page's `PushTap.tsx` reads it.
+        to: Some(format!(
+            "./#go/{}",
+            URL_SAFE_NO_PAD.encode(thread.opens().to_string())
+        )),
     })
-}
-
-/// Where a tap on `thread`'s push goes, in the page: its Project and its
-/// Pane, as the page's `pane.pick` takes them and a row of the menu bar
-/// opens it, in base64url (`PushTap.tsx` in the page). The Thread Pane's
-/// kind is the agents module's.
-fn to(thread: &CountedThread) -> String {
-    let pick = serde_json::json!({
-        "project": thread.project,
-        "pane": {
-            "kind": "agents.task",
-            "args": { "thread": thread.thread, "harness": "", "title": thread.title },
-        },
-    });
-    format!("./#go/{}", URL_SAFE_NO_PAD.encode(pick.to_string()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use banda_agents::counts::Stand;
+    use banda_agents::counts::{Calls, Stand};
     use banda_kernel::ProjectId;
 
     const WORKING: Stands = Stands::at(Stand::Working);
@@ -202,6 +185,8 @@ mod tests {
 
         assert!(pushed(&thread(WORKING, None), None).is_none());
         assert!(pushed(&thread(Stands::turn(Calls::Woke), None), None).is_none());
+        // A step of its Plan that waits calls no one (ADR 0163, decision 6).
+        assert!(pushed(&thread(Stands::turn(Calls::Held), None), None).is_none());
     }
 
     #[test]
