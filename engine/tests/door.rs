@@ -2009,7 +2009,7 @@ async fn another_admin_pairs_their_own_leaves_the_owners_network_be_and_a_person
 /// Ann come in as a member: the Project, the Task, her session, and the
 /// Task's Agent's `banda` under its pass, which does what it is asked.
 #[cfg(unix)]
-async fn a_task_and_ann(engine: &Engine) -> (String, Value, Socket, impl Fn(&[&str])) {
+async fn a_task_and_ann(engine: &Engine) -> (String, Value, Socket, impl Fn(&[&str]) -> Value) {
     let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
     let work = made["ok"]["id"].as_str().unwrap().to_owned();
     let hello = json!({ "harness": "fake", "text": "hello" }).to_string();
@@ -2039,6 +2039,7 @@ async fn a_task_and_ann(engine: &Engine) -> (String, Value, Socket, impl Fn(&[&s
         }
         let said = agent.output().unwrap();
         assert!(said.status.success(), "{args:?}: {said:?}");
+        serde_json::from_slice::<Value>(&said.stdout).unwrap()
     };
     let (_, _, session) = a_member_comes_in(engine, &key()).await;
     (work, task, session, as_agent)
@@ -2125,4 +2126,27 @@ async fn a_message_from_another_member_wakes_the_later_its_agent_set() {
     let list = engine.banda(&["call", "agents.tasks", "--project", &work]);
     let mine = listed(&list, &task);
     assert_eq!(mine["later"]["woke"]["by"], "message", "{mine}");
+}
+
+/// #3425, slice 1b: `agents.tasks` says whose marks it read: the calling
+/// Person's, and for an Agent, the Person its Task acts for.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_list_says_whose_marks_it_read() {
+    let engine = start_with_an_agent();
+    let (work, _, mut ann, as_agent) = a_task_and_ann(&engine).await;
+    let members = engine.banda(&["call", "members.list"])["ok"].clone();
+    let person = |member: bool| {
+        let mut members = members.as_array().unwrap().iter();
+        let found = members.find(|one| (one["role"] == "member") == member);
+        found.expect("the owner and Ann")["person"].clone()
+    };
+    let (owner, her) = (person(false), person(true));
+    let mine = engine.banda(&["call", "agents.tasks", "--project", &work]);
+    assert_eq!(mine["ok"]["reader"], owner, "{mine}");
+    let hers = commanded(&mut ann, "agents.tasks", Some(&work), json!({})).await;
+    assert_eq!(hers["ok"]["reader"], her, "{hers}");
+    // The Task's Agent reads as the owner, whose Task it is.
+    let its = as_agent(&["call", "agents.tasks"]);
+    assert_eq!(its["ok"]["reader"], owner, "{its}");
 }

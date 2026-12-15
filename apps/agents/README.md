@@ -820,6 +820,12 @@ PR.
   (`store::delete_thread`).
   The mark facts (`thread.seen`, `unseen`, `pinned`, `later`, `woke`,
   `woke_seen`) name whose they are (`person`); an older one names none.
+  So does `thread.stands`, whose marks it was worked out with, and a
+  list says whose it read (`reader`, `starters::reader`). The pane's
+  list folds only its reader's marks, and reads a Task's row again
+  (`agents.tasks {task}`) after its reader's own mark or where it
+  stands for another Person: where it stands for the reader is the
+  engine's word (slice 1b).
   The rows travel with a moved Task, as `store::THREAD_TABLES` names
   the table; to another machine they become one row, its Person's there
   (`ThreadRows::persons_as`). The marks `agents_threads` kept before

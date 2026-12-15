@@ -16,7 +16,7 @@
 use crate::doing::AtWork;
 use crate::model::{Calls, Does, Fact, ListedThread, Stand, Stands, ThreadId, TurnState};
 use crate::rules::later::{asleep, woke_by_itself};
-use crate::starters::By;
+use crate::starters::{self, By};
 use crate::{counts, listing, plans, sending, store, write_fact};
 use banda_kernel::{
     AgentId, Error, EventFilter, Listener, ModuleProject, Participant, Tx, Watch, now_ms,
@@ -341,7 +341,7 @@ fn moved(
 }
 
 /// Says each Task of `which` that moved, and each of `again`, and keeps
-/// what it said.
+/// what it said, naming whose marks it was read with.
 fn say(
     tx: &mut Tx<'_>,
     which: &Which,
@@ -354,7 +354,12 @@ fn say(
             "UPDATE agents_threads SET stands = ?2 WHERE id = ?1",
             params![thread, store::json(&stands)?],
         )?;
-        let fact = Fact::ThreadStands { thread, stands };
+        let person = Some(starters::whose(tx.sql(), by, thread)?);
+        let fact = Fact::ThreadStands {
+            thread,
+            stands,
+            person,
+        };
         write_fact(tx, Participant::Agent(agent), Some(thread), &fact)?;
     }
     Ok(())

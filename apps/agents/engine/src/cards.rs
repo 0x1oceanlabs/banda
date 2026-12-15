@@ -19,7 +19,7 @@ use crate::rules::message::own_thread;
 use crate::rules::message::{ANOTHER, machine_said};
 use crate::store;
 use crate::{counts, plans};
-use banda_kernel::{AgentId, Call, Error, ModuleProject, Refusal, decode};
+use banda_kernel::{AgentId, Call, Error, ModuleProject, PersonId, Refusal, decode};
 use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -358,14 +358,15 @@ pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
 /// What `tasks` answers: this Project's Tasks and cards, read at `at`,
 /// with the cards of the Person's other Projects and machines, each cut at
 /// the listing's limit but for those pinned. `cards`: this Project's, as
-/// `asked` kept them, which the other Projects are asked the same.
+/// `asked` kept them, which the other Projects are asked the same;
+/// `reader`, whose marks they were read with.
 pub async fn list(
     call: &Call,
     listing: &Listing,
     at: i64,
     mut threads: Vec<ListedThread>,
     went: Vec<Went>,
-    arcs: ArcsUnread,
+    (arcs, reader): (ArcsUnread, PersonId),
     (mut cards, asked): (Vec<TaskCard>, CardsOf),
 ) -> ThreadList {
     let mut found = everywhere(call, listing.scope, asked).await;
@@ -384,6 +385,7 @@ pub async fn list(
         partly: found.partly,
         withheld: found.withheld,
         arcs,
+        reader: Some(reader),
     }
 }
 

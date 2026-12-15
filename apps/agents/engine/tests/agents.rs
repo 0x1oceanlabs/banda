@@ -18751,6 +18751,21 @@ async fn where_a_task_stands_is_said_after_each_change() {
     assert_eq!(said.len(), 5, "{said:?}");
 }
 
+/// #3425, slice 1b: where a Task stands names whose marks it was worked
+/// out with, the Person the Task acts for.
+#[tokio::test]
+async fn where_a_task_stands_names_whose_marks_it_was_read_with() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, _) = world.finish(None, "hello").await;
+    stands_said(&world, &thread).await;
+    let said = world.facts("thread.stands").await;
+    assert!(!said.is_empty());
+    for fact in said {
+        assert_eq!(fact.payload["person"], json!(world.owner), "{fact:?}");
+    }
+}
+
 /// A mark of its Person's is answered with where the Task stands, even
 /// where it stood (ADR 0169, decision 4): the window drew the row ahead
 /// of that word, and only the word puts it right.

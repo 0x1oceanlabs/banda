@@ -1520,46 +1520,12 @@ pub struct ThreadList {
     #[ts(as = "Option<ArcsUnread>", optional)]
     #[serde(default)]
     pub arcs: ArcsUnread,
-}
-
-/// The unread messages of a Project's Arcs not archived, added (ADR 0187,
-/// decision 8, which says how the Arcs' folder adds every list's).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct ArcsUnread {
-    /// Their `unread`, added.
-    pub unread: u32,
-    /// The Arcs that have any, the latest first.
-    pub of: Vec<ThreadId>,
-}
-
-/// A Task that left its Project, and where it went.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct Went {
-    pub thread: ThreadId,
-    pub to: ProjectId,
-    /// The machine `to` is on, by its name, when it is another.
+    /// The Person whose marks it read (#3425, `starters::reader`): a
+    /// window follows only their marks, and reads again a Task's row
+    /// where another's moved. None from an engine from before.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub machine: Option<String>,
-}
-
-/// How much a Project's Threads use one account, a Harness entry, as its
-/// settings say it (ADR 0093, decision 6).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct AccountUse {
-    /// The entry's ID.
-    pub harness: String,
-    /// Its Threads now: those on it that are not archived.
-    pub threads: u32,
-    /// When its latest turn began, in milliseconds since the epoch.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(type = "number", optional)]
-    pub last: Option<i64>,
-    /// Its turns that began since the time asked.
-    pub turns: u32,
+    pub reader: Option<PersonId>,
 }
 
 /// A Thread as a list shows it: what it is, and where its work stands. A
@@ -2062,7 +2028,16 @@ pub enum Fact {
     /// 2): `stands` is where it stands now, said after the change that
     /// moved it. One none was ever said of is open.
     #[serde(rename = "thread.stands")]
-    ThreadStands { thread: ThreadId, stands: Stands },
+    ThreadStands {
+        thread: ThreadId,
+        stands: Stands,
+        /// Whose marks it was worked out with (#3425): a window of
+        /// another Person's reads its own row again. None in a fact from
+        /// before.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<PersonId>,
+    },
     /// The Thread's Agent keeps its Plan (ADR 0163): `steps` is the whole
     /// of it now, none once it cleared it.
     #[serde(rename = "thread.planned")]

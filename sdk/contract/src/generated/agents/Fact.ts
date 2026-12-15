@@ -144,7 +144,13 @@ person?: PersonId, } } | { "kind": "thread.archived", "payload": { thread: Threa
 /**
  * Whose mark it is (#3425); none in a fact from before.
  */
-person?: PersonId, } } | { "kind": "marks.moved", "payload": Record<symbol, never> } | { "kind": "thread.rewound", "payload": { thread: ThreadId, turn: TurnId, } } | { "kind": "thread.deleted", "payload": { thread: ThreadId, } } | { "kind": "thread.kind", "payload": { thread: ThreadId, kind: TaskKind, } } | { "kind": "thread.renamed", "payload": { thread: ThreadId, title: string, was: string, } } | { "kind": "thread.stands", "payload": { thread: ThreadId, stands: Stands, } } | { "kind": "thread.planned", "payload": { thread: ThreadId, steps: Array<TaskStep>, } } | { "kind": "thread.told", "payload": { thread: ThreadId, told: SessionTold, } } | { "kind": "thread.switched", "payload": { thread: ThreadId, harness: string, was: string, } } | { "kind": "thread.left", "payload": { thread: ThreadId, to: ProjectId, 
+person?: PersonId, } } | { "kind": "marks.moved", "payload": Record<symbol, never> } | { "kind": "thread.rewound", "payload": { thread: ThreadId, turn: TurnId, } } | { "kind": "thread.deleted", "payload": { thread: ThreadId, } } | { "kind": "thread.kind", "payload": { thread: ThreadId, kind: TaskKind, } } | { "kind": "thread.renamed", "payload": { thread: ThreadId, title: string, was: string, } } | { "kind": "thread.stands", "payload": { thread: ThreadId, stands: Stands, 
+/**
+ * Whose marks it was worked out with (#3425): a window of
+ * another Person's reads its own row again. None in a fact from
+ * before.
+ */
+person?: PersonId, } } | { "kind": "thread.planned", "payload": { thread: ThreadId, steps: Array<TaskStep>, } } | { "kind": "thread.told", "payload": { thread: ThreadId, told: SessionTold, } } | { "kind": "thread.switched", "payload": { thread: ThreadId, harness: string, was: string, } } | { "kind": "thread.left", "payload": { thread: ThreadId, to: ProjectId, 
 /**
  * The machine `to` is on, by its name, when it is another (ADR
  * 0116).
