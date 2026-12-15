@@ -133,10 +133,12 @@ async function paired(
     key.dev
       ? // The page served for development: a device of its own origin,
         // not this machine's own window, so it has an arrangement of
-        // its own (ADR 0127, decision 3; #3577).
+        // its own (ADR 0127, decision 3; #3577). A device of the
+        // network, as any: it is named for where it runs, as the Person
+        // reads it in Settings → Devices and removes it there.
         {
           key: key.public,
-          name: DEV_PAGE_NAME,
+          name: `Development page on ${name}`,
           kind: "desktop",
           here: false,
           origin: key.origin,
@@ -145,10 +147,6 @@ async function paired(
   )
   return device.id
 }
-
-/** What the page served for development is named as a device, as the
- * Person reads it in Settings → Devices and removes it there. */
-const DEV_PAGE_NAME = "Development page"
 
 /** The code `start --with-parent` ends with once the engine stopped as
  * asked, but not by Quit Banda (`engine/src/control.rs`). */
@@ -348,6 +346,7 @@ export const engineLayer = (
        * the owner secret, to any page (#3577).
        */
       const forThePage = (said: typeof Running.Type) => {
+        // Only a test's window has none: main always gives one.
         if (!key) return notPaired("this window has no key of its own")
         const { door: port, host_key: proves } = said
         if (port === undefined || proves === undefined)
@@ -545,7 +544,8 @@ export const engineLayer = (
           const now = run
           if (!key || now === undefined) return Effect.void
           // As at the start: it says it is this machine's own window again,
-          // as the network had it as another's or removed it.
+          // as the network had it as another's or removed it; the page
+          // served for development, its own device again.
           // Asked again from here on, not with the old device.
           return SubscriptionRef.set(forPage, Option.none()).pipe(
             Effect.andThen(FiberHandle.run(pairing, forThePage(now))),

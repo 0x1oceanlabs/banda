@@ -34,9 +34,10 @@ page is one part of. A change to main changes this page in the same PR.
   No page gets the secret.
   The page served for development (`pnpm --filter @banda/desktop dev`,
   Vite's own origin, in a window that is not packaged) pairs by a key of
-  its own (`dev-page.key`) as a device of that origin, "Development page"
-  in Settings → Devices (#3577). Not this machine's own window, it starts
-  with workspaces of its own and keeps them, and reaches no other machine.
+  its own (`dev-page.key`) as a device of that origin, "Development page
+  on <machine>" in Settings → Devices (#3577). Not this machine's own
+  window, it starts with workspaces of its own and keeps them; main
+  reaches no other machine for it.
   The page is served from `app://banda` with a
   strict Content Security Policy. It cannot navigate, open windows or get
   permissions, and links open in the browser. It may run WebAssembly
