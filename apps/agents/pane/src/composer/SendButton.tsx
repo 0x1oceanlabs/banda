@@ -2,6 +2,7 @@ import type { Enter, TurnView } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useNow } from "@banda/ui/hooks/use-now"
+import { isMac } from "@banda/ui/lib/keys"
 import { cn } from "@banda/ui/lib/utils"
 import {
   ArrowUpIcon,
@@ -76,6 +77,11 @@ export function SendButton({
     PRIMARY[
       takesOver || !steering ? "send" : steers(enter, false) ? "steer" : "queue"
     ]
+  const send = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (!ready) return
+    event.preventDefault()
+    onSend(steers(enter, event.ctrlKey || event.metaKey))
+  }
   return (
     <Button
       type="submit"
@@ -89,10 +95,10 @@ export function SendButton({
       aria-label={look.label}
       title={held ?? look.title?.(name, enter)}
       disabled={!ready}
-      onClick={(event) => {
-        // Ctrl (⌘ on a Mac) does the other thing, as with Enter.
-        event.preventDefault()
-        onSend(steers(enter, event.ctrlKey || event.metaKey))
+      onClick={send}
+      onContextMenu={(event) => {
+        // macOS reports Control-click as a context menu instead of a click.
+        if (isMac && event.ctrlKey) send(event)
       }}
     >
       {busy ? <Spinner /> : look.icon}

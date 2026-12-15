@@ -1975,6 +1975,38 @@ test("a message goes into the turn that runs, or waits its turn in the queue", a
   await expect(queue).toBeHidden()
 })
 
+test("a Mac Control-click on Steer queues one message, an ordinary context menu sends nothing", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { thread, composer } = await firstThread(page)
+  await composer.fill("wait here")
+  await composer.press("Enter")
+  await expect(thread.getByText("Waiting.")).toBeVisible()
+
+  // Chromium on macOS reports Control-click as a context menu. Exercise
+  // that path even on a Linux runner, where Control-click is a click.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "platform", { value: "MacIntel" })
+  })
+  await page.reload()
+  await composer.fill("after this turn")
+  const steer = thread.getByRole("button", { name: "Steer" })
+  const queue = thread.getByRole("list", { name: "Waiting messages" })
+  await steer.click({ button: "right" })
+  await expect(composer).toHaveText("after this turn")
+  await expect(queue).toBeHidden()
+  await steer.click({ button: "right", modifiers: ["Control"] })
+  await expect(queue.getByRole("listitem")).toHaveCount(1)
+  await expect(queue).toContainText("after this turn")
+  await expect(composer).toHaveText("")
+
+  window.banda("settings", "set", "agents.toml", "enter", "queue")
+  await composer.fill("right now")
+  const enqueue = thread.getByRole("button", { name: "Queue", exact: true })
+  await enqueue.click({ button: "right", modifiers: ["Control"] })
+  await expect(thread.getByText("Steered: right now.")).toBeVisible()
+})
+
 test("Esc stops the turn that runs and keeps what is written, after a menu's Esc and never a Question's", async () => {
   window = await startWindow()
   const { page } = window
