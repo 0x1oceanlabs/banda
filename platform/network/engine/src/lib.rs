@@ -268,7 +268,7 @@ pub struct Guest {
     pub name: String,
     /// Its host key, public: Ed25519, 32 bytes, as base64url.
     pub key: String,
-    /// The Project its Task comes into: it acts in no other.
+    /// The Project its Task, or its move, comes into: it acts in no other.
     pub project: ProjectId,
     /// It is expected to bring that Project's move, not a Task: it
     /// reaches the kernel's methods of a move too (#3596). False in a
@@ -918,7 +918,7 @@ impl Paired {
         };
         if guests.len() >= GUESTS_MOST {
             return Err(Refusal::conflict(
-                "This machine expects too many Tasks now. Remove a machine it expects: banda devices list",
+                "This machine expects too many moves now. Remove a machine it expects: banda devices list",
             ));
         }
         let guest = Guest {
@@ -1976,7 +1976,7 @@ pub struct Expect {
     key: String,
     /// What the Person reads that machine by.
     name: String,
-    /// The Project of this machine its Task comes into.
+    /// The Project of this machine its Task, or its move, comes into.
     project: ProjectId,
     /// It brings that Project's move here, not a Task (#3596).
     #[serde(default)]

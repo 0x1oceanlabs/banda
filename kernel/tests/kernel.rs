@@ -1764,7 +1764,14 @@ async fn a_guest_reaches_a_move_of_its_own_project_alone() {
         let asked = there.call(by.clone(), "projects.landed", None, None, landed(other));
         assert_eq!(asked.await.unwrap_err().code, Code::Forbidden, "{of:?}");
         let took = call(by, "projects.take_piece", piece(other)).await;
-        assert_eq!(took.unwrap_err().code, Code::Forbidden, "{of:?}");
+        let refused = took.unwrap_err();
+        assert_eq!(refused.code, Code::Forbidden, "{of:?}");
+        let said = refused.message.contains("moves: true");
+        assert_eq!(
+            said,
+            of == banda_kernel::access::GuestFor::Module,
+            "{refused:?}"
+        );
     }
 
     // The file of `project`, carried as `other`'s, is refused and goes.

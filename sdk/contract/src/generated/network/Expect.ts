@@ -15,7 +15,7 @@ key: string,
  */
 name: string, 
 /**
- * The Project of this machine its Task comes into.
+ * The Project of this machine its Task, or its move, comes into.
  */
 project: ProjectId, 
 /**

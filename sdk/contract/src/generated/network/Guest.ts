@@ -21,7 +21,7 @@ name: string,
  */
 key: string, 
 /**
- * The Project its Task comes into: it acts in no other.
+ * The Project its Task, or its move, comes into: it acts in no other.
  */
 project: ProjectId, 
 /**

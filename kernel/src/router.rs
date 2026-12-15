@@ -670,6 +670,11 @@ impl Kernel {
             // Only a machine expected for a Project's move reaches its
             // methods: one that brings a Task, or what a Project of the
             // network delivers, moves none here (#3596).
+            if of == Some(GuestFor::Module) && Self::method_guests(own) {
+                return Err(Refusal::forbidden(format!(
+                    "This machine expects the one that calls {method} for another move than the Project's: expect it again with network.expect's moves: true."
+                )));
+            }
             let moves = of == Some(GuestFor::Project);
             guest_only(guest, moves && Self::method_guests(own), method)?;
             access::within(only, project.or(only))?;
