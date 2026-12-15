@@ -159,7 +159,7 @@ function LocalMedia({ path, alt }: { path: string; alt: string }) {
           // Its steps start from its row's Quick Look.
           lookedFrom(
             event.currentTarget.parentElement?.querySelector<HTMLElement>(
-              "[data-look]"
+              "[data-quick-look]"
             ) ?? null
           )
           look()

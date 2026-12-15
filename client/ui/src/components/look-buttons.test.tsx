@@ -36,7 +36,7 @@ function panes() {
   )
   const look = (pane: string, at: number) =>
     document.querySelectorAll<HTMLElement>(
-      `section[aria-label="${pane}"] [data-look]`
+      `section[aria-label="${pane}"] [data-quick-look]`
     )[at]!
   return { opened, look }
 }

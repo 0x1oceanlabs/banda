@@ -5,7 +5,7 @@ import { Button } from "./button"
  * it: the step's start (#3654). None once Quick Look closes. */
 let looked: HTMLElement | null = null
 
-/** Quick Look was opened from `opener`, a block's `data-look` button:
+/** Quick Look was opened from `opener`, a block's `data-quick-look` button:
  * ← and → step from it to the blocks beside it. */
 export function lookedFrom(opener: HTMLElement | null): void {
   looked = opener
@@ -27,9 +27,9 @@ export function stepLook(by: 1 | -1): boolean {
   const from = looked
   if (!from?.isConnected) return false
   const pane = from.closest("section") ?? from.ownerDocument.body
-  const blocks = [...pane.querySelectorAll<HTMLElement>("[data-look]")].filter(
-    (block) => block.checkVisibility?.() ?? true
-  )
+  const blocks = [
+    ...pane.querySelectorAll<HTMLElement>("[data-quick-look]"),
+  ].filter((block) => block.checkVisibility?.() ?? true)
   const next = blocks[blocks.indexOf(from) + by]
   if (next) {
     // The keys go on from it: Space on it closes, Tab from it goes on.
@@ -56,7 +56,7 @@ export function LookButtons({
   return (
     <>
       <Button
-        data-look=""
+        data-quick-look=""
         variant="ghost"
         size="icon-xs"
         aria-label="Quick Look"

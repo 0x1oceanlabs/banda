@@ -188,7 +188,7 @@ export function ThreadImage({
   return (
     <Thumbnail
       render={<button type="button" />}
-      data-look=""
+      data-quick-look=""
       aria-label={`Quick Look ${name}`}
       title={name}
       size={size}

@@ -248,7 +248,8 @@ function useLookKeys(onOpen: () => void, onClose: () => void) {
         return
       const target = event.target instanceof Element ? event.target : null
       if (target?.closest(OWN_KEYS)) return
-      const pressed = target?.closest(PRESSED) && !target.closest("[data-look]")
+      const pressed =
+        target?.closest(PRESSED) && !target.closest("[data-quick-look]")
       const act =
         event.key === "ArrowLeft"
           ? () => stepLook(-1)
