@@ -114,8 +114,13 @@ export const STOPPED_HERE = "Banda is stopped on this machine"
 export const NOT_JOINED_HERE =
   "Banda on this machine has not let this window in"
 
+/** How the device ends those words while it tries again: only then does
+ * the page ask again too. */
+export const TRIES_AGAIN =
+  "It tries again; if this stays, quit Banda and open it again."
+
 /** How soon the page asks again for an engine it was not let in at. */
-const JOIN_AGAIN = 15_000
+const JOIN_AGAIN = 5_000
 
 /**
  * This machine's engine, as a window makes it (ADR 0124): where `address`
@@ -139,16 +144,18 @@ export const ownEngine = (
   let again: ReturnType<typeof setTimeout> | undefined
   // Stopped, as the device says in refusing its address, it is away until
   // the Person starts it (`KeptHosts.start`).
-  const reached = () =>
-    address().catch((error: unknown) => {
+  const reached = () => {
+    clearTimeout(again)
+    return address().catch((error: unknown) => {
       const said = String(error)
       if (said.includes(STOPPED_HERE)) throw away(STOPPED_HERE)
       const notJoined = said.indexOf(NOT_JOINED_HERE)
       if (notJoined < 0) throw error
-      clearTimeout(again)
-      again = setTimeout(() => engine.wake(), JOIN_AGAIN)
+      if (said.endsWith(TRIES_AGAIN))
+        again = setTimeout(() => engine.wake(), JOIN_AGAIN)
       throw away(said.slice(notJoined))
     })
+  }
   const engine: Engine = new Engine(reached, {
     ping: PING,
     staleOnLoss: true,

@@ -17,6 +17,7 @@ import { TestClock } from "effect/testing"
 import { command, keepRunning, letGo, lines } from "./child"
 import { Engine } from "@banda/desktop-kit"
 import {
+  deviceOf,
   engineLayer,
   EngineStopped,
   NotJoined,
@@ -277,6 +278,26 @@ const keyedOwn = (door: string) => {
   )
 }
 
+it.effect(
+  "the device this window is on its own machine is waited for while it is not let in there, and found once it is",
+  () =>
+    Effect.gen(function* () {
+      let tries = 0
+      const reached = Effect.suspend(() =>
+        ++tries < 3
+          ? Effect.fail(new NotJoined({ message: "not yet" }))
+          : Effect.succeed({
+              url: "ws://127.0.0.1:1/ws",
+              door: { device: "d1", hostKey: "H0ST" },
+            })
+      )
+      const device = yield* Effect.forkChild(deviceOf(reached))
+      yield* TestClock.adjust("4 seconds")
+      expect(yield* Fiber.join(device)).toBe("d1")
+      expect(tries).toBe(3)
+    })
+)
+
 it.live(
   "a window with a key gives its page no secret for an engine with no door: it says it was not let in, why, and what to do, and signs nothing for it",
   () =>
@@ -285,7 +306,7 @@ it.live(
       const why = yield* Effect.flip(own.reached)
       expect(why).toBeInstanceOf(NotJoined)
       expect(why.message).toBe(
-        "Banda on this machine has not let this window in: its engine is older than its door: update Banda. It tries again; if this stays, quit Banda and open it again."
+        "Banda on this machine has not let this window in: its engine is older than this window. Quit Banda and open it again."
       )
       const refused = yield* Effect.flip(
         own.sign("banda-door/hello/1\nn\nH0ST\napp://banda\nm")

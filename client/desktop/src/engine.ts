@@ -27,8 +27,8 @@
  * second record, and pairs anew after a lost key or a lost device store.
  * The page gets the door's address, the device and the host key, never
  * the owner secret (but `DevAt`), and main signs its `hello` to that door
- * alone. A pairing that fails is tried again, and said in the log: the
- * page waits meanwhile, as while the engine starts. Main's own client, and what it relays,
+ * alone. A pairing that fails is tried again, and said in the log and,
+ * after one try, to the page. Main's own client, and what it relays,
  * stay on the loopback API. It starts
  * with `path` as its PATH, when there is one: on macOS, the login
  * shell's (login.ts), and with `env` over the window's environment: the
@@ -46,7 +46,12 @@ import type {
   Machine,
   PairedDevice,
 } from "@banda/contract/network"
-import { type EngineAt, NOT_JOINED_HERE, STOPPED_HERE } from "@banda/core"
+import {
+  type EngineAt,
+  NOT_JOINED_HERE,
+  STOPPED_HERE,
+  TRIES_AGAIN,
+} from "@banda/core"
 import { Engine, Refused as Refusing } from "@banda/desktop-kit"
 import {
   Console,
@@ -202,13 +207,17 @@ export class OwnEngine extends Context.Service<
   }
 >()("banda/OwnEngine") {}
 
-/** The device this window is on its own machine, as `reached` says it;
- * refused where it is not paired there, or its engine stopped. */
+/** The device this window is on its own machine, as `reached` says it
+ * once it is paired there, which it waits for; refused where its engine
+ * stopped. */
 export const deviceOf = (reached: OwnEngine["Service"]["reached"]) =>
   Effect.gen(function* () {
-    const at = yield* Effect.mapError(
-      reached,
-      (stopped) => new Refusing(stopped)
+    const at = yield* reached.pipe(
+      Effect.retry({
+        while: (why) => why._tag === "NotJoined",
+        schedule: Schedule.spaced("2 seconds"),
+      }),
+      Effect.mapError((stopped) => new Refusing(stopped))
     )
     if (!("door" in at))
       return yield* new Refusing({
@@ -270,12 +279,12 @@ export const engineLayer = (
       const pairing = yield* FiberHandle.make()
       /** Says why this window is not paired, to the page and, once for
        * each new why, to the log. */
-      const notPaired = (why: string) =>
+      const notPaired = (why: string, again = true) =>
         SubscriptionRef.getAndSet(
           forPage,
           Option.some(
             new NotJoined({
-              message: `${NOT_JOINED_HERE}: ${why.replace(/\.?$/, ".")} It tries again; if this stays, quit Banda and open it again.`,
+              message: `${NOT_JOINED_HERE}: ${why.replace(/\.?$/, ".")} ${again ? TRIES_AGAIN : "Quit Banda and open it again."}`,
             })
           )
         ).pipe(
@@ -319,7 +328,7 @@ export const engineLayer = (
           )
         const { door: port, host_key: proves } = said
         if (port === undefined || proves === undefined)
-          return notPaired("its engine is older than its door: update Banda.")
+          return notPaired("its engine is older than this window", false)
         hostKey = proves
         return Effect.tryPromise({
           try: (given) => paired(clientNow(), key.public, given),
@@ -365,8 +374,8 @@ export const engineLayer = (
               ),
               Deferred.succeed(door, running.window)
             ).pipe(
-              // Beside the run, which reads on; it ends with the run's
-              // scope, before what the run said is forgotten.
+              // Beside the run, which reads on; the run's end interrupts
+              // it, before what the run said is forgotten.
               Effect.andThen(Effect.sync(() => (run = running))),
               Effect.andThen(FiberHandle.run(pairing, forThePage(running)))
             )
@@ -391,9 +400,10 @@ export const engineLayer = (
             Effect.scoped,
             Effect.ensuring(
               Effect.all([
+                // First, so its pairing says nothing after.
+                FiberHandle.clear(pairing),
                 SubscriptionRef.set(address, Option.none()),
                 SubscriptionRef.set(forPage, Option.none()),
-                FiberHandle.clear(pairing),
               ]).pipe(
                 Effect.andThen(
                   Effect.sync(() => {
@@ -474,7 +484,12 @@ export const engineLayer = (
           // Asked again from here on, not with the old device.
           return SubscriptionRef.set(forPage, Option.none()).pipe(
             Effect.andThen(FiberHandle.run(pairing, forThePage(now))),
-            Effect.asVoid
+            // A run that ended meanwhile has no pairing to go on with.
+            Effect.andThen(
+              Effect.suspend(() =>
+                run === now ? Effect.void : FiberHandle.clear(pairing)
+              )
+            )
           )
         }),
         sign: (message: string) =>

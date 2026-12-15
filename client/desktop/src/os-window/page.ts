@@ -51,7 +51,7 @@ export const PAGE = DEV_PAGE ?? `${ORIGIN}/index.html`
 /** Whether `url` is of Banda's own page: only it is answered on the
  * bridge, and only its warnings are logged. */
 export function fromPage(url: string): boolean {
-  if (DEV_PAGE) return url.startsWith(DEV_PAGE)
+  if (DEV_PAGE) return URL.parse(url)?.origin === DEV_ORIGIN
   return url === ORIGIN || url.startsWith(`${ORIGIN}/`)
 }
 
