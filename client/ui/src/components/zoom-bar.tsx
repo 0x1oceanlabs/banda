@@ -4,7 +4,7 @@
  * A press on it is its own, not the view's under it.
  */
 import type { ReactNode } from "react"
-import { Button } from "@banda/ui/components/button"
+import { Button } from "./button"
 import { MinusIcon, PlusIcon } from "lucide-react"
 
 export function ZoomBar({

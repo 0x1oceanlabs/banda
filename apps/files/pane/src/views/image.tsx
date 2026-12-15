@@ -11,7 +11,7 @@ import { Spinner } from "@banda/ui/components/spinner"
 import type { PreviewProps } from "@banda/ui/module"
 import { Facts } from "../Facts"
 import { FIT, percentOf, wheelFactor, type Zoom, zoomAt } from "../zoom"
-import { ZoomBar } from "./zoom-bar"
+import { ZoomBar } from "@banda/ui/components/zoom-bar"
 
 /** The most it zooms in, against its own pixels: 16 times. */
 const MOST = 16

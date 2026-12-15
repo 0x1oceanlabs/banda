@@ -39,6 +39,9 @@ export function MarkdownDiagrams({
   return <Shows value={show ?? null}>{children}</Shows>
 }
 
+/** The verb a diagram is looked at whole by. */
+export const SHOW_DIAGRAM = "show.diagram@1"
+
 /** A host's look at a diagram through `show.diagram@1`, as an Agent or
  * the CLI would ask it. */
 export function showDiagram(
@@ -46,7 +49,7 @@ export function showDiagram(
   project: ProjectId
 ): ShowDiagram {
   return (source, keep) =>
-    run("show.diagram@1", { source, project, ...(!keep && { peek: true }) })
+    run(SHOW_DIAGRAM, { source, project, ...(!keep && { peek: true }) })
 }
 
 /** A diagram as Streamdown draws it, `children`, under its buttons. */
@@ -76,28 +79,82 @@ export function MarkdownDiagram({
 type MermaidConfig = Parameters<typeof mermaid.getMermaid>[0]
 
 /** A diagram drawn whole, as the Thread draws it: the same Mermaid, in
- * its strict mode, in the look's colours. */
+ * its strict mode, in the look's colours and font. */
 export type Drawn = { svg: string } | { failed: string } | null
 
-/** A picture is drawn apart from the page, with none of its web fonts:
- * its words are measured and drawn in the system's. */
-const SYSTEM_FONT = "sans-serif"
-
-function apart<Config extends { themeVariables: object }>(config: Config) {
-  return {
-    ...config,
-    fontFamily: SYSTEM_FONT,
-    themeVariables: { ...config.themeVariables, fontFamily: SYSTEM_FONT },
+/** The faces of the font `family` as the page's stylesheets load them,
+ * each written into CSS whole, so a picture, which loads none of the
+ * page's fonts, draws its words in the font they were measured in. Read
+ * once a family. */
+const faces = new Map<string, Promise<string>>()
+function facesOf(family: string): Promise<string> {
+  let css = faces.get(family)
+  if (!css) {
+    css = embed(family)
+    faces.set(family, css)
   }
+  return css
 }
 
-/** `svg` on `ground`, as the Thread's card lays it: a picture's ground is
- * none of its own. */
-export function grounded(svg: string, ground: string): string {
+async function embed(family: string): Promise<string> {
+  const rules: CSSFontFaceRule[] = []
+  for (const sheet of document.styleSheets) {
+    let list: CSSRuleList
+    try {
+      list = sheet.cssRules
+    } catch {
+      continue
+    }
+    for (const rule of list)
+      if (
+        rule instanceof CSSFontFaceRule &&
+        unquoted(rule.style.getPropertyValue("font-family")) === family
+      )
+        rules.push(rule)
+  }
+  const written = await Promise.all(
+    rules.map(async (rule) => {
+      const at = /url\(\s*["']?([^"')]+)["']?\s*\)/.exec(
+        rule.style.getPropertyValue("src")
+      )?.[1]
+      if (!at) return ""
+      try {
+        const from = rule.parentStyleSheet?.href ?? document.baseURI
+        const bytes = await (await fetch(new URL(at, from))).arrayBuffer()
+        const part = (name: string) => rule.style.getPropertyValue(name)
+        return `@font-face{font-family:"${family}";font-style:${part("font-style") || "normal"};font-weight:${part("font-weight") || "normal"};${part("unicode-range") ? `unicode-range:${part("unicode-range")};` : ""}src:url(data:font/woff2;base64,${base64(bytes)})}`
+      } catch {
+        return ""
+      }
+    })
+  )
+  return written.join("")
+}
+
+const unquoted = (name: string) => name.trim().replace(/^["']|["']$/g, "")
+
+function base64(bytes: ArrayBuffer): string {
+  const all = new Uint8Array(bytes)
+  let text = ""
+  for (let at = 0; at < all.length; at += 0x8000)
+    text += String.fromCharCode(...all.subarray(at, at + 0x8000))
+  return btoa(text)
+}
+
+/** The first family of a CSS font list: `"Inter Variable", sans-serif`
+ * names Inter Variable. */
+export const familyOf = (font: string) => unquoted(font.split(",")[0] ?? "")
+
+/** `svg` on `ground`, as the Thread's card lays it, with `fonts`, the
+ * CSS of the faces its words are in: a picture has neither of its own. */
+export function grounded(svg: string, ground: string, fonts = ""): string {
   const color = `background-color: ${ground}`
-  return /^<svg\b[^>]*\sstyle="/.test(svg)
+  const laid = /^<svg\b[^>]*\sstyle="/.test(svg)
     ? svg.replace(/^(<svg\b[^>]*?\sstyle=")/, `$1${color}; `)
     : svg.replace(/^<svg\b/, `<svg style="${color}"`)
+  return fonts
+    ? laid.replace(/^(<svg\b[^>]*>)/, `$1<style>${fonts}</style>`)
+    : laid
 }
 
 /** `source` drawn as an SVG, again as the look changes; none while it
@@ -113,10 +170,13 @@ export function useDiagramSvg(source: string): Drawn {
       if (source.length > DIAGRAM_MOST)
         return { failed: "It is longer than a diagram may be." }
       try {
+        // The Thread's own config: Mermaid is one, and its config the
+        // last one given, so a picture asks for no other.
         const { svg } = await mermaid
-          .getMermaid(apart(config) as MermaidConfig)
+          .getMermaid(config as MermaidConfig)
           .render(id, source)
-        return { svg: grounded(svg, config.themeVariables.background) }
+        const fonts = await facesOf(familyOf(config.fontFamily))
+        return { svg: grounded(svg, config.themeVariables.background, fonts) }
       } catch (error) {
         return {
           failed: error instanceof Error ? error.message : String(error),

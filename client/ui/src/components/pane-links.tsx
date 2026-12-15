@@ -17,7 +17,7 @@ import {
   type WebLinks,
 } from "../lib/claims"
 import type { PaneProps } from "../pane"
-import { MarkdownDiagrams, showDiagram } from "./markdown-diagram"
+import { MarkdownDiagrams, SHOW_DIAGRAM, showDiagram } from "./markdown-diagram"
 import { MarkdownLinks } from "./markdown-link"
 
 type Held = Pick<PaneProps<unknown>, "run" | "runs" | "engine">
@@ -60,10 +60,14 @@ export function PaneLinks({
   children: ReactNode
 }) {
   const { links, card, named } = usePaneLinks(pane, project)
-  const { run } = pane
+  const { run, runs } = pane
+  // Only where something answers it, as Agents does.
   const diagram = useMemo(
-    () => run && showDiagram(run, project),
-    [run, project]
+    () =>
+      run && (runs?.(SHOW_DIAGRAM).runs ?? true)
+        ? showDiagram(run, project)
+        : null,
+    [run, runs, project]
   )
   return (
     <MarkdownLinks

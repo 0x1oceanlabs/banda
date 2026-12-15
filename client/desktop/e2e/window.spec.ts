@@ -2912,20 +2912,27 @@ test("a Visual opens over the window, zoomed, or as a Pane of its own beside its
   const big = peek.locator('iframe[title="Sales"]')
   await expect(big.contentFrame().locator(".box")).toBeVisible()
   const wide = await big.evaluate((frame) => frame.clientWidth)
-  await peek
-    .locator("div.relative")
-    .first()
-    .click({ position: { x: 2, y: 2 } })
+  // Its keys at once, as Quick Look gives it the focus, and its bar.
+  const scale = peek.getByRole("button", { name: "Zoom", exact: true })
+  await expect(scale).toHaveText("100%")
   await page.keyboard.press("Control+Equal")
-  await expect(peek.getByRole("status", { name: "Zoom" })).toHaveText("110%")
+  await expect(scale).toHaveText("110%")
+  await peek.getByRole("button", { name: "Zoom in" }).click()
+  await expect(scale).toHaveText("125%")
   // Laid out narrower, drawn larger: as wide as before on screen.
   const zoomed = await big.evaluate((frame) => ({
     laid: frame.clientWidth,
     drawn: frame.getBoundingClientRect().width,
   }))
-  expect(zoomed.laid).toBeCloseTo(wide / 1.1, -1)
+  expect(zoomed.laid).toBeCloseTo(wide / 1.25, -1)
   expect(zoomed.drawn).toBeCloseTo(wide, -1)
   await page.screenshot({ path: "test-results/18p-visual-quick-look.png" })
+  // In its page too, the keys are its Pane's.
+  await big.contentFrame().locator(".box").click()
+  // Transient user activation expires after five seconds.
+  await page.waitForTimeout(5_100)
+  await page.keyboard.press("Control+Minus")
+  await expect(scale).toHaveText("110%")
   await page.keyboard.press("Escape")
   await expect(peek).toBeHidden()
   await expect(page.getByRole("dialog", { name: "Sales" })).toHaveCount(0)
