@@ -35,15 +35,21 @@ export type DeviceKey = {
 export const ORIGIN = "app://banda"
 
 /** Whether `message` is the `hello` a page of Banda's signs for the door
- * that proves `hostKey` (`helloMessage` in the contract): nothing else is
- * signed with this device's key, but its own `ask` at a door (`askBy`). */
-export function helloTo(message: string, hostKey: string): boolean {
+ * that proves `hostKey` (`helloMessage` in the contract), from `origin`,
+ * Banda's own or the page served for development's (`WindowKey`):
+ * nothing else is signed with this device's key, but its own `ask` at a
+ * door (`askBy`). */
+export function helloTo(
+  message: string,
+  hostKey: string,
+  origin = ORIGIN
+): boolean {
   const lines = message.split("\n")
   return (
     lines.length === 5 &&
     lines[0] === "banda-door/hello/1" &&
     lines[2] === hostKey &&
-    lines[3] === ORIGIN
+    lines[3] === origin
   )
 }
 
@@ -63,12 +69,26 @@ export function askBy(message: string, key: string): boolean {
   )
 }
 
+/** The key a window pairs by at its own machine's door, and the origin
+ * its page signs its hello from. `dev`: the page served for development,
+ * a device of its own origin, not this machine's own window (#3577). */
+export type WindowKey = DeviceKey & {
+  readonly origin: string
+  readonly dev: boolean
+}
+
 /** The key a window of Banda's is paired by (ADR 0124), kept in Banda's
- * `state`; none for a page served for development (`dev`), which is of
- * another origin than the one a window pairs from: it reaches its own
- * engine as before, and no other machine. */
-export const windowKey = (state: string, dev: unknown) =>
-  dev ? undefined : deviceKey(join(state, "device.key"))
+ * `state`. The page served for development (`dev`, its address), of
+ * another origin, pairs by a key of its own as a device of that origin
+ * (#3577): it reaches its own engine so, and no other machine. */
+export const windowKey = (state: string, dev?: string): WindowKey =>
+  dev
+    ? {
+        ...deviceKey(join(state, "dev-page.key")),
+        origin: new URL(dev).origin,
+        dev: true,
+      }
+    : { ...deviceKey(join(state, "device.key")), origin: ORIGIN, dev: false }
 
 /** The key kept in `file`, made there where none can be read. */
 export function deviceKey(file: string): DeviceKey {

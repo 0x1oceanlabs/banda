@@ -54,19 +54,18 @@ const elsewhere = () => Promise.reject(new Error(ELSEWHERE))
 
 /** `at` as the page connects to it: at a door, with the desktop signing
  * the page's `hello`, as it holds this device's key. */
-const signedBy = (host: Pick<Host, "sign">, at: EngineAt): Address =>
-  "door" in at
-    ? { ...at, door: { ...at.door, sign: (message) => host.sign(message) } }
-    : at
+const signedBy = (host: Pick<Host, "sign">, at: EngineAt): Address => ({
+  ...at,
+  door: { ...at.door, sign: (message) => host.sign(message) },
+})
 
 export const device = {
   /**
    * Where this machine's engine listens now, as the page connects to it
    * (ADR 0124, decision 5): at its door, as the device the desktop paired
    * this window as, with the desktop signing its `hello`, as it holds
-   * this device's key; by the owner's secret only for the page served
-   * for development (`DevAt`). Asked of the desktop each time, and kept nowhere
-   * in the page. A browser has no desktop: its machine is the one whose
+   * this device's key, and never the owner's secret (#3577). Asked of
+   * the desktop each time, and kept nowhere in the page. A browser has no desktop: its machine is the one whose
    * door served it the page, which it reaches by a key of its own.
    */
   engine: async (): Promise<Address> => {

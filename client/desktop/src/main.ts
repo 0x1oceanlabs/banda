@@ -203,7 +203,13 @@ const runtime = ManagedRuntime.make(
         )
       )
     ),
-    reaching(configFolder(app.getPath("appData")), installScript, key, state),
+    // The page served for development reaches no other machine (#3577).
+    reaching(
+      configFolder(app.getPath("appData")),
+      installScript,
+      key.dev ? undefined : key,
+      state
+    ),
     // The Panes' own windows, over the windows (os-window/popped.ts).
     (services) => Popped.layer.pipe(Layer.provideMerge(services)),
     // What the app is asked from outside its windows (os-window/asked.ts).

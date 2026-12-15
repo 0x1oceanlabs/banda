@@ -18,6 +18,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, expect, it } from "@effect/vitest"
 import type { Address } from "@banda/contract"
+import type { EngineAt } from "@banda/core"
 import { Engine, Refused } from "@banda/desktop-kit"
 import { Deferred, Effect, Fiber, Layer, Stream } from "effect"
 import { relayed, saveCopy } from "./bytes"
@@ -28,7 +29,8 @@ type Fake = {
   server: Server
   heard: string[]
   answer: (response: ServerResponse) => void
-  address: () => Address
+  /** As main's engine says it (by the secret) and as a host's door. */
+  address: () => Address & EngineAt
 }
 
 const whole = (body: string) => (response: ServerResponse) => {
@@ -49,6 +51,7 @@ async function fakeEngine(body: string): Promise<Fake> {
     address: () => ({
       url: `ws://127.0.0.1:${(fake.server.address() as AddressInfo).port}/ws`,
       secret: "unused",
+      door: { device: "unused", hostKey: "unused" },
     }),
   }
   await new Promise<void>((done) => fake.server.listen(0, "127.0.0.1", done))
@@ -92,8 +95,8 @@ const hostsLayer = ({
   addressNow = (name) =>
     Effect.sync(() => (name === "arc" ? arc.address() : undefined)),
 }: {
-  addressWhenBack?: (name: string) => Effect.Effect<Address, Refused>
-  addressNow?: (name: string) => Effect.Effect<Address | undefined>
+  addressWhenBack?: (name: string) => Effect.Effect<EngineAt, Refused>
+  addressNow?: (name: string) => Effect.Effect<EngineAt | undefined>
 } = {}) =>
   Layer.succeed(Hosts)({
     address: () => Effect.die("unused"),
@@ -220,7 +223,7 @@ it.effect(
   "a URL of a machine that is away waits, and goes once the machine is back",
   () =>
     Effect.gen(function* () {
-      const back = yield* Deferred.make<Address>()
+      const back = yield* Deferred.make<EngineAt>()
       const hosts = hostsLayer({ addressWhenBack: () => Deferred.await(back) })
       yield* Effect.gen(function* () {
         const waiting = yield* Effect.forkChild(asked("app://files/arc/t1"))
@@ -246,7 +249,7 @@ const dialog = (path: string | null, meanwhile?: () => void) => {
 }
 
 /** A `Hosts` whose `addressNow` is what `now` says when it is asked. */
-const hostsSaying = (now: () => Address | undefined) =>
+const hostsSaying = (now: () => EngineAt | undefined) =>
   hostsLayer({ addressNow: () => Effect.sync(now) })
 
 it.effect(
