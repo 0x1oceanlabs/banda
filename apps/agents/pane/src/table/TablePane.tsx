@@ -11,6 +11,7 @@ import { Spinner } from "@banda/ui/components/spinner"
 import { useDark } from "@banda/ui/hooks/use-dark"
 import { csvOf, tableOf } from "@banda/ui/lib/markdown-tables"
 import {
+  bytesIn,
   pickPreviewer,
   previewOf,
   usePreviewers,
@@ -66,7 +67,7 @@ function TablePane({ engine, project, args, peek }: PaneProps<TableArgs>) {
   const url = useBlobUrl(csv)
   const read = useCallback(
     async (range?: { from: number; to?: number }) =>
-      bytes ? bytes.slice(range?.from ?? 0, range?.to) : new Uint8Array(),
+      bytes ? bytesIn(bytes, range) : new Uint8Array(),
     [bytes]
   )
   const all = usePreviewers()
