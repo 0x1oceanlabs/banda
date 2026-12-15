@@ -18,7 +18,6 @@ export const MESSAGE = "max-h-[calc(var(--prose-leading)*9+1.25rem)]"
 export function useClamp(height: string, fade = "scroll-fade-b-10") {
   const [open, setOpen] = useState(false)
   return {
-    open,
     scope: { "data-clamp-scope": "" },
     box: (className?: string) => ({
       "data-clamped": open ? undefined : "",
