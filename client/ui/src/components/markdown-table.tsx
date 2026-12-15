@@ -63,13 +63,23 @@ export function MarkdownTable({ children }: { children?: ReactNode }) {
       setSize({ rows, columns })
   })
   const long = size.rows > TABLE_ROWS
-  const shows = useContext(Shows)
-  // Which of its Markdown's tables it is, as the page draws them in order
-  // (`tableOf` finds it again by that).
+  // A note's table is looked at in place: notes are drawn last, out of
+  // the order they are written in.
+  const host = useContext(Shows)
+  const [inNote, setInNote] = useState(false)
+  useLayoutEffect(() => {
+    setInNote(!!table.current?.closest("section[data-footnotes]"))
+  }, [])
+  const shows = inNote ? null : host
+  // Which of its reply's body tables it is, in the order the page draws
+  // them (`tableOf` finds it again by that).
   const nth = () => {
     const drawn = table.current
     const all = drawn?.closest('[data-slot="markdown"]')
-    return all && drawn ? [...all.querySelectorAll("table")].indexOf(drawn) : -1
+    const body = [...(all?.querySelectorAll("table") ?? [])].filter(
+      (one) => !one.closest("section[data-footnotes]")
+    )
+    return drawn ? body.indexOf(drawn) : -1
   }
   const show = (how: ShowTable) => {
     const at = nth()
