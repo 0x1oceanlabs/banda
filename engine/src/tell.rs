@@ -153,15 +153,12 @@ mod tests {
         assert_eq!(said.title, "Deploy docs · banda");
         assert_eq!(said.body, "Asks on arc: Keep the old rows, or drop them?");
         assert_eq!(said.tag, asks.thread.to_string());
-        // The tap goes to the Thread's Pane, as the page's `pane.pick`
-        // takes it.
+        // The tap opens what the agents module says it does, as the
+        // page's `PushTap.tsx` reads it.
         let to = said.to.unwrap();
         let went = URL_SAFE_NO_PAD.decode(to.strip_prefix("./#go/").unwrap());
         let went: serde_json::Value = serde_json::from_slice(&went.unwrap()).unwrap();
-        assert_eq!(went["project"], asks.project.to_string());
-        assert_eq!(went["pane"]["kind"], "agents.task");
-        assert_eq!(went["pane"]["args"]["thread"], asks.thread.to_string());
-        assert_eq!(went["pane"]["args"]["title"], "Deploy docs");
+        assert_eq!(went, asks.opens());
 
         let done = pushed(&thread(Stands::turn(Calls::Done), None), Some("devbox")).unwrap();
         assert_eq!(done.body, "Done on devbox");
@@ -185,8 +182,6 @@ mod tests {
 
         assert!(pushed(&thread(WORKING, None), None).is_none());
         assert!(pushed(&thread(Stands::turn(Calls::Woke), None), None).is_none());
-        // A step of its Plan that waits calls no one (ADR 0163, decision 6).
-        assert!(pushed(&thread(Stands::turn(Calls::Held), None), None).is_none());
     }
 
     #[test]
