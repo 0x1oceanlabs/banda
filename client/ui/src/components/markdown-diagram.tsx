@@ -79,6 +79,27 @@ type MermaidConfig = Parameters<typeof mermaid.getMermaid>[0]
  * its strict mode, in the look's colours. */
 export type Drawn = { svg: string } | { failed: string } | null
 
+/** A picture is drawn apart from the page, with none of its web fonts:
+ * its words are measured and drawn in the system's. */
+const SYSTEM_FONT = "sans-serif"
+
+function apart<Config extends { themeVariables: object }>(config: Config) {
+  return {
+    ...config,
+    fontFamily: SYSTEM_FONT,
+    themeVariables: { ...config.themeVariables, fontFamily: SYSTEM_FONT },
+  }
+}
+
+/** `svg` on `ground`, as the Thread's card lays it: a picture's ground is
+ * none of its own. */
+export function grounded(svg: string, ground: string): string {
+  const color = `background-color: ${ground}`
+  return /^<svg\b[^>]*\sstyle="/.test(svg)
+    ? svg.replace(/^(<svg\b[^>]*?\sstyle=")/, `$1${color}; `)
+    : svg.replace(/^<svg\b/, `<svg style="${color}"`)
+}
+
 /** `source` drawn as an SVG, again as the look changes; none while it
  * is drawn. */
 export function useDiagramSvg(source: string): Drawn {
@@ -93,9 +114,9 @@ export function useDiagramSvg(source: string): Drawn {
         return { failed: "It is longer than a diagram may be." }
       try {
         const { svg } = await mermaid
-          .getMermaid(config as MermaidConfig)
+          .getMermaid(apart(config) as MermaidConfig)
           .render(id, source)
-        return { svg }
+        return { svg: grounded(svg, config.themeVariables.background) }
       } catch (error) {
         return {
           failed: error instanceof Error ? error.message : String(error),

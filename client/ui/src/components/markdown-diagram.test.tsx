@@ -6,6 +6,7 @@ import type { ProjectId } from "@banda/contract"
 import { controls } from "./markdown"
 import {
   DIAGRAM_MOST,
+  grounded,
   MarkdownDiagram,
   MarkdownDiagrams,
   type ShowDiagram,
@@ -80,4 +81,15 @@ test("a host asks show.diagram@1: in Quick Look, or kept as a Pane", () => {
     ],
     ["show.diagram@1", { source: "graph TD; A-->B", project: "r1" }],
   ])
+})
+
+test("a diagram's picture is laid on the look's ground, its own style kept", () => {
+  expect(
+    grounded('<svg id="d" style="max-width: 80px;"><g/></svg>', "#fafafa")
+  ).toBe(
+    '<svg id="d" style="background-color: #fafafa; max-width: 80px;"><g/></svg>'
+  )
+  expect(grounded('<svg id="d"><g style="x"/></svg>', "#000")).toBe(
+    '<svg style="background-color: #000" id="d"><g style="x"/></svg>'
+  )
 })
