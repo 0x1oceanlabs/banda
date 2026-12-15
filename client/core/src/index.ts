@@ -45,6 +45,7 @@ export {
   FORGETTING,
   heldWords,
   holds,
+  type HereDevice,
   type HostsDevice,
   KeptHosts,
   keyNamed,

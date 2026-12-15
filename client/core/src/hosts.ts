@@ -59,10 +59,17 @@ export type HostsDevice = {
   /** No one but a host's own connection says whether it answers, as in
    * a browser, with no desktop to say so: one that stays lost is away. */
   alone?: boolean
-  /** This machine's own engine as the desktop says it now (#3583),
-   * with the hosts it follows; none in a browser, whose page only its
+  /** This machine's own engine as the desktop says it (#3583), first
+   * of the hosts it tells; none in a browser, whose page only its
    * connection tells. */
-  here?: () => Promise<HostState | undefined>
+  here?: HereDevice
+}
+
+/** This machine's own engine as the desktop says it: `now`, and
+ * `follow`, which hands `take` each change and returns how to stop. */
+export type HereDevice = {
+  now: () => Promise<HostState | undefined>
+  follow: (take: (here: HostState) => void) => () => void
 }
 
 /**
@@ -124,23 +131,24 @@ export const STOPPED_HERE = "Banda is stopped on this machine"
  * (ADR 0164), the desktop pairs it anew (`pair`) and it connects again,
  * as another machine's does. Where the desktop refuses its address, it
  * says why (`here`): stopped, it is away until the Person starts it
- * (`KeptHosts.start`); not let in, until the desktop says it is live
- * (`KeptHosts.take` wakes it).
+ * (`KeptHosts.start`); not let in, until the desktop says otherwise,
+ * which asks it again at once.
  */
 export const ownEngine = (
   address: () => Promise<Address>,
   pair?: () => Promise<void>,
-  here?: HostsDevice["here"]
+  here?: HereDevice
 ): Engine => {
   const away = (why: string) =>
     new Unreachable(HERE, why, { machine: THIS_MACHINE.name })
   // The desktop says how it is before it refuses, so asked after, it
-  // says why.
+  // says why; let in meanwhile, the address is asked again at once.
   const reached = () =>
     address().catch(async (error: unknown) => {
-      const now = await here?.().catch(() => undefined)
+      const now = await here?.now().catch(() => undefined)
       if (now?.state === "stopped") throw away(STOPPED_HERE)
       if (now?.state === "refused") throw away(now.why)
+      if (now?.state === "live") return address()
       throw error
     })
   const engine: Engine = new Engine(reached, {
@@ -151,6 +159,11 @@ export const ownEngine = (
         machine: THIS_MACHINE.name,
         as_of: engine.heard,
       }),
+  })
+  // Let in, or not let in for a new why, as the desktop says, it is
+  // asked again at once: it connects, or says the new why.
+  here?.follow((now) => {
+    if (now.state === "live" || now.state === "refused") engine.wake()
   })
   // Asked once until it opens, so one removed for good is not asked for
   // in a loop: refused again, it stays so, in the refusal's words.
@@ -395,8 +408,6 @@ export class KeptHosts implements Readable<readonly Shown[]> {
   readonly #powers = new Map<string, { engine: Engine; stop: () => void }>()
   /** The hosts as the desktop told them last. */
   #told: readonly HostState[] = []
-  /** This machine's own engine as the desktop told it last. */
-  #hereTold: HostState | undefined
   /** The build each host's engine said of itself, as its welcome has it. */
   readonly #builds = new Map<
     string,
@@ -626,15 +637,8 @@ export class KeptHosts implements Readable<readonly Shown[]> {
    * open to hear it answer.
    */
   take(told: readonly HostState[], at = Date.now()): void {
-    // This machine's own, first where the desktop says it (#3583): as it
-    // changes, but to stopped, which waits for the Person, its engine is
-    // asked again at once: let in, it connects; not let in, it says the
-    // desktop's new why.
-    const here = told.find((one) => one.name === HERE)
-    if (here && !sameData(here, this.#hereTold)) {
-      this.#hereTold = here
-      if (here.state !== "stopped") this.#here?.wake()
-    }
+    // This machine's own, first where the desktop says it (#3583), is
+    // its own engine's (`ownEngine`), not a host's.
     const hosts = told.filter((one) => one.name !== HERE)
     this.#told = hosts
     const was = new Map(this.get().map((one) => [one.name, one]))

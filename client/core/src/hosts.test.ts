@@ -11,6 +11,7 @@ import {
   cleanPower,
   emptyIn,
   FORGETTING,
+  type HereDevice,
   heldWords,
   unreachedWords,
   KeptHosts,
@@ -1743,18 +1744,36 @@ test("this machine's engine, stopped as the device says, shows stopped until the
   expect(wake).toHaveBeenCalledTimes(1)
 })
 
+/** This machine's own engine as a desktop says it, `first` now, with
+ * `tell` to say a change. */
+const hereSaid = (first: HostState) => {
+  let now = first
+  let take: (here: HostState) => void = () => undefined
+  const here = {
+    now: async () => now,
+    follow: (taking: (here: HostState) => void) => {
+      take = taking
+      return () => undefined
+    },
+  } satisfies HereDevice
+  const tell = (here: HostState) => {
+    now = here
+    take(here)
+  }
+  return { here, tell }
+}
+
 test("a window its own engine has not let in is away in the desktop's words, not stopped, and connects once the desktop says it is live", async () => {
   vi.stubGlobal("WebSocket", Socket)
   Socket.opened = []
   const words =
     "Banda on this machine has not let this window in: its engine did not answer. It tries again; if this stays, quit Banda and open it again."
-  // This machine's own, as the desktop tells it first of the hosts.
-  let here: HostState = {
+  const { here, tell } = hereSaid({
     name: HERE,
     state: "refused",
     why: words,
     cause: "silent",
-  }
+  })
   let joined = false
   // The desktop refuses in words of its own: the page reads why from it.
   const own = ownEngineOf(
@@ -1763,26 +1782,22 @@ test("a window its own engine has not let in is away in the desktop's words, not
         ? Promise.resolve({ url: "ws://127.0.0.1:1/here", secret: "s" })
         : Promise.reject(new Error("Error invoking remote method 'engine'")),
     undefined,
-    async () => here
+    here
   )
-  const { device, tell } = desktop()
+  const { device } = desktop()
   const hosts = new KeptHosts(device, FORGETTING, own)
   hosts.follow()
-  tell([here])
   await vi.waitFor(() => expect(own.status.state).toBe("away"))
   expect(hosts.shown(HERE)).toMatchObject({
     state: { state: "away", why: words },
   })
   expect(reachWords(HERE, hosts.shown(HERE), hosts.seen)).toBe(words)
-  // It is no host of the list.
-  expect(hosts.get()).toEqual([])
   await expect(
     own.command("projects.create", { name: "Not now" })
   ).rejects.toMatchObject({ name: "Unreachable", host: HERE, message: words })
   // A new why is shown as the desktop says it.
   const taken = `${words.split(":")[0]}: This key is paired already.`
-  here = { name: HERE, state: "refused", why: taken, cause: "taken" }
-  tell([here])
+  tell({ name: HERE, state: "refused", why: taken, cause: "taken" })
   await vi.waitFor(() =>
     expect(hosts.shown(HERE)).toMatchObject({
       state: { state: "away", why: taken },
@@ -1791,10 +1806,17 @@ test("a window its own engine has not let in is away in the desktop's words, not
   // Let in, as the desktop says: asked again at once, it connects.
   joined = true
   const none = { build: null, version: null }
-  here = { name: HERE, state: "live", ...none, own: none }
-  tell([here])
+  tell({ name: HERE, state: "live", ...none, own: none })
   await vi.waitFor(() => expect(Socket.opened).toHaveLength(1))
   own.close()
+})
+
+test("the desktop's own machine, told first of the hosts, is no host of the list", () => {
+  const { device, tell } = desktop()
+  const hosts = new KeptHosts(device, FORGETTING)
+  hosts.follow()
+  tell([{ name: HERE, state: "stopped" }])
+  expect(hosts.get()).toEqual([])
 })
 
 test("a window's own engine is away, in this machine's words, where the desktop says it is stopped; any other failure it tries again", async () => {
@@ -1802,7 +1824,7 @@ test("a window's own engine is away, in this machine's words, where the desktop 
   const stopped = ownEngineOf(
     () => Promise.reject(new Error("Error invoking remote method 'engine'")),
     undefined,
-    async () => ({ name: HERE, state: "stopped" })
+    hereSaid({ name: HERE, state: "stopped" }).here
   )
   await vi.waitFor(() => expect(stopped.status.state).toBe("away"))
   await expect(
