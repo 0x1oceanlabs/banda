@@ -2,6 +2,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -22,9 +23,11 @@ import {
   stepLook,
 } from "@banda/ui/components/look-buttons"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
+import { FIELDS } from "@banda/ui/lib/keys"
 import type { Args } from "@banda/ui/module"
 import { seenNamed, useModules } from "@banda/ui/hooks/use-status"
 import {
+  IN_PROGRAM,
   type Label,
   paneHost,
   type PaneState,
@@ -106,7 +109,7 @@ export function Peek({
     shell.open(peek.pane, peek.project, { again: false, update: true })
   const keyFor = useKeyLabel()
   const { project, pane, fill } = peek
-  useLookKeys(pane, onOpen, onClose)
+  useQuickLookKeys(pane, onOpen, onClose)
   // What the Pane says it shows, kept for the header while it peeks, and
   // while what peeks in its place is of its kind, which says its own; one
   // of another kind shows its own title, not this one's (#3641).
@@ -229,8 +232,10 @@ export function Peek({
  * terminal. Quick Look takes its keys only elsewhere, or on the Quick Look
  * button of the block it shows. */
 const OWN_KEYS = [
-  "input, textarea, select, [contenteditable], a[href], button, summary, label, audio, video, .xterm",
-  ..."button link checkbox radio radiogroup switch tab tablist menu menubar menuitem menuitemcheckbox menuitemradio option listbox tree treeitem grid gridcell slider spinbutton scrollbar textbox combobox searchbox toolbar"
+  FIELDS,
+  IN_PROGRAM,
+  "[data-takes-keys], a[href], button, summary, label, audio, video",
+  ..."button link checkbox radio radiogroup switch tab tablist menu menubar menuitem menuitemcheckbox menuitemradio option listbox tree treeitem grid gridcell slider scrollbar searchbox toolbar"
     .split(" ")
     .map((role) => `[role=${role}]`),
 ].join(", ")
@@ -242,13 +247,21 @@ const OWN_KEYS = [
  * keeps its own keys (`OWN_KEYS`), but the Quick Look button of the block
  * it shows. What it shows by another road has no steps (`settleLook`).
  */
-function useLookKeys(pane: PaneState, onOpen: () => void, onClose: () => void) {
-  const keys = useRef({ onOpen, onClose })
-  useEffect(() => {
-    keys.current = { onOpen, onClose }
-  })
+function useQuickLookKeys(
+  pane: PaneState,
+  onOpen: () => void,
+  onClose: () => void
+) {
   useEffect(() => settleLook(), [pane])
+  const keep = useEffectEvent(onOpen)
+  const close = useEffectEvent(onClose)
   useEffect(() => {
+    const keys: Record<string, () => boolean> = {
+      ArrowLeft: () => stepLook(-1),
+      ArrowRight: () => stepLook(1),
+      Enter: () => (keep(), true),
+      " ": () => (close(), true),
+    }
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
@@ -259,17 +272,7 @@ function useLookKeys(pane: PaneState, onOpen: () => void, onClose: () => void) {
         !isLooked(target.closest("[data-quick-look]"))
       )
         return
-      const act =
-        event.key === "ArrowLeft"
-          ? () => stepLook(-1)
-          : event.key === "ArrowRight"
-            ? () => stepLook(1)
-            : event.key === "Enter"
-              ? () => (keys.current.onOpen(), true)
-              : event.key === " "
-                ? () => (keys.current.onClose(), true)
-                : null
-      if (!act?.()) return
+      if (!Object.hasOwn(keys, event.key) || !keys[event.key]!()) return
       event.preventDefault()
       event.stopPropagation()
     }
