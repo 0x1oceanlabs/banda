@@ -472,7 +472,8 @@ impl Project {
         let picked_up = async {
             let recovering = Instant::now();
             outbox::recover(&project).await?;
-            let (recovered, opening) = (recovering.elapsed(), Instant::now());
+            let recovered = recovering.elapsed();
+            let opening = Instant::now();
             // Each module picks up what the last boot left before any effect runs.
             for module in project.modules().iter() {
                 module.opened(project.module(module.name())).await?;
@@ -487,10 +488,10 @@ impl Project {
         // times and its id alone, so a log that is quiet stays so.
         let took = began.elapsed();
         if took > SLOW_OPEN {
-            let ms = |time: Duration| time.as_millis();
             tracing::info!(
-                project = %project.id, total_ms = ms(took), steps_ms = ms(stepped),
-                recovery_ms = ms(recovered), modules_ms = ms(opened),
+                project = %project.id, total_ms = took.as_millis(),
+                steps_ms = stepped.as_millis(), recovery_ms = recovered.as_millis(),
+                modules_ms = opened.as_millis(),
                 "a Project took long to open"
             );
         }
