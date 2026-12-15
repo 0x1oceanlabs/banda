@@ -20,8 +20,12 @@ test("only clamp.tsx clamps a Thread's long text", () => {
     .map((file) => relative(folder, file))
     .filter((file) => !allowed.has(file))
     .filter((file) =>
-      /data-clamp(?:ed|-more)|["'>]\s*Show (?:full|the whole|less)\b/.test(
-        readFileSync(join(folder, file), "utf8")
+      /data-clamp(?:ed|-more)|["'>]\s*Show (?:full|the whole|less|more|all)\b/.test(
+        // Its words, not what a comment says of them.
+        readFileSync(join(folder, file), "utf8").replace(
+          /\/\*[\s\S]*?\*\/|\/\/.*$/gm,
+          ""
+        )
       )
     )
   expect(clamping).toEqual([])

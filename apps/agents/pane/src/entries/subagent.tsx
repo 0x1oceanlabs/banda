@@ -237,10 +237,12 @@ function Opened({ row: { lane, said, asker } }: { row: SubagentRow }) {
 /** "Claude asked" and the brief, in two lines until "Show more" shows it
  * all, as it was written: as a long message folds (#3655). */
 function Brief({ asker, text }: { asker: string; text: string }) {
-  const clamp = useClamp("max-h-10")
+  // Its last line's end fades, its first stays whole.
+  const clamp = useClamp("max-h-10", "scroll-fade-b-5")
   return (
     <div {...clamp.scope} className="flex min-w-0 flex-col text-ui">
-      <p {...clamp.box("min-w-0 whitespace-pre-wrap")}>
+      {/* Folded, its lines run on, so two show the most of it. */}
+      <p {...clamp.box(cn("min-w-0", clamp.open && "whitespace-pre-wrap"))}>
         <span className="mr-1 font-medium text-foreground">{asker} asked</span>
         {text}
       </p>

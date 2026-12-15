@@ -12,10 +12,13 @@ export const MESSAGE = "max-h-[calc(var(--prose-leading)*9+1.25rem)]"
  * end fades and "Show more" shows only while the text is more than its
  * box holds. The CSS in `@banda/ui`'s globals decides that from the box's
  * scroll, so nothing is measured or counted. Spread `scope` on what holds
- * both and `box(itsClasses)` on the text's box, and put `toggle` under it. */
-export function useClamp(height: string) {
+ * both and `box(itsClasses)` on the text's box, and put `toggle` under it.
+ * `fade` is how much of its end fades, less than `height`, so a box of
+ * two lines keeps its first whole. */
+export function useClamp(height: string, fade = "scroll-fade-b-10") {
   const [open, setOpen] = useState(false)
   return {
+    open,
     scope: { "data-clamp-scope": "" },
     box: (className?: string) => ({
       "data-clamped": open ? undefined : "",
@@ -25,7 +28,8 @@ export function useClamp(height: string) {
         !open &&
           cn(
             height,
-            "scroll-fade-b overflow-hidden [--scroll-fade-reveal:1px] scroll-fade-b-10"
+            "scroll-fade-b overflow-hidden [--scroll-fade-reveal:1px]",
+            fade
           )
       ),
     }),
