@@ -24,6 +24,11 @@
       "kind": "agents.image",
       "icon": "Image",
       "elsewhere": true
+    },
+    {
+      "kind": "agents.table",
+      "icon": "Table",
+      "elsewhere": true
     }
   ],
   "actions": [
@@ -429,6 +434,44 @@
           "image",
           "name",
           "mime"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "agents.table.show",
+      "title": "Show a table of a Task's reply",
+      "section": "Tasks",
+      "keys": [],
+      "unlisted": true,
+      "args": {
+        "type": "object",
+        "properties": {
+          "thread": {
+            "type": "string",
+            "description": "the Task's id"
+          },
+          "entry": {
+            "type": "string",
+            "description": "the message's id"
+          },
+          "nth": {
+            "type": "number",
+            "description": "which table of the message, from 0"
+          },
+          "project": {
+            "type": "string",
+            "description": "the Project of its Task"
+          },
+          "keep": {
+            "type": "boolean",
+            "description": "true: as a Pane beside, not in Quick Look"
+          }
+        },
+        "required": [
+          "thread",
+          "entry",
+          "nth"
         ],
         "additionalProperties": false
       }
