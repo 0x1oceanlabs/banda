@@ -6,14 +6,12 @@ import { defineConfig } from "@playwright/test"
  * these do not yet (devbox, 2026-12-15, #3666):
  * - `act`, `thread-card`, `thread-navigation`: `banda act` reaches no
  *   browser (P1-7);
- * - `projects`, `roma-day`: a browser writes no machine's settings
- *   (`device.settings.writes`), so Group by and the Flow's free and row
- *   stay as they were;
- * - `safe`, `sidebar-panes`: `workspaces.list` from the CLI reads the
- *   owner's arrangement, not the browser's (#2747); `safe`'s broken
- *   starts are main's too;
- * - `app-view`, `limits`, `thread-open`: an App's screen and the limits
- *   widget draw nothing there, and a Thread opened throws (#3681);
+ * - `projects`, `roma-day`, `limits`: a browser writes no machine's
+ *   settings (`device.settings.writes`), so Group by, the Flow's free and
+ *   row and the limits widget's look stay as they were;
+ * - `app-view`, `safe`, `sidebar-panes`, `thread-open`: `workspaces.open`
+ *   and `workspaces.list` from the CLI reach the owner's arrangement, not
+ *   the browser's (#2747); `safe`'s broken starts are main's too;
  * - `tiles`: one of its tests holds the Electron handle;
  * - `remote-*`, `same-path`: they need a second machine over ssh;
  * - `themes`: the glass is the desktop's.
