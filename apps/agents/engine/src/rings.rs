@@ -85,7 +85,7 @@ pub fn of(
 /// never by the Task's every item.
 const WRITTEN: &str = "SELECT author, max(at) FROM ( \
      SELECT author, created_at AS at FROM agents_threads WHERE id = ?1 \
-     UNION ALL SELECT author, max(at) FROM agents_items \
+     UNION ALL SELECT author, max(at) FROM agents_items INDEXED BY agents_items_by_writer_at \
      WHERE thread = ?1 AND json_extract(body, '$.kind') = 'message' GROUP BY author \
      UNION ALL SELECT json_extract(body, '$.answered_by'), \
      coalesce(json_extract(body, '$.answered_at'), at) FROM agents_items \
