@@ -228,7 +228,7 @@ export async function onMachine(files: readonly string[]): Promise<void> {
     files.map((path) => stat(path).catch(() => null))
   )
   for (const [at, one] of found.entries()) {
-    const name = basename(files[at]!)
+    const name = basename(files[at]!) || files[at]
     if (one?.isDirectory())
       throw new Refusal({
         code: "invalid",
@@ -319,8 +319,8 @@ async function dropped(
   const data = { items: [], files, dragOperationsMask: 1 | 2 | 16 }
   const drag = (type: "dragEnter" | "dragOver" | "drop" | "dragCancel") =>
     session.send("Input.dispatchDragEvent", { type, x, y, data })
-  await drag("dragEnter")
   try {
+    await drag("dragEnter")
     await drag("dragOver")
     await drag("drop")
   } catch (error) {
@@ -342,7 +342,6 @@ export const copies = (input: Input) =>
  * activation has it: a press or a lift, of a key, a button or a finger,
  * not a move or a wheel (#3544). */
 export const activates = (input: Input) =>
-  input.kind === "drop" ||
   (input.kind === "key" && input.what === "down") ||
   (input.kind === "pointer" && input.what !== "move") ||
   (input.kind === "touch" && input.what === "end")
