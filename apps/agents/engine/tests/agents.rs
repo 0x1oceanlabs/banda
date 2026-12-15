@@ -19033,7 +19033,10 @@ async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
     home.until(&main, |v| v.thread.main).await;
     let (arc, _) = home.finish(None, "keep it in mind").await;
     make_arc(&home, &arc, Some(vec![home.project])).await;
-    let folder = data.join("memory/arcs").join(arc.as_str().unwrap());
+    // Joined name by name, as the engine joins it, so it reads the same
+    // on Windows.
+    let arcs = Path::new("memory").join("arcs");
+    let folder = data.join(&arcs).join(arc.as_str().unwrap());
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("MEMORY.md"), "# Kept\n- the word is heron\n").unwrap();
     let switch = json!({ "thread": arc, "harness": "other" });
@@ -19071,17 +19074,12 @@ async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
         told_of
             .iter()
             .any(|said| said.contains("This Task is an Arc now")
-                && said.contains(&format!("memory/arcs/{}", arc.as_str().unwrap()))),
+                && said.contains(&arcs.join(arc.as_str().unwrap()).display().to_string())),
         "{told_of:?}"
     );
     // An ordinary Task's turn writes no log; the folder outlives the Arc
     // turned back and deleted.
-    assert!(
-        !data
-            .join("memory/arcs")
-            .join(task.as_str().unwrap())
-            .exists()
-    );
+    assert!(!data.join(&arcs).join(task.as_str().unwrap()).exists());
     let back = json!({ "task": arc, "arc": false });
     arc_asked(&home, home.person(), home.project, back)
         .await
