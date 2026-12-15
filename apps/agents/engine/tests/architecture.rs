@@ -216,6 +216,24 @@ fn only_make_arc_writes_a_tasks_kind() {
     }
 }
 
+/// An Arc's Memory, its folder in the Project's data, is `memory.rs`'s
+/// alone (#3626): no other file names the folder, so it moves whole into
+/// an App `memory` once there is one.
+#[test]
+fn only_memory_names_the_arcs_memory() {
+    for (path, code) in code() {
+        if path.file_name().is_some_and(|name| name == "memory.rs") {
+            continue;
+        }
+        let code = shipped(&code);
+        assert!(
+            !code.contains("\"memory\"") && !code.contains("memory/"),
+            "{} names an Arc's Memory folder; only memory.rs does",
+            path.display()
+        );
+    }
+}
+
 /// A Task's rows, read and written again for a move, are the context
 /// `moving`'s own (P5-2, #3118): no file outside it names them.
 #[test]

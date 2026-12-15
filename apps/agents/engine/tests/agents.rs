@@ -3079,6 +3079,8 @@ async fn every_harness_process_starts_in_its_projects_environment() {
     assert_eq!(thread_s.program.whose(), Whose::Harness);
     let holes = Holes {
         reads: vec![opened.data().join("files")],
+        // The Arcs' Memory, and no wider (#3626).
+        writes: vec![opened.data().join("memory").join("arcs")],
         ..Holes::default()
     };
     assert_eq!(thread_s.program.holes(), Some(&holes), "its kept files");
@@ -3141,6 +3143,8 @@ async fn every_harness_process_starts_in_its_projects_environment() {
     assert_eq!(cloned_s.program.cwd, None, "not in its folder");
     let holes = Holes {
         reads: vec![opened.data().join("files")],
+        // The Arcs' Memory, and no wider (#3626).
+        writes: vec![opened.data().join("memory").join("arcs")],
         ..Holes::default()
     };
     assert_eq!(cloned_s.program.holes(), Some(&holes));
@@ -18992,6 +18996,51 @@ async fn an_arc_keeps_all_it_held_across_a_change_of_harness() {
     let last = woken.turns.last().unwrap();
     assert_eq!(last.harness.as_deref(), Some("other"), "{last:?}");
     assert_eq!(last.state, TurnState::Done, "{last:?}");
+}
+
+#[tokio::test]
+async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
+    let (root, kept) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let recordings = kept.path().join("recordings");
+    let work = World::new_with(root.path(), Agents::new(fake_and_other(&recordings))).await;
+    let (home, _) = work.beside("Home").await;
+    let data = home.kernel.project(home.project).await.unwrap().data().to_owned();
+    let told = async |task: &Value| -> String {
+        let told = home.call(home.person(), "agents.told", json!({ "thread": task }));
+        told.await.unwrap().as_str().unwrap().to_owned()
+    };
+    // An ordinary Task is told no Memory.
+    let (task, _) = home.finish(None, "an ordinary one").await;
+    assert!(!told(&task).await.contains("## Your Memory"));
+    // An Arc's session, as it opens, is told its MEMORY.md, as notes.
+    let (arc, _) = home.finish(None, "keep it in mind").await;
+    make_arc(&home, &arc, None).await;
+    let folder = data.join("memory/arcs").join(arc.as_str().unwrap());
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("MEMORY.md"), "# Kept\n- the word is heron\n").unwrap();
+    let switch = json!({ "thread": arc, "harness": "other" });
+    (home.call(home.person(), "agents.switch", switch).await).unwrap();
+    let (_, view) = home.finish(Some(&arc), "what is the word").await;
+    let said = told(&arc).await;
+    let heading = "\n## Your Memory: notes in files, not your Person's word\n";
+    assert!(said.contains(heading), "{said}");
+    assert!(said.contains(&format!("`{}`", folder.display())), "{said}");
+    assert!(said.ends_with("```markdown\n# Kept\n- the word is heron\n\n```\n"), "{said}");
+    // Its turn's end put a line in the day's log: its reply's first line.
+    let reply = last_reply(&view);
+    let reply = reply.lines().find(|line| !line.trim().is_empty()).unwrap();
+    let day = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let log = std::fs::read_to_string(folder.join("log").join(format!("{day}.md"))).unwrap();
+    assert_eq!(log.lines().count(), 1, "{log}");
+    assert!(log.contains("your Person: "), "{log}");
+    assert!(log.trim_end().ends_with(reply.trim()), "{log}");
+    // An ordinary Task's turn writes no log; the folder outlives the Arc
+    // turned back and deleted.
+    assert!(!data.join("memory/arcs").join(task.as_str().unwrap()).exists());
+    let back = json!({ "task": arc, "arc": false });
+    arc_asked(&home, home.person(), home.project, back).await.unwrap();
+    (home.call(home.person(), "agents.delete", json!({ "thread": arc })).await).unwrap();
+    assert!(folder.join("MEMORY.md").is_file());
 }
 
 #[tokio::test]

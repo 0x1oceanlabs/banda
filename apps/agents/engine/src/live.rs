@@ -355,8 +355,8 @@ impl Live {
     /// tells its Agent (ADR 0165): when the session takes a system prompt
     /// (`prompted`), its facts there, then where its Task is, its
     /// Person's words and theirs for its Project; else these last after
-    /// the brief its `banda mcp` says; and what it was told, to keep for
-    /// its Task's details ([`Read`]).
+    /// the brief its `banda mcp` says, and an Arc's `memory` last; and what
+    /// it was told, to keep for its Task's details ([`Read`]).
     pub fn banda(
         &self,
         project: &ModuleProject,
@@ -364,6 +364,7 @@ impl Live {
         thread: ThreadId,
         harness: &str,
         prompted: bool,
+        memory: Option<&str>,
     ) -> Option<(Reach, Read)> {
         let pipe = self.pipe.as_ref()?;
         let (program, pass) = pipe.program(project, agent, thread, harness)?;
@@ -376,7 +377,8 @@ impl Live {
         let (signs, words) = (self.agents_file.as_deref())
             .map_or((crate::sending::Signs::DEFAULT, None), crate::sending::told);
         let theirs = project.instructions();
-        let told = prompt::told(&at, signs, words.as_deref(), theirs.as_deref());
+        let mut told = prompt::told(&at, signs, words.as_deref(), theirs.as_deref());
+        told.extend(memory);
         let whole = prompt::text(pipe.facts, &told);
         let chars = |words: Option<&String>| words.map_or(0, |words| words.chars().count());
         let kept = SessionTold {
@@ -450,8 +452,11 @@ impl Live {
                 folder.display()
             )));
         }
+        // The Arcs' Memory, which every Task of the Project on this
+        // process may write: one process is the Project's (#3626).
         let holes = Holes {
             reads: kept::roots(data),
+            writes: crate::memory::hole(data).into_iter().collect(),
             ..Holes::default()
         };
         // The Person's GitHub token, which `gh` behind the fence cannot
