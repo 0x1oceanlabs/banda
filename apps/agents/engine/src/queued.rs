@@ -207,9 +207,10 @@ pub(crate) fn settle(tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Res
     };
     gone(tx, id)?;
     let why = sent::unanswered(tx, &asked, settled, MINUTES)?;
-    let says = format!(
-        "Your message to the Task {} was not delivered: {why}.",
-        asked.thread
-    );
+    let was = match settled {
+        Settled::Abandoned => "was not sent from here",
+        Settled::Failed(_) => "was not delivered",
+    };
+    let says = format!("Your message to the Task {} {was}: {why}.", asked.thread);
     waits::tell(tx, asked.asker.place.thread, &says)
 }
