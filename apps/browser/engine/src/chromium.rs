@@ -438,11 +438,22 @@ impl Chromium {
 
     /// The browser folder as AppArmor knows the program in it: where its
     /// version folder really is, a link followed, as a test lends one
-    /// (`lendChromium`); this one while it holds none.
+    /// (`lendChromium`); while it holds none, the nearest folder there is,
+    /// links followed, and the rest as named, so the profile `setup`
+    /// writes before the fetch still names it after.
     fn real_folder(&self) -> PathBuf {
-        dunce::canonicalize(self.folder.join(&self.pin.version))
+        if let Some(version) = dunce::canonicalize(self.folder.join(&self.pin.version))
             .ok()
             .and_then(|version| version.parent().map(Path::to_path_buf))
+        {
+            return version;
+        }
+        self.folder
+            .ancestors()
+            .find_map(|there| {
+                let rest = self.folder.strip_prefix(there).ok()?;
+                Some(dunce::canonicalize(there).ok()?.join(rest))
+            })
             .unwrap_or_else(|| self.folder.clone())
     }
 
@@ -457,10 +468,11 @@ impl Chromium {
         // The profile names the folder between quotes, as it is: one that
         // would need more than that is refused, not quoted cleverly.
         let plain = |c: char| c.is_alphanumeric() || "/._-+ ".contains(c);
-        if !self.folder.to_str().is_some_and(|at| at.chars().all(plain)) {
+        let folder = self.real_folder();
+        if !folder.to_str().is_some_and(|at| at.chars().all(plain)) {
             return Err(NotAllowed::Other(format!(
-                "Banda's data is in {}, which an AppArmor profile cannot name as it is.",
-                self.folder.display()
+                "Banda's browser is in {}, which an AppArmor profile cannot name as it is.",
+                folder.display()
             )));
         }
         let mut pkexec =
@@ -878,7 +890,8 @@ pub(crate) mod tests {
                 ..AppArmor::default()
             })
         };
-        let home = data.path().join("banda-dev");
+        // Named whole, as a temporary folder may be reached by a link.
+        let home = dunce::canonicalize(data.path()).unwrap().join("banda-dev");
         let chromium = on(&home);
 
         // A system that restricts nothing needs none.
@@ -918,6 +931,17 @@ pub(crate) mod tests {
         std::os::unix::fs::symlink(&version, lent.join("browser").join(Pin::ours().version))
             .unwrap();
         assert!(on(&lent).profile().is_none());
+
+        // One with no browser yet, reached by a link, names where it will
+        // be, so the profile written before the fetch holds after it.
+        let fresh = home.with_file_name("fresh");
+        std::fs::create_dir_all(&fresh).unwrap();
+        std::os::unix::fs::symlink(&fresh, home.with_file_name("linked")).unwrap();
+        let (_, text) = on(&home.with_file_name("linked")).profile().unwrap();
+        assert!(
+            text.contains(&format!("\"{}/browser/*/", fresh.display())),
+            "{text}"
+        );
     }
 }
 

@@ -52,7 +52,7 @@ apparmor() {
 # Nothing else is changed: the system-wide restriction stays on. Written
 # by ci/devbox.sh apparmor.
 
-abi <abi/5.0>,
+abi <abi/4.0>,
 include <tunables/global>
 
 profile banda-dev-electron /{work,home/*}/**/node_modules/electron/dist/electron flags=(unconfined) {
