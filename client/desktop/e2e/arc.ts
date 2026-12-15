@@ -48,7 +48,7 @@ import {
 import { tmpdir } from "node:os"
 import { dirname, join, relative, resolve } from "node:path"
 import { expect, type Locator, type Page } from "@playwright/test"
-import { read, signedOut, startWindow, toastsOf } from "./window"
+import { read, startWindow, toastsOf } from "./window"
 
 const repository = resolve(import.meta.dirname, "../../..")
 const program = join(repository, "target/debug/banda")
@@ -556,7 +556,6 @@ printf yes > "$FAKE_AGENT_HOME/signed-in"
   }
   delete env.BANDA_TOKEN
   delete env.BANDA_ENGINE
-  signedOut(env, at("arc"))
   const banda = (...args: string[]) => {
     const { file, args: all } = run(program, args)
     return execFileSync(file, all, { env, encoding: "utf8" })
