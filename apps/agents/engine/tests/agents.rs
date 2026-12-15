@@ -18839,6 +18839,27 @@ async fn make_arc(world: &World, task: &Value, hears: Option<Vec<ProjectId>>) {
     made.await.unwrap();
 }
 
+/// Waits, ten seconds at most, until `world`'s Project, kept under `root`,
+/// carried each wake of Arcs it queued (#3589): one carried late reads its
+/// machine's Arcs, and keeps what it read for ten minutes.
+async fn wakes_carried(root: &Path, world: &World) {
+    let store = (root.join(".data/projects"))
+        .join(world.project.to_string())
+        .join("project.sqlite3");
+    let sql = rusqlite::Connection::open(store).unwrap();
+    sql.busy_timeout(Duration::from_secs(5)).unwrap();
+    let queued = "SELECT COUNT(*) FROM kernel_outbox
+                  WHERE kind = 'wake-arcs' AND state IN ('pending', 'running')";
+    for _ in 0..1000 {
+        let left: i64 = sql.query_row(queued, [], |row| row.get(0)).unwrap();
+        if left == 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("a wake of Arcs was never carried");
+}
+
 /// Banda's lines in `view` that name `task`, but the one that tells a Task
 /// made an Arc where its Memory is, which names its own.
 fn woken_for(view: &ThreadView, task: &Value) -> usize {
@@ -19134,9 +19155,12 @@ async fn an_arc_on_another_machine_is_woken_and_one_that_hears_all_when_it_is_aw
     let (on_arc, on_mac, Switches { away, .. }) = two_machines(arc.path(), mac.path()).await;
     let (home, _) = on_arc.beside("Home").await;
     // The main Arc hears all: the oldest, it is elected. Arcs elsewhere
-    // are read again after ten minutes: both are made before.
+    // are read again after ten minutes: both are made before, and arc
+    // carried the wake its Task's end queued, which would read them
+    // between the two and keep the first alone (#3589).
     let (all, _) = home.finish(None, "all of it").await;
     let (naming, _) = on_mac.finish(None, "arc's work").await;
+    wakes_carried(arc.path(), &home).await;
     make_arc(&home, &all, None).await;
     make_arc(&on_mac, &naming, Some(vec![on_arc.project])).await;
     home.until(&all, |v| v.thread.main).await;
