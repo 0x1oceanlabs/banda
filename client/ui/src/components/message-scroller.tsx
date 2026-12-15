@@ -1,4 +1,5 @@
 import * as React from "react"
+import { ScrollArea } from "@base-ui/react/scroll-area"
 import {
   MessageScroller as MessageScrollerPrimitive,
   useMessageScroller,
@@ -6,6 +7,7 @@ import {
   useMessageScrollerVisibility,
 } from "@shadcn/react/message-scroller"
 import { cn } from "../lib/utils"
+import { ScrollBar } from "./scroll-area"
 
 import { Button } from "@banda/ui/components/button"
 import { ArrowDownIcon } from "lucide-react"
@@ -16,11 +18,28 @@ function MessageScrollerProvider(
   return <MessageScrollerPrimitive.Provider {...props} />
 }
 
+// Both primitives share the same root, viewport and content nodes. The
+// overlay takes no room from the column, even while the thumb is dragged.
+const Overlay = React.createContext(false)
+
+// A drag or wheel on the overlay is outside the viewport. Let the
+// scroller stop following a growing reply just as it does on a wheel.
+function onBar(bar: Element, up: boolean) {
+  const view = bar.parentElement?.querySelector(
+    ":scope > [data-slot=message-scroller-viewport]"
+  )
+  if (view) stopFollowing(view, up)
+}
+
 function MessageScroller({
+  overlay = false,
   className,
+  children,
   ...props
-}: React.ComponentProps<typeof MessageScrollerPrimitive.Root>) {
-  return (
+}: React.ComponentProps<typeof MessageScrollerPrimitive.Root> & {
+  overlay?: boolean
+}) {
+  const root = (
     <MessageScrollerPrimitive.Root
       data-slot="message-scroller"
       className={cn(
@@ -28,7 +47,27 @@ function MessageScroller({
         className
       )}
       {...props}
-    />
+    >
+      {children}
+      {overlay && (
+        <ScrollBar
+          onPointerDownCapture={(event) => {
+            if (event.button === 0) onBar(event.currentTarget, true)
+          }}
+          onWheelCapture={(event) =>
+            onBar(event.currentTarget, event.deltaY < 0)
+          }
+          className="opacity-0 transition-opacity duration-(--dur-fast) active:opacity-100 data-scrolling:opacity-100 motion-reduce:transition-none [&:hover]:opacity-100"
+        />
+      )}
+    </MessageScrollerPrimitive.Root>
+  )
+  return overlay ? (
+    <Overlay value>
+      <ScrollArea.Root render={root} />
+    </Overlay>
+  ) : (
+    root
   )
 }
 
@@ -39,7 +78,7 @@ function MessageScrollerViewport({
   // It takes the focus, so keys scroll it, yet draws no ring: its edges
   // are its Pane's, whose own border says it has the focus, and a ring
   // showed as a stray line over the composer.
-  return (
+  const viewport = (
     <MessageScrollerPrimitive.Viewport
       data-slot="message-scroller-viewport"
       className={cn(
@@ -49,18 +88,28 @@ function MessageScrollerViewport({
       {...props}
     />
   )
+  return React.useContext(Overlay) ? (
+    <ScrollArea.Viewport render={viewport} />
+  ) : (
+    viewport
+  )
 }
 
 function MessageScrollerContent({
   className,
   ...props
 }: React.ComponentProps<typeof MessageScrollerPrimitive.Content>) {
-  return (
+  const content = (
     <MessageScrollerPrimitive.Content
       data-slot="message-scroller-content"
       className={cn("flex h-max min-h-full flex-col gap-6", className)}
       {...props}
     />
+  )
+  return React.useContext(Overlay) ? (
+    <ScrollArea.Content role="log" style={{ minWidth: 0 }} render={content} />
+  ) : (
+    content
   )
 }
 
