@@ -969,9 +969,10 @@ mod tests {
                         // marker lost.
                         line += &format!("(sh -c 'sleep {lives}; :' \"$MARK\" &); sleep 0.1; ");
                     } else {
-                        // There before the first look, gone once it has lived.
+                        // There before the first look, gone once it has lived;
+                        // `-f`, as a case killed early ends before its folder.
                         let alive = alive.display();
-                        line += &format!("touch '{alive}'; (sleep {lives}; rm '{alive}') & ");
+                        line += &format!("touch '{alive}'; (sleep {lives}; rm -f '{alive}') & ");
                     }
                 }
                 if let Some(at) = git_at {
