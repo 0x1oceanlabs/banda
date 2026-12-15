@@ -12,14 +12,16 @@ export type ShowPicture = (
 ) => { look: () => void; keep?: () => void } | null
 
 /** A whole path looked at as any file is (ADR 0193): in Quick Look, or
- * kept as its own Pane, through `show.file@1`. */
+ * kept as its own Pane, through `show.file@1`; from a chat, Quick Look
+ * over the whole window (`whole`, #3671). */
 export function showFile(
   run: (action: string, args: { [key: string]: JsonValue }) => void,
   project: ProjectId,
-  file: string
+  file: string,
+  whole = false
 ) {
   return {
-    look: () => run("show.file@1", { file, project, peek: true }),
+    look: () => run("show.file@1", { file, project, peek: true, whole }),
     keep: () => run("show.file@1", { file, project }),
   }
 }

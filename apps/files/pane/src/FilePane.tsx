@@ -115,9 +115,10 @@ export function openFile(
 export function peekFile(
   window: WindowApi,
   path: string,
-  project?: ProjectId
+  project?: ProjectId,
+  how?: { whole?: boolean }
 ): void {
-  window.peek(paneOf(filePane, { path }), project)
+  window.peek(paneOf(filePane, { path }), project, how)
 }
 
 /**
@@ -129,7 +130,7 @@ export function peekFile(
  * way, refuses the act whole, never done later by itself (law 4).
  */
 export function showFile(window: WindowApi, args: Args): void {
-  const { file, line, peek } = args
+  const { file, line, peek, whole } = args
   if (typeof file !== "string") return
   // The router gives the Project of the Pane it was asked from.
   const project =
@@ -149,7 +150,8 @@ export function showFile(window: WindowApi, args: Args): void {
     .call("files.stat", { paths: [file] }, { project, once: true })
     .then(([stat]) => {
       if (!stat) toast.warning(`No such file: ${file}`)
-      else if (peek === true) peekFile(window, file, project)
+      else if (peek === true)
+        peekFile(window, file, project, { whole: whole === true })
       else
         openFile(window, file, typeof line === "number" ? line : null, project)
     }, notDone)

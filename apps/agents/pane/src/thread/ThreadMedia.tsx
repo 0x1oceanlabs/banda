@@ -51,7 +51,7 @@ export function ThreadMedia({
       run &&
       ((path) => {
         const file = wholeIn(folder, decoded(path))
-        return file ? showFile(run, project, file) : null
+        return file ? showFile(run, project, file, true) : null
       }),
     [run, project, folder]
   )
