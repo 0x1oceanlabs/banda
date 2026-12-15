@@ -13,8 +13,7 @@ import { Markdown } from "@banda/ui/components/markdown"
 import { MarkdownLinks } from "@banda/ui/components/markdown-link"
 import {
   MarkdownDiagrams,
-  SHOW_DIAGRAM,
-  showDiagram,
+  useShowDiagram,
 } from "@banda/ui/components/markdown-diagram"
 import {
   MarkdownMedia,
@@ -224,13 +223,7 @@ export function MarkdownIn({
     [run, project, file, pictures]
   )
   // A diagram opens larger as a reply's does (#3636).
-  const diagram = useMemo(
-    () =>
-      run && (runs?.(SHOW_DIAGRAM).runs ?? true)
-        ? showDiagram(run, project)
-        : null,
-    [run, runs, project]
-  )
+  const diagram = useShowDiagram(run, runs, project)
   return (
     <MarkdownMedia resolve={resolve} show={show}>
       <MarkdownLinks open={open} hint={hint}>

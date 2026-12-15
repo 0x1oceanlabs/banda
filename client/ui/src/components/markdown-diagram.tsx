@@ -11,6 +11,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useState,
 } from "react"
 import { useIsCodeFenceIncomplete } from "streamdown"
@@ -50,6 +51,23 @@ export function showDiagram(
 ): ShowDiagram {
   return (source, keep) =>
     run(SHOW_DIAGRAM, { source, project, ...(!keep && { peek: true }) })
+}
+
+/** A Pane's look at its Markdown's diagrams: through `show.diagram@1`,
+ * only where something answers it, as Agents does. */
+export function useShowDiagram(
+  run:
+    ((action: string, args: { [key: string]: JsonValue }) => void) | undefined,
+  runs: ((action: string) => { runs: boolean }) | undefined,
+  project: ProjectId
+): ShowDiagram | null {
+  return useMemo(
+    () =>
+      run && (runs?.(SHOW_DIAGRAM).runs ?? true)
+        ? showDiagram(run, project)
+        : null,
+    [run, runs, project]
+  )
 }
 
 /** A diagram as Streamdown draws it, `children`, under its buttons. */
