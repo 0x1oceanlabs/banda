@@ -233,7 +233,7 @@ export function unready(files, records) {
 /** A call that opens a PR or arms a merge, at the start of a command. */
 const GATES = new RegExp(
   `${START}${GH}pr\\s+(create|merge)\\b([^;&|\`)\\n]*)`,
-  "g"
+  "gd"
 )
 
 /**
@@ -244,16 +244,12 @@ const GATES = new RegExp(
  * own.
  */
 export function gates(command) {
-  return [...calls(command).matchAll(GATES)]
-    .filter(
-      ([, verb, rest]) => verb === "create" || !/--disable-auto\b/.test(rest)
-    )
-    .map(({ 0: call, 1: verb, 2: rest, index }) => {
-      if (verb === "create") return { pr: "" }
-      // The PR it names, read as written where the call is.
-      const end = index + call.length
-      return { pr: named(command.slice(end - rest.length, end)) }
-    })
+  return [...calls(command).matchAll(GATES)].flatMap((call) => {
+    if (call[1] === "create") return [{ pr: "" }]
+    if (/--disable-auto\b/.test(call[2])) return []
+    // The PR it names, read as written: `calls` keeps the command's places.
+    return [{ pr: named(command.slice(...call.indices[2])) }]
+  })
 }
 
 /** gh pr merge's flags that take a value. */

@@ -66,13 +66,11 @@ export function calls(command) {
     const from = kept.indexOf("<<")
     const heredoc =
       from >= 0 && /^<<(-?)\s*\\?(['"]?)([A-Za-z_]\w*)\2/.exec(line.slice(from))
-    const close = heredoc
-      ? lines.findIndex(
-          (next, n) =>
-            n > at &&
-            (heredoc[1] ? next.replace(/^\t+/, "") : next) === heredoc[3]
-        )
-      : -1
+    let close = -1
+    for (let n = at + 1; heredoc && n < lines.length && close < 0; n++) {
+      const next = heredoc[1] ? lines[n].replace(/^\t+/, "") : lines[n]
+      if (next === heredoc[3]) close = n
+    }
     if (close >= 0) {
       for (at++; at < close; at++) out.push(" ".repeat(lines[at].length))
       out.push(lines[close])
