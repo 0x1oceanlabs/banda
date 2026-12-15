@@ -36,16 +36,14 @@ test("Quick Look steps through a reply's picture, table and diagram on ← →, 
   const looks = reply.getByRole("button", { name: "Quick Look", exact: true })
   await expect(looks).toHaveCount(3)
   const peek = page.locator("[data-peek]")
-  const title = async () =>
-    (await peek.getAttribute("aria-label"))!.replace("Quick Look: ", "")
 
   // From the picture, → steps to the table, then the diagram, and stops
   // at the last; ← steps back.
   await looks.nth(0).click()
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: dot.png")
   await page.keyboard.press("ArrowRight")
-  await expect(peek.locator("table")).toBeVisible()
-  const table = await title()
+  await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
+  await expect(peek.getByRole("table")).toBeVisible()
   await expect(looks.nth(1)).toBeFocused()
   await page.keyboard.press("ArrowRight")
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Diagram")
@@ -54,7 +52,7 @@ test("Quick Look steps through a reply's picture, table and diagram on ← →, 
   await expect(looks.nth(2)).toBeFocused()
   await page.screenshot({ path: "test-results/thread-look-steps.png" })
   await page.keyboard.press("ArrowLeft")
-  await expect(peek).toHaveAttribute("aria-label", `Quick Look: ${table}`)
+  await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
 
   // ↵ keeps what it shows as a Pane beside the Thread.
   await page.keyboard.press("Enter")
@@ -62,7 +60,7 @@ test("Quick Look steps through a reply's picture, table and diagram on ← →, 
   await expect(
     page
       .locator("section[data-tile]")
-      .filter({ has: page.getByRole("heading", { name: table }) })
+      .filter({ has: page.getByRole("heading", { name: "Table" }) })
   ).toHaveCount(1)
 
   // Space on a block's Quick Look opens it, and Space again closes it.
