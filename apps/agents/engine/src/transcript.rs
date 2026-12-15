@@ -118,10 +118,11 @@ pub fn offered(
     let before = store::offer(tx.sql(), thread)?;
     let said = running.commands.as_ref();
     let offer = Offer {
-        slash_commands: said
-            .map_or(&before.slash_commands, |c| &c.slash_commands)
-            .clone(),
-        skills: said.map_or(&before.skills, |c| &c.skills).clone(),
+        slash_commands: kept(
+            &before.slash_commands,
+            said.map_or(&before.slash_commands, |c| &c.slash_commands),
+        ),
+        skills: kept(&before.skills, said.map_or(&before.skills, |c| &c.skills)),
         ..running.offer.clone()
     };
     if before == offer {
@@ -129,6 +130,14 @@ pub fn offered(
     }
     store::set_offer(tx.sql(), thread, &offer)?;
     emit(tx, agent, thread, &Fact::ThreadOffered { thread, offer })
+}
+
+/// What the Harness `said`, or what was kept `before` when it holds the
+/// same in another order: a Harness that says its commands again in a new
+/// order writes no offer (#3533).
+fn kept<T: Clone + PartialEq>(before: &[T], said: &[T]) -> Vec<T> {
+    let same = before.len() == said.len() && said.iter().all(|one| before.contains(one));
+    if same { before } else { said }.to_vec()
 }
 
 /// Writes what the Agent has used in the Thread, when that changed.
@@ -1081,5 +1090,20 @@ impl Transcript {
             })
             .await
             .map_err(plain)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::kept;
+
+    #[test]
+    fn commands_said_again_in_another_order_keep_the_order_kept() {
+        let before = ["compact", "review", "init"];
+        assert_eq!(kept(&before, &["init", "compact", "review"]), before);
+        // One swapped for another is a change, in the order said.
+        let said = ["init", "compact", "plan"];
+        assert_eq!(kept(&before, &said), said);
+        assert_eq!(kept(&before, &["compact", "review"]), ["compact", "review"]);
     }
 }
