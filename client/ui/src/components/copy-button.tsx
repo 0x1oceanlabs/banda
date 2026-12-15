@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { CheckIcon, CopyIcon } from "lucide-react"
-import { copyText } from "../lib/clipboard"
+import { type Copied, copyRich } from "../lib/clipboard"
 import { Button } from "./button"
 
 /** How long the check stays after a copy. */
@@ -8,7 +8,7 @@ const SHOWN_MS = 1500
 
 /** A button that copies `text`, and shows a check for a moment after.
  * `text` may be given as it is pressed, as a large value is written out
- * only then. */
+ * only then, and with its HTML beside (`Copied`). */
 function CopyButton({
   text,
   label = "Copy",
@@ -16,7 +16,7 @@ function CopyButton({
   icon = <CopyIcon />,
   className,
 }: {
-  text: string | (() => string)
+  text: string | (() => string | Copied)
   label?: string
   /** Its tooltip; its label unless said. */
   title?: string
@@ -39,9 +39,10 @@ function CopyButton({
       // The device's own clipboard, whichever machine the text came from
       // (ADR 0106, decision 2).
       onClick={() => {
-        const copied = typeof text === "string" ? text : text()
-        if (!copied) return
-        copyText(copied)
+        const given = typeof text === "string" ? text : text()
+        const copied = typeof given === "string" ? { text: given } : given
+        if (!copied.text) return
+        copyRich(copied)
         setCopied(true)
       }}
     >
