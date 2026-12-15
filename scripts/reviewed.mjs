@@ -16,6 +16,15 @@
 //
 //   Design: #3022
 //
+// A PR that changes what Banda does also says what was tried and what
+// was not (AGENTS.md, "What is in play": a slice is done when it was
+// tried), a line for each thing, so a release's hand list can be read
+// from them (#3454, #3455):
+//
+//   Tried: the quiet tell's test and banda-agents whole, devbox, ea684249a
+//   Not tried: a real Harness
+//   Not tried: nothing
+//
 // CI holds that the steps are claimed, not that they ran. In Claude Code,
 // the repository's `.claude/settings.json` holds more, with this script
 // as two hooks (`--hook`), Roma's choice of 2026-12-11 (#3022):
@@ -107,6 +116,10 @@ function said(body, label) {
   return body.match(line)?.[1]?.toLowerCase()
 }
 
+/** Whether `body` has a line `label: <something>` of the label's own. */
+const has = (body, label) =>
+  new RegExp(`^[ \\t>*_-]*${label}[*_]*:[ \\t*_]*\\S`, "im").test(body)
+
 /**
  * What `files` ask of a review: the first that changes what Banda does,
  * and the level it asks for, or nothing for documents, mocks and tests.
@@ -157,6 +170,11 @@ export function refusal(body, files, labels = []) {
   if (simplify !== "done") {
     why.push(
       "Its description has no line `Simplify: done`: the change is simplified after its review."
+    )
+  }
+  if (!has(body, "Tried") || !has(body, "Not tried")) {
+    why.push(
+      'Its description does not say what was tried and what was not, a line for each thing: `Tried: <what>, <machine>, <build or commit>` (a hand try names who tried) and `Not tried: <what>`, or `Not tried: nothing`. A slice is done when it was tried (AGENTS.md, "What is in play").'
     )
   }
   return why

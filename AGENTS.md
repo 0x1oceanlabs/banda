@@ -84,7 +84,11 @@ what is not built now and what waits for Roma, and where each plan is.
   you are changing anyway.
 - A slice is done when it was tried, not when it merged. The PR says what
   was tried and where, and what was not: a system, a machine, a real
-  Harness. What only Roma can try, it lists for Roma.
+  Harness. What only Roma can try, it lists for Roma. A PR that changes
+  what Banda does says it in lines a script reads, one for each thing:
+  `Tried: <what>, <machine>, <build or commit>` and `Not tried: <what>`,
+  or `Not tried: nothing` (`ci`'s part `reviewed` refuses one with
+  neither).
 
 ## Beside other sessions
 

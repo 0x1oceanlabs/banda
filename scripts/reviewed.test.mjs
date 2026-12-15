@@ -3,7 +3,8 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { gates, refusal, skillOf, unready } from "./reviewed.mjs"
 
-const BOTH = "Review: medium, 2 found, 2 fixed\nSimplify: done"
+const TRIED = "Tried: its tests, devbox, abc1234\nNot tried: nothing"
+const BOTH = `Review: medium, 2 found, 2 fixed\nSimplify: done\n${TRIED}`
 
 test("documents, mocks and tests alone need no line", () => {
   const files = [
@@ -27,22 +28,31 @@ test("a line is the label's own: no box unticked, no word from the next line", (
   const files = ["client/web/src/thread.tsx"]
   assert.equal(
     refusal("- [ ] Review: high\n- [ ] Simplify: done", files).length,
-    2
+    3
   )
-  assert.equal(refusal("Review:\nhigh\nSimplify:\ndone", files).length, 2)
-  assert.deepEqual(refusal("> **Review:** high\n* Simplify: done", files), [])
-  assert.deepEqual(refusal("**Review**: high\n**Simplify**: done", files), [])
+  assert.equal(refusal("Review:\nhigh\nSimplify:\ndone", files).length, 3)
+  assert.deepEqual(
+    refusal(`> **Review:** high\n* Simplify: done\n${TRIED}`, files),
+    []
+  )
+  assert.deepEqual(
+    refusal(`**Review**: high\n**Simplify**: done\n${TRIED}`, files),
+    []
+  )
 })
 
 test("a change to what Banda does names its review and its simplify", () => {
   const files = ["client/web/src/thread.tsx", "client/web/src/thread.test.tsx"]
   assert.deepEqual(refusal(BOTH, files), [])
   assert.deepEqual(
-    refusal("**Review:** xhigh, 0 found\n- Simplify: done, 3 lines", files),
+    refusal(
+      `**Review:** xhigh, 0 found\n- Simplify: done, 3 lines\n${TRIED}`,
+      files
+    ),
     []
   )
   const silent = refusal("Closes #1", files)
-  assert.equal(silent.length, 2)
+  assert.equal(silent.length, 3)
   assert.match(silent[0], /client\/web\/src\/thread\.tsx.*`medium` at least/)
   assert.match(silent[1], /Simplify: done/)
   assert.match(
@@ -69,7 +79,9 @@ test("the kernel, the contract, access, the fence and the door ask for high", ()
   ]) {
     assert.match(refusal(BOTH, [file])[0], /was `medium`.*`high` at least/)
     assert.deepEqual(
-      refusal("Review: high, 7 found, 7 fixed\nSimplify: done", [file]),
+      refusal(`Review: high, 7 found, 7 fixed\nSimplify: done\n${TRIED}`, [
+        file,
+      ]),
       []
     )
   }
@@ -85,7 +97,7 @@ test("a slice's PR names its design, whatever it changes", () => {
   assert.deepEqual(refusal("Part of #2548", docs, slice), [])
   assert.deepEqual(refusal("Closes #3022", docs, ["bug"]), [])
   const code = ["scripts/reviewed.mjs"]
-  assert.equal(refusal("Fixes #1", code, slice).length, 3)
+  assert.equal(refusal("Fixes #1", code, slice).length, 4)
 })
 
 test("the hook lets a branch's PR open once its review and its simplify ran", () => {
@@ -145,4 +157,26 @@ test("a review's record names its level, and one of another target is none", () 
     level: "",
   })
   assert.equal(of("plugin:simplify", "").skill, "simplify")
+})
+
+test("a change to what Banda does says what was tried and what was not", () => {
+  const files = ["client/web/src/thread.tsx"]
+  const lines = "Review: medium, 0 found\nSimplify: done"
+  const none = /does not say what was tried/
+  assert.match(refusal(lines, files)[0], none)
+  assert.match(refusal(`${lines}\nTried: its tests, devbox`, files)[0], none)
+  assert.match(refusal(`${lines}\nNot tried: a Mac`, files)[0], none)
+  // A heading and an empty line are no line of what was tried.
+  assert.match(
+    refusal(`${lines}\n## Tried\nTried:\nNot tried:`, files)[0],
+    none
+  )
+  assert.deepEqual(
+    refusal(
+      `${lines}\n- **Tried:** by Roma, arc, 0.3159\n- Not tried: nothing`,
+      files
+    ),
+    []
+  )
+  assert.deepEqual(refusal("", ["docs/now.md"]), [])
 })
