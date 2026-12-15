@@ -27,7 +27,7 @@ export function useClamp(height: string) {
         data-clamp-more={open ? undefined : ""}
         variant="ghost"
         size="xs"
-        className="self-start"
+        className="self-start text-muted-foreground"
         onClick={() => setOpen(!open)}
       >
         {open ? "Show less" : "Show more"}
