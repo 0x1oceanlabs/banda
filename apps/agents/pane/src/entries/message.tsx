@@ -27,6 +27,7 @@ export function MessageEntry({
     />
   ) : (
     <AgentMessage
+      entry={item.id}
       text={body.text}
       at={item.at}
       live={live}

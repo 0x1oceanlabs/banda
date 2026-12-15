@@ -8,7 +8,7 @@ import {
 import { useFileMint } from "@banda/ui/hooks/use-file-url"
 import { useProjects } from "@banda/ui/hooks/use-projects"
 import type { PaneProps } from "@banda/ui/pane"
-import { ImageLook, lookThrough } from "../image/look"
+import { ImageLook, lookThrough, TableLook, tablesThrough } from "../image/look"
 
 /** Resolves the media paths in this Thread's replies on `engine`, the
  * Pane's session: the machine that has its Project gives a token for a
@@ -16,7 +16,8 @@ import { ImageLook, lookThrough } from "../image/look"
  * desktop relays to it (ADR 0106, step 4c). Asked again as that engine
  * restarts. Its images are looked at whole as `run` asks (ADR 0193): a
  * reply's local picture as a file, in Quick Look or a Pane, and an image
- * that is no file through `agents.image.show`. */
+ * that is no file through `agents.image.show`; a reply's table through
+ * `agents.table.show`. */
 export function ThreadMedia({
   engine,
   project,
@@ -54,9 +55,12 @@ export function ThreadMedia({
     [run, project, folder]
   )
   const image = useMemo(() => lookThrough(run, project), [run, project])
+  const table = useMemo(() => tablesThrough(run, project), [run, project])
   return (
     <MarkdownMedia resolve={resolve} show={show}>
-      <ImageLook look={image}>{children}</ImageLook>
+      <ImageLook look={image}>
+        <TableLook look={table}>{children}</TableLook>
+      </ImageLook>
     </MarkdownMedia>
   )
 }
