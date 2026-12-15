@@ -218,23 +218,29 @@ export function Overview({
           Nothing open by that name
         </p>
       )}
-      <div
-        ref={grid}
-        className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3"
-      >
+      {/* Every card of a section is as tall as its tallest, so a row
+          stands even and so does the next (#3590). */}
+      <div ref={grid} className="flex flex-col gap-3">
         {tasks > 0 && (
-          <h3 className="col-span-full text-meta text-muted-foreground">
-            Open · {tasks}
-          </h3>
+          <section className="flex flex-col gap-3">
+            <h3 className="text-meta text-muted-foreground">Open · {tasks}</h3>
+            <div className={CARDS}>{found.slice(0, tasks).map(card)}</div>
+          </section>
         )}
-        {found.slice(0, tasks).map(card)}
         {found.length > tasks && (
-          <h3 className="col-span-full mt-1 text-meta text-muted-foreground">
-            Panes of no Task · {found.length - tasks}
-          </h3>
+          <section className="mt-1 flex flex-col gap-3">
+            <h3 className="text-meta text-muted-foreground">
+              Panes of no Task · {found.length - tasks}
+            </h3>
+            <div className={CARDS}>
+              {found.slice(tasks).map((group, g) => card(group, tasks + g))}
+            </div>
+          </section>
         )}
-        {found.slice(tasks).map((group, g) => card(group, tasks + g))}
       </div>
     </div>
   )
 }
+
+const CARDS =
+  "grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3"
