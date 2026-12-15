@@ -2129,7 +2129,8 @@ async fn a_message_from_another_member_wakes_the_later_its_agent_set() {
 }
 
 /// #3425, slice 1b: `agents.tasks` says whose marks it read: the calling
-/// Person's, and for an Agent, the Person its Task acts for.
+/// Person's, and none for an Agent's whole list, each Task read for its
+/// own Person.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_list_says_whose_marks_it_read() {
@@ -2146,7 +2147,8 @@ async fn a_list_says_whose_marks_it_read() {
     assert_eq!(mine["ok"]["reader"], owner, "{mine}");
     let hers = commanded(&mut ann, "agents.tasks", Some(&work), json!({})).await;
     assert_eq!(hers["ok"]["reader"], her, "{hers}");
-    // The Task's Agent reads as the owner, whose Task it is.
+    // A whole list the Task's Agent reads is each Task's own Person's:
+    // it names no one, and a follower folds every Person's marks.
     let its = as_agent(&["call", "agents.tasks"]);
-    assert_eq!(its["ok"]["reader"], owner, "{its}");
+    assert!(its["ok"]["reader"].is_null(), "{its}");
 }
