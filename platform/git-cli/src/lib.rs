@@ -930,63 +930,87 @@ fn os(bytes: Vec<u8>) -> io::Result<OsString> {
 mod tests {
     use super::*;
 
-    /// macOS's wait for Apple's installer (#3359), with a stand-in for it:
-    /// a process whose line holds its case's marker, alive as long as it is
-    /// given.
+    /// macOS's wait for Apple's installer (#3359), with a stand-in for it
+    /// alive as long as it is given. The wait looks for it by a `pgrep` of
+    /// the test's own, which asks whether a file the stand-in holds is
+    /// there: a look costs nothing, so the cases hold on a loaded runner,
+    /// where the real `pgrep -f` scans every process at each tick (#3517).
+    /// One case looks with the real `pgrep -f` for a process whose line
+    /// holds its marker, as macOS's install does.
     #[cfg(unix)]
     #[test]
     fn the_wait_for_apples_installer_ends_on_git_and_fails_only_once_it_closed() {
         use std::time::{Duration, Instant};
         let dir = tempfile::tempdir().unwrap();
         // How it ends: its code, or none when it still waits after `wait`.
-        let ends = |case: &str, installer: Option<f32>, git_at: Option<f32>, wait: f32| {
-            let marker = format!("banda-stand-in-{case}-{}", std::process::id());
-            let git = dir.path().join(case);
-            let mut line = format!(
-                "app='[{}]{}'; has() {{ [ -e '{}' ]; }}; every=0.05; grace=20; ",
-                &marker[..1],
-                &marker[1..],
-                git.display()
-            );
-            // Given by the environment, so no line but the stand-in's holds
-            // it; `:` keeps its shell alive, where one command alone would
-            // be run in its place and the marker lost.
-            if let Some(lives) = installer {
-                line += &format!("(sh -c 'sleep {lives}; :' \"$MARK\" &); sleep 0.1; ");
-            }
-            if let Some(at) = git_at {
-                line += &format!("(sleep {at}; touch '{}') & ", git.display());
-            }
-            line += apple_wait!();
-            let mut run = std::process::Command::new("sh")
-                .args(["-c", &line])
-                .env("MARK", &marker)
-                .spawn()
-                .unwrap();
-            let since = Instant::now();
-            while since.elapsed() < Duration::from_secs_f32(wait) {
-                if let Some(status) = run.try_wait().unwrap() {
-                    return status.code();
+        let ends =
+            |case: &str, installer: Option<f32>, git_at: Option<f32>, wait: f32, real: bool| {
+                let git = dir.path().join(case);
+                let alive = dir.path().join(format!("{case}-alive"));
+                let marker = format!("banda-stand-in-{case}-{}", std::process::id());
+                let mut line = format!("has() {{ [ -e '{}' ]; }}; ", git.display());
+                if real {
+                    line += &format!(
+                        "app='[{}]{}'; every=0.2; grace=3; ",
+                        &marker[..1],
+                        &marker[1..]
+                    );
+                } else {
+                    line += &format!(
+                        "app=; pgrep() {{ [ -e '{}' ]; }}; every=0.05; grace=20; ",
+                        alive.display()
+                    );
                 }
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            run.kill().unwrap();
-            run.wait().unwrap();
-            None
-        };
-        // One that ends returns at once; its wait is long, as each tick
-        // runs `pgrep`, which a loaded runner makes slow (#3517).
+                if let Some(lives) = installer {
+                    if real {
+                        // Given by the environment, so no line but the
+                        // stand-in's holds it; `:` keeps its shell alive, where
+                        // one command alone would be run in its place and the
+                        // marker lost.
+                        line += &format!("(sh -c 'sleep {lives}; :' \"$MARK\" &); sleep 0.1; ");
+                    } else {
+                        // There before the first look, gone once it has lived.
+                        let alive = alive.display();
+                        line += &format!("touch '{alive}'; (sleep {lives}; rm '{alive}') & ");
+                    }
+                }
+                if let Some(at) = git_at {
+                    line += &format!("(sleep {at}; touch '{}') & ", git.display());
+                }
+                line += apple_wait!();
+                let mut run = std::process::Command::new("sh")
+                    .args(["-c", &line])
+                    .env("MARK", &marker)
+                    .spawn()
+                    .unwrap();
+                let since = Instant::now();
+                while since.elapsed() < Duration::from_secs_f32(wait) {
+                    if let Some(status) = run.try_wait().unwrap() {
+                        return status.code();
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                run.kill().unwrap();
+                run.wait().unwrap();
+                None
+            };
+        // One that ends returns at once, so its wait can be long.
         let ending = 15.0;
-        // Closed with no Git: refused, once it has been gone a while. It
-        // lives long enough for a slow first look to see it.
-        assert_eq!(ends("closed", Some(2.0), None, ending), Some(3));
+        // Closed with no Git: refused, once it has been gone a while.
+        assert_eq!(ends("closed", Some(0.5), None, ending, false), Some(3));
         // Git comes while it runs, or soon after it ends: done.
-        assert_eq!(ends("installed", Some(1.0), Some(0.3), ending), Some(0));
-        assert_eq!(ends("after", Some(0.2), Some(0.4), ending), Some(0));
+        assert_eq!(
+            ends("installed", Some(1.0), Some(0.3), ending, false),
+            Some(0)
+        );
+        assert_eq!(ends("after", Some(0.2), Some(0.4), ending, false), Some(0));
         // Still running, however long: it waits.
-        assert_eq!(ends("slow", Some(3.0), None, 1.5), None);
+        assert_eq!(ends("slow", Some(3.0), None, 1.5, false), None);
         // Never seen: it waits, as before.
-        assert_eq!(ends("unseen", None, None, 1.0), None);
+        assert_eq!(ends("unseen", None, None, 1.0, false), None);
+        // The real `pgrep -f` sees the installer by its line, and not the
+        // shell that looks, whose line holds the pattern too.
+        assert_eq!(ends("seen", Some(2.0), None, ending, true), Some(3));
     }
 
     /// A listing as `git config --show-scope -z` writes it, the probe
