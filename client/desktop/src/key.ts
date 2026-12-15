@@ -80,7 +80,8 @@ export type WindowKey = DeviceKey & {
 /** The key a window of Banda's is paired by (ADR 0124), kept in Banda's
  * `state`. The page served for development (`dev`, its address), of
  * another origin, pairs by a key of its own as a device of that origin
- * (#3577): it reaches its own engine so, and no other machine. */
+ * (#3577): it reaches its own engine so, and main reaches no other
+ * machine for it. */
 export const windowKey = (state: string, dev?: string): WindowKey =>
   dev
     ? {
