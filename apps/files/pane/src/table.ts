@@ -238,3 +238,56 @@ export function numericColumns(
     return cells.length > 0 && cells.every((cell) => NUMBER.test(cell))
   })
 }
+
+/** How a table's rows are shown sorted: by `column`, upward, or `down`.
+ * A view's state, kept with its Pane: the file is never rewritten. */
+export type Sort = { column: number; down: boolean }
+
+/** The sort a header's click asks after `sort`: its column upward, then
+ * down, then none. */
+export function sortAfter(sort: Sort | null, column: number): Sort | null {
+  if (sort?.column !== column) return { column, down: false }
+  return sort.down ? null : { column, down: true }
+}
+
+/** The sort a Pane kept, or none when what it kept is no sort. */
+export function sortOf(kept: unknown): Sort | null {
+  if (typeof kept !== "object" || kept === null) return null
+  const { column, down } = kept as { column?: unknown; down?: unknown }
+  return Number.isInteger(column) && (column as number) >= 0
+    ? { column: column as number, down: down === true }
+    : null
+}
+
+const words = new Intl.Collator(undefined, { numeric: true })
+
+/** `rows` with those past the header, the first, in `sort`'s order: a
+ * column of numbers by their values, another as words go, with numbers
+ * in them in order. Empty cells go last either way; rows alike keep their
+ * order. `rows` is not changed. */
+export function sortedRows(
+  rows: readonly string[][],
+  sort: Sort,
+  numeric: boolean
+): string[][] {
+  const [header, ...body] = rows
+  if (header === undefined) return []
+  const keyed = body.map((row) => {
+    const cell = row[sort.column]?.trim() ?? ""
+    return { row, cell, value: numeric ? numberOf(cell) : NaN }
+  })
+  const way = sort.down ? -1 : 1
+  keyed.sort((a, b) => {
+    if (!a.cell || !b.cell) return (a.cell ? 0 : 1) - (b.cell ? 0 : 1)
+    const by = numeric
+      ? (a.value || 0) - (b.value || 0)
+      : words.compare(a.cell, b.cell)
+    return by * way
+  })
+  return [header, ...keyed.map(({ row }) => row)]
+}
+
+/** A number cell's value: `-1,200.5` is -1200.5, `12%` is 12. */
+function numberOf(cell: string): number {
+  return Number(cell.replace(/[,_%]/g, ""))
+}

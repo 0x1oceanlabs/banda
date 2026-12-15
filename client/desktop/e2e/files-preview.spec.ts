@@ -410,6 +410,18 @@ test("a CSV of 100 000 rows shows in Quick Look, its quoted cells whole, and scr
   await expect(
     table.getByRole("cell", { name: "Customer 100000", exact: true })
   ).toBeVisible()
+
+  // A header's click sorts the rows, twice down, a column of numbers by
+  // their values; rows alike keep their order.
+  await table.evaluate((list) => (list.scrollTop = 0))
+  const amount = table.getByRole("columnheader", { name: "amount" })
+  await amount.getByRole("button").click()
+  await expect(amount).toHaveAttribute("aria-sort", "ascending")
+  await amount.getByRole("button").click()
+  await expect(amount).toHaveAttribute("aria-sort", "descending")
+  await expect(
+    table.getByRole("row").nth(1).getByRole("cell").nth(1)
+  ).toHaveText("Customer 996")
 })
 
 test("a JSON shows as a tree that folds, and a row copies its path", async () => {

@@ -6,6 +6,9 @@ import {
   RowStarts,
   shownCell,
   sniff,
+  sortAfter,
+  sortedRows,
+  sortOf,
   widthsOf,
 } from "./table"
 
@@ -103,4 +106,61 @@ test("a table's foot names its delimiter only where its name does not say it (#3
   expect(delimiterWord("\t", "tsv")).toBeNull()
   expect(delimiterWord(";", "csv")).toBe("parted by semicolons")
   expect(delimiterWord(",", "txt")).toBe("parted by commas")
+})
+
+test("a header's click sorts its column upward, then down, then not at all", () => {
+  expect(sortAfter(null, 2)).toEqual({ column: 2, down: false })
+  expect(sortAfter({ column: 2, down: false }, 2)).toEqual({
+    column: 2,
+    down: true,
+  })
+  expect(sortAfter({ column: 2, down: true }, 2)).toBeNull()
+  expect(sortAfter({ column: 2, down: true }, 0)).toEqual({
+    column: 0,
+    down: false,
+  })
+})
+
+test("a sort a Pane kept is read back, and anything else is no sort", () => {
+  expect(sortOf({ column: 1, down: true })).toEqual({ column: 1, down: true })
+  expect(sortOf({ column: 0 })).toEqual({ column: 0, down: false })
+  for (const kept of [null, 3, "a", { column: -1 }, { column: 1.5 }, {}])
+    expect(sortOf(kept)).toBeNull()
+})
+
+test("a column of numbers sorts by their values, empty cells last, the header first", () => {
+  const rows = [
+    ["name", "count"],
+    ["a", "1,200"],
+    ["b", ""],
+    ["c", "-3"],
+    ["d", "45%"],
+    ["e", "9"],
+  ]
+  const names = (sorted: string[][]) => sorted.map((row) => row[0])
+  expect(names(sortedRows(rows, { column: 1, down: false }, true))).toEqual([
+    "name",
+    "c",
+    "e",
+    "d",
+    "a",
+    "b",
+  ])
+  expect(names(sortedRows(rows, { column: 1, down: true }, true))).toEqual([
+    "name",
+    "a",
+    "d",
+    "e",
+    "c",
+    "b",
+  ])
+  expect(rows[1][0]).toBe("a")
+})
+
+test("a column of words sorts as words go, with numbers in them in order, rows alike keeping theirs", () => {
+  const rows = [["file"], ["item10"], ["Item2"], ["item1"], ["b"], ["B"]]
+  expect(
+    sortedRows(rows, { column: 0, down: false }, false).map((row) => row[0])
+  ).toEqual(["file", "b", "B", "item1", "Item2", "item10"])
+  expect(sortedRows([], { column: 0, down: false }, false)).toEqual([])
 })

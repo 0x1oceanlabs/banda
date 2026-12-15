@@ -21,7 +21,12 @@ import { extensionOf } from "@banda/ui/lib/previewers"
 import { cn } from "@banda/ui/lib/utils"
 import { problem } from "@banda/ui/lib/words"
 import type { PreviewProps } from "@banda/ui/module"
-import { CodeIcon, FileWarningIcon } from "lucide-react"
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CodeIcon,
+  FileWarningIcon,
+} from "lucide-react"
 import { Card, Loading } from "../Facts"
 import { HeaderButton } from "../HeaderButton"
 import {
@@ -30,8 +35,12 @@ import {
   numericColumns,
   parseRows,
   RowStarts,
+  type Sort,
   shownCell,
   sniff,
+  sortAfter,
+  sortedRows,
+  sortOf,
   widthsOf,
 } from "../table"
 import { countWords } from "../words"
@@ -49,6 +58,8 @@ const KEPT = 64
 const HEIGHT = 26
 /** The most columns drawn. */
 const MOST_COLUMNS = 500
+/** The largest table sorted, in bytes: it is read and sorted whole. */
+const SORT_MOST = 8 * 1024 * 1024
 
 export default function TableView(props: PreviewProps) {
   const { kept, keep } = props
@@ -80,9 +91,18 @@ type Found =
       done: number
     }
 
-function Csv({ file, read }: PreviewProps) {
+function Csv({ file, read, kept, keep }: PreviewProps) {
   const found = useRowStarts(file, read)
   const rows = useRows(found, read)
+  const sort = sortOf(kept.sort)
+  // A table is sorted once it is read whole, and if it is small enough.
+  const sortable =
+    found !== null &&
+    "done" in found &&
+    found.done >= 1 &&
+    !found.starts.full &&
+    (file.size ?? 0) <= SORT_MOST
+  const sorted = useSorted(found, read, sortable ? sort : null)
   if (found === null) return <Loading />
   if ("refused" in found)
     return (
@@ -101,9 +121,15 @@ function Csv({ file, read }: PreviewProps) {
     <Table
       label={file.name}
       count={count}
-      row={rows.row}
-      want={rows.want}
+      row={sorted ? (index) => sorted[index] : rows.row}
+      want={sorted ? noWant : rows.want}
       first={rows.first}
+      sort={sorted && sort}
+      onSort={
+        sortable
+          ? (column) => keep({ ...kept, sort: sortAfter(sort, column) })
+          : undefined
+      }
       foot={
         <>
           <span>
@@ -127,6 +153,61 @@ function Csv({ file, read }: PreviewProps) {
     />
   )
 }
+
+/** The rows of a table the view is asked to sort: read whole once, then
+ * sorted, the header first; none while it is read, or if it is not. */
+function useSorted(
+  found: Found | null,
+  read: PreviewProps["read"],
+  sort: Sort | null
+): string[][] | null {
+  const reader = useRef(read)
+  useEffect(() => {
+    reader.current = read
+  })
+  const starts = found && "starts" in found ? found.starts : null
+  const delimiter = found && "starts" in found ? found.delimiter : ","
+  const asked = sort !== null && starts !== null
+  // The rows read whole, of the table they were read for.
+  const [whole, setWhole] = useState<{
+    starts: RowStarts
+    rows: string[][]
+  } | null>(null)
+  useEffect(() => {
+    if (!asked || !starts) return
+    let gone = false
+    reader.current().then(
+      (bytes) =>
+        gone ||
+        setWhole({
+          starts,
+          rows: parseRows(new TextDecoder().decode(bytes), delimiter),
+        }),
+      // A table that cannot be read whole is shown as it is.
+      () => {}
+    )
+    return () => {
+      gone = true
+    }
+  }, [asked, starts, delimiter])
+  const rows = whole?.starts === starts ? whole.rows : null
+  const column = sort?.column
+  const down = sort?.down
+  return useMemo(
+    () =>
+      rows && column !== undefined
+        ? sortedRows(
+            rows,
+            { column, down: down === true },
+            numericColumns(rows)[column] ?? false
+          )
+        : null,
+    [rows, column, down]
+  )
+}
+
+/** A table read whole asks for no rows as they come into view. */
+const noWant = () => {}
 
 /** Where the rows of `file` start, found as it is read in chunks; the
  * last file's while the next is read. */
@@ -267,6 +348,8 @@ export function Table({
   want,
   first,
   foot,
+  sort = null,
+  onSort,
 }: {
   label: string
   /** How many rows, the header's too. */
@@ -275,6 +358,11 @@ export function Table({
   want: (first: number, last: number) => void
   first: readonly (readonly string[])[] | null
   foot: ReactNode
+  /** How the rows are sorted, shown on their column's header. */
+  sort?: Sort | null
+  /** Sorts by a column, as a click on its header asks; none where the
+   * rows cannot be. */
+  onSort?: (column: number) => void
 }) {
   const measure = useMeasure()
   const widths = useMemo(
@@ -298,19 +386,45 @@ export function Table({
   ): ReactNode =>
     widths.map((width, column) => {
       const text = cells?.[column] ?? ""
+      const sorted = head && sort?.column === column ? sort : null
+      const Arrow = sorted?.down ? ArrowDownIcon : ArrowUpIcon
       return (
         <div
           key={column}
           role={head ? "columnheader" : "cell"}
+          aria-sort={
+            head && onSort
+              ? sorted
+                ? sorted.down
+                  ? "descending"
+                  : "ascending"
+                : "none"
+              : undefined
+          }
           title={text.length > 24 || text.includes("\n") ? text : undefined}
           style={{ width }}
           className={cn(
             "shrink-0 truncate border-r border-border/50 px-2",
             numeric[column] && "text-right",
-            numeric[column] && !head && "tabular-nums"
+            numeric[column] && !head && "tabular-nums",
+            head && onSort && "self-stretch p-0"
           )}
         >
-          {shownCell(text)}
+          {head && onSort ? (
+            <button
+              type="button"
+              onClick={() => onSort(column)}
+              className={cn(
+                "flex size-full items-center gap-1 px-2 font-medium hover:bg-muted/60",
+                numeric[column] && "flex-row-reverse"
+              )}
+            >
+              <span className="truncate">{shownCell(text)}</span>
+              {sorted && <Arrow className="size-3 shrink-0" />}
+            </button>
+          ) : (
+            shownCell(text)
+          )}
         </div>
       )
     })
