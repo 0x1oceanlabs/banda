@@ -1,19 +1,25 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-15
 ---
 
 # Who is told of a call, and on which device, is decided on the machine
 
-**What the Person sees stays as it is today:**
+**What the Person sees stays as it is today, but for one thing on a
+machine of more than one Person:**
 
 - **While they look at Banda on a device**, meaning its window or tab is
   in front and in focus, that device tells them of a Task that calls: a
   toast, unless they look at that very Task. Their other devices stay
-  silent, and no push goes.
+  silent, and no push goes. With two devices in front at once, both show
+  the toast.
+- **"In front" is each Person's own.** On a machine of more than one
+  Person, one Person looking at Banda holds no other Person's push. This
+  is the one change.
 - **While they look at Banda on no device**, each machine pushes its
   Tasks' calls to every device that takes pushes. Each open window also
   shows the desktop's notice, where its `[notify]` says so.
+- **A terminal's calls** are told by the window alone and never pushed.
 - **In Quiet** nothing tells, on any machine: no toast, no sound, no
   notice, no push. A call made in Quiet is not told when Quiet ends.
 - **The desktop's Do Not Disturb** hides what that one device shows, and
@@ -21,8 +27,10 @@ date: 2026-12-15
 
 What changes is where this is decided. Today it is decided twice: once
 on each machine, which pushes, and once in each window, which shows the
-toast. After this ADR it is decided once, on the machine. Where today's
-behaviour is unclear, this ADR asks Roma, below, and decides nothing.
+toast. After this ADR it is decided once, on the machine.
+
+Roma accepted it on 2026-12-15 and answered its four questions the same
+day (#3565, comment 7730677860), written below as decisions 5 to 8.
 
 _It serves [what we build](../what-we-build.md), story 1 (a day's work
 across the Person's machines and devices), and rule 2 of
@@ -71,7 +79,7 @@ the machine", and did not say how.
    decides from three things: the device in front (`network.front`),
    the Person's Quiet (ADR 0181), and the news, meaning a Task that
    begins to call. Its rules are the ones listed at the top of this
-   page; it makes no new one.
+   page; the only new one is decision 7.
 3. **The window keeps the "how".** It draws the toast, plays the sound,
    shows the desktop's notice and keeps the bell. It also keeps what
    only the device knows: its `[notify]` and `[sound]`, and the desktop's
@@ -81,25 +89,22 @@ the machine", and did not say how.
    this one keeps telling as today, until it is updated. A window that
    reaches such a machine tells of that machine's calls as today.
 
-## Questions for Roma
+Roma's answers to the four questions this page asked, 2026-12-15:
 
-Until Roma answers one of these, today's behaviour stays as it is. Each
-answer is written into this page before it is built.
-
-1. **No device in front.** Each open window shows its desktop notice,
-   and every device that takes pushes gets a push. A Person with two
-   desktops and a phone is told three times. Keep it so, or tell only
-   one device? And if one, which?
-2. **Two devices in front at once**, for example two screens side by
-   side, each with Banda in focus. Both windows show the toast. Keep it
-   so, or tell only one of them?
-3. **More than one Person on a machine** (#2771, #3375). `network.front`
-   belongs to the machine, not to a Person. So while Ann looks at Banda,
-   no push goes to Bob either. Should "in front" be each Person's own,
-   as Quiet is (ADR 0181, decision 5)?
-4. **The calls of Panes beside Tasks**, such as a terminal's (ADR 0161).
-   Today only the window tells of them, and the machine never pushes
-   them. Keep them the window's, or have the machine decide them too?
+5. **No device in front: every device is told, as now.** Each open
+   window shows its desktop notice, and every device that takes pushes
+   gets a push. A Person with two desktops and a phone is told three
+   times.
+6. **Two devices in front: the toast shows on both, as now.** With two
+   screens side by side, each with Banda in focus, both windows show it.
+7. **"In front" is each Person's own, as Quiet is** (ADR 0181, decision
+   5; #2771, #3375). Today `network.front` belongs to the machine, so
+   while Ann looks at Banda no push goes to Bob either. After this ADR,
+   a device in front holds only its own Person's push. This is the one
+   decision that changes behaviour, and a test of two Persons on one
+   machine holds it.
+8. **A terminal's calls stay the window's alone, never pushed** (ADR
+   0161), until the terminal track comes back after 1.0.
 
 ## Consequences
 
@@ -119,13 +124,14 @@ answer is written into this page before it is built.
      keeps the "how". It is tried in a trial with two devices before it
      merges.
 
-  (b) and (c) wait for Roma to accept this page.
+  (b) carries decision 7, with its test of two Persons on one machine.
 - **The checks:**
   - An architecture test holds that `engine/src` names no Pane kind
     outside its tests.
   - A test of the engine part, from recorded stands, holds the rules:
     the device in front gets the toast; with none in front, a push goes;
-    in Quiet, nothing.
+    in Quiet, nothing; one Person's device in front holds no other
+    Person's push.
   - A test holds that `banda status` and the pusher give the same list
     for the same recorded stands, before (a) and after it.
   - The window's tests hold that it tells only what the engine part
