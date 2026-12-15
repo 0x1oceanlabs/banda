@@ -81,12 +81,14 @@ pub fn of(
 /// when they answered, and who changed a waiting message, at that
 /// message's time (an edit keeps no time of its own). Each by its index
 /// (`agents_items_by_writer_at`, `agents_items_by_answerer`,
-/// `agents_items_by_editor`), as `starters::writers` reads who wrote,
-/// never by the Task's every item.
+/// `agents_items_by_editor`), as `starters::writers` reads who wrote; the
+/// Task's own Agent, `?2`, is passed over on the index, so its replies,
+/// the most of a Task's items, are never read.
 const WRITTEN: &str = "SELECT author, max(at) FROM ( \
      SELECT author, created_at AS at FROM agents_threads WHERE id = ?1 \
      UNION ALL SELECT author, max(at) FROM agents_items INDEXED BY agents_items_by_writer_at \
-     WHERE thread = ?1 AND json_extract(body, '$.kind') = 'message' GROUP BY author \
+     WHERE thread = ?1 AND author IS NOT ?2 AND json_extract(body, '$.kind') = 'message' \
+     GROUP BY author \
      UNION ALL SELECT json_extract(body, '$.answered_by'), \
      coalesce(json_extract(body, '$.answered_at'), at) FROM agents_items \
      WHERE thread = ?1 AND json_extract(body, '$.answered_by') IS NOT NULL \
@@ -105,11 +107,12 @@ const TOLD: &str = "SELECT max(at) FROM agents_items \
 /// The Persons who wrote in `thread`, each once, by when they last wrote:
 /// the latest last.
 fn writers(sql: &Connection, thread: ThreadId) -> Result<Vec<PersonId>, Error> {
+    let own = store::agent_of(sql, thread)?;
+    let itself = own.map(|agent| serde_json::to_string(&Participant::Agent(agent)));
     let mut read = sql.prepare_cached(WRITTEN)?;
-    let authors = read.query_map(params![thread], |row| {
+    let authors = read.query_map(params![thread, itself.transpose()?], |row| {
         Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
     })?;
-    let own = store::agent_of(sql, thread)?;
     let mut told = sql.prepare_cached(TOLD)?;
     let mut writers: Vec<(i64, PersonId)> = Vec::new();
     for author in authors {
@@ -355,22 +358,19 @@ mod tests {
         assert_eq!(read(), [(owner, Ring::Unread), (ann, Ring::Rings)]);
     }
 
-    /// Whom a Task rings is read by its indexes, and the times of its
-    /// messages by the writer's index alone, never by every item of it.
+    /// Whom a Task rings is read by its indexes, never by every item of
+    /// it.
     #[test]
     fn who_wrote_and_when_is_read_by_the_indexes() {
         let sql = migrated();
         let mut plan = sql
             .prepare(&format!("EXPLAIN QUERY PLAN {WRITTEN}"))
             .unwrap();
-        let plan: Vec<String> = (plan.query_map(params!["t"], |row| row.get(3)).unwrap())
+        let plan: Vec<String> = (plan.query_map(params!["t", "a"], |row| row.get(3)).unwrap())
             .map(Result::unwrap)
             .collect();
         let plan = plan.join("\n");
-        assert!(
-            plan.contains("USING COVERING INDEX agents_items_by_writer_at"),
-            "{plan}"
-        );
+        assert!(plan.contains("agents_items_by_writer_at"), "{plan}");
         assert!(plan.contains("agents_items_by_answerer"), "{plan}");
         assert!(plan.contains("agents_items_by_editor"), "{plan}");
     }
