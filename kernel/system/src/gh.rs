@@ -118,23 +118,26 @@ pub fn login(host: &str) -> Option<String> {
     value(&hosts(&folder()?)?, host, "user")
 }
 
+/// A name or a value of `hosts.yml` as written: out of its quotes, or
+/// short of a comment.
+fn unquoted(text: &str) -> String {
+    let text = text.trim();
+    let quote = text.chars().next().filter(|c| *c == '"' || *c == '\'');
+    match quote.and_then(|quote| text[1..].split_once(quote)) {
+        Some((quoted, _)) => quoted.to_owned(),
+        None => text
+            .split(" #")
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_owned(),
+    }
+}
+
 /// The value `host`'s own `key` has in the text of gh's `hosts.yml`: its
 /// block is the lines under `host:` that stand further in, and its own
 /// keys the first of them in. Quotes around a value are left out.
 fn value(hosts: &str, host: &str, key: &str) -> Option<String> {
-    let unquoted = |text: &str| {
-        let text = text.trim();
-        let quote = text.chars().next().filter(|c| *c == '"' || *c == '\'');
-        match quote.and_then(|quote| text[1..].split_once(quote)) {
-            Some((quoted, _)) => quoted.to_owned(),
-            None => text
-                .split(" #")
-                .next()
-                .unwrap_or_default()
-                .trim()
-                .to_owned(),
-        }
-    };
     let mut inside = false;
     let mut own_indent = None;
     for line in hosts.lines() {
@@ -239,12 +242,11 @@ async fn read(host: &str) -> Result<String, Missing> {
 fn named_or_default(named: bool, hosts: &str, host: &str) -> bool {
     !named
         || hosts.lines().any(|line| {
+            // A host's block opens at a line's start, as `value` reads it.
             !line.starts_with([' ', '\t', '#'])
-                && line.split_once(':').is_some_and(|(name, _)| {
-                    name.trim()
-                        .trim_matches(['"', '\''])
-                        .eq_ignore_ascii_case(host)
-                })
+                && line
+                    .split_once(':')
+                    .is_some_and(|(name, _)| unquoted(name).eq_ignore_ascii_case(host))
         })
 }
 

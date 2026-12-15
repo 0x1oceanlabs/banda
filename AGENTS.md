@@ -299,7 +299,7 @@ scripts/try.sh --stop
 
 The trial is your worktree's alone: its Projects, settings and logs in
 `~/.local/state/banda-trial/<slug>`, with the fake agent for its Harness.
-It has no GitHub unless started with `--github`: gh is signed out there.
+Its engine has no GitHub sign-in unless started with `--github`.
 `state/logs/window.log` has main's console and the page's warnings and
 errors, `engine.log` the engine's; a trial's Chromium says its own in
 `run.log`, a packed Banda's in `state/logs/chromium.log`. `--detach` comes back once the start
