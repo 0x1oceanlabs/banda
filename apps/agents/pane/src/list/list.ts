@@ -208,20 +208,19 @@ const MOVES_UNREAD: ReadonlySet<Fact["kind"]> = new Set([
  *   what an Arc's Person has not read may have moved: only the engine
  *   says which Arc is main and counts an Arc's unread messages and their
  *   sum (ADR 0187, decision 8);
- * - the list's reader marked a Thread of it, which may move where it
- *   stands for them, or the engine said where it stands for another
- *   Person (#3425): only the engine reads where it stands for the reader.
+ * - the engine said where a Thread stands for another Person than the
+ *   list's reader (#3425): only the engine reads where it stands for the
+ *   reader. The reader's own marks fold, as one gesture asks one call.
  */
 export function readsAgain(state: ThreadList, event: Event): boolean {
   const fact = decodeFact(event)
   if (fact?.kind === "marks.moved" || fact?.kind === "thread.arrived")
     return true
-  const whose = fact && whoseIs(state, fact)
-  if (whose) {
-    const moves =
-      fact.kind === "thread.stands" ? whose === "another" : whose === "reader"
-    return moves && state.tasks.some((thread) => thread.id === event.subject)
-  }
+  if (fact && whoseIs(state, fact) === "another")
+    return (
+      fact.kind === "thread.stands" &&
+      state.tasks.some((thread) => thread.id === event.subject)
+    )
   if (fact && (fact.kind === "thread.kind" || MOVES_UNREAD.has(fact.kind)))
     return state.tasks.some(
       (thread) =>
