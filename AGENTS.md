@@ -248,7 +248,8 @@ a build, `cargo test` or `clippy` of the workspace or a big crate,
 and a loop that chases a flaky test. Run them on devbox
 (`ssh devbox`, in a worktree of your own there), or on GitHub's runners:
 push the branch and `gh workflow run ci.yml --ref <branch>`, or open
-its PR.
+its PR. The window's tests of the browser take devbox's Chromium:
+`BANDA_CHROMIUM=$(ci/chromium.sh ~/.local/share/banda-dev/browser)`.
 
 ### Dependencies
 

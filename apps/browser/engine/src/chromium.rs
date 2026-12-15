@@ -407,8 +407,9 @@ impl Chromium {
         if !self.restricted() {
             return None;
         }
-        let name = self.profile_name();
-        let at = format!("{}/*/{NAME}-*/{NAME}", self.folder.display());
+        let folder = self.real_folder();
+        let name = profile_name(&folder);
+        let at = format!("{}/*/{NAME}-*/{NAME}", folder.display());
         let file = self.apparmor.profiles.join(&name);
         if std::fs::read_to_string(&file).is_ok_and(|text| text.contains(&at)) {
             return None;
@@ -435,20 +436,14 @@ impl Chromium {
                 .is_ok_and(|said| said.trim() == "1")
     }
 
-    /// The profile's name: this Banda's folder's, as `banda-dev-browser`;
-    /// a data folder of another name, a trial's or a test's, has its own
-    /// by its path.
-    fn profile_name(&self) -> String {
-        let data = self.folder.parent().unwrap_or(&self.folder);
-        match data.file_name().and_then(|name| name.to_str()) {
-            Some(name) if name.starts_with("banda") && !name.contains(['*', ' ']) => {
-                format!("{name}-browser")
-            }
-            _ => {
-                let hash = Sha256::digest(data.as_os_str().as_encoded_bytes());
-                format!("banda-browser-{}", &format!("{hash:x}")[..8])
-            }
-        }
+    /// The browser folder as AppArmor knows the program in it: where its
+    /// version folder really is, a link followed, as a test lends one
+    /// (`lendChromium`); this one while it holds none.
+    fn real_folder(&self) -> PathBuf {
+        dunce::canonicalize(self.folder.join(&self.pin.version))
+            .ok()
+            .and_then(|version| version.parent().map(Path::to_path_buf))
+            .unwrap_or_else(|| self.folder.clone())
     }
 
     /// Allows Chromium's sandbox where the system keeps it from the
@@ -650,6 +645,22 @@ fn allow(file: &Path, text: &str) -> Result<(), String> {
     ) && sudo("apparmor_parser", &["-r".as_ref(), file.as_ref()]);
     let _ = std::fs::remove_file(&draft);
     done.then_some(()).ok_or_else(by_hand)
+}
+
+/// A profile's name for the browser `folder`: its Banda's, as
+/// `banda-dev-browser`; a data folder of another name, a trial's or a
+/// test's, has its own by its path.
+fn profile_name(folder: &Path) -> String {
+    let data = folder.parent().unwrap_or(folder);
+    match data.file_name().and_then(|name| name.to_str()) {
+        Some(name) if name.starts_with("banda") && !name.contains(['*', ' ']) => {
+            format!("{name}-browser")
+        }
+        _ => {
+            let hash = Sha256::digest(data.as_os_str().as_encoded_bytes());
+            format!("banda-browser-{}", &format!("{hash:x}")[..8])
+        }
+    }
 }
 
 #[cfg(test)]
@@ -896,6 +907,17 @@ pub(crate) mod tests {
             name.starts_with("banda-browser-") && name.len() == 22,
             "{name}"
         );
+
+        // A test's, its version lent as a link to banda-dev's (the window's
+        // tests' `lendChromium`), is that folder's: AppArmor knows the
+        // program where it really is (#3606).
+        let version = home.join("browser").join(Pin::ours().version);
+        std::fs::create_dir_all(&version).unwrap();
+        let lent = data.path().join("lent");
+        std::fs::create_dir_all(lent.join("browser")).unwrap();
+        std::os::unix::fs::symlink(&version, lent.join("browser").join(Pin::ours().version))
+            .unwrap();
+        assert!(on(&lent).profile().is_none());
     }
 }
 
