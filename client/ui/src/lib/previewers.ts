@@ -153,6 +153,16 @@ export function previewOf(
   return createElement(viewOf(previewer), { key: previewer.id, ...props })
 }
 
+/** The bytes of `bytes` a view asks for, all or `range` of them, as
+ * {@link readBytes} reads them: `to` is the last one, as in HTTP's
+ * Range. */
+export function bytesIn(bytes: Uint8Array, range?: Bytes): Uint8Array {
+  return bytes.slice(
+    range?.from ?? 0,
+    range?.to === undefined ? undefined : range.to + 1
+  )
+}
+
 /** The bytes at `url`, all or `range` of them, as a file host serves
  * them. */
 export async function readBytes(

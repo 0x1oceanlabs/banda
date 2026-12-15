@@ -6,6 +6,7 @@ import {
   type PreviewProps,
 } from "../module"
 import {
+  bytesIn,
   elsewherePreviewers,
   extensionOf,
   headLength,
@@ -201,4 +202,15 @@ test("a Pane of another machine is handed only the previewers that say `elsewher
   expect(handed).toEqual([code])
   expect(pickPreviewer(handed, { path: "/a.ts" })).toBe(code)
   expect(pickPreviewer(handed, { path: "/a.pdf" })).toBeNull()
+})
+
+test("bytes held in memory are read by a range as a file host serves it, its end the last byte (#3522)", () => {
+  const bytes = new TextEncoder().encode("abcdef")
+  const text = (range?: { from: number; to?: number }) =>
+    new TextDecoder().decode(bytesIn(bytes, range))
+  expect(text()).toBe("abcdef")
+  expect(text({ from: 0, to: 5 })).toBe("abcdef")
+  expect(text({ from: 2, to: 3 })).toBe("cd")
+  expect(text({ from: 4 })).toBe("ef")
+  expect(text({ from: 6, to: 9 })).toBe("")
 })
