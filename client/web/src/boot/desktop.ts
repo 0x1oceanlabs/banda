@@ -22,11 +22,13 @@ import {
   follow,
   type DoorFound,
   type RelayRefused,
+  HERE,
   type HereDevice,
   type HostEntry,
   type HostState,
   type HostTest,
   type PoppedAsk,
+  sameData,
 } from "@banda/core"
 import type { Host } from "@banda/desktop/bridge"
 import { servedAgain } from "../safe/starts"
@@ -99,18 +101,17 @@ export const device = {
      * hosts (#3583); none in a browser. */
     get here(): HereDevice | undefined {
       const hosts = desktop()?.hosts
-      const own = (told: HostState[]) => told.find((one) => one.name === "")
+      const own = (told: HostState[]) => told.find((one) => one.name === HERE)
       return (
         hosts && {
           now: () => hosts.current().then(own),
           follow: (take) => {
             // Told again as any host changes: taken only as it does.
-            let was = ""
+            let was: HostState | undefined
             return hosts.listen((told) => {
               const here = own(told)
-              const now = JSON.stringify(here)
-              if (here && now !== was) take(here)
-              was = now
+              if (here && !sameData(here, was)) take(here)
+              was = here
             })
           },
         }

@@ -28,10 +28,9 @@ page is one part of. A change to main changes this page in the same PR.
   shows this machine away in its words, with what to do. Main tells the
   page this machine's own engine first of the hosts (`hosts.current`,
   `hosts.listen`), as the host with no name (#3583): connecting, live,
-  stopped, or refused with those words and why (`older`, `taken`,
-  `silent`, `other`, for the card that says what to do, #3591). The
-  page's own engine reads the words from it, not from an error's, and
-  asks again as it is let in or told a new why.
+  stopped, or refused in those words. The page's own engine reads them
+  from it, not from an error's, and asks again as it is let in or told
+  a new why.
   Only the page served for
   development (`pnpm --filter @banda/desktop dev`, Vite's own origin, in
   a window that is not packaged) has no key and gets the secret
