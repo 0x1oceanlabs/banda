@@ -9,6 +9,7 @@ use crate::model::{
     Asking, CrewBrief, CrewId, LatestTurn, ListedThread, SubagentId, Subagents, TaskKind, ThreadId,
     TurnState,
 };
+use crate::starters::{self, By};
 use crate::store;
 use banda_kernel::Error;
 use rusqlite::Connection;
@@ -18,17 +19,43 @@ use rusqlite::Connection;
 /// read before them. A Thread takes what its latest turn does while that
 /// runs, so one whose turn ended or was handed over meanwhile takes none.
 /// All of them, or `only` that one; the latest `limit` of them and every
-/// pinned one, reading no more than those.
+/// one its reader pinned, reading no more than those. Each with the
+/// marks `by` reads ([`starters::whose`]; #3425): with no Person calling,
+/// each Task's Person's, and the owner's pins keep those past `limit`.
 pub fn listed(
     sql: &Connection,
     doing: &AtWork,
-    only: Option<ThreadId>,
-    limit: Option<u16>,
+    (only, limit): (Option<ThreadId>, Option<u16>),
+    by: By,
 ) -> Result<Vec<ListedThread>, Error> {
-    store::thread_rows(sql, only, limit)?
-        .into_iter()
+    let reader = by.person.unwrap_or(by.owner);
+    let rows = store::thread_rows(sql, only, limit, Some(reader))?;
+    // With no Person calling, each Task's Person's marks, read for these
+    // rows at once: who each acts for, then their marks.
+    let mut each = match by.person {
+        Some(_) => None,
+        None => {
+            let ids: Vec<ThreadId> = rows.iter().map(|(thread, ..)| thread.id).collect();
+            Some((
+                starters::acts_for_each(sql, &ids)?,
+                store::marks_of(sql, &ids)?,
+            ))
+        }
+    };
+    rows.into_iter()
         .map(|(thread, (agent, parent), marks)| {
             let (later, seen, archived, pinned) = marks;
+            let (person, (later, seen, pinned)) = match &mut each {
+                None => (reader, (later, seen, pinned)),
+                Some((persons, marks)) => {
+                    let person = persons.get(&thread.id).copied().flatten();
+                    let person = person.unwrap_or(by.owner);
+                    (
+                        person,
+                        marks.remove(&(thread.id, person)).unwrap_or_default(),
+                    )
+                }
+            };
             let mut latest = store::last_begun(sql, thread.id)?;
             if let Some(latest) = latest.as_mut() {
                 (latest.into_wait, latest.quiet) = crate::waits::of_latest(sql, latest.turn)?;
@@ -52,7 +79,7 @@ pub fn listed(
                 later,
                 seen,
                 unread: match thread.kind {
-                    TaskKind::Arc => store::unread(sql, thread.id)?,
+                    TaskKind::Arc => store::unread(sql, thread.id, person)?,
                     TaskKind::Task => 0,
                 },
                 archived,

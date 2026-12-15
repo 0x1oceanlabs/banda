@@ -1256,6 +1256,18 @@ fn across_a_restart<T>(
     before: impl AsyncFnOnce(&World) -> T,
     after: impl AsyncFnOnce(&World, T),
 ) {
+    across_a_restart_with(root, agents, before, |_, _, _| {}, after);
+}
+
+/// As [`across_a_restart`], with `between` run while no engine holds the
+/// machine, on its owner, its Project and what `before` kept.
+fn across_a_restart_with<T>(
+    root: &Path,
+    agents: impl Fn() -> Agents,
+    before: impl AsyncFnOnce(&World) -> T,
+    between: impl FnOnce(PersonId, ProjectId, &T),
+    after: impl AsyncFnOnce(&World, T),
+) {
     let runtime = || tokio::runtime::Runtime::new().unwrap();
     let first = runtime();
     let (owner, project, harness, kept) = first.block_on(async {
@@ -1265,6 +1277,7 @@ fn across_a_restart<T>(
     });
     first.shutdown_timeout(Duration::from_secs(5));
     let_go(root);
+    between(owner, project, &kept);
     runtime().block_on(async {
         let kernel = World::open_with(root, owner, agents()).await;
         let world = World {
@@ -11699,7 +11712,7 @@ async fn the_host_wakes_a_thread_as_its_time_comes_once_with_that_time() {
     let payloads: Vec<_> = facts.into_iter().map(|event| event.payload).collect();
     assert_eq!(
         payloads,
-        [json!({ "thread": thread, "by": "time", "at": until })]
+        [json!({ "thread": thread, "by": "time", "at": until, "person": world.owner })]
     );
 }
 
@@ -13668,7 +13681,8 @@ async fn a_person_pins_a_task_archive_takes_the_pin_off_and_a_later_keeps_it() {
     );
     let pins = world.facts("thread.pinned").await;
     assert_eq!(pins.len(), 1);
-    assert_eq!(pins[0].payload, json!({ "thread": thread, "pinned": true }));
+    let pinned = json!({ "thread": thread, "pinned": true, "person": world.owner });
+    assert_eq!(pins[0].payload, pinned);
     assert_eq!((pins[0].at, pins[0].author), (at, person));
     // Its card says it too, as the cards of every Project and machine do.
     let short = world.call(person, "agents.tasks", json!({ "short": true }));
@@ -14633,7 +14647,8 @@ async fn a_person_marks_a_thread_read_forward_only_and_nothing_moves_in_the_list
     assert_eq!(world.seen(&thread).await, Some(first.clone()));
     let seen = world.facts("thread.seen").await;
     assert_eq!(seen.len(), 1);
-    assert_eq!(seen[0].payload, json!({ "thread": thread, "turn": first }));
+    let payload = json!({ "thread": thread, "turn": first, "person": world.owner });
+    assert_eq!(seen[0].payload, payload);
     assert_eq!(seen[0].author, person);
     world.read(person, &thread, Some(&second)).await.unwrap();
     assert_eq!(world.seen(&thread).await, Some(second.clone()));
@@ -14680,7 +14695,8 @@ async fn a_person_marks_a_thread_read_forward_only_and_nothing_moves_in_the_list
     assert_eq!(world.seen(&thread).await, None);
     let unseen = world.facts("thread.unseen").await;
     assert_eq!(unseen.len(), 1);
-    assert_eq!(unseen[0].payload, json!({ "thread": thread }));
+    let payload = json!({ "thread": thread, "person": world.owner });
+    assert_eq!(unseen[0].payload, payload);
     world.unread(person, &thread).await.unwrap();
     assert_eq!(world.facts("thread.unseen").await.len(), 1);
     assert_eq!(world.changed(&thread).await, changed);
@@ -19334,4 +19350,105 @@ fn an_arc_catches_up_once_as_its_engine_starts_with_what_each_machine_held() {
         tokio::time::sleep(Duration::from_secs(3)).await;
         assert_eq!(caught_up(&home.thread(&arc_task).await).len(), 1);
     });
+}
+
+/// #3425: a deleted Task leaves no Person's marks behind, so no Later of
+/// it wakes once it is gone.
+#[tokio::test]
+async fn a_deleted_task_leaves_no_marks_and_its_later_never_comes() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let person = world.person();
+    let (task, _) = world.finish(None, "hello").await;
+    let until = banda_kernel::now_ms() + 300;
+    world.later(person, &task, Some(until)).await.unwrap();
+    world.archive(person, &task, true).await.unwrap();
+    world.delete(person, &task).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    let woke = world.facts("thread.woke").await;
+    assert!(
+        !woke.iter().any(|fact| fact.payload["by"] == "time"),
+        "{woke:?}"
+    );
+    let store = root
+        .path()
+        .join(".data/projects")
+        .join(world.project.to_string());
+    let sql = rusqlite::Connection::open(store.join("project.sqlite3")).unwrap();
+    let rows: i64 = sql
+        .query_row(
+            "SELECT COUNT(*) FROM agents_views WHERE thread = ?1",
+            [task.as_str().unwrap()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(rows, 0, "no row of its marks is left");
+}
+
+/// #3425: a store whose marks were kept on the Task, as before, opens
+/// with them as the marks of the Person each Task acts for, else of the
+/// machine's owner; with one Person, as they were.
+#[test]
+fn the_marks_kept_on_a_task_before_are_its_persons_as_the_store_opens() {
+    let root = tempfile::tempdir().unwrap();
+    across_a_restart_with(
+        root.path(),
+        || Agents::new(harnesses()),
+        async |world| {
+            let (read, _) = world.finish(None, "hello").await;
+            let (put_off, _) = world.finish(None, "and you").await;
+            world.read(world.person(), &read, None).await.unwrap();
+            let pin = json!({ "thread": read, "pinned": true });
+            world.call(world.person(), "agents.pin", pin).await.unwrap();
+            world
+                .later(world.person(), &put_off, Some(in_an_hour()))
+                .await
+                .unwrap();
+            world.read(world.person(), &put_off, None).await.unwrap();
+            world.unread(world.person(), &put_off).await.unwrap();
+            let mut before = Vec::new();
+            for task in [&read, &put_off] {
+                let listed = world.listed(task).await;
+                before.push((listed.seen, listed.later, listed.pinned));
+            }
+            (read, put_off, before)
+        },
+        |_, project, (_, put_off, _)| {
+            // As an engine before #3425 kept them: on the Task's row. One
+            // Task is a machine's word, which names no Person: the owner's.
+            let store = root.path().join(".data/projects").join(project.to_string());
+            let sql = rusqlite::Connection::open(store.join("project.sqlite3")).unwrap();
+            sql.execute_batch(
+                "UPDATE agents_threads SET
+                     seen = (SELECT seen FROM agents_views WHERE thread = id),
+                     later = (SELECT later FROM agents_views WHERE thread = id),
+                     cleared_at = (SELECT cleared_at FROM agents_views WHERE thread = id),
+                     pinned = (SELECT pinned FROM agents_views WHERE thread = id);
+                 DELETE FROM agents_views;",
+            )
+            .unwrap();
+            let machine = json!({ "kind": "machine", "id": uuid::Uuid::now_v7() }).to_string();
+            sql.execute(
+                "UPDATE agents_threads SET author = ?1 WHERE id = ?2",
+                rusqlite::params![machine, put_off.as_str().unwrap()],
+            )
+            .unwrap();
+        },
+        async |world, (read, put_off, before)| {
+            let mut after = Vec::new();
+            for task in [&read, &put_off] {
+                let listed = world.listed(task).await;
+                after.push((listed.seen, listed.later, listed.pinned));
+            }
+            assert_eq!(after, before);
+            assert!(before[0].0.is_some() && before[0].2.is_some(), "{before:?}");
+            assert!(before[1].1.is_some(), "{before:?}");
+            // What they took off by hand is theirs still: a window's old
+            // seen moves nothing (#853).
+            let turn = world.thread(&put_off).await.turns[0].id;
+            let marks = json!({ "seen": { put_off.as_str().unwrap(): turn } });
+            let moved = world.call(world.person(), "agents.import_marks", marks);
+            assert_eq!(moved.await.unwrap()["count"], 0);
+        },
+    );
 }

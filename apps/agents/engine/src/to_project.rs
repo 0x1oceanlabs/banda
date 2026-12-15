@@ -329,8 +329,7 @@ pub(crate) fn leave(
     // its latest turn seen while it is carried, as the turn a move
     // waited for ends, and that is no reason for it to stay. It arrives
     // as it was packed, to be seen there.
-    let unseen = |rows: ThreadRows| rows.with_own_or_none("seen", None);
-    if ThreadRows::read(tx.sql(), thread)?.map(unseen) != Some(unseen(rows.clone())) {
+    if ThreadRows::read(tx.sql(), thread)?.map(ThreadRows::unseen) != Some(rows.clone().unseen()) {
         let changed = "The Task changed as it moved, and stays here: move it again.";
         return Err(Refusal::conflict(changed).into());
     }

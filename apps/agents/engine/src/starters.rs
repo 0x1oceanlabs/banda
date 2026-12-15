@@ -13,6 +13,7 @@ use crate::{notices, store};
 use banda_kernel::access::Role;
 use banda_kernel::{AgentId, Error, ModuleProject, Participant, PersonId, ProjectId, Tx};
 use rusqlite::{Connection, OptionalExtension, params};
+use std::collections::{HashMap, HashSet};
 
 /// The port the kernel asks.
 pub struct Starters;
@@ -172,32 +173,91 @@ fn fell_to(role: Option<Role>, by_unknown: bool) -> &'static str {
 /// a Task this Project does not know, and for one whose chain ends in
 /// another Project or comes back to a Task it passed.
 pub fn acts_for(sql: &Connection, thread: ThreadId) -> Result<Option<PersonId>, Error> {
-    let (mut thread, mut passed) = (thread, std::collections::HashSet::new());
-    while passed.insert(thread) {
-        let started = sql
-            .query_row(
-                "SELECT author, parent FROM agents_threads WHERE id = ?1",
-                params![thread],
-                |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<ThreadId>>(1)?)),
-            )
-            .optional()?;
-        let Some((author, parent)) = started else {
-            return Ok(None);
+    Ok(acts_for_each(sql, &[thread])?.remove(&thread).flatten())
+}
+
+/// [`acts_for`] of each of `threads`, and of each Task their chains
+/// pass: a step read once however many chains pass it, as a list with no
+/// Person calling reads its Tasks' (#3425).
+pub fn acts_for_each(
+    sql: &Connection,
+    threads: &[ThreadId],
+) -> Result<HashMap<ThreadId, Option<PersonId>>, Error> {
+    let mut found: HashMap<ThreadId, Option<PersonId>> = HashMap::new();
+    for &start in threads {
+        let (mut path, mut passed, mut at) = (Vec::new(), HashSet::new(), Some(start));
+        let person = loop {
+            let Some(thread) = at else { break None };
+            if let Some(&known) = found.get(&thread) {
+                break known;
+            }
+            // One that comes back to a Task it passed names none.
+            if !passed.insert(thread) {
+                break None;
+            }
+            path.push(thread);
+            match up(sql, thread)? {
+                Up::Person(person) => break Some(person),
+                Up::Task(next) => at = Some(next),
+                Up::None => break None,
+            }
         };
-        let Ok(author) = serde_json::from_str::<Participant>(&author) else {
-            return Ok(None);
-        };
-        thread = match (author, parent) {
-            (Participant::Person(person), _) => return Ok(Some(person)),
-            (Participant::Agent(_), Some(parent)) => parent,
-            (Participant::Agent(agent), None) => match store::thread_of(sql, agent)? {
-                Some(of) => of,
-                None => return Ok(None),
-            },
-            (Participant::Machine(_), _) => return Ok(None),
-        };
+        found.extend(path.into_iter().map(|thread| (thread, person)));
     }
-    Ok(None)
+    Ok(found)
+}
+
+/// One step up a Task's chain to the Person it acts for.
+enum Up {
+    Person(PersonId),
+    Task(ThreadId),
+    None,
+}
+
+/// The step up from `thread`: the Person who started it; for one an Agent
+/// started, its parent, else that Agent's latest Task
+/// ([`store::thread_of`]); none for a Task this Project does not know or
+/// a machine's word.
+fn up(sql: &Connection, thread: ThreadId) -> Result<Up, Error> {
+    let started = sql
+        .prepare_cached("SELECT author, parent FROM agents_threads WHERE id = ?1")?
+        .query_row(params![thread], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, Option<ThreadId>>(1)?))
+        })
+        .optional()?;
+    let Some((author, parent)) = started else {
+        return Ok(Up::None);
+    };
+    Ok(
+        match (serde_json::from_str::<Participant>(&author), parent) {
+            (Ok(Participant::Person(person)), _) => Up::Person(person),
+            (Ok(Participant::Agent(_)), Some(parent)) => Up::Task(parent),
+            (Ok(Participant::Agent(agent)), None) => {
+                store::thread_of(sql, agent)?.map_or(Up::None, Up::Task)
+            }
+            _ => Up::None,
+        },
+    )
+}
+
+/// Whose marks of a Task a call reads and writes (#3425).
+#[derive(Clone, Copy, Debug)]
+pub struct By {
+    /// The Person who calls, as this machine names them (`Call::person`);
+    /// none for an Agent or a machine's word.
+    pub person: Option<PersonId>,
+    /// The machine's owner.
+    pub owner: PersonId,
+}
+
+/// The Person whose marks of `thread` `by` reads and writes: its own;
+/// with none, the Person `thread` acts for, else the machine's owner.
+/// With one Person they are the same.
+pub fn whose(sql: &Connection, by: By, thread: ThreadId) -> Result<PersonId, Error> {
+    match by.person {
+        Some(person) => Ok(person),
+        None => Ok(acts_for(sql, thread)?.unwrap_or(by.owner)),
+    }
 }
 
 /// The Arcs of `sql`, the Project `here`'s, but those in the Archive, each

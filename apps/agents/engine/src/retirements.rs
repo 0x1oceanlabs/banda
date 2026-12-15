@@ -45,6 +45,16 @@ pub fn quiet(tx: &mut Tx<'_>, harnesses: &Harnesses) -> Result<(), Error> {
     Ok(())
 }
 
+/// The facts that end a turn, after which a removed Account's Thread
+/// moves.
+pub fn ended() -> banda_kernel::EventFilter {
+    banda_kernel::EventFilter {
+        module: Some("agents".into()),
+        subject: None,
+        kinds: Some(vec![crate::writer::ENDED.into()]),
+    }
+}
+
 pub async fn follow(mut heard: Listener, harnesses: Harnesses, machine: bool) {
     while let Ok(Some(event)) = heard.next().await {
         let Some(project) = heard.project() else {

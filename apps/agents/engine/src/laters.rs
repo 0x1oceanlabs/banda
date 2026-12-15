@@ -1,15 +1,18 @@
 //! A Thread put away until a time, until the turn that runs ends, or
-//! Someday (ADR 0074; ADR 0098, decisions 11 and 12). The Later is the
-//! Thread's, kept on it, so every window, machine and Agent sees the same
-//! one. Whether it still sleeps is worked out from it
+//! Someday (ADR 0074; ADR 0098, decisions 11 and 12). Each Person keeps
+//! their own Later of a Thread (#3425), on its host, so every window,
+//! machine and Agent of theirs sees the same one; `marks.rs` writes it.
+//! Whether it still sleeps is worked out from it
 //! ([`crate::rules::later`]): what calls its Person wakes it early as that
 //! fact is written ([`heard`]), and its time wakes it on the host
 //! ([`crate::time_comes`]); a reader whose clock is ahead of that fact
-//! takes it as awake already.
+//! takes it as awake already. What wakes a Later walks every Person's.
+use crate::marks::{Caller, set_later};
 use crate::model::{Fact, Later, ThreadId, TurnId, TurnState, Until, Wake, Woke, WokeSeen};
 use crate::rules::later::{asleep, may_put_off, persons_own, sees, wake_of, wakes};
+use crate::starters::whose;
 use crate::{emit, store};
-use banda_kernel::{Error, Participant, Refusal, Tx};
+use banda_kernel::{Error, Participant, PersonId, Refusal, Tx};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use ts_rs::TS;
@@ -66,13 +69,15 @@ pub struct WakeAsk {
     pub thread: Option<ThreadId>,
 }
 
-/// Puts off `thread` for `author`, in place of a Later it had, even while
-/// it asks (ADR 0098, decision 11). An Agent puts off only its own
+/// Puts off `thread` for `by`'s Person ([`whose`]), in place of a Later
+/// they had, even while it asks (ADR 0098, decision 11), as `author`
+/// says. An Agent puts off only its own
 /// Thread, never Someday or so that it goes on by itself, and not while
 /// its Person's goes on.
-pub fn later(tx: &mut Tx<'_>, author: Participant, ask: LaterAsk) -> Result<(), Error> {
+pub fn later(tx: &mut Tx<'_>, (author, by): Caller, ask: LaterAsk) -> Result<(), Error> {
     let thread = thread_of(tx, author, ask.thread)?;
-    may_touch(tx, author, thread)?;
+    let person = whose(tx.sql(), by, thread)?;
+    may_touch(tx, author, person, thread)?;
     let at = tx.now();
     let ends = until_of(at, &ask)?;
     let works = store::running(tx.sql(), thread)?.is_some();
@@ -95,12 +100,13 @@ pub fn later(tx: &mut Tx<'_>, author: Participant, ask: LaterAsk) -> Result<(), 
         resume,
         woke_seen: None,
     };
-    store::set_later(tx.sql(), thread, &later)?;
+    set_later(tx.sql(), thread, person, &later)?;
     let fact = Fact::ThreadLater {
         thread,
         until,
         someday,
         resume,
+        person: Some(person),
     };
     emit(tx, author, thread, &fact)
 }
@@ -179,18 +185,20 @@ pub(crate) fn while_of(field: &str, text: &str) -> Result<i64, Refusal> {
     })
 }
 
-/// Wakes `thread` now, if it sleeps; one awake stays so, and nothing is
-/// written, as `mkdir -p` answers. An Agent wakes only its own Thread,
-/// its default, and not while its Person's Later goes on.
-pub fn wake(tx: &mut Tx<'_>, author: Participant, thread: Option<ThreadId>) -> Result<(), Error> {
+/// Wakes `thread` now for `by`'s Person, if it sleeps under their
+/// Later; one awake stays so, and nothing is written, as `mkdir -p`
+/// answers. An Agent wakes only its own Thread, its default, and not
+/// while its Person's Later goes on.
+pub fn wake(tx: &mut Tx<'_>, (author, by): Caller, thread: Option<ThreadId>) -> Result<(), Error> {
     let thread = thread_of(tx, author, thread)?;
-    may_touch(tx, author, thread)?;
+    let person = whose(tx.sql(), by, thread)?;
+    may_touch(tx, author, person, thread)?;
     let now = tx.now();
-    match store::later(tx.sql(), thread)? {
+    match store::later(tx.sql(), thread, person)? {
         Some(later) if asleep(&later, now) => woke(
             tx,
             author,
-            thread,
+            (thread, person),
             later,
             Woke {
                 at: now,
@@ -201,29 +209,36 @@ pub fn wake(tx: &mut Tx<'_>, author: Participant, thread: Option<ThreadId>) -> R
     }
 }
 
-/// Marks what its Person has seen of `thread` waking by itself (ADR 0074,
-/// decisions 3 and 7), on its host, so every window and machine reads the
-/// same (ADR 0096). It moves forward only, and only on a Thread that woke
-/// by itself: anything else writes nothing, as `agents.read` does.
+/// Marks what `by`'s Person has seen of `thread` waking by itself
+/// (ADR 0074, decisions 3 and 7), on its host, so every window and
+/// machine of theirs reads the same (ADR 0096). It moves forward only,
+/// and only on a Thread that woke by itself: anything else writes
+/// nothing, as `agents.read` does.
 pub fn see_woke(
     tx: &mut Tx<'_>,
-    author: Participant,
+    (author, by): Caller,
     SeeWokeAsk { thread, seen }: SeeWokeAsk,
 ) -> Result<(), Error> {
     store::thread(tx.sql(), thread)?.ok_or_else(|| Refusal::not_found("There is no such Task."))?;
-    let Some(later) = store::later(tx.sql(), thread)? else {
+    let person = whose(tx.sql(), by, thread)?;
+    let Some(later) = store::later(tx.sql(), thread, person)? else {
         return Ok(());
     };
     if !sees(&later, seen, tx.now()) {
         return Ok(());
     }
     let woke_seen = Some(seen);
-    store::set_later(tx.sql(), thread, &Later { woke_seen, ..later })?;
-    emit(tx, author, thread, &Fact::ThreadWokeSeen { thread, seen })
+    set_later(tx.sql(), thread, person, &Later { woke_seen, ..later })?;
+    let fact = Fact::ThreadWokeSeen {
+        thread,
+        seen,
+        person: Some(person),
+    };
+    emit(tx, author, thread, &fact)
 }
 
-/// Wakes `thread` if `fact`, which `author` just wrote, calls its Person:
-/// every fact of the module passes here.
+/// Wakes `thread` for each Person whose Later `fact`, which `author` just
+/// wrote, wakes: every fact of the module passes here.
 pub fn heard(
     tx: &mut Tx<'_>,
     author: Participant,
@@ -233,50 +248,55 @@ pub fn heard(
     let Some(by) = wake_of(fact, author) else {
         return Ok(());
     };
-    let now = tx.now();
-    match store::later(tx.sql(), thread)? {
-        Some(later) if wakes(&later, by, now) => {
-            woke(tx, author, thread, later, Woke { at: now, by })
-        }
-        _ => Ok(()),
-    }
+    wake_each(tx, author, thread, by)
 }
 
-/// The last thing `thread` waited on ended (ADR 0159): put off by its
-/// Agent, it comes back to its Person. One its Person put off sleeps on:
-/// a Person's Later is stronger than an Agent's (decision 8).
-pub fn waited(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
-    let (now, by) = (tx.now(), Wake::Waited);
-    match store::later(tx.sql(), thread)? {
-        Some(later) if wakes(&later, by, now) => {
-            woke(tx, author, thread, later, Woke { at: now, by })
-        }
-        _ => Ok(()),
-    }
-}
-
-/// `thread`, under `later`, woke at `at` by `by`, as `author` says.
-pub(crate) fn woke(
+/// Wakes each Person's Later of `thread` that `by` wakes now.
+pub(crate) fn wake_each(
     tx: &mut Tx<'_>,
     author: Participant,
     thread: ThreadId,
+    by: Wake,
+) -> Result<(), Error> {
+    let now = tx.now();
+    for (person, later) in store::laters(tx.sql(), thread)? {
+        if wakes(&later, (by, author), person, now) {
+            woke(tx, author, (thread, person), later, Woke { at: now, by })?;
+        }
+    }
+    Ok(())
+}
+
+/// `thread`, under `person`'s `later`, woke at `at` by `by`, as `author`
+/// says.
+pub(crate) fn woke(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    (thread, person): (ThreadId, PersonId),
     later: Later,
     Woke { at, by }: Woke,
 ) -> Result<(), Error> {
     let woke = Some(Woke { at, by });
-    store::set_later(tx.sql(), thread, &Later { woke, ..later })?;
+    set_later(tx.sql(), thread, person, &Later { woke, ..later })?;
     let fact = Fact::ThreadWoke {
         thread,
         by,
         at: Some(at),
+        person: Some(person),
     };
     emit(tx, author, thread, &fact)
 }
 
-/// Whether `author` may put off or wake `thread`: a Thread there is, and,
-/// for an Agent, its own, with no Later of its Person's that goes on by
-/// itself: put off again or woken, it would not go on (decision 8).
-fn may_touch(tx: &Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
+/// Whether `author` may put off or wake `thread` for `person`: a Thread
+/// there is, and, for an Agent, its own, with no Later of its Person's
+/// that goes on by itself: put off again or woken, it would not go on
+/// (decision 8).
+pub(crate) fn may_touch(
+    tx: &Tx<'_>,
+    author: Participant,
+    person: PersonId,
+    thread: ThreadId,
+) -> Result<(), Error> {
     let (_, its) = store::title_and_agent(tx.sql(), thread)?
         .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
     let Some(agent) = author.agent() else {
@@ -285,7 +305,7 @@ fn may_touch(tx: &Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), E
     if agent != its {
         return Err(Refusal::forbidden("An Agent puts off or wakes only its own Task.").into());
     }
-    if store::later(tx.sql(), thread)?.is_some_and(|later| persons_own(&later)) {
+    if store::later(tx.sql(), thread, person)?.is_some_and(|later| persons_own(&later)) {
         return Err(Refusal::forbidden(
             "Your Person put this Task off to go on by itself, or Someday: only they change that Later.",
         )

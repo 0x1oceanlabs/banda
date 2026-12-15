@@ -30,7 +30,12 @@ pub(crate) fn rewinds_to(
     Ok((thread, reply))
 }
 
-pub(crate) fn rewind(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<(), Error> {
+/// Goes back to before `turn`'s message; the Thread it went back in.
+pub(crate) fn rewind(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    turn: TurnId,
+) -> Result<ThreadId, Error> {
     let (thread, reply) = rewinds_to(tx.sql(), turn)?;
     if let Some(evidence) = store::evidence::<acp::Evidence>(tx.sql(), thread)? {
         let back = evidence.forked_at(acp::ForkAt { message: reply });
@@ -40,5 +45,5 @@ pub(crate) fn rewind(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Resu
     // A held message whose Question went with those entries is refused.
     held::left(tx, thread, true)?;
     emit(tx, author, thread, &Fact::ThreadRewound { thread, turn })?;
-    Ok(())
+    Ok(thread)
 }

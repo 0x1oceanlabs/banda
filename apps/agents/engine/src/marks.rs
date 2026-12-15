@@ -1,17 +1,25 @@
-//! The Person's marks on a Thread, kept on the Thread by its host beside
-//! its Later (ADR 0096): the latest turn they saw, and that they archived
-//! it. Each window kept them in its own storage before, so a window on
+//! A Person's marks on a Thread, kept by its host (ADR 0096): the latest
+//! turn they saw, their Later, their pin, and that the Task is archived.
+//! Each window kept them in its own storage before, so a window on
 //! another machine never knew them. Now every window and every Agent reads
 //! them in the list. Only the Person marks what they saw; an Agent of a
 //! trusted Project archives and pins as they do (ADR 0162), which the
 //! kernel holds by the right `Manage`.
+//!
+//! Each Person keeps their own (#3425): `agents_views`, a row for each
+//! Person and Task, and this file its one writer; `laters.rs` writes a
+//! Later through it. Whose row a call writes is its Person's, an Agent's
+//! the Person the Task acts for ([`whose`]). The archive is the Task's, shared
+//! by everyone in it.
 
-use crate::model::{Archived, Fact, ThreadId, TurnId};
+use crate::model::{Archived, Fact, Later, ThreadId, TurnId, Wake};
 use crate::rules::archive::{holds, may_archive, may_pin};
 use crate::rules::later::asleep;
+use crate::starters::{By, acts_for_each, whose};
 use crate::{emit, emit_in_project, laters, store};
-use banda_kernel::{Call, Error, Participant, Refusal, Tx};
-use rusqlite::Connection;
+use banda_kernel::{Call, Error, Participant, PersonId, Refusal, Tx};
+use rusqlite::types::ToSql;
+use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use ts_rs::TS;
@@ -58,73 +66,187 @@ pub struct Imported {
 /// The most marks of each kind one move takes: as many as a window kept.
 const MOST: usize = 10_000;
 
-/// The Person who calls, or the refusal of an Agent: only a Person marks
-/// what they saw (ADR 0096, decision 5), checked before any write, as
-/// `switch` checks.
-pub fn person(call: &Call) -> Result<Participant, Refusal> {
-    let author = call.participant();
-    match author.agent() {
+/// Who calls: the Participant its facts name, and whose marks it reads
+/// and writes ([`By`]).
+pub type Caller = (Participant, By);
+
+/// Who calls ([`Caller`]).
+pub fn caller(call: &Call) -> Caller {
+    let by = By {
+        person: call.person(),
+        owner: crate::effects::banda(call.project()),
+    };
+    (call.participant(), by)
+}
+
+/// Who calls, or the refusal of an Agent: only a Person marks what they
+/// saw (ADR 0096, decision 5), checked before any write, as `switch`
+/// checks.
+pub fn person(call: &Call) -> Result<Caller, Refusal> {
+    match call.participant().agent() {
         Some(_) => Err(Refusal::forbidden(
             "Only a Person marks what they saw of a Task.",
         )),
-        None => Ok(author),
+        None => Ok(caller(call)),
     }
 }
 
-/// Marks `turn` of `thread` as the latest its Person saw, or without one,
+/// Writes `column` of `person`'s marks of `thread`, a row made for them
+/// where they had none: the one place a mark is written (#3425).
+fn set(
+    sql: &Connection,
+    thread: ThreadId,
+    person: PersonId,
+    column: &str,
+    value: impl ToSql,
+) -> Result<(), Error> {
+    sql.execute(
+        &format!(
+            "INSERT INTO agents_views (thread, person, {column}) VALUES (?1, ?2, ?3)
+             ON CONFLICT (thread, person) DO UPDATE SET {column} = excluded.{column}"
+        ),
+        params![thread, person, value],
+    )?;
+    Ok(())
+}
+
+/// Keeps `later` as `person`'s Later of `thread`, in place of one they had.
+pub(crate) fn set_later(
+    sql: &Connection,
+    thread: ThreadId,
+    person: PersonId,
+    later: &Later,
+) -> Result<(), Error> {
+    set(sql, thread, person, "later", store::json(later)?)
+}
+
+/// Moves the marks `agents_threads` kept for its one Person before
+/// (#3425) to the row of the Person each Task acts for, else the machine's
+/// `owner`, as the engine opens the Project, before anything else writes
+/// one. The old columns are emptied, so the next open finds none. A mark
+/// the row has stays where the old column has none: an older engine
+/// opened since may have written them again.
+pub fn moved_in(sql: &Connection, owner: PersonId) -> Result<(), Error> {
+    let kept: Vec<ThreadId> = sql
+        .prepare(&format!("SELECT id FROM agents_threads WHERE {KEPT}"))?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    if kept.is_empty() {
+        return Ok(());
+    }
+    let persons = acts_for_each(sql, &kept)?;
+    for thread in kept {
+        let person = persons.get(&thread).copied().flatten().unwrap_or(owner);
+        sql.execute(
+            "INSERT INTO agents_views (thread, person, seen, later, cleared_at, pinned)
+             SELECT id, ?2, seen, later, cleared_at, pinned FROM agents_threads WHERE id = ?1
+             ON CONFLICT (thread, person) DO UPDATE SET
+               seen = COALESCE(excluded.seen, seen),
+               later = COALESCE(excluded.later, later),
+               cleared_at = COALESCE(excluded.cleared_at, cleared_at),
+               pinned = COALESCE(excluded.pinned, pinned)",
+            params![thread, person],
+        )?;
+    }
+    sql.execute(
+        &format!(
+            "UPDATE agents_threads SET seen = NULL, later = NULL, cleared_at = NULL,
+             pinned = NULL WHERE {KEPT}"
+        ),
+        [],
+    )?;
+    Ok(())
+}
+
+/// A Task whose old columns keep a mark ([`moved_in`]).
+const KEPT: &str =
+    "seen IS NOT NULL OR later IS NOT NULL OR cleared_at IS NOT NULL OR pinned IS NOT NULL";
+
+/// A seen that named a turn `thread` no longer has, as a rewind took it
+/// out, names none (ADR 0096, decision 2), whoever's it is.
+pub fn rewound(thread: ThreadId, sql: &Connection) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_views SET seen = NULL WHERE thread = ?1 AND seen IS NOT NULL
+           AND seen NOT IN (SELECT id FROM agents_turns WHERE thread = ?1)",
+        params![thread],
+    )?;
+    Ok(())
+}
+
+/// Marks `turn` of `thread` as the latest `by`'s Person saw, or without one,
 /// the Thread's latest that ended. Seen moves forward only: a turn of
 /// another Thread, one that has not ended, or one older than the mark
 /// changes nothing, and the mark it holds writes nothing (ADR 0096,
 /// decision 2).
 pub fn read(
     tx: &mut Tx<'_>,
-    author: Participant,
+    (author, by): Caller,
     ReadAsk { thread, turn }: ReadAsk,
 ) -> Result<(), Error> {
     store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
+    let person = whose(tx.sql(), by, thread)?;
     let turn = match turn {
         Some(turn) => Some(turn),
         None => store::latest_ended(tx.sql(), thread)?,
     };
     let Some(turn) = turn else { return Ok(()) };
-    if !forward(tx.sql(), thread, turn)? {
+    if !forward(tx.sql(), thread, person, turn)? {
         return Ok(());
     }
-    store::set_seen(tx.sql(), thread, Some(turn))?;
-    emit(tx, author, thread, &Fact::ThreadSeen { thread, turn })
+    set(tx.sql(), thread, person, "seen", turn)?;
+    let person = Some(person);
+    emit(
+        tx,
+        author,
+        thread,
+        &Fact::ThreadSeen {
+            thread,
+            turn,
+            person,
+        },
+    )
 }
 
-/// Takes back what its Person saw of `thread`, so its latest turn calls
+/// Takes back what `by`'s Person saw of `thread`, so its latest turn calls
 /// them again. One with nothing seen stays as it is, and nothing is
 /// written.
-pub fn unread(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
+pub fn unread(tx: &mut Tx<'_>, (author, by): Caller, thread: ThreadId) -> Result<(), Error> {
     store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
-    if store::seen(tx.sql(), thread)?.is_none() {
+    let person = whose(tx.sql(), by, thread)?;
+    if store::seen(tx.sql(), thread, person)?.is_none() {
         return Ok(());
     }
-    store::set_seen(tx.sql(), thread, None)?;
-    store::set_cleared(tx.sql(), thread, tx.now())?;
-    emit(tx, author, thread, &Fact::ThreadUnseen { thread })
+    set(tx.sql(), thread, person, "seen", None::<TurnId>)?;
+    set(tx.sql(), thread, person, "cleared_at", tx.now())?;
+    let person = Some(person);
+    emit(tx, author, thread, &Fact::ThreadUnseen { thread, person })
 }
 
-/// Whether the seen of `thread` moves to `turn`: one of its turns that
-/// ended, later than the one seen names, if that one is there still.
-fn forward(sql: &Connection, thread: ThreadId, turn: TurnId) -> Result<bool, Error> {
+/// Whether `person`'s seen of `thread` moves to `turn`: one of its turns
+/// that ended, later than the one seen names, if that one is there still.
+fn forward(
+    sql: &Connection,
+    thread: ThreadId,
+    person: PersonId,
+    turn: TurnId,
+) -> Result<bool, Error> {
     let Some(to) = store::ended_turn(sql, thread, turn)? else {
         return Ok(false);
     };
-    let from = match store::seen(sql, thread)? {
+    let from = match store::seen(sql, thread, person)? {
         Some(seen) => store::ended_turn(sql, thread, seen)?,
         None => None,
     };
     Ok(from.is_none_or(|from| to > from))
 }
 
-/// Archives `thread` for its Person, now, and wakes it if it sleeps (ADR
-/// 0074, decision 4). A Thread at work, one that asks, or the Person's
-/// main Arc (ADR 0187), is refused. One archived already, with nothing
-/// new since, writes nothing.
-pub fn archive(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
+/// Archives `thread` for everyone in it, now, and wakes each Person's
+/// Later of it that sleeps (ADR 0074, decision 4). A Thread
+/// at work, one that asks, or the Person's main Arc (ADR 0187), is
+/// refused. One archived already, with nothing new since, writes nothing.
+/// Archived, it loses every pin, as what is put away is not kept at hand
+/// (#3205).
+pub fn archive(tx: &mut Tx<'_>, (author, by): Caller, thread: ThreadId) -> Result<(), Error> {
     let summary = store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
     let changed = summary.updated_at;
     let (works, asks) = state(tx.sql(), thread)?;
@@ -132,9 +254,23 @@ pub fn archive(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result
     if holds(store::archived(tx.sql(), thread)?, changed, works, asks) {
         return Ok(());
     }
-    laters::wake(tx, author, Some(thread))?;
-    store::set_archived(tx.sql(), thread, Some(Archived { at: tx.now() }))?;
+    let person = whose(tx.sql(), by, thread)?;
+    laters::may_touch(tx, author, person, thread)?;
+    put_away(tx, author, thread, tx.now())?;
     emit(tx, author, thread, &Fact::ThreadArchived { thread })
+}
+
+/// Marks `thread` archived from `at`, as `author` says: it is everyone's,
+/// so it wakes each Person's Later of it that sleeps, and takes every pin
+/// off it.
+fn put_away(tx: &mut Tx<'_>, author: Participant, thread: ThreadId, at: i64) -> Result<(), Error> {
+    laters::wake_each(tx, author, thread, Wake::Woken)?;
+    store::set_archived(tx.sql(), thread, Some(Archived { at }))?;
+    tx.sql().execute(
+        "UPDATE agents_views SET pinned = NULL WHERE thread = ?1",
+        params![thread],
+    )?;
+    Ok(())
 }
 
 /// What `agents.pin` is asked: the Thread, and whether it is pinned.
@@ -147,15 +283,14 @@ pub struct PinAsk {
     pub pinned: bool,
 }
 
-/// Pins `thread` for its Person from now, or takes its pin off (#3205).
-/// One pinned already keeps its moment, so Pinned keeps its order; one
-/// not pinned stays so. Neither writes anything. The pin is no stand and
-/// moves no Task; a Later keeps it, and an archive takes it off
-/// (`store::set_archived`), so one in Archive is refused a pin
-/// ([`may_pin`]).
+/// Pins `thread` for `by`'s Person from now, or takes their pin off
+/// (#3205). One pinned already keeps its moment, so Pinned keeps its
+/// order; one not pinned stays so. Neither writes anything. The pin is no
+/// stand and moves no Task; a Later keeps it, and an archive takes it off
+/// ([`archive`]), so one in Archive is refused a pin ([`may_pin`]).
 pub fn pin(
     tx: &mut Tx<'_>,
-    author: Participant,
+    (author, by): Caller,
     PinAsk { thread, pinned }: PinAsk,
 ) -> Result<(), Error> {
     let summary = store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
@@ -164,18 +299,55 @@ pub fn pin(
         let (works, asks) = state(tx.sql(), thread)?;
         may_pin(archived, summary.updated_at, works, asks)?;
     }
-    if !store::set_pinned(tx.sql(), thread, pinned.then(|| tx.now()))? {
+    let person = whose(tx.sql(), by, thread)?;
+    if !set_pinned(tx.sql(), thread, person, pinned.then(|| tx.now()))? {
         return Ok(());
     }
-    emit(tx, author, thread, &Fact::ThreadPinned { thread, pinned })
+    let person = Some(person);
+    emit(
+        tx,
+        author,
+        thread,
+        &Fact::ThreadPinned {
+            thread,
+            pinned,
+            person,
+        },
+    )
 }
 
-/// Brings `thread` back from Archive for its Person. One not archived
-/// stays as it is, and nothing is written.
-pub fn unarchive(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
+/// Pins `thread` for `person` from `at`, or with none, takes their pin
+/// off; one pinned already keeps its moment. Whether it changed.
+fn set_pinned(
+    sql: &Connection,
+    thread: ThreadId,
+    person: PersonId,
+    at: Option<i64>,
+) -> Result<bool, Error> {
+    let changed = match at {
+        Some(at) => sql.execute(
+            "INSERT INTO agents_views (thread, person, pinned) VALUES (?1, ?2, ?3)
+             ON CONFLICT (thread, person) DO UPDATE SET pinned = excluded.pinned
+             WHERE pinned IS NULL",
+            params![thread, person, at],
+        )?,
+        None => sql.execute(
+            "UPDATE agents_views SET pinned = NULL
+             WHERE thread = ?1 AND person = ?2 AND pinned IS NOT NULL",
+            params![thread, person],
+        )?,
+    };
+    Ok(changed == 1)
+}
+
+/// Brings `thread` back from Archive for everyone in it, as `author`'s
+/// Person takes that mark off by hand. One not archived stays as it is,
+/// and nothing is written.
+pub fn unarchive(tx: &mut Tx<'_>, (author, by): Caller, thread: ThreadId) -> Result<(), Error> {
     store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
     if unarchived(tx, author, thread)? {
-        store::set_cleared(tx.sql(), thread, tx.now())?;
+        let person = whose(tx.sql(), by, thread)?;
+        set(tx.sql(), thread, person, "cleared_at", tx.now())?;
     }
     Ok(())
 }
@@ -202,7 +374,7 @@ pub fn unarchived(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Res
 /// rewind.
 pub fn import(
     tx: &mut Tx<'_>,
-    author: Participant,
+    (author, by): Caller,
     ImportMarks { seen, archived }: ImportMarks,
 ) -> Result<Imported, Error> {
     if seen.len() > MOST || archived.len() > MOST {
@@ -212,14 +384,17 @@ pub fn import(
     let at = tx.now();
     let mut count = 0;
     for (thread, turn) in seen {
-        if !store::cleared(tx.sql(), thread)? && forward(tx.sql(), thread, turn)? {
-            store::set_seen(tx.sql(), thread, Some(turn))?;
+        let person = whose(tx.sql(), by, thread)?;
+        if !store::cleared(tx.sql(), thread, Some(person))?
+            && forward(tx.sql(), thread, person, turn)?
+        {
+            set(tx.sql(), thread, person, "seen", turn)?;
             count += 1;
         }
     }
     for thread in archived {
         if takes(tx.sql(), thread, at)? {
-            store::set_archived(tx.sql(), thread, Some(Archived { at }))?;
+            put_away(tx, author, thread, at)?;
             count += 1;
         }
     }
@@ -229,10 +404,11 @@ pub fn import(
     Ok(Imported { count })
 }
 
-/// Whether `thread` takes a window's archive from `at`: the host knows it,
-/// it is not its Person's main Arc (ADR 0187), it has none on it, its
-/// Person took none off it, it is not asleep (ADR 0074, decision 4), and
-/// the archive holds, so it neither works nor asks.
+/// Whether `thread` takes a window's archive from `at`: the host knows
+/// it, it is not its Person's main Arc (ADR 0187), it has none on it, and,
+/// as the archive is everyone's (#3425), no Person took a mark off it nor
+/// has it asleep under their Later (ADR 0074, decision 4); and the
+/// archive holds, so it neither works nor asks.
 fn takes(sql: &Connection, thread: ThreadId, at: i64) -> Result<bool, Error> {
     let Some(summary) = store::thread(sql, thread)? else {
         return Ok(false);
@@ -241,10 +417,11 @@ fn takes(sql: &Connection, thread: ThreadId, at: i64) -> Result<bool, Error> {
     if summary.main {
         return Ok(false);
     }
-    if store::archived(sql, thread)?.is_some() || store::cleared(sql, thread)? {
+    if store::archived(sql, thread)?.is_some() || store::cleared(sql, thread, None)? {
         return Ok(false);
     }
-    if store::later(sql, thread)?.is_some_and(|later| asleep(&later, at)) {
+    let laters = store::laters(sql, thread)?;
+    if laters.iter().any(|(_, later)| asleep(later, at)) {
         return Ok(false);
     }
     let (works, asks) = state(sql, thread)?;

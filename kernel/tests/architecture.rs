@@ -487,7 +487,6 @@ const OWNER_ASKED: &[(&str, usize)] = &[
     // its own (P3-3).
     ("kernel/src/projects.rs", 2),
     ("apps/agents/engine/src/effects.rs", 1),
-    ("apps/agents/engine/src/lib.rs", 1),
     ("apps/pulls/engine/src/reader.rs", 1),
     ("platform/harnesses/engine/src/limits.rs", 1),
     ("platform/harnesses/engine/src/accounts/mod.rs", 1),

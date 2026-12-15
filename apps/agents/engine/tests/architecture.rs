@@ -90,29 +90,82 @@ fn agents_talk_through_one_door() {
     }
 }
 
-/// A Task's pin has one writer (#3205): the store writes it in
-/// `set_pinned` alone, and only `marks.rs`, behind `agents.pin` and the
-/// archive that takes it off, calls it.
+/// Each Person's own marks of a Task have one writer (#3205, #3425):
+/// `marks.rs`, the only file whose code writes `agents_views`, pins and
+/// all, and which `laters.rs` writes a Later through; but that a deleted
+/// Task's go with it, in the store's one delete of a Task. And the columns of
+/// `agents_threads` that kept them for one Person before are named no
+/// more: only the migration that left them and `marks.rs`, which moves
+/// what they kept as the engine opens (#3425).
 #[test]
-fn only_marks_pins_a_task() {
+fn only_marks_writes_a_persons_marks() {
+    const WRITES: [&str; 3] = [
+        "INSERT INTO agents_views",
+        "UPDATE agents_views",
+        "DELETE FROM agents_views",
+    ];
+    let migrations = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/store/migrations.rs");
     for (path, code) in code() {
         let name = path.file_name().unwrap().to_string_lossy();
-        let code = shipped(&code);
-        if name != "store.rs" {
-            assert!(
-                !code.contains("SET pinned"),
-                "{} writes a Task's pin; only store::set_pinned does",
-                path.display()
-            );
+        if path == migrations || name == "marks.rs" {
+            continue;
         }
-        if name != "marks.rs" && name != "store.rs" {
-            assert!(
-                !code.contains("set_pinned("),
-                "{} pins a Task; only marks.rs does",
-                path.display()
-            );
+        let strings = strings(&code);
+        for sql in &strings {
+            let one_line = sql.split_whitespace().collect::<Vec<_>>().join(" ");
+            // `store::delete_thread`'s: a deleted Task's marks go with it.
+            if name == "store.rs"
+                && one_line.trim_end_matches('"') == "DELETE FROM agents_views WHERE thread = ?1"
+            {
+                continue;
+            }
+            for write in WRITES.iter().chain(&["SET pinned"]) {
+                assert!(
+                    !one_line.contains(write),
+                    "{} writes a Person's marks; only marks.rs does",
+                    path.display()
+                );
+            }
+        }
+        // Where a query names the Task's row, a mark's column is only
+        // ever the Person's row's, by its alias `v`.
+        for sql in strings.iter().filter(|sql| sql.contains("agents_threads")) {
+            let words: Vec<&str> = sql
+                .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '.')
+                .collect();
+            for old in ["seen", "later", "cleared_at", "pinned"] {
+                let theirs = format!("v.{old}");
+                let bare = |word: &&str| word.rsplit('.').next() == Some(old) && **word != theirs;
+                assert!(
+                    !words.iter().any(bare),
+                    "{} names agents_threads.{old}, which keeps no mark now: a Person's \
+                     marks are in agents_views, `v` in a query beside the Task's row",
+                    path.display()
+                );
+            }
         }
     }
+}
+
+/// The strings `code` holds without its tests, as the shared cutter reads
+/// it: each run of what its plain lines blank, a query or a message.
+fn strings(code: &str) -> Vec<String> {
+    let mut held = Vec::new();
+    for (spoken, plain) in cut::spoken(code).into_iter().zip(cut::plain(code)) {
+        for (&said, &blank) in spoken.as_bytes().iter().zip(plain.as_bytes()) {
+            // Code, but its spaces, ends a string.
+            held.push(if said == blank && said != b' ' {
+                b'\n'
+            } else {
+                said
+            });
+        }
+        held.push(b' ');
+    }
+    (String::from_utf8_lossy(&held).split('\n'))
+        .filter(|string| !string.trim().is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// A Question has two writers (ADR 0191): `questions.rs` writes what a
