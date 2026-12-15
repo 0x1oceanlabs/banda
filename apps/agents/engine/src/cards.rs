@@ -366,7 +366,7 @@ pub async fn list(
     at: i64,
     mut threads: Vec<ListedThread>,
     went: Vec<Went>,
-    (arcs, reader): (ArcsUnread, PersonId),
+    (arcs, reader): (ArcsUnread, Option<PersonId>),
     (mut cards, asked): (Vec<TaskCard>, CardsOf),
 ) -> ThreadList {
     let mut found = everywhere(call, listing.scope, asked).await;
@@ -385,7 +385,7 @@ pub async fn list(
         partly: found.partly,
         withheld: found.withheld,
         arcs,
-        reader: Some(reader),
+        reader,
     }
 }
 

@@ -261,23 +261,15 @@ pub fn whose(sql: &Connection, by: By, thread: ThreadId) -> Result<PersonId, Err
 }
 
 /// The Person a list `by` reads is read for (#3425): its own; for `only`
-/// one Task, [`whose`] of it; for an Agent, the Person its own Task acts
-/// for; else the machine's owner. With no Person calling, each Task of a
-/// whole list is read for its own Person, and this is the owner.
-pub fn reader(
-    sql: &Connection,
-    by: By,
-    agent: Option<AgentId>,
-    only: Option<ThreadId>,
-) -> Result<PersonId, Error> {
-    let thread = match (only, agent) {
-        (Some(task), _) => Some(task),
-        (None, Some(agent)) => store::thread_of(sql, agent)?,
-        (None, None) => None,
-    };
-    thread.map_or(Ok(by.person.unwrap_or(by.owner)), |thread| {
-        whose(sql, by, thread)
-    })
+/// one Task, [`whose`] of it. None for a whole list no Person calls for,
+/// an Agent's or the machine's: each Task of it is read for its own
+/// Person, so a follower folds every Person's marks, as from before.
+pub fn reader(sql: &Connection, by: By, only: Option<ThreadId>) -> Result<Option<PersonId>, Error> {
+    match (by.person, only) {
+        (None, None) => Ok(None),
+        (_, Some(task)) => whose(sql, by, task).map(Some),
+        (person, None) => Ok(person),
+    }
 }
 
 /// The Arcs of `sql`, the Project `here`'s, but those in the Archive, each
@@ -539,23 +531,19 @@ mod tests {
         assert!(plan.contains("agents_items_by_editor"), "{plan}");
     }
 
-    /// A list says whose marks it read (#3425): the calling Person's; an
-    /// Agent's, the Person its own Task acts for; a machine's word, the
-    /// owner's; and of one Task, whose marks of it are read.
+    /// A list says whose marks it read (#3425): the calling Person's;
+    /// of one Task, whose marks of it are read; and of a whole list an
+    /// Agent or the machine reads, none, each Task read for its own.
     #[test]
-    fn a_list_is_read_for_its_person_its_agent_s_person_or_the_owner() {
+    fn a_list_is_read_for_its_person_or_of_one_task_for_its_own() {
         let sql = migrated();
         let (owner, person, other) = (PersonId::new(), PersonId::new(), PersonId::new());
-        let agent = AgentId::new();
-        let theirs = task(&sql, Participant::Person(person), agent);
-        let read = |person, agent, only| reader(&sql, By { person, owner }, agent, only).unwrap();
-        assert_eq!(read(Some(other), None, None), other);
-        assert_eq!(read(Some(other), None, Some(theirs)), other);
-        // An Agent with no Task here reads as the machine does.
-        assert_eq!(read(None, Some(agent), None), person);
-        assert_eq!(read(None, Some(AgentId::new()), None), owner);
-        assert_eq!(read(None, None, None), owner);
-        assert_eq!(read(None, None, Some(theirs)), person);
+        let theirs = task(&sql, Participant::Person(person), AgentId::new());
+        let read = |person, only| reader(&sql, By { person, owner }, only).unwrap();
+        assert_eq!(read(Some(other), None), Some(other));
+        assert_eq!(read(Some(other), Some(theirs)), Some(other));
+        assert_eq!(read(None, None), None);
+        assert_eq!(read(None, Some(theirs)), Some(person));
     }
 
     /// A fall is said again once another was said after it: the last line

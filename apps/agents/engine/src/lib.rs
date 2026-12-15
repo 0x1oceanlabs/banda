@@ -1569,7 +1569,7 @@ impl Agents {
                 store::left(sql)?
             };
             let asked = cards::asked(sql, &listing, author.agent())?;
-            let reader = starters::reader(sql, by, author.agent(), only)?;
+            let reader = starters::reader(sql, by, only)?;
             Ok((threads, went, (arcs::unread(sql, by)?, reader), asked))
         };
         let (at, (mut threads, went, arcs, asked)) = call.project().view(listed).await?;
