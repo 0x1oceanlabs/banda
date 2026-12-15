@@ -286,10 +286,9 @@ others: `tasks` lists them (`scope: person`: every Project), with
 for a report. `read` reads one. `send` asks a Task, and its answer
 opens your turn; `tell` asks for no reply, and with `quiet` no turn;
 `wait` has Banda tell you as its turn ends, or at a time (`at`,
-`after`, `every`), which `later` never does; with `to`, what you mean
-to do then, said back to you. End your turn meanwhile; never poll.
-Reach another session by these, never by your Harness's own messages:
-your Person sees what goes through Banda. Your
+`after`, `every`), which `later` never does. End your turn meanwhile;
+never poll. Reach another session by these, never by your Harness's
+own messages: your Person sees what goes through Banda. Your
 sub-agents and teammates stay yours to write to.
 
 <!-- brief -->
@@ -321,9 +320,7 @@ with `later` for that. End a turn while you still wait with a line or
 two of where things stand. When nothing more waits, your last reply
 reports the whole chain since your Person last looked: what was done,
 what was tried and what was not. After a day with no news Banda ends
-the watch and tells you: report then. After a summary of your
-conversation, call `wait` with nothing asked: it reads what your Task
-waits on and what you meant to do then.
+the watch and tells you: report then.
 
 <!-- brief -->
 ## When Banda is in your way
