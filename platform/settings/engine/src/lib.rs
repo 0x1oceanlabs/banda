@@ -484,7 +484,10 @@ mod classes {
                     Machine,
                     &["start", "models", "signature", "co-author", "arc"],
                 ),
-                (Shared, &["enter", "instructions", "waits-in-inbox"]),
+                (
+                    Shared,
+                    &["enter", "instructions", "waits-in-inbox", "rings"],
+                ),
                 // Not in the ADR's table: the device's, as in doubt.
                 (Device, &["seen-after"]),
             ],

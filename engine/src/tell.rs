@@ -5,9 +5,11 @@
 //!
 //! It reads who calls where everything else outside a window does: this
 //! machine's line, as `banda status --follow` works it out (`status.rs`),
-//! over a connection of its own to its own engine. A Thread calls as it
-//! begins to ask, fails, or is done: one that called so before the
-//! machine started, or before the Person looked away, is told of no more.
+//! over a connection of its own to its own engine, as the owner: a Task
+//! that does not call the owner (`banda_agents::rings`) is not pushed to
+//! their devices (#3425). A Thread calls as it begins to ask, fails, or
+//! is done: one that called so before the machine started, or before the
+//! Person looked away, is told of no more.
 //! While the Person's Quiet holds (ADR 0181), it pushes nothing, and a
 //! call made in it is not told as Quiet ends.
 

@@ -8,6 +8,7 @@ import type { CrewEnded } from "./CrewEnded";
 import type { Doing } from "./Doing";
 import type { Later } from "./Later";
 import type { LatestTurn } from "./LatestTurn";
+import type { Ring } from "./Ring";
 import type { Shows } from "./Shows";
 import type { Stands } from "./Stands";
 import type { Subagents } from "./Subagents";
@@ -62,6 +63,13 @@ later?: Later,
  * again once they mark it unread or a rewind takes that turn out.
  */
 seen?: TurnId, 
+/**
+ * How it reaches the Person who reads the list as its turn ends or
+ * it asks (`rings.rs`, #3425): it calls them, stays unread for them,
+ * or, as they never wrote in it, nothing, its latest turn read as
+ * `seen`. Left out while it calls.
+ */
+rung?: Ring, 
 /**
  * Of an Arc, how many messages its Agent wrote its Person in the
  * turns after `seen` (ADR 0187, decision 8, `store::unread`); left

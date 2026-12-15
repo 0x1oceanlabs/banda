@@ -40,6 +40,13 @@
       "x-person": true,
       "x-class": "shared"
     },
+    "rings": {
+      "title": "Whom a Task calls",
+      "description": "Whom a Task calls as its turn ends or it asks, of those who wrote\nin it: the one who wrote last, everyone who wrote, or no one. One\nit does not call sees it unread; one who never wrote in it, nothing.",
+      "x-person": true,
+      "$ref": "#/$defs/Rings",
+      "x-class": "shared"
+    },
     "instructions": {
       "title": "Your words",
       "description": "Every Agent reads them after Banda's own, on every Harness and\naccount, as its Task starts or comes back. Markdown.",
@@ -154,6 +161,26 @@
         },
         {
           "type": "boolean"
+        }
+      ]
+    },
+    "Rings": {
+      "description": "Whom a Task rings, of those who wrote in it, as its turn ends or it\nasks.",
+      "oneOf": [
+        {
+          "description": "The one who wrote in it last; the others who wrote see it unread.",
+          "type": "string",
+          "const": "last-writer"
+        },
+        {
+          "description": "Everyone who wrote in it.",
+          "type": "string",
+          "const": "every-writer"
+        },
+        {
+          "description": "No one: everyone who wrote sees it unread.",
+          "type": "string",
+          "const": "never"
         }
       ]
     },

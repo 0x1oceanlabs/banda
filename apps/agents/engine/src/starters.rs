@@ -77,18 +77,21 @@ fn said_last(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error
         .optional()?)
 }
 
-/// Who wrote into one Task: who started it, the authors of its messages,
-/// who changed one while it waited and who answered its Harness's
-/// Questions, each by its index (`agents_items_by_writer`,
+/// Who wrote into one Task, and when: who started it, the authors of its
+/// messages, who changed one while it waited and who answered its
+/// Harness's Questions, each by its index (`agents_items_by_writer`,
 /// `agents_items_by_editor`, `agents_items_by_answerer`), never by the
-/// Task's every item: it is read before each of its Agent's calls.
-const AUTHORS: &str = "SELECT author FROM agents_threads WHERE id = ?1 \
-     UNION SELECT author FROM agents_items \
+/// Task's every item: it is read before each of its Agent's calls, and
+/// `rings.rs` reads who wrote last from it.
+pub(crate) const AUTHORS: &str = "SELECT author, created_at AS at FROM agents_threads WHERE id = ?1 \
+     UNION SELECT author, at FROM agents_items \
      WHERE thread = ?1 AND json_extract(body, '$.kind') = 'message' \
-     UNION SELECT json_extract(body, '$.answered_by') FROM agents_items \
+     UNION SELECT json_extract(body, '$.answered_by'), \
+     coalesce(json_extract(body, '$.answered_at'), at) FROM agents_items \
      WHERE thread = ?1 AND json_extract(body, '$.answered_by') IS NOT NULL \
      AND json_extract(body, '$.app') IS NULL \
-     UNION SELECT edited.value FROM agents_items, json_each(body, '$.edited_by') AS edited \
+     UNION SELECT edited.value, agents_items.at \
+     FROM agents_items, json_each(body, '$.edited_by') AS edited \
      WHERE thread = ?1 AND json_extract(body, '$.edited_by') IS NOT NULL";
 
 /// Whom `thread` is for: the Person who started it first ([`acts_for`]),

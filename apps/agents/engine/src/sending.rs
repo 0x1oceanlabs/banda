@@ -11,6 +11,7 @@
 //! reads the file itself as a Thread starts ([`start`]).
 
 use crate::model::{HarnessOption, Mode, Offer, OptionValue, Settings};
+use crate::rings::Rings;
 use banda_kernel::WORDS_MOST;
 use banda_look::{OneFile, Problem};
 use schemars::JsonSchema;
@@ -65,6 +66,11 @@ pub struct AgentsSettings {
         extend("x-person" = true)
     )]
     pub waits_in_inbox: Option<bool>,
+    /// Whom a Task calls as its turn ends or it asks, of those who wrote
+    /// in it: the one who wrote last, everyone who wrote, or no one. One
+    /// it does not call sees it unread; one who never wrote in it, nothing.
+    #[schemars(title = "Whom a Task calls", extend("x-person" = true))]
+    pub rings: Option<Rings>,
     /// Every Agent reads them after Banda's own, on every Harness and
     /// account, as its Task starts or comes back. Markdown.
     // ADR 0165, decision 4.
@@ -188,6 +194,7 @@ impl OneFile for AgentsSettings {
             models: None,
             seen_after: Some(SEEN_AFTER),
             waits_in_inbox: Some(true),
+            rings: Some(Rings::default()),
             // No words of the Person's.
             instructions: Some(String::new()),
             signature: Some(SIGNATURE),
@@ -204,6 +211,7 @@ impl OneFile for AgentsSettings {
             models: self.models.or(under.models),
             seen_after: self.seen_after.or(under.seen_after),
             waits_in_inbox: self.waits_in_inbox.or(under.waits_in_inbox),
+            rings: self.rings.or(under.rings),
             instructions: self.instructions.or(under.instructions),
             signature: self.signature.or(under.signature),
             co_author: self.co_author.or(under.co_author),
@@ -325,6 +333,15 @@ pub fn waits_in_inbox(config: &Path) -> bool {
     banda_look::file::read_at::<AgentsSettings>(&config.join(AgentsSettings::NAME))
         .and_then(|settings| settings.waits_in_inbox)
         .unwrap_or(true)
+}
+
+/// Whom a Task calls of those who wrote in it, as `rings` in the
+/// `agents.toml` in the folder `config` says (#3425): the one who wrote
+/// last when it does not say, or is not there.
+pub fn rings(config: &Path) -> Rings {
+    banda_look::file::read_at::<AgentsSettings>(&config.join(AgentsSettings::NAME))
+        .and_then(|settings| settings.rings)
+        .unwrap_or_default()
 }
 
 /// How many turns Banda opens for one Arc a day, as `[arc] turns-a-day`

@@ -1,0 +1,301 @@
+//! Whom a Task rings as its turn ends or it asks (#3425, slice 2): the one
+//! place that says it. Those who wrote in it, as `starters::AUTHORS` reads
+//! them, are its writers; `agents.toml`'s `rings` says which of them it
+//! rings ([`Rings`]). One it does not ring sees it unread, with no call;
+//! one who never wrote in it, no call and no mark ([`Ring`]). With one
+//! Person, they wrote last and are rung, as ever.
+//!
+//! A list reads it for the Person it is read for (`listing.rs`), so where a
+//! Task stands for them (`standing::stands`), the bar's counts, the
+//! window's teller and the phone's push, which read the owner's line,
+//! follow it.
+
+pub use crate::model::Ring;
+use crate::model::ThreadId;
+use crate::{starters, store};
+use banda_kernel::{Error, Participant, PersonId};
+use rusqlite::{Connection, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// Whom a Task rings, of those who wrote in it, as its turn ends or it
+/// asks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Rings {
+    /// The one who wrote in it last; the others who wrote see it unread.
+    #[default]
+    LastWriter,
+    /// Everyone who wrote in it.
+    EveryWriter,
+    /// No one: everyone who wrote sees it unread.
+    Never,
+}
+
+/// Those who wrote in `thread`, each with how it reaches them by `rings`
+/// (`Rings` or `Unread`),
+/// the one who wrote first first. A Person who wrote is theirs; another
+/// Task's Agent's write is the Person's its Task acts for
+/// (`starters::acts_for`), and its own Agent's replies are none. Whose
+/// write is not known here, another Project's Agent's or a machine's, is
+/// no one's; and a Task no one known wrote in is the `owner`'s, as its
+/// marks are (`starters::whose`).
+pub fn rung(
+    sql: &Connection,
+    thread: ThreadId,
+    rings: Rings,
+    owner: PersonId,
+) -> Result<Vec<(PersonId, Ring)>, Error> {
+    let mut writers = writers(sql, thread)?;
+    if writers.is_empty() {
+        writers.push(owner);
+    }
+    let last = writers.last().copied();
+    Ok((writers.into_iter())
+        .map(|writer| {
+            let ring = match rings {
+                Rings::LastWriter if Some(writer) == last => Ring::Rings,
+                Rings::EveryWriter => Ring::Rings,
+                Rings::LastWriter | Rings::Never => Ring::Unread,
+            };
+            (writer, ring)
+        })
+        .collect())
+}
+
+/// How `thread` reaches `person`, by `rings`: [`Ring::Nothing`] for one
+/// who never wrote in it.
+pub fn of(
+    sql: &Connection,
+    thread: ThreadId,
+    rings: Rings,
+    (person, owner): (PersonId, PersonId),
+) -> Result<Ring, Error> {
+    let rung = rung(sql, thread, rings, owner)?;
+    let theirs = rung.into_iter().find(|(writer, _)| *writer == person);
+    Ok(theirs.map_or(Ring::Nothing, |(_, ring)| ring))
+}
+
+/// The Persons who wrote in `thread`, each once, by when they last wrote:
+/// the latest last.
+fn writers(sql: &Connection, thread: ThreadId) -> Result<Vec<PersonId>, Error> {
+    let query = format!(
+        "SELECT author FROM ({}) GROUP BY author ORDER BY max(at), author",
+        starters::AUTHORS
+    );
+    let mut read = sql.prepare_cached(&query)?;
+    let authors = read.query_map(params![thread], |row| row.get::<_, String>(0))?;
+    let own = store::agent_of(sql, thread)?;
+    let mut writers: Vec<PersonId> = Vec::new();
+    for author in authors {
+        let person = match serde_json::from_str::<Participant>(&author?) {
+            Ok(Participant::Person(person)) => Some(person),
+            // Its own Agent's replies are no one's writes.
+            Ok(Participant::Agent(agent)) if Some(agent) == own => None,
+            Ok(Participant::Agent(agent)) => match store::thread_of(sql, agent)? {
+                Some(its) => starters::acts_for(sql, its)?,
+                None => None,
+            },
+            Ok(Participant::Machine(_)) | Err(_) => None,
+        };
+        if let Some(person) = person {
+            writers.retain(|one| *one != person);
+            writers.push(person);
+        }
+    }
+    Ok(writers)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Body, Item, ItemId, QuestionState, Settings, ThreadSummary};
+    use banda_kernel::AgentId;
+
+    fn migrated() -> Connection {
+        let sql = Connection::open_in_memory().unwrap();
+        for migration in store::MIGRATIONS {
+            sql.execute_batch(migration).unwrap();
+        }
+        sql
+    }
+
+    /// A new Task in `sql`, that `author` started at 0, of `agent`.
+    fn task(sql: &Connection, author: Participant, agent: AgentId) -> ThreadId {
+        let summary = ThreadSummary {
+            kind: Default::default(),
+            main: false,
+            id: ThreadId::new(),
+            harness: "fake".to_owned(),
+            title: "Work".to_owned(),
+            updated_at: 0,
+            was: None,
+            copy: None,
+            plan: Vec::new(),
+        };
+        store::insert_thread(sql, &summary, agent, author, &Settings::default()).unwrap();
+        sql.execute(
+            "UPDATE agents_threads SET created_at = 0 WHERE id = ?1",
+            params![summary.id],
+        )
+        .unwrap();
+        summary.id
+    }
+
+    fn message(author: Participant, at: i64, edited_by: Vec<Participant>) -> Item {
+        Item {
+            id: ItemId::new(),
+            turn: None,
+            author,
+            at,
+            body: Body::Message {
+                text: "hi".to_owned(),
+                images: Vec::new(),
+                answers: false,
+                tells: false,
+                from: None,
+                edited_by,
+            },
+        }
+    }
+
+    fn wrote(sql: &Connection, thread: ThreadId, author: Participant, at: i64) {
+        store::insert_item(sql, thread, &message(author, at, Vec::new()), None).unwrap();
+    }
+
+    #[test]
+    fn the_one_who_wrote_last_is_rung_and_the_other_writers_see_it_unread() {
+        let sql = migrated();
+        let (owner, ann, bo, carl) = (
+            PersonId::new(),
+            PersonId::new(),
+            PersonId::new(),
+            PersonId::new(),
+        );
+        let agent = AgentId::new();
+        let work = task(&sql, Participant::Person(ann), agent);
+        wrote(&sql, work, Participant::Person(ann), 1);
+        wrote(&sql, work, Participant::Person(bo), 2);
+        // Its own Agent's reply is no one's write.
+        wrote(&sql, work, Participant::Agent(agent), 3);
+        let read = |rings| rung(&sql, work, rings, owner).unwrap();
+        assert_eq!(
+            read(Rings::LastWriter),
+            [(ann, Ring::Unread), (bo, Ring::Rings)]
+        );
+        assert_eq!(
+            read(Rings::EveryWriter),
+            [(ann, Ring::Rings), (bo, Ring::Rings)]
+        );
+        assert_eq!(
+            read(Rings::Never),
+            [(ann, Ring::Unread), (bo, Ring::Unread)]
+        );
+        // One who never wrote is not among them.
+        let whom = |person| of(&sql, work, Rings::LastWriter, (person, owner)).unwrap();
+        assert_eq!(whom(bo), Ring::Rings);
+        assert_eq!(whom(ann), Ring::Unread);
+        assert_eq!(whom(carl), Ring::Nothing);
+        // Ann writes again: she is the last.
+        wrote(&sql, work, Participant::Person(ann), 4);
+        assert_eq!(
+            read(Rings::LastWriter),
+            [(bo, Ring::Unread), (ann, Ring::Rings)]
+        );
+    }
+
+    /// One Person alone wrote last, and is rung as ever.
+    #[test]
+    fn one_person_alone_is_rung() {
+        let sql = migrated();
+        let (owner, agent) = (PersonId::new(), AgentId::new());
+        let work = task(&sql, Participant::Person(owner), agent);
+        assert_eq!(
+            rung(&sql, work, Rings::LastWriter, owner).unwrap(),
+            [(owner, Ring::Rings)]
+        );
+        wrote(&sql, work, Participant::Person(owner), 1);
+        // Its Agent's sub-Task is its Person's too.
+        let sub = task(&sql, Participant::Agent(agent), AgentId::new());
+        wrote(&sql, sub, Participant::Agent(agent), 2);
+        assert_eq!(
+            rung(&sql, sub, Rings::LastWriter, PersonId::new()).unwrap(),
+            [(owner, Ring::Rings)]
+        );
+        assert_eq!(
+            rung(&sql, sub, Rings::Never, owner).unwrap(),
+            [(owner, Ring::Unread)]
+        );
+    }
+
+    /// Whose write is not known here is no one's; a Task no one known
+    /// wrote in is the owner's.
+    #[test]
+    fn a_task_no_one_known_wrote_in_is_the_owner_s() {
+        let sql = migrated();
+        let (owner, ann) = (PersonId::new(), PersonId::new());
+        let elsewhere = task(&sql, Participant::Agent(AgentId::new()), AgentId::new());
+        wrote(&sql, elsewhere, Participant::Agent(AgentId::new()), 1);
+        assert_eq!(
+            rung(&sql, elsewhere, Rings::LastWriter, owner).unwrap(),
+            [(owner, Ring::Rings)]
+        );
+        wrote(&sql, elsewhere, Participant::Person(ann), 2);
+        wrote(&sql, elsewhere, Participant::Agent(AgentId::new()), 3);
+        assert_eq!(
+            rung(&sql, elsewhere, Rings::LastWriter, owner).unwrap(),
+            [(ann, Ring::Rings)]
+        );
+    }
+
+    /// Who answered a Question, or changed a waiting message, wrote then.
+    #[test]
+    fn who_answered_or_changed_a_message_wrote_too() {
+        let sql = migrated();
+        let (owner, ann, bo, dan) = (
+            PersonId::new(),
+            PersonId::new(),
+            PersonId::new(),
+            PersonId::new(),
+        );
+        let agent = AgentId::new();
+        let work = task(&sql, Participant::Person(ann), agent);
+        wrote(&sql, work, Participant::Person(ann), 1);
+        let question = Item {
+            id: ItemId::new(),
+            turn: None,
+            author: Participant::Agent(agent),
+            at: 2,
+            body: Body::Question {
+                title: "Go on?".to_owned(),
+                choices: Vec::new(),
+                form: None,
+                plan: None,
+                state: QuestionState::Answered,
+                answer: Some("yes".to_owned()),
+                values: None,
+                sub: None,
+                crew: None,
+                start: None,
+                app: None,
+                note: None,
+                held: None,
+                moves_to: None,
+                answered_by: Some(Participant::Person(dan)),
+                answered_at: Some(5),
+                about: None,
+                on: None,
+            },
+        };
+        store::insert_item(&sql, work, &question, None).unwrap();
+        let edited = message(Participant::Person(ann), 4, vec![Participant::Person(bo)]);
+        store::insert_item(&sql, work, &edited, None).unwrap();
+        // Ann wrote at 4, Bo changed it then, Dan answered at 5.
+        let mut found = rung(&sql, work, Rings::LastWriter, owner).unwrap();
+        assert_eq!(found.pop(), Some((dan, Ring::Rings)));
+        found.sort_by_key(|(person, _)| *person);
+        let mut unread = vec![(ann, Ring::Unread), (bo, Ring::Unread)];
+        unread.sort_by_key(|(person, _)| *person);
+        assert_eq!(found, unread);
+    }
+}

@@ -3020,13 +3020,17 @@ mod tests {
     use crate::model::{Choice, Field, ImageId, ListedThread, Subagents, ToolContent};
     use crate::moving::rows::{ThreadRows, keep_images, thread_images};
 
+    /// The machine's one Person: who writes the messages of [`Kept`]'s
+    /// turns and owns the machine, so the list's Tasks call them (#3425).
+    static PERSON: std::sync::LazyLock<PersonId> = std::sync::LazyLock::new(PersonId::new);
+
     /// The whole list, as `tasks` reads it with nothing asked.
     fn threads(sql: &Connection, doing: &AtWork) -> Result<Vec<ListedThread>, Error> {
         let by = crate::starters::By {
             person: None,
-            owner: PersonId::new(),
+            owner: *PERSON,
         };
-        listed(sql, doing, (None, None), by)
+        listed(sql, doing, (None, None), (by, Default::default()))
     }
 
     /// The list of Tasks reads no Thread's every item: a Thread's latest
@@ -3942,7 +3946,7 @@ mod tests {
             let message = Item {
                 id: ItemId::new(),
                 turn: None,
-                author: Participant::Person(PersonId::new()),
+                author: Participant::Person(*PERSON),
                 at: 0,
                 body: reply(text),
             };

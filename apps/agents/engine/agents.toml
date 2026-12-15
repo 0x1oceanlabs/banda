@@ -34,6 +34,12 @@
 # 0163). With false it goes to Open once seen, as any Task.
 # waits-in-inbox = true
 
+# Whom a Task calls, with a sound, a notice or a push, as its turn ends or
+# it asks: "last-writer", the one who wrote in it last; "every-writer",
+# everyone who wrote in it; or "never", no one. Whoever wrote in it and is
+# not called sees it unread; one who never wrote in it sees nothing.
+# rings = "last-writer"
+
 # Your words: what every Agent reads after Banda's own, on every Harness
 # and account, as its Task starts or comes back (ADR 0165). Markdown, up
 # to 16,000 characters.

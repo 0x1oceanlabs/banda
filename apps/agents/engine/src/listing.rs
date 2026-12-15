@@ -9,6 +9,7 @@ use crate::model::{
     Asking, CrewBrief, CrewId, LatestTurn, ListedThread, SubagentId, Subagents, TaskKind, ThreadId,
     TurnState,
 };
+use crate::rings::{self, Ring, Rings};
 use crate::starters::{self, By};
 use crate::store;
 use banda_kernel::Error;
@@ -21,12 +22,14 @@ use rusqlite::Connection;
 /// All of them, or `only` that one; the latest `limit` of them and every
 /// one its reader pinned, reading no more than those. Each with the
 /// marks `by` reads ([`starters::whose`]; #3425): with no Person calling,
-/// each Task's Person's, and the owner's pins keep those past `limit`.
+/// each Task's Person's, and the owner's pins keep those past `limit`;
+/// and how it reaches that Person, as `rings` says whom ([`rings`]): one
+/// who never wrote in it sees no mark.
 pub fn listed(
     sql: &Connection,
     doing: &AtWork,
     (only, limit): (Option<ThreadId>, Option<u16>),
-    by: By,
+    (by, rings): (By, Rings),
 ) -> Result<Vec<ListedThread>, Error> {
     let reader = by.person.unwrap_or(by.owner);
     let rows = store::thread_rows(sql, only, limit, Some(reader))?;
@@ -65,6 +68,25 @@ pub fn listed(
                 let runs = latest.turn == *turn && latest.state == TurnState::Running;
                 runs.then(|| now.clone())
             });
+            let asking = asking(sql, thread.id)?;
+            // Asked only of one that may call: it asks, its latest turn
+            // is unseen, or a step of its Plan waits.
+            let may_call = !asking.is_empty()
+                || latest
+                    .as_ref()
+                    .is_some_and(|latest| seen != Some(latest.turn))
+                || crate::plans::waits(&thread.plan).is_some();
+            let rung = match may_call {
+                true => rings::of(sql, thread.id, rings, (person, by.owner))?,
+                false => Ring::Rings,
+            };
+            // One who never wrote in it sees no mark: its latest turn that
+            // ended reads as seen, and an Arc's messages as read.
+            let ended = (latest.as_ref()).filter(|latest| latest.state != TurnState::Running);
+            let seen = match rung {
+                Ring::Nothing => ended.map(|latest| latest.turn).or(seen),
+                _ => seen,
+            };
             Ok(ListedThread {
                 agent,
                 parent,
@@ -73,14 +95,17 @@ pub fn listed(
                 crew_ended: store::crew_went_on(sql, thread.id, latest.as_ref())?,
                 stands: None,
                 latest,
-                asking: asking(sql, thread.id)?,
+                asking,
                 message: store::latest_message(sql, thread.id)?,
                 waits: store::waits(sql, thread.id)?,
                 later,
                 seen,
+                rung,
                 unread: match thread.kind {
-                    TaskKind::Arc => store::unread(sql, thread.id, person)?,
-                    TaskKind::Task => 0,
+                    TaskKind::Arc if rung != Ring::Nothing => {
+                        store::unread(sql, thread.id, person)?
+                    }
+                    TaskKind::Arc | TaskKind::Task => 0,
                 },
                 archived,
                 pinned,

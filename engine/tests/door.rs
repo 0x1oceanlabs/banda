@@ -2080,9 +2080,12 @@ async fn each_person_keeps_their_own_read_later_and_pin_and_the_archive_is_the_t
     );
     assert_eq!(mine["stands"]["stand"], "later", "{mine}");
     let theirs = listed(&hers("agents.tasks", json!({})).await, &task);
-    for mark in ["seen", "later", "pinned", "archived"] {
+    for mark in ["later", "pinned", "archived"] {
         assert!(theirs.get(mark).is_none(), "{theirs}");
     }
+    // She never wrote in it, so it shows her no mark: no call, and read
+    // (slice 2), whatever the owner saw.
+    assert_eq!(theirs["rung"], "nothing", "{theirs}");
     // Ann writes to it: that wakes no Later of the owner's.
     let wrote = hers("agents.send", json!({ "task": task, "text": "and you" })).await;
     assert!(wrote["error"].is_null(), "{wrote}");
@@ -2151,4 +2154,56 @@ async fn a_list_says_whose_marks_it_read() {
     // it names no one, and a follower folds every Person's marks.
     let its = as_agent(&["call", "agents.tasks"]);
     assert!(its["ok"]["reader"].is_null(), "{its}");
+}
+
+/// #3425, slice 2: a Task calls the one who wrote in it last. Ann writes
+/// after the owner and its turn ends: it calls her; the owner, who wrote
+/// before, sees it unread with no call; Carol, who never wrote, no call
+/// and no mark.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_calls_the_one_who_wrote_last_and_the_others_see_it_unread() {
+    let engine = start_with_an_agent();
+    let (work, task, mut ann, _) = a_task_and_ann(&engine).await;
+    let mine = || {
+        listed(
+            &engine.banda(&["call", "agents.tasks", "--project", &work]),
+            &task,
+        )
+    };
+    let first = mine()["latest"]["turn"].clone();
+    let hers = json!({ "task": task, "text": "and you" });
+    let wrote = commanded(&mut ann, "agents.send", Some(&work), hers).await;
+    assert!(wrote["error"].is_null(), "{wrote}");
+    let ended = || {
+        let latest = mine()["latest"].clone();
+        (latest["turn"] != first && latest["state"] == "done").then_some(())
+    };
+    common::wait_for(Duration::from_secs(30), ended).expect("her turn ends");
+    let theirs = listed(
+        &commanded(&mut ann, "agents.tasks", Some(&work), json!({})).await,
+        &task,
+    );
+    assert_eq!(theirs["stands"]["calls"], "done", "{theirs}");
+    assert!(theirs.get("rung").is_none(), "{theirs}");
+    let mine = mine();
+    assert_eq!(mine["stands"]["stand"], "open", "{mine}");
+    assert!(mine["seen"].is_null() && mine["rung"] == "unread", "{mine}");
+    // Carol comes in, and never wrote in it.
+    let made = engine.banda(&[
+        "call",
+        "network.invite",
+        "--params",
+        r#"{"role":"member","name":"Carol"}"#,
+    ]);
+    let carol = key();
+    let device = invited_in(&engine, &secret_of(&engine, &made), &carol, "Carol's").await;
+    let (mut carol, welcome) = come_in_from(engine.door(), &device, &carol, Some(BROWSER)).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    let hers = commanded(&mut carol, "agents.tasks", Some(&work), json!({})).await;
+    let hers = listed(&hers, &task);
+    assert_eq!(hers["stands"]["stand"], "open", "{hers}");
+    assert_eq!(hers["rung"], "nothing", "{hers}");
+    // No mark either: its latest turn reads as seen, so it is not unread.
+    assert_eq!(hers["seen"], hers["latest"]["turn"], "{hers}");
 }
