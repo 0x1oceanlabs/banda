@@ -946,32 +946,29 @@ mod tests {
         let ends =
             |case: &str, installer: Option<f32>, git_at: Option<f32>, wait: f32, real: bool| {
                 let git = dir.path().join(case);
-                let alive = dir.path().join(format!("{case}-alive"));
-                let marker = format!("banda-stand-in-{case}-{}", std::process::id());
+                let mut run = std::process::Command::new("sh");
                 let mut line = format!("has() {{ [ -e '{}' ]; }}; ", git.display());
                 if real {
+                    let marker = format!("banda-stand-in-{case}-{}", std::process::id());
                     line += &format!(
                         "app='[{}]{}'; every=0.2; grace=3; ",
                         &marker[..1],
                         &marker[1..]
                     );
-                } else {
-                    line += &format!(
-                        "app=; pgrep() {{ [ -e '{}' ]; }}; every=0.05; grace=20; ",
-                        alive.display()
-                    );
-                }
-                if let Some(lives) = installer {
-                    if real {
-                        // Given by the environment, so no line but the
-                        // stand-in's holds it; `:` keeps its shell alive, where
-                        // one command alone would be run in its place and the
-                        // marker lost.
+                    // Given by the environment, so no line but the stand-in's
+                    // holds it; `:` keeps its shell alive, where one command
+                    // alone would be run in its place and the marker lost.
+                    if let Some(lives) = installer {
                         line += &format!("(sh -c 'sleep {lives}; :' \"$MARK\" &); sleep 0.1; ");
-                    } else {
-                        // There before the first look, gone once it has lived;
-                        // `-f`, as a case killed early ends before its folder.
-                        let alive = alive.display();
+                    }
+                    run.env("MARK", marker);
+                } else {
+                    let alive = dir.path().join(format!("{case}-alive"));
+                    let alive = alive.display();
+                    line += &format!("pgrep() {{ [ -e '{alive}' ]; }}; every=0.05; grace=20; ");
+                    // There before the first look, gone once it has lived;
+                    // `-f`, as a case killed early ends before its folder.
+                    if let Some(lives) = installer {
                         line += &format!("touch '{alive}'; (sleep {lives}; rm -f '{alive}') & ");
                     }
                 }
@@ -979,11 +976,7 @@ mod tests {
                     line += &format!("(sleep {at}; touch '{}') & ", git.display());
                 }
                 line += apple_wait!();
-                let mut run = std::process::Command::new("sh")
-                    .args(["-c", &line])
-                    .env("MARK", &marker)
-                    .spawn()
-                    .unwrap();
+                let mut run = run.args(["-c", &line]).spawn().unwrap();
                 let since = Instant::now();
                 while since.elapsed() < Duration::from_secs_f32(wait) {
                     if let Some(status) = run.try_wait().unwrap() {
@@ -997,21 +990,35 @@ mod tests {
             };
         // One that ends returns at once, so its wait can be long.
         let ending = 15.0;
-        // Closed with no Git: refused, once it has been gone a while.
-        assert_eq!(ends("closed", Some(0.5), None, ending, false), Some(3));
-        // Git comes while it runs, or soon after it ends: done.
-        assert_eq!(
-            ends("installed", Some(1.0), Some(0.3), ending, false),
-            Some(0)
-        );
-        assert_eq!(ends("after", Some(0.2), Some(0.4), ending, false), Some(0));
-        // Still running, however long: it waits.
-        assert_eq!(ends("slow", Some(3.0), None, 1.5, false), None);
-        // Never seen: it waits, as before.
-        assert_eq!(ends("unseen", None, None, 1.0, false), None);
-        // The real `pgrep -f` sees the installer by its line, and not the
-        // shell that looks, whose line holds the pattern too.
-        assert_eq!(ends("seen", Some(2.0), None, ending, true), Some(3));
+        // A case, its installer's life, Git's time, its wait, whether it
+        // looks with the real `pgrep -f`, and how it ends.
+        let cases = [
+            // Closed with no Git: refused, once it has been gone a while.
+            ("closed", Some(0.5), None, ending, false, Some(3)),
+            // Git comes while it runs, or soon after it ends: done.
+            ("installed", Some(1.0), Some(0.3), ending, false, Some(0)),
+            ("after", Some(0.2), Some(0.4), ending, false, Some(0)),
+            // Still running, however long: it waits.
+            ("slow", Some(3.0), None, 1.5, false, None),
+            // Never seen: it waits, as before.
+            ("unseen", None, None, 1.0, false, None),
+            // The real `pgrep -f` sees the installer by its line, and not
+            // the shell that looks, whose line holds the pattern too.
+            ("seen", Some(2.0), None, ending, true, Some(3)),
+        ];
+        // Each on its own, all at once.
+        std::thread::scope(|scope| {
+            let runs: Vec<_> = cases
+                .iter()
+                .map(|&(case, installer, git_at, wait, real, code)| {
+                    let ended = scope.spawn(move || ends(case, installer, git_at, wait, real));
+                    (case, ended, code)
+                })
+                .collect();
+            for (case, ended, code) in runs {
+                assert_eq!(ended.join().unwrap(), code, "{case}");
+            }
+        });
     }
 
     /// A listing as `git config --show-scope -z` writes it, the probe
