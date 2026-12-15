@@ -339,8 +339,11 @@ function useQuickLookKeys(
   const [place, setPlace] = useState<ReturnType<typeof lookPlace>>(null)
   useEffect(() => {
     settleLook()
-    const frame = requestAnimationFrame(() => setPlace(lookPlace()))
-    return () => cancelAnimationFrame(frame)
+    let live = true
+    queueMicrotask(() => live && setPlace(lookPlace()))
+    return () => {
+      live = false
+    }
   }, [pane])
   const keep = useEffectEvent(onOpen)
   const close = useEffectEvent(onClose)
