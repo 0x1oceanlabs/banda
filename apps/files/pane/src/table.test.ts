@@ -1,5 +1,6 @@
 import { expect, test } from "vitest"
 import {
+  delimiterWord,
   numericColumns,
   parseRows,
   RowStarts,
@@ -95,4 +96,11 @@ test("a column is as wide as its widest cell, within bounds, and one of numbers 
   expect(numericColumns(rows)).toEqual([true, false, true])
   expect(numericColumns([["a"], ["1.2.3"]])).toEqual([false])
   expect(shownCell("two\r\nlines")).toBe("two ↵ lines")
+})
+
+test("a table's foot names its delimiter only where its name does not say it (#3522)", () => {
+  expect(delimiterWord(",", "csv")).toBeNull()
+  expect(delimiterWord("\t", "tsv")).toBeNull()
+  expect(delimiterWord(";", "csv")).toBe("parted by semicolons")
+  expect(delimiterWord(",", "txt")).toBe("parted by commas")
 })

@@ -398,8 +398,9 @@ test("a CSV of 100 000 rows shows in Quick Look, its quoted cells whole, and scr
       await page.screenshot({ path: "test-results/files-table.png" })
     }
   )
+  // A CSV's commas go unsaid: its name says them (#3522).
   await expect(
-    pane.getByText("100,000 rows · 4 columns · parted by commas")
+    pane.getByText("100,000 rows · 4 columns", { exact: true })
   ).toBeVisible()
   const table = pane.getByRole("table", { name: "orders.csv" })
   await table.evaluate((list) => (list.scrollTop = list.scrollHeight))
