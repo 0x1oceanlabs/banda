@@ -29,11 +29,11 @@ export function ProposedPlan({
       action={<CopyButton text={text} label="Copy the plan" />}
     >
       <CardBody {...clamp.scope}>
-        <div {...clamp.box}>
+        <div {...clamp.box} className={cn(THREAD_ZOOM, clamp.box.className)}>
           <Markdown
             // A plan starts with its heading at the card's top: the chat's
             // headings keep their margin even first.
-            className={cn("[&>:first-child]:mt-0!", THREAD_ZOOM)}
+            className="[&>:first-child]:mt-0!"
           >
             {text}
           </Markdown>
