@@ -84,6 +84,13 @@ pub fn told(at: &Where<'_>, signs: Signs, words: Option<&str>, project: Option<&
     told
 }
 
+/// A fence of backticks for `text`, at least `least` long: longer than any
+/// run of its own, so none ends it.
+pub(crate) fn fence(text: &str, least: usize) -> String {
+    let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    "`".repeat((longest + 1).max(least))
+}
+
 /// `name` in quotes, as it is written but for what would end it or its
 /// line: a quote or backslash escaped, and a character that does not show
 /// as itself ([`hidden`]) left out, as a name is cleaned.

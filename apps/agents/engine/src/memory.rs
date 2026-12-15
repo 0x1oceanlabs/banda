@@ -19,7 +19,8 @@
 //! start or a turn's end.
 
 use crate::model::{Opener, ThreadId, TurnId, TurnState};
-use crate::rules::{prompt::quoted, title};
+use crate::rules::prompt::{self, quoted};
+use crate::rules::title;
 use crate::{notices, store};
 use banda_kernel::host::{read_beneath, write_beneath};
 use banda_kernel::{Effect, Error, ModuleProject, Outcome, Participant, Tx, hidden};
@@ -166,7 +167,7 @@ fn section(folder: &Path, index: &Index) -> String {
         Index::Text { text, cut } => {
             // A fence longer than any run of backticks in it, so the
             // notes never end it.
-            let ticks = crate::acp::fence(text, 3);
+            let ticks = prompt::fence(text, 3);
             said.push_str(&format!(
                 "\nIts `MEMORY.md` as this session opened:\n\n{ticks}markdown\n{text}\n{ticks}\n"
             ));

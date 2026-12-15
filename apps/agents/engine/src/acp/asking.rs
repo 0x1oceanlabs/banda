@@ -2,6 +2,7 @@
 //! asks to carry out, and its forms.
 
 use super::*;
+use crate::rules::prompt::fence;
 
 /// A form Question's answers: submit it, or skip it.
 pub(super) const SUBMIT: &str = "accept";
@@ -308,13 +309,6 @@ fn code(text: &str) -> String {
         ""
     };
     format!("{fence}{pad}{text}{pad}{fence}")
-}
-
-/// A fence of backticks for `text`, at least `least` long: longer than any
-/// run of its own, so none ends it.
-pub(crate) fn fence(text: &str, least: usize) -> String {
-    let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
-    "`".repeat((longest + 1).max(least))
 }
 
 #[cfg(test)]

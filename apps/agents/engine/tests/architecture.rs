@@ -435,7 +435,7 @@ const CONTEXTS: &[(&str, &[&str])] = &[
         ],
     ),
     ("plan", &["plans"]),
-    ("arc", &["arcs"]),
+    ("arc", &["arcs", "memory"]),
     ("standing", &["standing", "counts"]),
     ("waits", &["waits", "times"]),
     (
