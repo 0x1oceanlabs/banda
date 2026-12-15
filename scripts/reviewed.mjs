@@ -185,7 +185,7 @@ export function refusal(body, files, labels = []) {
   }
   if (!has(body, "Tried") || !has(body, "Not tried")) {
     why.push(
-      "Its description does not say what was tried: it has no lines `Tried: <what>, <machine>, <build or commit>` and `Not tried: <what>` (or `nothing`)."
+      "Its description does not say what was tried. Add two lines to it, each filled in: `Tried: <what>, <machine>, <build or commit>` and `Not tried: <what>` (or `Not tried: nothing`)."
     )
   }
   return why
@@ -340,8 +340,9 @@ if (process.argv[2] === "--hook") {
   const why = refusal(process.env.BODY ?? "", files, labels)
   for (const line of why) console.log(`::error::${line}`)
   if (why.length > 0) {
+    const run = process.env.GITHUB_RUN_ID ?? "<this run>"
     console.log(
-      '::error::Write the lines in the PR\'s description (AGENTS.md, "What is in play" and "Workflow", steps 4, 5 and 7), then, once this run has ended, `gh run rerun <this run> --failed`, or push.'
+      `::error::Write the lines in the PR's description (AGENTS.md, "What is in play" and "Workflow", steps 4, 5 and 7), then, once this run has ended, \`gh run rerun ${run} --failed\`, or push.`
     )
     process.exit(1)
   }
