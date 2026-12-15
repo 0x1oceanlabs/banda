@@ -4,20 +4,13 @@
  * the table its message's text holds. The chat draws no viewer of its
  * own. It peeks over the desk (Quick Look) or stays as a Pane.
  */
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { TableIcon } from "lucide-react"
-import type { ProjectId } from "@banda/contract"
-import { Spinner } from "@banda/ui/components/spinner"
-import { useDark } from "@banda/ui/hooks/use-dark"
 import { csvOf, tableOf } from "@banda/ui/lib/markdown-tables"
-import {
-  bytesIn,
-  pickPreviewer,
-  previewOf,
-  usePreviewers,
-} from "@banda/ui/lib/previewers"
+import { bytesIn, pickPreviewer, usePreviewers } from "@banda/ui/lib/previewers"
 import { type Action, takes } from "@banda/ui/module"
 import { definePane, type PaneProps, paneOf } from "@banda/ui/pane"
+import { Busy, peekOrKeep, Whole } from "../whole"
 
 /** A table by where it was written: its Task, its message, and which
  * table of the message, from 0. */
@@ -74,7 +67,6 @@ function TablePane({ engine, project, args, peek }: PaneProps<TableArgs>) {
     () => pickPreviewer(all, { path: NAME, mime: "text/csv" }),
     [all]
   )
-  const theme = useDark() ? "dark" : "light"
   if (csv === undefined) return <Busy />
   if (csv === null || !bytes)
     return (
@@ -87,47 +79,23 @@ function TablePane({ engine, project, args, peek }: PaneProps<TableArgs>) {
   if (!previewer)
     return <pre className="overflow-auto p-4 text-meta">{csv}</pre>
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <Suspense fallback={<Busy />}>
-        {previewOf(previewer, {
-          file: {
-            path: NAME,
-            shown: NAME,
-            name: NAME,
-            mime: "text/csv",
-            size: bytes.length,
-            modified: null,
-            // Read from memory alone: it is no file on a host.
-            url: null,
-          },
-          read,
-          mode: peek ? "quick" : "pane",
-          line: null,
-          theme,
-          signal: NEVER,
-          engine,
-          project,
-          kept: NOTHING_KEPT,
-          keep: ignore,
-        })}
-      </Suspense>
-    </div>
+    <Whole
+      previewer={previewer}
+      name={NAME}
+      mime="text/csv"
+      size={bytes.length}
+      // Read from memory alone: it is no file on a host.
+      url={null}
+      read={read}
+      signal={NEVER}
+      peek={peek === true}
+      engine={engine}
+      project={project}
+    />
   )
 }
 
 const NEVER = new AbortController().signal
-
-const NOTHING_KEPT = {}
-
-const ignore = () => {}
-
-function Busy() {
-  return (
-    <div className="m-auto">
-      <Spinner />
-    </div>
-  )
-}
 
 /** A reply's table whole (ADR 0193): over the desk in Quick Look, or
  * with `keep` as a Pane beside, as ↵ keeps one from Quick Look. */
@@ -156,10 +124,6 @@ export const showTable: Action = {
       nth < 0
     )
       return
-    const pane = paneOf(tablePane, { thread, entry, nth })
-    const where =
-      typeof project === "string" ? (project as ProjectId) : undefined
-    if (keep === true) window.open(pane, where, { again: false })
-    else window.peek(pane, where)
+    peekOrKeep(window, paneOf(tablePane, { thread, entry, nth }), project, keep)
   },
 }

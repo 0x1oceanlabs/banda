@@ -5,22 +5,19 @@
  * zooms at the pointer and pans: the chat draws no viewer of its own. It
  * peeks over the desk (Quick Look) or stays as a Pane.
  */
-import { Suspense, useCallback, useMemo } from "react"
+import { useCallback, useMemo } from "react"
 import { ImageIcon } from "lucide-react"
-import type { ProjectId } from "@banda/contract"
 import type { ImageId } from "@banda/contract/agents"
-import { Spinner } from "@banda/ui/components/spinner"
-import { useDark } from "@banda/ui/hooks/use-dark"
 import { useSignal } from "@banda/ui/hooks/use-signal"
 import {
   pickPreviewer,
-  previewOf,
   readBytes,
   usePreviewers,
 } from "@banda/ui/lib/previewers"
 import { type Action, takes } from "@banda/ui/module"
 import { definePane, type PaneProps, paneOf } from "@banda/ui/pane"
 import { useImageReader, useUrl } from "../entries/parts/MessageImages"
+import { Busy, peekOrKeep, Whole } from "../whole"
 
 /** An image by the id the engine keeps it under, with its name and its
  * kind, by which the picture's previewer is picked. */
@@ -47,7 +44,6 @@ function ImagePane({ engine, project, args, peek }: PaneProps<ImageArgs>) {
     () => pickPreviewer(all, { path: args.name, mime: args.mime }),
     [all, args.name, args.mime]
   )
-  const theme = useDark() ? "dark" : "light"
   const signal = useSignal(url)
   const bytes = useCallback(
     (range?: { from: number; to?: number }) => readBytes(url, range, signal),
@@ -70,42 +66,18 @@ function ImagePane({ engine, project, args, peek }: PaneProps<ImageArgs>) {
       />
     )
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <Suspense fallback={<Busy />}>
-        {previewOf(previewer, {
-          file: {
-            path: args.name,
-            shown: args.name,
-            name: args.name,
-            mime: args.mime,
-            size: null,
-            modified: null,
-            url,
-          },
-          read: bytes,
-          mode: peek ? "quick" : "pane",
-          line: null,
-          theme,
-          signal,
-          engine,
-          project,
-          kept: NOTHING_KEPT,
-          keep: ignore,
-        })}
-      </Suspense>
-    </div>
-  )
-}
-
-const NOTHING_KEPT = {}
-
-const ignore = () => {}
-
-function Busy() {
-  return (
-    <div className="m-auto">
-      <Spinner />
-    </div>
+    <Whole
+      previewer={previewer}
+      name={args.name}
+      mime={args.mime}
+      size={null}
+      url={url}
+      read={bytes}
+      signal={signal}
+      peek={peek === true}
+      engine={engine}
+      project={project}
+    />
   )
 }
 
@@ -134,10 +106,6 @@ export const showImage: Action = {
       typeof mime !== "string"
     )
       return
-    const pane = paneOf(imagePane, { image, name, mime })
-    const where =
-      typeof project === "string" ? (project as ProjectId) : undefined
-    if (keep === true) window.open(pane, where, { again: false })
-    else window.peek(pane, where)
+    peekOrKeep(window, paneOf(imagePane, { image, name, mime }), project, keep)
   },
 }

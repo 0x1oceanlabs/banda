@@ -66,12 +66,12 @@ test("Copy writes the table by tabs and lines, its HTML beside", async () => {
 })
 
 test("with a host, Quick Look and Open as Pane stand above each table and name which of the reply's tables it is", async () => {
-  const [look, keep] = [vi.fn(), vi.fn()]
+  const show = vi.fn()
   const host = document.body.appendChild(document.createElement("div"))
   root = createRoot(host)
   await act(async () => {
     root!.render(
-      <MarkdownTables look={look} keep={keep}>
+      <MarkdownTables show={show}>
         <Markdown>{`${reply(1)}\n\nAnd then:\n\n${reply(2)}`}</Markdown>
       </MarkdownTables>
     )
@@ -82,8 +82,10 @@ test("with a host, Quick Look and Open as Pane stand above each table and name w
   expect(buttons("Quick Look")).toHaveLength(2)
   await act(async () => buttons("Quick Look")[1].click())
   await act(async () => buttons("Open as Pane")[0].click())
-  expect(look.mock.calls).toEqual([[1]])
-  expect(keep.mock.calls).toEqual([[0]])
+  expect(show.mock.calls).toEqual([
+    [1, undefined],
+    [0, true],
+  ])
 })
 
 test("with no host, as in a file's Markdown, a table has Copy alone", async () => {

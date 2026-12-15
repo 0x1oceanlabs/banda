@@ -9,7 +9,6 @@ import {
   type ReactNode,
   useContext,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react"
@@ -23,23 +22,20 @@ import { CopyButton } from "./copy-button"
 export const TABLE_ROWS = 10
 
 /** How the host looks at a reply's `nth` table whole (ADR 0193, decision
- * 2): in Quick Look, or kept as a Pane beside; none where it gives no way,
- * as in a file's Markdown. */
-export type ShowTable = (nth: number) => void
-const Shows = createContext<{ look: ShowTable; keep: ShowTable } | null>(null)
+ * 2): in Quick Look, or with `keep` as a Pane beside. None where it gives
+ * no way, as in a file's Markdown. */
+export type ShowTable = (nth: number, keep?: boolean) => void
+const Shows = createContext<ShowTable | null>(null)
 
 /** The host's way to look at the tables of the Markdown inside. */
 export function MarkdownTables({
-  look,
-  keep,
+  show,
   children,
 }: {
-  look: ShowTable
-  keep: ShowTable
+  show: ShowTable
   children: ReactNode
 }) {
-  const shows = useMemo(() => ({ look, keep }), [look, keep])
-  return <Shows value={shows}>{children}</Shows>
+  return <Shows value={show}>{children}</Shows>
 }
 
 /**
@@ -81,9 +77,9 @@ export function MarkdownTable({ children }: { children?: ReactNode }) {
     )
     return drawn ? body.indexOf(drawn) : -1
   }
-  const show = (how: ShowTable) => {
+  const open = (keep?: boolean) => {
     const at = nth()
-    if (at >= 0) how(at)
+    if (at >= 0) shows?.(at, keep)
   }
   return (
     <div className="my-2 flex min-w-0 flex-col gap-0.5">
@@ -95,7 +91,7 @@ export function MarkdownTable({ children }: { children?: ReactNode }) {
               size="icon-xs"
               aria-label="Quick Look"
               title="Quick Look"
-              onClick={() => show(shows.look)}
+              onClick={() => open()}
             >
               <Maximize2Icon />
             </Button>
@@ -104,7 +100,7 @@ export function MarkdownTable({ children }: { children?: ReactNode }) {
               size="icon-xs"
               aria-label="Open as Pane"
               title="Open as Pane"
-              onClick={() => show(shows.keep)}
+              onClick={() => open(true)}
             >
               <PanelRightIcon />
             </Button>
