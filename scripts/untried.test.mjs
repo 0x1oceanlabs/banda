@@ -21,7 +21,7 @@ test("each Not tried line, by track, with its PR", () => {
       "track:arc",
     ]),
     pr(3600, "Not tried: the Mac", ["track:browser", "flaky"]),
-    pr(3601, "Not tried: Windows"),
+    pr(3601, "Not tried: Windows\nNot tried: <what>"),
   ]
   assert.equal(
     handList("Not tried after Banda 3502 up to Banda 3523", prs),
@@ -41,19 +41,22 @@ test("each Not tried line, by track, with its PR", () => {
   )
 })
 
-test("a PR from before the lines that says it was tried is read by hand", () => {
+test("a list under a bare label, or free words from before, are read by hand", () => {
   const prs = [
     pr(3400, "## Tried\n\nOn devbox, its tests."),
     pr(3401, "A document, and nothing about trying."),
     pr(3402, null),
+    pr(3403, "Tried: tests, devbox, abc\nNot tried:\n- Windows\n- the Mac"),
+    pr(3404, "Not tried: nothing, as was tried before"),
   ]
   assert.equal(
     handList("Head", prs),
     [
-      "Head, 3 PRs.",
+      "Head, 5 PRs.",
       "",
-      "**Read by hand**, from before the lines:",
+      "**Read by hand**, not in a line each:",
       "- #3400 PR 3400",
+      "- #3403 PR 3403",
     ].join("\n")
   )
 })

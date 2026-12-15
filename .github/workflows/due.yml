@@ -49,7 +49,10 @@ jobs:
         with:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
-      - run: node scripts/due.mjs --cask-to "$RUNNER_TEMP/banda.rb"
+      # Its summary is what it did, and what the Stable's PRs left
+      # untried (#3455).
+      - run: node scripts/due.mjs --cask-to "$RUNNER_TEMP/banda.rb" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
       # Pushed with the tap's deploy key, in the secret TAP_KEY, as this
@@ -65,11 +68,6 @@ jobs:
           cask=$RUNNER_TEMP/banda.rb
           [[ -f $cask ]] || exit 0
           ci/tap.sh banda < "$cask"
-      # What the Stable that is out left untried, beside it (#3455).
-      - name: the hand list
-        run: node scripts/untried.mjs --stable >> "$GITHUB_STEP_SUMMARY"
-        env:
-          GH_TOKEN: ${{ github.token }}
 
   # A fallback for a Stable a newer one outlived goes (#3387): the run is
   # red, each day, until it has. No PR waits for it.
