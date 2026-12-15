@@ -13,7 +13,7 @@
 //! is notes to weigh, never its Person's or Banda's word.
 //!
 //! What is read or written there is opened name by name from the
-//! Project's data, through no link (`banda_kernel::host::read_beneath`,
+//! Project's data, through no link (`banda_system::host::read_beneath`,
 //! `write_beneath`): a link an Agent made never takes Banda, which is not
 //! fenced, outside the Project's data. Nothing of it fails a session's
 //! start or a turn's end.
@@ -22,8 +22,8 @@ use crate::model::{Opener, ThreadId, TurnId, TurnState};
 use crate::rules::prompt::{self, quoted};
 use crate::rules::title;
 use crate::{notices, store};
-use banda_kernel::host::{read_beneath, write_beneath};
 use banda_kernel::{Effect, Error, ModuleProject, Outcome, Participant, Tx, hidden};
+use banda_system::host::{read_beneath, write_beneath};
 use chrono::TimeZone as _;
 use std::io;
 use std::path::{Path, PathBuf};
