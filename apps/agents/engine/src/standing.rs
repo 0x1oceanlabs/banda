@@ -16,6 +16,7 @@
 use crate::doing::AtWork;
 use crate::model::{Calls, Does, Fact, ListedThread, Stand, Stands, ThreadId, TurnState};
 use crate::rules::later::{asleep, woke_by_itself};
+use crate::starters::By;
 use crate::{counts, listing, plans, sending, store, write_fact};
 use banda_kernel::{
     AgentId, Error, EventFilter, Listener, ModuleProject, Participant, Tx, Watch, now_ms,
@@ -233,12 +234,17 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
             Ok(())
         } else {
             let (now, look, marked) = (now_ms(), which.clone(), again.clone());
-            let read = move |sql: &Connection| moved(sql, &look, &marked, now, holds);
+            // No one calls here: each Task's Person's marks (#3425).
+            let by = By {
+                person: None,
+                owner: crate::effects::banda(&project),
+            };
+            let read = move |sql: &Connection| moved(sql, &look, &marked, (now, holds), by);
             match project.read(read).await {
                 Ok(moved) if moved.is_empty() => Ok(()),
                 Ok(_) => {
                     let (which, again) = (which.clone(), again.clone());
-                    let say = move |tx: &mut Tx<'_>| say(tx, &which, &again, holds);
+                    let say = move |tx: &mut Tx<'_>| say(tx, &which, &again, holds, by);
                     project.write(say).await
                 }
                 Err(error) => Err(error),
@@ -303,21 +309,22 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
 /// The Tasks of `which` that stand at `now` elsewhere than was last said
 /// of them, and those of `again` wherever they stand, each with its Agent
 /// and where it stands. One none was said of is open, so a new Task is
-/// none of them until it moves.
+/// none of them until it moves. Where a Task stands is read by the marks
+/// `by` reads.
 fn moved(
     sql: &Connection,
     which: &Which,
     again: &[ThreadId],
-    now: i64,
-    holds: bool,
+    (now, holds): (i64, bool),
+    by: By,
 ) -> Result<Vec<(ThreadId, AgentId, Stands)>, Error> {
     let none = AtWork::new();
     let listed = match which {
-        Which::All => listing::listed(sql, &none, None, None)?,
+        Which::All => listing::listed(sql, &none, (None, None), by)?,
         Which::Some(tasks) => {
             let mut listed = Vec::new();
             for task in tasks {
-                listed.extend(listing::listed(sql, &none, Some(*task), None)?);
+                listed.extend(listing::listed(sql, &none, (Some(*task), None), by)?);
             }
             listed
         }
@@ -335,8 +342,14 @@ fn moved(
 
 /// Says each Task of `which` that moved, and each of `again`, and keeps
 /// what it said.
-fn say(tx: &mut Tx<'_>, which: &Which, again: &[ThreadId], holds: bool) -> Result<(), Error> {
-    for (thread, agent, stands) in moved(tx.sql(), which, again, tx.now(), holds)? {
+fn say(
+    tx: &mut Tx<'_>,
+    which: &Which,
+    again: &[ThreadId],
+    holds: bool,
+    by: By,
+) -> Result<(), Error> {
+    for (thread, agent, stands) in moved(tx.sql(), which, again, (tx.now(), holds), by)? {
         tx.sql().execute(
             "UPDATE agents_threads SET stands = ?2 WHERE id = ?1",
             params![thread, store::json(&stands)?],

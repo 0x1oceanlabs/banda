@@ -82,7 +82,7 @@ pub fn ask(
     let mut rows: Vec<OptionChoice> = Vec::new();
     let mut from: Vec<String> = Vec::new();
     for thread in ask.tasks {
-        let (task, (_, parent), _) = (store::thread_rows(tx.sql(), Some(thread), None)?)
+        let (task, (_, parent), _) = (store::thread_rows(tx.sql(), Some(thread), None, None)?)
             .pop()
             .ok_or_else(|| Refusal::not_found(format!("There is no Task {thread}.")))?;
         let title = if task.title.is_empty() {

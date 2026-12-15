@@ -497,4 +497,20 @@ INSERT INTO agents_answers SELECT a.answers, t.thread FROM agents_askers a
     "CREATE INDEX agents_items_by_writer ON agents_items (thread, author) WHERE json_extract(body, '$.kind') = 'message'; CREATE INDEX agents_items_by_answerer ON agents_items (thread, json_extract(body, '$.answered_by')) WHERE json_extract(body, '$.answered_by') IS NOT NULL;", // who wrote into a Task, read before each of its Agent's calls (#3374; `starters.rs`)
     "CREATE TABLE agents_queued (id TEXT PRIMARY KEY, key TEXT NOT NULL);", // a message that waits in the outbox for another Project's Task: its command, and its outbox key (#3048; `queued.rs`)
     "CREATE INDEX agents_items_by_editor ON agents_items (thread) WHERE json_extract(body, '$.edited_by') IS NOT NULL;", // who changed a waiting message, a writer too (#3407; `starters.rs`)
+    r#"
+-- Each Person's own marks of a Task (#3425; `marks.rs`, their one
+-- writer): the latest turn they saw, their Later, when they last took a
+-- mark off by hand, and their pin, as `agents_threads` kept them for its
+-- one Person, which `marks::moved_in` moves here as the engine opens.
+-- Archive stays the Task's, shared.
+CREATE TABLE agents_views (
+    thread TEXT NOT NULL,
+    person TEXT NOT NULL,
+    seen TEXT,
+    later TEXT,
+    cleared_at INTEGER,
+    pinned INTEGER,
+    PRIMARY KEY (thread, person)
+);
+"#,
 ];

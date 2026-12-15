@@ -12,6 +12,7 @@
 //! come to the same one without talking ([`elect`]).
 
 use crate::model::{ArcOf, ArcsUnread, Fact, TaskKind, ThreadId, gathered};
+use crate::starters::{By, whose};
 use crate::{emit, rules, starters, store};
 use banda_kernel::{
     AgentId, Effect, Error, ModuleProject, Outcome, Participant, PersonId, ProjectId, Refusal,
@@ -385,11 +386,12 @@ fn set_main(
 }
 
 /// The Project's Arcs not archived, their unread messages added
-/// (`store::unread`), and those that have any, the latest first: what its
-/// list says for the Arcs' folder, whatever the list keeps
+/// (`store::unread`) by the marks `by` reads ([`whose`]), and those that
+/// have any, the latest first: what its list says for the Arcs' folder,
+/// whatever the list keeps
 /// ([`ArcsUnread`]). Archived is read as the listing reads it: an Arc
 /// that moved after it was archived is back.
-pub fn unread(sql: &Connection) -> Result<ArcsUnread, Error> {
+pub fn unread(sql: &Connection, by: By) -> Result<ArcsUnread, Error> {
     let mut arcs = sql.prepare(
         "SELECT id FROM agents_threads
          WHERE kind = 'arc'
@@ -400,7 +402,7 @@ pub fn unread(sql: &Connection) -> Result<ArcsUnread, Error> {
     let mut sum = ArcsUnread::default();
     for arc in arcs {
         let arc = arc?;
-        let unread = store::unread(sql, arc)?;
+        let unread = store::unread(sql, arc, whose(sql, by, arc)?)?;
         if unread > 0 {
             sum.unread = sum.unread.saturating_add(unread);
             sum.of.push(arc);

@@ -603,7 +603,7 @@ impl Agents {
                 return Outcome::Done;
             }
         };
-        let person = Participant::Person(project.owner());
+        let person = Participant::Person(effects::banda(&project));
         Outcome::done_writing(move |tx| titles::auto(tx, person, thread, title.clone()))
     }
 }
@@ -1562,7 +1562,7 @@ fn write_fact(
 /// The handlers of the module's methods, one each (ADR 0014).
 impl Agents {
     async fn tasks(&self, call: Call, listing: Listing) -> Result<ThreadList, Refusal> {
-        let agent = call.participant().agent();
+        let (author, by) = marks::caller(&call);
         let short = cards::asked_short(&listing)?;
         let whole = !short && !listing.waits;
         let doing = self.live.doings().now(call.project().id());
@@ -1571,14 +1571,14 @@ impl Agents {
         // One Task's row or card reads that Task alone.
         let only = listing.task;
         let listed = move |sql: &_| {
-            let threads = listing::listed(sql, &doing, only, read)?;
+            let threads = listing::listed(sql, &doing, (only, read), by)?;
             let went = if only.is_some_and(|_| !short) {
                 Vec::new()
             } else {
                 store::left(sql)?
             };
-            let asked = cards::asked(sql, &listing, agent)?;
-            Ok((threads, went, arcs::unread(sql)?, asked))
+            let asked = cards::asked(sql, &listing, author.agent())?;
+            Ok((threads, went, arcs::unread(sql, by)?, asked))
         };
         let (at, (mut threads, went, arcs, asked)) = call.project().view(listed).await?;
         let mut cards = Vec::new();
@@ -1628,8 +1628,9 @@ impl Agents {
 
     async fn cards(&self, call: Call, of: cards::CardsOf) -> Result<cards::Cards, Refusal> {
         let doing = self.live.doings().now(call.project().id());
-        // One Task named is read alone.
-        let listed = move |sql: &_| listing::listed(sql, &doing, of.task, None);
+        let (_, by) = marks::caller(&call);
+        // One Task named is read alone, with the caller's own marks.
+        let listed = move |sql: &_| listing::listed(sql, &doing, (of.task, None), by);
         let (_, threads) = call.project().view(listed).await?;
         let mut cards = self.cards_of(&call, &threads, of);
         // Read from another machine, each says this one.
@@ -2137,7 +2138,8 @@ impl Agents {
 
     async fn rewind(&self, call: Call, OneTurn { turn }: OneTurn) -> Result<(), Refusal> {
         let author = call.participant();
-        call.command(move |tx| rewind(tx, author, turn)).await
+        call.command(move |tx| marks::rewound(rewind(tx, author, turn)?, tx.sql()))
+            .await
     }
 
     async fn may_rewind(&self, call: Call, OneTurn { turn }: OneTurn) -> Result<(), Refusal> {
@@ -2271,13 +2273,13 @@ impl Agents {
     }
 
     async fn later(&self, call: Call, ask: LaterAsk) -> Result<(), Refusal> {
-        let author = call.participant();
-        call.command(move |tx| laters::later(tx, author, ask)).await
+        let caller = marks::caller(&call);
+        call.command(move |tx| laters::later(tx, caller, ask)).await
     }
 
     async fn wake(&self, call: Call, WakeAsk { thread }: WakeAsk) -> Result<(), Refusal> {
-        let author = call.participant();
-        call.command(move |tx| laters::wake(tx, author, thread))
+        let caller = marks::caller(&call);
+        call.command(move |tx| laters::wake(tx, caller, thread))
             .await
     }
 
@@ -2306,32 +2308,32 @@ impl Agents {
     }
 
     async fn see_woke(&self, call: Call, ask: SeeWokeAsk) -> Result<(), Refusal> {
-        let author = marks::person(&call)?;
-        call.command(move |tx| laters::see_woke(tx, author, ask))
+        let caller = marks::person(&call)?;
+        call.command(move |tx| laters::see_woke(tx, caller, ask))
             .await
     }
 
     async fn read(&self, call: Call, ask: ReadAsk) -> Result<(), Refusal> {
-        let author = marks::person(&call)?;
-        call.command(move |tx| marks::read(tx, author, ask)).await
+        let caller = marks::person(&call)?;
+        call.command(move |tx| marks::read(tx, caller, ask)).await
     }
 
     async fn unread(&self, call: Call, OneThread { thread }: OneThread) -> Result<(), Refusal> {
-        let author = marks::person(&call)?;
-        call.command(move |tx| marks::unread(tx, author, thread))
+        let caller = marks::person(&call)?;
+        call.command(move |tx| marks::unread(tx, caller, thread))
             .await
     }
 
     async fn archive(&self, call: Call, OneThread { thread }: OneThread) -> Result<(), Refusal> {
         // The kernel lets an Agent through only in a trusted Project.
-        let author = call.participant();
-        call.command(move |tx| marks::archive(tx, author, thread))
+        let caller = marks::caller(&call);
+        call.command(move |tx| marks::archive(tx, caller, thread))
             .await
     }
 
     async fn unarchive(&self, call: Call, OneThread { thread }: OneThread) -> Result<(), Refusal> {
-        let author = call.participant();
-        call.command(move |tx| marks::unarchive(tx, author, thread))
+        let caller = marks::caller(&call);
+        call.command(move |tx| marks::unarchive(tx, caller, thread))
             .await
     }
 
@@ -2342,8 +2344,8 @@ impl Agents {
     }
 
     async fn pin(&self, call: Call, ask: PinAsk) -> Result<(), Refusal> {
-        let author = call.participant(); // an Agent's, in a trusted Project only
-        call.command(move |tx| marks::pin(tx, author, ask)).await
+        let caller = marks::caller(&call); // an Agent's, in a trusted Project only
+        call.command(move |tx| marks::pin(tx, caller, ask)).await
     }
 
     async fn delete(&self, call: Call, ask: DeleteThread) -> Result<(), Refusal> {
@@ -2362,8 +2364,8 @@ impl Agents {
     }
 
     async fn import_marks(&self, call: Call, ask: ImportMarks) -> Result<Imported, Refusal> {
-        let author = marks::person(&call)?;
-        call.command(move |tx| marks::import(tx, author, ask)).await
+        let caller = marks::person(&call)?;
+        call.command(move |tx| marks::import(tx, caller, ask)).await
     }
 
     async fn rename(&self, call: Call, Rename { thread, title }: Rename) -> Result<(), Refusal> {
@@ -2438,7 +2440,8 @@ impl Agents {
         call: Call,
         GoOn { turn, harness }: GoOn,
     ) -> Result<Option<Sent>, Refusal> {
-        let author = switching::by_person(call.participant())?;
+        let (author, by) = marks::caller(&call);
+        let author = switching::by_person(author)?;
         let start = self.new_start(&harness)?;
         let fence = call.project().environment().fence();
         let harnesses = self.harnesses.clone();
@@ -2455,7 +2458,7 @@ impl Agents {
             let was = (store::thread(tx.sql(), thread)?)
                 .ok_or_else(|| Refusal::not_found("There is no such Task."))?
                 .harness;
-            laters::wake(tx, author, Some(thread))?;
+            laters::wake(tx, (author, by), Some(thread))?;
             let arriving = switching::Arriving::of(&harnesses, &was, &harness, start, fence);
             switching::switch(tx, author, thread, was, harness, arriving.as_ref())?;
             retry(tx, author, turn)
@@ -2754,8 +2757,10 @@ impl Module for Agents {
             tokio::spawn(deleting::sweep_copies(project.clone()));
         }
         let (agents, draining) = (old_agents::read(project.data()), self.working.draining());
+        let owner = effects::banda(&project);
         project
             .write(move |tx| {
+                marks::moved_in(tx.sql(), owner)?; // Before anything writes a mark (#3425).
                 queue::drained(tx, draining)?; // A drain an ended engine left goes first.
                 store::fill_harnesses(tx.sql(), &agents)?;
                 between::cut_short(tx)?;
@@ -2773,13 +2778,9 @@ impl Module for Agents {
         {
             tokio::spawn(retirements::follow(heard, self.harnesses.clone(), true));
         }
-        let ended = banda_kernel::EventFilter {
-            module: Some("agents".into()),
-            subject: None,
-            kinds: Some(vec!["turn.ended".into()]),
-        };
+        let ended = project.listen("removed-accounts-turns", retirements::ended());
         tokio::spawn(retirements::follow(
-            project.listen("removed-accounts-turns", ended).await?,
+            ended.await?,
             self.harnesses.clone(),
             false,
         ));

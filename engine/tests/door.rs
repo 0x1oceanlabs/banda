@@ -2004,3 +2004,124 @@ async fn another_admin_pairs_their_own_leaves_the_owners_network_be_and_a_person
     let members = engine.banda(&["call", "members.list"])["ok"].clone();
     assert_eq!(members.as_array().unwrap().len(), 3, "{members}");
 }
+
+/// A Task of the owner's in a Project of theirs, its first turn done, and
+/// Ann come in as a member: the Project, the Task, her session, and the
+/// Task's Agent's `banda` under its pass, which does what it is asked.
+#[cfg(unix)]
+async fn a_task_and_ann(engine: &Engine) -> (String, Value, Socket, impl Fn(&[&str])) {
+    let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
+    let work = made["ok"]["id"].as_str().unwrap().to_owned();
+    let hello = json!({ "harness": "fake", "text": "hello" }).to_string();
+    let sent = engine.banda(&[
+        "call",
+        "agents.send",
+        "--params",
+        &hello,
+        "--project",
+        &work,
+    ]);
+    let task = sent["ok"]["task"].clone();
+    let done = || {
+        let listed = listed(
+            &engine.banda(&["call", "agents.tasks", "--project", &work]),
+            &task,
+        );
+        (listed["stands"]["calls"] == "done").then_some(())
+    };
+    common::wait_for(Duration::from_secs(30), done).expect("its turn ends");
+    let shells = engine.dir.path().join("shells.json");
+    let shells: Value = serde_json::from_slice(&std::fs::read(shells).unwrap()).unwrap();
+    let as_agent = move |args: &[&str]| {
+        let mut agent = banda(&engine.dir, args);
+        for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
+            agent.env(name, shells["session"][name].as_str().unwrap());
+        }
+        let said = agent.output().unwrap();
+        assert!(said.status.success(), "{args:?}: {said:?}");
+    };
+    let (_, _, session) = a_member_comes_in(engine, &key()).await;
+    (work, task, session, as_agent)
+}
+
+/// `task` in `list`, as `agents.tasks` answered it.
+fn listed(list: &Value, task: &Value) -> Value {
+    let tasks = list["ok"]["tasks"].as_array();
+    let found = (tasks.into_iter().flatten()).find(|one| one["id"] == *task);
+    found.unwrap_or_else(|| panic!("{list}")).clone()
+}
+
+/// #3425: what one Person saw of a Task, their Later and their pin are
+/// theirs, and another in it sees none of them; the archive is the
+/// Task's, so it leaves everyone's list and wakes everyone's Later.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn each_person_keeps_their_own_read_later_and_pin_and_the_archive_is_the_tasks() {
+    let engine = start_with_an_agent();
+    let (work, task, mut ann, _) = a_task_and_ann(&engine).await;
+    let mut hers =
+        async |method: &str, params: Value| commanded(&mut ann, method, Some(&work), params).await;
+    let thread = json!({ "thread": task });
+    let owner = |method: &str, params: Value| {
+        let params = params.to_string();
+        engine.banda(&["call", method, "--params", &params, "--project", &work])
+    };
+
+    // The owner reads it, puts it off and pins it: Ann's list shows none.
+    owner("agents.read", thread.clone());
+    owner("agents.later", json!({ "thread": task, "after": "1h" }));
+    owner("agents.pin", json!({ "thread": task, "pinned": true }));
+    let mine = listed(&owner("agents.tasks", json!({})), &task);
+    assert!(
+        mine["seen"].is_string() && mine["pinned"].is_number(),
+        "{mine}"
+    );
+    assert_eq!(mine["stands"]["stand"], "later", "{mine}");
+    let theirs = listed(&hers("agents.tasks", json!({})).await, &task);
+    for mark in ["seen", "later", "pinned", "archived"] {
+        assert!(theirs.get(mark).is_none(), "{theirs}");
+    }
+    // Ann writes to it: that wakes no Later of the owner's.
+    let wrote = hers("agents.send", json!({ "task": task, "text": "and you" })).await;
+    assert!(wrote["error"].is_null(), "{wrote}");
+    let mine = listed(&owner("agents.tasks", json!({})), &task);
+    assert!(mine["later"]["woke"].is_null(), "{mine}");
+
+    // Ann puts it off too, and the owner archives it: it leaves both
+    // lists, every pin goes, and her Later wakes.
+    hers("agents.later", json!({ "thread": task, "after": "1h" })).await;
+    owner("agents.archive", thread.clone());
+    let lists = [
+        owner("agents.tasks", json!({})),
+        hers("agents.tasks", json!({})).await,
+    ];
+    for list in lists {
+        let listed = listed(&list, &task);
+        assert!(
+            listed["archived"].is_object() && listed["pinned"].is_null(),
+            "{listed}"
+        );
+        assert!(listed["later"]["woke"].is_object(), "{listed}");
+    }
+    // Ann brings it back, and the owner's window moves the archive it
+    // kept: she took that mark off, so it stays out for both.
+    hers("agents.unarchive", thread).await;
+    let moved = owner("agents.import_marks", json!({ "archived": [task] }));
+    assert_eq!(moved["ok"]["count"], 0, "{moved}");
+}
+
+/// #3425: an Agent's Later is kept as the Person its Task acts for keeps
+/// theirs, and whoever writes to it wakes it, as before.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_from_another_member_wakes_the_later_its_agent_set() {
+    let engine = start_with_an_agent();
+    let (work, task, mut ann, as_agent) = a_task_and_ann(&engine).await;
+    as_agent(&["call", "agents.later", "--params", r#"{"after":"1h"}"#]);
+    let hers = json!({ "task": task, "text": "and you" });
+    let wrote = commanded(&mut ann, "agents.send", Some(&work), hers).await;
+    assert!(wrote["error"].is_null(), "{wrote}");
+    let list = engine.banda(&["call", "agents.tasks", "--project", &work]);
+    let mine = listed(&list, &task);
+    assert_eq!(mine["later"]["woke"]["by"], "message", "{mine}");
+}

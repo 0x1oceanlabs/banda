@@ -53,12 +53,12 @@ message?: string,
  */
 waits?: Array<WaitsOn>, 
 /**
- * Its latest Later (ADR 0074), asleep or woken.
+ * The reader's own latest Later (ADR 0074; #3425), asleep or woken.
  */
 later?: Later, 
 /**
- * The latest of its turns that ended which its Person saw (ADR
- * 0096). It moves forward only; none until they see one, and none
+ * The latest of its turns that ended which the Person who reads the
+ * list saw (ADR 0096; their own, #3425). It moves forward only; none until they see one, and none
  * again once they mark it unread or a rewind takes that turn out.
  */
 seen?: TurnId, 
@@ -69,15 +69,15 @@ seen?: TurnId,
  */
 unread?: number, 
 /**
- * When its Person archived it (ADR 0096), unless they brought it
- * back or put it off since. It is archived only while it neither
+ * When its Person archived it (ADR 0096), for everyone in it, unless
+ * one brought it back or put it off since. It is archived only while it neither
  * works nor asks and nothing happened in it after: `updated_at <=
  * archived.at`, both the host's times.
  */
 archived?: Archived, 
 /**
- * When its Person pinned it, in the host's milliseconds (#3205,
- * `marks::pin`): the window keeps Pinned in this order. Left out
+ * When the reader pinned it, in the host's milliseconds (#3205,
+ * `marks::pin`; #3425): the window keeps Pinned in this order. Left out
  * when it is not pinned.
  */
 pinned?: number, 

@@ -12,7 +12,7 @@
 //!   opens, behind the turn that runs, put off or not.
 //! - `{ thread, waits: false }`: it waits no longer, said once as
 //!   `wait.ended`. A Task its Agent put off, which waits on nothing
-//!   else, comes back to its Person ([`crate::laters::waited`]).
+//!   else, comes back to its Person ([`crate::laters::wake_each`]).
 //!
 //! With a wait the App may give a `label`, what the wait is called where
 //! a Task shows it, as "#595" (ADR 0168, decision 5); a wait on a Task
@@ -53,7 +53,7 @@
 //! with no other turn between, the news is only shown, and the Task is
 //! the Person's again.
 
-use crate::model::{Body, Fact, Item, ItemId, Opener, ThreadId, TurnId, TurnState, WaitsOn};
+use crate::model::{Body, Fact, Item, ItemId, Opener, ThreadId, TurnId, TurnState, WaitsOn, Wake};
 use crate::notices::post;
 use crate::rules::Event;
 use crate::rules::message::own_thread;
@@ -524,9 +524,10 @@ fn keep(
     };
     emit(tx, by, thread, &fact)?;
     // The last it waited on ended: put off by its Agent, it is its
-    // Person's again.
+    // Person's again; one its Person put off sleeps on, as a Person's
+    // Later is stronger than an Agent's (ADR 0159, decision 8).
     if !waits && store::waits(tx.sql(), thread)?.is_empty() {
-        laters::waited(tx, by, thread)?;
+        laters::wake_each(tx, by, thread, Wake::Waited)?;
     }
     Ok(())
 }

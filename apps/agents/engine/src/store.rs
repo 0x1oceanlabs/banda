@@ -11,7 +11,7 @@ use crate::model::{
     VisualId, WaitsOn, Went, WrittenFrom,
 };
 use crate::search;
-use banda_kernel::{AgentId, Error, Participant, ProjectId, Refusal};
+use banda_kernel::{AgentId, Error, Participant, PersonId, ProjectId, Refusal};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -181,86 +181,95 @@ pub fn set_offer(sql: &Connection, thread: ThreadId, offer: &Offer) -> Result<()
     set_thread_json(sql, thread, "offer", offer)
 }
 
-/// The Thread's latest Later, asleep or woken (ADR 0074).
-pub fn later(sql: &Connection, thread: ThreadId) -> Result<Option<Later>, Error> {
-    thread_json(sql, thread, "later")
+/// `person`'s latest Later of the Thread, asleep or woken (ADR 0074).
+pub fn later(sql: &Connection, thread: ThreadId, person: PersonId) -> Result<Option<Later>, Error> {
+    Ok(marks(sql, thread, person)?.0)
 }
 
-pub fn set_later(sql: &Connection, thread: ThreadId, later: &Later) -> Result<(), Error> {
-    set_thread_json(sql, thread, "later", later)
+/// Every Person's Later of the Thread, each with whose it is: what wakes
+/// a Later walks them all (#3425).
+pub fn laters(sql: &Connection, thread: ThreadId) -> Result<Vec<(PersonId, Later)>, Error> {
+    let mut statement = sql.prepare_cached(
+        "SELECT person, later FROM agents_views
+         WHERE thread = ?1 AND later IS NOT NULL ORDER BY rowid",
+    )?;
+    let rows = statement.query_map(params![thread], |row| Ok((row.get(0)?, column(row, 1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 /// When its Person archived the Thread, unless it left Archive since
-/// (ADR 0096).
+/// (ADR 0096). The Task's, shared by everyone in it.
 pub fn archived(sql: &Connection, thread: ThreadId) -> Result<Option<Archived>, Error> {
     thread_json(sql, thread, "archived")
 }
 
-/// Marks the Thread archived, or with none, not. Archived, it loses its
-/// pin, as what is put away is not kept at hand (#3205). Its `updated_at`
-/// stays: a mark moves it nowhere in a list.
+/// Marks the Thread archived, or with none, not, for everyone in it. Its
+/// `updated_at` stays: a mark moves it nowhere in a list.
 pub fn set_archived(
     sql: &Connection,
     thread: ThreadId,
     archived: Option<Archived>,
 ) -> Result<(), Error> {
     sql.execute(
-        "UPDATE agents_threads
-         SET archived = ?2, pinned = CASE WHEN ?2 IS NULL THEN pinned END WHERE id = ?1",
+        "UPDATE agents_threads SET archived = ?2 WHERE id = ?1",
         params![thread, archived.as_ref().map(json).transpose()?],
     )?;
     Ok(())
 }
 
-/// Pins the Thread from `at`, or with none, takes its pin off; one pinned
-/// already keeps its moment. Whether it changed.
-pub fn set_pinned(sql: &Connection, thread: ThreadId, at: Option<i64>) -> Result<bool, Error> {
-    let sets = "UPDATE agents_threads SET pinned = ?2 WHERE id = ?1 AND (pinned IS NULL) = (?2 IS NOT NULL)";
-    Ok(sql.execute(sets, params![thread, at])? == 1)
+/// The latest ended turn of the Thread `person` saw (ADR 0096).
+pub fn seen(sql: &Connection, thread: ThreadId, person: PersonId) -> Result<Option<TurnId>, Error> {
+    Ok(marks(sql, thread, person)?.1)
 }
 
-/// The latest ended turn of the Thread its Person saw (ADR 0096).
-pub fn seen(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Error> {
-    Ok(sql
-        .query_row(
-            "SELECT seen FROM agents_threads WHERE id = ?1",
-            params![thread],
-            |row| row.get(0),
-        )
-        .optional()?
-        .flatten())
+/// Whether `person`, or with none any Person, took a mark off the
+/// Thread by hand: what a window kept of it before is theirs no longer
+/// (#853), and an archive, everyone's, no one's (#3425).
+pub fn cleared(
+    sql: &Connection,
+    thread: ThreadId,
+    person: Option<PersonId>,
+) -> Result<bool, Error> {
+    let mark = "SELECT EXISTS (SELECT 1 FROM agents_views
+                WHERE thread = ?1 AND (?2 IS NULL OR person = ?2) AND cleared_at IS NOT NULL)";
+    Ok(sql.query_row(mark, params![thread, person], |row| row.get(0))?)
 }
 
-/// Marks the turn of the Thread its Person saw, or with none, that they
-/// saw none. Its `updated_at` stays: a mark moves it nowhere in a list.
-pub fn set_seen(sql: &Connection, thread: ThreadId, turn: Option<TurnId>) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_threads SET seen = ?2 WHERE id = ?1",
-        params![thread, turn],
+/// A Person's marks of a Thread as a list says them: their Later, the
+/// turn they saw, and since when they pinned it.
+pub type Marks = (Option<Later>, Option<TurnId>, Option<i64>);
+
+/// [`Marks`] as a row holds them from its column `at`: `later`, `seen`,
+/// `pinned`.
+fn marks_at(row: &Row<'_>, at: usize) -> rusqlite::Result<Marks> {
+    Ok((maybe_column(row, at)?, row.get(at + 1)?, row.get(at + 2)?))
+}
+
+/// `person`'s marks of the Thread ([`Marks`]), none where they have none.
+fn marks(sql: &Connection, thread: ThreadId, person: PersonId) -> Result<Marks, Error> {
+    let read = sql
+        .prepare_cached(
+            "SELECT later, seen, pinned FROM agents_views WHERE thread = ?1 AND person = ?2",
+        )?
+        .query_row(params![thread, person], |row| marks_at(row, 0))
+        .optional()?;
+    Ok(read.unwrap_or_default())
+}
+
+/// Each Person's marks of each of `threads` ([`Marks`]), in one query:
+/// what a list with no Person calling reads (#3425).
+pub fn marks_of(
+    sql: &Connection,
+    threads: &[ThreadId],
+) -> Result<HashMap<(ThreadId, PersonId), Marks>, Error> {
+    let mut read = sql.prepare_cached(
+        "SELECT thread, person, later, seen, pinned FROM agents_views
+         WHERE thread IN (SELECT value FROM json_each(?1))",
     )?;
-    Ok(())
-}
-
-/// Whether its Person took a mark off the Thread by hand: what a window
-/// kept of it before is theirs no longer (#853).
-pub fn cleared(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
-    Ok(sql
-        .query_row(
-            "SELECT cleared_at IS NOT NULL FROM agents_threads WHERE id = ?1",
-            params![thread],
-            |row| row.get(0),
-        )
-        .optional()?
-        .unwrap_or(false))
-}
-
-/// Keeps that its Person took a mark off the Thread by hand, at `at`.
-pub fn set_cleared(sql: &Connection, thread: ThreadId, at: i64) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_threads SET cleared_at = ?2 WHERE id = ?1",
-        params![thread, at],
-    )?;
-    Ok(())
+    let rows = read.query_map(params![json(&threads)?], |row| {
+        Ok(((row.get(0)?, row.get(1)?), marks_at(row, 2)?))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 pub fn usage(sql: &Connection, thread: ThreadId) -> Result<Option<Usage>, Error> {
@@ -509,29 +518,30 @@ pub fn evidence<T: DeserializeOwned>(
 }
 
 /// How many messages `?1`'s own Agent wrote its Person in the turns
-/// after the one they saw, in the order `seen` moves by (`rowid`), or in
+/// after the one `?2` saw, in the order `seen` moves by (`rowid`), or in
 /// its latest turn that began if none is seen (ADR 0187, decision 8). A
 /// turn another Task asked writes there, not to the Person: none of it
 /// counts.
 const UNREAD: &str = "SELECT COUNT(*) FROM agents_threads a
+    LEFT JOIN agents_views v ON v.thread = a.id AND v.person = ?2
     JOIN agents_turns t ON t.thread = a.id
     JOIN agents_items i ON i.turn = t.id
     WHERE a.id = ?1 AND t.opener <> 'asked'
-      AND CASE WHEN a.seen IS NULL
+      AND CASE WHEN v.seen IS NULL
           THEN t.rowid = (SELECT MAX(rowid) FROM agents_turns WHERE thread = ?1
               AND state NOT IN ('queued', 'withdrawn') AND opener <> 'asked')
-          ELSE t.rowid > (SELECT rowid FROM agents_turns WHERE id = a.seen)
+          ELSE t.rowid > (SELECT rowid FROM agents_turns WHERE id = v.seen)
       END
       AND i.sub IS NULL
       AND json_extract(i.author, '$.kind') = 'agent'
       AND json_extract(i.author, '$.id') = a.agent
       AND json_extract(i.body, '$.kind') = 'message'";
 
-/// Of an Arc, the messages its Person has not read ([`UNREAD`]).
-pub fn unread(sql: &Connection, arc: ThreadId) -> Result<u32, Error> {
+/// Of an Arc, the messages `person` has not read ([`UNREAD`]).
+pub fn unread(sql: &Connection, arc: ThreadId, person: PersonId) -> Result<u32, Error> {
     Ok(sql
         .prepare_cached(UNREAD)?
-        .query_row(params![arc], |row| row.get(0))?)
+        .query_row(params![arc, person], |row| row.get(0))?)
 }
 
 /// A Thread's summary, then its Agent.
@@ -733,7 +743,9 @@ pub fn idle_on(sql: &Connection, harness: &str) -> Result<Vec<ThreadId>, Error> 
         .collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
-/// A Thread's row: it, its Agent and parent, and the Person's marks.
+/// A Thread's row: it, its Agent and parent, and a Person's marks
+/// (`later`, `seen`, `archived`, `pinned`): the archive is everyone's,
+/// the rest the Person's own (#3425).
 pub type ThreadRow = (
     ThreadSummary,
     (AgentId, Option<ThreadId>),
@@ -741,34 +753,31 @@ pub type ThreadRow = (
 );
 
 /// The Project's Threads' rows, the latest first, or `only` that one;
-/// the latest `limit` of them and every pinned one, reading no more than
-/// those (#3279): each with its Agent and parent, and the Person's marks
-/// (`later`, `seen`, `archived`, `pinned`).
-/// What the list says of each is `listing`'s.
+/// the latest `limit` of them and every one `person` pinned, reading no
+/// more than those (#3279): each with its Agent and parent, and
+/// `person`'s marks. What the list says of each is `listing`'s.
 pub fn thread_rows(
     sql: &Connection,
     only: Option<ThreadId>,
     limit: Option<u16>,
+    person: Option<PersonId>,
 ) -> Result<Vec<ThreadRow>, Error> {
     // The Person's marks come with each row, not by a query of their own.
     let mut statement = sql.prepare(
-        "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent, later,
-                seen, archived, parent, copy, plan, kind, main, pinned
-         FROM agents_threads WHERE (?1 IS NULL OR id = ?1)
-           AND (?2 < 0 OR pinned IS NOT NULL OR id IN
+        "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent, parent,
+                archived, v.later, v.seen, v.pinned, copy, plan, kind, main
+         FROM agents_threads LEFT JOIN agents_views v ON v.thread = id AND v.person = ?3
+         WHERE (?1 IS NULL OR id = ?1)
+           AND (?2 < 0 OR v.pinned IS NOT NULL OR id IN
              (SELECT id FROM agents_threads ORDER BY updated_at DESC, id DESC LIMIT ?2))
          ORDER BY updated_at DESC, id DESC",
     )?;
     // -1: no limit, every row.
     let limit = limit.map_or(-1, i64::from);
-    let rows = statement.query_map(params![only, limit], |row| {
-        let marks = (
-            maybe_column(row, 6)?,
-            row.get(7)?,
-            maybe_column(row, 8)?,
-            row.get(14)?,
-        );
-        Ok((read_thread(row)?, (row.get(5)?, row.get(9)?), marks))
+    let rows = statement.query_map(params![only, limit, person], |row| {
+        let (later, seen, pinned) = marks_at(row, 8)?;
+        let marks = (later, seen, maybe_column(row, 7)?, pinned);
+        Ok((read_thread(row)?, (row.get(5)?, row.get(6)?), marks))
     })?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
@@ -1743,11 +1752,6 @@ pub fn rewind(sql: &Connection, thread: ThreadId, turn: TurnId, now: i64) -> Res
         &format!("DELETE FROM agents_items WHERE id IN ({items})"),
         params![thread, turn],
     )?;
-    // A seen that named one of them names none (ADR 0096, decision 2).
-    sql.execute(
-        &format!("UPDATE agents_threads SET seen = NULL WHERE id = ?1 AND seen IN ({LATER})"),
-        params![thread, turn],
-    )?;
     // Their sub-agents never happened in the session either; a nested one
     // has its root's turn, and its entries went with the items above.
     sql.execute(
@@ -1801,6 +1805,7 @@ pub fn delete_thread(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
         "DELETE FROM agents_sent WHERE turn IN (SELECT id FROM agents_turns WHERE thread = ?1)",
         "DELETE FROM agents_answers WHERE thread = ?1",
         "DELETE FROM agents_turns WHERE thread = ?1",
+        "DELETE FROM agents_views WHERE thread = ?1", // each Person's marks of it (#3425)
         "DELETE FROM agents_threads WHERE id = ?1",
     ] {
         sql.execute(each, params![thread])?;
@@ -2332,11 +2337,10 @@ pub fn asks(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
 /// in several: the latest.
 pub fn thread_of(sql: &Connection, agent: AgentId) -> Result<Option<ThreadId>, Error> {
     Ok(sql
-        .query_row(
+        .prepare_cached(
             "SELECT id FROM agents_threads WHERE agent = ?1 ORDER BY updated_at DESC LIMIT 1",
-            params![agent],
-            |row| row.get(0),
-        )
+        )?
+        .query_row(params![agent], |row| row.get(0))
         .optional()?)
 }
 
@@ -3105,7 +3109,7 @@ pub fn take_watchers(sql: &Connection, thread: ThreadId) -> Result<Vec<Place>, E
 /// holds a Thread's rows joins it, or a move leaves them behind. Its
 /// images' rows go apart ([`crate::moving::rows::thread_images`]), and the index of its
 /// messages is written again where they go ([`search`]).
-pub(crate) const THREAD_TABLES: [(&str, &str); 9] = [
+pub(crate) const THREAD_TABLES: [(&str, &str); 10] = [
     ("agents_threads", "id = ?1"),
     ("agents_turns", "thread = ?1"),
     ("agents_items", "thread = ?1"),
@@ -3119,6 +3123,8 @@ pub(crate) const THREAD_TABLES: [(&str, &str); 9] = [
     ("agents_subagents", "thread = ?1"),
     // Its Crews (ADR 0103).
     ("agents_crews", "thread = ?1"),
+    // Each Person's own marks of it (#3425).
+    ("agents_views", "thread = ?1"),
 ];
 
 /// Takes `thread` out of the module's tables, every row of it, and its
@@ -3156,7 +3162,11 @@ mod tests {
 
     /// The whole list, as `tasks` reads it with nothing asked.
     fn threads(sql: &Connection, doing: &AtWork) -> Result<Vec<ListedThread>, Error> {
-        listed(sql, doing, None, None)
+        let by = crate::starters::By {
+            person: None,
+            owner: PersonId::new(),
+        };
+        listed(sql, doing, (None, None), by)
     }
 
     /// The list of Tasks reads no Thread's every item: a Thread's latest
@@ -3189,7 +3199,7 @@ mod tests {
         assert!(read.contains("sqlite_autoindex_agents_items_1"), "{read}");
         assert!(!read.contains("agents_items_by_thread"), "{read}");
         // An Arc's unread, by its turns, then their items alone.
-        let read = plan(UNREAD, &[&"t"]);
+        let read = plan(UNREAD, &[&"t", &"p"]);
         assert!(read.contains("agents_turns_by_thread"), "{read}");
         assert!(read.contains("agents_items_by_turn"), "{read}");
         assert!(!read.contains("agents_items_by_thread"), "{read}");
@@ -3389,7 +3399,15 @@ mod tests {
             };
             insert_item(&sql, arc, &item, None).unwrap();
         };
-        let unread = || unread(&sql, arc).unwrap();
+        let unread = || unread(&sql, arc, person).unwrap();
+        // As `marks.rs` writes it.
+        let set_seen = |sql: &Connection, arc, turn: Option<TurnId>| {
+            sql.execute(
+                "INSERT INTO agents_views (thread, person, seen) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (thread, person) DO UPDATE SET seen = excluded.seen",
+                params![arc, person, turn],
+            )
+        };
 
         // The Person's words and the Agent's tool steps are none.
         let first = turn(2, Opener::Person);

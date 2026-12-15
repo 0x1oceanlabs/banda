@@ -41,7 +41,9 @@ use crate::rules::{self, Ending, Event};
 use crate::transcript::{Transcript, notice, offered, used};
 use crate::{emit, lanes, plain, queue, store, writer};
 use banda_harnesses::{Harness, Harnesses};
-use banda_kernel::{Effect, Error, ModuleProject, Outcome, Participant, Refusal, Settled, Tx};
+use banda_kernel::{
+    Effect, Error, ModuleProject, Outcome, Participant, PersonId, Refusal, Settled, Tx,
+};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -178,7 +180,7 @@ pub async fn start(
     }
     let fence = project.environment().fence();
     // Banda keeps a Thread Supervised for its Person, not its Agent.
-    let banda = Participant::Person(project.owner());
+    let banda = Participant::Person(banda(&project));
     let begun = project
         .write(move |tx| {
             let Some(turn) = store::turn(tx.sql(), start.turn)? else {
@@ -590,6 +592,13 @@ pub(crate) async fn works_in(
         })?;
     }
     Ok(there)
+}
+
+/// The Person Banda's own work is signed as, and whose marks those of a
+/// Task that acts for no Person are (#3425): the machine's owner, until
+/// Banda is a principal of its own (P3-3). The module's one door to them.
+pub(crate) fn banda(project: &ModuleProject) -> PersonId {
+    project.owner()
 }
 
 async fn work(

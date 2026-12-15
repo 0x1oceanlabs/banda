@@ -2,7 +2,7 @@
 //! wakes one before its time. Pure: the caller brings the time.
 
 use crate::model::{Fact, Later, TurnState, Until, Wake, WokeSeen};
-use banda_kernel::{Participant, Refusal};
+use banda_kernel::{Participant, PersonId, Refusal};
 use banda_look::later::LONGEST;
 
 /// Whether a Thread may be put off until `until` at `now`. One that asks
@@ -94,14 +94,18 @@ pub fn wake_of(fact: &Fact, author: Participant) -> Option<Wake> {
     }
 }
 
-/// Whether `by` wakes a Thread under `later` at `now`: it sleeps; the
-/// end of a turn wakes only one put off until it is done, and the end of
-/// what it waited on only one its Agent put off (ADR 0159).
-pub fn wakes(later: &Later, by: Wake, now: i64) -> bool {
+/// Whether `by`, as `author` says, wakes `person`'s `later` of a Thread
+/// at `now`: it sleeps; the end of a turn wakes only one put off until it
+/// is done, the end of what it waited on only one its Agent put off (ADR
+/// 0159), and a message only its writer's own and one an Agent put off,
+/// which whoever writes to it wakes (#3425).
+pub fn wakes(later: &Later, (by, author): (Wake, Participant), person: PersonId, now: i64) -> bool {
+    let agents = later.by.agent().is_some();
     asleep(later, now)
         && match by {
             Wake::Done => later.ends() == Until::Done,
-            Wake::Waited => later.by.agent().is_some(),
+            Wake::Waited => agents,
+            Wake::Message => author == Participant::Person(person) || agents,
             _ => true,
         }
 }
@@ -190,9 +194,10 @@ mod tests {
         let later = someday();
         assert_eq!(later.ends(), Until::Someday);
         assert!(asleep(&later, i64::MAX));
-        assert!(!wakes(&later, Wake::Done, NOW));
-        assert!(wakes(&later, Wake::Question, NOW));
-        assert!(wakes(&later, Wake::Woken, NOW));
+        let (person, agent) = (PersonId::new(), Participant::Agent(AgentId::new()));
+        assert!(!wakes(&later, (Wake::Done, agent), person, NOW));
+        assert!(wakes(&later, (Wake::Question, agent), person, NOW));
+        assert!(wakes(&later, (Wake::Woken, agent), person, NOW));
     }
 
     #[test]
@@ -270,9 +275,34 @@ mod tests {
         }
     }
 
-    /// What `fact` by `author` wakes a Thread under `later` for.
+    /// What `fact` by `author` wakes a Thread under its Person's `later`
+    /// for: the Person who writes, as here, its one.
     fn woken(later: &Later, fact: &Fact, author: Participant, now: i64) -> Option<Wake> {
-        wake_of(fact, author).filter(|by| wakes(later, *by, now))
+        let person = match author {
+            Participant::Person(person) => person,
+            _ => PersonId::new(),
+        };
+        wake_of(fact, author).filter(|by| wakes(later, (*by, author), person, now))
+    }
+
+    /// A message wakes the Later of the Person who writes it, and one an
+    /// Agent put off, which whoever writes to it wakes; not another
+    /// Person's own (#3425).
+    #[test]
+    fn a_message_wakes_its_writers_later_and_one_an_agent_set() {
+        let (writer, other) = (PersonId::new(), PersonId::new());
+        let by = (Wake::Message, Participant::Person(writer));
+        let theirs = until(Some(NOW + 60));
+        assert!(wakes(&theirs, by, writer, NOW));
+        assert!(!wakes(&theirs, by, other, NOW));
+        let agents = Later {
+            by: Participant::Agent(AgentId::new()),
+            ..theirs
+        };
+        assert!(wakes(&agents, by, other, NOW));
+        // Anything else wakes everyone's.
+        let asked = (Wake::Question, Participant::Agent(AgentId::new()));
+        assert!(wakes(&until(Some(NOW + 60)), asked, other, NOW));
     }
 
     #[test]

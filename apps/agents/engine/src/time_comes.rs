@@ -13,7 +13,7 @@
 use crate::model::{ThreadId, Wake, Woke};
 use crate::rules::later::asleep;
 use crate::{store, waits};
-use banda_kernel::{Error, EventFilter, Listener, Tx, now_ms};
+use banda_kernel::{Error, EventFilter, Listener, PersonId, Tx, now_ms};
 use rusqlite::Connection;
 use std::time::Duration;
 
@@ -54,8 +54,8 @@ pub async fn watch(mut heard: Listener) {
         let (due, waiting): (Vec<_>, Vec<_>) = timed.into_iter().partition(|&(_, at)| at <= now);
         // One write each, so one that fails leaves the others, and is
         // tried again on the next look.
-        for (thread, _) in due {
-            if let Err(error) = project.write(move |tx| comes(tx, thread)).await {
+        for (whose, _) in due {
+            if let Err(error) = project.write(move |tx| comes(tx, whose)).await {
                 tracing::warn!(%error, "a put-off Task did not wake at its time");
             }
         }
@@ -103,7 +103,11 @@ pub async fn watch(mut heard: Listener) {
         }
         // Until the next one's time, a new Later, or a minute: a timer
         // stops while the machine sleeps, and the wall clock does not.
-        let later = waiting.iter().chain(&ends).map(|&(_, at)| at - now);
+        let times = waiting
+            .iter()
+            .map(|&(_, at)| at)
+            .chain(ends.iter().map(|&(_, at)| at));
+        let later = times.map(|at| at - now);
         let next = later.filter(|&ms| ms > 0).min();
         let wait = next.map_or(LOOK, |ms| LOOK.min(Duration::from_millis(ms as u64)));
         match tokio::time::timeout(wait, heard.next()).await {
@@ -117,11 +121,12 @@ pub async fn watch(mut heard: Listener) {
 /// How long the host waits at most before it looks at the clock again.
 const LOOK: Duration = Duration::from_secs(60);
 
-/// `thread`'s time has come: it woke at that time, by `time`, as the one
-/// who put it off, and a failed turn it goes on with goes again, once. A
-/// Later that woke, or was put off again to a later time, stays as it is.
-fn comes(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
-    let Some(mut later) = store::later(tx.sql(), thread)? else {
+/// The time of `person`'s Later of `thread` has come: it woke at that
+/// time, by `time`, as the one who put it off, and a failed turn it goes
+/// on with goes again, once. A Later that woke, or was put off again to a
+/// later time, stays as it is.
+fn comes(tx: &mut Tx<'_>, (thread, person): Whose) -> Result<(), Error> {
+    let Some(mut later) = store::later(tx.sql(), thread, person)? else {
         return Ok(());
     };
     // Woken already, or put off again to a later time.
@@ -132,7 +137,8 @@ fn comes(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
         return Ok(());
     };
     let (by, resume) = (later.by, later.resume.take());
-    crate::laters::woke(tx, by, thread, later, Woke { at, by: Wake::Time })?;
+    let woke = Woke { at, by: Wake::Time };
+    crate::laters::woke(tx, by, (thread, person), later, woke)?;
     // Refused, it is not tried again: the Later has gone on once.
     if let Some(turn) = resume
         && let Err(error) = crate::retry(tx, by, turn)
@@ -142,13 +148,17 @@ fn comes(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
     Ok(())
 }
 
-/// Each put-off Thread with a time that has yet to wake, with its time.
-fn timed(sql: &Connection) -> Result<Vec<(ThreadId, i64)>, Error> {
+/// A Later, by its Thread and whose it is (#3425).
+type Whose = (ThreadId, PersonId);
+
+/// Each Later with a time that has yet to wake, with its time: every
+/// Person's.
+fn timed(sql: &Connection) -> Result<Vec<(Whose, i64)>, Error> {
     let mut statement = sql.prepare(
-        "SELECT id, json_extract(later, '$.until') FROM agents_threads
+        "SELECT thread, person, json_extract(later, '$.until') FROM agents_views
          WHERE json_extract(later, '$.until') IS NOT NULL
            AND json_extract(later, '$.woke') IS NULL",
     )?;
-    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    let rows = statement.query_map([], |row| Ok(((row.get(0)?, row.get(1)?), row.get(2)?)))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }

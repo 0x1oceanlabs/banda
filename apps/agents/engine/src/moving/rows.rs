@@ -26,6 +26,13 @@ struct TableRows {
     rows: Vec<Vec<rusqlite::types::Value>>,
 }
 
+impl TableRows {
+    /// Where its column `name` is.
+    fn at(&self, name: &str) -> Option<usize> {
+        self.columns.iter().position(|named| named == name)
+    }
+}
+
 /// A Thread's rows as another machine's engine reads them (ADR 0116,
 /// decision 4): each table by its name, its columns, and each value by
 /// its kind, a blob in base64.
@@ -262,6 +269,32 @@ impl ThreadRows {
         self
     }
 
+    /// These rows without what each Person saw of the Thread (#3425): a
+    /// row of marks that held only that is none.
+    pub fn unseen(mut self) -> ThreadRows {
+        use rusqlite::types::Value;
+        if let Some(views) = self.views()
+            && let Some(seen) = views.at("seen")
+        {
+            let others = ["later", "cleared_at", "pinned"].map(|name| views.at(name));
+            views
+                .rows
+                .iter_mut()
+                .for_each(|row| row[seen] = Value::Null);
+            let marked =
+                |row: &Vec<Value>| others.iter().flatten().any(|&at| row[at] != Value::Null);
+            views.rows.retain(marked);
+        }
+        self
+    }
+
+    /// The rows of each Person's marks of the Thread (`agents_views`).
+    fn views(&mut self) -> Option<&mut TableRows> {
+        self.0
+            .iter_mut()
+            .find(|table| table.table == "agents_views")
+    }
+
     /// These rows with the Thread's queue held, when a turn waits in it
     /// and nothing held it, and whether they changed so. A Thread arrives
     /// so where it moves: the turns that wait start only once it left
@@ -323,7 +356,38 @@ impl ThreadRows {
                 }
             }
         }
+        if let Participant::Person(person) = person {
+            self.views_as(person);
+        }
         Ok(self)
+    }
+
+    /// Each Person's marks in these rows `person`'s (#3425), as
+    /// [`ThreadRows::persons_as`] names them: one row, each mark the first
+    /// one kept, and what they saw the newest turn.
+    fn views_as(&mut self, person: banda_kernel::PersonId) {
+        use rusqlite::types::Value;
+        let Some(views) = self.views() else { return };
+        let (Some(whose), Some(seen)) = (views.at("person"), views.at("seen")) else {
+            return;
+        };
+        let mut rows = std::mem::take(&mut views.rows).into_iter();
+        let Some(mut one) = rows.next() else { return };
+        for row in rows {
+            for (column, value) in row.into_iter().enumerate() {
+                // A seen names a turn, a UUIDv7: the newest is the greatest.
+                let newer = column == seen
+                    && match (&value, &one[seen]) {
+                        (Value::Text(new), Value::Text(old)) => new > old,
+                        _ => false,
+                    };
+                if newer || one[column] == Value::Null {
+                    one[column] = value;
+                }
+            }
+        }
+        one[whose] = Value::Text(person.to_string());
+        views.rows.push(one);
     }
 
     /// These rows, come from another machine, each word they hold for
@@ -498,7 +562,7 @@ pub fn keep_images(sql: &Connection, images: &[ImageRow]) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use banda_kernel::AgentId;
+    use banda_kernel::{AgentId, PersonId};
 
     #[test]
     fn a_thread_takes_the_files_kept_for_its_persons_messages_named_as_json_writes_them() {
@@ -615,5 +679,54 @@ mod tests {
         assert_eq!(read(1, 1)["answered_by"], here);
         assert_eq!(read(2, 0), here);
         assert_eq!(read(2, 1), serde_json::json!({ "kind": "tool" }));
+    }
+
+    /// The marks each Person kept of a Thread from another machine are this
+    /// one's Person's (#3425): one row, each mark kept, and what they saw
+    /// the newest turn.
+    #[test]
+    fn a_thread_from_another_machine_takes_its_persons_marks_as_this_ones() {
+        use rusqlite::types::Value;
+        let (there, other, here) = (PersonId::new(), PersonId::new(), PersonId::new());
+        let (older, newer) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+        let text = |text: String| Value::Text(text);
+        let thread = text(ThreadId::new().to_string());
+        let rows = |rows| {
+            ThreadRows(vec![TableRows {
+                table: "agents_views",
+                columns: ["thread", "person", "seen", "later", "cleared_at", "pinned"]
+                    .map(str::to_owned)
+                    .to_vec(),
+                rows,
+            }])
+        };
+        let came = rows(vec![
+            vec![
+                thread.clone(),
+                text(there.to_string()),
+                text(older.to_string()),
+                text("{}".to_owned()),
+                Value::Null,
+                Value::Null,
+            ],
+            vec![
+                thread.clone(),
+                text(other.to_string()),
+                text(newer.to_string()),
+                Value::Null,
+                Value::Integer(5),
+                Value::Integer(7),
+            ],
+        ]);
+        let moved = came.persons_as(Participant::Person(here)).unwrap();
+        let one = vec![
+            thread,
+            text(here.to_string()),
+            text(newer.to_string()),
+            text("{}".to_owned()),
+            Value::Integer(5),
+            Value::Integer(7),
+        ];
+        assert_eq!(moved, rows(vec![one]));
     }
 }

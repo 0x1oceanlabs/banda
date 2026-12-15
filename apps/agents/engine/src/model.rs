@@ -8,7 +8,7 @@ mod list;
 pub use crate::sent::{SentBody, SentState, SentTo};
 pub use arcs::*;
 use banda_kernel::ProjectId;
-use banda_kernel::{AgentId, Participant};
+use banda_kernel::{AgentId, Participant, PersonId};
 pub use form::*;
 pub use later::*;
 pub use list::*;
@@ -1596,12 +1596,12 @@ pub struct ListedThread {
     #[ts(as = "Option<Vec<WaitsOn>>", optional)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waits: Vec<WaitsOn>,
-    /// Its latest Later (ADR 0074), asleep or woken.
+    /// The reader's own latest Later (ADR 0074; #3425), asleep or woken.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub later: Option<Later>,
-    /// The latest of its turns that ended which its Person saw (ADR
-    /// 0096). It moves forward only; none until they see one, and none
+    /// The latest of its turns that ended which the Person who reads the
+    /// list saw (ADR 0096; their own, #3425). It moves forward only; none until they see one, and none
     /// again once they mark it unread or a rewind takes that turn out.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1612,15 +1612,15 @@ pub struct ListedThread {
     #[ts(optional, as = "Option<u32>")]
     #[serde(default, skip_serializing_if = "unread_none")]
     pub unread: u32,
-    /// When its Person archived it (ADR 0096), unless they brought it
-    /// back or put it off since. It is archived only while it neither
+    /// When its Person archived it (ADR 0096), for everyone in it, unless
+    /// one brought it back or put it off since. It is archived only while it neither
     /// works nor asks and nothing happened in it after: `updated_at <=
     /// archived.at`, both the host's times.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived: Option<Archived>,
-    /// When its Person pinned it, in the host's milliseconds (#3205,
-    /// `marks::pin`): the window keeps Pinned in this order. Left out
+    /// When the reader pinned it, in the host's milliseconds (#3205,
+    /// `marks::pin`; #3425): the window keeps Pinned in this order. Left out
     /// when it is not pinned.
     #[ts(optional, type = "number")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1955,6 +1955,10 @@ pub enum Fact {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         resume: Option<TurnId>,
+        /// Whose mark it is (#3425); none in a fact from before.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<PersonId>,
     },
     /// A put-off Thread woke, before its time or as it came.
     #[serde(rename = "thread.woke")]
@@ -1967,24 +1971,48 @@ pub enum Fact {
         #[ts(optional, type = "number")]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<i64>,
+        /// Whose mark it is (#3425); none in a fact from before.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<PersonId>,
     },
     /// The Person saw the Thread wake by itself, or dismissed that it
     /// did: its Later's `woke_seen` is `seen` now. Like each of the
     /// Person's marks below, it moves the Thread nowhere in a list.
     #[serde(rename = "thread.woke_seen")]
-    ThreadWokeSeen { thread: ThreadId, seen: WokeSeen },
+    ThreadWokeSeen {
+        thread: ThreadId,
+        seen: WokeSeen,
+        /// Whose mark it is (#3425); none in a fact from before.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<PersonId>,
+    },
     /// The Person saw `turn`, which ended, settled (ADR 0096): it is the
     /// Thread's `seen` now. Like each of the Person's marks below, it
     /// moves the Thread nowhere in a list.
     #[serde(rename = "thread.seen")]
-    ThreadSeen { thread: ThreadId, turn: TurnId },
+    ThreadSeen {
+        thread: ThreadId,
+        turn: TurnId,
+        /// Whose mark it is (#3425); none in a fact from before.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<PersonId>,
+    },
     /// The Person marked the Thread unread: it has no `seen`, so its
     /// latest turn calls them again.
     #[serde(rename = "thread.unseen")]
-    ThreadUnseen { thread: ThreadId },
-    /// The Person archived the Thread (ADR 0096): it is put away until
-    /// something new happens in it, and loses its pin (#3205). Its
-    /// `archived.at` is the event's own `at`.
+    ThreadUnseen {
+        thread: ThreadId,
+        /// Whose mark it is (#3425); none in a fact from before.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<PersonId>,
+    },
+    /// The Person archived the Thread (ADR 0096): it is put away for
+    /// everyone in it until something new happens in it, and loses every
+    /// pin (#3205). Its `archived.at` is the event's own `at`.
     #[serde(rename = "thread.archived")]
     ThreadArchived { thread: ThreadId },
     /// The Thread left Archive: its Person brought it back, or a Later
@@ -1994,7 +2022,14 @@ pub enum Fact {
     /// The Person pinned the Thread, or took its pin off (#3205,
     /// `marks::pin`). A pin's moment is the event's own `at`.
     #[serde(rename = "thread.pinned")]
-    ThreadPinned { thread: ThreadId, pinned: bool },
+    ThreadPinned {
+        thread: ThreadId,
+        pinned: bool,
+        /// Whose mark it is (#3425); none in a fact from before.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<PersonId>,
+    },
     /// A window moved the marks it kept of the Project's Threads to their
     /// host, once (`agents.import_marks`, ADR 0096, decision 9). It names
     /// no Thread: a list reads itself again.

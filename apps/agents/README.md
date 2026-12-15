@@ -800,17 +800,43 @@ PR.
   again for what its latest turn tells (`tells`); its waking seen, it
   waits for that word. A Task its engine says nothing of,
   as one older than the word, rests and is open.
+- **Each Person's own marks** (#3425). What a Person saw of a Task,
+  their Later, their pin and when they last took a mark off by hand are
+  theirs: a row of `agents_views (thread, person, seen, later,
+  cleared_at, pinned)`, keyed by both. `marks.rs` is its one writer
+  (`laters.rs` writes a Later through it; the architecture test holds
+  that, and that no other file names the old columns of
+  `agents_threads`). Whose row a call reads and writes is one rule,
+  `starters::whose`: the Person who calls, as this machine names them
+  (`Call::person`); for an Agent or no caller, the Person the Task acts
+  for, else the machine's owner. A list reads its reader's row with each
+  Task's. Where no Person calls, as where a Task stands
+  (`thread.stands`), each Task shows its own Person's marks, and the
+  owner's pins decide which Tasks past the limit are kept. What wakes a Later (`heard`, `waited`, its
+  time, an archive) walks every Person's, but a message wakes only its
+  writer's and those an Agent set. The archive stays the Task's, shared
+  by everyone in it: a window's archive moved to the host takes no Task
+  any Person took a mark off. A deleted Task's rows go with it
+  (`store::delete_thread`).
+  The mark facts (`thread.seen`, `unseen`, `pinned`, `later`, `woke`,
+  `woke_seen`) name whose they are (`person`); an older one names none.
+  The rows travel with a moved Task, as `store::THREAD_TABLES` names
+  the table; to another machine they become one row, its Person's there
+  (`ThreadRows::persons_as`). The marks `agents_threads` kept before
+  move, in the engine's first write as it opens a Project
+  (`marks::moved_in`), to the row of the Person each Task acts for, else
+  the owner's, and the old columns are emptied.
 - **A pin.** The Person pins a Task, or an Agent of a Project they
   trust does (`agents.pin`, the right `Manage`; #3205): its row and its
   card say since when (`pinned`, the host's time), and the new window
   keeps it in Pinned in that order. It moves no Task and is no stand:
   a pinned Task stands where it stands. Pinned again, it keeps its
-  moment; archived, it loses its pin where the archive is written
-  (`store::set_archived`), as what is put away is not kept at hand, and
-  one in Archive is refused a pin (`rules::archive::may_pin`); put off,
-  it keeps it. Only `marks.rs` pins (`store::set_pinned`, held by the
-  architecture test) and says `thread.pinned`; the pin moves with the
-  Task's rows. The window
+  moment; archived, it loses every Person's pin as the archive is
+  written (`marks::archive`), as what is put away is not kept at hand,
+  and one in Archive is refused a pin (`rules::archive::may_pin`); put
+  off, it keeps it. Only `marks.rs` pins (held by the architecture
+  test) and says `thread.pinned`; the pin moves with the Task's rows.
+  The window
   sends it as it sends a mark (`sent.ts`, `agents.pin-task`), and draws
   no row of it in the old window's frame (ADR 0188, decision 7).
 - **What a Task at work shows.** A usage limit that holds it, that it
