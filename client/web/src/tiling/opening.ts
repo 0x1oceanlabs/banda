@@ -36,6 +36,7 @@ import type { RowRefusal } from "./engine"
 import {
   bring,
   current,
+  type Entry,
   entries,
   find,
   focusEntry,
@@ -150,16 +151,7 @@ export function placed(
   const shown = how.again
     ? undefined
     : entries(workspaces).find((entry) => samePane(entry, wanted, identityOf))
-  if (shown && update && !samePane(shown, wanted))
-    return {
-      command: {
-        method: "workspaces.update",
-        params: { pane: shown.id, args: pane.args },
-      },
-      want: shown.id,
-    }
-  if (shown)
-    return how.focus === false ? undefined : focusEntry(workspaces, shown.id)
+  if (shown) return toShown(workspaces, shown, wanted, update, how.focus)
   if (how.place !== undefined) return opening(workspaces, project, pane, how)
   const plan = asking(workspaces, wanted, {
     ...saidOf(project, pane, placing),
@@ -168,6 +160,27 @@ export function placed(
     via,
   })
   return how.focus === false ? { ...plan, focus: false } : plan
+}
+
+/** To a Pane already `shown`: with `update`, it takes the args wanted
+ * first, as a file's Pane the line a link names; else it gets the focus,
+ * unless `focus` is false. */
+function toShown(
+  workspaces: Workspaces,
+  shown: Entry,
+  wanted: { project: ProjectId; pane: PaneState },
+  update?: true,
+  focus?: boolean
+): Step {
+  if (update && !samePane(shown, wanted))
+    return {
+      command: {
+        method: "workspaces.update",
+        params: { pane: shown.id, args: wanted.pane.args },
+      },
+      want: shown.id,
+    }
+  return focus === false ? undefined : focusEntry(workspaces, shown.id)
 }
 
 /** What the window says of a Pane the engine places, beside where the
@@ -300,16 +313,7 @@ export function openingHere(
     samePane(entry, wanted, identityOf)
   )
   const mine = shown.find((entry) => groupOf(workspaces, entry.id) === group)
-  if (mine)
-    return samePane(mine, wanted)
-      ? focusEntry(workspaces, mine.id)
-      : {
-          command: {
-            method: "workspaces.update",
-            params: { pane: mine.id, args: pane.args },
-          },
-          want: mine.id,
-        }
+  if (mine) return toShown(workspaces, mine, wanted, true)
   return placed(workspaces, project, pane, placing, {
     from,
     via: "click",
