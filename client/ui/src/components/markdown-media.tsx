@@ -156,12 +156,14 @@ function LocalMedia({ path, alt }: { path: string; alt: string }) {
         type="button"
         aria-label={`Quick Look ${name}`}
         onClick={(event) => {
-          // Its steps start from its row's Quick Look.
-          lookedFrom(
+          // Its steps start from its row's Quick Look, which takes the
+          // keys as a press of it would.
+          const opener =
             event.currentTarget.parentElement?.querySelector<HTMLElement>(
               "[data-quick-look]"
             ) ?? null
-          )
+          opener?.focus({ preventScroll: true })
+          lookedFrom(opener)
           look()
         }}
         className="block max-w-full cursor-zoom-in rounded-control focus-visible:ring-2 focus-visible:ring-ring"
