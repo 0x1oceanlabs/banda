@@ -107,6 +107,10 @@ the same PR.
     ranges; one Chromium cannot play shows its facts and its app;
   - a page, HTML or an SVG document: a frame of the sandbox host,
     `app://preview`, its source a toggle away;
+  - a CSV or a TSV: rows under a header that stays, only those in view
+    read and parsed; once read whole, and up to 8 MiB, a header's click
+    sorts them, up, down, then not, numbers by their values, a sort the
+    Pane keeps and the file never takes;
   - anything else, and what reads as binary: its facts.
 
   It follows `files.watch` on the file's folder, reads again as it
