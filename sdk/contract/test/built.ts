@@ -69,7 +69,7 @@ const AGENTS = ["BANDA_TOKEN", "BANDA_ENGINE", "BANDA_PROJECT", "BANDA_SPACE"]
 
 /** Where gh takes a token from, as platform/harnesses/engine/src/github.rs
  * names them: an Agent's shell in a trusted Project has its Person's. */
-const GITHUB = [
+export const GITHUB = [
   "GH_TOKEN",
   "GITHUB_TOKEN",
   "GH_ENTERPRISE_TOKEN",
