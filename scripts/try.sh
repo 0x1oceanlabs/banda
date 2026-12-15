@@ -21,6 +21,9 @@
 # that started it (ADR 0086, decision 7).
 #
 #   --real        the engine offers Claude Code and Codex, as Banda does
+#   --github      the trial has the Person's GitHub sign-in, as Banda does:
+#                 without it gh is signed out there, so nothing driven in
+#                 it reads or writes GitHub as the Person (#3661)
 #   --fresh       forget the trial's Projects and settings first
 #   --no-build    start what was built last, without building
 #   --hidden      no window on the screen, nor its notices and sounds: it
@@ -46,10 +49,11 @@ trials=$BANDA_TRIALS
 fail() { echo "try.sh: $*" >&2; exit 2; }
 step() { printf '\n== %s\n' "$*"; }
 
-real=0 fresh=0 build=1 hidden=0 detach=0 stop=0 list=0 forget=0 tree=
+real=0 github=0 fresh=0 build=1 hidden=0 detach=0 stop=0 list=0 forget=0 tree=
 for arg in "$@"; do
   case "$arg" in
     --real) real=1 ;;
+    --github) github=1 ;;
     --fresh) fresh=1 ;;
     --no-build) build=0 ;;
     --hidden) hidden=1 ;;
@@ -226,6 +230,14 @@ cd "$desktop"
 unset APPIMAGE APPDIR ARGV0 OWD ELECTRON_RUN_AS_NODE
 export BANDA_ROOT=$trial/root BANDA_DATA=$trial/data BANDA_STATE=$trial/state \
   BANDA_CONFIG=$trial/config BANDA_CACHE=$trial/cache BANDA_PROGRAM=$trial/bin/banda
+# gh signed out, unless asked: no token in a variable, and a gh folder of
+# the trial's own, empty, so the engine (kernel/system/src/gh.rs) and the
+# gh it runs find no sign-in, and the keyring is not asked.
+if ! ((github)); then
+  unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
+  mkdir -p "$trial/gh"
+  export GH_CONFIG_DIR=$trial/gh
+fi
 # Chromium writes the port it took in the window's profile, for drive.mjs.
 port=$trial/state/window/DevToolsActivePort
 rm -f "$port"
