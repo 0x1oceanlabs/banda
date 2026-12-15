@@ -7,9 +7,11 @@ import { useEffect, useRef, useState } from "react"
 import type { ProjectFile } from "@banda/core/react"
 import type { Question } from "@banda/contract/browser"
 import { Button } from "@banda/ui/components/button"
+import { toast } from "@banda/ui/components/sonner"
 import { Spinner } from "@banda/ui/components/spinner"
 import { isMac } from "@banda/ui/lib/keys"
 import { cn } from "@banda/ui/lib/utils"
+import { problem } from "@banda/ui/lib/words"
 import {
   buttonOf,
   Clicks,
@@ -32,7 +34,7 @@ import {
   Stopped,
   Words,
 } from "./Glass"
-import { PageChooser } from "./PageChooser"
+import { filesOf, PageChooser, useDropping } from "./PageChooser"
 import { PageDialog } from "./PageDialog"
 import { useTitleOf } from "./threads"
 import { type Watch } from "./use-watch"
@@ -54,7 +56,9 @@ import { gettingWords, overWords, placed } from "./watching"
  * pressed, a paste as the clipboard's text, and what an input method or
  * a phone's keyboard writes there as text. A key the window takes never
  * comes here: its router hears it first (`window/keys.ts`), so Banda's
- * keys and the browser's work over the picture as over a page.
+ * keys and the browser's work over the picture as over a page. Rows of
+ * Files of the tab's machine dropped on the picture are dropped on the
+ * page there (#3610).
  */
 export function Watched({
   watch: { told, fit, picture, did, answer },
@@ -108,6 +112,7 @@ export function Watched({
   /** What the field held as it was read last. */
   const held = useRef(HELD)
   const acts = told.phase === "live" && !away && fit !== null
+  const [dropping, dropped] = useDropping(acts)
   // A phone's keyboard comes up while the page's focus is where one
   // types, and goes as it leaves (slice 3, pick 3).
   const keyboard = phone && told.typing && acts
@@ -218,7 +223,10 @@ export function Watched({
         </Words>
       )}
       <div
-        className={cn("absolute touch-none", !fit && "invisible")}
+        className={cn(
+          "absolute touch-none data-over:ring-2 data-over:ring-primary",
+          !fit && "invisible"
+        )}
         style={
           fit
             ? {
@@ -255,6 +263,15 @@ export function Watched({
             dy: event.deltaY * by,
             mods: modsOf(event),
           })
+        }}
+        {...dropping}
+        onDrop={(event) => {
+          dropped(event)
+          const to = acts && at(event, false)
+          if (!to) return
+          const files = filesOf(event.dataTransfer, machine, across)
+          if ("why" in files) return void toast.warning(files.why)
+          void said(answer({ kind: "drop", ...to, files: [...files] }))
         }}
         onTouchStart={(event) => touch(event, "start")}
         onTouchMove={(event) => touch(event, "move")}
@@ -404,3 +421,9 @@ export function Watched({
 /** How many of the page's pixels a wheel that turns by lines turns a
  * line. */
 const LINE = 16
+
+/** Says in a toast why an act on a machine's tab was not done, in its
+ * machine's words. */
+export function said(act: Promise<unknown>): Promise<unknown> {
+  return act.catch((error: unknown) => toast.warning(problem(error)))
+}

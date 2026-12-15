@@ -1159,11 +1159,11 @@ impl Machine {
     }
 }
 
-/// The files the Person gives a page's chooser reach the driver as Files
-/// reads them for that Person: a relative path from the Project's
-/// folder, whole (#3559).
+/// The files the Person gives a page's chooser, or drops on the page,
+/// reach the driver as Files reads them for that Person: a relative path
+/// from the Project's folder, whole (#3559, #3610).
 #[tokio::test]
-async fn the_files_given_a_page_s_chooser_are_read_from_the_project_s_folder() {
+async fn the_files_given_a_page_s_chooser_or_dropped_on_it_are_read_from_the_project_s_folder() {
     let machine = Machine::new().await;
     let tab = machine.opened_by(AgentId::new()).await;
     let mut watch = machine.watch(tab).await.unwrap();
@@ -1171,17 +1171,23 @@ async fn the_files_given_a_page_s_chooser_are_read_from_the_project_s_folder() {
         told(&mut watch).await.unwrap();
     }
     let id = machine.watch_id();
-    let files = json!([{ "kind": "files", "chooser": "c1", "files": ["notes.txt"] }]);
+    // So are those dropped on the page (#3610).
+    let files = json!([
+        { "kind": "files", "chooser": "c1", "files": ["notes.txt"] },
+        { "kind": "drop", "x": 10.5, "y": 20, "files": ["shot.png"] },
+    ]);
     let acts = json!({ "tab": tab, "watch": id, "inputs": files });
     machine.person("browser.input", acts).await.unwrap();
     let heard = machine.heard().pop().unwrap();
-    let given = heard["params"]["inputs"][0]["files"][0].as_str().unwrap();
-    let given = std::path::Path::new(given);
-    assert!(
-        given.is_absolute() && given.ends_with("notes.txt"),
-        "{given:?}"
-    );
+    for (input, name) in [(0, "notes.txt"), (1, "shot.png")] {
+        let given = heard["params"]["inputs"][input]["files"][0]
+            .as_str()
+            .unwrap();
+        let given = std::path::Path::new(given);
+        assert!(given.is_absolute() && given.ends_with(name), "{given:?}");
+    }
     assert_eq!(heard["params"]["inputs"][0]["chooser"], "c1");
+    assert_eq!(heard["params"]["inputs"][1]["x"], 10.5);
 }
 
 /// A click of the left button at a place, as a Pane sends it.

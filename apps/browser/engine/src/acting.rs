@@ -77,6 +77,10 @@ pub enum Input {
     /// id as the watch told it: the machine's `files`, which the engine
     /// reads as Files does for them, or none, which cancels it (#3559).
     Files { chooser: String, files: Vec<String> },
+    /// The machine's `files`, dropped on the page at a place: the page
+    /// hears them dropped there, as from its own system. The engine reads
+    /// them as Files does for them, as a chooser's (#3610).
+    Drop { x: f64, y: f64, files: Vec<String> },
     /// Fingers on a phone's page. `points` are those on it after this,
     /// as DOM's `TouchEvent.touches`: none once the last one lifted.
     Touch {
@@ -136,12 +140,12 @@ pub struct TouchPoint {
 }
 
 impl Acts {
-    /// Reads the files a page's chooser is given as Files reads them for
-    /// the Person who calls (#3559): inside the Project's folder, but for
-    /// an admin, and whole.
+    /// Reads the files a page's chooser is given, or dropped on it, as
+    /// Files reads them for the Person who calls (#3559, #3610): inside
+    /// the Project's folder, but for an admin, and whole.
     pub(crate) fn reach(&mut self, call: &Call) -> Result<(), Refusal> {
         for input in &mut self.inputs {
-            let Input::Files { files, .. } = input else {
+            let (Input::Files { files, .. } | Input::Drop { files, .. }) = input else {
                 continue;
             };
             for file in files.iter_mut() {

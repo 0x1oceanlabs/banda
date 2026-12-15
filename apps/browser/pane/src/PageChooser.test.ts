@@ -17,21 +17,19 @@ function rows(...files: { project: string; path: string }[]): DataTransfer {
   } as unknown as DataTransfer
 }
 
-test("a page's chooser takes rows of Files of the tab's machine, as many as it takes (#3559)", () => {
-  const one = { id: "c1", multiple: false }
+test("a page's chooser, or the page itself, takes rows of Files of the tab's machine, as many as it takes (#3559, #3610)", () => {
   const notes = { project, path: "/srv/p1/notes.txt" }
-  expect(filesOf(rows(notes), one, "arc", across)).toEqual([
+  expect(filesOf(rows(notes), "arc", across, true)).toEqual([
     "/srv/p1/notes.txt",
   ])
-  expect(filesOf(rows(notes, notes), one, "arc", across)).toEqual({
+  expect(filesOf(rows(notes, notes), "arc", across, true)).toEqual({
     why: "This page takes one file here.",
   })
-  const many = { id: "c2", multiple: true }
-  expect(filesOf(rows(notes, notes), many, "arc", across)).toHaveLength(2)
-  expect(
-    filesOf(rows({ project: "p2", path: "/a" }), many, "arc", across)
-  ).toEqual({ why: "That file is on this Mac, not on arc" })
-  expect(filesOf(rows(), many, "arc", across)).toEqual({
+  expect(filesOf(rows(notes, notes), "arc", across)).toHaveLength(2)
+  expect(filesOf(rows({ project: "p2", path: "/a" }), "arc", across)).toEqual({
+    why: "That file is on this Mac, not on arc",
+  })
+  expect(filesOf(rows(), "arc", across)).toEqual({
     why: "Only rows of Files on arc go to this page.",
   })
 })
