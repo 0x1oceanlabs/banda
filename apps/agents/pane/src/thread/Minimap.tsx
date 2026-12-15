@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react"
 import { useMessageScroller } from "@banda/ui/components/message-scroller"
+import { cn } from "@banda/ui/lib/utils"
 import { AT_END, OWN, rowOf } from "./ScrollPlace"
 
 /** From this many messages a Thread is long enough for a minimap. */
@@ -27,15 +28,17 @@ export function stepTo(tops: number[], by: -1 | 1): number | undefined {
  * A minimap of what the Person sent, as T3 Code's (ADR 0010, decision
  * 9): a mark for each message down the Thread's edge, which names it and
  * goes to it. Inside the Thread's message scroller, in a lane of its own
- * by the scrollbar, in the outer half of the Thread's side room, so a
- * mark never touches a bubble's edge (ADR 0058). The keys go the same
+ * in the gutter (ADR 0058). In a Task card, the left edge reveals the
+ * marks on hover or keyboard focus. The keys go the same
  * way, in a Thread of any length: to the message before, or to the one
  * after and, past the last, to the Thread's end.
  */
 export function Minimap({
+  card,
   messages,
   viewport,
 }: {
+  card: boolean
   messages: { id: string; text: string }[]
   viewport: React.RefObject<HTMLElement | null>
 }) {
@@ -80,7 +83,12 @@ export function Minimap({
   return (
     <nav
       aria-label="Your messages"
-      className="absolute top-1/2 right-1.5 z-10 flex h-[min(60%,calc(var(--marks)*0.75rem))] -translate-y-1/2 flex-col"
+      className={cn(
+        "absolute top-1/2 z-10 flex h-[min(60%,calc(var(--marks)*0.75rem))] -translate-y-1/2 flex-col",
+        card
+          ? "left-0 w-4 opacity-0 transition-opacity duration-(--dur-fast) focus-within:opacity-100 motion-reduce:transition-none [&:hover]:opacity-100"
+          : "right-1.5"
+      )}
       style={{ "--marks": messages.length } as React.CSSProperties}
     >
       {messages.map(({ id, text }) => {
@@ -90,13 +98,31 @@ export function Minimap({
             key={id}
             type="button"
             aria-label={said}
-            title={said}
-            className="group/mark flex min-h-0.5 flex-1 items-center justify-end outline-none"
-            onClick={() =>
+            title={card ? undefined : said}
+            className={cn(
+              "group/mark flex min-h-0.5 flex-1 items-center outline-none",
+              card ? "relative min-h-0 pl-1.5" : "justify-end"
+            )}
+            onClick={(event) => {
+              if (card && event.detail) event.currentTarget.blur()
               scrollToMessage(id, { align: "start", behavior: "smooth" })
-            }
+            }}
           >
-            <span className="h-0.5 w-1.5 rounded-full bg-muted-foreground/40 transition-all group-hover/mark:w-2.5 group-hover/mark:bg-foreground group-focus-visible/mark:w-2.5 group-focus-visible/mark:bg-ring" />
+            <span
+              className={cn(
+                "h-0.5 w-1.5 rounded-full bg-muted-foreground/40 group-focus-visible/mark:bg-ring",
+                card
+                  ? "origin-left transition-transform group-focus-visible/mark:scale-x-150 group-[:hover]/mark:scale-x-150 group-[:hover]/mark:bg-foreground motion-reduce:transition-none"
+                  : "transition-all group-hover/mark:w-2.5 group-hover/mark:bg-foreground group-focus-visible/mark:w-2.5"
+              )}
+            />
+            {card && (
+              <span
+                aria-hidden
+                data-tip={said}
+                className="pointer-events-none absolute left-full ml-2 hidden w-max max-w-[min(var(--container-xs),80cqw)] rounded-control bg-popover px-2.5 py-1.5 text-left text-meta wrap-anywhere text-popover-foreground shadow-float ring-1 ring-foreground/10 group-[:hover]/mark:block before:content-[attr(data-tip)] [nav:not(:hover)_button:focus-visible_&]:block"
+              />
+            )}
           </button>
         )
       })}

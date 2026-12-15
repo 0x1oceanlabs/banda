@@ -761,6 +761,12 @@ PR.
   wide: narrower than one that keeps them centred, they move left for
   it and keep their width (`DETAILS_BESIDE`, `--chat-left`). A Harness's own list of
   one turn is Steps, below.
+- **Moving through a Task.** The button to the end stays centred on
+  the composer when the Plan shifts the column. On the new Task card,
+  the marks for the Person's messages appear on the left with hover or
+  keyboard focus. The scrollbar on the right fades after scrolling and
+  takes no room from the text. The old window keeps its native scrollbar
+  and marks.
 - **Where a Task stands.** Its Person's turn, open, at work, put off
   until Later or archived, and why when it is their turn: it asks, it
   failed, it is done, it woke, a step of its Plan waits (ADR 0169). One

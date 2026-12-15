@@ -2,6 +2,7 @@
  * follows the live edge (ADR 0058, ADR 0091). A sub-agent's Pane draws its
  * lane with it (ADR 0103, decision 21). */
 import { useCallback, useEffect, useMemo, useRef } from "react"
+import { useHere } from "@banda/core/react"
 import type { Item, Subagent, SubagentId } from "@banda/contract/agents"
 import {
   MessageScroller,
@@ -203,6 +204,7 @@ export function Transcript({
     () => state.forkedFrom && threadOf(writers, state.forkedFrom),
     [writers, state.forkedFrom]
   )
+  const overlay = useHere((here) => here.next === true)
   const viewport = useRef<HTMLDivElement>(null)
   const messages = lines.flatMap((line) =>
     line.kind === "item" &&
@@ -237,7 +239,7 @@ export function Transcript({
       defaultScrollPosition="end"
       scrollPreviousItemPeek={PEEK}
     >
-      <MessageScroller>
+      <MessageScroller overlay={overlay}>
         <MessageScrollerViewport
           ref={viewport}
           aria-label={ofLane ? `Sub-agent ${short}` : `Task with ${name}`}
@@ -347,8 +349,11 @@ export function Transcript({
             )}
           </MessageScrollerContent>
         </MessageScrollerViewport>
-        <ScrollToEnd queued={waits.length} forYou={forYou} />
-        <Minimap messages={messages} viewport={viewport} />
+        {/* Match the composer even when the Plan shifts the column left. */}
+        <div className="absolute inset-x-0 bottom-0 mr-auto ml-(--chat-left,auto) max-w-3xl">
+          <ScrollToEnd queued={waits.length} forYou={forYou} />
+        </div>
+        <Minimap card={overlay} messages={messages} viewport={viewport} />
         <ScrollPlace
           thread={lane?.id ?? thread}
           viewport={viewport}
