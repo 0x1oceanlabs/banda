@@ -989,6 +989,11 @@ export class Engine {
     void this.#connect()
   }
 
+  /** Why it is away, while it is: the words it was sent away with. */
+  get why(): Unreachable | undefined {
+    return this.#status.state === "away" ? this.#why : undefined
+  }
+
   /**
    * The machine the engine is on is out of reach now, `why`, as the
    * client that reaches it says (ADR 0082, decision 16). Each act on its
