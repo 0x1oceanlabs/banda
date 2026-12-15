@@ -3030,9 +3030,11 @@ fn the_engines_move_a_project_to_another_machine() {
     assert!(rested.is_some(), "its turn ended");
 
     // The device the Person asks from has devbox expect arc for the
-    // Project, then asks arc to move it: a check first, which moves
-    // nothing.
-    let expect = json!({ "key": arc_runs["host_key"], "name": "arc", "project": project });
+    // Project's move, then asks arc to move it: a check first, which
+    // moves nothing.
+    let expect = json!({
+        "key": arc_runs["host_key"], "name": "arc", "project": project, "moves": true,
+    });
     let expected = devbox.ok("network.expect", None, expect);
     let door = json!({
         "machine": "devbox", "host_key": expected["host_key"],

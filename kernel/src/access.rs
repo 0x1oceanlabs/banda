@@ -4,6 +4,7 @@
 //! [`Module::right`](crate::Module::right) (ADR 0002, decision 9). The
 //! kernel asks here before it runs any of them.
 
+use crate::devices::GuestFor;
 use crate::{AgentId, DeviceId, Participant, PersonId, ProjectId, Refusal};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::RwLock;
@@ -601,18 +602,18 @@ pub struct Caller {
     /// names none acts there. None for the owner and for a pass of a
     /// session that works in the Project's folder.
     pub copy: Option<String>,
-    /// The session is a guest's (ADR 0125, decision 4): another of the
-    /// Person's machines, which this one expected, brings a Task. It acts
-    /// as the Person in the one Project `only` names, and reaches only
-    /// what a module says a guest does ([`Module::guests_reach`]): no
-    /// stream, no log, and nothing of the kernel's own.
+    /// The session is a guest's (ADR 0125, decision 4), and what it came
+    /// for: another of the Person's machines, which this one expected,
+    /// brings a Task or the Project. It acts as the Person in the one
+    /// Project `only` names, and reaches only what a module says a guest
+    /// does ([`Module::guests_reach`]), and for a Project's move the
+    /// kernel's methods of a move: no stream, no log, and nothing else of
+    /// the kernel's own. A machine of the Person's network, come to this
+    /// one's door by its own host key (ADR 0164, decision 6), alone brings
+    /// what a Project of its delivers here ([`Carried`]).
     ///
     /// [`Module::guests_reach`]: crate::Module::guests_reach
-    pub guest: bool,
-    /// The guest is a machine of the Person's network, come to this one's
-    /// door by its own host key (ADR 0164, decision 6): it alone brings
-    /// what a Project of its delivers here ([`Carried`]).
-    pub network: bool,
+    pub guest: Option<GuestFor>,
     /// The call is a command a Project of the calling machine delivers,
     /// as the frame said it: it runs only for a machine of the network,
     /// as its Agent's and never as the Person's (ADR 0166, decision 6).
@@ -634,8 +635,7 @@ impl Caller {
             runs: None,
             device: None,
             copy: None,
-            guest: false,
-            network: false,
+            guest: None,
             carried: None,
             strict: false,
         }
@@ -654,11 +654,11 @@ impl Caller {
         }
     }
 
-    /// This caller as a guest, expected in `project` for one move.
-    pub fn as_guest(self, project: ProjectId) -> Caller {
+    /// This caller as a guest in `project`, come `of`.
+    pub fn as_guest(self, project: ProjectId, of: GuestFor) -> Caller {
         Caller {
             only: Some(project),
-            guest: true,
+            guest: Some(of),
             ..self
         }
     }
@@ -703,8 +703,7 @@ impl From<Participant> for Caller {
             runs: None,
             device: None,
             copy: None,
-            guest: false,
-            network: false,
+            guest: None,
             carried: None,
             strict: false,
         }

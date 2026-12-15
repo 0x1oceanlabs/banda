@@ -3,6 +3,7 @@
 //! access decision allow it.
 
 use crate::access::{self, Caller, Carried, Members, Right};
+use crate::devices::GuestFor;
 use crate::events::{self, By, Source};
 use crate::kernel::Kernel;
 use crate::methods::{Kind, needs_command_id};
@@ -553,7 +554,7 @@ impl Kernel {
     /// What a call writes comes from: who it acts for, and through what.
     fn source_of(&self, caller: &Caller, command: Option<CommandId>) -> Source {
         let member = self.members.member_of(&caller.participant);
-        let brought = caller.guest || caller.network || caller.carried.is_some();
+        let brought = caller.guest.is_some() || caller.carried.is_some();
         Source {
             by: By::Call,
             member,
@@ -589,11 +590,11 @@ impl Kernel {
             runs,
             device,
             copy: own_copy,
-            guest,
-            network,
+            guest: of,
             carried,
             strict,
         } = caller;
+        let (guest, network) = (of.is_some(), of == Some(GuestFor::Network));
         if let Some(carried) = carried {
             // Only a machine of the Person's network brings one, and the
             // machine it is from is the one whose key opened the session.
@@ -666,9 +667,11 @@ impl Kernel {
             && let Some(right) = Self::method_right(own)
         {
             no_copy(method, copy)?;
-            // A machine of the network, come to bring what its Projects
-            // deliver, moves none here.
-            guest_only(guest, !network && Self::method_guests(own), method)?;
+            // Only a machine expected for a Project's move reaches its
+            // methods: one that brings a Task, or what a Project of the
+            // network delivers, moves none here (#3596).
+            let moves = of == Some(GuestFor::Project);
+            guest_only(guest, moves && Self::method_guests(own), method)?;
             access::within(only, project.or(only))?;
             let trusted = self.trusts(only).await;
             self.members.allows(&participant, right, trusted)?;
@@ -791,7 +794,8 @@ impl Kernel {
         // that Project's order.
         if caller.carried.is_some() {
             let known = |id: &ProjectId| self.known(*id);
-            return (project.filter(|_| caller.network).filter(known)).map(Queue::Project);
+            let network = caller.guest == Some(GuestFor::Network);
+            return (project.filter(|_| network).filter(known)).map(Queue::Project);
         }
         if let Some(own) = own_method(method)
             && let Some(kind) = Self::method_kind(own)
@@ -860,7 +864,7 @@ impl Kernel {
             strict,
             ..
         } = caller;
-        guest_only(guest, false, method)?;
+        guest_only(guest.is_some(), false, method)?;
         if let Some(own) = method.strip_prefix("window.")
             && let Some(right) = Window::method_right(own)
         {
@@ -951,7 +955,7 @@ impl Kernel {
             guest,
             ..
         } = caller.into();
-        guest_only(guest, false, "A Project's log")?;
+        guest_only(guest.is_some(), false, "A Project's log")?;
         let project = match &self.machine {
             Some(machine) if machine.id() == project => {
                 // Its log holds every Project's Panes: no pass follows it.

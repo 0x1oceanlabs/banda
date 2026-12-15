@@ -318,11 +318,10 @@ struct Road {
 impl banda_kernel::Machines for Road {
     async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, banda_kernel::NotBrought> {
         let caller = Caller {
-            network: true,
             carried: Some(bring.carried),
             ..Caller::from(Participant::Person(self.owner))
                 .on(self.as_device)
-                .as_guest(ProjectId::new())
+                .as_guest(ProjectId::new(), banda_kernel::devices::GuestFor::Network)
         };
         let answer = (self.to).answer_in(
             caller,

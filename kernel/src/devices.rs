@@ -121,14 +121,27 @@ pub struct Device {
 /// What a guest is let in for: one Project, until a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Guest {
-    /// The Project its Task comes into: its session acts in no other.
+    /// The Project it comes into: its session acts in no other.
     pub project: ProjectId,
     /// When this machine expects it no more, in ms since the epoch.
     pub until: i64,
+    /// What it comes for.
+    pub of: GuestFor,
+}
+
+/// What a guest comes for, which says what it reaches (#3596).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GuestFor {
+    /// A Task's move into its Project (ADR 0125, decision 4): what a
+    /// module says a guest does.
+    Task,
+    /// Its Project's move here (ADR 0184, decision 7): that too, and the
+    /// kernel's methods of a move.
+    Project,
     /// It is a machine of the Person's network, come by its own host key
     /// (ADR 0164, decision 6), not one expected for a move: it brings
     /// what its Projects deliver here (ADR 0166, decision 6).
-    pub network: bool,
+    Network,
 }
 
 /// How many removed keys a `hello` from an unknown ID is tried against:
@@ -934,10 +947,7 @@ fn admit(
         .on(device)
         .strictly(strict);
     let caller = match paired.guest {
-        Some(guest) => Caller {
-            network: guest.network,
-            ..caller.as_guest(guest.project)
-        },
+        Some(guest) => caller.as_guest(guest.project, guest.of),
         None => caller,
     };
     Ok((

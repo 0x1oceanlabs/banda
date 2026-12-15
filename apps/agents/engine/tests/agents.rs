@@ -8496,11 +8496,10 @@ impl Road {
         params: Value,
     ) -> Result<Value, banda_kernel::Refusal> {
         let caller = Caller {
-            network: true,
             carried: Some(carried),
             ..Caller::from(Participant::Person(self.owner))
                 .on(self.as_device)
-                .as_guest(ProjectId::new())
+                .as_guest(ProjectId::new(), banda_kernel::devices::GuestFor::Network)
         };
         let Some(kernel) = self.to.upgrade() else {
             return Err(banda_kernel::machine_away());
