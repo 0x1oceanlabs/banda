@@ -54,7 +54,7 @@ function fake(paired = true) {
             door: Effect.die("unused"),
           }),
           Layer.succeed(OwnEngine)({
-            reached: Effect.succeed({
+            joined: Effect.succeed({
               url: "ws://127.0.0.1:1/ws",
               ...(paired
                 ? { door: { device: "this-device", hostKey: "this-key" } }

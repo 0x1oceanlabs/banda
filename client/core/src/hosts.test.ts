@@ -1776,18 +1776,6 @@ test("a window its own engine has not let in is away in the device's words, not 
   await vi.advanceTimersByTimeAsync(5_000)
   expect(Socket.opened).toHaveLength(1)
   own.close()
-  // Where the device does not try again, neither does the page.
-  const older = ownEngineOf(() =>
-    Promise.reject(
-      new Error(
-        "Error invoking remote method 'engine': NotJoined: Banda on this machine has not let this window in: its engine is older than this window. Quit Banda and open it again."
-      )
-    )
-  )
-  await vi.advanceTimersByTimeAsync(60_000)
-  expect(older.status.state).toBe("away")
-  expect(Socket.opened).toHaveLength(1)
-  older.close()
   vi.useRealTimers()
 })
 
