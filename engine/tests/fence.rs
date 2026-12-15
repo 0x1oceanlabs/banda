@@ -346,7 +346,7 @@ async fn the_engine_s_own_git_starts_behind_the_fence_with_what_it_reads_opened(
         .status()
         .unwrap();
     assert!(ran.success());
-    banda_kernel::host::fence_books(books);
+    banda_system::host::fence_books(books);
     let mut git = banda_git_cli::bookkeeping(&project, ["status", "--porcelain=v2", "--branch"])
         .await
         .unwrap();

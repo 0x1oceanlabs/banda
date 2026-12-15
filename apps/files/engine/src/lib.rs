@@ -46,9 +46,9 @@ mod walled;
 mod write;
 
 use banda_kernel::{
-    Call, Changed, Code, Kind, Module, Nothing, Participant, ProjectId, Reach, Refusal, Right,
-    Stream, host,
+    Call, Code, Kind, Module, Nothing, Participant, ProjectId, Reach, Refusal, Right, Stream,
 };
+use banda_system::{Changed, host};
 use model::{
     Archive, ArchiveAsk, BringAsk, CancelAsk, Counted, Done, FindAsk, Found, Info, InfoAsk,
     ItemsAsk, Job, ListAsk, Listing, LocateAsk, Located, Locked, MakeAsk, Making, MoveAsk, Opened,

@@ -28,7 +28,8 @@
 use crate::folder::Folder;
 use crate::folder::is_id;
 use crate::server::Listed;
-use banda_kernel::{Participant, ProjectId, Refusal, host};
+use banda_kernel::{Participant, ProjectId, Refusal};
+use banda_system::host;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

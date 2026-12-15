@@ -469,7 +469,7 @@ impl Chromium {
             )));
         }
         let mut pkexec =
-            banda_kernel::host::own(&self.apparmor.pkexec).map_err(|_| NotAllowed::NoDialog)?;
+            banda_system::host::own(&self.apparmor.pkexec).map_err(|_| NotAllowed::NoDialog)?;
         // With no dialog to show, it asks on no terminal either.
         pkexec.args([
             "--disable-internal-agent",
@@ -575,8 +575,8 @@ async fn download(
     came: &mut impl FnMut(u64),
 ) -> Result<(), String> {
     let slow = |_| format!("{url} did not answer in {} s", ANSWERS.as_secs());
-    let cause = |e| format!("{url}: {}", banda_kernel::https::cause(&e));
-    let asked = banda_kernel::https::client()?.get(url).send();
+    let cause = |e| format!("{url}: {}", banda_system::https::cause(&e));
+    let asked = banda_system::https::client()?.get(url).send();
     let mut response = (tokio::time::timeout(ANSWERS, asked).await)
         .map_err(slow)?
         .map_err(cause)?;

@@ -8,7 +8,8 @@
 use super::{Failure, Found, window};
 use crate::model::{LimitWindow, WindowKind};
 use crate::{Harness, cli};
-use banda_kernel::{Environment, Input, Program, Started};
+use banda_kernel::{Environment, Input, Program};
+use banda_system::Started;
 use serde_json::{Value, json};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
@@ -38,7 +39,7 @@ pub(super) async fn read(
         tokio::spawn(async move { tokio::io::copy(&mut stderr, &mut tokio::io::sink()).await });
     }
     let mut server = Server::of(&mut started)?;
-    let client = json!({ "clientInfo": { "name": "banda", "version": banda_kernel::version() } });
+    let client = json!({ "clientInfo": { "name": "banda", "version": banda_system::version() } });
     server.ask("initialize", client).await?;
     server
         .say(json!({ "method": "initialized", "params": {} }))

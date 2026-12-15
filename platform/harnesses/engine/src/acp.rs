@@ -242,7 +242,7 @@ async fn drive<H, R, C>(
         .connect_with(process, async move |cx: ConnectionTo<Agent>| {
             let hello = acp::InitializeRequest::new(ProtocolVersion::V1)
                 .client_capabilities(shows)
-                .client_info(acp::Implementation::new("banda", banda_kernel::version()));
+                .client_info(acp::Implementation::new("banda", banda_system::version()));
             match cx.send_request(hello).block_task().await {
                 Ok(answer) if answer.protocol_version == ProtocolVersion::V1 => {
                     let _ = ready.send(Ok((cx.clone(), answer)));

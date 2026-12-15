@@ -53,7 +53,8 @@ pub mod unit_file;
 
 use crate::Failure;
 use crate::places::{FOLDER, Places};
-use banda_kernel::{BANDA_VARIABLE, ENGINE_VARIABLE, PROJECT_VARIABLE, TOKEN_VARIABLE};
+use banda_kernel::{ENGINE_VARIABLE, PROJECT_VARIABLE, TOKEN_VARIABLE};
+use banda_system::BANDA_VARIABLE;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -205,9 +206,9 @@ impl User {
     /// What `program arguments…` printed, or the words it failed with:
     /// the system's own `program`, one only root changes, never one of
     /// its name an Agent could have put first on the PATH
-    /// ([`banda_kernel::host::system`]).
+    /// ([`banda_system::host::system`]).
     fn ran(program: &str, arguments: &[&str]) -> Result<String, String> {
-        let found = banda_kernel::host::system(program)
+        let found = banda_system::host::system(program)
             .ok_or_else(|| format!("there is no {program} of the system's on the PATH"))?;
         let output = Command::new(found)
             .args(arguments)

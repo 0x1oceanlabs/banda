@@ -383,7 +383,7 @@ async fn gone(pid: u32) {
 /// `script` started on pipes, the process number it says first, and the
 /// rest of what it says.
 #[cfg(target_os = "linux")]
-async fn leaves(script: &str) -> (banda_kernel::Started, u32, impl AsyncBufReadExt) {
+async fn leaves(script: &str) -> (banda_system::Started, u32, impl AsyncBufReadExt) {
     let mut started = Local
         .spawn(&sh(script, Path::new("/")), Input::Null)
         .unwrap();

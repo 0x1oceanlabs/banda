@@ -288,7 +288,7 @@ async fn serve(
         }
     }
     let bytes = serde_json::to_vec(&Kept { https, door }).map_err(|error| error.to_string())?;
-    banda_kernel::host::write_private(file, &bytes).map_err(|error| error.to_string())
+    banda_system::host::write_private(file, &bytes).map_err(|error| error.to_string())
 }
 
 /// Takes down what this Banda served (`kept`), where its port still goes
@@ -312,7 +312,7 @@ async fn unserve(kept: Kept, door: u16, file: &std::path::Path) -> Result<(), Fa
 pub(crate) async fn tailscale(args: &[&str], within: Duration) -> Result<String, Failed> {
     for program in PROGRAMS {
         // Not on this host: the next place it may be.
-        let Ok(mut command) = banda_kernel::host::command(program) else {
+        let Ok(mut command) = banda_system::host::command(program) else {
             continue;
         };
         let asked = command

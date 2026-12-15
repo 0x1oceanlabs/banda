@@ -94,7 +94,7 @@ fn pick(projects: &[ProjectSummary], dir: &Path) -> Option<ProjectId> {
     let real =
         |p: &ProjectSummary| dunce::canonicalize(&p.folder).unwrap_or(p.folder.clone().into());
     let holding = shown()
-        .filter(|p| banda_kernel::host::within(dir, &real(p)))
+        .filter(|p| banda_system::host::within(dir, &real(p)))
         .max_by_key(|p| real(p).as_os_str().len());
     holding
         .or_else(|| shown().find(|p| p.pinned))

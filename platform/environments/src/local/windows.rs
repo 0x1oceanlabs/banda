@@ -8,7 +8,8 @@
 //! One not found does not start: Windows' own search would look on, in
 //! the engine's folder, the system's and `WindowsApps` among the rest.
 
-use banda_kernel::{Program, host};
+use banda_kernel::Program;
+use banda_system::host;
 use std::ffi::OsString;
 use std::io;
 use tokio::process::Command;

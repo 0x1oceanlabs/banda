@@ -561,7 +561,7 @@ impl Places {
 
 /// Writes a file only this user can read, whole or not at all.
 pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    banda_kernel::host::write_private(path, bytes)
+    banda_system::host::write_private(path, bytes)
 }
 
 /// [`write_private`], not waited for on the disk: for a file that matters
@@ -569,7 +569,7 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// was or empty.
 #[cfg(any(target_os = "macos", all(test, unix)))]
 pub fn write_private_unsynced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    banda_kernel::host::write_private_unsynced(path, bytes)
+    banda_system::host::write_private_unsynced(path, bytes)
 }
 
 #[cfg(test)]

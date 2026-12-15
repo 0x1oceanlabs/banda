@@ -243,7 +243,7 @@ const ASKING: std::time::Duration = std::time::Duration::from_secs(1);
 /// `systemd-detect-virt` says `none` and fails.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) async fn said(program: &str, args: &[&str]) -> Option<String> {
-    let mut command = banda_kernel::host::own(program).ok()?;
+    let mut command = banda_system::host::own(program).ok()?;
     let output = (command.args(args))
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())

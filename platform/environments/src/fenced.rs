@@ -16,11 +16,12 @@
 //! ([`SshAgents`]).
 
 use crate::local::Local;
-use banda_kernel::{Environment, Fence, Input, Program, Pty, PtySize, Started, Whose};
+use banda_kernel::{Environment, Fence, Input, Program, Pty, PtySize, Whose};
 #[cfg(target_os = "linux")]
 use banda_kernel::{FenceLayer, FenceWhy};
 #[cfg(target_os = "linux")]
 use banda_kernel::{Holes, SSH_AGENT};
+use banda_system::Started;
 use std::io;
 #[cfg(target_os = "linux")]
 use std::path::Path;
@@ -152,7 +153,7 @@ impl Fenced {
     /// This Banda's own program, `banda`: each program started here, a
     /// Harness's, a terminal's or an act's, finds it first on its PATH
     /// and is told where it is, so inside a Banda `banda` is the Banda
-    /// one is in (ADR 0141, decision 4; [`banda_kernel::host::inside`]).
+    /// one is in (ADR 0141, decision 4; [`banda_system::host::inside`]).
     /// Its folder is one the fence leaves to run (`Spec::holes`).
     pub fn banda(mut self, banda: impl Into<PathBuf>) -> Self {
         self.banda = Some(banda.into());
@@ -172,7 +173,7 @@ impl Fenced {
     fn inside(&self, program: &Program) -> Program {
         let mut program = program.clone();
         if let Some(banda) = &self.banda {
-            banda_kernel::host::inside(banda, &mut program.env, &program.unset);
+            banda_system::host::inside(banda, &mut program.env, &program.unset);
         }
         program
     }
@@ -239,13 +240,13 @@ impl Fenced {
     }
 
     /// How the engine's own bookkeeping starts behind this fence, where it
-    /// holds ([`banda_kernel::host::fence_books`]): through the launcher,
+    /// holds ([`banda_system::host::fence_books`]): through the launcher,
     /// behind the base with the base's holes that are there now, the
     /// folders it reads besides opened to it, in the command's folder.
     /// It is given the SSH agent, as Banda's own git was on the host: its
     /// fetch over ssh signs as before, and it runs no program a
     /// repository names.
-    pub fn books(&self) -> Option<banda_kernel::host::Fencing> {
+    pub fn books(&self) -> Option<banda_system::host::Fencing> {
         #[cfg(target_os = "linux")]
         if let Some(base) = self.base.clone() {
             let launcher = self.launcher.clone();

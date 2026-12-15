@@ -173,7 +173,7 @@ async fn fetch(repo: Repo, branch: String, signs: Option<PathBuf>) -> bool {
     if remote.starts_with('-') || remote == "." {
         return false;
     }
-    let shadow = signs.filter(|_| banda_kernel::host::books_fenced());
+    let shadow = signs.filter(|_| banda_system::host::books_fenced());
     let signing = match &shadow {
         Some(shadow) => sign_in(&repo, &branch, &remote, shadow).await,
         None => None,
@@ -184,7 +184,7 @@ async fn fetch(repo: Repo, branch: String, signs: Option<PathBuf>) -> bool {
             Ok(()) => return true,
             Err(Failure(Reason::Unauthorized)) => {
                 unauthorized(&repo.top, Unsigned::Refused);
-                banda_kernel::gh::keep(banda_kernel::gh::GITHUB, None);
+                banda_system::gh::keep(banda_system::gh::GITHUB, None);
                 signed_failed = true;
             }
             Err(_) => return false,
@@ -219,7 +219,7 @@ async fn fetch(repo: Repo, branch: String, signs: Option<PathBuf>) -> bool {
         Err(Failure(Reason::Unauthorized)) => {
             if !signed_failed {
                 let url = remote_url(&repo.top, &remote).await;
-                let guarded = banda_kernel::host::guarded();
+                let guarded = banda_system::host::guarded();
                 let why = why_unsigned(url.as_deref(), shadow.is_some(), guarded);
                 unauthorized(&repo.top, why);
             }
@@ -245,7 +245,7 @@ struct Signing {
 
 /// What a fetch of `remote`, the upstream of `branch` in `repo`, signs in
 /// with, through Banda's own repository at `shadow`: the Person's GitHub
-/// token, as Banda reads it (`banda_kernel::gh`), when git reaches the
+/// token, as Banda reads it (`banda_system::gh`), when git reaches the
 /// remote at github.com over https and the repository's objects are named
 /// by SHA-1, as GitHub's are; none elsewhere.
 async fn sign_in(repo: &Repo, branch: &str, remote: &str, shadow: &Path) -> Option<Signing> {
@@ -260,9 +260,9 @@ async fn sign_in(repo: &Repo, branch: &str, remote: &str, shadow: &Path) -> Opti
     let args = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
     let ran = git(&repo.top, args, Opts::default()).await.ok()?;
     let objects = PathBuf::from(ran.success.then(|| ran.text())?).join("objects");
-    let github = banda_kernel::gh::GITHUB;
-    let token = banda_kernel::gh::token(github).await?;
-    let user = tokio::task::spawn_blocking(move || banda_kernel::gh::login(github));
+    let github = banda_system::gh::GITHUB;
+    let token = banda_system::gh::token(github).await?;
+    let user = tokio::task::spawn_blocking(move || banda_system::gh::login(github));
     let user = user.await.ok().flatten();
     Some(Signing {
         sign_in: SignIn { url, user, token },
@@ -375,7 +375,7 @@ enum Unsigned {
 /// Why a fetch from the remote at `url` that could not sign in did not
 /// sign in; `could` says that it may sign in here, where the fence holds
 /// and the Person said they trust the Project, and `guarded` that the
-/// fence holds ([`banda_kernel::host::guard`]).
+/// fence holds ([`banda_system::host::guard`]).
 fn why_unsigned(url: Option<&str>, could: bool, guarded: bool) -> Unsigned {
     if !guarded {
         return Unsigned::Failed;
@@ -469,7 +469,7 @@ mod tests {
         );
         run(&top, &["config", "branch.main.remote", "origin"]);
         run(&top, &["config", "branch.main.merge", "refs/heads/main"]);
-        banda_kernel::gh::keep(banda_kernel::gh::GITHUB, Some("gho_t".to_owned()));
+        banda_system::gh::keep(banda_system::gh::GITHUB, Some("gho_t".to_owned()));
         let repo = Repo::at(top.clone());
         let shadow = dir.path().join("data/git-fetched");
         let signing = sign_in(&repo, "main", "origin", &shadow).await.unwrap();

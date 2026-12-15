@@ -12,6 +12,7 @@ async-trait.workspace = true
 banda-forge = { path = "../../../platform/forge" }
 banda-git-cli = { path = "../../../platform/git-cli" }
 banda-kernel = { path = "../../../kernel" }
+banda-system = { path = "../../../kernel/system" }
 banda-tiling = { path = "../../../platform/tiling" }
 rusqlite.workspace = true
 schemars.workspace = true

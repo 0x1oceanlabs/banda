@@ -343,7 +343,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     // the stores that copy stepped (#3373).
     let copies = places.data.join("engine");
     let now = banda_kernel::now_ms();
-    let builder = match banda_updates::guard::came_back(&copies, banda_kernel::version(), now) {
+    let builder = match banda_updates::guard::came_back(&copies, banda_system::version(), now) {
         Some(from) => builder.back_from(from),
         None => builder,
     };

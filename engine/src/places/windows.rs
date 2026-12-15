@@ -9,7 +9,8 @@
 
 use super::Places;
 use crate::Failure;
-use banda_kernel::{Reach, host};
+use banda_kernel::Reach;
+use banda_system::host;
 use std::path::{Path, PathBuf};
 
 /// The data, state, config and cache places when no variable moves them:

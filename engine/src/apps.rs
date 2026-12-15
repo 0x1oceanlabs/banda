@@ -96,7 +96,7 @@ pub struct HostContext<'a> {
     pub devices: &'a Paired,
     /// The Node this host runs what Banda carries on, when it has one:
     /// the adapters, an App's worker and the browser's driver.
-    pub node: Option<&'a banda_kernel::host::Node>,
+    pub node: Option<&'a banda_system::host::Node>,
     /// Who lays a Visual's page out on this machine: the browser's part
     /// says so as it is built, and the agents' asks it (ADR 0132,
     /// decision 7).
@@ -410,7 +410,7 @@ mod build {
         let banda = banda_updates::Banda {
             channel: channel().word(),
             folder: crate::places::FOLDER,
-            version: banda_kernel::version().to_owned(),
+            version: banda_system::version().to_owned(),
             program: std::env::current_exe().ok(),
             engine: host.places.data.join("engine"),
         };

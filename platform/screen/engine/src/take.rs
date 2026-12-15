@@ -95,7 +95,7 @@ async fn by_grim(
     desktop: &Desktop,
     part: &Part<'_>,
 ) -> Result<Result<Vec<u8>, Without>, Refusal> {
-    let mut command = match banda_kernel::host::own(grim) {
+    let mut command = match banda_system::host::own(grim) {
         Ok(command) => command,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return Ok(Err(Without::Grim));

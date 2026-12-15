@@ -5,10 +5,11 @@ every system, under the kernel. It knows no Project and no module, and
 takes no crate of Banda's; the kernel depends on it, never the other way
 (#3391). [The kernel's page](../README.md) is the part it serves.
 
-It came out of the kernel whole, and the kernel shows its names as they
-were (`banda_kernel::host`, `banda_kernel::Started`, …), so a module
-reaches it as before. Modules taking it from `banda-system` itself, and
-the kernel's re-exports going, is the next step.
+It came out of the kernel whole. A crate that uses it takes it from
+`banda-system` itself (`banda_system::host`, `banda_system::Started`, …),
+and the kernel shows none of its names again (#3553). Which crates take
+it is a list that only falls, and `kernel` below is named nowhere outside
+`kernel/` (`kernel/tests/architecture.rs`).
 
 ## Its files
 

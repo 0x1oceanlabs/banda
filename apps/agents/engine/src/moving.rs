@@ -298,7 +298,7 @@ fn write(data: &Path, asked: &[Asked]) -> std::io::Result<()> {
         std::fs::create_dir_all(folder)?;
     }
     let bytes = serde_json::to_vec_pretty(asked).map_err(std::io::Error::other)?;
-    banda_kernel::host::write_private(&path, &bytes)
+    banda_system::host::write_private(&path, &bytes)
 }
 
 impl Asked {

@@ -154,7 +154,7 @@ pub async fn nearby(https: u16, own: &str) -> Vec<Near> {
 
 /// The client that asks the tailnet's doors, made once: straight to the
 /// tailnet, as a proxy of the system's reaches none of it, unlike the
-/// kernel's own (`banda_kernel::https`), and following no redirect.
+/// kernel's own (`banda_system::https`), and following no redirect.
 fn direct() -> Option<&'static reqwest::Client> {
     static CLIENT: OnceLock<Option<reqwest::Client>> = OnceLock::new();
     let made = CLIENT.get_or_init(|| {

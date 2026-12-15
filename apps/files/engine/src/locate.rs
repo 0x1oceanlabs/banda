@@ -12,7 +12,7 @@
 
 use crate::model::Located;
 use crate::shown;
-use banda_kernel::host::{self, on_this_machine};
+use banda_system::host::{self, on_this_machine};
 use std::path::{Component, Path, PathBuf};
 
 /// At most this many paths are looked at in one call.

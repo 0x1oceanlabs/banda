@@ -2,11 +2,11 @@
 //! and 8). The courier keeps each event first and decides what goes; this
 //! posts one, exactly as kept, to PostHog's US capture and nowhere else.
 //! It goes from the host, as no client does the host's work (ADR 0062,
-//! decision 3), by the engine's one client ([`banda_kernel::https`]):
+//! decision 3), by the engine's one client ([`banda_system::https`]):
 //! through the proxy it reads, with the system's certificates, following
 //! no redirect and keeping no cookie.
 
-use banda_kernel::https::{cause, client};
+use banda_system::https::{cause, client};
 use std::time::Duration;
 
 /// Where an event goes: PostHog's capture, in the US.

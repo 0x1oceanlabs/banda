@@ -15,6 +15,7 @@ path = "src/bin/banda-update.rs"
 schemars.workspace = true
 async-trait.workspace = true
 banda-kernel = { path = "../../../kernel" }
+banda-system = { path = "../../../kernel/system" }
 banda-machines = { path = "../../machines/engine" }
 base64.workspace = true
 clap.workspace = true

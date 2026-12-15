@@ -18,7 +18,8 @@
 //! hears a [`Reason`]; a line a caller follows has its credentials taken
 //! out ([`redact`]).
 
-use banda_kernel::{Environment, Input, Program, Refusal, Started};
+use banda_kernel::{Environment, Input, Program, Refusal};
+use banda_system::Started;
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};

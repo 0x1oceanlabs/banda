@@ -18,7 +18,7 @@ fn write(out: &mut String, report: &Report) -> std::fmt::Result {
     // The commit and its date (ADR 0092, decision 5), which this Banda
     // knows of its own version alone, and only a release is told: a
     // release's version names one commit.
-    let built = (problem.version == banda_kernel::version())
+    let built = (problem.version == banda_system::version())
         .then(banda_kernel::built_said)
         .flatten()
         .map(|built| format!(" ({built})"))

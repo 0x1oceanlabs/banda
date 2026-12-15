@@ -5,11 +5,11 @@
 //! not even one in the engine's own environment ([`credentials`]).
 //!
 //! It is read where gh keeps it, with no `gh` run on Linux
-//! ([`banda_kernel::gh`]), and kept a while: a Harness that starts again
+//! ([`banda_system::gh`]), and kept a while: a Harness that starts again
 //! gets the same, and a read that fails keeps the last.
 
 use crate::Credentials;
-use banda_kernel::gh::GITHUB;
+use banda_system::gh::GITHUB;
 
 /// The variable `gh` and GitHub's tools read a token from.
 pub const VARIABLE: &str = "GH_TOKEN";
@@ -42,13 +42,13 @@ pub async fn credentials(trust_said: bool) -> Credentials {
 /// The token `gh` is signed in with for github.com: none without `gh`,
 /// or signed out.
 pub async fn token() -> Option<String> {
-    banda_kernel::gh::token(GITHUB).await
+    banda_system::gh::token(GITHUB).await
 }
 
 /// Keeps `token` as if `gh` had said it now: for a test, on a machine
 /// whose `gh` says what it says.
 pub fn keep(token: Option<String>) {
-    banda_kernel::gh::keep(GITHUB, token);
+    banda_system::gh::keep(GITHUB, token);
 }
 
 #[cfg(test)]

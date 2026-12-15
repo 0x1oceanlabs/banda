@@ -18,9 +18,8 @@ use crate::model::{Calls, Does, Fact, ListedThread, Stand, Stands, ThreadId, Tur
 use crate::rules::later::{asleep, woke_by_itself};
 use crate::starters::By;
 use crate::{counts, listing, plans, sending, store, write_fact};
-use banda_kernel::{
-    AgentId, Error, EventFilter, Listener, ModuleProject, Participant, Tx, Watch, now_ms,
-};
+use banda_kernel::{AgentId, Error, EventFilter, Listener, ModuleProject, Participant, Tx, now_ms};
+use banda_system::Watch;
 use rusqlite::{Connection, params};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

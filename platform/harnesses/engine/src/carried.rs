@@ -25,7 +25,7 @@
 //! Without the adapters or a Node, Banda's entries start as they did
 //! before Banda carried the adapters, through `npx`.
 
-use banda_kernel::host::runnable;
+use banda_system::host::runnable;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -70,7 +70,7 @@ pub struct Carried {
 }
 
 /// A program that runs an adapter as Node: the host's.
-pub use banda_kernel::host::Node;
+pub use banda_system::host::Node;
 
 /// Where the engine runs, as it says.
 pub struct Here<'a> {
@@ -90,14 +90,14 @@ impl Carried {
     pub fn find(here: &Here) -> Option<Carried> {
         let var = |name: &str| match name {
             // The host's, which on Windows the registry adds to.
-            "PATH" => Some(banda_kernel::host::path()),
+            "PATH" => Some(banda_system::host::path()),
             name => std::env::var_os(name),
         };
-        Self::find_in(here, var, banda_kernel::host::guarded())
+        Self::find_in(here, var, banda_system::host::guarded())
     }
 
     /// As [`Carried::find`], with the engine's variables `var`; `guarded`
-    /// where the fence holds ([`banda_kernel::host::guard`]).
+    /// where the fence holds ([`banda_system::host::guard`]).
     fn find_in(
         here: &Here,
         var: impl Fn(&str) -> Option<OsString>,
@@ -122,10 +122,10 @@ impl Carried {
 /// (ADR 0126, decision 3).
 pub fn node(here: &Here) -> Option<Node> {
     let var = |name: &str| match name {
-        "PATH" => Some(banda_kernel::host::path()),
+        "PATH" => Some(banda_system::host::path()),
         name => std::env::var_os(name).filter(|value| !value.is_empty()),
     };
-    node_in(here, var, banda_kernel::host::guarded())
+    node_in(here, var, banda_system::host::guarded())
 }
 
 /// As [`node`], with the engine's variables `var`, none of them empty.
@@ -203,10 +203,10 @@ fn written(record: PathBuf) -> Option<PathBuf> {
 /// root's is not run here, outside the fence, to say its version, but
 /// taken as it is; the adapters run on it behind the fence.
 fn node_on(path: Option<OsString>, guarded: bool) -> Option<PathBuf> {
-    banda_kernel::host::programs(Path::new("node"), &path?)
+    banda_system::host::programs(Path::new("node"), &path?)
         .filter(|node| node.extension().is_none_or(|extension| extension.eq_ignore_ascii_case("exe")))
         .find(|candidate| {
-            if guarded && !banda_kernel::host::only_root_changes(candidate) {
+            if guarded && !banda_system::host::only_root_changes(candidate) {
                 tracing::info!(
                     node = %candidate.display(),
                     "this node is not asked its version: it is not root's, and runs only behind the fence"
@@ -233,7 +233,7 @@ fn version_of(node: &Path) -> Option<String> {
         .arg("--version")
         .stdin(Stdio::null())
         .stderr(Stdio::null());
-    banda_kernel::host::hide(&mut asked);
+    banda_system::host::hide(&mut asked);
     for _ in 0..3 {
         match asked.output() {
             // A program written a moment ago may still be open in a process

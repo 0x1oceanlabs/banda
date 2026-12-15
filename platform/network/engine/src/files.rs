@@ -7,7 +7,7 @@ use std::path::Path;
 
 /// Puts `file` aside, as its name with the extension `as_`, where it is.
 pub(crate) fn set_aside(file: &Path, as_: &str) -> std::io::Result<()> {
-    match banda_kernel::host::rename(file, &file.with_extension(as_)) {
+    match banda_system::host::rename(file, &file.with_extension(as_)) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
@@ -16,7 +16,7 @@ pub(crate) fn set_aside(file: &Path, as_: &str) -> std::io::Result<()> {
 /// Writes `value` to `file` as JSON, whole, for this machine's user alone.
 pub(crate) fn keep_json(file: &Path, value: &impl Serialize) -> std::io::Result<()> {
     let bytes = serde_json::to_vec_pretty(value).map_err(std::io::Error::other)?;
-    banda_kernel::host::write_private(file, &bytes)
+    banda_system::host::write_private(file, &bytes)
 }
 
 /// What `file` holds; none where it is missing, or where it does not

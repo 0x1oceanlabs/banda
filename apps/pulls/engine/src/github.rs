@@ -2,7 +2,7 @@
 //! query for every pull request a Project links on one host, signed in as
 //! the Person is. Through `gh`; where the fence holds, which runs no `gh`
 //! an Agent could change (ADR 0083), the engine asks GitHub's API itself,
-//! with the token gh keeps ([`banda_kernel::gh`]).
+//! with the token gh keeps ([`banda_system::gh`]).
 
 use crate::model::{
     Check, Checks, Counted, How, Page, PullRef, Ran, Review, Said, Snapshot, Spoke, State, Step,
@@ -46,7 +46,7 @@ pub struct Read {
 /// Reads `pulls`, all on one host, with the `gh` at `gh`, at `now`; where
 /// the fence holds, from GitHub's API ([`asked_api`]).
 pub async fn read(gh: &Path, pulls: &[PullRef], now: i64) -> Result<Read, Missed> {
-    read_where(gh, pulls, now, banda_kernel::host::guarded(), api).await
+    read_where(gh, pulls, now, banda_system::host::guarded(), api).await
 }
 
 /// [`read`], with `gh` where not `guarded`, else from the API at the
@@ -78,7 +78,7 @@ async fn asked(
     at: impl Fn(&str) -> String,
 ) -> Result<Value, Missed> {
     match guarded {
-        true => asked_api(&at(host), banda_kernel::gh::token(host).await, query).await,
+        true => asked_api(&at(host), banda_system::gh::token(host).await, query).await,
         false => asked_gh(gh, host, query).await,
     }
 }
@@ -210,7 +210,7 @@ pub(crate) fn said(node: &Value, now: i64) -> Vec<Said> {
 /// Asks `host`'s GitHub `query`, as the Person: through their `gh`, or
 /// behind the fence with their token.
 pub(crate) async fn ask(gh: &Path, host: &str, query: &str) -> Result<Value, Missed> {
-    asked(gh, host, query, banda_kernel::host::guarded(), api).await
+    asked(gh, host, query, banda_system::host::guarded(), api).await
 }
 
 /// At most this many numbers are asked of GitHub in one query.
@@ -268,7 +268,7 @@ pub(crate) fn login(node: &Value) -> String {
 /// The address of `host`'s GraphQL API: github.com's own, a GitHub
 /// Enterprise Cloud's under `api.`, and a server's under `/api`.
 fn api(host: &str) -> String {
-    if host == banda_kernel::gh::GITHUB {
+    if host == banda_system::gh::GITHUB {
         return "https://api.github.com/graphql".to_owned();
     }
     match host.ends_with(".ghe.com") {
@@ -286,7 +286,7 @@ fn person(words: &str) -> Missed {
 async fn asked_api(url: &str, token: Option<String>, query: &str) -> Result<Value, Missed> {
     const SIGN_IN: &str = "Sign in to GitHub with `gh auth login` to see pull requests.";
     let token = token.ok_or_else(|| person(SIGN_IN))?;
-    let client = banda_kernel::https::client().map_err(Missed::Failed)?;
+    let client = banda_system::https::client().map_err(Missed::Failed)?;
     let body = serde_json::json!({ "query": query }).to_string();
     let asked = client
         .post(url)
@@ -301,7 +301,7 @@ async fn asked_api(url: &str, token: Option<String>, query: &str) -> Result<Valu
             return Err(Missed::Failed("GitHub took too long to answer.".into()));
         }
         Err(error) => {
-            let cause = banda_kernel::https::cause(&error);
+            let cause = banda_system::https::cause(&error);
             return Err(Missed::Failed(format!("GitHub could not be read: {cause}")));
         }
     };
@@ -330,7 +330,7 @@ async fn asked_gh(gh: &Path, host: &str, query: &str) -> Result<Value, Missed> {
         )
     };
     // Found on the host's PATH as it is now, as the engine finds its own.
-    let mut command = banda_kernel::host::own(gh).map_err(|_| missing())?;
+    let mut command = banda_system::host::own(gh).map_err(|_| missing())?;
     command
         .args(["api", "graphql", "--hostname", host, "-f"])
         .arg(format!("query={query}"))
@@ -961,7 +961,7 @@ mod tests {
         let answer =
             r#"{"data":{"viewer":{"login":"octo"},"r0":{"p0":{"state":"OPEN","title":"Fix"}}}}"#;
         let (url, heard) = api_answering(200, answer).await;
-        banda_kernel::gh::keep("api.test", Some("t0ken".to_owned()));
+        banda_system::gh::keep("api.test", Some("t0ken".to_owned()));
         let pull = PullRef {
             host: "api.test".into(),
             repo: "o/r".into(),
@@ -978,7 +978,7 @@ mod tests {
         assert!(asked.contains("pullRequest(number: 7)"));
         assert!(!ran.exists(), "no gh ran where the fence holds");
         // Signed out: no request, and the Person's words.
-        banda_kernel::gh::keep("api.test", None);
+        banda_system::gh::keep("api.test", None);
         let read = read_where(&gh, std::slice::from_ref(&pull), 0, true, |_| url.clone()).await;
         assert!(matches!(read, Err(Missed::Person(_))));
         // Where it does not hold, the Person's gh reads them, as before.

@@ -12,6 +12,7 @@ schemars.workspace = true
 async-trait.workspace = true
 axum.workspace = true
 banda-kernel = { path = "../../../kernel" }
+banda-system = { path = "../../../kernel/system" }
 dunce.workspace = true
 futures.workspace = true
 serde.workspace = true

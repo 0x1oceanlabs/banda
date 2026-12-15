@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// The hosts GitHub sends a release's file from. The engine's HTTPS client
-/// follows no redirect (`banda_kernel::https`), so what a request carries
+/// follows no redirect (`banda_system::https`), so what a request carries
 /// goes only to the address it names; a release's download answers with a
 /// redirect to its storage, which is followed here, once, and only to
 /// these.
@@ -42,8 +42,8 @@ pub async fn within<T>(what: &str, work: impl Future<Output = T>) -> Result<T, S
 
 /// An answer of `url`, after GitHub's one redirect to its storage.
 pub async fn get(url: &str) -> Result<reqwest::Response, String> {
-    let client = banda_kernel::https::client()?;
-    let words = |e: reqwest::Error| format!("{url}: {}", banda_kernel::https::cause(&e));
+    let client = banda_system::https::client()?;
+    let words = |e: reqwest::Error| format!("{url}: {}", banda_system::https::cause(&e));
     let response = within(url, client.get(url).send()).await?.map_err(words)?;
     if !response.status().is_redirection() {
         return Ok(response);
@@ -57,7 +57,7 @@ pub async fn get(url: &str) -> Result<reqwest::Response, String> {
             "{url} redirects to {to}, which is not GitHub's storage"
         ));
     }
-    let words = |e: reqwest::Error| format!("{to}: {}", banda_kernel::https::cause(&e));
+    let words = |e: reqwest::Error| format!("{to}: {}", banda_system::https::cause(&e));
     within(to.as_str(), client.get(to.clone()).send())
         .await?
         .map_err(words)
@@ -79,7 +79,7 @@ pub async fn download(
     let mut hash = Sha512::new();
     let mut came: u64 = 0;
     while let Some(piece) = (within(&feed.file, response.chunk()).await?)
-        .map_err(|e| format!("{}: {}", feed.file, banda_kernel::https::cause(&e)))?
+        .map_err(|e| format!("{}: {}", feed.file, banda_system::https::cause(&e)))?
     {
         came += piece.len() as u64;
         if came > feed.size {

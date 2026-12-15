@@ -65,8 +65,8 @@ pub async fn find(api: &str, token: Option<String>, words: &str) -> Result<Found
             "GitHub did not answer the search ({why}): your Person can look at {search}"
         ))
     };
-    let client = banda_kernel::https::client().map_err(unreached)?;
-    let cause = |error: &(dyn std::error::Error + 'static)| banda_kernel::https::cause(error);
+    let client = banda_system::https::client().map_err(unreached)?;
+    let cause = |error: &(dyn std::error::Error + 'static)| banda_system::https::cause(error);
     let ask = async |token: Option<&str>| {
         let mut asked = (client.get(address(api, &words)))
             .header("Accept", "application/vnd.github+json")

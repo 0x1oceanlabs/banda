@@ -12,7 +12,7 @@
 
 use crate::model::{Clash, Clashing, Done, Job, Step};
 use crate::shown;
-use banda_kernel::host;
+use banda_system::host;
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsString;
 use std::fs::{File, Metadata, OpenOptions};

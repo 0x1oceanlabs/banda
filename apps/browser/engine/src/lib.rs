@@ -37,10 +37,10 @@ mod site;
 mod watching;
 
 pub use acting::{Acts, Button, Handed, Input, KeyDid, PointerDid, Question, TouchDid, TouchPoint};
-use banda_kernel::host::Node;
 use banda_kernel::{
     Call, Can, Error, Kind, Module, ModuleProject, Nothing, Picture, Refusal, Right, Stream, Tool,
 };
+use banda_system::host::Node;
 use machine::{Machine, Place, Work};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
