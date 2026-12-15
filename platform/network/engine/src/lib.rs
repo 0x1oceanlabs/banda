@@ -270,6 +270,12 @@ pub struct Guest {
     pub key: String,
     /// The Project its Task comes into: it acts in no other.
     pub project: ProjectId,
+    /// It is expected to bring that Project's move, not a Task: it
+    /// reaches the kernel's methods of a move too (#3596). False in a
+    /// guests file written before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub moves: bool,
     /// When it was expected, in ms since the epoch.
     #[ts(type = "number")]
     pub expected_at: i64,
@@ -885,7 +891,8 @@ impl Paired {
     /// for the console, of `person`, whom it stands as: a guest at the
     /// door from now on, for one move.
     /// Expected already by that key for that Project, it is the same
-    /// guest, with its time begun anew.
+    /// guest, with its time begun anew, and expected for that Project's
+    /// move where either ask said so.
     fn expect(
         &self,
         expect: Expect,
@@ -902,9 +909,12 @@ impl Paired {
         let now = now_ms();
         let mut guests = self.expected();
         let same = |one: &Guest| one.key == expect.key && one.project == expect.project;
-        let id = match guests.iter().position(same) {
-            Some(at) => guests.remove(at).id,
-            None => DeviceId::new(),
+        let (id, moves) = match guests.iter().position(same) {
+            Some(at) => {
+                let was = guests.remove(at);
+                (was.id, was.moves || expect.moves)
+            }
+            None => (DeviceId::new(), expect.moves),
         };
         if guests.len() >= GUESTS_MOST {
             return Err(Refusal::conflict(
@@ -916,6 +926,7 @@ impl Paired {
             name: name.to_owned(),
             key: expect.key,
             project: expect.project,
+            moves,
             expected_at: now,
             expected_by: by,
             person: Some(person),
@@ -1426,7 +1437,7 @@ impl Devices for Paired {
                 guest: Some(devices::Guest {
                     project: self.0.nowhere,
                     until: now_ms() + MEETS_FOR,
-                    network: true,
+                    of: devices::GuestFor::Network,
                 }),
             });
         }
@@ -1441,7 +1452,10 @@ impl Devices for Paired {
                 guest: Some(devices::Guest {
                     project: guest.project,
                     until: guest.until,
-                    network: false,
+                    of: match guest.moves {
+                        true => devices::GuestFor::Project,
+                        false => devices::GuestFor::Task,
+                    },
                 }),
             });
         }
@@ -1964,6 +1978,10 @@ pub struct Expect {
     name: String,
     /// The Project of this machine its Task comes into.
     project: ProjectId,
+    /// It brings that Project's move here, not a Task (#3596).
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    moves: bool,
 }
 
 /// What `network.expect` answers: how the machine it expects comes in.
@@ -2807,6 +2825,7 @@ mod tests {
             key: key.to_owned(),
             name: name.to_owned(),
             project,
+            moves: false,
         };
         let arc = URL_SAFE_NO_PAD.encode([3u8; 32]);
         for (key, name) in [
@@ -2836,6 +2855,7 @@ mod tests {
         );
         let held = known.guest.unwrap();
         assert_eq!((held.project, held.until), (work, guest.until));
+        assert_eq!(held.of, devices::GuestFor::Task, "a Task's, as asked");
         // It is no paired device: the list says it apart.
         assert!(paired.listed().is_empty());
         assert_eq!(paired.expected(), std::slice::from_ref(&guest));
@@ -2846,6 +2866,18 @@ mod tests {
             .expect(expect(&arc, "arc", work), None, PersonId::new())
             .unwrap();
         assert_eq!(again.id, guest.id);
+        // Expected for the Project's move, it is a Project's guest, and a
+        // Task's move asked after keeps it one (#3596).
+        let moving = Expect {
+            moves: true,
+            ..expect(&arc, "arc", work)
+        };
+        let moving = paired.expect(moving, None, ann).unwrap();
+        assert_eq!((moving.id, moving.moves), (guest.id, true));
+        let task = paired.expect(expect(&arc, "arc", work), None, ann);
+        assert!(task.unwrap().moves, "still the Project's move's");
+        let of = |paired: &Paired| paired.device(guest.id).unwrap().guest.unwrap().of;
+        assert_eq!(of(&paired), devices::GuestFor::Project);
         let elsewhere = paired
             .expect(expect(&arc, "arc", other), None, PersonId::new())
             .unwrap();
@@ -2855,7 +2887,7 @@ mod tests {
         // Kept: an engine that starts again still expects them.
         let reopened = Paired::open(state.path(), PersonId::new()).unwrap();
         assert_eq!(reopened.expected().len(), 2);
-        assert!(reopened.device(guest.id).unwrap().guest.is_some());
+        assert_eq!(of(&reopened), devices::GuestFor::Project);
 
         // Let go of, as its move ended or the Person removed it, its
         // sessions hear, and it is known no more.
@@ -2889,6 +2921,7 @@ mod tests {
             name: "arc".to_owned(),
             key: URL_SAFE_NO_PAD.encode([3u8; 32]),
             project: ProjectId::new(),
+            moves: false,
             expected_at: now_ms() - GUEST_FOR - 1000,
             expected_by: None,
             person: None,
@@ -2905,6 +2938,7 @@ mod tests {
             key,
             name: "devbox".to_owned(),
             project: past.project,
+            moves: false,
         };
         paired.expect(expect, None, PersonId::new()).unwrap();
         assert!(paired.device(past.id).is_none());

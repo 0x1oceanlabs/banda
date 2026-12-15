@@ -541,11 +541,10 @@ impl Road {
         params: Value,
     ) -> Result<Value, Refusal> {
         let caller = banda_kernel::Caller {
-            network: true,
             carried: Some(carried),
             ..banda_kernel::Caller::from(Participant::Person(self.owner))
                 .on(self.as_device)
-                .as_guest(self.nowhere)
+                .as_guest(self.nowhere, banda_kernel::devices::GuestFor::Network)
         };
         let answer = self
             .to
@@ -648,11 +647,17 @@ async fn a_command_for_a_project_of_another_machine_goes_by_the_road_and_its_ans
     };
     let at_door = |network: bool, method: &'static str| {
         let caller = banda_kernel::Caller {
-            network,
             carried: Some(carried()),
             ..banda_kernel::Caller::from(Participant::Person(owner))
                 .on(arc_device)
-                .as_guest(ProjectId::new())
+                .as_guest(
+                    ProjectId::new(),
+                    if network {
+                        banda_kernel::devices::GuestFor::Network
+                    } else {
+                        banda_kernel::devices::GuestFor::Task
+                    },
+                )
         };
         let to = Some(there.id);
         on_mac.answer_in(caller, method, to, None, None, None, json!({}))

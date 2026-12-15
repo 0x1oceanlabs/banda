@@ -441,9 +441,12 @@ and host key, a suggestion and never a trust (ADR 0152, decision 5;
 `engine/src/nearby.rs`). Add a machine shows them; a click asks at that
 door.
 
-Another of the Person's machines that brings a Task here is a guest (ADR
-0125): `network.expect` lets its host key in for one move into one Project,
-a day at most, and the kernel holds it to the methods a move needs.
+Another of the Person's machines that brings a Task or a Project here is
+a guest (ADR 0125): `network.expect` lets its host key in for one move
+into one Project, a day at most, and the kernel holds it to the methods a
+move needs. A Project's move asks `moves: true`: only that guest reaches
+the kernel's methods of a move, `projects.take_piece`, `arrive` and
+`landed` (#3596).
 
 ## Where things are
 
