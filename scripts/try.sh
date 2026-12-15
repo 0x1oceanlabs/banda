@@ -21,9 +21,10 @@
 # that started it (ADR 0086, decision 7).
 #
 #   --real        the engine offers Claude Code and Codex, as Banda does
-#   --github      the trial has the Person's GitHub sign-in, as Banda does:
-#                 without it gh is signed out there, so nothing driven in
-#                 it reads or writes GitHub as the Person (#3661)
+#   --github      the trial has gh's sign-in, as Banda does: without it gh
+#                 is signed out there, for its engine and the gh it runs,
+#                 so no Pane driven in it writes to GitHub as the Person
+#                 (#3661); git over ssh keeps the SSH agent
 #   --fresh       forget the trial's Projects and settings first
 #   --no-build    start what was built last, without building
 #   --hidden      no window on the screen, nor its notices and sounds: it

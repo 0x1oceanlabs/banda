@@ -13,9 +13,11 @@
 //!   it has no keyring;
 //! - the system's keyring, through the Secret Service on the session bus:
 //!   the item gh keeps for the host's active account, else the one it
-//!   keeps by the account's login, for a host `hosts.yml` names, as gh
-//!   asks it. A keyring that is locked is not asked to unlock, and none
-//!   is started for this.
+//!   keeps by the account's login. A keyring that is locked is not asked
+//!   to unlock, and none is started for this. A gh folder `GH_CONFIG_DIR`
+//!   names is gh's whole sign-in, as gh's commands take it: a host its
+//!   `hosts.yml` does not name is signed out, and the keyring not asked.
+//!   So a trial, given an empty one, has no GitHub (#3661).
 //!
 //! On macOS and Windows, which have no fence yet, `gh auth token` says it,
 //! as it did. The account is read from `hosts.yml` everywhere.
@@ -216,46 +218,34 @@ pub fn keep(host: &str, token: Option<String>) {
 /// The token gh would use on `host`, read where gh keeps it.
 async fn read(host: &str) -> Result<String, Missing> {
     let var = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
-    let hosts = folder().as_deref().and_then(hosts).unwrap_or_default();
-    match signed_in(host, var, &hosts) {
-        Signed::Token(token) => Ok(token),
-        Signed::Kept(login) => kept(host, login.as_deref()).await,
-        Signed::Out => Err(Missing::SignedOut),
-    }
-}
-
-/// Where gh's token for a host is, as `var` and its `hosts.yml` say.
-#[derive(Debug, PartialEq, Eq)]
-enum Signed {
-    /// Here: in a variable, or in `hosts.yml`.
-    Token(String),
-    /// In the keyring, for the host's active account, else for the login.
-    Kept(Option<String>),
-    /// Nowhere: gh is signed in to a host its `hosts.yml` names, and to no
-    /// other, so the keyring is not asked. A trial's gh folder of its own,
-    /// empty, signs it out (#3661).
-    Out,
-}
-
-fn signed_in(host: &str, var: impl Fn(&str) -> Option<String>, hosts: &str) -> Signed {
     if let Some(token) = from_env(host, var) {
-        return Signed::Token(token);
+        return Ok(token);
     }
-    if let Some(token) = value(hosts, host, "oauth_token") {
-        return Signed::Token(token);
+    let folder = folder();
+    let hosts = folder.as_deref().and_then(hosts).unwrap_or_default();
+    if let Some(token) = value(&hosts, host, "oauth_token") {
+        return Ok(token);
     }
-    let named = hosts.lines().any(|line| {
-        !line.starts_with([' ', '\t', '#'])
-            && line.split_once(':').is_some_and(|(name, _)| {
-                name.trim()
-                    .trim_matches(['"', '\''])
-                    .eq_ignore_ascii_case(host)
-            })
-    });
-    match named {
-        true => Signed::Kept(value(hosts, host, "user")),
-        false => Signed::Out,
+    if !named_or_default(var("GH_CONFIG_DIR").is_some(), &hosts, host) {
+        return Err(Missing::SignedOut);
     }
+    let login = value(&hosts, host, "user");
+    kept(host, login.as_deref()).await
+}
+
+/// Whether the keyring is asked for `host`: always for gh's own folder,
+/// and for a folder `GH_CONFIG_DIR` names (`named`) only when its
+/// `hosts.yml` names the host, as gh's commands but `auth` take it.
+fn named_or_default(named: bool, hosts: &str, host: &str) -> bool {
+    !named
+        || hosts.lines().any(|line| {
+            !line.starts_with([' ', '\t', '#'])
+                && line.split_once(':').is_some_and(|(name, _)| {
+                    name.trim()
+                        .trim_matches(['"', '\''])
+                        .eq_ignore_ascii_case(host)
+                })
+        })
 }
 
 /// The token a variable of `var`'s names for `host`, as gh takes it.
@@ -469,32 +459,28 @@ ghe.example.com:
         assert_eq!(from_env(GITHUB, |_| None), None);
     }
 
-    /// gh is signed in to a host its `hosts.yml` names: a trial's gh
-    /// folder, empty, and no variable, is gh signed out, and its keyring is
-    /// not asked (#3661).
+    /// A gh folder named for it is its whole sign-in: the keyring is asked
+    /// only for a host its `hosts.yml` names, so a trial's empty one is gh
+    /// signed out (#3661). gh's own folder asks it as before.
     #[test]
-    fn the_keyring_is_asked_only_for_a_host_gh_s_hosts_file_names() {
-        let none = |_: &str| None;
-        assert_eq!(signed_in(GITHUB, none, ""), Signed::Out);
-        let other = "ghe.example.com:\n    user: ada\n";
-        assert_eq!(signed_in(GITHUB, none, other), Signed::Out);
-        let named = "github.com:\n    git_protocol: https\n    user: ada\n";
-        assert_eq!(
-            signed_in(GITHUB, none, named),
-            Signed::Kept(Some("ada".to_owned()))
-        );
-        let quoted = "\"github.com\":\n    git_protocol: https\n";
-        assert_eq!(signed_in(GITHUB, none, quoted), Signed::Kept(None));
-        let held = "github.com:\n    oauth_token: gho_h\n";
-        assert_eq!(
-            signed_in(GITHUB, none, held),
-            Signed::Token("gho_h".to_owned())
-        );
-        let var = |name: &str| (name == "GH_TOKEN").then(|| "gho_v".to_owned());
-        assert_eq!(
-            signed_in(GITHUB, var, ""),
-            Signed::Token("gho_v".to_owned())
-        );
+    fn a_named_gh_folder_asks_the_keyring_only_for_a_host_it_names() {
+        assert!(!named_or_default(true, "", GITHUB));
+        assert!(!named_or_default(
+            true,
+            "ghe.example.com:\n    user: ada\n",
+            GITHUB
+        ));
+        assert!(named_or_default(
+            true,
+            "github.com:\n    user: ada\n",
+            GITHUB
+        ));
+        assert!(named_or_default(
+            true,
+            "\"github.com\":\n    git_protocol: https\n",
+            GITHUB
+        ));
+        assert!(named_or_default(false, "", GITHUB));
     }
 
     #[test]
