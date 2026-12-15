@@ -4,6 +4,7 @@
 import { useState } from "react"
 import { Trace } from "@banda/ui/components/trace"
 import { WorkFold } from "../entries/parts/WorkFold"
+import { useThreadAround } from "../thread/context"
 import type { Did, Line } from "../thread/timeline"
 import type { LineFacts } from "./types"
 import { key, LineOf } from "./index"
@@ -44,10 +45,11 @@ export function Folded({
 /** The lines a fold or a line of work opens to, one list: its calls and
  * thoughts close together, what it wrote or asked with room around. */
 function List({ lines, facts }: { lines: Line[]; facts: LineFacts }) {
+  const { card } = useThreadAround()
   return (
     <div className="flex flex-col gap-2 py-0.5">
       {lines.map((line) => (
-        <div key={key(line)} className={room(line)}>
+        <div key={key(line)} className={room(line, card)}>
           <LineOf line={line} facts={facts} />
         </div>
       ))}
@@ -56,8 +58,8 @@ function List({ lines, facts }: { lines: Line[]; facts: LineFacts }) {
 }
 
 /** The room a line of a list takes around it, beyond the list's own gap.
- * A message keeps room under it for its actions, which show over it. */
-function room(line: Line): string | undefined {
+ * Only floating actions need extra room below a message. */
+function room(line: Line, card: boolean): string | undefined {
   if (line.kind !== "item") return "my-2"
   switch (line.item.body.kind) {
     case "tool":
@@ -65,7 +67,7 @@ function room(line: Line): string | undefined {
     case "notice":
       return undefined
     case "message":
-      return "mt-2 mb-4"
+      return card ? "mt-2" : "mt-2 mb-4"
     default:
       return "my-2"
   }
