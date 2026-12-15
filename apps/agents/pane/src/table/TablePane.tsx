@@ -31,7 +31,14 @@ export const tablePane = definePane<TableArgs>({
   Pane: TablePane,
 })
 
-function TablePane({ engine, project, args, peek }: PaneProps<TableArgs>) {
+function TablePane({
+  engine,
+  project,
+  args,
+  peek,
+  run,
+  device,
+}: PaneProps<TableArgs>) {
   const { thread, entry, nth } = args
   // The table's rows as CSV, for the table asked; null where the
   // message or the table is there no more.
@@ -92,6 +99,8 @@ function TablePane({ engine, project, args, peek }: PaneProps<TableArgs>) {
       peek={peek === true}
       engine={engine}
       project={project}
+      run={run}
+      device={device}
     />
   )
 }

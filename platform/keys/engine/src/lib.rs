@@ -980,12 +980,14 @@ mod tests {
             "{}",
             outside.message
         );
-        // What the clipboard holds goes to no shell by an Agent's hand; a
-        // field's own actions, as the Composer's Send of what its Person
-        // wrote, are theirs; and no Agent deletes a Thread, as the engine
-        // lets none.
+        // What the clipboard holds goes to no shell by an Agent's hand, nor
+        // bytes of its choosing to the Person's disk; a field's own
+        // actions, as the Composer's Send of what its Person wrote, are
+        // theirs; and no Agent deletes a Thread, as the engine lets none.
         let thread = json!({ "project": "p", "item": "t" });
+        let bytes = json!({ "url": "data:text/csv;base64,YQ==", "name": "t.csv" });
         let theirs = [
+            acted("file.save-as", bytes),
             acted("edit.paste", Value::Null),
             acted("edit.paste-plain", Value::Null),
             acted("agents.composer.send", Value::Null),

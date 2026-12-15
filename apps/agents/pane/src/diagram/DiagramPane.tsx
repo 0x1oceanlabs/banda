@@ -37,7 +37,14 @@ export const diagramPane = definePane<DiagramArgs>({
   Pane: DiagramPane,
 })
 
-function DiagramPane({ engine, project, args, peek }: PaneProps<DiagramArgs>) {
+function DiagramPane({
+  engine,
+  project,
+  args,
+  peek,
+  run,
+  device,
+}: PaneProps<DiagramArgs>) {
   const drawn = useDiagramSvg(args.source)
   const svg = drawn && "svg" in drawn ? drawn.svg : null
   const bytes = useMemo(
@@ -92,6 +99,8 @@ function DiagramPane({ engine, project, args, peek }: PaneProps<DiagramArgs>) {
       peek={peek === true}
       engine={engine}
       project={project}
+      run={run}
+      device={device}
     />
   )
 }
