@@ -106,6 +106,7 @@ function on(platform: NodeJS.Platform, { open = true, headless = false } = {}) {
       byIcon: () => void did.push("Quit Banda, by the icon"),
       leave: () => {},
       banda: Effect.void,
+      reopen: () => Effect.succeed(undefined),
       updating: () => {},
       engineStopped: () => {},
     }),

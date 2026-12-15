@@ -11,9 +11,13 @@
  * (windows.ts), whose main one hides or closes by it. What the app is
  * asked from outside its windows is over them (asked.ts).
  */
-import { type Answer, type Ask, confirm, none } from "@banda/desktop-kit"
+import { atWork, quitAsks } from "@banda/contract"
+import { type Answer, type Ask, confirm, Engine } from "@banda/desktop-kit"
+
+/** What Quit asks while Agents work, as the contract words it. */
+type QuitAsks = NonNullable<ReturnType<typeof quitAsks>>
 import { NodeServices } from "@effect/platform-node"
-import { Context, Effect, FiberSet, Layer } from "effect"
+import { Context, Effect, FiberSet, Layer, Schema } from "effect"
 import { app, type BrowserWindow, powerMonitor } from "electron"
 import type { BRIDGE } from "../bridge"
 import { asksOnQuit, type Closing } from "../closing"
@@ -35,6 +39,8 @@ export type App = {
   /** Asks the app to quit, as its menu's Quit does: `before-quit` is
    * heard before this returns. */
   readonly quit: () => void
+  /** Opens the app again once it has quit (#3591). */
+  readonly relaunch: () => void
   /** Calls `heard` on each `event`; returns how to stop. */
   readonly listen: (
     event: AppEvent,
@@ -66,6 +72,7 @@ export const thisApp = (): App => ({
         )
   ),
   quit: () => app.quit(),
+  relaunch: () => app.relaunch(),
   listen: (event, heard) => {
     const on = app as unknown as NodeJS.EventEmitter
     on.on(event, heard)
@@ -113,6 +120,11 @@ export class Quitting extends Context.Service<
      * one that cannot be stopped in time still leaves the window to quit.
      */
     readonly banda: Effect.Effect<void>
+    /** Quit Banda, and the app opens again once it has quit (#3591): an
+     * engine older than the window is stopped, and the one that starts
+     * is the window's own build. Asks `asks` first, where something
+     * works; its words where it could not. */
+    readonly reopen: (asks?: QuitAsks) => Effect.Effect<string | undefined>
     /** An update restarts Banda's app from now: the quit is the
      * update's. */
     readonly updating: () => void
@@ -146,6 +158,12 @@ export class Quitting extends Context.Service<
           quitting = true
           app.quit()
         }
+        const banda = Effect.sync(() => {
+          quitting = true
+        }).pipe(
+          Effect.andThen(stop.engine),
+          Effect.ensuring(Effect.sync(leave))
+        )
 
         // macOS says it logs out, restarts or shuts down before it asks
         // Banda to quit (Electron's `shutdown`, on
@@ -190,12 +208,28 @@ export class Quitting extends Context.Service<
             }
           },
           leave,
-          banda: Effect.sync(() => {
-            quitting = true
-          }).pipe(
-            Effect.andThen(stop.engine),
-            Effect.ensuring(Effect.sync(leave))
-          ),
+          banda,
+          reopen: (asks) =>
+            (asks
+              ? app.confirm(null, {
+                  message: asks.title,
+                  detail: asks.detail,
+                  yes: asks.quit,
+                  no: asks.cancel,
+                })
+              : Effect.succeed(true)
+            ).pipe(
+              Effect.flatMap((yes) =>
+                yes
+                  ? Effect.try({
+                      try: () => app.relaunch(),
+                      catch: (error) =>
+                        `Banda could not open again: ${error instanceof Error ? error.message : String(error)}`,
+                    }).pipe(Effect.andThen(banda), Effect.as(undefined))
+                  : Effect.succeed(undefined)
+              ),
+              Effect.catch((why) => Effect.succeed(why))
+            ),
           updating: () => {
             updating = true
           },
@@ -208,8 +242,22 @@ export class Quitting extends Context.Service<
 }
 
 /** Main's answer to the page's `quit`: Quit Banda (ADR 0086, decision 3).
- * The page asked first when Agents are working. */
-export const quitAnswer: Answer<typeof BRIDGE.quit, Quitting> = [
-  none,
-  () => Quitting.use((quitting) => quitting.banda),
+ * The page asked first when Agents are working. With `reopen` (#3591),
+ * main asks, in Quit's words and count, as the engine counts what works,
+ * for a page this machine has not let in can count nothing. */
+export const quitAnswer: Answer<typeof BRIDGE.quit, Quitting | Engine> = [
+  Schema.Tuple([Schema.optionalKey(Schema.Boolean)]),
+  ([reopen]) =>
+    reopen
+      ? Engine.use((engine) => engine.client).pipe(
+          Effect.flatMap((client) => Effect.tryPromise(() => atWork(client))),
+          // An engine that cannot count asks nothing: it stops all the
+          // same, as Quit Banda does once the Person said so.
+          Effect.map((at) => quitAsks(at, process.platform === "darwin")),
+          Effect.orElseSucceed(() => undefined),
+          Effect.flatMap((asks) =>
+            Quitting.use((quitting) => quitting.reopen(asks ?? undefined))
+          )
+        )
+      : Quitting.use((quitting) => quitting.banda).pipe(Effect.as(undefined)),
 ]

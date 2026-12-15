@@ -1,29 +1,16 @@
 // @vitest-environment happy-dom
-import type { HostState } from "@banda/core"
+import type { NotLetIn } from "@banda/core"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { device } from "../boot"
-import { NotLetInCard, useNotLetIn } from "./NotLetIn"
-
-/** What main says of this machine's engine, and who follows it. */
-const said: { now?: HostState; take?: (here: HostState) => void } = {}
+import { NotLetInCard } from "./NotLetIn"
 
 vi.mock("../boot", () => ({
   device: {
-    hosts: {
-      pair: vi.fn(),
-      get here() {
-        return {
-          now: () => Promise.resolve(said.now),
-          follow: (take: (here: HostState) => void) => {
-            said.take = take
-            return () => (said.take = undefined)
-          },
-        }
-      },
-    },
+    hosts: { pair: vi.fn() },
     problems: { logs: vi.fn() },
+    reopen: vi.fn(() => Promise.resolve(undefined)),
   },
 }))
 
@@ -39,90 +26,58 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root?.unmount())
   page.remove()
-  vi.mocked(device.hosts.pair!).mockClear()
-  vi.mocked(device.problems.logs).mockClear()
-  said.now = undefined
+  vi.clearAllMocks()
 })
 
-/** The window's start as it draws it: the card while main says why it
- * was not let in, nothing else. */
-function Start() {
-  const notLetIn = useNotLetIn()
-  return notLetIn ? <NotLetInCard notLetIn={notLetIn} /> : null
+async function draw(notLetIn: NotLetIn) {
+  root = createRoot(page)
+  await act(async () => root?.render(<NotLetInCard notLetIn={notLetIn} />))
 }
-
-const refused = (
-  cause: "older" | "taken" | "silent" | "other",
-  words: string
-): HostState => ({
-  name: "",
-  state: "refused",
-  why: `Banda on this machine has not let this window in: ${words}`,
-  notLetIn: { cause, said: words },
-})
 
 const buttons = () =>
   [...page.querySelectorAll("button")].map((one) => one.textContent)
 
-async function draw() {
-  root = createRoot(page)
-  await act(async () => root?.render(<Start />))
-}
+const button = (name: string) =>
+  [...page.querySelectorAll("button")].find((one) => one.textContent === name)!
 
-test("a key taken says so, the engine's words, and tries now or opens the log", async () => {
-  said.now = refused(
-    "taken",
-    "This key is paired already, as Elsewhere. Remove that device first."
-  )
-  await draw()
+test("a key taken says so, the engine's words, where a device is removed, and tries now or opens the log", async () => {
+  await draw({
+    cause: "taken",
+    said: "This key is paired already, as Elsewhere. Remove that device first.",
+  })
   expect(page.querySelector("h1")?.textContent).toBe(
     "This window's key is taken"
   )
+  expect(page.textContent).toContain("Settings → Devices")
   expect(page.textContent).toContain(
     "This key is paired already, as Elsewhere."
   )
   expect(buttons()).toEqual(["Try now", "Open the log"])
-  const [tryNow, log] = page.querySelectorAll("button")
-  await act(async () => tryNow!.click())
+  await act(async () => button("Try now").click())
   expect(device.hosts.pair).toHaveBeenCalledWith("")
-  act(() => log!.click())
+  act(() => button("Open the log").click())
   expect(device.problems.logs).toHaveBeenCalledOnce()
 })
 
-test("an older engine is never asked again: the card says to quit and open Banda again", async () => {
-  said.now = refused("older", "its engine is older than this window")
-  await draw()
+test("an older engine is never asked again: Banda quits and opens again, and a reopen that could not says why", async () => {
+  await draw({ cause: "older", said: "its engine is older than this window" })
   expect(page.querySelector("h1")?.textContent).toBe(
     "This window is newer than Banda here"
   )
-  expect(page.textContent).toContain("Quit Banda and open it again")
-  expect(buttons()).toEqual(["Open the log"])
+  expect(buttons()).toEqual(["Quit and reopen Banda", "Open the log"])
+  vi.mocked(device.reopen).mockResolvedValueOnce(
+    "Banda could not open again: no such file"
+  )
+  await act(async () => button("Quit and reopen Banda").click())
+  expect(device.reopen).toHaveBeenCalledOnce()
+  expect(page.textContent).toContain("Banda could not open again")
 })
 
-test("the card goes as main says the window was let in, and comes as it says why not", async () => {
-  // Main's first answer comes after it told a change: the change wins.
-  said.now = { name: "", state: "connecting" }
-  await draw()
-  expect(page.textContent).toBe("")
-  act(() => said.take?.(refused("silent", "its engine did not answer.")))
+test("an engine that does not answer is said in the card's words, not its own again", async () => {
+  await draw({ cause: "silent", said: "its engine did not answer." })
   expect(page.querySelector("h1")?.textContent).toBe(
     "Banda here isn't answering"
   )
-  // Its own words are said in the card's, not again below them.
   expect(page.textContent).not.toContain("its engine did not answer.")
-  // As main tries again, the card stays.
-  act(() => said.take?.({ name: "", state: "connecting" }))
-  expect(page.querySelector("h1")?.textContent).toBe(
-    "Banda here isn't answering"
-  )
-  act(() =>
-    said.take?.({
-      name: "",
-      state: "live",
-      build: null,
-      version: null,
-      own: { build: null, version: null },
-    })
-  )
-  expect(page.textContent).toBe("")
+  expect(buttons()).toEqual(["Try now", "Open the log"])
 })

@@ -83,13 +83,18 @@ export type HostState = {
        * decision 4); else the ssh tunnel. None for a browser's machines. */
       route?: "tailnet" | "relay" | "ssh"
     }
-  | { state: "away"; why: string }
+  | {
+      state: "away"
+      why: string
+      /** Why this machine's own engine has not let this window in, as
+       * the desktop said it (#3591): none for another machine. */
+      notLetIn?: NotLetIn
+    }
   | { state: "stopped" }
   | {
       state: "refused"
       why: string
-      /** Why this machine's own engine has not let this window in, as
-       * main says it (#3591): none for another machine. */
+      /** As `away`'s, where the desktop says it of this machine. */
       notLetIn?: NotLetIn
     }
 )
@@ -385,4 +390,8 @@ export interface Device extends Pick<PaneDevice, "has"> {
   }
   /** Quits Banda (ADR 0086, decision 3). */
   quit: () => void
+  /** Quits Banda and opens it again, as an engine older than this window
+   * lets it in no more (#3591). Main asks first while Agents work; it
+   * answers why not where it could not. */
+  reopen: () => Promise<string | undefined>
 }
