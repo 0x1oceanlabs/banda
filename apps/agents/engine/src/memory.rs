@@ -116,7 +116,7 @@ fn index(data: &Path, arc: ThreadId) -> Index {
     let bytes = match read_beneath(data, &path, most) {
         Ok(Some(bytes)) => bytes,
         // Not there, or a link or no plain file in its place or on the way.
-        Ok(None) if !data.join(&path).exists() => return Index::None,
+        Ok(None) if std::fs::symlink_metadata(data.join(&path)).is_err() => return Index::None,
         Ok(None) | Err(_) => return Index::Unread,
     };
     let whole = (bytes.len() as u64) < most;
@@ -328,7 +328,7 @@ async fn append(data: &Path, arc: ThreadId, date: &str, line: String) -> io::Res
                 return Err(io::Error::other("the day's log is full"));
             }
             Some(bytes) => bytes,
-            None if data.join(&path).exists() => {
+            None if std::fs::symlink_metadata(data.join(&path)).is_ok() => {
                 return Err(io::Error::other("the log is a link or no plain file"));
             }
             None => Vec::new(),

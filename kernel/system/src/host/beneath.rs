@@ -243,7 +243,7 @@ mod unix {
     use rustix::io::Errno;
     use std::ffi::{OsStr, OsString};
     use std::fs::File;
-    use std::io::{self, Seek as _};
+    use std::io;
     use std::os::fd::OwnedFd;
     use std::os::unix::ffi::OsStrExt;
     use std::path::Path;
@@ -360,7 +360,7 @@ mod paths {
     use super::{Found, not_plain, part};
     use std::ffi::{OsStr, OsString};
     use std::fs::File;
-    use std::io::{self, Seek as _};
+    use std::io;
     use std::path::{Path, PathBuf};
 
     /// A folder, by its path.
