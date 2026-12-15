@@ -704,9 +704,10 @@ mod tests {
         fn sources(folder: &Path, found: &mut Vec<std::path::PathBuf>) {
             for entry in std::fs::read_dir(folder).unwrap() {
                 let path = entry.unwrap().path();
-                match path.is_dir() {
-                    true => sources(&path, found),
-                    false => found.push(path),
+                if path.is_dir() {
+                    sources(&path, found);
+                } else if path.extension().is_some_and(|rs| rs == "rs") {
+                    found.push(path);
                 }
             }
         }
@@ -714,14 +715,20 @@ mod tests {
         sources(&src, &mut found);
         let mut named = Vec::new();
         for path in found {
-            let Ok(text) = std::fs::read_to_string(&path) else {
-                continue;
-            };
-            let text = crate::cut::without_tests(&text).join("\n");
+            let text = std::fs::read_to_string(&path).unwrap();
             let file = path.strip_prefix(&src).unwrap().display().to_string();
-            for said in text.split('"').skip(1).step_by(2) {
-                if kinds.contains(said) {
-                    named.push((file.clone(), said.to_owned()));
+            // What runs, and the same with its strings blanked: a kind
+            // between quotes in code, not in a comment nor past a `'"'`.
+            let spoken = crate::cut::spoken(&text);
+            let plain = crate::cut::plain(&text);
+            for (line, blanked) in spoken.iter().zip(&plain) {
+                for kind in &kinds {
+                    let said = format!("\"{kind}\"");
+                    let inside =
+                        |(at, _): &(usize, &str)| blanked.as_bytes().get(at + 1) == Some(&b' ');
+                    if line.match_indices(&said).any(|at| inside(&at)) {
+                        named.push((file.clone(), kind.clone()));
+                    }
                 }
             }
         }
