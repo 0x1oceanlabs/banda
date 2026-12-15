@@ -98,12 +98,14 @@ export class ThreadFiles implements FilesHost {
       })
   }
 
-  /** Shows it in Quick Look, over the desk (ADR 0073, decision 12). */
+  /** Shows it in Quick Look (ADR 0073, decision 12), over the whole
+   * window, as from a chat (#3671). */
   peek(at: FileAt): void {
     this.hands.run?.("show.file@1", {
       file: at.file,
       project: this.project,
       peek: true,
+      whole: true,
     })
   }
 

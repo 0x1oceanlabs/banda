@@ -19,6 +19,7 @@ import {
 import {
   forgetLook,
   isLooked,
+  lookPlace,
   settleLook,
   stepLook,
 } from "@banda/ui/components/look-buttons"
@@ -34,6 +35,8 @@ import {
   type Place,
 } from "@banda/ui/pane"
 import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
   Maximize2Icon,
   Minimize2Icon,
   SquareArrowOutUpRightIcon,
@@ -46,9 +49,15 @@ import { opening } from "../tiling/opening"
 import type { Shell } from "./actions"
 import { useTop } from "./top"
 
-/** What peeks over the desk: a Pane of a Project, and whether it fills
- * the desk. */
-export type Peeked = { project: ProjectId; pane: PaneState; fill: boolean }
+/** What peeks over the desk: a Pane of a Project, whether it fills the
+ * desk, and whether it shows over the whole window, as a chat's blocks
+ * open (`whole`, #3671), which has no fill of its own. */
+export type Peeked = {
+  project: ProjectId
+  pane: PaneState
+  fill: boolean
+  whole?: boolean
+}
 
 /** Quick Look's tile over the desk (ADR 0073, decision 7): one Pane, in
  * no workspace, and whether it fills the desk. It is on its layer of the
@@ -63,7 +72,7 @@ export function usePeek() {
   const closePeek = useCallback(() => setPeek(null), [])
   const fillPeek = useCallback(() => {
     if (!peekNow.current) return false
-    setPeek((was) => was && { ...was, fill: !was.fill })
+    setPeek((was) => was && (was.whole ? was : { ...was, fill: !was.fill }))
     return true
   }, [])
   useTop(peek !== null, {
@@ -108,8 +117,8 @@ export function Peek({
   const onOpen = () =>
     shell.open(peek.pane, peek.project, { again: false, update: true })
   const keyFor = useKeyLabel()
-  const { project, pane, fill } = peek
-  useQuickLookKeys(pane, onOpen, onClose)
+  const { project, pane, fill, whole = false } = peek
+  const place = useQuickLookKeys(pane, onOpen, onClose)
   // What the Pane says it shows, kept for the header while it peeks, and
   // while what peeks in its place is of its kind, which says its own; one
   // of another kind shows its own title, not this one's (#3641).
@@ -142,88 +151,162 @@ export function Peek({
       >
         <SquareArrowOutUpRightIcon />
       </Button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={fill ? "Float over the desk" : "Fill the desk"}
-        aria-pressed={fill}
-        title={keyFor(
-          "menu.open",
-          fill ? "Float over the desk" : "Fill the desk"
-        )}
-        className="shrink-0"
-        onClick={onFill}
-      >
-        {fill ? <Minimize2Icon /> : <Maximize2Icon />}
-      </Button>
+      {!whole && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={fill ? "Float over the desk" : "Fill the desk"}
+          aria-pressed={fill}
+          title={keyFor(
+            "menu.open",
+            fill ? "Float over the desk" : "Fill the desk"
+          )}
+          className="shrink-0"
+          onClick={onFill}
+        >
+          {fill ? <Minimize2Icon /> : <Maximize2Icon />}
+        </Button>
+      )}
     </>
   )
+  // What it shows, on its machine: as a Frame's, arc going away shows on
+  // it, which needs the machine's session to show anything; its machine
+  // not known yet, it waits for it, in its words.
+  const body = (
+    <>
+      {there && reach.engine && (
+        <div className="relative z-float h-0 shrink-0">
+          <div className="pointer-events-none absolute inset-x-2 top-1 flex justify-center">
+            <PaneSlot project={project} pane={pane} at="pill" />
+          </div>
+        </div>
+      )}
+      {reach.engine ? (
+        <FloatingPane
+          engine={reach.engine}
+          owner={owner}
+          elsewhere={there !== undefined}
+          project={project}
+          pane={pane}
+          open={open}
+          update={onUpdate}
+          close={onClose}
+          label={label}
+          run={run}
+          peek
+          alone
+        />
+      ) : (
+        <Elsewhere
+          machine={there ? (reach.shown?.named ?? seenNamed(there)) : undefined}
+        >
+          {reach.host === null
+            ? UNKNOWN
+            : there && reachWords(there, reach.shown, seenNamed)}
+        </Elsewhere>
+      )}
+    </>
+  )
+  const header = (
+    <PaneHeader
+      title={title}
+      icon={Icon}
+      onClose={onClose}
+      closeTitle="Close · Space or Esc"
+      className={whole ? "rounded-card border-b-0 bg-popover" : undefined}
+    >
+      <h2 className="min-w-0 truncate font-medium">{title}</h2>
+      {whole && place && (
+        <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
+          {place.at} / {place.of}
+        </span>
+      )}
+      {detail && (
+        <span className="max-w-fit min-w-0 flex-[1_1_0] truncate text-meta text-muted-foreground">
+          {detail}
+        </span>
+      )}
+      <PaneSlot project={project} pane={pane} at="project" />
+    </PaneHeader>
+  )
+  const shared = {
+    "aria-label": `Quick Look: ${title}`,
+    "data-peek": "",
+    "data-top": "peek",
+    "data-selected": "true",
+  }
+  if (whole)
+    // Over the whole window at once, the sidebar and the Bar too, on a
+    // backdrop with no tile (#3671): a click on the backdrop closes it.
+    return (
+      <div
+        className="fixed inset-0 z-peek flex animate-in flex-col bg-scrim/60 p-3 duration-150 fade-in-0 motion-reduce:animate-none"
+        onPointerDown={(event) => {
+          if (event.target === event.currentTarget) onClose()
+        }}
+      >
+        <section
+          {...shared}
+          data-whole=""
+          className="group/tile pointer-events-none flex min-h-0 flex-1 flex-col gap-2 *:pointer-events-auto"
+        >
+          <TileHeader value={{ actions }}>
+            <HeaderSlot>
+              {header}
+              <div className="pointer-events-none! flex min-h-0 flex-1 items-center gap-2 *:pointer-events-auto">
+                <Step by={-1} place={place} />
+                <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card bg-popover shadow-lift">
+                  {body}
+                </div>
+                <Step by={1} place={place} />
+              </div>
+            </HeaderSlot>
+          </TileHeader>
+        </section>
+      </div>
+    )
   return (
     <div className={`${CENTRED} z-peek`}>
       <section
-        aria-label={`Quick Look: ${title}`}
-        data-peek=""
-        data-top="peek"
+        {...shared}
         data-fill={fill || undefined}
-        data-selected="true"
         className={`${FLOATING} group/tile pointer-events-auto flex h-[82%] w-[min(100%,max(64%,36rem),56rem)] animate-in flex-col overflow-hidden transition-[width,height] duration-200 ease-out fade-in-0 zoom-in-95 data-fill:h-full data-fill:w-full motion-reduce:animate-none motion-reduce:transition-none`}
       >
         <TileHeader value={{ actions }}>
           <HeaderSlot>
-            <PaneHeader
-              title={title}
-              icon={Icon}
-              onClose={onClose}
-              closeTitle="Close · Space or Esc"
-            >
-              <h2 className="min-w-0 truncate font-medium">{title}</h2>
-              {detail && (
-                <span className="max-w-fit min-w-0 flex-[1_1_0] truncate text-meta text-muted-foreground">
-                  {detail}
-                </span>
-              )}
-              <PaneSlot project={project} pane={pane} at="project" />
-            </PaneHeader>
-            {/* As a Frame's: arc going away shows on what it shows, which
-                needs the machine's session to show anything. */}
-            {there && reach.engine && (
-              <div className="relative z-float h-0 shrink-0">
-                <div className="pointer-events-none absolute inset-x-2 top-1 flex justify-center">
-                  <PaneSlot project={project} pane={pane} at="pill" />
-                </div>
-              </div>
-            )}
-            {/* Its machine not known yet, it waits for it, in its words. */}
-            {reach.engine ? (
-              <FloatingPane
-                engine={reach.engine}
-                owner={owner}
-                elsewhere={there !== undefined}
-                project={project}
-                pane={pane}
-                open={open}
-                update={onUpdate}
-                close={onClose}
-                label={label}
-                run={run}
-                peek
-                alone
-              />
-            ) : (
-              <Elsewhere
-                machine={
-                  there ? (reach.shown?.named ?? seenNamed(there)) : undefined
-                }
-              >
-                {reach.host === null
-                  ? UNKNOWN
-                  : there && reachWords(there, reach.shown, seenNamed)}
-              </Elsewhere>
-            )}
+            {header}
+            {body}
           </HeaderSlot>
         </TileHeader>
       </section>
     </div>
+  )
+}
+
+/** A step of Quick Look over the whole window to the block before or
+ * after, at its side, as ← and → step (`stepLook`); none when no block
+ * opened what it shows. */
+function Step({
+  by,
+  place,
+}: {
+  by: 1 | -1
+  place: ReturnType<typeof lookPlace>
+}) {
+  if (!place) return null
+  const name = by < 0 ? "Previous" : "Next"
+  return (
+    <Button
+      variant="secondary"
+      size="icon"
+      aria-label={name}
+      title={`${name} · ${by < 0 ? "←" : "→"}`}
+      className="shrink-0 rounded-full shadow-lift"
+      disabled={by < 0 ? place.at <= 1 : place.at >= place.of}
+      onClick={() => stepLook(by)}
+    >
+      {by < 0 ? <ChevronLeftIcon /> : <ChevronRightIcon />}
+    </Button>
   )
 }
 
@@ -252,7 +335,13 @@ function useQuickLookKeys(
   onOpen: () => void,
   onClose: () => void
 ) {
-  useEffect(() => settleLook(), [pane])
+  // Where the block it shows stands, read once the page has drawn it.
+  const [place, setPlace] = useState<ReturnType<typeof lookPlace>>(null)
+  useEffect(() => {
+    settleLook()
+    const frame = requestAnimationFrame(() => setPlace(lookPlace()))
+    return () => cancelAnimationFrame(frame)
+  }, [pane])
   const keep = useEffectEvent(onOpen)
   const close = useEffectEvent(onClose)
   useEffect(() => {
@@ -282,6 +371,7 @@ function useQuickLookKeys(
       forgetLook()
     }
   }, [])
+  return place
 }
 
 /** The room Quick Look's tile stands centred in: the middle beside the

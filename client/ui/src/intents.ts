@@ -54,6 +54,9 @@ export const INTENTS = {
         project: "the Project it is in",
         line: { number: "the line to show, from 1" },
         peek: { flag: "true: in Quick Look, over the desk" },
+        whole: {
+          flag: "true, with peek: Quick Look over the whole window, as from a chat",
+        },
       },
       ["file"]
     ),

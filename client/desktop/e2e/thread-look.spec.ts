@@ -41,9 +41,24 @@ test("Quick Look steps through a reply's picture, table and diagram on ← →, 
   // at the last; ← steps back.
   await looks.nth(0).click()
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: dot.png")
+  // From a chat, over the whole window at once: the sidebar and the Bar
+  // too, with where it stands among the reply's blocks (#3671).
+  await expect(peek).toHaveAttribute("data-whole", "")
+  const box = (await peek.boundingBox())!
+  const sidebar = (await page
+    .getByRole("complementary", { name: "Sidebar" })
+    .boundingBox())!
+  expect(box.x).toBeLessThan(sidebar.x + sidebar.width / 2)
+  expect(box.y).toBeLessThan(sidebar.y)
+  await expect(peek.getByText("1 / 3")).toBeVisible()
+  await expect(peek.getByRole("button", { name: "Previous" })).toBeDisabled()
+  await expect(peek.getByRole("button", { name: "Fill the desk" })).toHaveCount(
+    0
+  )
   await page.keyboard.press("ArrowRight")
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
   await expect(peek.getByRole("table")).toBeVisible()
+  await expect(peek.getByText("2 / 3")).toBeVisible()
   await expect(looks.nth(1)).toBeFocused()
   await page.keyboard.press("ArrowRight")
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Diagram")
@@ -52,8 +67,11 @@ test("Quick Look steps through a reply's picture, table and diagram on ← →, 
   await expect(looks.nth(2)).toBeFocused()
   await expect(peek.locator('img[src^="data:image/svg+xml"]')).toBeVisible()
   await page.screenshot({ path: "test-results/thread-look-steps.png" })
-  await page.keyboard.press("ArrowLeft")
+  await expect(peek.getByRole("button", { name: "Next" })).toBeDisabled()
+  // Its ‹ at the side steps as ← does.
+  await peek.getByRole("button", { name: "Previous" }).click()
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
+  await looks.nth(1).focus()
 
   // Space on the block it shows closes it, and Space again opens it.
   await expect(looks.nth(1)).toBeFocused()

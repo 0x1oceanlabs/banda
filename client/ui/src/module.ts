@@ -198,8 +198,14 @@ export type WindowApi = {
    * window. A Pane of the same kind there already takes these args and is
    * not drawn again; the Pane is told it peeks (`PaneProps.peek`). Its tile
    * opens it in the workspace, and Esc closes it; `null` closes it too.
+   * `whole`: over the whole window at once, the sidebar and the Bar too,
+   * on a backdrop with no tile, as a chat's blocks open (#3671).
    */
-  peek: (pane: PaneState | null, project?: ProjectId) => void
+  peek: (
+    pane: PaneState | null,
+    project?: ProjectId,
+    how?: { whole?: boolean }
+  ) => void
 }
 
 /** What `WindowApi.beside` finds: the thing's Project, and the Panes of

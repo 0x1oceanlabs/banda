@@ -77,9 +77,9 @@ export function Busy() {
   )
 }
 
-/** `pane` over the desk in Quick Look, or with `keep` as a Pane beside,
- * as ↵ keeps one from Quick Look, in `project` where the action names
- * one. */
+/** `pane` in Quick Look over the whole window, as a chat's block opens
+ * (#3671), or with `keep` as a Pane beside, as ↵ keeps one from Quick
+ * Look, in `project` where the action names one. */
 export function peekOrKeep(
   window: WindowApi,
   pane: PaneState,
@@ -88,5 +88,5 @@ export function peekOrKeep(
 ): void {
   const where = typeof project === "string" ? (project as ProjectId) : undefined
   if (keep === true) window.open(pane, where, { again: false })
-  else window.peek(pane, where)
+  else window.peek(pane, where, { whole: true })
 }

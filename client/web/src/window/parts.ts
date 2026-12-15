@@ -208,13 +208,14 @@ export function useParts({
     pickFlow: (to) => writeFlow(onThisDevice.set, pickFlow(to)),
     switchWindow,
     closing,
-    peek: (pane, project) =>
+    peek: (pane, project, how) =>
       setPeek((was) =>
         pane
           ? {
               pane,
               project: project ?? projectIn(drawnNow()) ?? home,
               fill: was?.fill ?? false,
+              whole: how?.whole === true,
             }
           : null
       ),

@@ -44,12 +44,10 @@ export function isLooked(element: Element | null): boolean {
 export function stepLook(by: 1 | -1): boolean {
   const from = looked
   if (!from?.isConnected) return false
-  const pane =
-    from.closest("[data-tile], [data-peek]") ?? from.ownerDocument.body
-  const blocks = [...pane.querySelectorAll<HTMLElement>("[data-quick-look]")]
+  const blocks = blocksBeside(from)
   const at = blocks.indexOf(from)
   const beyond = by > 0 ? blocks.slice(at + 1) : blocks.slice(0, at).reverse()
-  const next = beyond.find((block) => block.checkVisibility?.() ?? true)
+  const next = beyond.find(shown)
   if (next) {
     // The keys go on from it, where they were on the one before: Space on
     // it closes, Tab from it goes on.
@@ -60,6 +58,25 @@ export function stepLook(by: 1 | -1): boolean {
   }
   return true
 }
+
+/** Where the block Quick Look shows stands among its Pane's, from 1, as
+ * "2 / 3" says it; none when no block opened what it shows. */
+export function lookPlace(): { at: number; of: number } | null {
+  const from = looked
+  if (!from?.isConnected) return null
+  const blocks = blocksBeside(from).filter(shown)
+  const at = blocks.indexOf(from)
+  return at < 0 ? null : { at: at + 1, of: blocks.length }
+}
+
+/** The blocks of the tile `from` is in, in the order it draws them. */
+const blocksBeside = (from: HTMLElement) => [
+  ...(
+    from.closest("[data-tile], [data-peek]") ?? from.ownerDocument.body
+  ).querySelectorAll<HTMLElement>("[data-quick-look]"),
+]
+
+const shown = (block: HTMLElement) => block.checkVisibility?.() ?? true
 
 /**
  * The two ways a block of a reply opens larger (ADR 0193): Quick Look,
