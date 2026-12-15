@@ -1197,21 +1197,23 @@ export function read(path: string): string | undefined {
   }
 }
 
+/** The variables gh takes a token from, as `scripts/try.sh` unsets them. */
+export const GH_TOKENS = [
+  "GH_TOKEN",
+  "GITHUB_TOKEN",
+  "GH_ENTERPRISE_TOKEN",
+  "GITHUB_ENTERPRISE_TOKEN",
+] as const
+
 /**
  * Keeps a test's engine, and the `gh` it runs, from the Person's GitHub
- * sign-in, as a trial without `--github` is kept (#3663, #3665): no token
- * of the shell's, and gh's folder an empty one in the test's own `dir`,
- * which `kernel/system/src/gh.rs` reads as signed out. A stand-in `gh` on
- * the test's PATH still answers.
+ * sign-in, as `scripts/try.sh` keeps a trial's without `--github` (#3663,
+ * #3665): no token of the shell's, and gh's folder an empty one in the
+ * test's own `dir`, which `kernel/system/src/gh.rs` reads as signed out.
+ * A stand-in `gh` on the test's PATH still answers.
  */
 export function signedOut(env: NodeJS.ProcessEnv, dir: string): void {
-  for (const name of [
-    "GH_TOKEN",
-    "GITHUB_TOKEN",
-    "GH_ENTERPRISE_TOKEN",
-    "GITHUB_ENTERPRISE_TOKEN",
-  ])
-    delete env[name]
+  for (const name of GH_TOKENS) delete env[name]
   env.GH_CONFIG_DIR = join(dir, "gh")
   mkdirSync(env.GH_CONFIG_DIR, { recursive: true })
 }

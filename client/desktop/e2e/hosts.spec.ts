@@ -64,6 +64,7 @@ import {
   leaveSidebar,
   newThreadIn,
   placeOf,
+  signedOut,
   startWindow,
   type Window,
 } from "./window"
@@ -207,6 +208,7 @@ function newArc({ mac = false } = {}): Arc {
   }
   delete env.BANDA_TOKEN
   delete env.BANDA_ENGINE
+  signedOut(env, at("."))
   const served = serviceFor(at("bin"), () =>
     spawn(program, ["serve"], { env, stdio: "ignore" })
   )
