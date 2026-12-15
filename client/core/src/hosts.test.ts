@@ -1,7 +1,7 @@
 import type { ProjectId, ProjectSummary, Status } from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
 import { afterEach, expect, test, vi } from "vitest"
-import type { HostState } from "./device"
+import type { HereState, HostState } from "./device"
 import {
   agentsWork,
   asOfWords,
@@ -11,6 +11,7 @@ import {
   cleanPower,
   emptyIn,
   FORGETTING,
+  type HereDevice,
   heldWords,
   unreachedWords,
   KeptHosts,
@@ -1743,27 +1744,45 @@ test("this machine's engine, stopped as the device says, shows stopped until the
   expect(wake).toHaveBeenCalledTimes(1)
 })
 
-test("a window its own engine has not let in is away in the device's words, not stopped, and asks again later, as the device tries again", async () => {
-  vi.useFakeTimers()
+/** This machine's engine as a desktop says it, `state` now, with
+ * `tell` to say a change. */
+const hereSaid = (first: HereState) => {
+  let state = first
+  let take: (state: HereState) => void = () => undefined
+  const here = {
+    now: async () => state,
+    follow: (taking: (state: HereState) => void) => {
+      take = taking
+      return () => undefined
+    },
+  } satisfies HereDevice
+  const tell = (now: HereState) => {
+    state = now
+    take(now)
+  }
+  return { here, tell }
+}
+
+test("a window its own engine has not let in is away in the desktop's words, not stopped, and connects once the desktop says it is live", async () => {
   vi.stubGlobal("WebSocket", Socket)
   Socket.opened = []
   const words =
     "Banda on this machine has not let this window in: its engine did not answer. It tries again; if this stays, quit Banda and open it again."
+  const { here, tell } = hereSaid({ state: "not-let-in", why: "silent", words })
   let joined = false
-  const own = ownEngineOf(() =>
-    joined
-      ? Promise.resolve({ url: "ws://127.0.0.1:1/here", secret: "s" })
-      : Promise.reject(
-          new Error(
-            `Error invoking remote method 'engine': NotJoined: ${words}`
-          )
-        )
+  // The desktop refuses in words of its own: the page reads why from it.
+  const own = ownEngineOf(
+    () =>
+      joined
+        ? Promise.resolve({ url: "ws://127.0.0.1:1/here", secret: "s" })
+        : Promise.reject(new Error("Error invoking remote method 'engine'")),
+    undefined,
+    here
   )
   const { device } = desktop()
-  const hosts = new KeptHosts(device, FORGETTING, own)
+  const hosts = new KeptHosts({ ...device, here }, FORGETTING, own)
   hosts.follow()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(own.status.state).toBe("away")
+  await vi.waitFor(() => expect(own.status.state).toBe("away"))
   expect(hosts.shown(HERE)).toMatchObject({
     state: { state: "away", why: words },
   })
@@ -1771,22 +1790,27 @@ test("a window its own engine has not let in is away in the device's words, not 
   await expect(
     own.command("projects.create", { name: "Not now" })
   ).rejects.toMatchObject({ name: "Unreachable", host: HERE, message: words })
-  // Let in meanwhile: asked again, it connects.
+  // A new why is shown as the desktop says it.
+  const taken = `${words.split(":")[0]}: This key is paired already.`
+  tell({ state: "not-let-in", why: "taken", words: taken })
+  await vi.waitFor(() =>
+    expect(hosts.shown(HERE)).toMatchObject({
+      state: { state: "away", why: taken },
+    })
+  )
+  // Let in, as the desktop says: asked again at once, it connects.
   joined = true
-  await vi.advanceTimersByTimeAsync(5_000)
-  expect(Socket.opened).toHaveLength(1)
+  tell({ state: "live" })
+  await vi.waitFor(() => expect(Socket.opened).toHaveLength(1))
   own.close()
-  vi.useRealTimers()
 })
 
-test("a window's own engine is away, in this machine's words, where the device says it is stopped; any other failure it tries again", async () => {
+test("a window's own engine is away, in this machine's words, where the desktop says it is stopped; any other failure it tries again", async () => {
   vi.stubGlobal("WebSocket", Socket)
-  const stopped = ownEngineOf(() =>
-    Promise.reject(
-      new Error(
-        "Error invoking remote method 'engine': EngineStopped: Banda is stopped on this machine"
-      )
-    )
+  const stopped = ownEngineOf(
+    () => Promise.reject(new Error("Error invoking remote method 'engine'")),
+    undefined,
+    hereSaid({ state: "stopped" }).here
   )
   await vi.waitFor(() => expect(stopped.status.state).toBe("away"))
   await expect(
@@ -1796,7 +1820,11 @@ test("a window's own engine is away, in this machine's words, where the device s
     host: HERE,
     message: "Banda is stopped on this machine",
   })
-  const broken = ownEngineOf(() => Promise.reject(new Error("no bridge")))
+  const broken = ownEngineOf(
+    () => Promise.reject(new Error("no bridge")),
+    undefined,
+    hereSaid({ state: "live" }).here
+  )
   await vi.waitFor(() => expect(broken.status.state).toBe("lost"))
   stopped.close()
   broken.close()

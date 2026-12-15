@@ -25,6 +25,7 @@ import { terminalArgs } from "./ssh"
 type Machines = Pick<
   typeof BRIDGE,
   | "engine"
+  | "here"
   | "hosts"
   | "hostEngine"
   | "sign"
@@ -58,6 +59,7 @@ export function machinesAnswers(latency: number) {
   return {
     // Stopped, not by Quit Banda, it says so: the page's Panes do too.
     engine: [none, () => OwnEngine.use((engine) => late(engine.reached))],
+    here: { current: [none, () => OwnEngine.use((engine) => engine.here)] },
     // The other machines' engines, through ssh (hosts.ts, ADR 0081), as
     // far as this one's in a test.
     hosts: { current: [none, () => Hosts.use((hosts) => hosts.current)] },

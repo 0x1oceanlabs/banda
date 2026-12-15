@@ -117,7 +117,7 @@ function open(engine: Engine) {
 
 if (desktop)
   // No name is this machine's own engine, as `start`'s.
-  open(ownEngine(device.engine, () => device.hosts.pair("")))
+  open(ownEngine(device.engine, () => device.hosts.pair(""), device.hosts.here))
 else
   void import("./door")
     .then(({ atDoor }) =>

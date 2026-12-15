@@ -15,11 +15,13 @@ import {
 import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 import { command, keepRunning, letGo, lines } from "./child"
+import { Refused as EngineRefused } from "@banda/contract"
 import { Engine } from "@banda/desktop-kit"
 import {
   engineLayer,
   EngineStopped,
   NotJoined,
+  notLetIn,
   OwnEngine,
   Stop,
 } from "./engine"
@@ -287,6 +289,12 @@ it.live(
       expect(why.message).toBe(
         "Banda on this machine has not let this window in: its engine is older than this window. Quit Banda and open it again."
       )
+      // The page is told so, why, and in the same words.
+      expect(yield* own.here).toEqual({
+        state: "not-let-in",
+        why: "older",
+        words: why.message,
+      })
       const refused = yield* Effect.flip(
         own.sign("banda-door/hello/1\nn\nH0ST\napp://banda\nm")
       )
@@ -304,12 +312,62 @@ it.live(
       )
       expect(why).toBeInstanceOf(NotJoined)
       expect(why.message).toContain("its engine did not answer.")
+      expect(yield* own.here).toMatchObject({
+        state: "not-let-in",
+        why: "silent",
+      })
       // What main asks as this device waits for the pairing instead.
       expect(
         yield* own.joined.pipe(Effect.timeoutOption("500 millis"))
       ).toEqual(Option.none())
     }).pipe(Effect.provide(keyedOwn(',"door":1,"host_key":"H0ST"'))),
   { timeout: 20_000 }
+)
+
+it("a pairing refused as the window's key is paired already is taken; any other failure is other", () => {
+  const taken = new EngineRefused({
+    code: "conflict",
+    message: "This key is paired already. Remove that device first.",
+  })
+  expect(notLetIn(taken)).toEqual([
+    "taken",
+    "This key is paired already. Remove that device first.",
+  ])
+  expect(
+    notLetIn(new EngineRefused({ code: "forbidden", message: "No." }))
+  ).toEqual(["other", "No."])
+  expect(notLetIn(new Error("closed"))).toEqual(["other", "closed"])
+})
+
+it.live(
+  "the engine says how it is for the page as it changes: starting, then live once the page has its address",
+  () =>
+    Effect.gen(function* () {
+      const own = yield* OwnEngine
+      const said = yield* Effect.forkChild(
+        own.heres.pipe(Stream.take(2), Stream.runCollect)
+      )
+      yield* own.reached
+      expect(yield* Fiber.join(said)).toEqual([
+        { state: "starting" },
+        { state: "live" },
+      ])
+      expect(yield* own.here).toEqual({ state: "live" })
+    }).pipe(
+      Effect.provide(
+        engineLayer().pipe(
+          Layer.provide(
+            Program.layer({
+              program: script(
+                `echo '{"protocol":1,"port":4321,"secret":"s3","window":"/w"}'\n` +
+                  "exec sleep 60"
+              ),
+            })
+          ),
+          Layer.provide(NodeServices.layer)
+        )
+      )
+    )
 )
 
 it.live(

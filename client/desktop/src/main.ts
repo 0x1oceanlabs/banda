@@ -39,7 +39,7 @@ import { Effect, Layer, ManagedRuntime, Stream } from "effect"
 import { Engine, serve, tellPage } from "@banda/desktop-kit"
 import { actsAnswers } from "./acts"
 import { BRIDGE } from "./bridge"
-import { engineLayer, Stop } from "./engine"
+import { engineLayer, OwnEngine, Stop } from "./engine"
 import { windowKey } from "./key"
 import { loginPath } from "./login"
 import { firstLook, lookLayer } from "./look"
@@ -276,6 +276,19 @@ async function ready(): Promise<void> {
           Effect.sync(() => {
             for (const shown of [windows?.main(), ...(popped?.windows() ?? [])])
               tellPage(shown?.webContents, BRIDGE.hosts.listen, now)
+          })
+        )
+      )
+    )
+  )
+  // And how this machine's engine is for them (#3583).
+  runtime.runFork(
+    OwnEngine.use((engine) =>
+      engine.heres.pipe(
+        Stream.runForEach((now) =>
+          Effect.sync(() => {
+            for (const shown of [windows?.main(), ...(popped?.windows() ?? [])])
+              tellPage(shown?.webContents, BRIDGE.here.listen, now)
           })
         )
       )
