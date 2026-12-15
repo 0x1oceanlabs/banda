@@ -2010,7 +2010,7 @@ fn has_its_line(lib: &str, readme: &str, least: usize) {
     let read = |name: &str| std::fs::read_to_string(repository().join(name)).unwrap();
     let mut modules: Vec<String> = read(lib)
         .lines()
-        .filter_map(|line| line.strip_prefix("pub mod ").or(line.strip_prefix("mod ")))
+        .filter_map(|line| cut::unveiled(line).1.strip_prefix("mod "))
         .filter_map(|rest| rest.strip_suffix(';'))
         .map(|name| format!("{name}.rs"))
         .collect();
