@@ -634,7 +634,7 @@ macro_rules! methods {
             }
 
             #[allow(dead_code)]
-            fn method_guests(name: &str) -> bool {
+            pub(crate) fn method_guests(name: &str) -> bool {
                 $( if name == $crate::methods::bare(stringify!($name)) {
                     return $crate::methods!(@guest $($mark $($tool)?)*);
                 } )*
