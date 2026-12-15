@@ -5,7 +5,6 @@ import { Emblem, type EmblemOf } from "@banda/ui/components/emblem"
 import { Message, MessageContent } from "@banda/ui/components/message"
 import { Satellite } from "@banda/ui/components/satellite"
 import type { SatelliteState } from "@banda/ui/lib/satellite"
-import { cn } from "@banda/ui/lib/utils"
 import { useClamp } from "./clamp"
 import { THREAD_ZOOM } from "./Messages"
 
@@ -38,10 +37,7 @@ export function Brief({
           {asker.words}
         </span>
         <Bubble variant="muted" align="end" className={THREAD_ZOOM}>
-          <BubbleContent
-            {...clamp.box}
-            className={cn("whitespace-pre-wrap", clamp.box.className)}
-          >
+          <BubbleContent {...clamp.box("whitespace-pre-wrap")}>
             {text}
           </BubbleContent>
         </Bubble>

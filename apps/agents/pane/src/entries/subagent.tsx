@@ -331,11 +331,11 @@ function Report({
       {text && (
         <div
           data-slot="subagent-report"
-          {...clamp.box}
-          className={cn(
-            "border-l-2 border-sub-rule pl-3 text-foreground/88",
-            THREAD_ZOOM,
-            clamp.box.className
+          {...clamp.box(
+            cn(
+              "border-l-2 border-sub-rule pl-3 text-foreground/88",
+              THREAD_ZOOM
+            )
           )}
         >
           <Markdown>{text}</Markdown>
