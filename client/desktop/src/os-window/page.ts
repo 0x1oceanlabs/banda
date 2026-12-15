@@ -22,12 +22,10 @@ import { Effect, FiberSet, Layer } from "effect"
 import { app, net, protocol, session } from "electron"
 import { relayed } from "../bytes"
 import { Hosts } from "../hosts"
+import { DEV_ORIGIN } from "../key"
 
 /** The page's origin; the engine lets it in (kernel/src/api.rs, APP_ORIGIN). */
 const ORIGIN = "app://banda"
-/** The Vite server's own origin: `server.port` in client/web's
- * vite.config.ts, and `dev` in client/desktop's package.json. */
-const DEV_ORIGIN = "http://localhost:5173"
 
 /**
  * The page served for development: `page`, where the window is not

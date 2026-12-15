@@ -126,7 +126,7 @@ const node: Record<string, string> = ownNode
 // The window keeps its profile in the engine's state folder, so Banda,
 // Banda Dev, a checkout and a test never share one (ADR 0033).
 const state = stateFolder(app.getPath("appData"))
-const key = windowKey(state, DEV_PAGE)
+const key = windowKey(state, DEV_PAGE !== undefined)
 app.setPath("userData", join(state, "window"))
 // The window's log and crash dumps, beside the engine's (ADR 0039).
 const banda = (contents: WebContents) => fromPage(contents.getURL())

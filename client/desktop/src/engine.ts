@@ -28,10 +28,10 @@
  * The page gets the door's address, the device and the host key, never
  * the owner secret, and main signs its `hello` to that door alone. The
  * page served for development pairs so too, by a key of its own, as a
- * device of its own origin (`WindowKey`, #3577). A pairing that fails is tried again, and said in the log and,
- * after one try, to the page. Main's own client, and what it relays,
- * stay on the loopback API. It starts
- * with `path` as its PATH, when there is one: on macOS, the login
+ * device of its own origin (`WindowKey`, #3577). A pairing that fails
+ * is tried again, and said in the log and, after one try, to the page.
+ * Main's own client, and what it relays, stay on the loopback API. It
+ * starts with `path` as its PATH, when there is one: on macOS, the login
  * shell's (login.ts), and with `env` over the window's environment: the
  * Node the app provides for the adapters it carries (ADR 0059).
  */
@@ -128,23 +128,17 @@ async function paired(
   })
   const { status } = client
   const name = (status.state === "open" && status.named?.name) || "This machine"
-  const device = await client.command(
-    "network.add",
-    key.dev
+  const device = await client.command("network.add", {
+    key: key.public,
+    kind: "desktop",
+    ...(key.dev
       ? // The page served for development: a device of its own origin,
-        // not this machine's own window, so it has an arrangement of
-        // its own (ADR 0127, decision 3; #3577). A device of the
-        // network, as any: it is named for where it runs, as the Person
-        // reads it in Settings → Devices and removes it there.
-        {
-          key: key.public,
-          name: `Development page on ${name}`,
-          kind: "desktop",
-          here: false,
-          origin: key.origin,
-        }
-      : { key: key.public, name, kind: "desktop", here: true }
-  )
+        // not this machine's own window, so it has an arrangement of its
+        // own (ADR 0127, decision 3; #3577); a device of the network, as
+        // any, named for where it runs, as Settings → Devices shows it.
+        { name: `Development page on ${name}`, here: false, origin: key.origin }
+      : { name, here: true }),
+  })
   return device.id
 }
 
@@ -245,11 +239,6 @@ export const deviceOf = (joined: OwnEngine["Service"]["joined"]) =>
       joined,
       (stopped) => new Refusing(stopped)
     )
-    if (!("door" in at))
-      return yield* new Refusing({
-        message:
-          "The page served for development reaches its engine as its owner, not as a device, so it keeps no other machine.",
-      })
     return at.door.device
   })
 
@@ -530,9 +519,6 @@ export const engineLayer = (
               }),
           })
         )
-      /** The key this window reaches other machines by: none for the page
-       * served for development, which reaches its own engine alone. */
-      const roams = key?.dev ? undefined : key
       const own = {
         reached,
         joined,
@@ -567,14 +553,14 @@ export const engineLayer = (
                 })
               ),
         dial: (hostKey: string, relay: string, team?: DialledTeam) =>
-          roams === undefined
+          key === undefined
             ? Effect.succeed(undefined)
             : Effect.tryPromise<DialAnswer, unknown>({
                 try: async () => {
                   const { port } = await clientNow().call("network.dial", {
                     host_key: hostKey,
                     relay,
-                    seed: roams.seed,
+                    seed: key.seed,
                     team,
                   })
                   // A dial through a relay answers its port, always.
@@ -593,7 +579,7 @@ export const engineLayer = (
                 )
               ),
         hold: (hostKey: string) =>
-          roams === undefined
+          key === undefined
             ? Stream.empty
             : Stream.callback<Held>((queue) =>
                 Effect.acquireRelease(
@@ -601,7 +587,7 @@ export const engineLayer = (
                     clientNow().stream(
                       undefined,
                       "network.hold",
-                      { host_key: hostKey, seed: roams.seed },
+                      { host_key: hostKey, seed: key.seed },
                       (held) => Queue.offerUnsafe(queue, held),
                       (refusal, error) => {
                         // The engine would not hold it, or its client

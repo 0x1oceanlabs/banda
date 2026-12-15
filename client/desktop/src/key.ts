@@ -33,6 +33,10 @@ export type DeviceKey = {
 
 /** The origin of Banda's page, which a window pairs from. */
 export const ORIGIN = "app://banda"
+/** The Vite server's own origin, the page served for development's:
+ * `server.port` in client/web's vite.config.ts, and `dev` in
+ * client/desktop's package.json. */
+export const DEV_ORIGIN = "http://localhost:5173"
 
 /** Whether `message` is the `hello` a page of Banda's signs for the door
  * that proves `hostKey` (`helloMessage` in the contract), from `origin`,
@@ -78,15 +82,15 @@ export type WindowKey = DeviceKey & {
 }
 
 /** The key a window of Banda's is paired by (ADR 0124), kept in Banda's
- * `state`. The page served for development (`dev`, its address), of
- * another origin, pairs by a key of its own as a device of that origin
+ * `state`. The page served for development (`dev`), of another origin,
+ * pairs by a key of its own as a device of that origin
  * (#3577): it reaches its own engine so, and main reaches no other
  * machine for it. */
-export const windowKey = (state: string, dev?: string): WindowKey =>
+export const windowKey = (state: string, dev = false): WindowKey =>
   dev
     ? {
         ...deviceKey(join(state, "dev-page.key")),
-        origin: new URL(dev).origin,
+        origin: DEV_ORIGIN,
         dev: true,
       }
     : { ...deviceKey(join(state, "device.key")), origin: ORIGIN, dev: false }
