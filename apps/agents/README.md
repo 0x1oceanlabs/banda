@@ -80,9 +80,12 @@ PR.
   line), under a heading that says these are notes from files, not its
   Person's or Banda's word. As each of its turns ends, Banda adds a line
   to `log/<date>.md`: when, what opened the turn, and the first line of
-  the reply. Its topic files are the Agent's. A file there that is
-  missing, not text or a link is read as nothing, and fails no start or
-  end. The folder outlives the Arc turned back or deleted. A Project's
+  the reply, apart from the turn's end, which never waits for it. Its
+  topic files are the Agent's. A Task made an Arc is told where its
+  Memory is before its next message, as its running session was told
+  nothing. Banda reads and writes there name by name through no link
+  (`host::read_beneath`, `write_beneath`), and a file that is missing,
+  not text or a link is read as nothing, and fails no start or end. The folder outlives the Arc turned back or deleted. A Project's
   move or backup carries it, and an Arc moved alone does not yet (#3627).
   The Harness's process is the Project's, so its fence hole is the whole
   `memory/arcs/`: that an Arc writes only its own folder is held by the

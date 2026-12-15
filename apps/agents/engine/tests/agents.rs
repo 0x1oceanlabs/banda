@@ -19043,14 +19043,34 @@ async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
         said.ends_with("```markdown\n# Kept\n- the word is heron\n\n```\n"),
         "{said}"
     );
-    // Its turn's end put a line in the day's log: its reply's first line.
+    // Its turn's end put a line in the day's log, apart: its reply's first
+    // line, after who opened it.
     let reply = last_reply(&view);
     let reply = reply.lines().find(|line| !line.trim().is_empty()).unwrap();
     let day = chrono::Local::now().format("%Y-%m-%d").to_string();
-    let log = std::fs::read_to_string(folder.join("log").join(format!("{day}.md"))).unwrap();
-    assert_eq!(log.lines().count(), 1, "{log}");
-    assert!(log.contains("your Person: "), "{log}");
-    assert!(log.trim_end().ends_with(reply.trim()), "{log}");
+    let log = folder.join("log").join(format!("{day}.md"));
+    let mut said = String::new();
+    for _ in 0..200 {
+        said = std::fs::read_to_string(&log).unwrap_or_default();
+        if said.contains(reply.trim()) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let line = said.lines().find(|line| line.contains(reply.trim()));
+    assert!(
+        line.is_some_and(|line| line.contains("your Person: ")),
+        "{said}"
+    );
+    // Made an Arc, it was told where its Memory is before its next message.
+    let told_of = notices(&view);
+    assert!(
+        told_of
+            .iter()
+            .any(|said| said.contains("This Task is an Arc now")
+                && said.contains(&folder.display().to_string())),
+        "{told_of:?}"
+    );
     // An ordinary Task's turn writes no log; the folder outlives the Arc
     // turned back and deleted.
     assert!(

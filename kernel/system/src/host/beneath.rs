@@ -9,6 +9,10 @@
 //! that was checked, and written beside its place, then put in place, in
 //! the folder opened so.
 //!
+//! The same road reads one file beneath one folder, and writes one there
+//! whole ([`read_beneath`], [`write_beneath`]), as an Arc's Memory is
+//! (#3626).
+//!
 //! On Unix it goes by folder handles (`openat` with `O_NOFOLLOW`). Where
 //! there is no fence, as on Windows, it goes by paths, a link passed over
 //! or refused as it is seen.
@@ -38,6 +42,46 @@ pub fn copy_beneath(from: &Path, to: &Path, paths: &[PathBuf]) -> io::Result<()>
         }
     }
     Ok(())
+}
+
+/// The file `path`, plain names beneath the folder `root`, read `most`
+/// bytes at most: none when it, or a folder on the way, is not there, is a
+/// link, or is no plain file or folder. A pipe in its place is never
+/// waited on.
+pub fn read_beneath(root: &Path, path: &Path, most: u64) -> io::Result<Option<Vec<u8>>> {
+    let names = names(path)?;
+    let Some((last, before)) = names.split_last() else {
+        return Ok(None);
+    };
+    let mut here = Dir::root(root)?;
+    for name in before {
+        match here.found(name)? {
+            Some(Found::Folder(folder)) => here = folder,
+            _ => return Ok(None),
+        }
+    }
+    let Some(Found::File(file)) = here.found(last)? else {
+        return Ok(None);
+    };
+    let mut bytes = Vec::new();
+    file.take(most).read_to_end(&mut bytes)?;
+    Ok(Some(bytes))
+}
+
+/// Writes `bytes` whole as the file `path`, plain names beneath the folder
+/// `root`, its folders made: beside its place first, then put there. A
+/// link, or what is no plain folder, on the way refuses it, so it never
+/// writes where a link leads.
+pub fn write_beneath(root: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let names = names(path)?;
+    let Some((last, before)) = names.split_last() else {
+        return Err(io::Error::from(io::ErrorKind::InvalidInput));
+    };
+    let mut here = Dir::root(root)?;
+    for name in before {
+        here = (here.folder(name, true)?).ok_or_else(|| not_plain(name))?;
+    }
+    here.put(last, &mut io::Cursor::new(bytes))
 }
 
 /// The plain names of `path`, which leads nowhere else.
@@ -289,7 +333,7 @@ mod unix {
 
         /// Writes `from` whole as `name` in it: made beside its place, by a
         /// name of its own made there alone, then put in place.
-        pub fn put(&self, name: &OsStr, from: &mut File) -> io::Result<()> {
+        pub fn put(&self, name: &OsStr, from: &mut (impl io::Read + io::Seek)) -> io::Result<()> {
             let part = part();
             let flags =
                 OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
@@ -375,7 +419,7 @@ mod paths {
                 .collect()
         }
 
-        pub fn put(&self, name: &OsStr, from: &mut File) -> io::Result<()> {
+        pub fn put(&self, name: &OsStr, from: &mut (impl io::Read + io::Seek)) -> io::Result<()> {
             let part = self.0.join(part());
             let mut file = File::create_new(&part)?;
             let put = (|| {
@@ -509,5 +553,35 @@ mod tests {
         copy_beneath(&from, &to, &paths(&["s"])).unwrap();
         assert_eq!(read(to.join("s").join(deep(DEEPEST - 1)).join("f")), "kept");
         assert!(!to.join("s").join(deep(DEEPEST)).exists());
+    }
+
+    #[test]
+    fn one_file_is_read_and_written_beneath_a_folder_through_no_link() {
+        let (_t, from, _, hidden) = places();
+        let at = Path::new("a/b/f.md");
+        write_beneath(&from, at, b"first").unwrap();
+        write_beneath(&from, at, b"second").unwrap();
+        assert_eq!(read(from.join(at)), "second");
+        let most = read_beneath(&from, at, 3).unwrap();
+        assert_eq!(most.as_deref(), Some(&b"sec"[..]), "no more than asked");
+        assert_eq!(read_beneath(&from, Path::new("a/none"), 9).unwrap(), None);
+        // A link to what the fence hides is read as nothing, on the way
+        // or in the file's place, and refuses a write.
+        symlink(&hidden, from.join("a/out")).unwrap();
+        symlink(hidden.join("secret"), from.join("a/b/s")).unwrap();
+        assert_eq!(
+            read_beneath(&from, Path::new("a/out/secret"), 9).unwrap(),
+            None
+        );
+        assert_eq!(read_beneath(&from, Path::new("a/b/s"), 9).unwrap(), None);
+        assert!(write_beneath(&from, Path::new("a/out/new"), b"x").is_err());
+        write_beneath(&from, Path::new("a/b/s"), b"x").unwrap();
+        assert_eq!(
+            read(hidden.join("secret")),
+            "secret",
+            "the link was replaced"
+        );
+        assert!(!hidden.join("new").exists());
+        assert!(write_beneath(&from, Path::new("../x"), b"x").is_err());
     }
 }
