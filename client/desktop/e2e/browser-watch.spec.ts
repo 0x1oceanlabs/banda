@@ -59,7 +59,7 @@ const page = (title: string) =>
 
 /** A page with a file chooser, whose title says what it was given, or
  * that it was cancelled (#3559). */
-const UPLOAD = `<!doctype html><title>Upload</title><body style="margin:0"><input type="file" aria-label="Upload" style="position:absolute;left:40px;top:40px;width:240px;height:60px" onchange="document.title='Got '+[...this.files].map((f)=>f.name+' '+f.size).join(', ')" oncancel="document.title='No file'">`
+const UPLOAD = `<!doctype html><title>Upload</title><body style="margin:0"><input type="file" aria-label="Upload" style="position:absolute;left:40px;top:40px;width:240px;height:60px" onchange="document.title='Got '+[...this.files].map((f)=>f.name+' '+f.size).join(', ')" oncancel="document.title='No file'"><div style="position:fixed;left:0;right:0;top:120px;bottom:0" ondragover="event.preventDefault()" ondrop="event.preventDefault();document.title='Dropped '+[...event.dataTransfer.files].map((f)=>f.name+' '+f.size).join(', ')">Drop here</div>`
 
 /** The pages of the test's site that are titled by their paths. */
 const TITLES: Record<string, string> = {
@@ -133,7 +133,7 @@ async function watching() {
 const cardOf = (thread: Locator, title: string) =>
   thread.getByRole("group", { name: `Tab on arc: ${title}`, exact: true })
 
-test("a page's file chooser in arc's tab asks over the picture: a row of arc's Files dropped there is the page's file, and Cancel cancels it (#3559)", async () => {
+test("a page's file chooser in arc's tab asks over the picture: a row of arc's Files dropped there is the page's file, and Cancel cancels it (#3559); dropped on the picture, the page has it dropped there (#3610)", async () => {
   test.skip(!CHROMIUM, "BANDA_CHROMIUM names no Chromium to run")
   test.setTimeout(180_000)
   const {
@@ -187,6 +187,34 @@ test("a page's file chooser in arc's tab asks over the picture: a row of arc's F
   await asks.getByRole("button", { name: "Cancel" }).click()
   await expect(asks).toHaveCount(0)
   await reads("No file")
+
+  // Dropped on the picture, low in the page, where its drop zone is:
+  // the picture is ringed while the row is over it.
+  const picture = watched.getByRole("img")
+  const drag = (kind: string) =>
+    picture.evaluate(
+      (element, { kind, files }) => {
+        const data = new DataTransfer()
+        data.setData("application/x-banda-paths", JSON.stringify(files))
+        const box = element.getBoundingClientRect()
+        element.dispatchEvent(
+          new DragEvent(kind, {
+            dataTransfer: data,
+            bubbles: true,
+            cancelable: true,
+            clientX: box.left + box.width / 2,
+            clientY: box.bottom - 20,
+          })
+        )
+      },
+      { kind, files: [{ project, path: join(folder, "notes.txt") }] }
+    )
+  await drag("dragover")
+  await expect(watched.locator("[data-over]")).toBeVisible()
+  await shown.screenshot({ path: "test-results/browser-watch-dropping.png" })
+  await drag("drop")
+  await expect(watched.locator("[data-over]")).toHaveCount(0)
+  await reads("Dropped notes.txt 12")
 })
 
 test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its Task: its frames, arc's mark, the Agent's pill, and its card on the Task's composer; closing the Pane stops watching, and Watch on the card brings it back", async () => {

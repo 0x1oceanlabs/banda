@@ -234,7 +234,10 @@ PR.
     `state` says it (`chooser`): the Pane asks over the picture for
     rows of Files of the tab's Project on its machine, and
     `Input::Files` gives the page those, read as Files reads them for
-    the Person, or none, which cancels it (#3559).
+    the Person, or none, which cancels it (#3559). Rows of those
+    Files dropped on the picture are `Input::Drop`, read the same way:
+    the driver drops them on the page at that place, by CDP's
+    `Input.dispatchDragEvent`, as a drag from its own system (#3610).
   - The driver lays a Visual's page out too (ADR 0132, decision 7;
     `apps/browser/driver/src/laying.ts`): `heights` and `lay_out`, in a Chromium with no profile that
     starts on the first and quits a minute after the last. Each page

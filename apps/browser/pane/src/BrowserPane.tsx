@@ -31,11 +31,9 @@ import {
 import { MachineMark } from "@banda/ui/components/machine-icon"
 import { PaneHeader } from "@banda/ui/components/pane-header"
 import { RingMeter } from "@banda/ui/components/ring-meter"
-import { toast } from "@banda/ui/components/sonner"
 import { DrawnIn, TopLayer } from "@banda/ui/components/top-layer"
 import { useFile } from "@banda/ui/lib/look"
 import { cn } from "@banda/ui/lib/utils"
-import { problem } from "@banda/ui/lib/words"
 import { definePane, HOLDS, type Listed, type PaneProps } from "@banda/ui/pane"
 import {
   ArrowLeftIcon,
@@ -72,7 +70,7 @@ import {
 } from "./keys"
 import { AskSite, Driving, HandedOver, Stopped, Words } from "./Glass"
 import { LendButton, LentChip, LentMark } from "./Lend"
-import { Watched } from "./MachineView"
+import { said, Watched } from "./MachineView"
 import { MachineSheet, NewTab } from "./MachineTabs"
 import {
   allowSite,
@@ -369,12 +367,6 @@ function BrowserPane({
       close={close}
     />
   )
-}
-
-/** Says in a toast why an act on a machine's tab was not done, in its
- * machine's words. */
-export function said(act: Promise<unknown>): Promise<unknown> {
-  return act.catch((error: unknown) => toast.warning(problem(error)))
 }
 
 /** The one wait a page shows of `waits`, while `driven` or not: a tab
