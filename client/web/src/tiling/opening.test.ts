@@ -112,3 +112,26 @@ test("in the new window's card, + opens a Diff shown in another Task's Group aga
   const own = openingHere(state, project, diff, placing, "u", "group")
   expect(own && "list" in own && focused(own)?.id).toBe("d")
 })
+
+test("in the card, the Diff this Task's Group has is the one, though another Task's stands first; a Pane in no Group opens as before (#3245)", () => {
+  const placing = { flow: "row" as const, scratch: () => false }
+  const diff = { kind: "git.diff", args: { scope: "changes" } } as PaneState
+  const state = workspaces(
+    [
+      column("b", [thread("u")], "h"),
+      column("c", [entry("d", "git.diff", { scope: "changes" })], "h"),
+      column("a", [thread("t")], "g"),
+      column("e", [entry("d2", "git.diff", { scope: "changes" })], "g"),
+    ],
+    []
+  )
+  const mine = openingHere(state, project, diff, placing, "t", "group")
+  expect(mine && "list" in mine && focused(mine)?.id).toBe("d2")
+  const loose = workspaces(
+    [column("x", [entry("l", "browser.browser")]), ...state.list[0].columns],
+    []
+  )
+  expect(openingHere(loose, project, diff, placing, "l", "group")).toEqual(
+    openingFrom(loose, project, diff, placing, "l", "group")
+  )
+})

@@ -276,11 +276,13 @@ export function openingFrom(
 
 /**
  * As `openingFrom`, in the new window's card (#3245; Roma, 2026-12-15): a
- * Pane its kind shows once, as a Project's one Diff, that stands in
- * another Task's Group opens again in this one, beside its Agent. The
- * card has no row to show the Person going there, so going would read
- * as "+ took me to another Task". Two Tasks in one folder share that
- * Diff; each in a Copy of its own has its own.
+ * Pane its kind shows once, as a Project's one Diff, is the one in this
+ * Task's Group where it has one; one only in another Task's Group opens
+ * again in this one, beside its Agent. The card has no row to show the
+ * Person going there, so going would read as "+ took me to another
+ * Task". Two Tasks in one folder share that Diff; each in a Copy of its
+ * own has its own. The Group's road alone, as the card's + and a
+ * Thread's opens take it; a Pane in no Group opens as `openingFrom`.
  */
 export function openingHere(
   workspaces: Workspaces,
@@ -290,18 +292,28 @@ export function openingHere(
   from: string,
   place?: Place
 ): Step {
-  const shown =
-    place === undefined || place === "group"
-      ? entries(workspaces).find((entry) =>
-          samePane(entry, { project, pane }, identityOf)
-        )
-      : undefined
-  if (!shown || groupOf(workspaces, shown.id) === groupOf(workspaces, from))
+  const group = groupOf(workspaces, from)
+  if ((place !== undefined && place !== "group") || group === undefined)
     return openingFrom(workspaces, project, pane, placing, from, place)
+  const wanted = { project, pane }
+  const shown = entries(workspaces).filter((entry) =>
+    samePane(entry, wanted, identityOf)
+  )
+  const mine = shown.find((entry) => groupOf(workspaces, entry.id) === group)
+  if (mine)
+    return samePane(mine, wanted)
+      ? focusEntry(workspaces, mine.id)
+      : {
+          command: {
+            method: "workspaces.update",
+            params: { pane: mine.id, args: pane.args },
+          },
+          want: mine.id,
+        }
   return placed(workspaces, project, pane, placing, {
     from,
     via: "click",
-    again: true,
+    ...(shown.length > 0 && { again: true }),
   })
 }
 
