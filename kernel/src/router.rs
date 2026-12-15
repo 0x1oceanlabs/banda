@@ -2,8 +2,7 @@
 //! owns its method, in the scope it runs in, once the Project wall and the
 //! access decision allow it.
 
-use crate::access::GuestFor;
-use crate::access::{self, Caller, Carried, Members, Right};
+use crate::access::{self, Caller, Carried, GuestFor, Members, Right};
 use crate::events::{self, By, Source};
 use crate::kernel::Kernel;
 use crate::methods::{Kind, needs_command_id};
@@ -670,13 +669,15 @@ impl Kernel {
             // Only a machine expected for a Project's move reaches its
             // methods: one that brings a Task, or what a Project of the
             // network delivers, moves none here (#3596).
-            if of == Some(GuestFor::Module) && Self::method_guests(own) {
-                return Err(Refusal::forbidden(format!(
-                    "This machine expects the one that calls {method} for another move than the Project's: expect it again with network.expect's moves: true."
-                )));
+            let guests = Self::method_guests(own);
+            match of {
+                Some(GuestFor::Module) if guests => {
+                    return Err(Refusal::forbidden(format!(
+                        "This machine expects the one that calls {method} for another move than the Project's: expect it again with network.expect's moves: true."
+                    )));
+                }
+                _ => guest_only(guest, guests && of == Some(GuestFor::Project), method)?,
             }
-            let moves = of == Some(GuestFor::Project);
-            guest_only(guest, moves && Self::method_guests(own), method)?;
             access::within(only, project.or(only))?;
             let trusted = self.trusts(only).await;
             self.members.allows(&participant, right, trusted)?;
@@ -799,8 +800,8 @@ impl Kernel {
         // that Project's order.
         if caller.carried.is_some() {
             let known = |id: &ProjectId| self.known(*id);
-            let network = caller.guest == Some(GuestFor::Network);
-            return (project.filter(|_| network).filter(known)).map(Queue::Project);
+            let network = |_: &ProjectId| caller.guest == Some(GuestFor::Network);
+            return (project.filter(network).filter(known)).map(Queue::Project);
         }
         if let Some(own) = own_method(method)
             && let Some(kind) = Self::method_kind(own)
