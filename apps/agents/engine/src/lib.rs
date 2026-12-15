@@ -874,15 +874,14 @@ banda_kernel::methods! {
         /// Person wakes any Task.
         // ADR 0074.
         command wake(WakeAsk) -> (), Write, tool "wake";
-        /// Waits for another Task, of this Project or, with `project`, of
-        /// another of your Person's on any machine: as a turn of it ends,
-        /// or it goes, Banda tells you how in a turn of your own, once,
-        /// with the start of its last reply if your Person trusted its
-        /// Project; call again for the next. End your turn meanwhile; never
-        /// poll. `goes_on`: a turn of it goes on now. What you `send` a
-        /// Task answers by itself. Or a time (`at`, `after`, `every`; `off`
-        /// ends them): Banda starts your turn then, which `later` never
-        /// does. Asked nothing, it reads your waits: do after a summary.
+        /// Waits for another Task, of this Project or, with `project`,
+        /// another of your Person's: as a turn of it ends or it goes, Banda
+        /// tells you in a turn of yours, once, with its last reply's start
+        /// if your Person trusted its Project; call again for the next. End
+        /// your turn; never poll. `goes_on`: a turn of it goes on now. A
+        /// Task you `send` answers by itself. Or a time (`at`, `after`,
+        /// `every`; `off` ends them), which starts your turn, unlike
+        /// `later`. Nothing asked: reads your waits, as after a summary.
         command wait(WaitAsk) -> Waiting, Write, tool "wait";
         /// Marks that its Person saw a Thread wake by itself, or dismissed
         /// that it did (ADR 0074): its row no longer says it woke, and,
