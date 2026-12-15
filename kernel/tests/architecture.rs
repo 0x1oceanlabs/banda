@@ -894,18 +894,21 @@ const SYSTEM_TAKERS: &[(&str, &str)] = &[
 /// Whether `code` names the kernel's door of the system layer: a path
 /// `banda_system::kernel`, or `kernel` in a `banda_system::{…}` group.
 fn names_the_kernels_door(code: &str) -> bool {
+    fn words(text: &str) -> impl Iterator<Item = &str> {
+        text.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+    }
+    if !code.contains("banda_system::") {
+        return false;
+    }
     let code = cut::spoken(code).join("\n");
     code.match_indices("banda_system::").any(|(at, path)| {
         let rest = &code[at + path.len()..];
-        let rest = match rest.strip_prefix('{') {
-            Some(group) => &group[..group.find(';').unwrap_or(group.len())],
-            None => rest
-                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-                .next()
-                .unwrap_or(""),
-        };
-        let mut segments = rest.split(|c: char| !(c.is_alphanumeric() || c == '_'));
-        segments.any(|segment| segment == "kernel")
+        match rest.strip_prefix('{') {
+            Some(group) => {
+                words(&group[..group.find(';').unwrap_or(group.len())]).any(|word| word == "kernel")
+            }
+            None => words(rest).next() == Some("kernel"),
+        }
     })
 }
 
@@ -917,10 +920,10 @@ fn the_system_layer_is_beneath_banda_and_its_kernel_door_the_kernels() {
     takers.sort();
     let listed: Vec<_> = SYSTEM_TAKERS.iter().map(|(taker, _)| *taker).collect();
     assert_eq!(takers, listed, "the crates that take banda-system");
-    let mut found = Vec::new();
+    let (mut found, kernel) = (Vec::new(), repository().join("kernel"));
     sources(&repository(), &mut found);
     let outside: Vec<_> = (found.into_iter())
-        .filter(|path| !path.starts_with(repository().join("kernel")))
+        .filter(|path| !path.starts_with(&kernel))
         .filter(|path| {
             std::fs::read_to_string(path).is_ok_and(|code| names_the_kernels_door(&code))
         })
