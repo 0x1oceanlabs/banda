@@ -6,6 +6,7 @@ import type { ProjectId } from "@banda/contract"
 import { controls } from "./markdown"
 import {
   DIAGRAM_MOST,
+  familyOf,
   grounded,
   MarkdownDiagram,
   MarkdownDiagrams,
@@ -92,4 +93,16 @@ test("a diagram's picture is laid on the look's ground, its own style kept", () 
   expect(grounded('<svg id="d"><g style="x"/></svg>', "#000")).toBe(
     '<svg style="background-color: #000" id="d"><g style="x"/></svg>'
   )
+})
+
+test("a diagram's picture carries the faces of its font, which a picture cannot load", () => {
+  expect(
+    grounded('<svg id="d" style="x"><g/></svg>', "#fff", "@font-face{}")
+  ).toBe(
+    '<svg id="d" style="background-color: #fff; x"><style>@font-face{}</style><g/></svg>'
+  )
+  expect(familyOf('"Inter Variable", ui-sans-serif, sans-serif')).toBe(
+    "Inter Variable"
+  )
+  expect(familyOf("system-ui")).toBe("system-ui")
 })

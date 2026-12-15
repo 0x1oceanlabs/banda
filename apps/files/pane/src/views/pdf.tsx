@@ -38,7 +38,7 @@ import openjpeg from "pdfjs-dist/wasm/openjpeg.wasm?url"
 import qcms from "pdfjs-dist/wasm/qcms_bg.wasm?url"
 import { Card, Loading } from "../Facts"
 import { useNear, useWidth } from "./near"
-import { ZoomBar } from "./zoom-bar"
+import { ZoomBar } from "@banda/ui/components/zoom-bar"
 
 GlobalWorkerOptions.workerPort ??= new Worker(
   new URL("./pdf-worker.ts", import.meta.url),

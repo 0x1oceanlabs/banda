@@ -64,10 +64,6 @@ export function heightAt(
   return within(fit?.height ?? height)
 }
 
-/** The zooms a Visual's preview steps through, as a browser's do,
- * from 50 to 200 % (ADR 0037, decision 6). */
-export { ZOOMS } from "@banda/ui/lib/zoom"
-
 export type Heard =
   | { kind: "size"; height: number }
   | { kind: "link"; url: string }
