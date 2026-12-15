@@ -1,7 +1,7 @@
 import type { ProjectId } from "@banda/contract"
 import type { WindowApi } from "@banda/ui/module"
 import { expect, test, vi } from "vitest"
-import { tablesThrough } from "../image/look"
+import { tablesThrough } from "./look"
 import { showTable } from "./TablePane"
 
 const R1 = "r1" as ProjectId

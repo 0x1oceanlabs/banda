@@ -65,7 +65,7 @@ import { showBeside } from "./shown-beside"
 import { Centered } from "./Thread"
 import { useThreadFiles } from "./ThreadFiles"
 import { ThreadMedia } from "./ThreadMedia"
-import { TableLook } from "../image/look"
+import { TableLook } from "../table/look"
 import { Transcript } from "./Transcript"
 
 export const subagentPane = definePane<SubagentArgs>({

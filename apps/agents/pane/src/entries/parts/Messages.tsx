@@ -34,7 +34,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { fullDate, problem } from "@banda/ui/lib/words"
 import { clock } from "@banda/core/react"
 import { useThreadAround } from "../../thread/context"
-import { useLookTable } from "../../image/look"
+import { useLookTable } from "../../table/look"
 import { type ImageReader, MessageImages } from "./MessageImages"
 import { clamped, piecesOf } from "./messageText"
 import { lookOf } from "../../thread/subagents"
@@ -328,13 +328,12 @@ export function AgentMessage({
   const { card, thread } = useThreadAround()
   const menu = useMessageMenu({ kind: "reply", text, fork: onFork })
   const lookTable = useLookTable()
-  const tables = useMemo(
+  const show = useMemo(
     () =>
       lookTable &&
-      entry && {
-        look: (nth: number) => lookTable({ thread, entry, nth }),
-        keep: (nth: number) => lookTable({ thread, entry, nth }, true),
-      },
+      entry &&
+      ((nth: number, keep?: boolean) =>
+        lookTable({ thread, entry, nth }, keep)),
     [lookTable, thread, entry]
   )
   const markdown = <Markdown streaming={live}>{text}</Markdown>
@@ -349,8 +348,8 @@ export function AgentMessage({
         card && "min-w-0 text-pretty"
       )}
     >
-      {tables ? (
-        <MarkdownTables {...tables}>{markdown}</MarkdownTables>
+      {show ? (
+        <MarkdownTables show={show}>{markdown}</MarkdownTables>
       ) : (
         markdown
       )}

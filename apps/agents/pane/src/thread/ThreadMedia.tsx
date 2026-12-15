@@ -8,7 +8,8 @@ import {
 import { useFileMint } from "@banda/ui/hooks/use-file-url"
 import { useProjects } from "@banda/ui/hooks/use-projects"
 import type { PaneProps } from "@banda/ui/pane"
-import { ImageLook, lookThrough, TableLook, tablesThrough } from "../image/look"
+import { ImageLook, lookThrough } from "../image/look"
+import { TableLook, tablesThrough } from "../table/look"
 
 /** Resolves the media paths in this Thread's replies on `engine`, the
  * Pane's session: the machine that has its Project gives a token for a
