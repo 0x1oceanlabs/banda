@@ -433,6 +433,10 @@
           "keep": {
             "type": "boolean",
             "description": "true: as a Pane beside, not in Quick Look"
+          },
+          "whole": {
+            "type": "boolean",
+            "description": "true, in Quick Look: over the whole window, as from a chat"
           }
         },
         "required": [
@@ -471,6 +475,10 @@
           "keep": {
             "type": "boolean",
             "description": "true: as a Pane beside, not in Quick Look"
+          },
+          "whole": {
+            "type": "boolean",
+            "description": "true, in Quick Look: over the whole window, as from a chat"
           }
         },
         "required": [
@@ -509,6 +517,10 @@
           "keep": {
             "type": "boolean",
             "description": "true: as a Pane beside, not in Quick Look"
+          },
+          "whole": {
+            "type": "boolean",
+            "description": "true, in Quick Look: over the whole window, as from a chat"
           }
         },
         "required": [
@@ -538,6 +550,10 @@
           "peek": {
             "type": "boolean",
             "description": "true: in Quick Look, over the desk"
+          },
+          "whole": {
+            "type": "boolean",
+            "description": "true, in Quick Look: over the whole window, as from a chat"
           }
         },
         "required": [
