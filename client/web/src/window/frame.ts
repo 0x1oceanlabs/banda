@@ -18,7 +18,7 @@ import {
   widthIn,
 } from "../tiling/model"
 import { inSight } from "../tiling/beside"
-import { closing, openingFrom } from "../tiling/opening"
+import { closing, openingFrom, openingHere } from "../tiling/opening"
 import type { Frame } from "../tiling/PaneFrame"
 import type { useTiling } from "../tiling/useTiling"
 import type { Shell } from "./actions"
@@ -53,7 +53,14 @@ export function useFrame({
         sheetsOf(pane)
           ? parts.open(pane, project)
           : change((w) =>
-              openingFrom(w, project, pane, parts.placing(), ...asked)
+              // The new window's card keeps the Person in its Task.
+              (parts.here.get().next ? openingHere : openingFrom)(
+                w,
+                project,
+                pane,
+                parts.placing(),
+                ...asked
+              )
             ),
       update,
       name,

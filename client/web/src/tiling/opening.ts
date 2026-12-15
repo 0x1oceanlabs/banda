@@ -37,6 +37,7 @@ import {
   bring,
   current,
   entries,
+  find,
   focusEntry,
   focused,
   open,
@@ -271,6 +272,45 @@ export function openingFrom(
   if (!moved) return opening(workspaces, project, pane, { from, place })
   const said = saidOf(project, pane, placing)
   return asking(workspaces, { project, pane }, { ...said, instead: from })
+}
+
+/**
+ * As `openingFrom`, in the new window's card (#3245; Roma, 2026-12-15): a
+ * Pane its kind shows once, as a Project's one Diff, that stands in
+ * another Task's Group opens again in this one, beside its Agent. The
+ * card has no row to show the Person going there, so going would read
+ * as "+ took me to another Task". Two Tasks in one folder share that
+ * Diff; each in a Copy of its own has its own.
+ */
+export function openingHere(
+  workspaces: Workspaces,
+  project: ProjectId,
+  pane: PaneState,
+  placing: Placing,
+  from: string,
+  place?: Place
+): Step {
+  const shown =
+    place === undefined || place === "group"
+      ? entries(workspaces).find((entry) =>
+          samePane(entry, { project, pane }, identityOf)
+        )
+      : undefined
+  if (!shown || groupOf(workspaces, shown.id) === groupOf(workspaces, from))
+    return openingFrom(workspaces, project, pane, placing, from, place)
+  return placed(workspaces, project, pane, placing, {
+    from,
+    via: "click",
+    again: true,
+  })
+}
+
+/** The Group a Pane stands in, by its workspace; none alone. */
+function groupOf(workspaces: Workspaces, entry: string): string | undefined {
+  const spot = find(workspaces, entry)
+  const group =
+    spot && workspaces.list[spot.workspace]?.columns[spot.column]?.group
+  return spot && group !== undefined ? `${spot.workspace} ${group}` : undefined
 }
 
 /** What `pane.pick` is asked: a Project, and the Pane to open in it, its
