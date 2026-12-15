@@ -5,10 +5,9 @@
  * Electron's native edge, the driver from Playwright's (`held`).
  */
 import { randomUUID } from "node:crypto"
-import { stat } from "node:fs/promises"
-import { basename } from "node:path"
 import type { Chooser, Dialog } from "@banda/contract/browser"
 import type { CDPSession, Page } from "playwright-core"
+import { onMachine } from "./input"
 import { Refusal } from "./refusal"
 
 /** The dialogs of one tab. */
@@ -28,13 +27,6 @@ export type Heard = Dialogs & {
    * chooser changes, until the call it answers. */
   changed(heard: (dialog: Dialog | null) => void): () => void
 }
-
-/** Whether `path` is a file this machine has, which may be read. */
-const isFile = (path: string) =>
-  stat(path).then(
-    (found) => found.isFile(),
-    () => false
-  )
 
 /** What cancels a page's file chooser in its input, as a Person's
  * Cancel does. */
@@ -225,13 +217,7 @@ export function held(
           code: "invalid",
           message: "The page takes one file there.",
         })
-      const found = await Promise.all(files.map(isFile))
-      const missing = files.find((_, at) => !found[at])
-      if (missing !== undefined)
-        throw new Refusal({
-          code: "not_found",
-          message: `${basename(missing)} is no file on this machine.`,
-        })
+      await onMachine(files)
       // Answered once: the chooser goes as the answer does.
       const was = open()
       unchoose()

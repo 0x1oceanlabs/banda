@@ -10,14 +10,17 @@
  * for a phone's keyboard, and the text selected in it, for the Person's
  * clipboard when they copy or cut.
  */
+import { stat } from "node:fs/promises"
+import { basename } from "node:path"
 import type { Input } from "@banda/contract/browser"
 import type { CDPSession } from "playwright-core"
 import { type Fields, fieldsOf, invalid } from "./decode"
+import { Refusal } from "./refusal"
 
 /** The most a batch holds: its inputs, and its texts together. */
 export const MOST = 256
 export const TEXT = 64 * 1024
-/** The most files a page's chooser is given at once. */
+/** The most files a page's chooser is given, or dropped on it, at once. */
 const FILES = 100
 /** The most a copy carries. */
 export const COPIED = 1024 * 1024
@@ -69,6 +72,13 @@ export function inputsOf(from: Fields): Input[] {
       return value
     }
     const string = (name: string) => text(input[name], `An input's "${name}"`)
+    /** The machine's paths in `files`, for a chooser or a drop. */
+    const paths = (): string[] => {
+      const { files } = input
+      if (!Array.isArray(files) || files.length > FILES)
+        throw invalid(`An input's "files" are ${FILES} paths at most.`)
+      return files.map((file: unknown) => text(file, "An input's file"))
+    }
     const one = <A extends string>(name: string, of: readonly A[]): A => {
       const value = of.find((word) => word === input[name])
       if (value === undefined)
@@ -114,15 +124,12 @@ export function inputsOf(from: Fields): Input[] {
           accept: input.accept === true,
           text: input.text === undefined ? undefined : string("text"),
         }
-      case "files": {
-        const { files } = input
-        if (!Array.isArray(files) || files.length > FILES)
-          throw invalid(`A chooser's "files" are ${FILES} paths at most.`)
-        return {
-          kind: "files",
-          chooser: string("chooser"),
-          files: files.map((file: unknown) => text(file, "A chooser's file")),
-        }
+      case "files":
+        return { kind: "files", chooser: string("chooser"), files: paths() }
+      case "drop": {
+        const files = paths()
+        if (!files.length) throw invalid("A drop has a file at least.")
+        return { kind: "drop", x: number("x"), y: number("y"), files }
       }
       case "touch": {
         const { points } = input
@@ -214,6 +221,25 @@ const typedBy = (key: string, mods: number): string | undefined => {
   return [...key].length === 1 ? key : undefined
 }
 
+/** Refuses unless each of `files` is a file this machine has, which may
+ * be read: a page is given none that is not. */
+export async function onMachine(files: readonly string[]): Promise<void> {
+  const found = await Promise.all(
+    files.map((path) =>
+      stat(path).then(
+        (found) => found.isFile(),
+        () => false
+      )
+    )
+  )
+  const missing = files.find((_, at) => !found[at])
+  if (missing !== undefined)
+    throw new Refusal({
+      code: "not_found",
+      message: `${basename(missing)} is no file on this machine.`,
+    })
+}
+
 /** What answers what the page waits for: its dialog, or its file
  * chooser, which the tab's dialogs do (`held`). */
 export type Answer = Extract<Input, { kind: "dialog" | "files" }>
@@ -269,12 +295,28 @@ export function dispatch(session: CDPSession, input: InPage): Promise<unknown> {
     }
     case "text":
       return session.send("Input.insertText", { text: input.text })
+    case "drop":
+      return dropped(session, input)
     case "touch":
       return session.send("Input.dispatchTouchEvent", {
         type: TOUCH[input.what],
         touchPoints: input.points.map(({ id, x, y }) => ({ id, x, y })),
       })
   }
+}
+
+/** Drops the machine's files on the page at a place, as a drag from its
+ * own system does: over it, then dropped, which the page hears as a
+ * Person's (#3610). */
+async function dropped(
+  session: CDPSession,
+  { x, y, files }: Extract<Input, { kind: "drop" }>
+): Promise<void> {
+  await onMachine(files)
+  // As a system's drag of files offers them: to copy, link or move.
+  const data = { items: [], files, dragOperationsMask: 1 | 2 | 16 }
+  for (const type of ["dragEnter", "dragOver", "drop"] as const)
+    await session.send("Input.dispatchDragEvent", { type, x, y, data })
 }
 
 /** Whether `input` copies or cuts: C or X going down with Ctrl or Meta.
@@ -297,6 +339,7 @@ export const activates = (input: Input) =>
 export const refocuses = (input: Input) =>
   input.kind === "key" ||
   input.kind === "text" ||
+  input.kind === "drop" ||
   (input.kind === "pointer" && input.what === "up") ||
   (input.kind === "touch" && input.what === "end")
 

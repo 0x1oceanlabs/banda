@@ -2,7 +2,7 @@
  * page's dialog is (#3559): the Person drags rows of Files there, files
  * of that machine, which the page gets as its chooser gives them; or
  * cancels it. */
-import { useState } from "react"
+import { type DragEvent, type HTMLAttributes, useState } from "react"
 import type { Chooser } from "@banda/contract/browser"
 import type { ProjectFile } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
@@ -11,22 +11,54 @@ import { FileUpIcon } from "lucide-react"
 import { siteOf } from "./desktop"
 import { OverPage, useAnswering } from "./PageDialog"
 
-/** The files of a drop on `chooser`, by their paths on its machine; or
- * why it takes none: `across` says why a file is not of that machine. */
+/** The files of a drop on a page of `machine`, its chooser or the page
+ * itself (#3610), by their paths there; or why it takes none: `across`
+ * says why a file is not of that machine, and `one`, that only one goes. */
 export function filesOf(
   data: DataTransfer,
-  chooser: Chooser,
   machine: string,
-  across: (file: ProjectFile) => string | undefined
+  across: (file: ProjectFile) => string | undefined,
+  one = false
 ): readonly string[] | { why: string } {
   const files = droppedFiles(data)
   if (!files?.length)
     return { why: `Only rows of Files on ${machine} go to this page.` }
   const why = files.map(across).find((words) => words !== undefined)
   if (why) return { why }
-  if (files.length > 1 && !chooser.multiple)
-    return { why: "This page takes one file here." }
+  if (files.length > 1 && one) return { why: "This page takes one file here." }
   return files.map((file) => file.path)
+}
+
+/** A place over a machine's page that rows of Files are dropped on,
+ * while it `takes` them: its drag's props, `data-over` while they are
+ * over it, and what a drop on it does first. */
+export function useDropping(takes: boolean): [
+  Pick<HTMLAttributes<HTMLElement>, "onDragOver" | "onDragLeave"> & {
+    "data-over"?: true
+  },
+  (event: DragEvent) => void,
+] {
+  const [over, setOver] = useState(false)
+  return [
+    {
+      "data-over": over || undefined,
+      onDragOver: (event) => {
+        if (!takes || !bringsFiles(event.dataTransfer)) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = "copy"
+        setOver(true)
+      },
+      onDragLeave: (event) => {
+        const to = event.relatedTarget
+        if (!(to instanceof Node && event.currentTarget.contains(to)))
+          setOver(false)
+      },
+    },
+    (event) => {
+      event.preventDefault()
+      setOver(false)
+    },
+  ]
 }
 
 export function PageChooser({
@@ -49,7 +81,7 @@ export function PageChooser({
   onFiles: (files: readonly string[]) => Promise<void>
   onDone: () => void
 }) {
-  const [over, setOver] = useState(false)
+  const [dropping, dropped] = useDropping(true)
   const { busy, error, setError, run } = useAnswering(onDone)
   const give = (files: readonly string[]) => run(() => onFiles(files))
   const many = chooser.multiple ? "files" : "a file"
@@ -72,23 +104,16 @@ export function PageChooser({
       }
     >
       <div
-        data-over={over || undefined}
         className="grid place-items-center gap-2 rounded-control border border-dashed px-4 py-6 text-center text-muted-foreground data-over:border-primary data-over:text-foreground"
-        onDragOver={(event) => {
-          if (!bringsFiles(event.dataTransfer)) return
-          event.preventDefault()
-          event.dataTransfer.dropEffect = "copy"
-          setOver(true)
-        }}
-        onDragLeave={(event) => {
-          const to = event.relatedTarget
-          if (!(to instanceof Node && event.currentTarget.contains(to)))
-            setOver(false)
-        }}
+        {...dropping}
         onDrop={(event) => {
-          event.preventDefault()
-          setOver(false)
-          const files = filesOf(event.dataTransfer, chooser, machine, across)
+          dropped(event)
+          const files = filesOf(
+            event.dataTransfer,
+            machine,
+            across,
+            !chooser.multiple
+          )
           if ("why" in files) return setError(files.why)
           void give(files)
         }}

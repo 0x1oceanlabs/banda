@@ -93,10 +93,16 @@ const ACT = `<meta name="viewport" content="width=device-width, initial-scale=1"
 <button style="top: 280px" onclick="const t = document.createElement('textarea'); t.value = 'npm i banda'; document.body.append(t); t.select(); document.execCommand('copy'); t.remove()">Copy code</button>
 <button style="top: 320px" onclick="document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', 'banda up'); e.preventDefault() }, { once: true }); document.execCommand('copy')">Copy command</button>
 <button style="top: 360px" onclick="setTimeout(() => navigator.clipboard.writeText('too late'), 1500)">Copy late</button>
+<div id="drop" style="top: 400px; height: 60px">Drop here</div>
 <script>
   const file = document.querySelector("#file")
   file.addEventListener("cancel", () => out.textContent = "No file chosen")
   file.addEventListener("change", () => out.textContent = "Files " + [...file.files].map((one) => one.name + " " + one.size).join(", "))
+  drop.addEventListener("dragover", (event) => event.preventDefault())
+  drop.addEventListener("drop", (event) => {
+    event.preventDefault()
+    out.textContent = (event.isTrusted ? "Dropped " : "Scripted ") + [...event.dataTransfer.files].map((one) => one.name + " " + one.size).join(", ") + " at " + event.offsetY
+  })
   addEventListener("scroll", () => moved.textContent = "Scrolled " + (scrollY > 0 ? "down" : "back"))
   addEventListener("touchend", () => moved.textContent = "Touched")
   navigator.clipboard.writeText("unasked")
@@ -1425,6 +1431,41 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       ref: refOf(read, 'button "File"'),
     })
     await until(async () => (await tree(calls, tab)).includes("No file chosen"))
+  }, 30_000)
+
+  test("the machine's files the Person drops on a page reach it there, as a drop of its own system's (#3610)", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/act")
+    await seen.watch(tab, 1)
+    const notes = join(folder, "notes.txt")
+    const shot = join(folder, "shot.png")
+    writeFileSync(notes, "twelve bytes")
+    writeFileSync(shot, "png")
+    const drop = (y: number, ...files: string[]): Input => ({
+      kind: "drop",
+      x: 100,
+      y,
+      files,
+    })
+    await put(calls, tab, 1, drop(425, notes, shot))
+    await until(async () =>
+      (await tree(calls, tab)).includes(
+        "Dropped notes.txt 12, shot.png 3 at 25"
+      )
+    )
+    // A file the machine has not, or none, is refused in words, and the
+    // page hears nothing.
+    await expect(
+      put(calls, tab, 1, drop(425, notes, join(folder, "none.txt")))
+    ).rejects.toThrow("none.txt is no file on this machine.")
+    await expect(put(calls, tab, 1, drop(425))).rejects.toThrow(
+      "A drop has a file at least."
+    )
+    // Dropped where nothing takes it, the page does not go to the file.
+    await put(calls, tab, 1, drop(15, notes), ...click(100, 15))
+    await until(async () => (await tree(calls, tab)).includes("Clicked with 0"))
   }, 30_000)
 
   // The program as the engine starts it: it has no way to start Chromium

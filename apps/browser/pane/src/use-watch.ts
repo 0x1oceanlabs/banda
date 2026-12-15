@@ -60,7 +60,9 @@ export type Watch = {
    * (#3479): not known is somewhere. */
   nowhere: (to: string) => boolean
   /** Answers what the page waits for: its dialog (#3502) or its file
-   * chooser (#3559). Refused when it is no longer open. */
+   * chooser (#3559), refused when it is no longer open; or drops files
+   * on it (#3610). Sent at once, apart from `did`'s, so its refusal is
+   * heard. */
   answer: (answer: Input) => Promise<void>
 }
 
