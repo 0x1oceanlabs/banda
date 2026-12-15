@@ -24,6 +24,7 @@ import { Trace } from "@banda/ui/components/trace"
 import type { SatelliteState } from "@banda/ui/lib/satellite"
 import { cn } from "@banda/ui/lib/utils"
 import { CallEntry } from "./call"
+import { useClamp } from "./parts/clamp"
 import { THREAD_ZOOM } from "./parts/Messages"
 import { FADES, RowTrigger } from "./parts/RowTrigger"
 import { Kinds, WorkFold } from "./parts/WorkFold"
@@ -312,9 +313,9 @@ function Work({ lane }: { lane: LaneState }) {
   )
 }
 
-/** Its report as quoted prose, faded after four lines, and the row's
+/** Its report as quoted prose, clamped to four lines, and the row's
  * quiet actions under it, `children`; a done one shows all of it on "Show
- * all", there beside them. */
+ * more", there beside them. */
 function Report({
   text,
   done,
@@ -324,18 +325,17 @@ function Report({
   done: boolean
   children?: React.ReactNode
 }) {
-  const [all, setAll] = useState(false)
+  const clamp = useClamp("max-h-[calc(var(--prose-leading)*4+0.5rem)]")
   return (
-    <div data-clamp-scope className="flex min-w-0 flex-col gap-1">
+    <div {...clamp.scope} className="flex min-w-0 flex-col gap-1">
       {text && (
         <div
           data-slot="subagent-report"
-          data-clamped={all ? undefined : "report"}
+          {...clamp.box}
           className={cn(
             "border-l-2 border-sub-rule pl-3 text-foreground/88",
             THREAD_ZOOM,
-            !all &&
-              "max-h-[calc(var(--prose-leading)*4+0.5rem)] scroll-fade-b overflow-hidden [--scroll-fade-reveal:1px] scroll-fade-b-10"
+            clamp.box.className
           )}
         >
           <Markdown>{text}</Markdown>
@@ -343,13 +343,7 @@ function Report({
       )}
       <div className="-ml-2 flex items-center gap-0.5 empty:hidden">
         {children}
-        {text && done && (
-          <div data-clamp-more={all ? undefined : ""} className="flex">
-            <Button variant="ghost" size="xs" onClick={() => setAll(!all)}>
-              {all ? "Show less" : "Show all"}
-            </Button>
-          </div>
-        )}
+        {text && done && clamp.toggle}
       </div>
     </div>
   )

@@ -1,0 +1,37 @@
+import { useState } from "react"
+import { Button } from "@banda/ui/components/button"
+import { cn } from "@banda/ui/lib/utils"
+
+/** Long text in a Thread clamped to `height` until its Person opens it,
+ * one look for a message, a plan and a sub-agent's report (#3643): its
+ * end fades and "Show more" shows only while the text is more than its
+ * box holds. The CSS in `@banda/ui`'s globals decides that from the box's
+ * scroll, so nothing is measured or counted. Spread `scope` on what holds
+ * both, `box` on the text's box, and put `toggle` under it. */
+export function useClamp(height: string) {
+  const [open, setOpen] = useState(false)
+  return {
+    scope: { "data-clamp-scope": "" },
+    box: {
+      "data-clamped": open ? undefined : "text",
+      // Its end fades only while it scrolls, as the clamp's button shows.
+      className: open
+        ? undefined
+        : cn(
+            height,
+            "scroll-fade-b overflow-hidden [--scroll-fade-reveal:1px] scroll-fade-b-10"
+          ),
+    },
+    toggle: (
+      <Button
+        data-clamp-more={open ? undefined : ""}
+        variant="ghost"
+        size="xs"
+        className="self-start"
+        onClick={() => setOpen(!open)}
+      >
+        {open ? "Show less" : "Show more"}
+      </Button>
+    ),
+  }
+}

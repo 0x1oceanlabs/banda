@@ -1,10 +1,6 @@
 /** How the Thread Pane shows a message's text (ADR 0010, decision 1). */
 import { KINDS } from "@banda/ui/lib/prompt"
 
-/** A message this long opens only when its Person asks, as in T3 Code. */
-const LINES = 8
-const CHARACTERS = 600
-
 /** A picture in an Agent's words, as `![the bar, dark](/shots/bar.png)`. */
 export const PICTURE = /!\[[^\]]*\]\([^)]*\)/
 
@@ -12,14 +8,6 @@ export const PICTURE = /!\[[^\]]*\]\([^)]*\)/
  * command with backticks in it is fenced by a longer run, as markdown's
  * code is: "Run command `` echo `date` ``". */
 export const CODE = /(?<!`)(`+)(?!`)([\s\S]+?)(?<!`)\1(?!`)/
-
-/** Whether `text` is long enough to show clamped. */
-export function clamped(text: string): boolean {
-  if (text.length > CHARACTERS) return true
-  let lines = 1
-  for (const char of text) if (char === "\n" && ++lines > LINES) return true
-  return false
-}
 
 /** The first line of `text` with words in it, without the markup that
  * starts a heading, a list or a quote, or marks words bold or as code: a

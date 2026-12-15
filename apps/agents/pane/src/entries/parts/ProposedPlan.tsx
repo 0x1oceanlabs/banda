@@ -4,7 +4,8 @@ import { Markdown } from "@banda/ui/components/markdown"
 import { cn } from "@banda/ui/lib/utils"
 import { ListChecksIcon } from "lucide-react"
 import { Card, CardBody, Docked } from "./Card"
-import { THREAD_ZOOM, useClamp } from "./Messages"
+import { useClamp } from "./clamp"
+import { THREAD_ZOOM } from "./Messages"
 
 /**
  * The plan an Agent proposed in plan mode, as a card (ADR 0010, decision
@@ -19,7 +20,7 @@ export function ProposedPlan({
   text: string
   children?: React.ReactNode
 }) {
-  const clamp = useClamp(text, "max-h-60", "Show the whole plan")
+  const clamp = useClamp("max-h-60")
   return (
     <Card
       icon={<ListChecksIcon />}
@@ -27,20 +28,17 @@ export function ProposedPlan({
       label="Proposed plan"
       action={<CopyButton text={text} label="Copy the plan" />}
     >
-      <CardBody>
-        <Markdown
-          // A plan starts with its heading at the card's top: the chat's
-          // headings keep their margin even first.
-          className={cn("[&>:first-child]:mt-0!", THREAD_ZOOM, clamp.className)}
-        >
-          {text}
-        </Markdown>
-        {clamp.toggle && (
-          // Quiet, as the bubble's, its words on the text's edge.
-          <div className="-mt-1 -ml-2 flex text-muted-foreground">
-            {clamp.toggle}
-          </div>
-        )}
+      <CardBody {...clamp.scope}>
+        <div {...clamp.box}>
+          <Markdown
+            // A plan starts with its heading at the card's top: the chat's
+            // headings keep their margin even first.
+            className={cn("[&>:first-child]:mt-0!", THREAD_ZOOM)}
+          >
+            {text}
+          </Markdown>
+        </div>
+        {clamp.toggle}
         {children}
       </CardBody>
     </Card>

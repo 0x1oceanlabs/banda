@@ -53,6 +53,7 @@ import { cn } from "@banda/ui/lib/utils"
 import type { Action } from "@banda/ui/module"
 import { definePane, paneOf, type PaneProps } from "@banda/ui/pane"
 import { CrewGlyph, Strip } from "../entries/crew"
+import { useClamp } from "../entries/parts/clamp"
 import { FADES } from "../entries/parts/RowTrigger"
 import { harnessName, harnessShort, useHarnesses } from "../harnesses"
 import { textOf } from "../list/answering"
@@ -741,18 +742,12 @@ function EndingCard({
 }
 
 /** A Result: JSON in code, folded with a fade past a few lines until
- * Show all; text as it is. */
+ * Show more; text as it is. */
 function ResultText({ result }: { result: Result }) {
-  const [all, setAll] = useState(false)
-  const long = result.text.split("\n").length > 8
+  const clamp = useClamp("max-h-40")
   return (
-    <>
-      <div
-        className={cn(
-          "relative overflow-hidden",
-          long && !all && "max-h-40 mask-b-from-60% mask-b-to-100%"
-        )}
-      >
+    <div {...clamp.scope} className="flex flex-col">
+      <div {...clamp.box}>
         {result.json ? (
           <pre className="rounded-control bg-raised px-3 py-2 font-mono text-code whitespace-pre-wrap">
             {result.text}
@@ -761,17 +756,8 @@ function ResultText({ result }: { result: Result }) {
           <p className="whitespace-pre-wrap">{result.text}</p>
         )}
       </div>
-      {long && (
-        <Button
-          variant="link"
-          size="xs"
-          className="-ml-1.5 text-muted-foreground"
-          onClick={() => setAll(!all)}
-        >
-          {all ? "Show less" : "Show all"}
-        </Button>
-      )}
-    </>
+      {clamp.toggle}
+    </div>
   )
 }
 
