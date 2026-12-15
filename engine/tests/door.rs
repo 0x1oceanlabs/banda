@@ -2091,6 +2091,14 @@ async fn each_person_keeps_their_own_read_later_and_pin_and_the_archive_is_the_t
     assert!(wrote["error"].is_null(), "{wrote}");
     let mine = listed(&owner("agents.tasks", json!({})), &task);
     assert!(mine["later"]["woke"].is_null(), "{mine}");
+    // Her message started a turn, and a Task at work is not archived: the
+    // archive below waits for its end (#3692).
+    let ended = || {
+        let latest = &listed(&owner("agents.tasks", json!({})), &task)["latest"];
+        let state = latest["state"].as_str().unwrap_or_default();
+        (!["queued", "running"].contains(&state)).then_some(())
+    };
+    common::wait_for(Duration::from_secs(30), ended).expect("her turn ends");
 
     // Ann puts it off too, and the owner archives it: it leaves both
     // lists, every pin goes, and her Later wakes.
