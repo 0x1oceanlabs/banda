@@ -19086,10 +19086,9 @@ async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
     arc_asked(&home, home.person(), home.project, back)
         .await
         .unwrap();
-    (home
-        .call(home.person(), "agents.delete", json!({ "thread": arc }))
-        .await)
-        .unwrap();
+    let archive = json!({ "thread": arc });
+    (home.call(home.person(), "agents.archive", archive).await).unwrap();
+    home.delete(home.person(), &arc).await.unwrap();
     assert!(folder.join("MEMORY.md").is_file());
 }
 
