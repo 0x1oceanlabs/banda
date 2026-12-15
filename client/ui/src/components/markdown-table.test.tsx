@@ -3,7 +3,8 @@ import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { Markdown } from "./markdown"
-import { TABLE_ROWS, tableCopied } from "./markdown-table"
+import { tableCopied } from "../lib/markdown-copy"
+import { TABLE_ROWS } from "./markdown-table"
 
 const flags = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 let root: ReturnType<typeof createRoot> | undefined
@@ -57,7 +58,9 @@ test("a longer table says its size under it, and Expand all rows grows it in pla
 
 test("Copy writes the table by tabs and lines, its HTML beside", async () => {
   const host = await drawn(reply(2))
-  const { text, html } = tableCopied(host.querySelector("table")!)
+  const { text, html } = tableCopied(host.querySelector("table")!)!
   expect(text).toBe("name\tvalue\nr0\tv 0\nr1\tv 1")
-  expect(html).toContain("<table")
+  expect(html).toContain("<table>")
+  // Clean, as a selection's: none of the page's own attributes.
+  expect(html).not.toContain("data-streamdown")
 })

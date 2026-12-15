@@ -105,6 +105,31 @@ export function copiedOf(tree: Root): Required<Copied> | null {
   return { text, html: `<meta charset="utf-8">${toHtml(toHast(mdast))}` }
 }
 
+/** A reply's table as its own Copy writes it (#3522): its cells by tabs
+ * and its rows by lines, as a sheet takes them, and the same clean HTML
+ * a selection copies; none for no words. */
+export function tableCopied(table: HTMLTableElement): Required<Copied> | null {
+  const tree: Root = {
+    type: "root",
+    children: [fromDom(table) as ElementContent],
+  }
+  // Made plain here, so a hint or a button is in neither.
+  const html = copiedOf(tree)?.html
+  if (!html) return null
+  const rows: string[] = []
+  const walk = (node: Nodes) => {
+    if (node.type === "element" && node.tagName === "tr")
+      rows.push(
+        node.children
+          .map((cell) => textOf(cell).replace(/\s+/g, " ").trim())
+          .join("\t")
+      )
+    else if ("children" in node) (node.children as Nodes[]).forEach(walk)
+  }
+  walk(tree)
+  return { text: rows.join("\n"), html }
+}
+
 /**
  * Makes the page plain HTML, as the Agent wrote it, before it is read as
  * Markdown. What the Person neither sees nor selects goes: buttons, what

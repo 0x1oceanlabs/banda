@@ -1184,7 +1184,6 @@ a[data-file][data-kind="text"] {
   margin: 0;
   overflow: auto;
   background: var(--background);
-  overscroll-behavior: contain;
 }
 [data-table-box]:not([data-all]) {
   max-height: calc(
@@ -1211,7 +1210,7 @@ a[data-file][data-kind="text"] {
 [data-streamdown="table-header-cell"] {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: var(--z-index-raised);
   background: var(--block);
   font-weight: 550;
 }
@@ -1224,7 +1223,7 @@ a[data-file][data-kind="text"] {
   background: var(--background);
 }
 [data-streamdown="table-header-cell"]:first-child {
-  z-index: var(--z-index-raised);
+  z-index: var(--z-index-float);
   background: var(--block);
 }
 
