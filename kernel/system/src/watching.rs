@@ -12,7 +12,7 @@
 
 use notify_debouncer_full::notify::event::{AccessKind, AccessMode, MetadataKind, ModifyKind};
 use notify_debouncer_full::notify::{self, EventKind, RecommendedWatcher, RecursiveMode};
-use notify_debouncer_full::{DebounceEventResult, Debouncer, NoCache, new_debouncer_opt};
+use notify_debouncer_full::{Config, DebounceEventResult, Debouncer, NoCache, new_debouncer_opt};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -181,11 +181,9 @@ impl Watcher {
         let hearers = Arc::new(Mutex::<Hearers>::default());
         let told = hearers.clone();
         let system = new_debouncer_opt(
-            QUIET,
-            None,
+            Config::default().with_timeout(QUIET),
             move |result: DebounceEventResult| tell(&held(&told), result),
             NoCache,
-            notify::Config::default(),
         )?;
         Ok(Watcher {
             system: Mutex::new(system),
