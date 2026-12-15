@@ -33,6 +33,7 @@ use tokio::sync::RwLock;
 use tokio::sync::{broadcast, watch};
 use uuid::Uuid;
 
+mod opening;
 mod reads;
 pub(crate) use reads::read_here;
 
@@ -45,40 +46,6 @@ pub(crate) const UNFINISHED: &str = ".new";
 /// A removed Project's data until it is deleted: the engine opens none of
 /// these either, and clears them.
 pub(crate) const GONE: &str = ".gone";
-/// How long a Project may take to open, its steps and what the last boot
-/// left picked up, before the engine's log says how long each part took
-/// (#3528).
-const SLOW_OPEN: Duration = Duration::from_secs(2);
-/// How often the engine's log says a Project still opens, while it does
-/// (#3528): an open that hangs, or that a stop cuts short, says so too.
-const STILL_OPENS: Duration = Duration::from_secs(30);
-
-/// Says in the engine's log, every [`STILL_OPENS`], that a Project still
-/// opens and since when, its id and the time alone, till it is dropped.
-struct Still(tokio::task::JoinHandle<()>);
-
-impl Still {
-    fn opening(project: ProjectId, began: Instant) -> Still {
-        Still(tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(STILL_OPENS).await;
-                let total_ms = ms(began.elapsed());
-                tracing::info!(%project, total_ms, "a Project still opens");
-            }
-        }))
-    }
-}
-
-impl Drop for Still {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
-}
-
-/// `time` in whole milliseconds, as the log says it.
-fn ms(time: Duration) -> u64 {
-    u64::try_from(time.as_millis()).unwrap_or(u64::MAX)
-}
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Manifest {
@@ -442,8 +409,7 @@ impl Project {
             .into());
         }
         let lock = locked(&data.join(LOCK))?;
-        let began = Instant::now();
-        let _still = Still::opening(manifest.id, began);
+        let mut times = opening::Opening::begin(manifest.id);
         let tables: Vec<_> = modules.iter().map(|m| Tables::of(&**m)).collect();
         let path = data.join(DATABASE);
         let store = tokio::task::spawn_blocking(move || {
@@ -454,7 +420,7 @@ impl Project {
         })
         .await
         .map_err(|_| Error::Closed)??;
-        let stepped = began.elapsed();
+        times.stepped = times.since();
         for off in store.off() {
             tracing::error!(
                 module = off.module, data = %data.display(), why = %off.words(),
@@ -500,31 +466,20 @@ impl Project {
         });
         // What the last boot left is the engine's to pick up, whoever's
         // call opened the Project (ADR 0190).
-        let (mut recovered, mut opened) = (Duration::ZERO, Duration::ZERO);
         let picked_up = async {
             let recovering = Instant::now();
             outbox::recover(&project).await?;
-            recovered = recovering.elapsed();
+            times.recovered = recovering.elapsed();
             let opening = Instant::now();
             // Each module picks up what the last boot left before any effect runs.
             for module in project.modules().iter() {
                 module.opened(project.module(module.name())).await?;
             }
-            opened = opening.elapsed();
+            times.opened = opening.elapsed();
             project.store.fence_as_logged().await
         };
         let picked_up = crate::events::within(crate::events::Source::engine(), picked_up).await;
-        // How long a Project took to open, where it took long, whether it
-        // opened or not (#3528): times and its id alone, so a log that is
-        // quiet stays so. A part it did not reach says 0.
-        let took = began.elapsed();
-        if took > SLOW_OPEN {
-            tracing::info!(
-                project = %project.id, total_ms = ms(took), steps_ms = ms(stepped),
-                recovery_ms = ms(recovered), modules_ms = ms(opened),
-                opened = picked_up.is_ok(), "a Project took long to open"
-            );
-        }
+        times.ended(picked_up.is_ok());
         picked_up?;
         tokio::spawn(outbox::work(Arc::downgrade(&project)));
         Ok(project)
