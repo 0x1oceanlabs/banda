@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
+import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { join, relative } from "node:path"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, expect, test, vi } from "vitest"
+import { sources } from "../testing/architecture"
 import { forgetLook, LookButtons, stepLook } from "./look-buttons"
 
 afterEach(() => {
@@ -80,4 +83,28 @@ test("a step stays in its Pane: the last block of one does not step to the next 
   act(() => look("Thread", 2).click())
   expect(stepLook(1)).toBe(true)
   expect(opened).toEqual(["diagram"])
+})
+
+test("Quick Look's keys have one owner: its tile alone steps and forgets, no block listens for them", () => {
+  const root = join(import.meta.dirname, "..", "..", "..", "..")
+  // Each part's sources: client/<part>/src and apps/<app>/<part>/src.
+  const within = (folder: string) =>
+    readdirSync(join(root, folder), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => join(folder, entry.name))
+  const folders = ["client", ...within("apps")]
+    .flatMap(within)
+    .map((part) => join(part, "src"))
+    .filter((folder) => existsSync(join(root, folder)))
+  const callers = folders
+    .flatMap((folder) => sources(join(root, folder), { tests: false }))
+    .filter((file) =>
+      /\b(?:stepLook|forgetLook)\(/.test(readFileSync(file, "utf8"))
+    )
+    .map((file) => relative(root, file))
+    .sort()
+  expect(callers).toEqual([
+    "client/ui/src/components/look-buttons.tsx",
+    "client/web/src/window/Peek.tsx",
+  ])
 })
