@@ -136,7 +136,8 @@ export class Quitting extends Context.Service<
     /** Quit Banda, and the app opens again once it has quit (#3591): an
      * engine older than the window is stopped, and the one that starts
      * is the window's own build. Asks `asks` first, where something
-     * works; its words where it could not. */
+     * works; its words where it could not, and on Windows, which
+     * cannot stop its engine apart from the window yet. */
     readonly reopen: (asks?: QuitAsks) => Effect.Effect<string | undefined>
     /** An update restarts Banda's app from now: the quit is the
      * update's. */
@@ -226,46 +227,53 @@ export class Quitting extends Context.Service<
           leave,
           banda,
           reopen: (asks) =>
-            (asks
-              ? app.confirm(null, {
-                  message: asks.title,
-                  detail: asks.detail,
-                  yes: asks.quit,
-                  no: asks.cancel,
-                })
-              : Effect.succeed(true)
-            ).pipe(
-              Effect.flatMap((yes) =>
-                yes
-                  ? Effect.acquireUseRelease(
-                      Effect.sync(() => {
-                        reopening = true
-                      }),
-                      () => stop.stopped,
-                      () =>
-                        Effect.sync(() => {
-                          reopening = false
-                        })
-                    ).pipe(
-                      Effect.flatMap((gone) =>
-                        gone
-                          ? Effect.try({
-                              try: () => {
-                                app.relaunch()
-                                leave()
-                              },
-                              catch: (error) =>
-                                `Banda could not open again: ${error instanceof Error ? error.message : String(error)}`,
-                            }).pipe(Effect.as(undefined))
-                          : Effect.succeed(
-                              "Banda here could not be stopped. Quit Banda, then open it again."
-                            )
-                      )
-                    )
-                  : Effect.succeed(undefined)
-              ),
-              Effect.catch((why) => Effect.succeed(why))
-            ),
+            app.platform === "win32"
+              ? // Windows has no `banda stop` yet (ADR 0090, step 10): its
+                // engine is the window's child and goes only as it does.
+                Effect.succeed(
+                  "On Windows Banda cannot do this for you yet: quit Banda, then open it again."
+                )
+              : (asks
+                  ? app.confirm(null, {
+                      message: asks.title,
+                      detail: asks.detail,
+                      yes: asks.quit,
+                      no: asks.cancel,
+                    })
+                  : Effect.succeed(true)
+                ).pipe(
+                  Effect.flatMap((yes) =>
+                    yes
+                      ? // Held until Banda is told to open again, so the engine's
+                        // stop does not quit it first.
+                        Effect.acquireUseRelease(
+                          Effect.sync(() => {
+                            reopening = true
+                          }),
+                          () =>
+                            Effect.flatMap(stop.stopped, (gone) =>
+                              gone
+                                ? Effect.try({
+                                    try: () => {
+                                      app.relaunch()
+                                      leave()
+                                    },
+                                    catch: (error) =>
+                                      `Banda could not open again: ${error instanceof Error ? error.message : String(error)}`,
+                                  }).pipe(Effect.as(undefined))
+                                : Effect.succeed(
+                                    "Banda here could not be stopped. Quit Banda, then open it again."
+                                  )
+                            ),
+                          () =>
+                            Effect.sync(() => {
+                              reopening = false
+                            })
+                        )
+                      : Effect.succeed(undefined)
+                  ),
+                  Effect.catch((why) => Effect.succeed(why))
+                ),
           updating: () => {
             updating = true
           },
@@ -287,8 +295,8 @@ export const quitAnswer: Answer<typeof BRIDGE.quit, Quitting | Engine> = [
     reopen
       ? Engine.use((engine) => engine.client).pipe(
           Effect.flatMap((client) => Effect.tryPromise(() => atWork(client))),
-          // An engine that cannot count asks nothing: it stops all the
-          // same, as Quit Banda does once the Person said so.
+          // As Quit: an engine that does not say in time counts as an
+          // Agent at work, so it asks (atWork's UNSAID).
           Effect.map((at) => quitAsks(at, process.platform === "darwin")),
           Effect.orElseSucceed(() => undefined),
           Effect.flatMap((asks) =>

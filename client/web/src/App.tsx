@@ -131,7 +131,7 @@ export function App({ engine }: { engine: Engine }) {
 function NotLetIn({ hosts }: { hosts: KeptHosts }) {
   const notLetIn = useStore(hosts.here, notLetInOf)
   const why = useStore(hosts.here, awayWhy)
-  if (notLetIn) return <NotLetInCard notLetIn={notLetIn} />
+  if (notLetIn) return <NotLetInCard key={notLetIn.cause} notLetIn={notLetIn} />
   return why ? (
     <p role="alert" className="p-6 text-ui text-muted-foreground">
       {why}
