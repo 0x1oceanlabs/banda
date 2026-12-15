@@ -1105,7 +1105,6 @@ const CLOCK = "client/ui/src/lib/frames.ts"
 const OWN_FRAMES: Record<string, number> = {
   "apps/agents/pane/src/thread/Find.tsx": 1,
   "apps/agents/pane/src/thread/Quote.tsx": 1,
-  "apps/browser/pane/src/BrowserPane.tsx": 1,
   "apps/browser/pane/src/Lend.tsx": 1,
   "apps/files/pane/src/FilePane.tsx": 2,
   "apps/files/pane/src/TreePane.tsx": 8,
