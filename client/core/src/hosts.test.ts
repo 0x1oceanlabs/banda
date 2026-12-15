@@ -1772,7 +1772,6 @@ test("a window its own engine has not let in is away in the desktop's words, not
     name: HERE,
     state: "refused",
     why: words,
-    cause: "silent",
   })
   let joined = false
   // The desktop refuses in words of its own: the page reads why from it.
@@ -1797,7 +1796,7 @@ test("a window its own engine has not let in is away in the desktop's words, not
   ).rejects.toMatchObject({ name: "Unreachable", host: HERE, message: words })
   // A new why is shown as the desktop says it.
   const taken = `${words.split(":")[0]}: This key is paired already.`
-  tell({ name: HERE, state: "refused", why: taken, cause: "taken" })
+  tell({ name: HERE, state: "refused", why: taken })
   await vi.waitFor(() =>
     expect(hosts.shown(HERE)).toMatchObject({
       state: { state: "away", why: taken },
