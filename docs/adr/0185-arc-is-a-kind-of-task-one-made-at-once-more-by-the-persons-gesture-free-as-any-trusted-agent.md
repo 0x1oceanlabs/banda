@@ -87,6 +87,20 @@ of this ADR; nothing below waits for it.
    _Amended 2026-12-13 by [ADR 0187](0187-a-person-has-one-main-arc-and-the-arcs-under-it-are-one-folder-of-chats.md): the main Arc may make an Arc
    under it, by the same method (fork 1b)._
 
+   _Made exact 2026-12-15 (Roma, on a card in the central Task, after the
+   table of three layouts, #2748): "that Project's folder" is its Memory,
+   `memory/`, kept in the Project's data in Banda by the Project's id (ADR
+   0156, decision 3), not in its working folder, where it would land in the
+   repository and differ in each Copy. Each Arc has a folder of its own
+   there, `memory/arcs/<arc>/`: its `MEMORY.md`, an index given whole at
+   each of its turns; its log by day, `log/<date>.md`, appended as its
+   turns end, so the Person reads what it did; and its topic files. The
+   Project's own `memory/MEMORY.md` stays above them, for every Task. One
+   Arc reads another's index and writes none of it: they talk by messages
+   (ADR 0166). Not chosen: one Memory shared with the Project's Tasks, and
+   an Arc's folder as a git repository with a commit per turn, which can
+   come later over this layout without moving a file._
+
 5. **It may do whatever an Agent of its Project may,** and has no list of
    its own. In a trusted Project that is all an Agent of one may (ADR 0162,
    decisions 1, 2, 6, 7; ADR 0166): read every card on every machine, tell
