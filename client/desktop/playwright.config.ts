@@ -3,21 +3,20 @@ import { defineConfig } from "@playwright/test"
 /**
  * The specs that run at a door too, by their files' names. One that holds
  * no Electron handle comes in once it passes there, whole; of those,
- * these do not yet (devbox, 2026-12-15, #3666):
+ * these do not yet (#3666):
  * - `act`, `thread-card`, `thread-navigation`: `banda act` reaches no
  *   browser (P1-7);
  * - `projects`, `roma-day`, `limits`: a browser writes no machine's
- *   settings (`device.settings.writes`), so Group by, the Flow's free and
- *   row and the limits widget's look stay as they were;
- * - `app-view`, `safe`, `sidebar-panes`, `thread-open`: `workspaces.open`
- *   and `workspaces.list` from the CLI reach the owner's arrangement, not
- *   the browser's (#2747); `safe`'s broken starts are main's too;
+ *   settings (`device.settings.writes`);
+ * - `app-view`, `safe`, `sidebar-panes`, `thread-open`: the CLI's
+ *   `workspaces.open` and `.list` reach the owner's arrangement, not the
+ *   browser's (#2747); `safe`'s broken starts are main's too;
  * - `remote-bytes`, `-git`, `-move`, `-run`, `-settings`, `same-path`:
  *   they need a second machine over ssh;
  * - `themes`: the glass is the desktop's;
  * - `placing`: not run at a door yet.
  * `tiles`, `remote-files`, `remote-panes` and `remote-terminal` hold the
- * handle in some tests, so they do not come in whole.
+ * handle in some tests.
  */
 const AT_THE_DOOR = [
   "door-origin.spec.ts",
