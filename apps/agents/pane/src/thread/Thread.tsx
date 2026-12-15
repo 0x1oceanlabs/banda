@@ -59,7 +59,7 @@ import { PlanReady } from "../entries/parts/ProposedPlan"
 import { planTitle } from "../entries/parts/messageText"
 import { FindBar } from "@banda/ui/components/find-bar"
 import { useFound } from "./Find"
-import { lookVisual, visualPane } from "../visual/VisualPane"
+import { visualOpener } from "../visual/VisualPane"
 import { AllModels, HowPicker } from "../composer/HowPicker"
 import { Handoff, WhoPicker } from "../composer/WhoPicker"
 import { useChoice } from "../composer/choice"
@@ -429,10 +429,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
 
   const acts: ThreadActs = {
     openDiff,
-    openVisual: (visual, keep) =>
-      keep
-        ? open(paneOf(visualPane, visual), "group")
-        : lookVisual(run, project, visual),
+    openVisual: visualOpener(open, run, project),
     openThread: (other) => open(threadPaneOf(other), "right"),
     // Where the Window puts a Pane picked of its Project, as a toast's
     // click does. Its Harness the Task says itself, once it is read there.

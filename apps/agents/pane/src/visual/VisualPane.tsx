@@ -80,12 +80,22 @@ export const showVisual: Action = {
   },
 }
 
-/** A Visual in Quick Look, through `agents.visual.show`, as an Agent or
- * the CLI would ask it. */
-export function lookVisual(
+/** How a Thread opens a Visual: in Quick Look through
+ * `agents.visual.show`, as an Agent or the CLI would ask it, or with
+ * `keep` as a Pane of its own, beside in its Group. */
+export function visualOpener(
+  open: PaneProps<never>["open"],
   run: PaneProps<never>["run"],
-  project: ProjectId,
-  { visual, title, height }: VisualArgs
-): void {
-  run?.("agents.visual.show", { visual, title, height, project })
+  project: ProjectId
+): (visual: VisualArgs, keep?: boolean) => void {
+  return (visual, keep) => {
+    if (keep) open(paneOf(visualPane, visual), "group")
+    else
+      run?.("agents.visual.show", {
+        visual: visual.visual,
+        title: visual.title,
+        height: visual.height,
+        project,
+      })
+  }
 }
