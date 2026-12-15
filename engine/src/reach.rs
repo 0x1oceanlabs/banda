@@ -425,16 +425,19 @@ impl banda_kernel::Mover for Roads {
         id: &str,
         file: &std::path::Path,
         arrive: Value,
-    ) -> Result<(), Refusal> {
-        let to: There = said(door.clone())?;
-        let mut door = reach(self, &Steady, &to).await.map_err(refused)?;
+    ) -> Result<(), (Refusal, bool)> {
+        let unsent = |refusal| (refusal, false);
+        let to: There = said(door.clone()).map_err(unsent)?;
+        let mut door = reach(self, &Steady, &to)
+            .await
+            .map_err(|stayed| unsent(refused(stayed)))?;
         let next = |at| piece_of(file.to_owned(), at);
         let take = json!({ "project": to.project, "move": id });
         let sent = send_pieces(&mut door, &Steady, "projects.take_piece", take, next);
-        sent.await.map_err(refused)?;
-        door.call("projects.arrive", arrive).await?;
+        sent.await.map_err(|stayed| unsent(refused(stayed)))?;
+        let arrived = door.call("projects.arrive", arrive).await;
         let _ = door.call("network.leave", json!({})).await;
-        Ok(())
+        arrived.map(drop).map_err(|refusal| (refusal, true))
     }
 
     /// Asks once, with no wait for a machine away: the kernel reads
