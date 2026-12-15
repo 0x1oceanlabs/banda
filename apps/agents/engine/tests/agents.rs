@@ -2087,7 +2087,7 @@ async fn a_waits_words_come_back_in_its_news_line_and_in_its_task_alone() {
     assert!(!set[0].to_string().contains("look at"), "{}", set[0]);
 
     // A Task its Agent asked answers by itself, and its words come beside.
-    let (c, vc) = world.finish(None, "ask").await;
+    let (c, vc) = world.finish(None, "greet").await;
     (world.write(agent_of(&vc), Some(&on), "count slowly"))
         .await
         .unwrap();
