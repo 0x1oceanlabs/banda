@@ -171,6 +171,14 @@ test("a change to what Banda does says what was tried and what was not", () => {
     refusal(`${lines}\n## Tried\nTried:\nNot tried:`, files)[0],
     none
   )
+  // Bold with nothing after it, marks alone, and the form left unfilled.
+  for (const empty of [
+    "**Tried:**\n**Not tried:**",
+    "Tried: -\nNot tried: --",
+    "Tried: <what>, <machine>, <build or commit>\nNot tried: <what>",
+  ]) {
+    assert.match(refusal(`${lines}\n${empty}`, files)[0], none, empty)
+  }
   assert.deepEqual(
     refusal(
       `${lines}\n- **Tried:** by Roma, arc, 0.3159\n- Not tried: nothing`,

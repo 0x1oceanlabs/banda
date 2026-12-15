@@ -86,9 +86,9 @@ what is not built now and what waits for Roma, and where each plan is.
   was tried and where, and what was not: a system, a machine, a real
   Harness. What only Roma can try, it lists for Roma. A PR that changes
   what Banda does says it in lines a script reads, one for each thing:
-  `Tried: <what>, <machine>, <build or commit>` and `Not tried: <what>`,
-  or `Not tried: nothing` (`ci`'s part `reviewed` refuses one with
-  neither).
+  `Tried: <what>, <machine>, <build or commit>` and `Not tried: <what>`.
+  Both are there, `Tried: nothing` or `Not tried: nothing` where so:
+  `ci`'s part `reviewed` refuses a description that lacks either.
 
 ## Beside other sessions
 
@@ -177,7 +177,8 @@ One change, one branch, one PR. Nothing is pushed straight to `main`.
    green, through main's merge queue
    ([`ci/README.md`](ci/README.md#the-merge-queue)). Its description says
    steps 4 and 5 in a line each, `Review: high, 7 found, 7 fixed` and
-   `Simplify: done`, and a slice's PR its design, `Design: #n`
+   `Simplify: done`, and a slice's PR its design, `Design: #n`, and
+   what was tried and what was not, `Tried:` and `Not tried:`
    ([above](#what-is-in-play)). Without them `ci`'s part `reviewed`
    refuses a change to what Banda does, one whose review was below its
    level, and a slice with no design
