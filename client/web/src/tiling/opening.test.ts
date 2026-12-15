@@ -6,7 +6,7 @@ import { identityOf } from "../registry"
 import { TILING_ACTIONS, type Tiling } from "./actions"
 import { closedIn as closedBy } from "./card"
 import type { Column, Entry, Workspaces } from "./model"
-import { reopening } from "./opening"
+import { openingFrom, openingHere, reopening } from "./opening"
 
 /** As the card reads it, by the registry's identity. */
 const closedIn = (state: Workspaces) => closedBy(state, identityOf)
@@ -84,4 +84,33 @@ test("nothing comes back while a Pane that is the same one by its kind stands, w
   )
   expect(closedIn(again)).toBeUndefined()
   expect(reopening(again)).toBeUndefined()
+})
+
+test("in the new window's card, + opens a Diff shown in another Task's Group again in this one; one in its own Group gets the focus (#3245)", () => {
+  const placing = { flow: "row" as const, scratch: () => false }
+  const diff = { kind: "git.diff", args: { scope: "changes" } } as PaneState
+  const state = workspaces(
+    [
+      column("a", [thread("t")], "g"),
+      column("b", [thread("u")], "h"),
+      column("c", [entry("d", "git.diff", { scope: "changes" })], "h"),
+    ],
+    []
+  )
+  // The old window's road goes to the one there.
+  expect(
+    openingFrom(state, project, diff, placing, "t", "group")
+  ).toMatchObject({ list: [{ focus: 2 }] })
+  // The card's opens it again, beside this Agent.
+  const here = openingHere(state, project, diff, placing, "t", "group")
+  expect(here).toMatchObject({
+    command: {
+      method: "workspaces.open",
+      params: { kind: "git.diff", again: true, from: "t" },
+    },
+  })
+  // From the Task whose Group shows it, it is the one there.
+  expect(openingHere(state, project, diff, placing, "u", "group")).toEqual(
+    openingFrom(state, project, diff, placing, "u", "group")
+  )
 })
