@@ -1019,7 +1019,7 @@ test("another Person's mark leaves the list as it was, and reads nothing (#3425)
   }
 })
 
-test("the reader's own mark reads that Task's row again; one that names no Person folds as before (#3425)", async () => {
+test("the reader's own mark folds as one that names no Person, and reads nothing (#3425)", async () => {
   const { engine, asked } = rowEngine(async () => ({
     at: 9,
     tasks: [{ ...one.tasks[0], pinned: 4 }],
@@ -1027,12 +1027,14 @@ test("the reader's own mark reads that Task's row again; one that names no Perso
   const source = threadsSource(engine, "p" as ProjectId)
   for (const [kind, payload] of marks) {
     const own = of(kind, { ...payload, person: "p" })
-    expect(readsAgain(read, own), kind).toBe(true)
-    expect(source.apply(read, own), kind).not.toHaveProperty("tasks")
     const before = of(kind, payload)
-    expect(readsAgain(read, before), kind).toBe(false)
-    expect(source.apply(read, before), kind).toEqual(applyThreads(read, before))
+    expect(readsAgain(read, own), kind).toBe(false)
+    expect(source.apply(read, own), kind).toEqual(applyThreads(read, own))
+    expect(applyThreads(read, own).tasks, kind).toEqual(
+      applyThreads(read, { ...before, at: own.at }).tasks
+    )
   }
+  expect(asked).toEqual([])
   // The row read again is the engine's, in its place, and the reader stays.
   const how = await readRow(engine, "p" as ProjectId, "t1", 7)
   expect(asked).toEqual([{ task: "t1" }])
