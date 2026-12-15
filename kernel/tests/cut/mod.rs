@@ -57,14 +57,17 @@ fn walk(code: &str) -> Vec<(&str, Inside, bool)> {
     let mut inside = Inside::Code;
     let mut lines = code.lines();
     while let Some(line) = lines.next() {
-        let attribute = line.trim_start();
+        let before = inside;
+        let (text, said) = read(line, &mut inside, true);
+        let attribute = text.trim_start();
         let gated =
             attribute.starts_with("#[cfg(test)]") || attribute.starts_with("#[cfg(all(test,");
-        if inside != Inside::Code || !gated {
-            let before = inside;
-            kept.push((line, before, scan(line, &mut inside).comment));
+        if before.a_string() || !gated {
+            kept.push((line, before, said.comment));
             continue;
         }
+        // Read again, as the item's first line.
+        inside = before;
         let (mut depth, mut brackets, mut opened) = (0isize, 0isize, false);
         // Whether it is an item, whose `,` (a signature's, a `where`'s)
         // ends nothing: read from its first line but attributes.
@@ -90,8 +93,8 @@ fn walk(code: &str) -> Vec<(&str, Inside, bool)> {
             }
             let end = text.trim_end();
             let ends = end.ends_with(';') || (item == Some(false) && end.ends_with(','));
-            if inside == Inside::Code
-                && ((opened && depth <= 0) || (!opened && brackets <= 0 && ends))
+            // A comment that goes on after it is none of the item.
+            if !inside.a_string() && ((opened && depth <= 0) || (!opened && brackets <= 0 && ends))
             {
                 break;
             }
@@ -175,6 +178,12 @@ enum Inside {
     Comment(usize),
 }
 
+impl Inside {
+    fn a_string(self) -> bool {
+        matches!(self, Inside::Text | Inside::Raw(_))
+    }
+}
+
 /// What a line holds in code: the braces it opens and closes, and the
 /// parentheses and square brackets it opens less those it closes. And
 /// whether it holds a comment and nothing else.
@@ -218,8 +227,9 @@ enum Part {
 /// of a wider character is never one.
 fn scan_into(line: &str, inside: &mut Inside, mut each: impl FnMut(&[u8], Part)) -> Said {
     let mut said = Said::default();
-    // Whether any of the line is no comment.
-    let mut spoken = false;
+    // Whether the line is a comment's, if a blank one, and whether any of
+    // it is no comment.
+    let (within, mut spoken) = (matches!(inside, Inside::Comment(_)), false);
     let bytes = line.as_bytes();
     let word =
         |at: usize| bytes[at].is_ascii_alphanumeric() || bytes[at] == b'_' || bytes[at] >= 0x80;
@@ -308,6 +318,6 @@ fn scan_into(line: &str, inside: &mut Inside, mut each: impl FnMut(&[u8], Part))
         spoken |= part != Part::Comment && !bytes.trim_ascii().is_empty();
         each(bytes, part);
     }
-    said.comment = !spoken && !line.trim().is_empty();
+    said.comment = !spoken && (within || !line.trim().is_empty());
     said
 }
