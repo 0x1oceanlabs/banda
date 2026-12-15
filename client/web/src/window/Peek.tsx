@@ -15,7 +15,12 @@ import {
   PaneHeader,
   TileHeader,
 } from "@banda/ui/components/pane-header"
-import { forgetLook, stepLook } from "@banda/ui/components/look-buttons"
+import {
+  forgetLook,
+  isLooked,
+  settleLook,
+  stepLook,
+} from "@banda/ui/components/look-buttons"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import type { Args } from "@banda/ui/module"
 import { seenNamed, useModules } from "@banda/ui/hooks/use-status"
@@ -101,7 +106,7 @@ export function Peek({
     shell.open(peek.pane, peek.project, { again: false, update: true })
   const keyFor = useKeyLabel()
   const { project, pane, fill } = peek
-  useLookKeys(onOpen, onClose)
+  useLookKeys(pane, onOpen, onClose)
   // What the Pane says it shows, kept for the header while it peeks, and
   // while what peeks in its place is of its kind, which says its own; one
   // of another kind shows its own title, not this one's (#3641).
@@ -219,45 +224,49 @@ export function Peek({
   )
 }
 
-/** Where a key is the field's or the list's own, not Quick Look's: what
- * is typed in, a tree's or a list's arrows, a terminal. */
-const OWN_KEYS =
-  "input, textarea, select, [contenteditable], [role=tree], [role=grid], [role=listbox], .xterm"
-
-/** What a press of ↵ or Space works itself, unless it is a block's Quick
- * Look, which shows what Quick Look shows already. */
-const PRESSED =
-  "button, a[href], summary, [role=button], [role=option], [role=menuitem], [role=checkbox], [role=switch], [role=tab]"
+/** Where a key is the control's own, not Quick Look's: what is typed
+ * in, what is pressed or picked, a list's or a menu's arrows, a player, a
+ * terminal. Quick Look takes its keys only elsewhere, or on the Quick Look
+ * button of the block it shows. */
+const OWN_KEYS = [
+  "input, textarea, select, [contenteditable], a[href], button, summary, label, audio, video, .xterm",
+  ..."button link checkbox radio radiogroup switch tab tablist menu menubar menuitem menuitemcheckbox menuitemradio option listbox tree treeitem grid gridcell slider spinbutton scrollbar textbox combobox searchbox toolbar"
+    .split(" ")
+    .map((role) => `[role=${role}]`),
+].join(", ")
 
 /**
  * Quick Look's keys while it shows (#3654), on the window before a Pane's:
  * ↵ keeps it as a Pane, Space closes it, and ← → step to the block before
- * or after the one it shows, in its Pane's order (`stepLook`). The Pane it
- * was opened from keeps the keys it handles itself: a field, a tree's
- * arrows, a terminal's.
+ * or after the one it shows, in its Pane's order (`stepLook`). A control
+ * keeps its own keys (`OWN_KEYS`), but the Quick Look button of the block
+ * it shows. What it shows by another road has no steps (`settleLook`).
  */
-function useLookKeys(onOpen: () => void, onClose: () => void) {
+function useLookKeys(pane: PaneState, onOpen: () => void, onClose: () => void) {
   const keys = useRef({ onOpen, onClose })
   useEffect(() => {
     keys.current = { onOpen, onClose }
   })
+  useEffect(() => settleLook(), [pane])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
         return
       const target = event.target instanceof Element ? event.target : null
-      if (target?.closest(OWN_KEYS)) return
-      const pressed =
-        target?.closest(PRESSED) && !target.closest("[data-quick-look]")
+      if (
+        target?.closest(OWN_KEYS) &&
+        !isLooked(target.closest("[data-quick-look]"))
+      )
+        return
       const act =
         event.key === "ArrowLeft"
           ? () => stepLook(-1)
           : event.key === "ArrowRight"
             ? () => stepLook(1)
-            : event.key === "Enter" && !pressed
+            : event.key === "Enter"
               ? () => (keys.current.onOpen(), true)
-              : event.key === " " && !pressed
+              : event.key === " "
                 ? () => (keys.current.onClose(), true)
                 : null
       if (!act?.()) return

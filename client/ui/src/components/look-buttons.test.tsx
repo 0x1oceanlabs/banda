@@ -5,7 +5,13 @@ import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, expect, test, vi } from "vitest"
 import { sources } from "../testing/architecture"
-import { forgetLook, LookButtons, stepLook } from "./look-buttons"
+import {
+  forgetLook,
+  isLooked,
+  LookButtons,
+  settleLook,
+  stepLook,
+} from "./look-buttons"
 
 afterEach(() => {
   forgetLook()
@@ -27,10 +33,12 @@ function panes() {
   act(() =>
     createRoot(at).render(
       <>
-        <section aria-label="Thread">
+        <section aria-label="Thread" data-tile="">
           {["image", "table", "diagram"].map(block)}
         </section>
-        <section aria-label="Other">{block("other")}</section>
+        <section aria-label="Other" data-tile="">
+          {block("other")}
+        </section>
       </>
     )
   )
@@ -45,6 +53,8 @@ test("← and → step Quick Look through the blocks of the Pane it was opened f
   const { opened, look } = panes()
   look("Thread", 0).scrollIntoView = vi.fn()
   for (const at of [1, 2]) look("Thread", at).scrollIntoView = vi.fn()
+  // Pressed, it has the focus, which follows the steps.
+  look("Thread", 0).focus()
   act(() => look("Thread", 0).click())
   expect(stepLook(1)).toBe(true)
   expect(document.activeElement).toBe(look("Thread", 1))
@@ -78,6 +88,30 @@ test("no step where no block opened Quick Look, or once it closed", () => {
   expect(opened).toEqual(["diagram"])
 })
 
+test("what Quick Look shows by another road has no steps, and the next block it opens has", () => {
+  const { opened, look } = panes()
+  act(() => look("Thread", 0).click())
+  settleLook()
+  expect(isLooked(look("Thread", 0))).toBe(true)
+  // A file of Files shows in its place.
+  settleLook()
+  expect(stepLook(1)).toBe(false)
+  act(() => look("Thread", 2).click())
+  settleLook()
+  expect(isLooked(look("Thread", 2))).toBe(true)
+  expect(isLooked(look("Thread", 1))).toBe(false)
+  expect(opened).toEqual(["image", "diagram"])
+})
+
+test("a step from a block hidden since goes on to the next one, not the Pane's first", () => {
+  const { opened, look } = panes()
+  look("Thread", 2).scrollIntoView = vi.fn()
+  act(() => look("Thread", 1).click())
+  look("Thread", 1).checkVisibility = () => false
+  stepLook(1)
+  expect(opened).toEqual(["table", "diagram"])
+})
+
 test("a step stays in its Pane: the last block of one does not step to the next Pane's", () => {
   const { opened, look } = panes()
   act(() => look("Thread", 2).click())
@@ -99,7 +133,7 @@ test("Quick Look's keys have one owner: its tile alone steps and forgets, no blo
   const callers = folders
     .flatMap((folder) => sources(join(root, folder), { tests: false }))
     .filter((file) =>
-      /\b(?:stepLook|forgetLook)\(/.test(readFileSync(file, "utf8"))
+      /\b(?:stepLook|forgetLook|settleLook)\(/.test(readFileSync(file, "utf8"))
     )
     .map((file) => relative(root, file))
     .sort()

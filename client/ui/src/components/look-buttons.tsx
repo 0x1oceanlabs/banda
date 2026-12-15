@@ -2,18 +2,36 @@ import { Maximize2Icon, PanelRightIcon } from "lucide-react"
 import { Button } from "./button"
 
 /** The opener of what Quick Look shows now, when a block of a Pane opened
- * it: the step's start (#3654). None once Quick Look closes. */
+ * it: the step's start (#3654). None once Quick Look closes, or shows
+ * what another road opened. */
 let looked: HTMLElement | null = null
+/** Whether a block opened Quick Look since it last showed something. */
+let fresh = false
 
 /** Quick Look was opened from `opener`, a block's `data-quick-look` button:
  * ← and → step from it to the blocks beside it. */
 export function lookedFrom(opener: HTMLElement | null): void {
   looked = opener
+  fresh = true
+}
+
+/** Quick Look shows something new: what no block opened, as a file of
+ * Files or a Pane an Agent opened, has no blocks to step through. */
+export function settleLook(): void {
+  if (!fresh) looked = null
+  fresh = false
 }
 
 /** Quick Look closed: no block steps on from what it showed. */
 export function forgetLook(): void {
   looked = null
+  fresh = false
+}
+
+/** Whether `element` is the Quick Look button of the block Quick Look
+ * shows. */
+export function isLooked(element: Element | null): boolean {
+  return looked !== null && element === looked
 }
 
 /**
@@ -26,14 +44,17 @@ export function forgetLook(): void {
 export function stepLook(by: 1 | -1): boolean {
   const from = looked
   if (!from?.isConnected) return false
-  const pane = from.closest("section") ?? from.ownerDocument.body
-  const blocks = [
-    ...pane.querySelectorAll<HTMLElement>("[data-quick-look]"),
-  ].filter((block) => block.checkVisibility?.() ?? true)
-  const next = blocks[blocks.indexOf(from) + by]
+  const pane =
+    from.closest("[data-tile], [data-peek]") ?? from.ownerDocument.body
+  const blocks = [...pane.querySelectorAll<HTMLElement>("[data-quick-look]")]
+  const at = blocks.indexOf(from)
+  const beyond = by > 0 ? blocks.slice(at + 1) : blocks.slice(0, at).reverse()
+  const next = beyond.find((block) => block.checkVisibility?.() ?? true)
   if (next) {
-    // The keys go on from it: Space on it closes, Tab from it goes on.
-    next.focus({ preventScroll: true })
+    // The keys go on from it, where they were on the one before: Space on
+    // it closes, Tab from it goes on.
+    if (from.ownerDocument.activeElement === from)
+      next.focus({ preventScroll: true })
     next.scrollIntoView({ block: "nearest" })
     next.click()
   }
