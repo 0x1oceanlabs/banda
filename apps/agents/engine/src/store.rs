@@ -5,17 +5,17 @@ use crate::elsewhere::{Asker, Inbound, Place};
 use crate::full_access::Chosen;
 use crate::model::{
     AccountUse, Archived, Asking, Body, ChangedLines, Crew, CrewEnded, CrewId, CrewState, Failure,
-    Image, ImageId, Item, ItemId, LISTED_MESSAGE, Lanes, Later, LatestTurn, Offer, Opener,
-    PlanStep, QuestionState, SessionTold, Settings, Subagent, SubagentId, SubagentState, TaskKind,
-    TaskStep, ThreadId, ThreadSummary, ToolContent, ToolStatus, TurnId, TurnState, TurnView, Usage,
-    VisualId, WaitsOn, Went, WrittenFrom,
+    Image, Item, ItemId, LISTED_MESSAGE, Lanes, Later, LatestTurn, Offer, Opener, PlanStep,
+    QuestionState, SessionTold, Settings, Subagent, SubagentId, SubagentState, TaskKind, TaskStep,
+    ThreadId, ThreadSummary, ToolStatus, TurnId, TurnState, TurnView, Usage, VisualId, WaitsOn,
+    Went, WrittenFrom,
 };
 use crate::search;
 use banda_kernel::{AgentId, Error, Participant, PersonId, ProjectId, Refusal};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 mod images;
 mod migrations;
@@ -3017,7 +3017,7 @@ mod tests {
     use super::*;
     use crate::doing::AtWork;
     use crate::listing::{asking, lane_label, listed};
-    use crate::model::{Choice, Field, ListedThread, Subagents};
+    use crate::model::{Choice, Field, ImageId, ListedThread, Subagents, ToolContent};
     use crate::moving::rows::{ThreadRows, keep_images, thread_images};
 
     /// The whole list, as `tasks` reads it with nothing asked.
