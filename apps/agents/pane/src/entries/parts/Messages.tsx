@@ -37,7 +37,7 @@ import { useThreadAround } from "../../thread/context"
 import { useLookTable } from "../../table/look"
 import { type ImageReader, MessageImages } from "./MessageImages"
 import { piecesOf } from "./messageText"
-import { useClamp } from "./clamp"
+import { MESSAGE, useClamp } from "./clamp"
 import { lookOf } from "../../thread/subagents"
 import { useMessageMenu } from "../../thread/ThreadMenu"
 import type { Listing } from "../../thread/state"
@@ -76,7 +76,7 @@ export function PersonMessage({
   files?: (() => Promise<number | null>) | undefined
 }) {
   const { card } = useThreadAround()
-  const clamp = useClamp("max-h-44")
+  const clamp = useClamp(MESSAGE)
   // The pencil and the Thread's menu ask the same question.
   const [asking, setAsking] = useState(false)
   const menu = useMessageMenu({

@@ -20,14 +20,14 @@ import { Button } from "@banda/ui/components/button"
 import { cn } from "@banda/ui/lib/utils"
 import { useThreadAround } from "../thread/context"
 import { Card, CardBody } from "./parts/Card"
-import { useClamp } from "./parts/clamp"
+import { MESSAGE, useClamp } from "./parts/clamp"
 import { THREAD_ZOOM, openElsewhere } from "./parts/Messages"
 import type { EntryProps } from "./types"
 
 export function SentEntry({ item, goesTo }: EntryProps<"sent">) {
   const { acts } = useThreadAround()
   const { to, text, tells = false, state } = item.body
-  const clamp = useClamp("max-h-44")
+  const clamp = useClamp(MESSAGE)
   const listed = goesTo && goesTo !== "gone" ? goesTo : undefined
   const name = to.title || listed?.title || "a Task"
   const where = [
