@@ -12,9 +12,12 @@ import { defineConfig } from "@playwright/test"
  * - `app-view`, `safe`, `sidebar-panes`, `thread-open`: `workspaces.open`
  *   and `workspaces.list` from the CLI reach the owner's arrangement, not
  *   the browser's (#2747); `safe`'s broken starts are main's too;
- * - `tiles`: one of its tests holds the Electron handle;
- * - `remote-*`, `same-path`: they need a second machine over ssh;
- * - `themes`: the glass is the desktop's.
+ * - `remote-bytes`, `-git`, `-move`, `-run`, `-settings`, `same-path`:
+ *   they need a second machine over ssh;
+ * - `themes`: the glass is the desktop's;
+ * - `placing`: not run at a door yet.
+ * `tiles`, `remote-files`, `remote-panes` and `remote-terminal` hold the
+ * handle in some tests, so they do not come in whole.
  */
 const AT_THE_DOOR = [
   "door-origin.spec.ts",
