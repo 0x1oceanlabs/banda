@@ -1596,7 +1596,12 @@ impl Agents {
     }
 
     async fn tell(&self, call: Call, tell: talk::Tell) -> Result<Sent, Refusal> {
-        talk::tell(&call, tell, self.machine_named()).await
+        let Participant::Agent(agent) = call.participant() else {
+            return Err(Refusal::invalid(
+                "An Agent tells a Task: its Person writes in it.",
+            ));
+        };
+        talk::tell(&call, agent, tell, self.machine_named()).await
     }
 
     async fn decisions(
