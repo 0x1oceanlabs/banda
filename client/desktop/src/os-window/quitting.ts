@@ -13,9 +13,7 @@
  */
 import { atWork, quitAsks } from "@banda/contract"
 import { type Answer, type Ask, confirm, Engine } from "@banda/desktop-kit"
-
-/** What Quit asks while Agents work, as the contract words it. */
-type QuitAsks = NonNullable<ReturnType<typeof quitAsks>>
+import { startAfter } from "@banda/updates-desktop"
 import { NodeServices } from "@effect/platform-node"
 import { Context, Effect, FiberSet, Layer, Schema } from "effect"
 import { app, type BrowserWindow, powerMonitor } from "electron"
@@ -24,6 +22,9 @@ import { asksOnQuit, type Closing } from "../closing"
 import { Stop } from "../engine"
 import { hasIcon, recordedTray } from "../tray"
 import { hasTrayHost } from "./tray-host"
+
+/** What Quit asks while Agents work, as the contract words it. */
+type QuitAsks = NonNullable<ReturnType<typeof quitAsks>>
 
 /** What the app is asked from outside its windows. */
 export type AppEvent = "before-quit" | "activate" | "window-all-closed"
@@ -72,7 +73,16 @@ export const thisApp = (): App => ({
         )
   ),
   quit: () => app.quit(),
-  relaunch: () => app.relaunch(),
+  relaunch: () => {
+    const image = process.env.APPIMAGE
+    if (!image) return app.relaunch()
+    // Not `app.relaunch`: its helper runs from this AppImage, unmounted
+    // as Banda exits; the image sets its own APPIMAGE and APPDIR again
+    // (`startAfterOr`, the updates module's).
+    const env = { ...process.env }
+    for (const name of ["APPIMAGE", "APPDIR", "ARGV0", "OWD"]) delete env[name]
+    startAfter([image, ...process.argv.slice(1)], env)
+  },
   listen: (event, heard) => {
     const on = app as unknown as NodeJS.EventEmitter
     on.on(event, heard)
@@ -147,6 +157,9 @@ export class Quitting extends Context.Service<
         let poweringOff = false
         /** Set while the icon's Quit Banda asks the app to quit. */
         let byIcon = false
+        /** Set while Quit and reopen stops the engine: it quits once it
+         * knows the engine is gone, and opens Banda again first. */
+        let reopening = false
 
         const closing = (): Closing => ({
           platform: app.platform,
@@ -221,11 +234,31 @@ export class Quitting extends Context.Service<
             ).pipe(
               Effect.flatMap((yes) =>
                 yes
-                  ? Effect.try({
-                      try: () => app.relaunch(),
-                      catch: (error) =>
-                        `Banda could not open again: ${error instanceof Error ? error.message : String(error)}`,
-                    }).pipe(Effect.andThen(banda), Effect.as(undefined))
+                  ? Effect.acquireUseRelease(
+                      Effect.sync(() => {
+                        reopening = true
+                      }),
+                      () => stop.stopped,
+                      () =>
+                        Effect.sync(() => {
+                          reopening = false
+                        })
+                    ).pipe(
+                      Effect.flatMap((gone) =>
+                        gone
+                          ? Effect.try({
+                              try: () => {
+                                app.relaunch()
+                                leave()
+                              },
+                              catch: (error) =>
+                                `Banda could not open again: ${error instanceof Error ? error.message : String(error)}`,
+                            }).pipe(Effect.as(undefined))
+                          : Effect.succeed(
+                              "Banda here could not be stopped. Quit Banda, then open it again."
+                            )
+                      )
+                    )
                   : Effect.succeed(undefined)
               ),
               Effect.catch((why) => Effect.succeed(why))
@@ -234,7 +267,7 @@ export class Quitting extends Context.Service<
             updating = true
           },
           engineStopped: () => {
-            if (!updating) leave()
+            if (!updating && !reopening) leave()
           },
         }
       })

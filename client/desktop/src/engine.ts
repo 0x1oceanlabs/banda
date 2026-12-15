@@ -707,6 +707,9 @@ export class Stop extends Context.Service<
   Stop,
   {
     readonly engine: Effect.Effect<void>
+    /** As `engine`, and whether the engine is gone after it: one that
+     * could not be stopped still runs (#3591). */
+    readonly stopped: Effect.Effect<boolean>
     /** Whether Agents work, and it stopped nothing. Else it stopped the
      * engine, found none running, or could not stop it, as when it does
      * not run or takes over half a minute. */
@@ -740,11 +743,16 @@ export class Stop extends Context.Service<
             )
           })
         ).pipe(Effect.timeout("30 seconds"))
+      const stopped =
+        process.platform === "win32"
+          ? Effect.succeed(true)
+          : stop("--force").pipe(
+              Effect.map(([code]) => code === 0),
+              Effect.orElseSucceed(() => false)
+            )
       return {
-        engine:
-          process.platform === "win32"
-            ? Effect.void
-            : Effect.ignore(stop("--force")),
+        engine: Effect.asVoid(stopped),
+        stopped,
         unlessWorking: stop().pipe(
           Effect.map(
             ([code, said]) =>
