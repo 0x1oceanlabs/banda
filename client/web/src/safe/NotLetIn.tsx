@@ -27,7 +27,7 @@ const TEXT: Record<
   },
   silent: {
     title: "Banda here isn't answering",
-    body: "This window asked Banda on this machine to let it in and got no answer in 10 seconds. It tries again by itself.",
+    body: "This window asked Banda on this machine to let it in and got no answer. It tries again by itself.",
     said: false,
   },
   other: {
@@ -38,7 +38,8 @@ const TEXT: Record<
 }
 
 /** Why this machine's engine has not let this window in, as main says it,
- * now and as it changes; none while it has, or in a browser. */
+ * now and as it changes; none while it has, or in a browser. While main
+ * tries again (connecting) it is the why before, so the card stays. */
 export function useNotLetIn(): NotLetIn | undefined {
   // Read once: the device makes a new one each time it is asked.
   const [here] = useState<HereDevice | undefined>(() => device.hosts.here)
@@ -46,12 +47,26 @@ export function useNotLetIn(): NotLetIn | undefined {
   useEffect(() => {
     if (!here) return
     let gone = false
+    // A change told while the first answer was on its way is newer.
+    let told = false
     const take = (state: HostState | undefined) => {
-      if (!gone)
-        setNotLetIn(state?.state === "refused" ? state.notLetIn : undefined)
+      if (gone) return
+      setNotLetIn((was) =>
+        state?.state === "refused"
+          ? state.notLetIn
+          : state?.state === "connecting"
+            ? was
+            : undefined
+      )
     }
-    void here.now().then(take, () => {})
-    const stop = here.follow(take)
+    void here.now().then(
+      (state) => told || take(state),
+      () => {}
+    )
+    const stop = here.follow((state) => {
+      told = true
+      take(state)
+    })
     return () => {
       gone = true
       stop()

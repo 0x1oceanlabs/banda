@@ -100,6 +100,8 @@ test("an older engine is never asked again: the card says to quit and open Banda
 })
 
 test("the card goes as main says the window was let in, and comes as it says why not", async () => {
+  // Main's first answer comes after it told a change: the change wins.
+  said.now = { name: "", state: "connecting" }
   await draw()
   expect(page.textContent).toBe("")
   act(() => said.take?.(refused("silent", "its engine did not answer.")))
@@ -108,6 +110,11 @@ test("the card goes as main says the window was let in, and comes as it says why
   )
   // Its own words are said in the card's, not again below them.
   expect(page.textContent).not.toContain("its engine did not answer.")
+  // As main tries again, the card stays.
+  act(() => said.take?.({ name: "", state: "connecting" }))
+  expect(page.querySelector("h1")?.textContent).toBe(
+    "Banda here isn't answering"
+  )
   act(() =>
     said.take?.({
       name: "",

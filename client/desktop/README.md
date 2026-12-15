@@ -28,7 +28,9 @@ page is one part of. A change to main changes this page in the same PR.
   shows this machine away in its words, with what to do. Main tells the
   page this machine's own engine first of the hosts (`hosts.current`,
   `hosts.listen`), as the host with no name (#3583): connecting, live,
-  stopped, or refused in those words. The page's own engine reads them
+  stopped, or refused in those words and why (`notLetIn`: older, taken,
+  silent or other, with the engine's own words), which the page draws
+  as a card while it starts (#3591). The page's own engine reads them
   from it, not from an error's, and asks again as it is let in or told
   a new why.
   No page gets the secret.
