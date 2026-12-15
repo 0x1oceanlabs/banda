@@ -223,10 +223,7 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
     // What holds a Task its Person's, and whom it calls (`rings.rs`).
     let chosen_now = || {
         let holds = config.as_deref().is_none_or(sending::waits_in_inbox);
-        (
-            holds,
-            (config.as_deref()).map_or_else(Default::default, sending::rings),
-        )
+        (holds, sending::rings(config.as_deref()))
     };
     let mut settings = match (heard.project(), config.as_deref()) {
         (Some(project), Some(config)) => follow(&project, config),

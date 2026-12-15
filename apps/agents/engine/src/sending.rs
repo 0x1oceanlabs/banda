@@ -337,9 +337,12 @@ pub fn waits_in_inbox(config: &Path) -> bool {
 
 /// Whom a Task calls of those who wrote in it, as `rings` in the
 /// `agents.toml` in the folder `config` says (#3425): the one who wrote
-/// last when it does not say, or is not there.
-pub fn rings(config: &Path) -> Rings {
-    banda_look::file::read_at::<AgentsSettings>(&config.join(AgentsSettings::NAME))
+/// last when it does not say, is not there, or an engine keeps none.
+pub fn rings(config: Option<&Path>) -> Rings {
+    config
+        .and_then(|config| {
+            banda_look::file::read_at::<AgentsSettings>(&config.join(AgentsSettings::NAME))
+        })
         .and_then(|settings| settings.rings)
         .unwrap_or_default()
 }

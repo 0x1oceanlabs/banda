@@ -485,7 +485,7 @@ impl Agents {
     /// Whom a Task calls of those who wrote in it, as its `agents.toml`
     /// says now (#3425).
     fn rings(&self) -> rings::Rings {
-        (self.config.as_deref()).map_or_else(Default::default, sending::rings)
+        sending::rings(self.config.as_deref())
     }
 
     /// This machine's `agents.toml`, for an engine that keeps settings.
