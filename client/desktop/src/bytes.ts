@@ -59,12 +59,12 @@ export const MOST_SAVED = 50 * 1024 * 1024
 /** Bytes the page holds, as a `data:` URL whose bytes are base64. */
 const DATA = /^data:[^,;]*(?:;[^,;]*)*;base64,/
 
-/** `name` as a file's name alone: no folder, no control character, none
- * a disk refuses, never empty. */
+/** `name` as a file's name alone: no folder, no control character, never
+ * empty. What else a disk refuses, the system's dialog says. */
 export function safeName(name: string): string {
   const last = name.split(/[/\\]/).pop() ?? ""
   // eslint-disable-next-line no-control-regex
-  const kept = last.replace(/[\u0000-\u001f\u007f<>:"|?*]/g, "").trim()
+  const kept = last.replace(/[\u0000-\u001f\u007f]/g, "").trim()
   return /^\.*$/.test(kept) ? "Untitled" : kept
 }
 
