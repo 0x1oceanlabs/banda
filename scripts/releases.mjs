@@ -155,7 +155,8 @@ export async function everyRelease(github, repo) {
 
 /** The PRs main took after `base` up to `head`, lowest first, as GitHub
  * knows them: the commits between the two, and the PRs that brought
- * each. No git is asked, so a shallow checkout does. */
+ * each, with their descriptions and the names of their labels. No git is
+ * asked, so a shallow checkout does. */
 export async function prsBetween(github, repo, base, head) {
   const commits = []
   for (let page = 1; ; page++) {
@@ -175,12 +176,14 @@ export async function prsBetween(github, repo, base, head) {
         .map(({ sha }) => github("GET", `/repos/${repo}/commits/${sha}/pulls`))
     )
     for (const pr of found.flat()) {
-      if (pr.merged_at) prs.set(pr.number, pr.title)
+      if (pr.merged_at) {
+        const { number, title, body } = pr
+        const labels = pr.labels.map(({ name }) => name)
+        prs.set(number, { number, title, body, labels })
+      }
     }
   }
-  return [...prs]
-    .map(([number, title]) => ({ number, title }))
-    .sort((a, b) => a.number - b.number)
+  return [...prs.values()].sort((a, b) => a.number - b.number)
 }
 
 /** The version a published release is at: its tag `v<version>`, when it

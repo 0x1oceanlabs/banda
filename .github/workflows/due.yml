@@ -38,6 +38,8 @@ jobs:
             scripts/cask.mjs
             scripts/due.mjs
             scripts/promote.mjs
+            scripts/reviewed.mjs
+            scripts/untried.mjs
             scripts/releases.mjs
             sdk/contract/src/version.ts
           sparse-checkout-cone-mode: false
@@ -63,6 +65,11 @@ jobs:
           cask=$RUNNER_TEMP/banda.rb
           [[ -f $cask ]] || exit 0
           ci/tap.sh banda < "$cask"
+      # What the Stable that is out left untried, beside it (#3455).
+      - name: the hand list
+        run: node scripts/untried.mjs --stable >> "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   # A fallback for a Stable a newer one outlived goes (#3387): the run is
   # red, each day, until it has. No PR waits for it.

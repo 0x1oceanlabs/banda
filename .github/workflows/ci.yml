@@ -120,6 +120,9 @@ jobs:
       - name: No session waits on GitHub in a loop
         if: github.event_name == 'pull_request'
         run: node --test scripts/polls.test.mjs
+      - name: A Stable's hand list reads the Not tried lines
+        if: github.event_name == 'pull_request'
+        run: node --test scripts/untried.test.mjs
       - name: The lists only fall
         if: github.event_name == 'pull_request'
         shell: bash
