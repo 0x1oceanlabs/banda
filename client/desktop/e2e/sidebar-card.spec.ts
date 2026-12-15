@@ -36,7 +36,14 @@
  * engine reads them through a `gh` of the test's own. Shot as
  * `sidebar-f2-chips-*`.
  */
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
@@ -46,6 +53,7 @@ import {
   call,
   finish,
   firstThread,
+  GH_TOKENS,
   GLASS,
   leaveSidebar,
   placeOf,
@@ -729,36 +737,43 @@ test("a test's engine runs gh with no GitHub token of the shell's and gh's folde
   writeFileSync(
     join(bin, "gh"),
     `#!${process.execPath}
-require("node:fs").writeFileSync(${JSON.stringify(said)}, JSON.stringify({
-  token: process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? null,
-  folder: process.env.GH_CONFIG_DIR ?? null,
-}))
+const names = ${JSON.stringify(["GH_CONFIG_DIR", ...GH_TOKENS])}
+require("node:fs").writeFileSync(${JSON.stringify(said)}, JSON.stringify(
+  Object.fromEntries(names.map((name) => [name, process.env[name] ?? null]))
+))
 process.exit(1)
 `,
     { mode: 0o755 }
   )
-  const token = process.env.GH_TOKEN
-  process.env.GH_TOKEN = "ghp_the_shell_s"
+  const before = GH_TOKENS.map((name) => [name, process.env[name]] as const)
+  for (const name of GH_TOKENS) process.env[name] = "ghp_the_shell_s"
   try {
     window = await startWindow({
       env: { PATH: `${bin}:${process.env.PATH ?? ""}` },
     })
   } finally {
-    if (token === undefined) delete process.env.GH_TOKEN
-    else process.env.GH_TOKEN = token
+    for (const [name, value] of before)
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
   }
   await firstThread(window.page)
+  let refused = "nothing"
   try {
     call(window, "pulls.page", { pull: "https://github.com/o/r/pull/1" })
-  } catch {
+  } catch (error) {
     // The stand-in answers nothing: only what it was run with counts.
+    refused = String(error)
   }
-  const ran = JSON.parse(readFileSync(said, "utf8")) as {
-    token: string | null
-    folder: string | null
-  }
-  expect(ran.token).toBeNull()
-  expect(ran.folder).toBe(join(window.dir, "gh"))
+  expect(existsSync(said), `gh was never run; Pulls said ${refused}`).toBe(true)
+  const ran = JSON.parse(readFileSync(said, "utf8")) as Record<
+    string,
+    string | null
+  >
+  rmSync(bin, { recursive: true, force: true })
+  expect(ran).toEqual({
+    GH_CONFIG_DIR: join(window.dir, "gh"),
+    ...Object.fromEntries(GH_TOKENS.map((name) => [name, null])),
+  })
 })
 
 // F2: line 2's right of a Thread that links a pull request (ADR 0098,

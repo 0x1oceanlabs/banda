@@ -235,6 +235,7 @@ export BANDA_ROOT=$trial/root BANDA_DATA=$trial/data BANDA_STATE=$trial/state \
 # the trial's own, empty, so the engine (kernel/system/src/gh.rs) and the
 # gh it runs for Pulls and Problems find no sign-in. gh's `auth` commands
 # still read the keyring, where the trial reaches one: a terminal's git.
+# A test's engine is kept so too (client/desktop/e2e/window.ts, signedOut).
 if ! ((github)); then
   unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
   mkdir -p "$trial/gh"
