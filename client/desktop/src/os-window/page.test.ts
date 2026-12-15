@@ -59,6 +59,8 @@ vi.mock("electron", () => ({
     },
   },
 }))
+import { mkdtempSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join, sep } from "node:path"
 import { pathToFileURL } from "node:url"
 import { expect, it } from "@effect/vitest"
@@ -66,6 +68,7 @@ import type { Look as LookValue } from "@banda/contract/look"
 import { Engine, Look } from "@banda/desktop-kit"
 import { Effect, Fiber, Layer, Stream } from "effect"
 import { Hosts } from "../hosts"
+import { windowKey } from "../key"
 import {
   cspOf,
   devPage,
@@ -128,6 +131,18 @@ it("only the Vite server's own page, in a window that is not packaged, is served
   expect(devPage(false, "https://localhost:5173/")).toBeUndefined()
   expect(devPage(false, "not a page")).toBeUndefined()
   expect(devPage(false, undefined)).toBeUndefined()
+})
+
+it("a packaged window pairs by its own key from Banda's own origin, whatever the variables say; the page served for development, by a key of its own from its own origin, and never by the secret", () => {
+  const state = mkdtempSync(join(tmpdir(), "banda-page-key-"))
+  const vite = "http://localhost:5173/"
+  const packaged = windowKey(state, devPage(true, vite))
+  expect([packaged.dev, packaged.origin]).toEqual([false, "app://banda"])
+  const dev = windowKey(state, devPage(false, vite))
+  expect([dev.dev, dev.origin]).toEqual([true, "http://localhost:5173"])
+  // Another device: its own key, kept apart from the window's.
+  expect(dev.public).not.toBe(packaged.public)
+  expect(windowKey(state, devPage(false, vite)).public).toBe(dev.public)
 })
 
 it("the page reaches the doors this device joined, each by its host and port, and no other", () => {

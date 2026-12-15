@@ -25,20 +25,14 @@ export type BytesUse = Params<"bytes.issue">["use"] | "upload"
  * tells it (ADR 0124, decision 5): at its door, as the device this
  * machine paired this window as, with the host key the engine must
  * prove; the desktop holds the device's key and signs for the page
- * (`sign`). A packaged window's page is never given more (P1-12, #3566).
+ * (`sign`). No page is ever given more: the page served for development
+ * pairs as a device of its own origin (P1-12, #3566, #3577).
  */
-export type EngineAt = { url: string; latency?: number } & (DoorAt | DevAt)
-
-/** At the engine's door, as a device. */
-type DoorAt = { door: { device: string; hostKey: string } }
-
-/**
- * By the owner's secret: given only to the page served for development
- * (`pnpm --filter @banda/desktop dev`), in a window that is not packaged,
- * which has no device key and cannot pair at the door from its origin.
- * It leaves once that page pairs as a device of its own origin (#3577).
- */
-export type DevAt = { secret: string }
+export type EngineAt = {
+  url: string
+  latency?: number
+  door: { device: string; hostKey: string }
+}
 
 /**
  * Another machine's engine, as the window reaches it over ssh (ADR 0081,

@@ -31,10 +31,13 @@ page is one part of. A change to main changes this page in the same PR.
   stopped, or refused in those words. The page's own engine reads them
   from it, not from an error's, and asks again as it is let in or told
   a new why.
-  Only the page served for
-  development (`pnpm --filter @banda/desktop dev`, Vite's own origin, in
-  a window that is not packaged) has no key and gets the secret
-  (`DevAt`), until #3577. The page is served from `app://banda` with a
+  No page gets the secret.
+  The page served for development (`pnpm --filter @banda/desktop dev`,
+  Vite's own origin, in a window that is not packaged) pairs by a key of
+  its own (`dev-page.key`) as a device of that origin, "Development page"
+  in Settings → Devices (#3577). Not this machine's own window, it starts
+  with workspaces of its own and keeps them, and reaches no other machine.
+  The page is served from `app://banda` with a
   strict Content Security Policy. It cannot navigate, open windows or get
   permissions, and links open in the browser. It may run WebAssembly
   shipped with it, which Ghostty draws terminals with.

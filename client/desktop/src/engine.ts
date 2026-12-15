@@ -26,8 +26,9 @@
  * time the engine starts, by this device's key (key.ts), which makes no
  * second record, and pairs anew after a lost key or a lost device store.
  * The page gets the door's address, the device and the host key, never
- * the owner secret (but `DevAt`), and main signs its `hello` to that door
- * alone. A pairing that fails is tried again, and said in the log and,
+ * the owner secret, and main signs its `hello` to that door alone. The
+ * page served for development pairs so too, by a key of its own, as a
+ * device of its own origin (`WindowKey`, #3577). A pairing that fails is tried again, and said in the log and,
  * after one try, to the page. Main's own client, and what it relays,
  * stay on the loopback API. It starts
  * with `path` as its PATH, when there is one: on macOS, the login
@@ -71,7 +72,7 @@ import {
 } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { command, keepRunning, known, lines } from "./child"
-import { type DeviceKey, helloTo } from "./key"
+import { helloTo, type WindowKey } from "./key"
 import { Program } from "./program"
 
 /** The first line `start --with-parent` prints; `window` is where the
@@ -112,7 +113,7 @@ const PAIRED_AGAIN = Schedule.min([
  */
 async function paired(
   client: Client,
-  key: string,
+  key: WindowKey,
   given: AbortSignal
 ): Promise<string> {
   await new Promise<void>((opened, refused) => {
@@ -127,14 +128,27 @@ async function paired(
   })
   const { status } = client
   const name = (status.state === "open" && status.named?.name) || "This machine"
-  const device = await client.command("network.add", {
-    key,
-    name,
-    kind: "desktop",
-    here: true,
-  })
+  const device = await client.command(
+    "network.add",
+    key.dev
+      ? // The page served for development: a device of its own origin,
+        // not this machine's own window, so it has an arrangement of
+        // its own (ADR 0127, decision 3; #3577).
+        {
+          key: key.public,
+          name: DEV_PAGE_NAME,
+          kind: "desktop",
+          here: false,
+          origin: key.origin,
+        }
+      : { key: key.public, name, kind: "desktop", here: true }
+  )
   return device.id
 }
+
+/** What the page served for development is named as a device, as the
+ * Person reads it in Settings → Devices and removes it there. */
+const DEV_PAGE_NAME = "Development page"
 
 /** The code `start --with-parent` ends with once the engine stopped as
  * asked, but not by Quit Banda (`engine/src/control.rs`). */
@@ -275,7 +289,7 @@ export const engineLayer = (
   > = Effect.succeed(Option.none()),
   env: Record<string, string> = {},
   stopped: () => void = () => {},
-  key?: DeviceKey
+  key?: WindowKey
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
@@ -329,19 +343,12 @@ export const engineLayer = (
       const clientNow = () =>
         (client ??= new Client(() => Effect.runPromise(at)))
       /**
-       * What the page is given for a run that said `port`, `secret` and
-       * its door: the door, once this window is paired there, tried again
-       * until it is; the secret only with no key (`DevAt`).
+       * What the page is given for a run that said its door: the door,
+       * once this window is paired there, tried again until it is; never
+       * the owner secret, to any page (#3577).
        */
       const forThePage = (said: typeof Running.Type) => {
-        if (!key)
-          return SubscriptionRef.set(
-            forPage,
-            Option.some<EngineAt>({
-              url: `ws://127.0.0.1:${said.port}/ws`,
-              secret: said.secret,
-            })
-          )
+        if (!key) return notPaired("this window has no key of its own")
         const { door: port, host_key: proves } = said
         if (port === undefined || proves === undefined)
           return notPaired(
@@ -350,7 +357,7 @@ export const engineLayer = (
           )
         hostKey = proves
         return Effect.tryPromise({
-          try: (given) => paired(clientNow(), key.public, given),
+          try: (given) => paired(clientNow(), key, given),
           catch: (error) =>
             error instanceof Error ? error.message : String(error),
         }).pipe(
@@ -524,6 +531,9 @@ export const engineLayer = (
               }),
           })
         )
+      /** The key this window reaches other machines by: none for the page
+       * served for development, which reaches its own engine alone. */
+      const roams = key?.dev ? undefined : key
       const own = {
         reached,
         joined,
@@ -548,7 +558,7 @@ export const engineLayer = (
           )
         }),
         sign: (message: string) =>
-          key && hostKey !== undefined && helloTo(message, hostKey)
+          key && hostKey !== undefined && helloTo(message, hostKey, key.origin)
             ? Effect.succeed(key.sign(message))
             : Effect.fail(
                 new Unexpected({
@@ -557,14 +567,14 @@ export const engineLayer = (
                 })
               ),
         dial: (hostKey: string, relay: string, team?: DialledTeam) =>
-          key === undefined
+          roams === undefined
             ? Effect.succeed(undefined)
             : Effect.tryPromise<DialAnswer, unknown>({
                 try: async () => {
                   const { port } = await clientNow().call("network.dial", {
                     host_key: hostKey,
                     relay,
-                    seed: key.seed,
+                    seed: roams.seed,
                     team,
                   })
                   // A dial through a relay answers its port, always.
@@ -583,7 +593,7 @@ export const engineLayer = (
                 )
               ),
         hold: (hostKey: string) =>
-          key === undefined
+          roams === undefined
             ? Stream.empty
             : Stream.callback<Held>((queue) =>
                 Effect.acquireRelease(
@@ -591,7 +601,7 @@ export const engineLayer = (
                     clientNow().stream(
                       undefined,
                       "network.hold",
-                      { host_key: hostKey, seed: key.seed },
+                      { host_key: hostKey, seed: roams.seed },
                       (held) => Queue.offerUnsafe(queue, held),
                       (refusal, error) => {
                         // The engine would not hold it, or its client

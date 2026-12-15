@@ -33,8 +33,8 @@ const DEV_ORIGIN = "http://localhost:5173"
  * The page served for development: `page`, where the window is not
  * packaged and `page` is at the Vite server's own origin; else none, and
  * the window loads Banda's own page. Decided by the build, so a packaged
- * window ignores every variable, and only this page gets the engine's
- * owner secret (`DevAt`).
+ * window ignores every variable, and only this page pairs as a device of
+ * its own origin (key.ts's `windowKey`, #3577).
  */
 export function devPage(
   packaged: boolean,

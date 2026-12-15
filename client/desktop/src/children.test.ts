@@ -23,8 +23,7 @@ import {
   OwnEngine,
   Stop,
 } from "./engine"
-import { helloTo } from "./key"
-import { deviceKey } from "./key"
+import { helloTo, windowKey } from "./key"
 import { Program } from "./program"
 import { script } from "./testing"
 
@@ -227,14 +226,13 @@ it.live(
         expect((yield* Effect.flip(own.reached)).message).toBe(why.message)
         yield* Effect.sleep("300 millis")
         expect(runs()).toHaveLength(2)
-        // Started again, the address asked next waits for it: by the
-        // secret, as a window with no key is the page served for
-        // development's alone.
+        // Started again, the address asked next waits for it: never by
+        // the secret, which no page gets, so a window with no key of its
+        // own is not let in (#3577).
         yield* own.start
-        expect(yield* own.reached).toEqual({
-          url: "ws://127.0.0.1:4321/ws",
-          secret: "s3",
-        })
+        const unkeyed = yield* Effect.flip(own.reached)
+        expect(unkeyed).toBeInstanceOf(NotJoined)
+        expect(unkeyed.message).toContain("this window has no key of its own")
         expect(runs()).toHaveLength(3)
         expect(quit).not.toHaveBeenCalled()
       }).pipe(
@@ -261,6 +259,14 @@ it("this device's key signs only a hello of Banda's page to the door that proves
   expect(helloTo("banda-door/welcome/1\nmine\ndevice", "H0ST")).toBe(false)
   expect(helloTo(`${hello("H0ST", "app://banda")}\nmore`, "H0ST")).toBe(false)
   expect(helloTo("pay Bob", "H0ST")).toBe(false)
+  // The page served for development signs from its own origin, and
+  // only it: neither Banda's nor another on this machine (#3577).
+  const dev = "http://localhost:5173"
+  expect(helloTo(hello("H0ST", dev), "H0ST", dev)).toBe(true)
+  expect(helloTo(hello("H0ST", "app://banda"), "H0ST", dev)).toBe(false)
+  expect(helloTo(hello("H0ST", "http://localhost:5174"), "H0ST", dev)).toBe(
+    false
+  )
 })
 
 /** This machine's engine, as a window with a key reaches one whose
@@ -270,7 +276,7 @@ const keyedOwn = (door: string) => {
     `echo '{"protocol":1,"port":4321,"secret":"s3","window":"/w"${door}}'\n` +
       "exec sleep 60"
   )
-  const key = deviceKey(join(dirname(program), "device.key"))
+  const key = windowKey(dirname(program))
   return engineLayer(Effect.succeed(Option.none()), {}, () => {}, key).pipe(
     Layer.provide(Program.layer({ program })),
     Layer.provide(NodeServices.layer)
@@ -324,20 +330,17 @@ it.live(
 )
 
 it.live(
-  "the engine is told to the page as this machine with no name: live once the page has its address",
+  "the engine is told to the page as this machine with no name: a window with no key of its own is not let in, in words, and never given the secret",
   () =>
     Effect.gen(function* () {
       const own = yield* OwnEngine
-      yield* own.reached
-      const live = {
-        name: "",
-        state: "live",
-        build: null,
-        version: null,
-        own: { build: null, version: null },
-      }
-      expect(yield* own.here).toEqual(live)
-      expect(yield* own.heres.pipe(Stream.runHead)).toEqual(Option.some(live))
+      const why = yield* Effect.flip(own.reached)
+      const refused = { name: "", state: "refused", why: why.message }
+      expect(why.message).toContain("this window has no key of its own")
+      expect(yield* own.here).toEqual(refused)
+      expect(yield* own.heres.pipe(Stream.runHead)).toEqual(
+        Option.some(refused)
+      )
     }).pipe(
       Effect.provide(
         engineLayer().pipe(
