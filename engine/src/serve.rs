@@ -421,7 +421,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     carries.by(std::sync::Arc::new(crate::reach::Reach {
         kernel: kernel.clone(),
         owner,
-        roads: roads.clone(),
+        roads,
     }));
 
     // And the network's log goes between its machines themselves (ADR
