@@ -22,15 +22,8 @@ import type { SeenTab } from "@banda/contract/browser"
 import { type ProjectFile, useMachineOf } from "@banda/core/react"
 import { PageDialogOver } from "./PageDialog"
 import { Button } from "@banda/ui/components/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@banda/ui/components/dropdown-menu"
 import { MachineMark } from "@banda/ui/components/machine-icon"
 import { PaneHeader } from "@banda/ui/components/pane-header"
-import { RingMeter } from "@banda/ui/components/ring-meter"
 import { toast } from "@banda/ui/components/sonner"
 import { DrawnIn, TopLayer } from "@banda/ui/components/top-layer"
 import { useFile } from "@banda/ui/lib/look"
@@ -41,7 +34,6 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   BotIcon,
-  DownloadIcon,
   GlobeIcon,
   RotateCwIcon,
   SquareIcon,
@@ -49,8 +41,8 @@ import {
 } from "lucide-react"
 import { addressOf, siteOf } from "./address"
 import { Extensions, WEB_STORE } from "./Extensions"
-import type { Download, SiteAnswer, Wait } from "./desktop"
-import { browserHost, downloadsNow, usePageKeys, watchDownloads } from "./host"
+import type { SiteAnswer, Wait } from "./desktop"
+import { browserHost, usePageKeys } from "./host"
 import { useCovered } from "./keyboard"
 import { readMachineTabs, useLentAsk, useMachineTabs } from "./machine-tabs"
 import {
@@ -70,6 +62,7 @@ import {
   isTabKey,
   LEND,
 } from "./keys"
+import { Downloads } from "./Downloads"
 import { AskSite, Driving, HandedOver, Stopped, Words } from "./Glass"
 import { LendButton, LentChip, LentMark } from "./Lend"
 import { Watched } from "./MachineView"
@@ -1206,60 +1199,6 @@ function Driven({ words, onStop }: { words: string; onStop: () => void }) {
       <SquareIcon className="hidden fill-current group-hover/stop:block" />
     </button>
   )
-}
-
-/** This run's downloads: a ring while any runs, and the list under it. */
-function Downloads() {
-  const downloads = useSyncExternalStore(watchDownloads, downloadsNow)
-  if (!downloads.length) return null
-  const running = downloads.filter((each) => each.state === "running")
-  const received = running.reduce((sum, each) => sum + each.received, 0)
-  const total = running.reduce((sum, each) => sum + each.total, 0)
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={
-              running.length ? `Downloading ${running.length}` : "Downloads"
-            }
-            title="Downloads"
-            className="shrink-0"
-          />
-        }
-      >
-        {running.length && total ? (
-          <RingMeter value={(received / total) * 100} aria-label="Downloaded" />
-        ) : (
-          <DownloadIcon />
-        )}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-72">
-        {[...downloads].reverse().map((each) => (
-          <DropdownMenuItem
-            key={each.id}
-            disabled={each.state !== "done"}
-            onClick={() => browserHost()?.reveal(each.path)}
-          >
-            <DownloadIcon />
-            <span className="min-w-0 flex-1 truncate">{each.name}</span>
-            <span className="text-meta text-muted-foreground">
-              {downloadState(each)}
-            </span>
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-function downloadState(download: Download): string {
-  if (download.state === "failed") return "Failed"
-  if (download.state === "done") return "Show in folder"
-  if (!download.total) return "…"
-  return `${Math.floor((download.received / download.total) * 100)}%`
 }
 
 /**
