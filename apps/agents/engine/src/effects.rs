@@ -690,7 +690,7 @@ async fn work(
     // decision 6).
     // An Arc is told its Memory too, and has its folder as a root.
     let mut roots = kept::roots(project.data());
-    roots.extend(crate::memory::hole(project.data()).filter(|_| arc));
+    roots.extend(arc.then(|| crate::memory::hole(project.data())).flatten());
     let mut read = None;
     let banda = |prompted| {
         // Read only as a session opens: one that goes on was told it.

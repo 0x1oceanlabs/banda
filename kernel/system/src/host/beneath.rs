@@ -45,22 +45,22 @@ pub fn copy_beneath(from: &Path, to: &Path, paths: &[PathBuf]) -> io::Result<()>
 }
 
 /// The file `path`, plain names beneath the folder `root`, read `most`
-/// bytes at most: none when it, or a folder on the way, is not there, is a
-/// link, or is no plain file or folder. A pipe in its place is never
-/// waited on.
+/// bytes at most: none when it, or a folder on the way, is not there. A
+/// link, or what is no plain file or folder, on the way refuses it, and a
+/// pipe in its place is never waited on.
 pub fn read_beneath(root: &Path, path: &Path, most: u64) -> io::Result<Option<Vec<u8>>> {
     let names = names(path)?;
     let Some((last, before)) = names.split_last() else {
-        return Ok(None);
+        return Err(io::Error::from(io::ErrorKind::InvalidInput));
     };
     let mut here = Dir::root(root)?;
     for name in before {
-        match here.found(name)? {
-            Some(Found::Folder(folder)) => here = folder,
-            _ => return Ok(None),
+        match here.folder(name, false)? {
+            Some(folder) => here = folder,
+            None => return Ok(None),
         }
     }
-    let Some(Found::File(file)) = here.found(last)? else {
+    let Some(file) = here.file(last)? else {
         return Ok(None);
     };
     let mut bytes = Vec::new();
@@ -565,15 +565,12 @@ mod tests {
         let most = read_beneath(&from, at, 3).unwrap();
         assert_eq!(most.as_deref(), Some(&b"sec"[..]), "no more than asked");
         assert_eq!(read_beneath(&from, Path::new("a/none"), 9).unwrap(), None);
-        // A link to what the fence hides is read as nothing, on the way
-        // or in the file's place, and refuses a write.
+        // A link to what the fence hides refuses a read, on the way or in
+        // the file's place, and a write on the way.
         symlink(&hidden, from.join("a/out")).unwrap();
         symlink(hidden.join("secret"), from.join("a/b/s")).unwrap();
-        assert_eq!(
-            read_beneath(&from, Path::new("a/out/secret"), 9).unwrap(),
-            None
-        );
-        assert_eq!(read_beneath(&from, Path::new("a/b/s"), 9).unwrap(), None);
+        assert!(read_beneath(&from, Path::new("a/out/secret"), 9).is_err());
+        assert!(read_beneath(&from, Path::new("a/b/s"), 9).is_err());
         assert!(write_beneath(&from, Path::new("a/out/new"), b"x").is_err());
         write_beneath(&from, Path::new("a/b/s"), b"x").unwrap();
         assert_eq!(
