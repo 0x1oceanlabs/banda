@@ -20,15 +20,15 @@ export type Lanes = {
   model?: string
 }
 
-/** The words an item folds under its own line, shown once it opens: a
- * thought's text; what a tool call read and printed, and of a change the
- * lines its diff shows, with the file's folder and its name, which are
+/** The words an item folds under its own line include a thought, a sent
+ * message, what a tool call read and printed, and the lines a change's
+ * diff shows, with the file's folder and its name, which are
  * drawn apart. A call with a picture may say its text on its line
  * instead (`ToolCall`), so that text is left out: Find opens nothing for
  * words it could not mark. A command its line says by its purpose folds
  * the command. */
 function foldedOf({ body }: Item): string {
-  if (body.kind === "thought") return body.text
+  if (body.kind === "thought" || body.kind === "sent") return body.text
   if (body.kind !== "tool") return ""
   const { command } = said(body, "done")
   const pictured = body.content.some((part) => part.kind === "image")
@@ -77,7 +77,8 @@ function wordsOf({ body }: Item): string {
     case "messaged":
       return body.text ?? ""
     case "sent":
-      return `${body.to.title}\n${body.text}`
+      // The destination is visible even while the message is folded.
+      return body.to.title
   }
 }
 
@@ -93,11 +94,11 @@ const loweredFolded = new WeakMap<Item, string>()
  * all. */
 const OPENS_FROM = 3
 
-/** Whether `item` folds `query`, in any case, under its own line: a
- * thought's text, or what a tool call read, changed or printed. Its
- * entry opens then, so the words show and are marked. */
+/** Whether `item` folds `query` under its own line. Messages participate
+ * in Find even for one character, as they do on the receiving side. */
 export function folds(item: Item, query: string): boolean {
-  if (query.length < OPENS_FROM) return false
+  if (!query || (item.body.kind !== "sent" && query.length < OPENS_FROM))
+    return false
   let words = loweredFolded.get(item)
   if (words === undefined) {
     words = foldedOf(item).toLocaleLowerCase()

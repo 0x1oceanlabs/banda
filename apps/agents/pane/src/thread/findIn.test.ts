@@ -105,6 +105,26 @@ test("a command its line says by its purpose is found by that purpose, and opens
   expect(folds(item, "pnpm test")).toBe(true)
 })
 
+test("Find locates the destination without opening the message, but reveals even a short match inside it", () => {
+  const state = [
+    event("turn.started", { turn: "u" }),
+    event("message.sent", {
+      item: "e",
+      turn: "u",
+      to: { thread: "b", title: "Typography" },
+      text: "Check the poster\n\nUse 48 px.",
+      state: "answered",
+    }),
+  ].reduce(apply, EMPTY)
+  const item = state.items.find((one) => one.id === "e")!
+  const line = { kind: "item", item } as const
+  expect(holds(line, "typography")).toBe(true)
+  expect(folds(item, "typography")).toBe(false)
+  expect(holds(line, "PX")).toBe(true)
+  expect(folds(item, "PX")).toBe(true)
+  expect(folds(item, "")).toBe(false)
+})
+
 test("Find opens a change only for the lines its diff shows", () => {
   const far = Array.from({ length: 40 }, (_, n) => `line ${n}`)
   const state = [
