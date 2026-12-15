@@ -203,13 +203,16 @@ export function shownCell(cell: string): string {
   return cell.includes("\n") ? cell.replace(/\r?\n/g, " ↵ ") : cell
 }
 
+/** The widest a column is drawn, in px. */
+export const WIDEST = 360
+
 /** How wide each column is drawn, in px, by the widest of its cells in
  * `rows` as `measure` reads them, between `least` and `most`. */
 export function widthsOf(
   rows: readonly (readonly string[])[],
   measure: (text: string) => number,
   least = 48,
-  most = 360
+  most = WIDEST
 ): number[] {
   const columns = Math.max(0, ...rows.map((row) => row.length))
   const widths = new Array<number>(columns).fill(least)
@@ -261,27 +264,28 @@ export function sortOf(kept: unknown): Sort | null {
 
 const words = new Intl.Collator(undefined, { numeric: true })
 
-/** `rows` with those past the header, the first, in `sort`'s order: a
- * column of numbers by their values, another as words go, with numbers
- * in them in order. Empty cells go last either way; rows alike keep their
- * order. `rows` is not changed. */
-export function sortedRows(
-  rows: readonly string[][],
-  sort: Sort,
-  numeric: boolean
-): string[][] {
+/** `rows` with those past the header, the first, in `sort`'s order:
+ * numbers by their values and before words, words as they go, with
+ * numbers in them in order. Empty cells go last either way; rows alike
+ * keep their order. `rows` is not changed. */
+export function sortedRows(rows: readonly string[][], sort: Sort): string[][] {
   const [header, ...body] = rows
   if (header === undefined) return []
   const keyed = body.map((row) => {
     const cell = row[sort.column]?.trim() ?? ""
-    return { row, cell, value: numeric ? numberOf(cell) : NaN }
+    return { row, cell, value: NUMBER.test(cell) ? numberOf(cell) : NaN }
   })
   const way = sort.down ? -1 : 1
   keyed.sort((a, b) => {
     if (!a.cell || !b.cell) return (a.cell ? 0 : 1) - (b.cell ? 0 : 1)
-    const by = numeric
-      ? (a.value || 0) - (b.value || 0)
-      : words.compare(a.cell, b.cell)
+    const numbers =
+      Number(Number.isNaN(a.value)) - Number(Number.isNaN(b.value))
+    const by =
+      numbers !== 0
+        ? numbers
+        : Number.isNaN(a.value)
+          ? words.compare(a.cell, b.cell)
+          : a.value - b.value
     return by * way
   })
   return [header, ...keyed.map(({ row }) => row)]
