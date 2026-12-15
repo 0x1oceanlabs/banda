@@ -194,6 +194,23 @@ test("Quick Look shows the row picked over the desk on Space, follows ↓ in the
   await expect(page.locator("[data-column]")).toHaveCount(columns + 1)
 })
 
+test("a diagram's Quick Look over a markdown file's says its own title, not the file's (#3641)", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  const { thread } = await firstThread(page)
+  const project = join(dir, "root", "Work")
+  put(project, "flow.md", "# Flow\n\n```mermaid\ngraph LR\n  A --> B\n```\n")
+  const row = await filesBeside(page, thread)
+  await row("flow.md").click()
+  await page.keyboard.press("Space")
+  const peek = page.locator("[data-peek]")
+  await expect(peek).toHaveAttribute("aria-label", "Quick Look: flow.md")
+  await peek.getByRole("button", { name: "Quick Look" }).click()
+  await expect(peek).toHaveAttribute("aria-label", "Quick Look: Diagram")
+  await expect(peek.getByRole("heading", { name: "Diagram" })).toBeVisible()
+  await expect(peek.locator('img[src^="data:image/svg+xml"]')).toBeVisible()
+})
+
 test("a PDF draws its first page from ranges of the file host, and Ctrl+F finds a word in it", async () => {
   window = await startWindow()
   const { page, dir } = window
