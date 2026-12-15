@@ -58,6 +58,10 @@ const KEPT = 64
 const HEIGHT = 26
 /** The most columns drawn. */
 const MOST_COLUMNS = 500
+/** The widest a column is drawn, in px, as `widthsOf` draws it. */
+const WIDEST = 360
+/** The room a sort's arrow takes beside a header's name, in px. */
+const ARROW = 18
 /** The largest table sorted, in bytes: it is read and sorted whole. */
 const SORT_MOST = 8 * 1024 * 1024
 
@@ -328,9 +332,12 @@ function useMeasure(): (text: string) => number {
     const context = document.createElement("canvas").getContext("2d")
     const family = getComputedStyle(document.body).fontFamily || "sans-serif"
     if (context) context.font = `12px ${family}`
-    // Room for the cell's padding beside its text.
-    return (text: string) =>
-      (context ? context.measureText(text).width : text.length * 7) + 18
+    // Room for the cell's padding beside its text. Numbers are drawn
+    // with figures of one width, as wide as a 0 is.
+    return (text: string) => {
+      const even = text.replace(/\d/g, "0")
+      return (context ? context.measureText(even).width : text.length * 7) + 18
+    }
   }, [])
 }
 
@@ -366,7 +373,18 @@ export function Table({
 }) {
   const measure = useMeasure()
   const widths = useMemo(
-    () => (first ? widthsOf(first, measure).slice(0, MOST_COLUMNS) : []),
+    () =>
+      first
+        ? widthsOf(first, measure)
+            .slice(0, MOST_COLUMNS)
+            // A header has room beside its name for its sort's arrow.
+            .map((width, column) =>
+              Math.max(
+                width,
+                Math.min(WIDEST, measure(first[0]?.[column] ?? "") + ARROW)
+              )
+            )
+        : [],
     [first, measure]
   )
   const numeric = useMemo(() => (first ? numericColumns(first) : []), [first])
