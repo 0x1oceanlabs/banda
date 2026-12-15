@@ -12,6 +12,10 @@ import { usePlaced } from "@banda/core/react"
 import { Markdown } from "@banda/ui/components/markdown"
 import { MarkdownLinks } from "@banda/ui/components/markdown-link"
 import {
+  MarkdownDiagrams,
+  showDiagram,
+} from "@banda/ui/components/markdown-diagram"
+import {
   MarkdownMedia,
   type ShowPicture,
   showFile,
@@ -218,10 +222,17 @@ export function MarkdownIn({
       }),
     [run, project, file, pictures]
   )
+  // A diagram opens larger as a reply's does (#3636).
+  const diagram = useMemo(
+    () => run && showDiagram(run, project),
+    [run, project]
+  )
   return (
     <MarkdownMedia resolve={resolve} show={show}>
       <MarkdownLinks open={open} hint={hint}>
-        <Markdown>{text}</Markdown>
+        <MarkdownDiagrams show={diagram}>
+          <Markdown>{text}</Markdown>
+        </MarkdownDiagrams>
       </MarkdownLinks>
     </MarkdownMedia>
   )

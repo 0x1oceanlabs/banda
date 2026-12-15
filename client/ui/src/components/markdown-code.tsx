@@ -22,6 +22,7 @@ import {
   useIsCodeFenceIncomplete,
 } from "streamdown"
 import { shellLine } from "../lib/shell-line"
+import { MarkdownDiagram } from "./markdown-diagram"
 
 /** Runs a shell's line where the host runs one; none where nothing can. */
 type RunLine = (line: string) => void
@@ -58,9 +59,11 @@ export const MarkdownBlock = memo(function MarkdownBlock(props: BlockProps) {
       />
     )
   return (
-    <div className="contents" data-source={source}>
-      <Code {...props} />
-    </div>
+    <MarkdownDiagram source={source}>
+      <div className="contents" data-source={source}>
+        <Code {...props} />
+      </div>
+    </MarkdownDiagram>
   )
 }, same)
 

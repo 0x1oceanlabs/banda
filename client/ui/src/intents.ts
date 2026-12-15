@@ -58,6 +58,17 @@ export const INTENTS = {
       ["file"]
     ),
   },
+  "show.diagram@1": {
+    asks: "A Mermaid diagram drawn whole, in Quick Look or as a Pane",
+    args: takes(
+      {
+        source: "the diagram's Mermaid source",
+        project: "the Project it is shown in",
+        peek: { flag: "true: in Quick Look, over the desk" },
+      },
+      ["source"]
+    ),
+  },
 } satisfies { [verb: string]: Intent }
 
 /** A verb of Banda's, by its name. */

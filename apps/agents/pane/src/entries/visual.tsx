@@ -14,6 +14,10 @@ export function VisualEntry({ item }: EntryProps<"visual">) {
     [engine, project, host, acts]
   )
   return (
-    <Visual place={place} visual={args} onOpen={() => acts.openVisual(args)} />
+    <Visual
+      place={place}
+      visual={args}
+      onOpen={(keep) => acts.openVisual(args, keep)}
+    />
   )
 }

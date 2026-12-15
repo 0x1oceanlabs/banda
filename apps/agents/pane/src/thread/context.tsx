@@ -36,8 +36,9 @@ import type { VisualArgs } from "../visual/Frame"
 export type ThreadActs = {
   /** Opens a turn's changes, on one file if `path` names it. */
   openDiff: (turn: string, path?: string) => void
-  /** Opens a Visual as a Pane of its own, beside the Thread. */
-  openVisual: (visual: VisualArgs) => void
+  /** Opens a Visual in Quick Look, or with `keep` as a Pane of its own,
+   * beside the Thread. */
+  openVisual: (visual: VisualArgs, keep?: boolean) => void
   /** Opens another Thread, one whose Agent wrote here. */
   openThread: (thread: ListedThread) => void
   /** Opens the Task of another Project whose Agent wrote here (ADR
@@ -200,7 +201,7 @@ export function ThreadAroundProvider({
   const stable = useMemo<ThreadActs>(
     () => ({
       openDiff: (turn, path) => latest.current.openDiff(turn, path),
-      openVisual: (visual) => latest.current.openVisual(visual),
+      openVisual: (visual, keep) => latest.current.openVisual(visual, keep),
       openThread: (other) => latest.current.openThread(other),
       openFrom: (from) => latest.current.openFrom(from),
       fork: (turn) => latest.current.fork(turn),

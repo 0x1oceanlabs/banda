@@ -2,8 +2,10 @@
  * A Pane's Markdown with its links routed (`lib/claims.ts`): the one
  * line a Pane writes to have a link open in the App that claims it, show
  * that App's card under the pointer, go to this device's browser with
- * Ctrl, and have a bare `#12` or SHA be the link an App says it is. A Pane that needs the routing itself, as a Thread's menu
- * does, takes `usePaneLinks`.
+ * Ctrl, and have a bare `#12` or SHA be the link an App says it is; and
+ * a diagram open larger, through `show.diagram@1` (#3636). A Pane that
+ * needs the routing itself, as a Thread's menu does, takes
+ * `usePaneLinks`.
  */
 import type { ProjectId } from "@banda/contract"
 import { type ReactNode, useCallback, useMemo } from "react"
@@ -15,6 +17,7 @@ import {
   type WebLinks,
 } from "../lib/claims"
 import type { PaneProps } from "../pane"
+import { MarkdownDiagrams, showDiagram } from "./markdown-diagram"
 import { MarkdownLinks } from "./markdown-link"
 
 type Held = Pick<PaneProps<unknown>, "run" | "runs" | "engine">
@@ -57,6 +60,11 @@ export function PaneLinks({
   children: ReactNode
 }) {
   const { links, card, named } = usePaneLinks(pane, project)
+  const { run } = pane
+  const diagram = useMemo(
+    () => run && showDiagram(run, project),
+    [run, project]
+  )
   return (
     <MarkdownLinks
       open={links.open}
@@ -64,7 +72,7 @@ export function PaneLinks({
       card={card}
       named={named}
     >
-      {children}
+      <MarkdownDiagrams show={diagram}>{children}</MarkdownDiagrams>
     </MarkdownLinks>
   )
 }

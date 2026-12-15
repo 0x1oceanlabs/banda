@@ -911,6 +911,17 @@ PR.
   it reads the message with `agents.task`, finds the table again in its
   Markdown (`tableOf`), and draws its rows as CSV with the window's CSV
   previewer, Files' table.
+- **A diagram and a Visual open larger the same two ways** (ADR 0193;
+  #3636), their buttons above them, always shown (`LookButtons` of
+  `@banda/ui`). A diagram, a reply's or one of any Pane's Markdown
+  (`PaneLinks`, Files' markdown), asks `show.diagram@1` by its source, at
+  most 50 000 characters, Mermaid's own bound; `agents.diagram.show`
+  answers with the Pane `agents.diagram`, which draws it with the
+  Thread's Mermaid in its strict mode and shows the SVG as a picture with
+  Files' image previewer, to zoom and pan; one it cannot draw says why. A
+  Visual's Quick Look is its own Pane, `agents.visual`, peeked through
+  `agents.visual.show`, which zooms on its keys. Streamdown's fullscreen
+  and the Visual's own Dialog are gone.
 - **One function moves a turn** (`rules::next`, ADR 0018): given what the
   engine knows of a turn and what happened (queued, opened by the Agent,
   started, stopped, changed, taken back, steered, tried again, ended,
