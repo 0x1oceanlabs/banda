@@ -27,7 +27,8 @@ if there is room, otherwise above the selection or, at the top, below it.
 The Task card shows the first line of messages between Tasks. Open the
 line to read the whole message in place, or the Task name to visit it
 when available. The delivery state and any reason stay visible. Find
-opens matching messages while searching, keeping manually opened ones.
+opens messages with matching text while searching, keeping manually
+opened ones. A match in the destination alone leaves the message folded.
 
 ## A new entry
 
