@@ -19002,9 +19002,23 @@ async fn an_arc_keeps_all_it_held_across_a_change_of_harness() {
 async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
     let (root, kept) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let recordings = kept.path().join("recordings");
-    let work = World::new_with(root.path(), Agents::new(fake_and_other(&recordings))).await;
+    // Its sessions reach Banda, so each is told what Banda tells.
+    let pipe = Pipe {
+        program: PathBuf::from("/bin/banda"),
+        engine: "ws://127.0.0.1:4000/ws".to_owned(),
+        facts: "# Banda",
+        named: None,
+    };
+    let agents = Agents::new(fake_and_other(&recordings)).piped(pipe);
+    let work = World::new_with(root.path(), agents).await;
     let (home, _) = work.beside("Home").await;
-    let data = home.kernel.project(home.project).await.unwrap().data().to_owned();
+    let data = home
+        .kernel
+        .project(home.project)
+        .await
+        .unwrap()
+        .data()
+        .to_owned();
     let told = async |task: &Value| -> String {
         let told = home.call(home.person(), "agents.told", json!({ "thread": task }));
         told.await.unwrap().as_str().unwrap().to_owned()
@@ -19025,7 +19039,10 @@ async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
     let heading = "\n## Your Memory: notes in files, not your Person's word\n";
     assert!(said.contains(heading), "{said}");
     assert!(said.contains(&format!("`{}`", folder.display())), "{said}");
-    assert!(said.ends_with("```markdown\n# Kept\n- the word is heron\n\n```\n"), "{said}");
+    assert!(
+        said.ends_with("```markdown\n# Kept\n- the word is heron\n\n```\n"),
+        "{said}"
+    );
     // Its turn's end put a line in the day's log: its reply's first line.
     let reply = last_reply(&view);
     let reply = reply.lines().find(|line| !line.trim().is_empty()).unwrap();
@@ -19036,10 +19053,20 @@ async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
     assert!(log.trim_end().ends_with(reply.trim()), "{log}");
     // An ordinary Task's turn writes no log; the folder outlives the Arc
     // turned back and deleted.
-    assert!(!data.join("memory/arcs").join(task.as_str().unwrap()).exists());
+    assert!(
+        !data
+            .join("memory/arcs")
+            .join(task.as_str().unwrap())
+            .exists()
+    );
     let back = json!({ "task": arc, "arc": false });
-    arc_asked(&home, home.person(), home.project, back).await.unwrap();
-    (home.call(home.person(), "agents.delete", json!({ "thread": arc })).await).unwrap();
+    arc_asked(&home, home.person(), home.project, back)
+        .await
+        .unwrap();
+    (home
+        .call(home.person(), "agents.delete", json!({ "thread": arc }))
+        .await)
+        .unwrap();
     assert!(folder.join("MEMORY.md").is_file());
 }
 
