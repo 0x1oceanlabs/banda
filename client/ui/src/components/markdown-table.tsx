@@ -1,7 +1,6 @@
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react"
-import { extractTableDataFromElement, tableDataToTSV } from "streamdown"
-import type { Copied } from "../lib/clipboard"
+import { tableCopied } from "../lib/markdown-copy"
 import { Button } from "./button"
 import { CopyButton } from "./copy-button"
 
@@ -9,14 +8,6 @@ import { CopyButton } from "./copy-button"
  * decision 1). The height they take is the stylesheet's (`globals.css`,
  * `--table-rows`). */
 export const TABLE_ROWS = 10
-
-/** A table as Copy writes it: its cells by tabs and its rows by lines,
- * as Streamdown reads them, and its HTML beside, so a sheet or a
- * document takes it whole. */
-export function tableCopied(table: HTMLTableElement): Copied {
-  const text = tableDataToTSV(extractTableDataFromElement(table))
-  return { text, html: table.outerHTML }
-}
 
 /**
  * A table a reply writes, in the Thread (ADR 0193, decision 1; #3522): a
@@ -44,7 +35,7 @@ export function MarkdownTable({ children }: { children?: ReactNode }) {
       <div className="flex justify-end gap-0.5">
         <CopyButton
           label="Copy table"
-          text={() => (table.current ? tableCopied(table.current) : "")}
+          text={() => (table.current && tableCopied(table.current)) || ""}
         />
       </div>
       <div data-table-box="" data-all={(long && all) || undefined}>
@@ -53,7 +44,8 @@ export function MarkdownTable({ children }: { children?: ReactNode }) {
         </table>
       </div>
       {long && (
-        <div className="flex items-center gap-2 text-meta text-muted-foreground">
+        // What a selection copies leaves it out (`markdown-copy.ts`).
+        <div className="flex items-center gap-2 text-meta text-muted-foreground select-none">
           <span>
             {size.rows} rows · {size.columns} columns
           </span>

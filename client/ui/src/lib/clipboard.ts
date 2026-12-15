@@ -12,11 +12,13 @@ export async function copyText(text: string): Promise<void> {
 
 /** Puts what was copied on the clipboard, its HTML beside its text. */
 export function copyRich({ text, html }: Copied): void {
-  if (!html) return void copyText(text)
-  void navigator.clipboard.write([
-    new ClipboardItem({
-      "text/plain": new Blob([text], { type: "text/plain" }),
-      "text/html": new Blob([html], { type: "text/html" }),
-    }),
-  ])
+  if (!html || typeof ClipboardItem === "undefined") return void copyText(text)
+  void navigator.clipboard
+    .write([
+      new ClipboardItem({
+        "text/plain": new Blob([text], { type: "text/plain" }),
+        "text/html": new Blob([html], { type: "text/html" }),
+      }),
+    ])
+    .catch(() => undefined)
 }
