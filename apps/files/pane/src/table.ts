@@ -79,6 +79,17 @@ export function parseRows(text: string, delimiter: string): string[][] {
 /** Which delimiter parts `head`, a table's first bytes as text: the one
  * that parts its first rows into the same number of cells, more than
  * one; a TSV's tab unless another does it better. A comma when none. */
+/** What a table's foot says of its delimiter: nothing where its name
+ * says it already, a CSV's commas or a TSV's tabs, as a reply's table
+ * read as CSV (#3522); else which it is. */
+export function delimiterWord(
+  delimiter: Delimiter,
+  extension: string
+): string | null {
+  const named = { csv: ",", tsv: "\t" }[extension]
+  return delimiter === named ? null : `parted by ${DELIMITER_NAMES[delimiter]}`
+}
+
 export function sniff(head: string, extension = ""): Delimiter {
   // The last line may be cut.
   const cut = head.lastIndexOf("\n")

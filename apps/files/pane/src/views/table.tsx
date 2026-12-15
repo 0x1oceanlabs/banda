@@ -25,8 +25,8 @@ import { CodeIcon, FileWarningIcon } from "lucide-react"
 import { Card, Loading } from "../Facts"
 import { HeaderButton } from "../HeaderButton"
 import {
-  DELIMITER_NAMES,
   type Delimiter,
+  delimiterWord,
   numericColumns,
   parseRows,
   RowStarts,
@@ -93,6 +93,7 @@ function Csv({ file, read }: PreviewProps) {
       />
     )
   const { starts, delimiter, done } = found
+  const parted = delimiterWord(delimiter, extensionOf(file.path))
   const count = starts.count
   if (count === 0 && done >= 1)
     return <Card icon={<FileWarningIcon />} title="This table is empty" />
@@ -109,7 +110,7 @@ function Csv({ file, read }: PreviewProps) {
             {countWords(Math.max(0, count - 1), "row")}
             {rows.first &&
               ` · ${countWords(rows.first[0]?.length ?? 0, "column")}`}
-            {` · parted by ${DELIMITER_NAMES[delimiter]}`}
+            {parted && ` · ${parted}`}
           </span>
           {done < 1 && (
             <span className="tabular-nums">
