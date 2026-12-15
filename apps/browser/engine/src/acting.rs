@@ -8,6 +8,7 @@
 //! frame's `width` and `height` are. `mods` are the keys held meanwhile,
 //! in CDP's bits: Alt 1, Ctrl 2, Meta 4, Shift 8.
 
+use crate::given::Given;
 use banda_kernel::{Call, Reach, Refusal};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -79,8 +80,30 @@ pub enum Input {
     Files { chooser: String, files: Vec<String> },
     /// The machine's `files`, dropped on the page at a place: the page
     /// hears them dropped there, as from its own system. The engine reads
-    /// them as Files does for them, as a chooser's (#3610).
-    Drop { x: f64, y: f64, files: Vec<String> },
+    /// them as Files does for them, as a chooser's (#3610), and adds the
+    /// files of the Person's device `given` the tab, by their jobs
+    /// (#3618).
+    Drop {
+        x: f64,
+        y: f64,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[ts(as = "Option<Vec<String>>", optional)]
+        files: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[ts(as = "Option<Vec<String>>", optional)]
+        given: Vec<String>,
+    },
+    /// Files of the Person's device `given` the tab, by their jobs,
+    /// pasted where the page's focus is (#3618): the driver has them in
+    /// `files`, as the engine found them.
+    Paste {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[ts(as = "Option<Vec<String>>", optional)]
+        files: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[ts(as = "Option<Vec<String>>", optional)]
+        given: Vec<String>,
+    },
     /// Fingers on a phone's page. `points` are those on it after this,
     /// as DOM's `TouchEvent.touches`: none once the last one lifted.
     Touch {
@@ -142,17 +165,26 @@ pub struct TouchPoint {
 impl Acts {
     /// Reads the files a page's chooser is given, or dropped on it, as
     /// Files reads them for the Person who calls (#3559, #3610): inside
-    /// the Project's folder, but for an admin, and whole.
-    pub(crate) fn reach(&mut self, call: &Call) -> Result<(), Refusal> {
+    /// the Project's folder, but for an admin, and whole. Those of their
+    /// device `given` the tab are its own files', found by their jobs
+    /// (#3618).
+    pub(crate) fn reach(&mut self, call: &Call, of: &Given) -> Result<(), Refusal> {
         for input in &mut self.inputs {
-            let (Input::Files { files, .. } | Input::Drop { files, .. }) = input else {
-                continue;
+            let (files, given) = match input {
+                Input::Files { files, .. } => (files, Vec::new()),
+                Input::Drop { files, given, .. } | Input::Paste { files, given } => {
+                    (files, std::mem::take(given))
+                }
+                _ => continue,
             };
             for file in files.iter_mut() {
                 let path = Reach::of(call, &*file)?.into_path();
                 *file = path.into_os_string().into_string().map_err(|_| {
                     Refusal::invalid("A file whose name is not UTF-8 goes to no page yet.")
                 })?;
+            }
+            for job in given {
+                files.push(of.path(self.tab, &job)?);
             }
         }
         Ok(())

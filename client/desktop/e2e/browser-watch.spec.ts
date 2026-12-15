@@ -129,6 +129,19 @@ async function watching() {
   return { shown, thread, browser, watched, at, arc: arc.dir, folder, project }
 }
 
+/** Waits until `element` came in whole: its animations and transitions
+ * are over. */
+const settled = (element: Locator) =>
+  expect
+    .poll(() =>
+      element.evaluate(
+        (one) =>
+          getComputedStyle(one).opacity === "1" &&
+          one.getAnimations().every((each) => each.playState !== "running")
+      )
+    )
+    .toBe(true)
+
 /** The card of the tab titled `title`, docked on the Task's composer. */
 const cardOf = (thread: Locator, title: string) =>
   thread.getByRole("group", { name: `Tab on arc: ${title}`, exact: true })
@@ -215,6 +228,81 @@ test("a page's file chooser in arc's tab asks over the picture: a row of arc's F
   await drag("drop")
   await expect(watched.locator("[data-over]")).toHaveCount(0)
   await reads("Dropped notes.txt 12")
+})
+
+test("a file of the Person's device dropped on arc's tab reaches the page through the tab's own folder on arc, which the bar names; a file pasted where the page takes none is said in a toast (#3618)", async () => {
+  test.skip(!CHROMIUM, "BANDA_CHROMIUM names no Chromium to run")
+  test.setTimeout(180_000)
+  const { shown, browser, watched, at, arc: dir } = await watching()
+  const agent = { dir }
+  const tab = 100001
+  // Its pictures are the PR's: light, with the glass off, and still.
+  writeFileSync(
+    join(window!.dir, "config/look.toml"),
+    'mode = "light"\n[desk]\nglass = false\n[motion]\noff = true\n'
+  )
+  await shown.setViewportSize({ width: 1440, height: 900 })
+  await expect(shown.locator("html:not(.dark):not([data-glass])")).toHaveCount(
+    1
+  )
+  await agentSays(agent, "browser_navigate", { tab, to: `${at}/upload` })
+  await expect(shown.getByTitle("Upload · on arc")).toBeVisible()
+
+  // A file of the device, as a file manager's drag brings it, low in the
+  // page where its drop zone is.
+  const picture = watched.getByRole("img")
+  for (const kind of ["dragover", "drop"])
+    await picture.evaluate((element, kind) => {
+      const data = new DataTransfer()
+      data.items.add(new File(["hello"], "photo.png", { type: "image/png" }))
+      const box = element.getBoundingClientRect()
+      element.dispatchEvent(
+        new DragEvent(kind, {
+          dataTransfer: data,
+          bubbles: true,
+          cancelable: true,
+          clientX: box.left + box.width / 2,
+          clientY: box.bottom - 20,
+        })
+      )
+    }, kind)
+  await expect
+    .poll(() => agentSays(agent, "browser_snapshot", { tab }), {
+      timeout: 20_000,
+    })
+    .toContain("Dropped photo.png 5")
+
+  // The bar says where it is on arc, and that it goes with the tab.
+  await browser.getByRole("button", { name: "Your files for this tab" }).click()
+  const menu = shown.getByRole("menu")
+  await expect(menu.getByText("photo.png")).toBeVisible()
+  await expect(menu.getByText(/On arc, in .*browser-given/)).toBeVisible()
+  await expect(menu.getByText("They go when the tab closes.")).toBeVisible()
+  await settled(menu)
+  await shown.screenshot({ path: "test-results/browser-watch-your-files.png" })
+  await shown.keyboard.press("Escape")
+
+  // Pasted into a page that takes no pasted file: the Person hears why.
+  await watched.click({ position: { x: 160, y: 200 } })
+  await watched
+    .getByRole("textbox", { name: "Keys to the page" })
+    .evaluate((element) => {
+      const data = new DataTransfer()
+      data.items.add(new File(["hi"], "shot.png", { type: "image/png" }))
+      element.dispatchEvent(
+        new ClipboardEvent("paste", {
+          clipboardData: data,
+          bubbles: true,
+          cancelable: true,
+        })
+      )
+    })
+  const toast = shown
+    .locator("[data-sonner-toast]")
+    .filter({ hasText: "This page took no pasted file." })
+  await settled(toast)
+  await expect(toast).toBeInViewport({ ratio: 1 })
+  await shown.screenshot({ path: "test-results/browser-watch-unpasted.png" })
 })
 
 test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its Task: its frames, arc's mark, the Agent's pill, and its card on the Task's composer; closing the Pane stops watching, and Watch on the card brings it back", async () => {

@@ -11,16 +11,16 @@ import { FileUpIcon } from "lucide-react"
 import { siteOf } from "./desktop"
 import { OverPage, useAnswering } from "./PageDialog"
 
-/** The files of a drop on a page of `machine`, its chooser or the page
- * itself (#3610), by their paths there; or why it takes none: `across`
- * says why a file is not of that machine, and `one`, that only one goes. */
+/** The rows of Files of a drop on a page of `machine`, its chooser or
+ * the page itself (#3610), by their paths there; or why it takes none:
+ * `across` says why a file is not of that machine, and `one`, that only
+ * one goes. A drop is read once: main's drag is gone once it is. */
 export function filesOf(
-  data: DataTransfer,
+  files: readonly ProjectFile[] | null,
   machine: string,
   across: (file: ProjectFile) => string | undefined,
   one = false
 ): string[] | { why: string } {
-  const files = droppedFiles(data)
   if (!files?.length)
     return { why: `Only rows of Files on ${machine} go to this page.` }
   const why = files.map(across).find((words) => words !== undefined)
@@ -109,7 +109,7 @@ export function PageChooser({
         onDrop={(event) => {
           dropped(event)
           const files = filesOf(
-            event.dataTransfer,
+            droppedFiles(event.dataTransfer),
             machine,
             across,
             !chooser.multiple

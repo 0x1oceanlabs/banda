@@ -238,6 +238,20 @@ PR.
     Files dropped on the picture are `Input::Drop`, read the same way:
     the driver drops them on the page at that place, by CDP's
     `Input.dispatchDragEvent`, as a drag from its own system (#3610).
+    A file of the Person's own device, dropped there or pasted, is
+    given the tab first (#3618): the window reads it a piece at a time
+    into `browser.put_file`, a command of the Person's alone, and the
+    engine keeps it in a folder of the tab's own, out of every Project,
+    `<data>/browser-given/<tab>/<job>/<name>` (`given.rs`, its one
+    writer), by `files.take_piece`'s rule, which #3597's shared piece
+    keeper is to take over. The
+    engine makes its name safe on any system, holds 50 MB a file and
+    200 MB a tab, and removes the folder as the tab goes, with its
+    driver, and at its own start. `Input::Drop` and `Input::Paste`
+    name the file by its job (`given`), of that tab alone. A paste
+    goes where the page's focus is, as a page script's event no CDP
+    call makes trusted; a page that neither reads it nor calls it off
+    is said to take none. The bar names the folder on its machine.
   - The driver lays a Visual's page out too (ADR 0132, decision 7;
     `apps/browser/driver/src/laying.ts`): `heights` and `lay_out`, in a Chromium with no profile that
     starts on the first and quits a minute after the last. Each page

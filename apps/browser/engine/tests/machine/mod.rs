@@ -7,7 +7,7 @@ use super::{agent, answer, ask, open_with, project, window};
 use banda_browser::chromium::{Chromium, Pin};
 use banda_browser::{Browser, Driving, Handed, Question, WatchEnd, Watched};
 use banda_kernel::{
-    AgentId, Caller, Code, Kernel, Participant, PersonId, ProjectId, Refusal, Stream,
+    AgentId, Caller, Code, CommandId, Kernel, Participant, PersonId, ProjectId, Refusal, Stream,
 };
 use banda_system::host::Node;
 use serde_json::{Value, json};
@@ -62,6 +62,7 @@ impl Machine {
             .chromium(Chromium::at(CHROMIUM.into()))
             .driven_by(Some(node), vec![root.path().join("none"), driver])
             .counts_in(counted)
+            .gives_in(root.path().join("given"))
             .config_in(root.path().join("config"));
         Self::with(root, browser).await
     }
@@ -1137,6 +1138,21 @@ impl Machine {
             .await
     }
 
+    /// `caller` sends a piece of a file of their device to a tab, as a
+    /// command, which leaves a receipt.
+    async fn put_file(&self, caller: Caller, params: Value) -> Result<Value, Refusal> {
+        let command = Some(CommandId::new());
+        (self.kernel)
+            .call(
+                caller,
+                "browser.put_file",
+                Some(self.project),
+                command,
+                params,
+            )
+            .await
+    }
+
     /// The Agent `by` of the Project calls `method`.
     async fn by(&self, by: AgentId, method: &str, params: Value) -> Result<Value, Refusal> {
         let caller = Caller::agent(by, self.project);
@@ -1188,6 +1204,124 @@ async fn the_files_given_a_page_s_chooser_or_dropped_on_it_are_read_from_the_pro
     }
     assert_eq!(heard["params"]["inputs"][0]["chooser"], "c1");
     assert_eq!(heard["params"]["inputs"][1]["x"], 10.5);
+}
+
+/// A piece of a file of the Person's device, as the window gives it.
+fn piece(tab: u64, job: &str, name: &str, at: usize, bytes: &[u8]) -> Value {
+    use base64::Engine as _;
+    let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+    json!({ "tab": tab, "job": job, "name": name, "at": at, "data": data })
+}
+
+/// A file of the Person's device reaches a machine's page through a
+/// folder of the tab's own, out of the Project (#3618): only the Person
+/// gives one; its name is made safe; a page gets it by its job, of that
+/// tab alone; a file is 50 MB at most; and the folder goes with the tab,
+/// and at the engine's start.
+#[tokio::test]
+async fn a_file_of_the_person_s_device_reaches_a_page_through_its_tab_s_own_folder() {
+    let machine = Machine::new().await;
+    let by = AgentId::new();
+    let (tab, other) = (machine.opened_by(by).await, machine.opened_by(by).await);
+    let folder = machine.root.path().join("given").join(tab.to_string());
+    let person = || Caller::from(Participant::Person(machine.owner));
+    // A piece kept already, sent again, is kept as it was.
+    for (at, bytes) in [
+        (0, &b"twelve"[..]),
+        (6, &b" bytes"[..]),
+        (0, &b"twelve"[..]),
+    ] {
+        let put = piece(tab, "j1", "../../notes.txt", at, bytes);
+        machine.put_file(person(), put).await.unwrap();
+    }
+    assert_eq!(
+        std::fs::read(folder.join("j1").join("notes.txt")).unwrap(),
+        b"twelve bytes"
+    );
+    // Each file is in its job's folder, by its own name; a piece after
+    // the next, an Agent's piece, and a file over 50 MB are refused in
+    // words.
+    let put = piece(tab, "j2", "notes.txt", 0, b"more");
+    let path = machine.put_file(person(), put).await.unwrap();
+    assert_eq!(path, json!(folder.join("j2").join("notes.txt")));
+    let first = piece(tab, "late", "late.txt", 0, b"abc");
+    machine.put_file(person(), first).await.unwrap();
+    let late = piece(tab, "late", "late.txt", 9, b"x");
+    let refused = machine.put_file(person(), late).await.unwrap_err();
+    assert_eq!(
+        refused.message,
+        "That piece is not the next one: give the file again."
+    );
+    assert!(!folder.join("late").exists());
+    let agents = machine.put_file(
+        Caller::agent(by, machine.project),
+        piece(tab, "j3", "a", 0, b"a"),
+    );
+    assert_eq!(agents.await.unwrap_err().code, Code::Forbidden);
+    let half = vec![0u8; 512 * 1024];
+    for at in (0..100).map(|n| n * half.len()) {
+        let put = piece(tab, "big", "big.bin", at, &half);
+        machine.put_file(person(), put).await.unwrap();
+    }
+    let over = piece(tab, "big", "big.bin", 100 * half.len(), b"!");
+    let refused = machine.put_file(person(), over).await.unwrap_err();
+    assert_eq!(
+        refused.message,
+        "big.bin is over 50 MB: it goes to no page yet."
+    );
+    assert!(!folder.join("big").exists());
+
+    // Dropped or pasted, the page gets the whole path; another tab gets
+    // no file given this one.
+    let mut watch = machine.watch(tab).await.unwrap();
+    for _ in 0..3 {
+        told(&mut watch).await.unwrap();
+    }
+    let id = machine.watch_id();
+    let inputs = json!([
+        { "kind": "drop", "x": 1, "y": 2, "files": [], "given": ["j1"] },
+        { "kind": "paste", "given": ["j2"] },
+    ]);
+    let acts = json!({ "tab": tab, "watch": id, "inputs": inputs });
+    machine.person("browser.input", acts).await.unwrap();
+    let heard = machine.heard().pop().unwrap();
+    let inputs = &heard["params"]["inputs"];
+    assert_eq!(
+        inputs[0]["files"][0],
+        folder.join("j1").join("notes.txt").to_str().unwrap()
+    );
+    assert_eq!(
+        inputs[1]["files"][0],
+        folder.join("j2").join("notes.txt").to_str().unwrap()
+    );
+    assert!(inputs[0].get("given").is_none());
+    let inputs = json!([{ "kind": "paste", "given": ["j1"] }]);
+    let acts = json!({ "tab": other, "watch": id, "inputs": inputs });
+    let refused = machine.person("browser.input", acts).await.unwrap_err();
+    assert_eq!(
+        refused.message,
+        "That file was not given this tab: give it again."
+    );
+    // Nor is a file refused, which is given again whole.
+    let inputs = json!([{ "kind": "paste", "given": ["big"] }]);
+    let acts = json!({ "tab": tab, "watch": id, "inputs": inputs });
+    let refused = machine.person("browser.input", acts).await.unwrap_err();
+    assert_eq!(
+        refused.message,
+        "That file was not given this tab: give it again."
+    );
+
+    // The tab closes: its files go. An engine that starts again empties
+    // the folder of those before it.
+    machine
+        .by(by, "browser.close", json!({ "tab": tab }))
+        .await
+        .unwrap();
+    assert!(!folder.exists());
+    let left = machine.root.path().join("given/77");
+    std::fs::create_dir_all(&left).unwrap();
+    let _ = Browser::new().gives_in(machine.root.path().join("given"));
+    assert!(!left.exists());
 }
 
 /// A click of the left button at a place, as a Pane sends it.

@@ -12,6 +12,7 @@ import type { LentAsk } from "./LentAsk";
 import type { Navigate } from "./Navigate";
 import type { OneTab } from "./OneTab";
 import type { Open } from "./Open";
+import type { PutFile } from "./PutFile";
 import type { Screenshot } from "./Screenshot";
 import type { Seen } from "./Seen";
 import type { SeenTab } from "./SeenTab";
@@ -174,6 +175,14 @@ watched: CallMethod<Seen, null>,
  * no setting for Agents stops them.
  */
 input: CallMethod<Acts, null>, 
+/**
+ * A piece of a file of the Person's device for the pages of a
+ * machine's tab they watch: a picture they paste, a file they
+ * drop (#3618). It lands in a folder of the tab's own, out of the
+ * Project, which goes with the tab. Only the Person gives one.
+ * Answers the file's whole path on the tab's machine.
+ */
+put_file: CommandMethod<PutFile, string>, 
 /**
  * The Person stops the Agent that drives a machine's tab, the
  * one whose call came to it last: its calls there are refused

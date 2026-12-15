@@ -9,6 +9,7 @@ import type { Question } from "@banda/contract/browser"
 import { Button } from "@banda/ui/components/button"
 import { toast } from "@banda/ui/components/sonner"
 import { Spinner } from "@banda/ui/components/spinner"
+import { dropped as brought } from "@banda/ui/lib/file-drag"
 import { isMac } from "@banda/ui/lib/keys"
 import { cn } from "@banda/ui/lib/utils"
 import { problem } from "@banda/ui/lib/words"
@@ -58,10 +59,11 @@ import { gettingWords, overWords, placed } from "./watching"
  * comes here: its router hears it first (`window/keys.ts`), so Banda's
  * keys and the browser's work over the picture as over a page. Rows of
  * Files of the tab's machine dropped on the picture are dropped on the
- * page there (#3610).
+ * page there (#3610); files of the Person's device, dropped or pasted,
+ * are given the tab first, then dropped or pasted there (#3618).
  */
 export function Watched({
-  watch: { told, fit, picture, did, answer },
+  watch: { told, fit, picture, did, answer, give },
   across,
   machine,
   focused,
@@ -272,7 +274,16 @@ export function Watched({
           dropped(event)
           const to = drops && at(event, false)
           if (!to) return
-          const files = filesOf(event.dataTransfer, machine, across)
+          // Files of the Person's device are given the tab first (#3618).
+          const mine = brought(event.dataTransfer)
+          if (mine && "folder" in mine) {
+            if (mine.folder) return void toast.warning(FOLDER)
+            const sent = give(mine.files).then((given) =>
+              answer({ kind: "drop", ...to, given })
+            )
+            return void said(sent)
+          }
+          const files = filesOf(mine, machine, across)
           if ("why" in files) return void toast.warning(files.why)
           void said(answer({ kind: "drop", ...to, files }))
         }}
@@ -328,7 +339,17 @@ export function Watched({
           }}
           onPaste={(event) => {
             event.preventDefault()
-            if (acts) did(...textOf(event.clipboardData.getData("text/plain")))
+            if (!acts) return
+            // A file pasted, as a picture copied, is given the tab first
+            // (#3618); what the page does with it is the page's. Text
+            // comes as it is, though a sheet's cells bring their picture.
+            const text = event.clipboardData.getData("text/plain")
+            const files = [...event.clipboardData.files]
+            if (text || !files.length) return did(...textOf(text))
+            const sent = give(files).then((given) =>
+              answer({ kind: "paste", given })
+            )
+            void said(sent)
           }}
           // An input method's draft stays in the field until it is
           // composed; a phone's keyboard composes every word, so there
@@ -420,6 +441,9 @@ export function Watched({
     </div>
   )
 }
+
+/** Why a folder dropped from the Person's device goes to no page. */
+const FOLDER = "A page takes files: drop the files of the folder."
 
 /** How many of the page's pixels a wheel that turns by lines turns a
  * line. */
