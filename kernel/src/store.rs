@@ -553,7 +553,8 @@ impl Store {
     /// resends wait on the run, and the run keeps its answer there. One cut
     /// short, answered or not, goes as any other, past every resend's
     /// window. An effect pending or running stays, however old: only one
-    /// that settled has `settled_at`.
+    /// that settled has `settled_at`. So does one a Project's file
+    /// abandoned, till its module heard it (#3555).
     pub(crate) async fn collect(&self) -> Result<usize, Error> {
         let before = now_ms().saturating_sub(i64::try_from(KEPT.as_millis()).unwrap_or(i64::MAX));
         let runs = self.running.clone();

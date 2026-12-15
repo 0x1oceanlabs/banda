@@ -401,13 +401,7 @@ pub(crate) async fn recover(project: &Arc<Project>) -> Result<(), Error> {
 /// The effects abandoned whose modules have not heard it: those a
 /// Project's file carried, which it abandons as it is made.
 fn unheard(sql: &Connection) -> Result<Vec<Claimed>, Error> {
-    let mut statement = sql.prepare(&format!(
-        "SELECT {CLAIMED} FROM kernel_outbox o
-         WHERE o.state = 'abandoned' AND o.settled_at IS NULL
-         ORDER BY o.id"
-    ))?;
-    let rows = statement.query_map([], read_claimed)?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+    claimed_where(sql, "o.state = 'abandoned' AND o.settled_at IS NULL", [])
 }
 
 /// Has the module of an effect abandoned in a Project's file write what
@@ -428,7 +422,7 @@ async fn heard(project: &Arc<Project>, claimed: Claimed) {
             let first = tx.kernel().execute(
                 "UPDATE kernel_outbox SET settled_at = ?1
                  WHERE id = ?2 AND state = 'abandoned' AND settled_at IS NULL",
-                params![now, claimed.effect.id],
+                params![now, id],
             )? == 1;
             if first {
                 module.settle(tx, &claimed.effect, &Settled::Abandoned)?;
@@ -809,7 +803,7 @@ pub(crate) fn lost_lease() -> Refusal {
 /// `settled_at`, and they hear it as the file's Project opens (#3555).
 pub(crate) fn abandon_in_copy(copy: &Connection) -> Result<usize, Error> {
     Ok(copy.execute(
-        "UPDATE kernel_outbox SET state = 'abandoned', settled_at = NULL, lease_until = NULL,
+        "UPDATE kernel_outbox SET state = 'abandoned', lease_until = NULL,
            error = 'It was carried in a file: it runs where it was queued.'
          WHERE state IN ('pending', 'running')",
         [],
@@ -819,24 +813,27 @@ pub(crate) fn abandon_in_copy(copy: &Connection) -> Result<usize, Error> {
 /// What runs under an earlier boot: the engine's runs, and the leases an
 /// earlier boot gave a fresh term that their workers did not renew.
 fn running_before(sql: &Connection, boot: &str) -> Result<Vec<Claimed>, Error> {
-    let mut statement = sql.prepare(&format!(
-        "SELECT {CLAIMED} FROM kernel_outbox o
-         WHERE o.state = 'running' AND o.boot IS NOT ?1
-         ORDER BY o.id"
-    ))?;
-    let rows = statement.query_map(params![boot], read_claimed)?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+    let running = "o.state = 'running' AND o.boot IS NOT ?1";
+    claimed_where(sql, running, params![boot])
 }
 
 /// The leases `boot` gave that ran out by `now` on its clock.
 fn leases_ran_out(sql: &Connection, boot: &str, now: i64) -> Result<Vec<Claimed>, Error> {
+    let ran_out = "o.state = 'running' AND o.runner = 'worker' AND o.boot = ?1
+        AND o.lease_until <= ?2";
+    claimed_where(sql, ran_out, params![boot, now])
+}
+
+/// The effects, as `o`, that `filter` finds, in the order they were queued.
+fn claimed_where(
+    sql: &Connection,
+    filter: &str,
+    bound: impl rusqlite::Params,
+) -> Result<Vec<Claimed>, Error> {
     let mut statement = sql.prepare(&format!(
-        "SELECT {CLAIMED} FROM kernel_outbox o
-         WHERE o.state = 'running' AND o.runner = 'worker' AND o.boot = ?1
-           AND o.lease_until <= ?2
-         ORDER BY o.id"
+        "SELECT {CLAIMED} FROM kernel_outbox o WHERE {filter} ORDER BY o.id"
     ))?;
-    let rows = statement.query_map(params![boot, now], read_claimed)?;
+    let rows = statement.query_map(bound, read_claimed)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
