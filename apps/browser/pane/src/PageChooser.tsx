@@ -19,7 +19,7 @@ export function filesOf(
   machine: string,
   across: (file: ProjectFile) => string | undefined,
   one = false
-): readonly string[] | { why: string } {
+): string[] | { why: string } {
   const files = droppedFiles(data)
   if (!files?.length)
     return { why: `Only rows of Files on ${machine} go to this page.` }

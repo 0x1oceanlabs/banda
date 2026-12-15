@@ -315,8 +315,17 @@ async function dropped(
   await onMachine(files)
   // As a system's drag of files offers them: to copy, link or move.
   const data = { items: [], files, dragOperationsMask: 1 | 2 | 16 }
-  for (const type of ["dragEnter", "dragOver", "drop"] as const)
-    await session.send("Input.dispatchDragEvent", { type, x, y, data })
+  const drag = (type: "dragEnter" | "dragOver" | "drop" | "dragCancel") =>
+    session.send("Input.dispatchDragEvent", { type, x, y, data })
+  await drag("dragEnter")
+  try {
+    await drag("dragOver")
+    await drag("drop")
+  } catch (error) {
+    // No drag is left open in the page: it ends as one called off.
+    await drag("dragCancel").catch(() => {})
+    throw error
+  }
 }
 
 /** Whether `input` copies or cuts: C or X going down with Ctrl or Meta.
@@ -331,6 +340,7 @@ export const copies = (input: Input) =>
  * activation has it: a press or a lift, of a key, a button or a finger,
  * not a move or a wheel (#3544). */
 export const activates = (input: Input) =>
+  input.kind === "drop" ||
   (input.kind === "key" && input.what === "down") ||
   (input.kind === "pointer" && input.what !== "move") ||
   (input.kind === "touch" && input.what === "end")
