@@ -183,7 +183,7 @@ pub(crate) fn hold(
         turn: Some(turn),
         item: Some(item),
         held: true,
-        paused: crate::paused(tx.sql(), thread)?,
+        paused: crate::queue::paused(tx.sql(), thread)?,
     })
 }
 

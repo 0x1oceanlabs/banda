@@ -992,3 +992,80 @@ test("the source reads one row where it can, and the list whole where it must", 
   const posted = event("message.posted", { text: "hi" }, { subject: "t1" })
   expect(source.apply(one, posted)).toEqual(applyThreads(one, posted))
 })
+
+/** `one`, read for the Person `p` (#3425). */
+const read: ThreadList = { ...one, reader: "p" }
+const of = (kind: string, payload: object) =>
+  event(kind, { thread: "t1", ...payload }, { author: person, subject: "t1" })
+const marks = [
+  ["thread.seen", { turn: "u1" }],
+  ["thread.unseen", {}],
+  ["thread.later", { until: 9, someday: false }],
+  ["thread.woke", { by: "message" }],
+  ["thread.woke_seen", { seen: "seen" }],
+  ["thread.pinned", { pinned: true }],
+] as const
+
+test("another Person's mark leaves the list as it was, and reads nothing (#3425)", () => {
+  const source = threadsSource(
+    rowEngine(async () => read).engine,
+    "p" as ProjectId
+  )
+  for (const [kind, payload] of marks) {
+    const theirs = of(kind, { ...payload, person: "q" })
+    expect(readsAgain(read, theirs), kind).toBe(false)
+    expect(applyThreads(read, theirs), kind).toBe(read)
+    expect(source.apply(read, theirs), kind).toBe(read)
+  }
+})
+
+test("the reader's own mark reads that Task's row again; one that names no Person folds as before (#3425)", async () => {
+  const { engine, asked } = rowEngine(async () => ({
+    at: 9,
+    tasks: [{ ...one.tasks[0], pinned: 4 }],
+  }))
+  const source = threadsSource(engine, "p" as ProjectId)
+  for (const [kind, payload] of marks) {
+    const own = of(kind, { ...payload, person: "p" })
+    expect(readsAgain(read, own), kind).toBe(true)
+    expect(source.apply(read, own), kind).not.toHaveProperty("tasks")
+    const before = of(kind, payload)
+    expect(readsAgain(read, before), kind).toBe(false)
+    expect(source.apply(read, before), kind).toEqual(applyThreads(read, before))
+  }
+  // The row read again is the engine's, in its place, and the reader stays.
+  const how = await readRow(engine, "p" as ProjectId, "t1", 7)
+  expect(asked).toEqual([{ task: "t1" }])
+  const next = how.view(read)
+  expect(next.tasks[0].pinned).toBe(4)
+  expect(next.reader).toBe("p")
+  // A list from an engine before, which names no reader, folds them all.
+  const pinned = of("thread.pinned", { pinned: true, person: "q" })
+  expect(readsAgain(one, pinned)).toBe(false)
+  expect(applyThreads(one, pinned).tasks[0].pinned).toBe(pinned.at)
+})
+
+test("where a Task stands for another Person reads its row again; for the reader, or none named, it folds (#3425)", () => {
+  const source = threadsSource(
+    rowEngine(async () => read).engine,
+    "p" as ProjectId
+  )
+  const stands = { stand: "turn", calls: "done" }
+  const theirs = of("thread.stands", { stands, person: "q" })
+  expect(readsAgain(read, theirs)).toBe(true)
+  expect(applyThreads(read, theirs)).toBe(read)
+  expect(source.apply(read, theirs)).not.toHaveProperty("tasks")
+  for (const person of ["p", undefined]) {
+    const own = of("thread.stands", { stands, person })
+    expect(readsAgain(read, own), person).toBe(false)
+    expect(source.apply(read, own), person).toEqual(applyThreads(read, own))
+    expect(applyThreads(read, own).tasks[0].stands, person).toEqual(stands)
+  }
+  // A Task not in the list reads nothing.
+  const elsewhere = event(
+    "thread.stands",
+    { thread: "t9", stands, person: "q" },
+    { subject: "t9" }
+  )
+  expect(readsAgain(read, elsewhere)).toBe(false)
+})

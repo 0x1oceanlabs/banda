@@ -21,7 +21,7 @@ use crate::model::{
     TurnView,
 };
 use crate::rules::Event;
-use crate::{Error, Sent, emit, paused, rules, search, sent, store, talk, turn_of, writer};
+use crate::{Error, Sent, emit, rules, search, sent, store, talk, turn_of, writer};
 use banda_kernel::{AgentId, ModuleProject, Participant, Refusal, Tx, Working};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -351,6 +351,15 @@ pub fn post(
         // A Person's word let it go on, above: only another's waits.
         paused: paused(tx.sql(), thread)?,
     })
+}
+
+/// What an Agent that wrote into `thread` is told when its queue is held,
+/// since a stop, a Harness that ended or a restart: its message waits
+/// for that Task's Person.
+pub fn paused(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error> {
+    const PAUSED: &str = "That Task's queue is paused: the message waits there until its Person \
+                          lets it go on.";
+    Ok(store::held(sql, thread)?.then(|| PAUSED.to_owned()))
 }
 
 /// The turn that waits for `turn`, as the commands that change it need it.

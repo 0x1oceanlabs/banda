@@ -1,8 +1,10 @@
 //! The model's words a list of Tasks carries: where a Task stands, what
-//! it does now, the lines it changed and whether its lanes work. Kept apart
-//! from `model.rs` for its size; the model's, as the rest.
+//! it does now, the lines it changed, whether its lanes work, the Arcs'
+//! unread, the Tasks that left and how much each account is used. Kept
+//! apart from `model.rs` for its size; the model's, as the rest.
 
 use super::{Scope, ThreadId};
+use banda_kernel::ProjectId;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -245,4 +247,44 @@ impl<'de> Deserialize<'de> for Listing {
             started: given.started.unwrap_or_default(),
         })
     }
+}
+
+/// The unread messages of a Project's Arcs not archived, added (ADR 0187,
+/// decision 8, which says how the Arcs' folder adds every list's).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct ArcsUnread {
+    /// Their `unread`, added.
+    pub unread: u32,
+    /// The Arcs that have any, the latest first.
+    pub of: Vec<ThreadId>,
+}
+
+/// A Task that left its Project, and where it went.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct Went {
+    pub thread: ThreadId,
+    pub to: ProjectId,
+    /// The machine `to` is on, by its name, when it is another.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+}
+
+/// How much a Project's Threads use one account, a Harness entry, as its
+/// settings say it (ADR 0093, decision 6).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct AccountUse {
+    /// The entry's ID.
+    pub harness: String,
+    /// Its Threads now: those on it that are not archived.
+    pub threads: u32,
+    /// When its latest turn began, in milliseconds since the epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number", optional)]
+    pub last: Option<i64>,
+    /// Its turns that began since the time asked.
+    pub turns: u32,
 }

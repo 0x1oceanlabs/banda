@@ -207,12 +207,21 @@ const MOVES_UNREAD: ReadonlySet<Fact["kind"]> = new Set([
  * - a Thread of the list became an Arc, the main one or a Task again, or
  *   what an Arc's Person has not read may have moved: only the engine
  *   says which Arc is main and counts an Arc's unread messages and their
- *   sum (ADR 0187, decision 8).
+ *   sum (ADR 0187, decision 8);
+ * - the list's reader marked a Thread of it, which may move where it
+ *   stands for them, or the engine said where it stands for another
+ *   Person (#3425): only the engine reads where it stands for the reader.
  */
 export function readsAgain(state: ThreadList, event: Event): boolean {
   const fact = decodeFact(event)
   if (fact?.kind === "marks.moved" || fact?.kind === "thread.arrived")
     return true
+  const whose = fact && whoseIs(state, fact)
+  if (whose) {
+    const moves =
+      fact.kind === "thread.stands" ? whose === "another" : whose === "reader"
+    return moves && state.tasks.some((thread) => thread.id === event.subject)
+  }
   if (fact && (fact.kind === "thread.kind" || MOVES_UNREAD.has(fact.kind)))
     return state.tasks.some(
       (thread) =>
@@ -234,6 +243,34 @@ export function readsAgain(state: ThreadList, event: Event): boolean {
     fact?.kind === "thread.rewound" &&
     state.tasks.some((thread) => thread.id === fact.payload.thread)
   )
+}
+
+/** The Person's marks of a Thread, each a fact that names whose it is
+ * (#3425). */
+const MARKS: ReadonlySet<Fact["kind"]> = new Set([
+  "thread.seen",
+  "thread.unseen",
+  "thread.later",
+  "thread.woke",
+  "thread.woke_seen",
+  "thread.pinned",
+])
+
+/**
+ * Whose a mark or a `thread.stands` is, as the list follows them (#3425):
+ * its `reader`'s, whose marks the engine read it with, or `another`'s,
+ * which the list does not fold. None for any other fact, and for one
+ * said before marks named a Person or a list from an engine before that,
+ * which fold as they did.
+ */
+function whoseIs(
+  state: ThreadList,
+  fact: Fact
+): "reader" | "another" | undefined {
+  if (!MARKS.has(fact.kind) && fact.kind !== "thread.stands") return undefined
+  const person = "person" in fact.payload ? fact.payload.person : undefined
+  if (person === undefined || state.reader === undefined) return undefined
+  return person === state.reader ? "reader" : "another"
 }
 
 /**
@@ -283,7 +320,9 @@ export function applyThreads(state: ThreadList, event: Event): ThreadList {
 
 function applied(state: ThreadList, event: Event): ThreadList {
   const fact = decodeFact(event)
-  if (!fact) return state
+  // Another Person's marks, and where a Thread stands for them, are
+  // theirs (#3425).
+  if (!fact || whoseIs(state, fact) === "another") return state
   switch (fact.kind) {
     case "thread.started": {
       const { thread: id, title, harness = "", agent = "" } = fact.payload

@@ -260,6 +260,26 @@ pub fn whose(sql: &Connection, by: By, thread: ThreadId) -> Result<PersonId, Err
     }
 }
 
+/// The Person a list `by` reads is read for (#3425): its own; for `only`
+/// one Task, [`whose`] of it; for an Agent, the Person its own Task acts
+/// for; else the machine's owner. With no Person calling, each Task of a
+/// whole list is read for its own Person, and this is the owner.
+pub fn reader(
+    sql: &Connection,
+    by: By,
+    agent: Option<AgentId>,
+    only: Option<ThreadId>,
+) -> Result<PersonId, Error> {
+    let thread = match (only, agent) {
+        (Some(task), _) => Some(task),
+        (None, Some(agent)) => store::thread_of(sql, agent)?,
+        (None, None) => None,
+    };
+    thread.map_or(Ok(by.person.unwrap_or(by.owner)), |thread| {
+        whose(sql, by, thread)
+    })
+}
+
 /// The Arcs of `sql`, the Project `here`'s, but those in the Archive, each
 /// with the Person it acts for and its Agent (ADR 0185): what `wakes.rs`
 /// and `arcs.rs` read alike.
@@ -517,6 +537,25 @@ mod tests {
         assert!(plan.contains("agents_items_by_writer"), "{plan}");
         assert!(plan.contains("agents_items_by_answerer"), "{plan}");
         assert!(plan.contains("agents_items_by_editor"), "{plan}");
+    }
+
+    /// A list says whose marks it read (#3425): the calling Person's; an
+    /// Agent's, the Person its own Task acts for; a machine's word, the
+    /// owner's; and of one Task, whose marks of it are read.
+    #[test]
+    fn a_list_is_read_for_its_person_its_agent_s_person_or_the_owner() {
+        let sql = migrated();
+        let (owner, person, other) = (PersonId::new(), PersonId::new(), PersonId::new());
+        let agent = AgentId::new();
+        let theirs = task(&sql, Participant::Person(person), agent);
+        let read = |person, agent, only| reader(&sql, By { person, owner }, agent, only).unwrap();
+        assert_eq!(read(Some(other), None, None), other);
+        assert_eq!(read(Some(other), None, Some(theirs)), other);
+        // An Agent with no Task here reads as the machine does.
+        assert_eq!(read(None, Some(agent), None), person);
+        assert_eq!(read(None, Some(AgentId::new()), None), owner);
+        assert_eq!(read(None, None, None), owner);
+        assert_eq!(read(None, None, Some(theirs)), person);
     }
 
     /// A fall is said again once another was said after it: the last line

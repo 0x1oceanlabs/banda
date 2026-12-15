@@ -1502,15 +1502,6 @@ pub struct Sent {
     pub paused: Option<String>,
 }
 
-/// What an Agent that wrote into `thread` is told when its queue is held,
-/// since a stop, a Harness that ended or a restart: its message waits
-/// for that Task's Person.
-fn paused(sql: &rusqlite::Connection, thread: ThreadId) -> Result<Option<String>, Error> {
-    const PAUSED: &str = "That Task's queue is paused: the message waits there until its Person \
-                          lets it go on.";
-    Ok(store::held(sql, thread)?.then(|| PAUSED.to_owned()))
-}
-
 /// What `agents.fork` answers: the new Thread.
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
@@ -1578,7 +1569,8 @@ impl Agents {
                 store::left(sql)?
             };
             let asked = cards::asked(sql, &listing, author.agent())?;
-            Ok((threads, went, arcs::unread(sql, by)?, asked))
+            let reader = starters::reader(sql, by, author.agent(), only)?;
+            Ok((threads, went, (arcs::unread(sql, by)?, reader), asked))
         };
         let (at, (mut threads, went, arcs, asked)) = call.project().view(listed).await?;
         let mut cards = Vec::new();
