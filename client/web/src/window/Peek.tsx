@@ -51,8 +51,8 @@ export type Peeked = {
   project: ProjectId
   pane: PaneState
   fill: boolean
-  whole?: boolean
-  from?: HTMLElement | null
+  whole: boolean
+  from: HTMLElement | null
 }
 
 /** Quick Look's tile over the desk (ADR 0073, decision 7): one Pane, in
@@ -113,11 +113,11 @@ export function Peek({
   const onOpen = () =>
     shell.open(peek.pane, peek.project, { again: false, update: true })
   const keyFor = useKeyLabel()
-  const { project, pane, fill, whole = false, from = null } = peek
+  const { project, pane, fill, whole, from } = peek
   useQuickLookKeys(from, onOpen, onClose)
   // Where the block it shows stands among its Pane's, as the page draws
   // them now.
-  const place = lookPlace(from)
+  const place = whole ? lookPlace(from) : null
   // What the Pane says it shows, kept for the header while it peeks, and
   // while what peeks in its place is of its kind, which says its own; one
   // of another kind shows its own title, not this one's (#3641).

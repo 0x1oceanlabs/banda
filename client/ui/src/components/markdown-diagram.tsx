@@ -55,7 +55,7 @@ export function showDiagram(
     run(SHOW_DIAGRAM, {
       source,
       project,
-      ...(!keep && { peek: true, ...(whole && { whole }) }),
+      ...(!keep && { peek: true, whole }),
     })
 }
 

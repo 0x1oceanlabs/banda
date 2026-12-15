@@ -1,5 +1,11 @@
 import { type ArgsSchema, takes } from "./module"
 
+/** A verb's or an action's `whole`: its Quick Look over the whole window,
+ * as a chat's blocks open (#3671). */
+export const WHOLE = {
+  flag: "true, in Quick Look: over the whole window, as from a chat",
+} as const
+
 /**
  * One of Banda's verbs (ADR 0157): an outcome asked for without naming
  * who gives it, as a new Task. An action says the verb it answers
@@ -54,9 +60,7 @@ export const INTENTS = {
         project: "the Project it is in",
         line: { number: "the line to show, from 1" },
         peek: { flag: "true: in Quick Look, over the desk" },
-        whole: {
-          flag: "true, with peek: Quick Look over the whole window, as from a chat",
-        },
+        whole: WHOLE,
       },
       ["file"]
     ),
@@ -68,9 +72,7 @@ export const INTENTS = {
         source: "the diagram's Mermaid source",
         project: "the Project it is shown in",
         peek: { flag: "true: in Quick Look, over the desk" },
-        whole: {
-          flag: "true, in Quick Look: over the whole window, as from a chat",
-        },
+        whole: WHOLE,
       },
       ["source"]
     ),

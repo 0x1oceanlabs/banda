@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { TableIcon } from "lucide-react"
 import { csvOf, tableOf } from "@banda/ui/lib/markdown-tables"
 import { bytesIn, pickPreviewer, usePreviewers } from "@banda/ui/lib/previewers"
+import { WHOLE } from "@banda/ui/intents"
 import { type Action, takes } from "@banda/ui/module"
 import { definePane, type PaneProps, paneOf } from "@banda/ui/pane"
 import { Busy, peekOrKeep, Whole } from "../whole"
@@ -111,9 +112,7 @@ export const showTable: Action = {
       nth: { number: "which table of the message, from 0" },
       project: "the Project of its Task",
       keep: { flag: "true: as a Pane beside, not in Quick Look" },
-      whole: {
-        flag: "true, in Quick Look: over the whole window, as from a chat",
-      },
+      whole: WHOLE,
     },
     ["thread", "entry", "nth"]
   ),
