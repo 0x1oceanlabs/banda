@@ -87,11 +87,14 @@ export const showVisual: Action = {
       height: { number: "how tall the Agent said it is, in px" },
       project: "the Project of its Task",
       keep: { flag: "true: as a Pane beside, not in Quick Look" },
+      whole: {
+        flag: "true, in Quick Look: over the whole window, as from a chat",
+      },
     },
     ["visual", "title"]
   ),
   run: (window, args = {}) => {
-    const { visual, title, height, project, keep } = args
+    const { visual, title, height, project, keep, whole } = args
     if (typeof visual !== "string" || typeof title !== "string") return
     const tall = typeof height === "number" ? height : 0
     peekOrKeep(
@@ -103,7 +106,8 @@ export const showVisual: Action = {
         heights: [],
       }),
       project,
-      keep
+      keep,
+      whole
     )
   },
 }
@@ -124,6 +128,7 @@ export function visualOpener(
         title: visual.title,
         height: visual.height,
         project,
+        whole: true,
       })
   }
 }

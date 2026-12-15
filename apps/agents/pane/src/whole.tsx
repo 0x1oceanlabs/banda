@@ -77,16 +77,17 @@ export function Busy() {
   )
 }
 
-/** `pane` in Quick Look over the whole window, as a chat's block opens
- * (#3671), or with `keep` as a Pane beside, as ↵ keeps one from Quick
- * Look, in `project` where the action names one. */
+/** `pane` in Quick Look, over the whole window with `whole` as a chat's
+ * block opens (#3671), or with `keep` as a Pane beside, as ↵ keeps one
+ * from Quick Look, in `project` where the action names one. */
 export function peekOrKeep(
   window: WindowApi,
   pane: PaneState,
   project: JsonValue | undefined,
-  keep: JsonValue | undefined
+  keep: JsonValue | undefined,
+  whole: JsonValue | undefined
 ): void {
   const where = typeof project === "string" ? (project as ProjectId) : undefined
   if (keep === true) window.open(pane, where, { again: false })
-  else window.peek(pane, where, { whole: true })
+  else window.peek(pane, where, { whole: whole === true })
 }

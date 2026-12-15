@@ -111,11 +111,14 @@ export const showTable: Action = {
       nth: { number: "which table of the message, from 0" },
       project: "the Project of its Task",
       keep: { flag: "true: as a Pane beside, not in Quick Look" },
+      whole: {
+        flag: "true, in Quick Look: over the whole window, as from a chat",
+      },
     },
     ["thread", "entry", "nth"]
   ),
   run: (window, args = {}) => {
-    const { thread, entry, nth, project, keep } = args
+    const { thread, entry, nth, project, keep, whole } = args
     if (
       typeof thread !== "string" ||
       typeof entry !== "string" ||
@@ -124,6 +127,12 @@ export const showTable: Action = {
       nth < 0
     )
       return
-    peekOrKeep(window, paneOf(tablePane, { thread, entry, nth }), project, keep)
+    peekOrKeep(
+      window,
+      paneOf(tablePane, { thread, entry, nth }),
+      project,
+      keep,
+      whole
+    )
   },
 }

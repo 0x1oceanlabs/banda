@@ -16,13 +16,7 @@ import {
   PaneHeader,
   TileHeader,
 } from "@banda/ui/components/pane-header"
-import {
-  forgetLook,
-  isLooked,
-  lookPlace,
-  settleLook,
-  stepLook,
-} from "@banda/ui/components/look-buttons"
+import { lookPlace, stepLook } from "@banda/ui/components/look-buttons"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { FIELDS } from "@banda/ui/lib/keys"
 import type { Args } from "@banda/ui/module"
@@ -50,13 +44,15 @@ import type { Shell } from "./actions"
 import { useTop } from "./top"
 
 /** What peeks over the desk: a Pane of a Project, whether it fills the
- * desk, and whether it shows over the whole window, as a chat's blocks
- * open (`whole`, #3671), which has no fill of its own. */
+ * desk, whether it shows over the whole window, as a chat's blocks open
+ * (`whole`, #3671), which has no fill of its own, and the Quick Look
+ * button of the block that asked for it, if one did (`from`, #3654). */
 export type Peeked = {
   project: ProjectId
   pane: PaneState
   fill: boolean
   whole?: boolean
+  from?: HTMLElement | null
 }
 
 /** Quick Look's tile over the desk (ADR 0073, decision 7): one Pane, in
@@ -117,8 +113,11 @@ export function Peek({
   const onOpen = () =>
     shell.open(peek.pane, peek.project, { again: false, update: true })
   const keyFor = useKeyLabel()
-  const { project, pane, fill, whole = false } = peek
-  const place = useQuickLookKeys(pane, onOpen, onClose)
+  const { project, pane, fill, whole = false, from = null } = peek
+  useQuickLookKeys(from, onOpen, onClose)
+  // Where the block it shows stands among its Pane's, as the page draws
+  // them now.
+  const place = lookPlace(from)
   // What the Pane says it shows, kept for the header while it peeks, and
   // while what peeks in its place is of its kind, which says its own; one
   // of another kind shows its own title, not this one's (#3641).
@@ -254,11 +253,11 @@ export function Peek({
             <HeaderSlot>
               {header}
               <div className="pointer-events-none! flex min-h-0 flex-1 items-center gap-2 *:pointer-events-auto">
-                <Step by={-1} place={place} />
+                <Step by={-1} from={from} place={place} />
                 <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card bg-popover shadow-lift">
                   {body}
                 </div>
-                <Step by={1} place={place} />
+                <Step by={1} from={from} place={place} />
               </div>
             </HeaderSlot>
           </TileHeader>
@@ -288,9 +287,11 @@ export function Peek({
  * opened what it shows. */
 function Step({
   by,
+  from,
   place,
 }: {
   by: 1 | -1
+  from: HTMLElement | null
   place: ReturnType<typeof lookPlace>
 }) {
   if (!place) return null
@@ -303,7 +304,10 @@ function Step({
       title={`${name} · ${by < 0 ? "←" : "→"}`}
       className="shrink-0 rounded-full shadow-lift"
       disabled={by < 0 ? place.at <= 1 : place.at >= place.of}
-      onClick={() => stepLook(by)}
+      // It takes no focus: the keys stay where they were, as ← and →.
+      tabIndex={-1}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => stepLook(from, by)}
     >
       {by < 0 ? <ChevronLeftIcon /> : <ChevronRightIcon />}
     </Button>
@@ -317,7 +321,7 @@ function Step({
 const OWN_KEYS = [
   FIELDS,
   IN_PROGRAM,
-  "[data-takes-keys], a[href], button, summary, label, audio, video",
+  "[data-takes-keys], a[href], button, summary, label, audio, video, [role=dialog], [role=alertdialog]",
   ..."button link checkbox radio radiogroup switch tab tablist menu menubar menuitem menuitemcheckbox menuitemradio option listbox tree treeitem grid gridcell slider scrollbar searchbox toolbar"
     .split(" ")
     .map((role) => `[role=${role}]`),
@@ -328,53 +332,41 @@ const OWN_KEYS = [
  * ↵ keeps it as a Pane, Space closes it, and ← → step to the block before
  * or after the one it shows, in its Pane's order (`stepLook`). A control
  * keeps its own keys (`OWN_KEYS`), but the Quick Look button of the block
- * it shows. What it shows by another road has no steps (`settleLook`).
+ * it shows: the block that asked for it (`Peeked.from`); what another
+ * road shows has none, and no steps.
  */
 function useQuickLookKeys(
-  pane: PaneState,
+  from: HTMLElement | null,
   onOpen: () => void,
   onClose: () => void
 ) {
-  // Where the block it shows stands, read once the page has drawn it.
-  const [place, setPlace] = useState<ReturnType<typeof lookPlace>>(null)
-  useEffect(() => {
-    settleLook()
-    let live = true
-    queueMicrotask(() => live && setPlace(lookPlace()))
-    return () => {
-      live = false
-    }
-  }, [pane])
+  const step = useEffectEvent((by: 1 | -1) => stepLook(from, by))
+  const opener = useEffectEvent(
+    (target: Element) =>
+      target.closest("[data-quick-look]") === from && from !== null
+  )
   const keep = useEffectEvent(onOpen)
   const close = useEffectEvent(onClose)
   useEffect(() => {
     const keys: Record<string, () => boolean> = {
-      ArrowLeft: () => stepLook(-1),
-      ArrowRight: () => stepLook(1),
+      ArrowLeft: () => step(-1),
+      ArrowRight: () => step(1),
       Enter: () => (keep(), true),
       " ": () => (close(), true),
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing) return
+      if (event.isComposing) return
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
         return
       const target = event.target instanceof Element ? event.target : null
-      if (
-        target?.closest(OWN_KEYS) &&
-        !isLooked(target.closest("[data-quick-look]"))
-      )
-        return
+      if (target?.closest(OWN_KEYS) && !opener(target)) return
       if (!Object.hasOwn(keys, event.key) || !keys[event.key]!()) return
       event.preventDefault()
       event.stopPropagation()
     }
     window.addEventListener("keydown", onKey, true)
-    return () => {
-      window.removeEventListener("keydown", onKey, true)
-      forgetLook()
-    }
+    return () => window.removeEventListener("keydown", onKey, true)
   }, [])
-  return place
 }
 
 /** The room Quick Look's tile stands centred in: the middle beside the

@@ -426,7 +426,7 @@ export function SubagentBody({
             {/* A sub-agent's entries are its lane's, not its Thread's: its
                 tables are not found there again (`agents.task`). */}
             <TableLook look={null}>
-              <PaneLinks pane={{ run, runs, engine }} project={project}>
+              <PaneLinks pane={{ run, runs, engine }} project={project} whole>
                 <MarkdownFiles key={sub} host={files}>
                   <ThreadAroundProvider
                     engine={engine}

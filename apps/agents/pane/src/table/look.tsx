@@ -42,6 +42,6 @@ export function tablesThrough(
       entry,
       nth,
       project,
-      ...(keep && { keep: true }),
+      ...(keep ? { keep: true } : { whole: true }),
     })
 }
