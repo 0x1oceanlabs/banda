@@ -4,6 +4,7 @@
 //! rights its author has there. A call that reads there arrives so too,
 //! with no receipt (`ModuleProject::read_everywhere`, decision 4).
 
+use banda_kernel::access::GuestFor;
 use banda_kernel::{
     AgentId, Call, CommandId, Kernel, Kind, Module, ModuleProject, Participant, PersonId,
     ProjectId, ProjectSummary, Refusal, Right, Scope, decode,
@@ -544,7 +545,7 @@ impl Road {
             carried: Some(carried),
             ..banda_kernel::Caller::from(Participant::Person(self.owner))
                 .on(self.as_device)
-                .as_guest(self.nowhere, banda_kernel::access::GuestFor::Network)
+                .as_guest(self.nowhere, GuestFor::Network)
         };
         let answer = self
             .to
@@ -645,26 +646,19 @@ async fn a_command_for_a_project_of_another_machine_goes_by_the_road_and_its_ans
         from: here.id,
         author: Some(agent),
     };
-    let at_door = |network: bool, method: &'static str| {
+    let at_door = |of: GuestFor, method: &'static str| {
         let caller = banda_kernel::Caller {
             carried: Some(carried()),
             ..banda_kernel::Caller::from(Participant::Person(owner))
                 .on(arc_device)
-                .as_guest(
-                    ProjectId::new(),
-                    if network {
-                        banda_kernel::access::GuestFor::Network
-                    } else {
-                        banda_kernel::access::GuestFor::Module
-                    },
-                )
+                .as_guest(ProjectId::new(), of)
         };
         let to = Some(there.id);
         on_mac.answer_in(caller, method, to, None, None, None, json!({}))
     };
-    let more = at_door(true, "mail.peek").await.unwrap_err();
+    let more = at_door(GuestFor::Network, "mail.peek").await.unwrap_err();
     assert!(more.message.contains("needs more than Read"), "{more:?}");
-    let outside = at_door(false, "mail.count").await.unwrap_err();
+    let outside = at_door(GuestFor::Module, "mail.count").await.unwrap_err();
     assert_eq!(
         outside.message,
         "Only a machine of the Person's network brings a command of its Projects."

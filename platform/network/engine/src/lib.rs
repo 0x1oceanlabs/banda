@@ -91,7 +91,7 @@ pub use quiet::{Carried, Carry, Quiet, Quieted, Quieting};
 pub use served::Serving;
 pub use shown::{Shown, ShownDevice, ShownMachine};
 
-use banda_kernel::access::Role;
+use banda_kernel::access::{GuestFor, Role};
 use banda_kernel::api::APP_ORIGIN;
 use banda_kernel::devices::{self, Asked, Asking, Came, Device, Devices, NewMember};
 use banda_kernel::methods::Nothing;
@@ -1437,7 +1437,7 @@ impl Devices for Paired {
                 guest: Some(devices::Guest {
                     project: self.0.nowhere,
                     until: now_ms() + MEETS_FOR,
-                    of: banda_kernel::access::GuestFor::Network,
+                    of: GuestFor::Network,
                 }),
             });
         }
@@ -1452,9 +1452,10 @@ impl Devices for Paired {
                 guest: Some(devices::Guest {
                     project: guest.project,
                     until: guest.until,
-                    of: match guest.moves {
-                        true => banda_kernel::access::GuestFor::Project,
-                        false => banda_kernel::access::GuestFor::Module,
+                    of: if guest.moves {
+                        GuestFor::Project
+                    } else {
+                        GuestFor::Module
                     },
                 }),
             });
@@ -2855,11 +2856,7 @@ mod tests {
         );
         let held = known.guest.unwrap();
         assert_eq!((held.project, held.until), (work, guest.until));
-        assert_eq!(
-            held.of,
-            banda_kernel::access::GuestFor::Module,
-            "a Task's, as asked"
-        );
+        assert_eq!(held.of, GuestFor::Module, "a Task's, as asked");
         // It is no paired device: the list says it apart.
         assert!(paired.listed().is_empty());
         assert_eq!(paired.expected(), std::slice::from_ref(&guest));
@@ -2881,7 +2878,7 @@ mod tests {
         let task = paired.expect(expect(&arc, "arc", work), None, ann);
         assert!(task.unwrap().moves, "still the Project's move's");
         let of = |paired: &Paired| paired.device(guest.id).unwrap().guest.unwrap().of;
-        assert_eq!(of(&paired), banda_kernel::access::GuestFor::Project);
+        assert_eq!(of(&paired), GuestFor::Project);
         let elsewhere = paired
             .expect(expect(&arc, "arc", other), None, PersonId::new())
             .unwrap();
@@ -2891,7 +2888,7 @@ mod tests {
         // Kept: an engine that starts again still expects them.
         let reopened = Paired::open(state.path(), PersonId::new()).unwrap();
         assert_eq!(reopened.expected().len(), 2);
-        assert_eq!(of(&reopened), banda_kernel::access::GuestFor::Project);
+        assert_eq!(of(&reopened), GuestFor::Project);
 
         // Let go of, as its move ended or the Person removed it, its
         // sessions hear, and it is known no more.
