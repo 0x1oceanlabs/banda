@@ -215,8 +215,7 @@ pub struct WaitAsk {
     #[serde(default)]
     #[ts(as = "Option<bool>", optional)]
     off: bool,
-    /// What you will do then, one line of 200 characters at most: told
-    /// back to you as it ends. Asked again, a wait takes these or none.
+    /// What you'll do then, told back: one line, 200 chars at most.
     #[serde(default)]
     #[ts(optional)]
     to: Option<String>,

@@ -881,8 +881,7 @@ banda_kernel::methods! {
         /// the next. End your turn; never poll. `goes_on`: a turn of it goes
         /// on now. A Task you `send` answers by itself. Or a time (`at`,
         /// `after`, `every`; `off` ends them), which starts your turn,
-        /// unlike `later`. Nothing asked: reads your waits, as after a
-        /// summary.
+        /// unlike `later`. Nothing asked: your waits.
         command wait(WaitAsk) -> Waiting, Write, tool "wait";
         /// Marks that its Person saw a Thread wake by itself, or dismissed
         /// that it did (ADR 0074): its row no longer says it woke, and,
