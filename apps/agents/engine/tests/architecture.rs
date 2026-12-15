@@ -266,15 +266,7 @@ fn only_moving_names_a_tasks_rows() {
 /// The code of a file without its tests, as the one cutter cuts them,
 /// nor its comments.
 fn shipped(code: &str) -> String {
-    (cut::without_tests(code).into_iter())
-        .map(|line| match line.find("//") {
-            // A comment's, not a string's as "https://": after a space or
-            // at the start.
-            Some(at) if at == 0 || line[..at].ends_with(char::is_whitespace) => &line[..at],
-            _ => line,
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    cut::spoken(code).join("\n")
 }
 
 /// The paths a file names in its crate, each as its segments after

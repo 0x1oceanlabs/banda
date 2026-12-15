@@ -15,55 +15,58 @@
 /// is read across lines, raw ones too, so a brace or a `#[cfg(test)]`
 /// in one is none.
 pub fn without_tests(code: &str) -> Vec<&str> {
-    walk(code).into_iter().map(|(line, _, _)| line).collect()
+    walk(code).into_iter().map(|(line, ..)| line).collect()
 }
 
 /// The lines of `code` as it runs: without its tests, as
 /// [`without_tests`] cuts them, nor its comments' lines, `//` or
 /// `/* … */`; a string's line that starts so is kept.
 pub fn code(code: &str) -> Vec<&str> {
-    (walk(code).into_iter())
-        .filter(|(_, _, comment)| !comment)
-        .map(|(line, _, _)| line)
-        .collect()
+    running(code).map(|(line, ..)| line).collect()
 }
 
 /// The lines of [`code`], each without the comments beside its code: what
 /// runs, with its strings whole.
 pub fn spoken(code: &str) -> Vec<String> {
-    blanked(code, true)
+    running(code).map(|(_, text, _)| text).collect()
 }
 
 /// The lines of [`spoken`], each with what a string or a character holds
 /// blanked too: what is left is code alone, byte for byte where
 /// [`spoken`] has it.
 pub fn plain(code: &str) -> Vec<String> {
-    blanked(code, false)
-}
-
-/// The lines of [`code`] with their comments blanked, and what their
-/// strings hold unless `strings` stay.
-fn blanked(code: &str, strings: bool) -> Vec<String> {
-    (walk(code).into_iter())
-        .filter(|(_, _, comment)| !comment)
-        .map(|(line, mut at, _)| read(line, &mut at, strings).0)
+    running(code)
+        .map(|(line, _, mut at)| read(line, &mut at, false).0)
         .collect()
 }
 
-/// Each line [`without_tests`] keeps, with where it starts, in code, a
-/// string or a comment, and whether it is a comment's alone.
-fn walk(code: &str) -> Vec<(&str, Inside, bool)> {
+/// Each line of [`walk`] that is no comment's alone.
+fn running(code: &str) -> impl Iterator<Item = (&str, String, Inside)> {
+    walk(code)
+        .into_iter()
+        .filter(|(line, text, at)| !comment(line, text, *at))
+}
+
+/// Whether `line`, which starts `at` and reads as `text`, is a comment's
+/// alone: a blank one is if it starts in a comment.
+fn comment(line: &str, text: &str, at: Inside) -> bool {
+    text.trim().is_empty() && (matches!(at, Inside::Comment(_)) || !line.trim().is_empty())
+}
+
+/// Each line [`without_tests`] keeps, with its text as [`spoken`] has it
+/// and where it starts, in code, a string or a comment.
+fn walk(code: &str) -> Vec<(&str, String, Inside)> {
     let mut kept = Vec::new();
     let mut inside = Inside::Code;
     let mut lines = code.lines();
     while let Some(line) = lines.next() {
         let before = inside;
-        let (text, said) = read(line, &mut inside, true);
+        let (text, _) = read(line, &mut inside, true);
         let attribute = text.trim_start();
         let gated =
             attribute.starts_with("#[cfg(test)]") || attribute.starts_with("#[cfg(all(test,");
         if before.a_string() || !gated {
-            kept.push((line, before, said.comment));
+            kept.push((line, text, before));
             continue;
         }
         // Read again, as the item's first line.
@@ -76,7 +79,7 @@ fn walk(code: &str) -> Vec<(&str, Inside, bool)> {
             let before = inside;
             let (text, said) = read(line, &mut inside, true);
             // A comment's `;` or `,` ends nothing.
-            if said.comment {
+            if comment(line, &text, before) {
                 continue;
             }
             let code = after_attributes(&text);
@@ -88,7 +91,7 @@ fn walk(code: &str) -> Vec<(&str, Inside, bool)> {
             opened |= said.opens > 0;
             // The brace of the block around it: that line is not the item's.
             if !opened && depth < 0 {
-                kept.push((line, before, false));
+                kept.push((line, text, before));
                 break;
             }
             let end = text.trim_end();
@@ -128,14 +131,11 @@ pub fn after_attributes(line: &str) -> &str {
 /// a` is `fn a`, `pub(in crate::x) b: u8` is `b: u8`. Whether it was
 /// public, `pub` and no less, too.
 pub fn unveiled(line: &str) -> (bool, &str) {
-    let Some(rest) = line.strip_prefix("pub") else {
-        return (false, line);
-    };
-    match rest.split_once(") ") {
-        _ if rest.starts_with(' ') => (true, rest.trim_start()),
-        Some((_, rest)) if line.starts_with("pub(") => (false, rest.trim_start()),
-        _ => (false, line),
+    if let Some(rest) = line.strip_prefix("pub ") {
+        return (true, rest.trim_start());
     }
+    let scoped = (line.strip_prefix("pub(")).and_then(|rest| rest.split_once(") "));
+    (false, scoped.map_or(line, |(_, rest)| rest.trim_start()))
 }
 
 /// Whether `line` starts an item, a `fn`, an `impl`, a `mod`, a type and
@@ -185,51 +185,21 @@ impl Inside {
 }
 
 /// What a line holds in code: the braces it opens and closes, and the
-/// parentheses and square brackets it opens less those it closes. And
-/// whether it holds a comment and nothing else.
+/// parentheses and square brackets it opens less those it closes.
 #[derive(Default)]
 struct Said {
     opens: usize,
     closes: usize,
     brackets: isize,
-    comment: bool,
 }
 
 /// Reads `line` from where the line before left `inside`, and leaves it
-/// where this one ends.
-fn scan(line: &str, inside: &mut Inside) -> Said {
-    scan_into(line, inside, |_, _| {})
-}
-
-/// [`scan`], with `line` up to its `//`, its other comments blanked, and
-/// what a string or a character holds too unless `strings` stay.
+/// where this one ends: its text up to a `//`, its other comments blanked,
+/// and what a string or a character holds too unless `strings` stay. Each
+/// mark it looks for is ASCII, so it reads bytes: a byte of a wider
+/// character is never one.
 fn read(line: &str, inside: &mut Inside, strings: bool) -> (String, Said) {
-    let mut text = Vec::with_capacity(line.len());
-    let said = scan_into(line, inside, |bytes, part| match part {
-        Part::Code => text.extend_from_slice(bytes),
-        Part::Text if strings => text.extend_from_slice(bytes),
-        Part::Text | Part::Comment => text.extend(bytes.iter().map(|_| b' ')),
-    });
-    (String::from_utf8(text).unwrap(), said)
-}
-
-/// What a step of [`scan_into`] read: code, what a string or a character
-/// holds, or a comment.
-#[derive(PartialEq)]
-enum Part {
-    Code,
-    Text,
-    Comment,
-}
-
-/// [`scan`], giving `each` the bytes of every step and what they are, up
-/// to a `//`. Each mark it looks for is ASCII, so it reads bytes: a byte
-/// of a wider character is never one.
-fn scan_into(line: &str, inside: &mut Inside, mut each: impl FnMut(&[u8], Part)) -> Said {
-    let mut said = Said::default();
-    // Whether the line is a comment's, if a blank one, and whether any of
-    // it is no comment.
-    let (within, mut spoken) = (matches!(inside, Inside::Comment(_)), false);
+    let (mut text, mut said) = (Vec::with_capacity(line.len()), Said::default());
     let bytes = line.as_bytes();
     let word =
         |at: usize| bytes[at].is_ascii_alphanumeric() || bytes[at] == b'_' || bytes[at] >= 0x80;
@@ -309,15 +279,13 @@ fn scan_into(line: &str, inside: &mut Inside, mut each: impl FnMut(&[u8], Part))
             },
         }
         at += 1;
-        let part = match (was, *inside) {
-            (Inside::Comment(_), _) | (_, Inside::Comment(_)) => Part::Comment,
-            (Inside::Code, _) if !character => Part::Code,
-            _ => Part::Text,
-        };
-        let bytes = &bytes[begin..at.min(bytes.len())];
-        spoken |= part != Part::Comment && !bytes.trim_ascii().is_empty();
-        each(bytes, part);
+        let step = &bytes[begin..at.min(bytes.len())];
+        let comment = matches!(was, Inside::Comment(_)) || matches!(inside, Inside::Comment(_));
+        if !comment && (strings || (was == Inside::Code && !character)) {
+            text.extend_from_slice(step);
+        } else {
+            text.extend(std::iter::repeat_n(b' ', step.len()));
+        }
     }
-    said.comment = !spoken && (within || !line.trim().is_empty());
-    said
+    (String::from_utf8(text).unwrap(), said)
 }
