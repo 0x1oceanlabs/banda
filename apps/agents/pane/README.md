@@ -21,7 +21,8 @@ is ADR 0058.
 The transcript lets a row paint into the chat gutter so its rounded Plan
 highlight cannot cut off a letter or a focus ring. Quote and the button
 to the end paint their floating surface through the border. Quote follows
-the selection as the Pane resizes.
+the selection as the Pane resizes. It sits beside a paragraph’s last words
+if there is room, otherwise above the selection or, at the top, below it.
 
 ## A new entry
 

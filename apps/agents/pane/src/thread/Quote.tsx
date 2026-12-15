@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Button } from "@banda/ui/components/button"
 import { rangeMarkdown } from "@banda/ui/lib/markdown-copy"
 import { tileOf } from "@banda/ui/lib/tile"
@@ -65,6 +65,12 @@ export function QuoteSelection({
     }
   }, [area])
 
+  // Measure the actual pill before paint. Its type and padding follow the
+  // theme, independently of the zoom on the reply.
+  useLayoutEffect(() => {
+    if (shown && button.current) place(button.current, shown)
+  }, [shown])
+
   if (!shown) return null
   return (
     // It floats as the chat's popups do (ADR 0058), a pill.
@@ -73,7 +79,6 @@ export function QuoteSelection({
       variant="ghost"
       size="sm"
       className="absolute z-20 rounded-full bg-popover bg-clip-border text-popover-foreground shadow-float ring-1 ring-foreground/10 transition-colors hover:bg-accent dark:hover:bg-accent"
-      style={{ left: shown.x, top: shown.y }}
       // The selection stays while the button is pressed.
       onPointerDown={(event) => event.preventDefault()}
       onClick={() => {
@@ -140,10 +145,31 @@ export function unescaped(markdown: string): string {
     .join("\n")
 }
 
-type Selected = { text: string; x: number; y: number }
+type Selected = {
+  text: string
+  bounds: DOMRect
+  selection: DOMRect
+  column: DOMRect
+  end: DOMRect
+  right: number
+}
 
-/** The text selected in one reply in `box`, and where under its end the
- * button goes, inside the box; none for any other selection. */
+/** The space after a paragraph's last words is free. Never take space
+ * from the rest of a sentence, another table cell or a code block. */
+function roomAfter(range: Range): number {
+  const node = range.endContainer
+  const block = (node instanceof Element ? node : node.parentElement)?.closest(
+    "p, h1, h2, h3, h4, h5, h6"
+  )
+  if (!block) return 0
+  const tail = range.cloneRange()
+  tail.collapse(false)
+  tail.setEnd(block, block.childNodes.length)
+  if (Array.from(tail.getClientRects()).some((rect) => rect.width > 0)) return 0
+  return block.getBoundingClientRect().right
+}
+
+/** A selection inside one reply, while its end is still in view. */
 function selected(box: HTMLElement): Selected | undefined {
   const selection = window.getSelection()
   const text = selection?.toString().trim()
@@ -153,18 +179,61 @@ function selected(box: HTMLElement): Selected | undefined {
   if (!reply || reply !== replyOf(range.endContainer) || !box.contains(reply))
     return undefined
   const lines = range.getClientRects()
-  const end = lines[lines.length - 1] ?? range.getBoundingClientRect()
+  const end = lines[lines.length - 1]
   const bounds = box.getBoundingClientRect()
-  if (end.bottom < bounds.top || end.top > bounds.bottom) return undefined
-  const MARGIN = 8
+  if (!end || end.bottom < bounds.top || end.top > bounds.bottom)
+    return undefined
   return {
     text,
-    x: Math.max(
-      MARGIN,
-      Math.min(end.right - bounds.left - MARGIN, bounds.width - 96)
-    ),
-    y: Math.min(end.bottom - bounds.top + 4, bounds.height - 32),
+    bounds,
+    selection: range.getBoundingClientRect(),
+    column: reply.getBoundingClientRect(),
+    end,
+    right: roomAfter(range),
   }
+}
+
+/** Beside the end if it fits. Otherwise centre on the selection, above
+ * it unless the top of the Pane leaves room only below. */
+function place(
+  button: HTMLElement,
+  { bounds, selection, column, end, right }: Selected
+) {
+  const { width, height } = button.getBoundingClientRect()
+  const gap = 8
+  const beside = end.right + gap
+  // Stay below the preceding line even when the pill is taller than text.
+  const centre = (end.top + end.bottom - height) / 2
+  const line = selection.top < end.top ? Math.max(end.top, centre) : centre
+  const fits =
+    beside + width <= Math.min(right, bounds.right - gap) &&
+    line >= bounds.top + gap &&
+    line + height <= bounds.bottom - gap
+  const above = selection.top - gap - height
+  const x = fits ? beside : (selection.left + selection.right - width) / 2
+  const y = fits ? line : above >= bounds.top + gap ? above : end.bottom + gap
+  const top = Math.max(
+    bounds.top + gap,
+    Math.min(y, bounds.bottom - height - gap)
+  )
+  const limit = Math.min(column.right, bounds.right - gap) - width
+  let left = Math.max(
+    bounds.left + gap,
+    Math.min(Math.max(column.left, x), limit)
+  )
+  // Above the first line the work summary can be in the way. Leave its
+  // button clickable when there is space next to it in the same column.
+  if (!fits) {
+    const other = document
+      .elementsFromPoint(left, top + height / 2)
+      .find((el) => el !== button && el instanceof HTMLButtonElement)
+    if (other) {
+      const after = other.getBoundingClientRect().right + gap
+      if (after <= limit) left = after
+    }
+  }
+  button.style.left = left - bounds.left + "px"
+  button.style.top = top - bounds.top + "px"
 }
 
 function replyOf(node: Node): Element | null | undefined {
