@@ -46,6 +46,9 @@ test("the Task card keeps the last reply's actions in reach and each writer with
   await copy.focus()
   await expect(actions.first()).toHaveCSS("opacity", "1")
   await expect(actions.first().locator("time")).toHaveCSS("opacity", "1")
+  // The button hangs over the text edge. Its outer edge stays clickable.
+  await copy.hover({ position: { x: 2, y: 12 } })
+  await page.mouse.move(0, 0)
   await box.focus()
   await expect(actions.first()).toHaveCSS("opacity", "0")
   await replies.first().hover()
@@ -79,4 +82,44 @@ test("the Task card keeps the last reply's actions in reach and each writer with
   await expect.poll(aligned).toBeLessThan(1)
   await work.click()
   await expect(work).toHaveAttribute("aria-expanded", "true")
+})
+
+test("the Task card keeps the whole reply selectable and Quote in the Pane as it narrows", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await firstThread(page)
+  await composer.fill(
+    "Quote these words. " + "Another line of prose. ".repeat(9)
+  )
+  await composer.press("Enter")
+  await expect(page.locator("[data-quotable]")).toContainText(
+    "Quote these words."
+  )
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 815 })
+  const card = page.locator("[data-next-card]")
+  const reply = card.locator("[data-quotable]")
+  const quote = card.getByRole("button", { name: "Quote", exact: true })
+  await expect(reply).toBeVisible()
+  // The row's paint containment used to round off the first letter.
+  await expect
+    .poll(() =>
+      reply.evaluate((el) => {
+        const { left, top } = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(left + 1, top + 1))
+      })
+    )
+    .toBe(true)
+  await reply
+    .locator("p")
+    .first()
+    .evaluate((el) => document.getSelection()!.selectAllChildren(el))
+  // Paint behind the transparent border too, even over another line.
+  await expect(quote).toHaveCSS("background-clip", "border-box")
+  await quote.hover()
+  await expect(quote).toHaveCSS("background-clip", "border-box")
+  await page.setViewportSize({ width: 390, height: 815 })
+  await expect(quote).toBeInViewport({ ratio: 1 })
+  await quote.click()
+  await expect(card.locator("blockquote")).toContainText("Quote these words.")
 })

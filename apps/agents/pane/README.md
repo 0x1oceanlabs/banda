@@ -18,6 +18,11 @@ is ADR 0058.
 | `list/` | The Threads as the sidebar and the bar see them: rows, marks, seen. |
 | `settings/` | The module's settings and a Thread's own. |
 
+The transcript lets a row paint into the chat gutter so its rounded Plan
+highlight cannot cut off a letter or a focus ring. Quote and the button
+to the end paint their floating surface through the border. Quote follows
+the selection as the Pane resizes.
+
 ## A new entry
 
 When a Thread is to show something new:
