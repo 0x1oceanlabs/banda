@@ -225,8 +225,8 @@ static NO_HOOKS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
 /// `cell`'s folder, `folder` made empty the first time, by one thread: a
 /// test's threads each start their first git at once, and Windows refuses
-/// a folder made while another thread removes it, or removed while it is
-/// made, with "Access is denied" (#2548).
+/// a file removed while another thread removes it with "Access is denied"
+/// (#2548).
 #[cfg(windows)]
 fn once(
     cell: &std::sync::OnceLock<PathBuf>,
@@ -257,14 +257,36 @@ pub fn no_hooks_in(folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Makes `folder`, empty.
+/// Makes `folder`, empty. The folder itself stays where it is a folder:
+/// the temporary one is every process's that names none of its own, and
+/// a git of another process may name it meanwhile, which Windows refuses
+/// while it is removed (#2548). What stands in its place, a file or a
+/// link, goes, and never what a link leads to.
 #[cfg(windows)]
 fn emptied(folder: &Path) -> io::Result<()> {
-    match std::fs::remove_dir_all(folder) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        _ => {}
+    if std::fs::symlink_metadata(folder).is_ok_and(|found| !found.is_dir()) {
+        gone(folder)?;
     }
-    std::fs::create_dir_all(folder)
+    std::fs::create_dir_all(folder)?;
+    for entry in std::fs::read_dir(folder)? {
+        gone(&entry?.path())?;
+    }
+    Ok(())
+}
+
+/// Removes `path`, a folder with what is in it, or a file or a link
+/// itself; one gone already is gone.
+#[cfg(windows)]
+fn gone(path: &Path) -> io::Result<()> {
+    let removed = match std::fs::symlink_metadata(path) {
+        Ok(found) if found.is_dir() => std::fs::remove_dir_all(path),
+        // A link to a folder goes as a folder does on Windows.
+        _ => std::fs::remove_file(path).or_else(|_| std::fs::remove_dir(path)),
+    };
+    match removed {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
 }
 
 /// What the config is read for first, by git's lowercase names: every
@@ -960,6 +982,8 @@ mod tests {
         let wanted = dir.path().join("no-hooks");
         std::fs::create_dir_all(&wanted).unwrap();
         std::fs::write(wanted.join("left"), "a hook").unwrap();
+        std::fs::create_dir_all(wanted.join("hooks")).unwrap();
+        std::fs::write(wanted.join("hooks").join("pre-commit"), "a hook").unwrap();
         let cell = OnceLock::new();
         let threads = 16;
         let gate = Barrier::new(threads);
@@ -978,6 +1002,11 @@ mod tests {
         });
         assert!(named.iter().all(|folder| *folder == wanted), "{named:?}");
         assert_eq!(std::fs::read_dir(&wanted).unwrap().count(), 0);
+        // A file in its place goes, and the folder is made.
+        let file = dir.path().join("a-file");
+        std::fs::write(&file, "not a folder").unwrap();
+        emptied(&file).unwrap();
+        assert!(file.is_dir() && std::fs::read_dir(&file).unwrap().count() == 0);
     }
 
     /// macOS's wait for Apple's installer (#3359), with a stand-in for it
