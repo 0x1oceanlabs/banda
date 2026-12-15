@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import type { Engine, ProjectSummary } from "@banda/contract"
 import { HostsContext, KeptHosts, onDevice, useOurs } from "@banda/core/react"
 import { useProjects } from "@banda/ui/hooks/use-projects"
+import { useStatus } from "@banda/ui/hooks/use-status"
 import { Previewers } from "@banda/ui/lib/previewers"
 import {
   followNamed,
@@ -37,6 +38,9 @@ export function App({ engine }: { engine: Engine }) {
   const slots = useMemo(() => slotsOf(modules), [modules])
   // A Project added here shows at once, as the engine answered it.
   const { listed, put } = useProjects(engine)
+  // Away before it was ever reached: its own engine has not let this
+  // window in, and says why (P1-12).
+  const status = useStatus(engine)
   // The names it shows each host by, as this device last saw them, are
   // the device's to keep (ADR 0081, decision 1), and so is which machine
   // has each Project (ADR 0106, decision 1); this machine's own Projects
@@ -69,8 +73,15 @@ export function App({ engine }: { engine: Engine }) {
   )
 
   // Nothing drawn yet leaves the logo showing that the window starts
-  // (index.html).
-  if (listed.state === "loading") return null
+  // (index.html); away, why, in its place.
+  if (listed.state === "loading") {
+    const why = status.state === "away" ? engine.why?.message : undefined
+    return why ? (
+      <p role="alert" className="p-6 text-ui text-muted-foreground">
+        {why}
+      </p>
+    ) : null
+  }
   if (listed.state === "refused") {
     return (
       <p role="alert" className="p-6 text-ui text-muted-foreground">
