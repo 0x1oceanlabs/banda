@@ -25,7 +25,8 @@ pub use watching::{Changed, Watch};
 /// What the kernel alone takes of this layer, and shows no module again
 /// (#3391): a folder read beneath Banda's own through no link, a folder
 /// made, and the one watcher's folders. They were the kernel's own before
-/// the move, and only the kernel takes this crate.
+/// the move. Other crates take the rest of the layer (#3553); none names
+/// this door (`the_system_layer_is_beneath_banda_and_its_kernel_door_the_kernels`).
 pub mod kernel {
     pub use crate::host::beneath::{Dir, Found};
     pub use crate::host::made::folder_made;

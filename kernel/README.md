@@ -816,7 +816,8 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `working.rs` | How many Turns run on this host, so the engine keeps its machine awake (ADR 0097) |
 
 The system layer under the kernel is a crate of its own, `banda-system`
-in `kernel/system/` (#3391), which the kernel shows as before;
+in `kernel/system/` (#3391). A crate that uses it takes it itself, and
+the kernel shows none of its names (#3553);
 [its page](system/README.md) has its files.
 
 ## The command path
@@ -1047,7 +1048,10 @@ command (with its ID)
   file of `kernel/src` or `kernel/base/src` with its children's folder
   (`kernel-pub-items`, #3168): a module grows deeper behind what it
   shows, and a split that shows more rises it. The system layer's
-  modules have their own list (`system-pub-items`, #3391).
+  modules have their own list (`system-pub-items`, #3391), and the crates
+  that take the layer are a list that only falls (`system-takers`,
+  #3553), none of them but the kernel naming its door,
+  `banda_system::kernel`.
   Each check that reads Rust reads it without its tests by one cutter,
   `kernel/tests/cut/mod.rs`, which every crate's check takes in by
   `#[path]`: an item under `#[cfg(test)]` or `#[cfg(all(test, …))]` is cut
