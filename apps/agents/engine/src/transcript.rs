@@ -135,8 +135,13 @@ pub fn offered(
 /// What the Harness `said`, or what was kept `before` when it holds the
 /// same in another order: a Harness that says its commands again in a new
 /// order writes no offer (#3533).
-fn kept<T: Clone + PartialEq>(before: &[T], said: &[T]) -> Vec<T> {
-    let same = before.len() == said.len() && said.iter().all(|one| before.contains(one));
+fn kept<T: Clone + Ord>(before: &[T], said: &[T]) -> Vec<T> {
+    let sorted = |list: &[T]| {
+        let mut list = list.iter().collect::<Vec<_>>();
+        list.sort();
+        list
+    };
+    let same = before.len() == said.len() && sorted(before) == sorted(said);
     if same { before } else { said }.to_vec()
 }
 
@@ -1105,5 +1110,11 @@ mod tests {
         let said = ["init", "compact", "plan"];
         assert_eq!(kept(&before, &said), said);
         assert_eq!(kept(&before, &["compact", "review"]), ["compact", "review"]);
+        // As many of each, not only the same names.
+        let twice = ["compact", "compact", "init"];
+        assert_eq!(
+            kept(&twice, &["compact", "init", "init"]),
+            ["compact", "init", "init"]
+        );
     }
 }
