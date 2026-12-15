@@ -13,10 +13,11 @@ same PR.
   seconds to open (`SLOW_OPEN` in `kernel/src/project.rs`), its tables'
   steps and what the last boot left picked up, writes one `info` line in
   the engine's log, "a Project took long to open". The line holds the
-  Project's id and the times of the parts in milliseconds: `total_ms`,
-  `steps_ms`, `recovery_ms` (the outbox's) and `modules_ms` (each
-  module's `opened`). It holds no name, path or content. A quicker open
-  writes nothing (#3528).
+  Project's id and the times of the parts in milliseconds: `total_ms`;
+  `steps_ms`, its store opened with its tables' steps, and taken back to
+  the copy before an update where it is; `recovery_ms`, the outbox's;
+  and `modules_ms`, every module's `opened`. It holds no name, path or
+  content. A quicker open writes nothing (#3528).
 - **One program, `banda`.** `banda serve` runs the engine. It listens
   on 127.0.0.1 only, on the port it listened on last when that is free,
   and writes its port, a fresh secret, its build id, version, channel,

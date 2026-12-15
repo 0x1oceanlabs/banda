@@ -477,8 +477,9 @@ impl Project {
             for module in project.modules().iter() {
                 module.opened(project.module(module.name())).await?;
             }
+            let opened = opening.elapsed();
             project.store.fence_as_logged().await?;
-            Ok::<_, Error>((recovered, opening.elapsed()))
+            Ok::<_, Error>((recovered, opened))
         };
         let (recovered, opened) =
             crate::events::within(crate::events::Source::engine(), picked_up).await?;
