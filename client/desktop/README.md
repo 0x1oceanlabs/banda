@@ -24,8 +24,9 @@ page is one part of. A change to main changes this page in the same PR.
   a door it is added by (`hostAsk`, ADR 0152: from Banda's own origin, as
   a desktop, by this device's key), and nothing else, so the page holds
   no key and never the owner secret (P1-12, #3566). While it is not
-  paired, main tries again and says why in its log, and the page waits,
-  as while the engine starts. Only the page served for
+  paired, main tries again, and after one try (10 s at most) the page
+  shows this machine away in its words, with what to do, and asks again.
+  Only the page served for
   development (`pnpm --filter @banda/desktop dev`, Vite's own origin, in
   a window that is not packaged) has no key and gets the secret
   (`DevAt`), until #3577. The page is served from `app://banda` with a
