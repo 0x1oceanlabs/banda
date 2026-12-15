@@ -198,14 +198,16 @@ pub trait Mover: Send + Sync + 'static {
     /// Carries the file `file` to the machine `door` names as the move
     /// `id`, in pieces through its `projects.take_piece`, then lands it
     /// there by `projects.arrive`, asked `arrive`. Answers once it landed;
-    /// refused in words where it did not, or where that is not known.
+    /// refused in words where it did not, or where that is not known, with
+    /// whether `projects.arrive` was asked: where it was not, the Project
+    /// never landed there.
     async fn carry(
         &self,
         door: &Value,
         id: &str,
         file: &Path,
         arrive: Value,
-    ) -> Result<(), Refusal>;
+    ) -> Result<(), (Refusal, bool)>;
 
     /// Asks the machine `door` names `method` with `params`: a move asks
     /// whether it landed (`projects.landed`).

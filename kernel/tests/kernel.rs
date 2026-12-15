@@ -1459,7 +1459,7 @@ enum Cut {
     BeforeArrive,
     /// It arrived, and the answer was lost.
     AfterArrive,
-    /// The target answers nothing at all.
+    /// The target answers nothing at all, once asked to land it.
     Silent,
 }
 
@@ -1474,11 +1474,17 @@ struct Carrier {
 
 #[async_trait::async_trait]
 impl banda_kernel::Mover for Carrier {
-    async fn carry(&self, _: &Value, id: &str, file: &Path, arrive: Value) -> Result<(), Refusal> {
+    async fn carry(
+        &self,
+        _: &Value,
+        id: &str,
+        file: &Path,
+        arrive: Value,
+    ) -> Result<(), (Refusal, bool)> {
         use base64::Engine as _;
         let cut = *self.cut.lock().unwrap();
         if cut == Cut::Silent {
-            return Err(Refusal::conflict("the road is cut"));
+            return Err((Refusal::conflict("the road is cut"), true));
         }
         let project: ProjectId = serde_json::from_value(arrive["project"].clone()).unwrap();
         let guest = Caller::from(self.by).as_guest(project);
@@ -1490,18 +1496,22 @@ impl banda_kernel::Mover for Carrier {
             let took = self
                 .there
                 .call(guest.clone(), "projects.take_piece", None, command, piece);
-            took.await?;
+            took.await.map_err(|refused| (refused, false))?;
         }
         if cut == Cut::BeforeArrive {
-            return Err(Refusal::conflict("the road was cut before it arrived"));
+            return Err((
+                Refusal::conflict("the road was cut before it arrived"),
+                false,
+            ));
         }
         let command = Some(CommandId::new());
         (self
             .there
             .call(guest, "projects.arrive", None, command, arrive))
-        .await?;
+        .await
+        .map_err(|refused| (refused, true))?;
         match cut {
-            Cut::AfterArrive => Err(Refusal::conflict("the road was cut as it arrived")),
+            Cut::AfterArrive => Err((Refusal::conflict("the road was cut as it arrived"), true)),
             _ => Ok(()),
         }
     }
@@ -1614,8 +1624,9 @@ async fn a_project_moves_to_another_machine_by_its_method() {
     let all = json!(["first", "second", "third"]);
     assert_eq!(notes_of(&there, person, project.id).await, all);
     for machine in [a.path(), b.path()] {
-        let left = std::fs::read_dir(machine.join(".data/moves")).unwrap();
-        assert_eq!(left.count(), 0, "no move's file is left");
+        let left = walkdir(&machine.join(".data/moves"));
+        let files: Vec<_> = left.into_iter().filter(|path| path.is_file()).collect();
+        assert_eq!(files, Vec::<PathBuf>::new(), "no move's file is left");
     }
 }
 

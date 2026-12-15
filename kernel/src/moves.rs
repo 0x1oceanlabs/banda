@@ -119,7 +119,11 @@ impl Kernel {
                 held.push(refused.message);
             }
         }
-        let trusted = matches!(by, Participant::Person(_)) && project.summary().trusted;
+        let summary = project.summary();
+        let trusted = matches!(by, Participant::Person(_)) && summary.trusted;
+        if summary.scratch && !trusted {
+            held.push(crate::projects::SCRATCH_TRUSTED.to_owned());
+        }
         let mut moved = Moved {
             stays: self.stays()?,
             held,
@@ -152,23 +156,26 @@ impl Kernel {
         let epoch = (self.hand_off(to.project, to.to.clone(), to.name.clone(), by)).await?;
         moved.epoch = Some(epoch);
         let id = uuid::Uuid::new_v4().to_string();
-        let file = waiting(&self.moves(), to.project, &id);
-        sweep(&self.moves(), SystemTime::now());
-        // Nothing left here before the carry: the fence is lifted.
+        let file = self.outgoing()?.join(format!("{id}.banda"));
         let carried = match self.packed(&to, &project, trusted, (&id, &file)).await {
             Ok((arrive, left_out)) => {
                 moved.left_out = left_out;
                 mover.carry(&to.door, &id, &file, arrive).await
             }
-            Err(refused) => {
-                let _ = crate::host::remove_left(&file);
-                self.take_back(to.project, epoch, by).await?;
-                return Err(refused);
-            }
+            Err(refused) => Err((refused, false)),
         };
         let _ = crate::host::remove_left(&file);
-        let Err(cut) = carried else {
-            return Ok(moved);
+        let cut = match carried {
+            Ok(()) => return Ok(moved),
+            // Never asked to land, it is not there: the fence is lifted.
+            Err((cut, false)) => {
+                self.take_back(to.project, epoch, by).await?;
+                return Err(Refusal::conflict(format!(
+                    "The Project did not leave for {} ({}): it is here as it was.",
+                    to.name, cut.message
+                )));
+            }
+            Err((cut, true)) => cut,
         };
         match self.landed_there(&*mover, &to, epoch).await {
             Ok(true) => Ok(moved),
@@ -316,10 +323,21 @@ impl Kernel {
         self.projects_data.with_file_name("moves")
     }
 
+    /// Where the file of a move from here is made, emptied of what a move
+    /// before left: one move goes from here at a time (`moving`), and
+    /// what comes here waits apart, so neither's sweep takes the other's.
+    fn outgoing(&self) -> Result<PathBuf, Refusal> {
+        let out = self.moves().join("out");
+        let _ = crate::host::remove_all(&out);
+        banda_system::kernel::folder_made(&out).map_err(Error::from)?;
+        Ok(out)
+    }
+
     /// Drops what waits here of a move of `project`: its target said it
     /// never landed, so it never will.
-    pub(crate) fn unwaited(&self, project: ProjectId) {
-        others(&self.moves(), project, None);
+    pub(crate) async fn unwaited(&self, project: ProjectId) {
+        let moves = self.moves();
+        let _ = tokio::task::spawn_blocking(move || others(&moves, project, None)).await;
     }
 
     /// What carries a move, or why none is made here.
@@ -436,6 +454,10 @@ fn sweep(moves: &Path, now: SystemTime) {
         return;
     };
     for entry in entries.flatten() {
+        // A move from here is made apart, in a folder.
+        if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
+            continue;
+        }
         let written = entry.metadata().and_then(|meta| meta.modified());
         let old = written.is_ok_and(|at| now.duration_since(at).unwrap_or_default() >= DAY);
         if old {
