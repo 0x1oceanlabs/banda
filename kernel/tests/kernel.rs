@@ -1451,8 +1451,9 @@ async fn a_project_is_not_handed_on_while_an_effect_of_it_runs() {
 }
 
 /// What a Project's file abandoned of its outbox, each effect's module
-/// hears as the file's Project opens, once; the Project the file was made
-/// of hears nothing, and its effects still wait there (#3555).
+/// hears as the file's Project opens, once; one it cannot settle stays
+/// unheard, and the Project opens all the same. The Project the file was
+/// made of hears nothing, and its effects still wait there (#3555).
 #[tokio::test]
 async fn a_module_hears_once_what_a_projects_file_abandoned_as_it_lands() {
     let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1468,6 +1469,8 @@ async fn a_module_hears_once_what_a_projects_file_abandoned_as_it_lands() {
     let project = create(&here, owner, "Work").await;
     post(&here, owner, &project, "post", "a").await;
     post(&here, owner, &project, "notify", "b").await;
+    // One its module cannot settle stays unheard, and holds back nothing.
+    post(&here, owner, &project, "notify", "stuck").await;
     let file = a.path().join("work.banda");
     let made = std::fs::File::create(&file).unwrap();
     let whose = banda_kernel::SealedFor::Person(owner);

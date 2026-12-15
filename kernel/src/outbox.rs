@@ -393,7 +393,7 @@ pub(crate) async fn recover(project: &Arc<Project>) -> Result<(), Error> {
     }
     let unheard = project.store().read(unheard).await?;
     for claimed in unheard {
-        heard(project, claimed).await?;
+        heard(project, claimed).await;
     }
     Ok(())
 }
@@ -412,16 +412,18 @@ fn unheard(sql: &Connection) -> Result<Vec<Claimed>, Error> {
 
 /// Has the module of an effect abandoned in a Project's file write what
 /// that means here, once: it settles as the module hears it. One of a
-/// module this engine lacks stays unheard, for an engine that has it.
-async fn heard(project: &Arc<Project>, claimed: Claimed) -> Result<(), Error> {
-    let Some(module) = find(&project.modules(), &claimed.module).cloned() else {
-        tracing::warn!(module = %claimed.module, id = claimed.effect.id, "an effect of a module this engine lacks stays unheard");
-        return Ok(());
+/// module this engine lacks or has turned off, or whose module cannot
+/// write it, stays unheard, for a later open: it holds back nothing, and
+/// never the Project's opening.
+async fn heard(project: &Arc<Project>, claimed: Claimed) {
+    let (id, kept) = (claimed.effect.id, claimed.module.clone());
+    let Some(module) = find(&project.modules(), &kept).cloned() else {
+        tracing::warn!(module = %kept, id, "an effect of a module this Project does not run stays unheard");
+        return;
     };
-    let name = module.name();
-    project
+    let written = project
         .store()
-        .write(name, move |tx| {
+        .write(module.name(), move |tx| {
             let now = tx.now();
             let first = tx.kernel().execute(
                 "UPDATE kernel_outbox SET settled_at = ?1
@@ -433,7 +435,10 @@ async fn heard(project: &Arc<Project>, claimed: Claimed) -> Result<(), Error> {
             }
             Ok(())
         })
-        .await
+        .await;
+    if let Err(error) = written {
+        tracing::warn!(module = %kept, id, %error, "an effect its module cannot settle stays unheard");
+    }
 }
 
 /// Ends a run that was cut short: its module says whether the effect runs
