@@ -161,14 +161,10 @@ impl Chromium {
         Arc::new(Self::pinned(data, Pin::ours(), system()))
     }
 
-    /// As [`Chromium::of`], with a pin and a system of a test's own. Its
-    /// folder is named whole, links followed: AppArmor knows the program
-    /// by where it really is, so the profile names that path, and a data
-    /// folder reached through a link gets its sandbox too.
+    /// As [`Chromium::of`], with a pin and a system of a test's own.
     pub fn pinned(data: &Path, pin: Pin, system: Option<&'static str>) -> Chromium {
-        let folder = data.join("browser");
         Chromium {
-            folder: dunce::canonicalize(&folder).unwrap_or(folder),
+            folder: data.join("browser"),
             pin,
             system,
             apparmor: AppArmor::default(),
@@ -436,24 +432,16 @@ impl Chromium {
                 .is_ok_and(|said| said.trim() == "1")
     }
 
-    /// The browser folder as AppArmor knows the program in it: where its
-    /// version folder really is, a link followed, as a test lends one
-    /// (`lendChromium`); while it holds none, the nearest folder there is,
-    /// links followed, and the rest as named, so the profile `setup`
-    /// writes before the fetch still names it after.
+    /// The browser folder as AppArmor knows the program in it, which the
+    /// profile names: where its version folder really is, its links
+    /// followed, as a data folder reached by one or a version a test lends
+    /// (`lendChromium`); before the fetch, where it will be, so the profile
+    /// `setup` writes first still names it after.
     fn real_folder(&self) -> PathBuf {
-        if let Some(version) = dunce::canonicalize(self.folder.join(&self.pin.version))
+        let version = self.folder.join(&self.pin.version);
+        banda_kernel::Reach::resolve(&version, &version, false)
             .ok()
-            .and_then(|version| version.parent().map(Path::to_path_buf))
-        {
-            return version;
-        }
-        self.folder
-            .ancestors()
-            .find_map(|there| {
-                let rest = self.folder.strip_prefix(there).ok()?;
-                Some(dunce::canonicalize(there).ok()?.join(rest))
-            })
+            .and_then(|version| version.path().parent().map(Path::to_path_buf))
             .unwrap_or_else(|| self.folder.clone())
     }
 
