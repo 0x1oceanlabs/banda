@@ -260,6 +260,28 @@ pub struct ArcsUnread {
     pub of: Vec<ThreadId>,
 }
 
+/// How a Task reaches the Person who reads a list, as its turn ends or it
+/// asks (`rings.rs`, #3425).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "agents/")]
+pub enum Ring {
+    /// It calls them: a sound, a notice, a push.
+    #[default]
+    Rings,
+    /// They wrote in it, and it stays unread for them, with no call.
+    Unread,
+    /// They never wrote in it: no call and no mark.
+    Nothing,
+}
+
+impl Ring {
+    /// Whether it calls them, as a list leaves it unsaid.
+    pub fn rings(&self) -> bool {
+        *self == Ring::Rings
+    }
+}
+
 /// A Task that left its Project, and where it went.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]

@@ -69,6 +69,7 @@ mod queue;
 mod queued;
 mod retirements;
 mod rewinding;
+pub mod rings;
 mod rules;
 mod search;
 pub mod sending;
@@ -176,6 +177,8 @@ const FILE: banda_look::SettingsFile = banda_look::SettingsFile::of::<sending::A
             ("instructions", banda_look::Class::Shared),
             // Where a Task stands is the same on each of their devices.
             ("waits-in-inbox", banda_look::Class::Shared),
+            // Whom a Task calls too, on every machine (#3425).
+            ("rings", banda_look::Class::Shared),
         ],
     )
     .only_the_person(chosen_modes::only_the_person);
@@ -477,6 +480,12 @@ impl Agents {
     /// `agents.toml` says now: none, no bound.
     fn turns_a_day(&self) -> Option<u32> {
         (self.config.as_deref()).and_then(sending::turns_a_day)
+    }
+
+    /// Whom a Task calls of those who wrote in it, as its `agents.toml`
+    /// says now (#3425).
+    fn rings(&self) -> rings::Rings {
+        (self.config.as_deref()).map_or_else(Default::default, sending::rings)
     }
 
     /// This machine's `agents.toml`, for an engine that keeps settings.
@@ -1561,9 +1570,9 @@ impl Agents {
         // Cut after: the cards leave the archived out first, `waits` all but those that wait.
         let read = listing.limit.filter(|_| whole);
         // One Task's row or card reads that Task alone.
-        let only = listing.task;
+        let (only, rings) = (listing.task, self.rings());
         let listed = move |sql: &_| {
-            let threads = listing::listed(sql, &doing, (only, read), by)?;
+            let threads = listing::listed(sql, &doing, (only, read), (by, rings))?;
             let went = if only.is_some_and(|_| !short) {
                 Vec::new()
             } else {
@@ -1623,7 +1632,8 @@ impl Agents {
         let doing = self.live.doings().now(call.project().id());
         let (_, by) = marks::caller(&call);
         // One Task named is read alone, with the caller's own marks.
-        let listed = move |sql: &_| listing::listed(sql, &doing, (of.task, None), by);
+        let rings = self.rings();
+        let listed = move |sql: &_| listing::listed(sql, &doing, (of.task, None), (by, rings));
         let (_, threads) = call.project().view(listed).await?;
         let mut cards = self.cards_of(&call, &threads, of);
         // Read from another machine, each says this one.

@@ -15,6 +15,7 @@
 
 use crate::doing::AtWork;
 use crate::model::{Calls, Does, Fact, ListedThread, Stand, Stands, ThreadId, TurnState};
+use crate::rings::Rings;
 use crate::rules::later::{asleep, woke_by_itself};
 use crate::starters::{self, By};
 use crate::{counts, listing, plans, sending, store, write_fact};
@@ -54,7 +55,9 @@ const OPEN: Stands = Stands::at(Stand::Open);
 /// holds only what neither works nor asks; then what it asks, its work,
 /// its latest turn unseen, a wake, and a step that waits; and with none
 /// of these, it waits on what it waits on, if anything (ADR 0168,
-/// decision 1).
+/// decision 1). What it asks, its latest turn unseen and a step that
+/// waits are only for one it rings (`rings.rs`): for another they are not
+/// their turn.
 pub fn stands(thread: &ListedThread, now: i64, holds: bool) -> Stands {
     if (thread.later.as_ref()).is_some_and(|later| asleep(later, now)) {
         let does = match thread.asking.is_empty() {
@@ -69,7 +72,7 @@ pub fn stands(thread: &ListedThread, now: i64, holds: bool) -> Stands {
     if thread.is_archived() {
         return Stands::at(Stand::Archived);
     }
-    if !thread.asking.is_empty() {
+    if !thread.asking.is_empty() && thread.rung.rings() {
         return Stands::turn(Calls::Asking);
     }
     // A sub-agent at work after its turn ended keeps the Task at work
@@ -82,7 +85,10 @@ pub fn stands(thread: &ListedThread, now: i64, holds: bool) -> Stands {
         false => Stand::WaitsOn,
     };
     (ended(thread).or_else(|| woke_at(thread, now).map(|_| Calls::Woke)))
-        .or_else(|| (holds && plans::waits(&thread.thread.plan).is_some()).then_some(Calls::Held))
+        .or_else(|| {
+            let held = holds && thread.rung.rings() && plans::waits(&thread.thread.plan).is_some();
+            held.then_some(Calls::Held)
+        })
         .map_or(Stands::at(quiet), Stands::turn)
 }
 
@@ -92,7 +98,7 @@ pub fn stands(thread: &ListedThread, now: i64, holds: bool) -> Stands {
 /// a step of its Plan waits for them.
 fn ended(thread: &ListedThread) -> Option<Calls> {
     let latest = thread.latest.as_ref()?;
-    if thread.seen == Some(latest.turn) {
+    if thread.seen == Some(latest.turn) || !thread.rung.rings() {
         return None;
     }
     match latest.state {
@@ -209,17 +215,24 @@ const ANSWERED: [&str; 5] = [
 /// where the Tasks that change was about stand, and says those that moved
 /// since it last said: a change of several facts says the Task once, as
 /// it stands after it. As it starts, and when `agents.toml` in `config`
-/// changes what holds a Task, it looks at them all. With no folder, an
-/// engine that keeps no settings, a Plan that waits holds. It stops with
-/// its Project. A Task its Person marked is said again though it stands
-/// where it stood ([`ANSWERED`]).
+/// changes what holds a Task or whom it calls, it looks at them all. With
+/// no folder, an engine that keeps no settings, a Plan that waits holds.
+/// It stops with its Project. A Task its Person marked is said again
+/// though it stands where it stood ([`ANSWERED`]).
 pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
-    let holds_now = || config.as_deref().is_none_or(sending::waits_in_inbox);
+    // What holds a Task its Person's, and whom it calls (`rings.rs`).
+    let chosen_now = || {
+        let holds = config.as_deref().is_none_or(sending::waits_in_inbox);
+        (
+            holds,
+            (config.as_deref()).map_or_else(Default::default, sending::rings),
+        )
+    };
     let mut settings = match (heard.project(), config.as_deref()) {
         (Some(project), Some(config)) => follow(&project, config),
         _ => None,
     };
-    let mut holds = holds_now();
+    let mut chosen = chosen_now();
     let mut which = Which::All;
     let mut again: Vec<ThreadId> = Vec::new();
     let mut through: Option<i64> = None;
@@ -238,12 +251,12 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
                 person: None,
                 owner: crate::effects::banda(&project),
             };
-            let read = move |sql: &Connection| moved(sql, &look, &marked, (now, holds), by);
+            let read = move |sql: &Connection| moved(sql, &look, &marked, (now, chosen), by);
             match project.read(read).await {
                 Ok(moved) if moved.is_empty() => Ok(()),
                 Ok(_) => {
                     let (which, again) = (which.clone(), again.clone());
-                    let say = move |tx: &mut Tx<'_>| say(tx, &which, &again, holds, by);
+                    let say = move |tx: &mut Tx<'_>| say(tx, &which, &again, chosen, by);
                     project.write(say).await
                 }
                 Err(error) => Err(error),
@@ -271,13 +284,13 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
             () = changed(&mut settings) => Err(()),
         };
         if next.is_err() {
-            let now = holds_now();
-            which = if now == holds {
+            let now = chosen_now();
+            which = if now == chosen {
                 Which::Some(Vec::new())
             } else {
                 Which::All
             };
-            holds = now;
+            chosen = now;
             continue;
         }
         loop {
@@ -314,16 +327,21 @@ fn moved(
     sql: &Connection,
     which: &Which,
     again: &[ThreadId],
-    (now, holds): (i64, bool),
+    (now, (holds, rings)): (i64, (bool, Rings)),
     by: By,
 ) -> Result<Vec<(ThreadId, AgentId, Stands)>, Error> {
     let none = AtWork::new();
     let listed = match which {
-        Which::All => listing::listed(sql, &none, (None, None), by)?,
+        Which::All => listing::listed(sql, &none, (None, None), (by, rings))?,
         Which::Some(tasks) => {
             let mut listed = Vec::new();
             for task in tasks {
-                listed.extend(listing::listed(sql, &none, (Some(*task), None), by)?);
+                listed.extend(listing::listed(
+                    sql,
+                    &none,
+                    (Some(*task), None),
+                    (by, rings),
+                )?);
             }
             listed
         }
@@ -345,10 +363,10 @@ fn say(
     tx: &mut Tx<'_>,
     which: &Which,
     again: &[ThreadId],
-    holds: bool,
+    chosen: (bool, Rings),
     by: By,
 ) -> Result<(), Error> {
-    for (thread, agent, stands) in moved(tx.sql(), which, again, (tx.now(), holds), by)? {
+    for (thread, agent, stands) in moved(tx.sql(), which, again, (tx.now(), chosen), by)? {
         tx.sql().execute(
             "UPDATE agents_threads SET stands = ?2 WHERE id = ?1",
             params![thread, store::json(&stands)?],

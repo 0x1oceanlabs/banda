@@ -1574,6 +1574,13 @@ pub struct ListedThread {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<TurnId>,
+    /// How it reaches the Person who reads the list as its turn ends or
+    /// it asks (`rings.rs`, #3425): it calls them, stays unread for them,
+    /// or, as they never wrote in it, nothing, its latest turn read as
+    /// `seen`. Left out while it calls.
+    #[ts(optional, as = "Option<Ring>")]
+    #[serde(default, skip_serializing_if = "Ring::rings")]
+    pub rung: Ring,
     /// Of an Arc, how many messages its Agent wrote its Person in the
     /// turns after `seen` (ADR 0187, decision 8, `store::unread`); left
     /// out at 0, and for any other Task.

@@ -338,6 +338,7 @@ mod tests {
             waits: Vec::new(),
             later: None,
             seen: None,
+            rung: Default::default(),
             unread: 0,
             archived: None,
             pinned: None,
@@ -458,6 +459,49 @@ mod tests {
         // A Question of its own is no held message, and says no such word.
         assert!(!own.held_message);
         assert!(json!(own).get("held_message").is_none());
+    }
+
+    /// A Task that does not ring its reader (`rings.rs`, #3425) calls
+    /// them for nothing: what it asks, its turn's end and a step that
+    /// waits are not their turn. Its work and its wake still count.
+    #[test]
+    fn a_task_that_does_not_ring_its_reader_calls_them_for_nothing() {
+        let unrung = |thread: ListedThread| ListedThread {
+            rung: crate::model::Ring::Unread,
+            ..thread
+        };
+        let done = turn(thread("Done", 10), TurnState::Done, 5);
+        assert_eq!(counted(&done, 20, true), Some(Stands::turn(Calls::Done)));
+        assert_eq!(counted(&unrung(done.clone()), 20, true), None);
+        let failed = turn(thread("Failed", 10), TurnState::Failed, 5);
+        assert_eq!(counted(&unrung(failed), 20, true), None);
+        let asks = ListedThread {
+            asking: vec![Asking {
+                item: ItemId::new(),
+                title: "Go on?".to_owned(),
+                choices: Vec::new(),
+                asker: None,
+                held: None,
+            }],
+            ..turn(thread("Asks", 10), TurnState::Running, 5)
+        };
+        assert_eq!(counted(&asks, 20, true), Some(Stands::turn(Calls::Asking)));
+        assert_eq!(counted(&unrung(asks), 20, true), Some(WORKING));
+        let mut planned = done;
+        planned.thread.plan = vec![crate::model::TaskStep {
+            text: "Amend the ADR".into(),
+            state: crate::model::TaskStepState::Waits,
+            needs: None,
+            at: None,
+        }];
+        assert_eq!(counted(&unrung(planned), 20, true), None);
+        let threads = [unrung(turn(thread("Done", 10), TurnState::Done, 5))];
+        let projects = [ProjectThreads {
+            project: ProjectId::new(),
+            name: "banda",
+            threads: &threads,
+        }];
+        assert_eq!(AgentCounts::of(projects, 20, true), AgentCounts::default());
     }
 
     #[test]

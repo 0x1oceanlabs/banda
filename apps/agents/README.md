@@ -851,6 +851,23 @@ PR.
   move, in the engine's first write as it opens a Project
   (`marks::moved_in`), to the row of the Person each Task acts for, else
   the owner's, and the old columns are emptied.
+- **Whom a Task calls** (#3425, slice 2). One module says it,
+  `rings.rs`: `rung` gives each Person who wrote in a Task (its
+  messages, answers and edits, as `starters::AUTHORS` reads them;
+  another Task's Agent's as that Task's Person's, its own Agent's replies
+  as none) `Rings` or `Unread`, by `agents.toml`'s
+  `rings`: `last-writer` (the default) calls the one who wrote last,
+  `every-writer` each of them, `never` none. A Task no one known wrote
+  in is the owner's. A list says how a Task reaches its reader
+  (`rung`: left out where it calls them, `unread`, or `nothing`), and
+  `standing::stands` makes nothing of it their turn but where it calls:
+  what it asks, its turn's end and a step that waits stay unread for a
+  writer, with no call; one who never wrote sees no call and no mark,
+  its latest turn read as seen. The
+  bar's counts, the window's teller and the phone's push, which reads
+  the owner's line, follow it. One Person alone wrote last, and is
+  called as ever. An Arc's wake still goes to the Person the Task acts
+  for, and only when the Task calls them.
 - **A pin.** The Person pins a Task, or an Agent of a Project they
   trust does (`agents.pin`, the right `Manage`; #3205): its row and its
   card say since when (`pinned`, the host's time), and the new window
