@@ -314,6 +314,13 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     let listed = own.iter().map(|app| app.app.clone()).collect();
     let installed =
         banda_apps::Apps::new(own, places.installed()).serving(registry.clone(), node.clone());
+    // The road to other machines' doors, as their guest: a Task's carry
+    // and a Project's move go by it (ADR 0125; ADR 0184, decision 7).
+    let roads = crate::reach::Roads {
+        paired: paired.clone(),
+        config: places.config.clone(),
+        named: machine.named(),
+    };
     let builder = Kernel::builder(&places.root, &places.data, owner)
         .machine(places.machine())
         .named(machine.named())
@@ -328,6 +335,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         // A Project's file sealed to the Person's keys, which the
         // network's log says (ADR 0184, decision 5).
         .sealer(paired.clone())
+        .mover(roads.clone())
         .starters(apps::starters())
         .own(places.own())
         .passes(places.passes());
@@ -413,9 +421,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     carries.by(std::sync::Arc::new(crate::reach::Reach {
         kernel: kernel.clone(),
         owner,
-        paired: paired.clone(),
-        config: places.config.clone(),
-        named: machine.named(),
+        roads: roads.clone(),
     }));
 
     // And the network's log goes between its machines themselves (ADR

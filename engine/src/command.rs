@@ -417,8 +417,8 @@ mod tests {
 
     /// How many of Banda's methods each file of the CLI names by hand,
     /// from before a tool was a command by itself (ADR 0171, decision 3):
-    /// what starts, stops and reaches the engine, and what moves a Task,
-    /// are written so; a method an Agent or a Person asks for is a tool.
+    /// what starts, stops and reaches the engine, and what moves a Task
+    /// or a Project (#3064), are written so; a method an Agent or a Person asks for is a tool.
     /// The counts only fall.
     // list: cli-methods-by-hand
     const BY_HAND: &[(&str, usize)] = &[
@@ -432,7 +432,7 @@ mod tests {
         ("main.rs", 13),
         ("mcp.rs", 1),
         ("problems.rs", 3),
-        ("reach.rs", 16),
+        ("reach.rs", 18),
         ("status.rs", 2),
     ];
 

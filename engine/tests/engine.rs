@@ -2989,6 +2989,88 @@ fn the_engines_carry_a_task_at_work_to_another_machine_when_its_turn_ends() {
     administers(&devbox);
 }
 
+/// A Project moves to another machine of the Person's network by
+/// `projects.move_to`, on the road a Task's carry goes by: it lands there
+/// under its id with its Task and its folder's files, written to there,
+/// and here it is read, fenced; the guest leaves (ADR 0184, decision 7;
+/// #3064).
+#[cfg(unix)]
+#[test]
+fn the_engines_move_a_project_to_another_machine() {
+    let (arc, devbox) = (Places::new(), Places::new());
+    let path = ssh_to_this_machine(arc._dir.path());
+    let hosts = "[[hosts]]\nname = \"devbox\"\nssh = \"roma@devbox\"\n";
+    std::fs::write(arc.config.join("hosts.toml"), hosts).unwrap();
+    let (arc_engine, _arc_stdin, arc_runs) = arc.serve_with(&[("PATH", &path)]);
+    let (devbox_engine, _devbox_stdin, _) = devbox.serve();
+    let _ends = (Ends(arc_engine), Ends(devbox_engine));
+
+    // A Project on arc whose folder is a repository with a commit, which
+    // its file carries, and a Task at rest.
+    let made = arc.ok("projects.create", None, json!({ "name": "Work" }));
+    let (project, folder) = (
+        text(&made["id"]).to_owned(),
+        Path::new(text(&made["folder"])),
+    );
+    std::fs::write(folder.join("notes.md"), "kept").unwrap();
+    git(folder, &["init", "-q", "-b", "main"]);
+    git(folder, &["add", "notes.md"]);
+    git(folder, &["commit", "-qm", "First"]);
+    let hello = json!({ "harness": "fake", "text": "hello" });
+    let sent = arc.ok("agents.send", Some(&project), hello);
+    let task = text(&sent["task"]).to_owned();
+    let rested = common::wait_for(Duration::from_secs(30), || {
+        let view = arc.ok("agents.task", Some(&project), json!({ "thread": task }));
+        let turns = view["turns"].as_array()?;
+        turns
+            .iter()
+            .all(|turn| turn["state"] == "done")
+            .then_some(())
+    });
+    assert!(rested.is_some(), "its turn ended");
+
+    // The device the Person asks from has devbox expect arc for the
+    // Project, then asks arc to move it: a check first, which moves
+    // nothing.
+    let expect = json!({ "key": arc_runs["host_key"], "name": "arc", "project": project });
+    let expected = devbox.ok("network.expect", None, expect);
+    let door = json!({
+        "machine": "devbox", "host_key": expected["host_key"],
+        "device": expected["guest"]["id"], "project": project, "port": expected["port"],
+    });
+    let landed_at = devbox._dir.path().join("Moved");
+    let mut ask = json!({
+        "project": project, "to": expected["host_key"], "name": "devbox",
+        "seal": expected["seal"], "door": door, "folder": landed_at, "check": true,
+    });
+    let checked = arc.ok("projects.move_to", None, ask.clone());
+    assert_eq!(checked["held"], json!([]), "{checked}");
+    assert_eq!(checked["left_out"], json!([]), "its folder goes: {checked}");
+    assert_eq!(checked["epoch"], Value::Null, "a check moves nothing");
+    ask["check"] = json!(false);
+    let moved = arc.ok("projects.move_to", None, ask);
+    assert_eq!(moved["epoch"], json!(1), "{moved}");
+
+    // There: under its id, with its Task and its file, and written to.
+    let kept = std::fs::read_to_string(landed_at.join("notes.md")).unwrap();
+    assert_eq!(kept, "kept");
+    assert!(tasks(&devbox, &project).contains(&task));
+    let there = json!({ "thread": task, "text": "on devbox" });
+    devbox.ok("agents.send", Some(&project), there);
+    // Here: read, and fenced, in words that say where it went.
+    assert!(tasks(&arc, &project).contains(&task));
+    let late = json!({ "thread": task, "text": "late" });
+    let late = arc.call("agents.send", Some(&project), late);
+    assert_eq!(refusal(&late), "conflict", "{late:?}");
+    let words = refused(&late)["error"]["message"].to_string();
+    assert!(words.contains("moved to devbox"), "{words}");
+    let left = common::wait_for(Duration::from_secs(10), || {
+        let listed = devbox.ok("network.list", None, json!({}));
+        (listed["guests"] == json!([])).then_some(())
+    });
+    assert!(left.is_some(), "the guest left");
+}
+
 /// The last session `places`' fake Harness opened passes a method that
 /// needs `Administer`, as its Agent's shell runs `banda`: its Person is
 /// the machine's admin, in a Project they trust.

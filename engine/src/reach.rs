@@ -2,7 +2,9 @@
 //! 5): the Agents App's job keeps the ask and waits for the Task's rest
 //! (`banda_agents::moving`), and then asks this, which knows every App a
 //! move takes a step of. It takes ADR 0116's steps in their order
-//! ([`carry`]), by two roads:
+//! ([`carry`]), by two roads. A Project's move goes by the second
+//! ([`Roads`], the kernel's `Mover`: ADR 0184, decision 7), its pieces by
+//! the same loop as a Task's ([`send_pieces`]):
 //!
 //! - **Here**: one of this engine's own methods, as the one who asked,
 //!   by their rights then (#2937); an ask kept from before as the
@@ -44,6 +46,10 @@ const REACHING: Duration = Duration::from_secs(10 * 60);
 /// The wait between two tries to reach it.
 const AGAIN: Duration = Duration::from_secs(15);
 
+/// The most a moved Project's piece holds: what `projects.take_piece`
+/// takes, as `agents.take_piece` does a Task's.
+const PIECE: usize = 512 * 1024;
+
 /// Why a road did not come to the other machine's door.
 enum Unreached {
     /// Nothing answers there now, and the words say what was tried: it
@@ -58,6 +64,14 @@ enum Unreached {
 pub struct Reach {
     pub kernel: Arc<Kernel>,
     pub owner: PersonId,
+    pub roads: Roads,
+}
+
+/// The road to another machine's door, as this machine's guest there: a
+/// Task's carry goes by it, and a Project's move, as the kernel's
+/// `Mover`. It needs no kernel, so the kernel takes it as it is built.
+#[derive(Clone)]
+pub struct Roads {
     /// This machine's host key, which signs its `hello` as a guest.
     pub paired: Paired,
     /// Where `hosts.toml` is.
@@ -81,7 +95,7 @@ impl Guest {
         answer.await.map_err(|failure| match failure {
             Failure::Refused(refusal) => refusal,
             other => Refusal::app_unavailable(format!(
-                "The other machine went away as the Task was carried: {}",
+                "The other machine went away as it was carried: {}",
                 other.words()
             )),
         })
@@ -123,7 +137,7 @@ pub(crate) async fn tailnet(door: &str) -> Option<Box<dyn Pipe>> {
     tls(name, port).await.ok()
 }
 
-impl Reach {
+impl Roads {
     /// Says hello through ssh at the door `pipe` carries, by this
     /// machine's host key, as the guest `to` names. Not the lent hello,
     /// which a door's answer bounds: ssh's own connection, keys and login
@@ -137,7 +151,9 @@ impl Reach {
         let sign = self.paired.signer();
         Client::at_door(pipe, &kept, &*sign, "No door answers there.", Comes::Engine).await
     }
+}
 
+impl Reach {
     /// One method of this engine, in `project` seen in its Copy `copy`,
     /// where a Task works in one, as `caller`.
     async fn here(
@@ -154,7 +170,9 @@ impl Reach {
             .await?;
         Ok(answer.value)
     }
+}
 
+impl Roads {
     /// Comes to the door of `to` as its guest, by this machine's host
     /// key: by the network module's one go (the doors it said, then its
     /// key at the relay), then by this machine's own ssh.
@@ -303,7 +321,7 @@ fn bytes_of(data: &str) -> u64 {
 
 /// Comes to the other machine's door, trying again while it does not
 /// answer: a laptop wakes, a tailnet comes back.
-async fn reach(roads: &Reach, watch: &dyn Watch, to: &There) -> Result<Guest, Stayed> {
+async fn reach(roads: &Roads, watch: &dyn Watch, to: &There) -> Result<Guest, Stayed> {
     let until = tokio::time::Instant::now() + REACHING;
     loop {
         match roads.there(to).await {
@@ -315,6 +333,119 @@ async fn reach(roads: &Reach, watch: &dyn Watch, to: &There) -> Result<Guest, St
             Err(Unreached::Now(_)) => tokio::time::sleep(AGAIN).await,
         }
         watch.goes_on().await?;
+    }
+}
+
+/// Sends a packed file to the door, a piece at a time, each piece from
+/// `next` at its byte, by `method` asked `take` and the piece: until the
+/// piece that says no more comes. The one piece road of a Task's carry
+/// and a Project's move.
+async fn send_pieces<F, Pieced>(
+    door: &mut Guest,
+    watch: &dyn Watch,
+    method: &str,
+    take: Value,
+    mut next: F,
+) -> Result<(), Stayed>
+where
+    F: FnMut(u64) -> Pieced,
+    Pieced: std::future::Future<Output = Result<Piece, Refusal>>,
+{
+    let mut at = 0u64;
+    loop {
+        watch.goes_on().await?;
+        let piece = next(at).await?;
+        let size = bytes_of(&piece.data);
+        let mut take = take.clone();
+        (take["at"], take["data"]) = (json!(at), json!(piece.data));
+        door.call(method, take).await?;
+        at += size;
+        watch.carried(size);
+        if !piece.more {
+            return Ok(());
+        }
+    }
+}
+
+/// The piece of the file at `path` from byte `at`, as `agents.packed`
+/// answers one of a Task's: 512 KiB at most.
+async fn piece_of(path: PathBuf, at: u64) -> Result<Piece, Refusal> {
+    use base64::Engine as _;
+    use std::io::{Read, Seek, SeekFrom};
+    let read = tokio::task::spawn_blocking(move || -> std::io::Result<Piece> {
+        let mut file = std::fs::File::open(&path)?;
+        let size = file.metadata()?.len();
+        file.seek(SeekFrom::Start(at.min(size)))?;
+        let mut piece = Vec::with_capacity(PIECE);
+        file.take(PIECE as u64).read_to_end(&mut piece)?;
+        Ok(Piece {
+            more: at.saturating_add(piece.len() as u64) < size,
+            data: base64::engine::general_purpose::STANDARD.encode(piece),
+        })
+    });
+    let read = read.await.map_err(|_| Refusal::internal())?;
+    read.map_err(|error| {
+        tracing::warn!(%error, "a moved Project's file was not read");
+        Refusal::internal()
+    })
+}
+
+/// A Project's move, which no Person cancels while it is carried: the
+/// kernel's `projects.move_to` waits for it whole.
+struct Steady;
+
+#[async_trait::async_trait]
+impl Watch for Steady {
+    async fn goes_on(&self) -> Result<(), Stayed> {
+        Ok(())
+    }
+    fn carrying(&self, _: u64) {}
+    fn carried(&self, _: u64) {}
+    fn arriving(&self) {}
+}
+
+/// How a refused carry is said to the kernel.
+fn refused(stayed: Stayed) -> Refusal {
+    match stayed {
+        Stayed::Cannot(why) => Refusal::conflict(why),
+        Stayed::Cancelled => Refusal::conflict("The move was cancelled."),
+    }
+}
+
+/// A Project's move to another machine of the Person's network (ADR
+/// 0184, decision 7; #3064): the kernel packs its file and fences it, and
+/// this carries the file by the road a Task's carry goes by, as the guest
+/// the target's `network.expect` named in the Project (`door` is the
+/// [`There`] it answered), and lands it there.
+#[async_trait::async_trait]
+impl banda_kernel::Mover for Roads {
+    async fn carry(
+        &self,
+        door: &Value,
+        id: &str,
+        file: &std::path::Path,
+        arrive: Value,
+    ) -> Result<(), Refusal> {
+        let to: There = said(door.clone())?;
+        let mut door = reach(self, &Steady, &to).await.map_err(refused)?;
+        let next = |at| piece_of(file.to_owned(), at);
+        let take = json!({ "project": to.project, "move": id });
+        let sent = send_pieces(&mut door, &Steady, "projects.take_piece", take, next);
+        sent.await.map_err(refused)?;
+        door.call("projects.arrive", arrive).await?;
+        let _ = door.call("network.leave", json!({})).await;
+        Ok(())
+    }
+
+    /// Asks once, with no wait for a machine away: the kernel reads
+    /// silence as silence.
+    async fn ask(&self, door: &Value, method: &str, params: Value) -> Result<Value, Refusal> {
+        let to: There = said(door.clone())?;
+        let mut door = self.there(&to).await.map_err(|unreached| match unreached {
+            Unreached::Refused(refusal) => refusal,
+            Unreached::Now(why) => Refusal::app_unavailable(why),
+        })?;
+        door.call(method, params).await
     }
 }
 
@@ -343,7 +474,7 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
         }
         return Ok(());
     };
-    let mut door = reach(roads, watch, to).await?;
+    let mut door = reach(&roads.roads, watch, to).await?;
 
     // The two keep a Task the same way, or nothing is packed.
     let ours = here(from, None, "agents.keeps", json!({})).await?;
@@ -409,20 +540,13 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
     watch.carrying(packed.size + folder.as_ref().map_or(0, |folder| folder.size));
     let parts = [folder.as_ref().map(|_| "folder"), Some("thread")];
     for part in parts.into_iter().flatten() {
-        let mut at = 0u64;
-        loop {
-            watch.goes_on().await?;
+        let next = |at: u64| {
             let ask = json!({ "move": id, "part": part, "at": at });
-            let piece: Piece = said(here(from, None, "agents.packed", ask).await?)?;
-            let size = bytes_of(&piece.data);
-            let take = json!({ "move": id, "part": part, "at": at, "data": piece.data });
-            door.call("agents.take_piece", take).await?;
-            at += size;
-            watch.carried(size);
-            if !piece.more {
-                break;
-            }
-        }
+            let packed = here(from, None, "agents.packed", ask);
+            async move { said::<Piece>(packed.await?) }
+        };
+        let take = json!({ "move": id, "part": part });
+        send_pieces(&mut door, watch, "agents.take_piece", take, next).await?;
     }
     watch.goes_on().await?;
     // From here the other machine changes: it goes through.
@@ -439,7 +563,7 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
     }
     let copy = landed.as_ref().and_then(|landed| landed.copy.as_deref());
     let unpack = json!({
-        "move": id, "sha256": packed.sha256, "from": roads.named(), "on": to.machine,
+        "move": id, "sha256": packed.sha256, "from": roads.roads.named(), "on": to.machine,
         "folder": folder.is_some(), "copy": copy, "listening": listening,
     });
     if let Err(refusal) = door.call("agents.unpack_task", unpack).await {
