@@ -96,7 +96,9 @@ fn the_kernel_names_no_module() {
 /// The words of the product, plural too: what the kernel would know of the
 /// work its Apps do, where it gives mechanisms and no rule of the product
 /// (ADR 0189, decision 7).
-const PRODUCT_WORDS: [&str; 18] = [
+/// `arc` is none of them: it is Rust's `Arc` too. An Arc's Memory is the
+/// agents App's (#3626), and the kernel never names it.
+const PRODUCT_WORDS: [&str; 20] = [
     "thread",
     "threads",
     "task",
@@ -115,6 +117,8 @@ const PRODUCT_WORDS: [&str; 18] = [
     "terminals",
     "claude",
     "codex",
+    "memory",
+    "memories",
 ];
 
 /// What Rust and the kernel's libraries call so, which names no part of

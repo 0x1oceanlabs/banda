@@ -254,6 +254,8 @@ pub async fn start(
     let ending = match work(live, run, harnesses, &project, &turn, message, settings).await {
         Ok(ending) | Err(ending) => ending,
     };
+    // An Arc's day log takes a line, and fails nothing (#3626).
+    crate::memory::logged(&project, &turn, ending.state).await;
     // Written as the outbox records the turn's end, and tried again with
     // it. An ending that comes after the turn ended changes nothing.
     Outcome::done_writing(move |tx| {
@@ -623,9 +625,9 @@ async fn work(
         })
         .await
         .map_err(|e| unplanned(plain(e)))?
-        .map(|summary| (summary.harness, summary.copy))
+        .map(|summary| (summary.harness, summary.copy, !summary.kind.is_task()))
         .ok_or_else(|| unplanned("There is no such Task.".to_owned()))?;
-    let (harness_id, copy) = harness_id;
+    let (harness_id, copy, arc) = harness_id;
     let there =
         (works_in(project, copy.as_deref()).await).map_err(|refused| unplanned(refused.message))?;
     let folder = there.folder();
@@ -688,9 +690,18 @@ async fn work(
     // It is told Banda's facts and where its Task is (ADR 0165).
     // What it was told, kept for its details once it opened (ADR 0165,
     // decision 6).
+    // An Arc is told its Memory too, and has its folder as a root.
+    let mut roots = kept::roots(project.data());
+    let memory = match arc {
+        true => Some(crate::memory::told(project.data().to_owned(), thread).await),
+        false => None,
+    };
+    roots.extend(crate::memory::hole(project.data()).filter(|_| arc));
     let mut read = None;
     let banda = |prompted| {
-        let (reach, told) = live.banda(&there, turn.agent, thread, &harness.id, prompted)?;
+        let memory = memory.as_deref();
+        let (reach, told) =
+            live.banda(&there, turn.agent, thread, &harness.id, prompted, memory)?;
         read = Some(told);
         Some(reach)
     };
@@ -698,7 +709,7 @@ async fn work(
         .session(
             thread,
             &folder,
-            &kept::roots(project.data()),
+            &roots,
             earlier.as_ref(),
             &kin,
             banda,

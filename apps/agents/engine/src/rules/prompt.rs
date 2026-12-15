@@ -87,7 +87,7 @@ pub fn told(at: &Where<'_>, signs: Signs, words: Option<&str>, project: Option<&
 /// `name` in quotes, as it is written but for what would end it or its
 /// line: a quote or backslash escaped, and a character that does not show
 /// as itself ([`hidden`]) left out, as a name is cleaned.
-fn quoted(name: &str) -> String {
+pub(crate) fn quoted(name: &str) -> String {
     let mut text = String::from('"');
     for c in name.chars() {
         match c {

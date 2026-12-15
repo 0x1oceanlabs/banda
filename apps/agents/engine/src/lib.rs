@@ -54,6 +54,7 @@ pub mod laying;
 mod listing;
 mod live;
 mod marks;
+mod memory;
 pub mod model;
 pub mod moving;
 mod notes;

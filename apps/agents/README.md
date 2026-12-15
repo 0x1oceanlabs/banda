@@ -73,6 +73,21 @@ PR.
   archived, by the Person or a window's marks, nor deleted
   (`rules/archive.rs`); put off, it may be.
 
+- **An Arc keeps a Memory of its own** (ADR 0185, decision 4; ADR 0156;
+  `memory.rs`, #3626), its folder `memory/arcs/<arc>/` in the Project's
+  data, by the Arc's ID. As its session opens, it is told its
+  `MEMORY.md` (up to `memory::INDEX_MOST`, 8,000 characters, cut at a
+  line), under a heading that says these are notes from files, not its
+  Person's or Banda's word. As each of its turns ends, Banda adds a line
+  to `log/<date>.md`: when, what opened the turn, and the first line of
+  the reply. Its topic files are the Agent's. A file there that is
+  missing, not text or a link is read as nothing, and fails no start or
+  end. The folder outlives the Arc turned back or deleted. A Project's
+  move or backup carries it, and an Arc moved alone does not yet (#3627).
+  The Harness's process is the Project's, so its fence hole is the whole
+  `memory/arcs/`: that an Arc writes only its own folder is held by the
+  words it is told alone (#3628).
+
 - **A Task at its Person's turn wakes their Arcs** (ADR 0185, decisions
   6 and 7; `wakes.rs`). The listener `arc-wakes` hears `thread.stands`;
   where `counts::for_person` holds, it queues the effect `wake-arcs` in
