@@ -33,11 +33,8 @@ export function MarkdownTable({ children }: { children?: ReactNode }) {
   useLayoutEffect(() => {
     const drawn = table.current
     if (!drawn) return
-    const rows = [...drawn.tBodies].reduce(
-      (sum, body) => sum + body.rows.length,
-      0
-    )
-    const columns = drawn.rows[0]?.cells.length ?? 0
+    const rows = drawn.querySelectorAll("tbody > tr").length
+    const columns = drawn.querySelector("tr")?.children.length ?? 0
     if (rows !== size.rows || columns !== size.columns)
       setSize({ rows, columns })
   })
