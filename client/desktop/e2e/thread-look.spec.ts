@@ -26,6 +26,8 @@ test("Quick Look steps through a reply's picture, table and diagram on ← →, 
       `![a dot](${join(project, "dot.png")})`,
       "| A | B |\n|---|---|\n| 1 | 2 |",
       "```mermaid\ngraph TD; A-->B\n```",
+      // A line after it, so the composer's fence closes before the end.
+      "That is all.",
     ].join("\n\n")
   )
   await composer.press("Enter")
