@@ -430,7 +430,7 @@ fn shown(written: Result<(), Error>) {
 /// Why a message queued as a Project's file was made is not sent from
 /// the Project restored or moved from it (#3555, #3653): whether the
 /// Project it came from sent it is not known here.
-pub const ABANDONED: &str = "this Project came from a file, restored or moved, and what waited \
+const ABANDONED: &str = "this Project came from a file, restored or moved, and what waited \
                              to go as the file was made is not sent from here; send it again if \
                              it still matters";
 
