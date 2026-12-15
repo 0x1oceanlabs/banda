@@ -180,6 +180,11 @@ impl World {
     ) -> (Arc<Kernel>, Asks) {
         let environment = Recorded::new(Local).saying(fence);
         let asks = environment.asks();
+        // A new Project is trusted unless its folder looks like another's
+        // code, and that looks above it up to its repository's top. This is
+        // the top here: what another program leaves in the shared temp
+        // folder, as a `.git` and a `.mcp.json`, is not read (#3611).
+        std::fs::create_dir_all(root.join(".git")).unwrap();
         let kernel = Kernel::builder(root, root.join(".data"), owner)
             .machine(root.join(".machine"))
             .environment(environment)
