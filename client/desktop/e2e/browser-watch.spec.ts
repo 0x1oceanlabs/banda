@@ -407,13 +407,29 @@ test("the Person acts in arc's tab from the Pane and from the Task's card: a cli
     .toBe("git clone arc")
   // The address takes the focus with its whole text selected, so the
   // first key replaces it, however soon it comes (#3602).
+  /** Waits for the address's whole text to be selected. */
+  const selectedWhole = () =>
+    expect
+      .poll(() =>
+        address.evaluate(
+          (input: HTMLInputElement) =>
+            input.selectionStart === 0 &&
+            input.selectionEnd === input.value.length
+        )
+      )
+      .toBe(true)
   await expect(address).not.toBeFocused()
   await address.focus()
+  await selectedWhole()
   await shown.keyboard.press("ControlOrMeta+V")
   await expect(address).toHaveValue("git clone arc")
   await shown.screenshot({ path: "test-results/browser-watch-copied.png" })
   await shown.keyboard.press("Escape")
   await expect(address).toHaveValue(`${host}/`)
+  // So does a click, whose caret comes after the focus (#3623).
+  await address.click()
+  await selectedWhole()
+  await shown.keyboard.press("Escape")
 
   // The Agent drives it: Stop stops it there, in the window's words,
   // until the Person lets it drive again. The Pane's pill and the Task's

@@ -605,8 +605,12 @@ function Browser({
   // The browser's keys (ADR 0071, decision 1): its scope is its tile,
   // and each of its tabs' pages, as a key may come from one out of sight.
   const does = (key: Does) => {
-    if (key === "address") address.current?.focus()
-    else if (isTabKey(key)) {
+    // The address takes the focus with its whole text selected, and
+    // selects it again where it has the focus already (#3623).
+    if (key === "address") {
+      address.current?.focus()
+      address.current?.select()
+    } else if (isTabKey(key)) {
       // A machine's tab closes on its machine, as by its button, and not
       // under an Agent's hands.
       if (key === "tab-close" && machine !== undefined) {
@@ -1212,7 +1216,11 @@ function Address({
   onLeave: () => void
 }) {
   const [editing, setEditing] = useState<string | null>(null)
+  /** Whether a press gives the address the focus, and no key or change
+   * came since: its lift then selects it whole again (#3623). */
+  const fresh = useRef(false)
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    fresh.current = false
     const leaving = event.key === "Escape"
     if (!leaving && !(event.key === "Enter" && editing?.trim())) return
     event.preventDefault()
@@ -1234,21 +1242,33 @@ function Address({
       onFocus={(event) => {
         // The whole address is written in and selected at once, before a
         // key can come: React then finds it written and leaves it, and
-        // the selection with it (#3602). A click puts its caret after
-        // the focus, so it is selected again a frame later, while the
-        // address still has the focus (select() takes it too) and no key
-        // has changed it.
+        // the selection with it (#3602).
         const input = event.currentTarget
         input.value = url
         input.select()
         setEditing(url)
-        requestAnimationFrame(() => {
-          if (document.activeElement === input && input.value === url)
-            input.select()
-        })
       }}
-      onBlur={() => setEditing(null)}
-      onChange={(event) => setEditing(event.target.value)}
+      onMouseDown={(event) => {
+        fresh.current =
+          document.activeElement !== event.currentTarget || !document.hasFocus()
+      }}
+      onMouseUp={(event) => {
+        // The click that gave the focus put its caret after it: the whole
+        // address is selected again, unless the press was dragged over a
+        // part of it.
+        const input = event.currentTarget
+        const caret = input.selectionStart === input.selectionEnd
+        if (fresh.current && caret) input.select()
+        fresh.current = false
+      }}
+      onBlur={() => {
+        fresh.current = false
+        setEditing(null)
+      }}
+      onChange={(event) => {
+        fresh.current = false
+        setEditing(event.target.value)
+      }}
       onKeyDown={onKey}
       className="h-full min-w-0 flex-1 bg-transparent px-2 text-ui text-muted-foreground outline-none group-data-[selected=true]/tile:text-foreground placeholder:text-muted-foreground/70 focus:text-foreground"
     />
