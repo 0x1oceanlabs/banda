@@ -410,11 +410,12 @@ more, above the Stable, with `ci`, `tests (Windows)`, `macos` and
 it with `--cask-to`; `ci/tap.sh` pushes that cask with `TAP_KEY`, as
 `release.yml` pushes a Dev's. An open issue or PR labelled `hold-stable`
 holds it, and none is promoted that day. `node scripts/due.mjs
---dry-run` names the Dev it would take and changes nothing. Then it
-writes the Stable's hand list into its summary: `scripts/untried.mjs`
-reads the `Not tried:` lines of the PRs that Stable took, by track
-(#3455). Run with no number, it reads what the next Stable would take,
-from the Stable that is out up to the newest Dev. Its second
+--dry-run` names the Dev it would take and changes nothing. Promote
+ends with the Stable's hand list, the `Not tried:` lines of the PRs it
+takes, by track (`scripts/untried.mjs`, #3455), and the run writes what
+due.mjs printed into its summary. `node scripts/untried.mjs` reads what
+the next Stable would take, from the Stable that is out up to the
+newest Dev. The workflow's second
 job, `fallbacks outlived`, runs `scripts/fallbacks.mjs`: code that reads
 an older Stable's form is marked `fallback: Stable <version>`, and the
 job is red once the Stable is above it, until the fallback goes (#3387).

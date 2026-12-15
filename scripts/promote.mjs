@@ -69,6 +69,7 @@ import {
   versionMeant,
   versionOf,
 } from "./releases.mjs"
+import { handList } from "./untried.mjs"
 
 /** Ends 1, with why. */
 function refuse(why) {
@@ -272,6 +273,8 @@ if (twoWay.conclusion !== "success")
   refuse(
     `${tag} is not promoted: ${TWO_WAY}, the last Stable against it both ways, is not green at it (${twoWay.said}).`
   )
+// What the PRs it takes left untried, for a hand to try (#3455).
+if (prs) console.log(`\n${handList(`${name} takes`, prs)}\n`)
 if (dry) {
   console.log("A dry run: nothing was changed.")
   process.exit(0)
