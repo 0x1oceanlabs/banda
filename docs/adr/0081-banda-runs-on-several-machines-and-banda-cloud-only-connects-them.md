@@ -204,8 +204,12 @@ What stands in the way today:
     - Hetzner's prices rose in 2026 and some of its plans were not on sale
       in the autumn; check before buying.
     - _Amended 2026-12-14 (Roma, #2569 and #3511, row 3):_ the account's
-      machine is kept small. Its Postgres is Neon's, and takes that
-      machine's address alone. It does sign-in and the directory and
+      machine is kept small, and stands in the east of the United
+      States: Hetzner's Ashburn, with its Postgres beside it, PlanetScale's
+      in AWS us-east-1, a primary and two replicas (Roma, 2026-12-15, in
+      place of Neon, his word of 2026-12-13: it never sleeps, and it
+      fails over by itself). The Postgres takes that machine's address
+      alone. It does sign-in and the directory and
       nothing else, with one port open to the world and SSH closed to
       it; its system's security updates install themselves. Cloudflare's
       proxy does not stand before it. Only Roma deploys it, by an SSH key
