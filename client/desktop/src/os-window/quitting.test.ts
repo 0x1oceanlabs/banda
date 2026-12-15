@@ -16,13 +16,17 @@ import { POWERING_OFF, quitAnswer, Quitting } from "./quitting"
 function on(
   platform: NodeJS.Platform,
   icon = true,
-  { agents = 0, yes = false } = {}
+  { agents = 0, yes = false, stops = true } = {}
 ) {
   const fake = fakeApp(platform, yes, { icon })
   const layer = Quitting.layer(fake.app).pipe(
     Layer.provideMerge(
       Layer.succeed(Stop)({
         engine: Effect.sync(() => void fake.did.push("banda stop --force")),
+        stopped: Effect.sync(() => {
+          fake.did.push("banda stop --force")
+          return stops
+        }),
         unlessWorking: Effect.succeed(false),
       })
     ),
@@ -70,7 +74,25 @@ it.effect(
     return Effect.gen(function* () {
       const said = yield* quitAnswer[1]([true], {} as IpcMainEvent)
       expect(said).toBeUndefined()
-      expect(did).toEqual(["relaunch", "banda stop --force", "quit"])
+      expect(did).toEqual(["banda stop --force", "relaunch", "quit"])
+    }).pipe(Effect.provide(layer))
+  }
+)
+
+it.effect(
+  "Quit and reopen with an engine that could not be stopped opens nothing again and quits nothing: it says why",
+  () => {
+    const { did, layer } = on("linux", true, { stops: false })
+    return Effect.gen(function* () {
+      const quitting = yield* Quitting
+      const said = yield* quitAnswer[1]([true], {} as IpcMainEvent)
+      expect(said).toBe(
+        "Banda here could not be stopped. Quit Banda, then open it again."
+      )
+      expect(did).toEqual(["banda stop --force"])
+      // An engine heard to stop later quits the window, as ever.
+      quitting.engineStopped()
+      expect(did).toEqual(["banda stop --force", "quit"])
     }).pipe(Effect.provide(layer))
   }
 )
@@ -102,6 +124,7 @@ it.effect(
           Layer.provide(
             Layer.succeed(Stop)({
               engine: Effect.die("banda stop broke"),
+              stopped: Effect.die("banda stop broke"),
               unlessWorking: Effect.succeed(false),
             })
           )

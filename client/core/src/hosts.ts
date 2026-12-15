@@ -652,7 +652,7 @@ export class KeptHosts implements Readable<readonly Shown[]> {
     // its own engine's (`ownEngine`), not a host's: only why it was not
     // let in is taken from it (#3591).
     const said = told.find((one) => one.name === HERE)
-    if (said && !sameData(said, this.#hereSaid)) {
+    if (!sameData(said, this.#hereSaid)) {
       this.#hereSaid = said
       this.#judgeHere()
     }
