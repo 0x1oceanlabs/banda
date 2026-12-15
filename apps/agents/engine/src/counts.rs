@@ -8,6 +8,7 @@
 //! cases its tests read.
 //! Pure: the caller brings the lists and the time.
 
+use crate::agent_pane::TASK_PANE;
 pub use crate::model::{Calls, Stand, Stands};
 use crate::model::{ListedThread, ThreadId, UNTITLED};
 use crate::rules::later::asleep;
@@ -15,6 +16,7 @@ use crate::rules::title::{one_line, start};
 use crate::standing::{stands, woke_at};
 use banda_kernel::ProjectId;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use ts_rs::TS;
 
 /// Where `thread` stands at `now`, as `standing.rs` says it, where the bar
@@ -74,6 +76,36 @@ pub struct CountedThread {
     #[ts(optional, as = "Option<bool>")]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held_message: bool,
+}
+
+impl CountedThread {
+    /// What it calls its Person for, in the word a notice or a push says
+    /// it in: "Asks", "Held" for a message held for their yes (ADR 0166),
+    /// "Done" or "Failed". None while it calls no one: it works, waits on
+    /// a fact, only woke, or a step of its Plan waits (ADR 0163, decision
+    /// 6). Read from where it stands for its reader, never from a fold of
+    /// its own (#2745).
+    pub fn call(&self) -> Option<&'static str> {
+        Some(match self.stands.calls? {
+            Calls::Asking if self.held_message => "Held",
+            Calls::Asking => "Asks",
+            Calls::Done => "Done",
+            Calls::Failed => "Failed",
+            Calls::Woke | Calls::Held => return None,
+        })
+    }
+
+    /// What a tap on its call opens: its Project and its Pane, as the
+    /// page's `pane.pick` takes them and a row of the menu bar opens it.
+    pub fn opens(&self) -> Value {
+        json!({
+            "project": self.project,
+            "pane": {
+                "kind": TASK_PANE,
+                "args": { "thread": self.thread, "harness": "", "title": self.title },
+            },
+        })
+    }
 }
 
 /// Who works and who waits on this machine: how many of each, and each
@@ -253,7 +285,6 @@ mod tests {
         WokeSeen,
     };
     use banda_kernel::AgentId;
-    use serde_json::json;
 
     /// `counted.json`: where each Thread stands as the bar counts it.
     #[derive(Deserialize)]
@@ -693,5 +724,36 @@ mod tests {
         assert_eq!(stands(&seen, 1_000, true).stand, Stand::Open);
         let stopped = turn(thread("Stopped", 100), TurnState::Stopped, 50);
         assert_eq!(stands(&stopped, 1_000, true).stand, Stand::Open);
+    }
+
+    /// What a Task's call is, and what a tap on it opens, said once here
+    /// for every reader: the pusher, `banda status` and the window (#2745).
+    #[test]
+    fn a_call_says_what_it_is_from_where_the_task_stands() {
+        let row = |stands, held_message| CountedThread {
+            thread: ThreadId::new(),
+            title: "Deploy docs".to_owned(),
+            project: ProjectId::new(),
+            project_name: "banda".to_owned(),
+            stands,
+            calls: None,
+            held_message,
+        };
+        let said = |stands, held| row(stands, held).call();
+        assert_eq!(said(Stands::turn(Calls::Asking), false), Some("Asks"));
+        assert_eq!(said(Stands::turn(Calls::Asking), true), Some("Held"));
+        assert_eq!(said(Stands::turn(Calls::Done), false), Some("Done"));
+        assert_eq!(said(Stands::turn(Calls::Failed), false), Some("Failed"));
+        // Only woke, or a step of its Plan waits: it calls no one.
+        assert_eq!(said(Stands::turn(Calls::Woke), false), None);
+        assert_eq!(said(Stands::turn(Calls::Held), false), None);
+        assert_eq!(said(Stands::at(Stand::Working), false), None);
+
+        let asks = row(Stands::turn(Calls::Asking), false);
+        let opens = asks.opens();
+        assert_eq!(opens["project"], asks.project.to_string());
+        assert_eq!(opens["pane"]["kind"], crate::AGENT_PANES[0].kind);
+        assert_eq!(opens["pane"]["args"]["thread"], asks.thread.to_string());
+        assert_eq!(opens["pane"]["args"]["title"], "Deploy docs");
     }
 }

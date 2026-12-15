@@ -688,6 +688,40 @@ mod tests {
         assert!(!kinds.contains("browser.browser"));
     }
 
+    /// The engine names no kind of Pane outside its tests: what a Pane is,
+    /// and which one a tap on a Task's call opens, are its App's to say
+    /// (`counts.rs` in the agents module, #2745).
+    #[test]
+    fn the_engine_names_no_kind_of_pane() {
+        let kinds = pane_kinds();
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        fn sources(folder: &Path, found: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                match path.is_dir() {
+                    true => sources(&path, found),
+                    false => found.push(path),
+                }
+            }
+        }
+        let mut found = Vec::new();
+        sources(&src, &mut found);
+        let mut named = Vec::new();
+        for path in found {
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let text = crate::cut::without_tests(&text).join("\n");
+            let file = path.strip_prefix(&src).unwrap().display().to_string();
+            for said in text.split('"').skip(1).step_by(2) {
+                if kinds.contains(said) {
+                    named.push(format!("{file}: {said}"));
+                }
+            }
+        }
+        assert_eq!(named, Vec::<String>::new(), "ask the App that has the Pane");
+    }
+
     /// A kind of Pane an Agent may open is one a window part offers, and
     /// each is handed once: a name that is no Pane's would open nothing.
     #[test]

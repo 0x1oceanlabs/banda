@@ -5,10 +5,14 @@ use banda_kernel::Refusal;
 use banda_tiling::agent::{AgentPane, shows_only};
 use serde_json::Value;
 
+/// The kind of a Thread's Pane: the one an Agent may open, and the one a
+/// tap on a Thread's call opens (`counts.rs`).
+pub(crate) const TASK_PANE: &str = "agents.task";
+
 /// The kinds of Pane of this App an Agent may open: a Thread's.
 pub const AGENT_PANES: [AgentPane; 1] = [AgentPane {
     opens: one_thread,
-    ..AgentPane::shows("agents.task")
+    ..AgentPane::shows(TASK_PANE)
 }];
 
 /// What an Agent does instead of giving a Thread's Pane words to send.
