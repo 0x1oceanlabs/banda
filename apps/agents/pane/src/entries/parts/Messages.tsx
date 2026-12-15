@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useState } from "react"
+import { Fragment, useEffect, useId, useMemo, useState } from "react"
 import { GitForkIcon, PencilIcon } from "lucide-react"
 import type {
   FromTask,
@@ -27,12 +27,14 @@ import {
   FieldLabel,
 } from "@banda/ui/components/field"
 import { Markdown } from "@banda/ui/components/markdown"
+import { MarkdownTables } from "@banda/ui/components/markdown-table"
 import { Message, MessageContent } from "@banda/ui/components/message"
 import { Satellite } from "@banda/ui/components/satellite"
 import { cn } from "@banda/ui/lib/utils"
 import { fullDate, problem } from "@banda/ui/lib/words"
 import { clock } from "@banda/core/react"
 import { useThreadAround } from "../../thread/context"
+import { useLookTable } from "../../image/look"
 import { type ImageReader, MessageImages } from "./MessageImages"
 import { clamped, piecesOf } from "./messageText"
 import { lookOf } from "../../thread/subagents"
@@ -304,12 +306,15 @@ export function useClamp(text: string, height: string, more: string) {
 /** The Agent's reply: markdown as prose, without a bubble; another
  * Task's Agent's, under its {@link Writer}, in a bubble on the left. */
 export function AgentMessage({
+  entry,
   text,
   at,
   live,
   from,
   onFork,
 }: {
+  /** The message's id, by which its tables are looked at whole. */
+  entry?: string
   text: string
   at: number
   /** Whether the Agent is still writing it. */
@@ -320,8 +325,19 @@ export function AgentMessage({
    * from this response" (ADR 0027, decision 3); null while it cannot. */
   onFork?: (() => void) | null
 }) {
-  const { card } = useThreadAround()
+  const { card, thread } = useThreadAround()
   const menu = useMessageMenu({ kind: "reply", text, fork: onFork })
+  const lookTable = useLookTable()
+  const tables = useMemo(
+    () =>
+      lookTable &&
+      entry && {
+        look: (nth: number) => lookTable({ thread, entry, nth }),
+        keep: (nth: number) => lookTable({ thread, entry, nth }, true),
+      },
+    [lookTable, thread, entry]
+  )
+  const markdown = <Markdown streaming={live}>{text}</Markdown>
   // In a card the writer is inside the bubble. Zoom only the words
   // there so the writer's button keeps the same size as other controls.
   const reply = (
@@ -333,7 +349,11 @@ export function AgentMessage({
         card && "min-w-0 text-pretty"
       )}
     >
-      <Markdown streaming={live}>{text}</Markdown>
+      {tables ? (
+        <MarkdownTables {...tables}>{markdown}</MarkdownTables>
+      ) : (
+        markdown
+      )}
     </div>
   )
   return (

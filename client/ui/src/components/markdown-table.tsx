@@ -1,5 +1,18 @@
-import { ChevronDownIcon, ChevronUpIcon } from "lucide-react"
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react"
+import {
+  ChevronDownIcon,
+  ChevronUpIcon,
+  Maximize2Icon,
+  PanelRightIcon,
+} from "lucide-react"
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { tableCopied } from "../lib/markdown-copy"
 import { Button } from "./button"
 import { CopyButton } from "./copy-button"
@@ -8,6 +21,26 @@ import { CopyButton } from "./copy-button"
  * decision 1). The height they take is the stylesheet's (`globals.css`,
  * `--table-rows`). */
 export const TABLE_ROWS = 10
+
+/** How the host looks at a reply's `nth` table whole (ADR 0193, decision
+ * 2): in Quick Look, or kept as a Pane beside; none where it gives no way,
+ * as in a file's Markdown. */
+export type ShowTable = (nth: number) => void
+const Shows = createContext<{ look: ShowTable; keep: ShowTable } | null>(null)
+
+/** The host's way to look at the tables of the Markdown inside. */
+export function MarkdownTables({
+  look,
+  keep,
+  children,
+}: {
+  look: ShowTable
+  keep: ShowTable
+  children: ReactNode
+}) {
+  const shows = useMemo(() => ({ look, keep }), [look, keep])
+  return <Shows value={shows}>{children}</Shows>
+}
 
 /**
  * A table a reply writes, in the Thread (ADR 0193, decision 1; #3522): a
@@ -30,9 +63,43 @@ export function MarkdownTable({ children }: { children?: ReactNode }) {
       setSize({ rows, columns })
   })
   const long = size.rows > TABLE_ROWS
+  const shows = useContext(Shows)
+  // Which of its Markdown's tables it is, as the page draws them in order
+  // (`tableOf` finds it again by that).
+  const nth = () => {
+    const drawn = table.current
+    const all = drawn?.closest('[data-slot="markdown"]')
+    return all && drawn ? [...all.querySelectorAll("table")].indexOf(drawn) : -1
+  }
+  const show = (how: ShowTable) => {
+    const at = nth()
+    if (at >= 0) how(at)
+  }
   return (
     <div className="my-2 flex min-w-0 flex-col gap-0.5">
       <div className="flex justify-end gap-0.5">
+        {shows && (
+          <>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Quick Look"
+              title="Quick Look"
+              onClick={() => show(shows.look)}
+            >
+              <Maximize2Icon />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Open as Pane"
+              title="Open as Pane"
+              onClick={() => show(shows.keep)}
+            >
+              <PanelRightIcon />
+            </Button>
+          </>
+        )}
         <CopyButton
           label="Copy table"
           text={() => (table.current && tableCopied(table.current)) || ""}

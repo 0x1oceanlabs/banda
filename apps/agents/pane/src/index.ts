@@ -19,6 +19,7 @@ import { COMPOSER, CREW, SUBAGENT, THREAD, VISUAL } from "./scopes"
 import { paneOf } from "@banda/ui/pane"
 import { threadPane } from "./ThreadPane"
 import { imagePane, showImage } from "./image/ImagePane"
+import { showTable, tablePane } from "./table/TablePane"
 import { visualPane } from "./visual/VisualPane"
 import { openBeside, subagentPane } from "./thread/SubagentPane"
 import { crewPane, openCrew } from "./thread/CrewPane"
@@ -150,7 +151,7 @@ const crew = own(CREW, "Crew")
 export const agents = defineModule({
   id: "agents",
   engine: true,
-  panes: [threadPane, subagentPane, crewPane, visualPane, imagePane],
+  panes: [threadPane, subagentPane, crewPane, visualPane, imagePane, tablePane],
   watches: [threadsWatch],
   actions: [
     newThread,
@@ -215,6 +216,7 @@ export const agents = defineModule({
     ),
     ...zoomActions(VISUAL, "agents.visual", "the Visual", "Visual preview"),
     showImage,
+    showTable,
   ],
   scopes: [
     { id: COMPOSER, title: "Composer", field: true },

@@ -238,6 +238,13 @@ const GIVEN: Record<
     args: { image: "i", name: "shot.png", mime: "image/png" },
     gestures: {},
   },
+  // A reply's table looked at whole (ADR 0193, decision 2): it draws the
+  // CSV previewer, Files' table, no gesture of the kit's.
+  "agents.table": {
+    modules: ["agents"],
+    args: { thread: "t", entry: "e", nth: 0 },
+    gestures: {},
+  },
   // A tab arc's Agent opened on arc, watched: its page, who drives it,
   // and its close, which closes it on arc.
   "browser.browser": {

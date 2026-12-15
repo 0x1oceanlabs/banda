@@ -879,7 +879,12 @@ PR.
   decision 1; `MarkdownTable` of `@banda/ui`): it scrolls inside, its
   header and first column kept, Copy above it (TSV and HTML), and under a
   longer one its size and Expand all rows, which grows it in place.
-  Streamdown's own table controls are off.
+  Streamdown's own table controls are off. Larger, its Quick Look and
+  Open as Pane above it are the Pane `agents.table` (its Task, message and
+  which table of it), which the action `agents.table.show` peeks or keeps:
+  it reads the message with `agents.task`, finds the table again in its
+  Markdown (`tableOf`), and draws its rows as CSV with the window's CSV
+  previewer, Files' table.
 - **One function moves a turn** (`rules::next`, ADR 0018): given what the
   engine knows of a turn and what happened (queued, opened by the Agent,
   started, stopped, changed, taken back, steered, tried again, ended,
