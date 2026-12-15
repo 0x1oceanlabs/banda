@@ -2893,52 +2893,42 @@ test("a Visual opens over the window, zoomed, or as a Pane of its own beside its
     has: page.locator('iframe[title="Sales"]'),
   })
   await expect(shown.locator("figcaption")).toHaveText("Sales")
-  // Its ways to open it larger show on hover, and to the keyboard (the
-  // test's window has no pointer that hovers).
-  const preview = shown.getByRole("button", { name: "Preview" })
-  const tools = preview.locator("..")
-  await expect(tools).toHaveCSS("opacity", "0")
+  // Its ways to open it larger sit above the page, always shown, as a
+  // reply's table and diagram's do (#3636), never covering its content.
+  const look = shown.getByRole("button", { name: "Quick Look" })
+  await expect(look).toBeVisible()
   const frame = shown.locator('iframe[title="Sales"]')
   await expect(frame.contentFrame().locator(".box")).toBeVisible()
-  const before = await frame.boundingBox()
-  await preview.focus()
-  await expect(tools).toHaveCSS("opacity", "1")
-  // The controls sit above the HTML, never covering its first content.
-  // Revealing them does not move or resize the page.
-  const controls = await tools.boundingBox()
-  const after = await frame.boundingBox()
-  expect(controls).not.toBeNull()
-  expect(after).toEqual(before)
-  expect(controls!.y + controls!.height).toBeLessThanOrEqual(after!.y)
-  await page.screenshot({ path: "test-results/18o-visual-hover.png" })
+  const controls = await look.boundingBox()
+  const at = await frame.boundingBox()
+  expect(controls!.y + controls!.height).toBeLessThanOrEqual(at!.y)
+  await page.screenshot({ path: "test-results/18o-visual-buttons.png" })
 
-  // Preview: over the window, zoomed as a browser zooms.
-  await preview.click()
-  const over = page.getByRole("dialog", { name: "Sales" })
-  const big = over.locator('iframe[title="Sales"]')
+  // Quick Look: its own Pane over the desk, zoomed on its keys as a
+  // browser zooms; no Dialog of the Thread's.
+  await look.click()
+  const peek = page.locator("[data-peek]")
+  await expect(peek).toHaveAttribute("aria-label", "Quick Look: Sales")
+  const big = peek.locator('iframe[title="Sales"]')
   await expect(big.contentFrame().locator(".box")).toBeVisible()
-  // As wide as it lays out, which the dialog's opening scale leaves be.
   const wide = await big.evaluate((frame) => frame.clientWidth)
-  await over.getByRole("button", { name: "Zoom in" }).click()
-  await expect(over.getByText("110 %")).toBeVisible()
+  await peek
+    .locator("div.relative")
+    .first()
+    .click({ position: { x: 2, y: 2 } })
   await page.keyboard.press("Control+Equal")
-  await expect(over.getByText("125 %")).toBeVisible()
+  await expect(peek.getByRole("status", { name: "Zoom" })).toHaveText("110%")
   // Laid out narrower, drawn larger: as wide as before on screen.
   const zoomed = await big.evaluate((frame) => ({
     laid: frame.clientWidth,
     drawn: frame.getBoundingClientRect().width,
   }))
-  expect(zoomed.laid).toBeCloseTo(wide / 1.25, -1)
+  expect(zoomed.laid).toBeCloseTo(wide / 1.1, -1)
   expect(zoomed.drawn).toBeCloseTo(wide, -1)
-  await page.screenshot({ path: "test-results/18p-visual-preview.png" })
-  // In its page too, the keys are the preview's.
-  await big.contentFrame().locator(".box").click()
-  // Transient user activation expires after five seconds.
-  await page.waitForTimeout(5_100)
-  await page.keyboard.press("Control+Minus")
-  await expect(over.getByText("110 %")).toBeVisible()
+  await page.screenshot({ path: "test-results/18p-visual-quick-look.png" })
   await page.keyboard.press("Escape")
-  await expect(over).toBeHidden()
+  await expect(peek).toBeHidden()
+  await expect(page.getByRole("dialog", { name: "Sales" })).toHaveCount(0)
 
   // Open as Pane: a Pane of its own, beside the Thread, once.
   await shown.getByRole("button", { name: "Open as Pane" }).click()
@@ -8422,11 +8412,18 @@ flowchart LR
       .last()
       .evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
   expect(await size("2")).toBeLessThan(await size("E"))
-  await markdown.getByRole("button", { name: "View fullscreen" }).click()
-  const full = page.getByRole("dialog", { name: "View fullscreen" })
-  await expect(full.getByRole("img", { name: "Mermaid chart" })).toBeVisible()
+  // Larger, a diagram is a picture in Quick Look, Files' image view, not
+  // a fullscreen of Streamdown's (#3636).
+  await expect(
+    markdown.getByRole("button", { name: "View fullscreen" })
+  ).toHaveCount(0)
+  await markdown.getByRole("button", { name: "Quick Look" }).last().click()
+  const peek = page.locator("[data-peek]")
+  await expect(peek).toHaveAttribute("aria-label", "Quick Look: Diagram")
+  await expect(peek.locator('img[src^="data:image/svg+xml"]')).toBeVisible()
+  await page.screenshot({ path: "test-results/20-diagram-quick-look.png" })
   await page.keyboard.press("Escape")
-  await expect(full).toBeHidden()
+  await expect(peek).toBeHidden()
 
   // An invalid diagram remains a readable error; the Thread stays usable.
   await composer.fill("Broken diagram:\n\n```mermaid\nnotARealDiagram\n```")
