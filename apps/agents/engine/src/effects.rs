@@ -706,14 +706,7 @@ async fn work(
         Some(reach)
     };
     let (session, opened) = connection
-        .session(
-            thread,
-            &folder,
-            &roots,
-            earlier.as_ref(),
-            &kin,
-            banda,
-        )
+        .session(thread, &folder, &roots, earlier.as_ref(), &kin, banda)
         .await?;
     // Kept as it opened, before anything of the turn may fail: the next
     // turn goes on in the session and tells it nothing again.
