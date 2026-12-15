@@ -2,12 +2,21 @@ import { defineConfig } from "@playwright/test"
 
 /**
  * The specs that run at a door too, by their files' names. One that holds
- * no Electron handle comes in once it passes there; of those, these do
- * not yet: `act` (`banda act` reaches no browser, P1-7), `projects` (a
- * setting is written by main's CLI child, P1-4), `safe` and
- * `sidebar-panes` (`workspaces.list` from the CLI reads the owner's
- * arrangement, not the browser's, #2747) and `themes` (the glass is the
- * desktop's).
+ * no Electron handle comes in once it passes there, whole; of those,
+ * these do not yet (devbox, 2026-12-15, #3666):
+ * - `act`, `thread-card`, `thread-navigation`: `banda act` reaches no
+ *   browser (P1-7);
+ * - `projects`, `roma-day`: a browser writes no machine's settings
+ *   (`device.settings.writes`), so Group by and the Flow's free and row
+ *   stay as they were;
+ * - `safe`, `sidebar-panes`, `thread-open`: `workspaces.list` from the CLI
+ *   reads the owner's arrangement, not the browser's (#2747); `safe`'s
+ *   broken starts are main's too;
+ * - `app-view`, `limits`: an App's screen and the limits widget draw
+ *   nothing there (#3681);
+ * - `tiles`: one of its tests holds the Electron handle;
+ * - `remote-*`, `same-path`: they need a second machine over ssh;
+ * - `themes`: the glass is the desktop's.
  */
 const AT_THE_DOOR = [
   "door-origin.spec.ts",
