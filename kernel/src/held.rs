@@ -283,7 +283,7 @@ mod tests {
         assert!(behind(&sql, next).unwrap());
         assert_eq!(held_for(&sql, next).0, Some("devbox".to_owned()));
         assert_eq!(woken(&sql, 7, "devbox", "0.2700.0").unwrap(), 3);
-        assert_eq!(held_for(&sql, asks), (None, 7, 0));
+        assert_eq!(held_for(&sql, asks), (None, AT_ONCE, 0));
         let last = queued(&sql, "notes", "a", None);
         assert!(behind(&sql, last).unwrap());
         assert_eq!(held_for(&sql, last).0, Some("mac".to_owned()));
