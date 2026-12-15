@@ -55,6 +55,7 @@ mod script;
 mod sdk;
 mod session;
 
+pub(crate) use asking::fence;
 use asking::*;
 use failure::*;
 pub use opening::{Evidence, ForkAt, Opened};

@@ -312,7 +312,7 @@ fn code(text: &str) -> String {
 
 /// A fence of backticks for `text`, at least `least` long: longer than any
 /// run of its own, so none ends it.
-fn fence(text: &str, least: usize) -> String {
+pub(crate) fn fence(text: &str, least: usize) -> String {
     let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
     "`".repeat((longest + 1).max(least))
 }

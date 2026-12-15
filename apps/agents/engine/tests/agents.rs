@@ -18839,12 +18839,13 @@ async fn make_arc(world: &World, task: &Value, hears: Option<Vec<ProjectId>>) {
     made.await.unwrap();
 }
 
-/// Banda's lines in `view` that name `task`.
+/// Banda's lines in `view` that name `task`, but the one that tells a Task
+/// made an Arc where its Memory is, which names its own.
 fn woken_for(view: &ThreadView, task: &Value) -> usize {
     let task = task.as_str().unwrap();
     notices(view)
         .iter()
-        .filter(|said| said.contains(task))
+        .filter(|said| said.contains(task) && !said.starts_with("This Task is an Arc now"))
         .count()
 }
 

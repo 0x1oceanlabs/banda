@@ -457,7 +457,11 @@ impl Live {
         // in a trusted one, where an Arc may be.
         let holes = Holes {
             reads: kept::roots(data),
-            writes: (crate::memory::hole(data).filter(|_| trusted).into_iter()).collect(),
+            writes: (trusted
+                .then(|| crate::memory::hole(data))
+                .flatten()
+                .into_iter())
+            .collect(),
             ..Holes::default()
         };
         // The Person's GitHub token, which `gh` behind the fence cannot

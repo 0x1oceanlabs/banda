@@ -18,10 +18,12 @@
 //! fenced, outside the Project's data. Nothing of it fails a session's
 //! start or a turn's end.
 
-use crate::model::{Opener, ThreadId, TurnState};
+use crate::model::{Opener, ThreadId, TurnId, TurnState};
+use crate::rules::{prompt::quoted, title};
 use crate::{notices, store};
 use banda_kernel::host::{read_beneath, write_beneath};
-use banda_kernel::{Effect, Error, ModuleProject, Outcome, Participant, Tx};
+use banda_kernel::{Effect, Error, ModuleProject, Outcome, Participant, Tx, hidden};
+use chrono::TimeZone as _;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -39,27 +41,14 @@ const LOG_MOST: u64 = 1 << 20;
 /// relative to it.
 const ARCS: [&str; 2] = ["memory", "arcs"];
 
-/// One log written at a time, so two turns ending at once lose no line.
-static LOGGING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
 /// The Arcs' folder of the Project whose data is in `data`: the hole its
 /// Harness's process writes through the fence, and an Arc's session's
 /// extra root. None when a part of it is a link, which would take the
 /// hole outside the Project's data: the environment makes what is not
 /// there yet, and makes it whole.
 pub fn hole(data: &Path) -> Option<PathBuf> {
-    within(data, &ARCS)
-}
-
-/// `arc`'s own folder, beneath the Project's data.
-fn own(arc: ThreadId) -> PathBuf {
-    ARCS.iter().collect::<PathBuf>().join(arc.to_string())
-}
-
-/// `parts` under `data`, when none that is there is a link.
-fn within(data: &Path, parts: &[&str]) -> Option<PathBuf> {
     let mut path = data.to_owned();
-    for part in parts {
+    for part in ARCS {
         path.push(part);
         match std::fs::symlink_metadata(&path) {
             Ok(found) if found.file_type().is_symlink() => return None,
@@ -69,6 +58,11 @@ fn within(data: &Path, parts: &[&str]) -> Option<PathBuf> {
         }
     }
     Some(path)
+}
+
+/// `arc`'s own folder, beneath the Project's data.
+fn own(arc: ThreadId) -> PathBuf {
+    ARCS.iter().collect::<PathBuf>().join(arc.to_string())
 }
 
 /// What `arc`'s session is told of its Memory as it opens, after where
@@ -111,12 +105,11 @@ enum Index {
 fn index(data: &Path, arc: ThreadId) -> Index {
     // A character is four bytes at most: one byte more says it goes on.
     let most = (INDEX_MOST * 4 + 1) as u64;
-    let path = own(arc).join("MEMORY.md");
-    let bytes = match read_beneath(data, &path, most) {
+    let bytes = match read_beneath(data, &own(arc).join("MEMORY.md"), most) {
         Ok(Some(bytes)) => bytes,
-        // Not there, or a link or no plain file in its place or on the way.
-        Ok(None) if std::fs::symlink_metadata(data.join(&path)).is_err() => return Index::None,
-        Ok(None) | Err(_) => return Index::Unread,
+        Ok(None) => return Index::None,
+        // A link or no plain file in its place or on the way, or an error.
+        Err(_) => return Index::Unread,
     };
     let whole = (bytes.len() as u64) < most;
     let text = match std::str::from_utf8(&bytes) {
@@ -130,7 +123,7 @@ fn index(data: &Path, arc: ThreadId) -> Index {
     // Its controls left out but lines and tabs, as a NUL would end the
     // variable it may go in.
     let text: String = (text.chars())
-        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .filter(|&c| !hidden(c) || matches!(c, '\n' | '\t'))
         .collect();
     cut(&text, whole)
 }
@@ -173,7 +166,7 @@ fn section(folder: &Path, index: &Index) -> String {
         Index::Text { text, cut } => {
             // A fence longer than any run of backticks in it, so the
             // notes never end it.
-            let ticks = "`".repeat(3.max(longest_run(text, '`') + 1));
+            let ticks = crate::acp::fence(text, 3);
             said.push_str(&format!(
                 "\nIts `MEMORY.md` as this session opened:\n\n{ticks}markdown\n{text}\n{ticks}\n"
             ));
@@ -187,48 +180,32 @@ fn section(folder: &Path, index: &Index) -> String {
     said
 }
 
-/// The longest run of `of` in `text`.
-fn longest_run(text: &str, of: char) -> usize {
-    let (mut longest, mut run) = (0, 0);
-    for c in text.chars() {
-        run = if c == of { run + 1 } else { 0 };
-        longest = longest.max(run);
-    }
-    longest
-}
-
 /// The effect that adds a line to an Arc's day log, queued as its turn's
 /// end is written ([`ended`]).
 pub const LOG: &str = "arc-log";
 
-/// A turn that ended, as its log line needs it.
+/// A turn that ended, and when: its log line reads the rest as it is
+/// written.
 #[derive(serde::Deserialize, serde::Serialize)]
 struct Ended {
-    thread: ThreadId,
-    id: crate::model::TurnId,
-    agent: banda_kernel::AgentId,
-    opener: Opener,
-    from: Option<ThreadId>,
-    state: TurnState,
+    turn: TurnId,
+    at: i64,
 }
 
-/// Queues [`LOG`] for `turn`, which ended now as `state`, if its Thread is
-/// an Arc: as the one place a turn's end is written writes it, whoever
-/// opened the turn, with the state the rules gave it.
-pub fn ended(tx: &mut Tx<'_>, turn: &store::Turn, state: TurnState) -> Result<(), Error> {
+/// Queues [`LOG`] for `turn`, which ends now, if its Thread is an Arc: as
+/// the one place a turn's end is written writes it, whoever opened the
+/// turn. One Arc's lines are its key's, so they are added one at a time,
+/// in the order its turns ended, and none is lost.
+pub fn ended(tx: &mut Tx<'_>, turn: &store::Turn) -> Result<(), Error> {
     let arc = store::thread(tx.sql(), turn.thread)?.is_some_and(|thread| !thread.kind.is_task());
     if !arc {
         return Ok(());
     }
     let ended = Ended {
-        thread: turn.thread,
-        id: turn.id,
-        agent: turn.agent,
-        opener: turn.opener,
-        from: turn.from_thread,
-        state,
+        turn: turn.id,
+        at: tx.now(),
     };
-    tx.enqueue(LOG, &format!("log:{}", turn.id), &ended)
+    tx.enqueue(LOG, &format!("log:{}", turn.thread), &ended)
 }
 
 /// The [`LOG`] effect: adds a line to the day's log of the Arc whose turn
@@ -243,32 +220,28 @@ pub async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
     Outcome::Done
 }
 
-async fn logged(project: &ModuleProject, ended: Ended) {
-    let Ended {
-        thread,
-        id,
-        agent,
-        opener,
-        from,
-        state,
-    } = ended;
+async fn logged(project: &ModuleProject, Ended { turn, at }: Ended) {
     let read = project
         .read(move |sql| {
-            let Some(arc) = store::thread(sql, thread)? else {
+            let Some(turn) = store::turn(sql, turn)? else {
+                return Ok(None);
+            };
+            let Some(arc) = store::thread(sql, turn.thread)? else {
                 return Ok(None);
             };
             if arc.kind.is_task() {
                 return Ok(None);
             }
-            let from = match from {
+            let from = match turn.from_thread {
                 Some(from) => store::thread(sql, from)?.map(|from| from.title),
                 None => None,
             };
-            let reply = store::last_reply(sql, thread, id, agent)?;
-            Ok(Some((arc.title, by(opener, from.as_deref()), reply)))
+            let reply = store::last_reply(sql, turn.thread, turn.id, turn.agent)?;
+            let by = by(turn.opener, from.as_deref());
+            Ok(Some((turn.thread, turn.state, arc.title, by, reply)))
         })
         .await;
-    let (title, by, reply) = match read {
+    let (arc, state, title, by, reply) = match read {
         Ok(Some(read)) => read,
         Ok(None) => return,
         Err(error) => {
@@ -276,7 +249,9 @@ async fn logged(project: &ModuleProject, ended: Ended) {
             return;
         }
     };
-    let now = chrono::Local::now();
+    let Some(ended) = chrono::Local.timestamp_millis_opt(at).single() else {
+        return;
+    };
     let said = match (reply.as_deref().map(first_line), state) {
         (None, state) => format!("{}, no reply", how(state)),
         (Some(said), TurnState::Done) => said,
@@ -284,11 +259,11 @@ async fn logged(project: &ModuleProject, ended: Ended) {
     };
     let line = format!(
         "- {}, {}, {by}: {said}\n",
-        now.format("%H:%M"),
-        crate::rules::prompt::quoted(&title)
+        ended.format("%H:%M"),
+        quoted(&title)
     );
-    let date = now.format("%Y-%m-%d").to_string();
-    if let Err(error) = append(project.data(), thread, &date, line).await {
+    let date = ended.format("%Y-%m-%d").to_string();
+    if let Err(error) = append(project.data(), arc, &date, line).await {
         tracing::warn!(%error, "an Arc's log could not be written");
     }
 }
@@ -298,7 +273,7 @@ fn by(opener: Opener, from: Option<&str>) -> String {
     let task = |from: Option<&str>| {
         from.map_or_else(
             || "another Task".to_owned(),
-            |title| format!("Task {}", crate::rules::prompt::quoted(title)),
+            |title| format!("Task {}", quoted(title)),
         )
     };
     match opener {
@@ -328,29 +303,23 @@ fn first_line(reply: &str) -> String {
         .map(str::trim)
         .find(|line| !line.is_empty())
         .unwrap_or("no reply");
-    let clean: String = line.chars().filter(|c| !c.is_control()).collect();
-    match clean.char_indices().nth(LINE_MOST) {
-        Some((at, _)) => format!("{}…", &clean[..at]),
-        None => clean,
-    }
+    let clean: String = line.chars().filter(|&c| !hidden(c)).collect();
+    title::start(&clean, LINE_MOST)
 }
 
-/// Adds `line` to `arc`'s log of `date`, whole or not at all.
+/// Adds `line` to `arc`'s log of `date`, whole or not at all. Its caller
+/// is the only writer of `arc`'s log at a time ([`ended`]).
 async fn append(data: &Path, arc: ThreadId, date: &str, line: String) -> io::Result<()> {
     let (data, path) = (
         data.to_owned(),
         own(arc).join("log").join(format!("{date}.md")),
     );
-    let _one = LOGGING.lock().await;
     crate::images::blocking(move || {
         let mut bytes = match read_beneath(&data, &path, LOG_MOST + 1)? {
             Some(bytes) if bytes.len() as u64 > LOG_MOST => {
                 return Err(io::Error::other("the day's log is full"));
             }
             Some(bytes) => bytes,
-            None if std::fs::symlink_metadata(data.join(&path)).is_ok() => {
-                return Err(io::Error::other("the log is a link or no plain file"));
-            }
             None => Vec::new(),
         };
         if !bytes.is_empty() && !bytes.ends_with(b"\n") {
@@ -466,19 +435,5 @@ mod tests {
         assert_eq!(by(Opener::Told, None), "Banda's news");
         assert_eq!(by(Opener::Requeue, None), "your Person");
         assert_eq!(by(Opener::Requeue, Some("Central")), "Task \"Central\"");
-    }
-
-    #[tokio::test]
-    async fn two_lines_at_once_are_both_kept() {
-        let (data, arc) = (tempfile::tempdir().unwrap(), arc());
-        let (one, two) = tokio::join!(
-            append(data.path(), arc, "2026-12-15", "- one\n".to_owned()),
-            append(data.path(), arc, "2026-12-15", "- two\n".to_owned()),
-        );
-        one.unwrap();
-        two.unwrap();
-        let log = data.path().join(own(arc)).join("log").join("2026-12-15.md");
-        let log = std::fs::read_to_string(log).unwrap();
-        assert_eq!(log.lines().count(), 2, "{log}");
     }
 }
