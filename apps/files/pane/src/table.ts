@@ -16,7 +16,7 @@ export const DELIMITERS = [",", "\t", ";", "|"] as const
 export type Delimiter = (typeof DELIMITERS)[number]
 
 /** What a delimiter is called, as a table's foot says it. */
-export const DELIMITER_NAMES: Record<Delimiter, string> = {
+const DELIMITER_NAMES: Record<Delimiter, string> = {
   ",": "commas",
   "\t": "tabs",
   ";": "semicolons",
@@ -76,9 +76,6 @@ export function parseRows(text: string, delimiter: string): string[][] {
   return rows
 }
 
-/** Which delimiter parts `head`, a table's first bytes as text: the one
- * that parts its first rows into the same number of cells, more than
- * one; a TSV's tab unless another does it better. A comma when none. */
 /** What a table's foot says of its delimiter: nothing where its name
  * says it already, a CSV's commas or a TSV's tabs, as a reply's table
  * read as CSV (#3522); else which it is. */
@@ -86,10 +83,13 @@ export function delimiterWord(
   delimiter: Delimiter,
   extension: string
 ): string | null {
-  const named = { csv: ",", tsv: "\t" }[extension]
+  const named = extension === "csv" ? "," : extension === "tsv" ? "\t" : null
   return delimiter === named ? null : `parted by ${DELIMITER_NAMES[delimiter]}`
 }
 
+/** Which delimiter parts `head`, a table's first bytes as text: the one
+ * that parts its first rows into the same number of cells, more than
+ * one; a TSV's tab unless another does it better. A comma when none. */
 export function sniff(head: string, extension = ""): Delimiter {
   // The last line may be cut.
   const cut = head.lastIndexOf("\n")

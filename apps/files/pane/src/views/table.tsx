@@ -93,7 +93,7 @@ function Csv({ file, read }: PreviewProps) {
       />
     )
   const { starts, delimiter, done } = found
-  const parted = delimiterWord(delimiter, extensionOf(file.path))
+  const parted = delimiterWord(delimiter, extensionOf(found.path))
   const count = starts.count
   if (count === 0 && done >= 1)
     return <Card icon={<FileWarningIcon />} title="This table is empty" />
