@@ -1554,11 +1554,17 @@ async fn move_to(
     there: &Path,
     check: bool,
 ) -> Result<Value, Refusal> {
-    let by = by.into();
     let ask = json!({
         "project": project, "to": host_of(there), "name": "there", "seal": "machine-key",
         "door": { "machine": "there" }, "folder": there.join("Atlas"), "check": check,
     });
+    moved(kernel, by, ask).await
+}
+
+/// `projects.move_to` asked `ask`, as `by`, once no effect of its Project
+/// runs.
+async fn moved(kernel: &Kernel, by: impl Into<Caller>, ask: Value) -> Result<Value, Refusal> {
+    let by = by.into();
     for _ in 0..500 {
         let command = Some(CommandId::new());
         match kernel
@@ -1651,9 +1657,7 @@ async fn a_move_cut_short_is_taken_back_or_stays_fenced_till_its_target_answers(
         "project": project.id, "to": host_of(b.path()), "name": "there", "seal": "no-key",
         "door": { "machine": "there" }, "folder": b.path().join("Atlas"),
     });
-    let command = Some(CommandId::new());
-    let unmade = here.call(person, "projects.move_to", None, command, unmade);
-    let unmade = unmade.await.unwrap_err();
+    let unmade = moved(&here, person, unmade).await.unwrap_err();
     assert!(
         unmade.message.contains("no machine's seal key"),
         "{unmade:?}"
