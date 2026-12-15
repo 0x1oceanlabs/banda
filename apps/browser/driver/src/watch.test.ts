@@ -52,6 +52,7 @@ function tab() {
   const hearing = new Set<(dialog: Dialog | null) => void>()
   const dialogs: Heard = {
     current: () => dialog,
+    chooser: () => null,
     watch: () => ({ opened: new Promise(() => {}), stop: () => {} }),
     changed: (heard) => {
       hearing.add(heard)

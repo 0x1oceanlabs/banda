@@ -408,6 +408,16 @@ pub struct Dialog {
     pub default_prompt: String,
 }
 
+/// A file chooser a page opened in a machine's tab, which the Person
+/// answers with files of that machine, or none (#3559).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "browser/")]
+pub struct Chooser {
+    pub id: String,
+    /// Whether it takes more than one file.
+    pub multiple: bool,
+}
+
 /// A tab as the window left it, once it opened it, moved it, acted in it
 /// or waited on it: where it is, and what changed.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -745,7 +755,7 @@ impl Browser {
     }
 
     async fn input(&self, call: Call, acts: Acts) -> Result<(), Refusal> {
-        self.machine.input(&call, &acts).await
+        self.machine.input(&call, acts).await
     }
 
     async fn stop(&self, call: Call, one: OneTab) -> Result<(), Refusal> {

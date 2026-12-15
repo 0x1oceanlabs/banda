@@ -15,7 +15,12 @@
  * still, a watcher whose screen is finer gets one sharp picture more,
  * at its scale.
  */
-import type { Dialog, Driving, Watched as Told } from "@banda/contract/browser"
+import type {
+  Chooser,
+  Dialog,
+  Driving,
+  Watched as Told,
+} from "@banda/contract/browser"
 import type { CDPSession, Page } from "playwright-core"
 import { EDGE } from "./capture"
 import type { Heard } from "./dialogs"
@@ -37,7 +42,12 @@ export type Viewer = {
 export type Watching =
   | Omit<Extract<Told, { kind: "frame" }>, "watch">
   | Extract<Told, { kind: "page" }>
-  | { kind: "state"; driver: Driving | null; dialog?: Dialog }
+  | {
+      kind: "state"
+      driver: Driving | null
+      dialog?: Dialog
+      chooser?: Chooser
+    }
   | Extract<Told, { kind: "typing" }>
   | Extract<Told, { kind: "copied" }>
   | { kind: "ended"; why: "closed" }
@@ -204,13 +214,18 @@ export async function watched(
   /** How many frames in a row were of another shape than their page. */
   let staled = 0
 
-  /** Who drives the tab, `now`, and the dialog its page shows, which
-   * stops it until it is answered (#3502). */
+  /** Who drives the tab, `now`, the dialog its page shows, which stops
+   * it until it is answered (#3502), and the file chooser it opened
+   * (#3559). */
   const stated = (now: Driving | null): Watching => {
     const dialog = dialogs.current()
-    return dialog
-      ? { kind: "state", driver: now, dialog }
-      : { kind: "state", driver: now }
+    const chooser = dialogs.chooser()
+    return {
+      kind: "state",
+      driver: now,
+      ...(dialog && { dialog }),
+      ...(chooser && { chooser }),
+    }
   }
 
   /** A tab that closed answers nothing more. */

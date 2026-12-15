@@ -57,6 +57,10 @@ const TITLE = "doing fetch pulls"
 const page = (title: string) =>
   `<!doctype html><title>${title}</title><meta name="viewport" content="width=device-width"><body style="margin:0;font:16px sans-serif"><button style="position:absolute;left:40px;top:40px;width:200px;height:60px" onclick="document.title='Merged'">Merge</button><input aria-label="Name" style="position:absolute;left:40px;top:140px;width:200px;height:40px" oninput="document.title='Typed '+this.value"><button style="position:absolute;left:280px;top:40px;width:120px;height:60px" onclick="this.textContent='Named '+prompt('Your name?','Ada')">Name</button><button style="position:absolute;left:280px;top:140px;width:120px;height:40px" onclick="navigator.clipboard.writeText('git clone arc')">Copy</button><h1 style="padding:200px 24px 0">${title}</h1>`
 
+/** A page with a file chooser, whose title says what it was given, or
+ * that it was cancelled (#3559). */
+const UPLOAD = `<!doctype html><title>Upload</title><body style="margin:0"><input type="file" aria-label="Upload" style="position:absolute;left:40px;top:40px;width:240px;height:60px" onchange="document.title='Got '+[...this.files].map((f)=>f.name+' '+f.size).join(', ')" oncancel="document.title='No file'">`
+
 /** The pages of the test's site that are titled by their paths. */
 const TITLES: Record<string, string> = {
   "/next": "Next page",
@@ -73,7 +77,11 @@ const TITLES: Record<string, string> = {
 async function watching() {
   site = createServer((request, answer) => {
     answer.setHeader("content-type", "text/html")
-    answer.end(page(TITLES[request.url ?? ""] ?? "Pull requests"))
+    answer.end(
+      request.url === "/upload"
+        ? UPLOAD
+        : page(TITLES[request.url ?? ""] ?? "Pull requests")
+    )
   })
   await new Promise<void>((listening) =>
     site!.listen(0, "127.0.0.1", listening)
@@ -118,12 +126,68 @@ async function watching() {
   await expect(watched).toHaveAttribute("data-watched", "live")
   const browser = shown.locator("[data-tile]").filter({ has: watched })
   await expect(thread).toHaveAttribute("data-focused", "true")
-  return { shown, thread, browser, watched, at, arc: arc.dir }
+  return { shown, thread, browser, watched, at, arc: arc.dir, folder, project }
 }
 
 /** The card of the tab titled `title`, docked on the Task's composer. */
 const cardOf = (thread: Locator, title: string) =>
   thread.getByRole("group", { name: `Tab on arc: ${title}`, exact: true })
+
+test("a page's file chooser in arc's tab asks over the picture: a row of arc's Files dropped there is the page's file, and Cancel cancels it (#3559)", async () => {
+  test.skip(!CHROMIUM, "BANDA_CHROMIUM names no Chromium to run")
+  test.setTimeout(180_000)
+  const {
+    shown,
+    browser,
+    watched,
+    at,
+    arc: dir,
+    folder,
+    project,
+  } = await watching()
+  const agent = { dir }
+  const tab = 100001
+  put(arc!.disk(folder), { "notes.txt": "twelve bytes" })
+  await agentSays(agent, "browser_navigate", { tab, to: `${at}/upload` })
+  await expect(shown.getByTitle("Upload · on arc")).toBeVisible()
+  const reads = (words: string) =>
+    expect
+      .poll(() => agentSays(agent, "browser_snapshot", { tab }), {
+        timeout: 20_000,
+      })
+      .toContain(words)
+
+  await watched.click({ position: { x: 160, y: 70 } })
+  const asks = browser.getByRole("dialog", { name: /asks for a file$/ })
+  const zone = asks.getByText("Drag a file from Files on arc here")
+  await expect(zone).toBeVisible()
+  await shot(shown, "act-chooser")
+  // Kept with the run's traces, for the PR that changes how it looks.
+  await shown.screenshot({ path: "test-results/browser-watch-chooser.png" })
+  // A row of arc's Files, as Files' drag carries it.
+  await zone.evaluate(
+    (element, files) => {
+      const data = new DataTransfer()
+      data.setData("application/x-banda-paths", JSON.stringify(files))
+      for (const kind of ["dragover", "drop"])
+        element.dispatchEvent(
+          new DragEvent(kind, {
+            dataTransfer: data,
+            bubbles: true,
+            cancelable: true,
+          })
+        )
+    },
+    [{ project, path: join(folder, "notes.txt") }]
+  )
+  await expect(asks).toHaveCount(0)
+  await reads("Got notes.txt 12")
+
+  await watched.click({ position: { x: 160, y: 70 } })
+  await asks.getByRole("button", { name: "Cancel" }).click()
+  await expect(asks).toHaveCount(0)
+  await reads("No file")
+})
 
 test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its Task: its frames, arc's mark, the Agent's pill, and its card on the Task's composer; closing the Pane stops watching, and Watch on the card brings it back", async () => {
   test.skip(!CHROMIUM, "BANDA_CHROMIUM names no Chromium to run")

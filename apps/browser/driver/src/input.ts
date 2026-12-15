@@ -17,6 +17,8 @@ import { type Fields, fieldsOf, invalid } from "./decode"
 /** The most a batch holds: its inputs, and its texts together. */
 export const MOST = 256
 export const TEXT = 64 * 1024
+/** The most files a page's chooser is given at once. */
+const FILES = 100
 /** The most a copy carries. */
 export const COPIED = 1024 * 1024
 
@@ -58,15 +60,15 @@ export function inputsOf(from: Fields): Input[] {
       if (Number.isInteger(value) && value >= 0 && value <= 255) return value
       throw invalid(`An input's "${name}" is not a count up to 255.`)
     }
-    const string = (name: string): string => {
-      const value = input[name]
-      if (typeof value !== "string")
-        throw invalid(`An input's "${name}" is not a text.`)
+    /** `value`, a text, counted in the batch's; `what` names it. */
+    const text = (value: unknown, what: string): string => {
+      if (typeof value !== "string") throw invalid(`${what} is not a text.`)
       typed += value.length
       if (typed > TEXT)
         throw invalid(`A batch has ${TEXT / 1024} KB of text at most.`)
       return value
     }
+    const string = (name: string) => text(input[name], `An input's "${name}"`)
     const one = <A extends string>(name: string, of: readonly A[]): A => {
       const value = of.find((word) => word === input[name])
       if (value === undefined)
@@ -112,6 +114,16 @@ export function inputsOf(from: Fields): Input[] {
           accept: input.accept === true,
           text: input.text === undefined ? undefined : string("text"),
         }
+      case "files": {
+        const { files } = input
+        if (!Array.isArray(files) || files.length > FILES)
+          throw invalid(`A chooser's "files" are ${FILES} paths at most.`)
+        return {
+          kind: "files",
+          chooser: string("chooser"),
+          files: files.map((file: unknown) => text(file, "A chooser's file")),
+        }
+      }
       case "touch": {
         const { points } = input
         if (!Array.isArray(points) || points.length > 10)
@@ -202,9 +214,16 @@ const typedBy = (key: string, mods: number): string | undefined => {
   return [...key].length === 1 ? key : undefined
 }
 
-/** What the Person does in the page itself: all but answering its
- * dialog, which the tab's `Dialogs` does. */
-export type InPage = Exclude<Input, { kind: "dialog" }>
+/** What answers what the page waits for: its dialog, or its file
+ * chooser, which the tab's dialogs do (`held`). */
+export type Answer = Extract<Input, { kind: "dialog" | "files" }>
+
+/** Whether `input` answers what the page waits for. */
+export const answers = (input: Input): input is Answer =>
+  input.kind === "dialog" || input.kind === "files"
+
+/** What the Person does in the page itself. */
+export type InPage = Exclude<Input, Answer>
 
 /** Does `input` in the page of `session`. */
 export function dispatch(session: CDPSession, input: InPage): Promise<unknown> {

@@ -6,7 +6,13 @@
  * itself has none.
  */
 import { execFileSync, spawn } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
@@ -90,7 +96,7 @@ const ACT = `<meta name="viewport" content="width=device-width, initial-scale=1"
 <script>
   const file = document.querySelector("#file")
   file.addEventListener("cancel", () => out.textContent = "No file chosen")
-  file.addEventListener("change", () => out.textContent = "Files " + file.files.length)
+  file.addEventListener("change", () => out.textContent = "Files " + [...file.files].map((one) => one.name + " " + one.size).join(", "))
   addEventListener("scroll", () => moved.textContent = "Scrolled " + (scrollY > 0 ? "down" : "back"))
   addEventListener("touchend", () => moved.textContent = "Touched")
   navigator.clipboard.writeText("unasked")
@@ -1365,17 +1371,60 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     expect(await tree(calls, tab)).not.toContain("Clicked")
   }, 30_000)
 
-  test("a page's file chooser is closed with no file chosen", async () => {
+  test("a page's file chooser is said to its watches and takes the machine's file the Person gives it, or none, once (#3559)", async () => {
     fresh()
     const calls = driver()
     const seen = watches(calls)
     const { tab } = await open(calls, "/act")
     await seen.watch(tab, 1)
+    const notes = join(folder, "notes.txt")
+    writeFileSync(notes, "twelve bytes")
+    const chooser = async () => {
+      await until(() => !!seen.state(1)?.chooser)
+      return seen.state(1)!.chooser!
+    }
+    const files = (id: string, ...paths: string[]): Input => ({
+      kind: "files",
+      chooser: id,
+      files: paths,
+    })
     await put(calls, tab, 1, ...click(100, 95))
+    const first = await chooser()
+    expect(first.multiple).toBe(false)
+    await put(calls, tab, 1, files(first.id, notes))
+    await until(async () =>
+      (await tree(calls, tab)).includes("Files notes.txt 12")
+    )
+    expect(seen.state(1)?.chooser).toBeUndefined()
+    // Answered once: a second answer is refused in words.
+    await expect(put(calls, tab, 1, files(first.id, notes))).rejects.toThrow(
+      "The page's file chooser was answered already."
+    )
+    // None given: the page hears it cancelled, and goes on.
+    await put(calls, tab, 1, ...click(100, 95))
+    const second = await chooser()
+    await expect(
+      put(calls, tab, 1, files(second.id, join(folder, "none.txt")))
+    ).rejects.toThrow("none.txt is no file on this machine.")
+    await put(calls, tab, 1, files(second.id))
     await until(async () => (await tree(calls, tab)).includes("No file chosen"))
-    // The page goes on.
     await put(calls, tab, 1, ...click(100, 15))
     expect(await tree(calls, tab)).toContain("Clicked with 0")
+    // One open as the last watcher goes is cancelled; with none to
+    // answer them, the next are cancelled as they open, as an Agent's
+    // click opens one.
+    await put(calls, tab, 1, ...click(100, 95))
+    await chooser()
+    await put(calls, tab, 1, ...click(100, 15))
+    await calls.call("unwatch", { watch: 1 })
+    await until(async () => (await tree(calls, tab)).includes("No file chosen"))
+    const { tree: read } = await snapshot(calls, tab)
+    await act(calls, tab, { action: "click", ref: refOf(read, 'button "Go"') })
+    await act(calls, tab, {
+      action: "click",
+      ref: refOf(read, 'button "File"'),
+    })
+    await until(async () => (await tree(calls, tab)).includes("No file chosen"))
   }, 30_000)
 
   // The program as the engine starts it: it has no way to start Chromium

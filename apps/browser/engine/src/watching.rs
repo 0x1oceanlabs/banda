@@ -123,9 +123,14 @@ pub enum Watched {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         dialog: Option<Box<crate::Dialog>>,
+        /// The file chooser the page opened, which the Person answers
+        /// with `Input::Files` (#3559).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        chooser: Option<Box<crate::Chooser>>,
         /// The watch, as its frames name it, which the Person answers
-        /// the dialog under: said with a dialog, as a page it stops may
-        /// send no frame to name it.
+        /// the dialog or the chooser under: said with one, as a page a
+        /// dialog stops may send no frame to name it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         watch: Option<u32>,
@@ -217,8 +222,9 @@ pub(crate) async fn follow(
     };
     let (mut asked, mut waited) = (asks.changes(), tabs.changes());
     let (mut driving, mut url) = (None::<Driving>, String::new());
-    // The page's dialog, as the driver said it with who drives.
-    let mut showing = None::<Box<crate::Dialog>>;
+    // The page's dialog and file chooser, as the driver said them with
+    // who drives.
+    let mut showing = (None::<Box<crate::Dialog>>, None::<Box<crate::Chooser>>);
     // Whether the driver said who drives yet: no state is said before.
     let mut stated = false;
     // The site its Agent's Task asks for, with its Question, and who
@@ -246,8 +252,13 @@ pub(crate) async fn follow(
                 hears.send(event).await.map_err(|_| Gone)?;
             } else if !event.is_null() {
                 match serde_json::from_value(event) {
-                    Ok(Watched::State { driver, dialog, .. }) => {
-                        (driving, showing) = (driver, dialog);
+                    Ok(Watched::State {
+                        driver,
+                        dialog,
+                        chooser,
+                        ..
+                    }) => {
+                        (driving, showing) = (driver, (dialog, chooser));
                         (state, stated) = (true, true);
                     }
                     Ok(Watched::Ended { why, .. }) => {
@@ -272,15 +283,16 @@ pub(crate) async fn follow(
                 let (asking, Waits { stopped, handed }) = waiting.clone();
                 let (asks, question) = asking.unzip();
                 let driver = driving.clone();
-                let dialog = showing.clone();
+                let (dialog, chooser) = showing.clone();
                 say(&Watched::State {
                     driver,
                     asks,
                     question,
                     stopped,
                     handed,
-                    watch: dialog.is_some().then_some(watch),
+                    watch: (dialog.is_some() || chooser.is_some()).then_some(watch),
                     dialog,
+                    chooser,
                 })
                 .await?;
             }

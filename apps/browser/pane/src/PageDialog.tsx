@@ -1,7 +1,7 @@
 /** A page's dialog, centered in its own view (ADR 0060): of the Person's
  * own tab, or of a machine's (#3502). Only that view is blocked: the
  * Person can still move to another Pane or tab. */
-import { useEffect, useId, useRef, useState } from "react"
+import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 import type { Dialog } from "@banda/contract/browser"
 import { Button } from "@banda/ui/components/button"
 import { Input } from "@banda/ui/components/input"
@@ -43,6 +43,95 @@ export function PageDialogOver({
   )
 }
 
+/** What a card over a page does as it answers: one answer at a time,
+ * `onDone` once it went, and a refusal in its words. */
+export function useAnswering(onDone: () => void) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const run = async (answer: () => Promise<void>) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await answer()
+      onDone()
+    } catch (error) {
+      setError(error instanceof Error ? error.message : String(error))
+      setBusy(false)
+    }
+  }
+  return { busy, error, setError, run }
+}
+
+/** A card over the whole of a page's view, apart from the page: what
+ * the page asks, by `site`, its `body`, the refusal `error` and its
+ * `actions`. Escape is `onEscape`, and Enter `onSubmit`. */
+export function OverPage({
+  site,
+  focused,
+  error,
+  onEscape,
+  onSubmit,
+  describedBy,
+  children,
+  actions,
+}: {
+  site: string
+  focused: boolean
+  error: string
+  onEscape: () => void
+  onSubmit?: () => void
+  describedBy?: string
+  children: ReactNode
+  actions: ReactNode
+}) {
+  const title = useId()
+  const form = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    if (focused)
+      form.current?.querySelector<HTMLElement>("input, button")?.focus()
+  }, [focused])
+  return (
+    <div
+      className="pointer-events-auto absolute inset-0 z-raised flex items-center justify-center bg-background/40 p-3"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault()
+          event.stopPropagation()
+          onEscape()
+        }
+      }}
+    >
+      <form
+        ref={form}
+        role="dialog"
+        aria-modal={false}
+        aria-labelledby={title}
+        aria-describedby={describedBy}
+        className="grid max-h-full w-full max-w-sm gap-4 overflow-y-auto rounded-card border bg-popover p-5 text-ui text-popover-foreground shadow-float"
+        onSubmit={(event) => {
+          event.preventDefault()
+          onSubmit?.()
+        }}
+      >
+        <div
+          id={title}
+          className="flex items-center gap-2 text-meta text-muted-foreground"
+        >
+          <GlobeIcon className="size-3.5 shrink-0" />
+          {site}
+        </div>
+        {children}
+        {error && (
+          <p role="alert" className="text-meta break-words text-destructive">
+            {error}
+          </p>
+        )}
+        <div className="flex flex-wrap justify-end gap-2">{actions}</div>
+      </form>
+    </div>
+  )
+}
+
 /** `dialog` and its answers, drawn over the whole of its view: what
  * the Person types in a prompt starts as `initialText`, the prompt's own
  * by default, and each change is told `onText`. */
@@ -61,83 +150,23 @@ export function PageDialog({
   initialText?: string
   onText?: (text: string) => void
 }) {
-  const title = useId()
   const message = useId()
-  const form = useRef<HTMLFormElement>(null)
   const [text, setText] = useState(initialText)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
-  useEffect(() => {
-    if (focused)
-      form.current?.querySelector<HTMLElement>("input, button")?.focus()
-  }, [focused])
-  const answer = async (accept: boolean) => {
-    if (busy) return
-    setBusy(true)
-    try {
-      await onAnswer(
-        accept,
-        accept && dialog.kind === "prompt" ? text : undefined
-      )
-      onDone()
-    } catch (error) {
-      setError(error instanceof Error ? error.message : String(error))
-      setBusy(false)
-    }
-  }
+  const { busy, error, run } = useAnswering(onDone)
+  const answer = (accept: boolean) =>
+    run(() =>
+      onAnswer(accept, accept && dialog.kind === "prompt" ? text : undefined)
+    )
   return (
-    <div
-      className="pointer-events-auto absolute inset-0 z-10 flex items-center justify-center bg-background/40 p-3"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.preventDefault()
-          event.stopPropagation()
-          void answer(dialog.kind === "alert")
-        }
-      }}
-    >
-      <form
-        ref={form}
-        role="dialog"
-        aria-modal={false}
-        aria-labelledby={title}
-        aria-describedby={message}
-        className="grid max-h-full w-full max-w-sm gap-4 overflow-y-auto rounded-card border bg-popover p-5 text-ui text-popover-foreground shadow-float"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void answer(true)
-        }}
-      >
-        <div
-          id={title}
-          className="flex items-center gap-2 text-meta text-muted-foreground"
-        >
-          <GlobeIcon className="size-3.5 shrink-0" />
-          {siteOf(dialog.url)} says
-        </div>
-        <p
-          id={message}
-          className="max-h-40 overflow-y-auto break-words whitespace-pre-wrap"
-        >
-          {dialog.message}
-        </p>
-        {dialog.kind === "prompt" && (
-          <Input
-            aria-label="Response"
-            value={text}
-            onChange={(event) => {
-              setText(event.target.value)
-              onText?.(event.target.value)
-            }}
-            disabled={busy}
-          />
-        )}
-        {error && (
-          <p role="alert" className="text-meta break-words text-destructive">
-            {error}
-          </p>
-        )}
-        <div className="flex flex-wrap justify-end gap-2">
+    <OverPage
+      site={`${siteOf(dialog.url)} says`}
+      focused={focused}
+      error={error}
+      onEscape={() => void answer(dialog.kind === "alert")}
+      onSubmit={() => void answer(true)}
+      describedBy={message}
+      actions={
+        <>
           {dialog.kind !== "alert" && (
             <Button
               type="button"
@@ -152,8 +181,26 @@ export function PageDialog({
           <Button type="submit" size="sm" disabled={busy}>
             OK
           </Button>
-        </div>
-      </form>
-    </div>
+        </>
+      }
+    >
+      <p
+        id={message}
+        className="max-h-40 overflow-y-auto break-words whitespace-pre-wrap"
+      >
+        {dialog.message}
+      </p>
+      {dialog.kind === "prompt" && (
+        <Input
+          aria-label="Response"
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value)
+            onText?.(event.target.value)
+          }}
+          disabled={busy}
+        />
+      )}
+    </OverPage>
   )
 }

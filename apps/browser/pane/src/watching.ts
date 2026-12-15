@@ -10,6 +10,7 @@
  */
 import type { Refusal } from "@banda/contract"
 import type {
+  Chooser,
   Dialog,
   Driving,
   Handed,
@@ -91,9 +92,16 @@ export type Told = {
   /** The page's dialog, which the Person answers over the picture
    * (#3502); none from a machine of before it. */
   dialog?: Dialog | null | undefined
+  /** The page's file chooser, which the Person gives files of the
+   * machine over the picture (#3559). */
+  chooser?: Chooser | null | undefined
   /** Why the machine refused the watch, in its words. */
   refused?: string
 }
+
+/** Whether the page waits for the Person's answer over its picture: to
+ * its dialog or its file chooser, which keep the focus they take. */
+export const waits = (told: Told) => !!(told.dialog || told.chooser)
 
 export const NOT_YET: Told = {
   phase: "getting",
@@ -258,8 +266,9 @@ export class Watching {
           ...said.driver,
           turn: this.#around.turnOf(said.driver.agent),
         }
-        // A dialog names the watch, which a page it stops may picture
-        // no frame of: the Person answers it under that watch.
+        // A dialog or a chooser names the watch, which a page a dialog
+        // stops may picture no frame of: the Person answers it under
+        // that watch.
         if (said.watch) opened.id ??= said.watch
         return this.#say({
           driver,
@@ -268,6 +277,7 @@ export class Watching {
           stopped: said.stopped,
           handed: said.handed,
           dialog: said.dialog ?? null,
+          chooser: said.chooser ?? null,
         })
       }
       case "typing":
