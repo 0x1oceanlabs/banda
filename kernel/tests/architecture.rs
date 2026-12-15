@@ -985,9 +985,8 @@ fn the_count_sees_a_crate_of_a_family_and_none_that_only_begins_so() {
 }
 
 /// How often `lines` hold any of `needles`.
-fn holds(lines: &[&str], needles: &[&str]) -> usize {
-    lines
-        .iter()
+fn holds(lines: &[impl AsRef<str>], needles: &[&str]) -> usize {
+    (lines.iter().map(AsRef::as_ref))
         .flat_map(|line| needles.iter().map(|needle| line.matches(needle).count()))
         .sum()
 }
@@ -996,8 +995,8 @@ fn holds(lines: &[&str], needles: &[&str]) -> usize {
 fn a_test_item_is_cut_to_its_end_and_what_follows_it_is_kept() {
     let code = "fn a() {}\n// fn b() {}\n#[cfg(test)]\nfn c() {\n    let s = \"}\";\n}\nfn d() {}\n#[cfg(test)]\nmod tests;\nfn e() {}";
     assert_eq!(cut::code(code), ["fn a() {}", "fn d() {}", "fn e() {}"]);
-    let braces = |line| cut::Reader::default().braces(line);
-    assert_eq!(braces(r#"let a = '{'; let b = "{"; fn f<'a>() {"#), (1, 0));
+    let braces = cut::plain(r#"let a = '{'; let b = "{"; fn f<'a>() {"#);
+    assert_eq!(holds(&braces, &["{"]), 1);
     // The one cutter keeps comments, and a comment's `;` ends no item;
     // `all(test, …)` is a test's too.
     let gated = "#[cfg(all(test, unix))]\n// a note;\nfn g() {\n}\nfn h() {}\n// kept";
@@ -1041,6 +1040,41 @@ fn a_test_item_is_cut_to_its_end_and_what_follows_it_is_kept() {
         cut::without_tests(field),
         ["S {", "    a: 1,", "}", "fn k() {}"]
     );
+    // A visibility says nothing of what an item is, however narrow.
+    let narrow = "#[cfg(test)]\npub(in crate::a) fn p(\n    a: u8,\n) {}\nfn r() {}";
+    assert_eq!(cut::without_tests(narrow), ["fn r() {}"]);
+}
+
+#[test]
+fn a_block_comment_is_a_comment_and_a_c_string_a_string() {
+    // Over lines, one in another, with an odd `"`, a brace and a
+    // `#[cfg(test)]` that are its own.
+    let over = "fn a() {}\n/* a \"{ /* b */\n#[cfg(test)]\n// it's */\nfn c() {}";
+    assert_eq!(cut::code(over), ["fn a() {}", "fn c() {}"]);
+    assert_eq!(cut::without_tests(over).len(), 5);
+    // Beside code, the code stays where it is, with its strings or not.
+    let beside = "a(); /* w(\n w( */ b(\"/* s\"); /* w( */ c(); // w(";
+    assert_eq!(
+        cut::spoken(beside),
+        ["a();      ", "       b(\"/* s\");           c(); "]
+    );
+    assert_eq!(
+        cut::plain(beside),
+        ["a();      ", "       b(\"     );           c(); "]
+    );
+    // What it says ends no test's item, before its code or after.
+    let gated = "#[cfg(test)]\n/* a;\n b, */ fn d(\n    a: u8, /* { */\n) {\n} /* e */\nfn f() {}";
+    assert_eq!(cut::without_tests(gated), ["fn f() {}"]);
+    let used = "#[cfg(test)]\nuse a::b; /* for tests */\nfn g() {}";
+    assert_eq!(cut::without_tests(used), ["fn g() {}"]);
+    // A block's depth is its code's, though a comment ends on its line.
+    let block = "trait T {\n    /* {\n    */\n    fn h();\n}\nfn i() {}";
+    assert_eq!(methods(block, "trait T", false), 1);
+    // `cr"…"` takes no escape, and `#` closes it; a name that ends so is
+    // none.
+    let raw = "#[cfg(test)]\nfn j() {\n    k(cr\"\\\", cr#\"\"{\"#);\n}\nfn l() {}";
+    assert_eq!(cut::without_tests(raw), ["fn l() {}"]);
+    assert_eq!(cut::plain("xcr\"\\\"{\""), ["xcr\"    "]);
 }
 
 /// How often `code` makes a channel with no bound: tokio's
@@ -1256,31 +1290,18 @@ fn the_count_sees_a_connection_out_and_no_comment_nor_test() {
 /// or struct whose first line starts so, at its own depth: what a nested
 /// body holds is left out, as are comments and tests. None when no line
 /// starts so: a block renamed counts naught, which its ceiling fails.
-fn blocks<'a>(code: &'a str, header: &str) -> Vec<&'a str> {
-    let mut reader = cut::Reader::default();
+fn blocks(code: &str, header: &str) -> Vec<String> {
     let (mut depth, mut kept) = (0isize, Vec::new());
-    for line in cut::code(code) {
-        let starts = reader.in_code() && line.trim_start().starts_with(header);
+    for line in cut::plain(code) {
+        let starts = line.trim_start().starts_with(header);
         if depth == 1 {
-            kept.push(line.trim());
+            kept.push(line.trim().to_owned());
         }
-        let (opens, closes) = reader.braces(line);
         if depth > 0 || starts {
-            depth += opens as isize - closes as isize;
+            depth += line.matches('{').count() as isize - line.matches('}').count() as isize;
         }
     }
     kept
-}
-
-/// The text of a member with its visibility taken off: `pub fn a` is
-/// `fn a`, `pub(crate) b: u8` is `b: u8`. Whether it was public, too.
-fn unveiled(line: &str) -> (bool, &str) {
-    for prefix in ["pub(crate) ", "pub(super) ", "pub "] {
-        if let Some(rest) = line.strip_prefix(prefix) {
-            return (prefix == "pub ", rest);
-        }
-    }
-    (false, line)
 }
 
 /// How many methods the blocks `header` opens in `code` have, each
@@ -1288,7 +1309,7 @@ fn unveiled(line: &str) -> (bool, &str) {
 /// an `impl` when `public` says so. Naught when none opens.
 fn methods(code: &str, header: &str, public: bool) -> usize {
     (blocks(code, header).iter())
-        .map(|line| unveiled(line))
+        .map(|line| cut::unveiled(line))
         .filter(|(open, _)| *open || !public)
         .filter(|(_, rest)| {
             let rest = rest.strip_prefix("async ").unwrap_or(rest);
@@ -1301,7 +1322,7 @@ fn methods(code: &str, header: &str, public: bool) -> usize {
 fn fields(code: &str, header: &str) -> usize {
     (blocks(code, header).iter())
         .filter(|line| {
-            let (_, rest) = unveiled(line);
+            let (_, rest) = cut::unveiled(line);
             let name = rest.split(':').next().unwrap_or_default();
             !name.is_empty()
                 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
@@ -1400,7 +1421,7 @@ fn pub_items(code: &str) -> usize {
     let lines = cut::plain(code);
     let children: Vec<&str> = (lines.iter())
         .filter_map(|line| {
-            let (_, line) = unveiled(cut::after_attributes(line));
+            let (_, line) = cut::unveiled(cut::after_attributes(line));
             let name = line.strip_prefix("mod ")?;
             Some(name.trim_end_matches([';', '{', ' ']))
         })
@@ -1548,9 +1569,10 @@ fn a_pub_item_counts_once_and_no_narrower_one_nor_test() {
 /// links one (`symlink`, but not `is_symlink`); or by a crate that does
 /// so: tar unpacks (not a type's own `unpack`), SQLite opens a database
 /// to write, rustix makes, renames, links or unlinks by a folder's
-/// handle, tempfile makes a file or a folder or keeps one, trash
-/// moves, restores or empties. Each needle is a call, so each place
-/// counts once.
+/// handle, tempfile makes a file or a folder or puts one in its place,
+/// trash moves, restores or empties. Each needle is a call, so each place
+/// counts once. Its `.keep()` is none: a file kept counts where it is
+/// made, and a connection is kept so too.
 fn writes(code: &str) -> usize {
     let needles = [
         "fs::write(",
@@ -1580,6 +1602,8 @@ fn writes(code: &str) -> usize {
         "unlinkat(",
         "tempdir(",
         "tempdir_in(",
+        "TempDir::new(",
+        "TempDir::new_in(",
         "tempfile(",
         "tempfile_in(",
         "NamedTempFile::new(",
@@ -1752,6 +1776,7 @@ fn the_count_sees_a_write_and_no_comment_nor_test() {
         writes("let new = NamedTempFile::new_in(dir)?; new.persist(p)?;"),
         2
     );
+    assert_eq!(writes("TempDir::new()?; TempDir::new_in(dir)?;"), 2);
     assert_eq!(writes("trash::delete(path)?;"), 1);
     let code = "// fs::write(p, t)\n#[cfg(test)]\nmod tests {\n    fn t() { fs::write(p, t); }\n}\nfs::remove_file(p);";
     assert_eq!(writes(code), 1);
