@@ -427,12 +427,18 @@ fn shown(written: Result<(), Error>) {
     }
 }
 
+/// Why a message queued as a Project's file was made is not sent from
+/// the Project restored or moved from it (#3555, #3653): whether the
+/// Project it came from sent it is not known here.
+pub const ABANDONED: &str = "this Project came from a file, restored or moved, and what waited \
+                             to go as the file was made is not sent from here; send it again if \
+                             it still matters";
+
 /// `asked` did not arrive, as `settled` says: its machine left the
 /// network while it was held for it (ADR 0183, decision 5); this Project
-/// came from a file, restored or moved, and it stays where the Project
-/// was as the file was made (#3555, #3653); or its machine did not answer
-/// within `minutes`. Its entry says it was not delivered, and why, which
-/// this answers.
+/// came from a file ([`ABANDONED`]); or its machine did not answer within
+/// `minutes`. Its entry says it was not delivered, and why, which this
+/// answers.
 pub fn unanswered(
     tx: &mut Tx<'_>,
     asked: &Asked,
@@ -441,9 +447,9 @@ pub fn unanswered(
 ) -> Result<String, Error> {
     let why = match settled {
         Settled::Failed(why) if why == banda_kernel::LEFT => why.clone(),
-        Settled::Abandoned => "this Project came from a file, and it stays where the Project \
-                               was as the file was made"
-            .to_owned(),
+        // Only a Project's file abandons an ask: a restart replays it, as
+        // `elsewhere::CARRIED` holds it (#3555).
+        Settled::Abandoned => ABANDONED.to_owned(),
         Settled::Failed(_) => format!("its machine did not answer within {minutes} minutes"),
     };
     let went = SentWent::because(SentState::Undelivered, why.clone());

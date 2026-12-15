@@ -1092,8 +1092,9 @@ PR.
   with it once that machine leaves the network. In a Project restored or
   moved from its file, one that was queued as the file was made is not
   delivered there: the kernel settles it as abandoned once, as the
-  Project lands (#3555), and its Agent is told it stays where the
-  Project was (#3653). Two limits: the order
+  Project lands (#3555), and its Agent is told it was not sent from
+  here and to send it again if it still matters: whether the Project it
+  came from sent it is not known there (#3653). Two limits: the order
   is of messages sent one after another, as two sent at once take the
   road together; and a message goes by itself where the engine
   restarted in the moment it asked, or the held one woke in that moment
