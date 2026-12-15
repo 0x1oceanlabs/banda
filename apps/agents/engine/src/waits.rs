@@ -182,20 +182,20 @@ pub async fn read(call: &Call, agent: AgentId) -> Result<Waiting, Refusal> {
     })
 }
 
-/// What `wait` is asked: a Task, or a time.
+/// What `wait` is asked.
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct WaitAsk {
-    /// The Task whose turn's end you wait for, as `tasks` lists it.
+    /// The Task, as `tasks` lists it.
     #[serde(default, rename = "task", alias = "thread")]
     #[ts(optional, rename = "thread")]
     pub thread: Option<ThreadId>,
-    /// The Project of that Task, as its card in `tasks` names it.
+    /// Its Project, as `tasks` names it.
     #[serde(default)]
     #[ts(optional = nullable)]
     pub project: Option<ProjectId>,
-    /// Or a moment: `09:00`, `2026-12-14 09:00`, this machine's time, or
-    /// RFC 3339 with its zone.
+    /// Or a moment: `09:00`, `2026-12-14 09:00` (this machine's time), or
+    /// RFC 3339.
     #[serde(default)]
     #[ts(optional)]
     at: Option<String>,
@@ -203,7 +203,7 @@ pub struct WaitAsk {
     #[serde(default)]
     #[ts(optional)]
     after: Option<String>,
-    /// And again each such while: `1d`.
+    /// Then again each: `1d`.
     #[serde(default)]
     #[ts(optional)]
     every: Option<String>,
@@ -211,7 +211,7 @@ pub struct WaitAsk {
     #[serde(default)]
     #[ts(as = "Option<bool>", optional)]
     off: bool,
-    /// What you mean to do as it ends, said back to you then.
+    /// What you will do then, told back to you.
     #[serde(default)]
     #[ts(optional)]
     to: Option<String>,
