@@ -42,10 +42,11 @@ export const FILES_BRIDGE = {
   /** Saves a copy of the file the byte-host URL `url` names on this
    * device, the capability `save_file` (ADR 0106, decision 6): where the
    * Person picks in the system's save dialog, offered as `name`, and the
-   * bytes come from the machine that has them. `saved`, `canceled`, or
-   * `away` while that machine is away, at once and with nothing written.
-   * Fails, saying why, when that URL is not a file's or its link ended, or
-   * the disk refuses it. */
+   * bytes come from the machine that has them; or of the bytes a `data:`
+   * URL holds, up to 50 MB, as Quick Look's Save of a reply's table.
+   * `saved`, `canceled`, or `away` while that machine is away, at once and
+   * with nothing written. Fails, saying why, when that URL is neither, its
+   * link ended, it holds more, or the disk refuses it. */
   save: invoke<[url: string, name: string], "saved" | "canceled" | "away">(),
 }
 

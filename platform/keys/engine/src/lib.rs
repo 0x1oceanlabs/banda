@@ -987,7 +987,7 @@ mod tests {
         let thread = json!({ "project": "p", "item": "t" });
         let bytes = json!({ "url": "data:text/csv;base64,YQ==", "name": "t.csv" });
         let theirs = [
-            acted("file.save-as", bytes),
+            acted("bytes.save", bytes),
             acted("edit.paste", Value::Null),
             acted("edit.paste-plain", Value::Null),
             acted("agents.composer.send", Value::Null),

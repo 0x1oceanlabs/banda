@@ -54,7 +54,10 @@ machine's in Files: the file's session gives the token, and the device's
 `save_file` (`files.save` on the bridge) shows the system's save
 dialog, then fetches the bytes by that URL and writes them whole where
 the Person picked. It goes now or says why not, so a machine that is
-away is told at once.
+away is told at once. Quick Look's Save of what a reply shows that is
+no file, a table's CSV, a message's picture, a diagram, is the window's
+`bytes.save`: the page hands the same `files.save` the bytes it holds, as
+a `data:` URL of 50 MB at most, and no machine is asked.
 
 A page among the Person's files, HTML or an SVG document, is shown by
 the sandbox host, `app://preview` (ADR 0073, decision 5), by a token

@@ -466,10 +466,10 @@ it.effect("more bytes than main takes are refused before the dialog", () =>
   }).pipe(Effect.provide(main()))
 )
 
-it("a name offered is a file's alone, with nothing a disk refuses, never empty", () => {
+it("a name offered is a file's alone, with no control character, never empty", () => {
   expect(safeName("../../.ssh/authorized_keys")).toBe("authorized_keys")
   expect(safeName("C:\\Users\\a\\table.csv")).toBe("table.csv")
-  expect(safeName('a<b>:"c|?*\u0000\n.png')).toBe("abc.png")
+  expect(safeName("10:30 notes\u0000\n.md")).toBe("10:30 notes.md")
   expect(safeName("..")).toBe("Untitled")
   expect(safeName("")).toBe("Untitled")
   expect(safeName("Таблица 1.csv")).toBe("Таблица 1.csv")

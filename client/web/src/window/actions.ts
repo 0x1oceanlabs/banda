@@ -511,9 +511,10 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
     // Quick Look's Save, for what a reply shows that is no file, as a
     // table's CSV or a message's picture: the page has its bytes, and the
     // device saves them where the Person picks (`save_file`), never in a
-    // Project. The Person's alone: an Agent's call would write the disk
-    // with bytes of its choosing.
-    id: "file.save-as",
+    // Project. The window's own act, not a file's, so it runs from a Pane
+    // of any machine's Project: no machine is asked. The Person's alone: an
+    // Agent's call would write the disk with bytes of its choosing.
+    id: "bytes.save",
     args: takes(
       {
         url: "the bytes, as a data: URL in base64",
@@ -528,8 +529,10 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
     run: (_, args) => {
       const { url, name } = args ?? {}
       if (typeof url !== "string" || typeof name !== "string") return
-      void device.files.save(url, name)?.then((saved) => {
-        if (saved === "saved") toast.success(`Saved ${name}`)
+      const saving = device.files.save(url, name)
+      if (!saving) return notDone("Nothing saves a file here.")
+      void saving.then((saved) => {
+        if (saved === "saved") toast.success("Saved")
       }, notDone)
     },
   },

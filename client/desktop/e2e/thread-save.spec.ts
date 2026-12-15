@@ -62,7 +62,7 @@ test("Quick Look's Save puts a reply's table, as CSV, and its diagram, as SVG, w
   await expect(
     page
       .getByRole("region", { name: "Notifications" })
-      .getByText("Saved table.csv")
+      .getByText("Saved", { exact: true })
   ).toBeVisible()
 
   const diagram = await offered("diagram.svg")

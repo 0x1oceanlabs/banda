@@ -11,9 +11,11 @@ import type { Engine, JsonValue, ProjectId } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
 import { InHeader } from "@banda/ui/components/pane-header"
 import { Spinner } from "@banda/ui/components/spinner"
+import { toast } from "@banda/ui/components/sonner"
 import { useDark } from "@banda/ui/hooks/use-dark"
 import { dataUrl } from "@banda/ui/lib/files"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
+import { problem } from "@banda/ui/lib/words"
 import { previewOf } from "@banda/ui/lib/previewers"
 import type { Previewer, PreviewProps, WindowApi } from "@banda/ui/module"
 import type { PaneProps, PaneState } from "@banda/ui/pane"
@@ -55,7 +57,10 @@ export function Whole({
             .then((bytes) =>
               dataUrl(new Blob([bytes as BlobPart], { type: mime }))
             )
-            .then((url) => run("file.save-as", { url, name }))
+            .then(
+              (url) => run("bytes.save", { url, name }),
+              (error) => toast.error(problem(error, "Save"))
+            )
       : undefined
   return (
     <div className="flex h-full min-h-0 flex-col">
