@@ -70,17 +70,22 @@ test("with no host, or past Mermaid's bound, a diagram offers Copy alone", async
   expect(button(long, "Copy diagram")).not.toBeNull()
 })
 
-test("a host asks show.diagram@1: in Quick Look, or kept as a Pane", () => {
+test("a host asks show.diagram@1: in Quick Look, over the whole window from a chat (#3671), or kept as a Pane", () => {
   const run = vi.fn()
   const show = showDiagram(run, "r1" as ProjectId)
   show("graph TD; A-->B")
   show("graph TD; A-->B", true)
+  showDiagram(run, "r1" as ProjectId, true)("graph TD; A-->B")
   expect(run.mock.calls).toEqual([
     [
       "show.diagram@1",
-      { source: "graph TD; A-->B", project: "r1", peek: true },
+      { source: "graph TD; A-->B", project: "r1", peek: true, whole: false },
     ],
     ["show.diagram@1", { source: "graph TD; A-->B", project: "r1" }],
+    [
+      "show.diagram@1",
+      { source: "graph TD; A-->B", project: "r1", peek: true, whole: true },
+    ],
   ])
 })
 
