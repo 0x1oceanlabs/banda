@@ -64,7 +64,6 @@ function TablePane({ engine, project, args, peek }: PaneProps<TableArgs>) {
     () => (csv ? new TextEncoder().encode(csv) : null),
     [csv]
   )
-  const url = useBlobUrl(csv)
   const read = useCallback(
     async (range?: { from: number; to?: number }) =>
       bytes ? bytesIn(bytes, range) : new Uint8Array(),
@@ -77,10 +76,11 @@ function TablePane({ engine, project, args, peek }: PaneProps<TableArgs>) {
   )
   const theme = useDark() ? "dark" : "light"
   if (csv === undefined) return <Busy />
-  if (csv === null || !bytes || !url)
+  if (csv === null || !bytes)
     return (
       <p className="m-auto text-meta text-muted-foreground">
-        This table is no longer in its Task.
+        This table cannot be shown: it is no longer in its Task, or it is
+        written in HTML.
       </p>
     )
   // No CSV previewer here, as with Files off: its rows as text.
@@ -97,7 +97,8 @@ function TablePane({ engine, project, args, peek }: PaneProps<TableArgs>) {
             mime: "text/csv",
             size: bytes.length,
             modified: null,
-            url,
+            // Read from memory alone: it is no file on a host.
+            url: null,
           },
           read,
           mode: peek ? "quick" : "pane",
@@ -112,22 +113,6 @@ function TablePane({ engine, project, args, peek }: PaneProps<TableArgs>) {
       </Suspense>
     </div>
   )
-}
-
-/** A URL for `csv`, let go as it changes or the Pane goes. */
-function useBlobUrl(csv: string | null | undefined): string | null {
-  const url = useMemo(
-    () =>
-      csv ? URL.createObjectURL(new Blob([csv], { type: "text/csv" })) : null,
-    [csv]
-  )
-  useEffect(
-    () => () => {
-      if (url) URL.revokeObjectURL(url)
-    },
-    [url]
-  )
-  return url
 }
 
 const NEVER = new AbortController().signal

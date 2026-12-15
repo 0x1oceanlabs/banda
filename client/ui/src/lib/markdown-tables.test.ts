@@ -40,3 +40,27 @@ test("a table as CSV quotes a cell with a comma, a quote or a line break", () =>
     ])
   ).toBe('name,note\r\n"a, b","say ""hi"""\r\nplain,"two\nlines"\r\n')
 })
+
+test("a table of HTML counts, unread, and a note's table does not, as the page draws them", () => {
+  const text = [
+    "<table><tr><td>raw</td></tr></table>",
+    "",
+    "Said[^n].",
+    "",
+    "[^n]: A note:",
+    "",
+    "    | in | note |",
+    "    |---|---|",
+    "    | 0 | 0 |",
+    "",
+    "| a | b |",
+    "|---|---|",
+    "| 1 | 2 |",
+  ].join("\n")
+  expect(tableOf(text, 0)).toBeNull()
+  expect(tableOf(text, 1)).toEqual([
+    ["a", "b"],
+    ["1", "2"],
+  ])
+  expect(tableOf(text, 2)).toBeNull()
+})

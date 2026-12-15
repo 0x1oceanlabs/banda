@@ -65,6 +65,7 @@ import { showBeside } from "./shown-beside"
 import { Centered } from "./Thread"
 import { useThreadFiles } from "./ThreadFiles"
 import { ThreadMedia } from "./ThreadMedia"
+import { TableLook } from "../image/look"
 import { Transcript } from "./Transcript"
 
 export const subagentPane = definePane<SubagentArgs>({
@@ -422,29 +423,33 @@ export function SubagentBody({
           </Centered>
         ) : (
           <ThreadMedia engine={engine} project={project} run={run}>
-            <PaneLinks pane={{ run, runs, engine }} project={project}>
-              <MarkdownFiles key={sub} host={files}>
-                <ThreadAroundProvider
-                  engine={engine}
-                  project={project}
-                  thread={threadId}
-                  reader={reader}
-                  acts={acts}
-                  opens={opens}
-                >
-                  <Transcript
-                    // Each level scrolls on its own.
-                    key={sub}
-                    state={drawn}
-                    name={name}
-                    // Its own sub-agents' rows say it set them to work.
-                    short={said.head.label}
-                    lane={{ id: sub, brief, wrote }}
-                    folder={folder}
-                  />
-                </ThreadAroundProvider>
-              </MarkdownFiles>
-            </PaneLinks>
+            {/* A sub-agent's entries are its lane's, not its Thread's: its
+                tables are not found there again (`agents.task`). */}
+            <TableLook look={null}>
+              <PaneLinks pane={{ run, runs, engine }} project={project}>
+                <MarkdownFiles key={sub} host={files}>
+                  <ThreadAroundProvider
+                    engine={engine}
+                    project={project}
+                    thread={threadId}
+                    reader={reader}
+                    acts={acts}
+                    opens={opens}
+                  >
+                    <Transcript
+                      // Each level scrolls on its own.
+                      key={sub}
+                      state={drawn}
+                      name={name}
+                      // Its own sub-agents' rows say it set them to work.
+                      short={said.head.label}
+                      lane={{ id: sub, brief, wrote }}
+                      folder={folder}
+                    />
+                  </ThreadAroundProvider>
+                </MarkdownFiles>
+              </PaneLinks>
+            </TableLook>
           </ThreadMedia>
         )}
       </div>
