@@ -15,6 +15,7 @@ import {
   PaneHeader,
   TileHeader,
 } from "@banda/ui/components/pane-header"
+import { forgetLook, stepLook } from "@banda/ui/components/look-buttons"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import type { Args } from "@banda/ui/module"
 import { seenNamed, useModules } from "@banda/ui/hooks/use-status"
@@ -100,6 +101,7 @@ export function Peek({
     shell.open(peek.pane, peek.project, { again: false, update: true })
   const keyFor = useKeyLabel()
   const { project, pane, fill } = peek
+  useLookKeys(onOpen, onClose)
   // What the Pane says it shows, kept for the header while it peeks, and
   // while what peeks in its place is of its kind, which says its own; one
   // of another kind shows its own title, not this one's (#3641).
@@ -215,6 +217,58 @@ export function Peek({
       </section>
     </div>
   )
+}
+
+/** Where a key is the field's or the list's own, not Quick Look's: what
+ * is typed in, a tree's or a list's arrows, a terminal. */
+const OWN_KEYS =
+  "input, textarea, select, [contenteditable], [role=tree], [role=grid], [role=listbox], .xterm"
+
+/** What a press of ↵ or Space works itself, unless it is a block's Quick
+ * Look, which shows what Quick Look shows already. */
+const PRESSED =
+  "button, a[href], summary, [role=button], [role=option], [role=menuitem], [role=checkbox], [role=switch], [role=tab]"
+
+/**
+ * Quick Look's keys while it shows (#3654), on the window before a Pane's:
+ * ↵ keeps it as a Pane, Space closes it, and ← → step to the block before
+ * or after the one it shows, in its Pane's order (`stepLook`). The Pane it
+ * was opened from keeps the keys it handles itself: a field, a tree's
+ * arrows, a terminal's.
+ */
+function useLookKeys(onOpen: () => void, onClose: () => void) {
+  const keys = useRef({ onOpen, onClose })
+  useEffect(() => {
+    keys.current = { onOpen, onClose }
+  })
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+        return
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.closest(OWN_KEYS)) return
+      const pressed = target?.closest(PRESSED) && !target.closest("[data-look]")
+      const act =
+        event.key === "ArrowLeft"
+          ? () => stepLook(-1)
+          : event.key === "ArrowRight"
+            ? () => stepLook(1)
+            : event.key === "Enter" && !pressed
+              ? () => (keys.current.onOpen(), true)
+              : event.key === " " && !pressed
+                ? () => (keys.current.onClose(), true)
+                : null
+      if (!act?.()) return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    window.addEventListener("keydown", onKey, true)
+    return () => {
+      window.removeEventListener("keydown", onKey, true)
+      forgetLook()
+    }
+  }, [])
 }
 
 /** The room Quick Look's tile stands centred in: the middle beside the

@@ -8,6 +8,7 @@ import {
   ThumbnailImage,
 } from "@banda/ui/components/thumbnail"
 import { ImageOffIcon } from "lucide-react"
+import { lookedFrom } from "@banda/ui/components/look-buttons"
 import { readsTokensOf, tokenUrl } from "@banda/ui/hooks/use-file-url"
 import { UNNAMED, urlOf } from "../../composer/images"
 import { useLookImage } from "../../image/look"
@@ -187,11 +188,15 @@ export function ThreadImage({
   return (
     <Thumbnail
       render={<button type="button" />}
+      data-look=""
       aria-label={`Quick Look ${name}`}
       title={name}
       size={size}
       className="cursor-zoom-in"
-      onClick={() => look({ image: image.id, name, mime: image.mime })}
+      onClick={(event) => {
+        lookedFrom(event.currentTarget)
+        look({ image: image.id, name, mime: image.mime })
+      }}
     >
       {picture}
     </Thumbnail>

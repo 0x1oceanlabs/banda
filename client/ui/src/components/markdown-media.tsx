@@ -1,9 +1,8 @@
 import type { JsonValue, ProjectId } from "@banda/contract"
 import { type Mint, useMinted } from "../hooks/use-file-url"
 import { localPath } from "../lib/file-links"
-import { Maximize2Icon, PanelRightIcon } from "lucide-react"
 import { createContext, useContext, useMemo, useState } from "react"
-import { Button } from "./button"
+import { LookButtons, lookedFrom } from "./look-buttons"
 
 /** How a local picture, by its path as written, is looked at whole (ADR
  * 0193): in Quick Look, or kept as a Pane beside; none where the host
@@ -148,31 +147,23 @@ function LocalMedia({ path, alt }: { path: string; alt: string }) {
   return (
     <span className="my-2 flex w-fit max-w-full flex-col items-end gap-0.5">
       <span className="flex gap-0.5">
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Quick Look"
-          title="Quick Look"
-          onClick={look}
-        >
-          <Maximize2Icon />
-        </Button>
-        {keep && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Open as Pane"
-            title="Open as Pane"
-            onClick={keep}
-          >
-            <PanelRightIcon />
-          </Button>
-        )}
+        <LookButtons
+          open={(kept) => (kept && keep ? keep() : look())}
+          keeps={!!keep}
+        />
       </span>
       <button
         type="button"
         aria-label={`Quick Look ${name}`}
-        onClick={look}
+        onClick={(event) => {
+          // Its steps start from its row's Quick Look.
+          lookedFrom(
+            event.currentTarget.parentElement?.querySelector<HTMLElement>(
+              "[data-look]"
+            ) ?? null
+          )
+          look()
+        }}
         className="block max-w-full cursor-zoom-in rounded-control focus-visible:ring-2 focus-visible:ring-ring"
       >
         {picture}
