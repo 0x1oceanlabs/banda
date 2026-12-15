@@ -141,6 +141,7 @@ export const DOES = {
   "browser.following": "read",
   "browser.watched": "read",
   "browser.input": "act",
+  "browser.put_file": "act",
   "browser.stop": "act",
   "browser.let_drive": "act",
   "browser.hand_back": "act",

@@ -24,6 +24,7 @@ import type { Input, ReadTab, Screenshot, Shown } from "@banda/contract/browser"
 import { DRESS } from "@banda/contract/visual"
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest"
 import { browsers, type Calls, type Options } from "./browsers"
+import { UNPASTED } from "./input"
 import type { Watching } from "./watch"
 import { serve } from "./lines"
 
@@ -94,6 +95,7 @@ const ACT = `<meta name="viewport" content="width=device-width, initial-scale=1"
 <button style="top: 320px" onclick="document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', 'banda up'); e.preventDefault() }, { once: true }); document.execCommand('copy')">Copy command</button>
 <button style="top: 360px" onclick="setTimeout(() => navigator.clipboard.writeText('too late'), 1500)">Copy late</button>
 <div id="drop" style="top: 400px; height: 60px">Drop here</div>
+<textarea id="pasting" style="top: 470px" aria-label="Paste"></textarea>
 <script>
   const file = document.querySelector("#file")
   file.addEventListener("cancel", () => out.textContent = "No file chosen")
@@ -102,6 +104,12 @@ const ACT = `<meta name="viewport" content="width=device-width, initial-scale=1"
   drop.addEventListener("drop", (event) => {
     event.preventDefault()
     out.textContent = (event.isTrusted ? "Dropped " : "Scripted ") + [...event.dataTransfer.files].map((one) => one.name + " " + one.size).join(", ") + " at " + event.offsetY
+  })
+  pasting.addEventListener("paste", (event) => {
+    // It reads the files and lets the paste be, as many pages do.
+    const files = [...event.clipboardData.files]
+    if (!files.length) return
+    out.textContent = "Pasted " + files.map((one) => one.name + " " + one.size).join(", ")
   })
   addEventListener("scroll", () => moved.textContent = "Scrolled " + (scrollY > 0 ? "down" : "back"))
   addEventListener("touchend", () => moved.textContent = "Touched")
@@ -1469,6 +1477,27 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     // Dropped where nothing takes it, the page does not go to the file.
     await put(calls, tab, 1, drop(15, notes), ...click(100, 15))
     await until(async () => (await tree(calls, tab)).includes("Clicked with 0"))
+  }, 30_000)
+
+  test("the machine's files pasted where the page's focus is reach it, and a page that takes none says so (#3618)", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/act")
+    await seen.watch(tab, 1)
+    const notes = join(folder, "notes.txt")
+    writeFileSync(notes, "twelve bytes")
+    const paste = (...files: string[]): Input => ({ kind: "paste", files })
+    await put(calls, tab, 1, ...click(100, 485), paste(notes))
+    await until(async () =>
+      (await tree(calls, tab)).includes("Pasted notes.txt 12")
+    )
+    // A field that takes no file: the Person hears so in words.
+    await put(calls, tab, 1, ...click(100, 55))
+    await expect(put(calls, tab, 1, paste(notes))).rejects.toThrow(UNPASTED)
+    await expect(put(calls, tab, 1, paste())).rejects.toThrow(
+      "A paste has a file at least."
+    )
   }, 30_000)
 
   // The program as the engine starts it: it has no way to start Chromium

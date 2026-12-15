@@ -239,6 +239,7 @@ mod build {
             .chromium(banda_browser::chromium::Chromium::of(&host.places.data))
             .driven_by(host.node.cloned(), folders)
             .counts_in(host.places.data.join("browser-tabs"))
+            .gives_in(host.places.data.join("browser-given"))
             .config_in(host.places.config.clone())
             .written_by(std::sync::Arc::new(write))
             .named(host.machine.named());
@@ -1502,7 +1503,12 @@ mod tests {
             (
                 Windows,
                 "what the Person's window and the engine say of a tab the Person lent or watches",
-                &["browser.lent", "browser.input", "browser.left"],
+                &[
+                    "browser.lent",
+                    "browser.input",
+                    "browser.left",
+                    "browser.put_file",
+                ],
             ),
             (
                 Persons,

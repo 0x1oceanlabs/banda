@@ -100,6 +100,7 @@ browser.lent	run	act	command	-	-	-	-
 browser.let_drive	decide	act	call	-	-	-	-
 browser.navigate	write	act	call	browser_navigate	-	-	-
 browser.open	write	act	call	browser_open	-	-	-
+browser.put_file	write	act	command	-	-	-	-
 browser.screenshot	read	read	call	browser_screenshot	-	-	-
 browser.setup	read	read	call	-	-	-	-
 browser.setup_cancel	run	act	call	-	-	-	-

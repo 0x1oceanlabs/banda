@@ -156,6 +156,8 @@ pub(crate) struct Tabs {
     /// The file that keeps how far the ids went, across the engine's
     /// runs: none in a test that keeps nothing.
     counted: Option<PathBuf>,
+    /// The files of the Person's device given each tab's pages (#3618).
+    pub(crate) files: crate::given::Given,
 }
 
 /// Who waits in a tab, as its watchers hear it.
@@ -173,7 +175,7 @@ impl Tabs {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if state.driver.as_ref().is_some_and(|driver| driver.ended()) {
             state.driver = None;
-            state.tabs.clear();
+            self.files.forget(state.tabs.drain().map(|(tab, _)| tab));
         }
         state
     }
@@ -267,6 +269,7 @@ impl Tabs {
 
     /// Lets go of `tab`: it is no machine's tab any more.
     fn forget(&self, tab: u32) {
+        self.files.forget([tab]);
         if self.state().tabs.remove(&tab).is_some() {
             self.relisted();
         }
@@ -334,7 +337,7 @@ pub(crate) struct Machine {
     pub asks: Arc<Asks>,
     /// The Chromium's setup, from the first that asks for it.
     setups: OnceLock<Option<Arc<Setups>>>,
-    tabs: Arc<Tabs>,
+    pub(crate) tabs: Arc<Tabs>,
     /// The tabs a Pane or a watch holds, which do not close idle.
     held: Arc<life::Held>,
     /// Held while the driver starts: one starts at a time.
@@ -814,7 +817,7 @@ impl Machine {
     /// The driver of the machine's tab `tab`, for the Person who acts in
     /// it, or says who else may. No Agent does either; in a window's tab
     /// the Person does both in the window.
-    fn actor(&self, call: &Call, tab: u32) -> Result<Arc<Driver>, Refusal> {
+    pub(crate) fn actor(&self, call: &Call, tab: u32) -> Result<Arc<Driver>, Refusal> {
         self.persons(
             call,
             tab,
@@ -842,7 +845,7 @@ impl Machine {
         if acts.inputs.is_empty() {
             return Ok(());
         }
-        acts.reach(call)?;
+        acts.reach(call, &self.tabs.files)?;
         let params = serde_json::to_value(&acts).map_err(|_| Refusal::internal())?;
         let () = self
             .asked(

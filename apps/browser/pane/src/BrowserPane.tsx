@@ -110,6 +110,7 @@ import {
   withTab,
 } from "./tabs"
 import { useWatch } from "./use-watch"
+import { YourFiles } from "./YourFiles"
 import { drives, openedTab, waits } from "./watching"
 import { usePhone } from "@banda/ui/hooks/use-phone"
 import { useScope } from "@banda/ui/hooks/use-scope"
@@ -820,6 +821,12 @@ function Browser({
             tab={contents}
             pinned={settings.pinned}
             onStore={onStore}
+          />
+        )}
+        {machine !== undefined && (
+          <YourFiles
+            given={watch.given}
+            machine={at?.named.name ?? "its machine"}
           />
         )}
         <Downloads />

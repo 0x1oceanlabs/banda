@@ -1,4 +1,4 @@
-import { PATHS } from "@banda/ui/lib/file-drag"
+import type { ProjectFile } from "@banda/core/react"
 import { expect, test } from "vitest"
 import { filesOf } from "./PageChooser"
 
@@ -7,15 +7,9 @@ const project = "p1"
 const across = (file: { project: string }) =>
   file.project === project ? undefined : "That file is on this Mac, not on arc"
 
-/** A drop of Files' rows, each with its Project, as the page runs it. */
-function rows(...files: { project: string; path: string }[]): DataTransfer {
-  const data = new Map([[PATHS, JSON.stringify(files)]])
-  return {
-    files: [],
-    types: [...data.keys()],
-    getData: (type: string) => data.get(type) ?? "",
-  } as unknown as DataTransfer
-}
+/** A drop of Files' rows, each with its Project, as it is read. */
+const rows = (...files: { project: string; path: string }[]) =>
+  files as ProjectFile[]
 
 test("a page's chooser, or the page itself, takes rows of Files of the tab's machine, as many as it takes (#3559, #3610)", () => {
   const notes = { project, path: "/srv/p1/notes.txt" }
@@ -29,7 +23,8 @@ test("a page's chooser, or the page itself, takes rows of Files of the tab's mac
   expect(filesOf(rows({ project: "p2", path: "/a" }), "arc", across)).toEqual({
     why: "That file is on this Mac, not on arc",
   })
-  expect(filesOf(rows(), "arc", across)).toEqual({
-    why: "Only rows of Files on arc go to this page.",
-  })
+  for (const none of [rows(), null])
+    expect(filesOf(none, "arc", across)).toEqual({
+      why: "Only rows of Files on arc go to this page.",
+    })
 })

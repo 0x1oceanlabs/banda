@@ -131,6 +131,11 @@ export function inputsOf(from: Fields): Input[] {
         if (!files.length) throw invalid("A drop has a file at least.")
         return { kind: "drop", x: number("x"), y: number("y"), files }
       }
+      case "paste": {
+        const files = paths()
+        if (!files.length) throw invalid("A paste has a file at least.")
+        return { kind: "paste", files }
+      }
       case "touch": {
         const { points } = input
         if (!Array.isArray(points) || points.length > 10)
@@ -299,6 +304,8 @@ export function dispatch(session: CDPSession, input: InPage): Promise<unknown> {
       return session.send("Input.insertText", { text: input.text })
     case "drop":
       return dropped(session, input)
+    case "paste":
+      return pasted(session, input.files ?? [])
     case "touch":
       return session.send("Input.dispatchTouchEvent", {
         type: TOUCH[input.what],
@@ -312,7 +319,7 @@ export function dispatch(session: CDPSession, input: InPage): Promise<unknown> {
  * Person's (#3610). */
 async function dropped(
   session: CDPSession,
-  { x, y, files }: Extract<Input, { kind: "drop" }>
+  { x, y, files = [] }: Extract<Input, { kind: "drop" }>
 ): Promise<void> {
   await onMachine(files)
   // As a system's drag of files offers them: to copy, link or move.
@@ -327,6 +334,68 @@ async function dropped(
     // No drag is left open in the page: it ends as one called off.
     await drag("dragCancel").catch(() => {})
     throw error
+  }
+}
+
+/** What a page that takes no file pasted says, as no event of the
+ * Person's own can carry one there. */
+export const UNPASTED =
+  "This page took no pasted file. Drag the file onto it, or use its upload button."
+
+/** Pastes the machine's files where the page's focus is (#3618). No CDP
+ * call pastes files, so a page script's `paste` event carries them: a
+ * field of its own takes them from the machine, as a chooser's does, and
+ * the page took them if it read them or called off the paste's own work.
+ * A focus in another site's frame is that frame's: the paste goes to the
+ * frame's element in this page. */
+async function pasted(session: CDPSession, files: string[]): Promise<void> {
+  await onMachine(files)
+  const { result } = await session.send("Runtime.evaluate", {
+    expression: `(() => {
+      const field = document.createElement("input")
+      field.type = "file"
+      field.multiple = true
+      field.hidden = true
+      document.documentElement.append(field)
+      return field
+    })()`,
+  })
+  const objectId = result.objectId!
+  try {
+    await session.send("DOM.setFileInputFiles", { files, objectId })
+    const { result: taken } = await session.send("Runtime.callFunctionOn", {
+      objectId,
+      returnByValue: true,
+      functionDeclaration: `function () {
+        const data = new DataTransfer()
+        for (const file of this.files) data.items.add(file)
+        let read = false
+        for (const key of ["files", "items"]) {
+          const real = Object.getOwnPropertyDescriptor(DataTransfer.prototype, key).get
+          Object.defineProperty(data, key, {
+            get: () => ((read = true), real.call(data)),
+          })
+        }
+        ${FOCUSED}
+        const paste = new ClipboardEvent("paste", {
+          clipboardData: data,
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+        })
+        ;(at ?? document.body).dispatchEvent(paste)
+        return paste.defaultPrevented || read
+      }`,
+    })
+    if (taken.value !== true)
+      throw new Refusal({ code: "conflict", message: UNPASTED })
+  } finally {
+    await session
+      .send("Runtime.callFunctionOn", {
+        objectId,
+        functionDeclaration: "function () { this.remove() }",
+      })
+      .catch(() => {})
   }
 }
 

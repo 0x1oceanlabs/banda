@@ -30,6 +30,7 @@ pub mod asks;
 pub mod chromium;
 pub mod driver;
 mod following;
+pub mod given;
 mod machine;
 pub mod settings;
 pub mod setup;
@@ -539,6 +540,13 @@ impl Browser {
         self
     }
 
+    /// The folder of the files of the Person's device given each tab's
+    /// pages (#3618). Without it, none is taken.
+    pub fn gives_in(mut self, folder: PathBuf) -> Self {
+        self.built().give_in(folder);
+        self
+    }
+
     /// The folder of this machine's `browser.toml`, which says what its
     /// Agents may do in a machine's tab. It is read at each call, so a
     /// change holds from the next one.
@@ -756,6 +764,10 @@ impl Browser {
 
     async fn input(&self, call: Call, acts: Acts) -> Result<(), Refusal> {
         self.machine.input(&call, acts).await
+    }
+
+    async fn put_file(&self, call: Call, put: given::PutFile) -> Result<String, Refusal> {
+        self.machine.put_file(&call, put).await
     }
 
     async fn stop(&self, call: Call, one: OneTab) -> Result<(), Refusal> {
@@ -1132,6 +1144,12 @@ banda_kernel::methods! {
         /// next answer says the Person did. Only the Person acts so, and
         /// no setting for Agents stops them.
         call input(Acts) -> (), Write;
+        /// A piece of a file of the Person's device for the pages of a
+        /// machine's tab they watch: a picture they paste, a file they
+        /// drop (#3618). It lands in a folder of the tab's own, out of the
+        /// Project, which goes with the tab. Only the Person gives one.
+        /// Answers the file's whole path on the tab's machine.
+        command put_file(given::PutFile) -> String, Write;
         /// The Person stops the Agent that drives a machine's tab, the
         /// one whose call came to it last: its calls there are refused
         /// until let_drive. Other Agents are not stopped; with none to

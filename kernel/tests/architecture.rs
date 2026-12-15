@@ -1643,6 +1643,9 @@ const FILE_WRITES: &[(&str, usize)] = &[
     ("apps/agents/engine/src/to_machine.rs", 22),
     // The browser module: the Chromium it downloads and unpacks.
     ("apps/browser/engine/src/chromium.rs", 10),
+    // And the files of the Person's device given a tab, in its data, gone
+    // with the tab, until #3597's piece keeper writes them (#3678).
+    ("apps/browser/engine/src/given.rs", 6),
     // The files module: the Person's own files, as they ask, written whole
     // or not at all, and to the Trash and back, what is carried from
     // another machine, and its small pictures.
