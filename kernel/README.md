@@ -804,7 +804,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `outbox.rs` | Side effects, run from the outbox in order, never from a live subscription; `outbox/carried.rs` has each module hear what a Project's file abandoned of them, once, as its Project opens (#3555) |
 | `passes.rs` | An Agent's pass: its Project, its Thread and when it ends |
 | `peers.rs` | The road to the Person's other machines, for what a module carries there (ADR 0166) |
-| `project.rs` | A Project: its folder, its data in the engine's, and what is delivered to it; an open past `SLOW_OPEN` says its parts' times in the log ([the engine's page](../engine/README.md#what-it-does), #3528) |
+| `project.rs` | A Project: its folder, its data in the engine's, and what is delivered to it; an open past `SLOW_OPEN` says its parts' times in the log (`project/opening.rs`, [the engine's page](../engine/README.md#what-it-does), #3528) |
 | `projects.rs` | The kernel's `projects.*`: Projects added, made, trusted, changed, located, removed |
 | `pty.rs` | The terminal a program runs on, as the environment hands it back |
 | `reach.rs` | The path guard: where a path really is, and whether its caller may reach it (ADR 0073) |
