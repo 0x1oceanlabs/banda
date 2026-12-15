@@ -20,7 +20,7 @@ import { writeFlow } from "./placing"
 import { Which } from "./which"
 import { byHand, IN_NEXT, IN_OLD } from "./keys"
 import { TILING_ACTIONS } from "../tiling/actions"
-import { sideWhole } from "../tiling/model"
+import { current, open, sideWhole, start } from "../tiling/model"
 
 // What the toasts were told, as Sonner still shows them.
 const toasted = vi.hoisted(() => vi.fn())
@@ -195,10 +195,17 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
     }
     return change.mock.calls[0]?.[0]
   }
-  expect(ran(true)).toBe(sideWhole)
+  // Two Panes of one Group, the focus on the second.
+  let two = open(start(), R1, { kind: "a.one", args: {} }, { place: "right" })
+  two = open(two, R1, { kind: "a.two", args: {} }, { place: "right" })
+  const columns = current(two).columns.map((one) => ({ ...one, group: "g" }))
+  const grouped = { ...two, list: [{ ...current(two), columns }] }
+  const given = sideWhole(grouped)
+  expect(given).not.toEqual(grouped)
+  expect(ran(true)(grouped)).toEqual(given)
   // With none, a side whole is only given back (`sideWhole`'s test).
-  expect(ran(true, false)).not.toBe(sideWhole)
-  expect(ran(false)).not.toBe(sideWhole)
+  expect(ran(true, false)(grouped)).toEqual(grouped)
+  expect(ran(false)(grouped)).not.toEqual(given)
   // And what the window draws runs it as the key does: a row's × asks
   // too. An action the card has no key for runs by its id, as it did.
   expect(byHand("pane.close", true)).toBe(close(IN_NEXT))
