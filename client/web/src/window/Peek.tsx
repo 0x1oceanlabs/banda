@@ -100,10 +100,18 @@ export function Peek({
     shell.open(peek.pane, peek.project, { again: false, update: true })
   const keyFor = useKeyLabel()
   const { project, pane, fill } = peek
-  // What the Pane says it shows, kept for the header while it peeks.
-  const [said, setSaid] = useState<Label | null>(null)
-  const label = useCallback((label: Label | null) => setSaid(label), [])
-  const { title, detail, Icon } = labelOf(pane, said ?? undefined)
+  // What the Pane says it shows, kept for the header while it peeks, and
+  // while what peeks in its place is of its kind, which says its own; one
+  // of another kind shows its own title, not this one's (#3641).
+  const [said, setSaid] = useState<{ kind: string; label: Label | null }>()
+  const label = useCallback(
+    (label: Label | null) => setSaid({ kind: pane.kind, label }),
+    [pane.kind]
+  )
+  const { title, detail, Icon } = labelOf(
+    pane,
+    (said?.kind === pane.kind && said.label) || undefined
+  )
   // Its machine as the directory says, its args' only as an arrangement
   // written before kept it; none the Window knows, it opens on none.
   const reach = useReach(project, paneHost(pane))
