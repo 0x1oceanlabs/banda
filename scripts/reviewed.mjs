@@ -116,9 +116,18 @@ function said(body, label) {
   return body.match(line)?.[1]?.toLowerCase()
 }
 
-/** Whether `body` has a line `label: <something>` of the label's own. */
+/**
+ * Whether `body` has a line `label: <what>` of the label's own, as
+ * `said` reads one, whose `<what>` says something: a word or a number,
+ * not marks alone nor the form's own `<what>` left as it was.
+ */
 const has = (body, label) =>
-  new RegExp(`^[ \\t>*_-]*${label}[*_]*:[ \\t*_]*\\S`, "im").test(body)
+  [...body.matchAll(new RegExp(`^[ \\t>*_-]*${label}[*_]*:(.*)$`, "gim"))].some(
+    ([, what]) => {
+      const text = what.replace(/[*_]/g, "").trim()
+      return !text.startsWith("<") && /[\p{L}\p{N}]/u.test(text)
+    }
+  )
 
 /**
  * What `files` ask of a review: the first that changes what Banda does,
@@ -330,7 +339,7 @@ if (process.argv[2] === "--hook") {
   for (const line of why) console.log(`::error::${line}`)
   if (why.length > 0) {
     console.log(
-      '::error::Write the lines in the PR\'s description (AGENTS.md, "What is in play" and "Workflow", steps 4 and 5), then, once this run has ended, `gh run rerun <this run> --failed`, or push.'
+      '::error::Write the lines in the PR\'s description (AGENTS.md, "What is in play" and "Workflow", steps 4, 5 and 7), then, once this run has ended, `gh run rerun <this run> --failed`, or push.'
     )
     process.exit(1)
   }

@@ -47,7 +47,9 @@ devbox any more (below).
 documents, mocks and tests, says `Review: <level>, …` and
 `Simplify: done` (AGENTS.md, "Workflow"), at the level the script asks
 of its files; and a slice's PR, a `track:` label and `Closes #n`, says
-`Design: #n`, the issue its design note is in. In Claude Code the
+`Design: #n`, the issue its design note is in; and one that changes what
+Banda does says what was tried and what was not, in lines `Tried: …` and
+`Not tried: …` (AGENTS.md, "What is in play"). In Claude Code the
 repository's `.claude/settings.json` holds more, by the same script and
 its list of paths (Roma's choice, #3022): after `/code-review` or
 `/simplify` ran as a Skill call, a hook writes the record itself, in the
