@@ -688,6 +688,12 @@ mod tests {
         assert!(!kinds.contains("browser.browser"));
     }
 
+    /// The files of `engine/src` that name a kind of Pane outside their
+    /// tests, and the kind. `banda files` opens the files App's tree by its
+    /// kind, until that App says it (#3629). The list only falls.
+    // list: engine-pane-kinds
+    const NAMES_A_KIND: &[(&str, &str)] = &[("files.rs", "files.tree")];
+
     /// The engine names no kind of Pane outside its tests: what a Pane is,
     /// and which one a tap on a Task's call opens, are its App's to say
     /// (`counts.rs` in the agents module, #2745).
@@ -715,11 +721,16 @@ mod tests {
             let file = path.strip_prefix(&src).unwrap().display().to_string();
             for said in text.split('"').skip(1).step_by(2) {
                 if kinds.contains(said) {
-                    named.push(format!("{file}: {said}"));
+                    named.push((file.clone(), said.to_owned()));
                 }
             }
         }
-        assert_eq!(named, Vec::<String>::new(), "ask the App that has the Pane");
+        named.sort();
+        named.dedup();
+        let listed: Vec<(String, String)> = (NAMES_A_KIND.iter())
+            .map(|(file, kind)| ((*file).to_owned(), (*kind).to_owned()))
+            .collect();
+        assert_eq!(named, listed, "ask the App that has the Pane");
     }
 
     /// A kind of Pane an Agent may open is one a window part offers, and
