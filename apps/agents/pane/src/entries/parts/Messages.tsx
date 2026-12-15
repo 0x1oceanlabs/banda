@@ -1,4 +1,12 @@
-import { Fragment, useEffect, useId, useMemo, useState } from "react"
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { GitForkIcon, PencilIcon } from "lucide-react"
 import type {
   FromTask,
@@ -9,6 +17,10 @@ import type {
 import { Bubble, BubbleContent } from "@banda/ui/components/bubble"
 import { Button } from "@banda/ui/components/button"
 import { Checkbox } from "@banda/ui/components/checkbox"
+import {
+  Collapsible,
+  CollapsibleContent,
+} from "@banda/ui/components/collapsible"
 import { CopyButton } from "@banda/ui/components/copy-button"
 import {
   Dialog,
@@ -36,7 +48,8 @@ import { clock } from "@banda/core/react"
 import { useThreadAround } from "../../thread/context"
 import { useLookTable } from "../../table/look"
 import { type ImageReader, MessageImages } from "./MessageImages"
-import { piecesOf } from "./messageText"
+import { firstLine, piecesOf } from "./messageText"
+import { FADES, RowTrigger } from "./RowTrigger"
 import { MESSAGE, useClamp } from "./clamp"
 import { lookOf } from "../../thread/subagents"
 import { useMessageMenu } from "../../thread/ThreadMenu"
@@ -289,6 +302,7 @@ export function AgentMessage({
   at,
   live,
   from,
+  found,
   onFork,
 }: {
   /** The message's id, by which its tables are looked at whole. */
@@ -299,6 +313,7 @@ export function AgentMessage({
   live: boolean
   /** Another Thread's Agent wrote it: the {@link Writer} over it. */
   from?: React.ReactNode
+  found?: boolean
   /** Forks the Thread at the end of the reply's turn, as T3 Code's "Fork
    * from this response" (ADR 0027, decision 3); null while it cannot. */
   onFork?: (() => void) | null
@@ -347,10 +362,20 @@ export function AgentMessage({
             }
           >
             <BubbleContent
-              className={card ? "flex flex-col gap-3 py-2.5" : undefined}
+              className={
+                card ? "flex flex-col gap-1 overflow-visible" : undefined
+              }
             >
-              {card && from}
-              {reply}
+              {card ? (
+                <>
+                  {from}
+                  <TaskMessage text={text} found={found}>
+                    {reply}
+                  </TaskMessage>
+                </>
+              ) : (
+                reply
+              )}
             </BubbleContent>
           </Bubble>
         ) : (
@@ -379,6 +404,52 @@ export function AgentMessage({
         )}
       </MessageContent>
     </Message>
+  )
+}
+
+/** Both directions of a Task-to-Task exchange. Its destination or writer
+ * and delivery state stay outside the disclosure. Find shows the original
+ * in place of its first line, leaving the Person's choice intact. */
+export function TaskMessage({
+  text,
+  found = false,
+  children,
+}: {
+  text: string
+  found?: boolean
+  children: React.ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  const row = useRef<HTMLDivElement>(null)
+  // Reveal the expanded text above the jump button. Leave Find in charge
+  // of scrolling to its match, and keep the writer in view on tall replies.
+  useLayoutEffect(() => {
+    if (!open) return
+    const nearest = {
+      block: "nearest",
+      inline: "nearest",
+      container: "nearest",
+    } as const
+    row.current?.scrollIntoView(nearest)
+  }, [open])
+  return (
+    <Collapsible
+      ref={row}
+      open={open || found}
+      onOpenChange={setOpen}
+      className="flex min-w-0 scroll-my-16 flex-col"
+    >
+      {!found && (
+        <RowTrigger className="text-muted-foreground hover:text-foreground">
+          <span className={cn("min-w-0 flex-1", FADES, open && "text-meta")}>
+            {open ? "Collapse message" : (firstLine(text) ?? text.trim())}
+          </span>
+        </RowTrigger>
+      )}
+      <CollapsibleContent className="min-w-0 pt-1">
+        {children}
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
@@ -411,7 +482,7 @@ export function Writer({
   thread,
   answers = false,
   tells = false,
-  says = answers ? "Answered by" : tells ? "Told by" : "Asked by",
+  says,
   align = "start",
   from,
   onOpen,
@@ -428,7 +499,11 @@ export function Writer({
   from?: FromTask
   onOpen: (thread: ListedThread) => void
 }) {
-  const { acts } = useThreadAround()
+  const { acts, card } = useThreadAround()
+  const inBubble = card && align === "start" && !says
+  const locationClass = inBubble
+    ? "max-w-full whitespace-normal wrap-anywhere"
+    : "max-w-1/3 shrink-0 truncate"
   const gone = thread === "gone"
   const elsewhere = gone ? from : undefined
   const name = gone
@@ -444,25 +519,33 @@ export function Writer({
       variant="ghost"
       size="xs"
       disabled={!opens}
+      title={inBubble ? name : undefined}
       className={cn(
-        "-mb-1.5 max-w-full font-normal text-muted-foreground",
+        "max-w-full font-normal text-muted-foreground",
+        inBubble ? "disabled:opacity-100" : "-mb-1.5",
+        inBubble &&
+          elsewhere &&
+          "h-auto min-h-6 flex-wrap justify-start gap-y-0.5",
         align === "end" ? "-mr-2 self-end" : "-ml-2 self-start"
       )}
       onClick={opens}
     >
       {!gone && <Emblem of={emblemOf([], thread.harness)} />}
-      {says}
-      <span className="truncate text-foreground">{name || "New Task"}</span>
+      {says ?? (answers ? "Answered by" : tells ? "Told by" : "Asked by")}
+      <span
+        className={cn(
+          "min-w-0 text-foreground",
+          inBubble ? [FADES, "font-medium"] : "truncate"
+        )}
+      >
+        {name || "New Task"}
+      </span>
       {/* A Task of No Project names none. */}
       {elsewhere?.project_name && (
-        <span className="max-w-1/3 shrink-0 truncate">
-          in {elsewhere.project_name}
-        </span>
+        <span className={locationClass}>in {elsewhere.project_name}</span>
       )}
       {elsewhere?.machine && (
-        <span className="max-w-1/3 shrink-0 truncate">
-          on {elsewhere.machine}
-        </span>
+        <span className={locationClass}>on {elsewhere.machine}</span>
       )}
     </Button>
   )

@@ -58,7 +58,13 @@ test("the Task card keeps the last reply's actions in reach and each writer with
   const other = card.locator("[data-slot=bubble-content]").filter({
     has: page.getByRole("button", { name: "Answered by look around" }),
   })
+  const preview = other.getByRole("button", { name: /^You said:/ })
+  await expect(preview).toHaveAttribute("aria-expanded", "false")
+  await expect(other.locator("[data-quotable]")).toBeHidden()
+  await preview.press("Enter")
   await expect(other.locator("[data-quotable]")).toContainText("look around")
+  await other.getByRole("button", { name: "Collapse message" }).click()
+  await expect(preview).toHaveAttribute("aria-expanded", "false")
   await page.setViewportSize({ width: 360, height: 800 })
   await box.fill("toil 5 " + "long message ".repeat(50))
   await box.press("Enter")
@@ -82,6 +88,70 @@ test("the Task card keeps the last reply's actions in reach and each writer with
   await expect.poll(aligned).toBeLessThan(1)
   await work.click()
   await expect(work).toHaveAttribute("aria-expanded", "true")
+})
+
+test("the Task card previews an exchange and Find opens both sides without losing a manual expansion", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await firstThread(page)
+  await composer.fill("poster")
+  await composer.press("Enter")
+  await expect(page.getByText("You said: poster")).toBeVisible()
+  await composer.fill("wait here")
+  await composer.press("Enter")
+  await expect(page.getByText("Waiting.")).toBeVisible()
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 390, height: 900 })
+  const card = page.locator("[data-next-card]")
+  const box = card.getByRole("textbox", { name: "Message to Fake AI" })
+  const request = "Check the poster"
+  const detail = "Inspect the baseline of the festival title."
+  await agentSays(window, "send", {
+    harness: "fake",
+    text: `${request}\n\n${detail}`,
+  })
+  const sent = card.getByRole("group", { name: /^Asked / })
+  const preview = sent.getByRole("button", { name: request, exact: true })
+  await expect(sent.locator("[data-slot=sent-stands]")).toHaveText("Answered")
+  // The Task takes its title from the request. A long title must not
+  // push its button out of the column, even when the status wraps.
+  const destination = sent.getByRole("button", { name: /^Open / })
+  await expect(destination).toBeVisible()
+  const link = (await destination.boundingBox())!
+  const column = (await card.getByRole("log").boundingBox())!
+  expect(link.x + link.width).toBeLessThanOrEqual(column.x + column.width)
+  await expect(preview).toHaveAttribute("aria-expanded", "false")
+  const body = sent.locator("[data-slot=collapsible-content]")
+  await expect(body).toBeHidden()
+  await box.fill("finish")
+  await box.press("Enter")
+  const incoming = card.locator("[data-slot=bubble-content]").filter({
+    has: page.getByRole("button", { name: /Answered by/ }),
+  })
+  const answer = incoming.getByRole("button", { name: /^You said:/ })
+  await expect(answer).toHaveAttribute("aria-expanded", "false")
+  await preview.click()
+  await expect(body).toContainText(detail)
+  await box.press("ControlOrMeta+f")
+  const find = card.getByRole("textbox", { name: "Find in thread" })
+  await find.fill("baseline")
+  await expect(incoming.locator("[data-quotable]")).toContainText(detail)
+  await find.press("Escape")
+  await expect(answer).toHaveAttribute("aria-expanded", "false")
+  await expect(
+    sent.getByRole("button", { name: "Collapse message" })
+  ).toHaveAttribute("aria-expanded", "true")
+  await sent.getByRole("button", { name: "Collapse message" }).click()
+  await expect(preview).toHaveAttribute("aria-expanded", "false")
+  await answer.click()
+  const shown = incoming.locator("[data-quotable]")
+  await expect(shown).toContainText(detail)
+  await expect(shown).toBeInViewport({ ratio: 0.99 })
+  expect(
+    await card
+      .getByRole("log")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth)
+  ).toBe(true)
 })
 
 test("the Task card keeps the whole reply selectable and Quote in the Pane as it narrows", async () => {
