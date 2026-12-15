@@ -20,15 +20,18 @@
  * a crate again, and a file changed in between would pass (compiledAt). A
  * build script's inputs are in no crate's record, and count from the link.
  *
- * This only ever reads: a cargo build inside a test run would swap a shared
- * binary under another checkout's running tests, and hide minutes of build.
+ * This only ever reads the build: a cargo build inside a test run would
+ * swap a shared binary under another checkout's running tests, and hide
+ * minutes of build. What it changes is the run's own variables ([`apart`]).
  */
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   statSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
@@ -73,26 +76,28 @@ const GITHUB = [
   "GITHUB_ENTERPRISE_TOKEN",
 ]
 
-/** The empty gh folder of this run, once made. */
+/** This process's empty gh folder, once made, gone as it ends. */
 let signedOut: string | undefined
 
 /**
- * Keeps what a test starts apart from the Agent that runs the tests and
- * from its Person: none of the Agent's variables, and gh signed out, with
- * no token and an empty folder of its own, which
- * kernel/system/src/gh.rs reads as signed out, as a trial without
+ * Keeps the programs a test starts with `env` apart from the Agent that
+ * runs the tests and from its Person: none of the Agent's variables, and
+ * gh signed out, with no token and `gh`, an empty folder, as its own,
+ * which kernel/system/src/gh.rs reads as signed out, as a trial without
  * `--github` is (scripts/try.sh, #3665). So no engine of a test, nor the
  * gh it runs, acts on GitHub as the Person; a stand-in gh on a test's
- * PATH still answers.
+ * PATH still answers. Each start of an engine says it for the variables
+ * it builds, in a folder of its test's.
  */
-export function apart(env: NodeJS.ProcessEnv = process.env): void {
+export function apart(env: NodeJS.ProcessEnv, gh: string): void {
   for (const variable of [...AGENTS, ...GITHUB]) delete env[variable]
-  signedOut ??= mkdtempSync(join(tmpdir(), "banda-tests-gh-"))
-  env.GH_CONFIG_DIR = signedOut
+  mkdirSync(gh, { recursive: true })
+  env.GH_CONFIG_DIR = gh
 }
 
 /** The path of target/debug/`name`, once this checkout's sources are what
- * it was built from; throws, saying how to build it, when they are not. */
+ * it was built from; throws, saying how to build it, when they are not.
+ * This process's variables are kept [`apart`] from then on. */
 export function program(name: string): string {
   const path = join(
     repository,
@@ -100,7 +105,12 @@ export function program(name: string): string {
     name + (process.platform === "win32" ? ".exe" : "")
   )
   // Every test that starts a program asks for it here, before it does.
-  apart()
+  if (signedOut === undefined) {
+    const made = mkdtempSync(join(tmpdir(), "banda-tests-gh-"))
+    process.once("exit", () => rmSync(made, { recursive: true, force: true }))
+    signedOut = made
+  }
+  apart(process.env, signedOut)
   if (!checked.has(path)) checked.set(path, stale(path, repository))
   const problem = checked.get(path)
   if (problem) throw new Error(problem)
