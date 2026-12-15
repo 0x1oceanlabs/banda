@@ -129,7 +129,7 @@ fn seen(
 fn guest_only(guest: bool, reached: bool, method: &str) -> Result<(), Refusal> {
     match guest && !reached {
         true => Err(Refusal::forbidden(format!(
-            "A machine that brings a Task calls only what its move needs: {method} is not that."
+            "A machine that moves a Task or a Project here calls only what its move needs: {method} is not that."
         ))),
         false => Ok(()),
     }

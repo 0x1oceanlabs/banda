@@ -1587,6 +1587,8 @@ async fn a_project_moves_to_another_machine_by_its_method() {
     assert_eq!(checked["held"], json!([]));
     assert_eq!(checked["trusted"], json!(true), "a Person's move");
     assert_eq!(checked["epoch"], Value::Null, "a check moves nothing");
+    let folder = checked["left_out"][0].clone();
+    assert_eq!(folder["why"], json!("folder"), "no Copier bundles it here");
     let agent = Caller::agent(AgentId::new(), project.id);
     let by_agent = move_to(&here, agent, project.id, b.path(), true).await;
     assert_eq!(
@@ -1599,6 +1601,7 @@ async fn a_project_moves_to_another_machine_by_its_method() {
     let moved = move_to(&here, person, project.id, b.path(), false)
         .await
         .unwrap();
+    assert_eq!(moved["left_out"], json!([folder]), "said as it moved too");
     assert_eq!(moved["epoch"], json!(1));
     let late = add(&here, person, &project, "late").await.unwrap_err();
     assert!(late.message.contains("moved to there"), "{late:?}");
