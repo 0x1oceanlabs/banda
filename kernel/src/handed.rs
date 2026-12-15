@@ -157,8 +157,14 @@ impl Kernel {
         crate::access::within(ask.only, Some(landed.project))?;
         let _arriving = self.arriving.lock().await;
         drop(self.adding.lock().await);
+        // What waits of the move goes only as its own guest hears no.
+        let unwaited = || async {
+            if ask.guest {
+                self.unwaited(landed.project).await;
+            }
+        };
         if !self.projects.read().await.contains_key(&landed.project) {
-            self.unwaited(landed.project);
+            unwaited().await;
             return Ok(false);
         }
         let (epoch, to) = (landed.epoch as i64, self.sealer()?.host_key());
@@ -167,7 +173,7 @@ impl Kernel {
         let here = self.project(landed.project).await?;
         let here: bool = here.store().read(held).await?;
         if !here {
-            self.unwaited(landed.project);
+            unwaited().await;
         }
         Ok(here)
     }
