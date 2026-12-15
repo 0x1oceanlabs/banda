@@ -15,6 +15,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
+import { useHere } from "@banda/core/react"
 import type { Engine, ProjectId } from "@banda/contract"
 import type {
   CrewId,
@@ -89,6 +90,8 @@ export type ThreadActs = {
 }
 
 export type ThreadAround = {
+  /** The Task card of the new window (ADR 0188). */
+  card: boolean
   engine: Engine
   project: ProjectId
   thread: string
@@ -178,7 +181,7 @@ export function ThreadAroundProvider({
   acts,
   opens = "beside",
   children,
-}: Omit<ThreadAround, "opened"> & {
+}: Omit<ThreadAround, "opened" | "card"> & {
   opens?: Opens
   children: React.ReactNode
 }) {
@@ -243,9 +246,19 @@ export function ThreadAroundProvider({
   )
   // Kept by sub-agent IDs, which no other Thread has.
   const [opened] = useState(openedRows)
+  const card = useHere((here) => here.next === true)
   const around = useMemo(
-    () => ({ engine, project, thread, host, reader, acts: stable, opened }),
-    [engine, project, thread, host, reader, stable, opened]
+    () => ({
+      card,
+      engine,
+      project,
+      thread,
+      host,
+      reader,
+      acts: stable,
+      opened,
+    }),
+    [card, engine, project, thread, host, reader, stable, opened]
   )
   return (
     <Around.Provider value={around}>

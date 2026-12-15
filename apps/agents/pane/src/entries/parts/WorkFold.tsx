@@ -11,6 +11,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@banda/ui/components/trace"
+import { useThreadAround } from "../../thread/context"
 import type { Did } from "../../thread/timeline"
 
 /** One line, `title` after `icon`, with the lines `did` changed, that
@@ -31,12 +32,21 @@ export function WorkFold({
   | { open?: undefined }
   | { open: boolean; onOpenChange: (open: boolean) => void }
 )) {
+  const { card } = useThreadAround()
   return (
     <TraceCollapsible {...open}>
       <TraceCollapsibleTrigger>
-        <TraceLine>
+        <TraceLine
+          className={card ? "min-h-6 gap-1.5 text-meta leading-5" : undefined}
+        >
           <TraceIcon>{icon}</TraceIcon>
-          <TraceTitle>{title}</TraceTitle>
+          <TraceTitle
+            className={
+              card ? "text-pretty wrap-anywhere whitespace-normal" : undefined
+            }
+          >
+            {title}
+          </TraceTitle>
           <Counts did={did} />
         </TraceLine>
       </TraceCollapsibleTrigger>

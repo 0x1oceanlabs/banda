@@ -72,6 +72,7 @@ export function PersonMessage({
    * with it, none where Banda kept no checkpoint (ADR 0153). */
   files?: (() => Promise<number | null>) | undefined
 }) {
+  const { card } = useThreadAround()
   const clamp = useClamp(text, "max-h-44", "Show full message")
   // The pencil and the Thread's menu ask the same question.
   const [asking, setAsking] = useState(false)
@@ -85,9 +86,20 @@ export function PersonMessage({
       <MessageContent>
         <MessageImages images={images} reader={reader} />
         {text && (
-          <Bubble variant="muted" align="end" className={THREAD_ZOOM}>
+          <Bubble
+            variant="muted"
+            align="end"
+            className={cn(
+              THREAD_ZOOM,
+              card && "max-w-[82%] @max-lg/thread:max-w-[92%]"
+            )}
+          >
             <BubbleContent
-              className={cn("whitespace-pre-wrap", clamp.className)}
+              className={cn(
+                "whitespace-pre-wrap",
+                card && "border-0 px-4 py-2.5 text-pretty wrap-anywhere",
+                clamp.className
+              )}
             >
               {about ? <Chipped text={text} about={about} /> : text}
             </BubbleContent>
@@ -308,22 +320,41 @@ export function AgentMessage({
    * from this response" (ADR 0027, decision 3); null while it cannot. */
   onFork?: (() => void) | null
 }) {
+  const { card } = useThreadAround()
   const menu = useMessageMenu({ kind: "reply", text, fork: onFork })
-  // The zoom on the bubble, where there is one, so its room grows too.
+  // In a card the writer is inside the bubble. Zoom only the words
+  // there so the writer's button keeps the same size as other controls.
   const reply = (
-    <div data-quotable ref={menu} className={cn(!from && THREAD_ZOOM)}>
+    <div
+      data-quotable
+      ref={menu}
+      className={cn(
+        (!from || card) && THREAD_ZOOM,
+        card && "min-w-0 text-pretty"
+      )}
+    >
       <Markdown streaming={live}>{text}</Markdown>
     </div>
   )
   return (
     <Message>
       <MessageContent>
-        {from}
+        {!card && from}
         {from ? (
           // Another Task's, in a bubble on the left: the Person writes on
           // the right, this Thread's own Agent with no bubble.
-          <Bubble variant="block" className={THREAD_ZOOM}>
-            <BubbleContent>{reply}</BubbleContent>
+          <Bubble
+            variant="block"
+            className={
+              card ? "max-w-[86%] @max-lg/thread:max-w-[92%]" : THREAD_ZOOM
+            }
+          >
+            <BubbleContent
+              className={card ? "flex flex-col gap-3 py-2.5" : undefined}
+            >
+              {card && from}
+              {reply}
+            </BubbleContent>
           </Bubble>
         ) : (
           reply
@@ -442,11 +473,10 @@ export function Writer({
 
 /**
  * Copy, the message's `actions` and the time, shown on hover or focus, and
- * always on a touch screen. They take no room until shown (ADR 0058,
- * decision 1): they show over the room under the message, which the
- * Thread keeps for them. `children` come first and stay in view: they are
- * the message's own controls, such as opening a clamped one, so with them
- * the row takes its room.
+ * always on a touch screen. In a Task card the actions take the space
+ * between messages, and the latest reply keeps its buttons visible.
+ * In the old window they float unless the message has its own controls
+ * like Show full message (ADR 0058).
  */
 function Meta({
   at,
@@ -461,7 +491,8 @@ function Meta({
   actions?: React.ReactNode
   children?: React.ReactNode
 }) {
-  const floats = !children
+  const { card } = useThreadAround()
+  const floats = !card && !children
   return (
     <div
       data-slot="message-meta"
@@ -470,16 +501,33 @@ function Meta({
         floats
           ? "absolute top-full z-10 -mt-0.5 pointer-coarse:relative pointer-coarse:top-auto pointer-coarse:-mt-1.5"
           : "-mt-1.5",
+        card && "h-auto min-h-6 max-w-full flex-wrap",
+        card && (align === "end" ? "-mt-2.5 -mr-1" : "-ml-1"),
         align === "end"
           ? "end-0 flex-row-reverse self-end"
           : "start-0 self-start"
       )}
     >
       {children}
-      <div className="pointer-events-none flex items-center gap-1 opacity-0 transition-opacity group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100 group-hover/message:pointer-events-auto group-hover/message:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
+      <div
+        className={cn(
+          "pointer-events-none flex items-center gap-1 opacity-0 transition-opacity group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
+          card
+            ? "group-[:hover]/message:pointer-events-auto group-[:hover]/message:opacity-100 in-[[data-latest-reply]]:pointer-events-auto in-[[data-latest-reply]]:opacity-100 motion-reduce:transition-none"
+            : "group-hover/message:pointer-events-auto group-hover/message:opacity-100"
+        )}
+      >
         {text && <CopyButton text={text} label="Copy the message" />}
         {actions}
-        <time dateTime={new Date(at).toISOString()} title={fullDate(at)}>
+        <time
+          className={
+            card
+              ? "tabular-nums opacity-0 group-focus-within/message:opacity-100 group-[:hover]/message:opacity-100 pointer-coarse:opacity-100"
+              : undefined
+          }
+          dateTime={new Date(at).toISOString()}
+          title={fullDate(at)}
+        >
           {clock(at)}
         </time>
       </div>

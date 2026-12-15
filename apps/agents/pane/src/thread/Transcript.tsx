@@ -21,7 +21,14 @@ import {
 } from "@banda/ui/components/trace"
 import { cn } from "@banda/ui/lib/utils"
 import { ArrowDownIcon, ClockIcon } from "lucide-react"
-import { isCut, type Listing, threadOf, working } from "./state"
+import {
+  isCut,
+  isReply,
+  type Listing,
+  threadOf,
+  working,
+  writerOf,
+} from "./state"
 import { type QueueActions, steerable, type Waiting } from "./queued"
 import type { Asker } from "../entries/parts/Brief"
 import { Writer } from "../entries/parts/Messages"
@@ -31,7 +38,7 @@ import { modelNow } from "../composer/picker"
 import type { Lanes } from "./findIn"
 import type { Followed } from "./live-thread"
 import { askerOf, byId, byLabel, rowOf } from "./subagents"
-import { laneTimeline, timeline } from "./timeline"
+import { laneTimeline, type Line, timeline } from "./timeline"
 import { factsOf, knownOf } from "./entry-facts"
 import { key, LineOf } from "../lines"
 import type { LineFacts } from "../lines/types"
@@ -111,7 +118,7 @@ export function Transcript({
    * its Project's (`useWorkFolder`). */
   folder?: string | undefined
 }) {
-  const { thread, reader, acts } = useThreadAround()
+  const { card, thread, reader, acts } = useThreadAround()
   // What is looked for is looked for in the whole Thread: what comes
   // before the entries held is read, in one read (P4-1), and with it the
   // calls a page cut (P4-1a-2).
@@ -205,6 +212,18 @@ export function Transcript({
       ? [{ id: line.item.id, text: line.item.body.text }]
       : []
   )
+  // Keep the latest finished reply's controls at hand, even with a
+  // changes card below it. Only top-level replies count, never a folded
+  // note or a message from another Task.
+  const latest =
+    card &&
+    lines.findLast(
+      (line) =>
+        line.kind === "item" &&
+        isReply(line.item) &&
+        line.item !== known.live &&
+        !writerOf(writers, line.item)
+    )
   // Rows come after the lines: the last line is then not the last row.
   // Said here, not asked of the page with `:has`: every row was asked
   // again at each row a Thread gained (#2448).
@@ -225,7 +244,14 @@ export function Transcript({
         >
           <MessageScrollerContent
             data-chat
-            className="mr-auto ml-(--chat-left,auto) w-full max-w-3xl gap-5 px-(--chat-gutter) pt-4 pb-6"
+            className={cn(
+              "mr-auto ml-(--chat-left,auto) w-full max-w-3xl gap-5 px-(--chat-gutter) pt-4 pb-6",
+              // The composer has the Thread's whole width. Here the
+              // scrollbar already takes part of the right gutter, zero
+              // for an overlay scrollbar. Keep both text edges aligned.
+              card &&
+                "max-w-[calc(var(--container-3xl)-var(--chat-scrollbar))] pr-[calc(var(--chat-gutter)-var(--chat-scrollbar))] [--chat-scrollbar:calc(100cqw_-_100%)]"
+            )}
           >
             {state.earlier !== undefined && (
               <MessageScrollerItem key="earlier">
@@ -246,7 +272,7 @@ export function Transcript({
                 />
               </MessageScrollerItem>
             )}
-            {lines.map((line) => (
+            {lines.map((line, index) => (
               <MessageScrollerItem
                 key={key(line)}
                 messageId={line.kind === "item" ? line.item.id : undefined}
@@ -255,18 +281,21 @@ export function Transcript({
                 scrollAnchor={
                   line.kind === "item" && line.item.author.kind === "person"
                 }
-                // A message's actions show under it, over the room before
-                // the next row: room of its own, so they paint there. The
-                // last row keeps its margin: the scroller finds the end by
-                // its rows' boxes, and a row reaching past the end kept
-                // "Scroll to end" on at the end.
+                data-latest-reply={line === latest || undefined}
                 className={cn(
                   // The row a step of the Plan leads to is marked a moment
                   // (`place.ts`).
                   MARKED,
-                  line.kind === "item" &&
-                    line.item.body.kind === "message" &&
-                    cn("pb-6", line !== lastRow && "-mb-6")
+                  card
+                    ? cardRoom(
+                        line,
+                        lines[index - 1],
+                        line === lastRow,
+                        known.live
+                      )
+                    : line.kind === "item" &&
+                        line.item.body.kind === "message" &&
+                        cn("pb-6", line !== lastRow && "-mb-6")
                 )}
               >
                 <LineOf line={line} facts={facts} />
@@ -332,6 +361,28 @@ export function Transcript({
         />
       </MessageScroller>
     </MessageScrollerProvider>
+  )
+}
+
+/** In a card the actions occupy the gap after a message. Keep the
+ * last row whole for the scroller, and the gap after a streaming reply
+ * until its actions appear. A new request starts a distinct exchange. */
+function cardRoom(
+  line: Line,
+  before: Line | undefined,
+  last: boolean,
+  live?: Item
+) {
+  if (line.kind !== "item" || line.item.body.kind !== "message") return
+  const person = line.item.author.kind === "person"
+  return cn(
+    !last && (person || line.item !== live) && "-mb-5",
+    person &&
+      before &&
+      (before.kind === "item" && before.item.body.kind === "message"
+        ? "mt-2"
+        : "mt-4"),
+    !person && before?.kind === "fold" && "-mt-2"
   )
 }
 
