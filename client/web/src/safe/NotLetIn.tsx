@@ -4,8 +4,8 @@
  * Person can do for that why. Drawn alone, in place of the logo the
  * window starts with, as `BrokeCard` is.
  */
-import { useEffect, useId, useState } from "react"
-import type { HereDevice, HostState, NotLetIn } from "@banda/core"
+import { useId, useState } from "react"
+import type { NotLetIn, Shown } from "@banda/core"
 import { BandaMark } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
 import { useAct } from "@banda/ui/hooks/use-act"
@@ -13,7 +13,7 @@ import { device } from "../boot"
 
 const TEXT: Record<
   NotLetIn["cause"],
-  { title: string; body: string; said: boolean }
+  { title: string; body: string; said: boolean; also?: string }
 > = {
   older: {
     title: "This window is newer than Banda here",
@@ -22,8 +22,9 @@ const TEXT: Record<
   },
   taken: {
     title: "This window's key is taken",
-    body: "Another device is paired with the key this window uses. Remove that device, then try again.",
+    body: "Another device is paired with the key this window uses. Remove that device in Settings → Devices on another of your devices, then try again.",
     said: true,
+    also: "Or in a terminal here: banda devices remove <its name>",
   },
   silent: {
     title: "Banda here isn't answering",
@@ -37,50 +38,20 @@ const TEXT: Record<
   },
 }
 
-/** Why this machine's engine has not let this window in, as main says it,
- * now and as it changes; none while it has, or in a browser. While main
- * tries again (connecting) it is the why before, so the card stays. */
-export function useNotLetIn(): NotLetIn | undefined {
-  // Read once: the device makes a new one each time it is asked.
-  const [here] = useState<HereDevice | undefined>(() => device.hosts.here)
-  const [notLetIn, setNotLetIn] = useState<NotLetIn>()
-  useEffect(() => {
-    if (!here) return
-    let gone = false
-    // A change told while the first answer was on its way is newer.
-    let told = false
-    const take = (state: HostState | undefined) => {
-      if (gone) return
-      setNotLetIn((was) =>
-        state?.state === "refused"
-          ? state.notLetIn
-          : state?.state === "connecting"
-            ? was
-            : undefined
-      )
-    }
-    void here.now().then(
-      (state) => told || take(state),
-      () => {}
-    )
-    const stop = here.follow((state) => {
-      told = true
-      take(state)
-    })
-    return () => {
-      gone = true
-      stop()
-    }
-  }, [here])
-  return notLetIn
-}
+/** Why the desktop says this machine has not let this window in, as the
+ * hosts show this machine (`KeptHosts.here`); none while it has. */
+export const notLetInOf = (shown: Shown | undefined): NotLetIn | undefined =>
+  shown?.state.state === "away" ? shown.state.notLetIn : undefined
 
 export function NotLetInCard({ notLetIn }: { notLetIn: NotLetIn }) {
   const { busy, problem, act } = useAct()
+  // Why Banda could not quit and open again, as main says it.
+  const [notReopened, setNotReopened] = useState<string>()
   const title = useId()
   const text = TEXT[notLetIn.cause]
-  // An older engine lets no window in however often it is asked.
-  const again = notLetIn.cause !== "older"
+  // An older engine lets no window in however often it is asked: Banda
+  // quits, which stops it, and opens again with this window's.
+  const older = notLetIn.cause === "older"
   return (
     <main className="grid h-dvh place-items-center p-6">
       <section
@@ -99,7 +70,16 @@ export function NotLetInCard({ notLetIn }: { notLetIn: NotLetIn }) {
           </p>
         )}
         <div className="mt-2 flex flex-wrap gap-2">
-          {again && (
+          {older ? (
+            <Button
+              disabled={busy}
+              onClick={() =>
+                void act(async () => setNotReopened(await device.reopen()))
+              }
+            >
+              Quit and reopen Banda
+            </Button>
+          ) : (
             <Button
               disabled={busy}
               onClick={() => void act(async () => device.hosts.pair?.(""))}
@@ -107,16 +87,18 @@ export function NotLetInCard({ notLetIn }: { notLetIn: NotLetIn }) {
               Try now
             </Button>
           )}
-          <Button
-            variant={again ? "secondary" : "default"}
-            onClick={() => device.problems.logs()}
-          >
+          <Button variant="secondary" onClick={() => device.problems.logs()}>
             Open the log
           </Button>
         </div>
-        {problem && (
+        {text.also && (
+          <p className="font-mono text-meta text-muted-foreground">
+            {text.also}
+          </p>
+        )}
+        {(problem ?? notReopened) && (
           <p role="alert" className="text-meta text-destructive">
-            {problem}
+            {problem ?? notReopened}
           </p>
         )}
       </section>

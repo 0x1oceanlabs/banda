@@ -32,7 +32,7 @@ import { DevicesAsking } from "./devices/AskingDialog"
 import { Looking, PushKept, SealKept } from "./devices/PushAsk"
 import { relayBytesFrom } from "@banda/ui/hooks/use-file-url"
 import { Updates } from "./bar/update/heard"
-import { NotLetInCard, useNotLetIn } from "./safe/NotLetIn"
+import { NotLetInCard, notLetInOf } from "./safe/NotLetIn"
 
 /**
  * The page: the engine's Projects, then the window. With no Project, a new
@@ -126,10 +126,10 @@ export function App({ engine }: { engine: Engine }) {
 }
 
 /** Why this machine's engine has not let this window in, while it has
- * not: main's card where main says why (#3591), else the hosts' words
- * (P1-12); else nothing, and the logo shows. */
+ * not, as the hosts judge it: a card where the desktop says why (#3591),
+ * else their words (P1-12); else nothing, and the logo shows. */
 function NotLetIn({ hosts }: { hosts: KeptHosts }) {
-  const notLetIn = useNotLetIn()
+  const notLetIn = useStore(hosts.here, notLetInOf)
   const why = useStore(hosts.here, awayWhy)
   if (notLetIn) return <NotLetInCard notLetIn={notLetIn} />
   return why ? (

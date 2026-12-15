@@ -35,7 +35,7 @@ import {
   type Power,
 } from "@banda/contract/machines"
 import { isReleased, numberOf } from "@banda/contract/version"
-import type { HostState } from "./device"
+import type { HostState, NotLetIn } from "./device"
 import { type DirectoryMemory, inWindow, type Placed } from "./directory"
 import { HERE, paneHost, type PaneState, withHost } from "./pane"
 import { clock, tickingClock } from "./time"
@@ -408,6 +408,8 @@ export class KeptHosts implements Readable<readonly Shown[]> {
   readonly #powers = new Map<string, { engine: Engine; stop: () => void }>()
   /** The hosts as the desktop told them last. */
   #told: readonly HostState[] = []
+  /** This machine's own engine as the desktop said it last (#3583). */
+  #hereSaid: HostState | undefined
   /** The build each host's engine said of itself, as its welcome has it. */
   readonly #builds = new Map<
     string,
@@ -534,7 +536,7 @@ export class KeptHosts implements Readable<readonly Shown[]> {
         : status.state === "away"
           ? why === undefined || why === STOPPED_HERE
             ? { ...entry, state: "stopped" }
-            : { ...entry, state: "away", why }
+            : { ...entry, state: "away", why, ...this.#notLetIn(why) }
           : back
             ? { ...entry, state: "connecting" }
             : { ...entry, state: "live", ...none, own: none }
@@ -546,6 +548,15 @@ export class KeptHosts implements Readable<readonly Shown[]> {
       ...(machine !== undefined && { machine }),
     }
     if (!sameData(shown, was)) this.#hereShown.set(shown)
+  }
+
+  /** Why the desktop says it has not let this window in, where those are
+   * the words this machine is away in (#3591). */
+  #notLetIn(why: string): { notLetIn?: NotLetIn } {
+    const said = this.#hereSaid
+    return said?.state === "refused" && said.why === why && said.notLetIn
+      ? { notLetIn: said.notLetIn }
+      : {}
   }
 
   readonly get = (): readonly Shown[] => this.#shown.get()
@@ -638,7 +649,13 @@ export class KeptHosts implements Readable<readonly Shown[]> {
    */
   take(told: readonly HostState[], at = Date.now()): void {
     // This machine's own, first where the desktop says it (#3583), is
-    // its own engine's (`ownEngine`), not a host's.
+    // its own engine's (`ownEngine`), not a host's: only why it was not
+    // let in is taken from it (#3591).
+    const said = told.find((one) => one.name === HERE)
+    if (said && !sameData(said, this.#hereSaid)) {
+      this.#hereSaid = said
+      this.#judgeHere()
+    }
     const hosts = told.filter((one) => one.name !== HERE)
     this.#told = hosts
     const was = new Map(this.get().map((one) => [one.name, one]))

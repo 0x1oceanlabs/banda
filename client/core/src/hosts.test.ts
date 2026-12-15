@@ -1810,6 +1810,46 @@ test("a window its own engine has not let in is away in the desktop's words, not
   own.close()
 })
 
+test("why a window was not let in, as the desktop says it of this machine, is on this machine while it is away in those words", async () => {
+  vi.stubGlobal("WebSocket", Socket)
+  const words =
+    "Banda on this machine has not let this window in: This key is paired already, as Elsewhere. Remove that device first. It tries again; if this stays, quit Banda and open it again."
+  const notLetIn = {
+    cause: "taken" as const,
+    said: "This key is paired already, as Elsewhere. Remove that device first.",
+  }
+  const refused: HostState = {
+    name: HERE,
+    state: "refused",
+    why: words,
+    notLetIn,
+  }
+  const own = ownEngineOf(
+    () => Promise.reject(new Error("Error invoking remote method 'engine'")),
+    undefined,
+    hereSaid(refused).here
+  )
+  const { device, tell } = desktop()
+  const hosts = new KeptHosts(device, FORGETTING, own)
+  hosts.follow()
+  tell([refused])
+  await vi.waitFor(() =>
+    expect(hosts.shown(HERE)).toMatchObject({
+      state: { state: "away", why: words, notLetIn },
+    })
+  )
+  // Words the desktop no longer says carry no why of its.
+  tell([
+    {
+      ...refused,
+      why: "Another why.",
+      notLetIn: { cause: "other", said: "Another why." },
+    },
+  ])
+  expect(hosts.shown(HERE)?.state).not.toHaveProperty("notLetIn")
+  own.close()
+})
+
 test("the desktop's own machine, told first of the hosts, is no host of the list", () => {
   const { device, tell } = desktop()
   const hosts = new KeptHosts(device, FORGETTING)

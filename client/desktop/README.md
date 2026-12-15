@@ -30,7 +30,9 @@ page is one part of. A change to main changes this page in the same PR.
   `hosts.listen`), as the host with no name (#3583): connecting, live,
   stopped, or refused in those words and why (`notLetIn`: older, taken,
   silent or other, with the engine's own words), which the page draws
-  as a card while it starts (#3591). The page's own engine reads them
+  as a card while it starts (#3591). For an older engine the card quits
+  Banda and opens it again (`quit(true)`): main asks first while Agents
+  work, in Quit's words, since the page cannot count them yet. The page's own engine reads them
   from it, not from an error's, and asks again as it is let in or told
   a new why.
   No page gets the secret.

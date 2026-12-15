@@ -158,6 +158,7 @@ function rootAt(closing: Closing, host: { there: boolean } = { there: true }) {
       byIcon: () => {},
       leave: () => {},
       banda: Effect.void,
+      reopen: () => Effect.succeed(undefined),
       updating: () => {},
       engineStopped: () => {},
     }),

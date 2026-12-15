@@ -45,6 +45,7 @@ export function fakeApp(
       quit: () => {
         if (!asked("before-quit")) did.push("quit")
       },
+      relaunch: () => void did.push("relaunch"),
       listen: (event: string, heard: Heard) => {
         const all = listeners.get(event) ?? new Set()
         listeners.set(event, all.add(heard))

@@ -239,8 +239,10 @@ export const BRIDGE = bridge({
   /** Quits Banda: stops the engine, which stops its Agents, Harnesses and
    * Terminals, and closes the window (ADR 0086, decision 3). The page
    * asks first when Agents are working. Closing the window only closes
-   * it. */
-  quit: send<[]>(),
+   * it. With `reopen`, Banda opens again once it has quit, and main asks
+   * first while Agents work, as the page cannot count them before this
+   * machine lets it in (#3591): it answers why not where it could not. */
+  quit: invoke<[reopen?: boolean], string | undefined>(),
   /** The system's folder picker, which "Add Project" opens (ADR 0026). */
   folder: {
     /** The folder the Person picks, the picker opened at `at`, a whole

@@ -391,7 +391,8 @@ export const device = {
   },
   /** Quits Banda: stops the engine and closes the window (ADR 0086,
    * decision 3). */
-  quit: (): void => desktop()?.quit(),
+  quit: (): void => void desktop()?.quit(),
+  reopen: async () => desktop()?.quit(true),
   /** What this device can do for a Pane (ADR 0082, decision 12): the
    * desktop all of the list; a page of its own what a browser does, the
    * clipboard, telling and sounds. */

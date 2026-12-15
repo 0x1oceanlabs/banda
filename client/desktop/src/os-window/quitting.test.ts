@@ -5,19 +5,38 @@ import { expect, it } from "@effect/vitest"
 import { Context, Effect, Exit, Layer, Scope } from "effect"
 import { TestClock } from "effect/testing"
 import type { IpcMainEvent } from "electron"
+import type { Engine as Client } from "@banda/contract"
+import { Engine } from "@banda/desktop-kit"
 import { Stop } from "../engine"
 import { fakeApp } from "../testing"
 import { POWERING_OFF, quitAnswer, Quitting } from "./quitting"
 
 /** Whether Banda quits, over the app faked on `platform` and a `banda
  * stop` that says what it did among the app's. */
-function on(platform: NodeJS.Platform, icon = true) {
-  const fake = fakeApp(platform, false, { icon })
+function on(
+  platform: NodeJS.Platform,
+  icon = true,
+  { agents = 0, yes = false } = {}
+) {
+  const fake = fakeApp(platform, yes, { icon })
   const layer = Quitting.layer(fake.app).pipe(
     Layer.provideMerge(
       Layer.succeed(Stop)({
         engine: Effect.sync(() => void fake.did.push("banda stop --force")),
         unlessWorking: Effect.succeed(false),
+      })
+    ),
+    // What works, as this machine's engine counts it for Quit.
+    Layer.provideMerge(
+      Layer.succeed(Engine)({
+        address: Effect.never,
+        client: Effect.succeed({
+          call: (method: string) =>
+            method === "machines.at_work"
+              ? Promise.resolve({ agents, terminals: 0 })
+              : Promise.reject(new Error(method)),
+        } as unknown as Client),
+        door: Effect.never,
       })
     )
   )
@@ -40,6 +59,29 @@ it.effect(
       expect(did).toEqual(["banda stop --force", "quit"])
       expect(quitting.closing().quitting).toBe(true)
       expect(quitting.quits()).toBe(true)
+    }).pipe(Effect.provide(layer))
+  }
+)
+
+it.effect(
+  "Quit and reopen, from a window its engine has not let in, quits as Quit Banda does and opens Banda again",
+  () => {
+    const { did, layer } = on("linux")
+    return Effect.gen(function* () {
+      const said = yield* quitAnswer[1]([true], {} as IpcMainEvent)
+      expect(said).toBeUndefined()
+      expect(did).toEqual(["relaunch", "banda stop --force", "quit"])
+    }).pipe(Effect.provide(layer))
+  }
+)
+
+it.effect(
+  "Quit and reopen asks first while Agents work, in Quit's words and count, and does nothing if the Person says no",
+  () => {
+    const { did, layer } = on("linux", true, { agents: 2 })
+    return Effect.gen(function* () {
+      yield* quitAnswer[1]([true], {} as IpcMainEvent)
+      expect(did).toEqual(["alone: 2 Agents work on this computer"])
     }).pipe(Effect.provide(layer))
   }
 )
