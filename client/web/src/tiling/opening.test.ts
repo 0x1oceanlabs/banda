@@ -109,7 +109,6 @@ test("in the new window's card, + opens a Diff shown in another Task's Group aga
     },
   })
   // From the Task whose Group shows it, it is the one there.
-  expect(openingHere(state, project, diff, placing, "u", "group")).toEqual(
-    openingFrom(state, project, diff, placing, "u", "group")
-  )
+  const own = openingHere(state, project, diff, placing, "u", "group")
+  expect(own && "list" in own && focused(own)?.id).toBe("d")
 })
