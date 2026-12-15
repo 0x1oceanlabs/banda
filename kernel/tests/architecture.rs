@@ -823,33 +823,91 @@ fn the_system_layer_builds_with_the_crates_listed_alone() {
 
 /// The system layer is beneath every crate of Banda's (#3391): it takes
 /// none, its tests' included. The kernel and these crates take it
-/// themselves (#3553), and what `banda_system::kernel` holds is the
-/// kernel's alone: no file outside `kernel/` names it.
+/// themselves (#3553), each with what it takes, and what
+/// `banda_system::kernel` holds is the kernel's alone: no file outside
+/// `kernel/` names it.
 // list: system-takers
-const SYSTEM_TAKERS: &[&str] = &[
-    "apps/agents/engine",
-    "apps/browser/engine",
-    "apps/files/engine",
-    "apps/git/engine",
-    "apps/pulls/engine",
-    "apps/terminal/engine",
-    "engine",
-    "kernel",
-    "platform/apps/engine",
-    "platform/bytes/engine",
-    "platform/environments",
-    "platform/git-cli",
-    "platform/harnesses/engine",
-    "platform/look/engine",
-    "platform/machines/engine",
-    "platform/network/engine",
-    "platform/problems/engine",
-    "platform/screen/engine",
-    "platform/settings/engine",
-    "platform/sharing/engine",
-    "platform/theme",
-    "platform/updates/engine",
+const SYSTEM_TAKERS: &[(&str, &str)] = &[
+    (
+        "apps/agents/engine",
+        "host's paths and writes, the Watch of a Task's files",
+    ),
+    (
+        "apps/browser/engine",
+        "host's paths, the HTTPS client of a page's fetch",
+    ),
+    (
+        "apps/files/engine",
+        "host's paths and writes, what Changed in a folder",
+    ),
+    (
+        "apps/git/engine",
+        "gh's sign-in, host's paths, git as Started",
+    ),
+    (
+        "apps/pulls/engine",
+        "gh's sign-in, host's paths, the HTTPS client of GitHub's API",
+    ),
+    ("apps/terminal/engine", "host's paths, a shell as Started"),
+    (
+        "engine",
+        "the engine's own: version, BANDA_VARIABLE, processes, gh, host, Started",
+    ),
+    ("kernel", "the kernel's own, and its door"),
+    (
+        "platform/apps/engine",
+        "host's paths, an App's program as Started",
+    ),
+    ("platform/bytes/engine", "host's paths and writes"),
+    (
+        "platform/environments",
+        "host's paths and starts, what a program Started hands back",
+    ),
+    ("platform/git-cli", "host's paths, git as Started"),
+    (
+        "platform/harnesses/engine",
+        "gh, host, the HTTPS client, version, a Harness as Started",
+    ),
+    ("platform/look/engine", "the Watch of the look's files"),
+    ("platform/machines/engine", "host's paths"),
+    (
+        "platform/network/engine",
+        "host's paths, the HTTPS client of the relay",
+    ),
+    (
+        "platform/problems/engine",
+        "gh, host, the HTTPS client of an issue, version",
+    ),
+    ("platform/screen/engine", "host's paths"),
+    ("platform/settings/engine", "host's whole writes"),
+    (
+        "platform/sharing/engine",
+        "the HTTPS client of what is shared, version",
+    ),
+    ("platform/theme", "host's paths"),
+    (
+        "platform/updates/engine",
+        "host's paths and writes, the HTTPS client of a download",
+    ),
 ];
+
+/// Whether `code` names the kernel's door of the system layer: a path
+/// `banda_system::kernel`, or `kernel` in a `banda_system::{…}` group.
+fn names_the_kernels_door(code: &str) -> bool {
+    let code = cut::spoken(code).join("\n");
+    code.match_indices("banda_system::").any(|(at, path)| {
+        let rest = &code[at + path.len()..];
+        let rest = match rest.strip_prefix('{') {
+            Some(group) => &group[..group.find(';').unwrap_or(group.len())],
+            None => rest
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .next()
+                .unwrap_or(""),
+        };
+        let mut segments = rest.split(|c: char| !(c.is_alphanumeric() || c == '_'));
+        segments.any(|segment| segment == "kernel")
+    })
+}
 
 #[test]
 fn the_system_layer_is_beneath_banda_and_its_kernel_door_the_kernels() {
@@ -857,16 +915,42 @@ fn the_system_layer_is_beneath_banda_and_its_kernel_door_the_kernels() {
     assert!(!system, "kernel/system/Cargo.toml names a crate of Banda's");
     let mut takers = naming_crate("banda-system");
     takers.sort();
-    assert_eq!(takers, SYSTEM_TAKERS, "the crates that take banda-system");
+    let listed: Vec<_> = SYSTEM_TAKERS.iter().map(|(taker, _)| *taker).collect();
+    assert_eq!(takers, listed, "the crates that take banda-system");
     let mut found = Vec::new();
     sources(&repository(), &mut found);
     let outside: Vec<_> = (found.into_iter())
         .filter(|path| !path.starts_with(repository().join("kernel")))
         .filter(|path| {
-            std::fs::read_to_string(path).is_ok_and(|code| code.contains("banda_system::kernel"))
+            std::fs::read_to_string(path).is_ok_and(|code| names_the_kernels_door(&code))
         })
         .collect();
     assert_eq!(outside, Vec::<PathBuf>::new(), "names banda_system::kernel");
+}
+
+#[test]
+fn the_count_sees_the_kernels_door_in_a_path_and_a_group_and_no_comment() {
+    assert!(names_the_kernels_door(
+        "use banda_system::kernel::folder_made;"
+    ));
+    assert!(names_the_kernels_door(
+        "use banda_system::{host, kernel::{Dir, Found}};"
+    ));
+    assert!(names_the_kernels_door(
+        "let w = banda_system::kernel::watch(d);"
+    ));
+    assert!(!names_the_kernels_door(
+        "use banda_system::{host, Started};"
+    ));
+    assert!(!names_the_kernels_door(
+        "use banda_system::host::kernel_path;"
+    ));
+    assert!(!names_the_kernels_door(
+        "// banda_system::kernel is the kernel's"
+    ));
+    assert!(!names_the_kernels_door(
+        "use banda_system::host; let kernel = 1;"
+    ));
 }
 
 /// Only the network module's engine crate depends on iroh (ADR 0177,

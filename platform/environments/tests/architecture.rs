@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 /// What starts a process, as Rust's source says it: a command's own
 /// starts, std's, tokio's and `async-process`'s (`spawn`, `output`,
 /// `status`, and `exec` on Unix, each called with nothing, or `exec` by
-/// its trait's path), the kernel's `Started::spawn`, which starts the
+/// its trait's path), the system layer's `Started::spawn`, which starts the
 /// command it is given, and ACP's agent that starts its own. Counted where
 /// a program starts, not where its command is made: a command one place
 /// makes, as git's bookkeeping (`banda_git_cli::bookkeeping`), starts in
@@ -68,11 +68,11 @@ const ON_THE_HOST: [(&str, usize); 30] = [
     // which is no Project's, for an Agent that asked to see it (ADR 0155,
     // decision 4; Roma, 2026-12-04).
     ("platform/screen/engine/src/take.rs", 1),
-    // The one start under the kernel's `Started::spawn`, on Unix, which
+    // The one start under the system layer's `Started::spawn`, on Unix, which
     // every environment's program and Banda's bookkeeping git go through: a
     // process group of its own (ADR 0090, decision 3).
     ("kernel/system/src/started/unix.rs", 1),
-    // The one start under the kernel's `Started::spawn`, on Windows: a Job
+    // The one start under the system layer's `Started::spawn`, on Windows: a Job
     // Object of its own (ADR 0090, decision 3).
     ("kernel/system/src/started/windows.rs", 1),
     // Starts and stops the engine itself as the session's systemd user unit,

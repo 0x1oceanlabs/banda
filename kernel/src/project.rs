@@ -1419,7 +1419,7 @@ impl ModuleProject {
         (window.ask(need, method, self.project.id, by, params, within)).await
     }
 
-    /// Watches `dirs`, each by itself, until the [`Watch`](crate::Watch)
+    /// Watches `dirs`, each by itself, until the [`Watch`](banda_system::Watch)
     /// is dropped: the engine's one watcher, shared by every module (ADR
     /// 0073, decision 14). Fails only when the system gives no watcher.
     pub fn watch(&self, dirs: impl IntoIterator<Item = PathBuf>) -> std::io::Result<crate::Watch> {
