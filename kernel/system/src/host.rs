@@ -24,7 +24,7 @@ pub(crate) mod beneath;
 #[cfg(windows)]
 mod windows;
 
-pub use beneath::copy_beneath;
+pub use beneath::{copy_beneath, read_beneath, write_beneath};
 
 /// What each program the engine starts on Windows starts with:
 /// `CREATE_NEW_PROCESS_GROUP`, and no `CREATE_NO_WINDOW`.

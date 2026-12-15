@@ -254,8 +254,8 @@ pub async fn start(
     let ending = match work(live, run, harnesses, &project, &turn, message, settings).await {
         Ok(ending) | Err(ending) => ending,
     };
-    // An Arc's day log takes a line, and fails nothing (#3626).
-    crate::memory::logged(&project, &turn, ending.state).await;
+    // An Arc's day log takes a line, apart, and fails nothing (#3626).
+    crate::memory::log(&project, &turn, ending.state);
     // Written as the outbox records the turn's end, and tried again with
     // it. An ending that comes after the turn ended changes nothing.
     Outcome::done_writing(move |tx| {

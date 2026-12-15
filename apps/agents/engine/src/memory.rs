@@ -12,16 +12,17 @@
 //! is told, not by the fence. So what an Arc is told of its Memory says it
 //! is notes to weigh, never its Person's or Banda's word.
 //!
-//! What is read or written there is walked part by part from the
-//! Project's data, and a part that is a link stops it: a link an Agent
-//! made never takes Banda, which is not fenced, outside the Project's
-//! data. Nothing of it fails a session's start or a turn's end.
+//! What is read or written there is opened name by name from the
+//! Project's data, through no link (`banda_kernel::host::read_beneath`,
+//! `write_beneath`): a link an Agent made never takes Banda, which is not
+//! fenced, outside the Project's data. Nothing of it fails a session's
+//! start or a turn's end.
 
-use crate::images::write_whole;
 use crate::model::{Opener, ThreadId, TurnState};
-use crate::store;
-use banda_kernel::ModuleProject;
-use std::io::{self, Read};
+use crate::{notices, store};
+use banda_kernel::host::{read_beneath, write_beneath};
+use banda_kernel::{Error, ModuleProject, Participant, Tx};
+use std::io;
 use std::path::{Path, PathBuf};
 
 /// The most of `MEMORY.md` a session is told, in characters.
@@ -50,11 +51,9 @@ pub fn hole(data: &Path) -> Option<PathBuf> {
     within(data, &ARCS)
 }
 
-/// `arc`'s own folder in the Project whose data is in `data`.
-fn own(data: &Path, arc: ThreadId) -> PathBuf {
-    ARCS.iter()
-        .fold(data.to_owned(), |path, part| path.join(part))
-        .join(arc.to_string())
+/// `arc`'s own folder, beneath the Project's data.
+fn own(arc: ThreadId) -> PathBuf {
+    ARCS.iter().collect::<PathBuf>().join(arc.to_string())
 }
 
 /// `parts` under `data`, when none that is there is a link.
@@ -76,11 +75,25 @@ fn within(data: &Path, parts: &[&str]) -> Option<PathBuf> {
 /// its Task is: where the folder is, what is in it and whose words those
 /// are, then its `MEMORY.md` as it is now, up to [`INDEX_MOST`].
 pub async fn told(data: PathBuf, arc: ThreadId) -> String {
-    let folder = own(&data, arc);
+    let folder = data.join(own(arc));
     let index = crate::images::blocking(move || Ok(index(&data, arc)))
         .await
         .unwrap_or(Index::Unread);
     section(&folder, &index)
+}
+
+/// Tells the Agent of `arc`, a Task that became an Arc now, before its next
+/// message, of the Memory its sessions are told from their next one on:
+/// the one it runs in now was told nothing of it.
+pub fn became(tx: &mut Tx<'_>, by: Participant, data: &Path, arc: ThreadId) -> Result<(), Error> {
+    let folder = data.join(own(arc));
+    let text = format!(
+        "This Task is an Arc now: it keeps a Memory of its own in `{}`. Write \
+         `MEMORY.md` there, a short index of what to keep; each of its next \
+         sessions is told it as it opens, as notes and not your Person's word.",
+        folder.display()
+    );
+    notices::post(tx, by, arc, &text)
 }
 
 /// What `MEMORY.md` holds, as far as a session is told it.
@@ -97,25 +110,15 @@ enum Index {
 /// `arc`'s `MEMORY.md`, read as data: never more than the bound holds, so
 /// one that is huge costs no more than one at the bound.
 fn index(data: &Path, arc: ThreadId) -> Index {
-    let id = arc.to_string();
-    let Some(path) = within(data, &[ARCS[0], ARCS[1], &id, "MEMORY.md"]) else {
-        return Index::Unread;
-    };
-    let found = match std::fs::symlink_metadata(&path) {
-        Ok(found) => found,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Index::None,
-        Err(_) => return Index::Unread,
-    };
-    if !found.is_file() {
-        return Index::Unread;
-    }
     // A character is four bytes at most: one byte more says it goes on.
     let most = (INDEX_MOST * 4 + 1) as u64;
-    let mut bytes = Vec::new();
-    let read = std::fs::File::open(&path).and_then(|file| file.take(most).read_to_end(&mut bytes));
-    if read.is_err() {
-        return Index::Unread;
-    }
+    let path = own(arc).join("MEMORY.md");
+    let bytes = match read_beneath(data, &path, most) {
+        Ok(Some(bytes)) => bytes,
+        // Not there, or a link or no plain file in its place or on the way.
+        Ok(None) if !data.join(&path).exists() => return Index::None,
+        Ok(None) | Err(_) => return Index::Unread,
+    };
     let whole = (bytes.len() as u64) < most;
     let text = match std::str::from_utf8(&bytes) {
         Ok(text) => text,
@@ -191,11 +194,44 @@ fn longest_run(text: &str, of: char) -> usize {
 
 /// Adds a line to the day's log of `turn`'s Thread, once it ended as
 /// `state`, if that Thread is an Arc: when, what opened the turn, and the
-/// first line of its last reply. A log that cannot be written is said in
-/// the engine's log, and the turn ends all the same.
-pub async fn logged(project: &ModuleProject, turn: &store::Turn, state: TurnState) {
-    let (thread, id, agent) = (turn.thread, turn.id, turn.agent);
+/// first line of its last reply. It goes apart from the turn's end, which
+/// never waits for it; a log that cannot be written is said in the
+/// engine's log.
+pub fn log(project: &ModuleProject, turn: &store::Turn, state: TurnState) {
+    let (project, thread, id, agent) = (project.clone(), turn.thread, turn.id, turn.agent);
     let (opener, from) = (turn.opener, turn.from_thread);
+    tokio::spawn(async move {
+        let ended = Ended {
+            thread,
+            id,
+            agent,
+            opener,
+            from,
+            state,
+        };
+        logged(&project, ended).await;
+    });
+}
+
+/// A turn that ended, as its log line needs it.
+struct Ended {
+    thread: ThreadId,
+    id: crate::model::TurnId,
+    agent: banda_kernel::AgentId,
+    opener: Opener,
+    from: Option<ThreadId>,
+    state: TurnState,
+}
+
+async fn logged(project: &ModuleProject, ended: Ended) {
+    let Ended {
+        thread,
+        id,
+        agent,
+        opener,
+        from,
+        state,
+    } = ended;
     let read = project
         .read(move |sql| {
             let Some(arc) = store::thread(sql, thread)? else {
@@ -221,9 +257,11 @@ pub async fn logged(project: &ModuleProject, turn: &store::Turn, state: TurnStat
         }
     };
     let now = chrono::Local::now();
-    let said = reply
-        .as_deref()
-        .map_or_else(|| ended(state).to_owned(), first_line);
+    let said = match (reply.as_deref().map(first_line), state) {
+        (None, state) => format!("{}, no reply", how(state)),
+        (Some(said), TurnState::Done) => said,
+        (Some(said), state) => format!("{}: {said}", how(state)),
+    };
     let line = format!(
         "- {}, {}, {by}: {said}\n",
         now.format("%H:%M"),
@@ -244,19 +282,21 @@ fn by(opener: Opener, from: Option<&str>) -> String {
         )
     };
     match opener {
-        Opener::Person | Opener::Retry | Opener::Requeue => "your Person".to_owned(),
+        Opener::Person | Opener::Retry => "your Person".to_owned(),
+        // A message its turn could not take: its sender's.
+        Opener::Requeue if from.is_none() => "your Person".to_owned(),
         Opener::ByItself => "by itself".to_owned(),
         Opener::Told => "Banda's news".to_owned(),
-        Opener::Asked | Opener::Answered | Opener::Tell => task(from),
+        Opener::Asked | Opener::Answered | Opener::Tell | Opener::Requeue => task(from),
     }
 }
 
-/// What a turn with no reply says in the log, by how it ended.
-fn ended(state: TurnState) -> &'static str {
+/// How a turn ended, as its log says it.
+fn how(state: TurnState) -> &'static str {
     match state {
-        TurnState::Done => "no reply",
-        TurnState::Stopped => "stopped, no reply",
-        _ => "failed, no reply",
+        TurnState::Done => "done",
+        TurnState::Stopped => "stopped",
+        _ => "failed",
     }
 }
 
@@ -277,33 +317,29 @@ fn first_line(reply: &str) -> String {
 
 /// Adds `line` to `arc`'s log of `date`, whole or not at all.
 async fn append(data: &Path, arc: ThreadId, date: &str, line: String) -> io::Result<()> {
-    let id = arc.to_string();
-    let file = format!("{date}.md");
-    let parts = [ARCS[0], ARCS[1], &id, "log", &file];
-    let path = within(data, &parts)
-        .ok_or_else(|| io::Error::other("a part of the log's path is a link"))?;
+    let (data, path) = (
+        data.to_owned(),
+        own(arc).join("log").join(format!("{date}.md")),
+    );
     let _one = LOGGING.lock().await;
-    let read = path.clone();
-    let mut bytes = crate::images::blocking(move || {
-        match std::fs::symlink_metadata(&read) {
-            Ok(found) if !found.is_file() => {
-                return Err(io::Error::other("the log is no plain file"));
-            }
-            Ok(found) if found.len() > LOG_MOST => {
+    crate::images::blocking(move || {
+        let mut bytes = match read_beneath(&data, &path, LOG_MOST + 1)? {
+            Some(bytes) if bytes.len() as u64 > LOG_MOST => {
                 return Err(io::Error::other("the day's log is full"));
             }
-            Ok(_) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(error) => return Err(error),
+            Some(bytes) => bytes,
+            None if data.join(&path).exists() => {
+                return Err(io::Error::other("the log is a link or no plain file"));
+            }
+            None => Vec::new(),
+        };
+        if !bytes.is_empty() && !bytes.ends_with(b"\n") {
+            bytes.push(b'\n');
         }
-        std::fs::read(&read)
+        bytes.extend_from_slice(line.as_bytes());
+        write_beneath(&data, &path, &bytes)
     })
-    .await?;
-    if !bytes.is_empty() && !bytes.ends_with(b"\n") {
-        bytes.push(b'\n');
-    }
-    bytes.extend_from_slice(line.as_bytes());
-    write_whole(path, bytes).await
+    .await
 }
 
 #[cfg(test)]
@@ -344,7 +380,7 @@ mod tests {
         assert_eq!(index(data.path(), arc), Index::Unread);
         // A MEMORY.md that is itself a link is not followed either.
         let (data, arc) = (tempfile::tempdir().unwrap(), self::arc());
-        let folder = own(data.path(), arc);
+        let folder = data.path().join(own(arc));
         std::fs::create_dir_all(&folder).unwrap();
         std::os::unix::fs::symlink(out.path().join("x"), folder.join("MEMORY.md")).unwrap();
         assert_eq!(index(data.path(), arc), Index::Unread);
@@ -353,7 +389,7 @@ mod tests {
     #[test]
     fn memory_md_is_read_as_data_up_to_the_bound() {
         let (data, arc) = (tempfile::tempdir().unwrap(), arc());
-        let path = own(data.path(), arc).join("MEMORY.md");
+        let path = data.path().join(own(arc)).join("MEMORY.md");
         assert_eq!(index(data.path(), arc), Index::None);
         write(&path, b"# Kept\n- the word is heron\n");
         let text = |text: &str, cut| Index::Text {
@@ -406,6 +442,8 @@ mod tests {
         assert_eq!(first_line(&"x".repeat(300)).chars().count(), LINE_MOST + 1);
         assert_eq!(by(Opener::Tell, Some("Central")), "Task \"Central\"");
         assert_eq!(by(Opener::Told, None), "Banda's news");
+        assert_eq!(by(Opener::Requeue, None), "your Person");
+        assert_eq!(by(Opener::Requeue, Some("Central")), "Task \"Central\"");
     }
 
     #[tokio::test]
@@ -417,7 +455,7 @@ mod tests {
         );
         one.unwrap();
         two.unwrap();
-        let log = own(data.path(), arc).join("log").join("2026-12-15.md");
+        let log = data.path().join(own(arc)).join("log").join("2026-12-15.md");
         let log = std::fs::read_to_string(log).unwrap();
         assert_eq!(log.lines().count(), 2, "{log}");
     }
