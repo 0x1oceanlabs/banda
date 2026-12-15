@@ -2,17 +2,24 @@
  * What a Thread looks at whole that is no file (ADR 0193): an image of a
  * message, a reply's table. It is drawn by the previewer the window has
  * for its kind, Files' own: the chat draws no viewer of its own. It
- * peeks over the desk (Quick Look) or stays as a Pane.
+ * peeks over the desk (Quick Look) or stays as a Pane, and its header
+ * saves it to this computer, as it is no file of a Project's.
  */
 import { Suspense } from "react"
+import { DownloadIcon } from "lucide-react"
 import type { Engine, JsonValue, ProjectId } from "@banda/contract"
+import { Button } from "@banda/ui/components/button"
+import { InHeader } from "@banda/ui/components/pane-header"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useDark } from "@banda/ui/hooks/use-dark"
+import { dataUrl } from "@banda/ui/lib/files"
+import { THIS_COMPUTER } from "@banda/ui/lib/outside"
 import { previewOf } from "@banda/ui/lib/previewers"
 import type { Previewer, PreviewProps, WindowApi } from "@banda/ui/module"
-import type { PaneState } from "@banda/ui/pane"
+import type { PaneProps, PaneState } from "@banda/ui/pane"
 
-/** `name`'s bytes, as `read` gives them, drawn by `previewer`. */
+/** `name`'s bytes, as `read` gives them, drawn by `previewer`; with Save
+ * where the Pane's device saves a file (`save_file`). */
 export function Whole({
   previewer,
   name,
@@ -24,6 +31,8 @@ export function Whole({
   peek,
   engine,
   project,
+  run,
+  device,
 }: {
   previewer: Previewer
   name: string
@@ -35,10 +44,34 @@ export function Whole({
   peek: boolean
   engine: Engine
   project: ProjectId
-}) {
+} & Pick<PaneProps<unknown>, "run" | "device">) {
   const theme = useDark() ? "dark" : "light"
+  // Through the window's action, the Person's alone, which hands the
+  // bytes to the device; the page's own download would land them unasked.
+  const save =
+    run && device?.has("save_file")
+      ? () =>
+          void read()
+            .then((bytes) =>
+              dataUrl(new Blob([bytes as BlobPart], { type: mime }))
+            )
+            .then((url) => run("file.save-as", { url, name }))
+      : undefined
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {save && (
+        <InHeader>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Save"
+            title={`Save to ${THIS_COMPUTER}`}
+            onClick={save}
+          >
+            <DownloadIcon />
+          </Button>
+        </InHeader>
+      )}
       <Suspense fallback={<Busy />}>
         {previewOf(previewer, {
           file: {

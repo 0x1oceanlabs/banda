@@ -37,7 +37,14 @@ export const imagePane = definePane<ImageArgs>({
   Pane: ImagePane,
 })
 
-function ImagePane({ engine, project, args, peek }: PaneProps<ImageArgs>) {
+function ImagePane({
+  engine,
+  project,
+  args,
+  peek,
+  run,
+  device,
+}: PaneProps<ImageArgs>) {
   const reader = useImageReader(engine, project)
   const url = useUrl(reader, args.image)
   const all = usePreviewers()
@@ -78,6 +85,8 @@ function ImagePane({ engine, project, args, peek }: PaneProps<ImageArgs>) {
       peek={peek === true}
       engine={engine}
       project={project}
+      run={run}
+      device={device}
     />
   )
 }

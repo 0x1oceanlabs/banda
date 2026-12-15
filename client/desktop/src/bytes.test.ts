@@ -21,7 +21,7 @@ import type { Address } from "@banda/contract"
 import type { EngineAt } from "@banda/core"
 import { Engine, Refused } from "@banda/desktop-kit"
 import { Deferred, Effect, Fiber, Layer, Stream } from "effect"
-import { relayed, saveCopy } from "./bytes"
+import { MOST_SAVED, relayed, safeName, saveCopy } from "./bytes"
 import { Hosts } from "./hosts"
 
 /** A fake engine: what it heard, and how it answers. */
@@ -427,4 +427,59 @@ it.effect(
       expect(offered).toEqual([])
       expect(arc.heard).toEqual([])
     }).pipe(Effect.provide(main()))
+)
+
+it.effect(
+  "bytes the page holds are saved whole where the Person picked, with no engine asked",
+  () =>
+    Effect.gen(function* () {
+      const copy = join(folder, "table.csv")
+      const { offered, pick } = dialog(copy)
+      const csv = "name,size\nshot.png,2\n"
+      const url = `data:text/csv;base64,${Buffer.from(csv).toString("base64")}`
+      expect(yield* saveCopy(url, "table.csv", pick)).toBe("saved")
+      expect(offered).toEqual(["table.csv"])
+      expect(readFileSync(copy, "utf8")).toBe(csv)
+      expect(readdirSync(folder)).toEqual(["table.csv"])
+      expect([...here.heard, ...arc.heard]).toEqual([])
+    }).pipe(Effect.provide(main()))
+)
+
+it.effect("bytes the page holds, canceled, write nothing", () =>
+  Effect.gen(function* () {
+    expect(
+      yield* saveCopy("data:image/png;base64,AAAA", "x.png", dialog(null).pick)
+    ).toBe("canceled")
+    expect(readdirSync(folder)).toEqual([])
+  }).pipe(Effect.provide(main()))
+)
+
+it.effect("more bytes than main takes are refused before the dialog", () =>
+  Effect.gen(function* () {
+    const { offered, pick } = dialog(join(folder, "big.csv"))
+    const big = `data:text/csv;base64,${"A".repeat((MOST_SAVED / 3) * 4 + 4)}`
+    expect(
+      (yield* Effect.flip(saveCopy(big, "big.csv", pick))).message
+    ).toContain("more than 50 MB")
+    expect(offered).toEqual([])
+    expect(readdirSync(folder)).toEqual([])
+  }).pipe(Effect.provide(main()))
+)
+
+it("a name offered is a file's alone, with nothing a disk refuses, never empty", () => {
+  expect(safeName("../../.ssh/authorized_keys")).toBe("authorized_keys")
+  expect(safeName("C:\\Users\\a\\table.csv")).toBe("table.csv")
+  expect(safeName('a<b>:"c|?*\u0000\n.png')).toBe("abc.png")
+  expect(safeName("..")).toBe("Untitled")
+  expect(safeName("")).toBe("Untitled")
+  expect(safeName("Таблица 1.csv")).toBe("Таблица 1.csv")
+})
+
+it.effect("a name with a folder is offered as its last part alone", () =>
+  Effect.gen(function* () {
+    const { offered, pick } = dialog(null)
+    yield* saveCopy("data:text/csv;base64,AAAA", "../../etc/passwd", pick)
+    yield* saveCopy("app://files/arc/t1", "a/b/shot.png", pick)
+    expect(offered).toEqual(["passwd", "shot.png"])
+  }).pipe(Effect.provide(main()))
 )

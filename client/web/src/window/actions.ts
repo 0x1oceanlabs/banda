@@ -508,6 +508,32 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
       present(shell, args, (file, project) => saveCopy(shell, file, project)),
   },
   {
+    // Quick Look's Save, for what a reply shows that is no file, as a
+    // table's CSV or a message's picture: the page has its bytes, and the
+    // device saves them where the Person picks (`save_file`), never in a
+    // Project. The Person's alone: an Agent's call would write the disk
+    // with bytes of its choosing.
+    id: "file.save-as",
+    args: takes(
+      {
+        url: "the bytes, as a data: URL in base64",
+        name: "the name offered",
+      },
+      ["url", "name"]
+    ),
+    runsAsPerson: true,
+    section: "Banda",
+    title: `Save to ${THIS_COMPUTER}`,
+    unlisted: true,
+    run: (_, args) => {
+      const { url, name } = args ?? {}
+      if (typeof url !== "string" || typeof name !== "string") return
+      void device.files.save(url, name)?.then((saved) => {
+        if (saved === "saved") toast.success(`Saved ${name}`)
+      }, notDone)
+    },
+  },
+  {
     // A Thread menu's "Show in folder", for a path in a reply.
     id: "file.folder",
     args: takes({ file: FILE }, ["file"]),
