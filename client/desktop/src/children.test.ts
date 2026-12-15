@@ -360,7 +360,12 @@ it.live(
     Effect.gen(function* () {
       const own = yield* OwnEngine
       const why = yield* Effect.flip(own.reached)
-      const refused = { name: "", state: "refused", why: why.message }
+      const refused = {
+        name: "",
+        state: "refused",
+        why: why.message,
+        notLetIn: { cause: "other", said: "this window has no key of its own" },
+      }
       expect(why.message).toContain("this window has no key of its own")
       expect(yield* own.here).toEqual(refused)
       expect(yield* own.heres.pipe(Stream.runHead)).toEqual(
