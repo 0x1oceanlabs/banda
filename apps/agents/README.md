@@ -645,6 +645,16 @@ PR.
   the clock that wakes a Later ends the wait (`time_comes.rs`,
   `waits::overdue`) and tells the Agent, which reports to its Person
   once its Task waits on nothing more: that turn calls as Done.
+- **A wait keeps what its Agent meant to do** (#3446): `wait` on a Task
+  or a time takes `to`, one line of at most 200 characters, kept on the
+  wait's row (`agents_waits.words`) and said back as Banda tells the end,
+  "You meant to: …" (`waits::meant`): a time come, a Task's turn ended
+  or gone, an App's news, a wait that lasted its time. They stay in that
+  Task: no fact, label, card, list entry, Arc's wake or other Task's
+  news carries them. `wait` with nothing asked reads the Task's own
+  waits, each by its label, words, since and end (`waits::read`), as
+  its Agent does after a summary of its conversation. A pull request's
+  wait has no words yet: its link is `pulls`', whose fact others read.
 - **A Thread has settings: a mode, Plan, and the Harness's options.** The
   modes are Supervised, Auto-accept edits, Auto and Full access. Only a Person changes them, under the message box
   (`agents.configure`, which needs the Decide right): how freely an Agent

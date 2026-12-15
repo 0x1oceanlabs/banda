@@ -1976,9 +1976,11 @@ async fn a_wait_on_a_time_opens_one_turn_at_its_moment_and_ends() {
     let (thread, view) = world.finish(None, "hello").await;
     let agent = agent_of(&view);
     let wait = |ask: Value| world.call(agent, "agents.wait", ask);
-    // A Task, or a time, or `off` alone.
+    // A Task, or a time, or `off` alone; words go with one of the first
+    // two (#3446).
     for wrong in [
-        json!({}),
+        json!({ "to": "look again" }),
+        json!({ "off": true, "to": "look again" }),
         json!({ "task": thread, "after": "1h" }),
         json!({ "after": "1h", "off": true }),
         json!({ "at": "2020-01-01 09:00" }),
@@ -2030,6 +2032,107 @@ async fn a_wait_on_a_time_opens_one_turn_at_its_moment_and_ends() {
         .query_row("SELECT COUNT(*) FROM agents_waits", [], |row| row.get(0))
         .unwrap();
     assert_eq!(left, 0, "no wait of a deleted Task");
+}
+
+/// A wait's words come back in the news of its end, in its Task alone
+/// (#3446): of a time as it comes, of a Task as its turn ends, and of a
+/// wait that lasted its time with no news. Another Task that waits on the
+/// same with no words reads none, and no fact carries them.
+#[tokio::test]
+async fn a_waits_words_come_back_in_its_news_line_and_in_its_task_alone() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (a, va) = world.finish(None, "hello").await;
+    let (b, vb) = world.finish(None, "good day").await;
+    let (on, _) = world.finish(None, "count").await;
+    let wait = |view: &ThreadView, ask: Value| world.call(agent_of(view), "agents.wait", ask);
+    let to = "show Roma the pictures of the card before it merges";
+    let meant = format!("You meant to: {to}.");
+
+    // A Task: `a` gave words, `b` none.
+    wait(&va, json!({ "task": on, "to": to })).await.unwrap();
+    wait(&vb, json!({ "task": on })).await.unwrap();
+    world.finish(Some(&on), "count again").await;
+    let view = world.until(&a, |view| !notices(view).is_empty()).await;
+    let news = &notices(&view)[0];
+    assert!(news.contains("ended its turn"), "{news}");
+    assert!(news.contains(&meant), "{news}");
+    let view = world.until(&b, |view| !notices(view).is_empty()).await;
+    let news = &notices(&view)[0];
+    assert!(!news.contains("meant"), "{news}");
+    for thread in [&a, &b, &on] {
+        for kind in ["wait.set", "wait.ended", "notice.posted"] {
+            for said in world.events_of(thread, kind).await {
+                let elsewhere = thread != &a || kind != "notice.posted";
+                assert!(!elsewhere || !said.to_string().contains(to), "{kind}: {said}");
+            }
+        }
+    }
+
+    // A time, as it comes.
+    let (thread, view) = world.finish(None, "later").await;
+    wait(&view, json!({ "after": "0.01m", "to": "look at #7 again" }))
+        .await
+        .unwrap();
+    world.until(&thread, |v| v.turns.len() == 2).await;
+    let told = world.events_of(&thread, "notice.posted").await;
+    let said = told[0]["text"].as_str().unwrap();
+    assert!(said.starts_with("Your time came: "), "{said}");
+    assert!(said.ends_with(" You meant to: look at #7 again."), "{said}");
+    // Its label, which an Arc's wake says, has none of them.
+    let set = world.events_of(&thread, "wait.set").await;
+    assert!(!set[0].to_string().contains("look at"), "{}", set[0]);
+}
+
+/// `wait` with nothing asked reads the Task's own waits, each by what it
+/// is on, its words, since when and until when (#3446), and no other
+/// Task's. Words are one line of at most 200 characters, refused past
+/// that in words that say the bound; a wait asked again with none keeps
+/// them, and with others takes those.
+#[tokio::test]
+async fn wait_with_nothing_asked_reads_the_tasks_own_waits_and_no_others() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (a, va) = world.finish(None, "hello").await;
+    let (b, vb) = world.finish(None, "good day").await;
+    let wait = |view: &ThreadView, ask: Value| world.call(agent_of(view), "agents.wait", ask);
+    let read = async |view: &ThreadView| wait(view, json!({})).await.unwrap()["waits"].clone();
+    assert_eq!(read(&va).await, json!([]));
+
+    let long = "x".repeat(201);
+    let refused = wait(&va, json!({ "after": "1h", "to": long })).await.unwrap_err();
+    assert_eq!(refused.code, Code::Invalid);
+    assert!(refused.message.contains("200"), "{}", refused.message);
+    let refused = wait(&va, json!({ "after": "1h", "to": "a\nb" })).await.unwrap_err();
+    assert!(refused.message.contains("one line"), "{}", refused.message);
+    assert_eq!(read(&va).await, json!([]), "nothing kept of a refusal");
+
+    wait(&va, json!({ "after": "1h", "to": "x".repeat(200) }))
+        .await
+        .unwrap();
+    wait(&va, json!({ "after": "1h", "to": "tell Roma." })).await.unwrap();
+    wait(&va, json!({ "after": "1h" })).await.unwrap();
+    wait(&va, json!({ "task": b })).await.unwrap();
+    wait(&vb, json!({ "after": "2h", "to": "b's own" })).await.unwrap();
+
+    let waits = read(&va).await;
+    let waits = waits.as_array().unwrap();
+    assert_eq!(waits.len(), 2, "{waits:?}");
+    assert_eq!(waits[0]["to"], "tell Roma.");
+    assert_eq!(waits[1]["on"], "good day");
+    assert_eq!(waits[1].get("to"), None, "no words given");
+    for one in waits {
+        assert!(one["since"].as_str().is_some() && one["ends"].as_str().is_some(), "{one}");
+    }
+    let theirs = read(&vb).await;
+    assert_eq!(theirs.as_array().unwrap().len(), 1, "{theirs}");
+    assert_eq!(theirs[0]["to"], "b's own");
+    // The list and the card say the label, and no words.
+    let listed = world.listed(&a).await;
+    assert!(!serde_json::to_string(&listed.waits).unwrap().contains("tell Roma"));
+    let card = json!({ "short": true, "task": a });
+    let read = world.call(world.person(), "agents.tasks", card).await.unwrap();
+    assert!(!read.to_string().contains("tell Roma"), "{read}");
 }
 
 /// A wait on a time that comes again says its period where it shows,
