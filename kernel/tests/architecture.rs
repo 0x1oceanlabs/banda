@@ -1067,6 +1067,14 @@ fn a_block_comment_is_a_comment_and_a_c_string_a_string() {
     assert_eq!(cut::without_tests(gated), ["fn f() {}"]);
     let used = "#[cfg(test)]\nuse a::b; /* for tests */\nfn g() {}";
     assert_eq!(cut::without_tests(used), ["fn g() {}"]);
+    // A comment that begins where the item ends, and goes on, takes
+    // nothing of what follows; one before the attribute hides it not.
+    for item in ["fn d() {\n}", "use a::b;", "mod m;"] {
+        let on = format!("#[cfg(test)]\n{item} /* e\n\n e */\nfn h() {{\n}}");
+        assert_eq!(cut::code(&on), ["fn h() {", "}"]);
+        let after = format!("/* e\n e */ #[cfg(test)]\n{item}\nfn h() {{}}");
+        assert_eq!(cut::code(&after), ["fn h() {}"]);
+    }
     // A block's depth is its code's, though a comment ends on its line.
     let block = "trait T {\n    /* {\n    */\n    fn h();\n}\nfn i() {}";
     assert_eq!(methods(block, "trait T", false), 1);
@@ -1412,8 +1420,7 @@ fn the_width_counts_a_blocks_own_members_and_no_comment_nor_test() {
 /// line, and each name a `pub use` re-exports, one by one in a group. A
 /// re-export of the file's own child module (`self::`, or a `mod` it
 /// declares) is not counted again, as the child's own items are. A
-/// macro's items count once, where the macro is written, and a `/* */`
-/// comment is not cut. `pub(crate)`, `pub(super)` and `pub(in …)` stay
+/// macro's items count once, where the macro is written. `pub(crate)`, `pub(super)` and `pub(in …)` stay
 /// inside the crate, and are not counted. A `pub` item of a private
 /// module no one re-exports counts too: the count is what a module could
 /// show, an upper bound, which suits a list that only falls.
@@ -1604,6 +1611,7 @@ fn writes(code: &str) -> usize {
         "tempdir_in(",
         "TempDir::new(",
         "TempDir::new_in(",
+        "TempDir::with_",
         "tempfile(",
         "tempfile_in(",
         "NamedTempFile::new(",
@@ -1776,7 +1784,10 @@ fn the_count_sees_a_write_and_no_comment_nor_test() {
         writes("let new = NamedTempFile::new_in(dir)?; new.persist(p)?;"),
         2
     );
-    assert_eq!(writes("TempDir::new()?; TempDir::new_in(dir)?;"), 2);
+    assert_eq!(
+        writes("TempDir::new()?; TempDir::new_in(d)?; TempDir::with_prefix(p)?;"),
+        3
+    );
     assert_eq!(writes("trash::delete(path)?;"), 1);
     let code = "// fs::write(p, t)\n#[cfg(test)]\nmod tests {\n    fn t() { fs::write(p, t); }\n}\nfs::remove_file(p);";
     assert_eq!(writes(code), 1);
