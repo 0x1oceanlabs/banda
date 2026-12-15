@@ -3141,10 +3141,9 @@ async fn every_harness_process_starts_in_its_projects_environment() {
     let opened = cloned.kernel.project(cloned.project).await.unwrap();
     assert!(!opened.trusted());
     assert_eq!(cloned_s.program.cwd, None, "not in its folder");
+    // Not trusted, it has no Arc, and no hole to their Memory (#3626).
     let holes = Holes {
         reads: vec![opened.data().join("files")],
-        // The Arcs' Memory, and no wider (#3626).
-        writes: vec![opened.data().join("memory").join("arcs")],
         ..Holes::default()
     };
     assert_eq!(cloned_s.program.holes(), Some(&holes));
@@ -19068,7 +19067,7 @@ async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
         told_of
             .iter()
             .any(|said| said.contains("This Task is an Arc now")
-                && said.contains(&folder.display().to_string())),
+                && said.contains(&format!("memory/arcs/{}", arc.as_str().unwrap()))),
         "{told_of:?}"
     );
     // An ordinary Task's turn writes no log; the folder outlives the Arc

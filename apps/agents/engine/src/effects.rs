@@ -254,8 +254,6 @@ pub async fn start(
     let ending = match work(live, run, harnesses, &project, &turn, message, settings).await {
         Ok(ending) | Err(ending) => ending,
     };
-    // An Arc's day log takes a line, apart, and fails nothing (#3626).
-    crate::memory::log(&project, &turn, ending.state);
     // Written as the outbox records the turn's end, and tried again with
     // it. An ending that comes after the turn ended changes nothing.
     Outcome::done_writing(move |tx| {
@@ -692,16 +690,19 @@ async fn work(
     // decision 6).
     // An Arc is told its Memory too, and has its folder as a root.
     let mut roots = kept::roots(project.data());
-    let memory = match arc {
-        true => Some(crate::memory::told(project.data().to_owned(), thread).await),
-        false => None,
-    };
     roots.extend(crate::memory::hole(project.data()).filter(|_| arc));
     let mut read = None;
     let banda = |prompted| {
-        let memory = memory.as_deref();
-        let (reach, told) =
-            live.banda(&there, turn.agent, thread, &harness.id, prompted, memory)?;
+        // Read only as a session opens: one that goes on was told it.
+        let memory = arc.then(|| crate::memory::told(project.data(), thread));
+        let (reach, told) = live.banda(
+            &there,
+            turn.agent,
+            thread,
+            &harness.id,
+            prompted,
+            memory.as_deref(),
+        )?;
         read = Some(told);
         Some(reach)
     };
