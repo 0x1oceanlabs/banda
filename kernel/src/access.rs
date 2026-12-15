@@ -4,7 +4,6 @@
 //! [`Module::right`](crate::Module::right) (ADR 0002, decision 9). The
 //! kernel asks here before it runs any of them.
 
-use crate::devices::GuestFor;
 use crate::{AgentId, DeviceId, Participant, PersonId, ProjectId, Refusal};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::RwLock;
@@ -622,6 +621,21 @@ pub struct Caller {
     /// 0171, decision 4): a caller a hand wrote, the CLI or an Agent's
     /// tools. The window's does not.
     pub strict: bool,
+}
+
+/// What a guest comes for, which says what it reaches (#3596).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GuestFor {
+    /// What a module takes from a guest, as a Task's move into its
+    /// Project (ADR 0125, decision 4): what the module says a guest does.
+    Module,
+    /// Its Project's move here (ADR 0184, decision 7): that too, and the
+    /// kernel's methods of a move.
+    Project,
+    /// It is a machine of the Person's network, come by its own host key
+    /// (ADR 0164, decision 6), not one expected for a move: it brings
+    /// what its Projects deliver here (ADR 0166, decision 6).
+    Network,
 }
 
 impl Caller {

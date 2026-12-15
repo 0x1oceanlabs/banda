@@ -1548,7 +1548,7 @@ impl banda_kernel::Mover for Carrier {
         }
         let project: ProjectId = serde_json::from_value(arrive["project"].clone()).unwrap();
         let guest =
-            Caller::from(self.by).as_guest(project, banda_kernel::devices::GuestFor::Project);
+            Caller::from(self.by).as_guest(project, banda_kernel::access::GuestFor::Project);
         let bytes = std::fs::read(file).unwrap();
         for (n, piece) in bytes.chunks(4096).enumerate() {
             let data = base64::engine::general_purpose::STANDARD.encode(piece);
@@ -1583,7 +1583,7 @@ impl banda_kernel::Mover for Carrier {
         }
         let project: ProjectId = serde_json::from_value(params["project"].clone()).unwrap();
         let guest =
-            Caller::from(self.by).as_guest(project, banda_kernel::devices::GuestFor::Project);
+            Caller::from(self.by).as_guest(project, banda_kernel::access::GuestFor::Project);
         self.there.call(guest, method, None, None, params).await
     }
 }
@@ -1777,7 +1777,7 @@ async fn a_guest_reaches_a_move_of_its_own_project_alone() {
     let there = open(b.path(), owner, &notes).await;
     let project = create(&here, owner, "Atlas").await;
     let other = ProjectId::new();
-    let guest = Caller::from(person).as_guest(other, banda_kernel::devices::GuestFor::Project);
+    let guest = Caller::from(person).as_guest(other, banda_kernel::access::GuestFor::Project);
     let id = Uuid::new_v4().to_string();
     let piece = |project: ProjectId| json!({ "project": project, "move": id, "at": 0, "data": "" });
     let call = |by: Caller, method: &'static str, params: Value| {
@@ -1817,8 +1817,8 @@ async fn a_guest_reaches_a_move_of_its_own_project_alone() {
     // moves none here; nor does one expected to bring a Task into it
     // (#3596), though it reaches that Task's move.
     for of in [
-        banda_kernel::devices::GuestFor::Network,
-        banda_kernel::devices::GuestFor::Task,
+        banda_kernel::access::GuestFor::Network,
+        banda_kernel::access::GuestFor::Module,
     ] {
         let by = Caller::from(person).as_guest(other, of);
         let asked = there.call(by.clone(), "projects.landed", None, None, landed(other));

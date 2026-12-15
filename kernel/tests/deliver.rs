@@ -544,7 +544,7 @@ impl Road {
             carried: Some(carried),
             ..banda_kernel::Caller::from(Participant::Person(self.owner))
                 .on(self.as_device)
-                .as_guest(self.nowhere, banda_kernel::devices::GuestFor::Network)
+                .as_guest(self.nowhere, banda_kernel::access::GuestFor::Network)
         };
         let answer = self
             .to
@@ -653,9 +653,9 @@ async fn a_command_for_a_project_of_another_machine_goes_by_the_road_and_its_ans
                 .as_guest(
                     ProjectId::new(),
                     if network {
-                        banda_kernel::devices::GuestFor::Network
+                        banda_kernel::access::GuestFor::Network
                     } else {
-                        banda_kernel::devices::GuestFor::Task
+                        banda_kernel::access::GuestFor::Module
                     },
                 )
         };

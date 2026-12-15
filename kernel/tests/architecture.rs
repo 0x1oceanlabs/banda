@@ -1327,7 +1327,7 @@ const MODULE_PROJECT_METHODS: usize = 48;
 // list: kernel-call-fields
 const CALL_FIELDS: usize = 12;
 // list: kernel-caller-fields
-const CALLER_FIELDS: usize = 10;
+const CALLER_FIELDS: usize = 9;
 
 #[test]
 fn what_a_modules_author_faces_does_not_widen() {

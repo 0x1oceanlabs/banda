@@ -126,22 +126,7 @@ pub struct Guest {
     /// When this machine expects it no more, in ms since the epoch.
     pub until: i64,
     /// What it comes for.
-    pub of: GuestFor,
-}
-
-/// What a guest comes for, which says what it reaches (#3596).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GuestFor {
-    /// A Task's move into its Project (ADR 0125, decision 4): what a
-    /// module says a guest does.
-    Task,
-    /// Its Project's move here (ADR 0184, decision 7): that too, and the
-    /// kernel's methods of a move.
-    Project,
-    /// It is a machine of the Person's network, come by its own host key
-    /// (ADR 0164, decision 6), not one expected for a move: it brings
-    /// what its Projects deliver here (ADR 0166, decision 6).
-    Network,
+    pub of: crate::access::GuestFor,
 }
 
 /// How many removed keys a `hello` from an unknown ID is tried against:

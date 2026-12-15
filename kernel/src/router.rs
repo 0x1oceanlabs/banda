@@ -2,8 +2,8 @@
 //! owns its method, in the scope it runs in, once the Project wall and the
 //! access decision allow it.
 
+use crate::access::GuestFor;
 use crate::access::{self, Caller, Carried, Members, Right};
-use crate::devices::GuestFor;
 use crate::events::{self, By, Source};
 use crate::kernel::Kernel;
 use crate::methods::{Kind, needs_command_id};

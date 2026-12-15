@@ -25,6 +25,12 @@ key: string,
  */
 project: ProjectId, 
 /**
+ * It is expected to bring that Project's move, not a Task: it
+ * reaches the kernel's methods of a move too (#3596). False in a
+ * guests file written before.
+ */
+moves?: boolean, 
+/**
  * When it was expected, in ms since the epoch.
  */
 expected_at: number, 

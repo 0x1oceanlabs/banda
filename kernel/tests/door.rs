@@ -86,7 +86,7 @@ impl Paired {
         let guest = Some(Guest {
             project,
             until,
-            of: banda_kernel::devices::GuestFor::Task,
+            of: banda_kernel::access::GuestFor::Module,
         });
         (self.known.lock().unwrap().get_mut(&id).unwrap()).guest = guest;
         id
@@ -99,7 +99,7 @@ impl Paired {
         let guest = Some(Guest {
             project: nowhere,
             until: banda_kernel::now_ms() + 60_000,
-            of: banda_kernel::devices::GuestFor::Network,
+            of: banda_kernel::access::GuestFor::Network,
         });
         (self.known.lock().unwrap().get_mut(&id).unwrap()).guest = guest;
         id
