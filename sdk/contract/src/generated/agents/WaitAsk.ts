@@ -3,20 +3,20 @@ import type { ProjectId } from "../ProjectId";
 import type { ThreadId } from "./ThreadId";
 
 /**
- * What `wait` is asked: a Task, or a time.
+ * What `wait` is asked.
  */
 export type WaitAsk = { 
 /**
- * The Task whose turn's end you wait for, as `tasks` lists it.
+ * The Task, as `tasks` lists it.
  */
 thread?: ThreadId, 
 /**
- * The Project of that Task, as its card in `tasks` names it.
+ * Its Project, as `tasks` names it.
  */
 project?: ProjectId | null, 
 /**
- * Or a moment: `09:00`, `2026-12-14 09:00`, this machine's time, or
- * RFC 3339 with its zone.
+ * Or a moment: `09:00`, `2026-12-14 09:00` (this machine's time), or
+ * RFC 3339.
  */
 at?: string, 
 /**
@@ -24,10 +24,14 @@ at?: string,
  */
 after?: string, 
 /**
- * And again each such while: `1d`.
+ * Then again each: `1d`.
  */
 every?: string, 
 /**
  * Ends your times.
  */
-off?: boolean, };
+off?: boolean, 
+/**
+ * What you will do then, told back to you.
+ */
+to?: string, };
