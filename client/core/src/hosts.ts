@@ -109,6 +109,13 @@ const RESTARTING = "Banda is restarting on this machine"
  * address, and the page knows it by them. */
 export const STOPPED_HERE = "Banda is stopped on this machine"
 
+/** Why it is while this window is not paired with it yet (P1-12): the
+ * device says it in words that begin so, and tries again meanwhile. */
+export const NOT_JOINED_HERE = "This window could not join Banda here"
+
+/** How soon the page asks again for an engine it could not join. */
+const JOIN_AGAIN = 5_000
+
 /**
  * This machine's engine, as a window makes it (ADR 0124): where `address`
  * says it listens. No one else says whether it is in reach, so its own
@@ -125,12 +132,21 @@ export const ownEngine = (
   pair?: () => Promise<void>
 ): Engine => {
   // Stopped, as the device says in refusing its address, it is away until
-  // the Person starts it (`KeptHosts.start`).
+  // the Person starts it (`KeptHosts.start`). Not joined yet, it is away
+  // in the device's words, and asked again soon: the device tries too.
   const reached = () =>
     address().catch((error: unknown) => {
-      throw String(error).includes(STOPPED_HERE)
-        ? new Unreachable(HERE, STOPPED_HERE, { machine: THIS_MACHINE.name })
-        : error
+      const said = String(error)
+      if (said.includes(STOPPED_HERE))
+        throw new Unreachable(HERE, STOPPED_HERE, {
+          machine: THIS_MACHINE.name,
+        })
+      const joins = said.indexOf(NOT_JOINED_HERE)
+      if (joins < 0) throw error
+      setTimeout(() => engine.wake(), JOIN_AGAIN)
+      throw new Unreachable(HERE, said.slice(joins), {
+        machine: THIS_MACHINE.name,
+      })
     })
   const engine: Engine = new Engine(reached, {
     ping: PING,

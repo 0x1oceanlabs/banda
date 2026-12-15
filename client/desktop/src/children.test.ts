@@ -16,7 +16,13 @@ import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 import { command, keepRunning, letGo, lines } from "./child"
 import { Engine } from "@banda/desktop-kit"
-import { engineLayer, EngineStopped, OwnEngine, Stop } from "./engine"
+import {
+  engineLayer,
+  EngineStopped,
+  NotJoined,
+  OwnEngine,
+  Stop,
+} from "./engine"
 import { helloTo } from "./key"
 import { deviceKey } from "./key"
 import { Program } from "./program"
@@ -258,23 +264,26 @@ it("this device's key signs only a hello of Banda's page to the door that proves
 })
 
 it.live(
-  "a window with a key never gives its page the owner's secret: an engine with no door, or a door it is not paired at, is waited for, and nothing is signed for the first",
+  "a window with a key never gives its page the owner's secret: an engine with no door, or a door it cannot pair at, is said to the page as not joined, and nothing is signed for the first",
   () =>
     Effect.gen(function* () {
       const line = (door: string) =>
         `echo '{"protocol":1,"port":4321,"secret":"s3","window":"/w"${door}}'\n` +
         "exec sleep 60"
-      // No door; and a door with nothing there, so no pairing.
+      // No door; and a door with nothing there, which no pairing reaches
+      // in its 10 s.
       for (const door of ["", ',"door":1,"host_key":"H0ST"']) {
         const program = script(line(door))
         const key = deviceKey(join(dirname(program), "device.key"))
         yield* Effect.gen(function* () {
           const own = yield* OwnEngine
-          const given = yield* own.reached.pipe(
-            Effect.timeoutOption("1 second")
+          const why = yield* Effect.flip(own.reached).pipe(
+            Effect.timeout("15 seconds")
           )
-          expect(given).toEqual(Option.none())
+          expect(why).toBeInstanceOf(NotJoined)
+          expect(why.message).toContain("This window could not join Banda")
           if (door) return
+          expect(why.message).toContain("no door")
           const refused = yield* Effect.flip(
             own.sign("banda-door/hello/1\nn\nH0ST\napp://banda\nm")
           )
@@ -288,7 +297,8 @@ it.live(
           )
         )
       }
-    })
+    }),
+  { timeout: 30_000 }
 )
 
 it.live(

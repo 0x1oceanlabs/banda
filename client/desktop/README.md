@@ -23,9 +23,12 @@ page is one part of. A change to main changes this page in the same PR.
   to that door (`window.banda.sign`), and the `ask` this window makes at
   a door it is added by (`hostAsk`, ADR 0152: from Banda's own origin, as
   a desktop, by this device's key), and nothing else, so the page holds
-  no key, and no owner secret where its engine has a door and paired the
-  window. An engine with no door yet, or one that would not pair, is
-  reached by the secret, as before, and main's log says so. The page is served from `app://banda` with a
+  no key and never the owner secret (P1-12, #3566). While it is not
+  paired, main tries again, and the page says why ("This window could not
+  join Banda here: …") and asks again soon. Only the page served for
+  development (`pnpm --filter @banda/desktop dev`, Vite's own origin, in
+  a window that is not packaged) has no key and gets the secret
+  (`DevAt`), until #3577. The page is served from `app://banda` with a
   strict Content Security Policy. It cannot navigate, open windows or get
   permissions, and links open in the browser. It may run WebAssembly
   shipped with it, which Ghostty draws terminals with.
