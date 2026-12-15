@@ -59,6 +59,8 @@ vi.mock("electron", () => ({
     },
   },
 }))
+import { mkdtempSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join, sep } from "node:path"
 import { pathToFileURL } from "node:url"
 import { expect, it } from "@effect/vitest"
@@ -66,8 +68,10 @@ import type { Look as LookValue } from "@banda/contract/look"
 import { Engine, Look } from "@banda/desktop-kit"
 import { Effect, Fiber, Layer, Stream } from "effect"
 import { Hosts } from "../hosts"
+import { windowKey } from "../key"
 import {
   cspOf,
+  devPage,
   fileOf,
   fromPage,
   PAGE,
@@ -113,6 +117,23 @@ it("only Banda's own page is the page, and a packed app loads no other", () => {
   expect(fromPage("app://banda.evil/index.html")).toBe(false)
   expect(fromPage("app://preview/x")).toBe(false)
   expect(fromPage("https://example.com/")).toBe(false)
+})
+
+it("only the Vite server's own page, in a window that is not packaged, is served for development: a packaged window ignores every variable, so it has a key and its page no secret", () => {
+  const vite = "http://localhost:5173/"
+  expect(devPage(false, vite)).toBe(vite)
+  // Packaged, whatever the variable says: Banda's own page, and a key.
+  expect(devPage(true, vite)).toBeUndefined()
+  expect(devPage(true, "http://localhost:5174/")).toBeUndefined()
+  expect(
+    windowKey(mkdtempSync(join(tmpdir(), "c2-")), devPage(true, vite))
+  ).toBeDefined()
+  // Another origin, though on this machine: none.
+  expect(devPage(false, "http://localhost:5174/")).toBeUndefined()
+  expect(devPage(false, "http://127.0.0.1:5173/")).toBeUndefined()
+  expect(devPage(false, "https://localhost:5173/")).toBeUndefined()
+  expect(devPage(false, "not a page")).toBeUndefined()
+  expect(devPage(false, undefined)).toBeUndefined()
 })
 
 it("the page reaches the doors this device joined, each by its host and port, and no other", () => {

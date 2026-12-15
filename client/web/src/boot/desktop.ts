@@ -61,8 +61,8 @@ export const device = {
    * Where this machine's engine listens now, as the page connects to it
    * (ADR 0124, decision 5): at its door, as the device the desktop paired
    * this window as, with the desktop signing its `hello`, as it holds
-   * this device's key; as before, by the owner's secret, for an engine
-   * with no door yet. Asked of the desktop each time, and kept nowhere
+   * this device's key; by the owner's secret only for the page served
+   * for development (`DevAt`). Asked of the desktop each time, and kept nowhere
    * in the page. A browser has no desktop: its machine is the one whose
    * door served it the page, which it reaches by a key of its own.
    */

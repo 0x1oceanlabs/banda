@@ -25,12 +25,13 @@
  * reads `engine.json` is, so it pairs the window with no question: each
  * time the engine starts, by this device's key (key.ts), which makes no
  * second record, and pairs anew after a lost key or a lost device store.
- * The page gets the door's address, the device and the host key, not the
- * owner secret, and main signs its `hello` to that door alone. An engine
- * with no door yet, or one that would not pair, is reached as before, by
- * the secret, and main says so in its log: the window is never locked out
- * of its own machine. Main's own client, and what it relays, stay on
- * the loopback API. It starts
+ * The page gets the door's address, the device and the host key, never
+ * the owner secret, and main signs its `hello` to that door alone. A
+ * pairing that fails is tried again, and said in the log: the page waits
+ * meanwhile, as while the engine starts. Only the page served for
+ * development, in a window that is not packaged, has no key and is
+ * given the secret (`DevAt`). Main's own client, and what it relays,
+ * stay on the loopback API. It starts
  * with `path` as its PATH, when there is one: on macOS, the login
  * shell's (login.ts), and with `env` over the window's environment: the
  * Node the app provides for the adapters it carries (ADR 0059).
@@ -58,6 +59,7 @@ import {
   Layer,
   Option,
   Queue,
+  Schedule,
   Schema,
   Stream,
   SubscriptionRef,
@@ -81,8 +83,15 @@ const Running = Schema.fromJsonString(
   })
 )
 
-/** How long pairing may take before the page is given today's road. */
+/** How long one try at pairing may take. */
 const PAIRS_WITHIN = "10 seconds"
+
+/** How soon a pairing that failed is tried again: sooner at first, and
+ * every 30 s at most. */
+const PAIRED_AGAIN = Schedule.min([
+  Schedule.exponential("2 seconds"),
+  Schedule.spaced("30 seconds"),
+])
 
 /**
  * Pairs this window with the engine `client` reaches, by `key`: its
@@ -264,37 +273,51 @@ export const engineLayer = (
         (client ??= new Client(() => Effect.runPromise(at)))
       /**
        * What the page is given for a run that said `port`, `secret` and
-       * maybe a door: the door, once this window is paired there; else
-       * today's road, as for an engine with no door, a main with no key,
-       * or a pairing that fails.
+       * its door: the door, once this window is paired there, and
+       * nothing before; a pairing that fails is tried again, and said in
+       * the log. Only the page served for development, which has no key,
+       * is given the owner's secret (`DevAt`).
        */
       const forThePage = (said: typeof Running.Type) => {
-        const before: EngineAt = {
-          url: `ws://127.0.0.1:${said.port}/ws`,
-          secret: said.secret,
-        }
+        if (!key)
+          return SubscriptionRef.set(
+            forPage,
+            Option.some<EngineAt>({
+              url: `ws://127.0.0.1:${said.port}/ws`,
+              secret: said.secret,
+            })
+          )
         const { door: port, host_key: proves } = said
-        if (!key || port === undefined || proves === undefined)
-          return SubscriptionRef.set(forPage, Option.some(before))
+        if (port === undefined || proves === undefined)
+          return Console.error(
+            "banda: this machine's engine has no door, so the window waits: start Banda again."
+          )
         hostKey = proves
         return Effect.tryPromise((given) =>
           paired(clientNow(), key.public, given)
         ).pipe(
           Effect.timeout(PAIRS_WITHIN),
-          Effect.map((device): EngineAt => ({
-            url: `ws://127.0.0.1:${port}/ws`,
-            door: { device, hostKey: proves },
-          })),
-          Effect.catch((error) =>
-            Effect.as(
-              Console.error(
-                "banda: the window was not paired with its engine, and reaches it as before:",
-                error
-              ),
-              before
+          Effect.tapError((error) =>
+            Console.error(
+              "banda: the window was not paired with its engine, and tries again:",
+              error
             )
           ),
-          Effect.flatMap((at) => SubscriptionRef.set(forPage, Option.some(at)))
+          // Its schedule never ends, so nothing is left to fail.
+          Effect.retry({ schedule: PAIRED_AGAIN }),
+          Effect.orDie,
+          // A run that ended meanwhile is not this one's to say.
+          Effect.flatMap((device) =>
+            run !== said
+              ? Effect.void
+              : SubscriptionRef.set(
+                  forPage,
+                  Option.some<EngineAt>({
+                    url: `ws://127.0.0.1:${port}/ws`,
+                    door: { device, hostKey: proves },
+                  })
+                )
+          )
         )
       }
       /** The first line of a run: where it listens, and the door. */
