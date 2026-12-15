@@ -20,6 +20,7 @@ import {
 import { MarkdownBlock } from "./markdown-code"
 import { MarkdownCode, MarkdownTextPath, Written } from "./markdown-file"
 import { MarkdownImage } from "./markdown-media"
+import { MarkdownTable } from "./markdown-table"
 import { MarkdownLink, MarkdownRef } from "./markdown-link"
 import { MarkdownInput } from "./markdown-task"
 
@@ -31,6 +32,7 @@ const plugins = { code, math, mermaid }
 // task's box ticks where the host lets it (`MarkdownTasks`).
 const components = {
   img: MarkdownImage,
+  table: MarkdownTable,
   a: MarkdownLink,
   input: MarkdownInput,
   code: MarkdownBlock,
@@ -50,12 +52,13 @@ const rehypePlugins = [
   proseFiles,
 ]
 
-/** Copy on tables and diagrams (a code block draws its own actions,
- * `markdown-code`); diagrams can open fullscreen, where they zoom and
- * pan. In the reply a diagram stays still, so the thread scrolls over it
- * (`globals.css`, the diagram card). */
+/** Copy on diagrams (a code block draws its own actions,
+ * `markdown-code`, a table its own, `markdown-table`); diagrams can open
+ * fullscreen, where they zoom and pan. In the reply a diagram stays
+ * still, so the thread scrolls over it (`globals.css`, the diagram
+ * card). */
 const controls = {
-  table: { copy: true, download: false, fullscreen: false },
+  table: false,
   mermaid: { copy: true, download: false, fullscreen: true },
 } as const
 
