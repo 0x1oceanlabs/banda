@@ -20,9 +20,11 @@ import {
   engineLayer,
   EngineStopped,
   NotJoined,
+  notLetInBy,
   OwnEngine,
   Stop,
 } from "./engine"
+import { Refused as EngineRefused } from "@banda/contract"
 import { helloTo, windowKey } from "./key"
 import { Program } from "./program"
 import { script } from "./testing"
@@ -269,6 +271,24 @@ it("this device's key signs only a hello of Banda's page to the door that proves
   )
 })
 
+it("a try at pairing refused as a conflict says the window's key is taken; anything else says the engine's words", () => {
+  const taken = new EngineRefused({
+    code: "conflict",
+    message:
+      "This key is paired already, as Elsewhere. Remove that device first.",
+  })
+  expect(notLetInBy(taken)).toEqual({
+    cause: "taken",
+    said: "This key is paired already, as Elsewhere. Remove that device first.",
+  })
+  const other = new EngineRefused({ code: "forbidden", message: "Not you." })
+  expect(notLetInBy(other)).toEqual({ cause: "other", said: "Not you." })
+  expect(notLetInBy(new Error("closed"))).toEqual({
+    cause: "other",
+    said: "closed",
+  })
+})
+
 /** This machine's engine, as a window with a key reaches one whose
  * first line says `door`, after its port and secret. */
 const keyedOwn = (door: string) => {
@@ -298,6 +318,10 @@ it.live(
         name: "",
         state: "refused",
         why: why.message,
+        notLetIn: {
+          cause: "older",
+          said: "its engine is older than this window",
+        },
       })
       const refused = yield* Effect.flip(
         own.sign("banda-door/hello/1\nn\nH0ST\napp://banda\nm")
@@ -320,6 +344,7 @@ it.live(
         name: "",
         state: "refused",
         why: why.message,
+        notLetIn: { cause: "silent", said: "its engine did not answer." },
       })
       // What main asks as this device waits for the pairing instead.
       expect(

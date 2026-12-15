@@ -85,8 +85,27 @@ export type HostState = {
     }
   | { state: "away"; why: string }
   | { state: "stopped" }
-  | { state: "refused"; why: string }
+  | {
+      state: "refused"
+      why: string
+      /** Why this machine's own engine has not let this window in, as
+       * main says it (#3591): none for another machine. */
+      notLetIn?: NotLetIn
+    }
 )
+
+/**
+ * Why this machine's engine has not let its own window in at its door
+ * (#3591): it is older than the window and has no door (`older`); the
+ * window's key is paired already as another device (`taken`); it did not
+ * answer within ten seconds (`silent`); or it refused for another reason
+ * (`other`). `said` is the engine's own words, or main's where it said
+ * none.
+ */
+export type NotLetIn = {
+  cause: "older" | "taken" | "silent" | "other"
+  said: string
+}
 
 /** A machine of `hosts.toml`: this device's key for it, where ssh goes
  * or where its door is served, one at least, and the `banda` it runs
