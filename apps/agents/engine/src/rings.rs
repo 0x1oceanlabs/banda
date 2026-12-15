@@ -1,5 +1,5 @@
 //! Whom a Task rings as its turn ends or it asks (#3425, slice 2): the one
-//! place that says it. Those who wrote in it, as `starters::AUTHORS` reads
+//! place that says it. Those who wrote in it, as [`WRITTEN`] reads
 //! them, are its writers; `agents.toml`'s `rings` says which of them it
 //! rings ([`Rings`]). One it does not ring sees it unread, with no call;
 //! one who never wrote in it, no call and no mark ([`Ring`]). With one
@@ -76,34 +76,68 @@ pub fn of(
     Ok(theirs.map_or(Ring::Nothing, |(_, ring)| ring))
 }
 
+/// Who wrote in a Task and when they last did, each once: who started
+/// it, the authors of its messages, who answered its Harness's Questions,
+/// when they answered, and who changed a waiting message, at that
+/// message's time (an edit keeps no time of its own). Each by its index
+/// (`agents_items_by_writer`, `agents_items_by_answerer`,
+/// `agents_items_by_editor`), as `starters::writers` reads who wrote,
+/// never by the Task's every item.
+const WRITTEN: &str = "SELECT author, max(at) FROM ( \
+     SELECT author, created_at AS at FROM agents_threads WHERE id = ?1 \
+     UNION ALL SELECT author, max(at) FROM agents_items \
+     WHERE thread = ?1 AND json_extract(body, '$.kind') = 'message' GROUP BY author \
+     UNION ALL SELECT json_extract(body, '$.answered_by'), \
+     coalesce(json_extract(body, '$.answered_at'), at) FROM agents_items \
+     WHERE thread = ?1 AND json_extract(body, '$.answered_by') IS NOT NULL \
+     AND json_extract(body, '$.app') IS NULL \
+     UNION ALL SELECT edited.value, agents_items.at \
+     FROM agents_items, json_each(body, '$.edited_by') AS edited \
+     WHERE thread = ?1 AND json_extract(body, '$.edited_by') IS NOT NULL \
+     ) GROUP BY author";
+
+/// When another Task's Agent last wrote in a Task a message it was not
+/// asked for: an answer to what this Task's Agent asked is no one's write.
+const TOLD: &str = "SELECT max(at) FROM agents_items \
+     WHERE thread = ?1 AND author = ?2 AND json_extract(body, '$.kind') = 'message' \
+     AND coalesce(json_extract(body, '$.answers'), 0) = 0";
+
 /// The Persons who wrote in `thread`, each once, by when they last wrote:
 /// the latest last.
 fn writers(sql: &Connection, thread: ThreadId) -> Result<Vec<PersonId>, Error> {
-    let query = format!(
-        "SELECT author FROM ({}) GROUP BY author ORDER BY max(at), author",
-        starters::AUTHORS
-    );
-    let mut read = sql.prepare_cached(&query)?;
-    let authors = read.query_map(params![thread], |row| row.get::<_, String>(0))?;
+    let mut read = sql.prepare_cached(WRITTEN)?;
+    let authors = read.query_map(params![thread], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+    })?;
     let own = store::agent_of(sql, thread)?;
-    let mut writers: Vec<PersonId> = Vec::new();
+    let mut told = sql.prepare_cached(TOLD)?;
+    let mut writers: Vec<(i64, PersonId)> = Vec::new();
     for author in authors {
-        let person = match serde_json::from_str::<Participant>(&author?) {
-            Ok(Participant::Person(person)) => Some(person),
+        let (author, at) = author?;
+        let person = match serde_json::from_str::<Participant>(&author) {
+            Ok(Participant::Person(person)) => Some((at, person)),
             // Its own Agent's replies are no one's writes.
             Ok(Participant::Agent(agent)) if Some(agent) == own => None,
-            Ok(Participant::Agent(agent)) => match store::thread_of(sql, agent)? {
-                Some(its) => starters::acts_for(sql, its)?,
-                None => None,
-            },
+            Ok(Participant::Agent(agent)) => {
+                let at = told.query_row(params![thread, author], |row| row.get(0))?;
+                match (at, store::thread_of(sql, agent)?) {
+                    (Some(at), Some(its)) => {
+                        starters::acts_for(sql, its)?.map(|person| (at, person))
+                    }
+                    _ => None,
+                }
+            }
             Ok(Participant::Machine(_)) | Err(_) => None,
         };
-        if let Some(person) = person {
-            writers.retain(|one| *one != person);
-            writers.push(person);
+        if let Some((at, person)) = person {
+            match writers.iter_mut().find(|(_, one)| *one == person) {
+                Some(kept) => kept.0 = kept.0.max(at),
+                None => writers.push((at, person)),
+            }
         }
     }
-    Ok(writers)
+    writers.sort();
+    Ok(writers.into_iter().map(|(_, person)| person).collect())
 }
 
 #[cfg(test)]
@@ -297,5 +331,27 @@ mod tests {
         let mut unread = vec![(ann, Ring::Unread), (bo, Ring::Unread)];
         unread.sort_by_key(|(person, _)| *person);
         assert_eq!(found, unread);
+    }
+
+    /// Another Task's Agent writes as the Person its Task acts for, but
+    /// not an answer to what this Task's Agent asked it (#3425).
+    #[test]
+    fn an_answer_another_task_s_agent_was_asked_for_is_no_one_s_write() {
+        let sql = migrated();
+        let (owner, ann) = (PersonId::new(), PersonId::new());
+        let (agent, hers) = (AgentId::new(), AgentId::new());
+        let work = task(&sql, Participant::Person(owner), agent);
+        task(&sql, Participant::Person(ann), hers);
+        wrote(&sql, work, Participant::Person(owner), 1);
+        let mut answer = message(Participant::Agent(hers), 2, Vec::new());
+        if let Body::Message { answers, .. } = &mut answer.body {
+            *answers = true;
+        }
+        store::insert_item(&sql, work, &answer, None).unwrap();
+        let read = || rung(&sql, work, Rings::LastWriter, owner).unwrap();
+        assert_eq!(read(), [(owner, Ring::Rings)]);
+        // What her Agent tells unasked is hers.
+        wrote(&sql, work, Participant::Agent(hers), 3);
+        assert_eq!(read(), [(owner, Ring::Unread), (ann, Ring::Rings)]);
     }
 }

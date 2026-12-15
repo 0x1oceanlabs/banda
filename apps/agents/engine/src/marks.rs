@@ -213,7 +213,11 @@ pub fn read(
 pub fn unread(tx: &mut Tx<'_>, (author, by): Caller, thread: ThreadId) -> Result<(), Error> {
     store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
     let person = whose(tx.sql(), by, thread)?;
-    if store::seen(tx.sql(), thread, person)?.is_none() {
+    // Unread already, and by hand: nothing moves. One unread with no mark
+    // of theirs, as a Task they never wrote in reads (`rings.rs`), is
+    // marked so it stays unread.
+    let unseen = store::seen(tx.sql(), thread, person)?.is_none();
+    if unseen && store::cleared(tx.sql(), thread, Some(person))? {
         return Ok(());
     }
     set(tx.sql(), thread, person, "seen", None::<TurnId>)?;

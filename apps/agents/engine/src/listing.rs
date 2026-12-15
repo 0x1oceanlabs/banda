@@ -70,21 +70,23 @@ pub fn listed(
             });
             let asking = asking(sql, thread.id)?;
             // Asked only of one that may call: it asks, its latest turn
-            // is unseen, or a step of its Plan waits.
+            // ended unseen, or a step of its Plan waits.
+            let ended = (latest.as_ref()).filter(|latest| latest.state != TurnState::Running);
             let may_call = !asking.is_empty()
-                || latest
-                    .as_ref()
-                    .is_some_and(|latest| seen != Some(latest.turn))
+                || ended.is_some_and(|latest| seen != Some(latest.turn))
                 || crate::plans::waits(&thread.plan).is_some();
             let rung = match may_call {
                 true => rings::of(sql, thread.id, rings, (person, by.owner))?,
                 false => Ring::Rings,
             };
             // One who never wrote in it sees no mark: its latest turn that
-            // ended reads as seen, and an Arc's messages as read.
-            let ended = (latest.as_ref()).filter(|latest| latest.state != TurnState::Running);
+            // ended reads as seen, and an Arc's messages as read; but one
+            // they marked unread by hand stays so until they open it.
+            let by_hand = || store::cleared(sql, thread.id, Some(person));
             let seen = match rung {
-                Ring::Nothing => ended.map(|latest| latest.turn).or(seen),
+                Ring::Nothing if seen.is_some() || !by_hand()? => {
+                    ended.map(|latest| latest.turn).or(seen)
+                }
                 _ => seen,
             };
             Ok(ListedThread {
