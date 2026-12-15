@@ -29,6 +29,11 @@
       "kind": "agents.table",
       "icon": "Table",
       "elsewhere": true
+    },
+    {
+      "kind": "agents.diagram",
+      "icon": "Workflow",
+      "elsewhere": true
     }
   ],
   "actions": [
@@ -362,7 +367,7 @@
     {
       "id": "agents.visual.zoom-in",
       "title": "Zoom the Visual in",
-      "section": "Visual preview",
+      "section": "Visual",
       "keys": [
         {
           "code": "Equal",
@@ -379,7 +384,7 @@
     {
       "id": "agents.visual.zoom-out",
       "title": "Zoom the Visual out",
-      "section": "Visual preview",
+      "section": "Visual",
       "keys": [
         {
           "code": "Minus",
@@ -391,7 +396,7 @@
     {
       "id": "agents.visual.zoom-reset",
       "title": "The Visual at its own size",
-      "section": "Visual preview",
+      "section": "Visual",
       "keys": [
         {
           "code": "Digit0",
@@ -475,6 +480,72 @@
         ],
         "additionalProperties": false
       }
+    },
+    {
+      "id": "agents.visual.show",
+      "title": "Show a Visual of a Task",
+      "section": "Tasks",
+      "keys": [],
+      "unlisted": true,
+      "args": {
+        "type": "object",
+        "properties": {
+          "visual": {
+            "type": "string",
+            "description": "the Visual's id"
+          },
+          "title": {
+            "type": "string",
+            "description": "its title"
+          },
+          "height": {
+            "type": "number",
+            "description": "how tall the Agent said it is, in px"
+          },
+          "project": {
+            "type": "string",
+            "description": "the Project of its Task"
+          },
+          "keep": {
+            "type": "boolean",
+            "description": "true: as a Pane beside, not in Quick Look"
+          }
+        },
+        "required": [
+          "visual",
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "agents.diagram.show",
+      "title": "Show a diagram whole",
+      "section": "Panes",
+      "keys": [],
+      "unlisted": true,
+      "args": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "the diagram's Mermaid source"
+          },
+          "project": {
+            "type": "string",
+            "description": "the Project it is shown in"
+          },
+          "peek": {
+            "type": "boolean",
+            "description": "true: in Quick Look, over the desk"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "answers": "show.diagram@1"
     },
     {
       "id": "task.rename",
@@ -902,7 +973,7 @@
     },
     {
       "id": "visual",
-      "title": "Visual preview"
+      "title": "Visual"
     }
   ],
   "sources": [
