@@ -37,8 +37,10 @@ function on(
   const main = () => (now.open ? window : null)
   const under = Layer.mergeAll(
     Layer.succeed(Stop)({
-      engine: Effect.sync(() => void did.push("banda stop --force")),
-      stopped: Effect.succeed(true),
+      engine: Effect.sync(() => {
+        did.push("banda stop --force")
+        return true
+      }),
       unlessWorking: Effect.sync(() => {
         did.push("banda stop")
         return working + terminals > 0

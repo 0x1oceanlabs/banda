@@ -76,7 +76,20 @@ export const startOrScript = (startsIn = STARTS_IN): string =>
  * own.
  */
 export function startAfterOr(image: string, old: string): void {
+  onceGone(startOrScript(), [image, old, ...process.argv.slice(1)], imageEnv())
+}
+
+/** Starts the AppImage at `image` again, with this Banda's arguments,
+ * once this Banda is gone, as `startAfterOr` does with none to fall back
+ * on: Quit and reopen's, from an AppImage (#3591). */
+export function startImageAgain(image: string): void {
+  startAfter([image, ...process.argv.slice(1)], imageEnv())
+}
+
+/** This process's environment without what its AppImage set, which the
+ * AppImage started sets again. */
+function imageEnv(): NodeJS.ProcessEnv {
   const env = { ...process.env }
   for (const name of ["APPIMAGE", "APPDIR", "ARGV0", "OWD"]) delete env[name]
-  onceGone(startOrScript(), [image, old, ...process.argv.slice(1)], env)
+  return env
 }

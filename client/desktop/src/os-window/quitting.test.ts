@@ -24,8 +24,7 @@ function on(
   const layer = Quitting.layer(fake.app).pipe(
     Layer.provideMerge(
       Layer.succeed(Stop)({
-        engine: Effect.sync(() => void fake.did.push("banda stop --force")),
-        stopped: Effect.sync(() => {
+        engine: Effect.sync(() => {
           fake.did.push("banda stop --force")
           meanwhile.run?.()
           return stops
@@ -154,7 +153,6 @@ it.effect(
           Layer.provide(
             Layer.succeed(Stop)({
               engine: Effect.die("banda stop broke"),
-              stopped: Effect.die("banda stop broke"),
               unlessWorking: Effect.succeed(false),
             })
           )

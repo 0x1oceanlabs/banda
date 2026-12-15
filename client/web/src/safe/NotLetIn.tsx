@@ -48,6 +48,7 @@ export function NotLetInCard({ notLetIn }: { notLetIn: NotLetIn }) {
   const { busy, problem, act } = useAct()
   // Why Banda could not quit and open again, as main says it.
   const [notReopened, setNotReopened] = useState<string>()
+  const failed = problem ?? notReopened
   const title = useId()
   // The page did not break: its engine kept it out. Standing a while, it
   // counts as a start that went well, so the next is not offered to open
@@ -104,9 +105,9 @@ export function NotLetInCard({ notLetIn }: { notLetIn: NotLetIn }) {
             {text.also}
           </p>
         )}
-        {(problem ?? notReopened) && (
+        {failed && (
           <p role="alert" className="text-meta text-destructive">
-            {problem ?? notReopened}
+            {failed}
           </p>
         )}
       </section>
