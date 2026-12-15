@@ -10,8 +10,7 @@
 //! window's teller and the phone's push, which read the owner's line,
 //! follow it.
 
-pub use crate::model::Ring;
-use crate::model::ThreadId;
+use crate::model::{Ring, ThreadId};
 use crate::{starters, store};
 use banda_kernel::{Error, Participant, PersonId};
 use rusqlite::{Connection, params};
