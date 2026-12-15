@@ -9,7 +9,7 @@
  */
 import { browserDesktop } from "@banda/browser-desktop"
 import { notificationsDesktop } from "@banda/notifications-desktop"
-import { followEngine, updates } from "@banda/updates-desktop"
+import { followEngine, startAfter, updates } from "@banda/updates-desktop"
 import type { Asked, DesktopModule } from "@banda/desktop-kit"
 import { Layer } from "effect"
 import { Acts, actsAsked } from "./acts"
@@ -50,3 +50,7 @@ export const modules = {
  * of the window's own app, which main wires to its engine's
  * `updates.state` and `updates.app`. */
 export const appUpdates = { updates, followEngine }
+
+/** Starts `command` once this Banda is gone, as the updates module starts
+ * an AppImage again: Quit and reopen does too (os-window/quitting.ts). */
+export { startAfter }

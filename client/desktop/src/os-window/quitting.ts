@@ -13,7 +13,6 @@
  */
 import { atWork, quitAsks } from "@banda/contract"
 import { type Answer, type Ask, confirm, Engine } from "@banda/desktop-kit"
-import { startAfter } from "@banda/updates-desktop"
 import { NodeServices } from "@effect/platform-node"
 import { Context, Effect, FiberSet, Layer, Schema } from "effect"
 import { app, type BrowserWindow, powerMonitor } from "electron"
@@ -60,8 +59,12 @@ export type App = {
   ) => Effect.Effect<boolean>
 }
 
-/** The app Electron runs. */
-export const thisApp = (): App => ({
+/** The app Electron runs. An AppImage opens again by `startAfter`, which
+ * runs a command once this Banda is gone (the updates module's, as main
+ * names modules only in modules.ts). */
+export const thisApp = (
+  startAfter: (command: readonly string[], env: NodeJS.ProcessEnv) => void
+): App => ({
   platform: process.platform,
   icon: hasIcon(),
   trayHost: Effect.suspend(() =>
