@@ -1,12 +1,14 @@
 ---
-status: proposed
-date: 2026-11-07
+status: accepted
+date: 2026-12-15
 ---
 
 # Banda runs on Windows
 
-_Proposed on 2026-11-07. Roma asked for Windows to be planned now and
-built later; he took it up the same day. Steps 0 to 6 are built since,
+_Proposed on 2026-11-07; accepted by Roma on 2026-12-15, as "Where it
+stands" amends it, with the two things built otherwise and the open
+questions left to their steps (#690). Roma asked for Windows to be
+planned now and built later; he took it up the same day. Steps 0 to 6 are built since,
 and "Where it stands" below says what, and how it differs. The text
 after it is as proposed, and cites code at `089cd164`.
 Research: docs/research/2026-11-07-windows.md, which goes in with this
@@ -166,7 +168,7 @@ for when Roma takes it up. Checked against `main` at `f91eef1a1`.
 | 1. The laptop | Answered (below). |
 | 2. Native first | Settled by what was built: native. |
 | 3. Supervised by default | Superseded by ADR 0144. |
-| 4. One unsafe crate | Built otherwise (decision 10 above). **For Roma:** accept that. |
+| 4. One unsafe crate | Built otherwise (decision 10 above); accepted by Roma, 2026-12-15. |
 | 5. Detached engine or Task Scheduler | **Open**, for step 10. |
 | 6. Tray icon or exit | Answered by ADR 0136: the icon. |
 | 7. Title bar overlay | **Open**, for step 9. |
@@ -176,7 +178,7 @@ for when Roma takes it up. Checked against `main` at `f91eef1a1`.
 | 11. arm64 | **Open**; later in fact. |
 | 12. Step 1 early | Moot: taken up the same day. |
 | 13. MXC SDK | **Open**, with the fence. |
-| 14. The CRT and SDK licence | cargo-xwin runs in `ci/Dockerfile` since step 1. **For Roma:** accept that. |
+| 14. The CRT and SDK licence | cargo-xwin runs in `ci/Dockerfile` since step 1; accepted by Roma, 2026-12-15. |
 | 15. App workers on Windows | **Open**. |
 
 **Decision.**
