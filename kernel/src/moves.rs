@@ -7,9 +7,9 @@
 //!   target alone, and the engine's [`Mover`] to carry it and land it;
 //!   where the target says it never landed, the fence is lifted
 //!   ([`Kernel::take_back`]), and where it says nothing, it stays;
-//! - there, `projects.take_piece` and `projects.arrive`, the only methods
-//!   of the kernel's a guest reaches, held to the Project it was expected
-//!   for: the file's pieces wait in `moves/` of the engine's data, bound
+//! - there, `projects.take_piece`, `projects.arrive` and
+//!   `projects.landed`, the only methods of the kernel's a guest reaches,
+//!   held to the Project it was expected for: the file's pieces wait in `moves/` of the engine's data, bound
 //!   by [`MOST`] bytes and a [`DAY`], and land by this machine's own key.
 use crate::backup::{Landing, Mover, Opening, SealedFor};
 use crate::kernel::Kernel;
@@ -131,12 +131,13 @@ impl Kernel {
         // settled first, by asking it there.
         let fence = project.store().read(crate::handed::fence_of).await?;
         if let Some(fence) = fence.filter(|fence| !fence.doubled && fence.to == to.to) {
-            match self.landed_there(&*mover, &to, fence.epoch).await? {
-                true => {
+            match self.landed_there(&*mover, &to, fence.epoch).await {
+                Ok(true) => {
                     moved.epoch = Some(fence.epoch);
                     return Ok(moved);
                 }
-                false => self.take_back(to.project, fence.epoch, by).await?,
+                Ok(false) => self.take_back(to.project, fence.epoch, by).await?,
+                Err(asked) => return Err(unheard(&to, None, &asked)),
             }
         }
         let epoch = (self.hand_off(to.project, to.to.clone(), to.name.clone(), by)).await?;
@@ -154,18 +155,16 @@ impl Kernel {
             Ok(true) => Ok(moved),
             Ok(false) => {
                 self.take_back(to.project, epoch, by).await?;
+                tracing::warn!(
+                    project = %to.project, machine = %to.name, %cut,
+                    "a Project's move was refused there, and taken back here"
+                );
                 Err(Refusal::conflict(format!(
                     "{} did not take the Project ({}): it is here as it was.",
                     to.name, cut.message
                 )))
             }
-            Err(_) => Err(Refusal::conflict(format!(
-                "The Project was handed to {name}, and {name} has not said it arrived ({}). \
-                 It stays fenced here: move it to {name} again once {name} answers, and \
-                 Banda asks it first.",
-                cut.message,
-                name = to.name
-            ))),
+            Err(asked) => Err(unheard(&to, Some(&cut), &asked)),
         }
     }
 
@@ -262,7 +261,7 @@ impl Kernel {
         }
         let landing = Landing {
             folder: from_home(&arrive.folder)?,
-            copy: false,
+            anew: false,
             trusted: arrive.trusted,
             by: ask.participant,
         };
@@ -285,6 +284,25 @@ impl Kernel {
         (self.mover.clone())
             .ok_or_else(|| Refusal::invalid("This machine moves no Project to another."))
     }
+}
+
+/// Why a Project stays fenced: its move's target said nothing of whether
+/// it arrived, asked after the carry was `cut` or before a move again.
+/// Said in the engine's log too, apart from a move refused there, which
+/// is taken back.
+fn unheard(to: &MoveTo, cut: Option<&Refusal>, asked: &Refusal) -> Refusal {
+    tracing::warn!(
+        project = %to.project, machine = %to.name, ?cut, %asked,
+        "a Project's move was not heard of there: it stays fenced here"
+    );
+    let cut = cut.map_or(String::new(), |cut| format!("{}; ", cut.message));
+    Refusal::conflict(format!(
+        "The Project was handed to {name}, and {name} has not said whether it arrived \
+         ({cut}asked, it said: {}). It stays fenced here: move it to {name} again once \
+         {name} answers, and Banda asks it first.",
+        asked.message,
+        name = to.name
+    ))
 }
 
 /// `projects.take_piece` and `projects.arrive` are a moving machine's

@@ -114,8 +114,10 @@ crate::methods! {
         /// asks.
         call sealed_to(crate::backup::SealedToAsk) -> crate::backup::SealedTo, Manage, read;
         /// Whether a move of the Project at `epoch` landed here: it is here
-        /// at that epoch or past it. Its source asks before taking it back.
-        call landed(crate::handed::LandedAsk) -> bool, Administer, read;
+        /// at that epoch or past it. Its source asks before taking it back,
+        /// as the machine expected for that Project's move: one boolean,
+        /// of that Project alone.
+        call landed(crate::handed::LandedAsk) -> bool, Read, guest;
         /// Moves a Project to another machine of the Person's network
         /// (ADR 0184, decision 7), its Tasks at rest: fenced here, its
         /// file sealed to that machine alone, carried and landed there
@@ -489,12 +491,6 @@ impl Kernel {
             name,
             "copy" | "uncopy" | "restore" | "move_to" | "take_piece" | "arrive"
         )
-    }
-
-    /// Whether a machine expected for one move reaches the kernel's own
-    /// method `name`: a Project's move's two alone.
-    pub(crate) fn own_guests(name: &str) -> bool {
-        Self::method_guests(name)
     }
 
     pub(crate) async fn own_call(
@@ -1512,8 +1508,8 @@ mod tests {
             .filter(|method| method.guest)
             .map(|method| method.name)
             .collect();
-        assert_eq!(reached, ["take_piece", "arrive"]);
-        assert!(Kernel::own_guests("arrive") && !Kernel::own_guests("restore"));
+        assert_eq!(reached, ["landed", "take_piece", "arrive"]);
+        assert!(Kernel::method_guests("arrive") && !Kernel::method_guests("restore"));
     }
 
     #[test]

@@ -1123,9 +1123,6 @@ mod tests {
         // #3043, central's ruling of 2026-12-13), by its pass.
         let pinged = "network.ping";
         assert!(methods[pinged].pass, "{pinged} is reached by a pass");
-        // Whether a move landed is asked as the move is made: by an admin
-        // here and at its target (ADR 0184, #3064).
-        let landed = "projects.landed";
         // A Project's move fences it here and lands it there: an admin's,
         // and their Agent's where they trust its Project (#3064).
         let moving = "projects.move_to";
@@ -1140,7 +1137,7 @@ mod tests {
             .chain(accounts)
             .chain(members)
             .chain(sealing)
-            .chain([pinged, landed, moving])
+            .chain([pinged, moving])
             .collect();
         let mut listed = listed;
         listed.sort();
@@ -1212,10 +1209,6 @@ mod tests {
             (
                 "projects.sealed_to",
                 "it reads the keys a Project's file is sealed to, for the Person alone",
-            ),
-            (
-                "projects.landed",
-                "it says whether a move of a Project landed here, for the machine it left",
             ),
             ("window.requests", "it listens for what to ask the window"),
             (
@@ -1779,7 +1772,13 @@ mod tests {
     /// `*-elsewhere`.
     #[test]
     fn only_these_methods_a_guest_reaches() {
-        let marked: [(&str, &str, &[&str]); 11] = [
+        let marked: [(&str, &str, &[&str]); 12] = [
+            (
+                "projects.landed",
+                "it says whether the move of the Project it was expected for landed here: one \
+                 boolean, of that Project alone",
+                &[],
+            ),
             (
                 "projects.take_piece",
                 "it carries the moved Project's file here, a piece at a time, for that Project alone",

@@ -171,7 +171,9 @@ restore: CommandMethod<RestoreProject, ProjectSummary>,
 sealed_to: CallMethod<SealedToAsk, SealedTo>, 
 /**
  * Whether a move of the Project at `epoch` landed here: it is here
- * at that epoch or past it. Its source asks before taking it back.
+ * at that epoch or past it. Its source asks before taking it back,
+ * as the machine expected for that Project's move: one boolean,
+ * of that Project alone.
  */
 landed: CallMethod<LandedAsk, boolean>, 
 /**

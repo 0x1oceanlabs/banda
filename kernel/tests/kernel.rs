@@ -859,9 +859,9 @@ async fn a_project_s_file_brings_it_back_on_another_machine_with_its_store_and_d
     let other = open(there.path(), owner, &notes).await;
     let folder = there.path().join("Research");
     std::fs::create_dir_all(&folder).unwrap();
-    let landing = |copy| Landing {
+    let landing = |anew| Landing {
         folder: folder.clone(),
-        copy,
+        anew,
         trusted: true,
         by: Participant::Person(owner),
     };
@@ -913,7 +913,7 @@ async fn a_project_s_file_brings_it_back_on_another_machine_with_its_store_and_d
     std::fs::create_dir_all(&elsewhere).unwrap();
     let copy = || Landing {
         folder: elsewhere.clone(),
-        copy: true,
+        anew: true,
         trusted: false,
         by: Participant::Person(owner),
     };
@@ -1173,7 +1173,7 @@ async fn a_project_handed_on_is_read_here_and_lands_only_where_it_went() {
     let folder = there.path().join("Atlas");
     let landing = Landing {
         folder: folder.clone(),
-        copy: false,
+        anew: false,
         trusted: false,
         by: person,
     };
@@ -1213,7 +1213,7 @@ async fn a_project_handed_on_is_read_here_and_lands_only_where_it_went() {
     let folder = third.path().join("Atlas");
     let landing = Landing {
         folder: folder.clone(),
-        copy: false,
+        anew: false,
         trusted: false,
         by: person,
     };
@@ -1234,7 +1234,7 @@ async fn a_project_handed_on_is_read_here_and_lands_only_where_it_went() {
     // It is taken back at the next epoch, so the move's copy is the older.
     let landing = Landing {
         folder: folder.clone(),
-        copy: false,
+        anew: false,
         trusted: false,
         by: person,
     };
@@ -1279,7 +1279,7 @@ async fn land_moved(
 ) -> Result<ProjectSummary, Refusal> {
     let landing = Landing {
         folder: folder.to_owned(),
-        copy: false,
+        anew: false,
         trusted: false,
         by,
     };
@@ -1401,7 +1401,7 @@ async fn a_backup_made_where_it_arrived_replaces_the_copy_it_left() {
     there.pack(project.id, whose, made).await.unwrap();
     let landing = Landing {
         folder: a.path().join("Restored"),
-        copy: false,
+        anew: false,
         trusted: false,
         by: person,
     };
@@ -1463,7 +1463,7 @@ enum Cut {
 
 /// Carries a move to the kernel `there` as the engine does on its road:
 /// the file in pieces, then its arrival, each as a guest of the Project
-/// alone; and asks it there as `by`.
+/// alone; and asks it there whether it landed, so too.
 struct Carrier {
     there: Arc<Kernel>,
     by: Participant,
@@ -1508,7 +1508,9 @@ impl banda_kernel::Mover for Carrier {
         if *self.cut.lock().unwrap() == Cut::Silent {
             return Err(Refusal::conflict("no answer"));
         }
-        self.there.call(self.by, method, None, None, params).await
+        let project: ProjectId = serde_json::from_value(params["project"].clone()).unwrap();
+        let guest = Caller::from(self.by).as_guest(project);
+        self.there.call(guest, method, None, None, params).await
     }
 }
 
@@ -1640,6 +1642,10 @@ async fn a_move_cut_short_is_taken_back_or_stays_fenced_till_its_target_answers(
     let silent = move_to(&here, person, project.id, b.path(), false).await;
     let silent = silent.unwrap_err();
     assert!(silent.message.contains("stays fenced here"), "{silent:?}");
+    assert!(
+        silent.message.contains("it said: no answer"),
+        "why: {silent:?}"
+    );
     let fenced = add(&here, person, &project, "late").await.unwrap_err();
     assert!(fenced.message.contains("moved to there"), "{fenced:?}");
 
@@ -1661,9 +1667,10 @@ async fn a_move_cut_short_is_taken_back_or_stays_fenced_till_its_target_answers(
     );
 }
 
-/// `projects.take_piece` and `projects.arrive` are the only methods of the
-/// kernel's a guest reaches, for its own Project alone, and a member none
-/// of them; a file of another Project than its guest's is not landed.
+/// `projects.take_piece`, `projects.arrive` and `projects.landed` are the
+/// only methods of the kernel's a guest reaches, for its own Project alone,
+/// and a member reaches neither of the first two; `landed` answers one
+/// boolean; a file of another Project than its guest's is not landed.
 #[tokio::test]
 async fn a_guest_reaches_a_move_of_its_own_project_alone() {
     let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1690,6 +1697,25 @@ async fn a_guest_reaches_a_move_of_its_own_project_alone() {
     );
     let listed = call(guest.clone(), "projects.list", Value::Null).await;
     assert_eq!(listed.unwrap_err().code, Code::Forbidden, "no other method");
+    let landed = |project: ProjectId| json!({ "project": project, "epoch": 1 });
+    let asked = there.call(
+        guest.clone(),
+        "projects.landed",
+        None,
+        None,
+        landed(project.id),
+    );
+    assert_eq!(
+        asked.await.unwrap_err().code,
+        Code::Forbidden,
+        "another Project's"
+    );
+    let asked = there.call(guest.clone(), "projects.landed", None, None, landed(other));
+    assert_eq!(
+        asked.await.unwrap(),
+        json!(false),
+        "one boolean, and nothing else"
+    );
 
     // The file of `project`, carried as `other`'s, is refused and goes.
     hand_on(&here, project.id, &host_of(b.path()), "there", person).await;

@@ -114,10 +114,11 @@ pub struct Held {
 pub struct Landing {
     /// Its folder on this machine, which is there.
     pub folder: PathBuf,
-    /// As a new Project, with an id of its own: a copy, beside the one
-    /// that may still be held somewhere. Without it, the Project comes
-    /// back under its id, which no Project here may have.
-    pub copy: bool,
+    /// As a new Project, with an id of its own, beside the one that may
+    /// still be held somewhere: a Person's restore "as a copy". Without
+    /// it, the Project comes back under its id, which no Project here may
+    /// have.
+    pub anew: bool,
     /// The Person says, as they restore it here, that they trust it: as
     /// `projects.add` takes it. A file says nothing of trust here.
     pub trusted: bool,
@@ -413,7 +414,7 @@ impl Kernel {
                         "This file is of another Project than the one its move was expected for.",
                     ));
                 }
-                if landing.copy {
+                if landing.anew {
                     manifest.id = ProjectId::new();
                     manifest.command = CommandId::new();
                 } else if let Some((id, there)) = held.iter().find(|(id, _)| *id == manifest.id) {
@@ -654,7 +655,7 @@ impl Kernel {
         let file = opened(&restore.from)?;
         let landing = Landing {
             folder: from_home(&restore.folder)?,
-            copy: restore.copy == Some(true),
+            anew: restore.copy == Some(true),
             trusted: restore.trusted == Some(true),
             by: by_whom,
         };
