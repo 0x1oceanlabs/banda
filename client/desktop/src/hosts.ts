@@ -1112,7 +1112,6 @@ export class Hosts extends Context.Service<
               list.some(
                 ({ address }) =>
                   address !== undefined &&
-                  "door" in address &&
                   helloTo(message, address.door.hostKey)
               )
                 ? key.sign(message)

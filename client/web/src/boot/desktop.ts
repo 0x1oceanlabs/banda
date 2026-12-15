@@ -65,8 +65,9 @@ export const device = {
    * (ADR 0124, decision 5): at its door, as the device the desktop paired
    * this window as, with the desktop signing its `hello`, as it holds
    * this device's key, and never the owner's secret (#3577). Asked of
-   * the desktop each time, and kept nowhere in the page. A browser has no desktop: its machine is the one whose
-   * door served it the page, which it reaches by a key of its own.
+   * the desktop each time, and kept nowhere in the page. A browser has
+   * no desktop: its machine is the one whose door served it the page,
+   * which it reaches by a key of its own.
    */
   engine: async (): Promise<Address> => {
     const host = desktop()

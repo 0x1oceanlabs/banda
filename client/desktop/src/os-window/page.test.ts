@@ -137,13 +137,13 @@ it("a packaged window pairs by its own key from Banda's own origin, whatever the
   const state = mkdtempSync(join(tmpdir(), "banda-page-key-"))
   try {
     const vite = "http://localhost:5173/"
-    const packaged = windowKey(state, devPage(true, vite))
+    const packaged = windowKey(state, devPage(true, vite) !== undefined)
     expect([packaged.dev, packaged.origin]).toEqual([false, "app://banda"])
-    const dev = windowKey(state, devPage(false, vite))
+    const dev = windowKey(state, devPage(false, vite) !== undefined)
     expect([dev.dev, dev.origin]).toEqual([true, "http://localhost:5173"])
     // Another device: its own key, kept apart from the window's.
     expect(dev.public).not.toBe(packaged.public)
-    expect(windowKey(state, devPage(false, vite)).public).toBe(dev.public)
+    expect(windowKey(state, true).public).toBe(dev.public)
   } finally {
     rmSync(state, { recursive: true, force: true })
   }
