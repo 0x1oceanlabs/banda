@@ -21,10 +21,10 @@
 # that started it (ADR 0086, decision 7).
 #
 #   --real        the engine offers Claude Code and Codex, as Banda does
-#   --github      the trial has gh's sign-in, as Banda does: without it gh
-#                 is signed out there, for its engine and the gh it runs,
+#   --github      the trial's engine has gh's sign-in, as Banda's does:
+#                 without it, its engine and the gh it runs are signed out,
 #                 so no Pane driven in it writes to GitHub as the Person
-#                 (#3661); git over ssh keeps the SSH agent
+#                 (#3661); its terminals' git and gh are the machine's
 #   --fresh       forget the trial's Projects and settings first
 #   --no-build    start what was built last, without building
 #   --hidden      no window on the screen, nor its notices and sounds: it
@@ -233,7 +233,8 @@ export BANDA_ROOT=$trial/root BANDA_DATA=$trial/data BANDA_STATE=$trial/state \
   BANDA_CONFIG=$trial/config BANDA_CACHE=$trial/cache BANDA_PROGRAM=$trial/bin/banda
 # gh signed out, unless asked: no token in a variable, and a gh folder of
 # the trial's own, empty, so the engine (kernel/system/src/gh.rs) and the
-# gh it runs find no sign-in, and the keyring is not asked.
+# gh it runs for Pulls and Problems find no sign-in. gh's `auth` commands
+# still read the keyring, where the trial reaches one: a terminal's git.
 if ! ((github)); then
   unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
   mkdir -p "$trial/gh"
