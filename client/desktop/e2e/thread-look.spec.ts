@@ -62,7 +62,8 @@ test("Quick Look steps through a reply's picture, table and diagram on ← →, 
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
 
   // The composer keeps its own keys while Quick Look shows.
-  await composer.click()
+  // Under Quick Look, so by the focus as Tab gives it.
+  await composer.focus()
   await page.keyboard.type("a b")
   await page.keyboard.press("ArrowLeft")
   await page.keyboard.press("Space")
