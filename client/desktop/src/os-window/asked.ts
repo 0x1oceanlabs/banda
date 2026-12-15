@@ -24,13 +24,13 @@
  * anything, so it is a layer with no service, as the system's is
  * (system.ts). It listens until its scope closes.
  */
-import { atWork, quitAsks } from "@banda/contract"
+import { atWork } from "@banda/contract"
 import { Engine } from "@banda/desktop-kit"
 import { Effect, FiberSet, Layer } from "effect"
 import { Acts, runOwn } from "../acts"
 import { onDock, quitAsking } from "../closing"
 import { Stop } from "../engine"
-import { type App, type AppEvent, Quitting } from "./quitting"
+import { type App, type AppEvent, confirmQuit, Quitting } from "./quitting"
 import { Windows } from "./windows"
 
 export const askedLayer = (app: App) =>
@@ -80,18 +80,13 @@ export const askedLayer = (app: App) =>
         // What works, as the engine counts it, as `banda stop` did: none
         // now, it ended meanwhile, and Banda quits. Over the window when
         // it shows; else in front, by itself.
-        askSystem: Effect.flatMap(working, (at) => {
-          const asks = quitAsks(at, app.platform === "darwin")
-          if (!asks) return Effect.succeed(true)
-          const over = windows.main()?.isVisible() ? windows.inFront() : null
-          if (!over) app.focus()
-          return app.confirm(over, {
-            message: asks.title,
-            detail: asks.detail,
-            yes: asks.quit,
-            no: asks.cancel,
+        askSystem: Effect.flatMap(working, (at) =>
+          confirmQuit(app, at, () => {
+            const over = windows.main()?.isVisible() ? windows.inFront() : null
+            if (!over) app.focus()
+            return over
           })
-        }),
+        ),
         quitBanda: quitting.banda,
         leave: Effect.sync(quitting.leave),
       })

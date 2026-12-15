@@ -43,7 +43,7 @@ import { engineLayer, Stop } from "./engine"
 import { windowKey } from "./key"
 import { loginPath } from "./login"
 import { firstLook, lookLayer } from "./look"
-import { appUpdates, modules, startAfter } from "./modules"
+import { appUpdates, modules, startImageAgain } from "./modules"
 import {
   CHANNELS,
   channel,
@@ -199,7 +199,7 @@ const runtime = ManagedRuntime.make(
           )
         ),
         Layer.provideMerge(
-          Quitting.layer(thisApp(startAfter)).pipe(
+          Quitting.layer(thisApp(startImageAgain)).pipe(
             Layer.provideMerge(Stop.layer)
           )
         )
@@ -216,7 +216,7 @@ const runtime = ManagedRuntime.make(
     (services) => Popped.layer.pipe(Layer.provideMerge(services)),
     // What the app is asked from outside its windows (os-window/asked.ts).
     (services) =>
-      askedLayer(thisApp(startAfter)).pipe(Layer.provideMerge(services)),
+      askedLayer(thisApp(startImageAgain)).pipe(Layer.provideMerge(services)),
     // Its menus outside the page, and `banda menu`'s door (os-window/menus.ts).
     (services) => menusLayer(thisMenus()).pipe(Layer.provideMerge(services)),
     // Over them all, what answers `app://`: the page, the byte host and

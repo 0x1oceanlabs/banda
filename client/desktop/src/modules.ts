@@ -9,7 +9,7 @@
  */
 import { browserDesktop } from "@banda/browser-desktop"
 import { notificationsDesktop } from "@banda/notifications-desktop"
-import { followEngine, startAfter, updates } from "@banda/updates-desktop"
+import { followEngine, startImageAgain, updates } from "@banda/updates-desktop"
 import type { Asked, DesktopModule } from "@banda/desktop-kit"
 import { Layer } from "effect"
 import { Acts, actsAsked } from "./acts"
@@ -51,6 +51,6 @@ export const modules = {
  * `updates.state` and `updates.app`. */
 export const appUpdates = { updates, followEngine }
 
-/** Starts `command` once this Banda is gone, as the updates module starts
- * an AppImage again: Quit and reopen does too (os-window/quitting.ts). */
-export { startAfter }
+/** Starts this AppImage again once this Banda is gone, as an update
+ * does: Quit and reopen's too (os-window/quitting.ts). */
+export { startImageAgain }

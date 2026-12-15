@@ -706,10 +706,9 @@ const WORKING: Code = "conflict"
 export class Stop extends Context.Service<
   Stop,
   {
-    readonly engine: Effect.Effect<void>
-    /** As `engine`, and whether the engine is gone after it: one that
-     * could not be stopped still runs (#3591). */
-    readonly stopped: Effect.Effect<boolean>
+    /** Whether the engine is gone after it: one that could not be
+     * stopped still runs (#3591). */
+    readonly engine: Effect.Effect<boolean>
     /** Whether Agents work, and it stopped nothing. Else it stopped the
      * engine, found none running, or could not stop it, as when it does
      * not run or takes over half a minute. */
@@ -751,8 +750,7 @@ export class Stop extends Context.Service<
               Effect.orElseSucceed(() => false)
             )
       return {
-        engine: Effect.asVoid(stopped),
-        stopped,
+        engine: stopped,
         unlessWorking: stop().pipe(
           Effect.map(
             ([code, said]) =>

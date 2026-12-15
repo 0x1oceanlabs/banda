@@ -3,7 +3,7 @@
  * decision 2): the swap of the window's own app (app.ts), for the release
  * the engine's updates module says is newest (releases.ts).
  */
-export { startAfter } from "./after"
+export { startImageAgain } from "./after"
 export {
   type App,
   type Engine,
