@@ -50,7 +50,6 @@ pub(crate) struct MoveTo {
     /// file is sealed to it alone.
     seal: String,
     /// How the engine reaches that machine, its own word, passed through.
-    #[ts(type = "unknown")]
     #[schemars(with = "serde_json::Value")]
     door: Value,
     /// Where its folder goes there: absolute, or from the home folder.
