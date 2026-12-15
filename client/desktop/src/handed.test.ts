@@ -3,7 +3,7 @@ import type { Machine } from "@banda/contract/network"
 import { Engine } from "@banda/desktop-kit"
 import { expect, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
-import { OwnEngine } from "./engine"
+import { EngineStopped, OwnEngine } from "./engine"
 import { handedLayer } from "./handed"
 import { Hosts } from "./hosts"
 
@@ -54,12 +54,15 @@ function fake(paired = true) {
             door: Effect.die("unused"),
           }),
           Layer.succeed(OwnEngine)({
-            joined: Effect.succeed({
-              url: "ws://127.0.0.1:1/ws",
-              ...(paired
-                ? { door: { device: "this-device", hostKey: "this-key" } }
-                : { secret: "s" }),
-            }),
+            // Not paired: the engine stopped before this window was.
+            joined: paired
+              ? Effect.succeed({
+                  url: "ws://127.0.0.1:1/ws",
+                  door: { device: "this-device", hostKey: "this-key" },
+                })
+              : Effect.fail(
+                  new EngineStopped({ message: "Banda is stopped here" })
+                ),
           } as unknown as OwnEngine["Service"]),
           Layer.succeed(Hosts)({
             hand: (machines: readonly Machine[]) =>
