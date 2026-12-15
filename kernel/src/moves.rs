@@ -9,7 +9,8 @@
 //!   ([`Kernel::take_back`]), and where it says nothing, it stays;
 //! - there, `projects.take_piece`, `projects.arrive` and
 //!   `projects.landed`, the only methods of the kernel's a guest reaches,
-//!   held to the Project it was expected for: the file's pieces wait in `moves/` of the engine's data, bound
+//!   and only one expected for the Project's move (#3596), held to the
+//!   Project it was expected for: the file's pieces wait in `moves/` of the engine's data, bound
 //!   by [`MOST`] bytes and a [`DAY`], and land by this machine's own key.
 use crate::backup::{Landing, Mover, Opening, SealedFor};
 use crate::kernel::Kernel;
