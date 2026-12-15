@@ -109,6 +109,14 @@ const RESTARTING = "Banda is restarting on this machine"
  * address, and the page knows it by them. */
 export const STOPPED_HERE = "Banda is stopped on this machine"
 
+/** Why it is while Banda here has not let this window in at its door
+ * (P1-12): the device says it in words that begin so, and tries again. */
+export const NOT_JOINED_HERE =
+  "Banda on this machine has not let this window in"
+
+/** How soon the page asks again for an engine it was not let in at. */
+const JOIN_AGAIN = 15_000
+
 /**
  * This machine's engine, as a window makes it (ADR 0124): where `address`
  * says it listens. No one else says whether it is in reach, so its own
@@ -124,13 +132,22 @@ export const ownEngine = (
   address: () => Promise<Address>,
   pair?: () => Promise<void>
 ): Engine => {
+  const away = (why: string) =>
+    new Unreachable(HERE, why, { machine: THIS_MACHINE.name })
+  // Not let in yet, it is away in the device's words, and asked again
+  // later, as the device tries again: away, it asks nothing by itself.
+  let again: ReturnType<typeof setTimeout> | undefined
   // Stopped, as the device says in refusing its address, it is away until
   // the Person starts it (`KeptHosts.start`).
   const reached = () =>
     address().catch((error: unknown) => {
-      throw String(error).includes(STOPPED_HERE)
-        ? new Unreachable(HERE, STOPPED_HERE, { machine: THIS_MACHINE.name })
-        : error
+      const said = String(error)
+      if (said.includes(STOPPED_HERE)) throw away(STOPPED_HERE)
+      const notJoined = said.indexOf(NOT_JOINED_HERE)
+      if (notJoined < 0) throw error
+      clearTimeout(again)
+      again = setTimeout(() => engine.wake(), JOIN_AGAIN)
+      throw away(said.slice(notJoined))
     })
   const engine: Engine = new Engine(reached, {
     ping: PING,
@@ -505,7 +522,9 @@ export class KeptHosts implements Readable<readonly Shown[]> {
       : status.state === "refused"
         ? { ...entry, state: "refused", why: status.refusal.message }
         : status.state === "away"
-          ? { ...entry, state: "stopped" }
+          ? engine.why && engine.why.message !== STOPPED_HERE
+            ? { ...entry, state: "away", why: engine.why.message }
+            : { ...entry, state: "stopped" }
           : back
             ? { ...entry, state: "connecting" }
             : { ...entry, state: "live", ...none, own: none }

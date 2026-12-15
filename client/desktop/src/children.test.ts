@@ -16,7 +16,13 @@ import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 import { command, keepRunning, letGo, lines } from "./child"
 import { Engine } from "@banda/desktop-kit"
-import { engineLayer, EngineStopped, OwnEngine, Stop } from "./engine"
+import {
+  engineLayer,
+  EngineStopped,
+  NotJoined,
+  OwnEngine,
+  Stop,
+} from "./engine"
 import { helloTo } from "./key"
 import { deviceKey } from "./key"
 import { Program } from "./program"
@@ -272,12 +278,14 @@ const keyedOwn = (door: string) => {
 }
 
 it.live(
-  "a window with a key gives its page no secret for an engine with no door: it waits, and signs nothing for it",
+  "a window with a key gives its page no secret for an engine with no door: it says it was not let in, why, and what to do, and signs nothing for it",
   () =>
     Effect.gen(function* () {
       const own = yield* OwnEngine
-      expect(yield* own.reached.pipe(Effect.timeoutOption("1 second"))).toEqual(
-        Option.none()
+      const why = yield* Effect.flip(own.reached)
+      expect(why).toBeInstanceOf(NotJoined)
+      expect(why.message).toBe(
+        "Banda on this machine has not let this window in: its engine is older than its door: update Banda. It tries again; if this stays, quit Banda and open it again."
       )
       const refused = yield* Effect.flip(
         own.sign("banda-door/hello/1\nn\nH0ST\napp://banda\nm")
@@ -287,13 +295,15 @@ it.live(
 )
 
 it.live(
-  "a window with a key gives its page no secret where it cannot pair at the door, past a try's 10 s: it waits",
+  "a window with a key gives its page no secret where it cannot pair at the door: after a try's 10 s, it says it was not let in",
   () =>
     Effect.gen(function* () {
       const own = yield* OwnEngine
-      expect(
-        yield* own.reached.pipe(Effect.timeoutOption("12 seconds"))
-      ).toEqual(Option.none())
+      const why = yield* Effect.flip(own.reached).pipe(
+        Effect.timeout("12 seconds")
+      )
+      expect(why).toBeInstanceOf(NotJoined)
+      expect(why.message).toContain("its engine did not answer.")
     }).pipe(Effect.provide(keyedOwn(',"door":1,"host_key":"H0ST"'))),
   { timeout: 20_000 }
 )

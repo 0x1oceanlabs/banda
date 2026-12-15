@@ -46,7 +46,7 @@ import type {
   Machine,
   PairedDevice,
 } from "@banda/contract/network"
-import { type EngineAt, STOPPED_HERE } from "@banda/core"
+import { type EngineAt, NOT_JOINED_HERE, STOPPED_HERE } from "@banda/core"
 import { Engine, Refused as Refusing } from "@banda/desktop-kit"
 import {
   Console,
@@ -136,6 +136,13 @@ export class EngineStopped extends Data.TaggedError("EngineStopped")<{
   readonly message: string
 }> {}
 
+/** This window was not let in at its own engine's door, and why, with
+ * what to do: main tries again meanwhile (P1-12). Its message is what
+ * the page says of it. */
+export class NotJoined extends Data.TaggedError("NotJoined")<{
+  readonly message: string
+}> {}
+
 /** This machine's engine as the page's own connection reaches it, beside
  * what main and its modules read of it (`Engine`). */
 export class OwnEngine extends Context.Service<
@@ -143,8 +150,9 @@ export class OwnEngine extends Context.Service<
   {
     /** Where the engine listens, as `Engine.address` says it, once this
      * window is paired there; but it says why not while the engine is
-     * stopped, so the page's Panes say so and nothing waits. */
-    readonly reached: Effect.Effect<EngineAt, EngineStopped>
+     * stopped, or once a try at pairing failed, so the page's Panes say
+     * so and nothing waits longer than that try. */
+    readonly reached: Effect.Effect<EngineAt, EngineStopped | NotJoined>
     /** Starts an engine that was stopped; running, it changes nothing. */
     readonly start: Effect.Effect<void>
     /** Pairs this window with the running engine anew, as at its start,
@@ -255,18 +263,29 @@ export const engineLayer = (
       })
       const address = yield* SubscriptionRef.make(Option.none<Address>())
       // Where the page reaches it, once the window is paired there.
-      const forPage = yield* SubscriptionRef.make(Option.none<EngineAt>())
+      const forPage = yield* SubscriptionRef.make(
+        Option.none<EngineAt | NotJoined>()
+      )
       // The pairing of the running engine, one at a time.
       const pairing = yield* FiberHandle.make()
-      // Why it was last not paired, said in the log once.
-      let unpaired: string | undefined
+      /** Says why this window is not paired, to the page and, once for
+       * each new why, to the log. */
       const notPaired = (why: string) =>
-        Effect.suspend(() =>
-          why === unpaired
-            ? Effect.void
-            : Console.error(
-                `banda: the window is not paired with its engine, and waits: ${(unpaired = why)}`
-              )
+        SubscriptionRef.getAndSet(
+          forPage,
+          Option.some(
+            new NotJoined({
+              message: `${NOT_JOINED_HERE}: ${why.replace(/\.?$/, ".")} It tries again; if this stays, quit Banda and open it again.`,
+            })
+          )
+        ).pipe(
+          Effect.flatMap((was) =>
+            Option.isSome(was) &&
+            was.value instanceof NotJoined &&
+            was.value.message.includes(why)
+              ? Effect.void
+              : Console.error(`banda: ${NOT_JOINED_HERE}: ${why}`)
+          )
         )
       // The host key the running engine proves at its door.
       let hostKey: string | undefined
@@ -419,7 +438,13 @@ export const engineLayer = (
       )
       yield* Effect.addFinalizer(() => Effect.sync(() => client?.close()))
       const reached = Effect.raceFirst(
-        known(forPage).pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
+        known(forPage).pipe(
+          Stream.runHead,
+          Effect.map(Option.getOrThrow),
+          Effect.flatMap((at) =>
+            at instanceof NotJoined ? Effect.fail(at) : Effect.succeed(at)
+          )
+        ),
         whenDown
       )
       /** Asks `ask` of the engine as this window's device; refused with
