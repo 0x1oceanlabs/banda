@@ -31,6 +31,10 @@ import {
 import { githubWith, prsBetween } from "./releases.mjs"
 
 const KEEP_DEV = 20
+/** A Dev younger is kept past the last `KEEP_DEV`: the morning's Stable
+ * is one out 12 hours or more (scripts/due.mjs, ADR 0194), and some
+ * twenty Devs come in eight hours. */
+const KEEP_DEV_FOR = 36 * 3600 * 1000
 const [channel, version, ...files] = process.argv.slice(2)
 const adding = channel === "add"
 const commit = adding ? "" : files.shift()
@@ -213,6 +217,7 @@ const old = releases
   .filter((r) => r.prerelease && !r.draft)
   .sort((a, b) => b.created_at.localeCompare(a.created_at))
   .slice(KEEP_DEV - 1)
+  .filter((r) => Date.now() - Date.parse(r.created_at) > KEEP_DEV_FOR)
 for (const r of old) {
   // One promoted since the list was read is a Stable now, and stays
   // (scripts/promote.mjs).
@@ -220,5 +225,7 @@ for (const r of old) {
   if (!now.prerelease) continue
   await github("DELETE", `/repos/${repo}/releases/${r.id}`)
   await github("DELETE", `/repos/${repo}/git/refs/tags/${r.tag_name}`)
-  console.log(`${r.tag_name}: removed, older than the last ${KEEP_DEV}`)
+  console.log(
+    `${r.tag_name}: removed, older than the last ${KEEP_DEV} and than 36 hours`
+  )
 }
