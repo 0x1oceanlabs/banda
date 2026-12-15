@@ -27,7 +27,8 @@ test("a Visual is looked at in its own Pane, in Quick Look, and kept beside only
       kind: "agents.visual",
       args: { visual: "v1", title: "Chart", height: 300, heights: [] },
     }),
-    R1
+    R1,
+    { whole: false }
   )
 
   const kept = windowOf()
@@ -55,6 +56,7 @@ test("the Thread looks at a Visual through agents.visual.show, as an Agent would
     title: "Chart",
     height: 300,
     project: R1,
+    whole: true,
   })
   expect(open).not.toHaveBeenCalled()
   opens(visual, true)

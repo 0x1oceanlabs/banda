@@ -25,7 +25,8 @@ test("show.diagram@1 is answered by a diagram's Pane: in Quick Look when it peek
       kind: "agents.diagram",
       args: { source: "graph TD; A-->B" },
     }),
-    R1
+    R1,
+    { whole: false }
   )
 
   const kept = windowOf()

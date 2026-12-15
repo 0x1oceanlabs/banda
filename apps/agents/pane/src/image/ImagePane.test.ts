@@ -25,7 +25,8 @@ test("an image of a Thread is looked at in Quick Look, and kept as a Pane only w
       kind: "agents.image",
       args: { image: "i1", name: "shot.png", mime: "image/png" },
     }),
-    R1
+    R1,
+    { whole: false }
   )
 
   const kept = windowOf()
@@ -62,7 +63,13 @@ test("a Thread looks at its images through the action, as an Agent or the CLI wo
   expect(run.mock.calls).toEqual([
     [
       "agents.image.show",
-      { image: "i1", name: "a.png", mime: "image/png", project: R1 },
+      {
+        image: "i1",
+        name: "a.png",
+        mime: "image/png",
+        project: R1,
+        whole: true,
+      },
     ],
   ])
   expect(lookThrough(undefined, R1)).toBeNull()
