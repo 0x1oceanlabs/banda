@@ -15,9 +15,7 @@ test("Streamdown's unnamed boxes carry the classes the stylesheet finds them by"
     <Markdown>{"```ts\nconst a = 1\n```\n"}</Markdown>
   )
   const boxOf = (inside: string) =>
-    new RegExp(`<div class="([^"]*)"[^>]*><(?:div|table)[^>]*${inside}`).exec(
-      html
-    )?.[1]
+    new RegExp(`<div class="([^"]*)"[^>]*><div[^>]*${inside}`).exec(html)?.[1]
   const actions = boxOf('data-streamdown="code-block-actions"')
   expect(actions).toContain("pointer-events-none")
   expect(actions).toContain("absolute")

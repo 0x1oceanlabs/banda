@@ -31,7 +31,7 @@ export function MarkdownTable({ children }: { children?: ReactNode }) {
   })
   const long = size.rows > TABLE_ROWS
   return (
-    <div data-table-block="" className="my-2 flex min-w-0 flex-col gap-0.5">
+    <div className="my-2 flex min-w-0 flex-col gap-0.5">
       <div className="flex justify-end gap-0.5">
         <CopyButton
           label="Copy table"
@@ -39,9 +39,7 @@ export function MarkdownTable({ children }: { children?: ReactNode }) {
         />
       </div>
       <div data-table-box="" data-all={(long && all) || undefined}>
-        <table ref={table} data-streamdown="table">
-          {children}
-        </table>
+        <table ref={table}>{children}</table>
       </div>
       {long && (
         // What a selection copies leaves it out (`markdown-copy.ts`).
