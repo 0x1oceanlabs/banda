@@ -39,6 +39,11 @@ pub struct Kernel {
     pub(crate) projects: Projects,
     /// Held while a Project is added, so one folder never becomes two.
     pub(crate) adding: tokio::sync::Mutex<()>,
+    /// Held while a Project moves from here, so two moves never cross.
+    pub(crate) moving: tokio::sync::Mutex<()>,
+    /// Held while a move's file lands here, and while `projects.landed`
+    /// answers: no answer is given while a landing is under way.
+    pub(crate) arriving: tokio::sync::Mutex<()>,
     /// The Projects' list as this machine's log last said it: what the
     /// fact `changed` is told from (`projects.rs`). None until first asked.
     pub(crate) told: tokio::sync::Mutex<Option<Vec<ProjectSummary>>>,

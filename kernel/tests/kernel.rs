@@ -619,7 +619,9 @@ impl Sealer for Phrased {
         machine: &str,
         to: Box<dyn std::io::Write + Send>,
     ) -> Result<Box<dyn Sealing>, Refusal> {
-        assert_eq!(machine, "machine-key");
+        if machine != "machine-key" {
+            return Err(Refusal::invalid("That is no machine's seal key."));
+        }
         self.seal(banda_kernel::PersonId::new(), to)
     }
 }
@@ -1632,6 +1634,21 @@ async fn a_move_cut_short_is_taken_back_or_stays_fenced_till_its_target_answers(
     let project = create(&here, owner, "Atlas").await;
     add(&here, person, &project, "first").await.unwrap();
 
+    // A file never made here was carried nowhere: the fence is lifted,
+    // and nothing is asked there.
+    let unmade = json!({
+        "project": project.id, "to": host_of(b.path()), "name": "there", "seal": "no-key",
+        "door": { "machine": "there" }, "folder": b.path().join("Atlas"),
+    });
+    let command = Some(CommandId::new());
+    let unmade = here.call(person, "projects.move_to", None, command, unmade);
+    let unmade = unmade.await.unwrap_err();
+    assert!(
+        unmade.message.contains("no machine's seal key"),
+        "{unmade:?}"
+    );
+    add(&here, person, &project, "not fenced").await.unwrap();
+
     let refused = move_to(&here, person, project.id, b.path(), false).await;
     let refused = refused.unwrap_err();
     assert!(
@@ -1656,8 +1673,8 @@ async fn a_move_cut_short_is_taken_back_or_stays_fenced_till_its_target_answers(
     let moved = move_to(&here, person, project.id, b.path(), false)
         .await
         .unwrap();
-    assert_eq!(moved["epoch"], json!(5), "taken back at 4, unheard at 3");
-    let all = json!(["first", "second"]);
+    assert_eq!(moved["epoch"], json!(7), "taken back at 6, unheard at 5");
+    let all = json!(["first", "not fenced", "second"]);
     assert_eq!(notes_of(&there, person, project.id).await, all);
     *cut.lock().unwrap() = Cut::Not;
     let again = move_to(&here, person, project.id, b.path(), false)
@@ -1665,7 +1682,7 @@ async fn a_move_cut_short_is_taken_back_or_stays_fenced_till_its_target_answers(
         .unwrap();
     assert_eq!(
         again["epoch"],
-        json!(5),
+        json!(7),
         "it landed there: asked, not carried"
     );
 }
@@ -1718,6 +1735,18 @@ async fn a_guest_reaches_a_move_of_its_own_project_alone() {
         asked.await.unwrap(),
         json!(false),
         "one boolean, and nothing else"
+    );
+    // A machine of the network, come to bring what its Projects deliver,
+    // moves none here.
+    let network = Caller {
+        network: true,
+        ..guest.clone()
+    };
+    let asked = there.call(network, "projects.landed", None, None, landed(other));
+    assert_eq!(
+        asked.await.unwrap_err().code,
+        Code::Forbidden,
+        "a network's"
     );
 
     // The file of `project`, carried as `other`'s, is refused and goes.

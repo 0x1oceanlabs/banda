@@ -267,6 +267,8 @@ impl KernelBuilder {
             ))),
             projects,
             adding: Default::default(),
+            moving: Default::default(),
+            arriving: Default::default(),
             told: Default::default(),
             machine,
             passes,

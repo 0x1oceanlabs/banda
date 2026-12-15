@@ -666,7 +666,9 @@ impl Kernel {
             && let Some(right) = Self::method_right(own)
         {
             no_copy(method, copy)?;
-            guest_only(guest, Self::method_guests(own), method)?;
+            // A machine of the network, come to bring what its Projects
+            // deliver, moves none here.
+            guest_only(guest, !network && Self::method_guests(own), method)?;
             access::within(only, project.or(only))?;
             let trusted = self.trusts(only).await;
             self.members.allows(&participant, right, trusted)?;
