@@ -63,7 +63,9 @@ The kernel holds only what every module needs, and it names no module.
   Project's id, name, epoch and log head), its `project.json`, its store
   by SQLite's online backup on a connection of its own, one moment's,
   copied in memory so no copy is left on disk, with what its outbox had
-  not run abandoned, and the rest of its data folder but its lock, what
+  not run abandoned and not yet settled: as the file's Project opens,
+  its outbox's recovery has each effect's module hear it, once (#3555);
+  and the rest of its data folder but its lock, what
   is written half there and what a module keeps for its machine alone,
   as its `app.toml` says in `stays`. The stream is sealed by the
   `Sealer` port the engine gives (`Kernel::builder(..).sealer(..)`): the

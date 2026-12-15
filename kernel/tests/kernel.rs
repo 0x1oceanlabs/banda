@@ -1450,6 +1450,63 @@ async fn a_project_is_not_handed_on_while_an_effect_of_it_runs() {
     assert!(left.is_none(), "b waits, and goes with the file");
 }
 
+/// What a Project's file abandoned of its outbox, each effect's module
+/// hears as the file's Project opens, once; the Project the file was made
+/// of hears nothing, and its effects still wait there (#3555).
+#[tokio::test]
+async fn a_module_hears_once_what_a_projects_file_abandoned_as_it_lands() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let owner = PersonId::new();
+    let opened = |root: &Path, posts: &Posts| {
+        Kernel::builder(root, root.join(".data"), owner)
+            .module(posts.clone())
+            .sealer(Phrased(host_of(root)))
+            .open()
+    };
+    let (posts_a, posts_b) = (Posts::default(), Posts::default());
+    let here = opened(a.path(), &posts_a).await.unwrap();
+    let project = create(&here, owner, "Work").await;
+    post(&here, owner, &project, "post", "a").await;
+    post(&here, owner, &project, "notify", "b").await;
+    let file = a.path().join("work.banda");
+    let made = std::fs::File::create(&file).unwrap();
+    let whose = banda_kernel::SealedFor::Person(owner);
+    here.pack(project.id, whose, made).await.unwrap();
+    assert_eq!(lost(&here, &project).await, Vec::<Value>::new());
+    let minute = Duration::from_secs(60);
+    let waits = worker_of(&posts_a).lease("w1", &["post"], minute).await;
+    assert!(
+        waits.unwrap().is_some(),
+        "it still runs where it was queued"
+    );
+
+    let there = opened(b.path(), &posts_b).await.unwrap();
+    let landing = Landing {
+        folder: b.path().join("Work"),
+        anew: false,
+        trusted: false,
+        by: Participant::Person(owner),
+    };
+    let from = std::fs::File::open(&file).unwrap();
+    let landed = there.unpack(from, Opening::Phrase("right".to_owned()), landing);
+    let (_, landed) = landed.await.unwrap();
+    let both = vec![
+        json!({ "kind": "post", "how": "abandoned" }),
+        json!({ "kind": "notify", "how": "abandoned" }),
+    ];
+    assert_eq!(lost(&there, &landed).await, both);
+    let none = worker_of(&posts_b)
+        .lease("w2", &["post", "notify"], minute)
+        .await;
+    assert!(none.unwrap().is_none(), "never run from the file");
+
+    // Opened again, it hears nothing more.
+    posts_b.projects.lock().unwrap().clear();
+    let_go(there, &b.path().join(".data"), &[]).await;
+    let there = opened(b.path(), &posts_b).await.unwrap();
+    assert_eq!(lost(&there, &landed).await, both);
+}
+
 /// Where a move's road gives out, as [`Carrier`] carries it.
 #[derive(Clone, Copy, PartialEq)]
 enum Cut {

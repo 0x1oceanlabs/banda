@@ -752,7 +752,7 @@ fn copy(path: &Path) -> Result<(i64, Connection), Error> {
         std::time::Duration::ZERO,
         None,
     )?;
-    crate::outbox::abandon_in_copy(&copy, now_ms())?;
+    crate::outbox::abandon_in_copy(&copy)?;
     Ok((head, copy))
 }
 
@@ -1008,6 +1008,14 @@ mod tests {
         };
         let (_, copied) = copy(&path).unwrap();
         assert_eq!(states(&copied), ["abandoned", "abandoned", "done"]);
+        // Unsettled: its module hears it where the file opens (#3555).
+        let unsettled: i64 = (copied.query_row(
+            "SELECT COUNT(*) FROM kernel_outbox WHERE state = 'abandoned' AND settled_at IS NULL",
+            [],
+            |row| row.get(0),
+        ))
+        .unwrap();
+        assert_eq!(unsettled, 2);
         assert_eq!(states(&sql), ["pending", "running", "done"]);
     }
 

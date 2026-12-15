@@ -364,8 +364,9 @@ enum Cut {
 /// workers did not renew. Every other lease gets a fresh term on this
 /// boot's clock, once: a worker that still runs renews or settles under
 /// its claim, and one that went lets the term run out, or the next restart
-/// cut it short. Runs once, while the Project opens, before its loop starts
-/// and before any worker can reach it.
+/// cut it short. Then each module hears what a Project's file abandoned
+/// of its effects ([`abandon_in_copy`]). Runs once, while the Project
+/// opens, before its loop starts and before any worker can reach it.
 pub(crate) async fn recover(project: &Arc<Project>) -> Result<(), Error> {
     let boot = project.boot();
     let (id, now) = (boot.id.clone(), boot.now());
@@ -390,7 +391,49 @@ pub(crate) async fn recover(project: &Arc<Project>) -> Result<(), Error> {
     for claimed in cut {
         cut_short(project, claimed, Cut::Restart).await?;
     }
+    let unheard = project.store().read(unheard).await?;
+    for claimed in unheard {
+        heard(project, claimed).await?;
+    }
     Ok(())
+}
+
+/// The effects abandoned whose modules have not heard it: those a
+/// Project's file carried, which it abandons as it is made.
+fn unheard(sql: &Connection) -> Result<Vec<Claimed>, Error> {
+    let mut statement = sql.prepare(&format!(
+        "SELECT {CLAIMED} FROM kernel_outbox o
+         WHERE o.state = 'abandoned' AND o.settled_at IS NULL
+         ORDER BY o.id"
+    ))?;
+    let rows = statement.query_map([], read_claimed)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Has the module of an effect abandoned in a Project's file write what
+/// that means here, once: it settles as the module hears it. One of a
+/// module this engine lacks stays unheard, for an engine that has it.
+async fn heard(project: &Arc<Project>, claimed: Claimed) -> Result<(), Error> {
+    let Some(module) = find(&project.modules(), &claimed.module).cloned() else {
+        tracing::warn!(module = %claimed.module, id = claimed.effect.id, "an effect of a module this engine lacks stays unheard");
+        return Ok(());
+    };
+    let name = module.name();
+    project
+        .store()
+        .write(name, move |tx| {
+            let now = tx.now();
+            let first = tx.kernel().execute(
+                "UPDATE kernel_outbox SET settled_at = ?1
+                 WHERE id = ?2 AND state = 'abandoned' AND settled_at IS NULL",
+                params![now, claimed.effect.id],
+            )? == 1;
+            if first {
+                module.settle(tx, &claimed.effect, &Settled::Abandoned)?;
+            }
+            Ok(())
+        })
+        .await
 }
 
 /// Ends a run that was cut short: its module says whether the effect runs
@@ -757,13 +800,14 @@ pub(crate) fn lost_lease() -> Refusal {
 /// Abandons every effect of a store's copy not run yet, as a Project's
 /// file carries it (ADR 0184, decision 6): it runs where it was queued,
 /// never again from the file. The copy is opened by no Project, so its
-/// modules do not hear it: their own record of it stays as it was.
-pub(crate) fn abandon_in_copy(copy: &Connection, now: i64) -> Result<usize, Error> {
+/// modules do not hear it there: it stays unsettled, with no
+/// `settled_at`, and they hear it as the file's Project opens (#3555).
+pub(crate) fn abandon_in_copy(copy: &Connection) -> Result<usize, Error> {
     Ok(copy.execute(
-        "UPDATE kernel_outbox SET state = 'abandoned', settled_at = ?1, lease_until = NULL,
+        "UPDATE kernel_outbox SET state = 'abandoned', settled_at = NULL, lease_until = NULL,
            error = 'It was carried in a file: it runs where it was queued.'
          WHERE state IN ('pending', 'running')",
-        [now],
+        [],
     )?)
 }
 
