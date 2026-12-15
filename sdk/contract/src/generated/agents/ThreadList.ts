@@ -53,6 +53,8 @@ arcs?: ArcsUnread,
 /**
  * The Person whose marks it read (#3425, `starters::reader`): a
  * window follows only their marks, and reads again a Task's row
- * where another's moved. None from an engine from before.
+ * where another's moved. None for a whole list no Person calls for,
+ * whose Tasks are each read for their own Person, and from an engine
+ * from before.
  */
 reader?: PersonId, };
