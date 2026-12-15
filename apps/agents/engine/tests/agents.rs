@@ -19043,24 +19043,22 @@ async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
         said.ends_with("```markdown\n# Kept\n- the word is heron\n\n```\n"),
         "{said}"
     );
-    // Its turn's end put a line in the day's log, apart: its reply's first
-    // line, cut at 200 characters, after who opened it.
-    let reply = last_reply(&view);
-    let reply = reply.lines().find(|line| !line.trim().is_empty()).unwrap();
-    let reply: String = reply.trim().chars().take(40).collect();
+    // Its turn's end put a line in the day's log, apart: who opened it,
+    // then its reply's first line, which the fake agent starts so.
     let day = chrono::Local::now().format("%Y-%m-%d").to_string();
     let log = folder.join("log").join(format!("{day}.md"));
+    let line = "\"keep it in mind\", your Person: You said: ";
     let mut said = String::new();
     for _ in 0..200 {
         said = std::fs::read_to_string(&log).unwrap_or_default();
-        if said.contains(&reply) {
+        if said.contains(line) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
-    let line = said.lines().find(|line| line.contains(&reply));
-    assert!(
-        line.is_some_and(|line| line.contains("your Person: ")),
+    assert_eq!(
+        said.lines().filter(|said| said.contains(line)).count(),
+        1,
         "{said}"
     );
     // Made an Arc, it was told where its Memory is before its next message.
