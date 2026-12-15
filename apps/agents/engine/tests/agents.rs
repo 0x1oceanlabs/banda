@@ -19026,9 +19026,13 @@ async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
     // An ordinary Task is told no Memory.
     let (task, _) = home.finish(None, "an ordinary one").await;
     assert!(!told(&task).await.contains("## Your Memory"));
-    // An Arc's session, as it opens, is told its MEMORY.md, as notes.
+    // An Arc's session, as it opens, is told its MEMORY.md, as notes. The
+    // Person's main Arc is another, so this one may be turned back below.
+    let (main, _) = home.finish(None, "the main one").await;
+    make_arc(&home, &main, None).await;
+    home.until(&main, |v| v.thread.main).await;
     let (arc, _) = home.finish(None, "keep it in mind").await;
-    make_arc(&home, &arc, None).await;
+    make_arc(&home, &arc, Some(vec![home.project])).await;
     let folder = data.join("memory/arcs").join(arc.as_str().unwrap());
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("MEMORY.md"), "# Kept\n- the word is heron\n").unwrap();
