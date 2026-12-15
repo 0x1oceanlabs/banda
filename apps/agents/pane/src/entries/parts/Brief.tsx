@@ -5,7 +5,7 @@ import { Emblem, type EmblemOf } from "@banda/ui/components/emblem"
 import { Message, MessageContent } from "@banda/ui/components/message"
 import { Satellite } from "@banda/ui/components/satellite"
 import type { SatelliteState } from "@banda/ui/lib/satellite"
-import { useClamp } from "./clamp"
+import { MESSAGE, useClamp } from "./clamp"
 import { THREAD_ZOOM } from "./Messages"
 
 /** Who wrote it, over its bubble: "Claude asked" by its Harness's logo,
@@ -24,7 +24,7 @@ export function Brief({
   text: string
   slot?: "brief" | "wrote"
 }) {
-  const clamp = useClamp("max-h-44")
+  const clamp = useClamp(MESSAGE)
   return (
     <Message align="end" data-slot={`subagent-${slot}`}>
       <MessageContent className="items-end" {...clamp.scope}>
