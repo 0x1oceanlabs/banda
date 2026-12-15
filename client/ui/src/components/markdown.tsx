@@ -52,15 +52,13 @@ const rehypePlugins = [
   proseFiles,
 ]
 
-/** Copy on diagrams (a code block draws its own actions,
- * `markdown-code`, a table its own, `markdown-table`); diagrams can open
- * fullscreen, where they zoom and pan. In the reply a diagram stays
- * still, so the thread scrolls over it (`globals.css`, the diagram
- * card). */
-const controls = {
-  table: false,
-  mermaid: { copy: true, download: false, fullscreen: true },
-} as const
+/** None of Streamdown's own: a code block draws Banda's actions
+ * (`markdown-code`), a table its own (`markdown-table`), a diagram its
+ * own (`markdown-diagram`), which opens larger in Quick Look or a Pane,
+ * not in a fullscreen of Streamdown's (ADR 0193; #3636). In the reply a
+ * diagram stays still, so the thread scrolls over it (`globals.css`, the
+ * diagram card). */
+export const controls = { table: false, mermaid: false } as const
 
 /** Links open as the host says (ADR 0051), with no dialog first; one
  * object, so Streamdown's memo keeps a reply that has not changed. */

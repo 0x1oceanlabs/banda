@@ -1,9 +1,4 @@
-import {
-  ChevronDownIcon,
-  ChevronUpIcon,
-  Maximize2Icon,
-  PanelRightIcon,
-} from "lucide-react"
+import { ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 import {
   createContext,
   type ReactNode,
@@ -15,6 +10,7 @@ import {
 import { tableCopied } from "../lib/markdown-copy"
 import { Button } from "./button"
 import { CopyButton } from "./copy-button"
+import { LookButtons } from "./look-buttons"
 
 /** The rows a reply's table shows before Expand all rows (ADR 0193,
  * decision 1). The height they take is the stylesheet's (`globals.css`,
@@ -84,28 +80,7 @@ export function MarkdownTable({ children }: { children?: ReactNode }) {
   return (
     <div className="my-2 flex min-w-0 flex-col gap-0.5">
       <div className="flex justify-end gap-0.5">
-        {shows && (
-          <>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Quick Look"
-              title="Quick Look"
-              onClick={() => open()}
-            >
-              <Maximize2Icon />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Open as Pane"
-              title="Open as Pane"
-              onClick={() => open(true)}
-            >
-              <PanelRightIcon />
-            </Button>
-          </>
-        )}
+        {shows && <LookButtons open={open} />}
         <CopyButton
           label="Copy table"
           text={() => (table.current && tableCopied(table.current)) || ""}

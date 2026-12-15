@@ -1,8 +1,16 @@
 /** A Visual in a Pane of its own, beside its Thread (ADR 0037, decision
- * 6): it fills the Pane and scrolls inside it, and it lasts as Panes do. */
+ * 6), or over the desk in Quick Look (ADR 0193; #3636): it fills the Pane
+ * and scrolls inside it, zooms on its keys, and lasts as Panes do. */
 import { ChartLineIcon } from "lucide-react"
+import type { ProjectId } from "@banda/contract"
 import { usePlaced } from "@banda/core/react"
-import { definePane, type PaneProps } from "@banda/ui/pane"
+import { ZoomBadge } from "@banda/ui/components/zoom-badge"
+import { useScope } from "@banda/ui/hooks/use-scope"
+import { useZoom, zoomHandlers } from "@banda/ui/hooks/use-zoom"
+import { type Action, takes } from "@banda/ui/module"
+import { definePane, type PaneProps, paneOf } from "@banda/ui/pane"
+import { VISUAL } from "../scopes"
+import { peekOrKeep } from "../whole"
 import { type VisualArgs, VisualFrame } from "./Frame"
 
 export const visualPane = definePane<VisualArgs>({
@@ -26,9 +34,58 @@ function VisualPane({ project, args, engine, run }: PaneProps<VisualArgs>) {
     host,
     openLink: (url: string) => run?.("link.open", { url }),
   }
+  // Its zoom, kept for this Visual, on its keys (ADR 0071, decision 1).
+  const zoom = useZoom(`agents.visual ${args.visual}`)
+  const scope = useScope(VISUAL, zoomHandlers("agents.visual", zoom.by))
   return (
-    <div className="h-full overflow-auto px-6 py-4">
-      <VisualFrame place={place} {...args} />
+    <div ref={scope} className="relative h-full overflow-auto px-6 py-4">
+      <VisualFrame place={place} {...args} zoom={zoom.zoom} />
+      <ZoomBadge zoom={zoom.shown} />
     </div>
   )
+}
+
+/** A Visual of a Thread whole (ADR 0193): over the desk in Quick Look,
+ * or with `keep` as a Pane beside. */
+export const showVisual: Action = {
+  id: "agents.visual.show",
+  title: "Show a Visual of a Task",
+  section: "Tasks",
+  unlisted: true,
+  args: takes(
+    {
+      visual: "the Visual's id",
+      title: "its title",
+      height: { number: "how tall the Agent said it is, in px" },
+      project: "the Project of its Task",
+      keep: { flag: "true: as a Pane beside, not in Quick Look" },
+    },
+    ["visual", "title"]
+  ),
+  run: (window, args = {}) => {
+    const { visual, title, height, project, keep } = args
+    if (typeof visual !== "string" || typeof title !== "string") return
+    const tall = typeof height === "number" ? height : 0
+    peekOrKeep(
+      window,
+      paneOf(visualPane, {
+        visual: visual as VisualArgs["visual"],
+        title,
+        height: tall,
+        heights: [],
+      }),
+      project,
+      keep
+    )
+  },
+}
+
+/** A Visual in Quick Look, through `agents.visual.show`, as an Agent or
+ * the CLI would ask it. */
+export function lookVisual(
+  run: PaneProps<never>["run"],
+  project: ProjectId,
+  { visual, title, height }: VisualArgs
+): void {
+  run?.("agents.visual.show", { visual, title, height, project })
 }

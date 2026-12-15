@@ -38,7 +38,7 @@ import { harnessName, harnessShort, useHarnesses } from "../harnesses"
 import { textOf } from "../list/answering"
 import { SUBAGENT } from "../scopes"
 import { threadPane } from "../ThreadPane"
-import { visualPane } from "../visual/VisualPane"
+import { lookVisual, visualPane } from "../visual/VisualPane"
 import { askAbout } from "./ask-about"
 import {
   askedOf,
@@ -367,7 +367,10 @@ export function SubagentBody({
   const acts: ThreadActs = {
     openDiff: (turn, path) =>
       open(turnDiffPane(threadId, turn, path, lane.copy), "group"),
-    openVisual: (visual) => open(paneOf(visualPane, visual), "group"),
+    openVisual: (visual, keep) =>
+      keep
+        ? open(paneOf(visualPane, visual), "group")
+        : lookVisual(run, project, visual),
     openThread: () => {},
     openFrom: () => {},
     fork: () => {},

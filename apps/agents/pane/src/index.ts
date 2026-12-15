@@ -20,7 +20,8 @@ import { paneOf } from "@banda/ui/pane"
 import { threadPane } from "./ThreadPane"
 import { imagePane, showImage } from "./image/ImagePane"
 import { showTable, tablePane } from "./table/TablePane"
-import { visualPane } from "./visual/VisualPane"
+import { showVisual, visualPane } from "./visual/VisualPane"
+import { diagramPane, showDiagram } from "./diagram/DiagramPane"
 import { openBeside, subagentPane } from "./thread/SubagentPane"
 import { crewPane, openCrew } from "./thread/CrewPane"
 import { threadsWatch } from "./list/ThreadsWatch"
@@ -151,7 +152,15 @@ const crew = own(CREW, "Crew")
 export const agents = defineModule({
   id: "agents",
   engine: true,
-  panes: [threadPane, subagentPane, crewPane, visualPane, imagePane, tablePane],
+  panes: [
+    threadPane,
+    subagentPane,
+    crewPane,
+    visualPane,
+    imagePane,
+    tablePane,
+    diagramPane,
+  ],
   watches: [threadsWatch],
   actions: [
     newThread,
@@ -214,16 +223,18 @@ export const agents = defineModule({
       "Close the agent's detail, or go back to the Task from its Crew",
       { code: "Escape" }
     ),
-    ...zoomActions(VISUAL, "agents.visual", "the Visual", "Visual preview"),
+    ...zoomActions(VISUAL, "agents.visual", "the Visual", "Visual"),
     showImage,
     showTable,
+    showVisual,
+    showDiagram,
   ],
   scopes: [
     { id: COMPOSER, title: "Composer", field: true },
     { id: THREAD, title: "Task" },
     { id: SUBAGENT, title: "Sub-agent" },
     { id: CREW, title: "Crew" },
-    { id: VISUAL, title: "Visual preview" },
+    { id: VISUAL, title: "Visual" },
   ],
   sources: [askSource],
   items: threadItems,
