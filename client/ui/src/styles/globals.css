@@ -1070,7 +1070,6 @@ a[data-file][data-kind="text"] {
    top-left corner, the actions in the top-right, quiet until the block is
    hovered. */
 [data-streamdown="code-block"],
-[data-table-box],
 [data-streamdown="mermaid-block"] {
   position: relative;
   gap: 0;
@@ -1181,8 +1180,9 @@ a[data-file][data-kind="text"] {
    The head and the first column stay as it scrolls. */
 [data-table-box] {
   --table-rows: 10;
-  margin: 0;
   overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--card-radius);
   background: var(--background);
 }
 [data-table-box]:not([data-all]) {
