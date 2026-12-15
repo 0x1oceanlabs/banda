@@ -321,7 +321,7 @@ impl banda_kernel::Machines for Road {
             carried: Some(bring.carried),
             ..Caller::from(Participant::Person(self.owner))
                 .on(self.as_device)
-                .as_guest(ProjectId::new(), banda_kernel::devices::GuestFor::Network)
+                .as_guest(ProjectId::new(), banda_kernel::access::GuestFor::Network)
         };
         let answer = (self.to).answer_in(
             caller,

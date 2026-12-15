@@ -17,4 +17,8 @@ name: string,
 /**
  * The Project of this machine its Task comes into.
  */
-project: ProjectId, };
+project: ProjectId, 
+/**
+ * It brings that Project's move here, not a Task (#3596).
+ */
+moves?: boolean, };
