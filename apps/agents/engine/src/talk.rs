@@ -137,14 +137,14 @@ pub struct Tell {
     quiet: bool,
 }
 
-/// An Agent tells a Task something, of the machine `named`: in a turn of
+/// `agent` tells a Task something, of the machine `named`: in a turn of
 /// its own there ([`write`]), or quietly ([`note`]).
-pub async fn tell(call: &Call, tell: Tell, named: Option<String>) -> Result<Sent, Refusal> {
-    let Participant::Agent(agent) = call.participant() else {
-        return Err(Refusal::invalid(
-            "An Agent tells a Task: its Person writes in it.",
-        ));
-    };
+pub async fn tell(
+    call: &Call,
+    agent: AgentId,
+    tell: Tell,
+    named: Option<String>,
+) -> Result<Sent, Refusal> {
     let Tell {
         thread,
         project,
