@@ -2045,6 +2045,7 @@ async fn a_task_and_ann(engine: &Engine) -> (String, Value, Socket, impl Fn(&[&s
 }
 
 /// `task` in `list`, as `agents.tasks` answered it.
+#[cfg(unix)]
 fn listed(list: &Value, task: &Value) -> Value {
     let tasks = list["ok"]["tasks"].as_array();
     let found = (tasks.into_iter().flatten()).find(|one| one["id"] == *task);
