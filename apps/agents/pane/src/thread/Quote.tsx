@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Button } from "@banda/ui/components/button"
 import { rangeMarkdown } from "@banda/ui/lib/markdown-copy"
+import { tileOf } from "@banda/ui/lib/tile"
 import { QuoteIcon } from "lucide-react"
 
 /** Where a reply's text is that can be quoted, one reply each: the
@@ -37,6 +38,7 @@ export function QuoteSelection({
     }
     const press = (event: PointerEvent) => {
       if (button.current?.contains(event.target as Node)) return
+      cancelAnimationFrame(frame)
       pressing = true
       setShown(undefined)
     }
@@ -45,12 +47,17 @@ export function QuoteSelection({
       pressing = false
       look()
     }
+    // A Pane can narrow and wrap the selection without a scroll.
+    const stop = tileOf(box).watch(() => {
+      if (button.current) look()
+    })
     document.addEventListener("selectionchange", look)
     box.addEventListener("pointerdown", press)
     document.addEventListener("pointerup", release)
     box.addEventListener("scroll", look, true)
     return () => {
       cancelAnimationFrame(frame)
+      stop()
       document.removeEventListener("selectionchange", look)
       box.removeEventListener("pointerdown", press)
       document.removeEventListener("pointerup", release)
@@ -65,7 +72,7 @@ export function QuoteSelection({
       ref={button}
       variant="ghost"
       size="sm"
-      className="absolute z-20 rounded-full bg-popover px-2.5 text-meta text-popover-foreground shadow-float ring-1 ring-foreground/10 hover:bg-accent dark:hover:bg-accent"
+      className="absolute z-20 rounded-full bg-popover bg-clip-border text-popover-foreground shadow-float ring-1 ring-foreground/10 transition-colors hover:bg-accent dark:hover:bg-accent"
       style={{ left: shown.x, top: shown.y }}
       // The selection stays while the button is pressed.
       onPointerDown={(event) => event.preventDefault()}

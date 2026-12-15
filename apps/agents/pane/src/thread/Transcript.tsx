@@ -51,9 +51,11 @@ import { Earlier } from "./Earlier"
 import type { Moves } from "./moves"
 
 /** A row a step of the Plan led to (`place.ts`, its `data-marked`): a
- * faint fill, which fades as the mark goes. */
+ * faint fill, which fades as the mark goes. The scroller contains each
+ * row's paint. Leave room for the first letter, the actions just outside
+ * the text column and their focus rings. */
 const MARKED =
-  "rounded-control transition-colors duration-500 data-marked:bg-foreground/5 motion-reduce:transition-none"
+  "rounded-control [overflow-clip-margin:var(--chat-gutter)] transition-colors duration-500 data-marked:bg-foreground/5 motion-reduce:transition-none"
 
 /** A Listing with no other Thread, as a sub-agent's Pane has: its
  * messages are its own. */
@@ -445,7 +447,7 @@ function ScrollToEnd({ queued, forYou }: { queued: number; forYou: boolean }) {
   return (
     <MessageScrollerButton
       size={says ? "sm" : "icon-sm"}
-      className="gap-1.5 rounded-full border-transparent bg-popover px-3 text-meta text-popover-foreground shadow-float ring-1 ring-foreground/10 hover:bg-accent data-[size=icon-sm]:px-0"
+      className="gap-1.5 rounded-full border-transparent bg-popover bg-clip-border px-3 text-meta text-popover-foreground shadow-float ring-1 ring-foreground/10 hover:bg-accent data-[size=icon-sm]:px-0"
     >
       <ArrowDownIcon />
       <span className="sr-only">Scroll to end{says && " · "}</span>

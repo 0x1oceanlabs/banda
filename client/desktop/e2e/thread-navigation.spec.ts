@@ -33,6 +33,7 @@ test("the Task card centres the end button on the chat, and reveals each edge se
   await expect(bar).toHaveCSS("opacity", "1")
   await expect(rail).toHaveCSS("opacity", "0")
   await expect(end).toHaveAttribute("data-active", "true")
+  await expect(end).toHaveCSS("background-clip", "border-box")
   const centre = async () => {
     const button = (await end.boundingBox())!
     const dock = (await card.locator("[data-chat]").last().boundingBox())!
