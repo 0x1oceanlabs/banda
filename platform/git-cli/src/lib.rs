@@ -997,7 +997,7 @@ mod tests {
                 .map(|_| {
                     scope.spawn(|| {
                         gate.wait();
-                        named(&cell, Some(&wanted))
+                        named(&cell, Some(wanted.as_path()))
                     })
                 })
                 .collect();
