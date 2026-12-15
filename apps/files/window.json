@@ -51,7 +51,7 @@
           },
           "whole": {
             "type": "boolean",
-            "description": "true, with peek: Quick Look over the whole window, as from a chat"
+            "description": "true, in Quick Look: over the whole window, as from a chat"
           }
         },
         "required": [

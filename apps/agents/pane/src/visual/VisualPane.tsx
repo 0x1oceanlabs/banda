@@ -8,6 +8,7 @@ import { useCallback } from "react"
 import { ZoomBar } from "@banda/ui/components/zoom-bar"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { useZoom, zoomHandlers } from "@banda/ui/hooks/use-zoom"
+import { WHOLE } from "@banda/ui/intents"
 import { type Action, takes } from "@banda/ui/module"
 import { definePane, type PaneProps, paneOf } from "@banda/ui/pane"
 import { VISUAL } from "../scopes"
@@ -87,9 +88,7 @@ export const showVisual: Action = {
       height: { number: "how tall the Agent said it is, in px" },
       project: "the Project of its Task",
       keep: { flag: "true: as a Pane beside, not in Quick Look" },
-      whole: {
-        flag: "true, in Quick Look: over the whole window, as from a chat",
-      },
+      whole: WHOLE,
     },
     ["visual", "title"]
   ),
