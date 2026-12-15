@@ -4,12 +4,13 @@
  * Person can do for that why. Drawn alone, in place of the logo the
  * window starts with, as `BrokeCard` is.
  */
-import { useId, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import type { NotLetIn, Shown } from "@banda/core"
 import { BandaMark } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { device } from "../boot"
+import { WELL, wentWell } from "./starts"
 
 const TEXT: Record<
   NotLetIn["cause"],
@@ -48,6 +49,13 @@ export function NotLetInCard({ notLetIn }: { notLetIn: NotLetIn }) {
   // Why Banda could not quit and open again, as main says it.
   const [notReopened, setNotReopened] = useState<string>()
   const title = useId()
+  // The page did not break: its engine kept it out. Standing a while, it
+  // counts as a start that went well, so the next is not offered to open
+  // without the workspaces (ADR 0039, decision 2).
+  useEffect(() => {
+    const well = setTimeout(wentWell, WELL)
+    return () => clearTimeout(well)
+  }, [])
   const text = TEXT[notLetIn.cause]
   // An older engine lets no window in however often it is asked: Banda
   // quits, which stops it, and opens again with this window's.

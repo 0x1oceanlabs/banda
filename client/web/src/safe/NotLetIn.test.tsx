@@ -73,6 +73,15 @@ test("an older engine is never asked again: Banda quits and opens again, and a r
   expect(page.textContent).toContain("Banda could not open again")
 })
 
+test("a start that stands at the card did not break: it is not counted as one that did", async () => {
+  vi.useFakeTimers()
+  localStorage.setItem("banda.starts", "1")
+  await draw({ cause: "silent", said: "its engine did not answer." })
+  act(() => vi.advanceTimersByTime(5000))
+  expect(localStorage.getItem("banda.starts")).toBeNull()
+  vi.useRealTimers()
+})
+
 test("an engine that does not answer is said in the card's words, not its own again", async () => {
   await draw({ cause: "silent", said: "its engine did not answer." })
   expect(page.querySelector("h1")?.textContent).toBe(
