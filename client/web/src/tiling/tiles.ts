@@ -194,6 +194,12 @@ export function inCard(id: string): boolean {
   return tile !== null && !tile.hidden
 }
 
+/** Whether the new window's card draws two sides now, the Thread's and
+ * the panel's: only there is a side given the card whole (#3315). */
+export function cardSides(): boolean {
+  return document.querySelector("[data-next-card][data-card-sides]") !== null
+}
+
 /** The Strip `strip` is no longer drawn. */
 export function leftStrip(strip: HTMLElement): void {
   const kept = strips.get(strip)

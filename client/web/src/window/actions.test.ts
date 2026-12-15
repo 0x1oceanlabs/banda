@@ -182,14 +182,21 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
   // window the Person knows asks the engine (#3254). The action itself
   // chooses, so `banda act`, which is no hand, does what the key does.
   const whole = ACTIONS.find((action) => action.id === "column.maximize")
-  const ran = (next: boolean) => {
+  // Only where the card draws two sides (`cardSides`, #3315): a narrow
+  // card, or one with no Thread, has no side to give the card.
+  const ran = (next: boolean, sides = true) => {
     const change = vi.fn()
     const on = { change, here: { get: () => ({ next }) } }
+    vi.stubGlobal("document", { querySelector: () => (sides ? {} : null) })
     void whole?.run(on as unknown as Parameters<typeof whole.run>[0])
+    vi.unstubAllGlobals()
     return change.mock.calls[0]?.[0]
   }
   expect(ran(true)).toBe(sideWhole)
+  expect(ran(true, false)).toBeUndefined()
   expect(ran(false)).not.toBe(sideWhole)
+  expect(ran(false, false)).not.toBe(sideWhole)
+  expect(ran(false, false)).toBeDefined()
   // And what the window draws runs it as the key does: a row's × asks
   // too. An action the card has no key for runs by its id, as it did.
   expect(byHand("pane.close", true)).toBe(close(IN_NEXT))

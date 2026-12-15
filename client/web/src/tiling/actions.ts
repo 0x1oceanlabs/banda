@@ -27,6 +27,7 @@ import { firstOf } from "../launcher"
 import { columnsOf } from "../look"
 import { KINDS, leads, showsOf } from "../registry"
 import { sayArranged, unarrange, undoesNow } from "./arranged"
+import { cardSides } from "./tiles"
 import {
   type Change,
   closableAt,
@@ -598,13 +599,14 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     // As niri's Mod+F. In the new window (ADR 0188) a column is a side of
     // the one card: the side in focus has the card whole, or gives it
     // back, which this device's view keeps and the engine's column does
-    // not (`sideWhole`, #3254). One action, so the key, the card's
+    // not (`sideWhole`, #3254), and only where the card draws two
+    // sides (`cardSides`, #3315). One action, so the key, the card's
     // buttons, a menu's line and `banda act` end in the same place.
     keys: [{ code: "KeyF", mod: true }],
-    run: (tiling) =>
-      tiling.change(
-        tiling.here.get().next ? sideWhole : (w) => resized(w, maximize(w))
-      ),
+    run: (tiling) => {
+      if (!tiling.here.get().next) tiling.change((w) => resized(w, maximize(w)))
+      else if (cardSides()) tiling.change(sideWhole)
+    },
   },
   {
     id: "overview.toggle",
