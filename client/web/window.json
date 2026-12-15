@@ -241,6 +241,32 @@
       "runsAsPerson": true
     },
     {
+      "id": "bytes.save",
+      "title": "Save to this machine",
+      "section": "Banda",
+      "keys": [],
+      "unlisted": true,
+      "args": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "the bytes, as a data: URL in base64"
+          },
+          "name": {
+            "type": "string",
+            "description": "the name offered"
+          }
+        },
+        "required": [
+          "url",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "runsAsPerson": true
+    },
+    {
       "id": "file.folder",
       "title": "Show a file in its folder",
       "section": "Banda",
