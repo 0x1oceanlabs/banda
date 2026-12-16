@@ -798,7 +798,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `members.rs` | The kernel's `members.*`: who is a member of this machine and as what (ADR 0179) |
 | `methods.rs` | A module's methods, declared once by `methods!` (ADR 0014) |
 | `module.rs` | The `Module` trait, through which alone the kernel knows a module; its scope and streams |
-| `moves.rs` | A Project's move to another machine, both ends: `projects.move_to` here, the pieces and landing there, which only a guest expected for the Project's move reaches (`access::GuestFor::Project`; ADR 0184, decision 7) |
+| `moves.rs` | A Project's move to another machine, both ends: `projects.move_to` here, the pieces (kept by `banda_system::host::pieces`) and landing there, which only a guest expected for the Project's move reaches (`access::GuestFor::Project`; ADR 0184, decision 7) |
 | `named.rs` | What a host is called and drawn by, the same in every window (ADR 0095) |
 | `old.rs` | What older engines kept, moved once to where this one keeps it |
 | `outbox.rs` | Side effects, run from the outbox in order, never from a live subscription; `outbox/carried.rs` has each module hear what a Project's file abandoned of them, once, as its Project opens (#3555) |

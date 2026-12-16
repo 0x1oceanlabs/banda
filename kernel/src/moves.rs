@@ -10,33 +10,27 @@
 //! - there, `projects.take_piece`, `projects.arrive` and
 //!   `projects.landed`, the only methods of the kernel's a guest reaches,
 //!   and only one expected for the Project's move (#3596), held to the
-//!   Project it was expected for: the file's pieces wait in `moves/` of the engine's data, bound
-//!   by [`MOST`] bytes and a [`DAY`], and land by this machine's own key.
+//!   Project it was expected for: the file's pieces wait in `moves/` of
+//!   the engine's data, bound by [`MOST`] bytes and a day
+//!   ([`pieces::sweep`]), and land by this machine's own key.
 use crate::backup::{Landing, Mover, Opening, SealedFor};
 use crate::kernel::Kernel;
 use crate::project::Project;
 use crate::projects::{Own, from_home};
 use crate::{Error, LeftOut, Participant, ProjectId, ProjectSummary, Refusal};
+use banda_system::host::pieces::{self, PIECE};
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::fs::File;
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
 use ts_rs::TS;
-
-/// The most a piece holds, as the Task's carry sends them.
-const PIECE: usize = 512 * 1024;
 
 /// The most a move's file holds here: past it, a move is refused.
 const MOST: u64 = 32 * 1024 * 1024 * 1024;
-
-/// How long a move's pieces wait for the rest: past it, a move that never
-/// arrived is dropped, as its source asks and hears it never landed.
-const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// `projects.move_to`'s ask.
 #[derive(Deserialize, TS, schemars::JsonSchema)]
@@ -327,7 +321,7 @@ impl Kernel {
     /// before left: one move goes from here at a time (`moving`), and
     /// what comes here waits apart, so neither's sweep takes the other's.
     fn outgoing(&self) -> Result<PathBuf, Refusal> {
-        let out = self.moves().join("out");
+        let out = out(&self.moves());
         let _ = crate::host::remove_all(&out);
         banda_system::kernel::folder_made(&out).map_err(Error::from)?;
         Ok(out)
@@ -378,6 +372,11 @@ fn guests_alone(ask: &Own<'_>) -> Result<(), Refusal> {
     }
 }
 
+/// Where a move from here is made in `moves`.
+fn out(moves: &Path) -> PathBuf {
+    moves.join("out")
+}
+
 /// Where the move `id` of `project` waits in `moves`.
 fn waiting(moves: &Path, project: ProjectId, id: &str) -> PathBuf {
     moves.join(format!("{project}-{id}.banda"))
@@ -405,10 +404,10 @@ fn named(id: &str) -> Result<String, Refusal> {
     Ok(id.to_string())
 }
 
-/// Keeps `piece` at byte `at` of the move `id` of `project` in `moves`:
-/// the next one, or one kept already. A file past `most`, or one that
-/// waited a [`DAY`] for its rest, is no more: as a move's first piece
-/// comes, what waits longer, and another move of its Project, go.
+/// Keeps `piece` at byte `at` of the move `id` of `project` in `moves`, by
+/// the rule of a piece ([`pieces::keep`]). A file past `most` is no more;
+/// and as a move's first piece comes, what waited a day for its rest, and
+/// another move of its Project, go.
 fn keep(
     moves: &Path,
     (project, id): (ProjectId, &str),
@@ -418,15 +417,11 @@ fn keep(
 ) -> Result<(), Refusal> {
     let path = &waiting(moves, project, id);
     if at == 0 {
-        sweep(moves, SystemTime::now());
-        banda_system::kernel::folder_made(moves).map_err(Error::from)?;
+        // A move from here is made apart, in `out`, and may go for longer.
+        pieces::sweep(moves, Some(&out(moves)));
         others(moves, project, Some(path));
     }
-    let mut file = (File::options().create(true).append(true).open(path)).map_err(Error::from)?;
-    let size = file.metadata().map_err(Error::from)?.len();
-    let end = at.saturating_add(piece.len() as u64);
-    if end > most {
-        drop(file);
+    if at.saturating_add(piece.len() as u64) > most {
         let _ = crate::host::remove_left(path);
         return Err(Refusal::conflict(format!(
             "A Project's move carries {} GiB at most, and this one is more: back the Project \
@@ -434,35 +429,11 @@ fn keep(
             most >> 30
         )));
     }
-    if at == size {
-        return file
-            .write_all(piece)
-            .map_err(|error| Error::from(error).into());
-    }
-    match end <= size {
+    match pieces::keep(path, at, piece).map_err(Error::from)? {
         true => Ok(()),
         false => Err(Refusal::conflict(
             "That piece is not the next one: move the Project again.",
         )),
-    }
-}
-
-/// Drops the moves in `moves` whose file was last written a [`DAY`] or
-/// more before `now`: they never arrived.
-fn sweep(moves: &Path, now: SystemTime) {
-    let Ok(entries) = std::fs::read_dir(moves) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        // A move from here is made apart, in a folder.
-        if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
-            continue;
-        }
-        let written = entry.metadata().and_then(|meta| meta.modified());
-        let old = written.is_ok_and(|at| now.duration_since(at).unwrap_or_default() >= DAY);
-        if old {
-            let _ = crate::host::remove_left(&entry.path());
-        }
     }
 }
 
@@ -503,31 +474,6 @@ mod tests {
             "{refused:?}"
         );
         assert!(!waiting(moves.path(), p(), ID).exists());
-    }
-
-    /// A piece sent again is kept once; one past the next is refused.
-    #[test]
-    fn a_piece_sent_again_is_kept_once_and_one_ahead_is_refused() {
-        let moves = tempfile::tempdir().unwrap();
-        keep(moves.path(), (p(), ID), 0, b"ab", MOST).unwrap();
-        keep(moves.path(), (p(), ID), 0, b"ab", MOST).unwrap();
-        let file = waiting(moves.path(), p(), ID);
-        assert_eq!(std::fs::read(&file).unwrap(), b"ab");
-        assert!(keep(moves.path(), (p(), ID), 5, b"cd", MOST).is_err());
-    }
-
-    /// A move that waited a day for its rest is dropped as the next
-    /// piece of any move comes; a younger one stays.
-    #[test]
-    fn a_move_that_never_arrived_is_dropped_after_a_day() {
-        let moves = tempfile::tempdir().unwrap();
-        keep(moves.path(), (p(), ID), 0, b"ab", MOST).unwrap();
-        let file = waiting(moves.path(), p(), ID);
-        let now = SystemTime::now();
-        sweep(moves.path(), now + DAY - Duration::from_secs(60));
-        assert!(file.exists(), "a younger move stays");
-        sweep(moves.path(), now + DAY);
-        assert!(!file.exists(), "it never arrived");
     }
 
     /// A Project waits on one move at a time: a new one drops the one

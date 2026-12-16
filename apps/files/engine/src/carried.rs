@@ -8,7 +8,8 @@
 //! A copy on its way is a folder of the Project's data, `copies/<job>/`:
 //! its pieces as `part`, then, as it is placed, under the file's own
 //! name. It goes as the copy lands or is cancelled
-//! ([`forget`]), and what a copy left behind goes after a day ([`sweep`]).
+//! ([`forget`]), and what a copy left behind goes after a day
+//! ([`pieces::sweep`]).
 //!
 //! Only a Person's window carries so, as for a Thread's move (ADR 0116,
 //! decision 4). An Agent brings one itself, where its Person trusts its
@@ -20,18 +21,14 @@ use crate::model::{BringAsk, Clash, Clashing, Done, Job, Piece, PieceAsk, PieceA
 use crate::ops::{self, Plan, Run};
 use crate::{Files, Stream, amiss, blocking, failed, reaching, reaching_in, send, walls};
 use banda_kernel::{Call, CommandId, Participant, ProjectId, Reach, Refusal, WeakModuleProject};
+use banda_system::host::pieces::{self, PIECE};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
-/// The most bytes one piece carries, as a piece of a Thread's move.
-pub const PIECE: usize = 512 * 1024;
-/// How long a copy that never landed keeps its pieces.
-const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 /// The pieces of a copy, in its folder.
 const PART: &str = "part";
 
@@ -88,27 +85,17 @@ pub fn piece(folder: Option<&Path>, path: &Path, at: u64) -> io::Result<(Vec<u8>
     Ok((bytes, found.len(), stamp))
 }
 
-/// Keeps a piece of a copy at byte `at`: the next one, or the first,
-/// which begins the copy anew. `false` for any other.
+/// Keeps a piece of a copy at byte `at`, by the rule of a piece
+/// ([`pieces::keep`]); the first begins the copy anew, and takes the
+/// copies nothing was written to for a day.
 pub fn take(folder: &Path, at: u64, piece: &[u8]) -> io::Result<bool> {
     if at == 0 {
-        folder.parent().map(sweep);
+        if let Some(copies) = folder.parent() {
+            pieces::sweep(copies, None);
+        }
         forget(folder);
     }
-    fs::create_dir_all(folder)?;
-    let mut file = File::options()
-        .create(true)
-        .append(true)
-        .open(folder.join(PART))?;
-    let size = file.metadata()?.len();
-    if at != size {
-        return Ok(false);
-    }
-    // A piece is kept whole or not at all, so the same one may come again.
-    file.write_all(piece).inspect_err(|_| {
-        let _ = file.set_len(size);
-    })?;
-    Ok(true)
+    pieces::keep(&folder.join(PART), at, piece)
 }
 
 /// What puts the file carried into `folder` in `dir` as `name`, when all
@@ -165,24 +152,6 @@ fn named(folder: &Path, name: &str, size: u64) -> io::Result<PathBuf> {
 /// Removes what copy `folder` kept.
 pub fn forget(folder: &Path) {
     ops::remove(folder);
-}
-
-/// Removes the copies nothing was written to for a day.
-fn sweep(copies: &Path) {
-    let Ok(entries) = fs::read_dir(copies) else {
-        return;
-    };
-    let old = |path: &Path| {
-        (fs::symlink_metadata(path).and_then(|found| found.modified()))
-            .is_ok_and(|at| at.elapsed().is_ok_and(|since| since > DAY))
-    };
-    for entry in entries.flatten() {
-        let folder = entry.path();
-        let mut inside = fs::read_dir(&folder).into_iter().flatten().flatten();
-        if old(&folder) && inside.all(|kept| old(&kept.path())) {
-            forget(&folder);
-        }
-    }
 }
 
 impl Files {
@@ -502,14 +471,14 @@ async fn brought(
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use std::time::SystemTime;
+    use std::time::{Duration, SystemTime};
 
     #[test]
     fn a_copy_nothing_was_written_to_for_a_day_goes_with_the_next_piece() {
         let data = tempfile::tempdir().unwrap();
         let data = data.path();
         let aged = |path: &Path| {
-            let then = SystemTime::now() - DAY - Duration::from_secs(60);
+            let then = SystemTime::now() - Duration::from_secs(24 * 60 * 60 + 60);
             File::open(path).unwrap().set_modified(then).unwrap();
         };
         let job = |name: &str| folder(data, name).unwrap();

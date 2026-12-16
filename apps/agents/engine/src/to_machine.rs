@@ -41,21 +41,20 @@ use crate::to_project::{self, Files, Leaving};
 use crate::{BASE64, emit};
 use banda_harnesses::{Harnesses, claude_sessions};
 use banda_kernel::{Call, Error, ProjectId, Refusal};
+use banda_system::host::pieces::{self, PIECE};
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io;
 use std::path::{Component, Path, PathBuf};
 use ts_rs::TS;
 use uuid::Uuid;
 
-/// The most bytes of an artefact one piece carries.
-pub const PIECE: usize = 512 * 1024;
 /// The largest artefact an engine takes.
 const MOST: u64 = 8 * 1024 * 1024 * 1024;
-/// How long a move that never ended keeps its files.
+
 /// Where an artefact holds a session's journal, beneath its `data`.
 const JOURNALS: &str = "journals";
 
@@ -77,8 +76,6 @@ fn entry_here(harnesses: &Harnesses, ran: &Ran) -> Option<banda_harnesses::Harne
 /// 2: a Thread works in a Copy where it arrives (ADR 0150).
 /// 3: the turns that wait in it go with it, and `moved_on` starts them.
 const CARRIED: u32 = 3;
-
-const DAY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
 /// What `agents.pack_task` answers: the move, and its artefact's size
 /// and SHA-256, in hex, which `unpack_task` is given.
@@ -671,36 +668,7 @@ fn sha256(path: &Path) -> io::Result<String> {
 /// Takes what moves that never ended left beneath `data`, a day after
 /// each was last written.
 fn sweep(data: &Path) {
-    let Ok(entries) = fs::read_dir(moves(data)) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let old = (fs::symlink_metadata(entry.path()).and_then(|found| found.modified()))
-            .is_ok_and(|at| at.elapsed().is_ok_and(|since| since > DAY));
-        if old {
-            let path = entry.path();
-            let gone = fs::remove_dir_all(&path).or_else(|_| fs::remove_file(&path));
-            if let Err(error) = gone {
-                tracing::warn!(%error, "what a move left behind could not be taken away");
-            }
-        }
-    }
-}
-
-/// A plain file at `path` that no link leads to, or the refusal that
-/// there is no such move.
-fn plain(path: &Path) -> io::Result<()> {
-    for path in [path.parent(), Some(path)].into_iter().flatten() {
-        match fs::symlink_metadata(path) {
-            Ok(found) if found.file_type().is_symlink() => {
-                return Err(io::Error::new(io::ErrorKind::InvalidInput, "a link"));
-            }
-            Ok(_) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
-        }
-    }
-    Ok(())
+    pieces::sweep(&moves(data), None);
 }
 
 /// The piece of a packed move's artefact from byte `at`.
@@ -709,12 +677,7 @@ pub async fn packed(call: &Call, PieceAsk { id, part, at }: PieceAsk) -> Result<
     let of = part.unwrap_or_default();
     let path = packed_file(call.project().data(), named(&id)?, of);
     let read = blocking(move || {
-        plain(&path)?;
-        let mut file = File::open(&path)?;
-        let size = file.metadata()?.len();
-        file.seek(SeekFrom::Start(at.min(size)))?;
-        let mut piece = Vec::with_capacity(PIECE);
-        file.take(PIECE as u64).read_to_end(&mut piece)?;
+        let (piece, size) = pieces::read(&path, at)?;
         let more = at.saturating_add(piece.len() as u64) < size;
         Ok((piece, more))
     });
@@ -742,17 +705,10 @@ pub async fn take_piece(
     let (data, id) = (here.data().to_owned(), named(&id)?);
     let kept = blocking(move || {
         sweep(&data);
-        fs::create_dir_all(moves(&data))?;
-        let path = carried_file(&data, id, of);
-        plain(&path)?;
-        let mut file = File::options().create(true).append(true).open(&path)?;
-        let size = file.metadata()?.len();
-        let end = at.saturating_add(piece.len() as u64);
-        if at == size && end <= MOST {
-            file.write_all(&piece)?;
-            return Ok(true);
+        if at.saturating_add(piece.len() as u64) > MOST {
+            return Ok(false);
         }
-        Ok(end <= size)
+        pieces::keep(&carried_file(&data, id, of), at, &piece)
     });
     match kept.await.map_err(Error::from)? {
         true => Ok(()),
@@ -951,7 +907,7 @@ pub async fn unpack(
 /// files beneath `data/` and `thread.json` come out of it.
 fn open_artefact(data: &Path, id: Uuid, sha: &str) -> io::Result<Carried> {
     let path = part(data, id);
-    plain(&path)?;
+    pieces::plain(&path)?;
     let bad = |why: &str| io::Error::new(io::ErrorKind::InvalidData, why.to_owned());
     if !sha256(&path)?.eq_ignore_ascii_case(sha) {
         return Err(bad("another hash"));
@@ -998,7 +954,7 @@ pub async fn leave(live: &Live, call: &Call, ask: Leave) -> Result<(), Refusal> 
     let staged = staging(here.data(), id);
     let said = staged.join("thread.json");
     let carried: Carried = blocking(move || {
-        plain(&said)?;
+        pieces::plain(&said)?;
         serde_json::from_slice(&fs::read(&said)?).map_err(io::Error::other)
     })
     .await
@@ -1069,7 +1025,7 @@ pub async fn brought(call: &Call, id: &str) -> Result<ThreadId, Refusal> {
     person_only(call)?;
     let said = staging(call.project().data(), named(id)?).join("came.json");
     let came = blocking(move || {
-        plain(&said)?;
+        pieces::plain(&said)?;
         serde_json::from_slice::<Came>(&fs::read(&said)?).map_err(io::Error::other)
     });
     let Came { thread, waits, .. } = came.await.map_err(|_| no_move())?;
@@ -1091,7 +1047,7 @@ pub async fn give_back(live: &Live, call: &Call, OneMove { id }: OneMove) -> Res
     let staged = staging(here.data(), id);
     let said = staged.join("came.json");
     let came = blocking(move || {
-        plain(&said)?;
+        pieces::plain(&said)?;
         serde_json::from_slice::<Came>(&fs::read(&said)?).map_err(io::Error::other)
     });
     let Ok(Came {

@@ -28,6 +28,7 @@ use banda_kernel::{
     Caller, Code, CommandId, Kernel, Named, Participant, PersonId, ProjectId, Refusal,
 };
 use banda_network::{Paired, door_at};
+use banda_system::host::pieces;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -45,10 +46,6 @@ const REACHING: Duration = Duration::from_secs(10 * 60);
 
 /// The wait between two tries to reach it.
 const AGAIN: Duration = Duration::from_secs(15);
-
-/// The most a moved Project's piece holds: what `projects.take_piece`
-/// takes, as `agents.take_piece` does a Task's.
-const PIECE: usize = 512 * 1024;
 
 /// Why a road did not come to the other machine's door.
 enum Unreached {
@@ -368,16 +365,11 @@ where
 }
 
 /// The piece of the file at `path` from byte `at`, as `agents.packed`
-/// answers one of a Task's: 512 KiB at most.
+/// answers one of a Task's.
 async fn piece_of(path: PathBuf, at: u64) -> Result<Piece, Refusal> {
     use base64::Engine as _;
-    use std::io::{Read, Seek, SeekFrom};
     let read = tokio::task::spawn_blocking(move || -> std::io::Result<Piece> {
-        let mut file = std::fs::File::open(&path)?;
-        let size = file.metadata()?.len();
-        file.seek(SeekFrom::Start(at.min(size)))?;
-        let mut piece = Vec::with_capacity(PIECE);
-        file.take(PIECE as u64).read_to_end(&mut piece)?;
+        let (piece, size) = pieces::read(&path, at)?;
         Ok(Piece {
             more: at.saturating_add(piece.len() as u64) < size,
             data: base64::engine::general_purpose::STANDARD.encode(piece),
