@@ -94,9 +94,9 @@ PR.
   what an earlier stay of the Arc's left there. A file beside the folder,
   `memory/arcs/<arc>.carried`, says which states of the Memory were
   carried, by a hash of each, and how long each day of its log was then:
-  what an earlier stay left goes beneath `moves/`, to the sweep, only
-  where it is one of them, and the lines its log got since are added to
-  the one that comes. So it goes too where the Agent deleted its whole
+  what an earlier stay left goes beneath `moves/`, to the sweep, where it
+  is one of them or no more than Banda's log, and the lines its log got
+  since are added to the one that comes. So it goes too where the Agent deleted its whole
   folder since (#3721). One that was carried nowhere, as an engine from
   before #3627 leaves it, is kept beside the Arc's folder, as
   `memory/arcs/<arc>.earlier-<ID>/`, and the Arc's sessions in that
