@@ -72,9 +72,12 @@ pub(super) async fn hear(stream: u64, mut pieces: Stream, out: mpsc::Sender<Outg
 }
 
 /// Replays the stored events after `after`, then forwards live ones, with no
-/// gap and no repeat (see `cursors::Heard`).
+/// gap and no repeat (see `cursors::Heard`). A log that closed says nothing
+/// while its Project is gone, as the Projects' list says that; `again` ends
+/// once it is open anew, with another log, and the view is read again.
 pub(super) async fn follow(
     project: Arc<crate::Project>,
+    again: impl Future<Output = ()>,
     subscription: u64,
     after: i64,
     filter: EventFilter,
@@ -86,11 +89,13 @@ pub(super) async fn follow(
     loop {
         let event = match heard.next().await {
             Ok(Some(event)) => event,
-            Ok(None) => return,
+            Ok(None) => {
+                again.await;
+                break;
+            }
             Err(error) => {
                 tracing::error!(%error, "a subscription could not read the log");
-                let _ = out.send(EngineFrame::Resync { subscription }.into()).await;
-                return;
+                break;
             }
         };
         let frame = EngineFrame::Event {
@@ -101,4 +106,5 @@ pub(super) async fn follow(
             return;
         }
     }
+    let _ = out.send(EngineFrame::Resync { subscription }.into()).await;
 }

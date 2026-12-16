@@ -44,8 +44,8 @@
 //!    reads a view with its position, then subscribes after it (ADR 0002,
 //!    decision 5). The log is replayed a page at a time, then live events
 //!    follow; a subscriber that falls behind catches up from the log.
-//!    `resync` ends a subscription the engine cannot go on with: read the
-//!    view again.
+//!    `resync` ends a subscription the engine cannot go on with, or whose
+//!    Project opened anew with another log: read the view again.
 //! 4. `stream` hears what a module says now and keeps nowhere, such as a
 //!    terminal's output: `piece` after `piece`, until `ended` says the
 //!    module ended it. Heard again after a reconnect, it starts again. One
@@ -333,7 +333,8 @@ pub enum EngineFrame {
         subscription: u64,
         event: Event,
     },
-    /// The subscription ended because it fell behind: read the view again.
+    /// The subscription ended, as the engine could not go on with it or its
+    /// Project opened anew with another log: read the view again.
     Resync {
         #[ts(type = "number")]
         subscription: u64,
@@ -821,7 +822,8 @@ pub(crate) async fn session(
                         // The answer goes out before the first event.
                         let ok = serde_json::json!({ "subscription": id });
                         let _ = out.send(result(id, Ok(ok))).await;
-                        let hears = follow(project, id, after, filter, out.clone());
+                        let again = open_again(&kernel, project.id());
+                        let hears = follow(project, again, id, after, filter, out.clone());
                         let follower = tokio::spawn(while_held(id, held, out.clone(), hears));
                         if let Some(old) = subscriptions.insert(id, follower) {
                             old.abort();
@@ -898,6 +900,17 @@ pub(crate) async fn session(
     };
     if tokio::time::timeout(SILENT, goodbye).await.is_err() {
         writer.abort();
+    }
+}
+
+/// What ends once `project`, whose log closed, is open again: as a backup of
+/// it landed over it, under its own id.
+fn open_again(kernel: &Kernel, project: ProjectId) -> impl Future<Output = ()> + use<> {
+    let (projects, mut opened) = (kernel.projects.clone(), kernel.opened.subscribe());
+    async move {
+        while crate::kernel::open_in(&projects, project).await.is_err()
+            && opened.changed().await.is_ok()
+        {}
     }
 }
 

@@ -964,6 +964,7 @@ impl Kernel {
             .write()
             .await
             .insert(project.id(), Entry::Open(project));
+        self.opened.send_replace(());
         Ok(summary)
     }
 
@@ -1009,6 +1010,7 @@ impl Kernel {
             return Err(no_project());
         }
         projects.insert(id, Entry::Open(project));
+        self.opened.send_replace(());
         Ok(summary)
     }
 

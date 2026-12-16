@@ -269,6 +269,7 @@ impl KernelBuilder {
             adding: Default::default(),
             moving: Default::default(),
             arriving: Default::default(),
+            opened: watch::Sender::new(()),
             told: Default::default(),
             machine,
             passes,

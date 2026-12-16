@@ -1409,6 +1409,12 @@ async fn a_backup_made_where_it_arrived_replaces_the_copy_it_left() {
     let made = std::fs::File::create(&file).unwrap();
     let whose = banda_kernel::SealedFor::Person(owner);
     there.pack(project.id, whose, made).await.unwrap();
+    // A window follows the copy it left.
+    let hello = json!({ "type": "hello", "protocol": 1, "token": "secret" });
+    let (mut window, _) = connect(serve(&here, owner).await, hello).await;
+    let follow = |id: u64| json!({ "type": "subscribe", "id": id, "project": project.id, "after": 0, "filter": { "module": "notes" } });
+    say(&mut window, follow(1)).await;
+    assert_eq!(next(&mut window).await["ok"]["subscription"], 1);
     let landing = Landing {
         folder: a.path().join("Restored"),
         anew: false,
@@ -1421,6 +1427,22 @@ async fn a_backup_made_where_it_arrived_replaces_the_copy_it_left() {
     assert_eq!(restored.id, project.id, "under its own id");
     assert_eq!(here.projects().await.len(), 1);
     assert_eq!(notes_of(&here, person, project.id).await, json!(["on b"]));
+    // It reads again now that the Project is open, and goes on from there;
+    // of one that is gone for good it hears nothing (#3735).
+    assert_eq!(
+        next(&mut window).await,
+        json!({ "type": "resync", "subscription": 1 })
+    );
+    say(&mut window, follow(2)).await;
+    assert_eq!(next(&mut window).await["ok"]["subscription"], 2);
+    assert_eq!(next(&mut window).await["event"]["payload"]["text"], "on b");
+    let (gone, command) = (json!({ "project": project.id }), Some(CommandId::new()));
+    here.call(person, "projects.remove", None, command, gone)
+        .await
+        .unwrap();
+    create(&here, owner, "Other").await;
+    let silent = tokio::time::timeout(Duration::from_millis(300), next(&mut window));
+    assert!(silent.await.is_err(), "the Projects' list says it went");
 }
 
 /// A Project is not handed on while one of its effects runs, whose end
