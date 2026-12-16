@@ -55,6 +55,11 @@ const METRICS = {
   spacing: 0,
   paddingTop: 6,
   paddingBottom: 6,
+  // Lines are drawn by tens. By ones, as the view does on its own, a file
+  // of one line counts as a view of one, and its editor draws no more than
+  // twice that before the next frame: a third line typed by then was not
+  // drawn, and the letters after it went before those typed (#2918).
+  hunkLineCount: 10,
 }
 const LAYOUT = { paddingTop: 0, paddingBottom: 0, gap: 0 }
 /** How long the view is given to draw a line before it is lit, in ms:

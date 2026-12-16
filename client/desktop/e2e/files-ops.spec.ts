@@ -324,34 +324,10 @@ test("a row goes to the Trash and Undo puts it back; the Trash place puts back t
   await expect(dialog).toContainText("a.txt")
   await expect(dialog.locator("diffs-container")).toBeFocused()
   await page.keyboard.press("Control+a")
-  // Where the caret was after each key, and as the page moved it between
-  // keys (`~`), for the day the names come typed in another order (#2918):
-  // the line it was in and where in it.
-  await page.evaluate(() => {
-    const host = document.querySelector("diffs-container")
-    const carets: string[] = []
-    Object.assign(window, { carets })
-    const note = (mark: string) => () => {
-      const range = host?.shadowRoot
-        ? document.getSelection()?.getComposedRanges({
-            shadowRoots: [host.shadowRoot],
-          })[0]
-        : undefined
-      const line = range?.endContainer.parentElement?.closest("[data-line]")
-      carets.push(
-        `${mark}${line?.textContent ?? "?"}@${range?.endOffset ?? "?"}`
-      )
-    }
-    document.addEventListener("keyup", note(""), true)
-    document.addEventListener("selectionchange", note("~"))
-  })
   await page.keyboard.type("one.txt\ntwo.txt\nthree.txt")
-  const typed = dialog.locator("diffs-container [data-line]")
-  const carets = () =>
-    page.evaluate(() => (window as { carets?: string[] }).carets)
-  expect(await typed.allTextContents(), JSON.stringify(await carets())).toEqual(
-    ["one.txt", "two.txt", "three.txt"]
-  )
+  expect(
+    await dialog.locator("diffs-container [data-line]").allTextContents()
+  ).toEqual(["one.txt", "two.txt", "three.txt"])
   await dialog.getByRole("button", { name: "Review changes" }).click()
   await expect(dialog).toContainText("3 names change")
   await page.screenshot({ path: "test-results/files-bulk-rename.png" })
@@ -365,6 +341,66 @@ test("a row goes to the Trash and Undo puts it back; the Trash place puts back t
   await page.keyboard.press("Control+z")
   await expect.poll(() => textOf(join(project, "docs/a.txt"))).toBe("a")
   expect(textOf(join(project, "docs/c.txt"))).toBe("c")
+})
+
+test("names typed within one frame are drawn at once, and after many are pasted the next letter shows (#2918)", async () => {
+  window = await startWindow()
+  const { app, page, dir } = window
+  const { composer } = await firstThread(page)
+  const project = join(dir, "root", "Work")
+  put(project, "docs/a.txt", "a")
+  put(project, "docs/b.txt", "b")
+  const { row } = await openFiles(page, composer)
+  await row("docs").click()
+  await row("a.txt").click()
+  await row("b.txt").click({ modifiers: ["Shift"] })
+  await page.keyboard.press("F2")
+  const editor = page
+    .getByRole("dialog", { name: "Rename 2 items" })
+    .locator("diffs-container")
+  await expect(editor).toBeFocused()
+  const lines = editor.locator("[data-line]")
+
+  // A frame drew one line, and more come before the next: each is in the
+  // page at once, or the caret has no line to be in, and the letters after
+  // it go before those typed.
+  await page.keyboard.press("Control+a")
+  await page.keyboard.type("o")
+  await expect(lines).toHaveText(["o"])
+  const atOnce = await editor.evaluate(async (host) => {
+    const frame = () => new Promise((done) => requestAnimationFrame(done))
+    await frame()
+    await frame()
+    const text = host.shadowRoot?.querySelector("[contenteditable=true]")
+    for (const key of "ne\ntwo\nthr")
+      text?.dispatchEvent(
+        new InputEvent("beforeinput", {
+          inputType: key === "\n" ? "insertParagraph" : "insertText",
+          data: key,
+          bubbles: true,
+          cancelable: true,
+        })
+      )
+    const drawn = host.shadowRoot?.querySelectorAll("[data-line]") ?? []
+    return [...drawn].map((line) => line.textContent)
+  })
+  expect(atOnce).toEqual(["one", "two", "thr"])
+  await page.keyboard.type("ee")
+  await expect(lines).toHaveText(["one", "two", "three"])
+
+  // More than the view draws at once: it goes to the caret, at their end.
+  for (const count of [12, 60]) {
+    const names = Array.from({ length: count }, (_, at) => `name${at + 1}`)
+    await app.evaluate(
+      ({ clipboard }, text) => clipboard.writeText(text),
+      names.join("\n")
+    )
+    await page.keyboard.press("Control+a")
+    await page.keyboard.press("Control+v")
+    await expect(lines.last()).toHaveText(`name${count}`)
+  }
+  await page.keyboard.type("!")
+  await expect(lines.last()).toHaveText("name60!")
 })
 
 test("Ctrl+Shift+F finds a word and opens its file at the line; Alt+P opens a file of the Project", async () => {

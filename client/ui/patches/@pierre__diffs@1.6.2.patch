@@ -26,3 +26,15 @@ index eb34dd4a774cb06add3280fe6abd5f0dc292505e..df00211327d3dbfcfc3b2a3815ca68f6
  				pendingRenderDiff: this.pendingRender.diff,
  				layoutDiffChanged: false,
  				renderedDiffChanged: false,
+diff --git a/dist/editor/editor.js b/dist/editor/editor.js
+index bf17cea32f39ee60ff7520b17f44d99a8e7e98aa..ae31236ed87747ecbbef3688333700587798bafb 100644
+--- a/dist/editor/editor.js
++++ b/dist/editor/editor.js
+@@ -3440,6 +3440,7 @@ var Editor = class {
+ 				const revealTarget = newSelections.at(-1);
+ 				if (revealTarget !== void 0) this.#revealLineIfCollapsed(getCaretPosition(revealTarget).line);
+ 				if (this.#primaryCaretElement !== void 0) requestAnimationFrame(() => {
++					if (this.#primaryCaretElement === void 0) this.#scrollToPrimaryCaret(!this.#contentHasFocus);
+ 					this.#primaryCaretElement?.scrollIntoView({
+ 						block: "nearest",
+ 						inline: "nearest"
