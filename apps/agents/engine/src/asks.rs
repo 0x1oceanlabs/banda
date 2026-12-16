@@ -25,10 +25,11 @@
 //! nothing. What this module hears of which App, its `app.toml` declares
 //! under [`HEARD`].
 
+use crate::effects::Message;
 use crate::model::{Body, Choice, Fact, Field, Item, ItemId, QuestionState, ThreadId, TurnId};
 use crate::rules::title::a_line;
-use crate::{Message, Target, emit, send, store};
-use banda_kernel::{Error, Event, Fence, Listener, Participant, Tx};
+use crate::{emit, queue, store};
+use banda_kernel::{Error, Event, Listener, Participant, Refusal, Tx};
 use serde::Deserialize;
 
 /// Its listener, of the Apps' `asked` and `heard`.
@@ -86,7 +87,7 @@ pub async fn follow(mut heard: Listener) {
         let Some(project) = heard.project() else {
             return;
         };
-        let (ack, fence) = (heard.ack(&event), project.environment().fence());
+        let ack = heard.ack(&event);
         let done = project.write(move |tx| {
             tx.ack(&ack)?;
             let skipped = if event.kind == format!("{}.asked", event.module) {
@@ -94,7 +95,7 @@ pub async fn follow(mut heard: Listener) {
             } else if event.kind == format!("{}.unasked", event.module) {
                 unask(tx, &event)?
             } else {
-                tell(tx, &event, &fence)?
+                tell(tx, &event)?
             };
             if let Some(why) = skipped {
                 tracing::warn!(app = %event.module, kind = %event.kind, why, "an App's ask was skipped");
@@ -281,7 +282,7 @@ fn unask(tx: &mut Tx<'_>, event: &Event) -> Result<Option<&'static str>, Error> 
 /// Sends what `event` says to its Task's Agent, as the message of the
 /// Person who answered; or says why not, and sends nothing. Only for a
 /// Question of the App's own in that Task that has its answer.
-fn tell(tx: &mut Tx<'_>, event: &Event, fence: &Fence) -> Result<Option<&'static str>, Error> {
+fn tell(tx: &mut Tx<'_>, event: &Event) -> Result<Option<&'static str>, Error> {
     let Ok(heard) = serde_json::from_value::<Heard>(event.payload.clone()) else {
         return Ok(Some("it does not read"));
     };
@@ -302,7 +303,8 @@ fn tell(tx: &mut Tx<'_>, event: &Event, fence: &Fence) -> Result<Option<&'static
     if !answered {
         return Ok(Some("it names no answered Question of its App's"));
     }
-    told(tx, fence, event.author, heard.thread, says.to_owned())?;
+    // Its App's own words: what came of the answer, not only the answer.
+    told(tx, event.author, heard.thread, None, says.to_owned())?;
     Ok(None)
 }
 
@@ -319,28 +321,23 @@ pub(crate) fn turn_of(
 }
 
 /// Tells `thread`'s Agent `text` as the message of `author`, the Person
-/// who answered. As the browser's Pane says the same of a tab of the
-/// window's: a message of its own turn, never into the one that runs.
+/// who answered. `question` is the one whose answer is all it says, so
+/// that is not shown twice (#3439); none where it also says what came of
+/// it. As the browser's Pane says the same of a tab of the window's: a
+/// message of its own turn, never into the one that runs.
 pub(crate) fn told(
     tx: &mut Tx<'_>,
-    fence: &Fence,
     author: Participant,
     thread: ThreadId,
+    question: Option<ItemId>,
     text: String,
 ) -> Result<(), Error> {
+    let agent = store::agent_of(tx.sql(), thread)?
+        .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
     let message = Message {
         text,
         images: Vec::new(),
     };
-    send(
-        tx,
-        author,
-        Target::Thread(thread),
-        message,
-        None,
-        false,
-        None,
-        fence,
-    )?;
+    queue::post(tx, author, (thread, agent), message, false, None, question)?;
     Ok(())
 }

@@ -793,7 +793,12 @@ PR.
   its chat says since when, and how many messages wait for it
   (`thread/ArcAway.tsx`).
 - **In the new window a Question stands in the chat** (ADR 0199), where it
-  was asked, and is answered there; a sub-agent's too. A line over the
+  was asked, and is answered there; a sub-agent's too. A message that
+  tells its Agent the answer names the Question (`question`, `asks::told`)
+  where the answer is all it says, as for `ask` and a no to `ask_switch`,
+  so the window can show it once (#3439; the window does not yet). One
+  that says what came of the answer, or that its Person changed while it
+  waited, names none. A line over the
   composer counts those open, and a row of it goes to its Question
   (`pane/src/asking/AskBar.tsx`). Enter and Esc answer only one in sight
   (`asking/in-view.ts`), and that one alone shows its keys. The old

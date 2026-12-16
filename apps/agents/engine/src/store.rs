@@ -1362,12 +1362,14 @@ pub fn copy_turns(
     // Its own items to the last of `through`'s, but for a later turn's, as
     // a message queued while it ran; and its lanes' and Crews' items and
     // the Questions they asked, which may come after and end nothing. An
-    // anchor, or a Question a lane or a Crew asked, names its copy.
+    // anchor, a Question a lane or a Crew asked, or a message that tells
+    // of a Question's answer, names its copy.
     let mut listed = sql.prepare(
         "SELECT id, turn, author, sub,
                 CASE WHEN json_extract(body, '$.kind') IN ('subagent', 'crew')
                        OR json_extract(body, '$.sub') IS NOT NULL
-                       OR json_extract(body, '$.crew') IS NOT NULL THEN body END,
+                       OR json_extract(body, '$.crew') IS NOT NULL
+                       OR json_extract(body, '$.question') IS NOT NULL THEN body END,
                 COALESCE(crew, json_extract(body, '$.crew'))
          FROM agents_items WHERE thread = ?1
          AND (sub IS NOT NULL OR json_extract(body, '$.sub') IS NOT NULL
@@ -1415,7 +1417,10 @@ pub fn copy_turns(
         if sub.or(asker).is_some_and(|lane| lane_of(lane).is_none()) {
             continue;
         }
-        let body = body.map(|body| lanes_named(body, lane_of, crew_of));
+        let mut body = body.map(|body| lanes_named(body, lane_of, crew_of));
+        if let Some(Body::Message { question, .. }) = &mut body {
+            *question = question.and_then(|asked| new_items.get(&asked).copied());
+        }
         let new = ItemId::new();
         new_items.insert(id, new);
         insert.execute(params![
@@ -3471,6 +3476,7 @@ mod tests {
             answers: false,
             tells: false,
             from: None,
+            question: None,
             edited_by: Vec::new(),
         });
         let own = old(Body::Notice {
@@ -3894,6 +3900,7 @@ mod tests {
                     answers: false,
                     tells: false,
                     from: None,
+                    question: None,
                     edited_by: Vec::new(),
                 }
             };
@@ -3999,6 +4006,7 @@ mod tests {
             answers: false,
             tells: false,
             from: None,
+            question: None,
             edited_by: Vec::new(),
         }
     }
@@ -4927,6 +4935,7 @@ mod tests {
             answers: false,
             tells: false,
             from: None,
+            question: None,
             edited_by: Vec::new(),
         });
         insert_item(&sql, gone, &message, None).unwrap();
@@ -4940,6 +4949,7 @@ mod tests {
             answers: false,
             tells: false,
             from: None,
+            question: None,
             edited_by: Vec::new(),
         });
         insert_item(&sql, fork, &copy, None).unwrap();
@@ -5048,6 +5058,7 @@ mod tests {
                 answers: false,
                 tells: false,
                 from: None,
+                question: None,
                 edited_by: Vec::new(),
             },
         };
@@ -5277,6 +5288,7 @@ mod tests {
                 answers: false,
                 tells: false,
                 from: None,
+                question: None,
                 edited_by: Vec::new(),
             },
         };

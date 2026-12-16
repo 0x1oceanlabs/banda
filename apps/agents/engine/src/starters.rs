@@ -418,6 +418,7 @@ mod tests {
             answers: false,
             tells: false,
             from: None,
+            question: None,
             edited_by: Vec::new(),
         };
         let (owner, ann, bo, carl, dan) = (
@@ -516,6 +517,7 @@ mod tests {
                 answers: false,
                 tells: false,
                 from: None,
+                question: None,
                 edited_by: vec![Participant::Person(eve), Participant::Agent(bos)],
             },
         );

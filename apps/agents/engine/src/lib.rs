@@ -2127,13 +2127,12 @@ impl Agents {
         } = params;
         let author = call.participant();
         let (live, harnesses) = (self.live.clone(), self.harnesses.clone());
-        let fence = call.project().environment().fence();
         call.command(move |tx| {
             let answered = questions::answer(tx, &live, author, item, choice.clone(), values)?;
             // The engine's own: an Agent's ask (ADR 0191), a move's (#2866)
             // and a held message's (ADR 0166).
-            own_asks::decided(tx, &fence, author, &answered)?;
-            switch_asks::decided(tx, &harnesses, &fence, author, answered)?;
+            own_asks::decided(tx, author, item, &answered)?;
+            switch_asks::decided(tx, &harnesses, author, item, answered)?;
             held::decided(tx, item, &choice)
         })
         .await
@@ -3081,7 +3080,7 @@ fn send(
         }
     };
     let message = effects::Message { text, images };
-    queue::post(tx, author, (thread, agent), message, steer, by)
+    queue::post(tx, author, (thread, agent), message, steer, by, None)
 }
 
 /// Stops a turn: at once if it waits, through the Harness if it runs. A

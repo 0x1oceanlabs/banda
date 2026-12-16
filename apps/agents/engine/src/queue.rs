@@ -331,8 +331,9 @@ pub(crate) struct Send {
 /// A message in `thread`, whose Agent is `agent`: into the turn that runs,
 /// when `steer` asks for it and that turn takes it, or else in a turn of
 /// its own that waits behind the Thread's earlier turns. `by` says how
-/// another Thread's Agent wrote it, and from which Thread. Only a Person's
-/// word joins the turn that runs or lets a held queue go on.
+/// another Thread's Agent wrote it, and from which Thread; `question` is
+/// the one whose answer is all it tells. Only a Person's word joins the
+/// turn that runs or lets a held queue go on.
 pub fn post(
     tx: &mut Tx<'_>,
     author: Participant,
@@ -340,6 +341,7 @@ pub fn post(
     Message { text, images }: Message,
     steer: bool,
     by: Option<talk::By>,
+    question: Option<ItemId>,
 ) -> Result<Sent, Error> {
     let now = tx.now();
     let (opener, from_thread) = match &by {
@@ -364,6 +366,7 @@ pub fn post(
             answers,
             tells,
             from: from.clone(),
+            question,
             edited_by: Vec::new(),
         },
     };
@@ -403,6 +406,7 @@ pub fn post(
         answers,
         tells,
         from,
+        question,
     };
     writer::make(tx, author, &turn, Event::Queue, Some(posted))?;
     Ok(Sent {
@@ -443,6 +447,7 @@ pub fn edit(tx: &mut Tx<'_>, author: Participant, turn: TurnId, text: String) ->
     let Body::Message {
         text: was,
         images,
+        question,
         edited_by,
         ..
     } = &mut message.body
@@ -455,6 +460,8 @@ pub fn edit(tx: &mut Tx<'_>, author: Participant, turn: TurnId, text: String) ->
         return Ok(());
     }
     was.clone_from(&text);
+    // No longer the engine's words for an answer: it shows as it reads.
+    *question = None;
     // The editor's words are for its Agent: it counts them as a writer
     // (#3407), for good, though the message be taken back, as a standing
     // only falls.

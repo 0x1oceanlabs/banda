@@ -369,6 +369,7 @@ mod tests {
                 answers: false,
                 tells: false,
                 from: None,
+                question: None,
                 edited_by: Vec::new(),
             },
         }
@@ -572,6 +573,7 @@ mod tests {
             answers: false,
             tells: false,
             from: None,
+            question: None,
             edited_by: Vec::new(),
         };
         store::set_body(&sql, item, &edited).unwrap();
@@ -589,6 +591,7 @@ mod tests {
             answers: false,
             tells: false,
             from: None,
+            question: None,
             edited_by: Vec::new(),
         };
         store::put(&sql, at, &reply, None, None).unwrap();
@@ -642,6 +645,7 @@ mod tests {
             answers: false,
             tells: false,
             from: None,
+            question: None,
             edited_by: Vec::new(),
         };
         store::put(&sql, at, &reply, None, lane).unwrap();
@@ -957,6 +961,7 @@ mod tests {
                 answers: false,
                 tells: false,
                 from: None,
+                question: None,
                 edited_by: Vec::new(),
             };
             sql.execute_batch("BEGIN").unwrap();

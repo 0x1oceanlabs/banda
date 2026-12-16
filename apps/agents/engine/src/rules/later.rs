@@ -178,6 +178,7 @@ mod tests {
             answers: false,
             tells: false,
             from: None,
+            question: None,
         }
     }
 
