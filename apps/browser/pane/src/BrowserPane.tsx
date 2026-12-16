@@ -825,7 +825,7 @@ function Browser({
         )}
         {machine !== undefined && (
           <YourFiles
-            given={watch.given}
+            given={told.given}
             machine={at?.named.name ?? "its machine"}
           />
         )}

@@ -269,10 +269,10 @@ impl Tabs {
 
     /// Lets go of `tab`: it is no machine's tab any more.
     fn forget(&self, tab: u32) {
-        self.files.forget([tab]);
         if self.state().tabs.remove(&tab).is_some() {
             self.relisted();
         }
+        self.files.forget([tab]);
     }
 
     /// The machine's tabs of `project`, whose profile is in `profile`, as

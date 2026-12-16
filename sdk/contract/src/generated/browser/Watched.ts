@@ -2,6 +2,7 @@
 import type { Chooser } from "./Chooser";
 import type { Dialog } from "./Dialog";
 import type { Driving } from "./Driving";
+import type { GivenFile } from "./GivenFile";
 import type { Handed } from "./Handed";
 import type { Question } from "./Question";
 import type { WatchEnd } from "./WatchEnd";
@@ -75,7 +76,12 @@ chooser?: Chooser,
  * the dialog or the chooser under: said with one, as a page a
  * dialog stops may send no frame to name it.
  */
-watch?: number, } | { "kind": "typing", on: boolean, } | { "kind": "copied", text: string, } | { "kind": "ended", why: WatchEnd, 
+watch?: number, 
+/**
+ * The files of the Person's device given the tab, each whole,
+ * in their order (#3678): they go as the tab closes.
+ */
+given?: Array<GivenFile>, } | { "kind": "typing", on: boolean, } | { "kind": "copied", text: string, } | { "kind": "ended", why: WatchEnd, 
 /**
  * It in words.
  */

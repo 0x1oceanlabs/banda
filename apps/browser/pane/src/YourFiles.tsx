@@ -3,6 +3,7 @@
  * Pane's bar (#3618): where they are on the tab's machine, each copied as
  * a path, and that they go as the tab does.
  */
+import type { GivenFile } from "@banda/contract/browser"
 import { Button } from "@banda/ui/components/button"
 import {
   DropdownMenu,
@@ -17,18 +18,17 @@ import { toast } from "@banda/ui/components/sonner"
 import { copyText } from "@banda/ui/lib/clipboard"
 import { FileIcon, FileUpIcon } from "lucide-react"
 import { Fragment } from "react"
-import type { GivenFile } from "./given"
 
 /** The files given the tab, once there is one. */
 export function YourFiles({
   given,
   machine,
 }: {
-  given: readonly GivenFile[]
+  given: readonly GivenFile[] | undefined
   /** The name of the tab's machine. */
   machine: string
 }) {
-  if (!given.length) return null
+  if (!given?.length) return null
   // The tab's folder, which holds a folder for each file, of a machine
   // with either slash.
   const up = (path: string) =>

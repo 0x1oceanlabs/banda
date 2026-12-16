@@ -1117,7 +1117,8 @@ banda_kernel::methods! {
         /// no setting for Agents stops them; a window's tab shows itself.
         /// It also says the Question that asks for a site, the Agent the
         /// Person stopped, the Agent that handed them the tab, whether
-        /// the page's focus is where one types, and what they copied.
+        /// the page's focus is where one types, what they copied, and the
+        /// files of their device given the tab, each once it is whole.
         stream watch(Watch) -> Watched, Read;
         /// The Project's machine tabs as they change, for the Person's
         /// Pane to show each without watching it (ADR 0132; #2030): the

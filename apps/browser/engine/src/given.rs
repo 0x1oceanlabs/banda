@@ -2,15 +2,18 @@
 //! (#3618): a picture they paste there, a file they drop from their file
 //! manager. Their bytes come from the window a piece at a time into a
 //! folder of the tab's own, out of every Project, which this module alone
-//! writes; it goes as the tab goes, and at the engine's start, as no tab
-//! outlives the engine.
+//! owns; it goes as the tab goes, and at the engine's start, as no tab
+//! outlives the engine. Each watch of the tab says which are whole
+//! (#3678).
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use banda_kernel::{Call, Refusal};
+use banda_system::host::pieces::{self, PIECE};
+use banda_system::host::remove_all;
 use serde::{Deserialize, Serialize};
+use tokio::sync::watch;
 use ts_rs::TS;
 
 const MB: u64 = 1024 * 1024;
@@ -18,8 +21,6 @@ const MB: u64 = 1024 * 1024;
 pub const FILE: u64 = 50 * MB;
 /// The most the files given a tab's pages hold together.
 pub const TAB: u64 = 200 * MB;
-/// The most a piece carries, as Files' carry has it.
-const PIECE: usize = 512 * 1024;
 
 /// What `browser.put_file` takes: a piece of a file of the Person's
 /// device for the pages of a machine's tab.
@@ -31,7 +32,7 @@ pub struct PutFile {
     /// gives the page the file by it (`given`).
     pub job: String,
     /// The file's own name, which the page hears: the engine keeps only
-    /// its last part, and a name the tab has taken gets a number.
+    /// its last part.
     pub name: String,
     /// The byte of the file the piece starts at: the first is 0, each
     /// next one where the one before ended.
@@ -39,6 +40,25 @@ pub struct PutFile {
     pub at: u64,
     /// The piece, base64: 512 KiB at most.
     pub data: String,
+    /// Whether it is the file's last: an input gives a page only a file
+    /// whose last piece came, and a watch says only that one. Left out,
+    /// as by a window older than #3678, each piece is taken for it.
+    #[serde(default = "yes")]
+    #[ts(as = "Option<bool>", optional)]
+    pub last: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// A file of the Person's device given a machine's tab, whole.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "browser/")]
+pub struct GivenFile {
+    pub name: String,
+    /// Its whole path on the tab's machine.
+    pub path: String,
 }
 
 /// The folder of the files given each tab, and which file each job is.
@@ -46,21 +66,35 @@ pub struct PutFile {
 pub(crate) struct Given {
     /// None in a Banda, or a test, that keeps no such files.
     folder: Option<PathBuf>,
-    jobs: Mutex<HashMap<(u32, String), PathBuf>>,
+    /// In the order their first pieces came.
+    jobs: Mutex<Vec<Job>>,
+    /// Counts each time a tab's whole files may be others than before.
+    changed: watch::Sender<u64>,
+}
+
+/// A file given `tab`, by the window's name for it.
+struct Job {
+    tab: u32,
+    job: String,
+    path: PathBuf,
+    /// Whether its last piece came.
+    whole: bool,
+}
+
+impl Job {
+    fn is(&self, tab: u32, job: &str) -> bool {
+        self.tab == tab && self.job == job
+    }
 }
 
 impl Given {
     /// The files given tabs in `folder`. What is there now is of tabs of
     /// an engine before this one, all gone: it goes.
     pub fn in_folder(folder: PathBuf) -> Given {
-        if let Err(error) = std::fs::remove_dir_all(&folder)
-            && error.kind() != std::io::ErrorKind::NotFound
-        {
-            tracing::warn!("could not empty {}: {error}", folder.display());
-        }
+        remove(&folder);
         Given {
             folder: Some(folder),
-            jobs: Mutex::default(),
+            ..Given::default()
         }
     }
 
@@ -71,8 +105,7 @@ impl Given {
 
     /// Keeps a piece of the file `put.job` for the tab: its first makes
     /// the file under its own name in a folder of the job's in the tab's.
-    /// Answers the file's whole path. The rule is `files.take_piece`'s,
-    /// and the shared piece keeper of #3597 is to take it over.
+    /// Answers the file's whole path.
     pub async fn put(&self, put: PutFile) -> Result<String, Refusal> {
         use base64::Engine as _;
         let folder = (self.of_tab(put.tab))
@@ -87,45 +120,81 @@ impl Given {
             .then(|| base64::engine::general_purpose::STANDARD.decode(&put.data))
             .ok_or_else(|| Refusal::invalid("A piece is 512 KiB at most."))?
             .map_err(|_| Refusal::invalid("A piece is base64."))?;
-        let key = (put.tab, put.job.clone());
-        let known = self.jobs.lock().unwrap().get(&key).cloned();
-        let kept = tokio::task::spawn_blocking(move || {
-            keep(&folder, &put.job, known, &put.name, put.at, &piece)
-        })
-        .await
-        .map_err(|_| Refusal::internal())?;
-        // A file refused is given again whole, under another job.
-        let mut jobs = self.jobs.lock().unwrap();
-        let kept = kept.inspect_err(|_| drop(jobs.remove(&key)))?;
-        let path = kept.to_string_lossy().into_owned();
-        jobs.insert(key, kept);
-        Ok(path)
+        let (tab, job) = (put.tab, put.job);
+        let path = {
+            let mut jobs = self.jobs.lock().unwrap();
+            match jobs.iter().find(|of| of.is(tab, &job)) {
+                Some(known) => known.path.clone(),
+                None => {
+                    let path = folder.join(&job).join(safe(&put.name)?);
+                    jobs.push(Job {
+                        tab,
+                        job: job.clone(),
+                        path: path.clone(),
+                        whole: false,
+                    });
+                    path
+                }
+            }
+        };
+        let file = path.clone();
+        tokio::task::spawn_blocking(move || keep(&folder, &file, put.at, &piece))
+            .await
+            .map_err(|_| Refusal::internal())?
+            .inspect_err(|_| self.refuse(tab, &job))?;
+        if put.last {
+            (self.jobs.lock().unwrap().iter_mut())
+                .filter(|of| of.is(tab, &job))
+                .for_each(|of| of.whole = true);
+            self.tell();
+        }
+        Ok(path.to_string_lossy().into_owned())
+    }
+
+    /// The file `job` of `tab` is refused, and goes: it is given again
+    /// whole, under another job.
+    fn refuse(&self, tab: u32, job: &str) {
+        (self.jobs.lock().unwrap()).retain(|of| !of.is(tab, job));
+        self.tell();
+        clear(self.of_tab(tab).map(|folder| folder.join(job)));
+    }
+
+    fn tell(&self) {
+        self.changed.send_modify(|changes| *changes += 1);
+    }
+
+    /// Tells of each time a tab's whole files may be others than before.
+    pub fn changes(&self) -> watch::Receiver<u64> {
+        self.changed.subscribe()
+    }
+
+    /// The files given `tab`, each whole, in their order.
+    pub fn whole(&self, tab: u32) -> Vec<GivenFile> {
+        let jobs = self.jobs.lock().unwrap();
+        (jobs.iter().filter(|of| of.tab == tab && of.whole))
+            .map(|Job { path, .. }| GivenFile {
+                name: (path.file_name().unwrap_or_default().to_string_lossy()).into_owned(),
+                path: path.to_string_lossy().into_owned(),
+            })
+            .collect()
     }
 
     /// The whole path of the file `job` gave `tab`, for its page.
     pub fn path(&self, tab: u32, job: &str) -> Result<String, Refusal> {
         let jobs = self.jobs.lock().unwrap();
-        let path = jobs.get(&(tab, job.to_owned())).ok_or_else(|| {
-            Refusal::not_found("That file was not given this tab: give it again.")
-        })?;
-        Ok(path.to_string_lossy().into_owned())
+        let given = (jobs.iter())
+            .find(|of| of.is(tab, job) && of.whole)
+            .ok_or_else(|| {
+                Refusal::not_found("That file was not given this tab: give it again.")
+            })?;
+        Ok(given.path.to_string_lossy().into_owned())
     }
 
     /// The tabs `tabs` are gone: so are the files given them.
     pub fn forget(&self, tabs: impl IntoIterator<Item = u32>) {
         let tabs: Vec<u32> = tabs.into_iter().collect();
-        self.jobs
-            .lock()
-            .unwrap()
-            .retain(|(of, _), _| !tabs.contains(of));
-        for tab in tabs {
-            if let Some(folder) = self.of_tab(tab)
-                && let Err(error) = std::fs::remove_dir_all(&folder)
-                && error.kind() != std::io::ErrorKind::NotFound
-            {
-                tracing::warn!("could not remove {}: {error}", folder.display());
-            }
-        }
+        (self.jobs.lock().unwrap()).retain(|of| !tabs.contains(&of.tab));
+        clear(tabs.into_iter().filter_map(|tab| self.of_tab(tab)));
     }
 }
 
@@ -141,8 +210,15 @@ impl crate::machine::Machine {
     /// the machine's tab `put.tab`: only the Person who may act there
     /// gives one, never an Agent. Answers the file's whole path there.
     pub(crate) async fn put_file(&self, call: &Call, put: PutFile) -> Result<String, Refusal> {
-        self.actor(call, put.tab)?;
-        self.tabs.files.put(put).await
+        let (tab, job) = (put.tab, put.job.clone());
+        self.actor(call, tab)?;
+        let path = self.tabs.files.put(put).await?;
+        // A tab closed meanwhile let its files go before this piece came.
+        if let Err(closed) = self.actor(call, tab) {
+            self.tabs.files.refuse(tab, &job);
+            return Err(closed);
+        }
+        Ok(path)
     }
 }
 
@@ -157,74 +233,58 @@ fn safe(name: &str) -> Result<String, Refusal> {
     if let Some(why) = banda_system::host::refused_name(name) {
         return Err(Refusal::invalid(why));
     }
-    let mut parts = Path::new(name).components();
-    match (parts.next(), parts.next()) {
-        (Some(std::path::Component::Normal(_)), None) => Ok(name.to_owned()),
-        _ => Err(Refusal::invalid("A file given a page has a name.")),
+    match name {
+        "" | "." | ".." => Err(Refusal::invalid("A file given a page has a name.")),
+        _ => Ok(name.to_owned()),
     }
 }
 
-/// Writes `piece` at `at` of the file `known` is, or, for the first
-/// piece, of a new file named `name`, made safe, in the folder of `job`
-/// in the tab's, `tab`; answers where it is. A piece kept already is
-/// kept; one after the next is refused, and a file refused goes.
-fn keep(
-    tab: &Path,
-    job: &str,
-    known: Option<PathBuf>,
-    name: &str,
-    at: u64,
-    piece: &[u8],
-) -> Result<PathBuf, Refusal> {
-    use std::io::Write as _;
-    let failed = |error: std::io::Error| {
-        Refusal::new(
-            banda_kernel::Code::Internal,
-            format!("The file could not be kept: {error}."),
-        )
-    };
-    let gone = |file: &Path| std::fs::remove_dir_all(file.parent().unwrap_or(file));
-    let grows = piece.len() as u64;
-    let (file, mut open) = match (known, at) {
-        (None, 0) => {
-            let file = tab.join(job).join(safe(name)?);
-            std::fs::create_dir_all(tab.join(job)).map_err(failed)?;
-            let open = std::fs::OpenOptions::new()
-                .append(true)
-                .create_new(true)
-                .open(&file);
-            (file, open.map_err(failed)?)
-        }
-        (Some(file), at) if at + grows <= size(&file) => return Ok(file),
-        (Some(file), at) if size(&file) == at => {
-            let open = std::fs::OpenOptions::new().append(true).open(&file);
-            (file, open.map_err(failed)?)
-        }
-        (known, _) => {
-            known.as_deref().map(gone);
-            return Err(Refusal::conflict(
-                "That piece is not the next one: give the file again.",
-            ));
-        }
-    };
-    let named = file.file_name().unwrap_or_default().to_string_lossy();
-    let written = if at + grows > FILE {
-        Err(Refusal::invalid(format!(
-            "{named} is over {} MB: it goes to no page yet.",
+/// Keeps `piece` at byte `at` of `file`, in its tab's folder `tab`,
+/// within both bounds.
+fn keep(tab: &Path, file: &Path, at: u64, piece: &[u8]) -> Result<(), Refusal> {
+    let end = at.saturating_add(piece.len() as u64);
+    if end > FILE {
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        return Err(Refusal::invalid(format!(
+            "{name} is over {} MB: it goes to no page yet.",
             FILE / MB
-        )))
-    } else if held(tab) + grows > TAB {
-        Err(Refusal::invalid(format!(
+        )));
+    }
+    if held(tab) + end.saturating_sub(size(file)) > TAB {
+        return Err(Refusal::invalid(format!(
             "This tab holds {} MB of your files already. Close it to free them.",
             TAB / MB
-        )))
-    } else {
-        open.write_all(piece).map_err(failed)
-    };
-    if written.is_err() {
-        let _ = gone(&file);
+        )));
     }
-    written.map(|()| file)
+    match pieces::keep(file, at, piece) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(Refusal::conflict(
+            "That piece is not the next one: give the file again.",
+        )),
+        Err(error) => Err(Refusal::new(
+            banda_kernel::Code::Internal,
+            format!("The file could not be kept: {error}."),
+        )),
+    }
+}
+
+/// Removes `folders` in a thread of its own: Windows may hold one for
+/// seconds, as a program that read it ends, and who lets go of a tab
+/// waits for none.
+fn clear(folders: impl IntoIterator<Item = PathBuf>) {
+    let folders: Vec<PathBuf> = folders.into_iter().collect();
+    if !folders.is_empty() {
+        std::thread::spawn(move || folders.iter().for_each(|folder| remove(folder)));
+    }
+}
+
+/// Removes `folder` and all in it, where it is there.
+fn remove(folder: &Path) {
+    if let Err(error) = remove_all(folder)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!("could not remove {}: {error}", folder.display());
+    }
 }
 
 fn size(file: &Path) -> u64 {

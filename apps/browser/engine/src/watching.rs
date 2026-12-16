@@ -3,8 +3,9 @@
 //! paces them (`apps/browser/driver/src/watch.ts`); this hands them on,
 //! with the watch's id for the ack, and adds what only the engine knows:
 //! whether the tab's Agent waits for the Person's say on the page's site,
-//! and in which Question (`asks.rs`); and the Agent the Person stopped
-//! there, or the one that handed them the tab (`machine.rs`).
+//! and in which Question (`asks.rs`); the Agent the Person stopped
+//! there, or the one that handed them the tab (`machine.rs`); and the
+//! files of their device given the tab (`given.rs`).
 //!
 //! A stream has no way back, so the ack is a call, `browser.watched`. A
 //! watch ends as its stream is dropped: the driver is told, and stops
@@ -14,6 +15,7 @@
 use crate::acting::{Handed, Question};
 use crate::asks::Asks;
 use crate::driver::{Driver, STOPPED_WATCHED};
+use crate::given::GivenFile;
 use crate::machine::{Tabs, Waits};
 use crate::{LISTING, site};
 use serde::{Deserialize, Serialize};
@@ -106,7 +108,7 @@ pub enum Watched {
         /// `agents.answer` answers: `once`, `always` or `deny`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
-        question: Option<Question>,
+        question: Option<Box<Question>>,
         /// The Agent the Person stopped in this tab, by its id, until
         /// they let it drive again.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -134,6 +136,11 @@ pub enum Watched {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         watch: Option<u32>,
+        /// The files of the Person's device given the tab, each whole,
+        /// in their order (#3678): they go as the tab closes.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[ts(as = "Option<Vec<GivenFile>>", optional)]
+        given: Vec<GivenFile>,
     },
     /// Whether the page's focus is where one types: a text field, or
     /// text one may edit. First when it is, and as it changes: a phone's
@@ -221,15 +228,16 @@ pub(crate) async fn follow(
         hears.send(said).await.map_err(|_| Gone)
     };
     let (mut asked, mut waited) = (asks.changes(), tabs.changes());
+    let mut gave = tabs.files.changes();
     let (mut driving, mut url) = (None::<Driving>, String::new());
     // The page's dialog and file chooser, as the driver said them with
     // who drives.
     let mut showing = (None::<Box<crate::Dialog>>, None::<Box<crate::Chooser>>);
     // Whether the driver said who drives yet: no state is said before.
     let mut stated = false;
-    // The site its Agent's Task asks for, with its Question, and who
-    // waits in the tab, as last said.
-    let mut waiting = (None::<(String, Question)>, Waits::default());
+    // The site its Agent's Task asks for, with its Question, who waits in
+    // the tab, and the files given it, as last said.
+    let mut waiting = (None::<(String, Question)>, Waits::default(), Vec::new());
     let asks_now =
         |driving: &Option<Driving>, url: &str| asked_for(&asks, (tab, driving.as_ref()), url);
     let gone: Result<(), Gone> = async {
@@ -238,6 +246,7 @@ pub(crate) async fn follow(
                 event = told.recv() => event,
                 Ok(()) = asked.changed() => Some(Value::Null),
                 Ok(()) = waited.changed() => Some(Value::Null),
+                Ok(()) = gave.changed() => Some(Value::Null),
                 () = hears.closed() => return Err(Gone),
             };
             let Some(mut event) = event else {
@@ -277,22 +286,27 @@ pub(crate) async fn follow(
                     _ => tracing::warn!("the browser's driver told a watch what is no event"),
                 }
             }
-            let now = (asks_now(&driving, &url), tabs.waits(tab));
+            let now = (
+                asks_now(&driving, &url),
+                tabs.waits(tab),
+                tabs.files.whole(tab),
+            );
             if state || (stated && now != waiting) {
                 waiting = now;
-                let (asking, Waits { stopped, handed }) = waiting.clone();
+                let (asking, Waits { stopped, handed }, given) = waiting.clone();
                 let (asks, question) = asking.unzip();
                 let driver = driving.clone();
                 let (dialog, chooser) = showing.clone();
                 say(&Watched::State {
                     driver,
                     asks,
-                    question,
+                    question: question.map(Box::new),
                     stopped,
                     handed,
                     watch: (dialog.is_some() || chooser.is_some()).then_some(watch),
                     dialog,
                     chooser,
+                    given,
                 })
                 .await?;
             }
