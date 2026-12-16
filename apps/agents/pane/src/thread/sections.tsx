@@ -57,8 +57,15 @@ const SLOP = 4
 export type Section = { id: string; label?: string; holds?: ReactNode }
 
 /** A section held by the pointer: the drawn ones in the order it makes,
- * and where on it the pointer is, from its top. */
-type Held = { id: string; ids: string[]; grip: number; y: number }
+ * where on it the pointer is, from its top, and what it was taken from:
+ * the order, and the pointer's place once the card was as it is. */
+type Held = {
+  id: string
+  ids: string[]
+  grip: number
+  y: number
+  from: { ids: string[]; y: number }
+}
 
 /** The sections the card draws, by their elements: those that hold
  * something in this Task. */
@@ -72,24 +79,31 @@ const drawnIn = (card: HTMLElement | null) =>
 const idOf = (section: HTMLElement) => section.dataset.section!
 
 /** The details' layout, and the way to write it. What was written stands
- * until the file says anything else than it did, or a while. */
+ * until the file says it, or a while: of two writes one after the other,
+ * the first that lands does not undo the second. */
 function useLayout(run: WindowApi["run"] | undefined) {
   // An engine from before it says none.
   const file: DetailsLayout | undefined = useFile(AGENTS_FILE).details
-  const said = JSON.stringify(file)
-  const [pending, setPending] = useState<{
-    layout: DetailsLayout
-    over: string
-  } | null>(null)
+  const [pending, setPending] = useState<DetailsLayout | null>(null)
+  const [seen, setSeen] = useState(file)
+  if (seen !== file) {
+    setSeen(file)
+    if (
+      pending &&
+      file &&
+      sameOrder(pending.order, file.order) &&
+      sameOrder(pending.hidden, file.hidden)
+    )
+      setPending(null)
+  }
   useEffect(() => {
     if (!pending) return
     const late = setTimeout(() => setPending(null), 3000)
     return () => clearTimeout(late)
   }, [pending])
-  const written = pending?.over === said ? pending.layout : undefined
-  const { order, hidden } = written ?? file ?? { order: [], hidden: [] }
+  const { order, hidden } = pending ?? file ?? { order: [], hidden: [] }
   const write = (next: Partial<DetailsLayout>) => {
-    setPending({ layout: { order, hidden, ...next }, over: said })
+    setPending({ order, hidden, ...next })
     run?.(ARRANGE, {
       ...(next.order && { order: next.order.join(" ") }),
       ...(next.hidden && { hidden: next.hidden.join(" ") }),
@@ -116,6 +130,18 @@ export function DetailsSections({
   const [arranged, setArranged] = useState(false)
   const pressed = useRef<{ id: string; grip: number; y: number }>(null)
   const [held, setHeld] = useState<Held | null>(null)
+  // The same at once: a quick flick lets go before the next draw.
+  const holding = useRef<Held>(null)
+  const hold = (next: Held | null) => {
+    holding.current = next
+    setHeld(next)
+  }
+  useEffect(() => {
+    if (held) return
+    holding.current = null
+    pressed.current = null
+  }, [held])
+  const late = useLate()
 
   const byId = new Map(sections.map((one) => [one.id, one]))
   const known = inOrder(
@@ -146,7 +172,6 @@ export function DetailsSections({
     refocus.current = true
     setArranged(false)
     setHeld(null)
-    pressed.current = null
   }
   // A key that asks for a row ends it, as a head alone has no rows.
   if (arranged && opening !== null) {
@@ -166,8 +191,10 @@ export function DetailsSections({
 
   /** Where `from` goes with the pointer at `y`: before the first other one
    * whose middle is under it. By the layout, which a move in play does
-   * not change. */
+   * not change. Hardly moved it stays, though the card folded under it. */
   const over = (from: Held, y: number): Held => {
+    if (Math.abs(y - from.from.y) < SLOP)
+      return { ...from, ids: from.from.ids, y }
     const top = card.current!.getBoundingClientRect().top
     const drawn = drawnIn(card.current)
     const others = drawn.filter((one) => idOf(one) !== from.id)
@@ -192,9 +219,9 @@ export function DetailsSections({
     pressed.current = { id: idOf(section), grip, y: event.clientY }
   }
   const onPointerMove = (event: PointerEvent) => {
-    if (held) return setHeld(over(held, event.clientY))
-    // Let go outside the card, it is no press any more.
-    if ((event.buttons & 1) === 0) pressed.current = null
+    // Let go where the card did not hear it, it is held no more.
+    if ((event.buttons & 1) === 0) return release()
+    if (holding.current) return hold(over(holding.current, event.clientY))
     const press = pressed.current
     if (!press || Math.abs(event.clientY - press.y) < SLOP) return
     // From here the moves are the card's, wherever the pointer goes, and
@@ -202,13 +229,17 @@ export function DetailsSections({
     card.current!.setPointerCapture(event.pointerId)
     if (!arranged) arrange()
     const ids = drawnIn(card.current).map(idOf)
-    setHeld({ id: press.id, ids, grip: press.grip, y: event.clientY })
+    const y = event.clientY
+    const from = { ids, y: arranged ? press.y : y }
+    hold({ id: press.id, ids, grip: press.grip, y, from })
   }
-  const onPointerUp = (event: PointerEvent) => {
+  /** Lets go of it, at `y` or where it was last. */
+  const release = (y?: number) => {
     pressed.current = null
-    if (!held) return
-    setHeld(null)
-    write(over(held, event.clientY).ids)
+    const was = holding.current
+    if (!was) return
+    hold(null)
+    write(y === undefined ? was.ids : over(was, y).ids)
   }
 
   // The held one follows the pointer from the place it would take, which
@@ -219,9 +250,13 @@ export function DetailsSections({
   useLayoutEffect(() => {
     const before = tops.current
     tops.current = new Map()
-    if (!arranged || !card.current) return
+    if (!card.current) return
+    const drawn = drawnIn(card.current)
+    // Edit details may end with one held.
+    if (!arranged) return drawn.forEach((one) => (one.style.transform = ""))
     const top = card.current.getBoundingClientRect().top
-    for (const one of drawnIn(card.current)) {
+    const slide = slideOf(card.current)
+    for (const one of drawn) {
       const id = idOf(one)
       const was = before.get(id)
       if (id === heldId && heldY !== null) {
@@ -239,13 +274,13 @@ export function DetailsSections({
       }
       one.style.transform = ""
       tops.current.set(id, one.offsetTop)
-      if (was === undefined || was === one.offsetTop || still()) continue
+      if (was === undefined || was === one.offsetTop || !slide) continue
       one.animate(
         [
           { transform: `translateY(${was - one.offsetTop}px)` },
           { transform: "none" },
         ],
-        { duration: 200, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }
+        slide
       )
     }
   })
@@ -276,10 +311,10 @@ export function DetailsSections({
       tabIndex={-1}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
+      onPointerUp={(event) => release(event.clientY)}
       onPointerCancel={() => {
         pressed.current = null
-        setHeld(null)
+        hold(null)
       }}
       onContextMenu={(event) => {
         // A dialog a section opened is not in the card, though its events
@@ -297,6 +332,7 @@ export function DetailsSections({
       }}
       className={cn(
         "relative flex flex-col outline-none",
+        arranged && "select-none",
         "not-has-[>section:not(:empty),>[data-none]]:hidden"
       )}
     >
@@ -358,27 +394,51 @@ export function DetailsSections({
         )
       })}
       {/* Not where a section shows. A section that shows may hold nothing
-          now, so it does not say that all are hidden. */}
-      {!arranged && here.length > shown.length && (
-        <div
-          data-none=""
-          className="flex items-center gap-2 px-2 text-meta text-muted-foreground [section:not(:empty)~&]:hidden"
-        >
-          <span className="min-w-0 flex-1">Some sections are hidden</span>
-          <Button variant="ghost" size="xs" onClick={arrange}>
-            Edit details
-          </Button>
-        </div>
-      )}
+          now, so it does not say that all are hidden, and as a Task opens
+          it may hold nothing yet. */}
+      {!arranged &&
+        here.length > shown.length &&
+        (late || shown.length === 0) && (
+          <div
+            data-none=""
+            className="flex items-center gap-2 px-2 text-meta text-muted-foreground [section:not(:empty)~&]:hidden"
+          >
+            <span className="min-w-0 flex-1">Some sections are hidden</span>
+            <Button variant="ghost" size="xs" onClick={arrange}>
+              Edit details
+            </Button>
+          </div>
+        )}
     </div>
   )
 }
 
-/** Whether nothing is to move: the Person's `[motion] off`, or less motion
- * asked of the system. */
-const still = () =>
-  document.documentElement.hasAttribute("data-still") ||
-  matchMedia("(prefers-reduced-motion: reduce)").matches
+/** Whether it was drawn a while ago, when what its sections hold came. */
+function useLate() {
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    const after = setTimeout(() => setLate(true), 1000)
+    return () => clearTimeout(after)
+  }, [])
+  return late
+}
+
+/** How a section slides to its place, by the look's tokens; none where
+ * nothing is to move: the Person's `[motion] off`, or less motion asked of
+ * the system. */
+function slideOf(card: HTMLElement): KeyframeAnimationOptions | null {
+  if (
+    document.documentElement.hasAttribute("data-still") ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  )
+    return null
+  const look = getComputedStyle(card)
+  const dur = look.getPropertyValue("--dur")
+  return {
+    duration: parseFloat(dur) * (dur.trim().endsWith("ms") ? 1 : 1000),
+    easing: look.getPropertyValue("--ease").trim(),
+  }
+}
 
 /** A section's ⋯: hide it, move it by one, or edit them all. */
 function More({
