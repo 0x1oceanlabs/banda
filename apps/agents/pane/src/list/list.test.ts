@@ -367,6 +367,38 @@ test("a Thread that waits on a fact, or no longer, has the list read again, and 
   expect(applyThreads(one, ended).tasks[0]!.latest?.into_wait).toBe(true)
 })
 
+test("a waiting message changed, taken back or put in a turn of its own has its Thread's row read again (#3820)", () => {
+  const on = (kind: string, payload: object, subject = "t1") =>
+    event(kind, payload, { author: person, subject })
+  const edited = { item: "m1", text: "fix the test" }
+  const queued = { turn: "u2", message: "m1" }
+  const withdrawn = { turn: "u2", state: "withdrawn" }
+  for (const [kind, payload] of [
+    ["message.edited", edited],
+    ["turn.queued", queued],
+    ["turn.ended", withdrawn],
+  ] as const) {
+    const heard = on(kind, payload)
+    expect([kind, readsAgain(one, heard)]).toEqual([kind, true])
+    expect([kind, rowOf(heard)]).toEqual([kind, "t1"])
+    expect([kind, readsAgain(one, on(kind, payload, "t9"))]).toEqual([
+      kind,
+      false,
+    ])
+    expect(THREADS_FILTER.kinds).toContain(kind)
+  }
+  // A turn that ran and ended, the list follows by itself.
+  expect(readsAgain(one, on("turn.ended", { turn: "u1", state: "done" }))).toBe(
+    false
+  )
+  // Nor does a turn its own Agent's notice opened, or one a restart cut.
+  const own = event("turn.queued", queued, {
+    author: { kind: "agent", id: "a1" },
+    subject: "t1",
+  })
+  expect(readsAgain(one, own)).toBe(false)
+})
+
 test("a Thread its Person deleted leaves the list, wherever it stood (ADR 0098, decision 14)", () => {
   const deleted = (thread: string) =>
     event("thread.deleted", { thread }, { author: person, subject: thread })

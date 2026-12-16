@@ -17,6 +17,7 @@
 //! its text is where it is in the message's own, which a snippet shows.
 
 use crate::model::{ItemId, ThreadId};
+use crate::store::SHOWN;
 use banda_kernel::{Error, WeakModuleProject};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -83,22 +84,22 @@ const LEAD: usize = 20;
 const OPEN: char = '\u{2}';
 const CLOSE: char = '\u{3}';
 
-/// Each message as the index keeps it: its text, `ё` as `е`, under its
-/// item's rowid, beside the item's ID; a row the rowid had is replaced.
-/// A message the Thread shows nowhere is left out, as the Pane's
-/// `withdrawn` in `thread/state.ts` hides it: one in no turn, whose own
-/// turns a Person all took back before any ran it. So is a sub-agent's,
-/// an entry of its lane, which `agents.task` leaves out (ADR 0103,
-/// decision 8), so a hit always names an entry its Thread shows. A
-/// condition on `agents_items` follows it, after `AND`.
-const ROWS: &str = "INSERT OR REPLACE INTO agents_search (rowid, text, item)
-    SELECT rowid, replace(replace(json_extract(body, '$.text'), 'ё', 'е'), 'Ё', 'Е'), id
-    FROM agents_items WHERE json_extract(body, '$.kind') = 'message' AND sub IS NULL
-    AND (turn IS NOT NULL
-        OR NOT EXISTS (SELECT 1 FROM agents_turns t WHERE t.thread = agents_items.thread
-            AND t.message = agents_items.id AND t.state = 'withdrawn')
-        OR EXISTS (SELECT 1 FROM agents_turns t WHERE t.thread = agents_items.thread
-            AND t.message = agents_items.id AND t.state != 'withdrawn'))";
+/// Writes into the index each message its Thread shows that `which`, a
+/// condition on `agents_items` with `values`, picks: its text, `ё` as `е`,
+/// under its item's rowid, beside the item's ID; a row the rowid had is
+/// replaced. A sub-agent's is left out, an entry of its lane, which
+/// `agents.task` leaves out (ADR 0103, decision 8), so a hit always names
+/// an entry its Thread shows.
+fn write(sql: &Connection, which: &str, values: impl rusqlite::Params) -> Result<(), Error> {
+    let written = format!(
+        "INSERT OR REPLACE INTO agents_search (rowid, text, item)
+         SELECT rowid, replace(replace(json_extract(body, '$.text'), 'ё', 'е'), 'Ё', 'Е'), id
+         FROM agents_items WHERE json_extract(body, '$.kind') = 'message' AND sub IS NULL
+         AND {SHOWN} AND {which}"
+    );
+    sql.execute(&written, values)?;
+    Ok(())
+}
 
 /// The best message of each Thread that holds every word, `?1`, the best
 /// first, at most `?2`: by FTS5's rank, then the latest. `item` names the
@@ -124,15 +125,13 @@ const SEARCH: &str = "WITH best AS (
 /// a message its Thread shows, in place of what the index kept of it.
 pub fn index(sql: &Connection, item: ItemId) -> Result<(), Error> {
     unindex(sql, "?1", params![item])?;
-    sql.execute(&format!("{ROWS} AND id = ?1"), params![item])?;
-    Ok(())
+    write(sql, "id = ?1", params![item])
 }
 
 /// Writes each message of the Thread into the index: a fork's, which its
 /// items and turns were copied into.
 pub fn index_thread(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
-    sql.execute(&format!("{ROWS} AND thread = ?1"), params![thread])?;
-    Ok(())
+    write(sql, "thread = ?1", params![thread])
 }
 
 /// Takes the items `items` lists out of the index, before they leave
@@ -172,10 +171,7 @@ pub fn fill(sql: &Connection, batch: u32) -> Result<bool, Error> {
         |row| row.get(0),
     )?;
     let floor = floor.unwrap_or(0);
-    sql.execute(
-        &format!("{ROWS} AND rowid >= ?1 AND rowid < ?2"),
-        params![floor, below],
-    )?;
+    write(sql, "rowid >= ?1 AND rowid < ?2", params![floor, below])?;
     sql.execute("UPDATE agents_backfill SET below = ?1", params![floor])?;
     Ok(floor > 0)
 }

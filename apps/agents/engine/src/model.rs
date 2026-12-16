@@ -351,6 +351,9 @@ impl Opener {
     /// no reply: no Task waits for the end of such a turn.
     pub const NO_REPLY: [Opener; 2] = [Opener::Answered, Opener::Tell];
 
+    /// The openers whose message is a notice of Banda's ([`Self::by_notice`]).
+    pub const BY_NOTICE: [Opener; 2] = [Opener::ByItself, Opener::Told];
+
     /// The Agent went on by itself between turns.
     pub fn by_itself(self) -> bool {
         self == Opener::ByItself
@@ -360,7 +363,7 @@ impl Opener {
     /// Agent: the Agent's own turn, or one Banda opened by telling it. It
     /// is not tried again, as the window works out from the notice.
     pub fn by_notice(self) -> bool {
-        matches!(self, Opener::ByItself | Opener::Told)
+        Self::BY_NOTICE.contains(&self)
     }
 
     /// It is a Person's word: it may join the turn that runs and let a
