@@ -345,8 +345,8 @@ pub struct LimitsFailed {
 
 banda_kernel::id!(
     /// One window of one account's limit, from when it starts to when it
-    /// starts anew: the same ID on every machine the account is signed in
-    /// on, so a Person is told of it once (#3449).
+    /// starts anew: the same ID from every entry and machine the account
+    /// is signed in on, so a Person is told of it once (#3449).
     LimitId,
     export_to = "harnesses/"
 );
@@ -355,13 +355,12 @@ impl LimitId {
     /// The window `window` of `account`, which starts again at `resets_at`:
     /// to the nearest ten minutes, as two reads say it some moments apart.
     pub(crate) fn of(account: &str, window: &str, resets_at: Option<i64>) -> LimitId {
+        /// The namespace of these IDs: it never changes.
+        const LIMITS: uuid::Uuid = uuid::uuid!("24db9043-e06f-4945-9505-9c5d200b6be0");
         const APART: i64 = 10 * 60 * 1000;
         let resets = resets_at.map(|at| (at + APART / 2).div_euclid(APART));
-        let text = format!("banda limit\n{account}\n{window}\n{resets:?}");
-        LimitId(uuid::Uuid::new_v5(
-            &uuid::Uuid::NAMESPACE_OID,
-            text.as_bytes(),
-        ))
+        let text = format!("{account}\n{window}\n{resets:?}");
+        LimitId(uuid::Uuid::new_v5(&LIMITS, text.as_bytes()))
     }
 }
 
