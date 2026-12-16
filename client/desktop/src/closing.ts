@@ -270,10 +270,10 @@ export function quitAsking<R>(asker: Asker<R>): Effect.Effect<void, never, R> {
   })
 }
 
-/** How long Banda waits for its parts to close as it quits: over the
- * longest a part may take, the engine's on Windows (30 seconds, then the
- * kill; engine.ts). */
-export const CLOSES = "45 seconds"
+/** How long Banda waits for its parts to close as it quits. They close
+ * one after another, each child with 5 seconds before its kill; on
+ * Windows the engine is one of them, with 30 of its own (engine.ts). */
+export const CLOSES = process.platform === "win32" ? "60 seconds" : "15 seconds"
 
 /**
  * Closes main's parts as Banda quits (`dispose`, its runtime's), and ends
