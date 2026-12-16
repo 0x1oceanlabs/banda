@@ -28,6 +28,7 @@ import {
   firstThread,
   FREE,
   layoutOf,
+  loadACore,
   newTerminal,
   newTile,
   openNew,
@@ -267,6 +268,19 @@ const PHASES: Record<string, string[]> = {
   ],
 }
 
+/** The ms a phase's middle key is drawn within on GitHub's runners, with
+ * room over the most it took in 276 runs of `ci`, near and far: the focus
+ * 14.5, a workspace 25, a Pane opened 32, the others 11 (#2640). */
+const MIDDLE = {
+  width: 16,
+  maximize: 16,
+  focus: 20,
+  [HIDDEN]: 16,
+  move: 16,
+  workspace: 33,
+  open: 50,
+}
+
 /** What a phase measured: each key, React's drawings and the steps. */
 type Measured = {
   keys: Reading["keys"]
@@ -393,7 +407,7 @@ for (const latency of [0, 150]) {
       const open = keysOf(opening.filter((k) => k.code === "KeyN"))!
       const close = keysOf(opening.filter((k) => k.code === "KeyW"))!
       const counted = [
-        ...tiling.map((phase) => ({
+        ...[...tiling, HIDDEN].map((phase) => ({
           phase,
           keys: keysOf(measured[phase].keys)!,
         })),
@@ -415,17 +429,29 @@ for (const latency of [0, 150]) {
       // only told, as the plan's §8.11 has them, a soft gate. The frames
       // late above hold either way. A close is only told: its commit lets
       // a Tile go in the key's own task, and takes longer than 16 (#894).
+      // GitHub's runners are neither at rest nor alike, and their slowest
+      // keys say so, but each phase's middle key does not (#2640): that
+      // one is held there, at any load, and the slowest only told.
       const all = keysOf(tiling.flatMap((phase) => measured[phase].keys))!
-      const loaded = busy()
-      const slow = slowed()
-      if (!loaded && !slow) {
+      const runner = process.env.CI
+        ? `a runner at load ${loadACore().toFixed(2)} a core`
+        : undefined
+      const why = runner ?? busy() ?? slowed()
+      if (why)
+        test.info().annotations.push({
+          type: "slowest keys",
+          description: `${why}, not gated: tiling keys p95 ${all.p95} ms, open p95 ${open.p95} ms`,
+        })
+      else {
         expect(all.p95, "tiling keys: key to drawn p95").toBeLessThanOrEqual(16)
         expect(open.p95, "open: key to drawn p95").toBeLessThanOrEqual(50)
-      } else
-        test.info().annotations.push({
-          type: loaded ? "busy" : "slowed",
-          description: `${[loaded, slow].filter(Boolean).join(", ")}, not gated: tiling keys p95 ${all.p95} ms, open p95 ${open.p95} ms`,
-        })
+      }
+      if (runner)
+        for (const [phase, ms] of Object.entries(MIDDLE))
+          expect(
+            counted.find((one) => one.phase === phase)!.keys.p50,
+            `${phase}: key to drawn, the middle key`
+          ).toBeLessThanOrEqual(ms)
       test.info().annotations.push({
         type: "close",
         description: `close p95 ${close.p95} ms, not gated in ms`,
