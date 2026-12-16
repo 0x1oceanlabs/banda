@@ -258,7 +258,7 @@ fn end(
         into_wait: crate::waits::into_wait(tx.sql(), turn.id)?,
     };
     emit(tx, author, turn.thread, &ended)?;
-    crate::memory::ended(tx, turn)?;
+    crate::memory::ended(tx, turn, state)?;
     if state == TurnState::Done {
         crate::titles::after_first(tx, turn.thread)?;
     }

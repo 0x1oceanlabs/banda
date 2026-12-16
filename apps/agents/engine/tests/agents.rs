@@ -20001,8 +20001,26 @@ async fn an_arc_takes_its_memory_where_it_moves_and_back() {
     work.move_to(person, &plain, home.project).await.unwrap();
     assert_eq!(read(&memory(&home, &plain)), None);
 
+    // It moves as its turn ends: the log has that turn's line, here or
+    // there, whichever comes first (#3721).
+    work.finish(Some(&arc), "once more").await;
     work.move_to(person, &arc, home.project).await.unwrap();
     assert_eq!(read(&at_home).unwrap(), "# Kept\n- the word is heron\n");
+    let logged = || {
+        let days = [&at_work, &at_home].map(|folder| std::fs::read_dir(folder.join("log")));
+        let mut days = days.into_iter().flatten().flatten().flatten();
+        days.any(|day| {
+            let said = std::fs::read_to_string(day.path()).unwrap_or_default();
+            said.contains("\"keep it in mind\", your Person: You said: ")
+        })
+    };
+    for _ in 0..200 {
+        if logged() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(logged());
     // Written over there, and shorter, it comes back as it is now.
     std::fs::write(at_home.join("MEMORY.md"), "# Kept\n").unwrap();
     home.move_to(person, &arc, work.project).await.unwrap();

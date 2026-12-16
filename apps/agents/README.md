@@ -81,8 +81,9 @@ PR.
   Person's or Banda's word. As each of its turns ends, Banda adds a line
   to `log/<date>.md`: when, what opened the turn, and the first line of
   the reply: the effect `arc-log`, queued where a turn's end is written
-  (`writer.rs`), whoever opened it, so the turn never waits for it. Its
-  topic files are the Agent's. A Task made an Arc is told where its
+  (`writer.rs`), whoever opened it, so the turn never waits for it. The
+  effect has the line whole, so it is written though the Arc moved since.
+  Its topic files are the Agent's. A Task made an Arc is told where its
   Memory is before its next message, as its running session was told
   nothing. Banda reads and writes there name by name through no link
   (`host::read_beneath`, `write_beneath`), and a file that is missing,
@@ -90,11 +91,13 @@ PR.
   move or backup carries it, and so does an Arc's own move
   (`memory::take`, #3627), to another Project or machine: whole, but for
   links and what is deeper than `host::copy_beneath` goes, in place of
-  what an earlier stay of the Arc's left there. A Memory says in
-  `.carried` which states of it were carried, by a hash of each: what an
-  earlier stay left goes beneath `moves/`, to the sweep, only where it is
-  one of them. One that was carried nowhere, as an engine from before
-  #3627 leaves it, is kept beside the Arc's folder, as
+  what an earlier stay of the Arc's left there. A file beside the folder,
+  `memory/arcs/<arc>.carried`, says which states of the Memory were
+  carried, by a hash of each: what an earlier stay left goes beneath
+  `moves/`, to the sweep, only where it is one of them, and the lines of
+  its log that the one that came lacks are added to that. So it goes too
+  where the Agent deleted its whole folder since (#3721). One that was
+  carried nowhere, as an engine from before #3627 leaves it, is kept beside the Arc's folder, as
   `memory/arcs/<arc>.earlier-<ID>/`, and the Arc's sessions in that
   Project are told so; Banda never removes it. A copy that fails puts
   back what was there. An engine that dies before the copy ends puts
