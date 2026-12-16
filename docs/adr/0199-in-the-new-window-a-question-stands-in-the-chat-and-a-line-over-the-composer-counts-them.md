@@ -24,7 +24,7 @@ new window: the first (row 55 of the decisions of
 
 1. **A Question that waits is a card in the chat, where it was asked**
    (_decided_): who asks and how long ago, what, and its answers with their
-   keys. A sub-agent's stands there too, with its own sign. Answered, it is
+   keys. A sub-agent's stands there too, and says who asks. Answered, it is
    what it was before: a line, or its sub-agent's row.
 
 2. **One line over the composer counts them while any waits**
@@ -38,8 +38,8 @@ new window: the first (row 55 of the decisions of
 4. **A message still says no to the Agent's own Question** (_decided_), as
    today.
 
-5. **The keys answer only what is in sight** (our default, and Roma's to
-   change). Docked, a Question was always in sight, so Enter and Esc
+5. **The keys answer only what is in sight** (the build's default, passed
+   by central 2026-12-16; Roma's to change). Docked, a Question was always in sight, so Enter and Esc
    answered it from anywhere in the Pane. In the chat it may be scrolled
    away, and Enter could allow what nobody read. So:
    - they answer the Question in sight, with its answers; of several, the
@@ -47,6 +47,12 @@ new window: the first (row 55 of the decisions of
      keys.
    - With none in sight, Enter in an empty composer brings the first into
      sight and answers nothing, and Esc does what it does with none open.
+
+6. **Two things differ from the prototype** (the build's default, passed by
+   central 2026-12-16; Roma's to change). A sub-agent's Question has the
+   sign its row has, a triangle in the colour of what waits, as Banda gives
+   no sub-agent a colour of its own. And the chat stops 64 px above the
+   Question it goes to, not 24, as its edge fades there.
 
 ## What follows
 
