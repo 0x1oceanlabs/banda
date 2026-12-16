@@ -56,6 +56,10 @@ pub struct Decision {
     pub on: Option<String>,
     /// The answers it offered, by name.
     pub answers: Vec<String>,
+    /// The one its Agent would choose.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pick: Option<String>,
     /// Open, answered, or closed unanswered.
     pub state: QuestionState,
     /// The answer the Person chose, by its name.
@@ -107,15 +111,16 @@ fn read_most(
                 answered_at,
                 about,
                 on,
+                app,
                 ..
             } = item.body
             else {
                 return None;
             };
             let form = form.unwrap_or_default();
-            let answers = (own_asks::rows(&form).unwrap_or_default().iter())
-                .map(|row| row.name.clone())
-                .collect();
+            let offered = own_asks::offered(app.as_deref(), &form)?;
+            let answers = offered.answers.iter().map(|&name| name.to_owned());
+            let (answers, pick) = (answers.collect(), offered.pick.map(str::to_owned));
             let (chosen, words) = match answer.as_deref() {
                 Some(answer) => own_asks::chosen(&form, answer, values.as_ref()),
                 None => (None, None),
@@ -128,6 +133,7 @@ fn read_most(
                 about,
                 on,
                 answers,
+                pick,
                 state,
                 answer: chosen.map(str::to_owned),
                 words: words.map(str::to_owned),
