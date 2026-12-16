@@ -125,15 +125,17 @@ export function DetailsSections({
   )
 
   // The card holds the focus, so Esc ends it, and stops no turn; and after,
-  // as the button that ended it has gone.
-  const hold = () => card.current?.focus({ preventScroll: true })
-  const arrange = () => {
-    setArranged(true)
-    hold()
-  }
+  // as the button that ended it has gone. Once drawn, so a menu it started
+  // from, which goes with the focus, has gone first.
+  const was = useRef(false)
+  useEffect(() => {
+    if (arranged === was.current) return
+    was.current = arranged
+    card.current?.focus({ preventScroll: true })
+  }, [arranged])
+  const arrange = () => setArranged(true)
   const done = () => {
     setArranged(false)
-    hold()
     setHeld(null)
     pressed.current = null
   }
