@@ -19607,7 +19607,7 @@ async fn an_arc_takes_its_memory_where_it_moves_and_back() {
 
     // An engine from before #3627 left all of it where it was, and the Arc
     // began a new one here. It moves back by this engine, by either road:
-    // what it left is kept, where no sweep comes, and it is told of it.
+    // what it left is kept, where no sweep comes.
     let kept = |folder: &Path, text: &str| {
         let beside = std::fs::read_dir(folder.parent().unwrap()).unwrap();
         let mut beside = beside.map(|entry| entry.unwrap().path());
@@ -19623,12 +19623,6 @@ async fn an_arc_takes_its_memory_where_it_moves_and_back() {
     home.move_to(person, &arc, work.project).await.unwrap();
     assert_eq!(read(&at_work).unwrap(), "# Thin\n");
     assert!(kept(&at_work, "# All it knew\n"));
-    let told = work.call(person, "agents.told", json!({ "thread": arc }));
-    let told = told.await.unwrap().to_string();
-    assert!(
-        told.contains("the Memory of an earlier stay of yours"),
-        "{told}"
-    );
 
     alone(&at_home, "# All it knew at home\n");
     alone(&at_work, "# Thin at work\n");
