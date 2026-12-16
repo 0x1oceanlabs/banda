@@ -132,3 +132,56 @@ test("Quick Look steps through a reply's picture, table and diagram on ← →, 
       .filter({ has: page.getByRole("heading", { name: "Table" }) })
   ).toHaveCount(1)
 })
+
+test("in the new window, a block kept from Quick Look, by its button or ↵, is a tab beside its Agent (#2742)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { thread, composer } = await firstThread(page)
+  await composer.fill(
+    [
+      "Two blocks:",
+      "| A | B |\n|---|---|\n| 1 | 2 |",
+      "```mermaid\ngraph TD; A-->B\n```",
+      "That is all.",
+    ].join("\n\n")
+  )
+  await composer.press("Enter")
+  await expect(
+    thread.getByRole("img", { name: "Mermaid chart" }).last()
+  ).toBeVisible()
+  window.banda("act", "window.next")
+  const card = page.locator("[data-next-card]")
+  const looks = card
+    .locator("[data-quotable]")
+    .last()
+    .getByRole("button", { name: "Quick Look", exact: true })
+  const peek = page.locator("[data-peek]")
+  const tab = (name: string) => card.getByRole("tab", { name, exact: true })
+
+  await looks.nth(0).focus()
+  await page.keyboard.press("Space")
+  await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
+  await page.keyboard.press("Enter")
+  await expect(peek).toBeHidden()
+  await expect(tab("Table")).toHaveAttribute("aria-selected", "true")
+  // The Agent stays at the left: its reply and its composer.
+  await expect(looks.nth(1)).toBeVisible()
+
+  // Stepped to in Quick Look, the next one joins the same Task.
+  await looks.nth(0).focus()
+  await page.keyboard.press("Space")
+  await page.keyboard.press("ArrowRight")
+  await expect(peek).toHaveAttribute("aria-label", "Quick Look: Diagram")
+  await peek.getByRole("button", { name: "Open as Pane" }).click()
+  await expect(peek).toBeHidden()
+  await expect(tab("Diagram")).toHaveAttribute("aria-selected", "true")
+  await expect(looks.nth(1)).toBeVisible()
+  await page.screenshot({ path: "test-results/thread-look-kept-next.png" })
+
+  // Kept already, it comes to the front and is no second tab.
+  await looks.nth(0).focus()
+  await page.keyboard.press("Space")
+  await page.keyboard.press("Enter")
+  await expect(tab("Table")).toHaveAttribute("aria-selected", "true")
+  await expect(tab("Table")).toHaveCount(1)
+})

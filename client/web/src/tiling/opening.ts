@@ -294,8 +294,10 @@ export function openingFrom(
  * again in this one, beside its Agent. The card has no row to show the
  * Person going there, so going would read as "+ took me to another
  * Task". Two Tasks in one folder share that Diff; each in a Copy of its
- * own has its own. The Group's road alone, as the card's + and a
- * Thread's opens take it; a Pane in no Group opens as `openingFrom`.
+ * own has its own. A Task is the one there is, wherever it stands: it
+ * leads its own Group and is never shown twice. The Group's road alone, as
+ * the card's +, a Thread's opens and what a click in it runs take it; a
+ * Pane in no Group opens as `openingFrom`.
  */
 export function openingHere(
   workspaces: Workspaces,
@@ -306,8 +308,11 @@ export function openingHere(
   place?: Place
 ): Step {
   const group = groupOf(workspaces, from)
-  if ((place !== undefined && place !== "group") || group === undefined)
-    return openingFrom(workspaces, project, pane, placing, from, place)
+  const away =
+    (place !== undefined && place !== "group") ||
+    group === undefined ||
+    groupedOf(pane)
+  if (away) return openingFrom(workspaces, project, pane, placing, from, place)
   const wanted = { project, pane }
   const shown = entries(workspaces).filter((entry) =>
     samePane(entry, wanted, identityOf)

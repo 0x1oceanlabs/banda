@@ -65,8 +65,15 @@ type OpenHow = NonNullable<Parameters<WindowApi["open"]>[2]> & {
 
 /** What the window's own actions can change: its parts, more than a
  * module's get (`WindowApi`), and what the Tiling's take (`Tiling`). */
-export type Shell = Omit<WindowApi, "open" | "run"> & {
+export type Shell = Omit<WindowApi, "open" | "peek" | "run"> & {
   open: (pane: PaneState, project?: ProjectId, how?: OpenHow) => void
+  /** As `WindowApi.peek`; with `from`, the tile a click asked it in, which
+   * what peeks is kept beside (`clickedIn`). */
+  peek: (
+    pane: PaneState | null,
+    project?: ProjectId,
+    how?: NonNullable<Parameters<WindowApi["peek"]>[2]> & { from?: string }
+  ) => void
   /** As `WindowApi.run`; with `from`, as a click in that tile asks it
    * (`clickedIn`). */
   run: (action: string, args?: Args, from?: string) => void
@@ -123,6 +130,8 @@ function clickedIn(shell: Shell, from: string): Shell {
     ...shell,
     open: (pane, project, how) =>
       shell.open(pane, project, { from, via: "click", ...how }),
+    // Kept from Quick Look, it opens as from this tile too.
+    peek: (pane, project, how) => shell.peek(pane, project, { from, ...how }),
     // An action it runs in turn, as `file.attach` a Task's, runs so too.
     run: (action, args, by) => shell.run(action, args, by ?? from),
   }
