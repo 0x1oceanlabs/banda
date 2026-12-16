@@ -20551,6 +20551,7 @@ async fn an_account_near_its_end_wakes_an_arc_once_though_several_projects_run_o
     let view = home.until(&arc, |v| !warned(v).is_empty()).await;
     let said = warned(&view).remove(0);
     assert!(said.contains("which starts anew"), "{said}");
+    assert!(said.ends_with("to ask for itself."), "whole: {said}");
     let itself = arc.as_str().unwrap();
     assert!(!said.contains(itself), "a Task, not the Arc: {said}");
     assert!(
