@@ -79,10 +79,6 @@ pub fn holds(path: &Path) -> bool {
     path.starts_with(arcs())
 }
 
-/// What ends the name of the file beside an Arc's folder that is its
-/// Memory's [`Mark`].
-const CARRIED: &str = ".carried";
-
 /// What is known of an Arc's Memory that was carried. It goes along with the
 /// Memory, and stays where that was; and it is there still when the Agent
 /// deleted the whole folder (#3721).
@@ -119,11 +115,8 @@ const EARLIER: &str = ".earlier-";
 /// [`copy_beneath`] goes, in place of what an earlier stay of its left
 /// there. That one comes back if the copy fails; else:
 ///
-/// - it was carried on from there ([`CARRIED`]), so what comes is that one
-///   gone on, be it that its Agent deleted all of it: the lines its log got
-///   since, as the last turn's that came after the Memory went, are added
-///   to the one in `from` first, and it stays in the folder `aside` makes,
-///   which is swept;
+/// - it went on as what comes ([`went_on`]), be it that its Agent deleted
+///   all of it since: it stays in the folder `aside` makes, which is swept;
 /// - it was not, as an engine from before this left it: it is the only one
 ///   there is, so it is kept beside its place ([`EARLIER`]) and the Arc is
 ///   told of it ([`told`]). Banda never removes it.
@@ -200,9 +193,10 @@ fn went_on(from: &Path, to: &Path, arc: ThreadId, mark: &Mark) -> bool {
 }
 
 impl Mark {
-    /// Where `arc`'s is, beneath the Project's data.
+    /// Where `arc`'s is, beneath the Project's data: beside its folder,
+    /// which its Agent may delete.
     fn path(arc: ThreadId) -> PathBuf {
-        arcs().join(format!("{arc}{CARRIED}"))
+        arcs().join(format!("{arc}.carried"))
     }
 
     /// The one of `arc`'s Memory in `data`: one that is not there, or
@@ -314,15 +308,21 @@ fn add_day(from: &Path, to: &Path, day: &Path, known: usize) -> io::Result<()> {
         return copy_beneath(from, to, &[day.to_owned()]);
     }
     let (more, has) = (read_day(from, day)?, read_day(to, day)?);
-    let [more, got] = [&more, &has].map(|day| day.get(known..).unwrap_or_default());
-    let got: HashSet<&[u8]> = got.split(|&byte| byte == b'\n').collect();
-    let lacks =
-        (more.split(|&byte| byte == b'\n')).filter(|line| !line.is_empty() && !got.contains(line));
-    let lacks: Vec<&[u8]> = lacks.collect();
+    let got: HashSet<&[u8]> = past(&has, known).collect();
+    let lacks: Vec<&[u8]> = (past(&more, known))
+        .filter(|line| !got.contains(line))
+        .collect();
     if lacks.is_empty() {
         return Ok(());
     }
-    write_day(to, day, &has, &lacks)
+    write_day(to, day, has.clone(), &lacks)
+}
+
+/// The lines of a day's `bytes` past the first `known`.
+fn past(bytes: &[u8], known: usize) -> impl Iterator<Item = &[u8]> {
+    let past = bytes.get(known..).unwrap_or_default();
+    past.split(|&byte| byte == b'\n')
+        .filter(|line| !line.is_empty())
 }
 
 /// The log's `day` in `data`, empty when there is none; one past
@@ -337,8 +337,7 @@ fn read_day(data: &Path, day: &Path) -> io::Result<Vec<u8>> {
 
 /// Writes the log's `day` in `data`, which `has` some lines, with `more`
 /// after them, whole or not at all.
-fn write_day(data: &Path, day: &Path, has: &[u8], more: &[&[u8]]) -> io::Result<()> {
-    let mut has = has.to_vec();
+fn write_day(data: &Path, day: &Path, mut has: Vec<u8>, more: &[&[u8]]) -> io::Result<()> {
     if !has.is_empty() && !has.ends_with(b"\n") {
         has.push(b'\n');
     }
@@ -629,7 +628,7 @@ async fn append(data: &Path, Line { arc, date, line }: Line) -> io::Result<()> {
     );
     crate::images::blocking(move || {
         let _writes = WRITES.lock().unwrap_or_else(PoisonError::into_inner);
-        write_day(&data, &day, &read_day(&data, &day)?, &[line.as_bytes()])
+        write_day(&data, &day, read_day(&data, &day)?, &[line.as_bytes()])
     })
     .await
 }
@@ -740,6 +739,23 @@ mod tests {
         assert_eq!(by(Opener::Requeue, Some("Central")), "Task \"Central\"");
     }
 
+    /// What holds it all, an Arc, two Projects' data and a folder for what
+    /// is set aside, and the Arc's folder in each Project.
+    fn stays() -> (tempfile::TempDir, ThreadId, [PathBuf; 3], [PathBuf; 2]) {
+        let (root, arc) = (tempfile::tempdir().unwrap(), arc());
+        let folders = ["a", "b", "aside"].map(|name| root.path().join(name));
+        for folder in &folders {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        let in_each = [&folders[0], &folders[1]].map(|data| data.join(own(arc)));
+        (root, arc, folders, in_each)
+    }
+
+    /// Where nothing may be set aside.
+    fn none() -> io::Result<PathBuf> {
+        panic!("nothing to set aside")
+    }
+
     /// What is in `folder`'s file `name`, if it is there.
     fn read(folder: &Path, name: &str) -> Option<String> {
         std::fs::read_to_string(folder.join(name)).ok()
@@ -747,20 +763,14 @@ mod tests {
 
     #[test]
     fn a_memory_that_went_on_takes_the_place_of_what_it_was() {
-        let root = tempfile::tempdir().unwrap();
-        let [a, b, aside] = ["a", "b", "aside"].map(|name| root.path().join(name));
-        std::fs::create_dir_all(&b).unwrap();
-        std::fs::create_dir_all(&aside).unwrap();
-        let arc = arc();
-        let (in_a, in_b) = (a.join(own(arc)), b.join(own(arc)));
+        let (root, arc, [a, b, aside], [in_a, in_b]) = stays();
         // None to take: nothing is made.
-        std::fs::create_dir_all(&a).unwrap();
-        take(&a, &b, arc, || panic!("nothing to set aside")).unwrap();
+        take(&a, &b, arc, none).unwrap();
         assert!(!b.join("memory").exists());
         write(&in_a.join("MEMORY.md"), b"the index, long as it was\n");
         write(&in_a.join("gone.md"), b"a topic it let go of since");
         write(&in_a.join("log/2026-12-15.md"), b"- a line\n");
-        take(&a, &b, arc, || panic!("nothing to set aside")).unwrap();
+        take(&a, &b, arc, none).unwrap();
         assert_eq!(read(&in_b, "log/2026-12-15.md").unwrap(), "- a line\n");
         // The last turn's line came after the Memory went; and there it is
         // written over, shorter.
@@ -794,20 +804,15 @@ mod tests {
     /// what it left here goes, and does not come back (#3721).
     #[test]
     fn a_memory_deleted_whole_where_it_went_stays_deleted_as_it_comes_back() {
-        let root = tempfile::tempdir().unwrap();
-        let [a, b, aside] = ["a", "b", "aside"].map(|name| root.path().join(name));
-        std::fs::create_dir_all(&b).unwrap();
-        std::fs::create_dir_all(&aside).unwrap();
-        let arc = arc();
-        let (in_a, in_b) = (a.join(own(arc)), b.join(own(arc)));
+        let (root, arc, [a, b, aside], [in_a, in_b]) = stays();
         write(&in_a.join("MEMORY.md"), b"let go of\n");
         write(&in_a.join("log/2026-12-15.md"), b"- let go of\n");
-        take(&a, &b, arc, || panic!("nothing to set aside")).unwrap();
+        take(&a, &b, arc, none).unwrap();
         std::fs::remove_dir_all(&in_b).unwrap();
         // Through a third place, as the artefact a machine packs.
         let packed = root.path().join("packed");
         std::fs::create_dir_all(&packed).unwrap();
-        take(&b, &packed, arc, || panic!("nothing to set aside")).unwrap();
+        take(&b, &packed, arc, none).unwrap();
         write(&in_a.join("log/2026-12-15.md"), b"- let go of\n- late\n");
         take(&packed, &a, arc, || Ok(aside.clone())).unwrap();
         assert_eq!(read(&in_a, "MEMORY.md"), None);
@@ -817,7 +822,7 @@ mod tests {
         assert!(aside.join(arc.to_string()).join("MEMORY.md").is_file());
         // What was carried nowhere is not touched by one deleted elsewhere.
         write(&in_a.join("MEMORY.md"), b"written since\n");
-        take(&b, &a, arc, || panic!("it stays")).unwrap();
+        take(&b, &a, arc, none).unwrap();
         assert_eq!(read(&in_a, "MEMORY.md").unwrap(), "written since\n");
     }
 
@@ -825,16 +830,11 @@ mod tests {
     /// the Memory went, and there the Arc had turns of its own (#3721).
     #[test]
     fn a_day_both_logs_went_on_has_the_lines_of_both() {
-        let root = tempfile::tempdir().unwrap();
-        let [a, b, aside] = ["a", "b", "aside"].map(|name| root.path().join(name));
-        std::fs::create_dir_all(&b).unwrap();
-        std::fs::create_dir_all(&aside).unwrap();
-        let arc = arc();
-        let (in_a, in_b) = (a.join(own(arc)), b.join(own(arc)));
+        let (_root, arc, [a, b, aside], [in_a, in_b]) = stays();
         let day = "log/2026-12-16.md";
         write(&in_a.join("MEMORY.md"), b"one\n");
         write(&in_a.join(day), b"- 10:00, same\n");
-        take(&a, &b, arc, || panic!("nothing to set aside")).unwrap();
+        take(&a, &b, arc, none).unwrap();
         write(
             &in_a.join(day),
             b"- 10:00, same\n- 10:00, same\n- 10:01, late\n",
@@ -859,14 +859,8 @@ mod tests {
     /// where it was: that is no earlier stay to tell of (#3721).
     #[test]
     fn a_first_line_written_once_the_arc_was_gone_joins_its_log() {
-        let root = tempfile::tempdir().unwrap();
-        let [a, b, aside] = ["a", "b", "aside"].map(|name| root.path().join(name));
-        for folder in [&a, &b, &aside] {
-            std::fs::create_dir_all(folder).unwrap();
-        }
-        let arc = arc();
-        let (in_a, in_b) = (a.join(own(arc)), b.join(own(arc)));
-        take(&a, &b, arc, || panic!("nothing to take")).unwrap();
+        let (_root, arc, [a, b, aside], [in_a, in_b]) = stays();
+        take(&a, &b, arc, none).unwrap();
         write(&in_a.join("log/2026-12-15.md"), b"- first\n");
         write(&in_b.join("MEMORY.md"), b"one\n");
         // What its Agent put in a folder there is its own, not Banda's log.
@@ -876,7 +870,7 @@ mod tests {
         assert_eq!(read(&in_a, "MEMORY.md").unwrap(), "one\n");
         assert_eq!(read(&in_a, "log/2026-12-15.md").unwrap(), "- first\n");
         write(&in_a.join("log/notes/plan.md"), b"another\n");
-        take(&b, &a, arc, || panic!("it is kept")).unwrap();
+        take(&b, &a, arc, none).unwrap();
         let kept = &earlier(&a, arc)[0];
         assert_eq!(read(kept, "log/notes/plan.md").unwrap(), "another\n");
     }
@@ -885,14 +879,9 @@ mod tests {
     /// where no sweep comes, and the move is not refused.
     #[test]
     fn an_earlier_stay_whose_log_cannot_be_added_is_kept() {
-        let root = tempfile::tempdir().unwrap();
-        let [a, b, aside] = ["a", "b", "aside"].map(|name| root.path().join(name));
-        std::fs::create_dir_all(&b).unwrap();
-        std::fs::create_dir_all(&aside).unwrap();
-        let arc = arc();
-        let (in_a, in_b) = (a.join(own(arc)), b.join(own(arc)));
+        let (_root, arc, [a, b, aside], [in_a, in_b]) = stays();
         write(&in_a.join("MEMORY.md"), b"one\n");
-        take(&a, &b, arc, || panic!("nothing to set aside")).unwrap();
+        take(&a, &b, arc, none).unwrap();
         write(&in_a.join("log/2026-12-16.md"), b"- late\n");
         let full = vec![b'x'; LOG_MOST as usize + 1];
         write(&in_b.join("log/2026-12-16.md"), &full);
@@ -908,16 +897,12 @@ mod tests {
     /// Memory where it was, and back by this one.
     #[test]
     fn a_memory_that_was_carried_nowhere_is_kept_beside_the_one_that_comes() {
-        let root = tempfile::tempdir().unwrap();
-        let [a, b] = ["a", "b"].map(|name| root.path().join(name));
-        let arc = arc();
-        let (in_a, in_b) = (a.join(own(arc)), b.join(own(arc)));
+        let (root, arc, [a, b, aside], [in_a, in_b]) = stays();
         write(&in_a.join("MEMORY.md"), b"all it knew\n");
         write(&in_a.join("topics/heron.md"), b"a bird\n");
         write(&in_a.join("log/2026-12-14.md"), b"- there\n");
         write(&in_b.join("MEMORY.md"), b"a new, thin one\n");
-        let swept = || -> io::Result<PathBuf> { panic!("nothing goes where a sweep comes") };
-        take(&b, &a, arc, swept).unwrap();
+        take(&b, &a, arc, none).unwrap();
         assert_eq!(read(&in_a, "MEMORY.md").unwrap(), "a new, thin one\n");
         let [kept] = &earlier(&a, arc)[..] else {
             panic!("one is kept");
@@ -933,9 +918,7 @@ mod tests {
         assert!(!told(&b, arc).contains("earlier stay of yours"));
         // There and back by this engine, it is there still.
         std::fs::remove_dir_all(&in_b).unwrap();
-        take(&a, &b, arc, swept).unwrap();
-        let aside = root.path().join("aside");
-        std::fs::create_dir_all(&aside).unwrap();
+        take(&a, &b, arc, none).unwrap();
         take(&b, &a, arc, || Ok(aside)).unwrap();
         assert_eq!(earlier(&a, arc), std::slice::from_ref(kept));
         assert_eq!(read(kept, "MEMORY.md").unwrap(), "all it knew\n");
@@ -945,14 +928,9 @@ mod tests {
     /// where it goes on; the next one there finds what it left.
     #[test]
     fn a_memory_a_refused_move_left_is_known_for_what_it_was() {
-        let root = tempfile::tempdir().unwrap();
-        let [a, b, aside] = ["a", "b", "aside"].map(|name| root.path().join(name));
-        std::fs::create_dir_all(&b).unwrap();
-        std::fs::create_dir_all(&aside).unwrap();
-        let arc = arc();
-        let (in_a, in_b) = (a.join(own(arc)), b.join(own(arc)));
+        let (_root, arc, [a, b, aside], [in_a, in_b]) = stays();
         write(&in_a.join("MEMORY.md"), b"one\n");
-        take(&a, &b, arc, || panic!("nothing to set aside")).unwrap();
+        take(&a, &b, arc, none).unwrap();
         write(&in_a.join("MEMORY.md"), b"two\n");
         take(&a, &b, arc, || Ok(aside.clone())).unwrap();
         assert_eq!(read(&in_b, "MEMORY.md").unwrap(), "two\n");
@@ -966,7 +944,7 @@ mod tests {
         assert!(earlier(&b, arc).is_empty());
         // Written there by one that then left its Memory behind: unknown.
         write(&in_b.join("MEMORY.md"), b"three\n");
-        take(&a, &b, arc, || panic!("it is kept")).unwrap();
+        take(&a, &b, arc, none).unwrap();
         let [kept] = &earlier(&b, arc)[..] else {
             panic!("one is kept");
         };
@@ -975,16 +953,12 @@ mod tests {
 
     #[test]
     fn a_memory_not_copied_whole_is_not_marked_as_carried() {
-        let root = tempfile::tempdir().unwrap();
-        let [a, b] = ["a", "b"].map(|name| root.path().join(name));
-        std::fs::create_dir_all(&b).unwrap();
-        let arc = arc();
-        let (in_a, in_b) = (a.join(own(arc)), b.join(own(arc)));
+        let (_root, arc, [a, b, _], [in_a, in_b]) = stays();
         write(&in_a.join("MEMORY.md"), b"one\n");
         // Deeper than the copy goes.
         let deep: PathBuf = std::iter::repeat_n("in", 20).collect();
         write(&in_a.join(&deep).join("note.md"), b"deep");
-        take(&a, &b, arc, || panic!("nothing to set aside")).unwrap();
+        take(&a, &b, arc, none).unwrap();
         assert_eq!(read(&in_b, "MEMORY.md").unwrap(), "one\n");
         assert!(
             [&a, &b]
@@ -992,7 +966,7 @@ mod tests {
                 .all(|data| Mark::read(data, arc).states.is_empty())
         );
         // So what is left there is kept, with all it has.
-        take(&b, &a, arc, || panic!("it is kept")).unwrap();
+        take(&b, &a, arc, none).unwrap();
         let kept = &earlier(&a, arc)[0];
         assert_eq!(read(&kept.join(&deep), "note.md").unwrap(), "deep");
     }
@@ -1000,16 +974,11 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_link_or_the_systems_own_file_makes_no_memory_another() {
-        let root = tempfile::tempdir().unwrap();
-        let [a, b, aside] = ["a", "b", "aside"].map(|name| root.path().join(name));
-        std::fs::create_dir_all(&b).unwrap();
-        std::fs::create_dir_all(&aside).unwrap();
-        let arc = arc();
-        let in_a = a.join(own(arc));
+        let (root, arc, [a, b, aside], [in_a, _]) = stays();
         write(&in_a.join("topics/heron.md"), b"a bird\n");
         write(&in_a.join("log/2026-12-15.md"), b"- a line\n");
         std::os::unix::fs::symlink(root.path(), in_a.join("a link")).unwrap();
-        take(&a, &b, arc, || panic!("nothing to set aside")).unwrap();
+        take(&a, &b, arc, none).unwrap();
         for folder in ["", "topics", "log"] {
             write(&in_a.join(folder).join(SYSTEMS), b"Finder's");
         }
@@ -1029,10 +998,10 @@ mod tests {
         // nor does one in it, or what a Mac puts there.
         std::fs::create_dir_all(here.join("topics")).unwrap();
         write(&here.join(".DS_Store"), b"a Mac's");
-        take(&from, &to, arc, || panic!("nothing to set aside")).unwrap();
+        take(&from, &to, arc, none).unwrap();
         write(&here.join("log/2026-12-14.md"), b"- here\n");
         write(&here.join("log/2026-12-15.md"), b"- a new day\n");
-        take(&from, &to, arc, || panic!("nothing to set aside")).unwrap();
+        take(&from, &to, arc, none).unwrap();
         assert_eq!(read(&place, "MEMORY.md").unwrap(), "all it knew\n");
         // One past the bound comes whole where none is, and keeps back none.
         write(
@@ -1040,8 +1009,8 @@ mod tests {
             &vec![b'x'; LOG_MOST as usize + 1],
         );
         write(&here.join("log/2026-12-16.md"), b"- the next\n");
-        take(&from, &to, arc, || panic!("nothing to set aside")).unwrap();
-        take(&from, &to, arc, || panic!("nothing to set aside")).unwrap();
+        take(&from, &to, arc, none).unwrap();
+        take(&from, &to, arc, none).unwrap();
         assert!(place.join("log/2026-12-13.md").is_file());
         assert_eq!(read(&place, "log/2026-12-16.md").unwrap(), "- the next\n");
         let day = read(&place, "log/2026-12-14.md").unwrap();
@@ -1058,7 +1027,7 @@ mod tests {
         // With none there, the log comes as it is.
         let new = root.path().join("new");
         std::fs::create_dir_all(&new).unwrap();
-        take(&from, &new, arc, || panic!("nothing to set aside")).unwrap();
+        take(&from, &new, arc, none).unwrap();
         let came = new.join(own(arc));
         assert_eq!(read(&came, "log/2026-12-14.md").unwrap(), "- here\n");
     }
@@ -1069,7 +1038,7 @@ mod tests {
         let (from, to) = (root.path().join("from"), root.path().join("to"));
         write(&from.join("memory").join("arcs"), b"a file, not a folder");
         std::fs::create_dir_all(&to).unwrap();
-        take(&from, &to, arc(), || panic!("nothing to set aside")).unwrap();
+        take(&from, &to, arc(), none).unwrap();
         assert!(!to.join("memory").exists());
     }
 
@@ -1125,13 +1094,13 @@ mod tests {
         write(&out.join("arcs").join(arc.to_string()).join("x"), b"theirs");
         std::fs::create_dir_all(&to).unwrap();
         symlink(&out, to.join("memory")).unwrap();
-        let refused = take(&from, &to, arc, || panic!("nothing is set aside"));
+        let refused = take(&from, &to, arc, none);
         assert_eq!(refused.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
         assert!(out.join("arcs").join(arc.to_string()).join("x").is_file());
         // A link where the Memory to take is, or on the way, is none.
         let clean = root.path().join("clean");
         std::fs::create_dir_all(&clean).unwrap();
-        take(&to, &clean, arc, || panic!("nothing is set aside")).unwrap();
+        take(&to, &clean, arc, none).unwrap();
         assert!(!clean.join("memory").exists());
     }
 }
