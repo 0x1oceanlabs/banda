@@ -1634,31 +1634,16 @@ pub fn rewind(sql: &Connection, thread: ThreadId, turn: TurnId, now: i64) -> Res
 /// Another Thread's turn it asked or answered keeps naming it, as what
 /// happened there.
 pub fn delete_thread(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
-    const ITEMS: &str = "SELECT id FROM agents_items WHERE thread = ?1";
-    sql.execute(
-        &format!("UPDATE agents_images SET item = NULL WHERE item IN ({ITEMS})"),
-        params![thread],
-    )?;
-    // What it said is found nowhere (ADR 0098, decision 17).
-    search::unindex(sql, ITEMS, params![thread])?;
-    for each in [
-        "DELETE FROM agents_notices WHERE thread = ?1",
-        "DELETE FROM agents_waits WHERE thread = ?1",
-        "DELETE FROM agents_moves WHERE thread = ?1", // its move ends with it (#3700)
-        "DELETE FROM agents_told WHERE thread = ?1",
-        "DELETE FROM agents_items WHERE thread = ?1",
-        "DELETE FROM agents_subagents WHERE thread = ?1",
-        "DELETE FROM agents_crews WHERE thread = ?1",
-        "DELETE FROM agents_askers WHERE turn IN (SELECT id FROM agents_turns WHERE thread = ?1)",
-        "DELETE FROM agents_sent WHERE turn IN (SELECT id FROM agents_turns WHERE thread = ?1)",
-        "DELETE FROM agents_answers WHERE thread = ?1",
-        "DELETE FROM agents_turns WHERE thread = ?1",
-        "DELETE FROM agents_views WHERE thread = ?1", // each Person's marks of it (#3425)
-        "DELETE FROM agents_threads WHERE id = ?1",
-    ] {
-        sql.execute(each, params![thread])?;
+    for turns_of in ["agents_askers", "agents_sent"] {
+        sql.execute(
+            &format!(
+                "DELETE FROM {turns_of}
+                 WHERE turn IN (SELECT id FROM agents_turns WHERE thread = ?1)"
+            ),
+            params![thread],
+        )?;
     }
-    Ok(())
+    take_out(sql, thread, None)
 }
 
 /// Which turn an item belongs to, if any.
@@ -2992,29 +2977,43 @@ pub(crate) const THREAD_TABLES: [(&str, &str); 10] = [
     ("agents_views", "thread = ?1"),
 ];
 
-/// Takes `thread` out of the module's tables, every row of it, and its
-/// messages out of the index. The images its items carried wait from
-/// `now` as a draft's do, and go with the sweep unless an item left here
-/// names them, as a fork's.
+/// And which rows of a Thread are of no use where it goes, and go as it
+/// leaves: the waits [`THREAD_TABLES`] leaves out, its move's ask, and
+/// what its session was told.
+const THREAD_LEAVES: [(&str, &str); 3] = [
+    ("agents_waits", "thread = ?1"),
+    ("agents_moves", "thread = ?1"),
+    ("agents_told", "thread = ?1"),
+];
+
+/// Takes `thread`, which moved, out of the module's tables. The images its
+/// items carried wait from `now` as a draft's do, and go with the sweep
+/// unless an item left here names them, as a fork's. What is kept by its
+/// turns stays: who asked them from another Project, read again if it comes
+/// back, and the entries here that asked them.
 pub fn forget_thread(sql: &Connection, thread: ThreadId, now: i64) -> Result<(), Error> {
+    take_out(sql, thread, Some(now))
+}
+
+/// Takes `thread`'s rows out of [`THREAD_TABLES`] and [`THREAD_LEAVES`], and
+/// its messages out of the index. Its images wait for the sweep from `since`,
+/// or from when they were added.
+fn take_out(sql: &Connection, thread: ThreadId, since: Option<i64>) -> Result<(), Error> {
     const ITEMS: &str = "SELECT id FROM agents_items WHERE thread = ?1";
     sql.execute(
-        &format!("UPDATE agents_images SET item = NULL, added_at = ?2 WHERE item IN ({ITEMS})"),
-        params![thread, now],
+        &format!(
+            "UPDATE agents_images SET item = NULL, added_at = COALESCE(?2, added_at)
+             WHERE item IN ({ITEMS})"
+        ),
+        params![thread, since],
     )?;
+    // What it said is found nowhere (ADR 0098, decision 17).
     search::unindex(sql, ITEMS, params![thread])?;
-    for (table, whose) in THREAD_TABLES.iter().rev() {
+    for (table, whose) in THREAD_LEAVES.iter().chain(THREAD_TABLES.iter().rev()) {
         sql.execute(
             &format!("DELETE FROM {table} WHERE {whose}"),
             params![thread],
         )?;
-    }
-    // And what does not go with it: its move's ask, and the waits left here.
-    for each in [
-        "DELETE FROM agents_moves WHERE thread = ?1",
-        "DELETE FROM agents_waits WHERE thread = ?1",
-    ] {
-        sql.execute(each, params![thread])?;
     }
     Ok(())
 }
@@ -5093,6 +5092,66 @@ mod tests {
         assert_eq!(drop_unsent_images(&here, 6).unwrap().len(), 2);
         kept.insert(&here).unwrap();
         assert_eq!(ThreadRows::read(&here, other).unwrap(), Some(kept));
+    }
+
+    /// Moved away or deleted, a Task leaves no row in a table that names it,
+    /// but those here, each with its reason.
+    #[test]
+    fn a_thread_gone_leaves_no_row_in_a_table_that_names_it() {
+        const STAYS: [&str; 2] = [
+            "agents_left",     // where it went
+            "agents_watchers", // let go before it, each told (`waits::task_gone`)
+        ];
+        let sql = migrated();
+        let named = "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c
+             WHERE m.type = 'table' AND m.name LIKE 'agents_%' AND c.name = 'thread'";
+        let mut named = sql.prepare(named).unwrap();
+        let named = named.query_map([], |row| row.get::<_, String>(0)).unwrap();
+        let mut named: Vec<String> = named.collect::<rusqlite::Result<_>>().unwrap();
+        named.retain(|table| !STAYS.contains(&table.as_str()));
+        let rows = |table: &str| -> i64 {
+            let count = format!("SELECT COUNT(*) FROM {table}");
+            sql.query_row(&count, [], |row| row.get(0)).unwrap()
+        };
+        for moves in [true, false] {
+            let thread = a_whole_thread(&sql);
+            let told = SessionTold {
+                at: 1,
+                prompted: true,
+                words: 0,
+                project: None,
+            };
+            set_told(&sql, thread, &told, "Banda's words").unwrap();
+            let turn = turns(&sql, thread).unwrap()[0].id;
+            for row in [
+                "agents_waits (thread, source, subject, set_at) VALUES (?1, 'agents', ?2, 1)",
+                "agents_moves (thread, id, asked) VALUES (?1, ?2, '{}')",
+                "agents_held (thread, item, held, at) VALUES (?1, ?2, '{}', 1)",
+                "agents_answers (thread, turn) VALUES (?1, ?2)",
+                "agents_views (thread, person) VALUES (?1, ?2)",
+                "agents_crews (thread, turn, id, item, task, title, phases, agents, state, started_at)
+                 VALUES (?1, ?2, ?1, '', '', '', '[]', '[]', 'done', 1)",
+                "agents_askers (turn, asker) VALUES (?2, ?1)",
+                "agents_sent (turn, item) VALUES (?2, ?1)",
+            ] {
+                let insert = format!("INSERT INTO {row}");
+                sql.execute(&insert, params![thread, turn]).unwrap();
+            }
+            for table in &named {
+                assert!(rows(table) > 0, "no row to leave in {table}");
+            }
+            if moves {
+                forget_thread(&sql, thread, 5).unwrap();
+            } else {
+                delete_thread(&sql, thread).unwrap();
+            }
+            for table in &named {
+                assert_eq!(rows(table), 0, "a row is left in {table}");
+            }
+            // What its turns keep stays as it moves, and goes as it is
+            // deleted: the moved one's alone are left, both times.
+            assert_eq!((rows("agents_askers"), rows("agents_sent")), (1, 1));
+        }
     }
 
     /// The parent `thread` names, as its row keeps it.
