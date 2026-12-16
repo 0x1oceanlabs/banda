@@ -230,7 +230,9 @@ test("the Arcs' folder is a card over what its place puts between, outside what 
   const between = [...listbox.querySelectorAll("button")].find(
     (button) => button.textContent === "New"
   )!
-  const scrolls = listbox.querySelector("[data-sidebar-list]")!
+  const scrolls = listbox.querySelector<HTMLElement>(
+    "[data-slot=scroll-area-viewport]"
+  )!
   const follows = (a: Element, b: Element) =>
     a.compareDocumentPosition(b) === Node.DOCUMENT_POSITION_FOLLOWING
   expect(folder.textContent).toContain("Chief")
@@ -250,6 +252,12 @@ test("the Arcs' folder is a card over what its place puts between, outside what 
   expect(picked()?.getAttribute("data-arc")).toBe("Chief")
   await press("ArrowDown")
   expect(picked()?.getAttribute("data-group")).toBe("section:turn")
+
+  // A click on a card gives the focus to what scrolls it: the list has it.
+  await act(async () => scrolls.focus())
+  expect(document.activeElement).toBe(listbox)
+  // The pointer over the Arcs keeps the order as it does over the list.
+  expect(folder.closest("[data-sidebar-list]")).not.toBeNull()
 })
 
 test("with no Arc there is no card over it", async () => {
