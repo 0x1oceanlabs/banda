@@ -53,7 +53,8 @@
 //! After `welcome` the frames are the API's. A device's session acts as
 //! the Person it was paired by, and every act of it names the device
 //! ([`Caller::device`]). Removing a device ends its sessions at once, each
-//! told `revoked` ([`Devices::removals`]).
+//! told `revoked` ([`Devices::removals`]). Taking a member out ends those
+//! of their devices, and of the machines they expected, as at once.
 //!
 //! A guest comes in the same way (ADR 0125, decision 4): another of the
 //! Person's machines, which a device that is the Person here told this one
@@ -66,6 +67,7 @@
 //! a line of its own, as they are sent.
 
 mod bounds;
+mod standing;
 
 use crate::access::{Caller, Role};
 use crate::api;
@@ -89,6 +91,7 @@ use ts_rs::TS;
 
 use bounds::Unproved;
 pub use bounds::{Knock, Pipes, pipes};
+use standing::{Changes, revoked, stands};
 
 /// The protocols this engine speaks at its door. A client says the range
 /// it speaks, and the door picks the newest both do.
@@ -594,7 +597,7 @@ async fn serve(door: Arc<Door>, origin: Option<String>, knock: Option<Knock>, so
         return;
     }
     // Heard from before its record is read, so no removal is missed.
-    let mut removals = door.devices.removals();
+    let changes = Changes::of(&door);
     // The API's `hello`, with the owner's secret or a pass, is none here.
     let hello = match api::first::<DeviceFrame>(&mut stream).await {
         // One this machine has not paired asks to be.
@@ -627,36 +630,11 @@ async fn serve(door: Arc<Door>, origin: Option<String>, knock: Option<Knock>, so
     // Welcomed: it is a device's now, held as a session is.
     unproved.welcomed();
     let kernel = door.kernel.clone();
-    // A guest's session ends as its time does, and with its record.
-    let gone = || match until {
-        Some(_) => unexpected(),
-        None => revoked(),
+    let ended = async {
+        let reason = changes.lost(&door, device, until).await;
+        door.farewell(reason, &nonce, origin.as_deref(), heard.as_ref())
     };
-    let over = async {
-        match until {
-            Some(until) => tokio::time::sleep(left(until)).await,
-            None => std::future::pending().await,
-        }
-    };
-    let removed = async {
-        let removed = async {
-            loop {
-                if removals.changed().await.is_err() {
-                    // What keeps the devices is gone: none is removed now.
-                    return std::future::pending().await;
-                }
-                if !(door.devices.device(device)).is_some_and(|device| !device.removed) {
-                    return;
-                }
-            }
-        };
-        tokio::select! {
-            () = removed => {}
-            () = over => {}
-        }
-        door.farewell(gone(), &nonce, origin.as_deref(), heard.as_ref())
-    };
-    api::session(kernel, &door.engine, caller, welcome, sink, stream, removed).await
+    api::session(kernel, &door.engine, caller, welcome, sink, stream, ended).await
 }
 
 /// How long is left until `until`, in ms since the epoch.
@@ -902,20 +880,7 @@ fn admit(
     if paired.origin.as_deref() != origin || !signs(&paired.key) {
         return Err(forbidden());
     }
-    if paired.removed {
-        return Err(revoked());
-    }
-    // A device's Person is let in while they are a member (ADR 0179,
-    // decision 1); a guest stands as the Person who expected it, and is
-    // held at every call.
-    if paired.guest.is_none() && !door.kernel.members.has(paired.person) {
-        return Err(Refusal::forbidden(
-            "The Person of this device is no member of this machine.",
-        ));
-    }
-    if paired.guest.is_some_and(|guest| now_ms() >= guest.until) {
-        return Err(unexpected());
-    }
+    stands(door, &paired)?;
     let welcome = api::Welcomed {
         protocol: pick(protocol, version.as_deref())?,
         door: Some(Proved {
@@ -969,25 +934,6 @@ pub fn pick(theirs: Protocols, version: Option<&str>) -> Result<u32, Refusal> {
             PROTOCOLS.min, PROTOCOLS.max, theirs.min, theirs.max
         ),
     ))
-}
-
-/// Why a device this machine removed gets no session, and loses the ones
-/// it has.
-fn revoked() -> Refusal {
-    Refusal::new(
-        Code::Revoked,
-        "This device was removed from this machine. Pair it again.",
-    )
-}
-
-/// Why a guest this machine expects no more gets no session, and loses
-/// the one it has: its time ran out, its move ended, or the Person
-/// removed it.
-fn unexpected() -> Refusal {
-    Refusal::new(
-        Code::Revoked,
-        "This machine expects no Task from that one now. Ask for the move again.",
-    )
 }
 
 #[cfg(test)]

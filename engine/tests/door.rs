@@ -1686,15 +1686,13 @@ async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_th
     let refused = commanded(&mut other, "network.list", None, json!({})).await;
     assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");
 
-    // Taken out, her devices are refused on their next call, or their
-    // sessions end as the devices are removed with her; and they come in
-    // no more.
+    // Taken out, her devices' sessions end: as no member's, or as removed
+    // devices, whichever the door hears of first. They come in no more.
     let out = json!({ "person": ann }).to_string();
     engine.banda(&["call", "members.remove", "--params", &out]);
     let late = commanded(&mut session, "members.list", None, json!({})).await;
-    let code = late["error"]["code"]
-        .as_str()
-        .or(late["reason"]["code"].as_str());
+    assert_eq!(late["type"], "goodbye", "{late}");
+    let code = late["reason"]["code"].as_str();
     assert!(matches!(code, Some("forbidden" | "revoked")), "{late}");
     let gone = || {
         let listed = engine.banda(&["devices", "list"]);
