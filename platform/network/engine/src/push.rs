@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 use ts_rs::TS;
 
 /// The subscriptions' file in the engine's state.
@@ -39,6 +40,10 @@ const KEPT_FOR: u32 = 60 * 60;
 
 /// How long the signature of one request holds, in seconds.
 const SIGNED_FOR: i64 = 12 * 60 * 60;
+
+/// How long a push service has to answer, over a slow link too: a call is
+/// pushed once, and the Person who tries one waits for its answer.
+const ANSWERS_WITHIN: Duration = Duration::from_secs(30);
 
 /// The most a push holds, sealed: what every push service takes.
 const MOST: usize = 4096;
@@ -114,7 +119,16 @@ impl Pushes {
         if let Some(subscription) = &subscription {
             read(subscription)?;
         }
-        let mut kept = self.kept.lock().unwrap();
+        self.write(&mut self.kept.lock().unwrap(), device, subscription)
+    }
+
+    /// Writes `kept` with where `device`'s pushes go, where that changes it.
+    fn write(
+        &self,
+        kept: &mut BTreeMap<DeviceId, Subscription>,
+        device: DeviceId,
+        subscription: Option<Subscription>,
+    ) -> Result<(), Refusal> {
         let mut next = kept.clone();
         match subscription {
             Some(subscription) => next.insert(device, subscription),
@@ -126,6 +140,15 @@ impl Pushes {
             *kept = next;
         }
         Ok(())
+    }
+
+    /// Forgets `gone`, which its push service no longer knows, unless
+    /// `device` subscribed anew since.
+    fn forget(&self, device: DeviceId, gone: &Subscription) {
+        let mut kept = self.kept.lock().unwrap();
+        if kept.get(&device) == Some(gone) {
+            let _ = self.write(&mut kept, device, None);
+        }
     }
 
     /// Whether `device` takes pushes from this machine.
@@ -161,19 +184,25 @@ impl Pushes {
             .header("content-type", "application/octet-stream")
             .header("ttl", KEPT_FOR.to_string())
             .header("urgency", "high")
+            .timeout(ANSWERS_WITHIN)
             .body(body)
             .send()
             .await
             .map_err(|error| {
-                tracing::warn!(%error, "a push did not reach its push service");
-                Refusal::conflict("The push service could not be reached: try again.")
+                // Without the address, which is the device's alone.
+                let (late, why) = (error.is_timeout(), banda_system::https::cause(&error));
+                tracing::warn!(%why, late, "a push was not answered by its push service");
+                Refusal::conflict(match late {
+                    true => "The push service did not answer in time: the push may still come.",
+                    false => "The push service could not be reached: try again.",
+                })
             })?;
         let status = sent.status();
         if status.is_success() {
             return Ok(());
         }
         if matches!(status.as_u16(), 404 | 410) {
-            let _ = self.keep(device, None);
+            self.forget(device, &subscription);
             return Err(Refusal::not_found(
                 "The push service says this device takes pushes no more: turn them on again there.",
             ));
@@ -438,6 +467,45 @@ pub(crate) mod tests {
             .unwrap();
         assert!(Pushes::open(state.path()).unwrap().has(device));
         pushes.keep(device, None).unwrap();
+        assert!(!Pushes::open(state.path()).unwrap().has(device));
+    }
+
+    /// A push service that takes the connection and never answers is given
+    /// up, and the device takes pushes still (#3113).
+    #[tokio::test(start_paused = true)]
+    async fn a_push_service_that_never_answers_is_given_up() {
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("https://{}/1", silent.local_addr().unwrap());
+        let state = tempfile::tempdir().unwrap();
+        let pushes = Pushes::open(state.path()).unwrap();
+        let device = DeviceId::new();
+        (pushes.keep(device, Some(subscription(&endpoint)))).unwrap();
+        let pushed = Pushed {
+            title: "A Task asks".to_owned(),
+            body: String::new(),
+            tag: "task".to_owned(),
+            to: None,
+        };
+        let sent = tokio::time::timeout(ANSWERS_WITHIN * 2, pushes.push(device, &pushed)).await;
+        let refused = sent.expect("it was given up").unwrap_err();
+        assert!(refused.message.contains("in time"), "{refused}");
+        silent.accept().await.expect("it was connected to");
+        assert!(pushes.has(device));
+    }
+
+    /// A push service that says an address is gone has that one forgotten,
+    /// and not the one the device gave meanwhile.
+    #[test]
+    fn an_address_gone_takes_no_newer_one_with_it() {
+        let state = tempfile::tempdir().unwrap();
+        let pushes = Pushes::open(state.path()).unwrap();
+        let device = DeviceId::new();
+        let old = subscription("https://push.example/old");
+        let new = subscription("https://push.example/new");
+        pushes.keep(device, Some(new.clone())).unwrap();
+        pushes.forget(device, &old);
+        assert!(pushes.has(device));
+        pushes.forget(device, &new);
         assert!(!Pushes::open(state.path()).unwrap().has(device));
     }
 }
