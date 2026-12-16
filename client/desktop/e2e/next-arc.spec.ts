@@ -69,8 +69,8 @@ test("an Arc's chat has its messages in bubbles beside its orb, what it did one 
   // What it did is one line over its answer, which is as wide as the chat.
   await box.fill("toil")
   await box.press("Enter")
-  const worked = card.getByRole("button", { name: /^Worked/ })
-  await expect(worked).toBeVisible({ timeout: 30_000 })
+  const worked = card.getByRole("button", { name: /^Worked/ }).last()
+  await expect(worked).toHaveAccessibleName(/edited/, { timeout: 30_000 })
   await expect(orbs).toHaveCount(2)
   const long = bubbles.last()
   const wide = await sides(long)
