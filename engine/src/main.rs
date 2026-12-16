@@ -291,7 +291,7 @@ enum Command {
         /// The machine's own log, instead of a Project's.
         #[arg(long, conflicts_with = "project")]
         machine: bool,
-        /// Starts after this position in the Project's log.
+        /// Starts after this position in the Project's log, not past its end.
         #[arg(long, default_value_t = 0)]
         after: i64,
         #[arg(long)]
