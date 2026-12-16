@@ -337,6 +337,15 @@ test("the Person puts the sections in order and hides them, for every Task: by â
   await page.mouse.down()
   await page.mouse.move(from.x + 40, from.y, { steps: 4 })
   await expect(done).toBeVisible()
+  // The card folded under the pointer, and the held one stays in it.
+  const inside = async () => {
+    const [held, whole] = [
+      (await at(PULLS).boundingBox())!,
+      (await beside.boundingBox())!,
+    ]
+    return held.y + held.height <= whole.y + whole.height + 1
+  }
+  await expect.poll(inside).toBe(true)
   const first = (await at(GIT).boundingBox())!
   await page.mouse.move(from.x + 44, first.y + 6, { steps: 8 })
   await expect.poll(order).toEqual([PULLS, GIT, PLAN])
