@@ -48,7 +48,7 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 
 Its scopes, whose actions' keys work while the focus is in them and are bound in their own table of `keys.toml`: `composer` (the Composer, a field), `task` (the Task), `subagent` (the Sub-agent), `crew` (the Crew), `visual` (the Visual).
 
-Its methods, `banda call agents.<method>`: `tasks`, `cards`, `inbound`, `set_inbound`, `task`, `told`, `entries`, `subagent`, `crew`, `defaults`, `accounts`, `changes`, `search`, `write`, `touching`, `doing`, `send`, `tell`, `asked`, `answered`, `watched`, `ended`, `said`, `wake_arc`, `arcs`, `at_turn`, `edit`, `withdraw`, `steer`, `resume`, `configure`, `stop`, `retry`, `fork`, `rewind`, `may_rewind`, `answer`, `upload`, `attach`, `image`, `keep`, `show_visual`, `preview_visual`, `draft_issue`, `answer_issue`, `notify`, `plan`, `visual`, `visual_link`, `later`, `wake`, `wait`, `see_woke`, `read`, `unread`, `archive`, `unarchive`, `stop_waiting`, `pin`, `delete`, `import_marks`, `rename`, `make_arc`, `suggest_title`, `switch`, `ask_switch`, `ask`, `decisions`, `go_on`, `move_task`, `pack_task`, `packed`, `take_piece`, `unpack_task`, `leave_task`, `give_back`, `move_to`, `may_move_here`, `cancel_move`, `moving`, `keeps`, `moved_on`.
+Its methods, `banda call agents.<method>`: `tasks`, `cards`, `inbound`, `set_inbound`, `task`, `told`, `entries`, `subagent`, `crew`, `defaults`, `accounts`, `changes`, `search`, `write`, `touching`, `doing`, `send`, `tell`, `asked`, `answered`, `watched`, `ended`, `said`, `wake_arc`, `arcs`, `at_turn`, `edit`, `withdraw`, `steer`, `resume`, `configure`, `stop`, `retry`, `fork`, `rewind`, `may_rewind`, `answer`, `upload`, `attach`, `image`, `keep`, `show_visual`, `preview_visual`, `draft_issue`, `answer_issue`, `notify`, `plan`, `visual`, `visual_link`, `later`, `wake`, `wait`, `see_woke`, `read`, `unread`, `archive`, `unarchive`, `stop_waiting`, `pin`, `delete`, `import_marks`, `rename`, `make_arc`, `suggest_title`, `switch`, `ask_switch`, `ask`, `decisions`, `unask`, `go_on`, `move_task`, `pack_task`, `packed`, `take_piece`, `unpack_task`, `leave_task`, `give_back`, `move_to`, `may_move_here`, `cancel_move`, `moving`, `keeps`, `moved_on`.
 
 What an Agent in a Task may call as a tool of `banda mcp`:
 
@@ -70,6 +70,7 @@ What an Agent in a Task may call as a tool of `banda mcp`:
 What an Agent does seldom, each a command by its name, `banda <name> --help`, and a tool in Codex alone:
 
 - `decisions`: What your Person decided in this Project: the latest 50 Questions its Agents asked with `ask`, open or answered, with its Task, what it is about, the answers offered, what they answered, who and when; with `on`, those on that pull request's or issue's page; with `answered`, only those answered, the latest answered first. Read an answer here, rather than have it typed to you again.
+- `unask`: Takes back a Question you asked with `ask` that needs no answer any more, as when a plan your Person approved answers it: they see it is no longer asked. `question` names it, by its entry, when your Task has several open.
 
 ## Browser (`browser`)
 
