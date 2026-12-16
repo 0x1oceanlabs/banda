@@ -442,40 +442,59 @@ async function atTheDoor(
     viewport: { width: 1280, height: 800 },
     deviceScaleFactor,
   })
-  // The sockets the page opens, for `asWindow`.
+  // The page's sessions, for `asWindow`: each socket from its welcome on,
+  // as a call before it is no first word at a door, until it closes.
   await context.addInitScript(() => {
-    const sockets: WebSocket[] = []
-    Object.assign(globalThis, { sockets })
+    const sessions = new Set<WebSocket>()
+    Object.assign(globalThis, { sessions })
     globalThis.WebSocket = class extends WebSocket {
       constructor(...args: ConstructorParameters<typeof WebSocket>) {
         super(...args)
-        sockets.push(this)
+        this.addEventListener("message", ({ data }) => {
+          if (JSON.parse(data).type === "welcome") sessions.add(this)
+        })
+        this.addEventListener("close", () => sessions.delete(this))
       }
     }
   })
   const page = await context.newPage()
+  type Sessions = { sessions: Set<WebSocket> }
   // Far past the page's own numbers, so neither takes the other's answer.
   let asked = 2 ** 40
-  const asWindow = (method: string, params: object = {}) =>
-    page.evaluate(
+  const asWindow = async (method: string, params: object = {}) => {
+    await page.waitForFunction(
+      () => (globalThis as unknown as Sessions).sessions.size > 0
+    )
+    return page.evaluate(
       (call) =>
         new Promise<unknown>((answered, failed) => {
-          const { sockets } = globalThis as unknown as { sockets: WebSocket[] }
-          const socket = sockets.findLast((one) => one.readyState === 1)
-          if (!socket) return failed(new Error("the page has no session"))
-          const hear = ({ data }: MessageEvent) => {
-            const said = JSON.parse(data as string)
-            if (said.type !== "result" || said.id !== call.id) return
-            socket.removeEventListener("message", hear)
-            if (said.error) failed(new Error(JSON.stringify(said.error)))
-            else answered(said.ok)
-          }
-          socket.addEventListener("message", hear)
+          const { sessions } = globalThis as unknown as Sessions
+          const [session] = sessions
+          const ended = new AbortController()
+          const { signal } = ended
+          const lost = () =>
+            failed(
+              new Error(`the session ended before ${call.method} answered`)
+            )
+          if (!session) return lost()
+          session.addEventListener("close", lost, { signal })
+          session.addEventListener(
+            "message",
+            ({ data }) => {
+              const said = JSON.parse(data)
+              if (said.type !== "result" || said.id !== call.id) return
+              ended.abort()
+              if (said.error) failed(new Error(JSON.stringify(said.error)))
+              else answered(said.ok)
+            },
+            { signal }
+          )
           const command = crypto.randomUUID()
-          socket.send(JSON.stringify({ type: "call", command, ...call }))
+          session.send(JSON.stringify({ type: "call", command, ...call }))
         }),
       { id: asked++, method, params }
     )
+  }
   // A start that went wrong leaves no engine or browser behind: the test
   // has no Window to close.
   try {
