@@ -272,6 +272,31 @@ async fn a_task_deleted_closes_its_thread_s_pane_and_a_terminal_its_group_shows_
     machine.stops(terminal).await;
 }
 
+/// A Pane that goes with its Task to another Project shows a fresh shell
+/// there: the one it showed stops, on the machine it runs on (#2639).
+#[tokio::test]
+async fn a_pane_that_goes_to_another_project_lets_its_shell_go() {
+    let machine = Machine::new().await;
+    let terminal = machine.terminal().await;
+    let thread = json!({ "project": machine.project, "kind": "agents.task",
+        "args": { "thread": "one" }, "grouped": true });
+    let thread = machine.call(None, "workspaces.open", None, thread).await["pane"].clone();
+    let shell = json!({ "project": machine.project, "kind": "terminal.terminal",
+        "args": { "terminal": terminal }, "place": { "to": "group", "pane": thread } });
+    let shell = machine.call(None, "workspaces.open", None, shell).await["pane"].clone();
+    machine.still_runs(terminal).await;
+
+    // The Project it goes to is another machine's: known by its ID alone.
+    let to = ProjectId::new();
+    let follow = json!({
+        "thread": "one", "from": machine.project, "to": to,
+        "projects": [machine.project, to], "leads": ["agents.task"],
+        "panes": [{ "pane": shell, "args": { "terminal": null } }],
+    });
+    machine.call(None, "workspaces.follow", None, follow).await;
+    machine.stops(terminal).await;
+}
+
 /// The road from one machine to another's door, as a machine of the
 /// network comes in by its key (`as_device`): `away` while it does not
 /// answer.
@@ -351,4 +376,32 @@ async fn a_pane_of_another_machine_holds_its_shell_there_and_its_close_waits_whi
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
     panic!("the terminal still runs once arc is back");
+}
+
+/// A Pane that goes from arc's Project to one of a machine that is away
+/// lets its shell on arc go at once: the word that waits for the one
+/// holds back none to the other (#2639).
+#[tokio::test]
+async fn a_pane_gone_to_a_machine_away_lets_its_shell_on_another_go() {
+    let (arc, mac) = (Machine::new().await, Machine::new().await);
+    mac.kernel.reaches(Arc::new(Road {
+        to: arc.kernel.clone(),
+        owner: arc.owner,
+        as_device: DeviceId::new(),
+        away: Arc::default(),
+    }));
+    let terminal = arc.terminal().await;
+    let pane = json!({ "project": arc.project, "kind": "terminal.terminal",
+        "args": { "terminal": terminal, "thread": "one" } });
+    mac.call(None, "workspaces.open", None, pane).await;
+
+    // No machine answers for the Project it goes to.
+    let to = ProjectId::new();
+    let follow = json!({
+        "thread": "one", "from": arc.project, "to": to,
+        "projects": [arc.project, to], "leads": ["terminal.terminal"],
+        "args": { "terminal": null }, "panes": [],
+    });
+    mac.call(None, "workspaces.follow", None, follow).await;
+    arc.stops(terminal).await;
 }

@@ -17,7 +17,9 @@ use std::collections::BTreeMap;
 pub const SHOWN: &str = "pane.shown";
 
 /// A Pane no longer stands in a device's arrangement here: it closed, its
-/// arrangement was reset, or it went with its device. A move keeps it.
+/// arrangement was reset, or it went with its device; or it stands there
+/// and shows another Project's, as beside a Task that moved: it left the
+/// Project it was of. A move keeps it.
 pub const LEFT: &str = "pane.left";
 
 /// What `pane.shown` and `pane.left` say: whose arrangement, which Pane,
@@ -128,7 +130,7 @@ fn standing([list, aside]: [&Arrangement; 2]) -> BTreeMap<PaneId, &Shown> {
 
 /// Says each Pane of `device`'s arrangement, its list and aside, that
 /// stands `after` and did not `before`, or shows another thing, and each
-/// that stood and stands no more.
+/// that stood and stands no more, or stands as another Project's.
 pub(crate) fn say(
     tx: &mut Tx<'_>,
     device: Option<DeviceId>,
@@ -145,7 +147,8 @@ pub(crate) fn say(
             shows,
         };
         tx.emit(kind, 1, Some(&pane.to_string()), author, &said)?;
-        // And to the machine of its Project, if another: in order, by Pane.
+        // And to the machine of its Project, if another: in order, by Pane
+        // and Project, so one machine away holds back no word to another.
         let word = Word {
             device,
             pane,
@@ -157,7 +160,7 @@ pub(crate) fn say(
             to: shows.project,
             word,
         };
-        tx.enqueue(CARRY, &pane.to_string(), &carry)
+        tx.enqueue(CARRY, &format!("{pane} {}", shows.project), &carry)
     };
     for (pane, shows) in &stands {
         if stood.get(pane) != Some(shows) {
@@ -165,7 +168,8 @@ pub(crate) fn say(
         }
     }
     for (pane, shows) in &stood {
-        if !stands.contains_key(pane) {
+        let stays = (stands.get(pane)).is_some_and(|now| now.project == shows.project);
+        if !stays {
             say(LEFT, *pane, shows)?;
         }
     }
