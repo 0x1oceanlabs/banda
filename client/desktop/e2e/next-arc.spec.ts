@@ -59,6 +59,8 @@ test("an Arc's chat has its messages in bubbles beside its orb, what it did one 
   const reply = bubbles.filter({ hasText: "You said: banda arc" })
   await expect(reply).toBeVisible()
   await expect(orbs).toHaveCount(1)
+  // So is its head, by its name.
+  await expect(card.locator("header [data-slot=arc-orb]")).toBeVisible()
   await expect(box).toHaveAttribute(
     "aria-placeholder",
     "Write to banda arc. It can start Tasks and lead them"
