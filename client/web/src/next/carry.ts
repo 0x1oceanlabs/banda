@@ -87,6 +87,10 @@ export function slidesOf(
   return { by, cell: { left, width } }
 }
 
+/** What a carry hears of its pointer. */
+type PointerName =
+  "pointermove" | "pointerup" | "pointercancel" | "lostpointercapture"
+
 /** The panel's rows of tabs, as `data-tabs` says which. */
 const rowsIn = (card: HTMLElement) => [
   ...card.querySelectorAll<HTMLElement>("[data-tabs]"),
@@ -123,6 +127,7 @@ export function useCarry(
       const rows = rowsIn(root)
       let carried: Carry | undefined
       let fly: HTMLElement | undefined
+      const heard = new AbortController()
 
       // From the press on: a quick one's first move is past the tab, which
       // would not hear it.
@@ -152,7 +157,6 @@ export function useCarry(
         return { tile, at: placeIn(carried.rows[tile], entry, within) }
       }
       const move = (to: PointerEvent) => {
-        if (to.pointerId !== pointerId) return
         const [dx, dy] = [to.clientX - x0, to.clientY - y0]
         const first = !carried
         if (first && Math.hypot(dx, dy) < THRESHOLD) return
@@ -164,11 +168,7 @@ export function useCarry(
       }
       const finish = (keep: boolean, released = true) => {
         stop.current = undefined
-        window.removeEventListener("pointermove", move)
-        window.removeEventListener("pointerup", up)
-        window.removeEventListener("pointercancel", lost)
-        window.removeEventListener("lostpointercapture", lost)
-        window.removeEventListener("keydown", onKey, true)
+        heard.abort()
         if (!carried) return
         delete document.documentElement.dataset.drag
         swallowClick(released)
@@ -176,12 +176,6 @@ export function useCarry(
         land(fly!, box, to === undefined ? undefined : landing(root, to))
         setCarry(undefined)
         if (to !== undefined) now.current.onDrop(entry, to)
-      }
-      const up = (to: PointerEvent) => {
-        if (to.pointerId === pointerId) finish(true)
-      }
-      const lost = (to: PointerEvent) => {
-        if (to.pointerId === pointerId) finish(false)
       }
       const onKey = (key: KeyboardEvent) => {
         if (key.key !== "Escape" || !carried) return
@@ -191,11 +185,20 @@ export function useCarry(
       }
       // The window's, as the tab may go while it is carried: its Pane
       // closed by an Agent, or another Task in the card.
-      window.addEventListener("pointermove", move)
-      window.addEventListener("pointerup", up)
-      window.addEventListener("pointercancel", lost)
-      window.addEventListener("lostpointercapture", lost)
-      window.addEventListener("keydown", onKey, true)
+      const on = (name: PointerName, act: (to: PointerEvent) => void) =>
+        window.addEventListener(
+          name,
+          (to) => to.pointerId === pointerId && act(to),
+          { signal: heard.signal }
+        )
+      on("pointermove", move)
+      on("pointerup", () => finish(true))
+      on("pointercancel", () => finish(false))
+      on("lostpointercapture", () => finish(false))
+      window.addEventListener("keydown", onKey, {
+        signal: heard.signal,
+        capture: true,
+      })
       stop.current = () => finish(false)
     },
     [card]

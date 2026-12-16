@@ -136,13 +136,14 @@ PR.
   Pane or to another Task puts them back, so coming back shows the Pane.
   A Task opens on its Pane, and ☰ with the panel hidden and no room
   beside the messages shows the panel first. A Thread with no card to
-  draw takes no place. The panel is one tile or
-  two (row 39): the Group's first column beside the Thread's is the upper
-  and every column after it the lower, each with its own tabs and + (row
-  40). A tab is carried (`next/carry.ts`, rows 41 and 51) along its row,
-  to the other, or below to split the panel, and dropped it is a
-  `workspaces.move_pane`, which `tabMoved` of `tiling/card.ts` words. The border between the two
-  sides is dragged (`next/Border.tsx`, row 52): the Agent's column is as
+  draw takes no place. The panel is one tile or two (row 39): the Group's
+  first column beside the Thread's is the upper and every column after it
+  the lower, each with its own tabs and + (row 40). What a tab opens stands
+  in its own tile (`openingHere`). A tab is carried (`next/carry.ts`, rows
+  41 and 51) along its row, to the other, or below to split the panel, and
+  dropped it is a `workspaces.move_pane`, which `tabMoved` of
+  `tiling/card.ts` words. The border between the two sides is dragged
+  (`next/Border.tsx`, row 52): the Agent's column is as
   wide as the Thread's column says, the engine's `width` as a share of
   the card (`workspaces.size`), drawn between the two sides' leasts; a
   double-click gives the look's back. Within 14 px of a set width, one
