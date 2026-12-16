@@ -63,6 +63,7 @@ mod going;
 mod handed;
 mod holding;
 mod joining;
+mod keys;
 mod listens;
 pub use handed::{Hand, Machine, Reaching, Unhand};
 mod host;
@@ -81,6 +82,7 @@ pub mod sealed;
 mod served;
 mod shown;
 pub mod ssh;
+mod trying;
 
 pub use address::door_at;
 use address::{door_host, door_name};
@@ -95,6 +97,7 @@ pub use holding::{DOOR_FIRST, DOOR_MOST, Held, Hold, PINGS_EVERY};
 pub use invited::{Invitation, InvitationId, Inviting, Link, NEEDS};
 use invited::{Invited, Owner, live, person};
 pub use joining::{Unite, United, Uniting};
+use keys::{host_key_fits, is_key, key_bytes, machine_named};
 pub use log::{Entry, SaidLogin};
 pub use nearby::{Near, door_line};
 pub use push::{Pushed, Subscription};
@@ -102,6 +105,10 @@ pub use quiet::{Carried, Carry, Quiet, Quieted, Quieting};
 pub use road::Road;
 pub use served::Serving;
 pub use shown::{Shown, ShownDevice, ShownMachine};
+pub use trying::{
+    BuildThere, EngineThere, InstallAt, InstallEnded, Installing, OpenPort, PortHere, StopThere,
+    StoppedThere, Tried, TrySsh,
+};
 
 use banda_kernel::access::{GuestFor, Role};
 use banda_kernel::api::APP_ORIGIN;
@@ -368,6 +375,9 @@ struct Kept {
     /// The rows of `hosts.toml` brought by ssh, as their file has them.
     brought: Mutex<Vec<bringing::Brought>>,
     brought_file: PathBuf,
+    /// The Installs on other machines, by the address each goes to, the last
+    /// one at each (`network.install`).
+    installs: Mutex<HashMap<String, trying::KeptInstall>>,
     /// The holds of devices at machines, one each, by the device's key
     /// and the machine's host key (`network.hold`).
     holds: Mutex<HashMap<going::At, holding::KeptHold>>,
@@ -497,6 +507,7 @@ impl Paired {
             here: OnceLock::new(),
             brought: Mutex::new(bringing::read(&state.join(BROUGHT))),
             brought_file: state.join(BROUGHT),
+            installs: Mutex::default(),
             holds: Mutex::default(),
             endpoint: watch::channel(None).0,
             dialled: Mutex::default(),
@@ -1515,38 +1526,6 @@ fn typed(code: &str) -> String {
     }
 }
 
-/// A machine's `name`, as it is kept, where it and its `host_key` fit.
-fn machine_named<'a>(name: &'a str, host_key: &str) -> Result<&'a str, Refusal> {
-    let name = name.trim();
-    if name.is_empty() || name.chars().count() > NAME_MOST {
-        return Err(Refusal::invalid(format!(
-            "A machine's name has 1 to {NAME_MOST} characters."
-        )));
-    }
-    host_key_fits(host_key)?;
-    Ok(name)
-}
-
-/// Refuses `host_key` unless it is an Ed25519 public key, as a machine's is.
-fn host_key_fits(host_key: &str) -> Result<(), Refusal> {
-    if !is_key(host_key) {
-        return Err(Refusal::invalid(
-            "A machine's host key is an Ed25519 public key: 32 bytes, as base64url.",
-        ));
-    }
-    Ok(())
-}
-
-/// Whether `text` is an Ed25519 public key, as base64url says one.
-fn is_key(text: &str) -> bool {
-    key_bytes(text).is_some()
-}
-
-/// A key's 32 bytes, as base64url says them; none for anything else.
-fn key_bytes(text: &str) -> Option<[u8; 32]> {
-    URL_SAFE_NO_PAD.decode(text).ok()?.try_into().ok()
-}
-
 /// The network module.
 pub struct NetworkModule {
     paired: Paired,
@@ -1669,6 +1648,33 @@ banda_kernel::methods! {
         /// gesture at this machine's window alone: a program on the machine
         /// with no pass (`here`), and only by the window's own key.
         stream bring(Bring) -> Held, Administer, here;
+        /// Test: what is at the address the Person typed, or a row has, asked
+        /// by this machine's own ssh, starting nothing there (#837): its
+        /// Banda and whether that runs, or what Install would put there. It
+        /// and Install's three are asked before the machine has a row, so
+        /// they alone take an address, held to what a row may have. The
+        /// Person's gesture, as `bring` is.
+        call try_ssh(TrySsh) -> Tried, Administer, read, here;
+        /// Install: begins to put this Banda on the machine at the address,
+        /// by this Banda's own `install.sh` there (ADR 0119, decision 8),
+        /// one at an address at a time; `installing` says how it goes.
+        command install(InstallAt) -> (), Administer, here;
+        /// The Install at the address, each time it says a line, until it
+        /// says how it ended.
+        stream installing(InstallAt) -> Installing, Administer, read, here;
+        /// Ends the Install at the address, its ssh and the script there,
+        /// which leaves nothing half put in place.
+        command cancel_install(InstallAt) -> (), Administer, here;
+        /// Stop Banda on the machine of a row of `hosts.toml`, by its own
+        /// `banda stop` there, by ssh: `working`, having stopped nothing,
+        /// while Agents work there, unless `force`.
+        command stop_there(StopThere) -> StoppedThere, Administer, here;
+        /// Opens a port of the machine of a row of `hosts.toml` on this
+        /// machine's loopback, by ssh, while it is heard (ADR 0120,
+        /// decision 2): at the same number where that is free, else the
+        /// next free one, or with `same` at that alone and for a sign-in's
+        /// time. It keeps nothing here or there, as `hold` keeps none.
+        stream open_port(OpenPort) -> PortHere, Administer, read, here;
         /// Says a team's machine the window reached at its door on the
         /// tailnet, where it is that device (#2867, path B): this engine
         /// comes to that door too, as that device by the seed main hands,

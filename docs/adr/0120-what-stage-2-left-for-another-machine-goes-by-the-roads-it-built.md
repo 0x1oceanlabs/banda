@@ -161,6 +161,11 @@ and it takes as it is, and what is **new**.
      this device's `127.0.0.1:<port>` to arc's `127.0.0.1:<port>`, and
      opens `http://localhost:<port>/<rest>` once that ssh listens. A
      toast says "localhost:3000 opens from arc".
+   - _Amended 2026-12-16 (#3380; Roma: "yes, the engine starts ssh and the
+     window none",
+     https://github.com/0x1oceanlabs/banda/issues/3380#issuecomment-7778084924):_
+     this machine's engine runs that `ssh -N -L` (`network.open_port`), at
+     the Person's click and never for an Agent or a device at the door.
    - **The same port**, when it is free on this device: a page that
      names its own address, a dev server's socket and a sign-in's
      callback then work unchanged. When it is taken, the next free port,

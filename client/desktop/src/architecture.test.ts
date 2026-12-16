@@ -266,17 +266,12 @@ test("the lint finds each way an effect is run, and none in a comment, nor a str
 
 /** Each file of main's that starts `ssh`, or makes the arguments of one a
  * Terminal starts, and how often (#3380). The engine's program starts its
- * own in one place (platform/network/engine/src/ssh.rs), which these move
- * to: a list that only falls, to what a Terminal is given. */
+ * own in one place (platform/network/engine/src/ssh.rs). A list that only
+ * falls: what is left is what a Terminal is given. */
 // list: starts-ssh
 const STARTS_SSH: Record<string, number> = {
-  // A port of another machine's, opened here.
-  "client/desktop/src/forward.ts": 1,
   // "Sign in to Claude on <name>", in a Terminal.
   "client/desktop/src/machines.ts": 1,
-  // What ssh's config says of a machine, and the commands Test, Install
-  // and Stop Banda run there.
-  "client/desktop/src/routes.ts": 2,
 }
 
 /** How often `source` starts ssh: each call given "ssh" as it is, the
@@ -349,12 +344,12 @@ const KNOWING = [
   "hostAdd", // writes a host into hosts.toml
   "hostSet", // edits a host in hosts.toml
   "hostRemove", // takes a host out of hosts.toml
-  "hostTest", // probes a machine over ssh: an engine's method (P1-5)
-  "hostInstall", // runs install.sh on a machine over ssh (P1-5)
-  "hostInstallCancel", // ends that install (P1-5)
-  "hostInstalling.listen", // that install's lines (P1-5)
+  "hostTest", // asks the engine's `network.try_ssh`, which the page may (P1-5)
+  "hostInstall", // asks the engine's `network.install` (P1-5)
+  "hostInstallCancel", // asks the engine's `network.cancel_install` (P1-5)
+  "hostInstalling.listen", // hears `network.installing` (P1-5)
   "hostTerminal", // builds ssh's arguments to run a program there
-  "hostStop", // runs `banda stop` on a machine over ssh (P1-5)
+  "hostStop", // asks the engine's `network.stop_there` (P1-5)
   "sshSuggestions", // reads ~/.ssh/config against hosts.toml
   "hostDoor", // reads a door's line and checks it against hosts.toml
   "hostJoin", // writes a joined machine into hosts.toml

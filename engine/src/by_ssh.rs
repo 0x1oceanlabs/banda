@@ -4,19 +4,21 @@
 //! in between, the window's main runs this, the program that engine
 //! restarts into, as one child for all its machines.
 //!
-//! It is the engine's own `network.bring`, with nothing of the engine's
-//! record: what it keeps, it keeps in the folder `kept`, which main made
-//! for it and which goes with it. It reads a line of JSON for each ask, `{"id", "bring"}`, and for
-//! each one nobody hears any more, `{"id"}`; it prints one for each word of
-//! a machine, `{"id", "held"}`, and one as it brings it no more,
-//! `{"id", "refused"}`. It ends as its stdin does.
+//! It is the engine's own `network.bring` and what else the Person asks of
+//! a machine by ssh ([`Ask`]), with nothing of the engine's record: what it
+//! keeps, it keeps in the folder `kept`, which main made for it and which
+//! goes with it. It reads a line of JSON for each ask, `{"id", "method",
+//! "params"}`, and for each one nobody hears any more, `{"id"}`; it prints
+//! one for each thing said to it, `{"id", "said"}`, and one as it is over,
+//! `{"id", "refused"}` or `{"id", "ended": true}`. It ends as its stdin
+//! does.
 
 use crate::client::Pass;
 use crate::places::Places;
 use crate::{Failure, hello, there};
-use banda_kernel::{PersonId, Refusal};
+use banda_kernel::{PersonId, Refusal, Stream};
 use banda_network::ssh::Here;
-use banda_network::{Bring, Paired};
+use banda_network::{Bring, InstallAt, OpenPort, Paired, StopThere, TrySsh};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -29,8 +31,29 @@ use tokio::sync::mpsc;
 #[derive(Deserialize)]
 struct Asked {
     id: u64,
-    /// None where that ask is heard no more.
-    bring: Option<Bring>,
+    /// An [`Ask`]; nothing where that ask is heard no more.
+    #[serde(flatten)]
+    ask: serde_json::Map<String, Value>,
+}
+
+/// The engine's methods that start this machine's ssh at the Person's
+/// gesture, each by the name `network` has it by; but an Install is heard by the ask that
+/// begins it, as this child ends with the last of them.
+#[derive(Deserialize)]
+#[serde(tag = "method", content = "params", rename_all = "snake_case")]
+enum Ask {
+    Bring(Bring),
+    TrySsh(TrySsh),
+    Install(InstallAt),
+    CancelInstall(InstallAt),
+    StopThere(StopThere),
+    OpenPort(OpenPort),
+}
+
+/// What an ask is answered with: one thing, or more until it ends.
+enum Answer {
+    One(Value),
+    Many(Stream),
 }
 
 pub async fn run(places: &Places, kept: &Path) -> Result<(), Failure> {
@@ -49,7 +72,7 @@ pub async fn run(places: &Places, kept: &Path) -> Result<(), Failure> {
 
     let mut asks = BufReader::new(tokio::io::stdin()).lines();
     let (tells, mut told) = mpsc::channel::<Value>(32);
-    let mut brings = HashMap::new();
+    let mut asked = HashMap::new();
     loop {
         tokio::select! {
             line = asks.next_line() => {
@@ -57,27 +80,27 @@ pub async fn run(places: &Places, kept: &Path) -> Result<(), Failure> {
                     return Ok(());
                 };
                 // What it sent has a key's seed: none of it is said.
-                let Asked { id, bring } = serde_json::from_str(&line).map_err(|_| {
+                let Asked { id, ask } = serde_json::from_str(&line).map_err(|_| {
                     Failure::broken("banda by-ssh was asked something unexpected.")
                 })?;
-                match bring {
-                    Some(bring) => {
-                        let one = tokio::spawn(brought(paired.clone(), id, bring, tells.clone()));
-                        brings.insert(id, Ends(one));
-                    }
-                    None => drop(brings.remove(&id)),
+                if ask.is_empty() {
+                    drop(asked.remove(&id));
+                    continue;
                 }
+                let ask = serde_json::from_value(Value::Object(ask));
+                let one = tokio::spawn(answered(paired.clone(), id, ask, tells.clone()));
+                asked.insert(id, Ends(one));
             }
             Some(said) = told.recv() => {
                 // Not `say!`, which ends the program here and now: the ssh
-                // of each bring ends with this function.
+                // of each ask ends with this function.
                 crate::said::told(said).map_err(Failure::broken)?;
             }
         }
     }
 }
 
-/// A bring on its way, which ends as it drops.
+/// An ask on its way, which ends as it drops.
 struct Ends(tokio::task::JoinHandle<()>);
 
 impl Drop for Ends {
@@ -86,16 +109,44 @@ impl Drop for Ends {
     }
 }
 
-/// Says each word of the machine `bring` names to `tells`, as `id`'s.
-async fn brought(paired: Paired, id: u64, bring: Bring, tells: mpsc::Sender<Value>) {
-    match paired.bring_for(bring) {
-        Ok(mut held) => {
-            while let Some(held) = held.recv().await {
-                let _ = tells.send(json!({ "id": id, "held": held })).await;
+/// Says what `ask` comes to to `tells`, as `id`'s.
+async fn answered(
+    paired: Paired,
+    id: u64,
+    ask: serde_json::Result<Ask>,
+    tells: mpsc::Sender<Value>,
+) {
+    let says = async |said: Value| {
+        let _ = tells.send(json!({ "id": id, "said": said })).await;
+    };
+    let over = match comes_to(&paired, ask).await {
+        Ok(Answer::One(said)) => {
+            says(said).await;
+            json!({ "id": id, "ended": true })
+        }
+        Ok(Answer::Many(mut all)) => {
+            while let Some(said) = all.recv().await {
+                says(said).await;
             }
+            json!({ "id": id, "ended": true })
         }
-        Err(refusal) => {
-            let _ = tells.send(json!({ "id": id, "refused": refusal })).await;
+        Err(refusal) => json!({ "id": id, "refused": refusal }),
+    };
+    let _ = tells.send(over).await;
+}
+
+async fn comes_to(paired: &Paired, ask: serde_json::Result<Ask>) -> Result<Answer, Refusal> {
+    let ask = ask.map_err(|_| Refusal::invalid("banda by-ssh does not read what it was asked."))?;
+    let one = |said| Ok(Answer::One(said));
+    match ask {
+        Ask::Bring(bring) => paired.bring_for(bring).map(Answer::Many),
+        Ask::TrySsh(at) => one(json!(paired.try_ssh(at).await?)),
+        Ask::Install(at) => {
+            paired.install(at.clone())?;
+            paired.installing(at).map(Answer::Many)
         }
+        Ask::CancelInstall(at) => one(json!(paired.cancel_install(&at))),
+        Ask::StopThere(ask) => one(json!(paired.stop_there(ask).await?)),
+        Ask::OpenPort(ask) => paired.open_port(ask).map(Answer::Many),
     }
 }

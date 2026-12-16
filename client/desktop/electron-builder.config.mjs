@@ -72,9 +72,6 @@ export default {
       { from: "../../target/release/banda", to: "banda" },
       // The updater beside it, a program of its own (ADR 0131).
       { from: "../../target/release/banda-update", to: "banda-update" },
-      // What Install in Settings → Machines runs on another machine over
-      // ssh, of this build (ADR 0119, decision 8; src/hosts.ts).
-      { from: "../../scripts/install.sh", to: "install.sh" },
     ],
   },
   // Apple silicon, signed ad hoc until there is a certificate (ADR 0033,
@@ -91,7 +88,6 @@ export default {
       { from: "../../target/release/banda", to: "banda" },
       { from: "../../target/release/banda-update", to: "banda-update" },
       { from: "../../target/release/banda.dSYM", to: "banda.dSYM" },
-      { from: "../../scripts/install.sh", to: "install.sh" },
     ],
   },
   // x64, unsigned until signing comes (ADR 0090, decision 8): a per-user

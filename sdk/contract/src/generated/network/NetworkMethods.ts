@@ -17,6 +17,8 @@ import type { Expected } from "./Expected";
 import type { Hand } from "./Hand";
 import type { Held } from "./Held";
 import type { Hold } from "./Hold";
+import type { InstallAt } from "./InstallAt";
+import type { Installing } from "./Installing";
 import type { Invitation } from "./Invitation";
 import type { InvitationId } from "./InvitationId";
 import type { Inviting } from "./Inviting";
@@ -26,9 +28,11 @@ import type { Link } from "./Link";
 import type { Listed } from "./Listed";
 import type { Member } from "./Member";
 import type { Near } from "./Near";
+import type { OpenPort } from "./OpenPort";
 import type { PairedDevice } from "./PairedDevice";
 import type { Phrase } from "./Phrase";
 import type { Ping } from "./Ping";
+import type { PortHere } from "./PortHere";
 import type { PushTo } from "./PushTo";
 import type { Quieted } from "./Quieted";
 import type { Quieting } from "./Quieting";
@@ -40,7 +44,11 @@ import type { SealKey } from "./SealKey";
 import type { Serving } from "./Serving";
 import type { Shown } from "./Shown";
 import type { Step } from "./Step";
+import type { StopThere } from "./StopThere";
+import type { StoppedThere } from "./StoppedThere";
 import type { TeamAt } from "./TeamAt";
+import type { Tried } from "./Tried";
+import type { TrySsh } from "./TrySsh";
 import type { Unhand } from "./Unhand";
 import type { Unite } from "./Unite";
 import type { United } from "./United";
@@ -179,6 +187,45 @@ hold: StreamMethod<Hold, Held>,
  * with no pass (`here`), and only by the window's own key.
  */
 bring: StreamMethod<Bring, Held>, 
+/**
+ * Test: what is at the address the Person typed, or a row has, asked
+ * by this machine's own ssh, starting nothing there (#837): its
+ * Banda and whether that runs, or what Install would put there. It
+ * and Install's three are asked before the machine has a row, so
+ * they alone take an address, held to what a row may have. The
+ * Person's gesture, as `bring` is.
+ */
+try_ssh: CallMethod<TrySsh, Tried>, 
+/**
+ * Install: begins to put this Banda on the machine at the address,
+ * by this Banda's own `install.sh` there (ADR 0119, decision 8),
+ * one at an address at a time; `installing` says how it goes.
+ */
+install: CommandMethod<InstallAt, null>, 
+/**
+ * The Install at the address, each time it says a line, until it
+ * says how it ended.
+ */
+installing: StreamMethod<InstallAt, Installing>, 
+/**
+ * Ends the Install at the address, its ssh and the script there,
+ * which leaves nothing half put in place.
+ */
+cancel_install: CommandMethod<InstallAt, null>, 
+/**
+ * Stop Banda on the machine of a row of `hosts.toml`, by its own
+ * `banda stop` there, by ssh: `working`, having stopped nothing,
+ * while Agents work there, unless `force`.
+ */
+stop_there: CommandMethod<StopThere, StoppedThere>, 
+/**
+ * Opens a port of the machine of a row of `hosts.toml` on this
+ * machine's loopback, by ssh, while it is heard (ADR 0120,
+ * decision 2): at the same number where that is free, else the
+ * next free one, or with `same` at that alone and for a sign-in's
+ * time. It keeps nothing here or there, as `hold` keeps none.
+ */
+open_port: StreamMethod<OpenPort, PortHere>, 
 /**
  * Says a team's machine the window reached at its door on the
  * tailnet, where it is that device (#2867, path B): this engine

@@ -110,11 +110,6 @@ const where = whereOf({
   // goes as it stops.
   electron: process.env.APPIMAGE || ownNode ? undefined : process.execPath,
 })
-// What Install runs on another machine (ADR 0119, decision 8): the app's
-// own copy, or the checkout's.
-const installScript = app.isPackaged
-  ? join(process.resourcesPath, "install.sh")
-  : resolve(here, "../../scripts/install.sh")
 // The Node the app provides for the ACP adapters it carries: its own,
 // or else this Electron, which the engine it starts runs as Node (ADR
 // 0059). The engine finds the adapters itself, beside its program or in
@@ -209,7 +204,6 @@ const runtime = ManagedRuntime.make(
     // The page served for development reaches no other machine (#3577).
     reaching(
       configFolder(app.getPath("appData")),
-      installScript,
       key.dev ? undefined : key,
       state
     ),

@@ -59,18 +59,15 @@ import {
   doorsKept,
   type Door,
   HOST_KEY,
-  installThere,
   keep,
   lineAt,
   type Link,
   type Listed,
   isDoor,
   ownOf,
-  probe,
   provedKept,
   RELAY,
   type Run,
-  stopThere,
   type Tell,
   type Times,
   TIMES,
@@ -739,26 +736,21 @@ export class Hosts extends Context.Service<
     ) => Effect.Effect<{ version: string; path: string }, Refused>
     /** Cancel: ends the Install running at `ssh`, its ssh and so its
      * `install.sh` there, which leaves nothing half put in place. */
-    readonly cancelInstall: (ssh: string) => Effect.Effect<void>
+    readonly cancelInstall: (ssh: string) => Effect.Effect<void, Refused>
   }
 >()("banda/Hosts") {
-  /** The hosts of `file`, each run by ssh from `env`'s PATH, or the
-   * window's; `sshConfig` is the ssh config the suggestions come from. */
+  /** The hosts of `file`; `sshConfig` is the ssh config the suggestions
+   * come from. */
   static readonly layer = (
     file: string,
     {
-      env,
       times = TIMES,
       sshConfig = join(homedir(), ".ssh", "config"),
-      install,
       key,
       proved,
     }: {
-      env?: Record<string, string>
       times?: Times
       sshConfig?: string
-      /** This build's `install.sh`, which Install runs there. */
-      install?: string
       /** This device's key, by which it pairs at the other machines'
        * doors and signs its hello to each. */
       key?: DeviceKey
@@ -790,23 +782,9 @@ export class Hosts extends Context.Service<
             )
           )
         )
-        const script = yield* Effect.cached(
-          Effect.sync(() => {
-            try {
-              return install === undefined
-                ? undefined
-                : readFileSync(install, "utf8")
-            } catch {
-              return undefined
-            }
-          })
-        )
         const run: Run = {
-          spawner,
-          env,
           times,
           own,
-          install: script,
           key: key?.public,
           proved,
           provedHere: {},
@@ -825,8 +803,6 @@ export class Hosts extends Context.Service<
                 : Effect.void
             ),
         }
-        // The Installs running, by address, each with its Cancel.
-        const installing = new Map<string, Deferred.Deferred<void>>()
         /** The hosts reached now, by name: each one's entry, and the fiber
          * that keeps it reached. */
         const reached = new Map<
@@ -1327,51 +1303,50 @@ export class Hosts extends Context.Service<
               if (by) yield* unhand(by.hostKey)
             }),
           test: (ssh, banda) =>
-            Effect.suspend(() => {
-              const why = addressRefusal(ssh, banda)
-              return why
-                ? Effect.fail(new Refused({ message: why }))
-                : probe({ name: ssh, ssh, banda }, run)
+            Effect.gen(function* () {
+              yield* takes(ssh, banda)
+              const tried = yield* engine.bySsh.test({
+                ssh,
+                ...(banda !== undefined && { banda }),
+              })
+              return tried.state === "found"
+                ? { ...tried, own: yield* own }
+                : tried
             }),
           install: (ssh, told) =>
             Effect.gen(function* () {
-              const why =
-                addressRefusal(ssh, undefined) ??
-                (installing.has(ssh)
-                  ? `Banda is being installed on ${ssh} already`
-                  : undefined)
-              if (why) return yield* Effect.fail(new Refused({ message: why }))
-              const cancel = yield* Deferred.make<void>()
-              installing.set(ssh, cancel)
-              const cancelled = Deferred.await(cancel).pipe(
-                Effect.andThen(
-                  Effect.fail(new Refused({ message: "Install was cancelled" }))
-                )
+              yield* takes(ssh)
+              let said = 0
+              const last = yield* engine.bySsh.install(ssh).pipe(
+                Stream.tap(({ lines }) =>
+                  Effect.sync(() => {
+                    for (const line of lines.slice(said)) told(line)
+                    said = lines.length
+                  })
+                ),
+                Stream.takeUntil(({ ended }) => ended !== undefined),
+                Stream.runLast
               )
-              // Ended, the ssh ends too, and with it install.sh there.
-              return yield* installThere({ name: ssh, ssh }, run, told).pipe(
-                Effect.raceFirst(cancelled),
-                Effect.ensuring(Effect.sync(() => installing.delete(ssh)))
-              )
+              const ended = Option.getOrUndefined(last)?.ended
+              if (ended?.state === "installed")
+                return { version: ended.version, path: ended.path }
+              return yield* new Refused({
+                message:
+                  ended?.why ??
+                  "Banda on this machine restarted meanwhile. Try again.",
+              })
             }),
-          cancelInstall: (ssh) =>
-            Effect.suspend(() => {
-              const cancel = installing.get(ssh)
-              return cancel
-                ? Deferred.succeed(cancel, undefined).pipe(Effect.asVoid)
-                : Effect.void
-            }),
+          cancelInstall: (ssh) => engine.bySsh.cancelInstall(ssh),
           stop: (name, force) =>
             Effect.gen(function* () {
               const host = reached.get(name)?.entry
               if (!host) return yield* noHost(name)
               // Only ssh stops and starts an engine there.
-              const { ssh } = host
-              if (ssh === undefined)
+              if (host.ssh === undefined)
                 return yield* new Refused({
                   message: `${name} is reached at its door alone: add its ssh address to stop Banda there.`,
                 })
-              const done = yield* stopThere({ ...host, ssh }, force, run)
+              const done = yield* engine.bySsh.stop({ name, force })
               if (done === "stopped") yield* lock.withPermit(hold(host))
               return done
             }),
@@ -1387,6 +1362,12 @@ export class Hosts extends Context.Service<
         }
       })
     )
+}
+
+/** Refused where `ssh` is no address Banda takes, or `banda` no path. */
+const takes = (ssh: string, banda?: string) => {
+  const message = addressRefusal(ssh, banda)
+  return message ? Effect.fail(new Refused({ message })) : Effect.void
 }
 
 /** Banda's words for a host `name` it does not have. */

@@ -319,9 +319,9 @@ page is one part of. A change to main changes this page in the same PR.
   address of another machine's own computer, as `localhost:3000` in an
   arc reply, a terminal or a file, opens through a forward of that port
   (ADR 0120, decision 2): the window's `link.open` asks the device's
-  `forward_port` (`hostForward` on the bridge), and main runs one more
-  `ssh -N -L` to that machine, by the engine's forward's own arguments,
-  loopback to loopback (`client/desktop/src/forward.ts`). It takes the
+  `forward_port` (`hostForward` on the bridge), and main has this
+  machine's engine run one more ssh to that machine, loopback to loopback
+  (`network.open_port`; `client/desktop/src/forward.ts`). It takes the
   same port here when that is free, so a page that names its own address
   works unchanged, else the next free one, and a toast says which. The
   forward lasts while that machine is live, and a click while it is away
@@ -339,8 +339,8 @@ page is one part of. A change to main changes this page in the same PR.
   what the window judges of reaching another machine (which road, live or
   away, its name, what this device keeps of it) is a list of the files
   of main, core and the page that do so, that only falls: the network
-  engine owns it (#3045). Main starts ssh only for Test, Install, Stop
-  Banda, a port opened here and a Terminal (`starts-ssh`, which only
-  falls): the engine brings the machines only ssh reaches (#3380), or
-  `banda by-ssh`, one child of main's, beside an engine from before that
-  (`client/desktop/src/by-ssh.ts`).
+  engine owns it (#3045). Main starts no ssh: it makes the arguments of
+  a Terminal's (`starts-ssh`, which only falls). The engine brings the
+  machines only ssh reaches, tests one, installs Banda on it, stops it and
+  opens its ports (#3380), or `banda by-ssh`, one child of main's, beside
+  an engine from before that (`client/desktop/src/by-ssh.ts`).

@@ -8,8 +8,8 @@
  * satisfies it, and stays with its desktop adapter in
  * `client/web/src/boot/` (decision 4).
  */
-import type { Address, Named, Params, ProjectId } from "@banda/contract"
-import type { Machine } from "@banda/contract/network"
+import type { Address, Params, ProjectId } from "@banda/contract"
+import type { BuildThere, Machine, Tried } from "@banda/contract/network"
 import type { Look } from "@banda/contract/look"
 import type { HostsDevice } from "./hosts"
 import type { PaneState, Place } from "./pane"
@@ -151,40 +151,12 @@ export type RelayRefused = { refused: string; key: string }
 
 /**
  * What Test, and Add's Connect, find at an address over ssh, starting
- * nothing there (ADR 0095, decision 9; #837): found, with the system the
- * machine runs, its own name and icon, the `banda` found there and this
- * window's own, and its engine while one runs, by what it says of itself
- * (`banda status`), whether it speaks this window's protocol; waiting for
- * the Person to sign in to Tailscale at `url`, Test asked again once they
- * have; away; or refused. `why` is as a host's state's.
+ * nothing there (ADR 0095, decision 9; #837), as this machine's engine
+ * says it, with this window's own build beside the one found.
  */
 export type HostTest =
-  | {
-      state: "found"
-      /** As its `banda status` says it, "Arch Linux", "macOS 26.1"; from
-       * a banda before that, "Linux" or "macOS", as its `uname` says;
-       * none when neither does. Plain text, cut short. */
-      system: string | null
-      /** Its own name and icon, as its `machine.toml` says them over what
-       * Banda finds there (ADR 0095, decisions 2 and 3), cleaned as the
-       * page cleans a Welcome's; none from a banda before them. */
-      named: Named | null
-      banda: { build: string | null; version: string | null }
-      own: { build: string | null; version: string | null }
-      engine: {
-        build: string | null
-        version: string | null
-        speaks: boolean
-      } | null
-    }
-  /** Reachable, with no Banda there: what Install would put there, this
-   * window's own `version`, by what the machine's `install.sh --check`
-   * says of it (ADR 0119, decision 8): its system, as found, and `arch`,
-   * "x86_64" or "arm64". */
-  | { state: "missing"; system: string | null; arch: string; version: string }
-  | { state: "signin"; url: string }
-  | { state: "away"; why: string }
-  | { state: "refused"; why: string }
+  | (Extract<Tried, { state: "found" }> & { own: BuildThere })
+  | Exclude<Tried, { state: "found" }>
 
 /** The page's route that draws Pane `pane` alone, in a window of its
  * own (ADR 0025, decision 9). */

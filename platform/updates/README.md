@@ -202,12 +202,12 @@ PR.
   draws the card into a picture on any system.
 - **A machine with no Banda is set up by `scripts/install.sh`** (ADR
   0119, decision 8), one POSIX sh script, published with each release
-  and packed in the app's resources: it puts the engine bundle of a
+  and carried in the engine's own program: it puts the engine bundle of a
   version in place as the module does, as the Person, and says each step
   on a line whose first word is what it is. With `--channel stable` it
   puts Banda's there, and only a Stable's: the one GitHub marks Latest,
   or a version named that was promoted, never a Dev's Banda files. Add →
-  Connect runs the app's
-  copy over ssh (`client/desktop/src/ssh.ts`, `installCommand`, the script in base64 so
-  any login shell takes it), `--check` first, then for real, and draws
-  its lines as steps.
+  Connect has this machine's engine run its
+  copy over ssh (`network.install`, `platform/network/engine/src/trying.rs`,
+  the script in base64 so any login shell takes it), `--check` first, then
+  for real, and draws its lines as steps.

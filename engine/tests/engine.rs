@@ -2912,11 +2912,12 @@ fn ssh_to_this_machine(dir: &Path) -> String {
 }
 
 /// #3380, Roma's word: the engine goes to a machine by ssh only for the
-/// Person's gesture on this machine, so an Agent's pass does not reach
-/// `network.bring`, even where they trust its Project, and no ssh starts.
+/// Person's gesture on this machine, so an Agent's pass reaches none of the
+/// methods that start one, even where they trust its Project, and no ssh
+/// starts.
 #[cfg(unix)]
 #[test]
-fn an_agent_has_the_engine_bring_no_machine_by_ssh() {
+fn an_agent_has_the_engine_go_to_no_machine_by_ssh() {
     let places = Places::new();
     std::fs::create_dir_all(&places.config).unwrap();
     let row = "[[hosts]]\nname = \"devbox\"\nssh = \"devbox\"\n";
@@ -2931,11 +2932,21 @@ fn an_agent_has_the_engine_bring_no_machine_by_ssh() {
         serde_json::from_slice::<Value>(&std::fs::read(&places.shells).ok()?).ok()
     });
     let shells = shells.expect("the session told what its shells get");
-    let ask = json!({ "name": "devbox", "seed": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc" });
-    for whose in ["session", "process"] {
-        let asked = ["call", "network.bring", "--params", &ask.to_string()];
-        let asked = places.as_agent(&shells[whose], &asked);
-        assert_eq!(refusal(&asked), "forbidden", "{whose}: {asked:?}");
+    let seed = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc";
+    for (method, ask) in [
+        ("bring", json!({ "name": "devbox", "seed": seed })),
+        ("try_ssh", json!({ "ssh": "devbox" })),
+        ("install", json!({ "ssh": "devbox" })),
+        ("installing", json!({ "ssh": "devbox" })),
+        ("cancel_install", json!({ "ssh": "devbox" })),
+        ("stop_there", json!({ "name": "devbox" })),
+        ("open_port", json!({ "name": "devbox", "port": 3000 })),
+    ] {
+        let (method, ask) = (format!("network.{method}"), ask.to_string());
+        for whose in ["session", "process"] {
+            let asked = places.as_agent(&shells[whose], &["call", &method, "--params", &ask]);
+            assert_eq!(refusal(&asked), "forbidden", "{method}, {whose}: {asked:?}");
+        }
     }
     assert!(!places._dir.path().join("ssh-starts").exists());
 }

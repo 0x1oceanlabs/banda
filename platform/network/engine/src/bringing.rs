@@ -23,7 +23,7 @@ use crate::by_row::Wanted;
 use crate::files::{keep_json, read_or_none};
 use crate::going::{At, Hello, Reach};
 use crate::holding::Held;
-use crate::ssh::{Here, Listed, Ran, Row, Signs};
+use crate::ssh::{ANSWER, Here, Listed, Ran, Row, Signs};
 use crate::{Add, DeviceKind, Machine, Paired, Seed, internal, tell_changed};
 use banda_kernel::devices::{PROTOCOLS, Protocols, pick};
 use banda_kernel::{Call, Code, DeviceId, Refusal, Stream, watching_as};
@@ -87,25 +87,36 @@ pub(crate) enum Not {
     Stopped,
     /// What it is or says there, which asking again does not change.
     Refused(String),
+    /// No `banda` is found there, which is refused so.
+    NoBanda(String),
     /// It may pass.
     Away(String),
+    /// What was asked did not end in time, which may pass.
+    Late(String),
 }
 
 impl Not {
+    /// Its words, the Person's.
+    pub(crate) fn why(&self) -> String {
+        match self {
+            Not::Stopped => "its Banda was stopped there".to_owned(),
+            Not::Refused(why) | Not::NoBanda(why) | Not::Away(why) | Not::Late(why) => why.clone(),
+        }
+    }
+
     /// Where it leaves the window there.
     pub(crate) fn held(&self) -> Held {
+        let why = self.why();
         match self {
             Not::Stopped => Held {
                 stopped: true,
-                ..Held::of(Reach::Away {
-                    why: "its Banda was stopped there".to_owned(),
-                })
+                ..Held::of(Reach::Away { why })
             },
-            Not::Refused(why) => Held::of(Reach::Refused {
+            Not::Refused(_) | Not::NoBanda(_) => Held::of(Reach::Refused {
                 code: Code::Forbidden,
-                why: why.clone(),
+                why,
             }),
-            Not::Away(why) => Held::of(Reach::Away { why: why.clone() }),
+            Not::Away(_) | Not::Late(_) => Held::of(Reach::Away { why }),
         }
     }
 }
@@ -131,8 +142,8 @@ impl Waits {
     pub(crate) fn after(&mut self, not: &Not) -> Option<Duration> {
         match not {
             Not::Stopped => None,
-            Not::Refused(_) => Some(REFUSED_WAITS),
-            Not::Away(_) => Some(self.next()),
+            Not::Refused(_) | Not::NoBanda(_) => Some(REFUSED_WAITS),
+            Not::Away(_) | Not::Late(_) => Some(self.next()),
         }
     }
 }
@@ -173,14 +184,22 @@ pub(crate) fn read(file: &Path) -> Vec<Brought> {
 /// What `banda status` says there, of which this reads these: an engine
 /// older or newer may say less or more.
 #[derive(Deserialize)]
-struct Status {
-    running: bool,
+pub(crate) struct Status {
+    pub(crate) running: bool,
     #[serde(default)]
     protocol: Option<u32>,
     #[serde(default)]
     protocols: Option<Protocols>,
     #[serde(default)]
-    version: Option<String>,
+    pub(crate) version: Option<String>,
+    #[serde(default)]
+    pub(crate) build: Option<String>,
+    /// The system it runs and its own name and icon, read by hand
+    /// (`trying.rs`), so an odd one leaves the rest.
+    #[serde(default)]
+    pub(crate) system: serde_json::Value,
+    #[serde(default)]
+    pub(crate) named: serde_json::Value,
     #[serde(default)]
     door: Option<u16>,
     #[serde(default)]
@@ -193,7 +212,7 @@ struct Status {
 
 impl Status {
     /// Why this Banda does not speak with that one; none where it does.
-    fn unspoken(&self) -> Option<String> {
+    pub(crate) fn unspoken(&self) -> Option<String> {
         let spoken = self.protocol.unwrap_or(0);
         let theirs = self.protocols.unwrap_or(Protocols {
             min: spoken,
@@ -230,10 +249,76 @@ struct AddedDevice {
     id: DeviceId,
 }
 
+/// What a command there came to by itself.
+pub(crate) struct There {
+    pub(crate) lines: Vec<String>,
+    pub(crate) errors: Vec<String>,
+    pub(crate) code: i32,
+}
+
+impl There {
+    fn first(&self) -> &str {
+        self.lines.first().map_or("", String::as_str)
+    }
+}
+
 /// Banda's words for a line from `banda` there that is not Banda's.
-const UNEXPECTED: &str = "banda there said something unexpected";
+pub(crate) const UNEXPECTED: &str = "banda there said something unexpected";
 
 impl Row {
+    /// What `command` came to there ([`Row::ran`]): what it printed, what it
+    /// said on its stderr and the code it ended with; or why none of it is
+    /// that command's own: ssh did not get through, or there is no `banda`
+    /// to run.
+    pub(crate) async fn comes(
+        &self,
+        here: &Here,
+        command: &str,
+        within: Duration,
+        signs: &Signs,
+        prints: &(dyn Fn(&str) + Sync),
+    ) -> Result<There, Not> {
+        let ran = self.ran(here, command, within, signs, prints).await;
+        let ssh = self.ssh();
+        let Ran::Ended {
+            lines,
+            errors,
+            code,
+        } = ran.map_err(Not::Away)?
+        else {
+            return Err(Not::Late(format!("{ssh} did not answer in time")));
+        };
+        match code {
+            None => Err(Not::Away(format!("ssh to {ssh} was killed"))),
+            Some(255) => Err(Not::Away(format!("ssh could not reach {ssh}"))),
+            // What a shell ends with where it finds no program.
+            Some(127) => Err(Not::NoBanda(match self.banda() {
+                None => format!("no {} found there; set banda in hosts.toml", here.own.name),
+                Some(banda) => format!("no {banda} there; check banda in hosts.toml"),
+            })),
+            Some(code) => Ok(There {
+                lines,
+                errors,
+                code,
+            }),
+        }
+    }
+
+    /// Its own refusal, where `said` is one, for the log its words, and the
+    /// Person's for what it comes to.
+    pub(crate) fn refusal(&self, said: &There) -> Option<(Code, String)> {
+        let Refused { error } = serde_json::from_str(said.first()).ok()?;
+        let words = crate::ssh::plain(&error.message);
+        tracing::warn!(machine = self.name(), "its banda refused: {words}");
+        let why = match &error.code {
+            Code::Protocol => "Banda there is of another build, which does not speak this one's \
+                               protocol"
+                .to_owned(),
+            code => format!("banda there refused ({code})"),
+        };
+        Some((error.code, why))
+    }
+
     /// What `banda <words>` said there in its first line, read as `T`; or
     /// why it said none.
     async fn says<T: DeserializeOwned>(
@@ -242,48 +327,28 @@ impl Row {
         words: &str,
         signs: &Signs,
     ) -> Result<T, Not> {
-        let ran = self.ran(here, words, signs).await.map_err(Not::Away)?;
-        let ssh = self.ssh();
-        let Ran::Ended { lines, code } = ran else {
-            return Err(Not::Away(format!("{ssh} did not answer in time")));
-        };
-        let line = lines.first().map_or("", String::as_str);
-        match code {
-            Some(0) => {
-                if let Ok(said) = serde_json::from_str(line) {
+        let command = self.command(here, words);
+        let said = self.comes(here, &command, ANSWER, signs, &|_| {}).await?;
+        match said.code {
+            0 => {
+                if let Ok(said) = serde_json::from_str(said.first()) {
                     return Ok(said);
                 }
             }
-            None => return Err(Not::Away(format!("ssh to {ssh} was killed"))),
-            Some(255) => return Err(Not::Away(format!("ssh could not reach {ssh}"))),
-            // What a shell ends with where it finds no program.
-            Some(127) => {
-                return Err(Not::Refused(match self.banda() {
-                    None => format!("no {} found there; set banda in hosts.toml", here.own.name),
-                    Some(banda) => format!("no {banda} there; check banda in hosts.toml"),
-                }));
-            }
             // What `banda start` ends with where it could start none, as
             // on a Mac with nobody logged in at its screen.
-            Some(2) if words == "start" => {
+            2 if words == "start" => {
                 return Err(Not::Away(format!(
                     "{} could not start there, or nobody is logged in there",
                     here.own.name
                 )));
             }
-            Some(_) => {}
+            _ => {}
         }
-        let Ok(Refused { error }) = serde_json::from_str(line) else {
-            return Err(Not::Away(UNEXPECTED.to_owned()));
-        };
-        let said = crate::ssh::plain(&error.message);
-        tracing::warn!(machine = self.name(), "its banda refused: {said}");
-        Err(Not::Refused(match error.code {
-            Code::Protocol => "Banda there is of another build, which does not speak this one's \
-                               protocol"
-                .to_owned(),
-            code => format!("banda there refused ({code})"),
-        }))
+        Err(match self.refusal(&said) {
+            Some((_, why)) => Not::Refused(why),
+            None => Not::Away(UNEXPECTED.to_owned()),
+        })
     }
 
     /// How its Banda runs there, started where it may be: the host key it
@@ -687,6 +752,7 @@ pub(crate) mod tests {
             agent: || None,
             name: "here".to_owned(),
             relays,
+            install: None,
         });
         (dir, paired, Seed([7; 32]))
     }
