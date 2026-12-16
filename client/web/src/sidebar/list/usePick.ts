@@ -59,11 +59,6 @@ const isCard = (stop: Element) => stop.hasAttribute("data-card")
 const unfolded = (stop: Element) =>
   stop.getAttribute("aria-expanded") === "true"
 
-/** What the open Task's Panes are folded by, where `stop` is its card and
- * they show, or do not, as `shown`. */
-const blockOf = (stop: Element, shown: boolean) =>
-  unfolded(stop) === shown ? stop.getAttribute("data-fold") : null
-
 /** How many stops a page moves: those whole in `view`, less one. */
 function pageOf(view: Element | null, stops: readonly Element[]): number {
   if (!view) return 1
@@ -173,6 +168,15 @@ export function usePick({
     if (group !== null) toggle(group)
   }
 
+  /** Folds the open Task's Panes where they are `shown`, else shows them:
+   * whether `stop` is its card, and they stood so. */
+  const foldBlock = (stop: Element, shown: boolean): boolean => {
+    const block = stop.getAttribute("data-fold")
+    if (block === null || unfolded(stop) !== shown) return false
+    toggle(block)
+    return true
+  }
+
   /** Folds the group of the card `stop`, where it has one, and picks it. */
   const fold = (stop: Element) => {
     const own = list.current
@@ -227,13 +231,13 @@ export function usePick({
         to(-page())
         break
       case "ArrowLeft":
-        if (at && blockOf(at, true)) toggle(blockOf(at, true)!)
-        else if (at && isCard(at)) fold(at)
+        if (at && foldBlock(at, true)) break
+        if (at && isCard(at)) fold(at)
         else if (at && unfolded(at)) shut(at)
         break
       case "ArrowRight":
-        if (at && blockOf(at, false)) toggle(blockOf(at, false)!)
-        else if (at && unfolded(at)) to(1)
+        if (at && foldBlock(at, false)) break
+        if (at && unfolded(at)) to(1)
         else if (at && !isCard(at) && !isRow(at)) expand(at)
         break
       default:

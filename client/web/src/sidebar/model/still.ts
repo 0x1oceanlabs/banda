@@ -33,19 +33,16 @@ export function stillOf(
     drawn.filter((item) => !closes(item)).map((item) => item.key)
   )
   const waiting = new Map<string, PaneRow[]>()
+  // The open Task's, which its card brings.
+  const block: PaneRow[] = []
   let above: string | undefined
   for (const item of fresh) {
     if (item.kind === "card") above = item.key
-    else if (item.piece.kind !== "pane" || item.piece.under !== true)
-      above = undefined
+    else if (item.piece.kind !== "pane" || !item.piece.under) above = undefined
+    else if (item.piece.under === "block") block.push(item.piece.pane)
     else if (above !== undefined && !had.has(item.key))
       waiting.set(above, [...(waiting.get(above) ?? []), item.piece.pane])
   }
-  const block = fresh.flatMap((item) =>
-    inBlock(item) && item.kind === "piece" && item.piece.kind === "pane"
-      ? [item.piece.pane]
-      : []
-  )
   // The Panes, which close the list, come and go at once: none of them
   // is above a card, so none moves one.
   const still = drawn.flatMap((item): Item[] => {
@@ -53,9 +50,8 @@ export function stillOf(
     const latest = byKey.get(item.key)
     // Not one that left for the closing section, which has it already, nor
     // one of the block, which its card brings.
-    if (inBlock(item) && item.kind === "piece") return []
     if (latest?.kind === "piece" && item.kind === "piece")
-      return closes(latest) || inBlock(latest) ? [] : [latest]
+      return closes(latest) || inBlock(latest) || inBlock(item) ? [] : [latest]
     if (latest?.kind === "card" && item.kind === "card") {
       // Its Group's Panes that would come as rows under it wait on it as
       // icons: no row comes in above a card under the pointer.
