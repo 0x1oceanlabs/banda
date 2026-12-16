@@ -1409,10 +1409,12 @@ async fn a_backup_made_where_it_arrived_replaces_the_copy_it_left() {
     let made = std::fs::File::create(&file).unwrap();
     let whose = banda_kernel::SealedFor::Person(owner);
     there.pack(project.id, whose, made).await.unwrap();
-    // A window follows the copy it left.
+    // A window follows the copy it left: what was added there alone, as a
+    // backup made before the note was published says too that it was not
+    // (#3825).
     let hello = json!({ "type": "hello", "protocol": 1, "token": "secret" });
     let (mut window, _) = connect(serve(&here, owner).await, hello).await;
-    let follow = |id: u64| json!({ "type": "subscribe", "id": id, "project": project.id, "after": 0, "filter": { "module": "notes" } });
+    let follow = |id: u64| json!({ "type": "subscribe", "id": id, "project": project.id, "after": 0, "filter": { "module": "notes", "kinds": ["added"] } });
     say(&mut window, follow(1)).await;
     assert_eq!(next(&mut window).await["ok"]["subscription"], 1);
     let landing = Landing {
