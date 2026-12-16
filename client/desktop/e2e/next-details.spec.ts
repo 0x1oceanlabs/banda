@@ -332,6 +332,29 @@ test("the Person puts the sections in order and hides them, for every Task: by â
   await page.mouse.move(from.x + 40, from.y - 4, { steps: 4 })
   await expect(done).toHaveCount(0)
 
+  // A slip of the pointer starts it and moves nothing, though the card
+  // folds under it.
+  const kept = file()
+  await page.mouse.move(from.x + 40, from.y + 14)
+  await page.mouse.down()
+  await page.mouse.move(from.x + 40, from.y + 9)
+  await expect(done).toBeVisible()
+  await page.mouse.move(from.x + 40, from.y + 8)
+  await page.mouse.up()
+  await expect.poll(order).toEqual([GIT, PLAN, PULLS])
+  // Esc with one held leaves it where it stood.
+  const slid = (await head(PULLS).boundingBox())!
+  await page.mouse.move(slid.x + 40, slid.y + 14)
+  await page.mouse.down()
+  await page.mouse.move(slid.x + 40, slid.y - 40, { steps: 6 })
+  await expect.poll(order).not.toEqual([GIT, PLAN, PULLS])
+  await page.keyboard.press("Escape")
+  await expect(done).toHaveCount(0)
+  await expect.poll(order).toEqual([GIT, PLAN, PULLS])
+  await expect(at(PULLS)).toHaveCSS("transform", "none")
+  await page.mouse.up()
+  expect(file()).toBe(kept)
+
   // A head dragged starts Edit details, and the drag goes on.
   await page.mouse.move(from.x + 40, from.y + 14)
   await page.mouse.down()
