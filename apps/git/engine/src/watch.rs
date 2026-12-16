@@ -18,7 +18,7 @@ use crate::repo::Repo;
 use crate::run::{Failure, Opts, Pool, Reason, git};
 use crate::{Repositories, Writes, status};
 use banda_git_cli::SignIn;
-use banda_kernel::{ModuleProject, Stream};
+use banda_kernel::{Call, Stream};
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -40,20 +40,22 @@ const FETCH_AT_MOST: Duration = Duration::from_secs(15 * 60);
 /// ([`banda_git_cli::signed_fetch`]).
 const FETCHED: &str = "git-fetched";
 
-/// Follows the status of `project`'s folder until the window lets go,
-/// reading it again at once when a git command of Banda's has written in
-/// its repository.
-pub fn watch(project: ModuleProject, repositories: Repositories) -> Stream {
+/// Follows the status of the Project's folder as `call` reads it, until
+/// the window lets go, reading it again at once when a git command of
+/// Banda's has written in its repository.
+pub fn watch(call: Call, repositories: Repositories) -> Stream {
     let (say, heard) = mpsc::channel(1);
     tokio::spawn(async move {
         let mut told: Option<Status> = None;
         let mut fetch = Fetch::new();
         loop {
+            let project = call.project();
             let folder = project.folder();
             // Read before git is: an event after it may change what git
             // reads.
             let at = project.at().await.ok();
-            let found = Repo::find(&project).await;
+            // Asked at each read, as a role may change meanwhile.
+            let found = Repo::find_for(&call).await;
             let repo = match &found {
                 Ok(Some(repo)) => Some(repo.clone()),
                 _ => None,
@@ -90,7 +92,7 @@ pub fn watch(project: ModuleProject, repositories: Repositories) -> Stream {
                 branch: Some(branch),
                 ..
             }) = &told
-                && let Some(repo) = repo
+                && let Some(repo) = repo.filter(|repo| repo.fetches)
             {
                 let signs = project.trust_said().then(|| project.data().join(FETCHED));
                 fetch.start(repo, branch.clone(), signs, &writes);

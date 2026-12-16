@@ -23,6 +23,10 @@ New Task: the Person sends them, and the App names no other. Where
 GitHub lets it merge past a check its branch does not require, `⋯` holds
 "Merge anyway…", whose question names what failed.
 
+One who only reads opens the pull requests of the Project's own
+repository and those its Tasks link; another's the engine refuses, and it
+opens on GitHub.
+
 An issue of the Project's own repository has a Pane too, `pulls.issue`
 (ADR 0154, decision 6; `engine/src/issues.rs`, `pane/src/IssuePane.tsx`):
 its words, its conversation and the comment field, read whole

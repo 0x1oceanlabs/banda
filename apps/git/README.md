@@ -10,7 +10,8 @@ Diff in that scope (ADR 0154, decisions 4 and 7): the module claims those
 addresses (`pane/src/code.ts`) of a repository one of the folder's
 remotes is (`git.repos`), and leaves another's to the browser. A commit
 the folder lacks is fetched from that remote, as Banda's own git and not
-the Person's (`Repo::commits_from`). A pull request's Code tab is such a
+the Person's (`Repo::commits_from`), but for one who only reads, whose
+reads fetch nothing. A pull request's Code tab is such a
 compare. A SHA written bare in a reply, short or whole, is such a link
 where the folder has that commit and a remote on github.com
 (`git.named`, the claim's `names`; ADR 0154, decision 1). A commit not
@@ -25,6 +26,13 @@ GitHub only once it is there.
   `pane/src/index.ts`, with its Panes, actions and widgets.
 - **`app.toml`**, what no code says ([how a module declares
   itself](../../apps/README.md)).
+
+## One who only reads
+
+`Repo::find_for` says how much of the repository a call reads: the whole,
+or for one who only reads, the Project's folder, where the repository is
+larger. `git.status`, `git.watch`, `git.diff` and `git.contents` go by it,
+and fetch nothing for them.
 
 ## A Project's Copies
 

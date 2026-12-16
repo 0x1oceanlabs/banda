@@ -47,18 +47,15 @@ async fn of(repo: Repo, at: i64, repositories: &Repositories) -> Result<Status, 
     // Plumbing, as T3 Code: a porcelain diff writes the index even with
     // GIT_OPTIONAL_LOCKS=0. A submodule changed when its commit is
     // (`banda_git_cli`).
-    let numstat = repo.run(
-        [
-            "diff-index",
-            "-M",
-            "--numstat",
-            "--ignore-submodules=dirty",
-            "-z",
-            against.as_str(),
-            "--",
-        ],
-        Opts::default(),
-    );
+    let args = [
+        "diff-index",
+        "-M",
+        "--numstat",
+        "--ignore-submodules=dirty",
+        "-z",
+        against.as_str(),
+    ];
+    let numstat = repo.run_read(&args, Opts::default());
     let remote = async {
         let remote = repo.primary_remote().await?;
         let default = repo
