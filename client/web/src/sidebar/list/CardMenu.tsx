@@ -67,6 +67,8 @@ import {
   LoaderIcon,
   type LucideIcon,
   PencilIcon,
+  PinIcon,
+  PinOffIcon,
   SquareArrowOutUpRightIcon,
   SquareIcon,
   TimerOffIcon,
@@ -79,7 +81,7 @@ import { ACT_LOOK } from "../cards/ThreadCard"
 import { refused } from "../model/refusals"
 import { type Does, keyId } from "../model/keys"
 import { useOpen } from "./open"
-import { useView, ViewContext, type ViewState } from "./view"
+import { inSections, useView, ViewContext, type ViewState } from "./view"
 import { useActs, useDoing } from "./useActs"
 
 /** A row of the card's menu, by what it does. */
@@ -95,6 +97,8 @@ export type Entry =
   | "unread"
   | "read"
   | "stop"
+  | "pin"
+  | "unpin"
   | "rename"
   | "fork"
   | "move"
@@ -106,8 +110,9 @@ export type Entry =
 /**
  * The card's menu by where its Thread stands (ADR 0098, decision 14), in
  * groups a line apart: Open, Open beside; Archive, Later…, Stop waiting
- * while it waits on something (#3323), Mark as unread or read; Rename…,
- * Fork, Move to Project; Copy as Markdown, Show folder. In the Archive, Unarchive in Archive's place, and Delete… last; in
+ * while it waits on something (#3323), Mark as unread or read; Pin or
+ * Unpin, where the list has a section for it (`pins`); Rename…,
+ * Fork, Move to Project; Copy as Markdown, Show folder. In the Archive, Unarchive in Archive's place, no Pin, and Delete… last; in
  * Later, Wake now, then Later… for another time; at work, Later…, Later —
  * when done and Stop. One that asks has no Mark as unread, as `U` leaves a
  * question until it is answered, and one at work or that asks does not
@@ -119,8 +124,12 @@ export type Entry =
  */
 export function entriesOf(
   stand: Stand,
-  listed: Pick<Listed, "mark" | "seen" | "waitsOn">,
-  { moves, scratch }: { moves: boolean; scratch?: boolean }
+  listed: Pick<Listed, "mark" | "seen" | "waitsOn" | "pinned">,
+  {
+    moves,
+    scratch,
+    pins,
+  }: { moves: boolean; scratch?: boolean; pins?: boolean }
 ): Entry[][] {
   const unread: Entry[] =
     listed.mark === "asking" || listed.seen === undefined
@@ -145,6 +154,9 @@ export function entriesOf(
   const groups: Entry[][] = [
     ["open", "beside"],
     acts,
+    ...(pins && stand !== "archived"
+      ? [[listed.pinned === undefined ? ("pin" as const) : ("unpin" as const)]]
+      : []),
     naming,
     ["copy", "folder"],
   ]
@@ -171,6 +183,8 @@ const LOOK: Readonly<
   unread: { title: "Mark as unread", icon: CircleDotIcon, key: "unread" },
   read: { title: "Mark as read", icon: CircleIcon, key: "unread" },
   stop: { title: "Stop", icon: SquareIcon },
+  pin: { title: "Pin", icon: PinIcon },
+  unpin: { title: "Unpin", icon: PinOffIcon },
   rename: { title: "Rename…", icon: PencilIcon, key: "rename" },
   fork: { title: "Fork", icon: GitForkIcon },
   move: { title: "Move to Project", icon: FolderInputIcon },
@@ -250,6 +264,7 @@ function Entries({
   const actOn = useActs()
   // Delete… asks in the list's view, as the key Delete does.
   const view = useContext(ViewContext)
+  const sections = useView(inSections)
   const projects = movesTo(useMenuProjects(), row.project.id)
   const there = machinesTo(useMachines())
   const { listed } = row
@@ -274,6 +289,8 @@ function Entries({
     unread: () => actOn(row, "unread", on()),
     read: () => actOn(row, "unread", on()),
     stop: () => doing(row, "stop"),
+    pin: () => doing(row, "pin", { pinned: true }),
+    unpin: () => doing(row, "pin", { pinned: false }),
     // Its field takes the focus once the menu has gone.
     rename: () => later(() => doing(row, "rename", { from: "row" })),
     fork: () => doing(row, "fork"),
@@ -287,6 +304,8 @@ function Entries({
   const groups = entriesOf(row.stand, listed, {
     moves: projects.length > 0 || there.length > 0,
     scratch: row.project.scratch,
+    // Pinned is a section of the list in sections alone.
+    pins: sections,
   })
   return groups.map((group, at) => (
     <Fragment key={group.join()}>

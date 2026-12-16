@@ -272,6 +272,11 @@ test("a put-off Thread lists its Later, and whether its Person saw it wake", () 
   })
 })
 
+test("a pinned Thread lists when it was pinned, one not pinned nothing (#3205)", () => {
+  expect(listedOf(thread({ pinned: 7 }), "Claude").pinned).toBe(7)
+  expect(listedOf(thread({}), "Claude")).not.toHaveProperty("pinned")
+})
+
 test("a Thread put off Someday lists it, which no time tells from until done (ADR 0098, decision 12)", () => {
   const person = { kind: "person", id: "p1" } as const
   const someday = { at: 1, by: person, someday: true }

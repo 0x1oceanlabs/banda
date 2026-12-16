@@ -200,11 +200,18 @@ export const ARCHIVE_SHOWN = 200
 export const ARCHIVE_FIRST = 3
 
 /** The sections of the list with every place in it, in their order (ADR
- * 0188): the Arcs' folder, the Inbox's parts, the open Panes that are no
- * Task's, then Later and the Archive. The folder and the last two first
- * show folded. */
+ * 0188): the Arcs' folder, what the Person pinned, the Inbox's parts, the
+ * open Panes that are no Task's, then Later and the Archive. The folder
+ * and the last two first show folded. */
 export type Section =
-  "arcs" | "turn" | "open" | "working" | "panes" | "later" | "archive"
+  | "arcs"
+  | "pinned"
+  | "turn"
+  | "open"
+  | "working"
+  | "panes"
+  | "later"
+  | "archive"
 const SHUT: ReadonlySet<Section> = new Set(["arcs", "later", "archive"])
 
 /** The Arcs' folder as the sidebar is given it: its sum, the lists'
@@ -228,6 +235,9 @@ export const sectionFolded = (
 /** The word of the open Panes that are no Task's, a section's or the
  * list's last part's. */
 export const PANES = "Panes"
+
+/** The word of the Tasks the Person pinned, a section's. */
+const PINNED = "Pinned"
 
 /** The Inbox's parts, in their order (decision 3). */
 const PARTS = ["turn", "open", "working"] as const
@@ -270,7 +280,8 @@ const newest = (a: Entry, b: Entry) => b.at - a.at
  * machine's Projects: those that wait for the Person go first in Your
  * turn, and with no Project and no Thread at all, inbox zero is the first
  * run. In sections, the Arcs are the folder's lines, as `arcs` has it,
- * and stand in no section.
+ * and stand in no section; a Task the Person pinned is drawn in Pinned
+ * alone, whatever it does, and is counted and called as it stands.
  */
 export function inboxOf(
   rows: readonly Row[],
@@ -297,17 +308,16 @@ export function inboxOf(
   for (const row of rows) if (!inFolder(row)) by[row.stand].push(row)
   const keyed = new Map(rows.map((row) => [itemKey(row), row]))
   const parentOf = (row: Row) => keyed.get(parentKey(row) ?? "")
+  const entryOf = (row: Row): Entry => {
+    const parent = parentOf(row)
+    return {
+      row,
+      at: atOf(row),
+      ...(parent ? { child: { parent: parent.listed.title } } : {}),
+    }
+  }
   const entries = (stand: Stand, order: typeof oldest) =>
-    by[stand]
-      .map((row): Entry => {
-        const parent = parentOf(row)
-        return {
-          row,
-          at: atOf(row),
-          ...(parent ? { child: { parent: parent.listed.title } } : {}),
-        }
-      })
-      .sort(order)
+    by[stand].map(entryOf).sort(order)
   const calling = entries("turn", oldest)
   const open = entries("open", newest)
   // What waits on a fact goes after what works, on the same shelf and
@@ -374,19 +384,33 @@ export function inboxOf(
     // fill, then Later and the Archive, its last few unless `more`, which
     // shows as many as its tab does. The Archive's head says no number:
     // it has no bound.
+    // What the Person pinned is drawn in Pinned alone, so each section
+    // holds, and its head counts, the rest. Pinned's says no number.
     if (view.sections) {
       const some = view.more ? ARCHIVE_SHOWN : ARCHIVE_FIRST
+      const pinned = rows.filter((row) => !inFolder(row) && isPinned(row))
+      const rest = (held: readonly Entry[]) =>
+        held.filter(({ row }) => !isPinned(row))
+      const [turns, opens, busy] = [turn, open, working].map(rest)
+      const sleeps = by.later.filter((row) => !isPinned(row)).length
       return [
         ...folderOf(rows.filter(inFolder), folded, arcs),
         ...(zero ? [{ kind: "zero" as const, key: "zero", ...zero }] : []),
-        ...section("turn", STAND_WORDS.turn, yours, () =>
-          partsOf({ turn }, "", folded, asks)
+        ...section(
+          "pinned",
+          PINNED,
+          pinned.length,
+          () => pinnedOf(pinned.map(entryOf)),
+          false
         ),
-        ...section("open", STAND_WORDS.open, open.length, () => [
-          cards("open", "open", open),
+        ...section("turn", STAND_WORDS.turn, turns.length + asks.length, () =>
+          partsOf({ turn: turns }, "", folded, asks)
+        ),
+        ...section("open", STAND_WORDS.open, opens.length, () => [
+          cards("open", "open", opens),
         ]),
-        ...section("working", ...shelfSays(working), () =>
-          workingOf("working", familiesOf(working), folded)
+        ...section("working", ...shelfSays(busy), () =>
+          workingOf("working", familiesOf(busy), folded)
         ),
         {
           kind: "section",
@@ -394,8 +418,8 @@ export function inboxOf(
           label: PANES,
           folded: sectionFolded("panes", folded),
         },
-        ...section("later", STAND_WORDS.later, by.later.length, () =>
-          laterOf(later, now)
+        ...section("later", STAND_WORDS.later, sleeps, () =>
+          laterOf(rest(later), now)
         ),
         ...section(
           "archive",
@@ -493,6 +517,25 @@ function folderOf(
     },
     ...under.filter((row) => rowKey(row) === focus).map((row) => line(row)),
   ]
+}
+
+/** Whether the Person pinned the Task of `row`. One archived is put away,
+ * whatever its host said of its pin. */
+const isPinned = ({ listed, stand }: Row): boolean =>
+  listed.pinned !== undefined && stand !== "archived"
+
+/** Pinned's cards, the first pinned first, each with the look of the
+ * place its Task stands in: one part, so the gaps between them are a
+ * part's. What waits on a fact has Working's, as on its shelf. */
+function pinnedOf(pinned: readonly Entry[]): Block[] {
+  const since = ({ row }: Entry) => row.listed.pinned ?? 0
+  return [...pinned]
+    .sort((a, b) => since(a) - since(b))
+    .map((entry) => {
+      const { stand } = entry.row
+      const place = stand === "waits_on" ? "working" : stand
+      return cards("pinned", place, [entry])
+    })
 }
 
 /** Inbox zero's words: how many work, the first wake by its time, and,

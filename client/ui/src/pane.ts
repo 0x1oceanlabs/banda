@@ -517,6 +517,9 @@ export type Listed = {
   /** Its latest Later (ADR 0074): the sidebar puts it away while it
    * sleeps. */
   later?: ListedLater
+  /** When its Person pinned it, as its host keeps it (#3205): the list in
+   * sections draws it in Pinned, the first pinned first. */
+  pinned?: number
   /**
    * What answers its call there and then, as buttons on its toast (ADR
    * 0056, decision 3): each an action by its id and args, Allow and Deny

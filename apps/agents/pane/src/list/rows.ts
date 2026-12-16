@@ -184,6 +184,7 @@ export function listedOf(
       : { archived: true as const, archivedAt }),
     pane: threadPaneOf(thread),
     ...(thread.later ? { later: laterOf(thread.later) } : {}),
+    ...(thread.pinned === undefined ? {} : { pinned: thread.pinned }),
   }
 }
 

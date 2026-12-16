@@ -493,6 +493,7 @@ const pin: ItemAction = {
     required: ["pinned"],
   },
   group: "other",
+  does: "pin",
   row: () => null,
   run: (window, args) => {
     const at = threadAt(window, args)
