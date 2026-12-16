@@ -699,9 +699,7 @@ pub(crate) async fn session(
             writing.store(true, Relaxed);
             let sent = sink.send(text(&frame)).await;
             writing.store(false, Relaxed);
-            // Nothing follows a `goodbye`: not the answer of a call that
-            // still runs.
-            if sent.is_err() || matches!(frame, EngineFrame::Goodbye { .. }) {
+            if sent.is_err() {
                 break;
             }
             if let Some(written) = written {
@@ -870,8 +868,11 @@ pub(crate) async fn session(
         let _ = writer.await;
         return;
     };
+    // The calls that run answer still, as the one that ended this session
+    // may be its own (`network.leave`); but not for long.
     let goodbye = async {
         let _ = out.send(EngineFrame::from(farewell).into()).await;
+        drop(out);
         let _ = (&mut writer).await;
     };
     if tokio::time::timeout(SILENT, goodbye).await.is_err() {

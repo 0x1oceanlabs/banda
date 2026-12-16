@@ -1363,13 +1363,15 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
     let held = asked(&mut socket, 4, road).await;
     assert_eq!(held["ok"]["stream"], 4, "{held}");
     let work = project(&world, "Work").await;
-    let follow = json!({ "type": "subscribe", "project": work, "after": 0 });
-    let followed = asked(&mut socket, 5, follow).await;
-    assert_eq!(followed["ok"]["subscription"], 5, "{followed}");
-    // A call that still runs answers nothing after the goodbye.
+    // A call that runs is answered still, after the goodbye too: the one
+    // that ends a session may be its own. Frames are read in order, so it
+    // runs once the next is answered.
     let mut late = call("seen.late");
     late["id"] = json!(6);
     say(&mut socket, late).await;
+    let follow = json!({ "type": "subscribe", "project": work, "after": 0 });
+    let followed = asked(&mut socket, 5, follow).await;
+    assert_eq!(followed["ok"]["subscription"], 5, "{followed}");
     take_out(&world, ann).await;
     let goodbye = loop {
         let heard = next(&mut socket).await;
@@ -1381,6 +1383,8 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
     assert_eq!(goodbye["reason"]["code"], "forbidden", "{goodbye}");
     let host = world.paired.host_key();
     assert!(the_machine_s(host, &challenge, BROWSER, &came, &goodbye));
+    let late = next(&mut socket).await;
+    assert_eq!(late["id"], 6, "{late}");
     ends(&mut socket).await;
     let (mut again, challenge) = knock(world.address, Some(BROWSER)).await;
     say(&mut again, hello(device, &phone, &challenge, BROWSER)).await;
