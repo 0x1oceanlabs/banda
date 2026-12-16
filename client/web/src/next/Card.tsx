@@ -44,6 +44,8 @@ import {
   PANEL_LEAST,
   shownFrom,
   sized,
+  splits,
+  tabMoved,
 } from "../tiling/card"
 import { useTiled } from "../tiling/kept"
 import {
@@ -59,6 +61,7 @@ import type { Closing } from "../window/closing"
 import { useNarrow } from "../window/narrow"
 import type { OverviewShown } from "../window/overview"
 import { Asks } from "./Asks"
+import { useCarry } from "./carry"
 import { Overview } from "./Overview"
 import { AGENT_WIDTH, Border, widthOf } from "./Border"
 import { Doors, Opens, Side, Whole } from "./Panel"
@@ -193,6 +196,7 @@ export const Card = memo(function Card({
     thread,
     lead,
     panes = [],
+    tiles = [],
     beside: besideTask,
     front = 0,
     focus,
@@ -214,6 +218,16 @@ export const Card = memo(function Card({
   const beside = sides && whole === undefined
   const tabs = zoom === undefined && !hides && (sides || panes.length > 1)
   const side = beside ? "col-start-2 border-l" : undefined
+  // The panel split in two (row 39): the lower tile under its own tabs.
+  const [upper, lower] = tabs && sides ? tiles : [{ panes, front }]
+  const { carry, lift } = useCarry(
+    card,
+    (entry) => splits(tiles, entry),
+    (entry, spot) => {
+      const plan = tabMoved(workspaces, leads, entry, spot)
+      if (plan) void own.arrange(plan)
+    }
+  )
   // The Agent's Thread has a place in the side panel, its first tab, for
   // its Task details (row 44; the kit's `Aside`): the Thread draws them
   // there, the card says whether they are in front. They are asked for
@@ -252,12 +266,13 @@ export const Card = memo(function Card({
     : new Map([
         [
           whole === "panel" ? undefined : thread?.id,
-          "col-start-1 row-span-2 row-start-1",
+          "col-start-1 row-span-full row-start-1",
         ],
         [
-          hides || details ? undefined : panes[front]?.id,
+          hides || details ? undefined : upper?.panes[upper.front]?.id,
           cn(side, tabs ? "row-start-2" : "row-span-2"),
         ],
+        [lower?.panes[lower.front]?.id, cn(side, "row-start-4")],
       ])
   // A question whose Pane the card shows no more goes with it: another
   // Task come to, its side hidden, or the Pane closed by someone else.
@@ -280,6 +295,13 @@ export const Card = memo(function Card({
     () =>
       from && <Opens modules={modules} from={from} closed={kept} frame={own} />,
     [from, modules, kept, own]
+  )
+  // The lower tile's own + opens in it, under its last Pane (row 40).
+  const last = lower?.panes.at(-1)
+  const plusBelow = useMemo(
+    () =>
+      last && <Opens modules={modules} from={last} place="below" frame={own} />,
+    [last, modules, own]
   )
   // Shown, the details leave the focus in the Agent, and a panel hidden
   // comes back for them, once: what brings it back is a toggle, and a
@@ -332,7 +354,10 @@ export const Card = memo(function Card({
         data-card-sides={columns !== undefined || undefined}
         inert={covered}
         className={cn(
-          "absolute inset-x-2 top-0 bottom-2 grid grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile",
+          "absolute inset-x-2 top-0 bottom-2 grid overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile",
+          lower
+            ? "grid-rows-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]"
+            : "grid-rows-[auto_minmax(0,1fr)]",
           // The place holds a row the Thread drew: the details' tab reads
           // it (`Tabs.tsx`).
           beside
@@ -360,15 +385,17 @@ export const Card = memo(function Card({
         {tabs && (
           <div className={cn("flex min-w-0 items-center pr-2", side)}>
             <CardTabs
-              entries={panes}
-              active={details ? -1 : front}
+              entries={upper?.panes ?? panes}
+              active={details || !upper ? -1 : upper.front}
               details={beside ? aside : null}
-              focused={!covered && focus === panes[front]?.id}
+              focused={!covered && focus === upper?.panes[upper.front]?.id}
               lead={lead?.id}
               beside={besideTask?.id}
               called={called}
               marked={marked}
               frame={own}
+              carry={carry}
+              onLift={sides ? lift : undefined}
             />
             {plus}
             {columns && (
@@ -380,6 +407,46 @@ export const Card = memo(function Card({
                 <Side hidden={false} onClick={() => void fill(own, agentId)} />
               </div>
             )}
+          </div>
+        )}
+        {lower && (
+          <div
+            className={cn(
+              "row-start-3 flex min-w-0 items-center border-t pr-2",
+              side
+            )}
+          >
+            <CardTabs
+              entries={lower.panes}
+              active={lower.front}
+              details={null}
+              focused={!covered && focus === lower.panes[lower.front]?.id}
+              lead={lead?.id}
+              beside={besideTask?.id}
+              called={called}
+              marked={marked}
+              frame={own}
+              tile={1}
+              carry={carry}
+              onLift={lift}
+            />
+            {plusBelow}
+          </div>
+        )}
+        {/* While a tab is carried over a whole panel, where it would split
+          it: faint from the first move, as no Person guessed a tab goes
+          down (row 51). */}
+        {carry?.splits && (
+          <div
+            aria-hidden
+            data-splits={carry.spot === "below" ? "over" : ""}
+            className={cn(
+              "pointer-events-none z-raised m-2 mt-0 grid h-1/2 place-items-center self-end rounded-card border border-dashed border-foreground/40 bg-foreground/5 text-meta opacity-45 transition-opacity duration-(--dur-fast) ease-(--ease) data-[splits=over]:opacity-100",
+              beside && "col-start-2",
+              "row-start-2"
+            )}
+          >
+            Drop here: below
           </div>
         )}
         {/* The Thread's place in the panel: under the tabs, where the Pane

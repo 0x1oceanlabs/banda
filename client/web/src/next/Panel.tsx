@@ -47,11 +47,15 @@ import { type Frame, handleOf, menuOf } from "../tiling/PaneFrame"
 export const Opens = memo(function Opens({
   modules,
   from,
+  place = "group",
   closed,
   frame,
 }: {
   modules: readonly string[]
   from: Entry
+  /** Into the Group, its upper tile; or under `from`, in the lower one
+   * it stands in (row 40). */
+  place?: "group" | "below"
   closed?: Closed
   frame: Frame
 }) {
@@ -90,7 +94,7 @@ export const Opens = memo(function Opens({
                   from.pane.kind,
                   host ?? undefined,
                   paneOn
-                ).open(pane, "group")
+                ).open(pane, place)
               }
             >
               <Icon />

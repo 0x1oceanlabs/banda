@@ -10,6 +10,7 @@ import {
   pulledBy,
   shownFrom,
   sized,
+  tabMoved,
 } from "./card"
 import {
   type Column,
@@ -353,6 +354,112 @@ test("the key steps the Agent's column round the set widths the card has room fo
   expect(pull(13, 0)).toBe("0.509")
   // One side whole: no border shows, so nothing moves unseen.
   expect(step("1/3", { whole: true })).toBeUndefined()
+})
+
+/** A Task's Group: its Thread, and each column of Panes beside it, with
+ * the focus on column `focus`. */
+const split = (focus: number, ...right: string[][]): Workspaces => ({
+  list: [
+    workspace(
+      [
+        column("ct", [entry("t", "agents.thread")], { group: "g" }),
+        ...right.map((ids, c) =>
+          column(
+            `c${c}`,
+            ids.map((id) => entry(id)),
+            { group: "g" }
+          )
+        ),
+      ],
+      focus
+    ),
+  ],
+  current: 0,
+})
+
+test("the panel is one tile or two: the Group's first column beside the Agent, and every column after it (#2742, rows 39 and 40)", () => {
+  const tiles = (state: Workspaces, one = false) =>
+    cardOf(state.list[0], isThread, one)?.tiles.map(({ panes, front }) => [
+      panes.map((pane) => pane.id).join(" "),
+      panes[front].id,
+    ])
+  expect(tiles(split(0, ["a", "b"]))).toEqual([["a b", "a"]])
+  expect(tiles(split(2, ["a", "b"], ["c"]))).toEqual([
+    ["a b", "a"],
+    ["c", "c"],
+  ])
+  // A Group the Person arranged in more columns keeps them all.
+  expect(tiles(split(0, ["a"], ["b"], ["c", "d"]))).toEqual([
+    ["a", "a"],
+    ["b c d", "b"],
+  ])
+  expect(tiles(split(3, ["a"], ["b"], ["c", "d"]))?.[1]).toEqual(["b c d", "c"])
+  // With room for one side every Pane is a tab of one row, and the
+  // Agent alone has no tile.
+  expect(tiles(split(0, ["a"], ["b"]), true)).toEqual([["t a b", "t"]])
+  expect(tiles(split(0))).toEqual([])
+  // A Thread beside is the upper's last tab.
+  const beside = cardOf(split(0, ["a"], ["b"]).list[0], isThread, false, {
+    beside: entry("u", "agents.thread"),
+  })
+  expect(beside?.tiles.map((tile) => tile.panes.map((one) => one.id))).toEqual([
+    ["a", "u"],
+    ["b"],
+  ])
+})
+
+test("the panel whole is whole with the focus in either tile, and Alt+F there gives it back", () => {
+  const whole = sideWhole(split(1, ["a"], ["b"]))
+  const card = (state: Workspaces) => cardOf(state.list[0], isThread)?.whole
+  expect(card(whole)).toBe("panel")
+  const lower = { ...whole, list: [{ ...whole.list[0], focus: 2 }] }
+  expect(card(lower)).toBe("panel")
+  expect(card(sideWhole(lower))).toBeUndefined()
+  expect(card(sideWhole(split(0, ["a"], ["b"])))).toBe("agent")
+})
+
+test("a tab is put before another, into the other tile or below, by the engine's own moves, and where it stands asks nothing (rows 39 to 41)", () => {
+  const two = split(1, ["a", "b", "c"], ["d", "e"])
+  const put = (
+    state: Workspaces,
+    tab: string,
+    spot: Parameters<typeof tabMoved>[3]
+  ) => {
+    const plan = tabMoved(state, isThread, tab, spot)
+    if (plan) expect(plan).toMatchObject({ want: tab })
+    const { command } = plan ?? {}
+    if (command && command.method !== "workspaces.move_pane") throw command
+    return command?.params.place
+  }
+  const stack = (column: string, index: number) => ({
+    to: "stack",
+    column,
+    index,
+  })
+  // Along its row, counted without it.
+  expect(put(two, "a", { tile: 0, at: 1 })).toEqual(stack("c0", 1))
+  expect(put(two, "c", { tile: 0, at: 0 })).toEqual(stack("c0", 0))
+  expect(put(two, "b", { tile: 0, at: 1 })).toBeUndefined()
+  // To the other row, and past its last.
+  expect(put(two, "a", { tile: 1, at: 1 })).toEqual(stack("c1", 1))
+  expect(put(two, "d", { tile: 0, at: 9 })).toEqual(stack("c0", 3))
+  // Below, beside another of its own column; not while there is a lower
+  // tile, nor for the panel's only tab.
+  const one = split(1, ["a", "b"])
+  expect(put(one, "a", "below")).toEqual({
+    to: "beside",
+    pane: "b",
+    side: "right",
+  })
+  expect(put(one, "b", "below")).toMatchObject({ pane: "a" })
+  expect(put(two, "a", "below")).toBeUndefined()
+  expect(put(split(1, ["a"]), "a", "below")).toBeUndefined()
+  // A lower tile of more columns: into the one its neighbour is in.
+  const more = split(1, ["a"], ["b"], ["c", "d"])
+  expect(put(more, "a", { tile: 1, at: 2 })).toEqual(stack("c2", 1))
+  expect(put(more, "a", { tile: 1, at: 0 })).toEqual(stack("c1", 0))
+  // The Agent's Thread is no tab.
+  expect(put(two, "t", { tile: 0, at: 0 })).toBeUndefined()
 })
 
 /** Two Tasks on one workspace, each a Group: A with its Files, B alone;

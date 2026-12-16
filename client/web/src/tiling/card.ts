@@ -2,18 +2,19 @@
  * What the new window's one card shows (#2742, rows 35 and 37; ADR 0188):
  * the Group the focus is in, as the engine arranged it (ADR 0065, ADR
  * 0134). Its Thread stands at the left, the Agent's column; every other
- * Pane of the Group is a tab at the right, one in front, and the Thread
- * this device put beside it, last (row 96; `besideIn`). A pure reader of
+ * Pane of the Group is a tab at the right, in one tile or two (row 39),
+ * one in front of each, and the Thread this device put beside it, last of
+ * the upper (row 96; `besideIn`). A pure reader of
  * the Tiling's workspace: it places nothing, and keeps nothing. The card
  * draws by it (`next/Card.tsx`).
  */
 import type { Columns } from "@banda/contract/look"
-import type { Closed } from "@banda/contract/workspaces"
+import type { Closed, Place } from "@banda/contract/workspaces"
 import { magnetOf } from "@banda/ui/lib/borders"
 import type { Args } from "@banda/ui/module"
 import type { PaneState } from "@banda/ui/pane"
 import type { Plan } from "./arrange"
-import type { Entry, Identity, Workspace, Workspaces } from "./model"
+import type { Column, Entry, Identity, Workspace, Workspaces } from "./model"
 import {
   current,
   entries,
@@ -35,6 +36,10 @@ export const AGENT_LEAST = 21.25
 /** The side panel at its least beside the Agent, in rem (row 52). */
 export const PANEL_LEAST = 20
 
+/** A tile of the side panel: its tabs in their order, and which of them
+ * is in front. */
+export type CardTile = { panes: readonly Entry[]; front: number }
+
 type InCard = {
   /** The Group's Thread, its Agent's column: the Pane that leads it.
    * None for a Pane in no Group, which stands alone, and where the card
@@ -43,9 +48,13 @@ type InCard = {
   /** The Group's Thread wherever it stands, at the left or as the first
    * tab: its Agent's head, which has no close, as a Task has none. */
   lead?: Entry
-  /** The other Panes, in the columns' order, then the Thread beside: the
-   * card's tabs. */
+  /** The other Panes, in the columns' order: the card's tabs. The Thread
+   * beside stands after the upper tile's. */
   panes: readonly Entry[]
+  /** The panel's tiles, the upper first: the Group's first column beside
+   * the Thread's, and in the lower every column after it (row 39). One
+   * where the card has no Thread at the left, and none with no Pane. */
+  tiles: readonly CardTile[]
   /** The Thread this device put beside the Group's, its last tab. */
   beside?: Entry
   /** Which of `panes` is in front: the one in focus, else the one its
@@ -92,10 +101,6 @@ export function cardOf(
   const entries = run.flatMap((column) => column.entries)
   const lead = at.group === undefined ? undefined : entries.find(leads)
   const thread = one ? undefined : lead
-  const panes = [
-    ...entries.filter((entry) => entry !== thread),
-    ...(beside ? [beside] : []),
-  ]
   const focus = on ? beside : at.entries[at.active]
   // In focus at the right, it is in front; with the focus on the Thread,
   // the first column of the right shows the one it showed last. A Group
@@ -104,6 +109,36 @@ export function cardOf(
     column.entries.some((entry) => entry !== thread)
   )
   const shows = focus !== thread ? focus : first?.entries[first.active]
+  const others = (columns: readonly Column[]) =>
+    columns.flatMap((column) =>
+      column.entries.filter((entry) => entry !== thread)
+    )
+  // With the Thread at the left, the first column at the right is the
+  // upper tile, and every one after it the lower.
+  const below = thread && first ? run.slice(run.indexOf(first) + 1) : []
+  const upper = [
+    ...others(run.filter((column) => !below.includes(column))),
+    ...(beside ? [beside] : []),
+  ]
+  const lower = others(below)
+  // The one in focus, else the one its first column shows.
+  const tileOf = (panes: Entry[], column: Column | undefined): CardTile => {
+    const inFocus = panes.indexOf(focus as Entry)
+    const shown = panes.indexOf(column?.entries[column.active] as Entry)
+    return { panes, front: Math.max(0, inFocus < 0 ? shown : inFocus) }
+  }
+  const tiles = [
+    ...(upper.length > 0 ? [tileOf(upper, first)] : []),
+    ...(lower.length > 0
+      ? [
+          tileOf(
+            lower,
+            below.find((column) => others([column]).length > 0)
+          ),
+        ]
+      : []),
+  ]
+  const panes = [...upper, ...lower]
   const front = Math.max(0, panes.indexOf(shows as Entry))
   const columnOf = (entry: Entry | undefined) =>
     entry && run.find((column) => column.entries.includes(entry))
@@ -112,15 +147,20 @@ export function cardOf(
   // is the Group's own first column on the right, as wide.
   const panel = columnOf(panes[front]) ?? (beside && first)
   const two = agent !== undefined && panel !== undefined && agent !== panel
+  // The panel's two tiles are one side: whichever has the focus.
+  const whole = run.some(
+    (column) => column.whole && (column === agent) === (at === agent)
+  )
   return {
     thread,
     lead,
     panes,
+    tiles,
     ...(beside && { beside }),
     front,
     focus: focus?.id,
     ...(two && {
-      ...(at.whole && { whole: focus === thread ? "agent" : "panel" }),
+      ...(whole && { whole: focus === thread ? "agent" : "panel" }),
       columns: { thread: agent.id },
       // The Agent's column alone is as wide as it says: one that holds
       // the two sides says how wide the two are.
@@ -248,6 +288,59 @@ export function closedIn(
 /** The Pane a Group closed, as the engine kept it. */
 export function paneOf({ kind, args }: Closed): PaneState {
   return { kind, args: args as Args }
+}
+
+/** Where a tab of the panel is put: before the `at`th of the others in
+ * tile `tile`, past the last the last; or `below`, the first of a new
+ * lower tile. */
+export type TabSpot = { tile: number; at: number } | "below"
+
+/** Whether the panel can split, by its tab `entry` put below: it is one
+ * tile, and the tab leaves another there (row 39). */
+export const splits = (tiles: readonly CardTile[], entry: string): boolean =>
+  tiles.length === 1 && tiles[0].panes.some((one) => one.id !== entry)
+
+/**
+ * The move that puts the panel's tab `entry` at `spot` (rows 39 to 41):
+ * one of the engine's own, into the column its new neighbour stands in,
+ * or beside the upper tile's as a new lower one, the focus with it. None
+ * where it stands there already, and for a Thread beside, whose place is
+ * this device's view and always the last.
+ */
+export function tabMoved(
+  state: Workspaces,
+  leads: (entry: Entry) => boolean,
+  entry: string,
+  spot: TabSpot
+): Plan | undefined {
+  const { workspace, ...shown } = besideIn(state, leads)
+  const card = cardOf(workspace, leads, false, shown)
+  const stays = (one: Entry) => one.id !== entry && one !== shown.beside
+  if (!card?.thread || !card.panes.some((one) => one.id === entry))
+    return undefined
+  if (entry === shown.beside?.id) return undefined
+  const to = (place: Place): Plan => ({
+    command: { method: "workspaces.move_pane", params: { pane: entry, place } },
+    want: entry,
+  })
+  if (spot === "below") {
+    const last = card.tiles[0]?.panes.findLast(stays)
+    if (!last || !splits(card.tiles, entry)) return undefined
+    return to({ to: "beside", pane: last.id, side: "right" })
+  }
+  const tile = card.tiles[spot.tile]
+  const others = tile?.panes.filter(stays) ?? []
+  const at = Math.min(spot.at, others.length)
+  const was = tile?.panes.findIndex((one) => one.id === entry)
+  if (others.length === 0 || was === at) return undefined
+  const beside = others[Math.max(0, at - 1)]
+  const column = workspace.columns.find((one) => one.entries.includes(beside))
+  if (!column) return undefined
+  const index =
+    column.entries
+      .filter((one) => one.id !== entry)
+      .findIndex((one) => one === beside) + (at > 0 ? 1 : 0)
+  return to({ to: "stack", column: column.id, index })
 }
 
 /** What keeps the Agent's `column` a `width` of the card, as the Person

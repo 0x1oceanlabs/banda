@@ -931,7 +931,9 @@ export function maximize(state: Workspaces): Workspaces {
  * Gives the focused column its Group's card whole, or takes it back
  * beside the Group's other side (the new window's card, ADR 0188): the
  * view's alone, as the focus is, and the model's rule keeps it only
- * while the focus stays there (`look`). Nothing where its Group has no
+ * while the focus stays there (`look`). The Group's first column is one
+ * side, and those after it, the side panel's tiles, the other (#2742, row
+ * 39). Nothing where its Group has no
  * other column: a side alone has none to hide; nor where the card draws
  * no two `sides` (#3315), though a side whole is given back there too.
  */
@@ -939,10 +941,16 @@ export function sideWhole(state: Workspaces, sides = true): Workspaces {
   const { workspace, c, column } = focusedColumn(state)
   const { start, end } = runOf(workspace.columns, c)
   if (column?.group === undefined || end - start < 2) return state
-  if (!sides && !column.whole) return state
-  return withFocused(state, {
-    ...column,
-    whole: column.whole ? undefined : true,
+  const onSide = (at: number) =>
+    at >= start && at < end && (at === start) === (c === start)
+  const { columns } = workspace
+  if (!columns.some((one, at) => onSide(at) && one.whole))
+    return sides ? withFocused(state, { ...column, whole: true }) : state
+  return setWorkspace(state, state.current, {
+    ...workspace,
+    columns: columns.map((one, at) =>
+      onSide(at) && one.whole ? { ...one, whole: undefined } : one
+    ),
   })
 }
 

@@ -21,7 +21,9 @@
 //! - **A side whole** (ADR 0188; #3254). A column the Person gave its
 //!   Group's card whole, as they hid the side panel or spread it, stays
 //!   so while it stands, its Group has another column, and the focus of
-//!   its workspace is in no other column of that Group. The focus gone
+//!   its workspace is not on the Group's other side. The sides are the
+//!   Group's first column, its Thread's, and the columns after it, the
+//!   side panel's one or two tiles (#2742, row 39). The focus gone
 //!   to the other side takes it back, by a gesture or after a close;
 //!   the focus gone to another Group keeps it. What an Agent opens moves
 //!   no focus (law 1), so a panel hidden stays hidden.
@@ -234,7 +236,7 @@ fn trail_of(workspace: &ShapeWorkspace, view: &View, focused: Option<&str>) -> V
 
 /// The workspace's columns that keep their Group's card whole, with its
 /// focus on column `focus`: of those the view names, each that shares its
-/// Group with another column here, the focus in none of those others.
+/// Group with another column here, the focus not on the other side of it.
 fn whole_in<'a>(
     workspace: &'a ShapeWorkspace,
     view: &'a View,
@@ -244,11 +246,18 @@ fn whole_in<'a>(
     let beside = |column: &ShapeColumn, other: &ShapeColumn| {
         other.id != column.id && other.group.is_some() && other.group == column.group
     };
+    let leads = |column: &ShapeColumn| {
+        (columns.iter())
+            .find(|first| first.group == column.group)
+            .is_some_and(|first| first.id == column.id)
+    };
     (columns.iter())
         .filter(move |column| {
             view.whole.contains(&column.id)
                 && columns.iter().any(|other| beside(column, other))
-                && !(columns.get(focus)).is_some_and(|at| beside(column, at))
+                && !(columns.get(focus)).is_some_and(|at| {
+                    beside(column, at) && (leads(column) || leads(at))
+                })
         })
         .map(|column| column.id.clone())
 }
@@ -527,6 +536,21 @@ mod tests {
         let beside = look(&shape, &looked, Some("files"));
         assert!(beside.whole.is_empty());
         assert!(look(&shape, &beside, Some("thread")).whole.is_empty());
+    }
+
+    #[test]
+    fn the_panel_whole_stays_so_as_the_focus_goes_between_its_two_tiles() {
+        // The Thread, and the panel split in two (#2742, row 39).
+        let shape = grouped(&[("t", &[&["thread"], &["files"], &["shell"]])]);
+        let spread = whole(&after(&shape, &["files"]), "files");
+        let lower = look(&shape, &spread, Some("shell"));
+        assert_eq!(lower.whole, ["column of files"]);
+        assert_eq!(look(&shape, &lower, Some("files")).whole, lower.whole);
+        // The Thread is the other side, from either tile.
+        assert!(look(&shape, &lower, Some("thread")).whole.is_empty());
+        // And the panel hidden comes back as the focus goes to either.
+        let hidden = whole(&after(&shape, &["thread"]), "thread");
+        assert!(look(&shape, &hidden, Some("shell")).whole.is_empty());
     }
 
     #[test]

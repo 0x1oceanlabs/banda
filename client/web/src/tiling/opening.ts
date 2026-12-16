@@ -315,8 +315,10 @@ export function openingHere(
   how: Shown = { update: true }
 ): Step {
   const group = groupOf(workspaces, from)
+  // Under a Pane is in its tile, which the lower one's + asks (row 40).
+  const under = place === "below"
   const away =
-    (place !== undefined && place !== "group") ||
+    (place !== undefined && place !== "group" && !under) ||
     group === undefined ||
     groupedOf(pane)
   if (away)
@@ -327,6 +329,8 @@ export function openingHere(
   )
   const mine = shown.find((entry) => groupOf(workspaces, entry.id) === group)
   if (mine) return toShown(workspaces, mine, wanted, how.update, how.focus)
+  if (under)
+    return opening(workspaces, project, pane, { from, place, again: true })
   return placed(workspaces, project, pane, placing, {
     from,
     via: "click",
