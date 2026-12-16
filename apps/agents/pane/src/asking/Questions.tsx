@@ -66,6 +66,7 @@ import {
   KeysReach,
   Preview,
   QuestionForm,
+  useKeyOf,
   Words,
 } from "./QuestionForm"
 import { kept } from "../thread/kept"
@@ -456,6 +457,7 @@ function Answers({
   answering: boolean
   onAnswer: Answer
 }) {
+  const keyOf = useKeyOf()
   const { decline, main, others, kept } = answersOf(choices)
   const number = (choice: Choice) => String(choices.indexOf(choice) + 1)
   return (
@@ -465,7 +467,7 @@ function Answers({
           size="sm"
           variant="outline"
           className="pr-1.5"
-          aria-keyshortcuts="Escape"
+          aria-keyshortcuts={keyOf("Escape")}
           disabled={answering}
           onClick={() => onAnswer(decline.id)}
         >
@@ -480,7 +482,7 @@ function Answers({
           size="sm"
           variant="outline"
           className="pr-1.5"
-          aria-keyshortcuts={number(choice)}
+          aria-keyshortcuts={keyOf(number(choice))}
           disabled={answering}
           onClick={() => onAnswer(choice.id)}
         >
@@ -520,7 +522,7 @@ function Answers({
         <Button
           size="sm"
           className="pr-1.5"
-          aria-keyshortcuts="Enter"
+          aria-keyshortcuts={keyOf("Enter")}
           disabled={answering}
           onClick={() => onAnswer(main.id)}
         >

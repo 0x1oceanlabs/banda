@@ -231,6 +231,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   }, [askedAbout, project, thread, ready])
   const findField = useRef<HTMLInputElement>(null)
   const dock = useRef<HTMLDivElement>(null)
+  const writers = useWriters(engine, project, thread)
   // Esc and Enter answer the Question that waits, from anywhere in the
   // Pane that leaves them free (ADR 0058, decision 6).
   const answerKeys = useRef<AnswerKeys>(null)
@@ -248,6 +249,19 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     [inChat, state, claimed]
   )
   const { keyed, stands } = useKeyed(openOnes)
+  // One asked before the entries it holds is read for, a page at a time,
+  // so the line counts it: a Task in the list names all that wait.
+  const { readEarlier } = live
+  const before = state?.earlier
+  const unread =
+    inChat &&
+    before !== undefined &&
+    (writers.own?.asking ?? []).some(
+      ({ item }) => !state?.items.some(({ id }) => id === item)
+    )
+  useEffect(() => {
+    if (unread) void readEarlier()
+  }, [unread, before, readEarlier])
   const docked = inChat ? undefined : drawerOf(asking, claimed)
   const drawer = inChat ? keyed : docked
   // One the Agent asked with `ask` holds no turn (ADR 0191): while a turn
@@ -257,7 +271,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // Whether the composer held a message as a key went down: by the time
   // the key reaches the Pane, Enter may have sent it.
   const written = useRef(false)
-  const writers = useWriters(engine, project, thread)
   // A Thread that woke by itself is seen as its Person looks at it.
   useSeeWoke(engine, project, thread, writers.own?.later, looking)
   const moving = useMoving(engine, project, thread)

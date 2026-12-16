@@ -13,7 +13,7 @@ import { Button } from "@banda/ui/components/button"
 import { cn } from "@banda/ui/lib/utils"
 import { CrewGlyph } from "../entries/crew"
 import { answersOf, plain } from "./asking"
-import { KeyHint } from "./QuestionForm"
+import { KeyHint, useKeyOf } from "./QuestionForm"
 import type { Answer } from "./Questions"
 import { START_NOTE } from "../thread/crew"
 
@@ -28,6 +28,7 @@ export function CrewStartBody({
   answering: boolean
   onAnswer: Answer
 }) {
+  const keyOf = useKeyOf()
   const [script, setScript] = useState(false)
   const { title } = start
   const description = start.description?.trim()
@@ -38,9 +39,9 @@ export function CrewStartBody({
       key={choice.id}
       variant="outline"
       size="sm"
-      aria-keyshortcuts={
+      aria-keyshortcuts={keyOf(
         key === "Esc" ? "Escape" : enter ? `${key} Enter` : key
-      }
+      )}
       disabled={answering}
       onClick={() => onAnswer(choice.id)}
       className={cn("w-full justify-start gap-2 pl-1.5", enter && "pr-1.5")}

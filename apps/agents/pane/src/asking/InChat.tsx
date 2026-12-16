@@ -71,7 +71,7 @@ const STEPS = Array.from({ length: 21 }, (_, step) => step / 20)
 const VIEW = "[data-slot=message-scroller-viewport]"
 
 /** The place of Question `id`'s card in the chat, which says whether it is
- * in sight and holds the focus. */
+ * in sight and holds the focus. `goTo` (`thread/place.ts`) finds it. */
 export function StandsInChat({
   id,
   stands: { onSight, onFocus },
@@ -82,23 +82,23 @@ export function StandsInChat({
   children: React.ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
+  const foot = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     const card = box.current
     const root = card?.closest(VIEW)
-    if (!card || !root) return
+    if (!card || !root || !foot.current) return
+    // Its foot is watched too: one that fills the view shows as much of
+    // itself while its answers pass the view's edge.
     const watch = new IntersectionObserver(
-      (entries) => {
-        const last = entries[entries.length - 1]
+      () =>
         onSight(
           id,
-          last.isIntersecting &&
-            last.rootBounds !== null &&
-            inSight(last.boundingClientRect, last.rootBounds)
-        )
-      },
+          inSight(card.getBoundingClientRect(), root.getBoundingClientRect())
+        ),
       { root, threshold: STEPS }
     )
     watch.observe(card)
+    watch.observe(foot.current)
     return () => {
       watch.disconnect()
       onSight(id, false)
@@ -108,6 +108,8 @@ export function StandsInChat({
   return (
     <div
       ref={box}
+      data-ask={id}
+      className="relative"
       onFocus={() => onFocus(id, true)}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget))
@@ -115,6 +117,11 @@ export function StandsInChat({
       }}
     >
       {children}
+      <span
+        ref={foot}
+        aria-hidden
+        className="pointer-events-none absolute bottom-0 left-0 size-px"
+      />
     </div>
   )
 }
