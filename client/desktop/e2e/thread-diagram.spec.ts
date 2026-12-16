@@ -18,9 +18,7 @@ test("the window's first diagram keeps its place until it is drawn: a low one mo
     const heights: number[][] = []
     Object.assign(globalThis, { heights })
     const read = () => {
-      const blocks = document.querySelectorAll(
-        "[data-quotable] [data-streamdown=mermaid-block]"
-      )
+      const blocks = document.querySelectorAll("[data-quotable] [data-diagram]")
       blocks.forEach((block, at) => {
         const its = (heights[at] ??= [])
         const now = Math.round(block.getBoundingClientRect().height)
@@ -45,11 +43,14 @@ test("the window's first diagram keeps its place until it is drawn: a low one mo
     .last()
     .locator("[data-streamdown=mermaid] svg .node")
   await expect(drawn).toHaveCount(5)
-  // A frame more: the last height is the one it stays at.
-  await page.waitForTimeout(200)
-  const heights = await page.evaluate(
-    () => (globalThis as unknown as { heights: number[][] }).heights
-  )
-  expect(heights[0]).toHaveLength(1)
-  expect(heights[1]).toHaveLength(2)
+  const moves = () =>
+    page.evaluate(() =>
+      (globalThis as unknown as { heights: number[][] }).heights.map(
+        (its) => its.length - 1
+      )
+    )
+  await expect.poll(moves).toEqual([0, 1])
+  // Nor after it is drawn.
+  await page.waitForTimeout(500)
+  expect(await moves()).toEqual([0, 1])
 })

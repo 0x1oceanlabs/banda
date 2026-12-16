@@ -60,7 +60,7 @@ export const MarkdownBlock = memo(function MarkdownBlock(props: BlockProps) {
     )
   return (
     <MarkdownDiagram source={source}>
-      <div className="contents" data-source={source}>
+      <div data-diagram="" data-source={source}>
         <Code {...props} />
       </div>
     </MarkdownDiagram>
