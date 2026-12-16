@@ -69,12 +69,14 @@ export function usePeek() {
   }, [peek])
   const closePeek = useCallback(() => setPeek(null), [])
   const fillPeek = useCallback(() => {
-    if (!peekNow.current) return false
     // Over the whole window it has no more to fill: its key closes it, and
     // is the menu's again.
-    const { whole } = peekNow.current
-    setPeek((was) => was && (whole ? null : { ...was, fill: !was.fill }))
-    return !whole
+    if (!peekNow.current || peekNow.current.whole) {
+      setPeek(null)
+      return false
+    }
+    setPeek((was) => was && { ...was, fill: !was.fill })
+    return true
   }, [])
   useTop(peek !== null, {
     part: "peek",
@@ -216,7 +218,9 @@ export function Peek({
       icon={Icon}
       onClose={onClose}
       closeTitle="Close · Space or Esc"
-      className={whole ? `${ON_SCRIM} frame:ms-(--frame-inset)` : undefined}
+      className={
+        whole ? `${ON_SCRIM} border-b-0 frame:ms-(--frame-inset)` : undefined
+      }
     >
       <h2 className="min-w-0 truncate font-medium">{title}</h2>
       {whole && place && (
@@ -302,7 +306,7 @@ export function Peek({
 /** The line of Quick Look over the whole window lies on its backdrop,
  * dark on every theme: its words and buttons are light. */
 const ON_SCRIM =
-  "border-b-0 text-foreground [--foreground:var(--color-paper)] [--muted-foreground:color-mix(in_srgb,var(--color-paper)_70%,transparent)] [--muted:color-mix(in_srgb,var(--color-paper)_14%,transparent)]"
+  "text-foreground [--foreground:var(--color-paper)] [--muted-foreground:color-mix(in_srgb,var(--color-paper)_70%,transparent)] [--muted:color-mix(in_srgb,var(--color-paper)_14%,transparent)]"
 
 /** Whether a press is on the backdrop: on no button, line or step, no
  * block that sits at its own size, no sheet, and no menu of its own, which

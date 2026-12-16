@@ -493,8 +493,8 @@ export function Table({
       data-own-size=""
       // Over the whole window, a sheet as wide and tall as the table, read
       // larger than in the reply, with no row numbers and no count.
-      style={{ "--count": `${numbers}px` } as CSSProperties}
-      className="flex min-h-0 flex-1 flex-col [--numbers:var(--count)] in-data-whole:m-auto in-data-whole:max-h-full in-data-whole:max-w-full in-data-whole:flex-none in-data-whole:overflow-hidden in-data-whole:rounded-card in-data-whole:bg-background in-data-whole:[--numbers:0px] in-data-whole:[zoom:1.25]"
+      style={{ "--numbers": `${numbers}px` } as CSSProperties}
+      className="flex min-h-0 flex-1 flex-col in-data-whole:m-auto in-data-whole:max-h-full in-data-whole:max-w-full in-data-whole:flex-none in-data-whole:overflow-hidden in-data-whole:rounded-card in-data-whole:bg-background in-data-whole:[--numbers:0px]! in-data-whole:[zoom:1.25]"
     >
       <VirtualList
         role="table"
