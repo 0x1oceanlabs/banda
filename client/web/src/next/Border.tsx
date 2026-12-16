@@ -79,7 +79,9 @@ export function Border({
   onWidth: (width: Width | undefined) => void
 }) {
   const [dragging, setDragging] = useState(false)
+  // What the set widths say while it is dragged, and a key's moment.
   const [marks, setMarks] = useState<Marks>()
+  const [flash, setFlash] = useState<Marks>()
   // A width the engine keeps that no drag here gave came by a key, or
   // from another window: the set widths show for a moment.
   const was = useRef(share)
@@ -89,9 +91,9 @@ export function Border({
     was.current = share
     const own = dragged.current === share
     dragged.current = undefined
-    if (own || share === undefined) return
-    setMarks(marksOf(free(share)))
-    const timer = setTimeout(() => setMarks(undefined), FLASH)
+    if (own || share === undefined) return setFlash(undefined)
+    setFlash(marksOf(free(share)))
+    const timer = setTimeout(() => setFlash(undefined), FLASH)
     return () => clearTimeout(timer)
   }, [share])
   // A drag ends with the border: one side whole, or a window grown
@@ -192,7 +194,7 @@ export function Border({
       >
         <span className="pointer-events-none absolute inset-y-0 left-0 w-px bg-foreground/30 opacity-0 transition-opacity duration-(--dur-fast) ease-(--ease) group-hover/border:opacity-100 group-focus-visible/border:opacity-100 group-data-dragging/border:opacity-100" />
       </div>
-      <WidthMarks now={marks} />
+      <WidthMarks now={marks ?? flash} />
     </>
   )
 }
