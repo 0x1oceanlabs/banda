@@ -2,9 +2,9 @@
  * A `gh` of the tests' own, for the engine's PATH: GitHub as a test says
  * it stands, with no network and no sign-in.
  */
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { test } from "@playwright/test"
 
 /** How a fake pull request stands on GitHub: its one check's end, or
  * merged. */
@@ -46,7 +46,9 @@ process.stdout.write(JSON.stringify({ data }))
 /** A folder with a `gh` of the test's own, for the engine's PATH: a node
  * program whose text is `script`. */
 export function standInGh(script: string): string {
-  const bin = mkdtempSync(join(tmpdir(), "banda-gh-"))
+  // In the run's own folder, which Playwright clears.
+  const bin = test.info().outputPath("gh")
+  mkdirSync(bin, { recursive: true })
   writeFileSync(join(bin, "gh"), `#!${process.execPath}\n${script}`)
   chmodSync(join(bin, "gh"), 0o755)
   return bin

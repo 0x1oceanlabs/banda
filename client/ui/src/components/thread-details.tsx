@@ -135,6 +135,7 @@ export const ROW_HOVER = "hover:bg-black/[3.5%] dark:hover:bg-white/8"
 export function DetailsRow({
   icon,
   end,
+  leads,
   wrap = false,
   className,
   children,
@@ -143,6 +144,9 @@ export function DetailsRow({
   icon?: ReactNode
   /** After the words, at the row's end. */
   end?: ReactNode
+  /** What it leads to, in a word, said under the pointer or the focus:
+   * "Diff", "Open". */
+  leads?: string
   /** Its words go on to a second line rather than be cut short. */
   wrap?: boolean
 }) {
@@ -161,6 +165,11 @@ export function DetailsRow({
       >
         {children}
       </span>
+      {leads && (
+        <span className="shrink-0 text-meta text-muted-foreground opacity-0 transition-opacity duration-(--dur-fast) group-hover/row:opacity-100 group-focus-visible/row:opacity-100 motion-reduce:transition-none">
+          {leads}
+        </span>
+      )}
       {end && <span className="flex shrink-0 items-center gap-1.5">{end}</span>}
     </>
   )
@@ -174,7 +183,7 @@ export function DetailsRow({
       type="button"
       className={cn(
         look,
-        "outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
+        "group/row outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
         ROW_HOVER,
         className
       )}
