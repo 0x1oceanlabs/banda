@@ -456,15 +456,12 @@ async fn a_windows_arrangement_is_taken_once() {
             { "id": PaneId::new(), "project": ProjectId::new(), "kind": "agents.tasks", "args": {} }
         ] }]
     }] });
-    // The empty workspace it starts with is the one filled, so a window
-    // that looks at it sees the Pane there (#3711).
-    let only = machine.list().await["workspaces"][0]["id"].clone();
     machine
         .command("workspaces.take", window.clone())
         .await
         .unwrap();
     let arranged = machine.list().await;
-    assert_eq!(arranged["workspaces"][0]["id"], only);
+    assert_eq!(arranged["workspaces"][0]["id"], json!(workspace));
     assert_eq!(arranged["workspaces"][0]["columns"][0]["width"], "1/2");
     assert_eq!(arranged["workspaces"].as_array().unwrap().len(), 2);
 
@@ -2061,7 +2058,6 @@ async fn ids_kept_before_go_on_working() {
         "id": workspace,
         "columns": [{ "id": column, "panes": [pane(one, 1), pane(two, 2)] }]
     }] });
-    let only = machine.list().await["workspaces"][0]["id"].clone();
     machine.command("workspaces.take", window).await.unwrap();
 
     // A Pane moves by its ID, a column takes a width by its, and the
@@ -2079,7 +2075,7 @@ async fn ids_kept_before_go_on_working() {
         .unwrap();
     let arranged = machine.list().await;
     let kept = &arranged["workspaces"][0];
-    assert_eq!(kept["id"], only);
+    assert_eq!(kept["id"], json!(workspace));
     assert_eq!(kept["columns"][0]["id"], json!(column));
     assert_eq!(kept["columns"][0]["width"], "1/3");
     let shown = panes(&arranged["workspaces"]);

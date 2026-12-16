@@ -1041,10 +1041,8 @@ fn take_over() -> Tracing {
     let mut t = Tracing::new(
         10,
         "take-over",
-        "A window's arrangement goes over the engine's with the IDs it holds, but that a \
-         first start's one workspace with Panes takes the ID of the empty one it fills: a \
-         Pane shown twice is kept the first time, and of the empty workspaces only the last \
-         stays. \
+        "A window's arrangement goes over the engine's with the IDs it holds: a Pane shown \
+         twice is kept the first time, and of the empty workspaces only the last stays. \
          Each workspace, column and Pane needs an ID of its own, and a width or a height \
          is a share.",
     );

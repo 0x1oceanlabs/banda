@@ -1294,23 +1294,14 @@ pub fn tidy(list: &mut Arrangement, keep: Option<WorkspaceId>, projects: &[Proje
 }
 
 /// Puts a window's arrangement over the engine's (ADR 0025, decision 2),
-/// with the IDs it holds, but for a first start's one workspace with
-/// Panes: it fills the one empty workspace there is, as `open` does, and
-/// takes its ID. So a window that looks at that one sees the first Pane,
-/// in whichever order it hears of the two (#3711). A Pane shown twice is
-/// kept the first time.
+/// with the IDs it holds. A Pane shown twice is kept the first time. Where
+/// the engine's shows no Pane, its empty workspaces go but a Project's: a
+/// window that looked at the one of a first start then sees the first of
+/// these, in whichever order it hears of the two (#3711).
 pub fn take(list: &mut Arrangement, taken: Arrangement, seed: &Seed) -> Result<(), Refusal> {
     let mut all: Arrangement = taken;
-    if let [only] = list.as_slice()
-        && only.columns.is_empty()
-        && only.project.is_none()
-        && only.closed.is_empty()
-    {
-        let mut held = (all.iter_mut()).filter(|w| w.columns.iter().any(|c| !c.panes.is_empty()));
-        if let (Some(first), None) = (held.next(), held.next()) {
-            first.id = only.id;
-            list.clear();
-        }
+    if panes(list).next().is_none() {
+        list.retain(|w| w.project.is_some());
     }
     all.append(list);
     let mut seen: Vec<Shown> = Vec::new();
@@ -2649,20 +2640,12 @@ pub(crate) mod tests {
         assert_eq!(layout(&list), [vec![vec![1, 2]], vec![vec![3]], vec![]]);
         assert_eq!(list[0].id, window[0].id);
 
-        // Nothing opened yet, the one workspace with Panes is the one there
-        // was, and the empty one is under it. Of two, each keeps its ID,
-        // as the window's view names them.
+        // Nothing opened yet, the empty one there was goes, and the
+        // window's own is at the bottom.
         let mut list = start();
-        let only = list[0].id;
-        let first = [window[2].clone(), window[0].clone()];
-        take(&mut list, first.to_vec(), &seed()).unwrap();
+        take(&mut list, window.clone(), &seed()).unwrap();
         assert_eq!(layout(&list), [vec![vec![1, 2]], vec![]]);
-        assert_eq!(list[0].id, only);
-        assert_ne!(list[1].id, only);
-        let mut list = start();
-        let two = vec![window[0].clone(), workspace(vec![column(vec![pane(3)])])];
-        take(&mut list, two.clone(), &seed()).unwrap();
-        assert_eq!([list[0].id, list[1].id], [two[0].id, two[1].id]);
+        assert_eq!([list[0].id, list[1].id], [window[0].id, window[2].id]);
 
         let mut list = start();
         let mut same = vec![workspace(vec![
