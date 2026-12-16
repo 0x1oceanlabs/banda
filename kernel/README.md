@@ -731,8 +731,9 @@ The kernel holds only what every module needs, and it names no module.
   that refusal, as if they had let it go, and the session goes on. One
   asked with `again` and refused `forbidden` is kept by its session
   (`once_let` in `api/hearing.rs`), among the streams it may hold: once
-  the members changed so that its caller may hear it, it is opened by the
-  same decision and answered a second time, `ok`. The client asks so for
+  its caller's role changed so that they may hear it (`Stands` in
+  `access.rs`), it is opened by the same decision and answered a second
+  time, `ok`. The client asks so for
   each stream that only watches, and asks again at once for one cut as it
   was heard, so it goes on from there; one that acts is never asked again.
   Each stream has one piece on its way at a time, so a window that reads

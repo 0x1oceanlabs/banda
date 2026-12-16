@@ -44,26 +44,15 @@ test("a watch the engine ended is asked again for those still hearing", () => {
 test("a refused watch waits for the next hearer, and a lingering one stays its Project's", () => {
   const { engine: one, streams } = fakeEngine()
   const stop = hearStatus(one, "s", () => {})
-  streams[0]!.onEnd({ code: "not_found", message: "No." })
+  streams[0]!.onEnd({ code: "forbidden", message: "No." })
   vi.advanceTimersByTime(5000)
   expect(streams).toHaveLength(1)
+  // Let go: the client would hear it again by itself.
+  expect(streams[0]!.stopped).toBe(true)
   stop()
   // Back before the linger ends: the same watch, asked again.
   hearStatus(one, "s", () => {})
   expect(streams).toHaveLength(2)
   vi.advanceTimersByTime(60_000)
   expect(streams[1]!.stopped).toBe(false)
-})
-
-test("a watch the Person's role does not reach is kept, and heard once it does", () => {
-  const { engine: one, streams } = fakeEngine()
-  const stop = hearStatus(one, "s", () => {})
-  streams[0]!.onEnd({ code: "forbidden", message: "No." })
-  hearStatus(one, "s", () => {})()
-  expect(streams).toHaveLength(1)
-  said(streams[0]!)(STATUS)
-  expect(statusOf(one, "s")).toBe(STATUS)
-  stop()
-  vi.advanceTimersByTime(60_000)
-  expect(streams[0]!.stopped).toBe(true)
 })

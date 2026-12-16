@@ -2,13 +2,13 @@
 //! log.
 
 use super::{EngineFrame, Outgoing, result};
-use crate::access::Held;
+use crate::access::{Held, Stands};
 use crate::cursors::Heard;
 use crate::events::EventFilter;
 use crate::module::Stream;
 use crate::{Code, Refusal};
 use std::sync::Arc;
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{mpsc, oneshot};
 
 /// Runs `hears`, which forwards what subscription or stream `id` hears,
 /// until it ends or its caller loses the right they `held` it by: then it
@@ -27,17 +27,18 @@ pub(super) async fn while_held(
     let _ = out.send(result(id, Err(why))).await;
 }
 
-/// Opens stream `id`, refused its caller, once it may hear it: `opens` is
-/// asked again at each of the machine's members' `changes`, and says
-/// nothing while it is `forbidden` still. Opened, it is answered and heard
-/// as any other.
-pub(super) async fn once_let<T>(
+/// Opens stream `id`, refused its caller, once they may hear it: `opens` is
+/// asked again each time the role they `stand` by changed, and says nothing
+/// while it is `forbidden` still. Opened, it is answered and heard as any
+/// other.
+pub(super) async fn once_let(
     id: u64,
     opens: impl AsyncFn() -> Result<(Stream, Held), Refusal>,
-    mut changes: watch::Receiver<T>,
+    mut stand: Stands,
     out: mpsc::Sender<Outgoing>,
 ) {
-    while changes.changed().await.is_ok() {
+    loop {
+        stand.changed().await;
         let (pieces, held) = match opens().await {
             Ok(opened) => opened,
             Err(still) if still.code == Code::Forbidden => continue,
