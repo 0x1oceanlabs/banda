@@ -220,7 +220,7 @@ test("a Pane's row closes it by its ×, and a right click or Shift+F10 opens its
   await page.keyboard.press("End")
   await expect(panes.first()).toHaveAttribute("aria-selected", "true")
   await page.keyboard.press("Shift+F10")
-  await expect(menu).toBeVisible()
+  await expect(menu).toBeFocused()
   await page.keyboard.press("Escape")
   await leaveSidebar(page)
 
