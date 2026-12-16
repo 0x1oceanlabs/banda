@@ -9,7 +9,10 @@
 //! Agent asks, at most once a minute for each Harness. The last read is
 //! kept in the machine's store, with when; one that failed keeps the read
 //! before it, and says why. Each kept read says `limits_changed`, whose
-//! subject is the Harness's ID.
+//! subject is the Harness's ID; one that finds an account past `[limits]
+//! warn` says `limits.warned` too ([`Warned`]), once for a window, so an
+//! Arc hears of it in time (#3449). With no window open, and nobody who
+//! asks, nothing is read, and nothing warns.
 
 mod antigravity;
 pub(crate) mod claude;
@@ -21,6 +24,7 @@ use crate::model::{LimitWindow, Limits, LimitsFailed, WindowKind};
 use crate::{Harness, Harnesses, LimitsSettings, account_changed};
 use banda_kernel::{Error, ModuleProject, Participant};
 use rusqlite::{Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -28,7 +32,11 @@ use std::time::{Duration, Instant};
 /// What a kept read says; its subject is the Harness's ID.
 pub(crate) const LIMITS_CHANGED: &str = "limits_changed";
 
-/// The version of `limits_changed`.
+/// What a read says that finds an account past `[limits] warn`; its
+/// subject is the Harness's ID, its payload a [`Warned`].
+const LIMITS_WARNED: &str = "limits.warned";
+
+/// The version of `limits_changed` and of `limits.warned`.
 const VERSION: u32 = 1;
 
 /// The name of its listener of the accounts, which reads a Harness again
@@ -51,6 +59,22 @@ pub(crate) const TABLE: &str = "CREATE TABLE harnesses_limits (
 )";
 
 use crate::kinds::Kind;
+
+/// What `limits.warned` says: a window of an account passed `[limits]
+/// warn`. It is said as the share passes it, and again once the window
+/// started anew, or the share fell under it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Warned {
+    /// The entries signed in to the account: the one read, then the others
+    /// of its Harness ([`shared`]), which say nothing of their own.
+    pub harnesses: Vec<String>,
+    /// Which of its limits.
+    pub limit: WindowKind,
+    /// The share spent, from 0 to 100.
+    pub used: f64,
+    /// When the window starts again, in milliseconds since 1970.
+    pub resets_at: Option<i64>,
+}
 
 /// What a read found.
 #[derive(Debug, Default, PartialEq)]
@@ -242,7 +266,12 @@ impl Reader {
                 Kind::Antigravity => antigravity::read(&*project.environment(), &harness).await,
             };
             let wait = read.as_ref().err().and_then(|failure| failure.wait);
-            if let Err(error) = keep(&project, &harness.id, read).await {
+            let (listed, settings) = reader.limited();
+            let kin = (listed.into_iter())
+                .filter(|other| other.id != harness.id && Kind::of(other) == Some(kind))
+                .map(|other| other.id)
+                .collect();
+            if let Err(error) = keep(&project, &harness.id, read, (kin, settings.warn)).await {
                 tracing::warn!(%error, harness = harness.id, "the limits read were not kept");
             }
             let mut tried = reader.tried.lock().unwrap();
@@ -254,11 +283,14 @@ impl Reader {
 }
 
 /// Keeps a read of Harness `id`'s limits, over the one before when it
-/// failed, and says so.
+/// failed, and says so; and that a window of it passed `warn`, where
+/// neither the read before nor one of `kin`, the other entries of its
+/// Harness, found the same account there.
 async fn keep(
     project: &ModuleProject,
     id: &str,
     read: Result<Found, Failure>,
+    (kin, warn): (Vec<String>, u8),
 ) -> Result<(), Error> {
     let id = id.to_owned();
     let owner = Participant::Person(project.owner());
@@ -279,12 +311,12 @@ async fn keep(
                     note,
                     read_at: Some(now),
                     failed: None,
-                    ..before
+                    ..before.clone()
                 },
                 Err(Failure { why, email, .. }) => Limits {
                     failed: Some(LimitsFailed { at: now, why }),
-                    email: email.or(before.email),
-                    ..before
+                    email: email.or(before.email.clone()),
+                    ..before.clone()
                 },
             };
             let text = serde_json::to_string(&limits)?;
@@ -300,9 +332,52 @@ async fn keep(
                 owner,
                 &serde_json::Value::Null,
             )?;
+            let mut kin = kept_all(tx.sql(), &kin)?;
+            kin.retain(|other| other.email.is_some() && same_email(other, &limits));
+            for window in passed(&before, &limits, &kin, warn, now) {
+                let others = kin.iter().map(|other| other.harness.clone());
+                let warned = Warned {
+                    harnesses: std::iter::once(id.clone()).chain(others).collect(),
+                    limit: window.kind,
+                    used: window.used,
+                    resets_at: window.resets_at,
+                };
+                tx.emit(LIMITS_WARNED, VERSION, Some(&id), owner, &warned)?;
+            }
             Ok(())
         })
         .await
+}
+
+/// Whether two entries are signed in with one address, or both with none.
+fn same_email(one: &Limits, other: &Limits) -> bool {
+    match (&one.email, &other.email) {
+        (Some(one), Some(other)) => one.eq_ignore_ascii_case(other),
+        (one, other) => one == other,
+    }
+}
+
+/// The windows of `limits` that stand at `warn` or over it at `now`, and
+/// stood so neither in `before`, the read before of the same account, nor
+/// in `kin`, its other entries: a window that started anew stands at none.
+fn passed<'a>(
+    before: &Limits,
+    limits: &'a Limits,
+    kin: &[Limits],
+    warn: u8,
+    now: i64,
+) -> Vec<&'a LimitWindow> {
+    let stands = |window: &LimitWindow| {
+        window.used >= f64::from(warn) && window.resets_at.is_none_or(|at| at > now)
+    };
+    let stood =
+        |of: &Limits, id: &str| (of.windows.iter()).any(|window| window.id == id && stands(window));
+    let said = |id: &str| {
+        (same_email(before, limits) && stood(before, id)) || kin.iter().any(|of| stood(of, id))
+    };
+    (limits.windows.iter())
+        .filter(|window| stands(window) && !said(&window.id))
+        .collect()
 }
 
 /// The limits of `kept`, in their order, each with its entry's Kind: an
@@ -314,12 +389,9 @@ fn shared(kept: impl IntoIterator<Item = (Limits, Option<Kind>)>) -> Vec<Limits>
     let mut listed: Vec<(Limits, Option<Kind>)> = Vec::new();
     for (mut limits, kind) in kept {
         limits.also.clear();
-        let first = limits.email.as_deref().and_then(|email| {
-            listed.iter_mut().find(|(earlier, of)| {
-                *of == kind
-                    && (earlier.email.as_deref()).is_some_and(|e| e.eq_ignore_ascii_case(email))
-            })
-        });
+        let first = (listed.iter_mut())
+            .filter(|_| limits.email.is_some())
+            .find(|(earlier, of)| *of == kind && same_email(earlier, &limits));
         match first {
             Some((earlier, _)) => earlier.also.push(limits.harness),
             None => listed.push((limits, kind)),
@@ -473,6 +545,39 @@ mod tests {
                 ("nobody-too", vec![]),
             ]
         );
+    }
+
+    #[test]
+    fn a_window_past_warn_is_said_once_till_it_starts_anew() {
+        let read = |email: Option<&str>, used: f64, resets_at| Limits {
+            email: email.map(Into::into),
+            windows: vec![LimitWindow {
+                id: "week".into(),
+                kind: WindowKind::Weekly,
+                label: "Weekly".into(),
+                used,
+                resets_at: Some(resets_at),
+                lasts: None,
+            }],
+            ..Limits::default()
+        };
+        let me = Some("p@example.com");
+        let said = |before: &Limits, now: &Limits, kin: &[Limits]| {
+            passed(before, now, kin, 80, 1_000).len()
+        };
+        let (under, over) = (read(me, 79.9, 2_000), read(me, 80.0, 2_000));
+        assert_eq!(said(&unread("claude"), &under, &[]), 0, "under it");
+        assert_eq!(said(&unread("claude"), &over, &[]), 1, "the first read");
+        assert_eq!(said(&under, &over, &[]), 1, "as it passes");
+        assert_eq!(said(&over, &read(me, 99.0, 2_000), &[]), 0, "once");
+        let anew = read(me, 85.0, 1_000);
+        assert_eq!(said(&anew, &over, &[]), 1, "the window started anew");
+        assert_eq!(said(&under, &anew, &[]), 0, "one that is over by now");
+        let other = read(Some("w@example.com"), 90.0, 2_000);
+        assert_eq!(said(&other, &over, &[]), 1, "another account signed in");
+        assert_eq!(said(&under, &over, &[read(me, 81.0, 2_000)]), 0, "its kin");
+        let nobody = read(None, 90.0, 2_000);
+        assert_eq!(said(&nobody, &nobody, &[]), 0, "one with no address");
     }
 
     #[test]

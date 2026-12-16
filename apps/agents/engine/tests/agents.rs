@@ -20488,6 +20488,80 @@ async fn an_arc_is_told_which_news_the_turn_that_woke_it_was_on() {
     );
 }
 
+/// A `codex` whose account spent 90% of its week, as its app-server says.
+#[cfg(unix)]
+const NEAR_ITS_END: &str = r#"#!/usr/bin/env node
+if (!process.argv.includes("app-server")) {
+  console.log("codex-cli 9.9.9")
+  process.exit()
+}
+const lines = require("readline").createInterface({ input: process.stdin })
+const say = (id, result) => process.stdout.write(JSON.stringify({ id, result }) + "\n")
+lines.on("line", (line) => {
+  const { id, method } = JSON.parse(line)
+  if (method === "initialize") say(id, { userAgent: "codex" })
+  if (method === "account/rateLimits/read") {
+    const week = { usedPercent: 90.4, windowDurationMins: 10080, resetsAt: 4102444800 }
+    say(id, { rateLimitsByLimitId: { codex: { primary: week } } })
+  }
+  if (method === "account/read") {
+    say(id, { account: { type: "chatgpt", email: "p@example.com", planType: "pro" } })
+  }
+})
+"#;
+
+/// An account passes `[limits] warn` (#3449): each Project with a Task on
+/// it wakes the Arc, which is told once, in a turn of its own, by Banda's
+/// line, which names neither the account nor anything of a Task.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_account_near_its_end_wakes_an_arc_once_though_several_projects_run_on_it() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (root, bin) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let codex = bin.path().join("codex");
+    std::fs::write(&codex, NEAR_ITS_END).unwrap();
+    std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut account = harnesses().find("fake").unwrap();
+    account.name = "Work account".into();
+    account.cli = Some(Cli {
+        program: codex.display().to_string(),
+        variable: "CODEX_PATH".to_owned(),
+        minimum: None,
+    });
+    let agents = Agents::new(Harnesses::new(vec![account]));
+    let work = World::new_with(root.path(), agents).await;
+    let (third, _) = work.beside("Third").await;
+    let (home, _) = work.beside("Home").await;
+    let (a, _) = work.finish(None, "the word is heron").await;
+    let (b, _) = third.finish(None, "hi there").await;
+    let (arc, _) = home.finish(None, "keep it all in view").await;
+    make_arc(&home, &arc, None).await;
+
+    let read = json!({ "read": true });
+    (work.on_machine(work.person(), "limits", read).await).unwrap();
+    let warned = |v: &ThreadView| -> Vec<String> {
+        (notices(v).into_iter())
+            .filter(|said| said.contains("has spent 90% of a weekly limit"))
+            .collect()
+    };
+    let view = home.until(&arc, |v| !warned(v).is_empty()).await;
+    let said = warned(&view).remove(0);
+    assert!(said.contains("which starts anew"), "{said}");
+    assert!(
+        !said.contains("heron") && !said.contains("Work account"),
+        "{said}"
+    );
+    home.until(&arc, |v| v.turns.len() > 1).await;
+
+    // Every Project's word came by now: one line all the same.
+    let (c, _) = work.finish(None, "and one more").await;
+    let (d, _) = third.finish(None, "and one more").await;
+    let view = home
+        .until(&arc, |v| woken_for(v, &c) == 1 && woken_for(v, &d) == 1)
+        .await;
+    assert_eq!(warned(&view).len(), 1, "{a} {b}");
+}
+
 /// With `[arc] turns-a-day = 1`, the Arc's second wake of the day opens
 /// no turn: its line waits, and the Arc's next turn, its Person's
 /// message, which is never held, reads it (ADR 0185, decision 8; #3300).

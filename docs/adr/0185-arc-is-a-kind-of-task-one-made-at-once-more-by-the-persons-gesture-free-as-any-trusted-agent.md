@@ -122,7 +122,10 @@ of this ADR; nothing below waits for it.
    - a turn fails;
    - a pull request a Task watches ends its checks, or is merged or
      closed;
-   - a time the Arc or the Person set comes.
+   - a time the Arc or the Person set comes;
+   - an account a Task runs on passes the Person's `[limits] warn`, once
+     for a window (_added_ on 2026-12-16, #3449; until limits are read
+     with no window open, only while one is, ADR 0043, decision 4).
 
    What comes while the Arc's turn runs, or in one burst, is one turn:
    that is how a wake works, not a bound. No other Task gets a wake on

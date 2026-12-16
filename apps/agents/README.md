@@ -139,7 +139,14 @@ PR.
   Banda opened that many of the Arc's turns since midnight there, a
   wake's or catch-up's line is only posted, for its next turn
   (`waits::tell_within`); news the Arc waits on counts, but opens its
-  turn still, as it asked for it. With none, no bound. An Arc's own
+  turn still, as it asked for it. With none, no bound. An account of
+  this machine that passes `[limits] warn` wakes them too (#3449,
+  `wakes/limits.rs`): the listener `arc-limits` hears the machine's
+  `limits.warned` in each Project; one with a Task on that account, not
+  in the Archive, carries `agents.warn_arc` by the same rule, for each
+  Person who has one, and the Arc is told once for the fact however many
+  Projects carry it. The line names a Task on the account, the limit, the
+  share and when it starts anew, not the account. An Arc's own
   facts wake no Arc; an engine that knows no
   `wake_arc` is let be. As its engine opens its Project, each Arc catches
   up once (decision 9, effect `arc-catch-up`): after a second for the

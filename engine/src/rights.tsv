@@ -80,6 +80,7 @@ agents.visual_link	read	read	call	-	-	-	-
 agents.wait	write	act	command	wait	-	-	-
 agents.wake	write	act	command	wake	-	-	-
 agents.wake_arc	write	act	command	-	-	-	-
+agents.warn_arc	write	act	command	-	-	-	-
 agents.watched	write	act	command	-	-	-	-
 agents.withdraw	write	act	command	-	-	-	-
 agents.write	write	act	stream	-	-	-	-

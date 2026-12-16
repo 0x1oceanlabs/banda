@@ -234,8 +234,9 @@ pub const TOLD_VARIABLE: &str = "BANDA_TOLD";
 /// The methods another Project's engine carries here. Each word one of
 /// them takes is listed with the door it goes through, by the check
 /// `agents-carried-words` (#3035).
-pub const FROM_PROJECTS: [&str; 9] = [
-    "asked", "answered", "cards", "watched", "ended", "said", "wake_arc", "arcs", "at_turn",
+pub const FROM_PROJECTS: [&str; 10] = [
+    "asked", "answered", "cards", "watched", "ended", "said", "wake_arc", "warn_arc", "arcs",
+    "at_turn",
 ];
 
 /// A Task whose Harness is gone, as the Person reads it: what to do next.
@@ -744,6 +745,8 @@ banda_kernel::methods! {
         command said(sent::Noticed) -> (), Write;
         /// A fact of another Project's Task that wakes an Arc of this one (ADR 0185).
         command wake_arc(wakes::ArcWake) -> (), Write;
+        /// An account another Project's Tasks run on nears its end, for an Arc of this one (#3449).
+        command warn_arc(wakes::limits::ArcWarning) -> (), Write;
         /// This Project's Arcs, for the engine that picks whom a fact wakes.
         call arcs(Nothing) -> Vec<model::ArcOf>, Read;
         /// This Project's Tasks at their Person's turn, for an Arc that catches up.
@@ -2352,6 +2355,10 @@ impl Agents {
         wakes::wake(call, wake, self.turns_a_day()).await
     }
 
+    async fn warn_arc(&self, call: Call, near: wakes::limits::ArcWarning) -> Result<(), Refusal> {
+        wakes::wake(call, near, self.turns_a_day()).await
+    }
+
     async fn arcs(&self, call: Call, _: Nothing) -> Result<Vec<model::ArcOf>, Refusal> {
         wakes::answer(&call).await
     }
@@ -2718,9 +2725,8 @@ impl Module for Agents {
             elsewhere::ANSWER => elsewhere::carry(project, &effect, self.machine_named()).await,
             elsewhere::ENDED => elsewhere::carry_end(project, &effect).await,
             sent::SAID => sent::carry_said(project, &effect).await,
-            wakes::WAKE => wakes::carry(project, &effect, &self.arcs, self.turns_a_day()).await,
-            wakes::CATCH_UP => {
-                wakes::catch_up(project, &effect, &self.arcs, self.turns_a_day()).await
+            wakes::WAKE | wakes::limits::WARN | wakes::CATCH_UP => {
+                wakes::run(project, &effect, &self.arcs, self.turns_a_day()).await
             }
             arcs::ELECT => arcs::elect(project, &effect).await,
             memory::LOG => memory::carry(project, &effect).await,
@@ -2784,8 +2790,7 @@ impl Module for Agents {
         // Where each Task stands is said as it moves (ADR 0169).
         let heard = project.listen(standing::LISTENER, standing::moves());
         tokio::spawn(standing::watch(heard.await?, self.config.clone()));
-        let heard = project.listen(wakes::LISTENER, wakes::heard());
-        tokio::spawn(wakes::watch(heard.await?, self.arcs.clone()));
+        wakes::start(&project, self.arcs.clone()).await?;
         // Arcs catch up once (ADR 0185), and their main one is elected (0187).
         if project.trusted() {
             let start =
