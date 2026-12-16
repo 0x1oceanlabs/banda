@@ -153,8 +153,7 @@ export function useCarry(
           return undefined
         if (carried.splits && y > (first.bottom + panel.bottom) / 2)
           return "below"
-        const off = (row: DOMRect) => Math.max(row.top - y, 0, y - row.bottom)
-        const tile = off(tops[0]) <= off(tops[1] ?? tops[0]) ? 0 : 1
+        const tile = tops[1] && y >= tops[1].top ? 1 : 0
         const middle = box.left + x - x0 + box.width / 2
         const within = middle - tops[tile].left + rows[tile].scrollLeft
         return { tile, at: placeIn(carried.rows[tile], entry, within) }
@@ -202,7 +201,8 @@ export function useCarry(
         signal: heard.signal,
         capture: true,
       })
-      stop.current = () => finish(false)
+      // Ended under a hand that still holds it: its release is no click.
+      stop.current = () => finish(false, false)
     },
     [card]
   )
