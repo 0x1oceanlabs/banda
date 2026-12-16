@@ -4,6 +4,8 @@ import { TestClock } from "effect/testing"
 import {
   AGAIN,
   asksOnQuit,
+  closeParts,
+  CLOSES,
   DOCK_SETTLES,
   dockShows,
   dockStep,
@@ -303,5 +305,36 @@ describe("Quit Banda, as macOS's Quit and the icon's Quit Banda run it", () => {
         yield* Fiber.join(first)
         expect(did).toEqual(["banda stop", "page asks"])
       })
+  )
+})
+
+describe("main's parts, closed as Banda quits", () => {
+  it.effect("are waited for", () =>
+    Effect.gen(function* () {
+      let close = () => {}
+      const closing = yield* Effect.forkChild(
+        closeParts(() => new Promise((done) => (close = done)))
+      )
+      yield* TestClock.adjust("30 seconds")
+      expect(closing.pollUnsafe()).toBeUndefined()
+      close()
+      yield* Fiber.join(closing)
+    })
+  )
+
+  it.effect("let Banda go, where one fails to close", () =>
+    closeParts(() =>
+      Promise.reject(new Error("All fibers interrupted without error"))
+    )
+  )
+
+  it.effect("let Banda go, where one never closes", () =>
+    Effect.gen(function* () {
+      const closing = yield* Effect.forkChild(
+        closeParts(() => new Promise(() => {}))
+      )
+      yield* TestClock.adjust(CLOSES)
+      yield* Fiber.join(closing)
+    })
   )
 })

@@ -178,6 +178,9 @@ page is one part of. A change to main changes this page in the same PR.
     hidden with no icon could not be found again. A host that goes
     while the window is hidden leaves it so; `banda menu` or Banda
     opened again shows it.
+  - **As Banda quits, it waits for main's parts to close,** 45 seconds at
+    most (`closeParts`, `closing.ts`), and goes though one failed: a main
+    left with no window would keep Banda from opening again.
   - **What shows a hidden window:** the icon's Open Banda or a click on
     it, a row of its menu, `banda menu`, a click on a notice, and Banda
     opened again. They are one function, the windows' `inFront`.

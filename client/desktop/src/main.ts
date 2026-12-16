@@ -52,6 +52,7 @@ import {
   REPOSITORY,
   stateFolder,
 } from "./channel"
+import { closeParts } from "./closing"
 import { listApp, listedImage, listOwn, listShortcut } from "./entry"
 import { hasIcon } from "./tray"
 import { statusLayer } from "./status"
@@ -372,7 +373,8 @@ let stopped = false
 app.on("will-quit", (event) => {
   if (stopped) return
   event.preventDefault()
-  void runtime.dispose().then(() => {
+  // Not on the runtime, which closes here.
+  void Effect.runPromise(closeParts(() => runtime.dispose())).then(() => {
     stopped = true
     app.quit()
   })
