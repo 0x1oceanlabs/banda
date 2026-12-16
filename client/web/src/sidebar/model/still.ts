@@ -22,8 +22,8 @@ const isOpen = (item: Item) => item.kind === "card" && item.open !== undefined
  * was, saying what `fresh` says of it now; a card in the part it was
  * drawn in. An item `fresh` has nowhere is dropped; one only `fresh` has
  * is not added, but the Panes of a Task opened since, which are one block
- * with its card wherever that is drawn. With no card left, `fresh` as it is, so
- * inbox zero and a tab's empty words show at once.
+ * with its card wherever that is drawn. With no card left, `fresh` as it
+ * is, so inbox zero and a tab's empty words show at once.
  */
 export function stillOf(
   drawn: readonly Item[],
@@ -39,15 +39,15 @@ export function stillOf(
   // The open Task's, which its card brings where it is drawn. One new to
   // a block drawn already waits too, as it would move the cards below.
   const block: PaneRow[] = []
-  const opened = new Set(fresh.filter(isOpen).map((item) => item.key))
-  const before = drawn.find((item) => opened.has(item.key))
-  const comes = (item: Item) => !before || !isOpen(before) || had.has(item.key)
+  const opened = fresh.find(isOpen)?.key
+  const before = drawn.find((item) => item.key === opened)
+  const wasOpen = before !== undefined && isOpen(before)
   let above: string | undefined
   for (const item of fresh) {
     if (item.kind === "card") above = item.key
     else if (item.piece.kind !== "pane" || !item.piece.under) above = undefined
     else if (item.piece.under === "block") {
-      if (comes(item)) block.push(item.piece.pane)
+      if (!wasOpen || had.has(item.key)) block.push(item.piece.pane)
     } else if (above !== undefined && !had.has(item.key))
       waiting.set(above, [...(waiting.get(above) ?? []), item.piece.pane])
   }
