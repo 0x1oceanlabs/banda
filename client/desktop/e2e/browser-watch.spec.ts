@@ -142,6 +142,23 @@ const settled = (element: Locator) =>
     )
     .toBe(true)
 
+/** Waits until `agent`, arc's, reads `words` in the page of its tab. */
+const pageReads = (agent: { dir: string }, words: string) =>
+  expect
+    .poll(() => agentSays(agent, "browser_snapshot", { tab: 100001 }), {
+      timeout: 20_000,
+    })
+    .toContain(words)
+
+/** The device's picker, opened from the card `asks` of a page's chooser. */
+const pickerOf = async (asks: Locator) => {
+  const [picker] = await Promise.all([
+    asks.page().waitForEvent("filechooser"),
+    asks.getByRole("button", { name: "Choose from this device" }).click(),
+  ])
+  return picker
+}
+
 /** The card of the tab titled `title`, docked on the Task's composer. */
 const cardOf = (thread: Locator, title: string) =>
   thread.getByRole("group", { name: `Tab on arc: ${title}`, exact: true })
@@ -163,16 +180,11 @@ test("a page's file chooser in arc's tab asks over the picture: a row of arc's F
   put(arc!.disk(folder), { "notes.txt": "twelve bytes" })
   await agentSays(agent, "browser_navigate", { tab, to: `${at}/upload` })
   await expect(shown.getByTitle("Upload · on arc")).toBeVisible()
-  const reads = (words: string) =>
-    expect
-      .poll(() => agentSays(agent, "browser_snapshot", { tab }), {
-        timeout: 20_000,
-      })
-      .toContain(words)
+  const reads = (words: string) => pageReads(agent, words)
 
   await watched.click({ position: { x: 160, y: 70 } })
   const asks = browser.getByRole("dialog", { name: /asks for a file$/ })
-  const zone = asks.getByText("Drag a file from Files on arc here")
+  const zone = asks.getByText("Drag a file here")
   await expect(zone).toBeVisible()
   await shot(shown, "act-chooser")
   // Kept with the run's traces, for the PR that changes how it looks.
@@ -236,6 +248,7 @@ test("a file of the Person's device dropped on arc's tab reaches the page throug
   const { shown, browser, watched, at, arc: dir } = await watching()
   const agent = { dir }
   const tab = 100001
+  const reads = (words: string) => pageReads(agent, words)
   // Its pictures are the PR's: light, with the glass off, and still.
   writeFileSync(
     join(window!.dir, "config/look.toml"),
@@ -266,11 +279,7 @@ test("a file of the Person's device dropped on arc's tab reaches the page throug
         })
       )
     }, kind)
-  await expect
-    .poll(() => agentSays(agent, "browser_snapshot", { tab }), {
-      timeout: 20_000,
-    })
-    .toContain("Dropped photo.png 5")
+  await reads("Dropped photo.png 5")
 
   // The bar says where it is on arc, and that it goes with the tab.
   await browser.getByRole("button", { name: "Your files for this tab" }).click()
@@ -289,6 +298,47 @@ test("a file of the Person's device dropped on arc's tab reaches the page throug
   await expect(menu.getByText("photo.png")).toBeVisible()
   await shown.keyboard.press("Escape")
   await expect(menu).toBeHidden()
+
+  // The page's chooser takes a file of the device too (#3678): chosen with
+  // the device's own picker, or dropped on the card.
+  const asks = browser.getByRole("dialog", { name: /asks for a file$/ })
+  const upload = async () => {
+    await watched.click({ position: { x: 160, y: 70 } })
+    await settled(asks)
+  }
+  await upload()
+  await expect(
+    asks.getByText("From Files on arc, or from this device")
+  ).toBeVisible()
+  await shown.screenshot({ path: "test-results/chooser-device-1440.png" })
+  await shown.setViewportSize({ width: 728, height: 900 })
+  await settled(asks)
+  await shown.screenshot({ path: "test-results/chooser-device-728.png" })
+  await shown.setViewportSize({ width: 1440, height: 900 })
+  const picker = await pickerOf(asks)
+  expect(picker.isMultiple()).toBe(false)
+  await picker.setFiles({
+    name: "chosen.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("chosen"),
+  })
+  await expect(asks).toHaveCount(0)
+  await reads("Got chosen.txt 6")
+  await upload()
+  await asks.getByText("Drag a file here").evaluate((element) => {
+    const data = new DataTransfer()
+    data.items.add(new File(["dropped"], "dropped.txt"))
+    for (const kind of ["dragover", "drop"])
+      element.dispatchEvent(
+        new DragEvent(kind, {
+          dataTransfer: data,
+          bubbles: true,
+          cancelable: true,
+        })
+      )
+  })
+  await expect(asks).toHaveCount(0)
+  await reads("Got dropped.txt 7")
 
   // Pasted into a page that takes no pasted file: the Person hears why.
   await watched.click({ position: { x: 160, y: 200 } })
@@ -428,13 +478,7 @@ test("the Person acts in arc's tab from the Pane and from the Task's card: a cli
   const { shown, thread, browser, watched, at, arc: dir } = await watching()
   const agent = { dir }
   const tab = 100001
-  /** What arc's Agent reads of the page, once it reads `words` there. */
-  const reads = (words: string) =>
-    expect
-      .poll(() => agentSays(agent, "browser_snapshot", { tab }), {
-        timeout: 20_000,
-      })
-      .toContain(words)
+  const reads = (words: string) => pageReads(agent, words)
 
   // A click in the picture is a click in the page, where it is there.
   await watched.click({ position: { x: 140, y: 70 } })
@@ -658,6 +702,7 @@ test("on a phone the Task's card opens arc's tab the whole screen, in the one Pa
   const phone = await phones.newPage({
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
+    hasTouch: true,
     colorScheme: "dark",
   })
   await phone.goto(`http://127.0.0.1:${arc!.ports().to}/`)
@@ -680,6 +725,44 @@ test("on a phone the Task's card opens arc's tab the whole screen, in the one Pa
   await shot(phone, "card-built-phone", { at: { x: 200, y: 400 } })
   await card.getByRole("button", { name: "Watch" }).click()
   await expect(watched).toHaveAttribute("data-watched", "live")
+
+  // A page that asks for a file takes one of the phone's own (#3678),
+  // where nothing is dragged.
+  await agentSays(agent, "browser_navigate", {
+    tab: 100001,
+    to: `${at}/upload`,
+  })
+  await expect(phone.getByRole("textbox", { name: "Address" })).toHaveValue(
+    /\/upload$/
+  )
+  await watched.getByRole("img").tap({ position: { x: 100, y: 70 } })
+  const asks = phone.getByRole("dialog", { name: /asks for a file$/ })
+  await expect(
+    asks.getByText("arc keeps it until the tab closes.")
+  ).toBeVisible()
+  await settled(asks)
+  await phone.screenshot({ path: "test-results/chooser-device-phone.png" })
+  const picker = await pickerOf(asks)
+  // A phone's picker covers the page, which reads hidden until it is back.
+  const seen = (state: "hidden" | "visible") =>
+    phone.evaluate((state) => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => state,
+      })
+      document.dispatchEvent(new Event("visibilitychange"))
+    }, state)
+  await seen("hidden")
+  await phone.waitForTimeout(1_000)
+  await picker.setFiles({
+    name: "photo.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from("photo"),
+  })
+  await seen("visible")
+  await expect(asks).toHaveCount(0)
+  await pageReads(agent, "Got photo.jpg 5")
+  await agentSays(agent, "browser_navigate", { tab: 100001, to: `${at}/` })
 
   // The way back closes the Pane, never the tab: arc still has it.
   await phone.getByRole("button", { name: "Back", exact: true }).click()

@@ -35,7 +35,7 @@ import {
   Stopped,
   Words,
 } from "./Glass"
-import { filesOf, PageChooser, useDropping } from "./PageChooser"
+import { type ForPage, forPage, PageChooser, useDropping } from "./PageChooser"
 import { PageDialog } from "./PageDialog"
 import { useTitleOf } from "./threads"
 import { type Watch } from "./use-watch"
@@ -63,7 +63,7 @@ import { gettingWords, overWords, placed } from "./watching"
  * are given the tab first, then dropped or pasted there (#3618).
  */
 export function Watched({
-  watch: { told, fit, picture, did, answer, give },
+  watch: { told, fit, picture, did, answer, give, picking },
   across,
   machine,
   focused,
@@ -114,7 +114,7 @@ export function Watched({
   /** What the field held as it was read last. */
   const held = useRef(HELD)
   const acts = told.phase === "live" && !away && fit !== null
-  // Rows of Files are dropped on the page, but not while it waits for a
+  // Files are dropped on the page, but not while it waits for a
   // dialog's answer or a file: what waits takes them.
   const drops = acts && !told.dialog && !told.chooser
   const [dropping, dropped] = useDropping(drops)
@@ -126,10 +126,16 @@ export function Watched({
     if (keyboard) field.current?.focus({ preventScroll: true })
     else field.current?.blur()
   }, [phone, keyboard])
+  /** Whether the Person is there now: files given may take long. */
+  const here = useRef(focused)
+  useEffect(() => void (here.current = focused), [focused])
   /** Gives the page's keys the focus back once its dialog or chooser is
-   * answered: a phone's keyboard comes back only where it takes text. */
-  const refocus = () =>
-    (!phone || keyboard) && field.current?.focus({ preventScroll: true })
+   * answered, while the Person is there still: a phone's keyboard comes
+   * back only where it takes text. */
+  const refocus = () => {
+    if (here.current && (!phone || keyboard))
+      field.current?.focus({ preventScroll: true })
+  }
 
   const over = overWords(told, machine)
   if (over)
@@ -191,6 +197,21 @@ export function Watched({
     if (what === "end" && keyboard)
       field.current?.focus({ preventScroll: true })
   }
+
+  /** Gives the page files: the machine's by their paths, the Person's
+   * device's by their jobs, given the tab first (#3618). */
+  const send = async (
+    to:
+      | { kind: "files"; chooser: string }
+      | { kind: "drop"; x: number; y: number }
+      | { kind: "paste" },
+    { files, mine }: ForPage,
+    signal?: AbortSignal
+  ) =>
+    answer({
+      ...to,
+      ...(mine ? { given: await give(mine, signal) } : { files }),
+    })
 
   /** Empties the field of what was typed and sent. */
   const fresh = () => {
@@ -274,18 +295,9 @@ export function Watched({
           dropped(event)
           const to = drops && at(event, false)
           if (!to) return
-          // Files of the Person's device are given the tab first (#3618).
-          const mine = brought(event.dataTransfer)
-          if (mine && "folder" in mine) {
-            if (mine.folder) return void toast.warning(FOLDER)
-            const sent = give(mine.files).then((given) =>
-              answer({ kind: "drop", ...to, given })
-            )
-            return void said(sent)
-          }
-          const files = filesOf(mine, machine, across)
+          const files = forPage(brought(event.dataTransfer), machine, across)
           if ("why" in files) return void toast.warning(files.why)
-          void said(answer({ kind: "drop", ...to, files }))
+          void said(send({ kind: "drop", ...to }, files))
         }}
         onTouchStart={(event) => touch(event, "start")}
         onTouchMove={(event) => touch(event, "move")}
@@ -346,10 +358,7 @@ export function Watched({
             const text = event.clipboardData.getData("text/plain")
             const files = [...event.clipboardData.files]
             if (text || !files.length) return did(...textOf(text))
-            const sent = give(files).then((given) =>
-              answer({ kind: "paste", given })
-            )
-            void said(sent)
+            void said(send({ kind: "paste" }, { mine: files }))
           }}
           // An input method's draft stays in the field until it is
           // composed; a phone's keyboard composes every word, so there
@@ -383,12 +392,10 @@ export function Watched({
           across={across}
           machine={machine}
           focused={focused}
-          onFiles={(files) =>
-            answer({
-              kind: "files",
-              chooser: told.chooser!.id,
-              files: [...files],
-            })
+          phone={phone}
+          onPicking={picking}
+          onFiles={(files, signal) =>
+            send({ kind: "files", chooser: told.chooser!.id }, files, signal)
           }
           onDone={refocus}
         />
@@ -441,9 +448,6 @@ export function Watched({
     </div>
   )
 }
-
-/** Why a folder dropped from the Person's device goes to no page. */
-const FOLDER = "A page takes files: drop the files of the folder."
 
 /** How many of the page's pixels a wheel that turns by lines turns a
  * line. */

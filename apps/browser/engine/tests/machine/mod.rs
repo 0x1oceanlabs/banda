@@ -1292,6 +1292,7 @@ async fn a_file_of_the_person_s_device_reaches_a_page_through_its_tab_s_own_fold
     let inputs = json!([
         { "kind": "drop", "x": 1, "y": 2, "files": [], "given": ["j1"] },
         { "kind": "paste", "given": ["j2"] },
+        { "kind": "files", "chooser": "c1", "given": ["j1"] },
     ]);
     let acts = json!({ "tab": tab, "watch": id, "inputs": inputs });
     machine.person("browser.input", acts).await.unwrap();
@@ -1305,6 +1306,8 @@ async fn a_file_of_the_person_s_device_reaches_a_page_through_its_tab_s_own_fold
         inputs[1]["files"][0],
         folder.join("j2").join("notes.txt").to_str().unwrap()
     );
+    // So is a page's chooser (#3678).
+    assert_eq!(inputs[2]["files"], json!([inputs[0]["files"][0]]));
     assert!(inputs[0].get("given").is_none());
     let inputs = json!([{ "kind": "paste", "given": ["j1"] }]);
     let acts = json!({ "tab": other, "watch": id, "inputs": inputs });

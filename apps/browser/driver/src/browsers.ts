@@ -811,7 +811,7 @@ export function browsers(options: Options, log = console.error): Calls {
    * they answer its file chooser with files of this machine (#3559). */
   const answered = async (tab: Tab, answer: Answer) => {
     if (answer.kind === "files")
-      return tab.dialogs.choose(answer.chooser, answer.files)
+      return tab.dialogs.choose(answer.chooser, answer.files ?? [])
     const { dialog, accept, text } = answer
     return tab.dialogs.answer(dialog, accept, text).catch((error: unknown) => {
       throw error instanceof Refusal && error.code === "conflict"

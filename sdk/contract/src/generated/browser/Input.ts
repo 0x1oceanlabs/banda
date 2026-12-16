@@ -24,4 +24,4 @@ count: number, mods: number, } | { "kind": "wheel", x: number, y: number, dx: nu
 /**
  * Whether it is held, and comes again.
  */
-repeat: boolean, } | { "kind": "text", text: string, } | { "kind": "dialog", dialog: string, accept: boolean, text?: string, } | { "kind": "files", chooser: string, files: Array<string>, } | { "kind": "drop", x: number, y: number, files?: Array<string>, given?: Array<string>, } | { "kind": "paste", files?: Array<string>, given?: Array<string>, } | { "kind": "touch", what: TouchDid, points: Array<TouchPoint>, };
+repeat: boolean, } | { "kind": "text", text: string, } | { "kind": "dialog", dialog: string, accept: boolean, text?: string, } | { "kind": "files", chooser: string, files?: Array<string>, given?: Array<string>, } | { "kind": "drop", x: number, y: number, files?: Array<string>, given?: Array<string>, } | { "kind": "paste", files?: Array<string>, given?: Array<string>, } | { "kind": "touch", what: TouchDid, points: Array<TouchPoint>, };

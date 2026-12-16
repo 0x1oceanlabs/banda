@@ -76,8 +76,19 @@ pub enum Input {
     },
     /// The Person's answer to the page's file chooser `chooser`, by its
     /// id as the watch told it: the machine's `files`, which the engine
-    /// reads as Files does for them, or none, which cancels it (#3559).
-    Files { chooser: String, files: Vec<String> },
+    /// reads as Files does for them, and the files of the Person's device
+    /// `given` the tab, by their jobs (#3678); or none, which cancels it
+    /// (#3559). `files` is left out where there are only `given` ones, so
+    /// an engine that knows none refuses it rather than cancels.
+    Files {
+        chooser: String,
+        #[serde(default)]
+        #[ts(as = "Option<Vec<String>>", optional)]
+        files: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[ts(as = "Option<Vec<String>>", optional)]
+        given: Vec<String>,
+    },
     /// The machine's `files`, dropped on the page at a place: the page
     /// hears them dropped there, as from its own system. The engine reads
     /// them as Files does for them, as a chooser's (#3610), and adds the
@@ -171,10 +182,9 @@ impl Acts {
     pub(crate) fn reach(&mut self, call: &Call, of: &Given) -> Result<(), Refusal> {
         for input in &mut self.inputs {
             let (files, given) = match input {
-                Input::Files { files, .. } => (files, Vec::new()),
-                Input::Drop { files, given, .. } | Input::Paste { files, given } => {
-                    (files, std::mem::take(given))
-                }
+                Input::Files { files, given, .. }
+                | Input::Drop { files, given, .. }
+                | Input::Paste { files, given } => (files, std::mem::take(given)),
                 _ => continue,
             };
             for file in files.iter_mut() {
