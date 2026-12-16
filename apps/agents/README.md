@@ -105,7 +105,7 @@ PR.
   nothing back by itself, and need not: the Arc is still where it was,
   with its Memory whole, and the next move keeps the part that came
   aside and comes whole. A move the Memory stops says so and names the
-  file (`memory::refusal`, #3741): one Banda cannot read, a link where the
+  file (`to_project::refusal`, #3741): one Banda cannot read, a link where the
   Memory goes, and one the machine it goes to cannot hold by its name, be
   it read there as another or too like one beside it (`memory::Landing`).
   The Harness's process is the Project's, so its fence hole is the whole
