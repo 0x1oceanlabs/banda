@@ -14,12 +14,15 @@ import { type PaneRow, rowsUnder } from "./panes"
 const card = (item: Item) =>
   item.kind === "card" || item.piece.kind === "project"
 
+/** Whether `item` is the open Task's card, in sections. */
+const isOpen = (item: Item) => item.kind === "card" && item.open !== undefined
+
 /**
  * `fresh` in the order `drawn` drew it: each item of `drawn` where it
  * was, saying what `fresh` says of it now; a card in the part it was
  * drawn in. An item `fresh` has nowhere is dropped; one only `fresh` has
- * is not added, but the open Task's Panes, which are one block with its
- * card wherever that is drawn. With no card left, `fresh` as it is, so
+ * is not added, but the Panes of a Task opened since, which are one block
+ * with its card wherever that is drawn. With no card left, `fresh` as it is, so
  * inbox zero and a tab's empty words show at once.
  */
 export function stillOf(
@@ -33,14 +36,19 @@ export function stillOf(
     drawn.filter((item) => !closes(item)).map((item) => item.key)
   )
   const waiting = new Map<string, PaneRow[]>()
-  // The open Task's, which its card brings.
+  // The open Task's, which its card brings where it is drawn. One new to
+  // a block drawn already waits too, as it would move the cards below.
   const block: PaneRow[] = []
+  const opened = new Set(fresh.filter(isOpen).map((item) => item.key))
+  const before = drawn.find((item) => opened.has(item.key))
+  const comes = (item: Item) => !before || !isOpen(before) || had.has(item.key)
   let above: string | undefined
   for (const item of fresh) {
     if (item.kind === "card") above = item.key
     else if (item.piece.kind !== "pane" || !item.piece.under) above = undefined
-    else if (item.piece.under === "block") block.push(item.piece.pane)
-    else if (above !== undefined && !had.has(item.key))
+    else if (item.piece.under === "block") {
+      if (comes(item)) block.push(item.piece.pane)
+    } else if (above !== undefined && !had.has(item.key))
       waiting.set(above, [...(waiting.get(above) ?? []), item.piece.pane])
   }
   // The Panes, which close the list, come and go at once: none of them
@@ -49,9 +57,13 @@ export function stillOf(
     if (closes(item)) return []
     const latest = byKey.get(item.key)
     // Not one that left for the closing section, which has it already, nor
-    // one of the block, which its card brings.
-    if (latest?.kind === "piece" && item.kind === "piece")
-      return closes(latest) || inBlock(latest) || inBlock(item) ? [] : [latest]
+    // one of the block, which its card brings. One that left the block for
+    // another section stands where it stood.
+    if (latest?.kind === "piece" && item.kind === "piece") {
+      if (closes(latest)) return []
+      if (inBlock(latest)) return before ? [] : [item]
+      return [inBlock(item) ? { ...latest, region: item.region } : latest]
+    }
     if (latest?.kind === "card" && item.kind === "card") {
       // Its Group's Panes that would come as rows under it wait on it as
       // icons: no row comes in above a card under the pointer.

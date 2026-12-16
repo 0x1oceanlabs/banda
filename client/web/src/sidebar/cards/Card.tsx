@@ -68,8 +68,13 @@ export type Drawn = {
   /** It stands in the open Task's block, which draws the fill: it has
    * none of its own. Where the block has Panes, whether they are
    * `folded`, by which `key` the list's ← and → fold them, and what a
-   * press on the card does then, instead of `press`. */
-  block?: { key: string; folded?: boolean; fold?: () => void }
+   * press on the card does then, by how many clicks it is of: whether it
+   * took it, or `press` runs. */
+  block?: {
+    key: string
+    folded?: boolean
+    fold?: (clicks: number) => boolean
+  }
   /** Its machine is out of reach: it dims where it stands. */
   away?: boolean
   /** A child under its parent: ↳ first, its lines in by as much. */
@@ -133,7 +138,10 @@ export function Card({ card }: { card: Drawn }) {
         // The open Thread's card: a fill, with no shadow and no border.
         card.current && !block && "bg-foreground/8 before:hidden"
       )}
-      onClick={block?.fold ?? (press && (() => open(press.action, press.args)))}
+      onClick={(event) => {
+        if (block?.fold?.(event.detail)) return
+        if (press) open(press.action, press.args)
+      }}
     >
       {lines.map((line, index) => (
         <Line
