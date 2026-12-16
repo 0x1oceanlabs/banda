@@ -13016,17 +13016,14 @@ async fn an_agent_asks_to_move_tasks_and_its_persons_yes_moves_those_ticked() {
     assert_eq!(world.listed(&lead).await.asking.len(), 1, "its Task asks");
     // Nothing moved yet, and its Agent does not answer it.
     assert_eq!(world.thread(&child).await.thread.harness, "claude-a");
-    let answer = |choice: &str, tasks: Value| json!({ "item": item, "choice": choice, "values": { "tasks": tasks } });
-    let by_agent = world.call(agent, "agents.answer", answer("move", json!([child])));
+    let yes = |item: ItemId, tasks: Value| json!({ "item": item, "choice": "move", "values": { "tasks": tasks } });
+    let by_agent = world.call(agent, "agents.answer", yes(item, json!([child])));
     assert!(by_agent.await.is_err(), "only a Person answers");
 
     // The Person unticks their lead's own Task: the child moves, and the
     // Task the Agent did not start.
-    let yes = answer("move", json!([child, theirs]));
-    world
-        .call(world.person(), "agents.answer", yes)
-        .await
-        .unwrap();
+    let both = yes(item, json!([child, theirs]));
+    (world.call(world.person(), "agents.answer", both).await).unwrap();
     assert_eq!(world.thread(&child).await.thread.harness, "claude-b");
     assert_eq!(world.thread(&theirs).await.thread.harness, "claude-b");
     assert_eq!(world.thread(&lead).await.thread.harness, "claude-a");
@@ -13043,11 +13040,7 @@ async fn an_agent_asks_to_move_tasks_and_its_persons_yes_moves_those_ticked() {
     ask(agent, json!([lead]), "claude-b").await.unwrap();
     let view = world.until(&lead, |v| move_asked(v).is_some()).await;
     let (again, ..) = move_asked(&view).unwrap();
-    let no = json!({ "item": again, "choice": "no" });
-    world
-        .call(world.person(), "agents.answer", no)
-        .await
-        .unwrap();
+    world.answer(again, "no").await;
     let said_no = |v: &ThreadView| {
         let no = "message: Your Person said no: the Tasks stay where they are.";
         texts(v).iter().any(|t| t == no)
@@ -13062,8 +13055,8 @@ async fn an_agent_asks_to_move_tasks_and_its_persons_yes_moves_those_ticked() {
     let (late, ..) = move_asked(&view).unwrap();
     let by_hand = json!({ "thread": lead, "harness": "claude-c" });
     (world.call(world.person(), "agents.switch", by_hand).await).unwrap();
-    let yes = json!({ "item": late, "choice": "move", "values": { "tasks": [lead] } });
-    (world.call(world.person(), "agents.answer", yes).await).unwrap();
+    let late = yes(late, json!([lead]));
+    (world.call(world.person(), "agents.answer", late).await).unwrap();
     let stayed = |v: &ThreadView| {
         texts(v)
             .iter()
