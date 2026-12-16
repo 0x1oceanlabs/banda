@@ -45,6 +45,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
+/// The methods another Project's engine carries here. Each word one of
+/// them takes is listed with the door it goes through, by the check
+/// `agents-carried-words` (#3035).
+pub const FROM_PROJECTS: [&str; 10] = [
+    "asked", "answered", "cards", "watched", "ended", "said", "wake_arc", "warn_arc", "arcs",
+    "at_turn",
+];
+
 /// Whether `call` is of an Agent of a Project its Person has not trusted:
 /// one told of no other Project's Tasks (`crate::cards`) nor turns.
 pub fn untrusted_agent(call: &Call) -> bool {

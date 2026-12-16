@@ -160,6 +160,7 @@ const STUCK: Duration = Duration::from_millis(doing::STUCK.unsigned_abs());
 pub const SETTINGS: [banda_look::SettingsFile; 1] = [FILE];
 
 pub use agent_pane::AGENT_PANES;
+pub use elsewhere::FROM_PROJECTS;
 
 const FILE: banda_look::SettingsFile = banda_look::SettingsFile::of::<sending::AgentsSettings>()
     .class(
@@ -230,14 +231,6 @@ pub struct Agents {
 /// What `banda mcp` says after the brief to a session that took no
 /// system prompt: where its Task is, and its Person's words (ADR 0165).
 pub const TOLD_VARIABLE: &str = "BANDA_TOLD";
-
-/// The methods another Project's engine carries here. Each word one of
-/// them takes is listed with the door it goes through, by the check
-/// `agents-carried-words` (#3035).
-pub const FROM_PROJECTS: [&str; 10] = [
-    "asked", "answered", "cards", "watched", "ended", "said", "wake_arc", "warn_arc", "arcs",
-    "at_turn",
-];
 
 /// A Task whose Harness is gone, as the Person reads it: what to do next.
 pub(crate) const GONE: &str =
