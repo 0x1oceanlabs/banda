@@ -992,19 +992,23 @@ function HostRow({
               dataKey={`${key}.ssh`}
               title="Address"
               about={
-                ssh === undefined
-                  ? `None: ${name} is reached at its door alone. Add its ssh address to test, start and stop Banda there from here.`
-                  : "The ssh destination. Enter saves it, and a change reconnects it."
+                state.relayAlone
+                  ? `None: ${name} is reached through its relay. Test, start and stop Banda on ${name} itself.`
+                  : ssh === undefined
+                    ? `None: ${name} is reached at its door alone. Add its ssh address to test, start and stop Banda there from here.`
+                    : "The ssh destination. Enter saves it, and a change reconnects it."
               }
             >
-              <EntryField
-                label={`${name}'s address`}
-                value={ssh ?? ""}
-                placeholder="user@machine"
-                empty={door !== undefined}
-                enterOnly
-                onCommit={(text) => set({ ssh: text })}
-              />
+              {!state.relayAlone && (
+                <EntryField
+                  label={`${name}'s address`}
+                  value={ssh ?? ""}
+                  placeholder="user@machine"
+                  empty={door !== undefined}
+                  enterOnly
+                  onCommit={(text) => set({ ssh: text })}
+                />
+              )}
             </RowFrame>
             {ssh !== undefined && (
               <RowFrame

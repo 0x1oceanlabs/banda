@@ -196,6 +196,22 @@ it.live(
     })
 )
 
+it.live("a machine reached through its relay alone opens no port here", () =>
+  Effect.gen(function* () {
+    const fake = fakeSsh()
+    const states = yield* SubscriptionRef.make<HostState[]>([
+      { ...live("away"), ssh: undefined, relayAlone: true },
+    ])
+    yield* Effect.gen(function* () {
+      const { open } = yield* Forwards
+      const refused = yield* Effect.flip(open("away", 8080))
+      expect(refused.message).toBe(
+        "away is reached through its relay, which opens no port of it here."
+      )
+    }).pipe(Effect.provide(forwards(states, fake)))
+  })
+)
+
 it.live(
   "a port nothing listens on there is silent, its forward kept, and opens once a program does; a sign-in's port is not heard first",
   () =>

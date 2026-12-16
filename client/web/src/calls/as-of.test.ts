@@ -172,3 +172,21 @@ test("a key that goes elsewhere starts with no rows, and a machine gone from hos
   expect(moved.cache.machines()).toEqual([])
   moved.rows.stop()
 })
+
+test("another machine of a name a machine on the same relay had starts with no rows", () => {
+  const { device } = deviceStorage()
+  const relay = "https://relay.example.net"
+  const away = { name: "away", relay, hostKey: "a" }
+  const first = windowOn(device)
+  first.tell([{ ...live, ...away, ssh: undefined }])
+  first.hosts.projects("away", [project("r1")])
+  takeLists(first.stores, { [r1]: [thread("a")] }, "away")
+  first.rows.stop()
+
+  const next = windowOn(device)
+  next.tell([{ ...connecting, ...away, ssh: undefined }])
+  expect(next.hosts.shown("away")?.projects).toHaveLength(1)
+  const other = windowOn(device)
+  other.tell([{ ...connecting, ...away, hostKey: "b", ssh: undefined }])
+  expect(other.hosts.shown("away")?.projects).toEqual([])
+})

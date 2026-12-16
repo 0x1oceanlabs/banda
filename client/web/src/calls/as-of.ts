@@ -63,9 +63,13 @@ function isRows(value: unknown): value is Rows {
  * a Project's summary, as a newer window would not draw an older one's. */
 export const ROWS: Shelf<Rows> = { name: "rows@1", is: isRows }
 
-/** Where a host's key goes: its ssh address and the `banda` it runs. */
-const whereOf = (host: Pick<HostState, "ssh" | "door" | "banda">) =>
-  JSON.stringify([host.ssh ?? host.door ?? null, host.banda ?? null])
+/** Where a host's key goes: its ssh address, else its door, else, through
+ * a relay many machines share, its host key; and the `banda` it runs. */
+const whereOf = (host: Pick<HostState, "ssh" | "door" | "hostKey" | "banda">) =>
+  JSON.stringify([
+    host.ssh ?? host.door ?? host.hostKey ?? null,
+    host.banda ?? null,
+  ])
 
 /**
  * What `cache` kept of the other machines' rows, read once for each as

@@ -252,7 +252,9 @@ export class Forwards extends Context.Service<
             const { ssh } = host
             if (ssh === undefined)
               return yield* new Refused({
-                message: `${host.name} is reached at its door alone: add its ssh address in Settings → Machines to open its ports here.`,
+                message: host.relayAlone
+                  ? `${host.name} is reached through its relay, which opens no port of it here.`
+                  : `${host.name} is reached at its door alone: add its ssh address in Settings → Machines to open its ports here.`,
               })
             for (const here of same ? [port] : candidates(port)) {
               if (yield* taken(here)) continue

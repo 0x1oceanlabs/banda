@@ -60,7 +60,7 @@ export type HostState = {
   /** The `banda` it runs there; none to find this build's own there. */
   banda?: string
   /** The relay it is reached through by its host key, as `hosts.toml`
-   * says it (ADR 0177, decision 4). */
+   * says it (ADR 0177, decision 4), or as it was handed with no door. */
   relay?: string
   /** The host key it proved to this device, or the one it was handed
    * by; none before it proved one. */
@@ -69,6 +69,10 @@ export type HostState = {
    * decision 8): removed from the window, it is let go of there, and a
    * machine of the network comes back while it is one. */
   handed?: true
+  /** Whether it was handed by its relay alone and is no row of
+   * `hosts.toml`: it takes no `ssh` and no `banda` until it says a door
+   * (`hostSet`). */
+  relayAlone?: true
 } & (
   | { state: "connecting" }
   | { state: "signin"; url: string }
