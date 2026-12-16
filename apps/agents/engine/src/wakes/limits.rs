@@ -7,15 +7,16 @@
 //! that several Projects, entries or machines would wake for one window is
 //! told once, by the window's ID, the same from all of them.
 //!
-//! What is carried, `agents.warn_arc`, has no word of a Task, and not the
-//! account's name, which the Arc reads itself: only the limit's, cut to
-//! one line here, as another engine carries it. There is no catch-up: an
-//! Arc no machine reached as it was said, or made since, is not told.
+//! What is carried, `agents.warn_arc`, has no word in it, the account's
+//! and the models' names neither: the Arc reads those itself. There is no
+//! catch-up: an Arc no machine reached as it was said, or made since, is
+//! not told.
 
 use super::{Known, Once, Wake, to_arcs};
 use crate::model::ThreadId;
-use crate::{starters, times, waits};
+use crate::{starters, times};
 use banda_harnesses::Warned;
+use banda_harnesses::model::WindowKind;
 use banda_kernel::{
     AgentId, Effect, Error, Listener, ModuleProject, Outcome, PersonId, ProjectId, Tx,
 };
@@ -71,24 +72,29 @@ impl Wake for ArcWarning {
     }
 
     fn says(&self, from: ProjectId) -> String {
-        let Warned {
-            limit,
-            used,
-            resets_at,
-            ..
-        } = &self.warned;
-        let anew = resets_at
+        let warned = &self.warned;
+        let limit = match warned.limit {
+            WindowKind::Session => "session",
+            WindowKind::Weekly => "weekly",
+            WindowKind::Monthly => "monthly",
+            WindowKind::Other => "usage",
+        };
+        // Which models, `limits` says: no word of theirs is carried.
+        let (whose, stop) = match warned.some_models {
+            true => (" for some of its models", "Tasks on those models"),
+            false => ("", "Tasks on it"),
+        };
+        let anew = (warned.resets_at)
             .map(|at| format!(", which starts anew {}", times::whole(at)))
             .unwrap_or_default();
         format!(
             "The account that the Task {} of your Person's Project {from} runs on has spent \
-             {}% of its limit `{}`{anew}. Once it is spent, the Tasks that need it stop. `limits` shows \
-             a machine's accounts, and `tasks` with `scope: person` who runs on which: see whose \
-             work cannot wait. `ask_switch` asks your Person to move Tasks of your own Project; \
-             a Task of another asks for itself, once you tell it.",
+             {}% of its {limit} limit{whose}{anew}. Once it is spent, the {stop} stop. `limits` \
+             shows a machine's accounts, and `tasks` with `scope: person` who runs on which: see \
+             whose work cannot wait. `ask_switch` asks your Person to move Tasks of your own \
+             Project; a Task of another asks for itself, once you tell it.",
             self.task,
-            used.floor(),
-            waits::label_of(limit)
+            warned.used.floor()
         )
     }
 }
