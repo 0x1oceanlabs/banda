@@ -18,13 +18,16 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::{OwnedMutexGuard, oneshot};
 use ts_rs::TS;
 
 /// How long the keyring or a reference's program may take to answer, a
 /// prompt to unlock it included.
 const READING: Duration = Duration::from_secs(60);
+
+/// How long [`Secrets::get`] may take: the keyring, then the program.
+pub(crate) const GETTING: Duration = READING.saturating_mul(2);
 
 /// Where a secret went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
@@ -48,9 +51,9 @@ pub struct Secrets {
     keyring: Arc<Mutex<Option<Arc<CredentialStore>>>>,
     /// Whether the keyring is looked for: not where a test gave it.
     looks: bool,
-    /// Whether each account has a secret, as last kept, forgotten or read:
-    /// a look at the account asks the keyring no more.
-    known: Arc<Mutex<HashMap<String, bool>>>,
+    /// What is known of each account's secret, as last kept, forgotten or
+    /// read: a look at the account asks the keyring no more.
+    known: Arc<Mutex<HashMap<String, Known>>>,
     /// Whose turn it is at an account's secret. A call to a keyring that
     /// waits for its prompt cannot be stopped, so an account's are made one
     /// at a time, in the order they were asked: an old one that ends late
@@ -62,6 +65,18 @@ pub struct Secrets {
 }
 
 type Turn = tokio::sync::Mutex<()>;
+
+#[derive(Clone)]
+enum Known {
+    Has(bool),
+    /// The keyring could not be read then, and why.
+    Unread(Instant, Refusal),
+}
+
+/// How long a look at an account is answered as the one before where the
+/// keyring could not be read: a card and its setup look together, and one
+/// prompt dismissed or left is enough for both.
+const UNREAD: Duration = Duration::from_secs(5);
 
 impl Secrets {
     /// The secrets of the Banda whose items `service` names, in this
@@ -103,8 +118,10 @@ impl Secrets {
         let kept = self.queued(account, move |this, account| {
             let kept = match this.entry(account).map(|entry| entry.set_password(&value)) {
                 Some(Ok(())) => {
-                    // An older copy in a file would outlive this one.
-                    let _ = std::fs::remove_file(this.file(account));
+                    // An older copy in a file would be read before this one.
+                    this.remove_file(account).map_err(|e| {
+                        Refusal::conflict(format!("An older key's file could not go: {e}."))
+                    })?;
                     Kept::Keyring
                 }
                 refused => {
@@ -123,19 +140,45 @@ impl Secrets {
         answered(kept).await
     }
 
-    /// Whether `account` has a secret kept.
-    pub async fn has(&self, account: &str) -> bool {
-        let known = self.known.lock().unwrap().get(account).copied();
-        match known {
-            Some(has) => has,
-            None => self.kept(account).await.is_ok_and(|kept| kept.is_some()),
+    /// Whether `account` has a secret kept, or why that is not known.
+    pub async fn has(&self, account: &str) -> Result<bool, Refusal> {
+        if let Some(looked) = self.looked(account) {
+            return looked;
+        }
+        // Looked at again in its turn: another look may have asked by then.
+        let look = |this: &Secrets, account: &str| {
+            this.looked(account).unwrap_or_else(|| {
+                (this.read(account).map(|kept| kept.is_some()))
+                    .inspect_err(|why| this.unread(account, why))
+            })
+        };
+        // And where it was not answered in time.
+        (self.asked(account, look).await).inspect_err(|why| self.unread(account, why))
+    }
+
+    /// What a look at `account` is answered with no keyring asked.
+    fn looked(&self, account: &str) -> Option<Result<bool, Refusal>> {
+        match self.known.lock().unwrap().get(account)? {
+            Known::Has(has) => Some(Ok(*has)),
+            Known::Unread(at, why) => (at.elapsed() < UNREAD).then(|| Err(why.clone())),
+        }
+    }
+
+    /// Keeps `why` nothing is known of `account`, unless something is.
+    fn unread(&self, account: &str, why: &Refusal) {
+        let mut known = self.known.lock().unwrap();
+        if !matches!(known.get(account), Some(Known::Has(_))) {
+            known.insert(
+                account.to_owned(),
+                Known::Unread(Instant::now(), why.clone()),
+            );
         }
     }
 
     /// `account`'s secret: what its reference reads, for one.
     pub async fn get(&self, account: &str) -> Result<String, Refusal> {
         let value = self
-            .kept(account)
+            .asked(account, Secrets::read)
             .await?
             .ok_or_else(|| Refusal::not_found("No key is kept for this Account."))?;
         match reader(&value) {
@@ -152,10 +195,7 @@ impl Secrets {
     }
 
     fn forgotten(&self, account: &str) {
-        let file = match std::fs::remove_file(self.file(account)) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.to_string()),
-            _ => Ok(()),
-        };
+        let file = self.remove_file(account).map_err(|error| error.to_string());
         let keyring = match self.entry(account).map(|entry| entry.delete_credential()) {
             None | Some(Ok(()) | Err(Error::NoEntry)) => Ok(()),
             Some(Err(error)) => Err(error.to_string()),
@@ -166,44 +206,55 @@ impl Secrets {
         }
     }
 
-    /// What is kept for `account`, as it was typed: from the keyring,
-    /// else from its file.
-    async fn kept(&self, account: &str) -> Result<Option<String>, Refusal> {
-        let read = |this: &Secrets, account: &str| {
-            let kept = match this.entry(account).map(|entry| entry.get_password()) {
-                Some(Ok(value)) => Some(value),
-                missed => {
-                    if let Some(Err(error)) = missed
-                        && !matches!(error, Error::NoEntry)
-                    {
-                        tracing::warn!(%error, "the keyring could not be read");
-                    }
-                    match std::fs::read_to_string(this.file(account)) {
-                        Ok(value) => Some(value.trim().to_owned()),
-                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-                        Err(error) => {
-                            return Err(Refusal::conflict(format!(
-                                "The key's file could not be read: {error}."
-                            )));
-                        }
-                    }
-                }
-            };
-            this.knows(account, kept.is_some());
-            Ok(kept)
+    /// What is kept for `account`, as it was typed: in its file, else in the
+    /// keyring.
+    fn read(&self, account: &str) -> Result<Option<String>, Refusal> {
+        // The file first: one is there only where the keyring refused a key,
+        // and it may hold an older one.
+        match std::fs::read_to_string(self.file(account)) {
+            Ok(value) => {
+                self.knows(account, true);
+                return Ok(Some(value.trim().to_owned()));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(Refusal::conflict(format!(
+                    "The key's file could not be read: {error}."
+                )));
+            }
+        }
+        let kept = match self.entry(account).map(|entry| entry.get_password()) {
+            Some(Ok(value)) => Some(value),
+            Some(Err(Error::NoEntry)) => None,
+            // One may come yet, as a session's starts after the engine.
+            None => return Ok(None),
+            Some(Err(error)) => {
+                return Err(Refusal::conflict(format!(
+                    "The system's keyring could not be read: {error}."
+                )));
+            }
         };
+        self.knows(account, kept.is_some());
+        Ok(kept)
+    }
+
+    /// Does `work` for `account` in its turn, unless no one waits for what
+    /// it answers by then: it may prompt once more.
+    async fn asked<T: Send + 'static>(
+        &self,
+        account: &str,
+        work: impl FnOnce(&Secrets, &str) -> Result<T, Refusal> + Send + 'static,
+    ) -> Result<T, Refusal> {
         let (tell, told) = oneshot::channel();
-        // One whose turn does not come in time is not read: it may prompt
-        // once more.
         answered(async {
-            self.run(self.turn(account).await, account, tell, read);
+            self.run(self.turn(account).await, account, tell, work);
             told.await
         })
         .await
     }
 
     fn knows(&self, account: &str, has: bool) {
-        self.known.lock().unwrap().insert(account.to_owned(), has);
+        (self.known.lock().unwrap()).insert(account.to_owned(), Known::Has(has));
     }
 
     /// Does `work` for `account` after all that was asked of it before this
@@ -271,6 +322,14 @@ impl Secrets {
 
     fn file(&self, account: &str) -> PathBuf {
         self.folder.join(account)
+    }
+
+    fn remove_file(&self, account: &str) -> std::io::Result<()> {
+        let file = self.file(account);
+        match banda_system::host::tried(|| std::fs::remove_file(&file)) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            removed => removed,
+        }
     }
 }
 
@@ -409,6 +468,13 @@ pub(super) mod tests {
             (self.locked.lock().unwrap()).insert(account.to_owned(), locked);
             unlock
         }
+
+        /// The next call for `account` is refused, its prompt dismissed.
+        pub fn dismiss(&self, account: &str) {
+            let entry = self.store.build("banda-test", account, None).unwrap();
+            let item: &mock::Cred = entry.as_any().downcast_ref().unwrap();
+            item.set_error(Error::NoStorageAccess("dismissed".into()));
+        }
     }
 
     impl CredentialStoreApi for Prompts {
@@ -445,7 +511,7 @@ pub(super) mod tests {
     async fn a_key_goes_in_the_keyring_and_never_in_a_file() {
         let root = tempfile::tempdir().unwrap();
         let secrets = secrets(root.path(), true);
-        assert!(!secrets.has("gw").await);
+        assert!(!secrets.has("gw").await.unwrap());
         assert_eq!(
             secrets.put("gw", " sk-or-1\n").await.unwrap(),
             Kept::Keyring
@@ -454,7 +520,7 @@ pub(super) mod tests {
         assert!(!root.path().join("secrets/gw").exists());
         secrets.forget("gw");
         assert!(secrets.get("gw").await.is_err());
-        assert!(!secrets.has("gw").await);
+        assert!(!secrets.has("gw").await.unwrap());
     }
 
     #[tokio::test]
@@ -476,6 +542,15 @@ pub(super) mod tests {
         assert!(secrets.put("gw", "  ").await.is_err(), "an empty key");
     }
 
+    /// `asked` is refused after a minute: a paused clock goes on by itself
+    /// where all wait.
+    pub async fn refused<T>(asked: impl Future<Output = Result<T, Refusal>>) {
+        tokio::time::pause();
+        let message = asked.await.err().unwrap().message;
+        tokio::time::resume();
+        assert!(message.contains("did not answer"), "{message}");
+    }
+
     /// A locked keyring whose prompt no one answers refuses each ask after
     /// a minute, and what it does once unlocked undoes nothing newer (#3789).
     #[tokio::test]
@@ -484,13 +559,6 @@ pub(super) mod tests {
         let keyring = Prompts::new();
         let folder = root.path().join("secrets");
         let secrets = Secrets::with_keyring("banda-test", folder, Some(keyring.clone()));
-        // A paused clock goes on by itself where all wait.
-        async fn refused<T>(asked: impl Future<Output = Result<T, Refusal>>) {
-            tokio::time::pause();
-            let message = asked.await.err().unwrap().message;
-            tokio::time::resume();
-            assert!(message.contains("did not answer"), "{message}");
-        }
         let unlock = keyring.lock("gw");
         refused(secrets.put("gw", "mistyped")).await;
         refused(secrets.put("gw", "typed again")).await;
@@ -508,10 +576,59 @@ pub(super) mod tests {
         secrets.forget("gw");
         drop(unlock);
         assert!(secrets.get("gw").await.is_err());
-        assert!(!secrets.has("gw").await);
+        assert!(!secrets.has("gw").await.unwrap());
         secrets.forget("gw");
         secrets.put("gw", "newer").await.unwrap();
         assert_eq!(secrets.get("gw").await.unwrap(), "newer");
+    }
+
+    /// A keyring whose prompt is dismissed is not said to keep no key, and
+    /// is asked again, but not at once (#3817).
+    #[tokio::test]
+    async fn a_keyring_that_refuses_is_not_one_that_keeps_no_key() {
+        let root = tempfile::tempdir().unwrap();
+        let keyring = Prompts::new();
+        let started = || {
+            let folder = root.path().join("secrets");
+            Secrets::with_keyring("banda-test", folder, Some(keyring.clone()))
+        };
+        started().put("gw", "kept").await.unwrap();
+        let secrets = started();
+        keyring.dismiss("gw");
+        let (one, other) = tokio::join!(secrets.has("gw"), secrets.has("gw"));
+        for look in [one, other, secrets.has("gw").await] {
+            let why = look.unwrap_err().message;
+            assert!(why.contains("could not be read"), "{why}");
+        }
+        assert_eq!(secrets.get("gw").await.unwrap(), "kept");
+        assert!(secrets.has("gw").await.unwrap());
+        // What is known stays, though a Harness's ask is refused.
+        keyring.dismiss("gw");
+        assert!(secrets.get("gw").await.is_err());
+        assert!(secrets.has("gw").await.unwrap());
+        // One left at its prompt is remembered too.
+        let secrets = started();
+        let unlock = keyring.lock("gw");
+        refused(secrets.has("gw")).await;
+        assert!(secrets.looked("gw").unwrap().is_err());
+        drop(unlock);
+    }
+
+    /// A key the keyring refused goes in a file, over the older one the
+    /// keyring keeps, until it takes one again (#3817).
+    #[tokio::test]
+    async fn a_key_in_a_file_is_newer_than_the_keyring_s() {
+        let root = tempfile::tempdir().unwrap();
+        let keyring = Prompts::new();
+        let folder = root.path().join("secrets");
+        let secrets = Secrets::with_keyring("banda-test", folder, Some(keyring.clone()));
+        assert_eq!(secrets.put("gw", "old").await.unwrap(), Kept::Keyring);
+        keyring.dismiss("gw");
+        assert_eq!(secrets.put("gw", "new").await.unwrap(), Kept::File);
+        assert_eq!(secrets.get("gw").await.unwrap(), "new");
+        assert_eq!(secrets.put("gw", "newer").await.unwrap(), Kept::Keyring);
+        assert_eq!(secrets.get("gw").await.unwrap(), "newer");
+        assert!(!root.path().join("secrets/gw").exists());
     }
 
     #[test]

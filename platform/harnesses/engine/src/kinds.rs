@@ -4,6 +4,7 @@
 //! rest of the module asks the row, never a Harness's name.
 
 use crate::Harness;
+use crate::accounts::secrets::GETTING;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -16,9 +17,10 @@ pub(crate) const CODEX_CONFIG: &str = "CODEX_CONFIG";
 /// The provider a Codex gateway account names for itself.
 pub(crate) const CODEX_PROVIDER: &str = "banda-gateway";
 
-/// How long Codex waits for `banda secret get`: a key kept as a reference
-/// may wait for its password manager to be unlocked (ADR 0078, decision 1).
-pub(crate) const SECRET_WAIT_MS: u64 = 60_000;
+/// How long Codex waits for `banda secret get`: for the keyring, then for
+/// the password manager a reference names, each to be unlocked (ADR 0078,
+/// decision 1), and to hear why where one was not.
+pub(crate) const SECRET_WAIT_MS: u64 = GETTING.as_millis() as u64 + 5_000;
 
 /// A Harness Banda knows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

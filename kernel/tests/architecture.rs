@@ -1716,7 +1716,7 @@ const FILE_WRITES: &[(&str, usize)] = &[
     // engine/src/serve.rs (ADR 0158, decision 2).
     ("platform/harnesses/engine/src/accounts/mod.rs", 2),
     ("platform/harnesses/engine/src/accounts/profiles.rs", 8),
-    ("platform/harnesses/engine/src/accounts/secrets.rs", 6),
+    ("platform/harnesses/engine/src/accounts/secrets.rs", 5),
     ("platform/harnesses/engine/src/record.rs", 2),
     ("platform/harnesses/engine/src/shadow.rs", 14),
     // The machines module: machine.toml.
