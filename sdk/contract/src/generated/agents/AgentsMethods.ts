@@ -456,11 +456,11 @@ later: CommandMethod<LaterAsk, null>,
 wake: CommandMethod<WakeAsk, null>, 
 /**
  * Waits for another Task, of this Project or, with `project`,
- * another of your Person's on any machine: as a turn of it ends or
- * it goes, Banda tells you in a turn of yours, once, with its last
- * reply's start if your Person trusted its Project. End your turn;
- * never poll. `goes_on`: its turn goes on now. Or a time (`at`, `after`,
- * `every`), which starts your turn. Nothing asked: your waits.
+ * another of your Person's on any machine: as its turn ends or it
+ * goes, Banda tells you in a turn of yours, once, with its last
+ * reply's start if your Person trusted its Project; call again for
+ * the next. End your turn; never poll. `goes_on`: its turn goes on
+ * now. Or a time (`at`, `after`, `every`). Nothing asked: your waits.
  */
 wait: CommandMethod<WaitAsk, Waiting>, 
 /**
