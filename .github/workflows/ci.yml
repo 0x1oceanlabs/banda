@@ -207,11 +207,11 @@ jobs:
         # ts reads the checkpoints rust's tests write and the engine they
         # build, and writes them itself here (scripts/check.sh), so the two
         # run side by side: in one job they took 17 minutes.
-        # The window's tests start the app one at a time, some 40 minutes
+        # The window's tests start the app one at a time, some 75 minutes
         # of them: the specs with arc, a second engine, are slow, and
         # they have shards of their own (scripts/check.sh's
         # BANDA_E2E_SPECS). Each shard takes its part by the tests' times
-        # (ci/window-times.tsv), some 5.5 minutes of tests.
+        # (ci/window-times.tsv), some 6 minutes of tests, one with arc 13.
         include:
           - parts: rust
           - parts: ts

@@ -7,7 +7,3 @@
 # lengthens it. A test fixed leaves it in the PR that closes its issue.
 # list: quarantine lines
 window 2640 keys.spec.ts each tiling key is drawn, and what is drawn is the engine's
-window 2641 sidebar-machines.spec.ts with arc away, its cards stay where they are
-rust 2642 the_cli_pairs_by_its_ssh_login_and_acts_on_another_machine_as_a_device_of_its_own
-window 2643 window.spec.ts No Project creates a folder only on the first message
-window 2689 window.spec.ts back from another workspace, a Thread opens at the start of what came
