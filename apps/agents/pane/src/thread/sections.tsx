@@ -72,19 +72,24 @@ const drawnIn = (card: HTMLElement | null) =>
 const idOf = (section: HTMLElement) => section.dataset.section!
 
 /** The details' layout, and the way to write it. What was written stands
- * a while, until the file says so. */
+ * until the file says anything else than it did, or a while. */
 function useLayout(run: WindowApi["run"] | undefined) {
   // An engine from before it says none.
   const file: DetailsLayout | undefined = useFile(AGENTS_FILE).details
-  const [pending, setPending] = useState<DetailsLayout | null>(null)
+  const said = JSON.stringify(file)
+  const [pending, setPending] = useState<{
+    layout: DetailsLayout
+    over: string
+  } | null>(null)
   useEffect(() => {
     if (!pending) return
     const late = setTimeout(() => setPending(null), 3000)
     return () => clearTimeout(late)
   }, [pending])
-  const { order, hidden } = pending ?? file ?? { order: [], hidden: [] }
+  const written = pending?.over === said ? pending.layout : undefined
+  const { order, hidden } = written ?? file ?? { order: [], hidden: [] }
   const write = (next: Partial<DetailsLayout>) => {
-    setPending({ order, hidden, ...next })
+    setPending({ layout: { order, hidden, ...next }, over: said })
     run?.(ARRANGE, {
       ...(next.order && { order: next.order.join(" ") }),
       ...(next.hidden && { hidden: next.hidden.join(" ") }),
@@ -124,20 +129,29 @@ export function DetailsSections({
     (id) => arranged || !hidden.has(id) || id === opening
   )
 
-  // The card holds the focus, so Esc ends it, and stops no turn; and after,
-  // as the button that ended it has gone. Once drawn, so a menu it started
-  // from, which goes with the focus, has gone first.
-  const was = useRef(false)
+  // The card takes the focus as Edit details starts, so Esc ends it and
+  // stops no turn, and as what had the focus goes with a section or with
+  // Done. Once drawn, so a menu, which goes with the focus, has gone first.
+  const refocus = useRef(false)
   useEffect(() => {
-    if (arranged === was.current) return
-    was.current = arranged
+    if (!refocus.current) return
+    refocus.current = false
     card.current?.focus({ preventScroll: true })
-  }, [arranged])
-  const arrange = () => setArranged(true)
+  })
+  const arrange = () => {
+    refocus.current = true
+    setArranged(true)
+  }
   const done = () => {
+    refocus.current = true
     setArranged(false)
     setHeld(null)
     pressed.current = null
+  }
+  // A key that asks for a row ends it, as a head alone has no rows.
+  if (arranged && opening !== null) {
+    setArranged(false)
+    setHeld(null)
   }
   const write = (ids: readonly string[]) => {
     const next = reordered(known, new Set(ids), ids)
@@ -155,12 +169,16 @@ export function DetailsSections({
    * not change. */
   const over = (from: Held, y: number): Held => {
     const top = card.current!.getBoundingClientRect().top
-    const others = drawnIn(card.current).filter((one) => idOf(one) !== from.id)
+    const drawn = drawnIn(card.current)
+    const others = drawn.filter((one) => idOf(one) !== from.id)
     const at = others.findIndex(
       (one) => y - top < one.offsetTop + one.offsetHeight / 2
     )
-    const ids = movedTo(from.ids, from.id, at < 0 ? others.length : at)
-    return { ...from, ids, y }
+    // Among the ones drawn now: Edit details draws the hidden ones too,
+    // which were not there as the drag that started it was.
+    const ids = drawn.map(idOf)
+    const to = at < 0 ? others.length : at
+    return { ...from, ids: movedTo(ids, from.id, to), y }
   }
   const onPointerDown = (event: PointerEvent) => {
     const target = event.target as Element
@@ -168,11 +186,15 @@ export function DetailsSections({
     const section = head?.closest<HTMLElement>("[data-section]")
     if (event.button !== 0 || !section) return
     if (target.closest("[data-section-tools]")) return
+    // A finger on the card scrolls it; in Edit details it drags.
+    if (!arranged && event.pointerType !== "mouse") return
     const grip = event.clientY - section.getBoundingClientRect().top
     pressed.current = { id: idOf(section), grip, y: event.clientY }
   }
   const onPointerMove = (event: PointerEvent) => {
     if (held) return setHeld(over(held, event.clientY))
+    // Let go outside the card, it is no press any more.
+    if ((event.buttons & 1) === 0) pressed.current = null
     const press = pressed.current
     if (!press || Math.abs(event.clientY - press.y) < SLOP) return
     // From here the moves are the card's, wherever the pointer goes, and
@@ -233,7 +255,10 @@ export function DetailsSections({
         const ids = drawnIn(card.current).map(idOf)
         return { at: ids.indexOf(id), of: ids.length }
       }}
-      onHide={() => hide(id, true)}
+      onHide={() => {
+        refocus.current = true
+        hide(id, true)
+      }}
       onMove={(by) => {
         const ids = drawnIn(card.current).map(idOf)
         write(movedTo(ids, id, ids.indexOf(id) + by))
@@ -254,6 +279,9 @@ export function DetailsSections({
         setHeld(null)
       }}
       onContextMenu={(event) => {
+        // A dialog a section opened is not in the card, though its events
+        // come here.
+        if (!event.currentTarget.contains(event.target as Node)) return
         event.preventDefault()
         event.stopPropagation()
         if (!arranged) arrange()
@@ -328,13 +356,14 @@ export function DetailsSections({
           </section>
         )
       })}
-      {/* Not where a section shows: what a hidden one holds is not known. */}
+      {/* Not where a section shows. A section that shows may hold nothing
+          now, so it does not say that all are hidden. */}
       {!arranged && here.length > shown.length && (
         <div
           data-none=""
           className="flex items-center gap-2 px-2 text-meta text-muted-foreground [section:not(:empty)~&]:hidden"
         >
-          <span className="min-w-0 flex-1">Every section is hidden</span>
+          <span className="min-w-0 flex-1">Some sections are hidden</span>
           <Button variant="ghost" size="xs" onClick={arrange}>
             Edit details
           </Button>
@@ -366,8 +395,13 @@ function More({
   onEdit: () => void
 }) {
   const [stands, setStands] = useState({ at: 0, of: 1 })
-  // ⋯ goes as Edit details starts, so the focus is not to go back to it.
-  const edits = useRef(false)
+  // ⋯ goes as its section hides or Edit details starts, so the focus is
+  // not to go back to it: the card takes it.
+  const goes = useRef(false)
+  const going = (act: () => void) => () => {
+    goes.current = true
+    act()
+  }
   return (
     <DropdownMenu onOpenChange={(open) => open && setStands(around())}>
       <DropdownMenuTrigger
@@ -387,9 +421,9 @@ function More({
         align="end"
         aria-label={name}
         className="min-w-44"
-        finalFocus={() => !edits.current}
+        finalFocus={() => !goes.current}
       >
-        <DropdownMenuItem onClick={onHide}>
+        <DropdownMenuItem onClick={going(onHide)}>
           <EyeOffIcon />
           Hide {name}
         </DropdownMenuItem>
@@ -405,12 +439,7 @@ function More({
           Move down
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onClick={() => {
-            edits.current = true
-            onEdit()
-          }}
-        >
+        <DropdownMenuItem onClick={going(onEdit)}>
           <Settings2Icon />
           Edit details…
         </DropdownMenuItem>

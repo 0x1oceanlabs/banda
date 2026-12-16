@@ -29,3 +29,12 @@ test("none hidden is said by an empty one", async () => {
     ["agents.toml", "details.hidden", "[]"],
   ])
 })
+
+test("a write that is refused is the last", async () => {
+  let many = 0
+  const window = {
+    writeSetting: () => Promise.resolve([`refused ${++many}`]),
+  } as unknown as WindowApi
+  await arrangeDetails.run(window, { order: "a.b", hidden: "a.b" })
+  expect(many).toBe(1)
+})

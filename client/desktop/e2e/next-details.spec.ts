@@ -289,6 +289,8 @@ test("the Person puts the sections in order and hides them, for every Task: by â
   await page.getByRole("menuitem", { name: "Hide Changes" }).click()
   await expect.poll(order).toEqual([PLAN, PULLS])
   await expect.poll(file).toContain('hidden = ["git.branch"]')
+  // The focus stays in the card, as â‹¯ has gone with its section.
+  await expect(beside.locator(":focus")).toHaveCount(1)
 
   // A key that asks for a hidden one's row shows it for that alone.
   await composerIn(card).click()
@@ -321,8 +323,16 @@ test("the Person puts the sections in order and hides them, for every Task: by â
   await page.keyboard.press("Escape")
   await expect(done).toHaveCount(0)
 
-  // A head dragged starts Edit details, and the drag goes on.
+  // A press let go outside the card drags nothing.
   const from = (await head(PULLS).boundingBox())!
+  await page.mouse.move(from.x + 40, from.y + 14)
+  await page.mouse.down()
+  await page.mouse.move(from.x - 200, from.y + 14)
+  await page.mouse.up()
+  await page.mouse.move(from.x + 40, from.y - 4, { steps: 4 })
+  await expect(done).toHaveCount(0)
+
+  // A head dragged starts Edit details, and the drag goes on.
   await page.mouse.move(from.x + 40, from.y + 14)
   await page.mouse.down()
   await page.mouse.move(from.x + 40, from.y, { steps: 4 })
@@ -351,10 +361,42 @@ test("the Person puts the sections in order and hides them, for every Task: by â
     "--args",
     JSON.stringify({ hidden })
   )
-  await expect(beside).toHaveText("Every section is hiddenEdit details")
+  await expect(beside).toHaveText("Some sections are hiddenEdit details")
   await shoot("none")
   await beside.getByRole("button", { name: "Edit details" }).click()
   await expect.poll(order).toEqual([PULLS, GIT, PLAN])
+  await done.click()
+
+  // Dragged past a hidden one, which shows only once the drag starts. The
+  // Plan off, the card's button says its count.
+  window.banda(
+    "act",
+    "agents.details.arrange",
+    "--args",
+    JSON.stringify({ hidden: GIT })
+  )
+  await expect.poll(order).toEqual([PULLS, PLAN])
+  const plans = (await head(PLAN).boundingBox())!
+  await page.mouse.move(plans.x + 40, plans.y + 14)
+  await page.mouse.down()
+  await page.mouse.move(plans.x + 40, plans.y, { steps: 4 })
+  await expect.poll(order).toHaveLength(3)
+  const past = (await at(GIT).boundingBox())!
+  await page.mouse.move(plans.x + 44, past.y + 4, { steps: 8 })
+  await expect.poll(order).toEqual([PULLS, PLAN, GIT])
+  await page.mouse.up()
+  await expect
+    .poll(file)
+    .toContain('order = ["pulls.linked", "agents.plan", "git.branch"]')
+  const button = card.getByRole("button", { name: "Task details" })
+  await expect(button).toHaveText("")
+  window.banda(
+    "act",
+    "agents.details.arrange",
+    "--args",
+    JSON.stringify({ hidden: PLAN })
+  )
+  await expect(button).toHaveText("1/2")
 })
 
 const composerIn = (card: ReturnType<Window["page"]["locator"]>) =>
