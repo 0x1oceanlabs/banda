@@ -12,17 +12,18 @@
 use crate::Failure;
 use crate::places::Places;
 use crate::status::{self, GATHER, Listed, Lists, Reads};
-use banda_agents::counts::CountedThread;
+use banda_agents::counts::{Calls, CountedThread};
 use banda_kernel::{Event, EventFilter, Kernel, Participant, PersonId, ProjectId, now_ms};
-use banda_notifications::{Called, Read, Standing, Teller};
+use banda_notifications::{Called, Chime, Read, Standing, Teller};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::{broadcast, mpsc};
 use tokio::task::{AbortHandle, JoinSet};
 
-/// Hands `teller` `person`'s Tasks, now and after each fact that may
-/// change one, as `status.rs` follows them, until it is dropped.
+/// Hands `teller` `person`'s Tasks, now, after each fact that may change
+/// one, as `status.rs` follows them, and as a window of theirs comes, until
+/// it is dropped.
 pub(crate) async fn follow(
     places: Places,
     kernel: Arc<Kernel>,
@@ -98,6 +99,7 @@ pub(crate) async fn follow(
                     lists.unheard();
                 }
             }
+            () = teller.called_for() => {}
             () = lists.looks_next(ms) => {}
         }
     }
@@ -108,14 +110,27 @@ pub(crate) async fn follow(
 fn standing(thread: &CountedThread) -> Standing {
     Standing {
         task: thread.thread.to_string(),
-        stands: json!(thread.stands),
-        call: thread.call().map(|what| Called {
-            title: thread.title.clone(),
-            project: thread.project_name.clone(),
-            what,
-            words: thread.calls.clone(),
-            opens: thread.opens(),
+        stands: json!([thread.stands, thread.by]),
+        call: (thread.call().zip(thread.stands.calls.and_then(chime))).map(|(what, chime)| {
+            Called {
+                title: thread.title.clone(),
+                project: thread.project_name.clone(),
+                chime,
+                what,
+                words: thread.calls.clone(),
+                opens: thread.opens(),
+            }
         }),
+    }
+}
+
+/// How a window tells of `calls`; none of what rings nowhere.
+fn chime(calls: Calls) -> Option<Chime> {
+    match calls {
+        Calls::Asking => Some(Chime::Asking),
+        Calls::Done => Some(Chime::Done),
+        Calls::Failed => Some(Chime::Failed),
+        Calls::Woke | Calls::Held => None,
     }
 }
 

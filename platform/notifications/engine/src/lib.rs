@@ -17,30 +17,41 @@
 //! call made in it is not told as Quiet ends.
 
 mod tell;
+mod windows;
 
 use banda_kernel::{
-    Call, DeviceId, Kind, Module, Nothing, PersonId, Refusal, Right, Scope, now_ms,
+    Call, DeviceId, Kind, Module, Nothing, PersonId, Refusal, Right, Scope, Stream, now_ms,
 };
 use banda_network::Paired;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
-pub use tell::{Called, Read, Standing, Teller, start};
+pub use tell::{Called, Chime, Read, Said, Standing, Tell, Teller, start};
+pub use windows::Windows;
 
 /// The notifications' engine part, over the network's devices.
 pub struct Notifications {
     paired: Paired,
+    windows: Windows,
 }
 
 impl Notifications {
-    pub fn new(paired: Paired) -> Self {
-        Self { paired }
+    /// Over `windows`, those [`start`] tells.
+    pub fn new(paired: Paired, windows: Windows) -> Self {
+        Self { paired, windows }
     }
 
     async fn pushes(&self, call: Call, _: Nothing) -> Result<Pushes, Refusal> {
         let person = call.own(Right::Read).await?;
         Ok(Pushes::now(&self.paired, person))
+    }
+
+    async fn tells(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
+        let device = call.device().ok_or_else(|| {
+            Refusal::invalid("Only a device's window is told: a program on the machine is none.")
+        })?;
+        Ok(self.windows.hear(call.own(Right::Read).await?, device))
     }
 }
 
@@ -79,6 +90,13 @@ impl Pushes {
     }
 }
 
+/// Whether the windows of `device` tell `person` of a call now: those of
+/// one they look at, or each while they look at none; none in their Quiet.
+fn tells_on(paired: &Paired, person: PersonId, device: DeviceId) -> bool {
+    !paired.quiet_holds(person, now_ms())
+        && (paired.looks_at(person, device) || !paired.looking(person))
+}
+
 /// What holds the pushes of a Person who looks at Banda on some device of
 /// theirs (`looking`), or whose Quiet holds (`quiet`).
 fn held(looking: bool, quiet: bool) -> Option<Held> {
@@ -96,6 +114,11 @@ banda_kernel::methods! {
         /// look at Banda on one of yours or your Quiet holds. Each Person
         /// is told of their own alone.
         call pushes(Nothing) -> Pushes, Read;
+        /// Your Tasks that begin to call you, for this device's window to
+        /// tell you of, as they do: none while your Quiet holds, or while
+        /// you look at Banda on another device and not at this one. First
+        /// it says which call you already.
+        stream tells(Nothing) -> Said, Read;
     }
 }
 
@@ -124,6 +147,10 @@ impl Module for Notifications {
 
     async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
         self.dispatch(call, method, params).await
+    }
+
+    async fn stream(&self, call: Call, method: &str, params: Value) -> Result<Stream, Refusal> {
+        self.dispatch_stream(call, method, params).await
     }
 }
 

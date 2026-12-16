@@ -18,6 +18,7 @@ use banda_kernel::{EventFilter, ProjectId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ts_rs::TS;
+use uuid::Uuid;
 
 /// Where `thread` stands at `now`, as `standing.rs` says it, where the bar
 /// counts it: its Person's turn, at work, or waiting on a fact. None where
@@ -76,6 +77,12 @@ pub struct CountedThread {
     #[ts(optional, as = "Option<bool>")]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held_message: bool,
+    /// What calls: the Question it asks first, else its latest turn. One
+    /// that stops calling and calls the same way again, however soon, is
+    /// told apart by it; none while it calls no one.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub by: Option<Uuid>,
 }
 
 impl CountedThread {
@@ -198,6 +205,10 @@ impl AgentCounts {
                     .filter(|words| !words.is_empty()),
                     held_message: stands.calls == Some(Calls::Asking)
                         && (thread.asking.first()).is_some_and(|asks| asks.held.is_some()),
+                    by: (stands.calls).and_then(|_| match thread.asking.first() {
+                        Some(asks) => Some(asks.item.into()),
+                        None => thread.latest.as_ref().map(|latest| latest.turn.into()),
+                    }),
                 };
                 let place = match stands.stand {
                     Stand::Working => 1,
@@ -532,6 +543,7 @@ mod tests {
                 stands: Stands::turn(Calls::Asking),
                 calls: None,
                 held_message: false,
+                by: None,
             }],
         };
         assert_eq!(
@@ -791,6 +803,7 @@ mod tests {
             stands,
             calls: None,
             held_message,
+            by: None,
         };
         let said = |stands, held| row(stands, held).call();
         assert_eq!(said(Stands::turn(Calls::Asking), false), Some("Asks"));

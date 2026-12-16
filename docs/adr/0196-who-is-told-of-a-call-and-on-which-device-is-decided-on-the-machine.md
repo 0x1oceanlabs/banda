@@ -113,6 +113,14 @@ Roma's answers to the four questions this page asked, 2026-12-15:
 8. **A terminal's calls stay the window's alone, never pushed** (ADR
    0161), until the terminal track comes back after 1.0.
 
+   _Added 2026-12-16, with (c): a browser's tab that waits for its Person
+   is the window's to tell of too, and never pushed, since no machine
+   lists it as a call. The window decides of these two, of an older
+   machine's calls, and of what called already as it came to hear its
+   machine, as a Task that broke while the engine started again, in one file
+   (`platform/notifications/pane/src/itself.ts`), which a list that only
+   falls holds (`web-telling-itself`)._
+
 ## Consequences
 
 - ADR 0056, decision 1: the agents module says what calls, and no longer

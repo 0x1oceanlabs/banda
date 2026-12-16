@@ -308,7 +308,7 @@ Its widgets on the bar, which `[bar]` in look.toml places by id:
 
 - `notifications.recent`: A click shows the last toasts again.
 
-Its methods, `banda call notifications.<method>`: `pushes`.
+Its methods, `banda call notifications.<method>`: `pushes`, `tells`.
 
 ## Problems (`problems`)
 

@@ -356,6 +356,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     let restart = Restart::new(moves(with_parent));
     // Every engine part in the list of Apps (ADR 0062, decision 11).
     let carries = banda_agents::moving::Carries::new();
+    let windows = banda_notifications::Windows::default();
     let host = HostContext {
         places: &places,
         harnesses: &harnesses,
@@ -368,6 +369,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         restart: &restart,
         apps: &installed,
         devices: &paired,
+        windows: &windows,
         node: node.as_ref(),
         lays: &banda_agents::laying::LaysOut::new(),
         carries: &carries,
@@ -466,11 +468,11 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         println!("{line}");
     }
     tracing::info!(port = running.port, root = %places.root.display(), "the engine serves");
-    // What calls a Person while they look at no device of theirs is
-    // pushed to each that takes pushes (ADR 0196).
+    // What calls a Person is told by the window they look at, or, while
+    // they look at none, by each, and pushed (ADR 0196).
     let telling = {
         let (places, kernel) = (places.clone(), kernel.clone());
-        banda_notifications::start(paired.clone(), move |person, teller| {
+        banda_notifications::start(paired.clone(), windows, move |person, teller| {
             crate::calling::follow(places.clone(), kernel.clone(), person, teller)
         })
     };
