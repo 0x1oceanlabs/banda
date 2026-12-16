@@ -87,6 +87,7 @@ import type { ThreadView } from "./ThreadView";
 import type { ThreadsDoing } from "./ThreadsDoing";
 import type { Touching } from "./Touching";
 import type { TurnChanges } from "./TurnChanges";
+import type { Unask } from "./Unask";
 import type { Unpack } from "./Unpack";
 import type { Unpacked } from "./Unpacked";
 import type { Upload } from "./Upload";
@@ -585,6 +586,13 @@ ask: CommandMethod<AskPerson, string>,
  * have it typed to you again.
  */
 decisions: CallMethod<DecisionsAsk, Decisions>, 
+/**
+ * Takes back a Question you asked with `ask` that needs no answer
+ * any more, as when a plan your Person approved answers it: they
+ * see it is no longer asked. `question` names it, by its entry,
+ * when your Task has several open.
+ */
+unask: CommandMethod<Unask, string>, 
 /**
  * Goes on with a turn a usage limit stopped on account `harness`,
  * as a limit's card does (ADR 0078, decision 6): its Thread wakes

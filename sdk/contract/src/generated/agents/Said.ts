@@ -50,7 +50,15 @@ holds: number, } | { "kind": "plan", steps: Array<PlanStep>, } | { "kind": "ques
 /**
  * The answers it offers, by their names.
  */
-choices: Array<string>, state: QuestionState, answer?: string, 
+choices: Array<string>, 
+/**
+ * The one its Agent would choose.
+ */
+pick?: string, 
+/**
+ * What it is about, a long one's start and end.
+ */
+about?: string, state: QuestionState, answer?: string, 
 /**
  * The plan the Agent asks to carry out, a long one's start and
  * end.

@@ -29,6 +29,10 @@ on?: string,
  */
 answers: Array<string>, 
 /**
+ * The one its Agent would choose.
+ */
+pick?: string, 
+/**
  * Open, answered, or closed unanswered.
  */
 state: QuestionState, 
