@@ -4,8 +4,14 @@
  * The Thread Pane draws the card, the Slot `thread.details` (`slots.ts`),
  * with the rows of the modules that run; each module draws its own.
  */
-import type { ComponentProps, ReactNode } from "react"
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  useContext,
+} from "react"
 import type { Engine, ProjectId } from "@banda/contract"
+import { ChevronRightIcon } from "lucide-react"
 import { cn } from "../lib/utils"
 import type { PaneState, Place } from "../pane"
 
@@ -49,6 +55,73 @@ export const DETAILS_BESIDE = MESSAGES + BESIDE + DETAILS_GAP
  * left margin: the centre while there is room, else as far left as
  * keeps the card off it. */
 export const DETAILS_CHAT_LEFT = `max(0px, min((100% - ${MESSAGES}px) / 2, 100% - ${MESSAGES + BESIDE}px))`
+
+/** Whether the section of the card a module draws in is open, and the way
+ * to open or fold it: the card's, which keeps it. None in the old window,
+ * whose sections have no head. */
+export type SectionFold = { open: boolean; turn: (open: boolean) => void }
+export const SectionFold = createContext<SectionFold | null>(null)
+
+/**
+ * One section of the card, as a module fills it (#2742, rows 45 and 47):
+ * a quiet head with its name, `sum`, its main fact, and a chevron, which
+ * folds and opens what it holds; the chevron shows while it is folded, and
+ * open only under the pointer or the focus, as the sidebar's. One that
+ * holds nothing says all in its sum and has no chevron. `asked`, it is
+ * open for now, as a key asks for a row of it. In the old window it is
+ * what it holds alone.
+ */
+export function DetailsSection({
+  name,
+  sum,
+  asked = false,
+  children,
+}: {
+  name: string
+  sum?: ReactNode
+  asked?: boolean
+  children?: ReactNode
+}) {
+  const fold = useContext(SectionFold)
+  if (!fold) return children
+  const open = fold.open || asked
+  const head = (
+    <>
+      <span>{name}</span>
+      <span className="ml-auto flex min-w-0 items-center gap-1.5 tabular-nums">
+        {sum}
+      </span>
+    </>
+  )
+  const look =
+    "flex h-7 w-full items-center gap-1.5 rounded-control px-2 text-left text-meta text-muted-foreground"
+  if (!children) return <div className={look}>{head}</div>
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={open}
+        className={cn(
+          look,
+          "group/head outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+          ROW_HOVER
+        )}
+        onClick={() => fold.turn(!open)}
+      >
+        {head}
+        <ChevronRightIcon
+          aria-hidden
+          className={cn(
+            "size-3 shrink-0 transition-[rotate,opacity] duration-(--dur-fast) ease-(--ease) motion-reduce:transition-none",
+            open &&
+              "rotate-90 opacity-0 group-hover/head:opacity-100 group-focus-visible/head:opacity-100"
+          )}
+        />
+      </button>
+      {open && children}
+    </>
+  )
+}
 
 /** A row's faint fill under the mouse; a row split in two, as the git
  * button and its `▾`, puts it on what holds both. */

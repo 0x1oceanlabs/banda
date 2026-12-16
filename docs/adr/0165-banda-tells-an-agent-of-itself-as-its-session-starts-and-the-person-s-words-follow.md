@@ -104,6 +104,9 @@ defaults and stay Roma's to change.
    (ADR 0163's card) name what its session started with: Banda's facts,
    the Person's words, the Project's, and whether the Harness took them
    as a system prompt or the brief. A mock comes first.
+   _Amended 2026-12-16 for the new window, by Roma's choice of 2026-12-10
+   (#2742, row 47): its Task details do not show this. `agents.told` still
+   answers it._
 
 ## Consequences
 

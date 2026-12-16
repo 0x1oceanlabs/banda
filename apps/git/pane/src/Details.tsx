@@ -5,19 +5,31 @@
  * which opens the Diff on Uncommitted; none when nothing is uncommitted.
  * One Initialize Git row instead when the Project's folder is no
  * repository, and why git will not read it when it is one git refuses.
- * They follow `git.watch`.
+ * They follow `git.watch`. In the new window they are the section Changes
+ * (`DetailsSection`), whose sum is what is not committed, or how a run of
+ * git's goes while it is folded (#3822).
  */
 import {
   type DetailsProps,
   DetailsRow,
+  DetailsSection,
+  SectionFold,
 } from "@banda/ui/components/thread-details"
 import type { Filler } from "@banda/ui/slots"
 import { DiffCounts } from "@banda/ui/components/diff"
+import type { ProjectId } from "@banda/contract"
 import { useAct } from "@banda/ui/hooks/use-act"
-import { useEffect } from "react"
+import {
+  type ReactNode,
+  useContext,
+  useEffect,
+  useSyncExternalStore,
+} from "react"
 import { paneOf } from "@banda/ui/pane"
 import { FileDiffIcon, GitBranchPlusIcon } from "lucide-react"
+import { Spinner } from "@banda/ui/components/spinner"
 import { BranchPicker, PICKER } from "./BranchPicker"
+import { hearRun, runOf } from "./chain"
 import { diffPane } from "./DiffPane"
 import { GitButton } from "./GitButton"
 import { CHANGES, type Scope } from "./scope"
@@ -31,26 +43,34 @@ function GitRows({
   thread,
   copy,
   harness,
-  open,
+  open: openPane,
   opening,
   opened,
 }: DetailsProps) {
   const status = useGitStatus(engine, project)
   const init = useAct()
-  // Drawn while the card shows: how a run ends, the card says itself.
-  useEffect(() => showDetails(project, thread), [project, thread])
+  const fold = useContext(SectionFold)
+  const asked = opening === PICKER
+  const open = !fold || fold.open || asked
+  // Drawn while the card shows them: how a run ends, the card says itself.
+  useEffect(
+    () => (open ? showDetails(project, thread) : undefined),
+    [project, thread, open]
+  )
   if (!status) return null
   // A repository git will not read, as another user's: why, and no
   // Initialize Git, which would make another inside it.
   if (status.problem)
     return (
-      <GitAlert quiet className="px-2 py-1">
-        {status.problem}
-      </GitAlert>
+      <DetailsSection name="Changes">
+        <GitAlert quiet className="px-2 py-1">
+          {status.problem}
+        </GitAlert>
+      </DetailsSection>
     )
   if (!status.repo)
     return (
-      <>
+      <DetailsSection name="Changes" sum="not in Git">
         <DetailsRow
           icon={<GitBranchPlusIcon />}
           disabled={init.busy}
@@ -66,16 +86,29 @@ function GitRows({
         {init.problem && (
           <GitAlert className="px-2 pb-1">{init.problem}</GitAlert>
         )}
-      </>
+      </DetailsSection>
     )
+  const changed = status.files.length > 0
+  const counts = <DiffCounts added={status.added} removed={status.removed} />
   return (
-    <>
+    <DetailsSection
+      name="Changes"
+      asked={asked}
+      sum={
+        <Sum project={project} open={open}>
+          {changed
+            ? counts
+            : // Open, its first row names the branch.
+              `${open ? "" : `${status.branch ?? "Detached HEAD"} · `}no changes`}
+        </Sum>
+      }
+    >
       <BranchPicker
         engine={engine}
         project={project}
         thread={thread}
         status={status}
-        asked={opening === PICKER}
+        asked={asked}
         onOpened={opened}
       />
       <GitButton
@@ -85,22 +118,63 @@ function GitRows({
         harness={harness}
         status={status}
       />
-      {status.files.length > 0 && (
+      {changed && (
         <DetailsRow
           icon={<FileDiffIcon />}
+          className="group/row"
           title="Open the Diff on what is not committed yet"
-          end={<DiffCounts added={status.added} removed={status.removed} />}
-          onClick={() => open(diffOn({ kind: "uncommitted" }, copy))}
+          end={fold ? DIFF : counts}
+          onClick={() => openPane(diffOn({ kind: "uncommitted" }, copy))}
         >
-          Changes
-          <span className="text-muted-foreground">
-            {" · "}
-            {filesOf(status.files.length)}
-          </span>
+          {fold ? (
+            filesOf(status.files.length)
+          ) : (
+            <>
+              Changes
+              <span className="text-muted-foreground">
+                {" · "}
+                {filesOf(status.files.length)}
+              </span>
+            </>
+          )}
         </DetailsRow>
       )}
-    </>
+    </DetailsSection>
   )
+}
+
+/** What the row of changes leads to, said under the pointer. */
+const DIFF = (
+  <span className="text-meta text-muted-foreground opacity-0 transition-opacity duration-(--dur-fast) group-hover/row:opacity-100 group-focus-visible/row:opacity-100 motion-reduce:transition-none">
+    Diff
+  </span>
+)
+
+/** The section's sum: `children`, or while it is folded over a run of
+ * git's, that it runs or failed. */
+function Sum({
+  project,
+  open,
+  children,
+}: {
+  project: ProjectId
+  open: boolean
+  children: ReactNode
+}) {
+  const now = useSyncExternalStore(
+    (hear) => hearRun(project, hear),
+    () => runOf(project)
+  )
+  if (!open && now.is === "running")
+    return (
+      <>
+        <Spinner className="size-3" />
+        <span className="truncate">{now.label}</span>
+      </>
+    )
+  if (!open && now.is === "failed")
+    return <span className="truncate text-destructive">{now.message}</span>
+  return children
 }
 
 /** The Diff on `scope`: the branch's changes for Alt+D, what a commit
