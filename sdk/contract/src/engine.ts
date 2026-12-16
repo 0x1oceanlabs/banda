@@ -216,9 +216,9 @@ export type NotDone = Refused | Unreachable | Lost
  * What an act came to (ADR 0106, laws 4 and 5; #1226): done, with its
  * answer; refused, not done; or it may have run, as it was on its way as
  * its machine or the connection went, or the engine says so
- * (`may_have_run`, or a code this build does not know): the caller looks before it asks again. A switch on
- * `outcome` that leaves out the third case does not compile where its
- * result must be whole.
+ * (`may_have_run`, or a code this build does not know): the caller looks
+ * before it asks again. A switch on `outcome` that leaves out the third
+ * case does not compile where its result must be whole.
  */
 export type Outcome<T> =
   | { outcome: "done"; value: T }
