@@ -27,6 +27,7 @@ import {
   type Event,
   Lost,
   type ProjectId,
+  type Refusal,
   Refused,
   type Status,
   Unreachable,
@@ -825,6 +826,7 @@ test("an address with a latency, as tests give, hears the engine that much later
 /** A frame the window sent, as far as these tests read it. */
 type Sent = {
   type: string
+  id?: number
   method?: string
   command?: string
   not_after?: number
@@ -1081,6 +1083,35 @@ function committing(engine: Engine, project: ProjectId): End[] {
   )
   return ends
 }
+
+test("a stream the engine ends later, as a role no more reaches it, says why; one heard once may have run", async () => {
+  noting()
+  await serve()
+  client = new Engine(address)
+  await until(client, "open")
+  const { id } = await client.command("projects.create", { name: "Work" })
+  const ends: (Refusal | undefined)[] = []
+  let heard = 0
+  for (const once of [false, true])
+    client.stream(
+      id,
+      "terminal.calls",
+      {},
+      () => (heard += 1),
+      (refusal) => ends.push(refusal),
+      { once }
+    )
+  await expect.poll(() => heard).toBe(2)
+  // As the engine says it once its Person is a viewer (`door.rs`).
+  const error: Refusal = { code: "forbidden", message: "A viewer reads." }
+  for (const { id } of asked("terminal.calls"))
+    Noting.opened[0]!.dispatchEvent(
+      new MessageEvent("message", {
+        data: JSON.stringify({ type: "result", id, error }),
+      })
+    )
+  expect(ends).toEqual([error, { ...error, code: "may_have_run" }])
+})
 
 test("with its machine away, a call that acts and a stream that acts are refused at once and never sent; reads, and only reads, wait", async () => {
   noting()

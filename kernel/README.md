@@ -726,8 +726,11 @@ The kernel holds only what every module needs, and it names no module.
   facts, such as what a terminal prints: the window asks for a stream
   (`stream`) and hears its pieces (`piece`) until it ends (`ended`) or the
   window lets it go (`unsubscribe`). The access decision runs when it
-  starts. Each stream has one piece on its way at a time, so a window that
-  reads slowly holds the module back, which sends more in the next piece.
+  starts, and again as the machine's members change (`Held` in
+  `access.rs`): one its Person's lowered role may hear no more ends with
+  that refusal, as if they had let it go, and the session goes on. Each
+  stream has one piece on its way at a time, so a window that reads
+  slowly holds the module back, which sends more in the next piece.
   Nothing of a stream is logged; a window that connects again asks again
   and hears it from the start.
 - **The window's road** (ADR 0029, decision 2, amended 2026-12-14). Some
@@ -786,7 +789,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | File | What it holds |
 | --- | --- |
 | `access.rs` | The one place that decides whether a Participant may do something, by the right a method names |
-| `api.rs` | The engine's API: JSON frames over one WebSocket, `hello` and identity, and a file's bytes served by token; `api/origin.rs`, where a connection may come from |
+| `api.rs` | The engine's API: JSON frames over one WebSocket, `hello` and identity, and a file's bytes served by token; `api/origin.rs`, where a connection may come from, and `api/hearing.rs`, what a session hears |
 | `apps.rs` | The Apps this engine runs, as the engine's scan of their manifests found them |
 | `backup.rs` | A Project's file: its backup and its move, one sealed tar stream (ADR 0184) |
 | `copies.rs` | A Project's Copies, folders for a Task to work in apart (ADR 0145) |

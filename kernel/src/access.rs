@@ -6,7 +6,7 @@
 
 use crate::{AgentId, DeviceId, Participant, PersonId, ProjectId, Refusal};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 use uuid::Uuid;
 
 /// What a method needs.
@@ -293,6 +293,23 @@ impl Members {
         decide(participant, right, Standing { role, trusted })
     }
 
+    /// What `participant` may do, as [`Members::allows`] decides it, held
+    /// for as long as it lasts: a stream is ([`Held::lost`]).
+    pub(crate) fn hold(
+        self: &Arc<Self>,
+        participant: &Participant,
+        right: Right,
+        trusted: bool,
+    ) -> Result<Held, Refusal> {
+        self.allows(participant, right, trusted)?;
+        Ok(Held {
+            members: self.clone(),
+            participant: *participant,
+            right,
+            trusted,
+        })
+    }
+
     /// The Person whose own `participant` acts on, to do what `right`
     /// names (ADR 0181, decision 5): [`Members::own`], where an Agent may
     /// do it in a Project that is `trusted` or not (to change it,
@@ -553,6 +570,31 @@ impl Members {
 
     fn read(&self) -> tokio::sync::watch::Ref<'_, BTreeMap<PersonId, Role>> {
         self.roles.borrow()
+    }
+}
+
+/// A right its caller was let in by, as [`Members::hold`] found it.
+pub(crate) struct Held {
+    members: Arc<Members>,
+    participant: Participant,
+    right: Right,
+    trusted: bool,
+}
+
+impl Held {
+    /// Waits until its caller may do it no more, as a role was lowered or
+    /// taken away, and says why. Whether the Project is trusted stays as it
+    /// was found: trust taken back ends its Agents' sessions by itself.
+    pub(crate) async fn lost(self) -> Refusal {
+        let mut changes = self.members.changes();
+        loop {
+            // Asked once it listens, so no change falls between the two.
+            if let Err(why) = (self.members).allows(&self.participant, self.right, self.trusted) {
+                return why;
+            }
+            // The members it holds keep who says the changes.
+            let _ = changes.changed().await;
+        }
     }
 }
 
@@ -890,6 +932,37 @@ mod tests {
         assert_eq!(may(anns, Right::Read), Ok(()));
         assert!(may(anns, Right::Write).is_err());
         assert!(may(strangers, Right::Read).is_err());
+    }
+
+    /// A right held is lost as the role it stands on no more gives it, an
+    /// Agent's with its Person's (#3722), and not before.
+    #[tokio::test]
+    async fn a_held_right_is_lost_once_the_role_it_stands_on_falls() {
+        use futures::FutureExt;
+        let (owner, ann) = (PersonId::new(), PersonId::new());
+        let members = Arc::new(Members::of(owner));
+        let role = |role| members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, role)]));
+        role(Role::Admin);
+        let anns = AgentId::new();
+        members.acts_for(anns, Some(ann), &[], false);
+        let hold = |participant: Participant, right| {
+            let held = members.hold(&participant, right, true).unwrap();
+            Box::pin(held.lost())
+        };
+        let mut hers = hold(Participant::Person(ann), Right::Run);
+        let mut its = hold(Participant::Agent(anns), Right::Administer);
+        let mut reads = hold(Participant::Agent(anns), Right::Read);
+        for held in [&mut hers, &mut its, &mut reads] {
+            assert!(held.now_or_never().is_none());
+        }
+        role(Role::Member);
+        assert!((&mut hers).now_or_never().is_none(), "a member runs too");
+        assert_eq!(its.now_or_never().unwrap().message, ONLY_AN_ADMIN);
+        role(Role::Viewer);
+        assert!(hers.now_or_never().is_some());
+        assert!((&mut reads).now_or_never().is_none(), "a viewer reads");
+        members.read_as(BTreeMap::from([(owner, Role::Admin)]));
+        assert!(reads.now_or_never().is_some());
     }
 
     /// An Agent stands as the lowest role among the Persons who wrote to

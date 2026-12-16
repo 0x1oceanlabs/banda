@@ -343,6 +343,8 @@ type Hearing = {
   once: boolean
   /** The engine was asked for it on this connection. */
   sent: boolean
+  /** The engine opened it. */
+  opened?: boolean
 }
 
 /** A command breaks off at most this often before its caller hears why;
@@ -894,8 +896,9 @@ export class Engine {
    * start; given `params` as a function, it is asked each time with what
    * the function says then, so a stream whose module can go on from a
    * place, as `terminal.watch {after}`, goes on from what its caller
-   * heard. `onEnd` hears when the module ends it, or refuses it. Returns
-   * how to stop. A stream of this machine's, `window.requests`, has no
+   * heard. `onEnd` hears when the module ends it, or refuses it, and why
+   * the engine ends it later, as the Person's role no more reaches it.
+   * Returns how to stop. A stream of this machine's, `window.requests`, has no
    * Project.
    *
    * A stream that does something, as a commit, is heard `once`, whether it
@@ -904,8 +907,9 @@ export class Engine {
    * reach, or its engine is stale, it is not sent and ends at once,
    * refused, as it does when that machine goes before it was sent; when
    * the connection breaks after it was asked, or the engine goes stale, it
-   * ends with `may_have_run`, and the caller checks. Either way `onEnd`
-   * hears the client's error too, in its machine's words (`Unreachable`),
+   * ends with `may_have_run`, and the caller checks, as when the engine
+   * ends it after it began. Where the client ends it, `onEnd` hears its
+   * error too, in its machine's words (`Unreachable`),
    * or `Lost`, for the caller to say what was not done.
    */
   stream<M extends MethodOf<"stream">>(
@@ -1394,8 +1398,12 @@ export class Engine {
         const hearing = this.#hearing.get(frame.id)
         if (hearing && frame.error) {
           this.#hearing.delete(frame.id)
-          hearing.onEnd(frame.error)
-        }
+          // One that acts and began: what it did by now is done.
+          const cut = hearing.once && hearing.opened
+          hearing.onEnd(
+            cut ? { ...frame.error, code: "may_have_run" } : frame.error
+          )
+        } else if (hearing) hearing.opened = true
         break
       }
       case "piece":

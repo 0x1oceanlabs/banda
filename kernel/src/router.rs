@@ -2,7 +2,7 @@
 //! owns its method, in the scope it runs in, once the Project wall and the
 //! access decision allow it.
 
-use crate::access::{self, Caller, Carried, GuestFor, Members, Right};
+use crate::access::{self, Caller, Carried, GuestFor, Held, Members, Right};
 use crate::events::{self, By, Source};
 use crate::kernel::Kernel;
 use crate::methods::{Kind, needs_command_id};
@@ -843,20 +843,21 @@ impl Kernel {
         project: Option<ProjectId>,
         params: Value,
     ) -> Result<Stream, Refusal> {
-        self.stream_in(caller, method, project, None, params).await
+        let heard = self.stream_in(caller.into(), method, project, None, params);
+        Ok(heard.await?.0)
     }
 
     /// A stream as [`Kernel::stream`] opens one, in a Copy of its Project
-    /// when it names one ([`Kernel::answer_in`]).
-    pub async fn stream_in(
+    /// when it names one ([`Kernel::answer_in`]), and the right its caller
+    /// hears it by, for a session to end it as that right is lost.
+    pub(crate) async fn stream_in(
         &self,
-        caller: impl Into<Caller>,
+        caller: Caller,
         method: &str,
         project: Option<ProjectId>,
         copy: Option<&str>,
         params: Value,
-    ) -> Result<Stream, Refusal> {
-        let caller = caller.into();
+    ) -> Result<(Stream, Held), Refusal> {
         // As a call is (#3374): a stream is decided by the standing read now.
         self.learn(&caller).await?;
         let Caller {
@@ -874,25 +875,13 @@ impl Kernel {
         if let Some(own) = method.strip_prefix("window.")
             && let Some(right) = Window::method_right(own)
         {
-            self.members.allows(&participant, right, false)?;
-            return self.window.stream(participant, own, params).await;
+            let held = self.members.hold(&participant, right, false)?;
+            let asks = self.window.stream(participant, own, params).await?;
+            return Ok((asks, held));
         }
-        if method == NAMED
-            && let Some(named) = &self.named
-        {
-            self.members.allows(&participant, Right::Read, false)?;
-            return Ok(crate::module::watching(named.clone()));
-        }
-        if method == APPS {
-            self.members.allows(&participant, Right::Read, false)?;
-            let listed = |runs: &Arc<crate::kernel::Runs>| serde_json::to_value(&*runs.apps).ok();
-            return Ok(crate::module::watching_as(self.runs.subscribe(), listed));
-        }
-        if method == POWER
-            && let Some(power) = &self.power
-        {
-            self.members.allows(&participant, Right::Read, false)?;
-            return Ok(power());
+        if let Some(says) = self.says(method) {
+            let held = self.members.hold(&participant, Right::Read, false)?;
+            return Ok((says, held));
         }
         let (module, rest, right) = self.method(method)?;
         let method = &*named(&*module, method, rest);
@@ -908,7 +897,7 @@ impl Kernel {
             trusts,
         )?;
         let trusted = trusted_for(&*module, right, trusts);
-        project.members().allows(&participant, right, trusted)?;
+        let held = self.members.hold(&participant, right, trusted)?;
         let call = Call::new(
             participant,
             seen(&project, &*module, copy, own_copy.as_deref())?,
@@ -921,7 +910,19 @@ impl Kernel {
         .on(device)
         .strictly(strict)
         .working_in(self.works_in(&project, wall.as_ref(), copy, own_copy).await);
-        module.stream(call, rest, params).await
+        Ok((module.stream(call, rest, params).await?, held))
+    }
+
+    /// What the kernel itself says of this machine on `method`, to all who
+    /// read here.
+    fn says(&self, method: &str) -> Option<Stream> {
+        let listed = |runs: &Arc<crate::kernel::Runs>| serde_json::to_value(&*runs.apps).ok();
+        match method {
+            NAMED => self.named.clone().map(crate::module::watching),
+            APPS => Some(crate::module::watching_as(self.runs.subscribe(), listed)),
+            POWER => self.power.as_ref().map(|power| power()),
+            _ => None,
+        }
     }
 
     /// The module of `method`, by its name, an id it had before or a name
