@@ -6,6 +6,7 @@ import { Effect, Layer } from "effect"
 import { EngineStopped, OwnEngine } from "./engine"
 import { handedLayer } from "./handed"
 import { Hosts } from "./hosts"
+import { soon } from "./testing"
 
 const machine = (name: string) =>
   ({
@@ -90,7 +91,7 @@ function fake(paired = true) {
   }
 }
 
-/** Lets what the engine said be heard. */
+/** Lets what the engine said be heard, where nothing is to come of it. */
 const settle = Effect.sleep("20 millis")
 
 it.live(
@@ -101,21 +102,23 @@ it.live(
       // The engine starts: nothing is asked of it yet.
       expect(engine.asked).toEqual([])
       engine.open("boot-1")
-      yield* settle
       // By the name an engine from before `network` answers too, for the
       // device the window is: main's client is a program on the machine.
-      expect(engine.asked).toEqual([
-        ["network.machines", { device: "this-device" }],
-      ])
+      yield* soon(() =>
+        expect(engine.asked).toEqual([
+          ["network.machines", { device: "this-device" }],
+        ])
+      )
       engine.say(machine("arc"))
       engine.say(machine("arc"), machine("mac"))
       engine.say()
-      yield* settle
-      expect(engine.handed).toEqual([
-        [machine("arc")],
-        [machine("arc"), machine("mac")],
-        [],
-      ])
+      yield* soon(() =>
+        expect(engine.handed).toEqual([
+          [machine("arc")],
+          [machine("arc"), machine("mac")],
+          [],
+        ])
+      )
       // The same engine opened again is heard once, not twice.
       engine.open("boot-1")
       yield* settle
@@ -123,17 +126,15 @@ it.live(
       // One that ends the stream, as an engine from before it said them
       // does, is asked again by its next boot, and no sooner.
       engine.end()
+      // Handed none meanwhile, so what it reached goes.
+      yield* soon(() => expect(engine.handed).toHaveLength(4))
+      expect(engine.handed.at(-1)).toEqual([])
       yield* settle
       expect(engine.hearing()).toBe(0)
-      // Handed none meanwhile, so what it reached goes.
-      expect(engine.handed).toHaveLength(4)
-      expect(engine.handed.at(-1)).toEqual([])
       engine.open("boot-2")
-      yield* settle
-      expect(engine.hearing()).toBe(1)
+      yield* soon(() => expect(engine.hearing()).toBe(1))
       engine.say(machine("mac"))
-      yield* settle
-      expect(engine.handed.at(-1)).toEqual([machine("mac")])
+      yield* soon(() => expect(engine.handed.at(-1)).toEqual([machine("mac")]))
     }).pipe(Effect.provide(engine.layer))
   }
 )
@@ -142,9 +143,8 @@ it.live("a window that was not paired is no device, and asks for none", () => {
   const engine = fake(false)
   return Effect.gen(function* () {
     engine.open("boot-1")
-    yield* settle
+    yield* soon(() => expect(engine.handed).toEqual([[]]))
     expect(engine.asked).toEqual([])
-    expect(engine.handed).toEqual([[]])
   }).pipe(Effect.provide(engine.layer))
 })
 
@@ -153,8 +153,7 @@ it.live("main stops hearing the machines as it stops", () => {
   return Effect.gen(function* () {
     yield* Effect.gen(function* () {
       engine.open("boot-1")
-      yield* settle
-      expect(engine.hearing()).toBe(1)
+      yield* soon(() => expect(engine.hearing()).toBe(1))
     }).pipe(Effect.provide(engine.layer))
     expect(engine.hearing()).toBe(0)
   })
