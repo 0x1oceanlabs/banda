@@ -16,7 +16,7 @@ import {
   works,
 } from "./lib/mark-state"
 import { sleeps, wokeOf } from "./lib/later"
-import type { Attention, Call, Listed, ListedAsk, Lists } from "./pane"
+import type { Attention, Call, Listed, Lists } from "./pane"
 import type { Chime } from "./sound/families"
 
 /**
@@ -364,6 +364,11 @@ export function attentionOf(lists: Lists, now: number): Attention {
   return { mark: loudest(looks), waiting }
 }
 
+/** The thing that calls, whichever of its calls `call` is: the key of its
+ * one call, and what each of its Questions' begins with. */
+export const thingOf = ({ project, about }: Pick<Call, "project" | "about">) =>
+  `${project}:${about}`
+
 /** The things in the lists that call their Person now, each a Call (ADR
  * 0011): those whose turn it is by their mark. One put off or archived
  * calls no one. */
@@ -372,10 +377,10 @@ export function callsOf(lists: Lists, now = Date.now()): Call[] {
     (listed ?? []).flatMap((thing): Call[] => {
       const chime = CHIMES[thing.mark]
       if (!chime || standOf(thing, now) !== "turn") return []
+      const of = { project: project as ProjectId, about: thing.id }
       const itself = {
-        key: `${project}:${thing.id}`,
-        project: project as ProjectId,
-        about: thing.id,
+        key: thingOf(of),
+        ...of,
         chime,
         title: thing.title,
         pane: thing.pane,
@@ -383,31 +388,29 @@ export function callsOf(lists: Lists, now = Date.now()): Call[] {
         since: thing.changed,
         ...(thing.stands && { byEngine: true as const }),
       }
-      const says = ({
-        calls,
-        asker,
-        heldMessage,
-        answers,
-        by,
-      }: Omit<ListedAsk, "by"> & { by?: string }) => ({
-        ...(calls || thing.said ? { detail: calls || thing.said } : {}),
-        ...(asker ? { asker } : {}),
-        ...(heldMessage ? { heldMessage } : {}),
-        ...(answers?.length ? { answers } : {}),
-        ...(by !== undefined && { by }),
-      })
-      // Where its engine says that it asks: not of another App's mark.
-      const asks =
-        thing.stands?.calls === "asking" && chime === "asking"
-          ? thing.asks
-          : undefined
+      const detail = thing.calls ?? thing.said
+      const by = thing.stands?.by
       return [
         {
           ...itself,
-          ...says({ ...thing, by: thing.stands?.by }),
-          ...(asks && {
-            asks: asks.map((one) => ({ ...itself, ...says(one) })),
-          }),
+          ...(detail ? { detail } : {}),
+          ...(thing.asker ? { asker: thing.asker } : {}),
+          ...(thing.heldMessage ? { heldMessage: true as const } : {}),
+          ...(thing.answers?.length ? { answers: thing.answers } : {}),
+          ...(by !== undefined && { by }),
+          // An engine from before tells of the thing alone.
+          ...(by !== undefined &&
+            thing.asks && {
+              asks: thing.asks.map(({ calls, ...one }) => {
+                const detail = calls || thing.said
+                return {
+                  ...itself,
+                  ...one,
+                  key: `${itself.key}:${one.by}`,
+                  ...(detail ? { detail } : {}),
+                }
+              }),
+            }),
         },
       ]
     })

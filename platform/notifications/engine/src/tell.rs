@@ -255,36 +255,27 @@ struct Last {
     calls_in: Option<ProjectId>,
 }
 
-impl Last {
-    /// Since when the first of them called, and the latest.
-    fn span(&self) -> Option<(i64, i64)> {
-        let since = || self.each.iter().map(|(_, since)| *since);
-        since().min().zip(since().max())
-    }
-}
-
 impl Known {
     /// Whether `call`, of a Task of `project` read by `now`, is none it
     /// knew.
     ///
     /// A Task that called already calls anew by something else, however
     /// long ago that began: another Question, or a turn that failed behind
-    /// one. One that did not calls anew if
-    /// that began since the last reading, so not as it comes out of the
-    /// archive or is marked unread, nor as its Project comes back or comes
-    /// here (#3705, #3715); a time to come is another machine's, which the
-    /// Task came from.
+    /// one. One that did not calls anew if that began since the last
+    /// reading, so not as it comes out of the archive or is marked unread,
+    /// nor as its Project comes back or comes here (#3705, #3715); a time
+    /// to come is another machine's, which the Task came from.
     fn is_new(&self, project: ProjectId, call: &Called, now: i64) -> bool {
         let last = self.calls.get(&call.task);
-        let span = last.and_then(Last::span);
-        if let (Some(last), Some((first, _))) = (last, span)
+        if let Some(last) = last
             && last.calls_in.is_some()
         {
-            return last.each.iter().all(|(by, _)| *by != call.by) && call.since >= first;
+            return last.each.iter().all(|(by, _)| *by != call.by)
+                && last.each.iter().any(|(_, since)| call.since >= *since);
         }
         let read = self.read.get(&project).unwrap_or(&self.at);
         (read - LATE..=now).contains(&call.since)
-            && span.is_none_or(|(_, latest)| call.since > latest)
+            && last.is_none_or(|last| last.each.iter().all(|(_, since)| call.since > *since))
     }
 
     /// The clock was set back to `at`: what was known at a later time was

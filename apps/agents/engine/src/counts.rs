@@ -212,6 +212,11 @@ impl AgentCounts {
                     (Stand::WaitsOn, _) => thread.waits.first().map_or(changed, |on| on.since),
                     _ => woke_at(thread, now).map_or(changed, |woke| woke.max(changed)),
                 };
+                let asking = match stands.calls {
+                    Some(Calls::Asking) => &thread.asking[..],
+                    _ => &[],
+                };
+                let first = asking.first();
                 let row = CountedThread {
                     thread: thread.thread.id,
                     title: shown_title(thread).to_owned(),
@@ -219,7 +224,7 @@ impl AgentCounts {
                     project_name: name.to_owned(),
                     stands,
                     calls: match (stands.stand, stands.calls) {
-                        (_, Some(Calls::Asking)) => thread.asking.first().and_then(words),
+                        (_, Some(Calls::Asking)) => first.and_then(words),
                         (_, Some(Calls::Failed)) => {
                             (thread.latest.as_ref()).and_then(|latest| latest.reason.as_deref())
                         }
@@ -229,20 +234,16 @@ impl AgentCounts {
                         _ => None,
                     }
                     .and_then(brief),
-                    held_message: stands.calls == Some(Calls::Asking)
-                        && (thread.asking.first()).is_some_and(|asks| asks.held.is_some()),
+                    held_message: first.is_some_and(|asks| asks.held.is_some()),
                     opens: opens(project, thread.thread.id, shown_title(thread)),
-                    behind: match stands.calls {
-                        Some(Calls::Asking) => (thread.asking.iter().skip(1))
-                            .map(|asks| Behind {
-                                by: asks.item.into(),
-                                since: asked_since(thread, asks, now),
-                                calls: words(asks).and_then(brief),
-                                call: asks_or_held(asks.held.is_some()),
-                            })
-                            .collect(),
-                        _ => Vec::new(),
-                    },
+                    behind: (asking.iter().skip(1))
+                        .map(|asks| Behind {
+                            by: asks.item.into(),
+                            since: asked_since(thread, asks, now),
+                            calls: words(asks).and_then(brief),
+                            call: asks_or_held(asks.held.is_some()),
+                        })
+                        .collect(),
                 };
                 let place = match stands.stand {
                     Stand::Working => 1,
@@ -591,6 +592,7 @@ mod tests {
                 someday: false,
                 woke: None,
                 woke_seen: None,
+                resume: None,
             }),
             ..threads[0].clone()
         }];

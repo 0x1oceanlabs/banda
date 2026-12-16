@@ -5,8 +5,9 @@ date: 2026-12-16
 
 # Each Question of a Task is told of as it is asked
 
-_It serves [what we build](../what-we-build.md), story 1: the Person hears
-what needs them, wherever they are. It amends ADR 0011, decisions 2 and 3,
+_It serves [what we build](../what-we-build.md), principle 9 (where the
+work runs makes no difference: a Task calls its Person the same on every
+device). It amends ADR 0011, decisions 2 and 3,
 where a Thread's new call replaces its toast and its notification._
 
 A Task may ask its Person several things at once: an Agent asks to run two

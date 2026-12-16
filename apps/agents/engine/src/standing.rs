@@ -14,7 +14,7 @@
 //! the last of it, as a window that sent it waits for them.
 
 use crate::doing::AtWork;
-use crate::model::{Calls, Does, Fact, ListedThread, Stand, Stands, ThreadId, TurnState};
+use crate::model::{Asking, Calls, Does, Fact, ListedThread, Stand, Stands, ThreadId, TurnState};
 use crate::rings::Rings;
 use crate::rules::later::{asleep, woke_by_itself};
 use crate::starters::{self, By};

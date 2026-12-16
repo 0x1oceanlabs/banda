@@ -616,8 +616,8 @@ export type Call = {
    * from before. */
   by?: string
   /** The Questions it calls for, this one too, each a call to tell of by
-   * itself (`Listed.asks`): what counts or draws calls has one for a
-   * thing. */
+   * itself, under a key of its own (ADR 0198): what counts or draws calls
+   * has one for a thing. */
   asks?: readonly Call[]
 }
 
