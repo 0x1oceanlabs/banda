@@ -64,6 +64,12 @@ fn own(arc: ThreadId) -> PathBuf {
     ARCS.iter().collect::<PathBuf>().join(arc.to_string())
 }
 
+/// Whether `path`, beneath a Project's data, is of an Arc's Memory, whose
+/// files its Agent names.
+pub fn holds(path: &Path) -> bool {
+    path.starts_with(ARCS.iter().collect::<PathBuf>())
+}
+
 /// Takes `arc`'s Memory along as it moves, from the Project whose data is
 /// in `from` to the one whose is in `to` (#3627): whole, as far as
 /// [`copy_beneath`] goes, in place of what an earlier stay of its left
