@@ -1,8 +1,9 @@
-/** A Question's place in the Thread; it is answered on the composer
- * (ADR 0058, decision 6). */
+/** A Question's place in the Thread: answered here where its Thread gives
+ * it a card (ADR 0199), else on the composer (ADR 0058, decision 6). */
+import { useCardInChat } from "../asking/InChat"
 import { Question } from "../asking/Questions"
 import type { EntryProps } from "./types"
 
 export function QuestionEntry({ item }: EntryProps<"question">) {
-  return <Question question={item.body} />
+  return <Question question={item.body} card={useCardInChat(item.id)} />
 }

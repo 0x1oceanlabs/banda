@@ -10,8 +10,10 @@ import type { Engine, ProjectId } from "@banda/contract"
 import type { Choice, ToolKind } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import { Satellite } from "@banda/ui/components/satellite"
+import { useNow } from "@banda/ui/hooks/use-now"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { FIELDS } from "@banda/ui/lib/keys"
+import { cn } from "@banda/ui/lib/utils"
 import { short } from "@banda/ui/lib/words"
 import {
   DropdownMenu,
@@ -45,7 +47,6 @@ import { SwitchAskBody } from "./SwitchAsk"
 import { startHead } from "../thread/crew"
 import { ProposedPlan } from "../entries/parts/ProposedPlan"
 import {
-  aboutWords,
   answersOf,
   beforeLine,
   choiceAt,
@@ -56,12 +57,19 @@ import {
   leadOf,
   plain,
   type Press,
+  waitsFor,
   wordsOf,
 } from "./asking"
 import type { Values } from "./form"
-import { KeyHint, Preview, QuestionForm, Words } from "./QuestionForm"
+import {
+  KeyHint,
+  KeysReach,
+  Preview,
+  QuestionForm,
+  Words,
+} from "./QuestionForm"
 import { kept } from "../thread/kept"
-import type { Asked, QuestionBody } from "../thread/state"
+import { type Asked, byHarness, type QuestionBody } from "../thread/state"
 
 /** How a Question is answered: with one of its choices, and what its form
  * holds. */
@@ -72,24 +80,33 @@ export type Answer = (choice: string, values?: Values) => void
 export type AnswerKeys = (answer: "decline" | "main") => boolean
 
 /**
- * A Question in the Thread (ADR 0058, decision 6). It is answered in the
- * drawer on the composer, so here, while it waits, it is one line in the
- * colour of what waits for the Person; answered, one line of what was
- * said, as an answered Issue. A plan Claude Code asks to carry out is the
- * plan's card, with that line in it.
+ * A Question in the Thread. While it waits it is `card`, where its Thread
+ * answers it in the chat (ADR 0199); where it docks on the composer (ADR
+ * 0058, decision 6), one line in the colour of what waits for the Person.
+ * Answered, it is one line of what was said, as an answered Issue. A plan
+ * Claude Code asks to carry out is the plan's card, with that line in it,
+ * or the Question's card under it.
  */
-export function Question({ question }: { question: QuestionBody }) {
-  const line =
-    question.state === "open" ? (
-      <WaitingLine
-        title={question.start ? aboutWords(question) : headline(question.title)}
-      />
-    ) : (
-      <FoldedLine folded={foldedOf(question)} />
-    )
-  if (question.plan !== undefined)
-    return <ProposedPlan text={question.plan}>{line}</ProposedPlan>
-  return line
+export function Question({
+  question,
+  card,
+}: {
+  question: QuestionBody
+  card?: React.ReactNode
+}) {
+  const answers = question.state === "open" ? card : undefined
+  const line = answers ? undefined : question.state === "open" ? (
+    <WaitingLine title={waitsFor(question)} />
+  ) : (
+    <FoldedLine folded={foldedOf(question)} />
+  )
+  if (question.plan === undefined) return answers ?? line
+  return (
+    <div className="flex flex-col gap-3">
+      <ProposedPlan text={question.plan}>{line}</ProposedPlan>
+      {answers}
+    </div>
+  )
 }
 
 function WaitingLine({ title }: { title: string }) {
@@ -162,18 +179,19 @@ function FoldedLine({ folded }: { folded: Folded }) {
 }
 
 /**
- * The Question that waits for the Person, docked on the composer where
- * they already look (ADR 0058, decision 6): what it asks in words, the
- * command it is about in mono, and its answers with their keys. Esc says
- * no and Enter gives the main answer from anywhere in the Pane, by way of
- * `keys`; 1–9 pick a choice from within the drawer. A form asks one field
- * at a time. It folds to one line and opens again. A sub-agent's names who
+ * The Question that waits for the Person: what it asks in words, the
+ * command it is about in mono, and its answers with their keys. It stands
+ * in the chat where it was asked (`inChat`, ADR 0199), or docked on the
+ * composer (ADR 0058, decision 6), where it folds to one line and opens
+ * again. Esc says no and Enter gives the main answer from anywhere in the
+ * Pane, by way of `keys`; 1–9 pick a choice from within the card. A form
+ * asks one field at a time. A sub-agent's names who
  * asks: "Reviewer asks · 2m" (ADR 0103, decision 28). An App's has its
  * quiet line under what it asks: what each answer means. One an Agent
  * asked with Banda's `ask` says what it is about under its title, and
  * marks the answer its Agent would choose (ADR 0191).
  */
-export function QuestionDrawer({
+export function QuestionCard({
   engine,
   project,
   item,
@@ -184,6 +202,8 @@ export function QuestionDrawer({
   answering,
   onAnswer,
   keys,
+  inChat = false,
+  keyed = true,
 }: {
   /** The engine of its Task's machine, which reads a move's limits and
    * what was decided before. */
@@ -202,6 +222,10 @@ export function QuestionDrawer({
   answering: boolean
   onAnswer: Answer
   keys?: React.Ref<AnswerKeys>
+  /** It stands in the chat, not docked on the composer. */
+  inChat?: boolean
+  /** Whether the keys answer it, which its buttons then show. */
+  keyed?: boolean
 }) {
   // `told`: what it is about, in the asker's words (ADR 0191).
   const {
@@ -215,6 +239,7 @@ export function QuestionDrawer({
     on,
   } = item.body
   const [folded, setFolded] = useState(false)
+  const now = useNow(MINUTE, inChat)
   // What the Person answered last on the page it decides (#3445): the
   // engine's pick, read once as it opens, and nothing while it reads.
   const readBefore = useCallback(
@@ -252,10 +277,19 @@ export function QuestionDrawer({
     event.preventDefault()
     event.stopPropagation()
   }
-  return (
+  // In the chat each says who asks, as several may wait; an App's says it
+  // in its own words.
+  const who = asker ?? (inChat && byHarness(item.body) ? shortName : undefined)
+  const card = (
     <Docked
       label={headline(title)}
-      className="flex flex-col overflow-y-auto [border-color:color-mix(in_srgb,var(--attention)_40%,var(--border))] px-4 pt-2.5 pb-3 *:shrink-0"
+      className={cn(
+        "flex flex-col [border-color:color-mix(in_srgb,var(--attention)_40%,var(--border))] px-4 pt-2.5 pb-3 *:shrink-0",
+        inChat
+          ? // A row of the line over the composer led to it: lit a moment.
+            "rounded-tile outline-2 -outline-offset-2 outline-transparent transition-[outline-color] duration-500 in-data-marked:outline-attention motion-reduce:transition-none"
+          : "overflow-y-auto"
+      )}
       onKeyDown={pick}
     >
       <div className="flex h-6 items-center gap-2">
@@ -263,12 +297,16 @@ export function QuestionDrawer({
           <span className="shrink-0 text-meta font-semibold text-attention">
             {startHead(shortName)}
           </span>
-        ) : asker ? (
+        ) : who ? (
           <span className="flex min-w-0 items-center gap-1.5 text-meta font-semibold text-attention">
             <span aria-hidden className="flex shrink-0">
-              <Satellite state="asks" size={10} />
+              {asker ? (
+                <Satellite state="asks" size={10} />
+              ) : (
+                <span className="size-1.5 rounded-full bg-attention" />
+              )}
             </span>
-            <span className="truncate">{`${asker} asks · ${short(item.at)}`}</span>
+            <span className="truncate">{`${who} asks · ${short(item.at, inChat ? now : undefined)}`}</span>
           </span>
         ) : (
           <span className="flex shrink-0 items-center gap-1.5 text-meta text-attention">
@@ -281,17 +319,19 @@ export function QuestionDrawer({
             {start ? start.title : words}
           </span>
         )}
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          // Quiet open or folded: not the pressed look of a menu's button.
-          className="-mr-1.5 ml-auto text-muted-foreground aria-expanded:bg-transparent aria-expanded:text-muted-foreground"
-          aria-expanded={!folded}
-          aria-label={folded ? "Show the question" : "Fold the question"}
-          onClick={() => setFolded(!folded)}
-        >
-          {folded ? <ChevronUpIcon /> : <ChevronDownIcon />}
-        </Button>
+        {!inChat && (
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            // Quiet open or folded: not the pressed look of a menu's button.
+            className="-mr-1.5 ml-auto text-muted-foreground aria-expanded:bg-transparent aria-expanded:text-muted-foreground"
+            aria-expanded={!folded}
+            aria-label={folded ? "Show the question" : "Fold the question"}
+            onClick={() => setFolded(!folded)}
+          >
+            {folded ? <ChevronUpIcon /> : <ChevronDownIcon />}
+          </Button>
+        )}
       </div>
       {!folded && start && (
         <CrewStartBody
@@ -362,7 +402,10 @@ export function QuestionDrawer({
       )}
     </Docked>
   )
+  return <KeysReach value={keyed}>{card}</KeysReach>
 }
+
+const MINUTE = 60_000
 
 /** What a Question is about, in its asker's words (ADR 0191): its first
  * words in two lines as it comes, and the whole of it in place on a

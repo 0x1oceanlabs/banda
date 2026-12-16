@@ -823,6 +823,65 @@ const subAsks = (item: string, sub: string, turn = "u") =>
     choices: [{ id: "yes", name: "Allow", allows: true, always: false }],
   })
 
+test("in the chat a sub-agent's Question stands after what came before it, and parts no group; answered, it goes", () => {
+  const at = (event: Event, time: number): Event => ({ ...event, at: time })
+  const asking = play(
+    at(asked(), 1),
+    at(event("turn.started", { turn: "u" }), 1),
+    at(started("s1", "a"), 2),
+    at(subAsks("q", "a"), 3),
+    at(started("s2", "b"), 4),
+    at(reply("r"), 5)
+  )
+  expect(shape(timeline(asking, "Claude", true))).toEqual([
+    "m",
+    { subagents: ["s1", "s2"] },
+    "q",
+    "r",
+    "working, subagents",
+  ])
+  // Docked on the composer, the chat has no line of it.
+  expect(shape(timeline(asking, "Claude"))).not.toContain("q")
+  const done = apply(
+    asking,
+    event("question.answered", { item: "q", choice: "yes" }, { author: person })
+  )
+  expect(shape(timeline(done, "Claude", true))).not.toContain("q")
+})
+
+test("in the chat a Question that outlives its turn stands out of its fold until it is answered", () => {
+  const ended = play(
+    asked(),
+    event("turn.started", { turn: "u" }),
+    tool("a"),
+    event("question.asked", {
+      item: "q",
+      turn: "u",
+      title: "Which?",
+      app: "agents.asks",
+      choices: [{ id: "accept", name: "Submit", allows: true, always: false }],
+    }),
+    tool("b"),
+    reply("r"),
+    event("turn.ended", { turn: "u", state: "done" })
+  )
+  const inChat = shape(timeline(ended, "Claude", true))
+  expect(inChat).toContain("q")
+  expect(inChat).toContainEqual({ fold: ["a", "b"] })
+  expect(shape(timeline(ended, "Claude"))).not.toContain("q")
+  const answered = apply(
+    ended,
+    event(
+      "question.answered",
+      { item: "q", choice: "accept" },
+      { author: person }
+    )
+  )
+  expect(shape(timeline(answered, "Claude", true))).toEqual(
+    shape(timeline(answered, "Claude"))
+  )
+})
+
 test("consecutive sub-agents of one turn are one group, and a lone one is its row", () => {
   const state = play(
     asked(),

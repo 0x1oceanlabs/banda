@@ -1,4 +1,10 @@
-import { useId, useImperativeHandle, useState } from "react"
+import {
+  createContext,
+  useContext,
+  useId,
+  useImperativeHandle,
+  useState,
+} from "react"
 import type {
   Choice,
   Field as FormField,
@@ -377,13 +383,23 @@ export function Words({
   )
 }
 
+/** Whether the keys answer the Question these buttons are in: of several
+ * in the chat one alone has them (ADR 0199). */
+export const KeysReach = createContext(true)
+
 /** The key that gives an answer, on its button, as a quiet cap in the
- * button's own colour. Its button says it in `aria-keyshortcuts`. */
+ * button's own colour. Its button says it in `aria-keyshortcuts`. Where
+ * the key would answer another Question it keeps its room and is not
+ * seen, so no button moves as the keys go from one to the other. */
 export function KeyHint({ children }: { children: React.ReactNode }) {
+  const reach = useContext(KeysReach)
   return (
     <Kbd
       aria-hidden
-      className="h-4 min-w-4 border-current/30 bg-transparent px-1 font-mono text-small font-normal text-current opacity-70"
+      className={cn(
+        "h-4 min-w-4 border-current/30 bg-transparent px-1 font-mono text-small font-normal text-current opacity-70",
+        !reach && "invisible"
+      )}
     >
       {children}
     </Kbd>

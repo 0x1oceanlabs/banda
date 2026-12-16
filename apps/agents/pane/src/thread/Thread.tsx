@@ -30,14 +30,16 @@ import { QuoteSelection } from "./Quote"
 import { type MenuAt, menuAt, ThreadMenu } from "./ThreadMenu"
 import { useThreadFiles } from "./ThreadFiles"
 import { useWorkFolder } from "./folder"
-import { type AnswerKeys, pressOf, QuestionDrawer } from "../asking/Questions"
-import { aboutOf, keyAnswer } from "../asking/asking"
+import { type AnswerKeys, pressOf, QuestionCard } from "../asking/Questions"
+import { aboutOf, keyAnswer, waitsFor } from "../asking/asking"
+import { AskBar } from "../asking/AskBar"
+import { AsksInChat, StandsInChat, useKeyed } from "../asking/InChat"
 import { askerOf, byLabel } from "./subagents"
 import { tookAsk, useAskedAbout } from "./ask-about"
 import { NO_SCREENS, opensOf, type Screens, subagentOpening } from "./screens"
 import { crewAsker } from "./crew"
 import { kept } from "./kept"
-import { byApp, byOther } from "./state"
+import { type Asked, byApp, byHarness, byOther, openAsks } from "./state"
 import { opensBeside } from "./SubagentPane"
 import { SubagentScreens } from "./SubagentScreen"
 import {
@@ -53,7 +55,7 @@ import { drafted } from "../composer/drafts"
 import { DETAILS_CHAT_LEFT } from "@banda/ui/components/thread-details"
 import { ThreadDetails, useDetailsSwitch, useWide } from "./Details"
 import { useGoing } from "./place"
-import { drawerOf } from "./claims"
+import { drawerOf, drawnByApp } from "./claims"
 import { DockedSlot, useClaims } from "./Docked"
 import { PlanReady } from "../entries/parts/ProposedPlan"
 import { planTitle } from "../entries/parts/messageText"
@@ -79,7 +81,7 @@ import {
   useSeenNamed,
   useStatus,
 } from "@banda/ui/hooks/use-status"
-import { heldWords, useMachineOf, waitedName } from "@banda/core/react"
+import { heldWords, useHere, useMachineOf, waitedName } from "@banda/core/react"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
 import { movedArgs, NewThreadBar } from "../composer/NewThread"
 import { WorksIn } from "../composer/WorksIn"
@@ -235,7 +237,19 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // An App's Question its own App draws, docked in the Slot, has no
   // drawer, and so no keys of one (ADR 0132, #2030).
   const { claimed, claim } = useClaims()
-  const drawer = drawerOf(asking, claimed)
+  // In the new window each stands in the chat where it was asked, and the
+  // keys answer the one in sight (ADR 0199); in the other the first docks.
+  const inChat = useHere((here) => here.next === true)
+  const openOnes = useMemo(
+    () =>
+      inChat && state
+        ? openAsks(state).filter((ask) => !drawnByApp(ask, claimed))
+        : [],
+    [inChat, state, claimed]
+  )
+  const { keyed, stands } = useKeyed(openOnes)
+  const docked = inChat ? undefined : drawerOf(asking, claimed)
+  const drawer = inChat ? keyed : docked
   // One the Agent asked with `ask` holds no turn (ADR 0191): while a turn
   // runs beside it, Esc is that turn's Stop, and not the Question's no.
   const waitsBeside =
@@ -506,6 +520,39 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     </MarkdownFiles>
   )
 
+  // What names the sub-agent or the Crew's agent that asks `ask`.
+  const askerIn = ({ body }: Asked) =>
+    state &&
+    (askerOf(body.sub, state.subagents) ?? crewAsker(body.crew, state.crews))
+  const cardOf = (ask: Asked) => (
+    <QuestionCard
+      // A new Question opens afresh.
+      key={ask.id}
+      engine={engine}
+      project={project}
+      item={ask}
+      about={state && aboutOf(state.items, ask)}
+      asker={askerIn(ask)}
+      name={name}
+      short={short}
+      answering={acting}
+      onAnswer={(choice, values) => answer(ask.id, choice, values)}
+      keys={ask.id === drawer?.id ? answerKeys : undefined}
+      keyed={ask.id === drawer?.id}
+      inChat={inChat}
+    />
+  )
+  const cardInChat = (id: string) => {
+    const ask = openOnes.find((one) => one.id === id)
+    return (
+      ask && (
+        <StandsInChat id={id} stands={stands}>
+          {cardOf(ask)}
+        </StandsInChat>
+      )
+    )
+  }
+
   return (
     // Files dropped anywhere on the Pane join the message.
     <div
@@ -527,11 +574,19 @@ export function Thread(props: PaneProps<ThreadArgs>) {
       }}
       onKeyDown={(event) => {
         const press =
-          drawer && thread !== null && !covered
+          (drawer || openOnes.length > 0) && thread !== null && !covered
             ? pressOf(event, root.current, dock.current, written.current)
             : undefined
         const answer = press && keyAnswer(press)
         if (answer === "decline" && waitsBeside) return
+        // One waits in the chat out of sight: Enter shows it, and answers
+        // nothing (ADR 0199).
+        if (answer === "main" && !drawer && openOnes.length > 0) {
+          event.preventDefault()
+          event.stopPropagation()
+          onGo(openOnes[0].id)
+          return
+        }
         if (answer && answerKeys.current?.(answer)) {
           // Its own: not the workspace drawer's Esc, nor the composer's.
           event.preventDefault()
@@ -727,32 +782,36 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                 acts={acts}
                 opens={opens}
               >
-                <Transcript
-                  // Each Thread scrolls on its own, from where it was left.
-                  key={thread}
-                  forYou={Boolean(asking || planned)}
-                  finding={find?.query ?? ""}
-                  state={live.view}
-                  waits={waits}
-                  name={name}
-                  short={short}
-                  answering={acting}
-                  writers={writers}
-                  queue={queue}
-                  moves={moves}
-                  folder={folder}
-                  whenBack={
-                    waitsHere.length > 0 &&
-                    waited && (
-                      <WaitsFor
-                        waits={waitsHere}
-                        machine={waited}
-                        reader={reader}
-                        {...whenBackActions}
-                      />
-                    )
-                  }
-                />
+                <AsksInChat value={inChat ? cardInChat : null}>
+                  <Transcript
+                    // Each Thread scrolls on its own, from where it was left.
+                    key={thread}
+                    asksInChat={inChat}
+                    // The line over the composer says a Question waits.
+                    forYou={Boolean((asking && !inChat) || planned)}
+                    finding={find?.query ?? ""}
+                    state={live.view}
+                    waits={waits}
+                    name={name}
+                    short={short}
+                    answering={acting}
+                    writers={writers}
+                    queue={queue}
+                    moves={moves}
+                    folder={folder}
+                    whenBack={
+                      waitsHere.length > 0 &&
+                      waited && (
+                        <WaitsFor
+                          waits={waitsHere}
+                          machine={waited}
+                          reader={reader}
+                          {...whenBackActions}
+                        />
+                      )
+                    }
+                  />
+                </AsksInChat>
               </ThreadAroundProvider>
             )
           )}
@@ -846,28 +905,21 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             claim={claim}
           />
         )}
-        {drawer &&
+        {docked &&
           // What it asks reads as a reply does: its paths are the Thread's.
-          ownFiles(
-            <QuestionDrawer
-              // A new Question opens afresh.
-              key={drawer.id}
-              engine={engine}
-              project={project}
-              item={drawer}
-              about={state && aboutOf(state.items, drawer)}
-              asker={
-                state &&
-                (askerOf(drawer.body.sub, state.subagents) ??
-                  crewAsker(drawer.body.crew, state.crews))
-              }
-              name={name}
-              short={short}
-              answering={acting}
-              onAnswer={(choice, values) => answer(drawer.id, choice, values)}
-              keys={answerKeys}
-            />
-          )}
+          ownFiles(cardOf(docked))}
+        {openOnes.length > 0 && (
+          <AskBar
+            waits={openOnes.map((ask) => ({
+              id: ask.id,
+              who: askerIn(ask) ?? (byHarness(ask.body) ? short : undefined),
+              other: byOther(ask.body),
+              words: waitsFor(ask.body),
+              at: ask.at,
+            }))}
+            onGo={onGo}
+          />
+        )}
         {handoff && (
           <Handoff
             move={handoff.move}

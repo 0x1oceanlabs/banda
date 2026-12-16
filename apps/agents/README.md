@@ -765,6 +765,12 @@ PR.
   ‹Task›: ‹answer›". One asked again
   on the same page is asked all the same, and `ask` tells the Agent the
   answer given last on it: the latest stands.
+- **In the new window a Question stands in the chat** (ADR 0199), where it
+  was asked, and is answered there; a sub-agent's too. A line over the
+  composer counts those open, and a row of it goes to its Question
+  (`pane/src/asking/AskBar.tsx`). Enter and Esc answer only one in sight
+  (`asking/in-view.ts`), and that one alone shows its keys. The old
+  window docks the first on the composer, as ADR 0058 says.
 - **A Question is one module** (`questions.rs`): asking it, its answer and
   its close, with their rules, writes and facts; `live.rs` holds the
   Harness's wait for the answer and a form's secrets.

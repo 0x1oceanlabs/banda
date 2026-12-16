@@ -32,7 +32,10 @@ export function drawerOf(
   asking: Asked | undefined,
   claimed: readonly string[]
 ): Asked | undefined {
-  return asking && byApp(asking.body) && claimed.includes(asking.id)
-    ? undefined
-    : asking
+  return asking && !drawnByApp(asking, claimed) ? asking : undefined
+}
+
+/** Whether `ask`'s own App draws it, as a filler claimed it. */
+export function drawnByApp(ask: Asked, claimed: readonly string[]): boolean {
+  return byApp(ask.body) && claimed.includes(ask.id)
 }
