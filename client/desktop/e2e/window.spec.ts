@@ -11,6 +11,8 @@ import { join, resolve } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { SWIPE_END } from "@banda/ui/lib/swipe"
 import {
+  threadNamed,
+  call,
   toSection,
   addProject,
   agentAnswers,
@@ -5634,6 +5636,52 @@ test("a click anywhere on a toast does what its button does (ADR 0056)", async (
   const thread = page.getByRole("region", { name: "slow hello" })
   await expect(thread).toHaveAttribute("data-focused", "true")
   await expect(toast).toBeHidden()
+})
+
+test("a second Question of a Task is told of as it is asked, by a toast of its own, and each goes as it is answered (#3760)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await firstThread(page)
+  await sendAndGoBelow(page, composer, "hello")
+  const task = threadNamed(window, "hello")!.id
+  const asks = (title: string) =>
+    call(window, "agents.ask", {
+      task,
+      title,
+      about: "The plan has both.",
+      choices: [{ name: "Yes" }, { name: "No" }],
+    })
+  const calls = page.getByRole("region", { name: "Notifications" })
+  const toast = (title: string) =>
+    calls.getByRole("listitem").filter({ hasText: title })
+
+  asks("Keep the old rows?")
+  await expect(toast("Keep the old rows?")).toBeVisible()
+  asks("Push it now?")
+  await expect(toast("Push it now?")).toBeVisible()
+  await expect(toast("Keep the old rows?")).toHaveCount(1)
+  // Spread, both are read: a pile shows the newest whole.
+  await calls.getByRole("listitem").first().hover()
+  await page.screenshot({ path: "test-results/23-toast-two-questions.png" })
+  // Its row is one, and says the first.
+  const row = page
+    .getByRole("complementary", { name: "Sidebar" })
+    .getByRole("option", { name: /^hello/ })
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText("Keep the old rows?")
+
+  // The first answered elsewhere, its toast goes and the second's stays.
+  const { asking } = threadNamed(window, "hello") as unknown as {
+    asking: { item: string }[]
+  }
+  call(window, "agents.answer", {
+    item: asking[0]!.item,
+    choice: "accept",
+    values: { answer: "1" },
+  })
+  await expect(toast("Keep the old rows?")).toHaveCount(0)
+  await expect(toast("Push it now?")).toBeVisible()
+  await expect(row).toContainText("Push it now?")
 })
 
 test("a Question is answered from its toast, which stays until then (ADR 0056)", async () => {

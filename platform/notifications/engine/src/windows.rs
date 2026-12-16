@@ -142,6 +142,7 @@ mod tests {
         let call = |task: &str, chime| Tell {
             task: task.to_owned(),
             chime,
+            by: None,
         };
         let said = json!([{ "task": "one", "chime": "asking" }]);
         // As each comes it hears all that calls its Person, news or not,

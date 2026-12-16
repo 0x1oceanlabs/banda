@@ -200,6 +200,23 @@ test("a toast answers a Question by its choices, and a failed turn by trying aga
       args: { project: "p", item: "q1", choice: "no" },
     },
   ])
+  // Each Question says the same of itself, with its answers.
+  const more = {
+    ...asking,
+    asking: [
+      ...asking.asking,
+      { item: "q2", title: "**Where?**", asker: "Reviewer" },
+      { item: "q3", title: "Push?", choices },
+    ],
+  }
+  expect(listedOf(more, "", "p")).toMatchObject({
+    calls: "Run npm test?",
+    asks: [
+      { by: "q1", calls: "Run npm test?", answers: [{ label: "Allow" }, {}] },
+      { by: "q2", calls: "Where?", asker: "Reviewer" },
+      { by: "q3", calls: "Push?", answers: [{ label: "Allow" }, {}] },
+    ],
+  })
   // One with a form is answered in its Thread: no buttons.
   const form = thread({
     latest: { turn: "u1", state: "running", began: 3 },

@@ -8,6 +8,26 @@ import type { Sight } from "@banda/ui/module"
 import type { Call } from "@banda/ui/pane"
 import { type Chime, type SoundSettings, voicing } from "@banda/ui/sound"
 
+/** The thing that calls, whichever of its calls `call` is. */
+export const thingOf = ({ project, about }: Pick<Call, "project" | "about">) =>
+  `${project}:${about}`
+
+/**
+ * Each of `calling` to tell of: a thing calls once, but for its Questions,
+ * which its engine names (`Call.by`): each is told of by itself, under a
+ * key of its own that it keeps as the one before it is answered (#3760).
+ */
+export function eachOf(calling: readonly Call[]): Call[] {
+  return calling.flatMap(({ asks, ...call }) =>
+    asks && call.by !== undefined
+      ? asks.map((one) => ({
+          ...one,
+          key: `${call.key}:${one.by}`,
+        }))
+      : [call]
+  )
+}
+
 /**
  * The calls that are news in `now`, after `before`: a thing that starts
  * calling, or calls another way; and the things that stopped calling.

@@ -77,7 +77,7 @@ pub(crate) async fn follow(
             for thread in &counted.threads {
                 read.entry(thread.project)
                     .or_default()
-                    .extend(called(thread));
+                    .extend(called(thread).into_iter().chain(behind(thread)));
             }
             teller.take(read, at..ms, lists.away(), machine.as_deref());
         }
@@ -113,6 +113,7 @@ pub(crate) async fn follow(
 fn called(thread: &CountedThread) -> Option<Called> {
     Some(Called {
         task: thread.thread.to_string(),
+        behind: false,
         chime: thread.stands.calls.and_then(chime)?,
         since: thread.stands.since?,
         by: thread.stands.by?.to_string(),
@@ -121,6 +122,21 @@ fn called(thread: &CountedThread) -> Option<Called> {
         what: thread.call()?,
         words: thread.calls.clone(),
         opens: thread.opens.clone(),
+    })
+}
+
+/// What `thread` asks behind that: each Question is told of as it is
+/// asked, by a notice of its own (#3760).
+fn behind(thread: &CountedThread) -> impl Iterator<Item = Called> {
+    thread.behind.iter().filter_map(|asks| {
+        Some(Called {
+            behind: true,
+            by: asks.by.to_string(),
+            since: asks.since?,
+            what: asks.call,
+            words: asks.calls.clone(),
+            ..called(thread)?
+        })
     })
 }
 
