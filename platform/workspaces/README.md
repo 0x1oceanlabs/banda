@@ -72,6 +72,11 @@ Group, and for the Project a Task left as its Group follows it.
   it (`view.rs`: the focus, the screen, where the focus goes back to
   after a close, and a Group's side that has the new window's card whole
   while the focus stays in it; ADR 0135, decisions 7 and 9; ADR 0188).
+  A side is the Group's first column, or all the columns after it (the
+  side panel's one or two tiles; #2742, row 39): a side whole stays so as
+  the focus goes between its columns and as one of them closes, and the
+  focus on the other side gives it back. Every window runs the rule
+  (`whole_in`), but only the new one sets a side whole and draws it.
   It is a leaf, with no store, file or clock, so it also
   builds for a client as WebAssembly (`cargo build -p banda-tiling
   --target wasm32-unknown-unknown`; ADR 0088, decision 11), and its
