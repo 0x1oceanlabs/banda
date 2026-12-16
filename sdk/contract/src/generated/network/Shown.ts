@@ -4,7 +4,8 @@ import type { ShownMachine } from "./ShownMachine";
 
 /**
  * The network, as `network.shown` says it to whoever may read: with no
- * key in it.
+ * key in it. One who only reads the machine that answers is told that
+ * machine and the relay alone: no other, and no devices.
  */
 export type Shown = { 
 /**

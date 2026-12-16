@@ -7,7 +7,8 @@ use ts_rs::TS;
 use crate::DeviceKind;
 
 /// The network, as `network.shown` says it to whoever may read: with no
-/// key in it.
+/// key in it. One who only reads the machine that answers is told that
+/// machine and the relay alone: no other, and no devices.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "network/")]
 pub struct Shown {

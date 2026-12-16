@@ -67,7 +67,8 @@ devices with their names and kinds, and the relay `machine.toml` names,
 and no key (`engine/src/shown.rs`). A device joined at a door keeps
 that relay from it, and one joined through the relay keeps the door.
 An Agent reads it;
-only the Person changes the network.
+only the Person changes the network. One who only reads this machine is
+answered its own row and its relay.
 
 The machines share the log themselves too (`meeting.rs`; ADR 0164,
 decision 6): as the log changes here, at the start and every ten
@@ -383,7 +384,8 @@ again in a network it joins. The same entry says the relay its
 `machine.toml` names, as an origin, said again as it changes; an entry
 from before says none (ADR 0164, decision 3, as amended 2026-12-12).
 `network.members` streams the network's machines, each with its host
-key, name, doors and relay, to whoever may read this machine; the page
+key, name, doors and relay, to whoever may read this machine; one who
+only reads is told of this machine alone. The page
 this machine serves may connect to those doors. `network.machines` gives
 a device each machine it reaches with its relay too: the member's, else
 the one it was handed by (`network.hand`), kept as an origin.

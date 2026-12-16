@@ -1875,7 +1875,9 @@ async fn a_viewer_is_answered_no_secret_and_has_no_work_done() {
     role("viewer");
     for (method, project, params) in [
         ("settings.get", None, file),
-        ("harnesses.account_status", None, codex),
+        ("harnesses.account_profiles", None, json!({})),
+        ("harnesses.account_status", None, codex.clone()),
+        ("harnesses.setup", None, codex.clone()),
         ("harnesses.login_status", None, one.clone()),
         (
             "apps.look",
@@ -1913,10 +1915,18 @@ async fn a_viewer_is_answered_no_secret_and_has_no_work_done() {
             "{method}: {refused}"
         );
     }
-    let watch = json!({ "type": "stream", "id": 1, "method": "harnesses.login_watch",
-        "params": one });
-    let refused = called(&mut session, watch).await;
-    assert_eq!(refused["error"]["message"], ONLY_READS, "{refused}");
+    for (method, params) in [
+        ("harnesses.login_watch", one),
+        ("harnesses.setup_watch", codex.clone()),
+        ("network.unmet", json!({})),
+    ] {
+        let watch = json!({ "type": "stream", "id": 1, "method": method, "params": params });
+        let refused = called(&mut session, watch).await;
+        assert_eq!(
+            refused["error"]["message"], ONLY_READS,
+            "{method}: {refused}"
+        );
+    }
 
     // What a viewer reads, without the part that is not theirs.
     let read = commanded(&mut session, "problems.problem", None, problem.clone()).await;
@@ -1928,6 +1938,63 @@ async fn a_viewer_is_answered_no_secret_and_has_no_work_done() {
         assert!(read.to_string().contains("codex"), "{read}");
         assert!(!read.to_string().contains("sk-in-the-file"), "{read}");
     }
+}
+
+/// One who only reads is answered of this machine alone (#3418): neither
+/// the others of its network, nor its devices, nor the logins held there.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_viewer_is_answered_of_this_machine_alone() {
+    let arc = Engine::start_served_in(signed_in_as(&["work"]));
+    let mac = Engine::start_in(signed_in_as(&["work", "home"]));
+    let call = |engine: &Engine, method: &str, params: Value| {
+        engine.banda(&["call", method, "--params", &params.to_string()])
+    };
+    let admit = json!({ "host_key": mac.host_key(), "name": "m1pro" });
+    let log = call(&arc, "network.admit", admit);
+    let joined = call(&mac, "network.join", json!({ "entries": log["ok"] }));
+    let taken = json!({ "entries": joined["ok"]["entries"] });
+    call(&arc, "network.take", taken);
+    let laptop = json!({ "key": public(&key()), "name": "Laptop", "kind": "browser" });
+    call(&arc, "network.add", laptop);
+    let (ann, _, mut session) = a_member_comes_in(&arc, &key()).await;
+
+    // A member is answered all of it, once the Mac's logins are read.
+    common::wait_for(Duration::from_secs(10), || {
+        let read = call(&arc, "harnesses.accounts", json!({}))["ok"].clone();
+        let home = read["elsewhere"][0]["login"]["id"] == "home";
+        (home && read["machines"] != json!([])).then_some(())
+    });
+    let read = commanded(&mut session, "harnesses.accounts", None, json!({})).await["ok"].clone();
+    assert_eq!(read["elsewhere"][0]["login"]["id"], "home", "{read}");
+    assert_ne!(read["machines"], json!([]), "{read}");
+    let shown = commanded(&mut session, "network.shown", None, json!({})).await["ok"].clone();
+    assert_eq!(
+        shown["machines"].as_array().map(Vec::len),
+        Some(2),
+        "{shown}"
+    );
+    assert_eq!(shown["devices"][0]["name"], "Laptop", "{shown}");
+
+    let lower = json!({ "person": ann, "role": "viewer" });
+    call(&arc, "members.role", lower);
+    let read = commanded(&mut session, "harnesses.accounts", None, json!({})).await["ok"].clone();
+    assert_eq!(read["accounts"][0]["id"], "claude-work", "{read}");
+    assert_eq!(read["elsewhere"], json!([]), "{read}");
+    assert_eq!(read["machines"], json!([]), "{read}");
+    let shown = commanded(&mut session, "network.shown", None, json!({})).await["ok"].clone();
+    assert_eq!(
+        shown["machines"].as_array().map(Vec::len),
+        Some(1),
+        "{shown}"
+    );
+    assert_eq!(shown["machines"][0]["here"], true, "{shown}");
+    assert_eq!(shown["devices"], json!([]), "{shown}");
+    let follow = json!({ "type": "stream", "id": 1, "method": "network.members" });
+    assert_eq!(called(&mut session, follow).await["ok"]["stream"], 1);
+    let said = next(&mut session).await.to_string();
+    assert_eq!(said.matches(r#""host_key""#).count(), 1, "{said}");
+    assert!(said.contains(arc.host_key()), "{said}");
 }
 
 /// A gateway account's key is the machine admin's to read, and its own

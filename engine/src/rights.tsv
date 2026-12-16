@@ -167,7 +167,7 @@ git.unstage	run	act	call	-	-	-	-
 git.watch	read	read	stream	-	-	-	-
 git.written	write	read	call	-	-	-	-
 harnesses.account	administer	read	call	-	-	-	-
-harnesses.account_profiles	read	read	call	account_profiles	-	-	-
+harnesses.account_profiles	write	read	call	account_profiles	-	-	-
 harnesses.account_status	write	read	call	account_status	-	-	-
 harnesses.accounts	read	read	call	-	yes	-	-
 harnesses.add_gateway	administer	act	command	-	-	-	-
@@ -187,10 +187,10 @@ harnesses.secret	read	read	call	-	yes	-	-
 harnesses.set_key	administer	act	command	-	-	-	-
 harnesses.set_models	write	act	command	-	-	-	-
 harnesses.set_start	write	act	command	-	yes	-	-
-harnesses.setup	read	read	call	-	-	-	-
+harnesses.setup	write	read	call	-	-	-	-
 harnesses.setup_cancel	administer	act	call	-	-	-	-
 harnesses.setup_start	administer	act	call	-	-	-	-
-harnesses.setup_watch	read	read	stream	-	-	-	-
+harnesses.setup_watch	write	read	stream	-	-	-	-
 harnesses.sign_in	administer	act	command	-	-	-	-
 harnesses.sign_ins	read	read	call	account_sign_ins	-	-	-
 harnesses.sign_out	administer	act	command	-	-	-	-
@@ -251,7 +251,7 @@ network.team_door	administer	act	call	-	-	-	yes
 network.unhand	administer	act	command	-	-	-	-
 network.uninvite	read	act	command	-	-	-	-
 network.unite	administer	act	command	-	-	-	-
-network.unmet	read	read	stream	-	-	-	-
+network.unmet	write	read	stream	-	-	-	-
 notifications.pushes	read	read	call	-	-	-	-
 notifications.tells	read	read	stream	-	-	-	-
 problems.find_issues	write	read	call	find_issues	-	-	-

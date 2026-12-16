@@ -17,7 +17,12 @@ pub async fn let_go(root: &Path) {
 
 /// `first`, who had this machine before `owner`, is a viewer now.
 pub async fn lowered(kernel: &Kernel, owner: PersonId, first: PersonId) {
-    let lower = json!({ "person": first, "role": "viewer" });
+    stands(kernel, owner, first, "viewer").await;
+}
+
+/// `first`, who had this machine before `owner`, stands as `role` now.
+pub async fn stands(kernel: &Kernel, owner: PersonId, first: PersonId, role: &str) {
+    let lower = json!({ "person": first, "role": role });
     let (by, command) = (Participant::Person(owner), Some(CommandId::new()));
     let call = kernel.call(by, "members.role", None, command, lower);
     call.await.unwrap();

@@ -136,8 +136,8 @@ banda_kernel::methods! {
         command word_ahead(Nothing) -> Vec<Ending>, Write;
         /// Profile folders on this machine. A discovered folder is not proof
         /// of sign-in; no credentials are returned.
-        // ADR 0104.
-        call account_profiles(Nothing) -> Vec<AccountProfile>, Read, tool "account_profiles", seldom;
+        // ADR 0104. `Write`: the folders are for who works here.
+        call account_profiles(Nothing) -> Vec<AccountProfile>, Write, read, tool "account_profiles", seldom;
         /// Connects a profile or creates an empty Account folder, without
         /// changing what the registered Harness runs.
         // ADR 0104.
@@ -192,13 +192,14 @@ banda_kernel::methods! {
         /// running, asking for the Person or failed. None for a Harness
         /// Banda cannot set up. What a step printed, as a sign-in's link,
         /// and the sign-in itself are the machine's admin's to read.
-        call setup(OneHarness) -> Setup, Read;
+        // To find who is signed in starts the Harness, so no viewer's.
+        call setup(OneHarness) -> Setup, Write, read;
         /// Runs what is not done of a Harness's setup, in order, with its
         /// vendor's own installer, and answers at once; setup_watch says
         /// how it goes. The sign-in waits for the Person in their browser.
         call setup_start(OneHarness) -> Setup, Administer;
         /// A Harness's setup as it changes.
-        stream setup_watch(OneHarness) -> Setup, Read;
+        stream setup_watch(OneHarness) -> Setup, Write, read;
         /// Stops a setup that runs.
         call setup_cancel(OneHarness) -> (), Administer;
         /// Signs in with one of the Harness's ways. A way in a terminal ran
@@ -343,27 +344,38 @@ impl Module for HarnessesModule {
     }
 }
 
-/// `views` as the caller of `call` reads them: a program's arguments may
+/// Whether the caller of `call` only reads, and works nothing here.
+async fn only_reads(call: &Call) -> bool {
+    call.allowed(Right::Write).await.is_err()
+}
+
+/// `views` as one who only reads is told them: a program's arguments may
 /// hold a key, so they are for one who may read the file they stand in.
-async fn told_to(call: &Call, mut views: Vec<HarnessView>) -> Vec<HarnessView> {
-    if call.allowed(Right::Write).await.is_err() {
-        for view in &mut views {
-            view.command.truncate(1);
-        }
+fn without_arguments(views: &mut [HarnessView]) {
+    for view in views {
+        view.command.truncate(1);
     }
-    views
 }
 
 impl HarnessesModule {
     async fn list(&self, call: Call, _: Nothing) -> Result<Vec<HarnessView>, Refusal> {
-        Ok(told_to(&call, self.harnesses.views()).await)
+        let mut views = self.harnesses.views();
+        if only_reads(&call).await {
+            without_arguments(&mut views);
+        }
+        Ok(views)
     }
 
     async fn accounts(&self, call: Call, _: Nothing) -> Result<AccountList, Refusal> {
         // Where the log is first: a change after it is told after it.
         let at = call.project().at().await?;
         let mut list = self.accounts.list(at);
-        list.accounts = told_to(&call, list.accounts).await;
+        if only_reads(&call).await {
+            without_arguments(&mut list.accounts);
+            // The logins of other machines, and Omarchy's, are to sign in
+            // with.
+            (list.elsewhere, list.machines, list.omarchy) = Default::default();
+        }
         Ok(list)
     }
 
@@ -456,7 +468,7 @@ impl HarnessesModule {
         let project = call.project();
         // Read before the limits are: a read kept after it is a later event.
         let at = project.at().await?;
-        let read = read && call.allowed(Right::Write).await.is_ok();
+        let read = read && !only_reads(&call).await;
         let (limits, settings) = self.limits.now(project, read).await?;
         let (warn, look) = (settings.warn, settings.look);
         Ok(LimitsNow {
@@ -481,7 +493,7 @@ impl HarnessesModule {
                 "Usage needs an interval of at most 90 days within the last 92 days.",
             ));
         }
-        if args.read && call.allowed(Right::Write).await.is_ok() {
+        if args.read && !only_reads(&call).await {
             self.usage.scan(call.project()).await?;
         }
         self.usage
