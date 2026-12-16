@@ -1,5 +1,5 @@
 {
-  "about": "A window's arrangement goes over the engine's with the IDs it holds, but that a first start's one workspace with Panes takes the ID of the empty one it fills: a Pane shown twice is kept the first time, and of the empty workspaces only the last stays. Each workspace, column and Pane needs an ID of its own, and a width or a height is a share.",
+  "about": "A window's arrangement goes over the engine's with the IDs it holds: a Pane shown twice is kept the first time, and of the empty workspaces only the last stays. Each workspace, column and Pane needs an ID of its own, and a width or a height is a share.",
   "start": [
     {
       "id": "5b918ae8-08f2-5d8d-a176-ac17eb7c6735",
