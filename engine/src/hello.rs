@@ -2,7 +2,7 @@
 //! (`banda_network::Hello`), by which it comes to another machine's door
 //! (#3045): at its door on the tailnet, by TLS with the system's
 //! certificates, else over a pipe the network module opens through a
-//! relay. A device comes as the window's page does, by its key, with the
+//! relay or by ssh. A device comes as the window's page does, by its key, with the
 //! app's origin: to a team's machine, for the Person's Quiet, or as the
 //! window's go. This machine comes by its host key, to the machines of its
 //! network and to a Task's move. The door must prove the host key it was
@@ -12,6 +12,7 @@ use crate::Failure;
 use crate::client::{Client, Comes, Pipe};
 use crate::there::Kept;
 use banda_kernel::{CommandId, DeviceId, Refusal};
+use banda_network::ssh::BySsh;
 use banda_network::{Coming, Gone, Paired, Pinged, Welcomed};
 use serde_json::Value;
 
@@ -47,26 +48,27 @@ impl banda_network::Hello for Lent {
             Comes::Engine
         };
         let at = Client::at_door(pipe, &kept, &*coming.sign, "No door answers there.", comes);
-        match tokio::time::timeout(crate::reach::CONNECTING, at).await {
-            Ok(Ok(client)) => Ok(Box::new(Door(client))),
+        match at.await {
+            Ok(client) => Ok(Box::new(Door(client))),
             // A door that proved no host key, or signed no goodbye, said
             // nothing of that machine's: its failure is no refusal.
-            Ok(Err(Failure::Refused(refusal))) => Err(Some(refusal)),
-            Ok(Err(_)) | Err(_) => Err(None),
+            Err(Failure::Refused(refusal)) => Err(Some(refusal)),
+            Err(_) => Err(None),
         }
     }
 }
 
 /// This machine's go to the machine of `host_key`, as `device`, by the
-/// network module's one go: the session this engine's hello made there,
-/// or why none.
+/// network module's one go, by `ssh` too where it has one: the session
+/// this engine's hello made there, or why none.
 pub(crate) async fn at(
     paired: &Paired,
     host_key: &str,
     device: DeviceId,
     doors: &[String],
+    ssh: Option<&BySsh>,
 ) -> Result<Client, Gone> {
-    let welcomed = paired.as_machine(host_key, device, doors).await?;
+    let welcomed = paired.as_machine(host_key, device, doors, ssh).await?;
     client(welcomed).map_err(Gone::Refused)
 }
 

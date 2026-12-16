@@ -31,7 +31,7 @@ pub async fn at_member(
     other: &Member,
 ) -> Result<Client, Option<Refusal>> {
     let device = DeviceId::of_machine(&paired.host_key_text());
-    let client = (crate::hello::at(paired, &other.host_key, device, &other.doors).await)
+    let client = (crate::hello::at(paired, &other.host_key, device, &other.doors, None).await)
         .map_err(|gone| gone.refusal().ok())?;
     if let Some(version) = client.version() {
         kernel.machine_said(&other.host_key, version).await;

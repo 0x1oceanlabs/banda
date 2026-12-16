@@ -2870,15 +2870,11 @@ fn an_engine_that_was_killed_is_kept_as_a_crash_by_the_next() {
     assert!(engine.wait().unwrap().success());
 }
 
-/// An `ssh` for an engine's own road to another machine: with `-W` it
-/// carries its stdin and stdout to the port named, on this machine, as
-/// ssh does there. The `PATH` that finds it first.
+/// `script` as the `ssh` a program finds first: the `PATH` that has it,
+/// in `dir`.
 #[cfg(unix)]
-fn ssh_to_this_machine(dir: &Path) -> String {
+fn ssh_that(dir: &Path, script: &str) -> String {
     use std::os::unix::fs::PermissionsExt;
-    let script = "#!/bin/bash\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = -W ]; then\n    \
-                  exec 3<>\"/dev/tcp/127.0.0.1/${2#127.0.0.1:}\" || exit 255\n    \
-                  cat <&3 &\n    cat >&3\n    kill $!\n    exit 0\n  fi\n  shift\ndone\nexit 255\n";
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::write(bin.join("ssh"), script).unwrap();
@@ -2888,6 +2884,17 @@ fn ssh_to_this_machine(dir: &Path) -> String {
         bin.display(),
         std::env::var("PATH").unwrap_or_default()
     )
+}
+
+/// An `ssh` for an engine's own road to another machine: with `-W` it
+/// carries its stdin and stdout to the port named, on this machine, as
+/// ssh does there.
+#[cfg(unix)]
+fn ssh_to_this_machine(dir: &Path) -> String {
+    let script = "#!/bin/bash\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = -W ]; then\n    \
+                  exec 3<>\"/dev/tcp/127.0.0.1/${2#127.0.0.1:}\" || exit 255\n    \
+                  cat <&3 &\n    cat >&3\n    kill $!\n    exit 0\n  fi\n  shift\ndone\nexit 255\n";
+    ssh_that(dir, script)
 }
 
 /// The Tasks a Project lists, by their IDs.
@@ -3096,7 +3103,6 @@ fn administers(places: &Places) {
 #[cfg(unix)]
 #[test]
 fn a_task_a_paired_device_started_stands_as_the_machines_admin() {
-    use std::os::unix::fs::PermissionsExt;
     let (devbox, here) = (Places::new(), Places::new());
     let (engine, _stdin, _) = devbox.serve();
     let _ends = Ends(engine);
@@ -3118,15 +3124,7 @@ fn a_task_a_paired_device_started_stands_as_the_machines_admin() {
         at(&devbox.state),
         at(&devbox._dir.path().join("cache")),
     );
-    let bin = here._dir.path().join("bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    std::fs::write(bin.join("ssh"), script).unwrap();
-    std::fs::set_permissions(bin.join("ssh"), std::fs::Permissions::from_mode(0o755)).unwrap();
-    let path = format!(
-        "{}:{}",
-        bin.display(),
-        std::env::var("PATH").unwrap_or_default()
-    );
+    let path = ssh_that(here._dir.path(), &script);
     let hosts = format!(
         "[[hosts]]\nname = \"devbox\"\nssh = \"roma@devbox\"\nbanda = \"{}\"\n",
         env!("CARGO_BIN_EXE_banda")
@@ -3149,6 +3147,92 @@ fn a_task_a_paired_device_started_stands_as_the_machines_admin() {
     let sent = mine(&send);
     assert!(sent.status.success(), "{sent:?}");
     administers(&devbox);
+}
+
+/// The line that says in `task` why it did not move.
+#[cfg(unix)]
+fn did_not_move(places: &Places, project: &str, task: &str) -> String {
+    let said = common::wait_for(Duration::from_secs(60), || {
+        (lines(places, project, task).into_iter()).find(|line| line.contains("did not move"))
+    });
+    said.expect("its line")
+}
+
+/// Asks `places` to move `task` to `machine`, which answers at no door, by
+/// its own ssh: to port 22 there, by the name `host` if one is given.
+#[cfg(unix)]
+fn moves_by_ssh(places: &Places, project: &str, task: &str, machine: &str, host: Option<&str>) {
+    let there = uuid::Uuid::now_v7();
+    let to = json!({
+        "machine": machine, "host": host, "port": 22, "project": there,
+        "host_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "device": uuid::Uuid::now_v7(),
+    });
+    let ask = json!({ "thread": task, "project": there, "name": "Work", "there": to });
+    places.ok("agents.move_to", Some(project), ask);
+}
+
+/// Where ssh goes never comes over the wire (#3380): a move says names,
+/// and this machine's engine starts an ssh only to what its own
+/// `hosts.toml` writes by one of them.
+#[cfg(unix)]
+#[test]
+fn a_move_starts_ssh_only_to_a_machine_that_hosts_toml_names() {
+    let arc = Places::new();
+    let hosts = "[[hosts]]\nname = \"attic\"\nssh = \"roma@attic\"\n";
+    std::fs::write(arc.config.join("hosts.toml"), hosts).unwrap();
+    // An ssh that reaches nothing, and keeps what it was asked.
+    let asked = arc._dir.path().join("asked");
+    let script = format!(
+        "#!/bin/sh\necho \"$@\" >> '{}'\nexit 255\n",
+        asked.display()
+    );
+    let path = ssh_that(arc._dir.path(), &script);
+    let (engine, _stdin, _) = arc.serve_with(&[("PATH", &path)]);
+    let _ends = Ends(engine);
+
+    let here = arc.ok("projects.create", None, json!({ "name": "Work" }));
+    let here = text(&here["id"]);
+    let hello = json!({ "harness": "fake", "text": "hello" });
+    let sent = arc.ok("agents.send", Some(here), hello);
+    let task = text(&sent["task"]);
+    let option = Some("-oProxyCommand=true");
+    moves_by_ssh(&arc, here, task, "roma@elsewhere", option);
+    let said = did_not_move(&arc, here, task);
+    assert!(said.contains("no road to roma@elsewhere"), "{said}");
+    assert!(!asked.exists(), "{:?}", std::fs::read_to_string(&asked));
+
+    // By a name a row has, ssh goes where that row says.
+    moves_by_ssh(&arc, here, task, "roma@elsewhere", Some("attic"));
+    let went = common::wait_for(Duration::from_secs(60), || {
+        let went = std::fs::read_to_string(&asked).ok();
+        went.filter(|went| went.ends_with('\n'))
+    });
+    let went = went.expect("its ssh started");
+    assert!(went.ends_with("-W 127.0.0.1:22 -- roma@attic\n"), "{went}");
+}
+
+/// An engine that finds no `ssh` to start waits for no machine by it: the
+/// move ends at once, and the Task says why.
+#[cfg(unix)]
+#[test]
+fn a_move_by_ssh_alone_ends_at_once_where_no_ssh_starts() {
+    let arc = Places::new();
+    let hosts = "[[hosts]]\nname = \"attic\"\nssh = \"roma@attic\"\n";
+    std::fs::write(arc.config.join("hosts.toml"), hosts).unwrap();
+    let nothing = arc._dir.path().join("nothing");
+    std::fs::create_dir(&nothing).unwrap();
+    let (engine, _stdin, _) = arc.serve_with(&[("PATH", &nothing.display().to_string())]);
+    let _ends = Ends(engine);
+
+    let here = arc.ok("projects.create", None, json!({ "name": "Work" }));
+    let here = text(&here["id"]);
+    let hello = json!({ "harness": "fake", "text": "hello" });
+    let sent = arc.ok("agents.send", Some(here), hello);
+    let task = text(&sent["task"]);
+    moves_by_ssh(&arc, here, task, "attic", None);
+    let said = did_not_move(&arc, here, task);
+    assert!(said.contains("ssh did not start"), "{said}");
 }
 
 #[cfg(unix)]
@@ -3184,10 +3268,7 @@ fn a_move_that_cannot_go_on_says_why_in_the_task_and_one_cancelled_leaves_it() {
     let mut now = ask;
     now["stop"] = json!(true);
     arc.ok("agents.move_to", Some(here), now);
-    let said = common::wait_for(Duration::from_secs(60), || {
-        (lines(&arc, here, &task).into_iter()).find(|line| line.contains("did not move"))
-    });
-    let said = said.expect("its line");
+    let said = did_not_move(&arc, here, &task);
     assert!(
         said.contains("Work on devbox") && said.contains("no road to devbox"),
         "{said}"

@@ -12,22 +12,23 @@
 //!   methods a window called.
 //! - **There**: the other machine's door, where this engine comes as a
 //!   guest, by its host key, as the device that machine's `network.expect`
-//!   named. It tries the doors that machine said, on the tailnet, with
-//!   TLS by the system's certificates; then its own ssh to the machine of
-//!   that name in this machine's `hosts.toml`, as `banda --host` goes
-//!   (`banda_network::ssh`). At each, the door must prove the host key the asking
-//!   device pinned, or nothing is said to it.
+//!   named. It comes by the network module's one go: the doors that
+//!   machine said, on the tailnet, with TLS by the system's certificates,
+//!   its key at the relay, then its own ssh to the machine of that name in
+//!   this machine's `hosts.toml` (`banda_network::ssh`). At each, the door
+//!   must prove the host key the asking device pinned, or nothing is said
+//!   to it.
 //!
 //! The device that asked is never a road: it may be gone.
 
 use crate::Failure;
-use crate::client::{Client, Comes, Pipe};
+use crate::client::{Client, Pipe};
 use banda_agents::moving::{Carried, Carrier, Stayed, There, Watch};
 use banda_kernel::{
     Caller, Code, CommandId, Kernel, Named, Participant, PersonId, ProjectId, Refusal,
 };
-use banda_network::ssh::{Row, Sits};
-use banda_network::{Paired, door_at};
+use banda_network::ssh::BySsh;
+use banda_network::{Gone, Paired, door_at};
 use banda_system::host::pieces;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -36,9 +37,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
 use tokio_rustls::rustls;
-
-/// How long a door on the tailnet has to take a connection.
-pub(crate) const CONNECTING: Duration = Duration::from_secs(10);
 
 /// How long a carry tries to reach the other machine before it says it
 /// cannot: a laptop that wakes, or a tailnet that comes back.
@@ -148,22 +146,6 @@ pub(crate) async fn tailnet(door: &str) -> Option<Box<dyn Pipe>> {
     tls(name, port).await.ok()
 }
 
-impl Roads {
-    /// Says hello through ssh at the door `pipe` carries, by this
-    /// machine's host key, as the guest `to` names. Not the lent hello,
-    /// which a door's answer bounds: ssh's own connection, keys and login
-    /// run inside this one, which has no bound.
-    async fn hello(&self, pipe: Box<dyn Pipe>, to: &There) -> Result<Client, Failure> {
-        let kept = crate::there::Kept {
-            host_key: to.host_key.clone(),
-            device: to.device,
-            door: to.port.unwrap_or_default(),
-        };
-        let sign = self.paired.signer();
-        Client::at_door(pipe, &kept, &*sign, "No door answers there.", Comes::Engine).await
-    }
-}
-
 impl From<Unreached> for Refusal {
     fn from(unreached: Unreached) -> Self {
         match unreached {
@@ -207,62 +189,43 @@ impl Reach {
 
 impl Roads {
     /// Comes to the door of `to` as its guest, by this machine's host
-    /// key: by the network module's one go (the doors it said, then its
-    /// key at the relay), then by this machine's own ssh.
+    /// key and the network module's one go: the doors it said, then its
+    /// key at the relay, then this machine's own ssh.
     async fn there(&self, to: &There) -> Result<Guest, Unreached> {
-        let guest = |client| Guest {
-            client,
-            project: to.project,
-        };
-        let mut tried =
-            match crate::hello::at(&self.paired, &to.host_key, to.device, &to.doors).await {
-                Ok(client) => return Ok(guest(client)),
-                // The machine's own word, or a door's where no road after it
-                // answered.
-                Err(gone) => match gone.refusal() {
-                    Ok(refusal) => return Err(Unreached::Refused(refusal)),
-                    Err(why) => vec![why],
-                },
-            };
-        // Then this machine's own ssh to it, where hosts.toml names it: by
-        // the name the device that asked has it under, then by its own.
+        // By the name the device that asked has it under, then by its own.
         let names = to.host.iter().chain([&to.machine]);
-        let rows: Vec<_> = names
-            .filter_map(|name| Some((to.port?, name, Row::of(&self.config, name).ok()?)))
-            .collect();
-        let agent = match rows.is_empty() {
-            true => None,
-            false => (tokio::task::spawn_blocking(crate::service::agent).await)
-                .ok()
-                .flatten(),
-        };
-        let sits = Sits::Nobody { agent };
-        let mut named = false;
-        for (port, name, row) in rows {
-            let Ok(pipe) = row.door(port, &sits) else {
-                continue;
-            };
-            named = true;
-            match self.hello(pipe, to).await {
-                Ok(client) => return Ok(guest(client)),
-                Err(Failure::Refused(refusal)) => return Err(Unreached::Refused(refusal)),
-                Err(_) => tried.push(format!("its door does not answer through ssh to {name}")),
+        let names: Vec<_> = names.map(String::as_str).collect();
+        let ssh =
+            (to.port).and_then(|port| BySsh::of(&self.config, &names, port, crate::service::agent));
+        let go = crate::hello::at(
+            &self.paired,
+            &to.host_key,
+            to.device,
+            &to.doors,
+            ssh.as_ref(),
+        );
+        // The machine's own word, or a door's where no road after it
+        // answered; else why none did.
+        let why = match go.await.map_err(Gone::refusal) {
+            Ok(client) => {
+                let project = to.project;
+                return Ok(Guest { client, project });
             }
-        }
-        if !named && to.doors.is_empty() {
-            return Err(Unreached::NoRoad(format!(
+            Err(Ok(refusal)) => return Err(Unreached::Refused(refusal)),
+            Err(Err(why)) => why,
+        };
+        let here = self.named();
+        let there = &to.machine;
+        let why = format!("{there} could not be reached from {here}: {why}.");
+        Err(match &ssh {
+            None if to.doors.is_empty() => Unreached::NoRoad(format!(
                 "{here} has no road to {there}: serve {there}'s door on your tailnet, or add \
-                 {there} to hosts.toml on {here} with its ssh.",
-                here = self.named(),
-                there = to.machine
-            )));
-        }
-        Err(Unreached::Now(format!(
-            "{} could not be reached from {}: {}.",
-            to.machine,
-            self.named(),
-            tried.join(", and ")
-        )))
+                 {there} to hosts.toml on {here} with its ssh."
+            )),
+            // No ssh starts here, nor will in a while.
+            Some(ssh) if to.doors.is_empty() && !ssh.started() => Unreached::NoRoad(why),
+            _ => Unreached::Now(why),
+        })
     }
 
     /// Says one last word of a move at the door of `to`, under `command`.

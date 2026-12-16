@@ -14,11 +14,13 @@
 //! until #3380 moves it here: `fixtures/ssh.json`, which both read in
 //! their tests, holds the two to the same options and command.
 
+use crate::pipe::Owned;
 use banda_kernel::devices::Pipe;
 use banda_kernel::{Refusal, SSH_AGENT};
 use serde::Deserialize;
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::process::Command;
 
 /// The names a Banda is found by at another machine.
@@ -195,7 +197,8 @@ impl Row {
     }
 
     /// The door on loopback `port` there, its bytes on the pipes of an
-    /// `ssh -W` to it, which ends as they close; or why ssh did not start.
+    /// `ssh -W` to it, which ends as they close, or at once where nobody
+    /// sits at it; or why ssh did not start.
     pub fn door(&self, port: u16, sits: &Sits) -> Result<Box<dyn Pipe>, String> {
         let mut ssh = started(sits)
             .arg("-W")
@@ -209,7 +212,68 @@ impl Row {
         let (Some(to), Some(from)) = (ssh.stdin.take(), ssh.stdout.take()) else {
             return Err("ssh gave no pipe.".to_owned());
         };
-        Ok(Box::new(tokio::io::join(from, to)))
+        Ok(Box::new(Owned {
+            _by: ssh,
+            stream: tokio::io::join(from, to),
+        }))
+    }
+}
+
+/// This machine's own ssh to another, as a road of the one go
+/// (`going.rs`): by each of `rows` in order, to the door on `port` of its
+/// loopback. A [`Row`] is made from `hosts.toml` alone, so no name a call
+/// carries is a place ssh goes.
+pub struct BySsh {
+    rows: Vec<Row>,
+    port: u16,
+    agent: fn() -> Option<String>,
+    started: AtomicBool,
+}
+
+impl BySsh {
+    /// For one go, by each of `names` that has a row in the `hosts.toml` in
+    /// `config`; none where none has. Nobody sits at it: `agent` finds the
+    /// session's ssh agent, as [`Sits::Nobody`] has it, and is asked only
+    /// as an ssh starts.
+    pub fn of(
+        config: &Path,
+        names: &[&str],
+        port: u16,
+        agent: fn() -> Option<String>,
+    ) -> Option<Self> {
+        let mut rows: Vec<Row> = Vec::new();
+        for name in names {
+            let known = rows.iter().any(|row| row.name == *name);
+            rows.extend((!known).then(|| Row::of(config, name).ok()).flatten());
+        }
+        (!rows.is_empty()).then(|| Self {
+            rows,
+            port,
+            agent,
+            started: AtomicBool::new(false),
+        })
+    }
+
+    /// Whether an ssh started at all: where none can, as on a machine with
+    /// no ssh, going again changes nothing.
+    pub fn started(&self) -> bool {
+        self.started.load(Ordering::Relaxed)
+    }
+
+    /// The rows it goes by, by name.
+    pub(crate) fn names(&self) -> impl Iterator<Item = &str> {
+        self.rows.iter().map(|row| row.name.as_str())
+    }
+
+    /// The door there by the row of `name`, or why ssh did not start.
+    pub(crate) async fn door(&self, name: &str) -> Result<Box<dyn Pipe>, String> {
+        let row = (self.rows.iter().find(|row| row.name == name))
+            .ok_or_else(|| crate::going::NO_SSH.to_owned())?;
+        let agent = tokio::task::spawn_blocking(self.agent).await;
+        let agent = agent.ok().flatten();
+        let pipe = row.door(self.port, &Sits::Nobody { agent })?;
+        self.started.store(true, Ordering::Relaxed);
+        Ok(pipe)
     }
 }
 
@@ -223,7 +287,8 @@ fn started(sits: &Sits) -> Command {
             ssh.args(["-o", "BatchMode=no"]).stderr(Stdio::inherit());
         }
         Sits::Nobody { agent } => {
-            ssh.args(ALONE).stderr(Stdio::null());
+            // One that waits, as for an agent, ends with its go.
+            ssh.args(ALONE).stderr(Stdio::null()).kill_on_drop(true);
             if let Some(agent) = agent {
                 ssh.env(SSH_AGENT, agent);
             }
@@ -374,5 +439,13 @@ mod tests {
         };
         assert_eq!(agent(&nobody), lent);
         assert_eq!(agent(&Sits::Nobody { agent: None }), None);
+    }
+
+    /// A go that gives up on it leaves no ssh behind, as one that waits
+    /// for an agent; a Person's may share its connection with others.
+    #[test]
+    fn an_ssh_nobody_sits_at_ends_with_its_pipe() {
+        assert!(started(&Sits::Nobody { agent: None }).get_kill_on_drop());
+        assert!(!started(&Sits::Person).get_kill_on_drop());
     }
 }
