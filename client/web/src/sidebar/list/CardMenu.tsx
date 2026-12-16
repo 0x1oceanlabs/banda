@@ -148,8 +148,12 @@ export function entriesOf(
         : stand === "working"
           ? ["later", "done", ...waits, "stop"]
           : ["archive", "later", ...waits, ...unread]
+  const pin: Entry[] =
+    pins && stand !== "archived"
+      ? [listed.pinned === undefined ? "pin" : "unpin"]
+      : []
   const naming: Entry[] = [
-    ...(far ? [] : ["rename" as const]),
+    "rename",
     ...(mayArchive(listed) ? ["fork" as const] : []),
     ...(moves ? ["move" as const] : []),
     ...(scratch ? ["make" as const] : []),
@@ -157,15 +161,19 @@ export function entriesOf(
   const groups: Entry[][] = [
     ["open", "beside"],
     acts,
-    ...(pins && stand !== "archived"
-      ? [[listed.pinned === undefined ? ("pin" as const) : ("unpin" as const)]]
-      : []),
+    pin,
     naming,
-    ["copy", ...(far ? [] : ["folder" as const])],
-    ...(stand === "archived" ? [["delete" as const]] : []),
+    ["copy", "folder"],
+    stand === "archived" ? ["delete"] : [],
   ]
-  return groups.filter((group) => group.length > 0)
+  return groups
+    .map((group) => group.filter((entry) => !far || !HERE.has(entry)))
+    .filter((group) => group.length > 0)
 }
+
+/** What only a Task of this machine has: what works on its folders, and
+ * the title's field. */
+const HERE: ReadonlySet<Entry> = new Set(["rename", "move", "make", "folder"])
 
 /** Each row's words, icon and the sidebar's key that does it on the pick,
  * if one does. */
@@ -273,7 +281,6 @@ function Entries({
   const there = machinesTo(useMachines())
   const { listed } = row
   const project = row.project.id
-  const far = row.host !== undefined
   // As the Person's last input in the list was: a right click, or a key.
   const on = () => ({ card: card.current ?? document.documentElement })
   // What each row does: a Pane opens, the card goes where the Person put
@@ -307,9 +314,9 @@ function Entries({
     delete: () => later(() => view?.ask(row)),
   }
   const groups = entriesOf(row.stand, listed, {
-    moves: !far && (projects.length > 0 || there.length > 0),
-    scratch: !far && row.project.scratch,
-    far,
+    moves: projects.length > 0 || there.length > 0,
+    scratch: row.project.scratch,
+    far: row.host !== undefined,
     // Pinned is a section of the list in sections alone.
     pins: sections,
   })
