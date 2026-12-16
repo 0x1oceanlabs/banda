@@ -11,6 +11,7 @@ import type { ProjectSummary } from "@banda/contract"
 import { FadeText } from "@banda/ui/components/fade-text"
 import { ProjectSign } from "@banda/ui/components/project-sign"
 import { projectLabel } from "@banda/ui/lib/projects"
+import { PULL_COLOUR } from "@banda/ui/lib/pulls"
 import { cn } from "@banda/ui/lib/utils"
 import { DiamondIcon } from "lucide-react"
 import type { ReactNode } from "react"
@@ -19,7 +20,6 @@ import { usePaneNamed } from "../sources"
 import {
   PULL_GLYPHS,
   type PullChip as Pull,
-  type PullState,
   pullWords,
   type Quiet,
   STRAYED,
@@ -158,14 +158,6 @@ export function PlanCount({
   )
 }
 
-/** The colour of a pull request's glyph, as its need's on the bar (ADR
- * 0076, decision 3); one that landed keeps the text's. */
-const GLYPH_COLOUR: Readonly<Partial<Record<PullState, string>>> = {
-  passed: "text-added",
-  failed: "text-destructive",
-  running: "text-mark-working",
-}
-
 /** A Thread's pull requests, in the diff's grey, its glyph alone in a
  * colour (F2): "#1061 ✓", "3 PRs ✗". */
 export function PullChip({ pull }: { pull: Pull }) {
@@ -178,7 +170,7 @@ export function PullChip({ pull }: { pull: Pull }) {
       {pull.state && (
         <>
           {" "}
-          <span className={GLYPH_COLOUR[pull.state]}>
+          <span className={PULL_COLOUR[pull.state]}>
             {PULL_GLYPHS[pull.state]}
           </span>
         </>

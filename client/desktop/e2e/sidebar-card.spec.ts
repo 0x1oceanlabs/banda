@@ -36,18 +36,11 @@
  * engine reads them through a `gh` of the test's own. Shot as
  * `sidebar-f2-chips-*`.
  */
-import {
-  chmodSync,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { GITHUB } from "../../../sdk/contract/test/built"
+import { fakeGh, standInGh } from "./gh"
 import { type Arc, newArc, put, withArc } from "./arc"
 import {
   agentSays,
@@ -685,52 +678,6 @@ test("a Done card shows on line 2's right how many lines its last work added and
   await expect(failed.locator("[data-diff]")).toHaveCount(0)
   await shots(window, "diff", { done, failed }, "f1b")
 })
-
-/** How a fake pull request stands on GitHub: its one check's end, or
- * merged. */
-type Look = "SUCCESS" | "FAILURE" | "RUNNING" | "MERGED"
-
-/**
- * A folder with a `gh` of the test's own, for the engine's PATH: it
- * answers the pulls App's query (ADR 0076, decision 2) for each pull
- * request of `o/r` it is asked, as `looks` says that number stands.
- */
-function fakeGh(looks: Readonly<Record<number, Look>>): string {
-  return standInGh(String.raw`const looks = ${JSON.stringify(looks)}
-const query = (process.argv.find((arg) => arg.startsWith("query=")) || "").slice(6)
-const now = new Date().toISOString()
-const node = (number, look) => ({
-  number, url: "https://github.com/o/r/pull/" + number, title: "PR " + number,
-  state: look === "MERGED" ? "MERGED" : "OPEN", isDraft: false,
-  headRefName: "feat/" + number, baseRefName: "main", additions: 1, deletions: 0,
-  updatedAt: now, mergedAt: look === "MERGED" ? now : null, closedAt: null,
-  mergeable: "MERGEABLE", reviewDecision: null, autoMergeRequest: null,
-  reviewRequests: { nodes: [] },
-  commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [{
-    __typename: "CheckRun", name: "ci", startedAt: now,
-    status: look === "RUNNING" ? "IN_PROGRESS" : "COMPLETED",
-    conclusion: look === "RUNNING" ? null : look === "MERGED" ? "SUCCESS" : look,
-    checkSuite: { workflowRun: { workflow: { name: "CI" } } },
-  }] } } } }] },
-})
-const data = { viewer: { login: "roma" } }
-let repo = {}
-for (const [, r, p, n] of query.matchAll(/(r\d+): repository|(p\d+): pullRequest\(number: (\d+)\)/g)) {
-  if (r) data[r] = repo = {}
-  else repo[p] = node(Number(n), looks[n] || "SUCCESS")
-}
-process.stdout.write(JSON.stringify({ data }))
-`)
-}
-
-/** A folder with a `gh` of the test's own, for the engine's PATH: a node
- * program whose text is `script`. */
-function standInGh(script: string): string {
-  const bin = mkdtempSync(join(tmpdir(), "banda-gh-"))
-  writeFileSync(join(bin, "gh"), `#!${process.execPath}\n${script}`)
-  chmodSync(join(bin, "gh"), 0o755)
-  return bin
-}
 
 // The engine, and the gh it runs, are not the Person's on GitHub: a token
 // in the tests' own shell, as an Agent's in a trusted Project has, never
